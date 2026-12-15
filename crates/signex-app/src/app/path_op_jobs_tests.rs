@@ -310,3 +310,101 @@ fn a_library_rename_whose_project_write_fails_after_writing_moves_the_library_ba
         std::path::PathBuf::from("alpha2.snxlib")
     );
 }
+
+/// A saved project in `dir` listing the one sheet `sheet`.
+fn project_listing(dir: &Path, sheet: &str) -> std::path::PathBuf {
+    let project_path = dir.join("proj.snxprj");
+    let data: ProjectData = serde_json::from_value(serde_json::json!({
+        "name": "proj",
+        "dir": dir.to_string_lossy(),
+        "schematic_root": sheet,
+        "pcb_file": null,
+        "sheets": [{"name": "Power", "filename": sheet}],
+    }))
+    .expect("project data");
+    signex_types::project::write_project(&project_path, &data).expect("project written");
+    project_path
+}
+
+fn sheets_in(project_path: &Path) -> Vec<String> {
+    let saved = signex_types::project::parse_project(project_path).expect("project reads");
+    saved.sheets.into_iter().map(|s| s.filename).collect()
+}
+
+/// E4 item 5, today's behaviour and not a judgement: the bin refuses after
+/// the entry was dropped, and the project folder then refuses the write that
+/// would put the original project bytes back. Nothing is deleted and the
+/// saved project no longer lists the file.
+#[test]
+fn a_delete_whose_project_cannot_be_put_back_reports_the_project_stale() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Power.snxsch");
+    std::fs::write(&target, b"x").unwrap();
+    let project_path = project_listing(dir.path(), "Power.snxsch");
+    let saves = DocumentSaves::default();
+    let job = DeleteJob {
+        bin: crate::io_ports::RecycleBin::Fake(
+            crate::io_ports::FakeBin::refusing_and_denying_new_files(
+                crate::io_ports::BinRefusal::NoBin,
+                dir.path(),
+            ),
+        ),
+        target: target.clone(),
+        project_root: Some(dir.path().to_path_buf()),
+        shared_libraries: Vec::new(),
+        saves: saves.barrier(),
+        project: Some((project_path.clone(), Default::default())),
+    };
+
+    let (io, entry) = job.delete_and_drop_entry();
+    // The bin holds the folder's deny; dropping it lets the folder take files again.
+    drop(job);
+
+    let DeleteIo::FailedProjectStale(why) = io else {
+        panic!("expected FailedProjectStale, got {io:?}");
+    };
+    assert!(
+        why.contains("could not be moved to the bin (its folder has no recycle bin)"),
+        "{why}"
+    );
+    assert!(why.contains("could not be restored ("), "{why}");
+    assert!(why.contains(&project_path.display().to_string()), "{why}");
+    assert!(matches!(entry, EntryPatch::NotListed));
+    assert_eq!(std::fs::read(&target).unwrap(), b"x", "nothing was deleted");
+    assert!(
+        sheets_in(&project_path).is_empty(),
+        "the entry stays dropped"
+    );
+}
+
+/// E4 item 7, today's behaviour and not a judgement: a target already gone
+/// is an orphan, and its entry is dropped from the saved project without
+/// waiting for a write in flight. The barrier is not per path: any write in
+/// flight would hold a waiting job, this one included.
+#[test]
+fn an_orphan_delete_drops_the_entry_without_waiting_for_a_write_in_flight() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Power.snxsch");
+    let project_path = project_listing(dir.path(), "Power.snxsch");
+    let mut saves = DocumentSaves::default();
+    let _in_flight = saves.begin_work(target.clone());
+    let job = DeleteJob {
+        bin: crate::io_ports::RecycleBin::default(),
+        target,
+        project_root: Some(dir.path().to_path_buf()),
+        shared_libraries: Vec::new(),
+        saves: saves.barrier(),
+        project: Some((project_path.clone(), Default::default())),
+    };
+    let (tx, rx) = mpsc::channel();
+    let worker = std::thread::spawn(move || tx.send(job.run()).expect("send the result"));
+
+    let (io, entry) = rx
+        .recv_timeout(DONE)
+        .expect("the orphan delete finished with a write still in flight");
+    worker.join().expect("the worker thread");
+
+    assert!(matches!(io, DeleteIo::Orphan), "{io:?}");
+    assert!(matches!(entry, EntryPatch::Patched(_)));
+    assert!(sheets_in(&project_path).is_empty());
+}
