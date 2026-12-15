@@ -115,6 +115,8 @@ mod pcb_clipboard_kinds_tests;
 mod pcb_clipboard_tests;
 pub(crate) mod pcb_component;
 #[cfg(test)]
+mod pcb_drag_first_step_tests;
+#[cfg(test)]
 mod pcb_drc_tests;
 mod pcb_edit;
 #[cfg(test)]
