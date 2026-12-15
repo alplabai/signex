@@ -156,6 +156,8 @@ fn moves_that_follow_each_other_are_apart() {
         orbit: None,
         wheels: true,
         keeps_selected: false,
+        dock_edge: None,
+        tabs: None,
     };
     let steps = script(&targets);
     let moves: Vec<_> = steps
@@ -280,6 +282,8 @@ fn an_action_that_does_nothing_is_noticed() {
         orbit: None,
         wheels: true,
         keeps_selected: false,
+        dock_edge: None,
+        tabs: None,
     };
     let dead = Facts {
         cursor: (0.0, 210.0),
@@ -299,7 +303,12 @@ fn an_action_that_does_nothing_is_noticed() {
         .map(|check| check.name)
         .collect();
     // Nothing was selected before it either; "select a part" stands for it.
-    assert_eq!(passes, ["deselect"]);
+    // The checks judged by the screen afterwards pass here: the comparison
+    // with a fresh drawing that follows them stops a dead window instead.
+    assert_eq!(
+        passes,
+        ["deselect", "small marquee", "move back", "deselect again"]
+    );
     // A pad picked in place of the part says so.
     for name in ["select a part", "drop it"] {
         let check = checks.iter().find(|check| check.name == name);
@@ -378,6 +387,8 @@ fn a_dead_3d_view_is_noticed() {
         orbit: Some(canvas.center()),
         wheels: true,
         keeps_selected: false,
+        dock_edge: None,
+        tabs: None,
     };
     let moving = Facts {
         cursor: (0.0, 210.0),
@@ -431,6 +442,8 @@ fn without_a_zoom_the_wheel_is_left_out() {
         orbit: None,
         wheels: false,
         keeps_selected: false,
+        dock_edge: None,
+        tabs: None,
     };
     assert!(
         !script(&targets)
@@ -460,6 +473,8 @@ fn the_moves_can_run_with_the_part_selected() {
         orbit: None,
         wheels: true,
         keeps_selected: true,
+        dock_edge: None,
+        tabs: None,
     };
     let steps = script(&targets);
     let first_move = steps
@@ -474,5 +489,231 @@ fn the_moves_can_run_with_the_part_selected() {
     assert!(
         matches!(before[last_press - 1].action, Action::Move(at) if at == part),
         "the last click before the moves is on the part"
+    );
+}
+
+/// A sheet or a board is panned with the right button and zoomed all the way
+/// out; every right press is let go of again. An editor gets neither.
+#[test]
+fn a_sheet_or_board_is_panned_and_zoomed_out() {
+    let make = |knows_view| Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: None,
+        quiet: Vec::new(),
+        canvas: Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0)),
+        part: None,
+        drags: false,
+        empty: Point::new(324.0, 756.0),
+        knows_view,
+        orbit: None,
+        wheels: true,
+        keeps_selected: false,
+        dock_edge: None,
+        tabs: None,
+    };
+    let steps = script(&make(true));
+    let named = |row: &str| steps.iter().filter(|step| step.name == Some(row)).count();
+    assert_eq!(named("pan"), 120);
+    assert_eq!(named("pan, fast mouse"), 1500);
+    assert_eq!(named("zoom out"), 25);
+    assert_eq!(named("move, zoomed out"), 200);
+    assert_eq!(named("pan, zoomed out"), 120);
+    let first = |row: &str| steps.iter().position(|step| step.name == Some(row));
+    assert!(first("zoom out") < first("move, zoomed out"));
+    let held = steps.iter().try_fold(0i32, |held, step| {
+        let held = match step.action {
+            Action::PressRight => held + 1,
+            Action::ReleaseRight => held - 1,
+            _ => held,
+        };
+        (0..=1).contains(&held).then_some(held)
+    });
+    assert_eq!(held, Some(0), "a right press without its release");
+    let editor = script(&make(false));
+    assert!(!editor.iter().any(|step| step.action == Action::PressRight));
+    assert!(checks(&make(true)).iter().any(|check| check.name == "pan"));
+    assert!(!checks(&make(false)).iter().any(|check| check.name == "pan"));
+}
+
+/// With a right dock open, its edge is dragged out and back, and the press
+/// is let go of again.
+#[test]
+fn a_dock_edge_is_dragged_out_and_back() {
+    let edge = Point::new(1202.5, 430.0);
+    let targets = Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: None,
+        quiet: Vec::new(),
+        canvas: Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0)),
+        part: None,
+        drags: false,
+        empty: Point::new(324.0, 756.0),
+        knows_view: true,
+        orbit: None,
+        wheels: true,
+        keeps_selected: false,
+        dock_edge: Some(edge),
+        tabs: None,
+    };
+    let steps = script(&targets);
+    let rows: Vec<_> = steps
+        .iter()
+        .filter(|step| step.name == Some("dock resize"))
+        .collect();
+    assert_eq!(rows.len(), 60);
+    assert_eq!(
+        rows.last().map(|step| step.action),
+        Some(Action::Move(edge)),
+        "back at the start"
+    );
+    let at = steps
+        .iter()
+        .position(|step| step.name == Some("dock resize"))
+        .expect("rows");
+    assert_eq!(steps[at - 1].action, Action::Press);
+    let checks = checks(&targets);
+    assert!(checks.iter().any(|check| check.name == "dock resize"));
+    assert!(checks.iter().any(|check| check.name == "dock back"));
+}
+
+/// With two documents open, the bench clicks the other tab and back, and its
+/// checks look for the canvas to change both ways.
+#[test]
+fn two_tabs_are_switched_between() {
+    let (other, front) = (Point::new(400.0, 50.0), Point::new(300.0, 50.0));
+    let targets = Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: None,
+        quiet: Vec::new(),
+        canvas: Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0)),
+        part: None,
+        drags: false,
+        empty: Point::new(324.0, 756.0),
+        knows_view: true,
+        orbit: None,
+        wheels: true,
+        keeps_selected: false,
+        dock_edge: None,
+        tabs: Some([other, front]),
+    };
+    let steps = script(&targets);
+    let presses: Vec<_> = steps
+        .windows(2)
+        .filter(|pair| pair[1].name == Some("tab switch: press"))
+        .map(|pair| pair[0].action)
+        .collect();
+    assert_eq!(presses.len(), 20);
+    assert!(
+        presses
+            .chunks(2)
+            .all(|pair| pair == [Action::Move(other), Action::Move(front)])
+    );
+    let checks = checks(&targets);
+    assert!(checks.iter().any(|check| check.name == "switch tab"));
+    assert!(checks.iter().any(|check| check.name == "switch back"));
+}
+
+/// The Components list is opened, scrolled ten steps down and ten up, and
+/// left for the Projects panel again.
+#[test]
+fn the_components_list_is_scrolled_down_and_up() {
+    let (components, projects) = (Point::new(80.0, 790.0), Point::new(30.0, 790.0));
+    let panel = Rectangle::new(Point::new(12.0, 430.0), Size::new(260.0, 330.0));
+    let targets = Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: Some([components, projects]),
+        quiet: vec![("move on a panel", panel)],
+        canvas: Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0)),
+        part: None,
+        drags: false,
+        empty: Point::new(324.0, 756.0),
+        knows_view: true,
+        orbit: None,
+        wheels: true,
+        keeps_selected: false,
+        dock_edge: None,
+        tabs: None,
+    };
+    let steps = script(&targets);
+    let rows: Vec<_> = steps
+        .iter()
+        .filter(|step| step.name == Some("tree scroll"))
+        .collect();
+    assert_eq!(rows.len(), 20);
+    let downs = rows
+        .iter()
+        .filter(|step| step.action == Action::Scroll { up: false })
+        .count();
+    assert_eq!(downs, 10);
+    let first = steps
+        .iter()
+        .position(|step| step.name == Some("tree scroll"))
+        .expect("rows");
+    let before = &steps[..first];
+    let opened = before
+        .iter()
+        .rposition(|step| step.action == Action::Move(components));
+    assert!(
+        opened.is_some_and(|at| before[at + 1].action == Action::Press),
+        "Components first"
+    );
+    let checks = checks(&targets);
+    assert!(checks.iter().any(|check| check.name == "scroll a list"));
+}
+
+/// A box too small to select with, and a part dragged away and back, are let
+/// go of ten times each: what they drew must go with the release.
+#[test]
+fn small_marquees_and_moves_back_are_let_go_of() {
+    let part = Point::new(700.0, 400.0);
+    let targets = Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: None,
+        quiet: Vec::new(),
+        canvas: Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0)),
+        part: Some(part),
+        drags: true,
+        empty: Point::new(324.0, 756.0),
+        knows_view: true,
+        orbit: None,
+        wheels: true,
+        keeps_selected: false,
+        dock_edge: None,
+        tabs: None,
+    };
+    let steps = script(&targets);
+    let releases = |row: &str| {
+        steps
+            .iter()
+            .filter(|step| step.name == Some(row))
+            .map(|step| step.action)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        releases("small marquee: release"),
+        vec![Action::Release; 10]
+    );
+    assert_eq!(releases("move back: release"), vec![Action::Release; 10]);
+    let at = steps
+        .iter()
+        .position(|step| step.name == Some("move back: release"))
+        .expect("rows");
+    assert_eq!(
+        steps[at - 1].action,
+        Action::Move(part),
+        "let go of where it began"
+    );
+    let pressed = steps[..at]
+        .iter()
+        .rposition(|step| step.action == Action::Press)
+        .expect("a press");
+    assert_eq!(
+        steps[pressed - 2].action,
+        Action::Release,
+        "a click selects the part before the press"
+    );
+    assert!(
+        steps[pressed - 1].then >= std::time::Duration::from_millis(300),
+        "the press is no double click"
     );
 }

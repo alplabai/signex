@@ -183,7 +183,15 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
             let folder = tempfile::Builder::new().prefix("signex-bench-").tempdir();
             let folder = folder.unwrap_or_else(|error| refuse(error.to_string()));
             match config.set_up(folder.path()) {
-                Ok(Some(document)) => startup_paths = vec![document],
+                // The second document opens first, so the first one's tab
+                // is in front.
+                Ok(Some(document)) => match config.set_up_also(folder.path()) {
+                    Ok(also) => startup_paths = also.into_iter().chain([document]).collect(),
+                    Err(why) => {
+                        drop(folder);
+                        refuse(why)
+                    }
+                },
                 Ok(None) => {}
                 Err(why) => {
                     drop(folder);
@@ -201,6 +209,8 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
             "SIGNEX_BENCH_RECORD",
             "SIGNEX_BENCH_VIEW",
             "SIGNEX_BENCH_SELECTED",
+            "SIGNEX_BENCH_ALSO",
+            "SIGNEX_BENCH_EDGE_PAN",
         ]
         .into_iter()
         .find(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()));

@@ -57,8 +57,8 @@ fn causes(action: Action, input: Input) -> bool {
         (Action::Move(to), Input::Moved(at)) => {
             (to.x - at.x).abs() <= 1.6 && (to.y - at.y).abs() <= 1.6
         }
-        (Action::Press, Input::Pressed)
-        | (Action::Release, Input::Released)
+        (Action::Press | Action::PressRight, Input::Pressed)
+        | (Action::Release | Action::ReleaseRight, Input::Released)
         | (Action::Scroll { .. }, Input::Scrolled) => true,
         _ => false,
     }

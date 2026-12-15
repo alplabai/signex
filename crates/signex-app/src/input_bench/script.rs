@@ -11,6 +11,9 @@ pub enum Action {
     Move(Point),
     Press,
     Release,
+    /// The right button, which pans a canvas.
+    PressRight,
+    ReleaseRight,
     /// One notch, up or down.
     Scroll {
         up: bool,
@@ -18,6 +21,15 @@ pub enum Action {
 }
 
 impl Action {
+    /// The release that lets go of the button this press holds.
+    pub fn release(self) -> Option<Self> {
+        match self {
+            Self::Press => Some(Self::Release),
+            Self::PressRight => Some(Self::ReleaseRight),
+            _ => None,
+        }
+    }
+
     pub fn in_pixels(self, scale: f32) -> Self {
         match self {
             Self::Move(to) => {
@@ -77,6 +89,12 @@ pub struct Targets {
     pub wheels: bool,
     /// The moves over the window run with the part selected.
     pub keeps_selected: bool,
+    /// The middle of the handle between the canvas and the right dock, if
+    /// a right dock is open.
+    pub dock_edge: Option<Point>,
+    /// The tab of the second document, then the one in front, when two
+    /// documents are open.
+    pub tabs: Option<[Point; 2]>,
 }
 
 struct Script(Vec<Step>);
@@ -95,6 +113,17 @@ impl Script {
     fn click(&mut self) {
         self.add(None, Action::Press, REST);
         self.add(None, Action::Release, REST);
+    }
+
+    /// A right drag from `start` in circles: `count` moves, `every` apart.
+    fn pan(&mut self, start: Point, name: &'static str, count: usize, every: Duration) {
+        self.go(start);
+        self.add(None, Action::PressRight, REST);
+        for to in circles(start, count) {
+            self.add(name, Action::Move(to), every);
+        }
+        self.go(start);
+        self.add(None, Action::ReleaseRight, 4 * REST);
     }
 }
 
@@ -125,6 +154,33 @@ pub fn script(targets: &Targets) -> Vec<Step> {
         script.click();
     }
 
+    // The Components panel's list of library parts, scrolled down and up.
+    if let (Some([components, projects]), Some((_, panel))) = (
+        targets.buttons,
+        targets
+            .quiet
+            .iter()
+            .find(|(name, _)| *name == "move on a panel"),
+    ) {
+        script.go(components);
+        script.click();
+        script.go(panel.center());
+        for up in std::iter::repeat_n(false, 10).chain(std::iter::repeat_n(true, 10)) {
+            script.add("tree scroll", Action::Scroll { up }, REST);
+        }
+        script.go(projects);
+        script.click();
+    }
+    if let Some([other, front]) = targets.tabs {
+        for _ in 0..10 {
+            for tab in [other, front] {
+                script.go(tab);
+                script.add("tab switch: press", Action::Press, REST);
+                script.add("tab switch: release", Action::Release, REST);
+            }
+        }
+    }
+
     let canvas = targets.canvas;
     let empty = targets.empty;
     if let Some(part) = targets.part {
@@ -134,6 +190,29 @@ pub fn script(targets: &Targets) -> Vec<Step> {
             script.add("select: release", Action::Release, REST);
             script.go(empty);
             script.click();
+        }
+        // A box too small to select with, let go of: what it drew goes.
+        for _ in 0..10 {
+            script.go(empty);
+            script.add(None, Action::Press, REST);
+            script.add(None, Action::Move(empty + Vector::new(4.0, -4.0)), REST);
+            script.add("small marquee: release", Action::Release, REST);
+        }
+        // A part dragged away and back onto its place: nothing moves. A
+        // press on a part that is not selected only selects it, so it is
+        // selected first, and the press comes after the double-click time.
+        if targets.drags {
+            for _ in 0..10 {
+                script.go(part);
+                script.click();
+                script.add(None, Action::Move(part), Duration::from_millis(400));
+                script.add(None, Action::Press, REST);
+                script.add(None, Action::Move(part + Vector::new(40.0, 30.0)), REST);
+                script.add(None, Action::Move(part), REST);
+                script.add("move back: release", Action::Release, REST);
+                script.go(empty);
+                script.click();
+            }
         }
         let drags = if targets.drags {
             [("drag", 120, MOVE), ("drag, fast mouse", 1500, FAST)].as_slice()
@@ -190,6 +269,35 @@ pub fn script(targets: &Targets) -> Vec<Step> {
     }
     for to in sweeps(canvas.shrink(60.0), 2000) {
         script.add("the same, fast mouse", Action::Move(to), FAST);
+    }
+    if let Some(edge) = targets.dock_edge {
+        // Drag the dock's edge left and back: the panel and the canvas both
+        // take the new width at each move.
+        script.go(edge);
+        script.add(None, Action::Press, REST);
+        let out = (1..=30).map(|n| edge - Vector::new(n as f32 * 4.0, 0.0));
+        let back = (0..30)
+            .rev()
+            .map(|n| edge - Vector::new(n as f32 * 4.0, 0.0));
+        for to in out.chain(back) {
+            script.add("dock resize", Action::Move(to), MOVE);
+        }
+        script.add(None, Action::Release, 4 * REST);
+    }
+    if targets.knows_view {
+        let centre = canvas.center();
+        // A right drag pans a sheet or a board: an ordinary and a fast mouse.
+        script.pan(centre, "pan", 120, MOVE);
+        script.pan(centre, "pan, fast mouse", 1500, FAST);
+        // All the way out, where the whole document is drawn small.
+        script.go(centre);
+        for _ in 0..25 {
+            script.add("zoom out", Action::Scroll { up: false }, REST);
+        }
+        for to in sweeps(canvas.shrink(60.0), 200) {
+            script.add("move, zoomed out", Action::Move(to), MOVE);
+        }
+        script.pan(centre, "pan, zoomed out", 120, MOVE);
     }
     script.go(empty);
     script.0

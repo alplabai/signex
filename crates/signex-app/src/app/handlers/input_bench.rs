@@ -141,6 +141,12 @@ impl Signex {
                 targets.knows_view = flat;
                 targets.orbit = in_3d.then(|| targets.canvas.center());
                 targets.wheels = self.input_bench_tab_kind() != Some("library");
+                // The handle between the canvas and a right dock, if open.
+                let window_width = self.ui_state.window_size.0;
+                let right = targets.canvas.x + targets.canvas.width;
+                targets.dock_edge = (flat && right + 40.0 < window_width)
+                    .then(|| Point::new(right + 2.5, targets.canvas.center().y));
+                targets.tabs = self.input_bench_tabs(&labels, targets.canvas);
                 targets.keeps_selected = self
                     .input_bench
                     .as_ref()
@@ -404,6 +410,31 @@ impl Signex {
         (bounds.width > 0.0 && bounds.height > 0.0).then_some(bounds)
     }
 
+    /// The tab of another document, then the one in front, found by their
+    /// titles among the labels above the canvas, when two are open.
+    fn input_bench_tabs(
+        &self,
+        labels: &[(String, Rectangle)],
+        canvas: Rectangle,
+    ) -> Option<[Point; 2]> {
+        let docs = &self.document_state;
+        let front = docs.tabs.get(docs.active_tab)?;
+        let other = docs
+            .tabs
+            .iter()
+            .enumerate()
+            .find(|(at, _)| *at != docs.active_tab)?
+            .1;
+        let place = |title: &str| {
+            labels
+                .iter()
+                .filter(|(text, bounds)| text == title && bounds.center().y < canvas.y)
+                .map(|(_, bounds)| bounds.center())
+                .next()
+        };
+        Some([place(&other.title)?, place(&front.title)?])
+    }
+
     /// The kind of the tab in front, where it is an editor or the library.
     fn input_bench_tab_kind(&self) -> Option<&'static str> {
         let tab = self
@@ -580,6 +611,8 @@ fn targets(
         orbit: None,
         wheels: true,
         keeps_selected: false,
+        dock_edge: None,
+        tabs: None,
         drags: true,
         empty: Point::new(canvas.x + 24.0, canvas.y + canvas.height - 24.0),
         menu,

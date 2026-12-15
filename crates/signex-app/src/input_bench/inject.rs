@@ -70,6 +70,8 @@ mod x11 {
                 }
                 Action::Press => self.fake(xproto::BUTTON_PRESS_EVENT, 1, 0, 0),
                 Action::Release => self.fake(xproto::BUTTON_RELEASE_EVENT, 1, 0, 0),
+                Action::PressRight => self.fake(xproto::BUTTON_PRESS_EVENT, 3, 0, 0),
+                Action::ReleaseRight => self.fake(xproto::BUTTON_RELEASE_EVENT, 3, 0, 0),
                 Action::Scroll { up } => {
                     let button = if up { 4 } else { 5 };
                     self.fake(xproto::BUTTON_PRESS_EVENT, button, 0, 0)?;
@@ -320,6 +322,8 @@ mod win32 {
                 }
                 Action::Press => (0, 0, 0, input::MOUSEEVENTF_LEFTDOWN),
                 Action::Release => (0, 0, 0, input::MOUSEEVENTF_LEFTUP),
+                Action::PressRight => (0, 0, 0, input::MOUSEEVENTF_RIGHTDOWN),
+                Action::ReleaseRight => (0, 0, 0, input::MOUSEEVENTF_RIGHTUP),
                 Action::Scroll { up } => {
                     let notch = screen::WHEEL_DELTA as i32;
                     let notch = if up { notch } else { -notch };

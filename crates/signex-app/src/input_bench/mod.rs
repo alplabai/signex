@@ -38,6 +38,12 @@ pub const ENV_DOCUMENT: &str = "SIGNEX_BENCH_INPUT";
 pub const SAMPLE: &str = "sample";
 /// `3d`: the board is measured in its 3D view.
 pub const ENV_VIEW: &str = "SIGNEX_BENCH_VIEW";
+/// `off`: the canvas does not pan at its edge (a preference), so nothing
+/// but a release itself draws what the release changes.
+pub const ENV_EDGE_PAN: &str = "SIGNEX_BENCH_EDGE_PAN";
+/// A second document opened beside the first: its tab and the first one's
+/// are switched between.
+pub const ENV_ALSO: &str = "SIGNEX_BENCH_ALSO";
 /// `1`: the moves are measured with the part selected.
 pub const ENV_SELECTED: &str = "SIGNEX_BENCH_SELECTED";
 /// How many seconds to record a person's use.
@@ -68,6 +74,10 @@ pub struct InputBenchConfig {
     pub view_3d: bool,
     /// The moves are measured with the part selected.
     pub selected: bool,
+    /// A second document, opened before the first one.
+    pub also: Option<PathBuf>,
+    /// The edge pan preference is off for the run.
+    pub edge_pan_off: bool,
 }
 
 impl InputBenchConfig {
@@ -116,11 +126,24 @@ impl InputBenchConfig {
             Some(on) if on == "1" => true,
             Some(on) => return Some(Err(format!("{ENV_SELECTED} must be 1, got {on:?}"))),
         };
+        let also = match value(ENV_ALSO).map(|also| cwd.join(PathBuf::from(also))) {
+            Some(also) if !also.is_file() => {
+                return Some(Err(format!("{ENV_ALSO}: no such file")));
+            }
+            also => also,
+        };
+        let edge_pan_off = match value(ENV_EDGE_PAN) {
+            None => false,
+            Some(off) if off == "off" => true,
+            Some(off) => return Some(Err(format!("{ENV_EDGE_PAN} must be off, got {off:?}"))),
+        };
         Some(Ok(Self {
             source,
             out,
             view_3d,
             selected,
+            also,
+            edge_pan_off,
         }))
     }
 
@@ -137,6 +160,12 @@ impl InputBenchConfig {
             .map_err(|error| format!("{error:?}"))?;
         // As on the second day: the card of the first start is closed.
         crate::fonts::write_first_run_tour_dismissed(true);
+        if self.edge_pan_off {
+            crate::fonts::write_edge_pan_pref(crate::app::edge_pan::EdgePanPrefs {
+                enabled: false,
+                ..Default::default()
+            });
+        }
         match &self.source {
             // A library brings its folder: its parts are files beside it.
             Source::Document(document) if is_library(document) => {
@@ -157,6 +186,26 @@ impl InputBenchConfig {
                 Ok(Some(sheet))
             }
         }
+    }
+}
+
+impl InputBenchConfig {
+    /// A copy of the second document, if one is asked for, in a folder of
+    /// its own beside the first one's.
+    pub fn set_up_also(&self, folder: &Path) -> Result<Option<PathBuf>, String> {
+        let Some(also) = &self.also else {
+            return Ok(None);
+        };
+        let into = folder.join("also");
+        let name = also.file_name().unwrap_or_default();
+        if is_library(also) {
+            let from = also.parent().unwrap_or(Path::new("."));
+            copy_tree(from, &into).map_err(|error| error.to_string())?;
+        } else {
+            std::fs::create_dir_all(&into).map_err(|error| error.to_string())?;
+            std::fs::copy(also, into.join(name)).map_err(|error| error.to_string())?;
+        }
+        Ok(Some(into.join(name)))
     }
 }
 
@@ -274,7 +323,8 @@ pub fn length(steps: &[Step]) -> Duration {
 pub struct Player {
     pointer: inject::Pointer,
     pub scale: f32,
-    holds: bool,
+    /// The release a button held down still needs.
+    holds: Option<Action>,
 }
 
 impl Player {
@@ -283,7 +333,7 @@ impl Player {
         Ok(Self {
             pointer: inject::Pointer::new(window)?,
             scale,
-            holds: false,
+            holds: None,
         })
     }
 
@@ -299,8 +349,8 @@ impl Player {
         let played = self.play_steps(steps);
         // A run that stops lets go of the button at once.
         if played.is_err()
-            && self.holds
-            && let Err(why) = self.send(Action::Release)
+            && let Some(release) = self.holds
+            && let Err(why) = self.send(release)
         {
             tracing::error!(why, "the input bench could not release the button");
         }
@@ -362,8 +412,8 @@ impl Player {
 
     fn send(&mut self, action: Action) -> Result<(), String> {
         self.holds = match action {
-            Action::Press => true,
-            Action::Release => false,
+            Action::Press | Action::PressRight => action.release(),
+            Action::Release | Action::ReleaseRight => None,
             _ => self.holds,
         };
         self.pointer.send(action)
@@ -372,8 +422,8 @@ impl Player {
 
 impl Drop for Player {
     fn drop(&mut self) {
-        if self.holds
-            && let Err(why) = self.pointer.send(Action::Release)
+        if let Some(release) = self.holds
+            && let Err(why) = self.pointer.send(release)
         {
             tracing::error!(why, "the input bench could not release the button");
         }

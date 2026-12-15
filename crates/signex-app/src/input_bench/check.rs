@@ -146,6 +146,24 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
         width: 160.0,
         height: 120.0,
     };
+    if let (Some([components, projects]), Some((_, panel))) = (
+        targets.buttons,
+        targets
+            .quiet
+            .iter()
+            .find(|(name, _)| *name == "move on a panel"),
+    ) {
+        let mut steps = click(components);
+        steps.extend([go(panel.center()), step(Action::Scroll { up: false }, REST)]);
+        add("scroll a list", steps, Expects::Picture(*panel));
+        let mut steps = vec![step(Action::Scroll { up: true }, REST)];
+        steps.extend(click(projects));
+        add("scroll back", steps, Expects::Picture(*panel));
+    }
+    if let Some([other, front]) = targets.tabs {
+        add("switch tab", click(other), Expects::Picture(canvas));
+        add("switch back", click(front), Expects::Picture(canvas));
+    }
     add("open a menu", click(first), Expects::Picture(list));
     add("close it", click(first), Expects::Picture(list));
     if let Some(part) = targets.part {
@@ -177,6 +195,21 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
     }
     if targets.part.is_some() {
         add("deselect", click(empty), Expects::Selected(false));
+        // These only show the release reaches the app; a box or a drag notice
+        // left drawn is seen in the timed rows, as releases with no change.
+        let small = vec![
+            go(empty),
+            press(),
+            go(empty + Vector::new(4.0, -4.0)),
+            release(),
+        ];
+        add("small marquee", small, Expects::Nothing);
+    }
+    if let Some(part) = targets.part.filter(|_| targets.drags) {
+        let away = part + Vector::new(40.0, 30.0);
+        let back = vec![go(part), press(), go(away), go(part), release()];
+        add("move back", back, Expects::Nothing);
+        add("deselect again", click(empty), Expects::Selected(false));
     }
     if let Some(orbit) = targets.orbit {
         let turn =
@@ -186,6 +219,31 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
             .chain(turn)
             .chain([release()]);
         add("orbit", steps.collect(), Expects::Picture(canvas));
+    }
+    if let Some(edge) = targets.dock_edge {
+        // The dock grows as its edge moves left, and goes back after: one
+        // press held across both checks, so the way back grips the edge
+        // wherever the dock let it stop.
+        let out =
+            (1..=10).map(|n| step(Action::Move(edge - Vector::new(n as f32 * 4.0, 0.0)), MOVE));
+        let steps = [go(edge), press()].into_iter().chain(out);
+        add("dock resize", steps.collect(), Expects::Picture(canvas));
+        let back = (0..10)
+            .rev()
+            .map(|n| step(Action::Move(edge - Vector::new(n as f32 * 4.0, 0.0)), MOVE));
+        let steps = back.chain([release()]);
+        add("dock back", steps.collect(), Expects::Picture(canvas));
+    }
+    if targets.knows_view {
+        // A right drag moves the drawing on the canvas.
+        let from = canvas.center();
+        let turn =
+            (1..=20).map(|n| step(Action::Move(from + Vector::new(n as f32 * 4.0, 0.0)), MOVE));
+        let steps = [go(from), step(Action::PressRight, REST)]
+            .into_iter()
+            .chain(turn)
+            .chain([step(Action::ReleaseRight, REST)]);
+        add("pan", steps.collect(), Expects::Picture(canvas));
     }
     let wheels = if targets.wheels {
         [("wheel up", true), ("wheel down", false)].as_slice()
