@@ -150,9 +150,9 @@ where
         let workers: Vec<_> = rest_runs
             .iter()
             .zip(rest_frames.iter_mut())
-            .map(|(&run, frame)| scope.spawn(move || paint(frame, run, camera)))
+            .map(|(&run, frame)| scope.spawn(move || paint(frame, run, camera, Some(clip))))
             .collect();
-        paint(first_frame, first_run, camera);
+        paint(first_frame, first_run, camera, Some(clip));
         for worker in workers {
             if let Err(panic) = worker.join() {
                 std::panic::resume_unwind(panic);
@@ -175,7 +175,7 @@ fn paint_in_order<R: geometry::Renderer>(
     runs.iter()
         .map(|run| {
             let mut frame = canvas::Frame::<R>::with_bounds(renderer, clip);
-            paint(&mut frame, run, camera);
+            paint(&mut frame, run, camera, Some(clip));
             frame.into_geometry()
         })
         .collect()
@@ -222,17 +222,20 @@ pub(super) fn paint_scene<R: geometry::Renderer>(
 ) {
     let extents = SceneBounds::from_scene(scene);
     let (items, _) = visible_items(scene, &extents, None);
-    paint(frame, &items, camera);
+    paint(frame, &items, camera, None);
 }
 
+/// `items` onto `frame`. `visible` is the frame's clip in canvas pixels,
+/// when known: a dashed line lays only the dashes that can show in it.
 fn paint<R: geometry::Renderer>(
     frame: &mut canvas::Frame<R>,
     items: &[Item<'_>],
     camera: &BoardCamera,
+    visible: Option<Rectangle>,
 ) {
     for item in items {
         match *item {
-            Item::Line(line) => draw_line(frame, line, camera),
+            Item::Line(line) => draw_line(frame, line, camera, visible),
             Item::Circle(circle) => draw_circle(frame, circle, camera),
             Item::Polygon(polygon) => draw_polygon(frame, polygon, camera),
         }
@@ -247,13 +250,14 @@ fn draw_line<R: geometry::Renderer>(
     frame: &mut canvas::Frame<R>,
     line: &LineSegment,
     camera: &BoardCamera,
+    visible: Option<Rectangle>,
 ) {
     let p0 = to_screen(camera, line.p0);
     let p1 = to_screen(camera, line.p1);
     let width = min_stroke_px(line.width * camera.scale());
     let color = color_from_rgba(line.color);
     if line.is_dashed() {
-        draw_dashed_line(frame, p0, p1, width, color, (8.0, 5.0));
+        draw_dashed_line(frame, p0, p1, width, color, (8.0, 5.0), visible);
     } else {
         // Round ends: a track is a capsule, as hit-testing, DRC and the GPU
         // line shader take it, so a bend of any angle is filled (#2391). A

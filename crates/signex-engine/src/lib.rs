@@ -279,7 +279,7 @@ fn makes_pin_contacts(cmd: &Command) -> bool {
 const JUNCTION_TOLERANCE_MM: f64 = 0.01;
 
 /// Each pin point (the netlist's 1 um key space) with the parts whose pin ends sit there.
-type PinOwners = std::collections::HashMap<signex_net::uf::Key, Vec<uuid::Uuid>>;
+type PinOwners = signex_net::PointMap<signex_net::uf::Key, Vec<uuid::Uuid>>;
 
 #[derive(Debug)]
 pub struct Engine {

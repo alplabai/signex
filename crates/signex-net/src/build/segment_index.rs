@@ -4,12 +4,11 @@
 //! the index only narrows the candidate set; the exact test is still
 //! [`point_on_segment`] in the 1 µm key space.
 
-use std::collections::{HashMap, HashSet};
-
 use signex_types::schematic::Point;
 
 use super::{anchor_choice, point_on_segment, pt_key};
 use crate::uf::Key;
+use crate::{PointMap, PointSet};
 
 /// Grid cell edge in 1 µm keys (2^14 = 16.384 mm).
 const CELL_SHIFT: u32 = 14;
@@ -25,8 +24,8 @@ fn cell_of(k: Key) -> Cell {
 
 /// Endpoint set plus a uniform grid of segment bounding boxes.
 pub struct SegmentIndex {
-    endpoints: HashSet<Key>,
-    cells: HashMap<Cell, Vec<(Key, Key)>>,
+    endpoints: PointSet<Key>,
+    cells: PointMap<Cell, Vec<(Key, Key)>>,
     long: Vec<(Key, Key)>,
 }
 
@@ -34,8 +33,11 @@ impl SegmentIndex {
     /// Index `segments` (each `(start, end)`).
     #[must_use]
     pub fn new(segments: &[(Point, Point)]) -> Self {
-        let mut endpoints = HashSet::with_capacity(segments.len() * 2);
-        let mut cells: HashMap<Cell, Vec<(Key, Key)>> = HashMap::new();
+        let mut endpoints =
+            PointSet::with_capacity_and_hasher(segments.len() * 2, Default::default());
+        // Most segments sit in one or two cells.
+        let mut cells: PointMap<Cell, Vec<(Key, Key)>> =
+            PointMap::with_capacity_and_hasher(segments.len(), Default::default());
         let mut long = Vec::new();
         for (a, b) in segments {
             let (ak, bk) = (pt_key(a), pt_key(b));

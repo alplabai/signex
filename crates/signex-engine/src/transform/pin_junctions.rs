@@ -6,9 +6,9 @@
 //! already has such a bare contact is never changed on open: it is reported,
 //! and [`pin_junction_repairs`] is the one-step repair.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use signex_net::{SheetConnectivity, point_on_segment, pt_key, uf::Key};
+use signex_net::{PointSet, SheetConnectivity, point_on_segment, pt_key, uf::Key};
 
 use super::wire_lines::{WireLines, strictly_inside};
 use signex_types::object_id::IdSource;
@@ -17,7 +17,7 @@ use signex_types::schematic::{
     instance_pins,
 };
 
-use crate::Command;
+use crate::{Command, PinOwners};
 
 /// The pin tips of `symbol` on `sheet` (its own unit), empty when its library
 /// body is missing.
@@ -43,14 +43,14 @@ fn holds_another(wire: &Wire, k: Key, tips: &[Point]) -> bool {
 /// The nets of a sheet, built only when a tap needs them.
 struct Nets<'s> {
     sheet: &'s SchematicSheet,
-    cache: Option<(SheetConnectivity, HashSet<Key>)>,
+    cache: Option<(SheetConnectivity, PointSet<Key>)>,
 }
 
 impl Nets<'_> {
     /// The logical nets (wires, dots, same-name labels and power ports, as
     /// the netlist has them), and the wire end, dot and label points that
     /// connect a pin.
-    fn built(&mut self) -> &mut (SheetConnectivity, HashSet<Key>) {
+    fn built(&mut self) -> &mut (SheetConnectivity, PointSet<Key>) {
         let sheet = self.sheet;
         self.cache.get_or_insert_with(|| {
             let anchors = (sheet.wires.iter())
@@ -185,7 +185,7 @@ fn safe_taps(
 }
 
 /// Where the dots of `sheet` are.
-fn dot_keys(sheet: &SchematicSheet) -> HashSet<Key> {
+fn dot_keys(sheet: &SchematicSheet) -> PointSet<Key> {
     (sheet.junctions.iter())
         .map(|j| pt_key(&j.position))
         .collect()
@@ -199,7 +199,7 @@ fn dot_keys(sheet: &SchematicSheet) -> HashSet<Key> {
 pub fn bare_pin_taps(sheet: &SchematicSheet) -> Vec<Point> {
     let dots = dot_keys(sheet);
     let lines = WireLines::of(&sheet.wires);
-    let mut seen: HashSet<Key> = HashSet::new();
+    let mut seen: PointSet<Key> = PointSet::default();
     safe_taps(sheet, &lines, |_| true)
         .safe
         .into_iter()
@@ -246,10 +246,10 @@ pub(crate) fn bare_tap_keys(sheet: &SchematicSheet) -> HashSet<Key> {
 /// [`bare_tap_keys`] with the parts whose pin ends touch there, so an edit
 /// can tell a contact it made from one a part already had.
 #[must_use]
-pub(crate) fn bare_tap_owners(sheet: &SchematicSheet) -> HashMap<Key, Vec<uuid::Uuid>> {
+pub(crate) fn bare_tap_owners(sheet: &SchematicSheet) -> PinOwners {
     let dots = dot_keys(sheet);
     let lines = WireLines::of(&sheet.wires);
-    let mut owners: HashMap<Key, Vec<uuid::Uuid>> = HashMap::new();
+    let mut owners = PinOwners::default();
     for symbol in &sheet.symbols {
         for tip in symbol_pin_tips(sheet, symbol) {
             let k = pt_key(&tip);
@@ -289,7 +289,7 @@ pub(crate) struct CrossedTap {
 pub(crate) fn pin_dots_for(
     sheet: &SchematicSheet,
     items: &[SelectedItem],
-    before: Option<&HashMap<Key, Vec<uuid::Uuid>>>,
+    before: Option<&PinOwners>,
     ids: &mut dyn IdSource,
 ) -> PinDots {
     let kinds = |kind: SelectedKind| -> HashSet<uuid::Uuid> {
@@ -342,7 +342,7 @@ pub(crate) fn pin_dots_for(
         .filter(|tip| taken.insert(pt_key(tip)))
         .map(|tip| pin_dot(tip, ids))
         .collect();
-    let mut seen: HashSet<Key> = HashSet::new();
+    let mut seen: PointSet<Key> = PointSet::default();
     let wire_crossed = (candidates.crossed.into_iter())
         .filter(|(tip, _)| made_here(tip))
         .map(|(at, _)| CrossedTap { at, moved: None });
@@ -362,13 +362,13 @@ fn moved_dots(
     sheet: &SchematicSheet,
     lines: &WireLines<'_>,
     safe: Vec<(Point, uuid::Uuid)>,
-    before: Option<&HashMap<Key, Vec<uuid::Uuid>>>,
+    before: Option<&PinOwners>,
 ) -> Vec<Point> {
     let owned_before = |k: Key, part: uuid::Uuid| {
         before.is_some_and(|old| old.get(&k).is_some_and(|ids| ids.contains(&part)))
     };
     let mut nets = Nets { sheet, cache: None };
-    let mut owners: Option<HashMap<Key, Vec<uuid::Uuid>>> = None;
+    let mut owners: Option<PinOwners> = None;
     let mut out = Vec::new();
     for (tip, part) in safe {
         let k = pt_key(&tip);
@@ -410,7 +410,7 @@ pub(crate) fn crossed_taps_notice(
     // Per bare place: the wire through it, and a wire of the other net there
     // (through it, or ending on it in a bare T), when one is.
     let mut pairs: Vec<(Key, uuid::Uuid, Option<uuid::Uuid>)> = Vec::new();
-    let mut seen: HashSet<Key> = HashSet::new();
+    let mut seen: PointSet<Key> = PointSet::default();
     for tap in crossed {
         let tip = &tap.at;
         let k = pt_key(tip);
@@ -637,7 +637,7 @@ pub(crate) fn new_pin_dots(before: &SchematicSheet, after: &SchematicSheet) -> V
     if fresh.is_empty() {
         return fresh;
     }
-    let tips: HashSet<Key> = (after.symbols.iter())
+    let tips: PointSet<Key> = (after.symbols.iter())
         .flat_map(|symbol| symbol_pin_tips(after, symbol))
         .map(|tip| pt_key(&tip))
         .collect();
@@ -648,7 +648,7 @@ pub(crate) fn new_pin_dots(before: &SchematicSheet, after: &SchematicSheet) -> V
 }
 
 /// The pin tips of the parts of `sheet` named in `ids`.
-pub(crate) fn tip_keys_of(sheet: &SchematicSheet, ids: &HashSet<uuid::Uuid>) -> HashSet<Key> {
+pub(crate) fn tip_keys_of(sheet: &SchematicSheet, ids: &HashSet<uuid::Uuid>) -> PointSet<Key> {
     (sheet.symbols.iter())
         .filter(|symbol| ids.contains(&symbol.uuid))
         .flat_map(|symbol| symbol_pin_tips(sheet, symbol))
@@ -661,8 +661,9 @@ pub(crate) fn tip_keys_of(sheet: &SchematicSheet, ids: &HashSet<uuid::Uuid>) -> 
 /// still meet there (it goes when the pin or the wire leaves). The no-short
 /// rule is the minting's ([`pin_dots_for`]), never a reason to drop a dot.
 #[must_use]
-pub(crate) fn pin_owners(sheet: &SchematicSheet) -> HashMap<Key, Vec<uuid::Uuid>> {
-    let mut owners: HashMap<Key, Vec<uuid::Uuid>> = HashMap::new();
+pub(crate) fn pin_owners(sheet: &SchematicSheet) -> PinOwners {
+    // A part has at least one pin end.
+    let mut owners = PinOwners::with_capacity_and_hasher(sheet.symbols.len(), Default::default());
     for symbol in &sheet.symbols {
         for tip in symbol_pin_tips(sheet, symbol) {
             owners.entry(pt_key(&tip)).or_default().push(symbol.uuid);

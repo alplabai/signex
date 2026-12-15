@@ -16,6 +16,7 @@
 //! project-level stitcher).
 
 use std::collections::{HashMap, HashSet};
+use std::hash::BuildHasher;
 
 use signex_types::designator::compare_references;
 use signex_types::net::{Net, NetId, Netlist, Terminal};
@@ -50,6 +51,7 @@ pub use placement_intent::{
     NameChange, PlacementIntent, net_reaches_other_sheets, placement_intent,
 };
 
+use crate::PointMap;
 use crate::uf::{Key, find as uf_find, union as uf_union};
 
 /// 1 µm integer bucket — the union-find key space and the single definition of
@@ -77,7 +79,7 @@ pub fn pt_key(p: &Point) -> Key {
 /// job, and until then exact collinearity is the safe, deterministic rule.
 ///
 /// `pub` so callers outside this crate (`signex-erc`'s rules) can anchor a
-/// point to a wire's interior the same way [`merged_sheet_parent`] anchors
+/// point to a wire's interior the same way [`logical_connectivity`] anchors
 /// labels, instead of re-deriving an endpoint-only approximation that
 /// disagrees with the netlist on mid-wire taps (issue #388).
 pub fn point_on_segment(p: Key, a: Key, b: Key) -> bool {
@@ -130,7 +132,11 @@ pub(crate) fn anchor_choice<T>(containing: impl IntoIterator<Item = (T, Key, Key
 /// The old inline form — union into the first matching segment, then `break` —
 /// broke both: at a junction-less T it bridged or not depending purely on which
 /// wire the slice yielded first.
-pub(crate) fn anchor_point(parent: &mut HashMap<Key, Key>, pk: Key, index: &SegmentIndex) {
+pub(crate) fn anchor_point<S: BuildHasher>(
+    parent: &mut HashMap<Key, Key, S>,
+    pk: Key,
+    index: &SegmentIndex,
+) {
     if index.is_endpoint(pk) {
         return;
     }
@@ -304,18 +310,18 @@ pub fn name_carrying_tips(sheet: &SchematicSheet) -> Vec<(Point, &str)> {
 /// (its global net name). Power ports are implicit global name carriers — ERC
 /// already reads them so, while `build_netlist` used to ignore them; cross-sheet
 /// supply rails and same-sheet power-only nets both depend on this. `parent`
-/// must already be fully merged ([`merged_sheet_parent`]).
-pub(crate) fn power_name_carriers(
+/// must already be fully merged ([`logical_connectivity`]).
+pub(crate) fn power_name_carriers<S: BuildHasher>(
     sheet: &SchematicSheet,
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut HashMap<Key, Key, S>,
 ) -> Vec<(Key, String, Point, Uuid)> {
     port_carriers(&joinable_power_ports(sheet), parent)
 }
 
 /// [`power_name_carriers`] of the joinable `ports` a [`MergedSheet`] holds.
-pub(crate) fn port_carriers(
+pub(crate) fn port_carriers<S: BuildHasher>(
     ports: &[(Point, &str, Uuid)],
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut HashMap<Key, Key, S>,
 ) -> Vec<(Key, String, Point, Uuid)> {
     ports
         .iter()
@@ -331,7 +337,7 @@ pub(crate) fn port_carriers(
 /// T-merge) — the "D4 leak" that let a highlight bleed across nets.
 #[derive(Clone)]
 pub struct SheetConnectivity {
-    parent: HashMap<Key, Key>,
+    parent: PointMap<Key, Key>,
 }
 
 impl SheetConnectivity {
@@ -353,7 +359,10 @@ impl SheetConnectivity {
     /// feeds its own snapshot geometry through here so it derives net membership
     /// identically instead of hand-rolling a second union-find.
     pub fn from_segments(wires: &[(Point, Point)], junctions: &[Point]) -> Self {
-        let mut parent: HashMap<Key, Key> = HashMap::new();
+        // Every node is a wire end or a junction.
+        let nodes = 2 * wires.len() + junctions.len();
+        let mut parent: PointMap<Key, Key> =
+            PointMap::with_capacity_and_hasher(nodes, Default::default());
         for (start, end) in wires {
             uf_union(&mut parent, pt_key(start), pt_key(end));
         }
@@ -369,7 +378,7 @@ impl SheetConnectivity {
 
     /// The union-find itself, for a derivation that reads it directly (see
     /// `incremental`).
-    pub(crate) fn into_parent(self) -> HashMap<Key, Key> {
+    pub(crate) fn into_parent(self) -> PointMap<Key, Key> {
         self.parent
     }
 
@@ -382,7 +391,7 @@ impl SheetConnectivity {
 
     /// The net root of `p` after anchoring it to any wire in `wires` whose
     /// segment it lies on — endpoint **or interior** — via
-    /// [`point_on_segment`], the same anchoring [`merged_sheet_parent`]
+    /// [`point_on_segment`], the same anchoring [`logical_connectivity`]
     /// applies to labels before computing net roots. Use this (not
     /// [`root_of`](Self::root_of)) for points that are not themselves wire
     /// endpoints, such as a Net/Global/Power label sitting mid-span, so a
@@ -563,17 +572,16 @@ pub fn flood_net_elements(sheet: &SchematicSheet, target_wire: Uuid) -> Option<F
     Some(FloodElements { wires, junctions })
 }
 
-/// The per-sheet union-find after physical connectivity ([`SheetConnectivity`])
-/// plus same-name label anchoring and on-sheet merging — the "level 1" analysis
-/// shared by [`build_netlist`] and the cross-sheet project stitcher. Every union
-/// (wire, junction, and label anchoring) completes here, before any root is
-/// sampled: sampling a root and then mutating the map again is a correctness
-/// hazard the two-level stitcher relies on this to avoid.
+/// A std-map copy of the fully merged per-sheet union-find, for the tests that
+/// compare against a std `HashMap`. Code reads the union-find through
+/// [`logical_connectivity`] (or [`merged_sheet`]), whose every union completes
+/// before any root is sampled.
+#[cfg(test)]
 pub(crate) fn merged_sheet_parent(sheet: &SchematicSheet) -> HashMap<Key, Key> {
-    merged_connectivity(sheet).parent
+    merged_connectivity(sheet).parent.into_iter().collect()
 }
 
-/// A sheet's fully merged union-find ([`merged_sheet_parent`]) with the
+/// A sheet's fully merged union-find ([`logical_connectivity`]) with the
 /// power ports that name a net ([`joinable_power_ports`]), derived together
 /// so the wire geometry and the port conflicts are worked out once.
 pub(crate) struct MergedSheet<'s> {
@@ -585,8 +593,11 @@ pub(crate) fn merged_sheet(sheet: &SchematicSheet) -> MergedSheet<'_> {
     let (segments, junctions) = wire_geometry(sheet);
     let ports = joinable_ports_in(sheet, &segments, &junctions);
     let conn = merged_from(sheet, &segments, &junctions, &ports);
+    // A std copy: `build_netlist` hands `parent` to `harness::sample`, which takes
+    // std's `HashMap`, and a test destructures `MergedSheet` into a closure typed
+    // on it (build/tests/pin_contact_and_power.rs:224-226).
     MergedSheet {
-        parent: conn.parent,
+        parent: conn.parent.into_iter().collect(),
         ports,
     }
 }
@@ -649,10 +660,10 @@ fn merged_from(
 /// bus-name label should be allowed to name a net at all is decided with
 /// cross-sheet buses (#1049); until then ERC flags one that touches no bus.
 /// `parent` must already be fully merged
-/// ([`merged_sheet_parent`]).
-pub(crate) fn collect_net_labels<'a>(
+/// ([`logical_connectivity`]).
+pub(crate) fn collect_net_labels<'a, S: BuildHasher>(
     sheet: &'a SchematicSheet,
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut HashMap<Key, Key, S>,
 ) -> HashMap<Key, Vec<&'a Label>> {
     let mut net_labels: HashMap<Key, Vec<&Label>> = HashMap::new();
     for lbl in &sheet.labels {
@@ -665,11 +676,11 @@ pub(crate) fn collect_net_labels<'a>(
 /// Project every connected component pin to world space and group it as a
 /// [`Terminal`] under its net root. A pin counts only if something lands on its
 /// tip (wire/junction/label/no-connect) — see [`ConnectedPoints`]. `parent` must
-/// already be fully merged ([`merged_sheet_parent`]).
-pub(crate) fn collect_terminals(
+/// already be fully merged ([`logical_connectivity`]).
+pub(crate) fn collect_terminals<S: BuildHasher>(
     sheet: &SchematicSheet,
     path: &InstancePath,
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut HashMap<Key, Key, S>,
 ) -> HashMap<Key, Vec<Terminal>> {
     collect_terminals_at(sheet, path, parent)
         .into_iter()
@@ -687,10 +698,10 @@ pub(crate) fn terminal_pin_id(lp: &signex_types::schematic::LibPin) -> String {
 }
 
 /// [`collect_terminals`] with the world position of each pin's tip beside it.
-pub(crate) fn collect_terminals_at(
+pub(crate) fn collect_terminals_at<S: BuildHasher>(
     sheet: &SchematicSheet,
     path: &InstancePath,
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut HashMap<Key, Key, S>,
 ) -> HashMap<Key, Vec<(Terminal, Point)>> {
     let gate = connected_points(sheet);
     let mut net_terms: HashMap<Key, Vec<(Terminal, Point)>> = HashMap::new();
@@ -722,10 +733,10 @@ pub(crate) fn collect_terminals_at(
 /// Group each wire and junction uuid under its net root — the geometric
 /// membership of the net (what the net-flood highlights and the ratsnest read).
 /// Wires and junctions are kept in document order for determinism. `parent`
-/// must already be fully merged ([`merged_sheet_parent`]).
-pub(crate) fn collect_membership(
+/// must already be fully merged ([`logical_connectivity`]).
+pub(crate) fn collect_membership<S: BuildHasher>(
     sheet: &SchematicSheet,
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut HashMap<Key, Key, S>,
 ) -> HashMap<Key, (Vec<Uuid>, Vec<Uuid>)> {
     let mut m: HashMap<Key, (Vec<Uuid>, Vec<Uuid>)> = HashMap::new();
     for w in &sheet.wires {
