@@ -5,7 +5,7 @@ use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
 use signex_io::{Lost, Reply};
 
-use super::{Effect, EffectResult, InstalledPorts, perform};
+use super::{Effect, EffectResult, InstalledPorts, SAVE_OVERDUE_AFTER, perform, save_deadline};
 
 /// The test-only optional port behind `Effect::Probe`.
 pub(super) trait ProbePort: Send + Sync {
@@ -151,4 +151,16 @@ fn a_write_effect_from_a_read_row_is_refused_when_issued() {
         }),
     );
     assert_eq!(seen(&log), [Seen::Probe(6)]);
+}
+
+/// write-ledger.md, Stage C: a save is `Overdue` 30 seconds after the time
+/// the caller passed in.
+#[test]
+fn a_save_deadline_is_thirty_seconds_after_the_given_time() {
+    let issued_at = std::time::Instant::now();
+    assert_eq!(SAVE_OVERDUE_AFTER, std::time::Duration::from_secs(30));
+    assert_eq!(
+        save_deadline(issued_at).duration_since(issued_at),
+        SAVE_OVERDUE_AFTER
+    );
 }

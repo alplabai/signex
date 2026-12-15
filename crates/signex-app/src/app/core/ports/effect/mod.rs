@@ -13,7 +13,19 @@
 
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
+use std::time::{Duration, Instant};
+
 use signex_io::{Reply, Unsupported};
+
+/// How long a document save may go unanswered before the runner posts
+/// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan).
+pub(crate) const SAVE_OVERDUE_AFTER: Duration = Duration::from_secs(30);
+
+/// The deadline of a save issued at `issued_at`. The caller passes the time
+/// in: the core never reads a clock (ADR-0006, S3).
+pub(crate) fn save_deadline(issued_at: Instant) -> Instant {
+    issued_at + SAVE_OVERDUE_AFTER
+}
 
 /// One IO request the core hands its caller's effect runner.
 pub(crate) enum Effect {
