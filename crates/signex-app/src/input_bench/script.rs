@@ -64,6 +64,8 @@ pub struct Targets {
     pub canvas: Rectangle,
     /// A part on the sheet or the board.
     pub part: Option<Point>,
+    /// Whether the part is dragged: not on a board for now (#3946).
+    pub drags: bool,
 }
 
 struct Script(Vec<Step>);
@@ -122,7 +124,12 @@ pub fn script(targets: &Targets) -> Vec<Step> {
             script.go(empty);
             script.click();
         }
-        for (name, count, every) in [("drag", 120, MOVE), ("drag, fast mouse", 1500, FAST)] {
+        let drags = if targets.drags {
+            [("drag", 120, MOVE), ("drag, fast mouse", 1500, FAST)].as_slice()
+        } else {
+            &[]
+        };
+        for &(name, count, every) in drags {
             script.go(part);
             script.click();
             script.add(None, Action::Press, REST);

@@ -150,6 +150,7 @@ fn moves_that_follow_each_other_are_apart() {
             height: 700.0,
         },
         part: Some(Point::new(700.0, 400.0)),
+        drags: true,
     };
     let steps = script(&targets);
     let moves: Vec<_> = steps
@@ -268,6 +269,7 @@ fn an_action_that_does_nothing_is_noticed() {
         quiet: Vec::new(),
         canvas: Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0)),
         part: Some(Point::new(700.0, 400.0)),
+        drags: true,
     };
     let dead = Facts {
         cursor: (0.0, 210.0),

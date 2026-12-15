@@ -122,9 +122,12 @@ impl Signex {
                 labels,
             } => {
                 let part = self.input_bench_part();
-                let Some(targets) = canvas.and_then(|canvas| targets(canvas, part, &labels)) else {
+                let Some(mut targets) = canvas.and_then(|canvas| targets(canvas, part, &labels))
+                else {
                     return self.input_bench_failed("nothing to point at".into());
                 };
+                // The drag of a part on a board does not move it yet; see #3946.
+                targets.drags = !self.has_active_pcb();
                 let player = match Player::new(window, scale) {
                     Ok(player) => player,
                     Err(why) => return self.input_bench_failed(why),
@@ -313,6 +316,11 @@ impl Signex {
         .iter()
         .any(|name| bench.adapter.to_lowercase().contains(name));
         let has_gpu = !is_software && bench.adapter != "unknown";
+        let context = if document == "board" {
+            format!("{context}\nThe drag of a part is not measured on a board yet.")
+        } else {
+            context
+        };
         let note = "A column from update on has all the work from the action to its frame: where \
                     the frame before it was still being made, that is two frames.";
         let context = if has_gpu {
@@ -486,6 +494,7 @@ fn targets(
         .zip(tab("Projects"))
         .map(<[Point; 2]>::from);
     Some(Targets {
+        drags: true,
         menu,
         buttons,
         quiet,

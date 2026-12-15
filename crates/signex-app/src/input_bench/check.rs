@@ -136,6 +136,8 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
     add("close it", click(first), Expects::Picture(list));
     if let Some(part) = targets.part {
         add("select a part", click(part), Expects::PartSelected);
+    }
+    if let Some(part) = targets.part.filter(|_| targets.drags) {
         let drag = [step(Action::Move(part), REST), press()];
         let moves = (1..=20).map(|n| {
             let way = Vector::new(n as f32 * 3.0, n as f32 * 2.0);
@@ -158,6 +160,8 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
             steps.chain([go(part), release()]).collect(),
             Expects::PartMoved,
         );
+    }
+    if targets.part.is_some() {
         add("deselect", click(empty), Expects::Selected(false));
     }
     for (name, up) in [("wheel up", true), ("wheel down", false)] {
