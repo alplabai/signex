@@ -95,11 +95,132 @@ expression = "ISC AND MIT AND OpenSSL"
 license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
 
 [bans]
-# `multiple-versions` stays "warn": the ~60 remaining duplicates are all
-# transitive GUI-stack deps pinned by iced/winit/image with no clean remedy.
-# Flipping to "deny" needs an enumerated `skip` list for those, generated and
-# verified with cargo-deny locally — tracked as CI hardening.
-multiple-versions = "warn"
+# `multiple-versions` is "deny": a crate may be locked at one version only,
+# except for the duplicates listed under `skip`. Those are the ones that were
+# already in the lock files when the check was made blocking; nearly all are
+# transitive deps of the GUI, font, PDF and Windows stacks (iced/winit/image,
+# typst, windows-sys) that no change in this repository can unify.
+#
+# A new duplicate fails `cargo deny check bans`. Prefer to remove it (bump or
+# align the dependency that pulls the second version). Add a `skip` line only
+# when that is not possible, and say in the PR which dependency pins it.
+#
+# Each entry is `name@<version>` and names an OLDER line of the crate; the
+# newest line is never listed. A partial version covers the whole line
+# ("syn@2" is any 2.x, "base64@0.22" any 0.22.x), so `cargo update` inside a
+# line does not break the check.
+#
+# The list is the union for the two lock files this file checks: the
+# workspace's and crates/signex-cell-worker's. The cell-worker run therefore
+# reports the workspace-only entries as `unmatched-skip`, and the workspace
+# run reports `miniz_oxide` as `unnecessary-skip`; both are warnings and
+# expected. Delete an entry once NEITHER run matches it.
+multiple-versions = "deny"
+skip = [
+    "base64@0.22",
+    "bit-set@0.8",
+    "bit-vec@0.8",
+    "bitflags@1",
+    "block-buffer@0.10",
+    "core-foundation@0.9",
+    "cpufeatures@0.2",
+    "crypto-common@0.1",
+    "digest@0.10",
+    "downcast-rs@1",
+    "dpi@0.1",
+    "euclid@0.20",
+    "fearless_simd@0.4",
+    "foldhash@0.1",
+    "font-types@0.11",
+    "fontdb@0.23",
+    "getrandom@0.2",
+    "getrandom@0.3",
+    "glam@0.32",
+    "guillotiere@0.6",
+    "hashbrown@0.14",
+    "hashbrown@0.15",
+    "hashbrown@0.16",
+    "hayro-ccitt@0.3",
+    "hkdf@0.12",
+    "hmac@0.12",
+    "imagesize@0.14",
+    "jni@0.21",
+    "jni-sys@0.3",
+    "md-5@0.10",
+    "miniz_oxide@0.8",
+    "nix@0.29",
+    "nom@7",
+    "pdf-writer@0.14",
+    "png@0.17",
+    "quick-xml@0.38",
+    "quick-xml@0.41",
+    "r-efi@5",
+    "rand@0.8",
+    "rand@0.9",
+    "rand_chacha@0.3",
+    "rand_core@0.6",
+    "rand_core@0.9",
+    "read-fonts@0.37",
+    "read-fonts@0.39",
+    "redox_syscall@0.5",
+    "resvg@0.47",
+    "roxmltree@0.20",
+    "rustc-hash@1",
+    "serde_spanned@0.6",
+    "sha2@0.10",
+    "skrifa@0.40",
+    "skrifa@0.42",
+    "syn@2",
+    "thiserror@1",
+    "thiserror-impl@1",
+    "tiny-skia@0.11",
+    "tiny-skia-path@0.11",
+    "toml@0.5",
+    "toml@0.8",
+    "toml_datetime@0.6",
+    "toml_edit@0.22",
+    "usvg@0.47",
+    "vello_common@0.0.8",
+    "vello_cpu@0.0.8",
+    "windows-sys@0.45",
+    "windows-sys@0.48",
+    "windows-sys@0.52",
+    "windows-sys@0.59",
+    "windows-sys@0.60",
+    "windows-targets@0.42",
+    "windows-targets@0.48",
+    "windows-targets@0.52",
+    "windows_aarch64_gnullvm@0.42",
+    "windows_aarch64_gnullvm@0.48",
+    "windows_aarch64_gnullvm@0.52",
+    "windows_aarch64_msvc@0.42",
+    "windows_aarch64_msvc@0.48",
+    "windows_aarch64_msvc@0.52",
+    "windows_i686_gnu@0.42",
+    "windows_i686_gnu@0.48",
+    "windows_i686_gnu@0.52",
+    "windows_i686_gnullvm@0.52",
+    "windows_i686_msvc@0.42",
+    "windows_i686_msvc@0.48",
+    "windows_i686_msvc@0.52",
+    "windows_x86_64_gnu@0.42",
+    "windows_x86_64_gnu@0.48",
+    "windows_x86_64_gnu@0.52",
+    "windows_x86_64_gnullvm@0.42",
+    "windows_x86_64_gnullvm@0.48",
+    "windows_x86_64_gnullvm@0.52",
+    "windows_x86_64_msvc@0.42",
+    "windows_x86_64_msvc@0.48",
+    "windows_x86_64_msvc@0.52",
+    "winnow@0.7",
+    "wit-bindgen@0.51",
+    "zbus@4",
+    "zbus_macros@4",
+    "zbus_names@3",
+    "zvariant@4",
+    "zvariant_derive@4",
+    "zvariant_utils@2",
+]
 # `glyphon` was removed when signex-gfx moved onto iced's wgpu 27 + the
 # cryoglyph text shaper; re-adding it would relink a second wgpu/naga/
 # cosmic-text stack, so it is banned outright as a regression guard.

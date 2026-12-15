@@ -75,8 +75,9 @@ board.
 Nothing in Community is locked or gated, and Community shows no upgrade
 prompts. Pro is planned separately; this repository holds Community only.
 
-> **Status:** **26.12.0** (2026-12-09), the Design Data release, is the latest
-> release; **26.11.0** (2026-11-17) was the **Community Preview** release. The
+> **Status:** **26.12.1** (2026-12-15), an update to the Design Data release
+> **26.12.0** (2026-12-09), is the latest release; **26.11.0** (2026-11-17) was
+> the **Community Preview** release. The
 > **schematic and PCB editors** are
 > supported. The footprint, symbol and library editors and the board 3D view
 > work, at an earlier stage. Signex AI ships in Pro and is not in this build.
@@ -373,10 +374,16 @@ that reason (`scripts/check_glibc_ceiling.sh`, #1688).
 ```bash
 git clone https://github.com/alplabai/signex.git
 cd signex
-cargo run -p signex-app          # Run
+cargo run --release -p signex-app  # Run, to use Signex
+cargo run -p signex-app          # Run a debug build, to develop Signex
 cargo test --workspace           # Test
 cargo clippy --workspace --all-targets --all-features -- -D warnings  # Lint
 ```
+
+To use Signex, build it with `--release`. A debug build (no `--release`) is
+for working on Signex: it builds faster but runs many times slower, so drawing
+and the response to the mouse lag on larger designs. Do not judge Signex's
+speed by a debug build.
 
 ## Roadmap
 
@@ -444,7 +451,8 @@ help build a better design tool.
 git clone https://github.com/alplabai/signex.git
 cd signex
 cargo build --workspace
-cargo run -p signex-app
+cargo run -p signex-app            # debug build, for development
+cargo run --release -p signex-app  # optimised build, to use or time Signex
 ```
 
 See **[CONTRIBUTING.md](CONTRIBUTING.md)** for the full guide: branching

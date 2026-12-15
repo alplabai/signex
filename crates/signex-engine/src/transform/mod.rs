@@ -325,7 +325,7 @@ impl Engine {
             self.document.junctions.extend(minted);
         }
         // A wire dot minted above may already stand where a pin dot would.
-        let dot_at: std::collections::HashSet<_> = (self.document.junctions.iter())
+        let dot_at: signex_net::PointSet<_> = (self.document.junctions.iter())
             .map(|j| signex_net::pt_key(&j.position))
             .collect();
         pin_dots.retain(|dot| !dot_at.contains(&signex_net::pt_key(&dot.position)));
@@ -865,6 +865,7 @@ mod region_wires;
 pub(crate) mod rubber_band;
 mod stem_dots;
 mod wire_index;
+mod wire_lines;
 use autoplace::autoplace_fields;
 pub use autoplace::place_fields_for_new_symbol;
 pub(crate) use dot_verdicts::DotVerdicts;

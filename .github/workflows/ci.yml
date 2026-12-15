@@ -999,8 +999,10 @@ jobs:
         continue-on-error: true
 
       # `[bans]` in deny.toml (the glyphon regression ban; duplicate
-      # versions at "warn") was configured but never evaluated, because only
-      # the three checks above ran (#664). Hard: a banned crate fails the job.
+      # versions) was configured but never evaluated, because only the three
+      # checks above ran (#664). Hard: a banned crate fails the job, and so
+      # does a crate locked at a second version that deny.toml's `skip` list
+      # does not name.
       - name: Check bans
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check bans

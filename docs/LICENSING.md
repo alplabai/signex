@@ -184,8 +184,7 @@ request, you license your contribution to Alp Lab AB and to every
 recipient of Signex under the Apache License, Version 2.0. Signex is
 distributed (outbound) under FSL-1.1-ALv2. The inbound grant is Apache-2.0
 rather than FSL so that Alp Lab can ship a contribution in every Signex
-edition, including Signex Pro. The Contributor License Agreement, once
-published, replaces this. Signex's non-compete term applies to Signex
+edition, including Signex Pro. Signex's non-compete term applies to Signex
 itself; it does not widen what a contribution may bring in. Third-party
 code must still be permissive.
 

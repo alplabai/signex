@@ -7,8 +7,8 @@
 //! answers are identical to a full scan. It is built once per command and
 //! borrows the wires, so it must be rebuilt if wire geometry changes.
 
+use signex_net::PointMap;
 use signex_types::schematic::{Point, Wire};
-use std::collections::HashMap;
 
 /// Grid cell edge in mm.
 const CELL_MM: f64 = 1.0;
@@ -40,9 +40,9 @@ pub(crate) struct WireIndex<'a> {
     wires: &'a [Wire],
     tolerance: f64,
     /// Wires with an endpoint in the cell.
-    endpoints: HashMap<Cell, Vec<usize>>,
+    endpoints: PointMap<Cell, Vec<usize>>,
     /// Wires whose bounding box (expanded by `tolerance`) overlaps the cell.
-    segments: HashMap<Cell, Vec<usize>>,
+    segments: PointMap<Cell, Vec<usize>>,
     oversized: Vec<usize>,
     /// Not gridded: every wire is a candidate for every lookup.
     scan: bool,
@@ -50,11 +50,13 @@ pub(crate) struct WireIndex<'a> {
 
 impl<'a> WireIndex<'a> {
     pub(crate) fn new(wires: &'a [Wire], tolerance: f64) -> Self {
+        // Two end cells a wire, and at least as many cells under its box.
+        let cells = 2 * wires.len();
         let mut index = WireIndex {
             wires,
             tolerance,
-            endpoints: HashMap::new(),
-            segments: HashMap::new(),
+            endpoints: PointMap::with_capacity_and_hasher(cells, Default::default()),
+            segments: PointMap::with_capacity_and_hasher(cells, Default::default()),
             oversized: Vec::new(),
             scan: false,
         };
@@ -92,8 +94,8 @@ impl<'a> WireIndex<'a> {
         WireIndex {
             wires,
             tolerance,
-            endpoints: HashMap::new(),
-            segments: HashMap::new(),
+            endpoints: PointMap::default(),
+            segments: PointMap::default(),
             oversized: Vec::new(),
             scan: true,
         }
@@ -153,7 +155,7 @@ impl<'a> WireIndex<'a> {
 
     fn collect(
         &self,
-        grid: &HashMap<Cell, Vec<usize>>,
+        grid: &PointMap<Cell, Vec<usize>>,
         (x0, y0, x1, y1): (i64, i64, i64, i64),
         always: &[usize],
     ) -> Vec<usize> {
