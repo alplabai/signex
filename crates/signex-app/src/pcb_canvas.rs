@@ -19,6 +19,7 @@ mod ext_marks;
 #[cfg(test)]
 mod frame_bench_tests;
 mod gesture;
+#[cfg(feature = "input-bench")]
 pub(crate) use gesture::hover_reach_mm;
 mod grid;
 mod highlight;
