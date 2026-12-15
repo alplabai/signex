@@ -765,6 +765,8 @@ mod active_bar_dismiss_tests;
 #[cfg(test)]
 mod active_bar_span_tests;
 #[cfg(test)]
+mod board_hover_tests;
+#[cfg(test)]
 mod canvas_marks_tests;
 #[cfg(test)]
 mod canvas_wheel_tests;
@@ -786,5 +788,7 @@ mod overlay_cover_tests;
 mod overlay_paint_tests;
 #[cfg(test)]
 mod panel_chrome_tests;
+#[cfg(test)]
+mod sheet_hover_tests;
 #[cfg(test)]
 mod start_nav_tests;

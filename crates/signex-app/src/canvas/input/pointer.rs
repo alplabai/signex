@@ -620,13 +620,23 @@ impl SchematicCanvas<'_> {
             // Regular hover — update cursor position for status bar
             let world = self.camera().screen_to_world(cursor_pos, bounds);
             let zoom_pct = self.camera().zoom_percent();
-            return Some(canvas::Action::publish(Message::CanvasEvent(
-                CanvasEvent::CursorAt {
-                    x: world.x,
-                    y: world.y,
-                    zoom_pct,
+            // A held button and an armed lasso report every move, from the
+            // move right after its anchoring click on; a hover once a frame
+            // (#3946).
+            let lasso = self.lasso_polygon.is_some();
+            let held = state.hover.is_pressed() || lasso;
+            return Some(
+                match state.hover.moved((world.x, world.y, zoom_pct), held) {
+                    Some((x, y, zoom_pct)) => {
+                        canvas::Action::publish(Message::CanvasEvent(CanvasEvent::CursorAt {
+                            x,
+                            y,
+                            zoom_pct,
+                        }))
+                    }
+                    None => canvas::Action::request_redraw(),
                 },
-            )));
+            );
         }
         None
     }
