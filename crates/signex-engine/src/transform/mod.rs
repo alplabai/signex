@@ -865,6 +865,7 @@ mod region_wires;
 pub(crate) mod rubber_band;
 mod stem_dots;
 mod wire_index;
+mod wire_lines;
 use autoplace::autoplace_fields;
 pub use autoplace::place_fields_for_new_symbol;
 pub(crate) use dot_verdicts::DotVerdicts;

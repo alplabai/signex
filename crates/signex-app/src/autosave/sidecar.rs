@@ -9,8 +9,11 @@
 //! directory keeps every project clean. The cost is that the name must
 //! encode the document's full path: `<file name>-<hash of the path>.recovery`.
 //!
-//! The sidecar holds exactly the bytes a normal save would write, so a
-//! user can also rescue it by hand (copy it, rename it to `.snxsch`). It
+//! The sidecar holds a complete document a normal open reads, so a user
+//! can also rescue it by hand (copy it, rename it to `.snxsch`). It is not
+//! always byte for byte what Save writes: an autosave embeds the library
+//! bodies, where Save of a project sheet may store them in the project's
+//! table instead. It
 //! is always a different file from the document, and it is written with
 //! [`signex_types::atomic_io::atomic_write`]: a crash mid-autosave leaves
 //! the previous sidecar or the new one, never half of one.
