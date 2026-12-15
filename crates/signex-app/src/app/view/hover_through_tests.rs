@@ -1,13 +1,15 @@
 //! A menu or dialog over the schematic canvas takes the cursor: the canvas
 //! under it gets no hover, so no card shows through the overlay.
 
-use iced::{Point, Size};
+use iced::{Point, Rectangle, Size};
 use signex_types::schematic::{Point as SheetPoint, Symbol};
 
 use super::*;
 use crate::canvas::CanvasEvent;
 use crate::canvas::overlay_camera_tests::graphite_app_showing;
-use crate::layout_probe::{lay_out_texts, messages_for_moves};
+use crate::layout_probe::{
+    lay_out_texts, messages_for_moves, messages_on_click_at, messages_on_scroll_at,
+};
 
 const WINDOW: Size = Size::new(1400.0, 900.0);
 const R6: uuid::Uuid = uuid::Uuid::from_u128(6);
@@ -134,4 +136,103 @@ fn leaving_the_canvas_clears_the_symbol_card() {
     }
     assert_eq!(app.interaction_state.hover_symbol_uuid, None);
     assert!(!card_shown(&app, main), "the card stayed up");
+}
+
+/// The card of the first start lies in one corner (#3951). Everywhere else a
+/// hover, a press and the wheel do what they do without it, and a click on
+/// the sheet closes it (#1994).
+#[test]
+fn the_first_start_card_holds_nothing_back_around_it() {
+    let notch = iced::mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 };
+    let (mut app, main) = app();
+    let canvas = app.canvas_bounds();
+    // The canvas, a button of the bar over it, and labels of the menu bar,
+    // the panels and the status bar.
+    let mut points = vec![
+        canvas.center(),
+        Point::new(canvas.center().x, canvas.y + 28.0),
+    ];
+    let labels = lay_out_texts(app.view(main), WINDOW);
+    points.extend(labels.iter().step_by(5).map(|label| label.bounds.center()));
+    app.ui_state.first_run_tour_open = true;
+    let texts = lay_out_texts(app.view(main), WINDOW);
+    let title = crate::layout_probe::find(&texts, "Welcome to Signex").bounds;
+    let is_around = |at: &Point| at.x < title.x - 30.0 || at.y < title.y - 30.0;
+    let mut answered = 0;
+    for at in points.into_iter().filter(is_around) {
+        let mut with = Vec::new();
+        for open in [false, true] {
+            // A new one each time: the wheel zooms.
+            let (mut app, _) = self::app();
+            app.ui_state.main_window_id = Some(main);
+            app.ui_state.first_run_tour_open = open;
+            let hovered = messages_for_moves(app.view(main), WINDOW, &[at]);
+            let pressed = messages_on_click_at(app.view(main), WINDOW, None, at);
+            let scrolled = messages_on_scroll_at(app.view(main), WINDOW, at, notch);
+            answered += usize::from(open && !pressed.is_empty());
+            with.push(format!("{hovered:?} {pressed:?} {scrolled:?}"));
+        }
+        assert_eq!(with[0], with[1], "at {at}");
+    }
+    assert!(answered >= 5, "only {answered} places take a press");
+
+    // Over the whole card, also where it doesn't react itself, only the card
+    // answers: nothing gets through to what lies under it.
+    let got_it = crate::layout_probe::find(&texts, "Got it").bounds;
+    let card = Rectangle::new(
+        Point::new(title.x - 12.0, title.y - 8.0),
+        Size::new(
+            got_it.x + got_it.width - title.x + 8.0,
+            got_it.y + got_it.height - title.y + 12.0,
+        ),
+    );
+    let at = |app: &Signex, point: Point| {
+        let hovered = messages_for_moves(app.view(main), WINDOW, &[point]);
+        let pressed = messages_on_click_at(app.view(main), WINDOW, None, point);
+        let scrolled = messages_on_scroll_at(app.view(main), WINDOW, point, notch);
+        [hovered, pressed, scrolled].concat()
+    };
+    // The card's own, and the empty message of its wheel guard.
+    let its_own = |m: &Message| {
+        matches!(
+            m,
+            Message::Overlay(_) | Message::Ui(crate::app::UiMsg::Noop)
+        )
+    };
+    let mut under = 0;
+    for row in 0..(card.height / 12.0) as usize {
+        for column in 0..(card.width / 12.0) as usize {
+            let point = Point::new(
+                card.x + 6.0 + column as f32 * 12.0,
+                card.y + 6.0 + row as f32 * 12.0,
+            );
+            app.ui_state.first_run_tour_open = false;
+            under += usize::from(!at(&app, point).is_empty());
+            app.ui_state.first_run_tour_open = true;
+            let through: Vec<_> = at(&app, point)
+                .into_iter()
+                .filter(|m| !its_own(m))
+                .collect();
+            assert!(
+                through.is_empty(),
+                "through the card at {point}: {through:?}"
+            );
+        }
+    }
+    assert!(under >= 5, "only {under} places under the card answer");
+
+    for message in messages_on_click_at(app.view(main), WINDOW, None, canvas.center()) {
+        let _ = app.update(message);
+    }
+    assert!(!app.ui_state.first_run_tour_open, "the card stayed");
+}
+
+/// The canvas is not covered by the card of the first start any more, so the
+/// card of a symbol shows beside it.
+#[test]
+fn a_symbol_card_shows_beside_the_first_start_card() {
+    let (mut app, main) = app();
+    app.ui_state.first_run_tour_open = true;
+    rest_on_symbol(&mut app);
+    assert!(card_shown(&app, main), "no card of the symbol");
 }

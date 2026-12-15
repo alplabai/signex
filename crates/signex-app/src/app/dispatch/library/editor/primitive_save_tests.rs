@@ -175,24 +175,28 @@ fn an_edit_during_the_write_keeps_the_draft_dirty() {
     );
 }
 
+/// Fails a barrier that never opens; never decides a pass.
+const BARRIER_OPENS: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[test]
 fn quit_waits_for_a_running_container_write() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_dirty_symbol(dir.path());
     let task = app.save_primitive_tab_at(&path).expect("save starts");
     let barrier = app.document_state.document_saves.barrier();
+    let observer = barrier.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {
         barrier.wait();
         tx.send(()).expect("send");
     });
+    observer.until_waiting(1);
     assert!(
-        rx.recv_timeout(std::time::Duration::from_millis(200))
-            .is_err(),
+        rx.try_recv().is_err(),
         "the barrier holds while the write has not run"
     );
     let _ = outputs(task);
-    rx.recv_timeout(std::time::Duration::from_secs(5))
+    rx.recv_timeout(BARRIER_OPENS)
         .expect("the barrier opens once the write finished");
     waiter.join().expect("waiter");
     assert!(path.exists());

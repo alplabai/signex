@@ -24,6 +24,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 
 use signex_types::path_key::order_key;
 
+#[cfg(test)]
+mod barrier_observer;
+
 /// Whether two paths name one file on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SameFile {
@@ -159,6 +162,8 @@ struct Ledger {
     /// Jobs handed out and not yet finished (or dropped unrun).
     in_flight: Mutex<usize>,
     idle: Condvar,
+    #[cfg(test)]
+    observer: barrier_observer::WaitObserver,
     /// Per ledger key: paths whose own-write hashes a read (or a close) made
     /// stale while a job held the slot. The next holder of the slot applies
     /// them, so the update thread never waits on a write.
@@ -190,6 +195,8 @@ pub struct SaveBarrier(Arc<Ledger>);
 impl SaveBarrier {
     pub fn wait(&self) {
         let mut in_flight = relock(&self.0.in_flight);
+        #[cfg(test)]
+        let counted = self.arrive(*in_flight);
         while *in_flight > 0 {
             in_flight = self
                 .0
@@ -197,6 +204,8 @@ impl SaveBarrier {
                 .wait(in_flight)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
+        #[cfg(test)]
+        self.leave(counted);
     }
 }
 
@@ -988,16 +997,18 @@ mod tests {
         let job = saves.begin("a.snxsch".into(), Vec::new());
         let barrier = saves.barrier();
         let (tx, rx) = std::sync::mpsc::channel();
+        let observer = barrier.clone();
         let waiter = std::thread::spawn(move || {
             barrier.wait();
             tx.send(()).unwrap();
         });
-        assert!(
-            rx.recv_timeout(std::time::Duration::from_millis(150))
-                .is_err()
-        );
+        observer.until_waiting(1);
+        assert!(rx.try_recv().is_err(), "the wait ended with a job unrun");
         job.run().unwrap();
-        rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        // Fails a barrier that never opens; never decides a pass.
+        const OPENS: std::time::Duration = std::time::Duration::from_secs(5);
+        rx.recv_timeout(OPENS)
+            .expect("the barrier opens once the job ran");
         waiter.join().unwrap();
     }
 
