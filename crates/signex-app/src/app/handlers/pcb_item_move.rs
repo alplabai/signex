@@ -280,6 +280,8 @@ impl Signex {
     /// member was pressed. A locked member refuses the whole drag at the
     /// press, which then carries nothing. A footprint text drag, a refused
     /// press and a press that replaced the selection are left as they are.
+    /// It does not repaint: the caller repaints once the carry has its
+    /// offset, so the drag preview is not built at no offset first (#3957).
     pub(super) fn widen_drag_to_selection(&mut self) {
         let Some(carry) = self
             .live_carry(CarryKind::Drag)
@@ -323,7 +325,6 @@ impl Signex {
                 carry.via_tracks = via_tracks;
             }
         }
-        self.refresh_pcb_highlight();
     }
 
     /// The offset of a mixed carry for a pointer gone from `from` to `to`:

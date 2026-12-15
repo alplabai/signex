@@ -238,7 +238,9 @@ impl Signex {
                     || self.start_item_drag(&path, from, reach))
             {
                 self.widen_drag_to_selection();
-                self.carry_to(from, to);
+                if !self.carry_to(from, to) {
+                    self.refresh_pcb_highlight();
+                }
                 return;
             }
             let mut footprints = match pick {
