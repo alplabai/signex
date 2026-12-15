@@ -266,7 +266,13 @@ impl Signex {
             if pick.is_some() {
                 self.widen_drag_to_selection();
             }
-            self.refresh_pcb_highlight();
+            // One repaint, at the carry's first offset: a repaint before it
+            // would build the drag preview at no offset, only for this step
+            // to build it again (#3957).
+            if !self.carry_to(from, to) {
+                self.refresh_pcb_highlight();
+            }
+            return;
         }
         self.carry_to(from, to);
     }
@@ -507,9 +513,11 @@ impl Signex {
         view
     }
 
-    fn carry_to(&mut self, from: Point, to: Point) {
+    /// Move this window's carry to the offset of `from` → `to`, repainting
+    /// when the offset changed. Whether it repainted.
+    fn carry_to(&mut self, from: Point, to: Point) -> bool {
         let Some(board) = self.active_pcb() else {
-            return;
+            return false;
         };
         let Some(carry) = self
             .interaction_state
@@ -517,24 +525,24 @@ impl Signex {
             .as_ref()
             .filter(|_| self.has_own_pcb_carry())
         else {
-            return;
+            return false;
         };
         let delta = if carry.text.is_some() {
             // A text follows the pointer exactly (#2368).
             Point::new(to.x - from.x, to.y - from.y)
         } else if carry.is_mixed() {
             let Some(delta) = self.mixed_drag_delta(carry, from, to) else {
-                return;
+                return false;
             };
             delta
         } else if !carry.vias.is_empty() {
             let Some(delta) = self.via_preview_delta(carry, from, to) else {
-                return;
+                return false;
             };
             delta
         } else if !carry.items.is_empty() || !carry.rooms.is_empty() {
             let Some(delta) = self.item_drag_delta(carry, from, to) else {
-                return;
+                return false;
             };
             delta
         } else {
@@ -553,7 +561,9 @@ impl Signex {
         {
             carry.delta = delta;
             self.refresh_pcb_highlight();
+            return true;
         }
+        false
     }
 
     fn drop_pcb_carry(&mut self, from: Point, to: Point) {

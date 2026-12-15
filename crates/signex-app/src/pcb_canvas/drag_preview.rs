@@ -44,6 +44,9 @@ pub(super) struct DragPreview {
     moving: Option<MovingScene>,
     /// The board under the carry and its pour fills (#3957).
     pours: Option<Arc<PourBase>>,
+    /// How many times `moving` was built since the preview began (#3957).
+    #[cfg(test)]
+    moving_builds: usize,
 }
 
 /// The board a drag preview leaves in place and its pour fills, read once
@@ -124,6 +127,8 @@ impl PcbCanvas {
             held,
             moving: None,
             pours: None,
+            #[cfg(test)]
+            moving_builds: 0,
         });
     }
 
@@ -168,7 +173,18 @@ impl PcbCanvas {
                 bounds,
                 texts: snapshot.texts,
             });
+            #[cfg(test)]
+            {
+                preview.moving_builds += 1;
+            }
         }
+    }
+
+    /// How many times the carried footprints' scene was built since the
+    /// preview began; 0 without a preview.
+    #[cfg(test)]
+    pub(crate) fn drag_preview_moving_builds(&self) -> usize {
+        self.drag_preview.as_ref().map_or(0, |p| p.moving_builds)
     }
 
     /// End a drag preview: the board content is the snapshot it replaced.
