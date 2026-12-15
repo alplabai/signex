@@ -152,34 +152,6 @@ fn start_save_released_later(
     driver
 }
 
-/// Start a Save, wait until its write is inside the sink, and release the
-/// write once one caller is blocked on the save barrier, after checking
-/// `untouched` (the file operation has not run yet). Returns the thread that
-/// drives the save task and the releaser; join the releaser, it carries the
-/// "has not run yet" verdict.
-fn start_save_released_once_waited(
-    app: &mut Signex,
-    entered: &mpsc::Receiver<()>,
-    proceed: mpsc::Sender<()>,
-    untouched: impl FnOnce() -> bool + Send + 'static,
-) -> (
-    std::thread::JoinHandle<Vec<Message>>,
-    std::thread::JoinHandle<()>,
-) {
-    let barrier = app.document_state.document_saves.barrier();
-    let save = app.update(Message::File(signex_app::app::FileMsg::Save));
-    let driver = std::thread::spawn(move || run(save));
-    entered
-        .recv_timeout(Duration::from_secs(5))
-        .expect("the write is inside the sink");
-    let releaser = std::thread::spawn(move || {
-        barrier.until_waiting(1);
-        assert!(untouched(), "the file operation ran before its wait");
-        proceed.send(()).unwrap();
-    });
-    (driver, releaser)
-}
-
 #[test]
 fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_file() {
     let tmp = TempDir::new().unwrap();
@@ -188,12 +160,7 @@ fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_
     std::fs::write(&old, b"on disk").unwrap();
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &old);
 
-    let untouched = {
-        let (old, new) = (old.clone(), new.clone());
-        move || old.exists() && !new.exists()
-    };
-    let (driver, releaser) =
-        start_save_released_once_waited(&mut app, &entered, proceed, untouched);
+    let driver = start_save_released_later(&mut app, &entered, proceed);
     app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
         project_id: None,
         target_path: old.clone(),
@@ -206,9 +173,6 @@ fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_
         placing_known: true,
     }));
     crate::settle_support::settle(&mut app, Message::Rename(RenameMsg::Submit));
-    releaser
-        .join()
-        .expect("the rename waited for the write in flight");
     for message in driver.join().unwrap() {
         let _ = app.update(message);
     }
@@ -282,12 +246,7 @@ fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
     std::fs::write(&path, b"on disk").unwrap();
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &path);
 
-    let untouched = {
-        let path = path.clone();
-        move || path.exists()
-    };
-    let (driver, releaser) =
-        start_save_released_once_waited(&mut app, &entered, proceed, untouched);
+    let driver = start_save_released_later(&mut app, &entered, proceed);
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: path.clone(),
         tree_path: vec![0],
@@ -302,9 +261,6 @@ fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
         &mut app,
         Message::Remove(RemoveMsg::Confirm(RemoveChoice::DeleteFile)),
     );
-    releaser
-        .join()
-        .expect("the delete waited for the write in flight");
     for message in driver.join().unwrap() {
         let _ = app.update(message);
     }

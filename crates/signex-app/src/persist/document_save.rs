@@ -24,7 +24,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 
 use signex_types::path_key::order_key;
 
-#[cfg(any(test, feature = "__internal_tests"))]
+#[cfg(test)]
 mod barrier_observer;
 
 /// Whether two paths name one file on disk.
@@ -162,7 +162,7 @@ struct Ledger {
     /// Jobs handed out and not yet finished (or dropped unrun).
     in_flight: Mutex<usize>,
     idle: Condvar,
-    #[cfg(any(test, feature = "__internal_tests"))]
+    #[cfg(test)]
     observer: barrier_observer::WaitObserver,
     /// Per ledger key: paths whose own-write hashes a read (or a close) made
     /// stale while a job held the slot. The next holder of the slot applies
@@ -195,7 +195,7 @@ pub struct SaveBarrier(Arc<Ledger>);
 impl SaveBarrier {
     pub fn wait(&self) {
         let mut in_flight = relock(&self.0.in_flight);
-        #[cfg(any(test, feature = "__internal_tests"))]
+        #[cfg(test)]
         let counted = self.arrive(*in_flight);
         while *in_flight > 0 {
             in_flight = self
@@ -204,7 +204,7 @@ impl SaveBarrier {
                 .wait(in_flight)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
-        #[cfg(any(test, feature = "__internal_tests"))]
+        #[cfg(test)]
         self.leave(counted);
     }
 }

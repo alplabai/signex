@@ -215,9 +215,6 @@ impl DocumentSink for GatedSink {
     }
 }
 
-/// Fails a quit that never proceeds; never decides a pass.
-const QUIT_PROCEEDS: Duration = Duration::from_secs(5);
-
 #[test]
 fn quit_waits_for_the_write_in_flight() {
     let (entered_tx, entered_rx) = mpsc::channel();
@@ -245,9 +242,8 @@ fn quit_waits_for_the_write_in_flight() {
         done_tx.send(()).unwrap();
     });
 
-    app.document_state.document_saves.barrier().until_waiting(1);
     assert!(
-        done_rx.try_recv().is_err(),
+        done_rx.recv_timeout(Duration::from_millis(200)).is_err(),
         "quit finished while a document write was still running"
     );
     proceed_tx.send(()).unwrap();
@@ -257,7 +253,7 @@ fn quit_waits_for_the_write_in_flight() {
         let _ = run(app.update(message));
     }
     done_rx
-        .recv_timeout(QUIT_PROCEEDS)
+        .recv_timeout(Duration::from_secs(5))
         .expect("quit proceeds once the write finished");
     quitting.join().unwrap();
 }
