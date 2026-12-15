@@ -5,6 +5,7 @@
 //! "Connectivity".
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::BuildHasher;
 
 use signex_types::schematic::{LabelType, Point, SchematicSheet, normalize_port_name};
 use uuid::Uuid;
@@ -364,7 +365,10 @@ pub(crate) fn entry_joins(sheet: &SchematicSheet) -> HashMap<Key, Key> {
 /// Join, in the net union-find `parent`, the nets wired to same-path entries
 /// of every bundle of `sheet`. A sheet without harness objects is left as it
 /// is. The one call [`crate::build`]'s per-sheet derivation makes.
-pub(crate) fn join_entry_nets(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) {
+pub(crate) fn join_entry_nets<S: BuildHasher>(
+    sheet: &SchematicSheet,
+    parent: &mut HashMap<Key, Key, S>,
+) {
     for (key, join) in entry_joins(sheet) {
         union(parent, key, join);
     }
