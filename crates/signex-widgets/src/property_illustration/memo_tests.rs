@@ -3,7 +3,7 @@ use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::super::callout_layout::fitted_height;
 use super::super::*;
-use super::{DrawKey, Memo};
+use super::{DrawInputs, Memo};
 
 const W: FieldId = FieldId::new("w");
 
@@ -11,47 +11,69 @@ const W: FieldId = FieldId::new("w");
 fn drawing(label: &'static str) -> Illustration {
     let text = TextLabel {
         at: Point::new(20.0, 20.0),
-        text: crate::label::raw(label),
+        text: signex_i18n::UserText::new(label).into(),
         anchor: Anchor::default(),
         role: TextRole::Caption,
     };
     Illustration::new(100.0, 60.0).part(Part::label(text, Ink::Secondary).linked(W))
 }
 
-fn key(illustration: Illustration, hover: IllustrationHover, size: Size) -> DrawKey {
-    DrawKey {
+/// The drawing as `illustration`, `hover` and `size` show it, in `theme`.
+fn shown(
+    memo: &Memo,
+    illustration: &Illustration,
+    hover: &IllustrationHover,
+    size: Size,
+    theme: ThemeId,
+) -> bool {
+    memo.keep_if_same(DrawInputs {
         illustration,
         hover,
-        palette: Palette::from_tokens(&theme_tokens(ThemeId::DEFAULT)),
+        palette: Palette::from_tokens(&theme_tokens(theme)),
         metrics: Metrics::new(10.0),
         size,
-    }
+    })
 }
 
-/// The height kept is the one worked out for these very inputs.
+/// The height kept is the one worked out for these very inputs; each input
+/// is changed alone, to a value whose fresh height differs.
 #[test]
 fn the_height_is_kept_for_the_same_inputs_only() {
     let memo = Memo::default();
     let metrics = Metrics::new(10.0);
-    let (a, b) = (drawing("Width"), drawing("A much longer label here"));
-    for (illustration, width) in [
-        (&a, 300.0),
-        (&a, 300.0),
-        (&a, 80.0),
-        (&b, 80.0),
-        (&a, 300.0),
+    let long = drawing("A much longer label than the drawing is wide");
+    let (wide, narrow) = (400.0, 60.0);
+    assert_ne!(
+        fitted_height(&long, wide, &metrics),
+        fitted_height(&long, narrow, &metrics),
+        "the widths must give different heights"
+    );
+    let short = drawing("W");
+    assert_ne!(
+        fitted_height(&long, narrow, &metrics),
+        fitted_height(&short, narrow, &metrics),
+        "the labels must give different heights"
+    );
+    let larger = Metrics::new(20.0);
+    assert_ne!(
+        fitted_height(&long, wide, &metrics),
+        fitted_height(&long, wide, &larger),
+        "the text sizes must give different heights"
+    );
+    for (illustration, width, metrics) in [
+        (&long, wide, &metrics),
+        (&long, wide, &metrics),
+        (&long, narrow, &metrics),
+        (&short, narrow, &metrics),
+        (&long, wide, &larger),
+        (&long, wide, &metrics),
     ] {
         assert_eq!(
-            memo.fitted_height(illustration, width, &metrics),
-            fitted_height(illustration, width, &metrics),
+            memo.fitted_height(illustration, width, metrics),
+            fitted_height(illustration, width, metrics),
             "{width}"
         );
     }
-    let larger = Metrics::new(20.0);
-    assert_eq!(
-        memo.fitted_height(&a, 300.0, &larger),
-        fitted_height(&a, 300.0, &larger)
-    );
 }
 
 /// The drawing is drawn again whenever anything it shows changes, and only
@@ -59,36 +81,19 @@ fn the_height_is_kept_for_the_same_inputs_only() {
 #[test]
 fn the_drawing_is_forgotten_whenever_what_it_shows_changes() {
     let memo = Memo::default();
-    let size = Size::new(240.0, 120.0);
+    let (size, wider) = (Size::new(240.0, 120.0), Size::new(300.0, 120.0));
+    let (width, height) = (drawing("Width"), drawing("Height"));
     let none = IllustrationHover::default();
     let mut lit = IllustrationHover::default();
     lit.update(IllustrationMsg::FieldHovered(W));
-    assert!(
-        memo.keep_if_same(key(drawing("Width"), none.clone(), size)),
-        "first frame"
-    );
-    assert!(
-        !memo.keep_if_same(key(drawing("Width"), none.clone(), size)),
-        "same frame"
-    );
-    assert!(
-        memo.keep_if_same(key(drawing("Width"), lit.clone(), size)),
-        "a hovered field"
-    );
-    assert!(
-        memo.keep_if_same(key(drawing("Width"), none.clone(), size)),
-        "hover gone"
-    );
-    assert!(
-        memo.keep_if_same(key(drawing("Height"), none.clone(), size)),
-        "another label"
-    );
-    let wider = Size::new(300.0, 120.0);
-    assert!(
-        memo.keep_if_same(key(drawing("Height"), none.clone(), wider)),
-        "another size"
-    );
-    let mut dark = key(drawing("Height"), none, wider);
-    dark.palette = Palette::from_tokens(&theme_tokens(ThemeId::GraphiteDark));
-    assert!(memo.keep_if_same(dark), "another theme");
+    let light = ThemeId::GraphiteLight;
+    assert!(shown(&memo, &width, &none, size, light), "first frame");
+    assert!(!shown(&memo, &width, &none, size, light), "same frame");
+    assert!(shown(&memo, &width, &lit, size, light), "a hovered field");
+    assert!(shown(&memo, &width, &none, size, light), "hover gone");
+    assert!(shown(&memo, &height, &none, size, light), "another label");
+    assert!(shown(&memo, &height, &none, wider, light), "another size");
+    let dark = ThemeId::GraphiteDark;
+    assert!(shown(&memo, &height, &none, wider, dark), "another theme");
+    assert!(!shown(&memo, &height, &none, wider, dark), "the same again");
 }

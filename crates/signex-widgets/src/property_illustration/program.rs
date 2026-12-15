@@ -10,7 +10,7 @@ use super::geometry::Fit;
 use super::hover::{IllustrationHover, IllustrationMsg};
 use super::illustration::Illustration;
 use super::label_room::LabelRoom;
-use super::memo::{DrawKey, Memo};
+use super::memo::{DrawInputs, Memo};
 use super::metrics::Metrics;
 use super::palette::Palette;
 
@@ -89,9 +89,9 @@ impl canvas::Program<IllustrationMsg> for Kept {
     ) -> Vec<canvas::Geometry> {
         let program = &self.0;
         // The font is the one the app launched with; it does not change.
-        let _ = state.keep_if_same(DrawKey {
-            illustration: program.illustration.clone(),
-            hover: program.hover.clone(),
+        let _ = state.keep_if_same(DrawInputs {
+            illustration: &program.illustration,
+            hover: &program.hover,
             palette: program.palette,
             metrics: program.metrics,
             size: bounds.size(),

@@ -8,7 +8,6 @@ use signex_widgets::property_illustration::{
     Anchor, FieldId, Illustration, IllustrationHover, IllustrationMsg, Ink, Part, TextLabel,
     TextRole, property_illustration,
 };
-use signex_widgets::raw;
 
 use crate::layout_probe::Capture;
 
@@ -27,7 +26,7 @@ struct Shown {
 fn drawing(label: &'static str) -> Illustration {
     let text = TextLabel {
         at: Point::new(20.0, 20.0),
-        text: raw(label),
+        text: signex_i18n::UserText::new(label).into(),
         anchor: Anchor::default(),
         role: TextRole::Caption,
     };
