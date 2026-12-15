@@ -10,8 +10,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use signex_net::ProjectRoot;
 use signex_net::assemble::{AssembledGraph, ChildReferenceRefusal};
+use signex_net::{ProjectRoot, StitchIssue};
 use signex_types::path_key::CaseFold;
 use signex_types::project::{ChannelNaming, ErcWaiver, SheetRule, SheetRuleScope};
 use signex_types::schematic::SchematicSheet;
@@ -144,6 +144,9 @@ pub struct ProjectErcReport {
     /// Child references a child-space finding named that resolve outside
     /// their parent's folder, in the order met; the caller says them.
     pub refused_references: Vec<ChildReferenceRefusal>,
+    /// The issues the stitcher reported for the graph the run checked, for
+    /// the caller's check report (#3920).
+    pub stitch_issues: Vec<StitchIssue>,
     /// How many sheets, symbols and nets the run checked, in that order (#85).
     pub checked: [usize; 3],
     /// How many sheet contexts the run projected (#998).
@@ -310,6 +313,7 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
         net_waived,
         waived_hidden,
         refused_references,
+        stitch_issues: graph.issues.clone(),
         checked,
         projected_sheets: hierarchy_memo.projected_count(),
         summary,

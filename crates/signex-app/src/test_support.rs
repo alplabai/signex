@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 /// RAII guard: while alive, `dir` rejects new-file creation. Restores
 /// permissions on drop so the tempdir this is used inside still cleans
 /// up normally.
+#[derive(Debug)]
 pub struct DenyNewFiles {
     dir: PathBuf,
 }

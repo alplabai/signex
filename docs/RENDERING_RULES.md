@@ -500,6 +500,11 @@ pan, lies inside what the build holds. The key is the scale, turn, display
 scale, viewport and scene generation (`content::BuiltAt`);
 `clear_content_cache`, a new snapshot and a turn drop the build.
 
+Dashed lines (the ratsnest) are laid for the build's clip rectangle, never
+for the viewport alone: a pan reuses them, so a dash laid only for the view
+would go missing after the first pan (#3949;
+`renderer_scene_canvas::dash_tests`).
+
 **The build is split across threads.** The visible primitives are listed in
 `CPU_PCB_DRAW_ORDER`, cut into up to eight contiguous runs of about equal
 work and tessellated one frame per run on scoped threads

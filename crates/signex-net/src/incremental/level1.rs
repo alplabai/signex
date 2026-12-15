@@ -6,11 +6,10 @@
 //! ones `net_signatures` is made of, so a cluster here is exactly a piece of
 //! the net it ends up in.
 
-use std::collections::HashMap;
-
 use signex_types::schematic::{InstancePath, LabelType, Point, SchematicSheet};
 use uuid::Uuid;
 
+use crate::PointMap;
 use crate::build::{
     SegmentIndex, SheetConnectivity, anchor_point, collect_net_labels, collect_terminals_at,
     power_name_carriers, pt_key,
@@ -40,8 +39,8 @@ pub(super) struct Cluster {
 
 /// The physical union-find of a (part of a) sheet and its clusters by root.
 pub(super) struct Level1 {
-    pub(super) parent: HashMap<Key, Key>,
-    pub(super) clusters: HashMap<Key, Cluster>,
+    pub(super) parent: PointMap<Key, Key>,
+    pub(super) clusters: PointMap<Key, Cluster>,
     pub(super) index: SegmentIndex,
 }
 
@@ -67,7 +66,10 @@ pub(super) fn derive_level1(
     let labels = collect_net_labels(sheet, &mut parent);
     let ports = power_name_carriers(sheet, &mut parent);
 
-    let mut clusters: HashMap<Key, Cluster> = HashMap::new();
+    // At most one cluster per root that a pin, sheet pin, label or port names.
+    let roots = terminals.len() + sheet_pins.len() + labels.len() + ports.len();
+    let mut clusters: PointMap<Key, Cluster> =
+        PointMap::with_capacity_and_hasher(roots, Default::default());
     for (root, found) in terminals {
         for (terminal, at) in found {
             if keep(pt_key(&at)) {
@@ -108,7 +110,7 @@ pub(super) fn derive_level1(
 }
 
 /// Every key of `parent` mapped to its root, so later reads need no `&mut`.
-pub(super) fn compress(parent: &mut HashMap<Key, Key>) -> HashMap<Key, Key> {
+pub(super) fn compress(parent: &mut PointMap<Key, Key>) -> PointMap<Key, Key> {
     let keys: Vec<Key> = parent.keys().copied().collect();
     keys.into_iter().map(|k| (k, find(parent, k))).collect()
 }

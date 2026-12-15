@@ -11,6 +11,9 @@
 
 pub mod uf;
 
+mod point_hash;
+pub use point_hash::{PointMap, PointSet};
+
 pub mod board;
 
 mod parts;

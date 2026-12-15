@@ -1,5 +1,10 @@
 # Renames and deletes off the UI thread (#859)
 
+This page describes today's code. The decided end state (one write ledger,
+path operations as composite effects, `SaveBarrier` removed) and the
+walkthroughs of the four path operations are in
+[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1).
+
 ## Registry (`app/path_ops.rs`)
 
 Filesystem moves and deletes that run off the UI thread (#859).

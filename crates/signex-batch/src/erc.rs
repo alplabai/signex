@@ -269,11 +269,16 @@ pub(crate) fn unread_sheet_notes(set: &SheetSet, label: &str) -> Vec<String> {
     for path in &set.assembled.absent {
         notes.push(format!("{label}: sheet {} was not found", path.display()));
     }
-    // Not read, like an absent page: the run goes on without it (#3638).
-    for refusal in &set.refused_pages {
-        notes.push(format!("{label}: {refusal}; it was not read"));
-    }
+    notes.extend(refused_page_notes(set, label));
     notes
+}
+
+/// Lines for the declared pages the project refused, each led by `label`:
+/// not read, like an absent page, and the run goes on without them (#3638).
+pub(crate) fn refused_page_notes(set: &SheetSet, label: &str) -> Vec<String> {
+    (set.refused_pages.iter())
+        .map(|refusal| format!("{label}: {refusal}; it was not read"))
+        .collect()
 }
 
 /// Why the run cannot be trusted to have checked the whole project, when it
