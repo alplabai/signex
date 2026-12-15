@@ -367,4 +367,4 @@ impl Signex {
 
 #[cfg(test)]
 #[path = "detached_modals_tests.rs"]
-mod tests;
+pub(crate) mod tests;
