@@ -1070,6 +1070,44 @@ draws each piece as copper and strokes the outline, on the GPU and the CPU
 paths alike. A pour shown before its fill is computed (a preview on the
 cursor) is drawn as its outline alone.
 
+#### Refill after a move
+
+A drag step, a drop and an undo fill again only the pours the change can
+reach (#3957): `pcb_geom::zone_fills_after` takes the fills of the board
+before and keeps every other pour's fill. The result is the same as
+`zone_fills` of the new board. `crates/signex-engine/tests/routing/zone_refill_corpus.rs`
+pins it per PR on every footprint of the fixed routing boards and on three
+parts of `tokay-lite-rev3-2` (skipped, with a note, when that file is a Git
+LFS pointer); its `#[ignore]`d release test samples eight seeded parts of
+every routing corpus board, each moved as a drop and as a drag.
+
+What one pour's fill reads: its own zone and the board's clearance rule;
+the pads, free pads, tracks, free arcs, vias, and drawings and strings on
+copper near it; the other zones (keepouts, cutouts, solid copper); the
+board sketch's keepouts; the pockets and through cutouts (the board
+sketch's and the placed parts'), the stack and the thickness; the board
+outline; the pads of its net, for thermal relief; and the fills of the
+pours before it in the fill order.
+
+`changes` compares the two boards item by item (footprints, free pads,
+tracks, free arcs, vias, drawings, strings, by id). Anything else that
+differs fills every pour: the outline, any zone, the sketch, the stack,
+the rules, a changed part with a cutout or pocket, a repeated id, or
+unchanged items in another order. Otherwise `zones_affected_by` takes:
+
+- (a) every pour whose outline box, grown by its clearance, meets the box
+  of the changed copper, at its old or its new place, grown by the same
+  clearance, on a layer they share;
+- (b) every pour of a net a changed pad has: its relief ring reaches out by
+  the air gap, which may be wider than the clearance;
+- (c) every pour after one already taken, in fill order, that clears its
+  fill: another net, a shared layer, and the earlier outline box grown by
+  the later pour's clearance meets the later one's reach. One pass in fill
+  order closes the set.
+
+A pour the geometry cannot place is always taken. Unchanged items keep
+their board order, so a kept pour's inputs are the same, in the same order.
+
 ## String
 
 `place_board_string` (no default key). Each click places a string

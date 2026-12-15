@@ -36,6 +36,9 @@ pub struct PcbRatsnest {
     route: Option<(RouteRatsKey, RouteRats)>,
     /// The pour fills of the board the lines were computed for.
     fills: ZoneFills,
+    /// That board: the next refresh refills from it only the pours its
+    /// changes can reach (#3957).
+    board: Option<PcbBoard>,
     /// Hidden net numbers per board: a net number means nothing off its board.
     hidden_nets: BTreeMap<PathBuf, BTreeSet<u32>>,
     /// The status bar's Routed and Unrouted counts (#2460) of every board
@@ -56,7 +59,11 @@ impl PcbRatsnest {
         if key.is_some() && key == self.key {
             return;
         }
-        self.fills = pcb_geom::zone_fills(board);
+        self.fills = match &self.board {
+            Some(before) => pcb_geom::zone_fills_after(before, &self.fills, board),
+            None => pcb_geom::zone_fills(board),
+        };
+        self.board = Some(board.clone());
         self.lines = pcb_geom::ratsnest_with_fills(board, &self.fills);
         if let Some((path, revision)) = &key {
             let counts = pcb_geom::connection_counts(board, &self.lines);
@@ -107,6 +114,7 @@ impl PcbRatsnest {
     /// refresh computes them again (Repour, #2216).
     pub(crate) fn invalidate(&mut self) {
         self.key = None;
+        self.board = None;
     }
 
     /// How many nets of `board` have their ratsnest hidden.

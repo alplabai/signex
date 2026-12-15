@@ -98,6 +98,53 @@ fn a_footprint_drag_keeps_its_pads_nets_bright_under_the_preview_until_esc() {
     assert!(drawn_nets(&app).is_empty(), "and the board comes back");
 }
 
+/// A press on U1's net-1 pad that has not moved yet: the drag starts at no
+/// offset.
+fn press_without_move(app: &mut Signex) {
+    let at = Point::new(8.0, 10.0);
+    let _ = app.update(crate::app::Message::PcbCanvas(
+        crate::pcb_canvas::PcbCanvasMsg::FootprintDragged {
+            from: at,
+            to: at,
+            tolerance_mm: 0.05,
+            leaves_tracks: false,
+        },
+    ));
+}
+
+/// #3957: the press repaints once, after the carry has its offset; with
+/// none yet it still brightens the carried pads' nets under the preview.
+#[test]
+fn a_press_without_a_move_brightens_the_carried_nets() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with_board(dir.path());
+    press_without_move(&mut app);
+    let canvas = &app.interaction_state.pcb_canvas;
+    assert!(canvas.previews_drag());
+    assert_eq!(canvas.drag_preview_moving_builds(), 1);
+    assert_eq!(drawn_nets(&app), [1, 2]);
+}
+
+/// #3957: a highlighted net stays the one in focus through such a press.
+#[test]
+fn a_press_without_a_move_keeps_a_highlighted_net_in_focus() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    app.interaction_state.pcb_query.net_highlight =
+        Some(crate::app::state::pcb_query::BoardNetHighlight {
+            path,
+            net: 3,
+            name: "3".into(),
+        });
+    app.refresh_pcb_highlight();
+    assert_eq!(drawn_nets(&app), [3]);
+    press_without_move(&mut app);
+    let canvas = &app.interaction_state.pcb_canvas;
+    assert!(canvas.previews_drag());
+    assert_eq!(canvas.drag_preview_moving_builds(), 1);
+    assert_eq!(drawn_nets(&app), [3]);
+}
+
 #[test]
 fn a_move_of_a_track_and_a_via_keeps_their_nets_bright_until_it_ends() {
     let dir = tempfile::tempdir().unwrap();

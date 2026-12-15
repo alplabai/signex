@@ -17,11 +17,16 @@
 //! islands are dropped (`shape`).
 //! Rules and what is not modelled: `docs/PCB_TOOLS.md`, "Polygon Pour".
 
+mod affected;
+mod changes;
 mod islands;
 mod obstacles;
+mod refill;
 mod relief;
 mod shape;
 
+pub use affected::zones_affected_by;
+pub use refill::zone_fills_after;
 pub use shape::shaped_outline_mm;
 
 use std::cmp::Reverse;
@@ -151,11 +156,29 @@ pub fn zone_fills_of_nets(board: &PcbBoard, nets: &BTreeSet<u32>) -> ZoneFills {
 
 /// The fills of the pours `order` names, in that order.
 fn fill_in_order(board: &PcbBoard, order: Vec<usize>, pockets: bool) -> ZoneFills {
+    fill_keeping(board, order, pockets, |_| None)
+}
+
+/// [`fill_in_order`], but a pour `kept` has a result for takes that result
+/// and is not filled again (`refill`, #3957).
+fn fill_keeping(
+    board: &PcbBoard,
+    order: Vec<usize>,
+    pockets: bool,
+    kept: impl Fn(usize) -> Option<Result<ZoneFill, Unfilled>>,
+) -> ZoneFills {
     let inside = board_area(board);
     let mut fills: Vec<ZoneFill> = Vec::with_capacity(order.len());
     let mut unfilled = Vec::new();
     for index in order {
         let zone = &board.zones[index];
+        if let Some(result) = kept(index) {
+            match result {
+                Ok(fill) => fills.push(fill),
+                Err(why) => unfilled.push((index, zone.uuid, why)),
+            }
+            continue;
+        }
         if zone.is_unfilled_pour() {
             unfilled.push((index, zone.uuid, Unfilled::UntilRepour));
             continue;
