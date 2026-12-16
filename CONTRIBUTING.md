@@ -101,6 +101,10 @@ To use Signex, or to judge or report its speed, build with `--release`;
 performance numbers and bug reports about speed need a release build
 (`docs/PERFORMANCE.md`).
 
+Debug builds keep only file and line debug info, as CI does, which makes
+building and linking faster. To see local variables in a debugger, build with
+`CARGO_PROFILE_DEV_DEBUG=full cargo build`.
+
 The release packages for Linux are built on Ubuntu 22.04 so they need glibc
 2.35 or newer (`scripts/check_glibc_ceiling.sh`, #1688); a build from source
 links against your own glibc.

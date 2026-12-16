@@ -299,6 +299,11 @@ solidcore = { git = "https://github.com/alplabai/solidcore", rev = "ed9798b679d1
 [profile.release]
 strip = "symbols"
 
+# Debug builds keep file:line only, as CI does: faster builds and links (#3969).
+# For local variables in a debugger, build with CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+
 # The TOML parser runs optimised in debug and test builds too. A document's
 # extras are TOML; unoptimised, a sheet with thousands of child sheets takes
 # over a second to read, which slows every dev run and the sheet-reference
