@@ -676,7 +676,8 @@ crate_deps="$(awk -F'\t' -v OFS='\t' '
 #     io-block crate's name nowhere there, both read as syntax (comments,
 #     strings and test code left out), and no file re-exports one (`pub use`
 #     or `pub extern crate`), an adapter crate re-exporting an io-block crate
-#     included. Inside an adapter crate a restricted visibility
+#     included; the statement must name the crate, so a re-export through a
+#     local alias or module path is not caught (see io-census.md). Inside an adapter crate a restricted visibility
 #     (`pub(crate)`, `pub(super)`, `pub(in ..)`) is no re-export of an
 #     io-block crate: the item cannot leave the adapter. Elsewhere any
 #     visibility counts, since a listed file's `pub(crate)` alias would hand
