@@ -5,6 +5,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+# The end-to-end tests are a few test binaries, not one per file: each binary
+# linked the whole app again (#3969). The [[test]] list is at the end.
+autotests = false
 
 [lib]
 name = "signex_app"
@@ -263,3 +266,71 @@ let_underscore_must_use = "deny"
 
 [package.metadata.signex]
 role = "app"
+
+# The end-to-end test binaries (#3969). The files that write the per-process
+# prefs file, read the process-wide diagnostics ring or switch the config
+# root stay binaries of their own; see the first line of each file.
+
+[[test]]
+name = "app"
+path = "tests/app.rs"
+
+[[test]]
+name = "screens"
+path = "tests/screens.rs"
+
+[[test]]
+name = "probes"
+path = "tests/probes.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+
+[[test]]
+name = "headless_quit_failure"
+path = "tests/headless_quit_failure.rs"
+
+[[test]]
+name = "language_persistence"
+path = "tests/language_persistence.rs"
+
+[[test]]
+name = "recent_projects_tests"
+path = "tests/recent_projects_tests.rs"
+
+[[test]]
+name = "rule_profiles_first_launch"
+path = "tests/rule_profiles_first_launch.rs"
+
+[[test]]
+name = "test_prefs_root"
+path = "tests/test_prefs_root.rs"
+
+[[test]]
+name = "regression"
+path = "tests/regression.rs"
+
+[[test]]
+name = "distributor_settings_mouser_flow"
+path = "tests/distributor_settings_mouser_flow.rs"
+
+[[test]]
+name = "footprint_async_sketch_solve"
+path = "tests/footprint_async_sketch_solve.rs"
+
+[[test]]
+name = "footprint_non_finite_fields"
+path = "tests/footprint_non_finite_fields.rs"
+
+[[test]]
+name = "library_external_poll"
+path = "tests/library_external_poll.rs"
+
+[[test]]
+name = "library_rename"
+path = "tests/library_rename.rs"
+
+[[test]]
+name = "locale_invariance"
+path = "tests/locale_invariance.rs"

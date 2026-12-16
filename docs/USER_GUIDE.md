@@ -7,7 +7,7 @@ installed Rust. You do not need either.
 
 <!-- The screenshots in this guide are rendered headlessly, not captured by hand.
 Regenerate assets/screenshots/guide-*.png with:
-cargo test -p signex-app --test guide_screenshots -- --ignored
+cargo test -p signex-app --test screens -- --ignored guide_screenshots::
 (needs a GPU adapter; the test skips itself without one). -->
 
 It describes the application as it is on the `trunk` branch. Where a step

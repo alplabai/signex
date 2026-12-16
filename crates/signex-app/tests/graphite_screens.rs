@@ -6,7 +6,7 @@
 //! and run
 //!
 //! ```text
-//! GRAPHITE_SHOTS_DIR=out cargo test -p signex-app --test graphite_screens -- --ignored
+//! GRAPHITE_SHOTS_DIR=out cargo test -p signex-app --test screens -- --ignored graphite_screens::
 //! ```
 //!
 //! `GRAPHITE_ONLY` also takes a comma-separated list. A screen name it lists
@@ -20,9 +20,7 @@
     reason = "integration tests discard Results with `let _ = ...` routinely; see regression.rs"
 )]
 
-#[path = "regression/settle_support.rs"]
-#[allow(dead_code)]
-mod settle_support;
+use crate::settle_support;
 
 use iced::advanced::renderer::Style;
 use iced::{Color, Font, Pixels, Size};
