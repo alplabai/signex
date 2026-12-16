@@ -267,6 +267,16 @@ mod tests {
         assert_eq!(again.unknown.len(), 2);
     }
 
+    // A carried datetime is written back as read. toml 1.x would write the
+    // zero fraction as `.0`, a file-format change (#3969).
+    #[test]
+    fn unknown_datetime_with_zero_fraction_writes_back_as_read() {
+        let src = "known = \"x\"\nstamp = 1979-05-27T07:32:00.000Z\n";
+        let p: Probe = toml::from_str(src).unwrap();
+        let out = toml::to_string_pretty(&p).unwrap();
+        assert!(out.contains("stamp = 1979-05-27T07:32:00Z"), "{out}");
+    }
+
     #[test]
     fn empty_bag_emits_nothing() {
         let p = Probe {
