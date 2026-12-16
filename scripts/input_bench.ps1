@@ -2,7 +2,10 @@
 #
 # Usage, from the repository root in PowerShell:
 #
-#   .\scripts\input_bench.ps1
+#   .\scripts\input_bench.ps1 -Board <a .snxpcb> -LargeBoard <a larger .snxpcb>
+#
+# Without -Board the board scenarios are left out, and without -LargeBoard
+# the larger board's. The script names no board of its own.
 #
 # It builds a release `signex.exe` with the bench if there is none, then
 # plays each scenario in turn and writes its table and CSV into one folder,
@@ -18,7 +21,10 @@ param(
     # missing.
     [string]$Exe = "target\release\signex.exe",
     # Where the tables go; a new folder named for the date by default.
-    [string]$Out = ""
+    [string]$Out = "",
+    # A board for the board scenarios, and a larger one; none by default.
+    [string]$Board = "",
+    [string]$LargeBoard = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -35,8 +41,6 @@ if ($Out -eq "") {
 }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 
-$Board = "testdata\routing-corpus\tokay-lite-rev3-2.snxpcb"
-$LargeBoard = "testdata\routing-corpus\haasoscope-pro-adc.snxpcb"
 $Footprint = "assets\stock-library\footprints\01a229f1-29e1-718d-b3fd-98f731149fe4.snxfpt"
 $Symbol = "assets\stock-library\symbols\Q_NMOS.snxsym"
 $Library = "docs\fixtures\library-format\library\Conformance.snxlib"
@@ -55,6 +59,11 @@ $Scenarios = @(
     @{ Name = "library"; Document = $Library; Extra = @{} },
     @{ Name = "board-3d"; Document = $Board; Extra = @{ SIGNEX_BENCH_VIEW = "3d" } }
 )
+
+# A scenario whose board was not given is left out.
+$Scenarios = @($Scenarios | Where-Object {
+    $_.Document -ne "" -and -not ($_.Extra.Values -contains "")
+})
 
 $Summary = Join-Path $Out "summary.txt"
 "Input bench, $(Get-Date -Format 's'), $env:COMPUTERNAME" | Set-Content $Summary

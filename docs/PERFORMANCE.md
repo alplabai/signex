@@ -82,8 +82,12 @@ sheet with the edge pan off, a footprint, a symbol, a library and the board in
 From the repository root in PowerShell:
 
 ```powershell
-.\scripts\input_bench.ps1
+.\scripts\input_bench.ps1 -Board <board.snxpcb> -LargeBoard <larger.snxpcb>
 ```
+
+- The script names no board of its own: the board scenarios run on the
+  `-Board` given, the larger board's on `-LargeBoard`, and each is left out
+  without its board.
 
 - It builds a release `signex.exe` with the bench when there is none
   (`-Exe` names another), and writes each table and its CSV into a new
