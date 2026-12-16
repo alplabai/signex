@@ -24,7 +24,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 
 use signex_types::path_key::order_key;
 
-#[cfg(test)]
+// The integration tests reach `until_waiting` through `__internal_tests`.
+#[cfg(any(test, feature = "__internal_tests"))]
 mod barrier_observer;
 
 /// Whether two paths name one file on disk.
@@ -162,7 +163,7 @@ struct Ledger {
     /// Jobs handed out and not yet finished (or dropped unrun).
     in_flight: Mutex<usize>,
     idle: Condvar,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "__internal_tests"))]
     observer: barrier_observer::WaitObserver,
     /// Per ledger key: paths whose own-write hashes a read (or a close) made
     /// stale while a job held the slot. The next holder of the slot applies
@@ -195,8 +196,8 @@ pub struct SaveBarrier(Arc<Ledger>);
 impl SaveBarrier {
     pub fn wait(&self) {
         let mut in_flight = relock(&self.0.in_flight);
-        #[cfg(test)]
-        let counted = self.arrive(*in_flight);
+        #[cfg(any(test, feature = "__internal_tests"))]
+        let counted = self.0.observer.arrive(*in_flight);
         while *in_flight > 0 {
             in_flight = self
                 .0
@@ -204,8 +205,17 @@ impl SaveBarrier {
                 .wait(in_flight)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
-        #[cfg(test)]
-        self.leave(counted);
+        #[cfg(any(test, feature = "__internal_tests"))]
+        self.0.observer.leave(counted);
+    }
+}
+
+#[cfg(any(test, feature = "__internal_tests"))]
+impl SaveBarrier {
+    /// Block until `n` callers are blocked in [`Self::wait`]; panics after a
+    /// hang bound instead of deciding a pass.
+    pub fn until_waiting(&self, n: usize) {
+        self.0.observer.until_waiting(&self.0.in_flight, n);
     }
 }
 

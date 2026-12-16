@@ -27,6 +27,8 @@ iced_aw = { workspace = true }
 # Runs the "unfocus" widget operation when a confirm dialog locks a window;
 # tests also drive an `iced::Task` to completion with it (dock_layout_persist).
 iced_runtime = "0.15.0-dev"
+# What the event loop does and when, for the input bench (`src/input_bench/`).
+iced_debug = { version = "0.15.0-dev", optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
@@ -112,6 +114,15 @@ getrandom = "0.4"
 zip = { version = "9.0", default-features = false, features = ["deflate"] }
 
 [features]
+# The input bench (#3946, docs/PERFORMANCE.md): it moves the real pointer, so
+# a build for people has none of it. `cargo build --features input-bench`.
+input-bench = [
+    "dep:iced_debug",
+    "dep:x11rb",
+    # ClientToScreen and the screen's picture; SendInput is in
+    # Input_KeyboardAndMouse, which the window chrome needs anyway.
+    "windows-sys/Win32_Graphics_Gdi",
+]
 # Test-only, not a public feature (#2956): enabling it outside this
 # workspace's own tests is unsupported, and it may change or go without
 # notice. The leading `__` marks it internal.
@@ -183,6 +194,11 @@ embed-resource = "3"
 # empties an adopted folder through its own descriptor (`openat`,
 # `unlinkat`, `fdopendir`; `library_import/empty_dir.rs`).
 libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The input bench moves the pointer (`src/input_bench/inject.rs`). Already in
+# the graph through winit, at this version.
+x11rb = { version = "0.13", default-features = false, features = ["xtest"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # DwmSetWindowAttribute for DWMWA_WINDOW_CORNER_PREFERENCE — used by

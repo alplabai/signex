@@ -302,7 +302,7 @@ fn tool_click_at(
 }
 
 /// The hover reach, in mm, at the canvas's zoom.
-pub(super) fn hover_reach_mm(scale: f32) -> f64 {
+pub(crate) fn hover_reach_mm(scale: f32) -> f64 {
     f64::from(HIT_REACH_PX / scale)
 }
 

@@ -88,11 +88,11 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         | Message::NetColor(_)
         | Message::PcbCanvas(_)
         | Message::CommandPalette(_)
-        | Message::PanZoomBench(_)
+        | Message::PanZoomBench(_) => Refuse,
+        #[cfg(feature = "input-bench")]
+        Message::InputBench(_) => Refuse,
         // These carry no task result: every message is a person's.
-        | Message::CrossProbe(_)
-        | Message::BomPreview(_)
-        | Message::DiffPairClasses(_) => Refuse,
+        Message::CrossProbe(_) | Message::BomPreview(_) | Message::DiffPairClasses(_) => Refuse,
         // An extension's payload cannot be told apart from its own task's
         // result (a lease server's answer, say), and dropping that result
         // would leave the lease hook answering from stale state, so it is
