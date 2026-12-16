@@ -91,6 +91,9 @@ pub(super) enum Fixture {
     BoardNotes,
     /// [`Self::Hier`] with no child sheet file (the Validate parity, #3920).
     HierMissingChild,
+    /// [`Self::Flat`] whose project also lists a page that is not on disk and
+    /// that no symbol places (the Validate parity, #3920).
+    FlatMissingPage,
 }
 
 impl Fixture {
@@ -101,7 +104,7 @@ impl Fixture {
 
     fn name(self) -> &'static str {
         match self {
-            Self::Flat | Self::JobImage | Self::JobImageMissing => "flat",
+            Self::Flat | Self::JobImage | Self::JobImageMissing | Self::FlatMissingPage => "flat",
             Self::Hier | Self::JobPorts | Self::HierMissingChild => "hier",
             Self::Variant => "variant",
             Self::ErcWaived => "erc_waived",
@@ -206,6 +209,10 @@ impl Fixture {
                 ("hier.snxprj", fixture_file!("hier/hier.snxprj")),
                 ("top.snxsch", fixture_file!("hier/top.snxsch")),
             ],
+            Self::FlatMissingPage => vec![
+                ("flat.snxprj", skipped_sheet_parity::DECLARED_PAGE_PROJECT),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+            ],
             Self::Board => vec![
                 ("board.snxprj", fixture_file!("board/board.snxprj")),
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
@@ -251,7 +258,8 @@ impl Fixture {
             | Self::BoardCrowded
             | Self::BoardModels
             | Self::BoardNotes
-            | Self::HierMissingChild => vec![None],
+            | Self::HierMissingChild
+            | Self::FlatMissingPage => vec![None],
         }
     }
 }
