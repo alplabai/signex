@@ -112,8 +112,8 @@ It is an unstable option, so it needs nightly Rust or `RUSTC_BOOTSTRAP=1`:
 RUSTC_BOOTSTRAP=1 RUSTFLAGS="-Zthreads=8" cargo build -p signex-app
 ```
 
-On a 16-thread machine this cut a clean build by about 16 % and a one-line
-edit's rebuild by about 2 s (#3969). Keep it in your shell, never in
+On a 16-thread machine this cut a clean build by about 12 % (221 s to 194 s)
+and a one-line edit's rebuild by about 1 s (#3969). Keep it in your shell, never in
 `.cargo/config.toml`: that file also drives CI and release builds, which stay
 on the stable compiler without unstable options.
 
