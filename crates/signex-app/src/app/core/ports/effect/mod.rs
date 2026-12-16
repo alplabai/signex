@@ -116,5 +116,6 @@ pub(crate) fn perform(
     }
 }
 
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

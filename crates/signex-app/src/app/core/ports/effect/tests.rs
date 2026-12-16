@@ -117,7 +117,9 @@ fn test_scope() -> EffectScope {
     EffectScope::new(OriginClass::Person, actor, confine)
 }
 
-fn document_write() -> DocumentWrite {
+/// A save issued at `now`, which the caller supplies: the core reads no
+/// clock, not even in a test (scripts/check_core_guard.sh, rule `clock`).
+fn document_write(now: Instant) -> DocumentWrite {
     let key = StoreKey::root("/")
         .and_then(|root| root.join("a.snxsch"))
         .expect("a key");
@@ -125,7 +127,7 @@ fn document_write() -> DocumentWrite {
         key,
         bytes: b"sheet".to_vec(),
         expect: Expect::Version(VersionToken::new(*b"v1")),
-        deadline: save_deadline(Instant::now()),
+        deadline: save_deadline(now),
     }
 }
 
@@ -225,11 +227,13 @@ fn a_write_effect_from_a_read_row_is_refused_when_issued() {
     assert_eq!(seen, [Seen::Probe(6)]);
 }
 
+// The checks below need the time a save was issued. The core reads no clock,
+// so each takes it as `now` and `app/effect_clock_tests.rs`, outside the core,
+// runs it with the time, as the effect runner will (write-ledger.md, B4).
+
 /// write-ledger.md, Stage C: a save is `Overdue` 30 seconds after the time
 /// the caller passed in.
-#[test]
-fn a_save_deadline_is_thirty_seconds_after_the_given_time() {
-    let issued_at = Instant::now();
+pub(crate) fn a_save_deadline_is_thirty_seconds_after_the_given_time(issued_at: Instant) {
     assert_eq!(SAVE_OVERDUE_AFTER, std::time::Duration::from_secs(30));
     assert_eq!(
         save_deadline(issued_at).duration_since(issued_at),
@@ -237,12 +241,11 @@ fn a_save_deadline_is_thirty_seconds_after_the_given_time() {
     );
 }
 
-#[test]
-fn a_document_write_with_no_store_completes_unsupported_once() {
+pub(crate) fn a_document_write_with_no_store_completes_unsupported_once(now: Instant) {
     let ports = InstalledPorts::default();
     let seen = run(
         &ports,
-        Effect::WriteDocument(document_write()),
+        Effect::WriteDocument(document_write(now)),
         Capability::Save,
     );
     assert_eq!(seen, [Seen::Unsupported]);
@@ -250,10 +253,9 @@ fn a_document_write_with_no_store_completes_unsupported_once() {
 
 /// The store gets the stamped scope and the write as issued, and its answer
 /// is the effect's one completion.
-#[test]
-fn a_document_write_completes_with_the_stores_answer_once() {
+pub(crate) fn a_document_write_completes_with_the_stores_answer_once(now: Instant) {
     let (ports, handed) = TestStore::ports(StoreAnswer::Written);
-    let write = document_write();
+    let write = document_write(now);
     let seen = run(
         &ports,
         Effect::WriteDocument(write.clone()),
@@ -265,25 +267,23 @@ fn a_document_write_completes_with_the_stores_answer_once() {
     assert_eq!(handed, [(test_scope(), write)]);
 }
 
-#[test]
-fn a_store_that_drops_the_write_reply_completes_lost_once() {
+pub(crate) fn a_store_that_drops_the_write_reply_completes_lost_once(now: Instant) {
     let (ports, _) = TestStore::ports(StoreAnswer::Dropped);
     let seen = run(
         &ports,
-        Effect::WriteDocument(document_write()),
+        Effect::WriteDocument(document_write(now)),
         Capability::Save,
     );
     assert_eq!(seen, [Seen::Lost]);
 }
 
-#[test]
-fn a_store_that_panics_completes_lost_once_and_the_panic_propagates() {
+pub(crate) fn a_store_that_panics_completes_lost_once_and_the_panic_propagates(now: Instant) {
     let (ports, _) = TestStore::ports(StoreAnswer::Panicked);
     let log = SeenLog::default();
     let unwound = catch_unwind(AssertUnwindSafe(|| {
         run_into(
             &ports,
-            Effect::WriteDocument(document_write()),
+            Effect::WriteDocument(document_write(now)),
             Capability::Save,
             &log,
         );
@@ -295,14 +295,13 @@ fn a_store_that_panics_completes_lost_once_and_the_panic_propagates() {
 
 /// ADR-0008 D7: a document write needs `save`; any other row is refused when
 /// it issues, so the write never reaches a store.
-#[test]
-fn a_document_write_is_issued_only_from_a_save_row() {
+pub(crate) fn a_document_write_is_issued_only_from_a_save_row(now: Instant) {
     assert_eq!(
-        Effect::WriteDocument(document_write()).needs(),
+        Effect::WriteDocument(document_write(now)).needs(),
         Capability::Save
     );
     for row in Capability::ALL {
-        let issued = Effect::WriteDocument(document_write()).issue(row);
+        let issued = Effect::WriteDocument(document_write(now)).issue(row);
         if row == Capability::Save {
             assert!(issued.is_ok(), "{row}");
         } else {

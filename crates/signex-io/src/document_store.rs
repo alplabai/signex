@@ -15,6 +15,8 @@ pub struct DocumentWrite {
     pub expect: Expect,
     /// The core computed it from the time it was given (ADR-0006, S3). A
     /// store that can stop its work answers `Failure::TimedOut` after it.
+    /// An `Instant` on this machine's monotonic clock; a remote boundary
+    /// carries the remaining budget as a `Duration` (write-ledger.md, B4).
     pub deadline: Instant,
 }
 
