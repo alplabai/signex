@@ -28,20 +28,19 @@ tree() {
   : > "$t/.census-default-roles"
   printf '%s\n' "$t"
 }
-# default_roles <tree>: dylint.toml declaring the fixtures' adapter crates,
-# by name, that the tree has (dylint.toml is the one list, and a declared
-# name with no crate fails).
+# default_roles <tree>: dylint.toml declaring the fixtures' adapter crate
+# (signex_io_fs) and io-block crate (signex_io_common), by name, that the tree
+# has (dylint.toml is the one list, and a declared name with no crate fails).
 default_roles() {
-  local list="" n
-  for n in signex_io_fs signex_io_common; do
-    [[ -d "$1/crates/${n//_/-}" ]] && list="$list${list:+, }\"$n\""
-  done
-  printf '%s\n' '[signex_arch.roles]' "adapter = [$list]" > "$1/dylint.toml"
+  local adapters="" blocks=""
+  [[ -d "$1/crates/signex-io-fs" ]] && adapters='"signex_io_fs"'
+  [[ -d "$1/crates/signex-io-common" ]] && blocks='"signex_io_common"'
+  printf '%s\n' '[signex_arch.roles]' "adapter = [$adapters]" "io-block = [$blocks]" > "$1/dylint.toml"
 }
-# own_roles <tree> <adapter list>: the case's own dylint.toml.
+# own_roles <tree> <adapter list> [io-block list]: the case's own dylint.toml.
 own_roles() {
   rm -f "$1/.census-default-roles"
-  printf '%s\n' '[signex_arch.roles]' "adapter = [$2]" > "$1/dylint.toml"
+  printf '%s\n' '[signex_arch.roles]' "adapter = [$2]" "io-block = [${3:-}]" > "$1/dylint.toml"
 }
 
 # put <tree> <file> <body>
@@ -863,14 +862,143 @@ put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
 put "$t" crates/demo/Cargo.toml '[dev-dependencies]
 signex-io-fs = { path = "../signex-io-fs" }'
 expect adapter_dev_dependency 0 "$t"
-# An adapter may depend on a shared signex-io-* building block unlisted.
+# An adapter may depend on, and name, a shared io-block crate unlisted; the
+# io-block crate's own IO is out of the census, as an adapter's is (decided
+# 2026-12-16, Hakan).
 t="$(tree adapter_on_shared_block)"
 put "$t" "$LIB" 'fn f() {}'
-put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
-put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() { std::fs::read("a"); }'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS
+fn h() { signex_io_common::helper(); }"
 put "$t" crates/signex-io-fs/Cargo.toml '[dependencies]
 signex-io-common = { path = "../signex-io-common" }'
 expect adapter_on_shared_block 0 "$t"
+# An adapter never depends on another adapter: shared code goes in an
+# io-block crate. This closes the census's old documented limit.
+t="$(tree adapter_on_adapter)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-x/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+put "$t" crates/signex-io-fs/Cargo.toml '[dependencies]
+signex-io-x = { path = "../signex-io-x" }'
+own_roles "$t" '"signex_io_fs", "signex_io_x"'
+expect adapter_on_adapter 1 "$t"
+said adapter_on_adapter 'signex-io-fs -> signex-io-x: an adapter on another adapter'
+put "$t" crates/signex-io-fs/Cargo.toml '[build-dependencies]
+signex-io-x = { path = "../signex-io-x" }'
+expect adapter_build_dep_on_adapter 1 "$t"
+said adapter_build_dep_on_adapter 'signex-io-fs -> signex-io-x (build): an adapter on another adapter'
+put "$t" crates/signex-io-fs/Cargo.toml '[dev-dependencies]
+signex-io-x = { path = "../signex-io-x" }'
+expect adapter_dev_dep_on_adapter 1 "$t"
+said adapter_dev_dep_on_adapter 'signex-io-fs -> signex-io-x (dev): an adapter on another adapter'
+# Only an adapter depends on an io-block crate: not an unlisted crate, not a
+# listed configurator, not another io-block crate.
+t="$(tree io_block_on_unlisted_crate)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+signex-io-common = { path = "../signex-io-common" }'
+expect io_block_on_unlisted_crate 1 "$t"
+said io_block_on_unlisted_crate 'demo -> signex-io-common: only an adapter crate depends on an io-block crate'
+put "$t" crates/demo/src/main.rs 'fn main() {}'
+printf '%s\n' 'crates/demo/src/main.rs' > "$t/scripts/io-census/adapter-users.txt"
+expect io_block_on_configurator 1 "$t"
+said io_block_on_configurator 'demo -> signex-io-common: only an adapter crate depends on an io-block crate'
+t="$(tree io_block_on_io_block)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-base/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/signex-io-common/Cargo.toml '[dependencies]
+signex-io-base = { path = "../signex-io-base" }'
+own_roles "$t" '' '"signex_io_common", "signex_io_base"'
+expect io_block_on_io_block 1 "$t"
+said io_block_on_io_block 'signex-io-common -> signex-io-base: only an adapter crate depends on an io-block crate'
+# A dev-dependency on an io-block crate from a non-adapter fails too (no
+# exemption was decided); an adapter's dev-dependency on one passes.
+t="$(tree app_dev_dep_on_io_block)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/demo/Cargo.toml '[dev-dependencies]
+signex-io-common = { path = "../signex-io-common" }'
+expect app_dev_dep_on_io_block 1 "$t"
+said app_dev_dep_on_io_block 'demo -> signex-io-common (dev): only an adapter crate depends on an io-block crate'
+t="$(tree adapter_dev_dep_on_io_block)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+put "$t" crates/signex-io-fs/Cargo.toml '[dev-dependencies]
+signex-io-common = { path = "../signex-io-common" }'
+expect adapter_dev_dep_on_io_block 0 "$t"
+# A listed file inside an io-block crate makes it no configurator: its edge
+# to an adapter still fails.
+t="$(tree configurator_line_inside_io_block)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/signex-io-common/Cargo.toml '[dependencies]
+signex-io-fs = { path = "../signex-io-fs" }'
+printf '%s\n' 'crates/signex-io-common/src/lib.rs' > "$t/scripts/io-census/adapter-users.txt"
+expect configurator_line_inside_io_block 1 "$t"
+said configurator_line_inside_io_block 'signex-io-common -> signex-io-fs: no file of signex-io-common is listed'
+# An adapter that re-exports an io-block crate hands it to its configurators
+# (`signex_io_fs::signex_io_common::..`): it fails, `pub extern crate` too.
+t="$(tree adapter_reexports_io_block)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS
+pub use signex_io_common;"
+put "$t" crates/signex-io-fs/Cargo.toml '[dependencies]
+signex-io-common = { path = "../signex-io-common" }'
+put "$t" crates/demo/src/main.rs 'fn main() { signex_io_fs::signex_io_common::helper(); }'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+signex-io-fs = { path = "../signex-io-fs" }'
+printf '%s\n' 'crates/demo/src/main.rs' > "$t/scripts/io-census/adapter-users.txt"
+expect adapter_reexports_io_block 1 "$t"
+said adapter_reexports_io_block 'names an io-block crate, or a file re-exports one'
+said adapter_reexports_io_block 'crates/signex-io-fs/src/lib.rs:5  pub use'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS
+pub extern crate signex_io_common;"
+expect adapter_extern_crate_io_block 1 "$t"
+said adapter_extern_crate_io_block 'crates/signex-io-fs/src/lib.rs:5  pub use'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS
+pub use signex_io_common::helper;"
+expect adapter_reexports_io_block_item 1 "$t"
+said adapter_reexports_io_block_item 'crates/signex-io-fs/src/lib.rs:5  pub use'
+# A crate-private alias cannot leave the adapter: no re-export.
+put "$t" crates/demo/src/main.rs 'fn main() {}'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS
+pub(crate) use signex_io_common as blk;
+pub(super) use signex_io_common::helper;"
+expect adapter_crate_private_io_block_alias_passes 0 "$t"
+# An io-block crate's name outside the adapter crates fails, in a listed
+# configurator file too.
+t="$(tree io_block_name_in_listed_file)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/demo/src/main.rs 'fn main() { signex_io_common::helper(); }'
+printf '%s\n' 'crates/demo/src/main.rs' > "$t/scripts/io-census/adapter-users.txt"
+expect io_block_name_in_listed_file 1 "$t"
+said io_block_name_in_listed_file 'names an io-block crate'
+said io_block_name_in_listed_file 'crates/demo/src/main.rs:1'
+# An io-block entry by pattern, or naming no crate, fails as an adapter one does.
+own_roles "$t" '' '"signex_io_*"'
+expect io_block_pattern_rejected 1 "$t"
+said io_block_pattern_rejected 'declares an io-block by a pattern'
+own_roles "$t" '' '"signex_io_common", "signex_io_nope"'
+expect unmatched_io_block_entry_fails 1 "$t"
+said unmatched_io_block_entry_fails 'declares io-block crates that do not exist under crates/; delete or correct them: signex_io_nope'
+# Declaring a crate the base already has as io-block takes its IO out of the
+# census without a port, as declaring it an adapter would: it fails.
+t="$(tree existing_crate_newly_declared_io_block_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+own_roles "$t" ''
+printf '%s\n' 'tool file 1' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+own_roles "$t" '' '"tool"'
+expect existing_crate_newly_declared_io_block_fails 1 "$t" --no-growth HEAD
+said existing_crate_newly_declared_io_block_fails 'crates that HEAD already has, undeclared'
+said existing_crate_newly_declared_io_block_fails '    tool'
 # An adapter crate's common fn names (`new`) do not join the shared-name list:
 # its fns are out of the census.
 t="$(tree adapter_common_names)"

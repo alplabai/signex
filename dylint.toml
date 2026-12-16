@@ -13,12 +13,16 @@
 # in scripts/io-census/adapter-users.txt name them. A crate joins it by its
 # crate name here, in a reviewed change; one that is not listed is counted,
 # whatever it is called. `signex_io_fs` (file system) is the first.
+# `io-block` lists the IO-class building blocks adapters share (ADR-0006;
+# decided 2026-12-16, Hakan): out of the IO census like an adapter, and only
+# adapter crates may depend on or name one. None exists yet.
 # The other roles are read by no rule yet. The arch guard reads crate roles
 # from each Cargo.toml (`[package.metadata.signex] role`,
 # docs/architecture/crate-roles.md); the crate entries here are the lint's
 # copy, and scripts/check_arch_guard.sh fails when they disagree (#3531).
 [signex_arch.roles]
 adapter = ["signex_io_fs"]
+io-block = []
 app = ["signex_app", "signex_cli", "signex_batch", "chrome_catalog"]
 view = ["signex_app::app::view"]
 

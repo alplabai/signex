@@ -18,6 +18,7 @@ failures=0
 # with_roles <packages JSON array>: the metadata JSON, where a package that
 # carries no `metadata` key gets the role its name has in the real tree
 # (signex-app: app; signex-widgets, signex-i18n: mixed; any other: domain).
+# The io-block crate of the rule 8 cases (signex-io-shared) is a fixture only.
 # A package with an explicit `metadata` (even null) keeps it.
 with_roles() {
   jq -c '{packages: map(if has("metadata") then . else .metadata = {signex: {role: (
@@ -28,8 +29,8 @@ with_roles() {
 
 # fixture_files <prefix>: from <prefix>.json, writes the role table
 # <prefix>.roles (ROLE_TABLE when set, else `<crate> <role>` for every crate
-# with a role) and <prefix>.dylint (DYLINT_TOML when set, else the app and
-# adapter crates as dylint names, plus a module-path `view` entry the gate
+# with a role) and <prefix>.dylint (DYLINT_TOML when set, else the app,
+# adapter and io-block crates as dylint names, plus a module-path `view` entry the gate
 # must skip).
 fixture_files() {
   local p="$1"
@@ -47,8 +48,8 @@ fixture_files() {
     jq -r --arg r "$1" '[.packages[] | select(.metadata.signex.role? == $r)
       | "\"" + (.name | gsub("-"; "_")) + "\""] | join(", ")' "$p.json"
   }
-  printf '%s\n' '[signex_arch.roles]' "adapter = [$(names adapter)]" "app = [$(names app)]" \
-    'view = ["signex_app::app::view"]' > "$p.dylint"
+  printf '%s\n' '[signex_arch.roles]' "adapter = [$(names adapter)]" "io-block = [$(names io-block)]" \
+    "app = [$(names app)]" 'view = ["signex_app::app::view"]' > "$p.dylint"
 }
 
 # run_case <name> <expected: fail|pass> <edges file body> <packages JSON array> [message]
@@ -223,6 +224,84 @@ run_case app_crate_on_mixed_and_app_is_fine pass \
   'signex-cli -> signex-renderer
 signex-app -> signex-cli' \
   "[{\"name\": \"signex-cli\", $(role app), \"dependencies\": [$(dep signex-renderer)]}, $RENDERER, {\"name\": \"signex-app\", \"dependencies\": [$(dep signex-cli)]}]"
+
+# --- rule 8: the IO crates (ADR-0006; decided 2026-12-16, Hakan) ------------
+
+BLOCK="{\"name\": \"signex-io-shared\", $(role io-block), \"dependencies\": [$(dep libc)]}"
+adapter_on() {
+  printf '{"name": "%s", %s, "dependencies": [%s]}' "$1" "$(role adapter)" "$2"
+}
+
+run_case adapter_on_io_block_passes pass \
+  'signex-io-native -> signex-io-shared' \
+  "[$BLOCK, $(adapter_on signex-io-native "$(dep signex-io-shared)")]"
+
+run_case adapter_build_dep_on_io_block_passes pass \
+  '# no workspace edges' \
+  "[$BLOCK, $(adapter_on signex-io-native "$(dep signex-io-shared '"build"')")]"
+
+# No dev-dependency exemption towards an io-block crate (none was decided);
+# an adapter's dev-dependency on one is fine.
+run_case app_dev_dep_on_io_block fail \
+  '# no workspace edges' \
+  "[$BLOCK, {\"name\": \"signex-app\", \"dependencies\": [$(dep signex-io-shared '"dev"')]}]" \
+  "'signex-app' (role 'app') depends on the io-block crate 'signex-io-shared' (dev dependency)"
+
+run_case adapter_dev_dep_on_io_block_passes pass \
+  '# no workspace edges' \
+  "[$BLOCK, $(adapter_on signex-io-native "$(dep signex-io-shared '"dev"')")]"
+
+run_case io_block_on_workspace_crate fail \
+  'signex-io-shared -> signex-types' \
+  "[$TYPES, {\"name\": \"signex-io-shared\", $(role io-block), \"dependencies\": [$(dep signex-types)]}]" \
+  "io-block crate 'signex-io-shared' depends on the workspace crate 'signex-types'"
+
+run_case io_block_on_io_block fail \
+  'signex-io-shared -> signex-io-base' \
+  "[{\"name\": \"signex-io-base\", $(role io-block), \"dependencies\": []}, {\"name\": \"signex-io-shared\", $(role io-block), \"dependencies\": [$(dep signex-io-base)]}]" \
+  "'signex-io-shared' (role 'io-block') depends on the io-block crate 'signex-io-base'"
+
+run_case app_on_io_block fail \
+  'signex-app -> signex-io-shared' \
+  "[$BLOCK, {\"name\": \"signex-app\", \"dependencies\": [$(dep signex-io-shared)]}]" \
+  "'signex-app' (role 'app') depends on the io-block crate 'signex-io-shared'"
+
+run_case domain_on_io_block fail \
+  'signex-net -> signex-io-shared' \
+  "[$BLOCK, {\"name\": \"signex-net\", \"dependencies\": [$(dep signex-io-shared)]}]" \
+  "'signex-net' (role 'domain') depends on the io-block crate 'signex-io-shared'"
+
+run_case mixed_on_io_block fail \
+  'signex-renderer -> signex-io-shared' \
+  "[$BLOCK, {\"name\": \"signex-renderer\", $(role mixed), \"dependencies\": [$(dep signex-io-shared)]}]" \
+  "'signex-renderer' (role 'mixed') depends on the io-block crate 'signex-io-shared'"
+
+run_case app_build_dep_on_io_block fail \
+  '# no workspace edges' \
+  "[$BLOCK, {\"name\": \"signex-app\", \"dependencies\": [$(dep signex-io-shared '"build"')]}]" \
+  "'signex-app' (role 'app') depends on the io-block crate 'signex-io-shared'"
+
+run_case adapter_on_adapter fail \
+  'signex-io-native -> signex-io-fs' \
+  "[$(adapter_on signex-io-fs ''), $(adapter_on signex-io-native "$(dep signex-io-fs)")]" \
+  "adapter crate 'signex-io-native' depends on the adapter crate 'signex-io-fs'"
+
+run_case adapter_build_dep_on_adapter fail \
+  '# no workspace edges' \
+  "[$(adapter_on signex-io-fs ''), $(adapter_on signex-io-native "$(dep signex-io-fs '"build"')")]" \
+  "adapter crate 'signex-io-native' depends on the adapter crate 'signex-io-fs'"
+
+run_case adapter_dev_dep_on_adapter fail \
+  '# no workspace edges' \
+  "[$(adapter_on signex-io-fs ''), $(adapter_on signex-io-native "$(dep signex-io-fs '"dev"')")]" \
+  "adapter crate 'signex-io-native' depends on the adapter crate 'signex-io-fs' (dev dependency)"
+
+DYLINT_TOML='[signex_arch.roles]
+adapter = []
+app = ["signex_app"]' run_case io_block_missing_from_dylint fail \
+  '# no workspace edges' \
+  "[$BLOCK, {\"name\": \"signex-app\", \"dependencies\": []}]" \
+  "does not list 'signex_io_shared' under 'io-block'"
 
 # --- the role table: every role change is a reviewed line ------------------
 
