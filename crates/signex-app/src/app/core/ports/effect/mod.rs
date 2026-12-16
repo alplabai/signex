@@ -1,22 +1,35 @@
 //! The effect envelope and `perform`, the core's single dispatcher (ADR-0006,
-//! "The effect contract (N10)"). IO-1 ships the skeleton: outside tests the
-//! effect set and the installed ports are empty, and each 5a slice adds its
-//! effect, its result and its port member.
+//! "The effect contract (N10)"). Each 5a slice adds its effect, its result
+//! and its port member; the first is the document write of write-ledger.md
+//! Stage C, which no command issues yet.
 #![cfg_attr(
     not(test),
     expect(
         dead_code,
-        unused_variables,
-        reason = "IO-1 skeleton: the first 5a effect gives perform a caller"
+        reason = "Stage C's save command gives perform its first caller"
     )
 )]
 
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
-use signex_io::{Reply, Unsupported};
+use std::time::{Duration, Instant};
+
+use signex_io::{DocumentStore, DocumentWrite, EffectScope, Reply, Unsupported, WriteOutcome};
+
+/// How long a document save may go unanswered before the runner posts
+/// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan).
+pub(crate) const SAVE_OVERDUE_AFTER: Duration = Duration::from_secs(30);
+
+/// The deadline of a save issued at `issued_at`. The caller passes the time
+/// in: the core never reads a clock (ADR-0006, S3).
+pub(crate) fn save_deadline(issued_at: Instant) -> Instant {
+    issued_at + SAVE_OVERDUE_AFTER
+}
 
 /// One IO request the core hands its caller's effect runner.
 pub(crate) enum Effect {
+    /// Write a whole document when its `Expect` holds.
+    WriteDocument(DocumentWrite),
     #[cfg(test)]
     Probe(u32),
     /// The probe as a write, so the issuing check has a write to refuse.
@@ -28,6 +41,7 @@ pub(crate) enum Effect {
 pub(crate) enum EffectResult {
     /// The effect names an optional port the shell did not install.
     Unsupported(Unsupported),
+    WriteDocument(WriteOutcome),
     #[cfg(test)]
     Probe(u32),
 }
@@ -37,6 +51,7 @@ pub(crate) enum EffectResult {
 /// `Option` member, added by the slice that needs it.
 #[derive(Default)]
 pub(crate) struct InstalledPorts {
+    document_store: Option<Box<dyn DocumentStore>>,
     #[cfg(test)]
     probe: Option<Box<dyn tests::ProbePort>>,
 }
@@ -60,6 +75,7 @@ impl Effect {
     /// The capability group an effect of this kind needs (ADR-0008 D7).
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
+            Self::WriteDocument(_) => Capability::Save,
             #[cfg(test)]
             Self::Probe(_) => Capability::Read,
             #[cfg(test)]
@@ -78,17 +94,28 @@ impl Effect {
     }
 }
 
-/// Turns one issued effect into one port call and hands the port a reply
-/// that completes `reply`. Takes no `&AppCore` and touches no core state.
-pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<EffectResult>) {
+/// Turns one issued effect into one port call, passing the `scope` admission
+/// stamped, and hands the port a reply that completes `reply`. Takes no
+/// `&AppCore` and touches no core state.
+pub(crate) fn perform(
+    ports: &InstalledPorts,
+    scope: &EffectScope,
+    effect: Issued,
+    reply: Reply<EffectResult>,
+) {
     match effect.0 {
+        Effect::WriteDocument(write) => match &ports.document_store {
+            Some(store) => store.write(scope, write, reply.map(EffectResult::WriteDocument)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         #[cfg(test)]
         Effect::Probe(input) | Effect::ProbeWrite(input) => match &ports.probe {
-            Some(port) => port.probe(input, reply.map(EffectResult::Probe)),
+            Some(port) => port.probe(scope, input, reply.map(EffectResult::Probe)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
     }
 }
 
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
