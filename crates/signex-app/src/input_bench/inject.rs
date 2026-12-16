@@ -259,15 +259,17 @@ mod win32 {
                 return Err(failed());
             }
             let mut pixels = vec![0; width as usize * height as usize * 4];
-            let mut info = gdi::BITMAPINFO::default();
-            info.bmiHeader = gdi::BITMAPINFOHEADER {
-                biSize: size_of::<gdi::BITMAPINFOHEADER>() as u32,
-                biWidth: width,
-                // Negative: from the top down.
-                biHeight: -height,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: gdi::BI_RGB,
+            let mut info = gdi::BITMAPINFO {
+                bmiHeader: gdi::BITMAPINFOHEADER {
+                    biSize: size_of::<gdi::BITMAPINFOHEADER>() as u32,
+                    biWidth: width,
+                    // Negative: from the top down.
+                    biHeight: -height,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: gdi::BI_RGB,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             // SAFETY: each call fails on a handle that an earlier one did not
