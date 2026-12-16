@@ -228,6 +228,9 @@ impl Signex {
             self.board_3d_subscription(),
             // None unless started with SIGNEX_BENCH_PAN_ZOOM (#2472).
             self.pan_zoom_bench_subscription(),
+            // None unless started with SIGNEX_BENCH_INPUT (#3946).
+            #[cfg(feature = "input-bench")]
+            self.input_bench_subscription(),
             // One frame while an extension context change is owed (#3085).
             self.extension_context_subscription(),
         ])

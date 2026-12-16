@@ -58,6 +58,9 @@ pub mod gpu_check;
 pub mod headless;
 pub(crate) mod hover_hold;
 pub mod icons;
+#[cfg(feature = "input-bench")]
+pub mod input_bench;
+pub mod input_bench_env;
 pub mod io_ports;
 pub mod library_import;
 pub mod pan_zoom_bench;

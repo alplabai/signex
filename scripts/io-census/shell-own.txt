@@ -126,6 +126,18 @@ crates/signex-app/src/chrome
 crates/signex-app/src/pan_zoom_bench
 crates/signex-app/src/app/handlers/pan_zoom_bench.rs
 
+# what: the input benchmark, in a build with the input-bench feature only.
+# evidence: input_bench/ reads its switches from the environment, takes the
+#   time of each event, moves the real pointer and reads the window's pixels
+#   through the window system (X11, Windows GDI), and copies the document it
+#   measures into a temporary folder of its own with settings of its own;
+#   handlers/input_bench.rs writes the table and its CSV to a file and stdout.
+# principle: a developer diagnostic of the shell's input and drawing; it
+#   touches no design (the person's documents and settings are neither read
+#   nor changed), like the pan and zoom benchmark above.
+crates/signex-app/src/input_bench
+crates/signex-app/src/app/handlers/input_bench.rs
+
 # what: the command-line shell's entry point.
 # evidence: main.rs reads arguments and writes results to standard streams.
 # principle: launch arguments and standard streams are shell-own. Path

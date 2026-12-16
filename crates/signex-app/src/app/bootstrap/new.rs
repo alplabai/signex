@@ -1057,7 +1057,7 @@ impl Signex {
             agent: crate::app::agent::AgentState::with_permission_modes(
                 crate::fonts::read_agent_modes_from(prefs),
             ),
-            pan_zoom_bench: None,
+            benches: Default::default(),
             extensions: Default::default(),
             configured_person,
         });
