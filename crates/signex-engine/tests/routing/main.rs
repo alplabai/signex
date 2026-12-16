@@ -28,6 +28,7 @@ mod stress_report;
 mod stress_tests;
 mod thermal_relief_corpus;
 mod workers;
+mod zone_refill_corpus;
 
 use std::time::Instant;
 

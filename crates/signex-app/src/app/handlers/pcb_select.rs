@@ -408,8 +408,11 @@ fn sync_drag_preview(
             base.paint = base.paint.with_focus_of(&shown.paint);
         }
         canvas.begin_drag_preview(carried.clone(), carry.leaves_tracks, following, base);
+        canvas.keep_drag_pour_base(rest, fills);
     }
     let following = canvas.drag_preview_following().to_vec();
+    // A step refills only the pours the carried copper can change (#3957).
+    let pours = canvas.drag_pour_base();
     canvas.move_drag_preview(carry.delta, || {
         let arcs = followed_arcs(board, &carry.following_arcs(board), carry.delta);
         // A stretched track bends at its corner as the drop bends it (#2513).
@@ -423,7 +426,10 @@ fn sync_drag_preview(
                 let after = board_after_move(board, &carried, &following, carry.delta);
                 let after = with_stretched_tracks(after, board, carry, &following, &mut ids);
                 let after = with_arcs_replaced(after, &arcs);
-                let fills = pcb_geom::zone_fills(&after);
+                let fills = match &pours {
+                    Some(pours) => pours.fills_of(&after),
+                    None => pcb_geom::zone_fills(&after),
+                };
                 cache.apply_uncached(path, &after, &fills, snapshot)
             }
             None => snapshot,
