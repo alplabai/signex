@@ -40,6 +40,10 @@ impl CameraUniform {
         let top = offset_mm[1];
         let bottom = top + height_mm;
 
+        #[expect(
+            deprecated,
+            reason = "glam::camera's replacement rounds tx/ty differently; kept bit-identical (#3969)"
+        )]
         let proj = glam::Mat4::orthographic_rh_gl(left, right, bottom, top, -1.0, 1.0);
 
         Self {
@@ -124,7 +128,11 @@ impl CameraUniform {
             1.0
         };
 
-        let view = glam::Mat4::look_at_rh(eye, target, glam::Vec3::Y);
+        let view = glam::camera::rh::view::look_at_mat4(eye, target, glam::Vec3::Y);
+        #[expect(
+            deprecated,
+            reason = "glam::camera's replacement rounds the focal term differently; kept bit-identical (#3969)"
+        )]
         let proj = glam::Mat4::perspective_rh_gl(fov_rad, aspect, 0.01, 10_000.0);
         let view_proj = proj * view;
 
