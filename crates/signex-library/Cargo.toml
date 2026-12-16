@@ -65,7 +65,7 @@ keyring = { workspace = true, optional = true }
 # `HttpTransport` port (#3329), and `oauth2::http` supplies the plain types.
 oauth2 = { version = "5", default-features = false, optional = true }
 tokio = { workspace = true, optional = true }
-dirs = { version = "5", optional = true }
+dirs = { version = "6", optional = true }
 
 # Logging — used to surface non-fatal errors (cache writes, token rotation,
 # mutex poison, etc.) without aborting the call. Light-weight and pure-Rust;

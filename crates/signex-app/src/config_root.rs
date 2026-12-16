@@ -321,4 +321,38 @@ mod tests {
         assert_eq!(crate::keymap::config_path().unwrap(), shared);
         assert!(!mine.parent().unwrap().exists());
     }
+
+    /// #3969: the folders Signex keeps its settings and data under follow
+    /// the XDG rules on Linux, as they did with `dirs` 5: an absolute
+    /// `XDG_CONFIG_HOME` / `XDG_DATA_HOME`, else `~/.config` and
+    /// `~/.local/share`. A move here would hide every user's settings.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_os_config_and_data_folders_follow_the_xdg_rules() {
+        let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set"));
+        let xdg = |var: &str, fallback: &str| {
+            std::env::var_os(var)
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .unwrap_or_else(|| home.join(fallback))
+        };
+        assert_eq!(dirs::home_dir(), Some(home.clone()));
+        assert_eq!(dirs::config_dir(), Some(xdg("XDG_CONFIG_HOME", ".config")));
+        assert_eq!(
+            dirs::data_local_dir(),
+            Some(xdg("XDG_DATA_HOME", ".local/share"))
+        );
+    }
+
+    /// #3969: on macOS the same folders sit under `~/Library/Application
+    /// Support`, as they did with `dirs` 5.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_os_config_and_data_folders_are_application_support_on_macos() {
+        let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set"));
+        let support = home.join("Library/Application Support");
+        assert_eq!(dirs::home_dir(), Some(home.clone()));
+        assert_eq!(dirs::config_dir(), Some(support.clone()));
+        assert_eq!(dirs::data_local_dir(), Some(support));
+    }
 }
