@@ -343,4 +343,16 @@ mod tests {
             Some(xdg("XDG_DATA_HOME", ".local/share"))
         );
     }
+
+    /// #3969: on macOS the same folders sit under `~/Library/Application
+    /// Support`, as they did with `dirs` 5.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_os_config_and_data_folders_are_application_support_on_macos() {
+        let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set"));
+        let support = home.join("Library/Application Support");
+        assert_eq!(dirs::home_dir(), Some(home.clone()));
+        assert_eq!(dirs::config_dir(), Some(support.clone()));
+        assert_eq!(dirs::data_local_dir(), Some(support));
+    }
 }
