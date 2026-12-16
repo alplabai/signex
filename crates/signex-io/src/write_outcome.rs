@@ -13,10 +13,10 @@ pub enum WriteOutcome {
     /// The bytes landed; `version` is the stored document's new version.
     Written { version: VersionToken },
     /// The write's `Expect` did not hold, so nothing was written. `observed`
-    /// is the version found, `None` when nothing was there: a write with an
-    /// `Expect` to a missing document answers this, never
-    /// `Failure::NotFound`; a missing parent folder is
-    /// `Failure::MissingParentDir`.
+    /// is the version found, `None` when nothing was there: a write whose
+    /// `Expect` refuses a missing document (`Expect::Version`) answers this,
+    /// never `Failure::NotFound`; `Expect::VersionOrAbsent` admits it and
+    /// writes; a missing parent folder is `Failure::MissingParentDir`.
     ExpectationFailed { observed: Option<VersionToken> },
     /// The store could not do the write.
     Failed(Failure),
@@ -28,9 +28,10 @@ pub enum WriteOutcome {
 #[non_exhaustive]
 pub enum Failure {
     /// The document is not there, for an operation that carries no `Expect`
-    /// on the key (a read). A write with an `Expect` to a missing document
-    /// answers `WriteOutcome::ExpectationFailed { observed: None }`; a
-    /// missing parent folder is `MissingParentDir`.
+    /// on the key (a read). A write whose `Expect` refuses a missing document
+    /// (`Expect::Version`) answers
+    /// `WriteOutcome::ExpectationFailed { observed: None }`; a missing parent
+    /// folder is `MissingParentDir`.
     NotFound,
     /// The folder the document belongs in is not there, or is no longer the
     /// folder the key names (a held folder handle whose folder was moved);
