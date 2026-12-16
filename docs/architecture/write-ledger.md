@@ -235,6 +235,8 @@ A move carries two: `expect_source: Version(v)` and `expect_destination: Absent`
 
 **Mapping to ADR-0006's names.** ADR-0006 already names `Accept` (the write precondition) and `WriteOutcome`; `Expect` is the form `Accept` takes in this record, and `OperationOutcome` (B5) is the composite form of `WriteOutcome`. The slices keep one name each, derived from the trunk type it replaces (ADR-0006 "Slices").
 
+**Why a write failed** (decided 2026-12-16, Hakan). `WriteOutcome::Failed` carries one typed `Failure` per cause, never a catch-all where a cause has its own name: a confine escape, a link out of the confine included, is `RefusedReference`; a missing platform permission is `PermissionNeeded`; a read-only file or file system is `ReadOnly`; a key the platform cannot represent is `UnsupportedKey` (Hakan accepted `InvalidKey` or `UnsupportedKey`; `UnsupportedKey` was chosen because the key itself is valid and only this platform cannot hold it); besides these, `NotFound`, `TimedOut` and `Io` for anything else. Link checks are made on the opened handle, on reads and writes alike.
+
 ### B5. Outcomes and reconciliation after a partial failure
 
 One enum cannot carry the outcome: a version conflict at step 2 that leads to a successful undo of step 1 is both `Conflict` and `RolledBack`. The outcome answers two separate questions:

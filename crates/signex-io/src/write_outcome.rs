@@ -1,6 +1,7 @@
 //! What one document write completed with (ADR-0006 names it `WriteOutcome`).
-//! The variants are *this record's reading* (write-ledger.md, Stage C), not a
-//! maintainer decision; the failure names are ADR-0006's ("What lands when").
+//! Its three shapes follow write-ledger.md, Stage C. The failures are
+//! ADR-0006's ("What lands when") plus `UnsupportedKey` and `ReadOnly`, one
+//! typed failure per cause (decided 2026-12-16, Hakan; write-ledger.md, B4).
 
 use crate::VersionToken;
 
@@ -23,9 +24,18 @@ pub enum WriteOutcome {
 pub enum Failure {
     /// The document, or the folder it belongs in, is not there.
     NotFound,
-    /// The platform has not granted access to the key.
+    /// The platform has not granted access to the key: a missing platform
+    /// permission (decided 2026-12-16, Hakan).
     PermissionNeeded,
-    /// The key leaves the effect's confine.
+    /// The file or its file system is read-only, so the write was refused;
+    /// not a missing permission (decided 2026-12-16, Hakan).
+    ReadOnly,
+    /// This platform cannot represent the key as a place (a name it cannot
+    /// hold); neither a refused reference nor an `Io` failure (decided
+    /// 2026-12-16, Hakan, who left `InvalidKey` or `UnsupportedKey` open).
+    UnsupportedKey,
+    /// The key leaves the effect's confine, a link out of it included
+    /// (decided 2026-12-16, Hakan).
     RefusedReference,
     /// The deadline passed before the store could do the write.
     TimedOut,
