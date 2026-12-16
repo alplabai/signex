@@ -11,6 +11,11 @@ impl CanvasSlot {
         self.viewport.get().size()
     }
 
+    /// Where the canvas was last laid out in its window.
+    pub fn viewport_bounds(&self) -> Rectangle {
+        self.viewport.get()
+    }
+
     /// The canvas is about to be laid out at `after`: refit a view still at
     /// its last fit, else keep the centre and the zoom. Runs from `update`,
     /// before the first canvas event at the new size, so the recorded

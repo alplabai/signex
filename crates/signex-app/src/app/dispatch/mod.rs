@@ -136,6 +136,8 @@ impl Signex {
             Message::CrossProbe(msg) => self.dispatch_cross_probe_message(msg),
             Message::UpdatePcb(msg) => self.dispatch_update_pcb_message(msg),
             Message::PanZoomBench(msg) => self.dispatch_pan_zoom_bench_message(msg),
+            #[cfg(feature = "input-bench")]
+            Message::InputBench(msg) => self.dispatch_input_bench_message(msg),
             Message::DiffPairClasses(msg) => self.dispatch_diff_pair_classes_message(msg),
             Message::GerberViewer(msg) => self.dispatch_gerber_viewer_message(msg),
             Message::BlockDiagram(msg) => self.dispatch_block_diagram_message(msg),
