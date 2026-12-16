@@ -32,22 +32,11 @@ pub use report::{Row, csv_text, table_text};
 use script::Action;
 pub use script::{Step, Targets, script};
 
-/// The document to open, or [`SAMPLE`]; setting it starts the script.
-pub const ENV_DOCUMENT: &str = "SIGNEX_BENCH_INPUT";
+pub use crate::input_bench_env::{
+    ENV_ALSO, ENV_DOCUMENT, ENV_EDGE_PAN, ENV_RECORD, ENV_SELECTED, ENV_VIEW,
+};
 /// The sheet that comes with the app.
 pub const SAMPLE: &str = "sample";
-/// `3d`: the board is measured in its 3D view.
-pub const ENV_VIEW: &str = "SIGNEX_BENCH_VIEW";
-/// `off`: the canvas does not pan at its edge (a preference), so nothing
-/// but a release itself draws what the release changes.
-pub const ENV_EDGE_PAN: &str = "SIGNEX_BENCH_EDGE_PAN";
-/// A second document opened beside the first: its tab and the first one's
-/// are switched between.
-pub const ENV_ALSO: &str = "SIGNEX_BENCH_ALSO";
-/// `1`: the moves are measured with the part selected.
-pub const ENV_SELECTED: &str = "SIGNEX_BENCH_SELECTED";
-/// How many seconds to record a person's use.
-pub const ENV_RECORD: &str = "SIGNEX_BENCH_RECORD";
 /// Where the table goes beside the terminal (default: nowhere). Every single
 /// time goes into a `.csv` next to it.
 pub const ENV_OUT: &str = crate::pan_zoom_bench::ENV_OUT;
@@ -94,8 +83,15 @@ impl InputBenchConfig {
         cwd: &Path,
     ) -> Option<Result<Self, String>> {
         let value = |key| get(key).filter(|value| !value.is_empty());
+        let script_only = crate::input_bench_env::SCRIPT_ONLY;
+        let orphan = script_only.into_iter().find(|key| value(key).is_some());
         let source = match (value(ENV_RECORD), value(ENV_DOCUMENT)) {
-            (None, None) => return None,
+            (None, None) => {
+                return orphan.map(|key| Err(format!("{key} needs {ENV_DOCUMENT}")));
+            }
+            (Some(_), _) if value(ENV_ALSO).is_some() => {
+                return Some(Err(format!("{ENV_ALSO} is for a script, not {ENV_RECORD}")));
+            }
             (Some(raw), _) => match raw.to_str().and_then(|raw| raw.trim().parse().ok()) {
                 Some(seconds) if (1..=3600).contains(&seconds) => {
                     Source::Person(Duration::from_secs(seconds))
@@ -305,6 +301,48 @@ impl InputBench {
             themes: Vec::new(),
         }
     }
+}
+
+/// The documents to open, the bench and its folder: see
+/// [`from_env_at_launch`].
+pub type AtLaunch = (
+    Vec<PathBuf>,
+    Option<InputBenchConfig>,
+    Option<tempfile::TempDir>,
+);
+
+/// The bench the environment asks for at launch, with the folder its script
+/// runs in, and the documents to open: a script's own copy, after its second
+/// document. Its settings are in that folder, so this comes before anything
+/// reads one. `other_bench`: the pan/zoom bench was asked for too.
+pub fn from_env_at_launch(
+    other_bench: bool,
+    startup_paths: Vec<PathBuf>,
+) -> Result<AtLaunch, String> {
+    let Some(config) = InputBenchConfig::from_env().transpose()? else {
+        return Ok((startup_paths, None, None));
+    };
+    if other_bench {
+        return Err(format!(
+            "{} and the input bench cannot run together",
+            crate::pan_zoom_bench::ENV_BOARD
+        ));
+    }
+    let folder = tempfile::Builder::new()
+        .prefix("signex-bench-")
+        .tempdir()
+        .map_err(|error| error.to_string())?;
+    // A refusal drops the folder with it.
+    let startup_paths = match config.set_up(folder.path())? {
+        // The second document opens first, so the first one's tab is in
+        // front.
+        Some(document) => {
+            let also = config.set_up_also(folder.path())?;
+            also.into_iter().chain([document]).collect()
+        }
+        None => startup_paths,
+    };
+    Ok((startup_paths, Some(config), Some(folder)))
 }
 
 /// Drops what the event loop did so far.

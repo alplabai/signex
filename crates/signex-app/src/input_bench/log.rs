@@ -19,6 +19,8 @@ pub struct Sent {
     pub settles: bool,
 }
 
+// Globals, not app state: measurements only, and `timing::listen` takes a
+// bare `fn`, which cannot hold a reference to the app.
 /// Cleared once the table is made: the app may run on for hours.
 static KEEPS: AtomicBool = AtomicBool::new(true);
 /// Frames given to the screen since the start.

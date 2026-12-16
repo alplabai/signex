@@ -18,6 +18,21 @@ use crate::input_bench::{
     Run, SETTLE, Shown, Source, Targets,
 };
 
+/// Whether a graphics processor draws: llvmpipe, lavapipe, WARP and the
+/// software renderer have none.
+fn has_gpu(adapter: &str) -> bool {
+    let is_software = [
+        "llvmpipe",
+        "lavapipe",
+        "swiftshader",
+        "basic render",
+        "vello",
+    ]
+    .iter()
+    .any(|name| adapter.to_lowercase().contains(name));
+    !is_software && adapter != "unknown"
+}
+
 /// [`InputBenchMsg::Recorded`] after `wait`.
 fn recorded_after(wait: std::time::Duration) -> Task<Message> {
     Task::future(async move {
@@ -78,106 +93,22 @@ impl Signex {
     pub(crate) fn dispatch_input_bench_message(&mut self, msg: InputBenchMsg) -> Task<Message> {
         let canvas = self.input_bench_canvas();
         let Some(bench) = self.benches.input.as_mut() else {
+            // A recording lets the bench go once the table is asked for: a
+            // table it could not write is told here.
+            if let InputBenchMsg::Written(Err(why)) = &msg {
+                eprintln!("INPUT-BENCH FAILED {why}");
+                crate::diagnostics::log_error_line(format!("Input bench: {why}"));
+            }
             return Task::none();
         };
         match msg {
-            InputBenchMsg::Recorded => {
-                let Source::Person(time) = bench.config.source else {
-                    return Task::none();
-                };
-                if bench.phase != Phase::Running {
-                    bench.phase = Phase::Running;
-                    bench.adapter = selected_adapter();
-                    input_bench::forget();
-                    println!(
-                        "INPUT-BENCH recording for {} s: use the app as usual",
-                        time.as_secs()
-                    );
-                    return recorded_after(time);
-                }
-                let written = self.write_input_bench(input_bench::recorded);
-                self.benches.input = None;
-                written
-            }
-            InputBenchMsg::Ticked(at) => match bench.phase {
-                Phase::Loading { since } => {
-                    let since = since.unwrap_or(at);
-                    let wants_3d = bench.config.view_3d;
-                    if wants_3d && self.has_active_pcb() && self.board_3d_in_view().is_none() {
-                        return self.handle_board_3d(crate::app::Board3dMsg::Toggled);
-                    }
-                    let canvas = canvas.filter(|_| !wants_3d || self.board_3d_in_view().is_some());
-                    let Some(bench) = self.benches.input.as_mut() else {
-                        return Task::none();
-                    };
-                    if canvas.is_some() {
-                        bench.phase = Phase::Settling { until: at + SETTLE };
-                    } else if at - since > LOAD_TIMEOUT {
-                        return self.input_bench_failed("the document did not open".into());
-                    } else {
-                        bench.phase = Phase::Loading { since: Some(since) };
-                    }
-                    Task::none()
-                }
-                Phase::Settling { until } if at >= until => {
-                    bench.phase = Phase::Running;
-                    bench.adapter = selected_adapter();
-                    self.locate_for_input_bench()
-                }
-                Phase::Settling { .. } | Phase::Running => Task::none(),
-            },
+            InputBenchMsg::Recorded => self.input_bench_recorded(),
+            InputBenchMsg::Ticked(at) => self.input_bench_ticked(at, canvas),
             InputBenchMsg::Located {
                 window,
                 scale,
                 labels,
-            } => {
-                let in_3d = self.board_3d_in_view().is_some();
-                let flat = !in_3d && (self.has_active_pcb() || self.has_active_schematic());
-                let part = self.input_bench_part().filter(|_| flat);
-                let Some(mut targets) = canvas.and_then(|canvas| targets(canvas, part, &labels))
-                else {
-                    return self.input_bench_failed("nothing to point at".into());
-                };
-                // The drag of a part on a board does not move it yet; see #3946.
-                targets.drags = !self.has_active_pcb();
-                targets.knows_view = flat;
-                targets.orbit = in_3d.then(|| targets.canvas.center());
-                targets.wheels = self.input_bench_tab_kind() != Some("library");
-                // The handle between the canvas and a right dock, if open.
-                let window_width = self.ui_state.window_size.0;
-                let right = targets.canvas.x + targets.canvas.width;
-                targets.dock_edge = (flat && right + 40.0 < window_width)
-                    .then(|| Point::new(right + 2.5, targets.canvas.center().y));
-                targets.tabs = self.input_bench_tabs(&labels, targets.canvas);
-                targets.keeps_selected = self
-                    .benches
-                    .input
-                    .as_ref()
-                    .is_some_and(|bench| bench.config.selected);
-                if let Some(empty) = self.input_bench_empty_board_spot().filter(|_| flat) {
-                    targets.empty = empty;
-                }
-                let player = match Player::new(window, scale) {
-                    Ok(player) => player,
-                    Err(why) => return self.input_bench_failed(why),
-                };
-                let steps = input_bench::script(&targets);
-                println!(
-                    "INPUT-BENCH moves the mouse for about {} s. Move it yourself to stop.",
-                    10 + input_bench::length(&steps).as_secs()
-                );
-                let before = self.input_bench_facts();
-                if let Some(bench) = self.benches.input.as_mut() {
-                    bench.run = Some(Run {
-                        player: std::sync::Arc::new(std::sync::Mutex::new(player)),
-                        steps,
-                        checks: input_bench::checks(&targets),
-                        at: 0,
-                        before,
-                    });
-                }
-                self.next_input_bench_check()
-            }
+            } => self.input_bench_located(window, scale, &labels, canvas),
             InputBenchMsg::Acted(Err(why)) | InputBenchMsg::Compared(Err(why)) => {
                 self.input_bench_failed(why)
             }
@@ -198,6 +129,122 @@ impl Signex {
             InputBenchMsg::ThemeRested => self.switch_input_bench_theme(),
             InputBenchMsg::Written(Ok(())) => self.flush_quit_writes_then(iced::exit()),
         }
+    }
+
+    /// A recording starts, or its time is up and its table is written.
+    fn input_bench_recorded(&mut self) -> Task<Message> {
+        let Some(bench) = self.benches.input.as_mut() else {
+            return Task::none();
+        };
+        let Source::Person(time) = bench.config.source else {
+            return Task::none();
+        };
+        if bench.phase != Phase::Running {
+            bench.phase = Phase::Running;
+            bench.adapter = selected_adapter();
+            input_bench::forget();
+            println!(
+                "INPUT-BENCH recording for {} s: use the app as usual",
+                time.as_secs()
+            );
+            return recorded_after(time);
+        }
+        let written = self.write_input_bench(input_bench::recorded);
+        self.benches.input = None;
+        written
+    }
+
+    /// The document is still opening, the app settles, or the run begins.
+    fn input_bench_ticked(
+        &mut self,
+        at: iced::time::Instant,
+        canvas: Option<Rectangle>,
+    ) -> Task<Message> {
+        let Some(bench) = self.benches.input.as_mut() else {
+            return Task::none();
+        };
+        match bench.phase {
+            Phase::Loading { since } => {
+                let since = since.unwrap_or(at);
+                let wants_3d = bench.config.view_3d;
+                if wants_3d && self.has_active_pcb() && self.board_3d_in_view().is_none() {
+                    return self.handle_board_3d(crate::app::Board3dMsg::Toggled);
+                }
+                let canvas = canvas.filter(|_| !wants_3d || self.board_3d_in_view().is_some());
+                let Some(bench) = self.benches.input.as_mut() else {
+                    return Task::none();
+                };
+                if canvas.is_some() {
+                    bench.phase = Phase::Settling { until: at + SETTLE };
+                } else if at - since > LOAD_TIMEOUT {
+                    return self.input_bench_failed("the document did not open".into());
+                } else {
+                    bench.phase = Phase::Loading { since: Some(since) };
+                }
+                Task::none()
+            }
+            Phase::Settling { until } if at >= until => {
+                bench.phase = Phase::Running;
+                bench.adapter = selected_adapter();
+                self.locate_for_input_bench()
+            }
+            Phase::Settling { .. } | Phase::Running => Task::none(),
+        }
+    }
+
+    /// The window is found: where to point, and the checks and the script.
+    fn input_bench_located(
+        &mut self,
+        window: u64,
+        scale: f32,
+        labels: &[(String, Rectangle)],
+        canvas: Option<Rectangle>,
+    ) -> Task<Message> {
+        let in_3d = self.board_3d_in_view().is_some();
+        let flat = !in_3d && (self.has_active_pcb() || self.has_active_schematic());
+        let part = self.input_bench_part().filter(|_| flat);
+        let Some(mut targets) = canvas.and_then(|canvas| targets(canvas, part, labels)) else {
+            return self.input_bench_failed("nothing to point at".into());
+        };
+        // The drag of a part on a board does not move it yet; see #3946.
+        targets.drags = !self.has_active_pcb();
+        targets.knows_view = flat;
+        targets.orbit = in_3d.then(|| targets.canvas.center());
+        targets.wheels = self.input_bench_tab_kind() != Some("library");
+        // The handle between the canvas and a right dock, if open.
+        let window_width = self.ui_state.window_size.0;
+        let right = targets.canvas.x + targets.canvas.width;
+        targets.dock_edge = (flat && right + 40.0 < window_width)
+            .then(|| Point::new(right + 2.5, targets.canvas.center().y));
+        targets.tabs = self.input_bench_tabs(labels, targets.canvas);
+        targets.keeps_selected = self
+            .benches
+            .input
+            .as_ref()
+            .is_some_and(|bench| bench.config.selected);
+        if let Some(empty) = self.input_bench_empty_board_spot().filter(|_| flat) {
+            targets.empty = empty;
+        }
+        let player = match Player::new(window, scale) {
+            Ok(player) => player,
+            Err(why) => return self.input_bench_failed(why),
+        };
+        let steps = input_bench::script(&targets);
+        println!(
+            "INPUT-BENCH moves the mouse for about {} s. Move it yourself to stop.",
+            10 + input_bench::length(&steps).as_secs()
+        );
+        let before = self.input_bench_facts();
+        if let Some(bench) = self.benches.input.as_mut() {
+            bench.run = Some(Run {
+                player: std::sync::Arc::new(std::sync::Mutex::new(player)),
+                steps,
+                checks: input_bench::checks(&targets),
+                at: 0,
+                before,
+            });
+        }
+        self.next_input_bench_check()
     }
 
     fn run_mut(&mut self) -> Option<&mut Run> {
@@ -294,8 +341,6 @@ impl Signex {
         })
     }
 
-    /// The table of `rows` on the terminal, and in the files asked for. It
-    /// names no file and no person: it is for pasting into an issue.
     /// The next theme switch, timed from here to its frame; after the last
     /// one, the table.
     fn switch_input_bench_theme(&mut self) -> Task<Message> {
@@ -318,12 +363,10 @@ impl Signex {
         Task::batch([Task::done(Message::Ui(UiMsg::ThemeChanged(theme))), rested])
     }
 
-    fn write_input_bench(&self, rows: impl FnOnce() -> Vec<Row> + Send + 'static) -> Task<Message> {
-        let Some(bench) = &self.benches.input else {
-            return Task::none();
-        };
-        let out = bench.config.out.clone();
-        let (document, parts, gpu) = if let Some(board) = self.active_pcb() {
+    /// The kind of document measured, its parts, and whether the GPU mount
+    /// draws it.
+    fn input_bench_document(&self) -> (&'static str, usize, bool) {
+        if let Some(board) = self.active_pcb() {
             let gpu = self.pcb_on_gpu(&self.interaction_state.pcb_canvas);
             let document = if self.board_3d_in_view().is_some() {
                 "board-3d"
@@ -335,14 +378,20 @@ impl Signex {
             ("sheet", sheet.symbols.len(), self.schematic_on_gpu())
         } else {
             (self.input_bench_tab_kind().unwrap_or("none"), 0, false)
-        };
+        }
+    }
+
+    /// What the table says about the run: its build, system, document and
+    /// what drew it; and whether a graphics processor drew.
+    fn input_bench_context(&self, adapter: &str, source: &Source) -> (String, bool) {
+        let (document, parts, gpu) = self.input_bench_document();
         let canvas = self.input_bench_canvas().unwrap_or_default();
         let build = if cfg!(debug_assertions) {
             "debug"
         } else {
             "release"
         };
-        let timed = match bench.config.source {
+        let timed = match source {
             Source::Person(_) => "used by a person, from the arrival in the window",
             Source::Sample | Source::Document(_) => "played, from the sending",
         };
@@ -361,19 +410,9 @@ impl Signex {
             if gpu { "gpu-mount" } else { "canvas" },
             crate::fonts::read_antialiasing_pref(),
             std::env::var("ICED_PRESENT_MODE").unwrap_or_else(|_| "default".into()),
-            bench.adapter,
+            adapter,
         );
-        // These have no graphics processor: llvmpipe, lavapipe, WARP.
-        let is_software = [
-            "llvmpipe",
-            "lavapipe",
-            "swiftshader",
-            "basic render",
-            "vello",
-        ]
-        .iter()
-        .any(|name| bench.adapter.to_lowercase().contains(name));
-        let has_gpu = !is_software && bench.adapter != "unknown";
+        let has_gpu = has_gpu(adapter);
         let context = if document == "board" {
             format!("{context}\nThe drag of a part is not measured on a board yet.")
         } else {
@@ -389,6 +428,17 @@ impl Signex {
                  the columns from update to draw can be compared with another computer."
             )
         };
+        (context, has_gpu)
+    }
+
+    /// The table of `rows` on the terminal, and in the files asked for. It
+    /// names no file and no person: it is for pasting into an issue.
+    fn write_input_bench(&self, rows: impl FnOnce() -> Vec<Row> + Send + 'static) -> Task<Message> {
+        let Some(bench) = &self.benches.input else {
+            return Task::none();
+        };
+        let out = bench.config.out.clone();
+        let (context, has_gpu) = self.input_bench_context(&bench.adapter, &bench.config.source);
         Task::future(async move {
             let written = crate::io_ports::worker::run_job(move || {
                 let rows = rows();

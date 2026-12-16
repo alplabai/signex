@@ -752,3 +752,46 @@ fn an_app_row_is_timed_from_its_mark_to_the_next_frame() {
     );
     assert_eq!(row.frames, None, "each switch rests");
 }
+
+/// A recording lets the bench go once its table is asked for; a table it
+/// could not write still reaches the Messages panel.
+#[test]
+fn a_table_a_recording_could_not_write_is_told() {
+    let (mut app, _task) = crate::app::Signex::new();
+    assert!(app.benches.input.is_none(), "a recording that ended");
+    let why = "the bench test's disk is full";
+    let before = crate::diagnostics::logged_count(why);
+    let _ = app.update(crate::app::Message::InputBench(
+        super::InputBenchMsg::Written(Err(why.into())),
+    ));
+    assert_eq!(crate::diagnostics::logged_count(why), before + 1);
+}
+
+/// What only a script reads is refused without one, and a second document
+/// is refused while recording.
+#[test]
+fn script_settings_without_a_script_are_refused() {
+    let cwd = std::env::temp_dir();
+    let with = |pairs: &[(&str, &str)]| {
+        let pairs: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        InputBenchConfig::from_vars(
+            move |key| pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.into()),
+            &cwd,
+        )
+    };
+    assert!(with(&[]).is_none(), "no bench");
+    for key in crate::input_bench_env::SCRIPT_ONLY {
+        let refused = with(&[(key, "1")]).expect("refused").expect_err("refused");
+        assert!(
+            refused.contains(key) && refused.contains(ENV_DOCUMENT),
+            "{refused}"
+        );
+    }
+    let refused = with(&[(ENV_RECORD, "10"), (crate::input_bench_env::ENV_ALSO, "x")])
+        .expect("refused")
+        .expect_err("refused");
+    assert!(refused.contains(ENV_RECORD), "{refused}");
+}

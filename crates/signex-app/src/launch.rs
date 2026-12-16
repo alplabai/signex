@@ -163,57 +163,18 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
         }
     };
 
+    // The input bench, a dev/QA mode (#3946, docs/PERFORMANCE.md), after
+    // every other refusal so no folder is left behind. Its folder goes with
+    // the end of this function, after the last window.
     #[cfg(feature = "input-bench")]
-    let mut startup_paths = startup_paths;
-    // Gone with the end of this function, after the last window.
-    #[cfg(feature = "input-bench")]
-    let (input_bench, _bench_folder) = {
-        // The input bench, a dev/QA mode (#3946, docs/PERFORMANCE.md). Its
-        // script runs on settings of its own, so it comes before anything
-        // reads one; after every other refusal, so no folder is left behind.
-        let input_bench = crate::input_bench::InputBenchConfig::from_env()
-            .map(|config| config.unwrap_or_else(|why| refuse(why)));
-        if input_bench.is_some() && bench.is_some() {
-            refuse(format!(
-                "{} and the input bench cannot run together",
-                pan_zoom_bench::ENV_BOARD
-            ));
-        }
-        let folder = input_bench.as_ref().map(|config| {
-            let folder = tempfile::Builder::new().prefix("signex-bench-").tempdir();
-            let folder = folder.unwrap_or_else(|error| refuse(error.to_string()));
-            match config.set_up(folder.path()) {
-                // The second document opens first, so the first one's tab
-                // is in front.
-                Ok(Some(document)) => match config.set_up_also(folder.path()) {
-                    Ok(also) => startup_paths = also.into_iter().chain([document]).collect(),
-                    Err(why) => {
-                        drop(folder);
-                        refuse(why)
-                    }
-                },
-                Ok(None) => {}
-                Err(why) => {
-                    drop(folder);
-                    refuse(why)
-                }
-            }
-            folder
-        });
-        (input_bench, folder)
-    };
+    let (startup_paths, input_bench, _bench_folder) =
+        crate::input_bench::from_env_at_launch(bench.is_some(), startup_paths)
+            .unwrap_or_else(|why| refuse(why));
     #[cfg(not(feature = "input-bench"))]
     let input_bench: Option<InputBenchSetup> = {
-        let asked = [
-            "SIGNEX_BENCH_INPUT",
-            "SIGNEX_BENCH_RECORD",
-            "SIGNEX_BENCH_VIEW",
-            "SIGNEX_BENCH_SELECTED",
-            "SIGNEX_BENCH_ALSO",
-            "SIGNEX_BENCH_EDGE_PAN",
-        ]
-        .into_iter()
-        .find(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()));
+        let asked = crate::input_bench_env::ALL
+            .into_iter()
+            .find(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()));
         if let Some(key) = asked {
             refuse(format!(
                 "{key}: this build has no input bench (--features input-bench)"
