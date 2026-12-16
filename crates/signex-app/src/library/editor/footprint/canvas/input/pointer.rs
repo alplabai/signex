@@ -480,23 +480,24 @@ impl FootprintCanvas<'_> {
             // just clears.
             if cstate.round_resize_drag.take().is_some() {
                 self.cache.clear();
-                return None;
+                return Some(canvas::Action::request_redraw());
             }
             // v0.16 — sketch-Point drag releases here; CursorMoved
             // streamed FootprintSketchMovePoint per tick, release just
             // ends it.
             if drag.sketch_point.is_some() {
                 self.cache.clear();
-                return None;
+                return Some(canvas::Action::request_redraw());
             }
             if drag.pad_idx == usize::MAX {
                 return self.released_empty_or_tool(cstate, &drag, bounds, cursor);
             }
             if drag.moved {
                 // Final pad-drag move position is already published per
-                // CursorMoved tick — release just clears the cache so
-                // the next frame settles.
+                // CursorMoved tick — release clears the cache and asks
+                // for the frame that settles it (#3968).
                 self.cache.clear();
+                return Some(canvas::Action::request_redraw());
             } else {
                 return self.released_on_group_pad(&drag);
             }
