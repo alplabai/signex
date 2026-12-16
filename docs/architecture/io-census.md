@@ -693,6 +693,14 @@ fails on `#[path]` and `include!` anywhere, and on a non-test `cfg` on the
 fails on any `extern crate X as Y` (it renames a crate for every module,
 #2496).
 
+One non-test predicate passes: exactly
+`#[cfg(any(test, feature = "__internal_tests"))]` on one line, matched on
+the syntax tree (the lexer blanks the feature name). That feature is
+enabled only by signex-app's dev-dependency on itself, so release builds
+never compile it, and the facts (`--all-features`) see it. Any other
+feature, `cfg_attr`, negation or wider `any(..)` still fails. Decided by
+Hakan, 2026-12-16 (write-ledger.md, B8).
+
 **Fail-closed.** The facts come from `UIFREE_FACTS`, else
 `IO_CENSUS_FACTS`. The gate stops (exit 2) without a `meta` line of a
 `linux` `workspace` run whose tree key equals

@@ -252,16 +252,19 @@ guard() {
       line = $0; sub(/^L:/, "", line); ln = line; sub(/:.*/, "", ln); code = substr(line, length(ln) + 2)
       for (i = 1; i <= nt; i++) if (ln + 0 >= ts[i] + 0 && ln + 0 <= te[i] + 0) next
       # Each syntax-tree match on this line turns one blanked copy of it into
-      # `#[cfg(test)]`; any other cfg on the line is still judged.
-      for (k = internal[ln]; k > 0; k--)
-        sub(/#[[:space:]]*\[[[:space:]]*cfg[[:space:]]*\([[:space:]]*any[[:space:]]*\([[:space:]]*test[[:space:]]*,[[:space:]]*feature[[:space:]]*=[[:space:]]*""[[:space:]]*\)[[:space:]]*\)[[:space:]]*\]/, "#[cfg(test)]", code)
+      # `#[cfg(test)]`; any other cfg on the line is still judged. The lexer
+      # splits a line with a `use` into several records, so the budget is
+      # used up across them, not granted to each.
+      while (internal[ln] > 0 && sub(/#[[:space:]]*\[[[:space:]]*cfg[[:space:]]*\([[:space:]]*any[[:space:]]*\([[:space:]]*test[[:space:]]*,[[:space:]]*feature[[:space:]]*=[[:space:]]*""[[:space:]]*\)[[:space:]]*\)[[:space:]]*\]/, "#[cfg(test)]", code))
+        internal[ln]--
       # The parent of a listed module: `#[path]` and `include!` anywhere in it,
       # a non-test cfg only on the `mod <decl>` line and the attribute lines
       # right above it.
       if (decl != "") {
         pastes(code, ln)
         if (code ~ /^[[:space:]]*#!?[[:space:]]*\[.*\][[:space:]]*$/) { attrs = attrs " " code; next }
-        if (code ~ ("(^|[^A-Za-z0-9_])mod[[:space:]]+" decl "[[:space:]]*[;{]")) cfgs(attrs " " code, ln, " mod " decl)
+        # The lexer drops the `;` of a record after a `use` on the same line.
+        if (code ~ ("(^|[^A-Za-z0-9_])mod[[:space:]]+" decl "[[:space:]]*([;{]|$)")) cfgs(attrs " " code, ln, " mod " decl)
         attrs = ""
         next
       }

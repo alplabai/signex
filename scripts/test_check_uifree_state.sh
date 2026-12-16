@@ -366,6 +366,14 @@ pub struct Observed;'
 run_case internal_tests_cfg_widened fail 'uses a non-test cfg'
 STATE='#[cfg(any(test, feature = "__internal_tests"))] #[cfg(any(test, feature = "a"))] pub struct Observed;'
 run_case internal_tests_cfg_beside_another fail 'uses a non-test cfg'
+# A `use` splits the line into several lexer records; one match allows one
+# rewrite on the whole line, not one per record.
+STATE='#[cfg(any(test, feature = "__internal_tests"))] use std::fmt; #[cfg(any(test, feature = "a"))] pub struct Observed;'
+run_case internal_tests_cfg_split_by_use fail 'uses a non-test cfg'
+CLEAN_DECL='#[cfg(any(test, feature = "__internal_tests"))] use std::fmt; #[cfg(any(test, feature = "a"))] pub mod clean;'
+run_case internal_tests_cfg_split_by_use_on_decl fail 'uses a non-test cfg'
+CLEAN_DECL='use std::fmt; #[cfg(feature = "a")] pub mod clean;'
+run_case cfg_on_decl_after_use fail 'uses a non-test cfg'
 
 KEPT='pub struct Inner { pub n: u64, pub ui: iced::Color }
 pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'
