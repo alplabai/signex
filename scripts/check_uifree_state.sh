@@ -24,6 +24,7 @@ BASELINE="scripts/uifree-state-baseline.txt"
 APP_SRC="crates/signex-app/src"
 LEXER="$SCRIPTS/check_core_guard.awk"
 TEST_RULE="$SCRIPTS/uifree-test-item.yml"
+INTERNAL_TESTS_CFG='#[cfg(any(test, feature = "__internal_tests"))]'
 AWK="${UIFREE_AWK:-awk}"
 
 stop() { echo "UI-free state: FAIL — $*" >&2; exit 2; }
@@ -217,13 +218,24 @@ fi
 # skipped; comments and strings are dropped by scripts/check_core_guard.awk.
 # shellcheck disable=SC2016 # awk program, not shell expansions.
 guard() {
-  local scan
+  local scan internal
   scan="$(ast-grep scan --rule "$TEST_RULE" --json=compact "$1")" \
     || stop "ast-grep could not run $TEST_RULE on $1."
+  # The one non-test cfg allowed: the integration-test feature, matched on the
+  # syntax tree because the lexer blanks the feature name (Hakan, 2026-12-16).
+  # `ast-grep run` exits 1 when nothing matches; it then prints `[]`.
+  internal="$(ast-grep run --lang rust --pattern "$INTERNAL_TESTS_CFG" --json=compact "$1")" \
+    || [[ "$internal" == "[]" ]] || stop "ast-grep could not look for $INTERNAL_TESTS_CFG in $1."
   { jq -r '.[] | "T\t\(.range.start.line + 1)\t\(.range.end.line + 1)"' <<<"$scan"
+    jq -r '.[] | "A\t\(.range.start.line + 1)\t\(.range.end.line + 1)"' <<<"$internal"
     "$AWK" -v f=L -v depth=0 -v mode=lines -f "$LEXER" "$1"; } \
   | "$AWK" -v file="$1" -v root="$2" -v decl="${3:-}" -v crates="$(tr '\n' ' ' <<<"$ALLOWED_CRATES")" '
-    BEGIN { n = split(crates, c, " "); for (i = 1; i <= n; i++) ok[c[i]] = 1 }
+    BEGIN {
+      n = split(crates, c, " "); for (i = 1; i <= n; i++) ok[c[i]] = 1
+      # The raw lines, strings intact: the allowance below reads the feature name.
+      while ((getline r < file) > 0) raw[++nr] = r
+      close(file)
+    }
     # A cfg or cfg_attr whose predicate is not bare `test`.
     function cfgs(t, ln, what,   rest, after) {
       rest = t
@@ -239,16 +251,26 @@ guard() {
       if (t ~ /(^|[^A-Za-z0-9_])include[[:space:]]*!/) print file ":" ln " pastes source with include!: " t
     }
     /^T\t/ { split($0, t, "\t"); ts[++nt] = t[2]; te[nt] = t[3]; next }
+    # Allowed only where the syntax tree finds the attribute AND it is alone on
+    # its line in rustfmt form, so no other cfg can share that line.
+    /^A\t/ {
+      split($0, t, "\t")
+      if (t[2] == t[3] && raw[t[2]] ~ /^[[:space:]]*#\[cfg\(any\(test, feature = "__internal_tests"\)\)\][[:space:]]*$/) internal[t[2]] = 1
+      next
+    }
     {
       line = $0; sub(/^L:/, "", line); ln = line; sub(/:.*/, "", ln); code = substr(line, length(ln) + 2)
       for (i = 1; i <= nt; i++) if (ln + 0 >= ts[i] + 0 && ln + 0 <= te[i] + 0) next
+      # That line holds the one attribute and nothing else: judge it as `test`.
+      if (internal[ln]) sub(/#\[cfg\(any\(test, feature = ""\)\)\]/, "#[cfg(test)]", code)
       # The parent of a listed module: `#[path]` and `include!` anywhere in it,
       # a non-test cfg only on the `mod <decl>` line and the attribute lines
       # right above it.
       if (decl != "") {
         pastes(code, ln)
         if (code ~ /^[[:space:]]*#!?[[:space:]]*\[.*\][[:space:]]*$/) { attrs = attrs " " code; next }
-        if (code ~ ("(^|[^A-Za-z0-9_])mod[[:space:]]+" decl "[[:space:]]*[;{]")) cfgs(attrs " " code, ln, " mod " decl)
+        # The lexer drops the `;` of a record after a `use` on the same line.
+        if (code ~ ("(^|[^A-Za-z0-9_])mod[[:space:]]+" decl "[[:space:]]*([;{]|$)")) cfgs(attrs " " code, ln, " mod " decl)
         attrs = ""
         next
       }
