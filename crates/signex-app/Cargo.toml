@@ -98,7 +98,7 @@ resvg = { version = "0.48", default-features = false, features = ["text"] }
 # (iced) but we use the multi-thread runtime explicitly for the OAuth
 # exchange + Mouser test flow on a worker thread.
 webbrowser = "1"
-dirs = "5"
+dirs = "6"
 toml = { workspace = true }
 tokio = { workspace = true }
 # `fonts::production_temp_fallback_path()`'s no-config-dir fallback
