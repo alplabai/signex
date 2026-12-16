@@ -1,0 +1,61 @@
+//! The port for storing design documents (ADR-0006, port table:
+//! `DocumentStore`). Completion-style: each write answers through its
+//! `Reply`. Only the whole-document write of write-ledger.md Stage C is here;
+//! reads and the other shapes land with their slices.
+
+use std::time::Instant;
+
+use crate::{EffectScope, Expect, Reply, StoreKey, WriteOutcome};
+
+/// One whole-document write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentWrite {
+    pub key: StoreKey,
+    pub bytes: Vec<u8>,
+    pub expect: Expect,
+    /// The core computed it from the time it was given (ADR-0006, S3). A
+    /// store that can stop its work answers `Failure::TimedOut` after it.
+    /// An `Instant` on this machine's monotonic clock; a remote boundary
+    /// carries the remaining budget as a `Duration` (write-ledger.md, B4).
+    pub deadline: Instant,
+}
+
+/// What a store supports, so the core issues no effect it cannot serve
+/// (ADR-0006, "Compatibility"). Fields are added by the slices that need them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct StoreCapabilities {
+    /// The store hands out version tokens, so it serves `Expect::Version`.
+    pub version_tokens: bool,
+}
+
+impl StoreCapabilities {
+    /// These capabilities with `version_tokens` set to `yes`.
+    pub fn with_version_tokens(self, yes: bool) -> Self {
+        Self {
+            version_tokens: yes,
+            ..self
+        }
+    }
+}
+
+/// Storing and reading design documents.
+pub trait DocumentStore: Send + Sync {
+    fn capabilities(&self) -> StoreCapabilities;
+
+    /// Write `write.bytes` at `write.key` when `write.expect` holds, within
+    /// `scope`.
+    fn write(&self, scope: &EffectScope, write: DocumentWrite, reply: Reply<WriteOutcome>);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StoreCapabilities;
+
+    #[test]
+    fn capabilities_start_empty_and_take_version_tokens() {
+        assert!(!StoreCapabilities::default().version_tokens);
+        let caps = StoreCapabilities::default().with_version_tokens(true);
+        assert!(caps.version_tokens);
+    }
+}
