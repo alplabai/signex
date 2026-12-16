@@ -57,6 +57,7 @@ pub(crate) fn build_for(inputs: &MenuInputs) -> iced_menu::Menu<Message> {
     let ctx = super::MenuContext {
         commands: inputs.commands(),
         recent_projects: inputs.recent(),
+        external_tools: inputs.external_tools().to_vec(),
         open_panels: inputs.open_panels().to_vec(),
         active_keymap: inputs.keymap(),
         i18n: inputs.i18n(),

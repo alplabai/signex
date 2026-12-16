@@ -51,6 +51,7 @@ pub mod drawing_order;
 pub(crate) mod dxf_text;
 pub mod editing_commands;
 pub mod erc;
+mod external_tools;
 pub mod find_replace;
 pub mod find_similar;
 mod footprint_layer_notice;

@@ -47,6 +47,7 @@ pub mod document_panes;
 pub mod document_viewer;
 pub mod double_click;
 pub mod extension;
+pub mod external_tools;
 pub mod feature_flags;
 pub mod find_replace;
 pub mod find_similar;

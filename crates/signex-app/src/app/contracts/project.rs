@@ -30,6 +30,9 @@ pub enum FileMsg {
     AltiumImportPicked(Option<PathBuf>),
     /// Completion of the off-thread `signex-altium-import` run.
     AltiumImportFinished(Result<crate::altium_import::ImportOutcome, String>),
+    /// Completion of a Tools ▸ External Tools run: how the tool ended, or
+    /// why it could not start.
+    ExternalToolFinished(Result<crate::external_tools::ToolOutcome, String>),
     /// Completion of the async schematic read+parse kicked off by
     /// `open_schematic_file` — the `fs::read_to_string` +
     /// `SnxSchematic::parse` run in `spawn_blocking` so `update()`

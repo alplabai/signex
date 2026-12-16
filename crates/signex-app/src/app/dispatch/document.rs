@@ -159,6 +159,10 @@ impl Signex {
                 let task = self.handle_altium_import_finished(result);
                 Task::batch([task, self.finish_update()])
             }
+            FileMsg::ExternalToolFinished(result) => {
+                self.handle_external_tool_finished(result);
+                self.finish_update()
+            }
             FileMsg::Save => {
                 let task = self.handle_active_document_save_requested();
                 iced::Task::batch([task, self.finish_update()])

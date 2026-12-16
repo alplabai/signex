@@ -186,6 +186,9 @@ pub struct UiState {
     /// File ▸ Open Recent — loaded from `prefs.json` at boot, updated on
     /// every successful project open.
     pub recent_projects: crate::recent_projects::RecentProjects,
+    /// Tools ▸ External Tools: the programs listed in `prefs.json`, read
+    /// at boot. Empty, the submenu is not drawn.
+    pub external_tools: Vec<crate::external_tools::ExternalTool>,
     /// The Start screen's pinned projects (#2305), loaded from `prefs.json`
     /// at boot and saved on every pin and unpin.
     pub pinned_projects: crate::pinned_projects::PinnedProjects,

@@ -68,6 +68,7 @@ mod drag_events;
 #[cfg(test)]
 mod held_escape_subscription_tests;
 mod new;
+mod startup_opens;
 #[cfg(test)]
 pub(in crate::app) use new::first_run_tour_boot;
 #[cfg(test)]
