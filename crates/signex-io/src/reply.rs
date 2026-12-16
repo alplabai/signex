@@ -3,9 +3,9 @@
 //! at most one completion, its value or `Lost`: exactly one unless the reply
 //! is leaked (`mem::forget`, or kept and never dropped) or its post breaks
 //! the contract (a post that panics while a panic unwinds is swallowed and
-//! may have enqueued nothing). A write effect will carry a deadline, so a
-//! leaked reply surfaces as an `Overdue` notice instead of a save that queues
-//! forever; the deadline lands with the first write effect.
+//! may have enqueued nothing). A write carries a deadline
+//! (`DocumentWrite::deadline`), so a leaked reply surfaces as an `Overdue`
+//! notice instead of a save that queues forever.
 
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
