@@ -69,6 +69,7 @@ The plugin host is not an extension identity: as one, it would have to pose as o
 
 - **A generic registration.** `register(manifest, Delivery::Plugin)` in the core registry, which the configurator calls (H6). The builder mints each plugin's id and stamp token.
 - **A guest engine** as an IO-class building block: wasmtime plus the WIT bindings, with no storage IO. The desktop and a hosting service run one sandbox implementation (ADR-0006, "Driven ports"). Running a guest is a port call, not a compute effect, because the core may not depend on a runtime (S1, ADR-0006 "So any shell can host the core").
+  - The guest engine is an `io-block` crate (ADR-0006, "Where the adapters live", amended 2026-12-16; `docs/architecture/crate-roles.md`). The plugin's adapter depends on it as any adapter depends on an io-block crate. It applies the resource limits its configurator gives it; authorization decisions and plugin policy stay in the layers above.
   - *This record's choice:* a guest runs through the plugin's own `ExtensionPort` member (#3867 decision 7; D6), whose adapter uses the guest-engine building block. There is no separate guest port. The plugin's `ExtensionPort` member holds both the sandbox and its P5 network reach, in one adapter.
 - **A package port and its adapter.** A new optional port (list, read the manifest bytes, put, remove) whose trait lives in `signex-io` and gets a row in the port table (ADR-0006, "Crates of the IO path"); it is the only new port-table row S-P adds (*this record's choice*); a `signex-io-*` adapter implements it. If the port is absent, the effect completes `Unsupported` (same section) and no plugins are installed. The package root is disjoint from every extension's read and write roots, which the configurator checks when it builds them; otherwise a plugin could rewrite its own module.
 - **Built-in rows.** Install, approve, revoke, remove and "Apply plugin changes" are built-in, person-only rows. They get no default key binding and no agent or CLI route.
@@ -77,7 +78,7 @@ The plugin host is not an extension identity: as one, it would have to pose as o
 
 **Hosted code lives elsewhere.** P6's hosted-shell code (its configurator, adapters and runner) lives in the hosting service's repository, as ADR-0006 "Driven ports" says for a hosted service's adapter and runner (ADR-0007). This repository holds only the generic host that shell links.
 
-Why this is hexagonal: physical IO lives only in `signex-io-*`, and only configurators name the adapter crate (ADR-0006, "Driven ports" and "One IO path"); the adapter returns raw manifest bytes and a core-side validator decodes them, so no adapter depends on `signex-commands`; the guest engine is a shared building block, not one adapter depending on another (ADR-0006, "Driven ports").
+Why this is hexagonal: physical IO lives only in `signex-io-*`, and only configurators name the adapter crate (ADR-0006, "Driven ports" and "One IO path"); the adapter returns raw manifest bytes and a core-side validator decodes them, so no adapter depends on `signex-commands`; the guest engine is a shared building block (an `io-block` crate, ADR-0006 amended 2026-12-16), not one adapter depending on another (ADR-0006, "Driven ports").
 
 ### D3. The runtime: wasmtime components through WIT
 

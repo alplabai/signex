@@ -198,15 +198,23 @@ holds `crates/signex-batch/src/main.rs`, and the desktop and CLI `main.rs`
   crate root the alias is reachable crate-wide as `crate::io::..`. This rule
   is not enforced yet; it must be settled before the desktop and CLI
   `main.rs` are listed at slice 5a (tracked in a follow-up issue).
-- No file re-exports an adapter crate (`pub use signex_io_<x> ..`), listed
-  files included: a re-export would hand the adapter to files that are not
-  listed, under a name the check above cannot see.
+- No file re-exports an adapter crate (`pub use signex_io_<x> ..` or
+  `pub extern crate`), listed files included: a re-export would hand the
+  adapter to files that are not listed, under a name the check above cannot
+  see.
 - An adapter crate never depends on another adapter crate, listed or not.
   Code two adapters share lives in an `io-block` crate (the role of
-  ADR-0006's IO-class building block; decided 2026-12-16, Hakan), declared
-  under `io-block` in `dylint.toml`. An io-block crate is out of the census
-  as an adapter is. Only an adapter crate may depend on one (a configurator
-  may not), and its name appears nowhere outside the adapter crates. With
+  ADR-0006's IO-class building block; decided 2026-12-16, Hakan): low-level
+  platform and runtime mechanisms adapters share (file system, guest
+  sandbox), with no domain knowledge, no authorization policy and no port
+  implementation. It may enforce limits supplied from outside but decides
+  no policy, it is not a home for general helpers, and each new one needs
+  maintainer approval. It is declared under `io-block` in `dylint.toml`. An io-block crate is out of the census
+  as an adapter is. Only an adapter crate may depend on one, by any kind of
+  dependency, dev included (a configurator may not, and a listed file inside
+  an io-block crate makes it no configurator). Its name appears nowhere
+  outside the adapter crates, and no adapter crate re-exports one, so a
+  configurator cannot reach it through an adapter's path. With
   `--no-growth`, every adapter or io-block crate new against the base is
   printed as a notice, and declaring a crate the base already has fails
   (CODEOWNERS owns `dylint.toml` and `crates/signex-io-*/`).

@@ -23,7 +23,7 @@ role.
 |---|---|
 | `domain` | Domain logic, UI-free (ADR-0001 D5). UI-free, not IO-free: the IO census ratchets the IO that is left (`docs/architecture/io-census.md`). |
 | `adapter` | An ADR-0006 adapter crate (`signex-io-*`). `signex-io-fs` is the first: capped reads, folder listings, atomic writes and the read-only reader of a project's local libraries for the headless batch CLI. |
-| `io-block` | ADR-0006's IO-class building block (`signex-io-*`): file-system mechanisms that adapters share, with no domain knowledge, no authority policy and no port implementation (decided 2026-12-16, Hakan). No crate has it yet. |
+| `io-block` | ADR-0006's IO-class building block (`signex-io-*`): low-level platform and runtime mechanisms adapters share (file system, guest sandbox; the ADR-0009 guest engine is one), with no domain knowledge, no authorization policy and no port implementation. It may enforce limits supplied from outside but decides no policy; it is not a home for general helpers; each new `io-block` crate needs maintainer approval (decided 2026-12-16, Hakan). No crate has it yet. |
 | `app` | A host: the GUI, the CLI, a dev sandbox, a worker process. |
 | `mixed` | Code that has not moved to its hexagonal place yet (#2326). It keeps only the rules it had before roles existed. |
 
@@ -73,12 +73,15 @@ equal to the roles by rule 6 below.
    the moves out of `domain`; it cannot tell a new crate from an old one. A
    `<ref>` with neither the table nor a `DOMAIN` array fails.
 8. The IO crates (ADR-0006, "Where the adapters live"; decided 2026-12-16,
-   Hakan), on normal and build dependencies (dev-dependencies are exempt):
-   - an `io-block` crate depends on no workspace crate;
-   - only an `adapter` crate depends on an `io-block` crate (an `app`,
-     `domain`, `mixed` or other `io-block` crate fails);
-   - an `adapter` crate never depends on another `adapter` crate; code two
-     adapters share goes in an `io-block` crate.
+   Hakan):
+   - only an `adapter` crate depends on an `io-block` crate, by any kind of
+     dependency, dev-dependencies included (an `app`, `domain`, `mixed` or
+     other `io-block` crate fails);
+   - on normal and build dependencies, an `io-block` crate depends on no
+     workspace crate;
+   - on normal and build dependencies, an `adapter` crate never depends on
+     another `adapter` crate; code two adapters share goes in an `io-block`
+     crate.
 
    `scripts/check_io_census.sh` checks the same edges by resolved path and
    leaves an `io-block` crate out of the census, as it does an adapter.

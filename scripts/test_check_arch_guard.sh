@@ -240,9 +240,16 @@ run_case adapter_build_dep_on_io_block_passes pass \
   '# no workspace edges' \
   "[$BLOCK, $(adapter_on signex-io-native "$(dep signex-io-shared '"build"')")]"
 
-run_case dev_dep_on_io_block_is_exempt pass \
+# No dev-dependency exemption towards an io-block crate (none was decided);
+# an adapter's dev-dependency on one is fine.
+run_case app_dev_dep_on_io_block fail \
   '# no workspace edges' \
-  "[$BLOCK, {\"name\": \"signex-app\", \"dependencies\": [$(dep signex-io-shared '"dev"')]}]"
+  "[$BLOCK, {\"name\": \"signex-app\", \"dependencies\": [$(dep signex-io-shared '"dev"')]}]" \
+  "'signex-app' (role 'app') depends on the io-block crate 'signex-io-shared' (dev dependency)"
+
+run_case adapter_dev_dep_on_io_block_passes pass \
+  '# no workspace edges' \
+  "[$BLOCK, $(adapter_on signex-io-native "$(dep signex-io-shared '"dev"')")]"
 
 run_case io_block_on_workspace_crate fail \
   'signex-io-shared -> signex-types' \
@@ -252,7 +259,7 @@ run_case io_block_on_workspace_crate fail \
 run_case io_block_on_io_block fail \
   'signex-io-shared -> signex-io-base' \
   "[{\"name\": \"signex-io-base\", $(role io-block), \"dependencies\": []}, {\"name\": \"signex-io-shared\", $(role io-block), \"dependencies\": [$(dep signex-io-base)]}]" \
-  "io-block crate 'signex-io-shared' depends on the workspace crate 'signex-io-base'"
+  "'signex-io-shared' (role 'io-block') depends on the io-block crate 'signex-io-base'"
 
 run_case app_on_io_block fail \
   'signex-app -> signex-io-shared' \

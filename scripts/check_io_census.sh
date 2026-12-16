@@ -582,9 +582,10 @@ fns="$(awk -F'\t' -v OFS='\t' '
     row[++r] = $1 OFS $2 OFS $3 OFS n OFS t; at[r] = $1 SUBSEP $2
   }
   END { for (i = 1; i <= r; i++) print row[i], (at[i] in pub ? "pub" : "-") }' <<<"$all_fns" | in_scope test)"
-# toml_deps <Cargo.toml> <crate|@>: `<crate>\t<key>\t<package>\t<path>\t<ws>\t<dep|build>`
-# per dependency under [dependencies], [build-dependencies] and their
-# [target.*.] forms (dev-dependencies left out), or with `@` under the root's
+# toml_deps <Cargo.toml> <crate|@>: `<crate>\t<key>\t<package>\t<path>\t<ws>\t<dep|build|dev>`
+# per dependency under [dependencies], [build-dependencies],
+# [dev-dependencies] and their [target.*.] forms (the adapter edge check
+# exempts `dev`; the io-block one does not), or with `@` under the root's
 # [workspace.dependencies]; `-` for an absent `package =` / `path =`, `ws`
 # for `workspace = true`. Inline entries and `[..dependencies.<key>]` tables.
 toml_deps() {
@@ -597,10 +598,10 @@ toml_deps() {
     /^[[:space:]]*\[/ {
       flush()
       s = $0; gsub(/[[:space:]]/, "", s); sub(/#.*/, "", s); sec = ""
-      k = (s ~ /build-dependencies/) ? "build" : "dep"
+      k = (s ~ /build-dependencies/) ? "build" : (s ~ /dev-dependencies/) ? "dev" : "dep"
       if (c == "@") { if (s == "[workspace.dependencies]") sec = "deps"; else if (s ~ /^\[workspace\.dependencies\.[^].]+\]$/) sec = "table" }
-      else if (s ~ /^\[(target\..*\.)?(build-)?dependencies\]$/) sec = "deps"
-      else if (s ~ /^\[(target\..*\.)?(build-)?dependencies\.[^].]+\]$/) sec = "table"
+      else if (s ~ /^\[(target\..*\.)?(build-|dev-)?dependencies\]$/) sec = "deps"
+      else if (s ~ /^\[(target\..*\.)?(build-|dev-)?dependencies\.[^].]+\]$/) sec = "table"
       if (sec == "table") { name = s; sub(/^.*dependencies\./, "", name); sub(/\]$/, "", name); pkg = ""; pth = ""; ws = 0 }
       next
     }
@@ -631,7 +632,7 @@ member_deps="$(for toml in crates/*/Cargo.toml; do
   c="${toml#crates/}"
   toml_deps "$toml" "${c%/Cargo.toml}"
 done)"
-# `<crate>\t<target folder>\t<dep|build>\t<key>\t<package name>` per
+# `<crate>\t<target folder>\t<dep|build|dev>\t<key>\t<package name>` per
 # dependency: the folder under crates/ it resolves to by its path (a member's
 # path is relative to the crate, a `workspace = true` entry takes the root
 # entry's path and package), else by package name, else the name itself.
@@ -664,14 +665,17 @@ crate_deps="$(awk -F'\t' -v OFS='\t' '
 #     crate never depends on another adapter crate, listed file or not: code
 #     two adapters share lives in an io-block crate (decided 2026-12-16,
 #     Hakan);
-#   - only an adapter crate depends on an io-block crate; a configurator does
-#     not, nor does another io-block crate;
+#   - only an adapter crate depends on an io-block crate, by any kind of
+#     dependency (dev included; no exemption was decided); a configurator
+#     does not, nor does another io-block crate, and a listed file inside an
+#     io-block crate makes it no configurator;
 #   - an adapter or io-block dependency keeps its package name as its key (no
 #     rename), so the name check below sees its uses;
 #   - an adapter crate's name in production code of crates/*/src outside
 #     the adapter and io-block crates appears only in a listed file, an
 #     io-block crate's name nowhere there, both read as syntax (comments,
-#     strings and test code left out), and no file re-exports one (`pub use`).
+#     strings and test code left out), and no file re-exports one (`pub use`),
+#     an adapter crate re-exporting an io-block crate included.
 ADAPTER_USERS="scripts/io-census/adapter-users.txt"
 adapter_users=""
 [[ -f "$ADAPTER_USERS" ]] && adapter_users="$(tr -d '\r' < "$ADAPTER_USERS" | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' || true)"
@@ -684,9 +688,10 @@ adapter_problems="$(awk -F'\t' -v adapters="$adapter_list" -v blocks="$io_block_
     n = split(blocks, b, " "); for (i = 1; i <= n; i++) block[b[i]] = 1
   }
   FNR == 1 { part++ }
-  part == 1 { if (NF) { split($1, p, "/"); if (p[1] == "crates" && p[2] != "") ok[p[2]] = 1 } next }
-  NF == 5 { edge = "    " $1 " -> " $2 (($3 == "build") ? " (build)" : "") }
-  NF == 5 && ($2 in adapter) {
+  # A listed file inside an io-block crate makes it no configurator.
+  part == 1 { if (NF) { split($1, p, "/"); if (p[1] == "crates" && p[2] != "" && !(p[2] in block)) ok[p[2]] = 1 } next }
+  NF == 5 { edge = "    " $1 " -> " $2 (($3 != "dep") ? " (" $3 ")" : "") }
+  NF == 5 && ($2 in adapter) && $3 != "dev" {
     if ($1 in adapter) print edge ": an adapter on another adapter; move the shared code into an io-block crate"
     else if (!($1 in ok)) print edge ": no file of " $1 " is listed"
     else if ($4 != $5) print "    " $1 " -> " $2 ": renamed to `" $4 "`; keep the package name as the key"
@@ -709,6 +714,19 @@ bad_names="$(printf '%s\n%s\n' "$adapter_crates" "$io_block_crates" | grep -vE '
 [[ -z "$bad_names" ]] || fail "$ARCH_CONFIG declares an adapter or io-block that is no crate name: $(tr '\n' ' ' <<<"$bad_names")"
 name_re="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*$' <<<"$adapter_crates" | paste -sd '|' - || true)"
 block_re="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*$' <<<"$io_block_crates" | paste -sd '|' - || true)"
+# reexport_rule <names regex>: the ast-grep rule for a `pub use` or
+# `pub extern crate` (any visibility) of one of those crates.
+reexport_rule() {
+  printf '%s\n' 'id: census-adapter-reexport
+language: rust
+severity: info
+message: reexport
+rule:
+  any: [{kind: use_declaration}, {kind: extern_crate_declaration}]
+  all:
+    - has: {kind: visibility_modifier}
+    - has: {kind: identifier, regex: "^(r#)?('"$1"')$", stopBy: end}'
+}
 # adapter_name_hits <names regex> <files allowed to name them>: the places
 # outside those files that name one, or re-export one anywhere.
 adapter_name_hits() {
@@ -723,15 +741,7 @@ rule:
   regex: "^(r#)?('"$name_re"')$"
   not: {inside: {kind: scoped_identifier, field: name, has: {field: path, regex: "."}}}
 ---
-id: census-adapter-reexport
-language: rust
-severity: info
-message: reexport
-rule:
-  kind: use_declaration
-  all:
-    - has: {kind: visibility_modifier}
-    - has: {kind: identifier, regex: "^(r#)?('"$name_re"')$", stopBy: end}' | in_scope test | awk -F'\t' -v OFS='\t' '
+'"$(reexport_rule "$name_re")" | in_scope test | awk -F'\t' -v OFS='\t' '
   FNR == 1 { part++ }
   part == 1 { if (NF) { nt[$1]++; ts[$1, nt[$1]] = $2 + 0; te[$1, nt[$1]] = $3 + 0 } next }
   part == 2 { if (NF) ok[$1] = 1; next }
@@ -752,6 +762,13 @@ fi
 block_names=""
 if [[ -n "$block_re" ]]; then
   block_names="$(adapter_name_hits "$block_re" "")" || stop "ast-grep could not list the io-block names."
+  # Inside the adapter crates too: an adapter that re-exports an io-block
+  # crate would hand it to its configurators (`adapter::io_block::..`).
+  block_reexports="$(gh_scan "$(reexport_rule "$block_re")" | awk -F'\t' -v adapters="$adapter_list" '
+    BEGIN { n = split(adapters, a, " "); for (i = 1; i <= n; i++) adapter[a[i]] = 1 }
+    { split($1, p, "/") }
+    p[1] == "crates" && (p[2] in adapter) { print "    " $1 ":" $2 "  pub use" }')" || stop "ast-grep could not list the io-block re-exports."
+  block_names="$(printf '%s\n%s\n' "$block_names" "$block_reexports" | grep -v '^$' | sort -u || true)"
 fi
 if [[ -n "$block_names" ]]; then
   fail "code outside the adapter crates names an io-block crate, or a file re-exports one (ADR-0006: only adapters use an io-block crate):"

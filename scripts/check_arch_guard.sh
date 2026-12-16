@@ -36,10 +36,11 @@
 #      an app crate) is not a failure, only a NOTE naming it for review
 #      (follow-up: #3582).
 #   8. The IO crates (ADR-0006, "Where the adapters live"; decided
-#      2026-12-16, Hakan), on normal and build dependencies: an `io-block`
-#      crate (an IO-class building block that adapters share) depends on no
-#      workspace crate; only an `adapter` crate depends on an `io-block`
-#      crate; and no `adapter` crate depends on another `adapter` crate.
+#      2026-12-16, Hakan): only an `adapter` crate depends on an `io-block`
+#      crate (an IO-class building block that adapters share), by any kind
+#      of dependency, dev included; on normal and build dependencies, an
+#      `io-block` crate depends on no workspace crate and no `adapter` crate
+#      depends on another `adapter` crate.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -204,28 +205,31 @@ for crate in $(awk -F'\t' '$2 == "domain" { print $1 }' <<<"$role_table"); do
   done <<<"$deps"
 done
 
-# Rule 8: `<from>\t<to>` for every normal or build dependency between
-# workspace crates; a build script runs IO too, so it counts here.
+# Rule 8: `<from>\t<to>\t<normal|build|dev>` for every dependency between
+# workspace crates; a build script runs IO too, so it counts here. A
+# dev-dependency counts only towards an io-block crate: only an adapter
+# depends on one, by any kind of dependency (no exemption was decided).
 io_edges="$(jq -r '
   [.packages[].name] as $ws
   | .packages[]
   | .name as $from
   | .dependencies[]
-  | select(.kind == null or .kind == "build")
   | select(.name as $n | $ws | index($n))
-  | "\($from)\t\(.name)"
+  | "\($from)\t\(.name)\t\(.kind // "normal")"
 ' <<<"$META" | tr -d '\r' | sort -u)"
-while IFS=$'\t' read -r from to; do
+while IFS=$'\t' read -r from to kind; do
   [[ -z "$from" ]] && continue
   from_role="$(role_of "$from")"
   to_role="$(role_of "$to")"
-  if [[ "$from_role" == io-block ]]; then
-    echo "Arch guard: io-block crate '$from' depends on the workspace crate '$to'."
-    echo "  An io-block crate holds shared file-system mechanisms only and depends on no workspace crate (ADR-0006)."
-    fail=1
-  elif [[ "$to_role" == io-block && "$from_role" != adapter ]]; then
-    echo "Arch guard: '$from' (role '${from_role:-none}') depends on the io-block crate '$to'."
+  if [[ "$to_role" == io-block && "$from_role" != adapter ]]; then
+    echo "Arch guard: '$from' (role '${from_role:-none}') depends on the io-block crate '$to' ($kind dependency)."
     echo "  Only an adapter crate depends on an io-block crate (ADR-0006); reach the IO through its port."
+    fail=1
+  elif [[ "$kind" == dev ]]; then
+    continue
+  elif [[ "$from_role" == io-block ]]; then
+    echo "Arch guard: io-block crate '$from' depends on the workspace crate '$to'."
+    echo "  An io-block crate holds low-level platform and runtime mechanisms adapters share and depends on no workspace crate (ADR-0006)."
     fail=1
   elif [[ "$from_role" == adapter && "$to_role" == adapter ]]; then
     echo "Arch guard: adapter crate '$from' depends on the adapter crate '$to'."
