@@ -215,8 +215,10 @@ holds `crates/signex-batch/src/main.rs`, and the desktop and CLI `main.rs`
   dependency, dev included (a configurator may not, and a listed file inside
   an io-block crate makes it no configurator). Its name appears nowhere
   outside the adapter crates, and no adapter crate re-exports one (a plain
-  `pub use` or `pub extern crate` of the crate or of an item in it), so a
-  configurator cannot reach it through an adapter's path. A restricted
+  `pub use` or `pub extern crate` that names the crate). The check reads the
+  crate name in the statement, so a public re-export through a local alias
+  (`use signex_io_common as blk; pub use blk::f;`) is not caught yet; the same
+  limit holds for adapter names above. A restricted
   visibility (`pub(crate)`, `pub(super)`, `pub(in ..)`) inside an adapter is
   no re-export, since the item cannot leave the adapter; outside the adapter
   crates every visibility counts, since a listed file's `pub(crate)` alias
