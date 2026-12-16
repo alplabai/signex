@@ -45,6 +45,11 @@ pub(super) struct Gesture {
 }
 
 impl Gesture {
+    /// Whether a left press is held on the canvas.
+    pub(super) fn is_pressed(&self) -> bool {
+        self.press.is_some()
+    }
+
     /// Handle the events that belong to selection; `None` leaves the event
     /// to the canvas.
     pub(super) fn handle(

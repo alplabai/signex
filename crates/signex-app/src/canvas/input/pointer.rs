@@ -328,7 +328,7 @@ impl SchematicCanvas<'_> {
                         },
                     )));
                 }
-                return None;
+                return Some(dropped_in_place());
             }
             if let (Some(origin), Some(current)) = (state.move_origin, state.move_current) {
                 let dx = current.0 - origin.0;
@@ -348,7 +348,7 @@ impl SchematicCanvas<'_> {
                     )));
                 }
             }
-            return None;
+            return Some(dropped_in_place());
         }
 
         // Case 2: Click was on selected item but didn't drag → deferred click
@@ -383,6 +383,8 @@ impl SchematicCanvas<'_> {
                     },
                 )));
             }
+            // Too small to select with: the box drawn so far goes.
+            return Some(canvas::Action::request_redraw());
         } else {
             state.select_drag_start = None;
         }
@@ -620,16 +622,33 @@ impl SchematicCanvas<'_> {
             // Regular hover — update cursor position for status bar
             let world = self.camera().screen_to_world(cursor_pos, bounds);
             let zoom_pct = self.camera().zoom_percent();
-            return Some(canvas::Action::publish(Message::CanvasEvent(
-                CanvasEvent::CursorAt {
-                    x: world.x,
-                    y: world.y,
-                    zoom_pct,
+            // A held button and an armed lasso report every move, from the
+            // move right after its anchoring click on; a hover once a frame
+            // (#3946).
+            let lasso = self.lasso_polygon.is_some();
+            let held = state.hover.is_pressed() || lasso;
+            return Some(
+                match state.hover.moved((world.x, world.y, zoom_pct), held) {
+                    Some((x, y, zoom_pct)) => {
+                        canvas::Action::publish(Message::CanvasEvent(CanvasEvent::CursorAt {
+                            x,
+                            y,
+                            zoom_pct,
+                        }))
+                    }
+                    None => canvas::Action::request_redraw(),
                 },
-            )));
+            );
         }
         None
     }
+}
+
+/// A move or grip drag let go of where it began. Nothing moved, but the
+/// overlay drops its ghost and the status bar, which reads the move's
+/// notice, is drawn again: `CursorMoved` does both (#3968).
+fn dropped_in_place() -> canvas::Action<Message> {
+    canvas::Action::publish(Message::CanvasEvent(CanvasEvent::CursorMoved))
 }
 
 #[cfg(test)]
@@ -664,6 +683,102 @@ mod tests {
     /// Press the left button at world `(20, 11.5)`, 1.5 mm off the wire, with
     /// `styles` as the canvas's net-class styles. Returns whether the press
     /// landed on an item and so armed a drag.
+    /// What a left release makes the canvas do: its message and whether it
+    /// asks for a frame.
+    fn released(view: &SchematicCanvas<'_>, state: &mut CanvasState) -> (Option<Message>, bool) {
+        let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(800.0, 600.0));
+        let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let at = mouse::Cursor::Available(iced::Point::new(400.0, 300.0));
+        let Some(action) = view.dispatch_event(state, &release, bounds, at) else {
+            return (None, false);
+        };
+        let (message, redraw, _) = action.into_inner();
+        (message, redraw != iced::window::RedrawRequest::Wait)
+    }
+
+    /// #3968: a marquee too small to select with still goes from the screen
+    /// on its release; nothing else draws a frame for it.
+    #[test]
+    fn a_marquee_too_small_to_select_is_cleared_with_a_frame() {
+        let slot = slot_with_wire();
+        let (overrides, filters, styles) = Default::default();
+        let view = SchematicCanvas::new(&slot, test_prefs_styled(&overrides, &filters, &styles));
+        let mut state = CanvasState {
+            select_drag_start: Some((10.0, 10.0)),
+            select_drag_end: Some((11.5, 10.5)),
+            ..Default::default()
+        };
+        let (message, asks) = released(&view, &mut state);
+        assert!(message.is_none(), "{message:?}");
+        assert!(asks, "no frame for the marquee drawn so far");
+        assert!(state.select_drag_start.is_none() && state.select_drag_end.is_none());
+    }
+
+    /// #3968: a wire end's grip let go of where it began moves nothing; the
+    /// release still sends a message, which drops the ghost and the notice.
+    #[test]
+    fn a_grip_let_go_of_where_it_began_still_sends_a_message() {
+        let slot = slot_with_wire();
+        let (overrides, filters, styles) = Default::default();
+        let view = SchematicCanvas::new(&slot, test_prefs_styled(&overrides, &filters, &styles));
+        let mut state = CanvasState {
+            wire_grip: Some(crate::canvas::wire_grip::WireGrip {
+                wire: WIRE,
+                start: true,
+            }),
+            move_dragging: true,
+            move_origin: Some((10.0, 10.0)),
+            move_current: Some((10.0, 10.0)),
+            ..Default::default()
+        };
+        let (message, _) = released(&view, &mut state);
+        assert!(
+            matches!(
+                message,
+                Some(Message::CanvasEvent(CanvasEvent::CursorMoved))
+            ),
+            "{message:?}"
+        );
+        assert!(state.held_grip().is_none(), "the grip is let go of");
+    }
+
+    /// #3968: a move let go of where it began moves nothing, yet the status
+    /// bar's drag notice goes: the release sends a message, and after it the
+    /// app shows no notice.
+    #[test]
+    fn a_move_let_go_of_where_it_began_clears_the_status_notice() {
+        let (mut app, _task) = crate::app::Signex::new();
+        let window = iced::window::Id::unique();
+        let message = {
+            let slot = app.interaction_state.canvas_for_window(window);
+            slot.move_behaviour.set(Some(true));
+            assert!(
+                app.status_activity(window).is_some(),
+                "the drag notice shows"
+            );
+            let (overrides, filters, styles) = Default::default();
+            let view = SchematicCanvas::new(slot, test_prefs_styled(&overrides, &filters, &styles));
+            let mut state = CanvasState {
+                move_dragging: true,
+                move_origin: Some((5.0, 5.0)),
+                move_current: Some((5.0, 5.0)),
+                ..Default::default()
+            };
+            let (message, _) = released(&view, &mut state);
+            assert!(!state.move_dragging);
+            message.expect("a message, so the view runs again")
+        };
+        assert!(matches!(
+            message,
+            Message::CanvasEvent(CanvasEvent::CursorMoved)
+        ));
+        let _ = app.update(message);
+        assert!(
+            app.status_activity(window).is_none(),
+            "the drag notice stays"
+        );
+    }
+
     fn press_lands_on_an_item(styles: &crate::schematic_runtime::WireClassStyles) -> bool {
         let slot = slot_with_wire();
         let (ox, oy, scale) = slot.live_camera();

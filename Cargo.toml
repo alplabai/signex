@@ -79,7 +79,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "26.12.0"
+version = "26.12.1"
 edition = "2024"
 # MSRV tracks the pinned toolchain (`rust-toolchain.toml` channel). We build,
 # test, and support exactly one toolchain — the pinned stable — so the declared
@@ -110,6 +110,10 @@ toml_edit = "0.22"
 
 # Identity
 uuid = { version = "1.23.1", features = ["v7", "serde"] }
+
+# Per-process seeded hasher for the point and index maps of connectivity
+# (#3946). Zlib; the 0.2.0 the renderer stack already builds, so it adds no crate.
+foldhash = "0.2"
 
 # Error handling
 thiserror = "2"

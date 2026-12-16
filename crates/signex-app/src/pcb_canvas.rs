@@ -23,6 +23,8 @@ mod gesture;
 pub(crate) use gesture::hover_reach_mm;
 mod grid;
 mod highlight;
+#[cfg(test)]
+mod hover_tests;
 pub mod layer_style;
 mod marks;
 mod middle_zoom;
@@ -90,6 +92,9 @@ pub struct PcbCanvasState {
     gesture: gesture::Gesture,
     /// A press a board fit made stale; its release is dropped too (#3848).
     fit_dropped: Option<mouse::Button>,
+    /// The hover place, once a frame (#3946): in the canvas, so a report
+    /// after a pan or a zoom names the board point under it then.
+    hover: crate::hover_hold::HoverHold<iced::Point, Message>,
 }
 
 pub struct PcbCanvas {
@@ -679,12 +684,12 @@ fn empty_board_area() -> Option<Rectangle> {
     ))
 }
 
-impl canvas::Program<Message> for PcbCanvas {
-    type State = PcbCanvasState;
-
-    fn update(
+impl PcbCanvas {
+    /// The canvas's own handling of `event`, the hover place as it comes
+    /// (#3946).
+    fn update_held(
         &self,
-        state: &mut Self::State,
+        state: &mut PcbCanvasState,
         event: &Event,
         bounds: Rectangle,
         cursor: mouse::Cursor,
@@ -811,15 +816,62 @@ impl canvas::Program<Message> for PcbCanvas {
                         );
                     }
 
-                    return Some(canvas::Action::publish(
-                        self.pointer_report(cursor_pos, bounds),
-                    ));
+                    // A hover once a frame (#3946); a held press every move.
+                    let held = state.gesture.is_pressed();
+                    return Some(match state.hover.moved(cursor_pos, held) {
+                        Some(at) => canvas::Action::publish(self.pointer_report(at, bounds)),
+                        None => canvas::Action::request_redraw(),
+                    });
                 }
             }
             _ => {}
         }
 
         None
+    }
+}
+
+/// What `event` is to the hover hold-back: a press or a key reads where the
+/// pointer is, a move with a button held or a pan makes a waiting place old,
+/// and the pointer leaving the window or the board ends its places.
+fn hover_seen(
+    state: &PcbCanvasState,
+    event: &Event,
+    bounds: Rectangle,
+    cursor: mouse::Cursor,
+) -> crate::hover_hold::Seen {
+    use crate::hover_hold::Seen;
+    let held = state.gesture.is_pressed() || state.panning || state.middle_zoom.is_some();
+    match event {
+        Event::Window(iced::window::Event::RedrawRequested(_)) => Seen::Frame,
+        Event::Mouse(mouse::Event::ButtonReleased(_)) => Seen::Released,
+        Event::Mouse(mouse::Event::ButtonPressed(_)) | Event::Keyboard(_) => Seen::Reads,
+        Event::Mouse(mouse::Event::CursorLeft) => Seen::Leaves,
+        // Held before leave: a drag or a pan goes on past the board's edge.
+        Event::Mouse(mouse::Event::CursorMoved { .. }) if held => Seen::HeldMove,
+        Event::Mouse(mouse::Event::CursorMoved { .. }) if cursor.position_in(bounds).is_none() => {
+            Seen::Leaves
+        }
+        _ => Seen::Other,
+    }
+}
+
+impl canvas::Program<Message> for PcbCanvas {
+    type State = PcbCanvasState;
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        event: &Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<canvas::Action<Message>> {
+        let seen = hover_seen(state, event, bounds, cursor);
+        state.hover.begin(seen);
+        let action = self.update_held(state, event, bounds, cursor);
+        let report = |pos| self.pointer_report(pos, bounds);
+        // The board sends no leave of its own.
+        state.hover.finish(seen, action, report, |_| false)
     }
 
     fn draw(

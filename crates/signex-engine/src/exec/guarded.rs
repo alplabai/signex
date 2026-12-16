@@ -58,7 +58,7 @@ struct Reference<'r> {
     /// of a wire there must not dot them (#107: no connection).
     bare: &'r HashSet<signex_net::uf::Key>,
     /// Every pin tip, where the move put it (the rounds do not move parts).
-    pin_tips: &'r HashSet<signex_net::uf::Key>,
+    pin_tips: &'r signex_net::PointSet<signex_net::uf::Key>,
 }
 
 #[cfg(test)]
@@ -196,12 +196,12 @@ impl Engine {
         fold(self);
         let plain = std::mem::take(&mut self.document);
         let plain_dots = crate::transform::new_pin_dots(&moved, &plain);
-        let dotted: HashSet<signex_net::uf::Key> = (plain.junctions.iter())
+        let dotted: signex_net::PointSet<signex_net::uf::Key> = (plain.junctions.iter())
             .map(|j| signex_net::pt_key(&j.position))
             .collect();
         let mut bare = crate::transform::bare_t_keys(&moved);
         bare.retain(|k| !dotted.contains(k));
-        let pin_tips: HashSet<signex_net::uf::Key> =
+        let pin_tips: signex_net::PointSet<signex_net::uf::Key> =
             crate::transform::pin_owners(&moved).into_keys().collect();
         let reference = Reference {
             moved: &moved,

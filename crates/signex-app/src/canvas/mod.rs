@@ -91,6 +91,8 @@ use crate::toolbar::ToolMessage;
 
 #[derive(Debug, Default)]
 pub struct CanvasState {
+    /// The hover place, once a frame (#3946): world x, y and zoom.
+    hover: crate::hover_hold::HoverHold<(f32, f32, f64), Message>,
     /// Is the user currently panning (right-button drag)?
     panning: bool,
     /// Whether actual pan movement occurred (to distinguish click from drag).

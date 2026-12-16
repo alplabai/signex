@@ -124,9 +124,6 @@ fn run_job(
         ),
         None => project_sheets::ProjectSheetSet::empty(),
     };
-    for (path, why) in &project_set.unreadable {
-        warnings.push(format!("ERC: sheet {} {why}", path.display()));
-    }
     if !logged {
         warnings.extend(refused_reference_lines(&project_set));
     }
@@ -150,12 +147,12 @@ fn run_job(
         project_set.root.as_deref(),
         fold,
     );
-    warnings.extend(
-        graph
-            .issues
-            .iter()
-            .map(project_sheets::stitch_issue_message),
-    );
+    // The lines `signex-batch outjob` says for the same project (#3920).
+    warnings.extend(signex_output::context::erc_unchecked_lines(
+        &project_set.unreadable,
+        &project_set.absent,
+        &graph.issues,
+    ));
 
     // The export's own roots (the netlist root plus the declared pages its
     // hierarchy never reaches), so "the netlist uses 'X'" is what the export

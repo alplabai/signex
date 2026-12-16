@@ -46,13 +46,14 @@ use super::merge::{GroupKey, merge, name_groups};
 use crate::build::{point_on_segment, pt_key};
 use crate::signature::NetSignature;
 use crate::uf::Key;
+use crate::{PointMap, PointSet};
 
 /// The nets of the base sheet, indexed for the delta derive.
 pub(super) struct BaseNets {
     nets: Vec<NetSignature>,
     /// Per base cluster root: the position in `nets` of the net it is in;
     /// absent when its class has nothing to identify it.
-    net_of_root: HashMap<Key, usize>,
+    net_of_root: PointMap<Key, usize>,
     /// Base clusters by the group that joins them.
     groups: HashMap<GroupKey, Vec<Key>>,
     /// The base net a pin sits on.
@@ -62,10 +63,10 @@ pub(super) struct BaseNets {
 }
 
 impl BaseNets {
-    pub(super) fn new(sheet: &SchematicSheet, clusters: &HashMap<Key, Cluster>) -> Self {
+    pub(super) fn new(sheet: &SchematicSheet, clusters: &PointMap<Key, Cluster>) -> Self {
         let all: Vec<(Key, &Cluster)> = clusters.iter().map(|(r, c)| (*r, c)).collect();
         let merged = merge(&all, sheet);
-        let mut net_of_root = HashMap::new();
+        let mut net_of_root = PointMap::with_capacity_and_hasher(all.len(), Default::default());
         let mut groups: HashMap<GroupKey, Vec<Key>> = HashMap::new();
         for ((root, cluster), (_, at)) in all.iter().zip(&merged.of_cluster) {
             if let Some(at) = at {
@@ -166,7 +167,7 @@ impl NetBase {
             }
         }
         let mut seen: HashSet<GroupKey> = HashSet::new();
-        let mut taken: HashSet<Key> = HashSet::new();
+        let mut taken: PointSet<Key> = PointSet::default();
         while let Some(group) = pending.pop() {
             if seen.contains(&group) {
                 continue;
@@ -191,7 +192,7 @@ impl NetBase {
         removed.sort_unstable();
         removed.dedup();
 
-        let rebuilt_at: HashMap<Key, usize> = local[..rebuilt]
+        let rebuilt_at: PointMap<Key, usize> = local[..rebuilt]
             .iter()
             .enumerate()
             .map(|(i, (root, _))| (*root, i))
@@ -213,7 +214,7 @@ impl NetBase {
     /// [`Self::derive`] gives for it.
     #[must_use]
     pub fn nets_with(&self, delta: &NetDelta) -> Vec<NetSignature> {
-        let gone: HashSet<usize> = delta.removed.iter().copied().collect();
+        let gone: PointSet<usize> = delta.removed.iter().copied().collect();
         let mut all: Vec<NetSignature> = (self.names.nets.iter().enumerate())
             .filter(|(at, _)| !gone.contains(at))
             .map(|(_, net)| net.clone())

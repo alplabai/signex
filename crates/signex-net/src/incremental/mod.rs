@@ -22,11 +22,10 @@ mod records;
 
 pub use delta::{NetDelta, point_is_occupied};
 
-use std::collections::HashMap;
-
 use signex_types::schematic::{LabelType, LibSymbolTable, Point, SchematicSheet};
 use uuid::Uuid;
 
+use crate::PointMap;
 use crate::build::{SegmentIndex, pt_key};
 use crate::uf::Key;
 use level1::{Cluster, Level1, compress, derive_level1};
@@ -55,13 +54,13 @@ pub struct NetBase {
     symbols: Kind<SymGeom>,
     sheet_pins: Kind<Point>,
     /// Every union-find node to its root.
-    root: HashMap<Key, Key>,
+    root: PointMap<Key, Key>,
     /// The signal harness joins of the base's entry points.
     harness: harness::Joins,
-    clusters: HashMap<Key, Cluster>,
+    clusters: PointMap<Key, Cluster>,
     /// Elements by the root of each key they sit on (a symbol under each of
     /// its pin tips, connected or not).
-    buckets: HashMap<Key, Vec<Elem>>,
+    buckets: PointMap<Key, Vec<Elem>>,
     segments: SegmentIndex,
     items: ItemGrid,
     /// What the delta derive (`delta.rs`) reads of the base nets.
@@ -153,8 +152,17 @@ impl Kinds {
     }
 
     /// Every element under the root of each point it sits on.
-    fn buckets(&self, rb: impl Fn(Key) -> Key) -> HashMap<Key, Vec<Elem>> {
-        let mut buckets: HashMap<Key, Vec<Elem>> = HashMap::new();
+    fn buckets(&self, rb: impl Fn(Key) -> Key) -> PointMap<Key, Vec<Elem>> {
+        // At most one bucket per element point.
+        let tips: usize = self.symbols.recs.iter().map(|r| r.geom.tips.len()).sum();
+        let points = self.wires.recs.len()
+            + self.junctions.recs.len()
+            + self.labels.recs.len()
+            + self.no_connects.recs.len()
+            + self.sheet_pins.recs.len()
+            + tips;
+        let mut buckets: PointMap<Key, Vec<Elem>> =
+            PointMap::with_capacity_and_hasher(points, Default::default());
         let mut put = |k: Key, elem: Elem| buckets.entry(rb(k)).or_default().push(elem);
         for (at, rec) in self.wires.recs.iter().enumerate() {
             put(pt_key(&rec.geom.0), Elem::Wire(at));
