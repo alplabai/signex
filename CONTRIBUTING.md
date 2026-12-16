@@ -105,6 +105,18 @@ Debug builds keep only file and line debug info, as CI does, which makes
 building and linking faster. To see local variables in a debugger, build with
 `CARGO_PROFILE_DEV_DEBUG=full cargo build`.
 
+For faster builds, you can run the compiler's front end on several threads.
+It is an unstable option, so it needs nightly Rust or `RUSTC_BOOTSTRAP=1`:
+
+```bash
+RUSTC_BOOTSTRAP=1 RUSTFLAGS="-Zthreads=8" cargo build -p signex-app
+```
+
+On a 16-thread machine this cut a clean build by about 16 % and a one-line
+edit's rebuild by about 2 s (#3969). Keep it in your shell, never in
+`.cargo/config.toml`: that file also drives CI and release builds, which stay
+on the stable compiler without unstable options.
+
 The release packages for Linux are built on Ubuntu 22.04 so they need glibc
 2.35 or newer (`scripts/check_glibc_ceiling.sh`, #1688); a build from source
 links against your own glibc.
