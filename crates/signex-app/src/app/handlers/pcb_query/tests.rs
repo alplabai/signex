@@ -196,7 +196,10 @@ fn pointer_moved(app: &mut Signex, x: f64, y: f64) {
 #[test]
 fn a_pointer_move_moves_the_ruler_only_after_the_first_click() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, _path) = app_with(dir.path(), board());
+    // A 0.1 mm grid, so a move between its points snaps.
+    let mut gridded = board();
+    gridded.setup = Some(serde_json::from_value(serde_json::json!({"grid_size": 0.1})).unwrap());
+    let (mut app, _path) = app_with(dir.path(), gridded);
     pointer_moved(&mut app, 5.0, 30.0);
     assert!(
         app.interaction_state.pcb_query.measure.is_none(),
@@ -214,13 +217,17 @@ fn a_pointer_move_moves_the_ruler_only_after_the_first_click() {
     click(&mut app, 0.0, 30.0);
     let ruler = |app: &Signex| app.interaction_state.pcb_canvas.highlight().measure;
     let before = ruler(&app);
-    pointer_moved(&mut app, 5.0, 30.0);
+    // Snapping to the grid on (`app_with` turns it off), and a point off
+    // the grid, so the snapped point is not the raw one.
+    app.ui_state.snap_enabled = true;
+    app.ui_state.pcb_snap.to_grids = true;
+    let raw = Point::new(5.07, 30.03);
+    let board = app.active_pcb().expect("the board");
+    let snapped = crate::pcb_canvas::snap_point(board, raw, app.pcb_snap_view());
+    assert_ne!(snapped, raw, "the move has to snap");
+    pointer_moved(&mut app, raw.x, raw.y);
     let measure = app.interaction_state.pcb_query.measure.as_ref().unwrap();
-    assert_eq!(
-        measure.cursor,
-        Some(Point::new(5.0, 30.0)),
-        "on via V2's centre"
-    );
+    assert_eq!(measure.cursor, Some(snapped), "the ruler's end is snapped");
     assert!(
         ruler(&app).is_some() && ruler(&app) != before,
         "the ruler follows"
