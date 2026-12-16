@@ -238,10 +238,13 @@ fn a_glossed_quick_route_click_lands_glossed() {
         [(Point::new(0.0, 0.0), Point::new(8.0, 5.0))],
         "the two legs glossed into one"
     );
+    // Only this board's line: other tests in the process drop a gloss on purpose.
+    let line = format!("{name}: the board changed under the route");
     let changed = crate::diagnostics::entries_since(mark)
         .entries
         .into_iter()
-        .filter(|e| e.message.contains("the board changed under the route"))
+        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .filter(|m| m.contains(&line))
         .count();
     assert_eq!(changed, 0);
 }
