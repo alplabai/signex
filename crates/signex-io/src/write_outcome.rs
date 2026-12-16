@@ -13,7 +13,10 @@ pub enum WriteOutcome {
     /// The bytes landed; `version` is the stored document's new version.
     Written { version: VersionToken },
     /// The write's `Expect` did not hold, so nothing was written. `observed`
-    /// is the version found, `None` when nothing was there.
+    /// is the version found, `None` when nothing was there: a write with an
+    /// `Expect` to a missing document answers this, never
+    /// `Failure::NotFound`; a missing parent folder is
+    /// `Failure::MissingParentDir`.
     ExpectationFailed { observed: Option<VersionToken> },
     /// The store could not do the write.
     Failed(Failure),
@@ -24,7 +27,10 @@ pub enum WriteOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Failure {
-    /// The document is not there.
+    /// The document is not there, for an operation that carries no `Expect`
+    /// on the key (a read). A write with an `Expect` to a missing document
+    /// answers `WriteOutcome::ExpectationFailed { observed: None }`; a
+    /// missing parent folder is `MissingParentDir`.
     NotFound,
     /// The folder the document belongs in is not there, or is no longer the
     /// folder the key names (a held folder handle whose folder was moved);
@@ -39,7 +45,8 @@ pub enum Failure {
     ReadOnly(String),
     /// This platform cannot represent the key as a place (a name it cannot
     /// hold); neither a refused reference nor an `Io` failure (decided
-    /// 2026-12-16, Hakan, who left `InvalidKey` or `UnsupportedKey` open).
+    /// 2026-12-16, Hakan). Named `UnsupportedKey`, not `InvalidKey`: the key
+    /// itself is valid, only this platform cannot hold it (write-ledger.md, B4).
     UnsupportedKey,
     /// The key leaves the effect's confine, through a link out of it or a
     /// dangling link included (decided 2026-12-16, Hakan).

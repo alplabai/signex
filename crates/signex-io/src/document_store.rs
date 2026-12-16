@@ -32,6 +32,7 @@ impl StoreCapabilities {
     pub fn with_version_tokens(self, yes: bool) -> Self {
         Self {
             version_tokens: yes,
+            ..self
         }
     }
 }
