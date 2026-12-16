@@ -197,7 +197,7 @@ impl SaveBarrier {
     pub fn wait(&self) {
         let mut in_flight = relock(&self.0.in_flight);
         #[cfg(any(test, feature = "__internal_tests"))]
-        let counted = self.arrive(*in_flight);
+        let counted = self.0.observer.arrive(*in_flight);
         while *in_flight > 0 {
             in_flight = self
                 .0
@@ -206,7 +206,16 @@ impl SaveBarrier {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
         #[cfg(any(test, feature = "__internal_tests"))]
-        self.leave(counted);
+        self.0.observer.leave(counted);
+    }
+}
+
+#[cfg(any(test, feature = "__internal_tests"))]
+impl SaveBarrier {
+    /// Block until `n` callers are blocked in [`Self::wait`]; panics after a
+    /// hang bound instead of deciding a pass.
+    pub fn until_waiting(&self, n: usize) {
+        self.0.observer.until_waiting(&self.0.in_flight, n);
     }
 }
 

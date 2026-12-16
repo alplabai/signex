@@ -177,3 +177,9 @@ module crates/signex-app/src/app/footprint_history.rs
 # iced Task and its messages stay in sketch_solve_task.rs. Principle: owed work
 # is core-bound (ADR-0003 D1).
 module crates/signex-app/src/app/footprint_solve.rs
+# The save barrier's test-only wait observer (WaitObserver), compiled under
+# `cfg(any(test, feature = "__internal_tests"))` so integration tests can
+# block until a caller really waits (write-ledger.md, B8). Evidence: it names
+# std only and nothing from its parent. Principle: the listed Ledger holds it,
+# and a std-only type is UI-free. Approved by Hakan, 2026-12-16.
+module crates/signex-app/src/persist/document_save/barrier_observer.rs
