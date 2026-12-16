@@ -8,12 +8,14 @@
 # the larger board's. The script names no board of its own.
 #
 # It builds a release `signex.exe` with the bench into a folder of its own,
-# `target\input-bench`, so a `signex.exe` of yours is left as it is, then
-# plays each scenario in turn and writes its table and CSV into one folder,
-# `input-bench-<date>`, with a summary of all tables. The bench moves the
-# real mouse: close other programs, plug the laptop in, and do not touch the
-# mouse or the keyboard until it says it is done (about 12 minutes). Moving
-# the mouse stops the scenario that is running; the next one starts anyway.
+# `target\input-bench`, so a `signex.exe` of yours is left as it is. The
+# first run is a full release build into that fresh folder: several GB and
+# some minutes. Then it plays each scenario in turn and writes its table and
+# CSV into one folder, `input-bench-<date>`, with a summary of all tables.
+# The bench moves the real mouse: close other programs, plug the laptop in,
+# and do not touch the mouse or the keyboard until it says it is done (about
+# 12 minutes). Moving the mouse stops the scenario that is running; the next
+# one starts anyway.
 #
 # docs/PERFORMANCE.md, "From the mouse to the screen", explains the rows.
 

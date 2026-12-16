@@ -790,8 +790,18 @@ fn script_settings_without_a_script_are_refused() {
             "{refused}"
         );
     }
-    let refused = with(&[(ENV_RECORD, "10"), (crate::input_bench_env::ENV_ALSO, "x")])
-        .expect("refused")
-        .expect_err("refused");
-    assert!(refused.contains(ENV_RECORD), "{refused}");
+    // A recording plays no script.
+    let script = crate::input_bench_env::SCRIPT_ONLY
+        .into_iter()
+        .chain([ENV_DOCUMENT]);
+    for key in script {
+        let refused = with(&[(ENV_RECORD, "10"), (key, "1")])
+            .expect("refused")
+            .expect_err("refused");
+        assert!(
+            refused.contains(key) && refused.contains(ENV_RECORD),
+            "{refused}"
+        );
+    }
+    assert!(with(&[(ENV_RECORD, "10")]).expect("a recording").is_ok());
 }

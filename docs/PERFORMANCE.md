@@ -91,7 +91,8 @@ From the repository root in PowerShell:
   without its board.
 
 - It builds a release `signex.exe` with the bench into `target\input-bench`,
-  so a `signex.exe` of yours is left as it is, and writes each table and its
+  so a `signex.exe` of yours is left as it is. The first run is a full release
+  build into that fresh folder: several GB and some minutes. It writes each table and its
   CSV into a new
   `input-bench-<date>` folder, with `summary.txt` holding all the tables.
 - Close other programs and plug the laptop in first. Then do not touch the

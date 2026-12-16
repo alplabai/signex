@@ -89,8 +89,11 @@ impl InputBenchConfig {
             (None, None) => {
                 return orphan.map(|key| Err(format!("{key} needs {ENV_DOCUMENT}")));
             }
-            (Some(_), _) if value(ENV_ALSO).is_some() => {
-                return Some(Err(format!("{ENV_ALSO} is for a script, not {ENV_RECORD}")));
+            // A recording plays no script: what only a script reads, and
+            // the script's document, have nothing to do.
+            (Some(_), document) if document.is_some() || orphan.is_some() => {
+                let key = orphan.unwrap_or(ENV_DOCUMENT);
+                return Some(Err(format!("{key} is for a script, not {ENV_RECORD}")));
             }
             (Some(raw), _) => match raw.to_str().and_then(|raw| raw.trim().parse().ok()) {
                 Some(seconds) if (1..=3600).contains(&seconds) => {
