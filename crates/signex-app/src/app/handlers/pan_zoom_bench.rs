@@ -16,7 +16,7 @@ impl Signex {
     /// boxed like the window's own boot (#3797).
     pub fn boot_pan_zoom_bench(config: BenchConfig) -> (Box<Self>, Task<Message>) {
         let (mut app, task) = Self::boot_boxed(vec![config.board.clone()]);
-        app.pan_zoom_bench = Some(PanZoomBench::new(config));
+        app.benches.pan_zoom = Some(PanZoomBench::new(config));
         (app, task)
     }
 
@@ -24,7 +24,8 @@ impl Signex {
     /// otherwise. Each handled message redraws, so the frames keep coming.
     pub(crate) fn pan_zoom_bench_subscription(&self) -> Subscription<Message> {
         if !self
-            .pan_zoom_bench
+            .benches
+            .pan_zoom
             .as_ref()
             .is_some_and(PanZoomBench::wants_frames)
         {
@@ -47,7 +48,7 @@ impl Signex {
                 let viewport = self.interaction_state.pcb_canvas.viewport_size();
                 let board_ready =
                     self.has_active_pcb() && viewport.width > 0.0 && viewport.height > 0.0;
-                let Some(bench) = self.pan_zoom_bench.as_mut() else {
+                let Some(bench) = self.benches.pan_zoom.as_mut() else {
                     return Task::none();
                 };
                 match bench.on_frame(at, board_ready) {

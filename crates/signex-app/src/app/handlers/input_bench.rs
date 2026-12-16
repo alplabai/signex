@@ -55,7 +55,7 @@ impl Signex {
             Source::Sample | Source::Document(_) => Task::none(),
         };
         let (mut app, task) = Self::boot_boxed(paths);
-        app.input_bench = Some(InputBench::new(config));
+        app.benches.input = Some(InputBench::new(config));
         input_bench::listen();
         (app, Task::batch([task, recorded]))
     }
@@ -63,7 +63,7 @@ impl Signex {
     /// Looks for the script's document ten times a second, and is gone before
     /// the script begins: each message would draw a frame.
     pub(crate) fn input_bench_subscription(&self) -> Subscription<Message> {
-        match &self.input_bench {
+        match &self.benches.input {
             Some(bench)
                 if bench.phase != Phase::Running
                     && !matches!(bench.config.source, Source::Person(_)) =>
@@ -77,7 +77,7 @@ impl Signex {
 
     pub(crate) fn dispatch_input_bench_message(&mut self, msg: InputBenchMsg) -> Task<Message> {
         let canvas = self.input_bench_canvas();
-        let Some(bench) = self.input_bench.as_mut() else {
+        let Some(bench) = self.benches.input.as_mut() else {
             return Task::none();
         };
         match msg {
@@ -96,7 +96,7 @@ impl Signex {
                     return recorded_after(time);
                 }
                 let written = self.write_input_bench(input_bench::recorded);
-                self.input_bench = None;
+                self.benches.input = None;
                 written
             }
             InputBenchMsg::Ticked(at) => match bench.phase {
@@ -107,7 +107,7 @@ impl Signex {
                         return self.handle_board_3d(crate::app::Board3dMsg::Toggled);
                     }
                     let canvas = canvas.filter(|_| !wants_3d || self.board_3d_in_view().is_some());
-                    let Some(bench) = self.input_bench.as_mut() else {
+                    let Some(bench) = self.benches.input.as_mut() else {
                         return Task::none();
                     };
                     if canvas.is_some() {
@@ -150,7 +150,8 @@ impl Signex {
                     .then(|| Point::new(right + 2.5, targets.canvas.center().y));
                 targets.tabs = self.input_bench_tabs(&labels, targets.canvas);
                 targets.keeps_selected = self
-                    .input_bench
+                    .benches
+                    .input
                     .as_ref()
                     .is_some_and(|bench| bench.config.selected);
                 if let Some(empty) = self.input_bench_empty_board_spot().filter(|_| flat) {
@@ -166,7 +167,7 @@ impl Signex {
                     10 + input_bench::length(&steps).as_secs()
                 );
                 let before = self.input_bench_facts();
-                if let Some(bench) = self.input_bench.as_mut() {
+                if let Some(bench) = self.benches.input.as_mut() {
                     bench.run = Some(Run {
                         player: std::sync::Arc::new(std::sync::Mutex::new(player)),
                         steps,
@@ -200,7 +201,7 @@ impl Signex {
     }
 
     fn run_mut(&mut self) -> Option<&mut Run> {
-        self.input_bench.as_mut()?.run.as_mut()
+        self.benches.input.as_mut()?.run.as_mut()
     }
 
     fn input_bench_facts(&self) -> Facts {
@@ -243,7 +244,7 @@ impl Signex {
 
     /// Where the picture of the check at hand goes: beside the table.
     fn input_bench_picture(&self) -> Option<PathBuf> {
-        let bench = self.input_bench.as_ref()?;
+        let bench = self.benches.input.as_ref()?;
         let (out, run) = (bench.config.out.as_ref()?, bench.run.as_ref()?);
         let name = run.checks.get(run.at)?.name.replace(' ', "-");
         Some(out.with_extension(format!("{:02}-{name}.png", run.at + 1)))
@@ -302,7 +303,7 @@ impl Signex {
             ThemeId::GraphiteLight => ThemeId::GraphiteDark,
             ThemeId::GraphiteDark => ThemeId::GraphiteLight,
         };
-        let Some(bench) = self.input_bench.as_mut() else {
+        let Some(bench) = self.benches.input.as_mut() else {
             return Task::none();
         };
         if bench.themes.len() == input_bench::THEME_SWITCHES {
@@ -318,7 +319,7 @@ impl Signex {
     }
 
     fn write_input_bench(&self, rows: impl FnOnce() -> Vec<Row> + Send + 'static) -> Task<Message> {
-        let Some(bench) = &self.input_bench else {
+        let Some(bench) = &self.benches.input else {
             return Task::none();
         };
         let out = bench.config.out.clone();
@@ -405,7 +406,7 @@ impl Signex {
     fn input_bench_failed(&mut self, why: String) -> Task<Message> {
         // Its player lets go of a button it still holds, before the quit
         // waits for anything.
-        if let Some(bench) = self.input_bench.as_mut() {
+        if let Some(bench) = self.benches.input.as_mut() {
             bench.run = None;
         }
         eprintln!("INPUT-BENCH FAILED {why}");

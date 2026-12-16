@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use super::TabInfo;
 
 mod agent_edits;
+mod benches;
 mod board_3d;
 mod board_net_classes;
 mod board_project;
@@ -96,6 +97,7 @@ pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::JoinedSheet;
+pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
@@ -161,13 +163,8 @@ pub struct Signex {
     /// The local agent listener's runtime state (#1924); inert while the
     /// "Allow agent connections" preference is off.
     pub(crate) agent: crate::app::agent::AgentState,
-    /// The pan/zoom frame bench (#2472); `None` unless the process was
-    /// started with `SIGNEX_BENCH_PAN_ZOOM` set.
-    pub(crate) pan_zoom_bench: Option<crate::pan_zoom_bench::PanZoomBench>,
-    /// The input bench (#3946); `None` unless the process was started with
-    /// `SIGNEX_BENCH_INPUT` set.
-    #[cfg(feature = "input-bench")]
-    pub(crate) input_bench: Option<crate::input_bench::InputBench>,
+    /// The bench the process was started for, if any.
+    pub(crate) benches: Benches,
     /// The extensions the binary installed (#2495); none in Community.
     pub(crate) extensions: crate::extension::ExtensionHost,
     /// The configurator's one person (ADR-0008 D17): the acting user this
