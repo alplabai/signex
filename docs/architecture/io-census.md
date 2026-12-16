@@ -694,8 +694,9 @@ fails on any `extern crate X as Y` (it renames a crate for every module,
 #2496).
 
 One non-test predicate passes: exactly
-`#[cfg(any(test, feature = "__internal_tests"))]` on one line, matched on
-the syntax tree (the lexer blanks the feature name). That feature is
+`#[cfg(any(test, feature = "__internal_tests"))]`, in that rustfmt form and
+alone on its line, found on the syntax tree and checked on the raw line (the
+lexer blanks the feature name). That feature is
 enabled only by signex-app's dev-dependency on itself, so release builds
 never compile it, and the facts (`--all-features`) see it. Any other
 feature, `cfg_attr`, negation or wider `any(..)` still fails. Decided by
