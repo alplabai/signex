@@ -7,19 +7,17 @@
 # Without -Board the board scenarios are left out, and without -LargeBoard
 # the larger board's. The script names no board of its own.
 #
-# It builds a release `signex.exe` with the bench if there is none, then
+# It builds a release `signex.exe` with the bench into a folder of its own,
+# `target\input-bench`, so a `signex.exe` of yours is left as it is, then
 # plays each scenario in turn and writes its table and CSV into one folder,
 # `input-bench-<date>`, with a summary of all tables. The bench moves the
 # real mouse: close other programs, plug the laptop in, and do not touch the
-# mouse or the keyboard until it says it is done (about 8 minutes). Moving
+# mouse or the keyboard until it says it is done (about 12 minutes). Moving
 # the mouse stops the scenario that is running; the next one starts anyway.
 #
 # docs/PERFORMANCE.md, "From the mouse to the screen", explains the rows.
 
 param(
-    # A release build with the bench (`--features input-bench`); built when
-    # missing.
-    [string]$Exe = "target\release\signex.exe",
     # Where the tables go; a new folder named for the date by default.
     [string]$Out = "",
     # A board for the board scenarios, and a larger one; none by default.
@@ -31,11 +29,12 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path "$PSScriptRoot\..").Path
 Set-Location $Root
 
-if (-not (Test-Path $Exe)) {
-    Write-Host "Building a release signex.exe with the input bench..."
-    cargo build --release -p signex-app --features input-bench
-    if ($LASTEXITCODE -ne 0) { throw "the build failed" }
-}
+# Always this build: one without the bench refuses its variables.
+$TargetDir = Join-Path $Root "target\input-bench"
+Write-Host "Building a release signex.exe with the input bench..."
+cargo build --release -p signex-app --features input-bench --target-dir $TargetDir
+if ($LASTEXITCODE -ne 0) { throw "the build failed" }
+$Exe = Join-Path $TargetDir "release\signex.exe"
 if ($Out -eq "") {
     $Out = Join-Path $Root ("input-bench-" + (Get-Date -Format "yyyy-MM-dd-HHmm"))
 }
@@ -66,7 +65,7 @@ $Scenarios = @($Scenarios | Where-Object {
 })
 
 $Summary = Join-Path $Out "summary.txt"
-"Input bench, $(Get-Date -Format 's'), $env:COMPUTERNAME" | Set-Content $Summary
+"Input bench, $(Get-Date -Format 's')" | Set-Content $Summary
 $Failed = @()
 foreach ($Scenario in $Scenarios) {
     $Name = $Scenario.Name

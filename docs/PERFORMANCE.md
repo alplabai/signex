@@ -66,7 +66,8 @@ SIGNEX_BENCH_INPUT=sample target/release/signex
   and the folder goes at the end. Your settings, recent files and documents are
   neither read nor changed.
 - It points at its own window only. It stops, lets go of the button and quits
-  when that window is no longer in front (Windows) or somebody moves the mouse.
+  when that window is no longer in front (on X11 it has lost the focus or,
+  without a window manager, the pointer) or somebody moves the mouse.
 - The time starts when the event is sent, so a wait in the system's queue is
   in it.
 - After the script the app switches its theme ten times by itself, and the
@@ -89,8 +90,9 @@ From the repository root in PowerShell:
   `-Board` given, the larger board's on `-LargeBoard`, and each is left out
   without its board.
 
-- It builds a release `signex.exe` with the bench when there is none
-  (`-Exe` names another), and writes each table and its CSV into a new
+- It builds a release `signex.exe` with the bench into `target\input-bench`,
+  so a `signex.exe` of yours is left as it is, and writes each table and its
+  CSV into a new
   `input-bench-<date>` folder, with `summary.txt` holding all the tables.
 - Close other programs and plug the laptop in first. Then do not touch the
   mouse or the keyboard until it says it is done, about 12 minutes: the bench
