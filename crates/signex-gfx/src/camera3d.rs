@@ -210,7 +210,7 @@ impl OrbitCamera {
         let (back, up) = self.forward_and_up();
         let target = Vec3::from(self.target);
         let eye = target + back * self.distance;
-        let view = Mat4::look_at_rh(eye, target, up);
+        let view = glam::camera::rh::view::look_at_mat4(eye, target, up);
         // A near plane at 5% of the distance keeps depth fine enough that copper
         // a few hundredths of a mm above the mask never fights it.
         let near = (self.distance * 0.05).max(0.01);
@@ -220,6 +220,10 @@ impl OrbitCamera {
         } else {
             1.0
         };
+        #[expect(
+            deprecated,
+            reason = "glam::camera's replacement rounds the depth terms differently; kept bit-identical (#3969)"
+        )]
         let proj = Mat4::perspective_rh(self.fov_y_deg.to_radians(), aspect, near, far);
         proj * view
     }

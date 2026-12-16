@@ -29,7 +29,6 @@ iced_aw = { workspace = true }
 iced_runtime = "0.15.0-dev"
 # What the event loop does and when, for the input bench (`src/input_bench/`).
 iced_debug = { version = "0.15.0-dev", optional = true }
-num-traits = "0.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
