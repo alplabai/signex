@@ -343,6 +343,43 @@ run_case cfg_in_scanned_file fail 'state.rs:11 uses a non-test cfg'
 STATE='#[cfg_attr(feature = "a", derive(Debug))]
 pub struct Extra;'
 run_case cfg_attr_in_scanned_file fail 'uses a non-test cfg'
+# The one feature cfg allowed (Hakan, 2026-12-16): exactly the
+# integration-test feature next to `test`, on a scanned file and on a listed
+# module's declaration. Any other name or shape stays a non-test cfg.
+STATE='#[cfg(any(test, feature = "__internal_tests"))]
+pub struct Observed;'
+run_case internal_tests_cfg_passes pass
+CLEAN_DECL='#[cfg(any(test, feature = "__internal_tests"))]
+pub mod clean;'
+run_case internal_tests_cfg_on_listed_decl_passes pass
+STATE='#[cfg(any(test, feature = "other"))]
+pub struct Observed;'
+run_case other_feature_cfg fail 'uses a non-test cfg'
+STATE='#[cfg_attr(any(test, feature = "__internal_tests"), derive(Debug))]
+pub struct Observed;'
+run_case internal_tests_cfg_attr fail 'uses a non-test cfg'
+STATE='#[cfg(not(any(test, feature = "__internal_tests")))]
+pub struct Observed;'
+run_case internal_tests_cfg_negated fail 'uses a non-test cfg'
+STATE='#[cfg(any(test, feature = "__internal_tests", feature = "a"))]
+pub struct Observed;'
+run_case internal_tests_cfg_widened fail 'uses a non-test cfg'
+STATE='#[cfg(any(test, feature = "__internal_tests"))] #[cfg(any(test, feature = "a"))] pub struct Observed;'
+run_case internal_tests_cfg_beside_another fail 'uses a non-test cfg'
+# A `use` splits the line into several lexer records; one match allows one
+# rewrite on the whole line, not one per record.
+STATE='#[cfg(any(test, feature = "__internal_tests"))] use std::fmt; #[cfg(any(test, feature = "a"))] pub struct Observed;'
+run_case internal_tests_cfg_split_by_use fail 'uses a non-test cfg'
+CLEAN_DECL='#[cfg(any(test, feature = "__internal_tests"))] use std::fmt; #[cfg(any(test, feature = "a"))] pub mod clean;'
+run_case internal_tests_cfg_split_by_use_on_decl fail 'uses a non-test cfg'
+CLEAN_DECL='use std::fmt; #[cfg(feature = "a")] pub mod clean;'
+run_case cfg_on_decl_after_use fail 'uses a non-test cfg'
+CLEAN_DECL='#[cfg(any(test, feature = "a"))] pub mod clean; use std::fmt; #[cfg(any(test, feature = "__internal_tests"))] fn x() {}'
+run_case internal_tests_cfg_after_decl_on_its_line fail 'uses a non-test cfg'
+# The allowed attribute must stand alone on its line in rustfmt form.
+STATE='#[cfg(any(test,feature="__internal_tests"))]
+pub struct Observed;'
+run_case internal_tests_cfg_not_rustfmt_form fail 'uses a non-test cfg'
 
 KEPT='pub struct Inner { pub n: u64, pub ui: iced::Color }
 pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'

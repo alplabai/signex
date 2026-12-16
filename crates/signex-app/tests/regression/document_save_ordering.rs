@@ -18,6 +18,7 @@ use signex_app::app::{
 use signex_app::dock::DockMessage;
 use signex_app::panels::PanelMsg;
 use signex_app::persist::{DocumentSaves, DocumentSink};
+use signex_i18n::RenderTranslatable as _;
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
 use signex_types::project::ProjectData;
 use signex_types::schematic::SchematicSheet;
@@ -133,23 +134,32 @@ fn run(task: iced::Task<Message>) -> Vec<Message> {
     })
 }
 
-/// Start a Save, wait until its write is inside the sink, and release the
-/// write 300 ms from now. Returns the thread that drives the save task.
-fn start_save_released_later(
+/// Start a Save and wait until its write is inside the sink. Returns the
+/// thread that drives the save task.
+fn start_gated_save(
     app: &mut Signex,
     entered: &mpsc::Receiver<()>,
-    proceed: mpsc::Sender<()>,
 ) -> std::thread::JoinHandle<Vec<Message>> {
     let save = app.update(Message::File(signex_app::app::FileMsg::Save));
     let driver = std::thread::spawn(move || run(save));
     entered
         .recv_timeout(Duration::from_secs(5))
         .expect("the write is inside the sink");
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
-        proceed.send(()).unwrap();
-    });
     driver
+}
+
+/// Release the gated write only once a caller is blocked in the save
+/// barrier, so the operation under test is known to be waiting, not raced.
+/// Joins to whether a caller was seen; when none comes the observer's hang
+/// bound gives up and the write is released anyway, so a missing wait shows
+/// as the late write landing rather than as a hang.
+fn release_once_waiting(app: &Signex, proceed: mpsc::Sender<()>) -> std::thread::JoinHandle<bool> {
+    let barrier = app.document_state.document_saves.barrier();
+    std::thread::spawn(move || {
+        let waited = std::panic::catch_unwind(|| barrier.until_waiting(1)).is_ok();
+        let _ = proceed.send(());
+        waited
+    })
 }
 
 #[test]
@@ -160,7 +170,8 @@ fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_
     std::fs::write(&old, b"on disk").unwrap();
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &old);
 
-    let driver = start_save_released_later(&mut app, &entered, proceed);
+    let driver = start_gated_save(&mut app, &entered);
+    let releaser = release_once_waiting(&app, proceed);
     app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
         project_id: None,
         target_path: old.clone(),
@@ -173,6 +184,10 @@ fn renaming_a_sheet_waits_for_its_in_flight_save_and_does_not_resurrect_the_old_
         placing_known: true,
     }));
     crate::settle_support::settle(&mut app, Message::Rename(RenameMsg::Submit));
+    assert!(
+        releaser.join().unwrap(),
+        "the rename never waited for the in-flight save"
+    );
     for message in driver.join().unwrap() {
         let _ = app.update(message);
     }
@@ -199,13 +214,19 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
         .expect("the sheet changed, so a commit is made")
         .to_string();
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &path);
+    // The list is loaded, so the clicks reach the in-flight-save check
+    // instead of the "history is not loaded" refusal before it.
+    crate::settle_support::list_active_history(&mut app);
     let click = |app: &mut Signex| {
         app.update(Message::Dock(DockMessage::Panel(
             PanelMsg::HistoryRestoreClicked { sha: sha.clone() },
         )))
     };
 
-    let driver = start_save_released_later(&mut app, &entered, proceed);
+    let driver = start_gated_save(&mut app, &entered);
+    // A restore that is not refused blocks in the barrier: the save is then
+    // released, so the restore lands and the check below fails, not hangs.
+    let _guard = release_once_waiting(&app, proceed.clone());
     // A dirty sheet makes Restore a two-click confirm; click twice. The
     // second click is refused: the save's commit would otherwise record
     // the restored bytes under its own label.
@@ -213,6 +234,18 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
         assert!(run(task).is_empty(), "no restore worker was started");
     }
     assert!(!app.document_state.pending_restores.contains(&path));
+    let refusal = app
+        .document_view
+        .error_notice
+        .take()
+        .expect("the restore was refused with a notice")
+        .detail
+        .render_en_us();
+    assert!(
+        refusal.contains("is still saving"),
+        "refused for the in-flight save, not another reason: {refusal}"
+    );
+    proceed.send(()).unwrap();
     for message in driver.join().unwrap() {
         let _ = app.update(message);
     }
@@ -239,6 +272,69 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
     );
 }
 
+/// The restore job's own barrier wait (`RestoreJob::run`), apart from the
+/// refusal above: a restore of another sheet is not refused, and its worker
+/// must not write until every document write in flight has finished.
+#[test]
+fn a_restore_of_another_sheet_waits_in_the_barrier_for_the_write_in_flight() {
+    signex_library::git_identity::test_identity::install();
+    let tmp = TempDir::new().unwrap();
+    let saving: PathBuf = tmp.path().join("Power.snxsch");
+    let other: PathBuf = tmp.path().join("Logic.snxsch");
+    std::fs::write(&saving, b"on disk").unwrap();
+    let restored = sheet_text("A4");
+    std::fs::write(&other, &restored).unwrap();
+    let repo = LocalGitProjectAdapter::open_or_init(tmp.path().to_path_buf()).unwrap();
+    let sha = repo
+        .commit_path(Path::new("Logic.snxsch"), "add sheet")
+        .unwrap()
+        .expect("the sheet changed, so a commit is made")
+        .to_string();
+    let before = sheet_text("A3");
+    std::fs::write(&other, &before).unwrap();
+    let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &saving);
+    let driver = start_gated_save(&mut app, &entered);
+
+    // Show the other, clean sheet and click Restore on its listed history.
+    let mut engine = signex_engine::Engine::new(sheet("A3")).unwrap();
+    engine.set_path(Some(other.clone()));
+    app.document_state.engines.insert(other.clone(), engine);
+    app.document_state.tabs.push(TabInfo {
+        title: "other".into(),
+        path: other.clone(),
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = 1;
+    app.document_state.active_path = Some(other.clone());
+    crate::settle_support::list_active_history(&mut app);
+    let releaser = release_once_waiting(&app, proceed);
+    let restore = app.update(Message::Dock(DockMessage::Panel(
+        PanelMsg::HistoryRestoreClicked { sha },
+    )));
+    assert!(
+        app.document_state.pending_restores.contains(&other),
+        "the restore of a sheet that is not saving starts"
+    );
+    let restoring = std::thread::spawn(move || run(restore));
+
+    assert!(
+        releaser.join().unwrap(),
+        "the restore never waited for the write in flight"
+    );
+    for message in driver.join().unwrap() {
+        let _ = app.update(message);
+    }
+    for message in restoring.join().unwrap() {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        std::fs::read_to_string(&other).unwrap(),
+        restored,
+        "the restore landed once the write was done"
+    );
+}
+
 #[test]
 fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
     let tmp = TempDir::new().unwrap();
@@ -246,7 +342,8 @@ fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
     std::fs::write(&path, b"on disk").unwrap();
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &path);
 
-    let driver = start_save_released_later(&mut app, &entered, proceed);
+    let driver = start_gated_save(&mut app, &entered);
+    let releaser = release_once_waiting(&app, proceed);
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: path.clone(),
         tree_path: vec![0],
@@ -260,6 +357,10 @@ fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
     crate::settle_support::settle(
         &mut app,
         Message::Remove(RemoveMsg::Confirm(RemoveChoice::DeleteFile)),
+    );
+    assert!(
+        releaser.join().unwrap(),
+        "the delete never waited for the in-flight save"
     );
     for message in driver.join().unwrap() {
         let _ = app.update(message);
