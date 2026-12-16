@@ -37,10 +37,10 @@
 #      (follow-up: #3582).
 #   8. The IO crates (ADR-0006, "Where the adapters live"; decided
 #      2026-12-16, Hakan): only an `adapter` crate depends on an `io-block`
-#      crate (an IO-class building block that adapters share), by any kind
+#      crate (an IO-class building block that adapters share) and no
+#      `adapter` crate depends on another `adapter` crate, both by any kind
 #      of dependency, dev included; on normal and build dependencies, an
-#      `io-block` crate depends on no workspace crate and no `adapter` crate
-#      depends on another `adapter` crate.
+#      `io-block` crate depends on no workspace crate.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -207,8 +207,9 @@ done
 
 # Rule 8: `<from>\t<to>\t<normal|build|dev>` for every dependency between
 # workspace crates; a build script runs IO too, so it counts here. A
-# dev-dependency counts only towards an io-block crate: only an adapter
-# depends on one, by any kind of dependency (no exemption was decided).
+# dev-dependency counts too for an edge into an io-block crate and for an
+# adapter-to-adapter edge (no exemption was decided); an io-block crate's own
+# dev-dependencies are exempt.
 io_edges="$(jq -r '
   [.packages[].name] as $ws
   | .packages[]
@@ -225,15 +226,15 @@ while IFS=$'\t' read -r from to kind; do
     echo "Arch guard: '$from' (role '${from_role:-none}') depends on the io-block crate '$to' ($kind dependency)."
     echo "  Only an adapter crate depends on an io-block crate (ADR-0006); reach the IO through its port."
     fail=1
+  elif [[ "$from_role" == adapter && "$to_role" == adapter ]]; then
+    echo "Arch guard: adapter crate '$from' depends on the adapter crate '$to' ($kind dependency)."
+    echo "  An adapter depends on the contracts, never on another adapter (ADR-0006); move the shared mechanism into an io-block crate."
+    fail=1
   elif [[ "$kind" == dev ]]; then
     continue
   elif [[ "$from_role" == io-block ]]; then
     echo "Arch guard: io-block crate '$from' depends on the workspace crate '$to'."
     echo "  An io-block crate holds low-level platform and runtime mechanisms adapters share and depends on no workspace crate (ADR-0006)."
-    fail=1
-  elif [[ "$from_role" == adapter && "$to_role" == adapter ]]; then
-    echo "Arch guard: adapter crate '$from' depends on the adapter crate '$to'."
-    echo "  An adapter depends on the contracts, never on another adapter (ADR-0006); move the shared mechanism into an io-block crate."
     fail=1
   fi
 done <<<"$io_edges"

@@ -291,6 +291,11 @@ run_case adapter_build_dep_on_adapter fail \
   "[$(adapter_on signex-io-fs ''), $(adapter_on signex-io-native "$(dep signex-io-fs '"build"')")]" \
   "adapter crate 'signex-io-native' depends on the adapter crate 'signex-io-fs'"
 
+run_case adapter_dev_dep_on_adapter fail \
+  '# no workspace edges' \
+  "[$(adapter_on signex-io-fs ''), $(adapter_on signex-io-native "$(dep signex-io-fs '"dev"')")]" \
+  "adapter crate 'signex-io-native' depends on the adapter crate 'signex-io-fs' (dev dependency)"
+
 DYLINT_TOML='[signex_arch.roles]
 adapter = []
 app = ["signex_app"]' run_case io_block_missing_from_dylint fail \

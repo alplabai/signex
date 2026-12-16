@@ -202,19 +202,25 @@ holds `crates/signex-batch/src/main.rs`, and the desktop and CLI `main.rs`
   `pub extern crate`), listed files included: a re-export would hand the
   adapter to files that are not listed, under a name the check above cannot
   see.
-- An adapter crate never depends on another adapter crate, listed or not.
-  Code two adapters share lives in an `io-block` crate (the role of
-  ADR-0006's IO-class building block; decided 2026-12-16, Hakan): low-level
-  platform and runtime mechanisms adapters share (file system, guest
-  sandbox), with no domain knowledge, no authorization policy and no port
-  implementation. It may enforce limits supplied from outside but decides
-  no policy, it is not a home for general helpers, and each new one needs
-  maintainer approval. It is declared under `io-block` in `dylint.toml`. An io-block crate is out of the census
-  as an adapter is. Only an adapter crate may depend on one, by any kind of
+- An adapter crate never depends on another adapter crate, by any kind of
+  dependency (dev included), listed or not. Code two adapters share lives in
+  an `io-block` crate (the role of ADR-0006's IO-class building block;
+  decided 2026-12-16, Hakan): low-level platform and runtime mechanisms
+  adapters share (file system, a guest sandbox), with no domain knowledge,
+  no authorization policy and no port implementation. It may enforce limits
+  supplied from outside but decides no policy, it is not a home for general
+  helpers, and each new one needs maintainer approval. It is declared under
+  `io-block` in `dylint.toml`. An io-block crate is out of the census as an
+  adapter is. Only an adapter crate may depend on one, by any kind of
   dependency, dev included (a configurator may not, and a listed file inside
   an io-block crate makes it no configurator). Its name appears nowhere
-  outside the adapter crates, and no adapter crate re-exports one, so a
-  configurator cannot reach it through an adapter's path. With
+  outside the adapter crates, and no adapter crate re-exports one (a plain
+  `pub use` or `pub extern crate` of the crate or of an item in it), so a
+  configurator cannot reach it through an adapter's path. A restricted
+  visibility (`pub(crate)`, `pub(super)`, `pub(in ..)`) inside an adapter is
+  no re-export, since the item cannot leave the adapter; outside the adapter
+  crates every visibility counts, since a listed file's `pub(crate)` alias
+  would hand an adapter to its crate's unlisted files. With
   `--no-growth`, every adapter or io-block crate new against the base is
   printed as a notice, and declaring a crate the base already has fails
   (CODEOWNERS owns `dylint.toml` and `crates/signex-io-*/`).
