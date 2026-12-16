@@ -60,12 +60,13 @@
 # of an outline module under one (`#[cfg(test)] mod x;`, `#[path]` followed),
 # and every module declared in such a file, to a fixed point. The shell-own
 # paths in scripts/io-census/shell-own.txt are left out too, and so are the
-# adapter crates dylint.toml declares under [signex_arch.roles] `adapter`
-# (hits, fns, calls; exact crate names, never a name pattern), where ADR-0006
-# puts core-scope IO; instead only the configurator files listed in
-# scripts/io-census/adapter-users.txt may name one (a dependency edge, found
-# by its resolved path, and the crate name as a token; see "adapter edges"
-# below). io-launch (OS
+# adapter and io-block crates dylint.toml declares under [signex_arch.roles]
+# `adapter` and `io-block` (hits, fns, calls; exact crate names, never a name
+# pattern), where ADR-0006 puts core-scope IO; instead only the configurator
+# files listed in scripts/io-census/adapter-users.txt may name an adapter, and
+# only an adapter crate an io-block crate (a dependency edge, found by its
+# resolved path, and the crate name as a token; see "adapter edges" below).
+# io-launch (OS
 # dialogs, browsers, launchers) also counts test code and shell-own paths;
 # only crates/signex-app/src/io_ports/native.rs may do it.
 #
@@ -309,16 +310,25 @@ while IFS=$'\t' read -r tag rest; do
 done <<<"$shell_own"
 own_paths="$(awk -F'\t' '$1 == "PATH" { print $2 }' <<<"$shell_own")"
 
-# ---- adapter crates (ADR-0006, signex-io-*): exactly the crates dylint.toml
-# declares under [signex_arch.roles] `adapter`, by crate name; never a name
-# pattern, so a crate that is not declared is counted whatever it is called.
-# declared_adapters <dylint.toml>: the crate-name entries, one per line (a
-# module path entry names no crate; a `*` entry is printed for the check).
-declared_adapters() {
+# ---- adapter and io-block crates (ADR-0006, signex-io-*): exactly the crates
+# dylint.toml declares under [signex_arch.roles] `adapter` and `io-block` (an
+# IO-class building block adapters share; decided 2026-12-16, Hakan), by crate
+# name; never a name pattern, so a crate that is not declared is counted
+# whatever it is called.
+# declared_role <dylint.toml> <role>: the crate-name entries of <role>, one per
+# line (a module path entry names no crate; a `*` entry is printed for the
+# check).
+declared_role() {
   [[ -f "$1" ]] || return 0
-  tr -d '\r' < "$1" | awk '
+  tr -d '\r' < "$1" | awk -v want="$2" '
     /^[[:space:]]*\[/ { s = $0; gsub(/[[:space:]]/, "", s); sub(/#.*/, "", s); sec = (s == "[signex_arch.roles]"); inlist = 0; next }
-    sec && !inlist && /^[[:space:]]*adapter[[:space:]]*=/ { inlist = 1; sub(/^[^=]*=/, "") }
+    sec && !inlist {
+      k = $0; sub(/#.*/, "", k)
+      if (k !~ /=/) next
+      sub(/^[[:space:]]*/, "", k); sub(/[[:space:]]*=.*/, "", k)
+      if (k != want) next
+      inlist = 1; sub(/^[^=]*=/, "")
+    }
     inlist {
       line = $0; sub(/#.*/, "", line)
       while (match(line, /"[^"]*"/)) { v = substr(line, RSTART + 1, RLENGTH - 2); if (index(v, "::") == 0) print v; line = substr(line, RSTART + RLENGTH) }
@@ -342,19 +352,34 @@ crate_names() {
 adapter_folders() {
   crate_names | awk -F'\t' 'FNR == NR { if (NF) want[$0] = 1; next } ($2 in want) { print $1 }' <(printf '%s\n' "$1") -
 }
+# declared_out <dylint.toml>: the adapter and io-block entries, the crates out
+# of the census.
+declared_out() { declared_role "$1" adapter; declared_role "$1" io-block; }
 ARCH_CONFIG="dylint.toml"
-adapter_crates="$(declared_adapters "$ARCH_CONFIG")"
-if grep -qF '*' <<<"$adapter_crates"; then
-  fail "$ARCH_CONFIG declares an adapter by a pattern; name each adapter crate: $(grep -F '*' <<<"$adapter_crates" | tr '\n' ' ')"
-  adapter_crates="$(grep -vF '*' <<<"$adapter_crates" || true)"
-fi
-# A declared name that matches no crate fails: a typo or a stale entry would
-# exempt a crate created later under that name without review.
-unmatched="$(awk -F'\t' 'FNR == NR { if (NF) have[$2] = 1; next } NF && !($0 in have)' <(crate_names) <(printf '%s\n' "$adapter_crates"))"
-[[ -z "$unmatched" ]] || fail "$ARCH_CONFIG declares adapter crates that do not exist under crates/; delete or correct them: $(tr '\n' ' ' <<<"$unmatched")"
+adapter_crates=""
+io_block_crates=""
+for role in adapter io-block; do
+  names="$(declared_role "$ARCH_CONFIG" "$role")"
+  if grep -qF '*' <<<"$names"; then
+    fail "$ARCH_CONFIG declares an $role by a pattern; name each $role crate: $(grep -F '*' <<<"$names" | tr '\n' ' ')"
+    names="$(grep -vF '*' <<<"$names" || true)"
+  fi
+  # A declared name that matches no crate fails: a typo or a stale entry would
+  # exempt a crate created later under that name without review.
+  unmatched="$(awk -F'\t' 'FNR == NR { if (NF) have[$2] = 1; next } NF && !($0 in have)' <(crate_names) <(printf '%s\n' "$names"))"
+  [[ -z "$unmatched" ]] || fail "$ARCH_CONFIG declares $role crates that do not exist under crates/; delete or correct them: $(tr '\n' ' ' <<<"$unmatched")"
+  if [[ "$role" == adapter ]]; then adapter_crates="$names"; else io_block_crates="$names"; fi
+done
 adapters="$(adapter_folders "$adapter_crates")"
-# The adapter folders as one awk `-v` string; `split` makes the set.
+io_blocks="$(adapter_folders "$io_block_crates")"
+# The folders as one awk `-v` string each; `split` makes the set. The census
+# leaves out both kinds (out_list); the edge checks below tell them apart.
 adapter_list="$(tr '\n' ' ' <<<"$adapters")"
+io_block_list="$(tr '\n' ' ' <<<"$io_blocks")"
+out_list="$adapter_list $io_block_list"
+# Both kinds as lines: the crate names and the folders out of the census.
+out_crates="$(printf '%s\n%s\n' "$adapter_crates" "$io_block_crates" | grep -v '^$' || true)"
+out_folders="$(printf '%s\n%s\n' "$adapters" "$io_blocks" | grep -v '^$' || true)"
 
 # ---- suppressions would be an override. ast-grep honours many spellings
 # (`//ast-grep-ignore`, `ast-grep-ignore:io-file`, `ast-grep-ignore : a,io-x`,
@@ -413,10 +438,11 @@ hits="$(jq -nr --slurpfile testmods "$jq_files/testmods.json" --slurpfile own "$
   | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1), (.range.start.column + 1), "-",
      (if .ruleId == "io-thread" then (.range.start.line + 1) else (.range.end.line + 1) end)] | @tsv
 ' <<<"$scan")" || stop "jq could not read the scan."
-# The declared adapter crates are where ADR-0006 puts core-scope IO: out of
-# the census (their hits, fns and calls); the adapter-edge check below keeps
-# other crates from depending on them (io-launch there still counts).
-hits="$(awk -F'\t' -v adapters="$adapter_list" '
+# The declared adapter and io-block crates are where ADR-0006 puts core-scope
+# IO: out of the census (their hits, fns and calls); the adapter-edge check
+# below keeps other crates from depending on them (io-launch there still
+# counts).
+hits="$(awk -F'\t' -v adapters="$out_list" '
   BEGIN { n = split(adapters, a, " "); for (i = 1; i <= n; i++) adapter[a[i]] = 1 }
   { split($1, p, "/") }
   $3 == "launch" || !(p[2] in adapter)' <<<"$hits")"
@@ -446,11 +472,11 @@ gh_scan() {
     }'
 }
 # in_scope <test|code>: keep rows whose file (column 1) is neither a test
-# module's file nor in a declared adapter crate, and with `code` also not under a
-# shell-own path.
+# module's file nor in a declared adapter or io-block crate, and with `code`
+# also not under a shell-own path.
 scope_keys="$(jq -r '"T\t" + keys[]' <<<"$testmods"; jq -r '"O\t" + keys[]' <<<"$own")"
 in_scope() {
-  awk -F'\t' -v OFS='\t' -v want="$1" -v adapters="$adapter_list" '
+  awk -F'\t' -v OFS='\t' -v want="$1" -v adapters="$out_list" '
     BEGIN { n = split(adapters, a, " "); for (i = 1; i <= n; i++) adapter[a[i]] = 1 }
     function in_adapter(f,   p) { split(f, p, "/"); return p[1] == "crates" && (p[2] in adapter) }
     function covered(f, tag,   p, n, part, i, acc) {
@@ -634,43 +660,59 @@ crate_deps="$(awk -F'\t' -v OFS='\t' '
 # their IO from being called around a port:
 #   - adapter-users.txt lists the configurator files (paths); a crate may
 #     depend on an adapter crate (normal or build dependency, found by the
-#     dependency's resolved path) only when a listed file is in it, or when it
-#     is an adapter crate itself (an adapter on a shared building block;
-#     so an adapter-to-adapter edge also passes, a documented limit);
-#   - an adapter dependency keeps its package name as its key (no rename), so
-#     the name check below sees its uses;
+#     dependency's resolved path) only when a listed file is in it. An adapter
+#     crate never depends on another adapter crate, listed file or not: code
+#     two adapters share lives in an io-block crate (decided 2026-12-16,
+#     Hakan);
+#   - only an adapter crate depends on an io-block crate; a configurator does
+#     not, nor does another io-block crate;
+#   - an adapter or io-block dependency keeps its package name as its key (no
+#     rename), so the name check below sees its uses;
 #   - an adapter crate's name in production code of crates/*/src outside
-#     the adapter crates appears only in a listed file, read as syntax
-#     (comments, strings and test code left out), and no file re-exports one
-#     (`pub use`).
+#     the adapter and io-block crates appears only in a listed file, an
+#     io-block crate's name nowhere there, both read as syntax (comments,
+#     strings and test code left out), and no file re-exports one (`pub use`).
 ADAPTER_USERS="scripts/io-census/adapter-users.txt"
 adapter_users=""
 [[ -f "$ADAPTER_USERS" ]] && adapter_users="$(tr -d '\r' < "$ADAPTER_USERS" | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' || true)"
 while IFS= read -r p; do
   [[ -z "$p" || -f "$p" ]] || fail "$ADAPTER_USERS lists $p, which is not a file; delete the line."
 done <<<"$adapter_users"
-adapter_problems="$(awk -F'\t' -v adapters="$adapter_list" '
-  BEGIN { n = split(adapters, a, " "); for (i = 1; i <= n; i++) adapter[a[i]] = 1 }
+adapter_problems="$(awk -F'\t' -v adapters="$adapter_list" -v blocks="$io_block_list" '
+  BEGIN {
+    n = split(adapters, a, " "); for (i = 1; i <= n; i++) adapter[a[i]] = 1
+    n = split(blocks, b, " "); for (i = 1; i <= n; i++) block[b[i]] = 1
+  }
   FNR == 1 { part++ }
   part == 1 { if (NF) { split($1, p, "/"); if (p[1] == "crates" && p[2] != "") ok[p[2]] = 1 } next }
-  NF == 5 && ($2 in adapter) && !($1 in adapter) {
-    if (!($1 in ok)) print "    " $1 " -> " $2 (($3 == "build") ? " (build)" : "") ": no file of " $1 " is listed"
+  NF == 5 { edge = "    " $1 " -> " $2 (($3 == "build") ? " (build)" : "") }
+  NF == 5 && ($2 in adapter) {
+    if ($1 in adapter) print edge ": an adapter on another adapter; move the shared code into an io-block crate"
+    else if (!($1 in ok)) print edge ": no file of " $1 " is listed"
+    else if ($4 != $5) print "    " $1 " -> " $2 ": renamed to `" $4 "`; keep the package name as the key"
+  }
+  NF == 5 && ($2 in block) {
+    if (!($1 in adapter)) print edge ": only an adapter crate depends on an io-block crate"
     else if ($4 != $5) print "    " $1 " -> " $2 ": renamed to `" $4 "`; keep the package name as the key"
   }' <(printf '%s\n' "$adapter_users") <(printf '%s\n' "$crate_deps") | sort -u)"
 if [[ -n "$adapter_problems" ]]; then
-  fail "an adapter crate is reached outside the configurators listed in $ADAPTER_USERS (ADR-0006); reach the IO through its port:"
+  fail "an adapter crate is reached outside the configurators listed in $ADAPTER_USERS, or an io-block crate outside the adapter crates (ADR-0006); reach the IO through its port:"
   printf '%s\n' "$adapter_problems"
 fi
 # Names of an adapter crate in production code, read as syntax (so comments
 # and strings never count): an identifier that is a declared adapter crate
 # name and not the last segment of a path after another segment (a crate
 # path, `::`-rooted or not, `use`, `extern crate`, `use .. as`), and a
-# `pub use` of one. Test modules, test items and the adapter crates are left
-# out, as for the census. No declared adapter, nothing to name.
-bad_names="$(grep -vE '^[A-Za-z_][A-Za-z0-9_]*$' <<<"$adapter_crates" | grep -v '^$' || true)"
-[[ -z "$bad_names" ]] || fail "$ARCH_CONFIG declares an adapter that is no crate name: $(tr '\n' ' ' <<<"$bad_names")"
+# `pub use` of one. Test modules, test items and the adapter and io-block
+# crates are left out, as for the census. No declared crate, nothing to name.
+bad_names="$(printf '%s\n%s\n' "$adapter_crates" "$io_block_crates" | grep -vE '^[A-Za-z_][A-Za-z0-9_]*$' | grep -v '^$' || true)"
+[[ -z "$bad_names" ]] || fail "$ARCH_CONFIG declares an adapter or io-block that is no crate name: $(tr '\n' ' ' <<<"$bad_names")"
 name_re="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*$' <<<"$adapter_crates" | paste -sd '|' - || true)"
+block_re="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*$' <<<"$io_block_crates" | paste -sd '|' - || true)"
+# adapter_name_hits <names regex> <files allowed to name them>: the places
+# outside those files that name one, or re-export one anywhere.
 adapter_name_hits() {
+  local name_re="$1" allowed="$2"
   gh_scan '
 id: census-adapter-name
 language: rust
@@ -699,11 +741,21 @@ rule:
     # adapter to code that is not listed, so a `pub use` fails everywhere.
     if ($4 == "reexport") print "    " $1 ":" $2 "  pub use"
     else if (!($1 in ok)) print "    " $1 ":" $2
-  }' <(printf '\n%s\n' "$test_items") <(printf '\n%s\n' "$adapter_users") - | sort -u
+  }' <(printf '\n%s\n' "$test_items") <(printf '\n%s\n' "$allowed") - | sort -u
 }
 adapter_names=""
 if [[ -n "$name_re" ]]; then
-  adapter_names="$(adapter_name_hits)" || stop "ast-grep could not list the adapter names."
+  adapter_names="$(adapter_name_hits "$name_re" "$adapter_users")" || stop "ast-grep could not list the adapter names."
+fi
+# An io-block crate is named only inside the adapter crates, which in_scope
+# leaves out, so no listed file may name one either.
+block_names=""
+if [[ -n "$block_re" ]]; then
+  block_names="$(adapter_name_hits "$block_re" "")" || stop "ast-grep could not list the io-block names."
+fi
+if [[ -n "$block_names" ]]; then
+  fail "code outside the adapter crates names an io-block crate, or a file re-exports one (ADR-0006: only adapters use an io-block crate):"
+  printf '%s\n' "$block_names"
 fi
 if [[ -n "$adapter_names" ]]; then
   fail "code outside the configurators listed in $ADAPTER_USERS names an adapter crate, or a file re-exports one (ADR-0006: GUI and CLI adapter code never do); reach the IO through its port:"
@@ -794,7 +846,7 @@ fi
 # impls (an impl's direct IO counts in the impl). A call the lint marks
 # `unresolved` (a concrete receiver it could not resolve) counts when any
 # impl of its trait method is IO, so a static call is never taken for a
-# port call. Rows of test files, shell-own paths and the adapter crates are left out by
+# port call. Rows of test files, shell-own paths and the adapter and io-block crates are left out by
 # in_scope, calls inside test items below. A helper hit does not make its
 # caller an IO function.
 derived="$(awk -F'\t' -v OFS='\t' '
@@ -1100,12 +1152,12 @@ $report" | sort -u)"
       git -c core.quotepath=false diff -U0 --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- "$SHELL_OWN" \
         | awk '/^[-+][^-+#]/ { print "    shell-own path " (substr($0, 1, 1) == "+" ? "added: " : "removed: ") substr($0, 2) }'
     fi
-    # Declaring an adapter takes all its IO out of the census, so only a
-    # crate new against <ref> may join the list: one that <ref> already has,
-    # undeclared there, fails (its IO would leave without a port). A new
-    # adapter crate is shown for review.
+    # Declaring an adapter or an io-block crate takes all its IO out of the
+    # census, so only a crate new against <ref> may join either list: one
+    # that <ref> already has, undeclared there, fails (its IO would leave
+    # without a port). A new adapter or io-block crate is shown for review.
     unpack_base
-    base_declared="$(cd "$base_tree" && declared_adapters "$ARCH_CONFIG" | grep -vF '*' || true)"
+    base_declared="$(cd "$base_tree" && declared_out "$ARCH_CONFIG" | grep -vF '*' || true)"
     base_adapters="$(cd "$base_tree" && adapter_folders "$base_declared")"
     base_crates="$(cd "$base_tree" && crate_names)"
     newly_declared="$(awk -F'\t' '
@@ -1113,7 +1165,7 @@ $report" | sort -u)"
       part == 1 { if (NF) declared[$0] = 1; next }
       part == 2 { if (NF == 2) existed[$2] = 1; next }
       NF && ($0 in existed) && !($0 in declared) { print "    " $0 }' \
-      <(printf '\n%s\n' "$base_declared") <(printf '\n%s\n' "$base_crates") <(printf '%s\n' "$adapter_crates"))"
+      <(printf '\n%s\n' "$base_declared") <(printf '\n%s\n' "$base_crates") <(printf '%s\n' "$out_crates"))"
     # The same crate under another package name: an adapter folder that the
     # base has as an undeclared crate (the package renamed in place). And,
     # when the change declares any new adapter, no undeclared crate folder of
@@ -1121,7 +1173,7 @@ $report" | sort -u)"
     # the new adapter would otherwise leave the census, however much its
     # files changed. A module moved out of a crate that stays passes.
     added_adapters="$(awk 'FNR == 1 { part++ } part == 1 { if (NF) had[$0] = 1; next } NF && !($0 in had)' \
-      <(printf '\n%s\n' "$base_adapters") <(printf '%s\n' "$adapters"))"
+      <(printf '\n%s\n' "$base_adapters") <(printf '%s\n' "$out_folders"))"
     same_crate=""
     while IFS= read -r d; do
       [[ -n "$d" && -d "$base_tree/crates/$d" ]] && same_crate+="    crates/$d (the base has this folder as an undeclared crate)"$'\n'
@@ -1151,11 +1203,11 @@ $report" | sort -u)"
     fi
     newly_declared="$(printf '%s\n%s\n' "$newly_declared" "$same_crate" | grep -v '^$' || true)"
     if [[ -n "$newly_declared" ]]; then
-      fail "$ARCH_CONFIG declares as adapters crates that $growth_ref already has, undeclared (by crate name, by folder, or a base crate gone in this change); that would take their IO out of the census without a port. Move the IO into a new adapter crate instead (ADR-0006):"
+      fail "$ARCH_CONFIG declares as adapter or io-block crates that $growth_ref already has, undeclared (by crate name, by folder, or a base crate gone in this change); that would take their IO out of the census without a port. Move the IO into a new adapter crate instead (ADR-0006):"
       printf '%s\n' "$newly_declared"
     fi
     new_adapters="$(awk 'FNR == 1 { part++ } part == 1 { if (NF) had[$0] = 1; next } NF && !($0 in had) { print "    crates/" $0 }' \
-      <(printf '\n%s\n' "$base_adapters") <(printf '%s\n' "$adapters"))"
+      <(printf '\n%s\n' "$base_adapters") <(printf '%s\n' "$out_folders"))"
     if [[ -n "$new_adapters" ]]; then
       echo "IO census: notice — adapter crates new against $growth_ref (declared in $ARCH_CONFIG), out of the census; check each is an adapter or a shared IO building block (ADR-0006):"
       printf '%s\n' "$new_adapters"

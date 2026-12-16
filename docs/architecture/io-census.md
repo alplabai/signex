@@ -201,12 +201,17 @@ holds `crates/signex-batch/src/main.rs`, and the desktop and CLI `main.rs`
 - No file re-exports an adapter crate (`pub use signex_io_<x> ..`), listed
   files included: a re-export would hand the adapter to files that are not
   listed, under a name the check above cannot see.
-- An adapter crate may depend on another one without a listing (an adapter
-  on a shared building block, ADR-0006). The accepted limit: the census
-  cannot tell an adapter from a building block, so an adapter-to-adapter
-  edge passes too; review catches it, and with `--no-growth` every adapter
-  crate new against the base is printed as a notice (CODEOWNERS owns
-  `dylint.toml` and `crates/signex-io-*/`).
+- An adapter crate never depends on another adapter crate, listed or not.
+  Code two adapters share lives in an `io-block` crate (the role of
+  ADR-0006's IO-class building block; decided 2026-12-16, Hakan), declared
+  under `io-block` in `dylint.toml`. An io-block crate is out of the census
+  as an adapter is. Only an adapter crate may depend on one (a configurator
+  may not), and its name appears nowhere outside the adapter crates. With
+  `--no-growth`, every adapter or io-block crate new against the base is
+  printed as a notice, and declaring a crate the base already has fails
+  (CODEOWNERS owns `dylint.toml` and `crates/signex-io-*/`).
+  `scripts/check_arch_guard.sh` rule 8 checks the same edges from the crate
+  roles.
 
 An edge says nothing about which fns are called, so a wrapper or trait
 method cannot get around it. The paths in
