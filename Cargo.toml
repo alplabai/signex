@@ -131,7 +131,7 @@ chumsky = "0.12"
 regex = "1"
 
 # Output generation
-pdf-writer = "0.14"
+pdf-writer = "0.15"
 rust_xlsxwriter = "0.101"
 tiny-skia = "0.12"
 ttf-parser = "0.25"
