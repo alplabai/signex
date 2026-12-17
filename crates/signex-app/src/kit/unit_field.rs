@@ -4,7 +4,7 @@
 //! owner's state, not the widget's.
 
 use iced::widget::container;
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Background, Border, Color, Element, Length, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text, text_input};
 
@@ -83,7 +83,7 @@ pub fn unit_field_with<'a, M: Clone + 'a>(
             ..signex_widgets::ui_font::regular()
         });
     }
-    container(
+    let field = container(
         iced::widget::row![input, text(unit).size(TS.caption).color(tag)]
             .spacing(FIELD_GAP)
             .align_y(Alignment::Center),
@@ -101,8 +101,9 @@ pub fn unit_field_with<'a, M: Clone + 'a>(
             ..Border::default()
         },
         ..container::Style::default()
-    })
-    .boxed()
+    });
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(field)
 }
 
 #[cfg(test)]

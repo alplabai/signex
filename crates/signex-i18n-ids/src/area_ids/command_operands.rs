@@ -14,6 +14,8 @@ define_ids! {
     COMMAND_OPERAND_FORM_POINT = "command-operand-form-point";
     COMMAND_OPERAND_FORM_POINT_OR_PIN_REF = "command-operand-form-point-or-pin-ref";
     COMMAND_OPERAND_FORM_POINT_IN_RANGE = "command-operand-form-point-in-range";
+    COMMAND_OPERAND_FORM_POINT_FORMS = "command-operand-form-point-forms";
+    COMMAND_OPERAND_FORM_SINGLE_POINT = "command-operand-form-single-point";
     COMMAND_OPERAND_FORM_RIGHT_ANGLE = "command-operand-form-right-angle";
     COMMAND_OPERAND_FORM_TURN = "command-operand-form-turn";
     COMMAND_OPERAND_FORM_PLAIN_TEXT = "command-operand-form-plain-text";

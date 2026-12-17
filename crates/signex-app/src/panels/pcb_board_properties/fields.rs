@@ -7,6 +7,7 @@ use iced::{Element, Length, Widget as _};
 use signex_i18n::Localized;
 use signex_types::measure::length_field_text;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
+use signex_widgets::numpad_point::numpad_point;
 use signex_widgets::{PickListPlaceholder as _, button};
 
 use super::chrome::Form;
@@ -32,7 +33,7 @@ pub(super) fn length<'a>(
     mm: f64,
 ) -> Element<'a, PanelMsg> {
     let shown = || length_field_text(mm, shown_unit(form));
-    text(form, board, field, label, shown())
+    numpad_point(text(form, board, field, label, shown()))
 }
 
 /// A field showing `value`, or its draft; Enter applies.
@@ -62,7 +63,8 @@ pub(super) fn length_on_leave<'a>(
     mm: f64,
 ) -> Element<'a, PanelMsg> {
     let shown = length_field_text(mm, shown_unit(form));
-    text_on_leave(form, board, field, label, shown)
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    numpad_point(text_on_leave(form, board, field, label, shown))
 }
 
 /// [`text`] that leaving the field applies too (#3477).

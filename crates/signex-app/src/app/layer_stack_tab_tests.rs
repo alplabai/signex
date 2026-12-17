@@ -279,3 +279,64 @@ fn the_active_tab_follows_when_a_page_moves_past_it() {
     let active = keep_pages_after_boards(&mut tabs, 1);
     assert_eq!(tabs[active].path, PathBuf::from("/a.snxsch"));
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// page's numeric fields: a Stack table cell, the Finish thickness and the
+/// Add material thickness.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_page_fields() {
+    use crate::keypad_probe::{keypad_decimal_in, last_typed};
+    use crate::panels::layer_stack::{FinishMsg, MaterialsMsg, UserLibrary};
+    const WINDOW: iced::Size = iced::Size::new(1600.0, 1200.0);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with(dir.path());
+    run_command(&mut app);
+    let base = app.document_view.panel_ctx.clone();
+    fn facts(ctx: &mut crate::panels::PanelContext) -> &mut crate::panels::LayerStackFacts {
+        ctx.layer_stack.as_mut().unwrap()
+    }
+
+    let mut ctx = base.clone();
+    let row = facts(&mut ctx)
+        .stack
+        .layers
+        .iter()
+        .position(|l| l.kind == StackLayerKind::Dielectric)
+        .unwrap();
+    let drafts = &mut facts(&mut ctx).drafts;
+    drafts.insert((row, StackField::Thickness), "77".into());
+    let messages = keypad_decimal_in(|| crate::panels::layer_stack::view(&ctx), WINDOW, "77");
+    let cell = last_typed(messages, |m| match m {
+        PanelMsg::LayerStack(LayerStackMsg::FieldTyped { text, .. }) => Some(text),
+        _ => None,
+    });
+    assert!(cell.contains('.') && !cell.contains(','), "{cell:?}");
+
+    let mut ctx = base.clone();
+    facts(&mut ctx).sub_tab = StackSubTab::Finish;
+    facts(&mut ctx).finish.draft = Some("77".into());
+    let messages = keypad_decimal_in(|| crate::panels::layer_stack::view(&ctx), WINDOW, "77");
+    let finish = last_typed(messages, |m| match m {
+        PanelMsg::LayerStack(LayerStackMsg::Finish(FinishMsg::OverLaminateTyped {
+            text, ..
+        })) => Some(text),
+        _ => None,
+    });
+    assert!(finish.contains('.') && !finish.contains(','), "{finish:?}");
+
+    let mut ctx = base;
+    facts(&mut ctx).sub_tab = StackSubTab::Materials;
+    facts(&mut ctx).materials.library = UserLibrary::Read(Vec::new());
+    facts(&mut ctx).materials.draft.thickness = "77".into();
+    let messages = keypad_decimal_in(|| crate::panels::layer_stack::view(&ctx), WINDOW, "77");
+    let material = last_typed(messages, |m| match m {
+        PanelMsg::LayerStack(LayerStackMsg::Materials(MaterialsMsg::DraftTyped {
+            text, ..
+        })) => Some(text),
+        _ => None,
+    });
+    assert!(
+        material.contains('.') && !material.contains(','),
+        "{material:?}"
+    );
+}

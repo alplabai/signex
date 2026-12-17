@@ -76,7 +76,10 @@ item on the properties named.
 `net=<name>` (compared without case); without it they act on the net of
 the selection or of what is under the cursor.
 
-A point operand (`at`, `start`, `end`) also takes a pin reference
+A point operand (`at`, `start`, `end`) is one point in mm, written `x,y`
+(canonical), `(x,y)`, `[x,y]` or `[x y]`, spaces inside allowed; `;` is
+kept for a list of points. Rules in [CLI.md](CLI.md), "Points" (#2182).
+A point operand also takes a pin reference
 `<designator>.<pin>` (`R1.2`) or `<sheet name>.<entry name>` (`Charger.SDA`):
 the pin's tip, or the sheet entry's point, on the sheet the edit targets.
 `place_wire`, `draw_wire`, `place_bus` and `draw_bus` check a run before it

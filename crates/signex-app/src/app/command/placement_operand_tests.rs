@@ -407,3 +407,42 @@ fn a_power_port_needs_a_power_style_lib_id() {
     );
     assert_eq!(sheet_shape(&app), before);
 }
+
+/// #2182: a point operand typed as `(x,y)`, `[x,y]` or `[x y]`, spaces
+/// inside allowed, places what `x,y` places, and the run keeps the point
+/// as `x,y`.
+#[test]
+fn every_point_form_places_what_x_comma_y_places() {
+    let p = grid(4.0, 4.0);
+    let (x, y) = (p.x, p.y);
+    let mut canonical = app_with_tool(crate::app::Tool::Select);
+    let at = format!("at={}", pt(p));
+    assert_eq!(
+        run(&mut canonical, "place_junction", &[&at]),
+        CommandOutcome::Ran
+    );
+    let placed = sheet_shape(&canonical);
+    for typed in [
+        format!("({x},{y})"),
+        format!("( {x} , {y} )"),
+        format!("[{x},{y}]"),
+        format!("[{x} {y}]"),
+        format!("[ {x}   {y} ]"),
+    ] {
+        let mut app = app_with_tool(crate::app::Tool::Select);
+        let at = format!("at={typed}");
+        let id = command("place_junction");
+        let args = CommandArgs::parse_operands(&id, &[&at]).expect("operands");
+        assert_eq!(
+            args.operand_texts().get("at").map(String::as_str),
+            Some(pt(p).as_str()),
+            "{typed}"
+        );
+        assert_eq!(
+            run(&mut app, "place_junction", &[&at]),
+            CommandOutcome::Ran,
+            "{typed}"
+        );
+        assert_eq!(sheet_shape(&app), placed, "{typed}");
+    }
+}

@@ -25,6 +25,12 @@ command-operand-number-comma-decimal = Use '.' as the decimal separator.
 command-operand-form-point = x,y in mm
 command-operand-form-point-or-pin-ref = x,y in mm, a pin reference like R1.2, or a sheet entry like Charger.SDA
 command-operand-form-point-in-range = x,y in mm within the drawing range
+# A point in none of the accepted forms (#2182): mismatched brackets, a
+# coordinate missing or extra, or two forms mixed. Keep the forms as they
+# are: they are what the user types in every language.
+command-operand-form-point-forms = one point in mm written x,y, (x,y), [x,y] or [x y]
+# `;` separates the points of a list, which a one-point operand does not take.
+command-operand-form-single-point = one point in mm, not a list separated by ;
 command-operand-form-right-angle = a multiple of 90 degrees
 command-operand-form-turn = degrees within ±360
 command-operand-form-plain-text = text without control characters

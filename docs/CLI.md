@@ -445,6 +445,37 @@ separator.`` The same words refuse such a number in the window's fields.
 Points (`at=1,27` is x 1, y 27), lists and CSV files keep splitting on `,`.
 The rule lives in one helper, `signex_types::measure::parse_engineering_number`.
 
+In the window, the numeric keypad's decimal key types `.` in a numeric
+field even on a layout that gives it `,` (Turkish, German)
+(`signex_widgets::numpad_point`, #2182). The fields it covers are listed in
+the 2026-12-17 #2182 row of DECISIONS.md.
+
+## Points {#points}
+
+A point operand (`at`, `start`, `end`, ...) takes one point in mm in any of
+these forms (Hakan, 2026-11-08; #2182). A displacement pair (`delta` of a
+board edit or a smart paste, `by` of a replayed sketch drag) still takes
+`x,y` only:
+
+| Form | Example |
+|---|---|
+| `x,y` (canonical) | `at=5.08,10.16` |
+| `(x,y)` | `at=(5.08,10.16)` |
+| `[x,y]` | `at=[5.08,10.16]`, the shape of the JSON Lines CLI's `[x, y]` array |
+| `[x y]` | `at=[5.08 10.16]`, space-separated |
+
+Spaces around the separator and inside the brackets are allowed
+(`( 5.08 , 10.16 )`). The Command Log and the journals keep a bracketed
+point as `x,y`. Mismatched brackets, a missing or extra coordinate and a
+mixed form (`[1, 2 3]`, `(1 2)`) are refused naming the accepted forms.
+`;` is kept for a list of points (`0,0; 10.16,0`, `[0 0; 10.16 0]`), so a
+one-point operand refuses it. `[1,5 2,5]` is refused with the decimal
+reason above. The one reader is `signex_types::typed_point::split_typed_point`.
+
+In a shell, quote the bracket and space forms: `[...]` is a glob pattern in
+zsh and a space splits the argument (`at="[5.08 10.16]"`). The JSON Lines
+CLI takes a real array.
+
 ## Wire intent
 
 A person clicking a wire sees what its path touches; a CLI or an agent does not.

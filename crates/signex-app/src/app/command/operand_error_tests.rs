@@ -77,6 +77,8 @@ fn english_of(form: ExpectedForm) -> &'static str {
             "x,y in mm, a pin reference like R1.2, or a sheet entry like Charger.SDA"
         }
         ExpectedForm::PointInRange => "x,y in mm within the drawing range",
+        ExpectedForm::PointForms => "one point in mm written x,y, (x,y), [x,y] or [x y]",
+        ExpectedForm::SinglePoint => "one point in mm, not a list separated by ;",
         ExpectedForm::RightAngle => "a multiple of 90 degrees",
         ExpectedForm::Turn => "degrees within ±360",
         ExpectedForm::PlainText => "text without control characters",
@@ -252,5 +254,114 @@ fn a_comma_in_text_that_is_no_number_gets_the_forms_refusal() {
             "{typed:?}"
         );
         assert!(!error.to_string().contains("decimal separator"), "{error}");
+    }
+}
+
+/// #2182: a point operand reads `(x,y)`, `[x,y]` and `[x y]` as it reads
+/// `x,y`, spaces inside allowed.
+#[test]
+fn a_point_operand_takes_every_accepted_form() {
+    for typed in [
+        "5.08,10.16",
+        "(5.08,10.16)",
+        "( 5.08 , 10.16 )",
+        "[5.08,10.16]",
+        "[5.08 10.16]",
+        " [ 5.08  10.16 ] ",
+    ] {
+        let at = format!("at={typed}");
+        let args = parsed("place_junction", &[at.as_str()]).unwrap();
+        assert_eq!(
+            args.operand("at"),
+            Some(&super::OperandValue::Point(5.08, 10.16)),
+            "{typed:?}"
+        );
+    }
+}
+
+/// #2182: mismatched brackets, a missing or extra coordinate and a mixed
+/// form are refused naming the accepted forms; `;` (a list of points) is
+/// refused as one point is taken; a `[x y]` pair typed with decimal commas
+/// gets the decimal reason. None is read as a pin reference.
+#[test]
+fn a_malformed_point_operand_is_refused_naming_the_forms() {
+    let forms = "one point in mm written x,y, (x,y), [x,y] or [x y]";
+    for typed in [
+        "(5.08,10.16",
+        "(5.08,10.16]",
+        "[5.08 10.16",
+        "5.08,10.16)",
+        "(5.08,)",
+        "[5.08]",
+        "[]",
+        "[1 2 3]",
+        "[1, 2 3]",
+        "(1 2)",
+        "R1.2,",
+    ] {
+        let at = format!("at={typed}");
+        let error = parsed("place_junction", &[at.as_str()]).unwrap_err();
+        assert_eq!(
+            error,
+            OperandError::Invalid {
+                operand: "at".into(),
+                expected: ExpectedForm::PointForms,
+                got: typed.into(),
+            },
+            "{typed:?}"
+        );
+        let english = format!("operand `at` must be {forms}, got `{typed}`");
+        assert_refusal(&error, ids::COMMAND_OPERAND_INVALID, &english);
+    }
+    for typed in ["0,0; 10.16,0", "[0 0; 10.16 0]"] {
+        let at = format!("at={typed}");
+        let error = parsed("place_junction", &[at.as_str()]).unwrap_err();
+        let english = format!(
+            "operand `at` must be one point in mm, not a list separated by ;, got `{typed}`"
+        );
+        assert_refusal(&error, ids::COMMAND_OPERAND_INVALID, &english);
+    }
+    let error = parsed("place_junction", &["at=[1,5 2,5]"]).unwrap_err();
+    assert_eq!(
+        error,
+        OperandError::CommaDecimal {
+            operand: "at".into(),
+            got: "[1,5 2,5]".into(),
+        }
+    );
+}
+
+/// #2182 review: a pin reference to a sheet or designator written in
+/// brackets is still a pin reference, as before the bracket forms, and is
+/// kept as typed; a malformed point with a `.` is not one.
+#[test]
+fn a_bracketed_sheet_pin_reference_still_resolves() {
+    for (typed, designator, pin) in [
+        ("(PSU).VIN", "(PSU)", "VIN"),
+        ("[A].SDA", "[A]", "SDA"),
+        ("(Power Stage).EN", "(Power Stage)", "EN"),
+    ] {
+        let at = format!("at={typed}");
+        let args = parsed("place_junction", &[at.as_str()]).unwrap();
+        assert_eq!(
+            args.operand("at"),
+            Some(&super::OperandValue::PinRef {
+                designator: designator.into(),
+                pin: pin.into(),
+            }),
+            "{typed:?}"
+        );
+        assert_eq!(
+            args.operand_texts().get("at").map(String::as_str),
+            Some(typed)
+        );
+    }
+    for typed in ["[5.08 10.16", "[1.5]", "(1.5 2)", "(1,2).5"] {
+        let at = format!("at={typed}");
+        let error = parsed("place_junction", &[at.as_str()]).unwrap_err();
+        assert!(
+            matches!(error, OperandError::Invalid { .. }),
+            "{typed:?}: {error:?}"
+        );
     }
 }
