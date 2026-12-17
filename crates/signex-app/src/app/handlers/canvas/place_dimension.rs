@@ -133,65 +133,24 @@ pub(crate) fn dimension_from_clicks(
 impl Signex {
     /// Feed one snapped click to the Bezier, curve, dimension or table tool.
     pub(crate) fn annotation_tool_point(&mut self, tool: Tool, p: Point) {
-        if let Some(curve) = super::curve_tool_of(tool) {
-            return self.curve_tool_point(curve, p);
-        }
-        match tool {
-            Tool::Table => self.place_table_click(p),
-            Tool::Bezier => self.bezier_tool_point(p),
-            Tool::LinearDimension | Tool::AlignedDimension => self.dimension_tool_point(tool, p),
-            _ => {}
-        }
+        annotation_tool_point(self, tool, p)
     }
 
     fn dimension_tool_point(&mut self, tool: Tool, p: Point) {
-        // A double-click arrives here without passing the click gate.
-        if self.interaction_state.is_sheet_pause_elsewhere() {
-            return;
-        }
-        let state = self.take_annotation_point(p);
-        let style = state.dimension.clone();
-        let clicked = if state.points.len() >= 3 {
-            state.dimension.end_dimension();
-            std::mem::take(&mut state.points)
-        } else {
-            Vec::new()
-        };
-        if let [from, to, at] = clicked[..] {
-            self.drop_dimension_form_draft();
-            let d = dimension_from_clicks(tool, from, to, at, style);
-            // Two clicks on one spot measure nothing: nothing is placed.
-            if d.measured_mm() > 0.0 {
-                self.place_sheet_dimension(d);
-            }
-        }
-        self.sync_annotation_draft();
+        dimension_tool_point(self, tool, p)
     }
 
     /// Commit `d` to the sheet the edit targets, one undo step: what the
     /// third click and `place_linear_dimension` / `place_aligned_dimension`
     /// with operands both end in. `false` when nothing changed.
     pub(crate) fn place_sheet_dimension(&mut self, d: SchDimension) -> bool {
-        self.apply_engine_command(
-            signex_engine::Command::PlaceSchDrawing {
-                drawing: SchDrawing::Dimension(d),
-            },
-            false,
-            false,
-        )
+        place_sheet_dimension(self, d)
     }
 
     /// Add the click `p` to the dimension or Bezier under way, dropping one
     /// begun in another window first, and note the window of a first point.
     pub(super) fn take_annotation_point(&mut self, p: Point) -> &mut AnnotationTool {
-        self.drop_annotation_of_another_window();
-        let acting_window = self.interaction_state.acting_window;
-        let state = &mut self.interaction_state.annotation_tool;
-        if state.points.is_empty() {
-            state.first_point_window = acting_window;
-        }
-        state.points.push(p);
-        state
+        take_annotation_point(self, p)
     }
 
     /// A dimension or Bezier belongs to the window of its first point: a
@@ -199,100 +158,165 @@ impl Signex {
     /// (#2842 for the Bezier). Main's own slot is out of reach while a
     /// window acts: `end_main_canvas_work` clears it.
     fn drop_annotation_of_another_window(&mut self) {
-        let state = &mut self.interaction_state;
-        if !state.is_annotation_held_elsewhere() {
-            return;
-        }
-        let owner = state.annotation_tool.first_point_window;
-        if let Some(slot) = owner.and_then(|id| state.canvases.get_mut(&id)) {
-            slot.annotation_draft = None;
-            slot.clear_overlay_cache();
-        }
-        let tool = &mut state.annotation_tool;
-        tool.points.clear();
-        tool.paused_with = None;
-        tool.dimension.end_dimension();
-        self.drop_dimension_form_draft();
-        let owner_ctx = owner.and_then(|id| self.document_view.window_panel_ctx.get_mut(&id));
-        if let Some(ctx) = owner_ctx {
-            ctx.annotation.draft.take_if(|(id, _, _)| id.is_nil());
-        }
+        drop_annotation_of_another_window(self)
     }
 
     /// Mirror the annotation tool's points into the canvas preview, with the
     /// hint bar's text for the next click.
     pub(crate) fn sync_annotation_draft(&mut self) {
-        use crate::canvas::{AnnotationDraft, AnnotationDraftKind, HintInk};
-        use signex_i18n::{ids, t};
-        self.document_view.panel_ctx.annotation.dimension_tool = self.dimension_tool_form();
-        // Points paused in another window are not this canvas's to preview.
-        if self.interaction_state.is_sheet_pause_elsewhere()
-            || self.interaction_state.are_points_held_elsewhere()
-        {
-            self.interaction_state.active_canvas_mut().annotation_draft = None;
-            return;
-        }
-        let tool = self.interaction_state.current_tool;
-        let kind = match tool {
-            Tool::Bezier => AnnotationDraftKind::Bezier,
-            Tool::LinearDimension => AnnotationDraftKind::LinearDimension,
-            Tool::AlignedDimension => AnnotationDraftKind::AlignedDimension,
-            _ => match super::curve_tool_of(tool) {
-                Some(curve) => AnnotationDraftKind::Curve(curve),
-                None => {
-                    self.interaction_state.active_canvas_mut().annotation_draft = None;
-                    return;
-                }
-            },
-        };
-        let state = &self.interaction_state.annotation_tool;
-        let i18n = &self.ui_state.i18n;
-        let title = match kind {
-            AnnotationDraftKind::Bezier => t!(i18n, ids::PROPERTIES_BEZIER_TITLE),
-            AnnotationDraftKind::LinearDimension => t!(i18n, ids::PROPERTIES_DIMENSION_LINEAR),
-            AnnotationDraftKind::AlignedDimension => t!(i18n, ids::PROPERTIES_DIMENSION_ALIGNED),
-            AnnotationDraftKind::Curve(curve) => t!(i18n, super::place_curve::title_id(curve)),
-        }
-        .into_string();
-        let step = state.points.len();
-        let hint = match (kind, step) {
-            (AnnotationDraftKind::Curve(curve), step) => {
-                t!(i18n, super::place_curve::hint_id(curve, step))
-            }
-            (AnnotationDraftKind::Bezier, 0) => t!(i18n, ids::CANVAS_HINT_BEZIER_START),
-            (AnnotationDraftKind::Bezier, 1) => t!(i18n, ids::CANVAS_HINT_BEZIER_C1),
-            (AnnotationDraftKind::Bezier, 2) => t!(i18n, ids::CANVAS_HINT_BEZIER_C2),
-            (AnnotationDraftKind::Bezier, _) => t!(i18n, ids::CANVAS_HINT_BEZIER_END),
-            (_, 0) => t!(i18n, ids::CANVAS_HINT_DIMENSION_FIRST),
-            (_, 1) => t!(i18n, ids::CANVAS_HINT_DIMENSION_SECOND),
-            (_, _) => t!(i18n, ids::CANVAS_HINT_DIMENSION_LINE),
-        }
-        .into_string();
-        let tokens = self.tokens_for(self.ui_state.preferences_draft_theme);
-        let r = crate::styles::tokens::resolve(&tokens);
-        let ink = HintInk {
-            background: r.raised,
-            border: r.line_strong,
-            title: crate::styles::ti(tokens.text),
-            caption: r.ink4,
-            accent: crate::styles::ti(tokens.accent),
-            on_accent: r.primary_ink,
-        };
-        let draft = AnnotationDraft {
-            kind,
-            points: state.points.clone(),
-            title,
-            hint,
-            units: state.dimension.units,
-            precision: state.dimension.precision,
-            arrows: state.dimension.arrows,
-            direction: state.dimension.direction,
-            override_text: state.dimension.placed_override(),
-            flipped: state.dimension.flipped,
-            ink,
-        };
-        let canvas = self.interaction_state.active_canvas_mut();
-        canvas.annotation_draft = Some(draft);
-        canvas.clear_overlay_cache();
+        sync_annotation_draft(self)
     }
+}
+
+fn annotation_tool_point(app: &mut Signex, tool: Tool, p: Point) {
+    if let Some(curve) = super::curve_tool_of(tool) {
+        return app.curve_tool_point(curve, p);
+    }
+    match tool {
+        Tool::Table => app.place_table_click(p),
+        Tool::Bezier => app.bezier_tool_point(p),
+        Tool::LinearDimension | Tool::AlignedDimension => app.dimension_tool_point(tool, p),
+        _ => {}
+    }
+}
+
+fn dimension_tool_point(app: &mut Signex, tool: Tool, p: Point) {
+    // A double-click arrives here without passing the click gate.
+    if app.interaction_state.is_sheet_pause_elsewhere() {
+        return;
+    }
+    let state = app.take_annotation_point(p);
+    let style = state.dimension.clone();
+    let clicked = if state.points.len() >= 3 {
+        state.dimension.end_dimension();
+        std::mem::take(&mut state.points)
+    } else {
+        Vec::new()
+    };
+    if let [from, to, at] = clicked[..] {
+        app.drop_dimension_form_draft();
+        let d = dimension_from_clicks(tool, from, to, at, style);
+        // Two clicks on one spot measure nothing: nothing is placed.
+        if d.measured_mm() > 0.0 {
+            app.place_sheet_dimension(d);
+        }
+    }
+    app.sync_annotation_draft();
+}
+
+fn place_sheet_dimension(app: &mut Signex, d: SchDimension) -> bool {
+    app.apply_engine_command(
+        signex_engine::Command::PlaceSchDrawing {
+            drawing: SchDrawing::Dimension(d),
+        },
+        false,
+        false,
+    )
+}
+
+fn take_annotation_point(app: &mut Signex, p: Point) -> &mut AnnotationTool {
+    app.drop_annotation_of_another_window();
+    let acting_window = app.interaction_state.acting_window;
+    let state = &mut app.interaction_state.annotation_tool;
+    if state.points.is_empty() {
+        state.first_point_window = acting_window;
+    }
+    state.points.push(p);
+    state
+}
+
+fn drop_annotation_of_another_window(app: &mut Signex) {
+    let state = &mut app.interaction_state;
+    if !state.is_annotation_held_elsewhere() {
+        return;
+    }
+    let owner = state.annotation_tool.first_point_window;
+    if let Some(slot) = owner.and_then(|id| state.canvases.get_mut(&id)) {
+        slot.annotation_draft = None;
+        slot.clear_overlay_cache();
+    }
+    let tool = &mut state.annotation_tool;
+    tool.points.clear();
+    tool.paused_with = None;
+    tool.dimension.end_dimension();
+    app.drop_dimension_form_draft();
+    let owner_ctx = owner.and_then(|id| app.document_view.window_panel_ctx.get_mut(&id));
+    if let Some(ctx) = owner_ctx {
+        ctx.annotation.draft.take_if(|(id, _, _)| id.is_nil());
+    }
+}
+
+fn sync_annotation_draft(app: &mut Signex) {
+    use crate::canvas::{AnnotationDraft, AnnotationDraftKind, HintInk};
+    use signex_i18n::{ids, t};
+    app.document_view.panel_ctx.annotation.dimension_tool = app.dimension_tool_form();
+    // Points paused in another window are not this canvas's to preview.
+    if app.interaction_state.is_sheet_pause_elsewhere()
+        || app.interaction_state.are_points_held_elsewhere()
+    {
+        app.interaction_state.active_canvas_mut().annotation_draft = None;
+        return;
+    }
+    let tool = app.interaction_state.current_tool;
+    let kind = match tool {
+        Tool::Bezier => AnnotationDraftKind::Bezier,
+        Tool::LinearDimension => AnnotationDraftKind::LinearDimension,
+        Tool::AlignedDimension => AnnotationDraftKind::AlignedDimension,
+        _ => match super::curve_tool_of(tool) {
+            Some(curve) => AnnotationDraftKind::Curve(curve),
+            None => {
+                app.interaction_state.active_canvas_mut().annotation_draft = None;
+                return;
+            }
+        },
+    };
+    let state = &app.interaction_state.annotation_tool;
+    let i18n = &app.ui_state.i18n;
+    let title = match kind {
+        AnnotationDraftKind::Bezier => t!(i18n, ids::PROPERTIES_BEZIER_TITLE),
+        AnnotationDraftKind::LinearDimension => t!(i18n, ids::PROPERTIES_DIMENSION_LINEAR),
+        AnnotationDraftKind::AlignedDimension => t!(i18n, ids::PROPERTIES_DIMENSION_ALIGNED),
+        AnnotationDraftKind::Curve(curve) => t!(i18n, super::place_curve::title_id(curve)),
+    }
+    .into_string();
+    let step = state.points.len();
+    let hint = match (kind, step) {
+        (AnnotationDraftKind::Curve(curve), step) => {
+            t!(i18n, super::place_curve::hint_id(curve, step))
+        }
+        (AnnotationDraftKind::Bezier, 0) => t!(i18n, ids::CANVAS_HINT_BEZIER_START),
+        (AnnotationDraftKind::Bezier, 1) => t!(i18n, ids::CANVAS_HINT_BEZIER_C1),
+        (AnnotationDraftKind::Bezier, 2) => t!(i18n, ids::CANVAS_HINT_BEZIER_C2),
+        (AnnotationDraftKind::Bezier, _) => t!(i18n, ids::CANVAS_HINT_BEZIER_END),
+        (_, 0) => t!(i18n, ids::CANVAS_HINT_DIMENSION_FIRST),
+        (_, 1) => t!(i18n, ids::CANVAS_HINT_DIMENSION_SECOND),
+        (_, _) => t!(i18n, ids::CANVAS_HINT_DIMENSION_LINE),
+    }
+    .into_string();
+    let tokens = app.tokens_for(app.ui_state.preferences_draft_theme);
+    let r = crate::styles::tokens::resolve(&tokens);
+    let ink = HintInk {
+        background: r.raised,
+        border: r.line_strong,
+        title: crate::styles::ti(tokens.text),
+        caption: r.ink4,
+        accent: crate::styles::ti(tokens.accent),
+        on_accent: r.primary_ink,
+    };
+    let draft = AnnotationDraft {
+        kind,
+        points: state.points.clone(),
+        title,
+        hint,
+        units: state.dimension.units,
+        precision: state.dimension.precision,
+        arrows: state.dimension.arrows,
+        direction: state.dimension.direction,
+        override_text: state.dimension.placed_override(),
+        flipped: state.dimension.flipped,
+        ink,
+    };
+    let canvas = app.interaction_state.active_canvas_mut();
+    canvas.annotation_draft = Some(draft);
+    canvas.clear_overlay_cache();
 }

@@ -18,25 +18,29 @@ pub(crate) fn bezier_from_clicks(points: [Point; 4], width: f64) -> SchBezier {
 
 impl Signex {
     pub(super) fn bezier_tool_point(&mut self, p: Point) {
-        // A curve begun in another window is dropped: this click starts a
-        // new one here, as a dimension does (#2842).
-        let points = &mut self.take_annotation_point(p).points;
-        let clicked = if points.len() >= 4 {
-            std::mem::take(points)
-        } else {
-            Vec::new()
-        };
-        if let [start, c1, c2, end] = clicked[..] {
-            let (width, _) = pre_placement_shape(&self.document_state, &self.document_view);
-            let b = bezier_from_clicks([start, c1, c2, end], width);
-            self.apply_engine_command(
-                signex_engine::Command::PlaceSchDrawing {
-                    drawing: SchDrawing::Bezier(b),
-                },
-                false,
-                false,
-            );
-        }
-        self.sync_annotation_draft();
+        bezier_tool_point(self, p)
     }
+}
+
+fn bezier_tool_point(app: &mut Signex, p: Point) {
+    // A curve begun in another window is dropped: this click starts a
+    // new one here, as a dimension does (#2842).
+    let points = &mut app.take_annotation_point(p).points;
+    let clicked = if points.len() >= 4 {
+        std::mem::take(points)
+    } else {
+        Vec::new()
+    };
+    if let [start, c1, c2, end] = clicked[..] {
+        let (width, _) = pre_placement_shape(&app.document_state, &app.document_view);
+        let b = bezier_from_clicks([start, c1, c2, end], width);
+        app.apply_engine_command(
+            signex_engine::Command::PlaceSchDrawing {
+                drawing: SchDrawing::Bezier(b),
+            },
+            false,
+            false,
+        );
+    }
+    app.sync_annotation_draft();
 }
