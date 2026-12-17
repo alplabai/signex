@@ -49,7 +49,7 @@ A ratchet lint that reaches zero moves to the deny set.
 A baseline line is
 
 ```
-<lint>\t<file>\t<enclosing item>\t<trimmed source line>
+<lint>\t<file>\t<enclosing item>\t<source text>
 ```
 
 The enclosing item is the path of the items whose lines hold the site,
@@ -62,9 +62,10 @@ folded, so `<X as Debug>::fmt` and `<X as Display>::fmt`, or `<W<u8>>::g` and
 `#[allow]` without a reason, a `#[tokio::main]` expansion) counts in the item
 the attribute decorates. A site outside every item is `-`.
 
-The source line is the last line of the flagged span, the one that holds the
-`.expect(`, `unreachable!` or call, not the first line of a chain. A site
-whose span carries macro expansion data is placed at the macro's outermost
+The source text is the whole flagged span: every line trimmed and joined,
+whitespace folded. A multi-line `unreachable!(` or `.expect(` keeps its
+message (`_ => unreachable!( "msg {}", k ),`), so editing the message shows
+as a move. A site whose span carries macro expansion data is placed at the macro's outermost
 call site and its text is `expansion of <macro>`. `#[tokio::main]` cannot be
 named this way: it wraps the body in a runtime builder's `.expect(…)`
 spanned on the body's last expression and reports no expansion, so its site
@@ -81,13 +82,22 @@ unchanged; this key does not.
 
 Clippy does not lint inside a local `macro_rules!` body. The script reads the
 dep-info files of the production build (the exact workspace files it
-compiled), finds every `macro_rules!` that is not right under `#[cfg(test)]`
-or inside a module that is, and scans each body line (comment lines skipped)
-for the same shapes: `panic!`, `.unwrap()`, `Option::unwrap` /
-`Result::unwrap`, `todo!` and `unimplemented!` fail; `.expect(`,
-`unreachable!` and `process::exit` are recorded as ratchet sites in the
-`name!` item. A macro under `#[cfg(test)]` with another attribute between is
-read as production and reported, never hidden.
+compiled; none at all fails the run), finds every `macro_rules!` that is not
+right under an attribute that is exactly `#[cfg(test)]` or inside a module
+that is, and matches its body text, `//` comments removed, against the same
+shapes. Whitespace and newlines may sit around `.`, `!`, `::` and `(`, and a
+turbofish may sit before `::unwrap` / `::expect`, so `panic !("x")`,
+`$e .expect ("x")`, `$e.unwrap(\n)` and `Option::<u8>::unwrap($e)` all
+count. `panic!`, `.unwrap(`, `Option::unwrap` / `Result::unwrap`, `todo!`
+and `unimplemented!` fail; `.expect(`, `unreachable!` and `process::exit`
+are recorded as ratchet sites in the `name!` item, with the rest of the line
+from the match as text. A macro under `#[cfg(test)]` with another attribute
+between is read as production and reported, never hidden.
+
+A macro site is counted per definition, not per call: a new call of a macro
+that already has a site adds no site.
+
+## Check and base-ref modes
 
 **Check mode** (`bash scripts/check_panic_sites.sh`) requires clippy's sites
 to equal the baseline, both ways:
@@ -127,6 +137,12 @@ fails, CI uploads it as the `panic-sites-clippy-json` artifact.
   profile. Code under `cfg(windows)`, `cfg(target_os = "macos")` or
   `cfg(not(debug_assertions))` is not compiled there and is not measured.
   Measuring the other OSes and the release profile is a follow-up of #4001.
+- **A method passed into a macro as a token.** `macro_rules! m { ($e:expr,
+  $m:ident) => { $e.$m() } }` called as `m!(x, unwrap)` panics, but neither
+  clippy nor a scan of the body sees the method's name. The controls pin this
+  as not reported (`fx3_m2_method_token_blind_spot_pinned`), so a change is
+  noticed. A later #4001 step, a Dylint pass over the expanded local macros,
+  closes it.
 - **Asserts.** The `assert!` family is a separate step of #4001. The
   debug-only row-write self-check in
   `signex-library/src/adapters/local_git/row_edit.rs` lost its `panic!` arm,
