@@ -30,6 +30,9 @@ run_case() {
 run_case body fail app/x.rs 'impl Signex { fn f(&mut self) { self.a = 1; } }' 0
 run_case one_call_body fail app/x.rs 'impl Signex { fn f(&self) -> bool { self.g() } }' 0
 run_case call_with_expr fail app/x.rs 'impl Signex { fn f(&self) -> u8 { g(self, 1 + 2) } }' 0
+run_case tuple_forwarder pass app/x.rs 'impl Signex { fn f(&self, (a, b): (u8, u8)) -> u8 { f(self, (a, b)) } }' 0
+run_case wrapped_arg fail app/x.rs 'impl Signex { fn f(&self, a: u8) -> u8 { f(self, Some(a)) } }' 0
+run_case call_in_tuple fail app/x.rs 'impl Signex { fn f(&self) -> u8 { g(self, (h(), 1)) } }' 0
 run_case forwarder pass app/x.rs 'impl Signex { fn f(&mut self, at: Point) { f(self, at) } }
 fn f(app: &mut Signex, at: Point) { app.a = at; }' 0
 run_case wrapped_forwarder pass app/x.rs 'impl Signex {

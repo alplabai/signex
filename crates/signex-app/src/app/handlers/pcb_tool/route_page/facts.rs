@@ -62,11 +62,11 @@ impl Signex {
     fn route_sizes(
         &self,
         board: &PcbBoard,
-        arg2: (&[NetClass], &DrcRules),
-        arg3: (u32, CopperLayer),
+        (classes, rules): (&[NetClass], &DrcRules),
+        (net, layer): (u32, CopperLayer),
         pair: Option<PairNets>,
     ) -> Sizes {
-        route_sizes(self, board, arg2, arg3, pair)
+        route_sizes(self, board, (classes, rules), (net, layer), pair)
     }
 
     /// Whether the armed tool routes a pair.

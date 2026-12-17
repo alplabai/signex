@@ -109,9 +109,9 @@ impl Signex {
         &self,
         board: &PcbBoard,
         via: Via,
-        arg3: (CopperLayer, CopperLayer),
+        (from, to): (CopperLayer, CopperLayer),
     ) -> Via {
-        page_via(self, board, via, arg3)
+        page_via(self, board, via, (from, to))
     }
 
     /// Route as pair: the diff-pair route tool from the route's start point.
