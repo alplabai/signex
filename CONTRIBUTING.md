@@ -462,6 +462,8 @@ In short:
   `cfg(target_os)` code), add the label, then "Re-run all jobs" (or push).
 - PRs merge through the **merge queue**, which squashes: one logical change,
   one commit.
+- A merge waits until the trunk run of the previous merge has finished
+  green, so a red trunk is always traced to one merge (#3337).
 
 ## Good First Issues
 
