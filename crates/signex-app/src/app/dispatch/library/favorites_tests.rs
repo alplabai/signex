@@ -285,7 +285,7 @@ fn a_case_variant_is_another_library_where_the_volume_keeps_case() {
         .into_iter()
         .map(|f| f.key)
         .collect();
-    assert_eq!(saved, [r1.clone()]);
+    assert_eq!(saved, std::slice::from_ref(&r1));
 
     let dotted = favorite_spelled(&r1, "/libs/./passives.snxlib");
     let favorites = &mut app.library.components_panel.favorites;
