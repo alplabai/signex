@@ -518,9 +518,7 @@ opens the notebook at its block (#3470). The badge card's rows read the
 same, without the owner. A block's result is what a calculation's
 `result:` says or a measurement with one reading measured, with its unit
 (`3.31 V`), and its Pass, Warn or Fail; a measurement with a verdict leaves
-its status out. A calculation with `compute:` shows no result there: its
-page prints the result computed from the design (#3219), which the badges
-are not read with. A command's answer carries the block's `owner` and
+its status out. A command's answer carries the block's `owner` and
 `result` when it has them.
 
 ## From the schematic to the notebook
