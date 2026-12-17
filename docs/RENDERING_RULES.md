@@ -564,7 +564,12 @@ paints them on a canvas layer between the board content and the highlight
 layer on both mounts, so the CPU and GPU mounts draw the same text. The
 layer is retained until the camera or the scene generation changes. A
 mirrored or turned text is drawn under a frame transform, which iced
-tessellates as outlines; an upright one stays a text primitive. During a
+tessellates as outlines; an upright one stays a text primitive. A text past
+the glyph atlas limit (`ATLAS_TEXT_LIMIT_PX`, a 2.56 mm em at 400 px/mm) is
+drawn as outlines too, so it spends the same per-frame bound as sheet text
+(`oversize_text::OversizeBudget`, #2728): the texts in the viewport ahead of
+those in the pan margin, at most `MAX_OVERSIZE_TEXTS_PER_FRAME` of them, each
+cut to the length bound (`pcb_canvas::board_text::drawn_texts`). During a
 drag the carried footprints' texts are painted by the highlight layer with
 the rest of the drag preview.
 

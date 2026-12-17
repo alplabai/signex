@@ -215,6 +215,50 @@ fn the_view_size_does_not_change_a_placement() {
     assert_eq!(place(&r1, &camera, VIEW), place(&r1, &camera, small));
 }
 
+/// #2728: a flood of board texts past the glyph atlas limit spends the
+/// per-frame oversize budget, as sheet text does: at most the per-frame count
+/// is drawn as outlines, each cut to the length bound, and every text the
+/// atlas draws is still painted.
+#[test]
+fn board_text_past_the_atlas_spends_the_oversize_budget() {
+    use crate::oversize_text::MAX_OVERSIZE_TEXTS_PER_FRAME;
+
+    let camera = BoardCamera::default();
+    let at = camera.screen_to_world(Point::new(100.0, 100.0));
+    let em_px = 2.0 * ATLAS_TEXT_LIMIT_PX;
+    let large = FootprintTextInput {
+        size_mm: em_px * signex_types::font::mm_per_em(None) / camera.scale(),
+        ..text(&"W".repeat(1_000), [at.x, at.y])
+    };
+    let placed = place(&large, &camera, VIEW).expect("in view");
+    assert_eq!(
+        text_raster(placed.size_px, ATLAS_TEXT_LIMIT_PX),
+        TextRaster::Oversize,
+        "the large text is past the atlas and drawn"
+    );
+    let small = text("R1", [at.x, at.y]);
+    let texts: Vec<FootprintTextInput> = (0..200)
+        .map(|_| large.clone())
+        .chain((0..100).map(|_| small.clone()))
+        .collect();
+
+    let drawn = drawn_texts(&texts, &camera, VIEW);
+    let outlines: Vec<&str> = drawn
+        .iter()
+        .filter(|(text, ..)| text.content == large.content)
+        .map(|&(_, _, content)| content)
+        .collect();
+    assert_eq!(outlines.len(), MAX_OVERSIZE_TEXTS_PER_FRAME);
+    assert!(
+        outlines
+            .iter()
+            .all(|content| content.chars().count() < large.content.chars().count()),
+        "each outline text is cut to the length bound"
+    );
+    let atlas = drawn.iter().filter(|(text, ..)| text.content == "R1");
+    assert_eq!(atlas.count(), 100, "atlas text is not held to the budget");
+}
+
 /// Trunk's texts: painted at the live camera into one frame of the canvas
 /// size, never kept.
 struct FreshTexts<'a>(&'a PcbCanvas);

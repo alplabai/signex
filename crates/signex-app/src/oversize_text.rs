@@ -198,7 +198,7 @@ fn reach_in(
 /// cut off every side. The retained layer's clip reaches the same distance
 /// past each side (`canvas::pan_reuse::clip_rect`); a frame that starts
 /// at the origin is all viewport.
-fn viewport_of(frame: iced::Rectangle) -> iced::Rectangle {
+pub(crate) fn viewport_of(frame: iced::Rectangle) -> iced::Rectangle {
     iced::Rectangle::new(
         Point::ORIGIN,
         iced::Size::new(frame.width + 2.0 * frame.x, frame.height + 2.0 * frame.y),
