@@ -549,6 +549,18 @@ them, so the rest is on the author.
   plus `foo/<concern>.rs`) without a redundant prefix. One decision, one
   helper.
 
+## Engineering reliability
+
+> An engineer must be able to trust both the results Signex produces and its ability to recognize when those results cannot be trusted.
+
+Engineering reliability carries the same weight as the architecture rules
+above. A detected failure is preferable to an undetected incorrect result:
+a check, an export or an edit never presents an incomplete, stale or
+unverified result as valid and complete, and a failure leaves the user's
+work as it was or says exactly what changed. The doctrine, its rules and the
+reviewer checklist are in
+[docs/ENGINEERING_RELIABILITY.md](docs/ENGINEERING_RELIABILITY.md).
+
 ## Code Style
 
 - Follow existing patterns in the codebase
