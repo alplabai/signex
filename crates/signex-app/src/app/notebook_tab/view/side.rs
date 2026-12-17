@@ -9,16 +9,20 @@
 use iced::widget::{Column, column, container, image, row, scrollable};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{Localized, MessageId, ids, t};
-use signex_notebook::{AttachmentEntry, FigureKind, Reference, ReferenceReport, SourceAt};
+use signex_notebook::attachment::ATTACHMENTS_DIR;
+use signex_notebook::{
+    AttachmentEntry, FigureKind, NOTEBOOK_DIR, Reference, ReferenceReport, SourceAt,
+};
 use signex_widgets::{button, segmented, text};
 
 use super::editor::mono;
 use super::{Look, SP, TS, user};
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, SidePanel};
+use crate::kit::tab_faces::rule_above;
 use crate::panels::graphite::hint_tooltip;
-use crate::styles::ti;
 use crate::styles::tokens::resolve;
+use crate::styles::{HAIRLINE, ti};
 
 /// A thumbnail's width, in body-text ems.
 const THUMB_EMS: f32 = 7.0;
@@ -43,7 +47,7 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
         SidePanel::Pages => pages(look, tab),
         SidePanel::References => references(look, tab),
     };
-    column![
+    let mut panel = column![
         switch,
         // In its own gutter: the Outline's page column stays clear of the
         // scrollbar (#3388).
@@ -57,8 +61,39 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
     ]
     .spacing(SP.s)
     .padding(SP.s)
-    .height(Length::Fill)
-    .boxed()
+    .height(Length::Fill);
+    let has_attachments = tab
+        .text
+        .as_ref()
+        .is_some_and(|typed| !typed.outline.attachments.is_empty());
+    if tab.panel == SidePanel::Outline && has_attachments {
+        panel = panel.push(attachments_foot(look));
+    }
+    panel.boxed()
+}
+
+/// The Outline's foot under the attachments, "Files in
+/// notebook/attachments/" with the folder in mono, on a rule (mockup row
+/// 199). Plain text: the mockup draws no action on it.
+fn attachments_foot<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
+    let folder = format!("{NOTEBOOK_DIR}/{ATTACHMENTS_DIR}/");
+    let words = t!(
+        look.i18n,
+        ids::NOTEBOOK_TAB_OUTLINE_ATTACHMENTS_FOLDER,
+        "folder" => folder.as_str()
+    );
+    let r = resolve(look.tokens);
+    let part = |words: Localized| text(words).size(TS.caption).color(r.ink4);
+    let line: Element<'a, NotebookMsg> = match words.split_around(&folder) {
+        Some((head, path, tail)) => row![part(head), part(path).font(mono()), part(tail)].into(),
+        // A translation that leaves the folder out shows as plain words.
+        None => part(words).into(),
+    };
+    container(line)
+        .padding([SP.s, SP.xs])
+        .width(Length::Fill)
+        .style(rule_above(None, HAIRLINE, r.line_soft))
+        .boxed()
 }
 
 pub(super) fn panel_label(panel: SidePanel) -> MessageId {

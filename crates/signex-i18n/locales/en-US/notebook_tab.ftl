@@ -334,3 +334,6 @@ notebook-tab-report-close-cancel = Cancel
 ## Outline attachments (#3469)
 # The Outline group of the #attachment figures, with how many there are.
 notebook-tab-outline-attachments = Attachments · { $count }
+# The Outline's foot under the attachments: the project folder they are
+# copied into ($folder, `notebook/attachments/`, drawn in mono).
+notebook-tab-outline-attachments-folder = Files in { $folder }
