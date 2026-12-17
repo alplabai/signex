@@ -253,7 +253,7 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
             // vertex already committed), sample a new vertex each
             // time the cursor moves more than SAMPLE_MIN from the
             // last recorded point. Produces a freehand polyline
-            // between the two clicks (Altium's behaviour).
+            // between the two clicks.
             // Sample at a constant ~6 screen pixels so the lasso
             // tracks the cursor at all zoom levels. At 100% zoom
             // (scale=3 px/mm) that's 2.0 mm world; at 50% zoom
@@ -312,8 +312,7 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
             // Snap so the PRIMARY selected item's connection point (its
             // stored `position`) lands on a grid dot after the move, not
             // just the drag delta. Snapping only the delta preserves an
-            // off-grid origin; users expect the endpoint to be on-grid
-            // like Standard/Altium do.
+            // off-grid origin; users expect the endpoint to be on-grid.
             let (dx, dy) = crate::canvas::drag_preview::snapped_move_delta(
                 app.active_render_snapshot(),
                 &app.interaction_state.active_canvas().selected,

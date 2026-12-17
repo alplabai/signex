@@ -70,7 +70,7 @@ fn handle_canvas_clicked(
     // and a badge's block menu closes (#3211).
     app.end_notebook_probe_dim();
     app.ui_state.annotations.badge_menu = None;
-    // Altium-style lasso: first click anchors the start,
+    // Lasso: first click anchors the start,
     // the cursor path auto-samples vertices, a second
     // click closes the polygon and commits. Escape /
     // right-click cancels.
@@ -139,7 +139,7 @@ fn handle_canvas_clicked(
         if !net.is_empty() {
             app.commit_net_colors(&net, pending);
         }
-        // Altium-style continuous placement: stay armed
+        // Continuous placement: stay armed
         // until the user right-clicks or presses Escape.
         // Empty-canvas clicks are no-ops; wire clicks keep
         // the pen ready for the next net. Return early so
@@ -150,8 +150,8 @@ fn handle_canvas_clicked(
     // Z-order reference picker: the user previously chose
     // Bring-To-Front-Of / Send-To-Back-Of on the Active Bar
     // and is now clicking a reference item. Resolve the hit,
-    // emit a Reorder command, and clear the picker — matches
-    // Altium's "click the object to reference" convention.
+    // emit a Reorder command, and clear the picker: the user
+    // clicks the object to reorder against.
     if let Some(picker) = app.ui_state.reorder_picker {
         if let Some(snapshot) = app.active_render_snapshot() {
             let hit = crate::schematic_runtime::hit_test::hit_test_styled(
@@ -188,7 +188,7 @@ fn handle_canvas_clicked(
         return Task::none();
     }
 
-    // Altium-style placement pause: while the ghost is frozen
+    // Placement pause: while the ghost is frozen
     // (TAB pressed, pre-placement form open), canvas clicks are
     // suppressed so the user can edit properties without a
     // stray click dropping an object. `pre_placement` lives on
