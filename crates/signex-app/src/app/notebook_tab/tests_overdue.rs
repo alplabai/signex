@@ -107,6 +107,40 @@ fn waiting_for_a_stopped_compiles_thread_does_not_hold_the_runtime() {
     );
 }
 
+/// A compile that panicked is said in Messages once, as it lands, with the
+/// panic's text: signex-notebook reports it but logs nothing.
+#[test]
+fn a_panicked_compile_is_logged_once_with_its_panic_text() {
+    let needle = "slot 3080 of 2 panicked in the compile";
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);
+    let _compiling = edit(&mut app, id, 'x');
+    let generation = app.ui_state.notebook_tabs[&id]
+        .compile
+        .running
+        .expect("a compile runs");
+    let compilation = signex_notebook::Compilation {
+        notebook: None,
+        diagnostics: vec![signex_notebook::Diagnostic {
+            severity: signex_notebook::DiagnosticSeverity::Error,
+            file: String::new(),
+            line: 0,
+            column: 0,
+            message: signex_notebook::PANICKED_NOTEBOOK.to_string(),
+            hints: vec![format!("the compiler stopped with: {needle}")],
+        }],
+    };
+    let mut panicked = CompileOutcome::failed_to_run(String::new(), generation);
+    let sources = signex_notebook::NotebookSources::new(super::open::MAIN_FILE, Vec::new());
+    panicked.status = signex_notebook::NotebookStatus::of(&sources, &compilation);
+    let _landed = app.update(Message::from(NotebookMsg::Compiled {
+        project_id: id,
+        outcome: Arc::new(panicked),
+    }));
+    assert_eq!(crate::diagnostics::logged_count(needle), 1);
+    assert!(app.ui_state.notebook_tabs[&id].compile.running.is_none());
+}
+
 #[test]
 fn a_stopped_compile_whose_thread_ended_does_not_hold_the_next() {
     let dir = tempfile::tempdir().unwrap();

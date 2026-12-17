@@ -371,12 +371,14 @@ impl Signex {
     /// running (the tab was reopened, or a later one started) is dropped.
     /// A compile of the text as it is now writes the Issue of a failing
     /// Measurement (`failing.rs`, #3097). A compile stopped at its limit
-    /// whose thread still runs is waited for off the UI thread (#3080).
+    /// whose thread still runs is waited for off the UI thread, and one
+    /// that panicked is said in Messages (#3080).
     pub(super) fn notebook_compiled(
         &mut self,
         id: ProjectId,
         outcome: Arc<CompileOutcome>,
     ) -> Task<Message> {
+        log_panicked_compile(&outcome);
         let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
             return Task::none();
         };
@@ -493,6 +495,17 @@ pub(super) async fn run_compile(
             ));
             CompileOutcome::failed_to_run(error.to_string(), generation)
         }
+    }
+}
+
+/// Say in Messages that `outcome`'s compile panicked, with the panic's
+/// text: once, as the compile lands in `update`, since signex-notebook
+/// logs nothing (#3080). The line carries the hint alone ("the compiler
+/// stopped with: …"), so the panic text fits the record's length cut.
+fn log_panicked_compile(outcome: &CompileOutcome) {
+    let panics = outcome.status.problems.iter();
+    for problem in panics.filter(|problem| problem.message == signex_notebook::PANICKED_NOTEBOOK) {
+        crate::diagnostics::log_warning(format!("[notebook] {}", problem.hints.join("; ")));
     }
 }
 

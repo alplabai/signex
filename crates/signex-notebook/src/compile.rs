@@ -184,8 +184,9 @@ thread_local! {
 }
 
 /// What a notebook compile that panicked reports, at once rather than as
-/// a compile stopped at its limit (#3080).
-pub(crate) const PANICKED_NOTEBOOK: &str = "the notebook compiler failed with an internal error";
+/// a compile stopped at its limit (#3080). The app logs a compile whose
+/// error is this one.
+pub const PANICKED_NOTEBOOK: &str = "the notebook compiler failed with an internal error";
 
 /// [`compile_with_inputs`] with its time limit. The compile runs on a
 /// thread of its own; one still running at `limit` is reported as an

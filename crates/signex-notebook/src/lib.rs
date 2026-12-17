@@ -146,8 +146,9 @@ pub use card::{
 };
 pub use card_spot::{Area, card_spot};
 pub use compile::{
-    Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity, PDF_CREATOR,
-    PageImage, PageInfo, compile, compile_with_inputs, compile_with_inputs_watched,
+    Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity,
+    PANICKED_NOTEBOOK, PDF_CREATOR, PageImage, PageInfo, compile, compile_with_inputs,
+    compile_with_inputs_watched,
 };
 pub use completion::{
     BlockCompletion, BlockCompletionKind, COMPLETION_MIN_PREFIX, block_completions,
