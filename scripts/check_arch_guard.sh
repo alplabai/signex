@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Architecture guard (ADR-0001 D5: "a boundary that is not machine-checked
-# erodes"). Six rules, all read from `cargo metadata`:
+# erodes"). Eight rules, all read from `cargo metadata`:
 #
 #   1. Workspace edges are an allow-list. Every normal (non-dev, non-build)
 #      dependency from one workspace crate on another must appear in
@@ -21,7 +21,8 @@
 #      line no Cargo.toml matches or a crate listed twice.
 #   6. The crate-level entries of dylint.toml `[signex_arch.roles]` (crate
 #      names; module paths such as `signex_app::app::view` are skipped) agree
-#      with the roles: for `app`, `adapter` and any role listing a crate there,
+#      with the roles: for `app`, `adapter`, `io-block` and any role listing a
+#      crate there,
 #      dylint names exactly the crates with that role.
 #   7. With --no-growth <ref>, roles only tighten against <ref>'s
 #      scripts/arch-roles.txt: no crate moves to mixed, no new crate starts as
@@ -34,6 +35,12 @@
 #      gone at head (renamed to a new crate with a looser role, or merged into
 #      an app crate) is not a failure, only a NOTE naming it for review
 #      (follow-up: #3582).
+#   8. The IO crates (ADR-0006, "Where the adapters live"; decided
+#      2026-12-16, Hakan): only an `adapter` crate depends on an `io-block`
+#      crate (an IO-class building block that adapters share) and no
+#      `adapter` crate depends on another `adapter` crate, both by any kind
+#      of dependency, dev included; on normal and build dependencies, an
+#      `io-block` crate depends on no workspace crate.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -65,8 +72,9 @@ ROLE_FILE="${ARCH_GUARD_ROLES:-$ROOT/scripts/arch-roles.txt}"
 DYLINT="${ARCH_GUARD_DYLINT:-$ROOT/dylint.toml}"
 
 # The closed role vocabulary. `view`, `port` and `core` join when the first
-# crate or module of that kind exists (#3531).
-ROLES=(domain adapter app mixed)
+# crate or module of that kind exists (#3531). `io-block` is ADR-0006's
+# IO-class building block (decided 2026-12-16, Hakan; rule 8).
+ROLES=(domain adapter io-block app mixed)
 # signex-cell-runtime is mixed, not domain: it is the host side of Python cells
 # (worker processes, confinement, the runtime install), so it does IO by design.
 # scripts/arch-edges.txt still keeps UI crates out of it (DECISIONS, 2026-11-28).
@@ -197,6 +205,40 @@ for crate in $(awk -F'\t' '$2 == "domain" { print $1 }' <<<"$role_table"); do
   done <<<"$deps"
 done
 
+# Rule 8: `<from>\t<to>\t<normal|build|dev>` for every dependency between
+# workspace crates; a build script runs IO too, so it counts here. A
+# dev-dependency counts too for an edge into an io-block crate and for an
+# adapter-to-adapter edge (no exemption was decided); an io-block crate's own
+# dev-dependencies are exempt.
+io_edges="$(jq -r '
+  [.packages[].name] as $ws
+  | .packages[]
+  | .name as $from
+  | .dependencies[]
+  | select(.name as $n | $ws | index($n))
+  | "\($from)\t\(.name)\t\(.kind // "normal")"
+' <<<"$META" | tr -d '\r' | sort -u)"
+while IFS=$'\t' read -r from to kind; do
+  [[ -z "$from" ]] && continue
+  from_role="$(role_of "$from")"
+  to_role="$(role_of "$to")"
+  if [[ "$to_role" == io-block && "$from_role" != adapter ]]; then
+    echo "Arch guard: '$from' (role '${from_role:-none}') depends on the io-block crate '$to' ($kind dependency)."
+    echo "  Only an adapter crate depends on an io-block crate (ADR-0006); reach the IO through its port."
+    fail=1
+  elif [[ "$from_role" == adapter && "$to_role" == adapter ]]; then
+    echo "Arch guard: adapter crate '$from' depends on the adapter crate '$to' ($kind dependency)."
+    echo "  An adapter depends on the contracts, never on another adapter (ADR-0006); move the shared mechanism into an io-block crate."
+    fail=1
+  elif [[ "$kind" == dev ]]; then
+    continue
+  elif [[ "$from_role" == io-block ]]; then
+    echo "Arch guard: io-block crate '$from' depends on the workspace crate '$to'."
+    echo "  An io-block crate holds low-level platform and runtime mechanisms adapters share and depends on no workspace crate (ADR-0006)."
+    fail=1
+  fi
+done <<<"$io_edges"
+
 # Rule 5: the declared roles equal the table, crate for crate.
 table_roles="$(table_lines "$ROLE_FILE" | awk '{ print $1 "\t" $2 }' | sort -u)"
 meta_roles="$(awk -F'\t' '$2 != ""' <<<"$role_table" | sort -u)"
@@ -230,7 +272,7 @@ dylint_roles() {
     /^[[:space:]]*\[/ { s = $0; sub(/#.*/, "", s); gsub(/[[:space:]]/, "", s); sec = (s == "[signex_arch.roles]"); role = ""; next }
     !sec { next }
     { line = $0; sub(/#.*/, "", line) }
-    line ~ /^[[:space:]]*[A-Za-z_]+[[:space:]]*=/ {
+    line ~ /^[[:space:]]*[A-Za-z_][A-Za-z_-]*[[:space:]]*=/ {
       role = line; sub(/^[[:space:]]*/, "", role); sub(/[[:space:]]*=.*/, "", role); sub(/^[^=]*=/, "", line)
     }
     role != "" {
@@ -243,8 +285,9 @@ dylint_roles() {
     }'
 }
 dylint_crates="$(dylint_roles | sort -u)"
-# The roles compared: app and adapter always, and any role dylint lists a crate under.
-compared="$( { printf 'app\nadapter\n'; cut -f2 <<<"$dylint_crates"; } | grep -v '^$' | sort -u)"
+# The roles compared: app, adapter and io-block always (the IO census reads
+# the last two), and any role dylint lists a crate under.
+compared="$( { printf 'app\nadapter\nio-block\n'; cut -f2 <<<"$dylint_crates"; } | grep -v '^$' | sort -u)"
 want_dylint="$(awk -F'\t' 'FNR == NR { r[$1] = 1; next } ($2 in r) { n = $1; gsub(/-/, "_", n); print n "\t" $2 }' \
   <(echo "$compared") <(echo "$role_table") | sort -u)"
 while IFS=$'\t' read -r crate role; do
@@ -295,7 +338,7 @@ if [[ -n "$growth_ref" ]]; then
       if [[ -z "$was" ]]; then
         if [[ "$role" == mixed ]]; then
           echo "Arch guard: new crate '$crate' starts as mixed; the mixed crates only shrink (#3531)."
-          echo "  Give it its role: domain, adapter or app."
+          echo "  Give it its role: domain, adapter, io-block or app."
           fail=1
         fi
       elif [[ "$was" != mixed && "$role" == mixed ]]; then
@@ -317,6 +360,6 @@ if [[ -n "$growth_ref" ]]; then
 fi
 
 if [[ $fail -eq 0 ]]; then
-  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates$growth_note."
+  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates; no adapter depends on an adapter, and only adapters depend on an io-block crate, which depends on no workspace crate$growth_note."
 fi
 exit $fail

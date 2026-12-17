@@ -198,15 +198,37 @@ holds `crates/signex-batch/src/main.rs`, and the desktop and CLI `main.rs`
   crate root the alias is reachable crate-wide as `crate::io::..`. This rule
   is not enforced yet; it must be settled before the desktop and CLI
   `main.rs` are listed at slice 5a (tracked in a follow-up issue).
-- No file re-exports an adapter crate (`pub use signex_io_<x> ..`), listed
-  files included: a re-export would hand the adapter to files that are not
-  listed, under a name the check above cannot see.
-- An adapter crate may depend on another one without a listing (an adapter
-  on a shared building block, ADR-0006). The accepted limit: the census
-  cannot tell an adapter from a building block, so an adapter-to-adapter
-  edge passes too; review catches it, and with `--no-growth` every adapter
-  crate new against the base is printed as a notice (CODEOWNERS owns
-  `dylint.toml` and `crates/signex-io-*/`).
+- No file re-exports an adapter crate (`pub use signex_io_<x> ..` or
+  `pub extern crate`), listed files included: a re-export would hand the
+  adapter to files that are not listed, under a name the check above cannot
+  see.
+- An adapter crate never depends on another adapter crate, by any kind of
+  dependency (dev included), listed or not. Code two adapters share lives in
+  an `io-block` crate (the role of ADR-0006's IO-class building block;
+  decided 2026-12-16, Hakan): low-level platform and runtime mechanisms
+  adapters share (file system, a guest sandbox), with no domain knowledge,
+  no authorization policy and no port implementation. It may enforce limits
+  supplied from outside but decides no policy, it is not a home for general
+  helpers, and each new one needs maintainer approval. It is declared under
+  `io-block` in `dylint.toml`. An io-block crate is out of the census as an
+  adapter is. Only an adapter crate may depend on one, by any kind of
+  dependency, dev included (a configurator may not, and a listed file inside
+  an io-block crate makes it no configurator). Its name appears nowhere
+  outside the adapter crates, and no adapter crate re-exports one (a plain
+  `pub use` or `pub extern crate` that names the crate). The check reads the
+  crate name in the statement, so a public re-export through a local alias or
+  module path (`use signex_io_common as blk; pub use blk::f;`) is not caught
+  yet; the same
+  limit holds for adapter names above. A restricted
+  visibility (`pub(crate)`, `pub(super)`, `pub(in ..)`) inside an adapter is
+  no re-export, since the item cannot leave the adapter; outside the adapter
+  crates every visibility counts, since a listed file's `pub(crate)` alias
+  would hand an adapter to its crate's unlisted files. With
+  `--no-growth`, every adapter or io-block crate new against the base is
+  printed as a notice, and declaring a crate the base already has fails
+  (CODEOWNERS owns `dylint.toml` and `crates/signex-io-*/`).
+  `scripts/check_arch_guard.sh` rule 8 checks the same edges from the crate
+  roles.
 
 An edge says nothing about which fns are called, so a wrapper or trait
 method cannot get around it. The paths in
