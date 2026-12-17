@@ -463,6 +463,11 @@ fn screens() -> Vec<(&'static str, Build)> {
             ] {
                 let _ = app.update(Message::Dock(DockMessage::Panel(add)));
             }
+            // Snap Options folded, so the Guides header, its + and the menu
+            // are in view without scrolling the panel.
+            let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::ToggleSection(
+                "fp_snap_options".to_string(),
+            ))));
             let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::FpEditorGuide(
                 FpGuideMsg::MenuToggled,
             ))));
