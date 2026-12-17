@@ -10,9 +10,9 @@
 //! * a pin moving by the wire's own delta rides on the wire: the carry pass
 //!   has the point and the pin pass leaves the pin out;
 //! * a pin moving by another delta keeps its point: the carry pass leaves it;
-//! * a wire the carry pass cannot carry whole (a point whose edit would dot a
-//!   contact that had no dot) moves plainly at every point, and the pins that
-//!   rode on it go back to the pin pass.
+//! * a point the carry pass cannot carry (its edit would dot a contact that
+//!   had no dot) moves plainly, the wire's other points still carried, and a
+//!   pin that rode on that point goes back to the pin pass (#2521).
 
 use std::collections::HashSet;
 
@@ -62,15 +62,16 @@ impl Ownership {
             .collect()
     }
 
-    /// The pins for the pin pass, once the carry pass said which wires it
-    /// moved plainly (`bailed`): all but those riding on a carried wire.
-    pub(super) fn pin_tips(self, bailed: &[Uuid]) -> Vec<crate::PinTip> {
+    /// The pins for the pin pass, once the carry pass said which points of
+    /// which wires it moved plainly (`bailed`, `(wire, old key)`): all but
+    /// those riding on a point a wire carries.
+    pub(super) fn pin_tips(self, bailed: &[(Uuid, Key)]) -> Vec<crate::PinTip> {
         let Self { tips, wire_points } = self;
         tips.into_iter()
             .filter(|(tip, delta)| {
                 let k = tip.old_key();
                 !(wire_points.iter())
-                    .any(|(wire, at, d)| *at == k && d == delta && !bailed.contains(wire))
+                    .any(|(wire, at, d)| *at == k && d == delta && !bailed.contains(&(*wire, *at)))
             })
             .map(|(tip, _)| tip)
             .collect()

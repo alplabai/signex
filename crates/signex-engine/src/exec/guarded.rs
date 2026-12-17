@@ -30,8 +30,8 @@ pub(super) struct Contacts {
     pub(super) tips: Vec<crate::PinTip>,
     /// Points the dragged wires carry, for the carry pass.
     pub(super) wires: Vec<crate::WirePoint>,
-    /// Points of a dragged wire that cannot be carried whole: plain from the
-    /// start, and named when they held something.
+    /// Points of a dragged wire that cannot be carried: plain from the start,
+    /// and named when they held something.
     pub(super) bailed: Vec<crate::WirePoint>,
     /// How the wires the rounds follow or carry bend (the drag's wiring mode,
     /// #1669): the seed of every round's Policy, never changed by the guard.
@@ -78,11 +78,12 @@ thread_local! {
 pub(crate) struct Record {
     /// Old keys of the contacts the rounds left plain (the guard's policy).
     pub(crate) plain: HashSet<signex_net::uf::Key>,
-    /// Old keys of the points of a wire that could not be carried whole: plain
+    /// Old keys of the points of a wire that could not be carried: plain
     /// from the start, apart from the policy, so a pin that rode on such a
-    /// wire and sits on one of these keys is judged on its own.
+    /// point and sits on one of these keys is judged on its own.
     pub(crate) bailed: HashSet<signex_net::uf::Key>,
-    /// The wires those points are on: they moved plainly, carrying nothing.
+    /// The wires those points are on that carry no other point: they moved
+    /// plainly, carrying nothing.
     pub(crate) bailed_wires: Vec<Uuid>,
     /// Every carried point, `(old, new)`, bailed ones included.
     pub(crate) wires: Vec<(Point, Point)>,
@@ -136,10 +137,11 @@ pub(crate) fn take_record() -> Option<Record> {
 
 impl Engine {
     /// The contacts of a move with "keep wires", read with the move applied:
-    /// the points the dragged wires carry (a wire that cannot be carried
-    /// whole bails at every point), and the moved pins that do not ride on a
-    /// carried wire. Which wires bail is judged with the bends of `wiring`,
-    /// the drag's mode, as the rounds will carry them.
+    /// the points the dragged wires carry (a point that cannot be carried
+    /// bails alone, its wire's other points still carried, #2521), and the
+    /// moved pins that do not ride on a carried point. Which points bail is
+    /// judged with the bends of `wiring`, the drag's mode, as the rounds will
+    /// carry them.
     pub(super) fn contacts_of(
         &self,
         owners: Ownership,
@@ -152,11 +154,14 @@ impl Engine {
             wiring,
             ..crate::Policy::default()
         };
-        let bailing = crate::bailing_wires(&self.document, &points, items, &policy);
+        let bailing = crate::bailing_points(&self.document, &points, items, &policy);
         let (bailed, live): (Vec<_>, Vec<_>) =
-            (points.into_iter()).partition(|point| bailing.contains(&point.wire()));
+            (points.into_iter()).partition(|point| bailing.contains(&point.old_key()));
+        let bailed_at: Vec<(Uuid, signex_net::uf::Key)> = (bailed.iter())
+            .map(|point| (point.wire(), point.old_key()))
+            .collect();
         Contacts {
-            tips: owners.pin_tips(&bailing),
+            tips: owners.pin_tips(&bailed_at),
             wires: live,
             bailed,
             wiring,
@@ -438,8 +443,13 @@ impl Engine {
                     let bailed = (contacts.bailed.iter())
                         .map(crate::WirePoint::old_key)
                         .collect();
-                    let mut bailed_wires: Vec<Uuid> =
-                        contacts.bailed.iter().map(crate::WirePoint::wire).collect();
+                    // A wire still carrying a live point is no bailed wire.
+                    let carrying: HashSet<Uuid> =
+                        contacts.wires.iter().map(crate::WirePoint::wire).collect();
+                    let mut bailed_wires: Vec<Uuid> = (contacts.bailed.iter())
+                        .map(crate::WirePoint::wire)
+                        .filter(|wire| !carrying.contains(wire))
+                        .collect();
                     bailed_wires.sort_unstable();
                     bailed_wires.dedup();
                     let wires = (contacts.wires.iter().chain(&contacts.bailed))
