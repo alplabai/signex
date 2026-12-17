@@ -452,15 +452,16 @@ fn cell<'a>(content: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
         .boxed()
 }
 
-/// Face and inks of the Document and Source cells (mockup row 86): the
+/// Face and inks of the Document, Source and Time cells (mockup row 86): the
 /// sheet name in mono at full ink, a missing sheet's dash faint, the source
-/// in muted ink.
+/// in muted ink, the time faint.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CellLook {
     pub document_font: iced::Font,
     pub document_ink: iced::Color,
     pub none_ink: iced::Color,
     pub source_ink: iced::Color,
+    pub time_ink: iced::Color,
 }
 
 pub(crate) fn cell_look(tokens: &ThemeTokens) -> CellLook {
@@ -470,6 +471,24 @@ pub(crate) fn cell_look(tokens: &ThemeTokens) -> CellLook {
         document_ink: theme_ext::text_primary(tokens),
         none_ink: r.ink4,
         source_ink: r.ink3,
+        time_ink: r.ink4,
+    }
+}
+
+/// The table header (mockup row 86): caption-size labels at medium weight
+/// in faint ink on the panel colour, with only the hairline under them.
+pub(crate) fn heading_style(tokens: &ThemeTokens) -> HeaderStyle {
+    HeaderStyle {
+        band: None,
+        rule: true,
+        text_size: TS.caption,
+        ink: resolve(tokens).ink4,
+        upper: false,
+        medium: true,
+        padding: crate::kit::inset::xy(SP.m, SP.xs),
+        height: None,
+        wrap: true,
+        ..HeaderStyle::kit(tokens)
     }
 }
 
@@ -642,25 +661,12 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         TableColumn::new(t!(i18n, ids::PANELS_MESSAGES_COLUMN_MESSAGE), message_w),
         TableColumn::measured(t!(i18n, ids::PANELS_MESSAGES_COLUMN_TIME), time_w),
     ];
-    // Section-size headings on the panel colour with only the hairline
-    // under them (mockup row 86), rows as tall as their content with cells
+    // The `heading_style` header, rows as tall as their content with cells
     // at the top, a rule after every row. The cells bring their own padding
     // and clip (`cell`).
-    let heading = HeaderStyle {
-        band: None,
-        rule: true,
-        text_size: TS.section,
-        ink: ink3,
-        upper: false,
-        medium: false,
-        padding: crate::kit::inset::xy(SP.m, SP.xs),
-        height: None,
-        wrap: true,
-        ..HeaderStyle::kit(tokens)
-    };
     let spec = TableSpec::default()
         .content_height()
-        .header(TableHeader::Styled(heading))
+        .header(TableHeader::Styled(heading_style(tokens)))
         .face(RowFace::Plain { radius: 0.0 })
         .cell_padding(iced::Padding::ZERO)
         .align_y(iced::Alignment::Start)
@@ -690,7 +696,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     text(UserText::new(clock_time(entry.at)))
                         .size(TS.body)
                         .font(mono)
-                        .color(ink3)
+                        .color(look.time_ink)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .boxed(),
                 )),
