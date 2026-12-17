@@ -48,6 +48,7 @@ pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
 mod omitted_page;
+mod quit_wait_unsaved;
 mod output_jobs;
 mod owed_sketch;
 pub(crate) mod ownership_index;
@@ -122,6 +123,7 @@ pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
 pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub use omitted_page::{OmittedPage, OmittedReason};
+pub use quit_wait_unsaved::QuitWaitUnsaved;
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
 #[cfg(test)]

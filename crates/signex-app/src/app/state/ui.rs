@@ -513,6 +513,9 @@ pub struct UiState {
     pub preferences_keymap_recorder: Option<KeymapRecorderState>,
     /// `Some` while a Preferences save's keymap write runs (#2969).
     pub preferences_keymap_writing: Option<super::KeymapWriting>,
+    /// What was unsaved when the last quit started waiting for that write;
+    /// a saved wait asks again only for edits made since (#3991).
+    pub quit_wait_unsaved: Option<super::QuitWaitUnsaved>,
     pub preferences_dirty: bool,
     /// Rename-sheet modal state. Opened from the Projects-panel tree
     /// context menu; `None` when the modal is closed. Boxed: a closed dialog
