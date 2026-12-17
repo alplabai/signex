@@ -1,0 +1,44 @@
+# ast-grep rule for scripts/check_signex_impl_bodies.sh (#3969): every method
+# of an inherent `impl Signex` block, outside items under `#[cfg(test)]`. The
+# script keeps the ones whose body is more than one forwarding call. Kept out
+# of ast-grep/rules on purpose, like scripts/app-catch-unwind.yml.
+id: signex-impl-bodies
+language: rust
+rule:
+  all:
+    - kind: function_item
+    - inside:
+        kind: declaration_list
+        inside:
+          kind: impl_item
+          has:
+            field: type
+            regex: '^Signex$'
+          not:
+            has:
+              field: trait
+              regex: '.'
+    - not:
+        follows:
+          stopBy:
+            not:
+              any:
+                - kind: attribute_item
+                - kind: line_comment
+                - kind: block_comment
+          pattern: '#[cfg(test)]'
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: mod_item
+            - kind: function_item
+            - kind: impl_item
+          follows:
+            stopBy:
+              not:
+                any:
+                  - kind: attribute_item
+                  - kind: line_comment
+                  - kind: block_comment
+            pattern: '#[cfg(test)]'
