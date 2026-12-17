@@ -211,6 +211,7 @@ impl<'a, M: 'a> EnableSection<'a, M> {
             Some(wrap) => wrap(header),
             None => header,
         };
+        let body: Element<'a, M> = body.into();
         let body = match self.row_inset {
             Some(row_inset) => container(body)
                 .padding(Padding {
@@ -219,7 +220,7 @@ impl<'a, M: 'a> EnableSection<'a, M> {
                 })
                 .width(Length::Fill)
                 .boxed(),
-            None => body.into(),
+            None => body,
         };
         Column::new()
             .width(Length::Fill)
