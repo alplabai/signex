@@ -256,9 +256,10 @@ jobs:
         with:
           tool: ast-grep@0.51.3
 
-      # Panic-site ratchet (#4001): production clippy at zero for unwrap/panic/todo,
-      # per-site baseline for expect/unreachable/exit. Hard gate; docs/architecture/panic-sites.md.
+      # Panic-site ratchet (#4001): production clippy at zero for unwrap/panic/todo, a per-site
+      # baseline for expect/unreachable/exit/allow_attributes_without_reason. Hard gate; docs/architecture/panic-sites.md.
       - name: Panic-site ratchet
+        id: panic-sites
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.install-ast-grep.outcome == 'success' }}
         env:
           EVENT: ${{ github.event_name }}
@@ -270,6 +271,14 @@ jobs:
           bash scripts/check_panic_sites.sh
           bash scripts/check_panic_sites.sh --base-ref "$base"
           bash scripts/test_check_panic_sites.sh
+
+      - name: Upload the panic-site clippy JSON
+        if: ${{ failure() && steps.panic-sites.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: panic-sites-clippy-json
+          path: target/panic-sites-clippy.json
+          if-no-files-found: ignore
 
       # Only the lint's build directory is cached (Linux, saved from trunk,
       # like rust-cache): with it warm, cargo re-checks only the crates a
