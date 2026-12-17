@@ -18,36 +18,14 @@ impl crate::app::Signex {
         step: signex_engine::NetClassStepId,
         sheet: Option<&std::path::Path>,
     ) {
-        let Some(sheet) = sheet else {
-            return;
-        };
-        self.end_parameter_edit_runs();
-        let Some(engine) = self.document_state.engines.get_mut(sheet) else {
-            return;
-        };
-        engine.record_class_pick(ClassPickMarker {
-            project: project.raw(),
-            step,
-        });
-        // A marker moves no save point, but an old edit may fall off the
-        // depth: the tab's dirty dot follows the history.
-        self.document_state.sync_history_dirty(sheet);
+        record_net_class_pick(self, project, step, sheet)
     }
 
     /// Whether the sheet at `path` has a step Ctrl+Z (`undoing`) or Ctrl+Y
     /// would move: an edit, or a pick that is still its project's newest
     /// class edit. Dead markers on the way are stepped over.
     pub(crate) fn sheet_has_step(&self, path: &std::path::Path, undoing: bool) -> bool {
-        let Some(engine) = self.document_state.engines.get(path) else {
-            return false;
-        };
-        // A typed preview is the next undo, and it ends any redo branch.
-        if engine.live_edit_drawing().is_some() {
-            return undoing;
-        }
-        engine.steps_from_top(undoing).any(|marker| {
-            marker.is_none_or(|m| self.document_state.net_class_pick_is_live(m, undoing))
-        })
+        sheet_has_step(self, path, undoing)
     }
 
     /// Step the active sheet's timeline over the markers on top of it:
@@ -55,15 +33,7 @@ impl crate::app::Signex {
     /// project history moved on, or the project closed). `true` when a pick
     /// was applied; `false` when an edit of the sheet, or nothing, is next.
     pub(crate) fn step_net_class_pick(&mut self, undoing: bool) -> bool {
-        let Some(path) = self.document_state.active_path.clone() else {
-            return false;
-        };
-        // A held sheet takes no step (#3076); the engine step refuses too.
-        let kind = crate::app::document_lease::step_kind(undoing);
-        if self.refuse_if_leased(&path, kind).is_some() {
-            return false;
-        }
-        self.step_net_class_pick_on(&path, undoing)
+        step_net_class_pick(self, undoing)
     }
 
     /// Why the next step of the sheet at `path` is refused when it is a live
@@ -75,49 +45,13 @@ impl crate::app::Signex {
         path: &std::path::Path,
         undoing: bool,
     ) -> Option<String> {
-        if self.extensions.is_empty() {
-            return None;
-        }
-        let marker = (self.document_state.engines.get(path)?).next_class_pick(undoing)?;
-        if !self.document_state.net_class_pick_is_live(marker, undoing) {
-            return None;
-        }
-        let project = (self.document_state.projects.iter())
-            .find(|p| p.id.raw() == marker.project)?
-            .id;
-        let kind = crate::app::document_lease::step_kind(undoing);
-        self.refuse_if_project_leased(project, kind)
+        refuse_pick_if_project_leased(self, path, undoing)
     }
 
     /// [`Self::step_net_class_pick`] for the sheet at `path`, whether or not
     /// a window shows it (#2172).
     pub(crate) fn step_net_class_pick_on(&mut self, path: &std::path::Path, undoing: bool) -> bool {
-        while let Some(marker) = self
-            .document_state
-            .engines
-            .get(path)
-            .and_then(|engine| engine.next_class_pick(undoing))
-        {
-            let applied = self.document_state.net_class_pick_is_live(marker, undoing);
-            if applied {
-                self.apply_pick(marker, undoing);
-            }
-            if let Some(engine) = self.document_state.engines.get_mut(path) {
-                // A marker not applied is dead for good (see the engine).
-                if applied {
-                    engine.pass_class_pick(undoing);
-                } else {
-                    engine.pass_dead_class_pick(undoing);
-                }
-            }
-            // A pass can push the saved step off a full stack.
-            self.document_state.sync_history_dirty(path);
-            if applied {
-                self.refresh_panel_ctx();
-                return true;
-            }
-        }
-        false
+        step_net_class_pick_on(self, path, undoing)
     }
 
     /// Revert (`undoing`) or re-apply the class-table step `marker` names.
@@ -145,6 +79,105 @@ impl crate::app::Signex {
             document.sync_project_history_dirty(id, false);
         }
     }
+}
+
+fn record_net_class_pick(
+    app: &mut crate::app::Signex,
+    project: crate::app::ProjectId,
+    step: signex_engine::NetClassStepId,
+    sheet: Option<&std::path::Path>,
+) {
+    let Some(sheet) = sheet else {
+        return;
+    };
+    app.end_parameter_edit_runs();
+    let Some(engine) = app.document_state.engines.get_mut(sheet) else {
+        return;
+    };
+    engine.record_class_pick(ClassPickMarker {
+        project: project.raw(),
+        step,
+    });
+    // A marker moves no save point, but an old edit may fall off the
+    // depth: the tab's dirty dot follows the history.
+    app.document_state.sync_history_dirty(sheet);
+}
+
+fn sheet_has_step(app: &crate::app::Signex, path: &std::path::Path, undoing: bool) -> bool {
+    let Some(engine) = app.document_state.engines.get(path) else {
+        return false;
+    };
+    // A typed preview is the next undo, and it ends any redo branch.
+    if engine.live_edit_drawing().is_some() {
+        return undoing;
+    }
+    engine
+        .steps_from_top(undoing)
+        .any(|marker| marker.is_none_or(|m| app.document_state.net_class_pick_is_live(m, undoing)))
+}
+
+fn step_net_class_pick(app: &mut crate::app::Signex, undoing: bool) -> bool {
+    let Some(path) = app.document_state.active_path.clone() else {
+        return false;
+    };
+    // A held sheet takes no step (#3076); the engine step refuses too.
+    let kind = crate::app::document_lease::step_kind(undoing);
+    if app.refuse_if_leased(&path, kind).is_some() {
+        return false;
+    }
+    app.step_net_class_pick_on(&path, undoing)
+}
+
+fn refuse_pick_if_project_leased(
+    app: &mut crate::app::Signex,
+    path: &std::path::Path,
+    undoing: bool,
+) -> Option<String> {
+    if app.extensions.is_empty() {
+        return None;
+    }
+    let marker = (app.document_state.engines.get(path)?).next_class_pick(undoing)?;
+    if !app.document_state.net_class_pick_is_live(marker, undoing) {
+        return None;
+    }
+    let project = (app.document_state.projects.iter())
+        .find(|p| p.id.raw() == marker.project)?
+        .id;
+    let kind = crate::app::document_lease::step_kind(undoing);
+    app.refuse_if_project_leased(project, kind)
+}
+
+fn step_net_class_pick_on(
+    app: &mut crate::app::Signex,
+    path: &std::path::Path,
+    undoing: bool,
+) -> bool {
+    while let Some(marker) = app
+        .document_state
+        .engines
+        .get(path)
+        .and_then(|engine| engine.next_class_pick(undoing))
+    {
+        let applied = app.document_state.net_class_pick_is_live(marker, undoing);
+        if applied {
+            app.apply_pick(marker, undoing);
+        }
+        if let Some(engine) = app.document_state.engines.get_mut(path) {
+            // A marker not applied is dead for good (see the engine).
+            if applied {
+                engine.pass_class_pick(undoing);
+            } else {
+                engine.pass_dead_class_pick(undoing);
+            }
+        }
+        // A pass can push the saved step off a full stack.
+        app.document_state.sync_history_dirty(path);
+        if applied {
+            app.refresh_panel_ctx();
+            return true;
+        }
+    }
+    false
 }
 
 impl crate::app::state::DocumentState {

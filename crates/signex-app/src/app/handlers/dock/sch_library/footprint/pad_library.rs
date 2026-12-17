@@ -5,11 +5,7 @@ use super::super::*;
 
 impl Signex {
     pub(crate) fn fp_editor_set_next_pad_template_library(&mut self, value: String) -> bool {
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.gui.state.next_pad_defaults.template_library = value;
-        }
-        self.refresh_panel_ctx();
-        true
+        fp_editor_set_next_pad_template_library(self, value)
     }
 
     pub(crate) fn fp_editor_set_selected_pad_template_library(
@@ -17,9 +13,25 @@ impl Signex {
         idx: usize,
         value: String,
     ) -> bool {
-        self.with_selected_pad_field(idx, Some("pad_template_library"), |pad| {
-            pad.template_library = value
-        });
-        true
+        fp_editor_set_selected_pad_template_library(self, idx, value)
     }
+}
+
+fn fp_editor_set_next_pad_template_library(app: &mut Signex, value: String) -> bool {
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        editor.gui.state.next_pad_defaults.template_library = value;
+    }
+    app.refresh_panel_ctx();
+    true
+}
+
+fn fp_editor_set_selected_pad_template_library(
+    app: &mut Signex,
+    idx: usize,
+    value: String,
+) -> bool {
+    app.with_selected_pad_field(idx, Some("pad_template_library"), |pad| {
+        pad.template_library = value
+    });
+    true
 }

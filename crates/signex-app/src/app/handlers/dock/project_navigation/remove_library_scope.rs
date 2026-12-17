@@ -12,16 +12,7 @@ impl Signex {
     /// The known library folders beside the manifest `target`; empty for any
     /// other target.
     pub(super) fn library_folder_roots(target: &std::path::Path) -> Vec<std::path::PathBuf> {
-        if !crate::app::file_extension::has_extension(target, "snxlib") {
-            return Vec::new();
-        }
-        let Some(dir) = target.parent() else {
-            return Vec::new();
-        };
-        known_folders()
-            .into_iter()
-            .map(|(folder, _)| dir.join(folder))
-            .collect()
+        library_folder_roots(target)
     }
 
     /// Why deleting the library `target` must wait, or `None`.
@@ -30,31 +21,7 @@ impl Signex {
         target: &std::path::Path,
         fold: CaseFold,
     ) -> Option<String> {
-        if !crate::app::file_extension::has_extension(target, "snxlib") {
-            return None;
-        }
-        if self
-            .library
-            .pending_mounts
-            .keys()
-            .any(|p| path_is_under(p, target, fold))
-        {
-            return Some("This library is still opening. Try again in a moment.".to_string());
-        }
-        if let Some(editor) = self.dirty_editors_under(target, fold).first() {
-            return Some(format!(
-                "Deleting the library would discard unsaved edits to {}. Save or close it first.",
-                crate::library::state::editor_label(&self.document_state.row_drafts, editor)
-            ));
-        }
-        let dirty = Self::library_folder_roots(target)
-            .iter()
-            .flat_map(|root| self.unsaved_documents(root, fold))
-            .next()?;
-        Some(format!(
-            "Deleting the library would discard unsaved changes to {}. Save or close it first.",
-            dirty.display()
-        ))
+        library_delete_refusal(self, target, fold)
     }
 
     /// Editors holding unsaved edits for the library `target`, compared by
@@ -64,10 +31,7 @@ impl Signex {
         target: &std::path::Path,
         fold: CaseFold,
     ) -> Vec<crate::library::state::EditorAddress> {
-        self.library
-            .dirty_editors_matching(&self.document_state.row_drafts, |root| {
-                path_is_under(root, target, fold)
-            })
+        dirty_editors_under(self, target, fold)
     }
 
     /// Say in Messages which unsaved editors closing the finished delete of
@@ -80,23 +44,7 @@ impl Signex {
         fold: CaseFold,
         deleted: bool,
     ) {
-        for editor in self.dirty_editors_under(target, fold) {
-            let label =
-                crate::library::state::editor_label(&self.document_state.row_drafts, &editor);
-            let line = if deleted {
-                format!(
-                    "Deleted library {}: unsaved edits to {label} were discarded with it.",
-                    target.display()
-                )
-            } else {
-                format!(
-                    "Library {} was already gone from disk: unsaved edits to {label} were \
-                     discarded when it was closed.",
-                    target.display()
-                )
-            };
-            crate::diagnostics::log_warning(line);
-        }
+        report_editors_lost_to_delete(self, target, fold, deleted)
     }
 
     /// The library was deleted from `dir`: close the tabs and drop the
@@ -107,16 +55,105 @@ impl Signex {
         left: &[std::path::PathBuf],
         fold: CaseFold,
     ) -> Vec<iced::Task<Message>> {
-        let roots: Vec<_> = known_folders()
-            .into_iter()
-            .map(|(folder, _)| dir.join(folder))
-            .collect();
-        let gone = |p: &std::path::Path| {
-            roots.iter().any(|r| path_is_under(p, r, fold))
-                && !left.iter().any(|l| path_is_under(p, l, fold))
-        };
-        let tasks = self.close_tabs_where(gone);
-        self.drop_documents_where(dir, gone);
-        tasks
+        forget_deleted_library_folders(self, dir, left, fold)
     }
+}
+
+fn library_folder_roots(target: &std::path::Path) -> Vec<std::path::PathBuf> {
+    if !crate::app::file_extension::has_extension(target, "snxlib") {
+        return Vec::new();
+    }
+    let Some(dir) = target.parent() else {
+        return Vec::new();
+    };
+    known_folders()
+        .into_iter()
+        .map(|(folder, _)| dir.join(folder))
+        .collect()
+}
+
+fn library_delete_refusal(
+    app: &Signex,
+    target: &std::path::Path,
+    fold: CaseFold,
+) -> Option<String> {
+    if !crate::app::file_extension::has_extension(target, "snxlib") {
+        return None;
+    }
+    if app
+        .library
+        .pending_mounts
+        .keys()
+        .any(|p| path_is_under(p, target, fold))
+    {
+        return Some("This library is still opening. Try again in a moment.".to_string());
+    }
+    if let Some(editor) = app.dirty_editors_under(target, fold).first() {
+        return Some(format!(
+            "Deleting the library would discard unsaved edits to {}. Save or close it first.",
+            crate::library::state::editor_label(&app.document_state.row_drafts, editor)
+        ));
+    }
+    let dirty = Signex::library_folder_roots(target)
+        .iter()
+        .flat_map(|root| app.unsaved_documents(root, fold))
+        .next()?;
+    Some(format!(
+        "Deleting the library would discard unsaved changes to {}. Save or close it first.",
+        dirty.display()
+    ))
+}
+
+fn dirty_editors_under(
+    app: &Signex,
+    target: &std::path::Path,
+    fold: CaseFold,
+) -> Vec<crate::library::state::EditorAddress> {
+    app.library
+        .dirty_editors_matching(&app.document_state.row_drafts, |root| {
+            path_is_under(root, target, fold)
+        })
+}
+
+fn report_editors_lost_to_delete(
+    app: &Signex,
+    target: &std::path::Path,
+    fold: CaseFold,
+    deleted: bool,
+) {
+    for editor in app.dirty_editors_under(target, fold) {
+        let label = crate::library::state::editor_label(&app.document_state.row_drafts, &editor);
+        let line = if deleted {
+            format!(
+                "Deleted library {}: unsaved edits to {label} were discarded with it.",
+                target.display()
+            )
+        } else {
+            format!(
+                "Library {} was already gone from disk: unsaved edits to {label} were \
+                     discarded when it was closed.",
+                target.display()
+            )
+        };
+        crate::diagnostics::log_warning(line);
+    }
+}
+
+fn forget_deleted_library_folders(
+    app: &mut Signex,
+    dir: &std::path::Path,
+    left: &[std::path::PathBuf],
+    fold: CaseFold,
+) -> Vec<iced::Task<Message>> {
+    let roots: Vec<_> = known_folders()
+        .into_iter()
+        .map(|(folder, _)| dir.join(folder))
+        .collect();
+    let gone = |p: &std::path::Path| {
+        roots.iter().any(|r| path_is_under(p, r, fold))
+            && !left.iter().any(|l| path_is_under(p, l, fold))
+    };
+    let tasks = app.close_tabs_where(gone);
+    app.drop_documents_where(dir, gone);
+    tasks
 }

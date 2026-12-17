@@ -23,9 +23,7 @@ impl Signex {
     /// Tab title for a document: its file stem, so `sub/Power.snxsch` reads
     /// `Power`, the same as `rekey_document` titles it after a rename.
     fn document_title(path: &std::path::Path) -> String {
-        path.file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default()
+        document_title(path)
     }
 
     /// Resolve a project-tree path (indices) to the file path on disk
@@ -41,41 +39,7 @@ impl Signex {
     /// path doesn't exist and downstream remove / open paths bail
     /// silently.
     pub(crate) fn tree_path_to_file_path(&self, tree_path: &[usize]) -> Option<std::path::PathBuf> {
-        let node = signex_widgets::tree_view::get_node(
-            self.document_view.panel_ctx.project_tree.as_slice(),
-            tree_path,
-        )?;
-        let project_idx = *tree_path.first()?;
-        let project = self.document_state.projects.get(project_idx)?;
-        // F24 — `build_project_tree` appends "  (missing)" to leaf
-        // labels when the backing file is absent from disk. Strip
-        // that suffix here so filename-matching against
-        // `entry.path.file_name()` still works on orphan rows.
-        let raw_label = canonical_tree_label(&node.label);
-        if raw_label.ends_with(".snxlib") {
-            return library_path_for_key(&project.data, &node.key);
-        }
-        let dir = project.path.parent()?;
-        // HI-5: refuse to feed `dir.join(raw_label)` if `raw_label` is
-        // a path that escapes the project root. The label is a UI
-        // string (canonical_tree_label) but a user could craft an
-        // entry via "Add Existing" with `..` or a path separator;
-        // this then flows into `reveal_in_file_manager` which dispatches
-        // `xdg-open` on Linux (MIME-type-driven) and `explorer /select,`
-        // on Windows. Reject anything that isn't a single path
-        // component free of `..`.
-        let raw_path = std::path::Path::new(raw_label);
-        if raw_path.components().any(|c| {
-            matches!(
-                c,
-                std::path::Component::ParentDir
-                    | std::path::Component::RootDir
-                    | std::path::Component::Prefix(_)
-            )
-        }) {
-            return None;
-        }
-        Some(dir.join(raw_label))
+        tree_path_to_file_path(self, tree_path)
     }
 
     pub(crate) fn open_project_tree_document(
@@ -83,144 +47,196 @@ impl Signex {
         tree_path: &[usize],
         filename: String,
     ) -> Result<Task<Message>> {
-        // F24 — strip the "  (missing)" suffix `build_project_tree`
-        // appends to orphan rows so filename-matching downstream
-        // still resolves the correct entry.
-        let filename = canonical_tree_label(&filename).to_string();
-        // Multi-project: walk to the owning project via tree_path[0]
-        // instead of the active project, so clicking a leaf inside
-        // project B opens B's file even when A is the active project.
-        // (#54)
-        let project_idx = *tree_path
-            .first()
-            .with_context(|| format!("project tree path was empty for {}", filename))?;
-        let loaded = self
-            .document_state
-            .projects
-            .get(project_idx)
-            .with_context(|| format!("resolve project for {}", filename))?;
-        let project_dir = loaded
-            .path
-            .parent()
-            .with_context(|| format!("resolve project directory for {}", filename))?
-            .to_path_buf();
+        open_project_tree_document(self, tree_path, filename)
+    }
+}
 
-        // F21 follow-up — `.snxlib` library entries can live outside
-        // the project directory (`LibraryEntryKind::Shared` when the
-        // user picked a destination outside `project_dir` in the
-        // New Library save-as dialog). The legacy `project_dir.join
-        // (filename)` reconstruction silently broke for those because
-        // the assembled path didn't exist on disk → the bail at the
-        // bottom fired and the double-click looked dead.
-        //
-        // For `.snxlib` we resolve through `project.data.libraries`
-        // by matching the entry's filename, then ask
-        // `ProjectData::resolve_library_path` which returns the
-        // canonical absolute path (project-local entries are joined
-        // against `project.dir`; shared / global entries are passed
-        // through). Other extensions still use the filename-relative
-        // path because schematics / pcbs / primitives have always
-        // lived inside the project directory.
-        let file_path: std::path::PathBuf = if filename.ends_with(".snxlib") {
-            // By the row's key (the library's resolved path), so two
-            // libraries sharing a file name stay distinct (#742).
-            let key = signex_widgets::tree_view::get_node(
-                self.document_view.panel_ctx.project_tree.as_slice(),
-                tree_path,
-            )
-            .map(|node| node.key.as_str());
-            key.and_then(|key| library_path_for_key(&loaded.data, key))
-                .with_context(|| {
-                    format!(
-                        "library {} not registered on project {}",
-                        filename,
-                        loaded.path.display()
-                    )
-                })?
-        } else {
-            project_dir.join(&filename)
-        };
-        // One document per file: a spelling of the path a tab already holds
-        // reuses that tab (#1149).
-        let file_path = self.resolve_held_spelling_now(file_path);
+fn document_title(path: &std::path::Path) -> String {
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
 
-        // A rename or delete still moving this file would leave the new tab
-        // on a path that is about to vanish (#859).
-        self.refuse_start_while_path_op(&file_path, "opened")?;
+fn tree_path_to_file_path(app: &Signex, tree_path: &[usize]) -> Option<std::path::PathBuf> {
+    let node = signex_widgets::tree_view::get_node(
+        app.document_view.panel_ctx.project_tree.as_slice(),
+        tree_path,
+    )?;
+    let project_idx = *tree_path.first()?;
+    let project = app.document_state.projects.get(project_idx)?;
+    // F24 — `build_project_tree` appends "  (missing)" to leaf
+    // labels when the backing file is absent from disk. Strip
+    // that suffix here so filename-matching against
+    // `entry.path.file_name()` still works on orphan rows.
+    let raw_label = canonical_tree_label(&node.label);
+    if raw_label.ends_with(".snxlib") {
+        return library_path_for_key(&project.data, &node.key);
+    }
+    let dir = project.path.parent()?;
+    // HI-5: refuse to feed `dir.join(raw_label)` if `raw_label` is
+    // a path that escapes the project root. The label is a UI
+    // string (canonical_tree_label) but a user could craft an
+    // entry via "Add Existing" with `..` or a path separator;
+    // this then flows into `reveal_in_file_manager` which dispatches
+    // `xdg-open` on Linux (MIME-type-driven) and `explorer /select,`
+    // on Windows. Reject anything that isn't a single path
+    // component free of `..`.
+    let raw_path = std::path::Path::new(raw_label);
+    if raw_path.components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::ParentDir
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_)
+        )
+    }) {
+        return None;
+    }
+    Some(dir.join(raw_label))
+}
 
-        // F23 — orphan `.snxlib` entries (registered on the project but
-        // missing on disk) still flow through to the Library Browser
-        // tab so the user sees a "Library not mounted" message and
-        // can pick Remove from Project to clean up. Other extensions
-        // are checked for existence by their read job (#859) because
-        // they have no recovery surface.
-        if filename.ends_with(".snxlib") && !file_path.exists() {
-            return Ok(self.handle_open_library_browser(file_path));
+fn open_project_tree_document(
+    app: &mut Signex,
+    tree_path: &[usize],
+    filename: String,
+) -> Result<Task<Message>> {
+    // F24 — strip the "  (missing)" suffix `build_project_tree`
+    // appends to orphan rows so filename-matching downstream
+    // still resolves the correct entry.
+    let filename = canonical_tree_label(&filename).to_string();
+    // Multi-project: walk to the owning project via tree_path[0]
+    // instead of the active project, so clicking a leaf inside
+    // project B opens B's file even when A is the active project.
+    // (#54)
+    let project_idx = *tree_path
+        .first()
+        .with_context(|| format!("project tree path was empty for {}", filename))?;
+    let loaded = app
+        .document_state
+        .projects
+        .get(project_idx)
+        .with_context(|| format!("resolve project for {}", filename))?;
+    let project_dir = loaded
+        .path
+        .parent()
+        .with_context(|| format!("resolve project directory for {}", filename))?
+        .to_path_buf();
+
+    // F21 follow-up — `.snxlib` library entries can live outside
+    // the project directory (`LibraryEntryKind::Shared` when the
+    // user picked a destination outside `project_dir` in the
+    // New Library save-as dialog). The legacy `project_dir.join
+    // (filename)` reconstruction silently broke for those because
+    // the assembled path didn't exist on disk → the bail at the
+    // bottom fired and the double-click looked dead.
+    //
+    // For `.snxlib` we resolve through `project.data.libraries`
+    // by matching the entry's filename, then ask
+    // `ProjectData::resolve_library_path` which returns the
+    // canonical absolute path (project-local entries are joined
+    // against `project.dir`; shared / global entries are passed
+    // through). Other extensions still use the filename-relative
+    // path because schematics / pcbs / primitives have always
+    // lived inside the project directory.
+    let file_path: std::path::PathBuf = if filename.ends_with(".snxlib") {
+        // By the row's key (the library's resolved path), so two
+        // libraries sharing a file name stay distinct (#742).
+        let key = signex_widgets::tree_view::get_node(
+            app.document_view.panel_ctx.project_tree.as_slice(),
+            tree_path,
+        )
+        .map(|node| node.key.as_str());
+        key.and_then(|key| library_path_for_key(&loaded.data, key))
+            .with_context(|| {
+                format!(
+                    "library {} not registered on project {}",
+                    filename,
+                    loaded.path.display()
+                )
+            })?
+    } else {
+        project_dir.join(&filename)
+    };
+    // One document per file: a spelling of the path a tab already holds
+    // reuses that tab (#1149).
+    let file_path = app.resolve_held_spelling_now(file_path);
+
+    // A rename or delete still moving this file would leave the new tab
+    // on a path that is about to vanish (#859).
+    app.refuse_start_while_path_op(&file_path, "opened")?;
+
+    // F23 — orphan `.snxlib` entries (registered on the project but
+    // missing on disk) still flow through to the Library Browser
+    // tab so the user sees a "Library not mounted" message and
+    // can pick Remove from Project to clean up. Other extensions
+    // are checked for existence by their read job (#859) because
+    // they have no recovery surface.
+    if filename.ends_with(".snxlib") && !file_path.exists() {
+        return Ok(app.handle_open_library_browser(file_path));
+    }
+
+    if let Some(index) = app
+        .document_state
+        .tabs
+        .iter()
+        .position(|tab| tab.path == file_path)
+    {
+        if index != app.document_state.active_tab {
+            app.park_active_schematic_session();
+            app.document_state.active_tab = index;
+            app.sync_active_tab();
         }
+        return Ok(Task::none());
+    }
 
-        if let Some(index) = self
-            .document_state
-            .tabs
-            .iter()
-            .position(|tab| tab.path == file_path)
+    // The file read + parse of a schematic / PCB runs on a worker; the
+    // tab is installed by `handle_document_read_finished` (#859).
+    if filename.ends_with(".snxsch") {
+        let title = Signex::document_title(&file_path);
+        // If we parked an engine for this file (closed while dirty),
+        // restore it instead of reparsing — Altium parity. Re-parsing
+        // would silently discard the user's in-memory edits, which is
+        // exactly what the dirty mark exists to prevent.
+        if app.document_state.engines.contains_key(&file_path)
+            && app.document_state.is_document_dirty(&file_path)
         {
-            if index != self.document_state.active_tab {
-                self.park_active_schematic_session();
-                self.document_state.active_tab = index;
-                self.sync_active_tab();
-            }
+            app.attach_parked_schematic_tab(file_path, title);
             return Ok(Task::none());
         }
-
-        // The file read + parse of a schematic / PCB runs on a worker; the
-        // tab is installed by `handle_document_read_finished` (#859).
-        if filename.ends_with(".snxsch") {
-            let title = Self::document_title(&file_path);
-            // If we parked an engine for this file (closed while dirty),
-            // restore it instead of reparsing — Altium parity. Re-parsing
-            // would silently discard the user's in-memory edits, which is
-            // exactly what the dirty mark exists to prevent.
-            if self.document_state.engines.contains_key(&file_path)
-                && self.document_state.is_document_dirty(&file_path)
-            {
-                self.attach_parked_schematic_tab(file_path, title);
-                return Ok(Task::none());
-            }
-            return Ok(self.begin_document_read(file_path, ReadJob::TreeSchematic { title }));
-        }
-
-        if filename.ends_with(".snxpcb") {
-            let title = Self::document_title(&file_path);
-            // A board parked when its dirty tab closed holds the unsaved
-            // edits; reading the file would discard them (#2149).
-            if self.attach_parked_pcb_tab(file_path.clone(), title.clone()) {
-                return Ok(Task::none());
-            }
-            return Ok(self.begin_document_read(file_path, ReadJob::TreePcb { title }));
-        }
-
-        if crate::app::block_diagram::is_block_diagram_path(&file_path) {
-            return Ok(self.open_block_diagram_file(file_path));
-        }
-
-        // Standalone primitive editor tabs — `.snxsym` / `.snxfpt`
-        // route through the library subsystem so the same
-        // `OpenPrimitiveEditor` path used by the Library panel
-        // right-click handles project-tree double-clicks too.
-        if filename.ends_with(".snxsym") || filename.ends_with(".snxfpt") {
-            return Ok(self.handle_open_primitive_from(file_path, true));
-        }
-
-        // `.snxlib/` is a directory package, not a document. Open it
-        // as a Library Browser tab in the main canvas area — the
-        // browser is the primary surface for working with library rows
-        // (table grid + symbol/footprint preview).
-        if filename.ends_with(".snxlib") {
-            return Ok(self.handle_open_library_browser(file_path));
-        }
-
-        anyhow::bail!("unsupported project tree document: {filename}")
+        return Ok(app.begin_document_read(file_path, ReadJob::TreeSchematic { title }));
     }
+
+    if filename.ends_with(".snxpcb") {
+        let title = Signex::document_title(&file_path);
+        // A board parked when its dirty tab closed holds the unsaved
+        // edits; reading the file would discard them (#2149).
+        if app.attach_parked_pcb_tab(file_path.clone(), title.clone()) {
+            return Ok(Task::none());
+        }
+        return Ok(app.begin_document_read(file_path, ReadJob::TreePcb { title }));
+    }
+
+    if crate::app::block_diagram::is_block_diagram_path(&file_path) {
+        return Ok(app.open_block_diagram_file(file_path));
+    }
+
+    // Standalone primitive editor tabs — `.snxsym` / `.snxfpt`
+    // route through the library subsystem so the same
+    // `OpenPrimitiveEditor` path used by the Library panel
+    // right-click handles project-tree double-clicks too.
+    if filename.ends_with(".snxsym") || filename.ends_with(".snxfpt") {
+        return Ok(app.handle_open_primitive_from(file_path, true));
+    }
+
+    // `.snxlib/` is a directory package, not a document. Open it
+    // as a Library Browser tab in the main canvas area — the
+    // browser is the primary surface for working with library rows
+    // (table grid + symbol/footprint preview).
+    if filename.ends_with(".snxlib") {
+        return Ok(app.handle_open_library_browser(file_path));
+    }
+
+    anyhow::bail!("unsupported project tree document: {filename}")
 }
 
 /// F24 — strip the "  (missing)" suffix `build_project_tree` appends

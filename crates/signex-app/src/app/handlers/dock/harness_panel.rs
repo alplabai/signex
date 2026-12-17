@@ -31,13 +31,7 @@ impl Signex {
     /// they read changed (see [`Self::harness_facts_key`]). A rebuild drops
     /// the typed draft; refused text changes nothing, so it stays in its box.
     pub(crate) fn refresh_harness_panel(&mut self) {
-        let key = self.harness_facts_key();
-        if self.document_view.panel_ctx.harness.built_from == Some(key) {
-            return;
-        }
-        let mut facts = self.harness_panel_facts();
-        facts.built_from = Some(key);
-        *self.document_view.panel_ctx.harness = facts;
+        refresh_harness_panel(self)
     }
 
     /// A stamp of everything [`Self::harness_panel_facts`] reads: the
@@ -45,123 +39,13 @@ impl Signex {
     /// sheet's revision, the sheet in view, the selection and the harness
     /// mismatch findings.
     fn harness_facts_key(&self) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let docs = &self.document_state;
-        let document_view = &self.document_view;
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        let project = self.project_in_view().and_then(|id| docs.project_by_id(id));
-        if let Some(project) = project {
-            (project.id, &project.data.name).hash(&mut hasher);
-            project
-                .data
-                .has_unreadable_schematic_design()
-                .hash(&mut hasher);
-            for d in &project.data.schematic_design.harness_definitions {
-                (&d.name, &d.description).hash(&mut hasher);
-                for e in &d.entries {
-                    (&e.name, &e.harness).hash(&mut hasher);
-                }
-                d.entries.len().hash(&mut hasher);
-            }
-        }
-        // Order-independent: the open sheets and their revisions.
-        let sheets = docs
-            .engines
-            .iter()
-            .map(|(path, engine)| {
-                let mut one = std::collections::hash_map::DefaultHasher::new();
-                (path, engine.revision()).hash(&mut one);
-                one.finish()
-            })
-            .fold(0u64, u64::wrapping_add);
-        (sheets, docs.engines.len()).hash(&mut hasher);
-        docs.active_engine()
-            .map(signex_engine::Engine::revision)
-            .hash(&mut hasher);
-        docs.active_path.hash(&mut hasher);
-        (
-            document_view.panel_ctx.selected_uuid,
-            document_view.panel_ctx.selected_kind,
-        )
-            .hash(&mut hasher);
-        for v in &self.ui_state.erc_violations {
-            if v.rule_id.as_str() == MISMATCH_RULE {
-                (v.primary, &v.tag).hash(&mut hasher);
-            }
-        }
-        hasher.finish()
+        harness_facts_key(self)
     }
 
     /// What the harness panels show for the current selection. Keeps the
     /// definitions view open and its pick across refreshes.
     fn harness_panel_facts(&self) -> HarnessPanel {
-        #[cfg(test)]
-        HARNESS_FACT_BUILDS.with(|n| n.set(n.get() + 1));
-        let old = &self.document_view.panel_ctx.harness;
-        let mut facts = HarnessPanel {
-            definitions_open: old.definitions_open,
-            selected_definition: old.selected_definition,
-            definitions: self.harness_definitions_in_view(),
-            ..HarnessPanel::default()
-        };
-        let project = self
-            .project_in_view()
-            .and_then(|id| self.document_state.project_by_id(id));
-        facts.project_name = project.map(|p| p.data.name.clone()).unwrap_or_default();
-        facts.are_definitions_locked =
-            project.is_some_and(|p| p.data.has_unreadable_schematic_design());
-        let engines = &self.document_state.engines;
-        let sheets = move || engines.values().map(|e| &e.document().harness);
-        facts.undefined_types = undefined_harness_types(&facts.definitions, sheets());
-        facts.uses = facts
-            .definitions
-            .iter()
-            .chain(&facts.undefined_types)
-            .map(|d| harness_type_uses(sheets(), &d.name))
-            .collect();
-        let Some(engine) = self.document_state.active_engine() else {
-            return facts;
-        };
-        let sheet = engine.document();
-        facts.sheet_name = self
-            .document_state
-            .active_path
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let (Some(id), Some(kind)) = (
-            self.document_view.panel_ctx.selected_uuid,
-            self.document_view.panel_ctx.selected_kind,
-        ) else {
-            return facts;
-        };
-        match kind {
-            SelectedKind::HarnessConnector | SelectedKind::HarnessEntry => {
-                let connector = sheet
-                    .harness
-                    .connector(id)
-                    .or_else(|| sheet.harness.entry(id).map(|(c, _)| c))
-                    .cloned();
-                if let Some(c) = &connector {
-                    facts.entry_nets = entry_nets(sheet, c);
-                    facts.mismatches = self.harness_mismatch_rows(c);
-                }
-                facts.connector = connector;
-            }
-            SelectedKind::HarnessWire => {
-                facts.wire_ends = sheet.harness.wire(id).map(|w| (w.start, w.end));
-                facts.wire_type = signex_net::harness_bundles(sheet)
-                    .into_iter()
-                    .find(|b| b.wires.contains(&id))
-                    .and_then(|b| b.net_type().map(str::to_string));
-            }
-            SelectedKind::SheetPin => {
-                facts.sheet_entry_type = sheet.harness.entry_type(id).map(str::to_string);
-            }
-            _ => {}
-        }
-        facts
+        harness_panel_facts(self)
     }
 
     /// The far-side mismatches of `c` from the sheet's ERC findings.
@@ -169,49 +53,27 @@ impl Signex {
         &self,
         c: &signex_types::schematic::HarnessConnector,
     ) -> Vec<HarnessMismatchRow> {
-        self.ui_state
-            .erc_violations
-            .iter()
-            .filter_map(|v| {
-                let (entry, far, expects) = far_side_mismatch(v)?;
-                let index = c.entry_index(entry)?;
-                Some(HarnessMismatchRow {
-                    entry,
-                    has: c.entries[index].name.clone(),
-                    expects: expects.to_string(),
-                    far: far.to_string(),
-                })
-            })
-            .collect()
+        harness_mismatch_rows(self, c)
     }
 
     /// The caption the canvas draws under the marker of a far-side mismatch
     /// on a harness entry (mockup row 152): `expects CS_ADC`. `None` for any
     /// other finding.
     pub(crate) fn erc_marker_caption(&self, v: &signex_erc::Violation) -> Option<String> {
-        let (_, _, expects) = far_side_mismatch(v)?;
-        Some(self.ui_state.i18n.message_plain(
-            ids::PANELS_HARNESS_EXPECTS,
-            &[("expects", expects.to_string().into())],
-        ))
+        erc_marker_caption(self, v)
     }
 
     /// The harness entry the canvas tints for a far-side mismatch (mockup
     /// row 152); `None` for any other finding.
     pub(crate) fn erc_marker_harness_entry(v: &signex_erc::Violation) -> Option<uuid::Uuid> {
-        far_side_mismatch(v).map(|(entry, _, _)| entry)
+        erc_marker_harness_entry(v)
     }
 
     /// The sheet entry the canvas badges for a harness mismatch with the far
     /// side: the finding's peer, the entry the harness leaves through
     /// (decision of 2026-11-25). `None` for any other finding.
     pub(crate) fn erc_marker_sheet_entry(v: &signex_erc::Violation) -> Option<uuid::Uuid> {
-        if v.rule_id.as_str() != MISMATCH_RULE {
-            return None;
-        }
-        v.peer
-            .filter(|p| p.kind == SelectedKind::SheetPin)
-            .map(|p| p.uuid)
+        erc_marker_sheet_entry(v)
     }
 
     /// Handle an edit or click of the harness panels; `None` for any other
@@ -220,115 +82,12 @@ impl Signex {
         &mut self,
         panel_msg: &crate::panels::PanelMsg,
     ) -> Option<Task<Message>> {
-        let crate::panels::PanelMsg::Harness(msg) = panel_msg else {
-            return None;
-        };
-        let mut task = Task::none();
-        let mut refused_text = None;
-        match msg.clone() {
-            HarnessPanelMsg::TypePicked {
-                connector,
-                harness_type,
-            } => self.retype_harness_connector(connector, harness_type),
-            HarnessPanelMsg::FieldTyped {
-                connector,
-                field,
-                text,
-            } => refused_text = self.type_harness_field(connector, field, text),
-            HarnessPanelMsg::RenameFixClicked {
-                connector,
-                entry,
-                to,
-            } => {
-                self.rename_harness_entry(connector, entry, &to);
-            }
-            HarnessPanelMsg::GoToSheetClicked { far } => {
-                let target = self.document_state.active_engine().and_then(|e| {
-                    e.document()
-                        .child_sheets
-                        .iter()
-                        .find(|cs| cs.name == far)
-                        .map(|cs| (cs.uuid, cs.filename.clone()))
-                });
-                if let Some((symbol, file)) = target {
-                    task = self.open_sheet_through_symbol(symbol, &file);
-                }
-            }
-            HarnessPanelMsg::DefinitionsOpened => {
-                self.document_view.panel_ctx.harness.definitions_open = true;
-            }
-            HarnessPanelMsg::DefinitionsClosed => {
-                self.document_view.panel_ctx.harness.definitions_open = false;
-            }
-            HarnessPanelMsg::DefinitionPicked(index) => {
-                self.document_view.panel_ctx.harness.selected_definition = index;
-            }
-            HarnessPanelMsg::DefinitionNameTyped { index, text } => {
-                self.rename_harness_type(index, text);
-            }
-            HarnessPanelMsg::DefinitionDescriptionTyped { index, text } => {
-                self.edit_harness_definitions(|defs| {
-                    if let Some(d) = defs.get_mut(index) {
-                        d.description = text;
-                    }
-                });
-            }
-            HarnessPanelMsg::DefinitionEntryTyped { index, entry, text } => {
-                self.edit_harness_definitions(|defs| {
-                    if let Some(e) = defs.get_mut(index).and_then(|d| d.entries.get_mut(entry)) {
-                        e.name = text;
-                    }
-                });
-            }
-            HarnessPanelMsg::NewTypeClicked => {
-                let mut count = 0;
-                self.edit_harness_definitions(|defs| {
-                    let name = (1..)
-                        .map(|n| format!("HARNESS_{n}"))
-                        .find(|n| defs.iter().all(|d| &d.name != n))
-                        .unwrap_or_default();
-                    defs.push(HarnessDefinition {
-                        name,
-                        description: String::new(),
-                        entries: vec![HarnessDefinitionEntry {
-                            name: "SIGNAL_1".into(),
-                            harness: None,
-                        }],
-                    });
-                    count = defs.len();
-                });
-                self.document_view.panel_ctx.harness.selected_definition = count.saturating_sub(1);
-            }
-            HarnessPanelMsg::SheetEntryTypePicked { pin, harness_type } => {
-                self.set_harness_entry_type(pin, harness_type);
-            }
-            HarnessPanelMsg::AddEntryClicked { connector } => {
-                self.add_harness_entry(connector);
-            }
-        }
-        self.refresh_harness_panel();
-        // A rebuild for an earlier change must not take the refused text.
-        if refused_text.is_some() {
-            self.document_view.panel_ctx.harness.draft = refused_text;
-        }
-        Some(task)
+        handle_dock_harness_message(self, panel_msg)
     }
 
     /// Give the connector `id` the type `harness_type`, as one undo step.
     fn retype_harness_connector(&mut self, id: uuid::Uuid, harness_type: String) {
-        let Some(mut c) = self
-            .document_state
-            .edit_engine()
-            .and_then(|e| e.document().harness.connector(id).cloned())
-        else {
-            return;
-        };
-        c.harness_type = harness_type.clone();
-        self.end_directive_edit_run();
-        if self.update_harness_connector(c) {
-            self.interaction_state.last_harness_type = Some(harness_type);
-        }
-        self.end_directive_edit_run();
+        retype_harness_connector(self, id, harness_type)
     }
 
     /// A keystroke in a placement box. A number the field can hold is applied
@@ -340,153 +99,460 @@ impl Signex {
         field: HarnessField,
         text: String,
     ) -> Option<(HarnessField, String)> {
-        let parsed = crate::numeric_field::parse_field_f64(&text);
-        let Some(value) = parsed.filter(|value| harness_field_holds(field, *value)) else {
-            return Some((field, text));
-        };
-        self.document_view.panel_ctx.harness.draft = None;
-        let (mut c, stored_y) = self.document_state.edit_engine().and_then(|e| {
-            let sheet = e.document();
-            Some((sheet.harness.connector(id).cloned()?, sheet.page_y(value)))
-        })?;
-        match field {
-            HarnessField::X => c.position.x = value,
-            HarnessField::Y => c.position.y = stored_y,
-            HarnessField::Width => c.width = value,
-            HarnessField::EntryPitch => c.entry_pitch = value,
-        }
-        self.update_harness_connector(c);
-        None
+        type_harness_field(self, id, field, text)
     }
 
     /// The + of the Entries header: one entry after the last, named as the
     /// Harness Entry tool names one, as one undo step of its own.
     fn add_harness_entry(&mut self, id: uuid::Uuid) -> bool {
-        let definitions = self.harness_definitions_in_view();
-        let Some((entry, index)) = self.document_state.edit_engine().and_then(|e| {
-            let c = e.document().harness.connector(id)?;
-            let entry = signex_types::schematic::HarnessEntry {
-                uuid: uuid::Uuid::now_v7(),
-                name: signex_types::schematic::next_entry_name(c, &definitions),
-            };
-            Some((entry, c.entries.len()))
-        }) else {
-            return false;
-        };
-        self.end_directive_edit_run();
-        let done = self.apply_engine_command(
-            signex_engine::Command::PlaceHarnessEntry {
-                connector_id: id,
-                entry,
-                index,
-            },
-            false,
-            true,
-        );
-        self.end_directive_edit_run();
-        done
+        add_harness_entry(self, id)
     }
 
     /// Apply `edit` to the project's definitions as one step of the project's
     /// history. `false` when there is no project or its settings section is
     /// unreadable, so nothing that follows from the edit should run.
     fn edit_harness_definitions(&mut self, edit: impl FnOnce(&mut Vec<HarnessDefinition>)) -> bool {
-        let Some(id) = self.project_in_view() else {
-            crate::diagnostics::log_warning(
-                t!(self.ui_state.i18n, ids::HARNESS_MSG_DEFS_NO_PROJECT).into_string(),
-            );
-            return false;
-        };
-        if self.refuse_schematic_design_edit(id) {
-            return false;
-        }
-        let mut definitions = self.harness_definitions_in_view();
-        edit(&mut definitions);
-        let command = signex_engine::ProjectSectionCommand::SetHarnessDefinitions { definitions };
-        if let Err(problem) = self.apply_project_section(id, &command) {
-            crate::diagnostics::log_warning(
-                t!(self.ui_state.i18n, ids::HARNESS_MSG_DEFS_REFUSED, "why" => problem.to_string())
-                    .into_string(),
-            );
-        }
-        true
+        edit_harness_definitions(self, edit)
     }
 
     /// Rename the definition `index` to `name`, and the type of every
     /// connector of the open sheets that used the old name (one undo step
     /// per sheet).
     fn rename_harness_type(&mut self, index: usize, name: String) {
-        let Some(old) = self
-            .harness_definitions_in_view()
-            .get(index)
-            .map(|d| d.name.clone())
-        else {
-            return;
-        };
-        // The sheets whose connectors follow the rename are asked first
-        // (#3076): a refusal renames nothing, so no sheet keeps the old type.
-        let using: Vec<std::path::PathBuf> = (self.document_state.engines.iter())
-            .filter(|(_, engine)| {
-                let connectors = &engine.document().harness.connectors;
-                connectors.iter().any(|c| c.harness_type == old)
-            })
-            .map(|(path, _)| path.clone())
-            .collect();
-        if old != name
-            && self
-                .refuse_if_any_leased(&using, crate::extension::EditKind::Edit)
-                .is_some()
-        {
-            return;
+        rename_harness_type(self, index, name)
+    }
+}
+
+fn refresh_harness_panel(app: &mut Signex) {
+    let key = app.harness_facts_key();
+    if app.document_view.panel_ctx.harness.built_from == Some(key) {
+        return;
+    }
+    let mut facts = app.harness_panel_facts();
+    facts.built_from = Some(key);
+    *app.document_view.panel_ctx.harness = facts;
+}
+
+fn harness_facts_key(app: &Signex) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let docs = &app.document_state;
+    let document_view = &app.document_view;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let project = app.project_in_view().and_then(|id| docs.project_by_id(id));
+    if let Some(project) = project {
+        (project.id, &project.data.name).hash(&mut hasher);
+        project
+            .data
+            .has_unreadable_schematic_design()
+            .hash(&mut hasher);
+        for d in &project.data.schematic_design.harness_definitions {
+            (&d.name, &d.description).hash(&mut hasher);
+            for e in &d.entries {
+                (&e.name, &e.harness).hash(&mut hasher);
+            }
+            d.entries.len().hash(&mut hasher);
         }
-        let edited = self.edit_harness_definitions(|defs| defs[index].name = name.clone());
-        if !edited || old == name {
-            return;
+    }
+    // Order-independent: the open sheets and their revisions.
+    let sheets = docs
+        .engines
+        .iter()
+        .map(|(path, engine)| {
+            let mut one = std::collections::hash_map::DefaultHasher::new();
+            (path, engine.revision()).hash(&mut one);
+            one.finish()
+        })
+        .fold(0u64, u64::wrapping_add);
+    (sheets, docs.engines.len()).hash(&mut hasher);
+    docs.active_engine()
+        .map(signex_engine::Engine::revision)
+        .hash(&mut hasher);
+    docs.active_path.hash(&mut hasher);
+    (
+        document_view.panel_ctx.selected_uuid,
+        document_view.panel_ctx.selected_kind,
+    )
+        .hash(&mut hasher);
+    for v in &app.ui_state.erc_violations {
+        if v.rule_id.as_str() == MISMATCH_RULE {
+            (v.primary, &v.tag).hash(&mut hasher);
         }
-        let active = self.document_state.active_path.clone();
-        let paths: Vec<std::path::PathBuf> = self.document_state.engines.keys().cloned().collect();
-        for path in paths {
-            let Some(engine) = self.document_state.engines.get_mut(&path) else {
-                continue;
-            };
-            let commands: Vec<signex_engine::Command> = engine
-                .document()
+    }
+    hasher.finish()
+}
+
+fn harness_panel_facts(app: &Signex) -> HarnessPanel {
+    #[cfg(test)]
+    HARNESS_FACT_BUILDS.with(|n| n.set(n.get() + 1));
+    let old = &app.document_view.panel_ctx.harness;
+    let mut facts = HarnessPanel {
+        definitions_open: old.definitions_open,
+        selected_definition: old.selected_definition,
+        definitions: app.harness_definitions_in_view(),
+        ..HarnessPanel::default()
+    };
+    let project = app
+        .project_in_view()
+        .and_then(|id| app.document_state.project_by_id(id));
+    facts.project_name = project.map(|p| p.data.name.clone()).unwrap_or_default();
+    facts.are_definitions_locked =
+        project.is_some_and(|p| p.data.has_unreadable_schematic_design());
+    let engines = &app.document_state.engines;
+    let sheets = move || engines.values().map(|e| &e.document().harness);
+    facts.undefined_types = undefined_harness_types(&facts.definitions, sheets());
+    facts.uses = facts
+        .definitions
+        .iter()
+        .chain(&facts.undefined_types)
+        .map(|d| harness_type_uses(sheets(), &d.name))
+        .collect();
+    let Some(engine) = app.document_state.active_engine() else {
+        return facts;
+    };
+    let sheet = engine.document();
+    facts.sheet_name = app
+        .document_state
+        .active_path
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (Some(id), Some(kind)) = (
+        app.document_view.panel_ctx.selected_uuid,
+        app.document_view.panel_ctx.selected_kind,
+    ) else {
+        return facts;
+    };
+    match kind {
+        SelectedKind::HarnessConnector | SelectedKind::HarnessEntry => {
+            let connector = sheet
                 .harness
-                .connectors
-                .iter()
-                .filter(|c| c.harness_type == old)
-                .map(|c| signex_engine::Command::UpdateHarnessConnector {
-                    uuid: c.uuid,
-                    connector: signex_types::schematic::HarnessConnector {
-                        harness_type: name.clone(),
-                        ..c.clone()
-                    },
-                })
-                .collect();
-            if commands.is_empty() {
-                continue;
+                .connector(id)
+                .or_else(|| sheet.harness.entry(id).map(|(c, _)| c))
+                .cloned();
+            if let Some(c) = &connector {
+                facts.entry_nets = entry_nets(sheet, c);
+                facts.mismatches = app.harness_mismatch_rows(c);
             }
-            engine.end_field_edit_run();
-            if active.as_ref() == Some(&path) {
-                // The sheet in view goes through the gateway, so it redraws.
-                self.apply_engine_commands(commands, true, true);
-                continue;
-            }
-            if let Err(error) = engine.execute_batch(commands) {
-                crate::diagnostics::log_warning(
-                    t!(
-                        self.ui_state.i18n,
-                        ids::HARNESS_MSG_RENAME_FAILED,
-                        "file" => path.display().to_string(),
-                        "why" => error.to_string()
-                    )
-                    .into_string(),
-                );
-                continue;
-            }
-            engine.end_field_edit_run();
-            self.document_state.sync_history_dirty(&path);
+            facts.connector = connector;
         }
+        SelectedKind::HarnessWire => {
+            facts.wire_ends = sheet.harness.wire(id).map(|w| (w.start, w.end));
+            facts.wire_type = signex_net::harness_bundles(sheet)
+                .into_iter()
+                .find(|b| b.wires.contains(&id))
+                .and_then(|b| b.net_type().map(str::to_string));
+        }
+        SelectedKind::SheetPin => {
+            facts.sheet_entry_type = sheet.harness.entry_type(id).map(str::to_string);
+        }
+        _ => {}
+    }
+    facts
+}
+
+fn harness_mismatch_rows(
+    app: &Signex,
+    c: &signex_types::schematic::HarnessConnector,
+) -> Vec<HarnessMismatchRow> {
+    app.ui_state
+        .erc_violations
+        .iter()
+        .filter_map(|v| {
+            let (entry, far, expects) = far_side_mismatch(v)?;
+            let index = c.entry_index(entry)?;
+            Some(HarnessMismatchRow {
+                entry,
+                has: c.entries[index].name.clone(),
+                expects: expects.to_string(),
+                far: far.to_string(),
+            })
+        })
+        .collect()
+}
+
+fn erc_marker_caption(app: &Signex, v: &signex_erc::Violation) -> Option<String> {
+    let (_, _, expects) = far_side_mismatch(v)?;
+    Some(app.ui_state.i18n.message_plain(
+        ids::PANELS_HARNESS_EXPECTS,
+        &[("expects", expects.to_string().into())],
+    ))
+}
+
+fn erc_marker_harness_entry(v: &signex_erc::Violation) -> Option<uuid::Uuid> {
+    far_side_mismatch(v).map(|(entry, _, _)| entry)
+}
+
+fn erc_marker_sheet_entry(v: &signex_erc::Violation) -> Option<uuid::Uuid> {
+    if v.rule_id.as_str() != MISMATCH_RULE {
+        return None;
+    }
+    v.peer
+        .filter(|p| p.kind == SelectedKind::SheetPin)
+        .map(|p| p.uuid)
+}
+
+fn handle_dock_harness_message(
+    app: &mut Signex,
+    panel_msg: &crate::panels::PanelMsg,
+) -> Option<Task<Message>> {
+    let crate::panels::PanelMsg::Harness(msg) = panel_msg else {
+        return None;
+    };
+    let mut task = Task::none();
+    let mut refused_text = None;
+    match msg.clone() {
+        HarnessPanelMsg::TypePicked {
+            connector,
+            harness_type,
+        } => app.retype_harness_connector(connector, harness_type),
+        HarnessPanelMsg::FieldTyped {
+            connector,
+            field,
+            text,
+        } => refused_text = app.type_harness_field(connector, field, text),
+        HarnessPanelMsg::RenameFixClicked {
+            connector,
+            entry,
+            to,
+        } => {
+            app.rename_harness_entry(connector, entry, &to);
+        }
+        HarnessPanelMsg::GoToSheetClicked { far } => {
+            let target = app.document_state.active_engine().and_then(|e| {
+                e.document()
+                    .child_sheets
+                    .iter()
+                    .find(|cs| cs.name == far)
+                    .map(|cs| (cs.uuid, cs.filename.clone()))
+            });
+            if let Some((symbol, file)) = target {
+                task = app.open_sheet_through_symbol(symbol, &file);
+            }
+        }
+        HarnessPanelMsg::DefinitionsOpened => {
+            app.document_view.panel_ctx.harness.definitions_open = true;
+        }
+        HarnessPanelMsg::DefinitionsClosed => {
+            app.document_view.panel_ctx.harness.definitions_open = false;
+        }
+        HarnessPanelMsg::DefinitionPicked(index) => {
+            app.document_view.panel_ctx.harness.selected_definition = index;
+        }
+        HarnessPanelMsg::DefinitionNameTyped { index, text } => {
+            app.rename_harness_type(index, text);
+        }
+        HarnessPanelMsg::DefinitionDescriptionTyped { index, text } => {
+            app.edit_harness_definitions(|defs| {
+                if let Some(d) = defs.get_mut(index) {
+                    d.description = text;
+                }
+            });
+        }
+        HarnessPanelMsg::DefinitionEntryTyped { index, entry, text } => {
+            app.edit_harness_definitions(|defs| {
+                if let Some(e) = defs.get_mut(index).and_then(|d| d.entries.get_mut(entry)) {
+                    e.name = text;
+                }
+            });
+        }
+        HarnessPanelMsg::NewTypeClicked => {
+            let mut count = 0;
+            app.edit_harness_definitions(|defs| {
+                let name = (1..)
+                    .map(|n| format!("HARNESS_{n}"))
+                    .find(|n| defs.iter().all(|d| &d.name != n))
+                    .unwrap_or_default();
+                defs.push(HarnessDefinition {
+                    name,
+                    description: String::new(),
+                    entries: vec![HarnessDefinitionEntry {
+                        name: "SIGNAL_1".into(),
+                        harness: None,
+                    }],
+                });
+                count = defs.len();
+            });
+            app.document_view.panel_ctx.harness.selected_definition = count.saturating_sub(1);
+        }
+        HarnessPanelMsg::SheetEntryTypePicked { pin, harness_type } => {
+            app.set_harness_entry_type(pin, harness_type);
+        }
+        HarnessPanelMsg::AddEntryClicked { connector } => {
+            app.add_harness_entry(connector);
+        }
+    }
+    app.refresh_harness_panel();
+    // A rebuild for an earlier change must not take the refused text.
+    if refused_text.is_some() {
+        app.document_view.panel_ctx.harness.draft = refused_text;
+    }
+    Some(task)
+}
+
+fn retype_harness_connector(app: &mut Signex, id: uuid::Uuid, harness_type: String) {
+    let Some(mut c) = app
+        .document_state
+        .edit_engine()
+        .and_then(|e| e.document().harness.connector(id).cloned())
+    else {
+        return;
+    };
+    c.harness_type = harness_type.clone();
+    app.end_directive_edit_run();
+    if app.update_harness_connector(c) {
+        app.interaction_state.last_harness_type = Some(harness_type);
+    }
+    app.end_directive_edit_run();
+}
+
+fn type_harness_field(
+    app: &mut Signex,
+    id: uuid::Uuid,
+    field: HarnessField,
+    text: String,
+) -> Option<(HarnessField, String)> {
+    let parsed = crate::numeric_field::parse_field_f64(&text);
+    let Some(value) = parsed.filter(|value| harness_field_holds(field, *value)) else {
+        return Some((field, text));
+    };
+    app.document_view.panel_ctx.harness.draft = None;
+    let (mut c, stored_y) = app.document_state.edit_engine().and_then(|e| {
+        let sheet = e.document();
+        Some((sheet.harness.connector(id).cloned()?, sheet.page_y(value)))
+    })?;
+    match field {
+        HarnessField::X => c.position.x = value,
+        HarnessField::Y => c.position.y = stored_y,
+        HarnessField::Width => c.width = value,
+        HarnessField::EntryPitch => c.entry_pitch = value,
+    }
+    app.update_harness_connector(c);
+    None
+}
+
+fn add_harness_entry(app: &mut Signex, id: uuid::Uuid) -> bool {
+    let definitions = app.harness_definitions_in_view();
+    let Some((entry, index)) = app.document_state.edit_engine().and_then(|e| {
+        let c = e.document().harness.connector(id)?;
+        let entry = signex_types::schematic::HarnessEntry {
+            uuid: uuid::Uuid::now_v7(),
+            name: signex_types::schematic::next_entry_name(c, &definitions),
+        };
+        Some((entry, c.entries.len()))
+    }) else {
+        return false;
+    };
+    app.end_directive_edit_run();
+    let done = app.apply_engine_command(
+        signex_engine::Command::PlaceHarnessEntry {
+            connector_id: id,
+            entry,
+            index,
+        },
+        false,
+        true,
+    );
+    app.end_directive_edit_run();
+    done
+}
+
+fn edit_harness_definitions(
+    app: &mut Signex,
+    edit: impl FnOnce(&mut Vec<HarnessDefinition>),
+) -> bool {
+    let Some(id) = app.project_in_view() else {
+        crate::diagnostics::log_warning(
+            t!(app.ui_state.i18n, ids::HARNESS_MSG_DEFS_NO_PROJECT).into_string(),
+        );
+        return false;
+    };
+    if app.refuse_schematic_design_edit(id) {
+        return false;
+    }
+    let mut definitions = app.harness_definitions_in_view();
+    edit(&mut definitions);
+    let command = signex_engine::ProjectSectionCommand::SetHarnessDefinitions { definitions };
+    if let Err(problem) = app.apply_project_section(id, &command) {
+        crate::diagnostics::log_warning(
+            t!(app.ui_state.i18n, ids::HARNESS_MSG_DEFS_REFUSED, "why" => problem.to_string())
+                .into_string(),
+        );
+    }
+    true
+}
+
+fn rename_harness_type(app: &mut Signex, index: usize, name: String) {
+    let Some(old) = app
+        .harness_definitions_in_view()
+        .get(index)
+        .map(|d| d.name.clone())
+    else {
+        return;
+    };
+    // The sheets whose connectors follow the rename are asked first
+    // (#3076): a refusal renames nothing, so no sheet keeps the old type.
+    let using: Vec<std::path::PathBuf> = (app.document_state.engines.iter())
+        .filter(|(_, engine)| {
+            let connectors = &engine.document().harness.connectors;
+            connectors.iter().any(|c| c.harness_type == old)
+        })
+        .map(|(path, _)| path.clone())
+        .collect();
+    if old != name
+        && app
+            .refuse_if_any_leased(&using, crate::extension::EditKind::Edit)
+            .is_some()
+    {
+        return;
+    }
+    let edited = app.edit_harness_definitions(|defs| defs[index].name = name.clone());
+    if !edited || old == name {
+        return;
+    }
+    let active = app.document_state.active_path.clone();
+    let paths: Vec<std::path::PathBuf> = app.document_state.engines.keys().cloned().collect();
+    for path in paths {
+        let Some(engine) = app.document_state.engines.get_mut(&path) else {
+            continue;
+        };
+        let commands: Vec<signex_engine::Command> = engine
+            .document()
+            .harness
+            .connectors
+            .iter()
+            .filter(|c| c.harness_type == old)
+            .map(|c| signex_engine::Command::UpdateHarnessConnector {
+                uuid: c.uuid,
+                connector: signex_types::schematic::HarnessConnector {
+                    harness_type: name.clone(),
+                    ..c.clone()
+                },
+            })
+            .collect();
+        if commands.is_empty() {
+            continue;
+        }
+        engine.end_field_edit_run();
+        if active.as_ref() == Some(&path) {
+            // The sheet in view goes through the gateway, so it redraws.
+            app.apply_engine_commands(commands, true, true);
+            continue;
+        }
+        if let Err(error) = engine.execute_batch(commands) {
+            crate::diagnostics::log_warning(
+                t!(
+                    app.ui_state.i18n,
+                    ids::HARNESS_MSG_RENAME_FAILED,
+                    "file" => path.display().to_string(),
+                    "why" => error.to_string()
+                )
+                .into_string(),
+            );
+            continue;
+        }
+        engine.end_field_edit_run();
+        app.document_state.sync_history_dirty(&path);
     }
 }
 

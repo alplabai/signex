@@ -10,16 +10,20 @@ impl Signex {
         &mut self,
         msg: &FpPropertiesMsg,
     ) -> bool {
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            match msg {
-                FpPropertiesMsg::Illustration(hover) => {
-                    editor.gui.state.properties_hover.update(hover.clone());
-                }
+        fp_properties_view_changed(self, msg)
+    }
+}
+
+fn fp_properties_view_changed(app: &mut Signex, msg: &FpPropertiesMsg) -> bool {
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        match msg {
+            FpPropertiesMsg::Illustration(hover) => {
+                editor.gui.state.properties_hover.update(hover.clone());
             }
         }
-        self.refresh_panel_ctx();
-        true
     }
+    app.refresh_panel_ctx();
+    true
 }
 
 #[cfg(test)]
