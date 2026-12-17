@@ -620,6 +620,60 @@ fn rotation_survives_a_bake_round_trip() {
     );
 }
 
+/// #3994: a bottom SMD pad named with the native layer names stays on the
+/// bottom through a re-mint and a bake: bottom copper, mask and paste, and
+/// no top copper.
+#[test]
+fn a_native_bottom_pad_rebakes_on_the_bottom_after_a_remint() {
+    use signex_bake::layer_label::layer_label;
+    use signex_sketch::solver::Solver;
+    use signex_sketch::solver::residual::ResolvedParams;
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
+
+    let mut fp = Footprint::empty("test");
+    let mut pad = editor_pad("1", 0.0, 0.0);
+    pad.layers = ["Bottom Layer", "Bottom Solder", "Bottom Paste"]
+        .into_iter()
+        .map(signex_library::LayerId::new)
+        .collect();
+    mirror_add_pad_to_sketch(&mut pad, &mut fp);
+    assert!(remint_pad_geometry(&mut pad, &mut fp), "the pad re-mints");
+
+    let sketch = fp.sketch.as_ref().unwrap();
+    let solve = Solver::default()
+        .solve(sketch, &ResolvedParams::new())
+        .expect("solve");
+    let mut out = Vec::new();
+    let mut warnings = Vec::new();
+    signex_bake::bake_pads(
+        sketch,
+        &solve,
+        &std::collections::HashMap::new(),
+        &mut out,
+        &mut warnings,
+    )
+    .expect("bake_pads ok");
+
+    assert_eq!(out.len(), 1, "one pad baked");
+    let layers: Vec<&str> = out[0].layers.iter().map(|l| l.as_str()).collect();
+    for layer in [
+        PcbLayer::Copper(CopperLayer::Bottom),
+        PcbLayer::Technical(TechnicalLayer::SolderMaskBottom),
+        PcbLayer::Technical(TechnicalLayer::PasteBottom),
+    ] {
+        let label = layer_label(layer);
+        assert!(
+            layers.contains(&label.as_str()),
+            "{label} missing: {layers:?}"
+        );
+    }
+    let top = layer_label(PcbLayer::Copper(CopperLayer::Top));
+    assert!(
+        !layers.contains(&top.as_str()),
+        "top copper baked: {layers:?}"
+    );
+}
+
 #[test]
 fn slot_and_margins_survive_a_sketch_bake_round_trip() {
     use crate::library::editor::footprint::state::PadPassthrough;
