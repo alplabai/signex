@@ -52,13 +52,42 @@ A baseline line is
 <lint>\t<file>\t<enclosing item>\t<trimmed source line>
 ```
 
-The enclosing item is the path of the fns, impls (named by their self type),
-traits and inline modules whose lines hold the site, outermost first
-(`m::Type::f`; `-` at file level), read with ast-grep. The file is a sorted
-multiset: two identical lines in one item are two entries. Line numbers are
-not part of the key, so code moving up or down a file changes nothing. A
-count, or a key without the item, would let a site be removed in one function
-and another added elsewhere with the total unchanged; this key does not.
+The enclosing item is the path of the items whose lines hold the site,
+outermost first, read with ast-grep: fns, inline modules, traits, structs,
+enums, unions, consts, statics (a `LazyLock` initialiser counts in its
+static), `macro_rules!` (`name!`) and impls. An impl is named
+`<Type as Trait>` or `<Type>` with its generics and paths kept and whitespace
+folded, so `<X as Debug>::fmt` and `<X as Display>::fmt`, or `<W<u8>>::g` and
+`<W<u16>>::g`, are different items. A site on an attribute line (an
+`#[allow]` without a reason, a `#[tokio::main]` expansion) counts in the item
+the attribute decorates. A site outside every item is `-`.
+
+The source line is the last line of the flagged span, the one that holds the
+`.expect(`, `unreachable!` or call, not the first line of a chain. A site
+whose span carries macro expansion data is placed at the macro's outermost
+call site and its text is `expansion of <macro>`. `#[tokio::main]` cannot be
+named this way: it wraps the body in a runtime builder's `.expect(…)`
+spanned on the body's last expression and reports no expansion, so its site
+reads `Ok(())` in `main` (signex-library-server). The item still pins it to
+`main`; the JSON offers nothing better.
+
+The file is a sorted multiset: two identical lines in one item are two
+entries. Line numbers are not part of the key, so code moving up or down a
+file changes nothing. A count, or a key without the item, would let a site be
+removed in one function and another added elsewhere with the total
+unchanged; this key does not.
+
+## Local macros
+
+Clippy does not lint inside a local `macro_rules!` body. The script reads the
+dep-info files of the production build (the exact workspace files it
+compiled), finds every `macro_rules!` that is not right under `#[cfg(test)]`
+or inside a module that is, and scans each body line (comment lines skipped)
+for the same shapes: `panic!`, `.unwrap()`, `Option::unwrap` /
+`Result::unwrap`, `todo!` and `unimplemented!` fail; `.expect(`,
+`unreachable!` and `process::exit` are recorded as ratchet sites in the
+`name!` item. A macro under `#[cfg(test)]` with another attribute between is
+read as production and reported, never hidden.
 
 **Check mode** (`bash scripts/check_panic_sites.sh`) requires clippy's sites
 to equal the baseline, both ways:
@@ -88,8 +117,21 @@ production clippy, check mode, base-ref mode against the PR's base (the
 merge commit's first parent; a push compares with the commit before it),
 then `scripts/test_check_panic_sites.sh`, the controls for every rule above.
 That job already has the toolchain, the Linux dependencies and a warm build
-cache, and it is under `ci · required`, so the step is a hard gate. Linux
-only: code under `cfg(target_os = "macos")` or `"windows"` is not measured.
+cache, and it is under `ci · required`, so the step is a hard gate. The
+script keeps clippy's JSON in `target/panic-sites-clippy.json`; when the step
+fails, CI uploads it as the `panic-sites-clippy-json` artifact.
+
+## Blind spots
+
+- **One OS, one profile.** The measurement is a Linux build in the dev
+  profile. Code under `cfg(windows)`, `cfg(target_os = "macos")` or
+  `cfg(not(debug_assertions))` is not compiled there and is not measured.
+  Measuring the other OSes and the release profile is a follow-up of #4001.
+- **Asserts.** The `assert!` family is a separate step of #4001. The
+  debug-only row-write self-check in
+  `signex-library/src/adapters/local_git/row_edit.rs` lost its `panic!` arm,
+  but it still panics through `assert_eq!` when the two writes differ: that
+  panic was moved into the assert family, not removed.
 
 ## Shrinking the baseline
 
@@ -101,5 +143,5 @@ listed; it is not hidden under an `allow`. Then run
 
 ## Out of scope
 
-`catch_unwind` boundaries, `assert!`, indexing and arithmetic overflow are
-separate steps of #4001.
+`catch_unwind` boundaries, indexing and arithmetic overflow are separate
+steps of #4001.
