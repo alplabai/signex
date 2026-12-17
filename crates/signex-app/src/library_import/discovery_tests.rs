@@ -120,6 +120,29 @@ fn the_list_and_single_variables_add_converters_deduplicated() {
     assert_eq!(found.converters.len(), 3);
 }
 
+/// A relative single-converter override would be checked against one
+/// working directory and run from another, so it is refused, as relative
+/// list and PATH entries are.
+#[test]
+fn a_relative_single_override_is_refused() {
+    // The tests run in the crate's folder, which holds this file.
+    let relative = PathBuf::from("Cargo.toml");
+    assert!(relative.is_file());
+    let env = DiscoveryEnv {
+        singles: vec![("SNX_SINGLE".into(), relative.clone().into())],
+        ..Default::default()
+    };
+    let (paths, bad) = candidates(&env);
+    assert!(paths.is_empty(), "{paths:?}");
+    assert_eq!(bad.len(), 1, "{bad:?}");
+    assert_eq!(bad[0].0, relative);
+    let why = bad[0].1.to_string();
+    assert!(
+        why.contains("SNX_SINGLE") && why.contains("absolute"),
+        "{why}"
+    );
+}
+
 #[test]
 fn a_newer_contract_major_is_skipped() {
     let bin = tempfile::tempdir().unwrap();

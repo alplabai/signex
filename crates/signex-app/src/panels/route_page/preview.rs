@@ -13,10 +13,13 @@ use signex_widgets::{Label, text};
 
 use super::{FieldFacts, RoutePageFacts, RoutePageMsg, SP, TS, msg};
 use crate::app::{RouteField, RouteSection};
-use crate::kit::{FieldExtras, PropertyRow, RouteTopSpec, Section, SectionCopper, ViaSectionSpec};
+use crate::kit::{
+    FieldExtras, PropertyRow, RULE_OPENING_MM, RouteTopSpec, Section, SectionCopper,
+    SectionProtection, ViaSectionSpec,
+};
 use crate::panels::pcb_primitive_properties::PLACEMENT_INPUT_ID;
 use crate::panels::{PanelContext, PanelMsg};
-use crate::pcb_canvas::layer_style::layer_colour;
+use crate::pcb_canvas::layer_style::{layer_colour, solder_mask_colours};
 use crate::styles::tokens::resolve;
 
 /// A length as the page shows it, three decimals.
@@ -230,7 +233,18 @@ pub(super) fn side_spec(ctx: &PanelContext, f: &RoutePageFacts) -> ViaSectionSpe
     ViaSectionSpec {
         copper,
         span: s.span,
+        // A via style keeps every ring (#3499).
+        bare_rows: Vec::new(),
+        bare_label: None,
+        // The style's protection; the mask opening is the rule's (#3618).
+        protection: s.protection.map(|protection| SectionProtection {
+            protection,
+            expansion_mm: (RULE_OPENING_MM, RULE_OPENING_MM),
+            from_hole_edge: false,
+            mask: solder_mask_colours(&ctx.tokens),
+        }),
         diameter_mm: f.via_diameter.value_mm,
+        row_diameters_mm: None,
         hole_mm: f.via_hole.value_mm,
         is_micro: s.is_micro,
         is_pair: f.is_pair_tool,
@@ -243,5 +257,7 @@ pub(super) fn side_spec(ctx: &PanelContext, f: &RoutePageFacts) -> ViaSectionSpe
         hole_label: word(i18n, ids::ROUTE_PAGE_CALLOUT_HOLE, f.via_hole.value_mm),
         depth_label: UserText::new(depth).into(),
         caption: caption.into(),
+        // The routing page has no field rows for the side view to light.
+        links: Default::default(),
     }
 }

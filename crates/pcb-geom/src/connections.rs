@@ -73,28 +73,48 @@ impl ConnectionCounts {
 /// [`crate::ratsnest_with_fills`] of this board).
 pub fn connection_counts(board: &PcbBoard, lines: &[RatLine]) -> ConnectionCounts {
     let names = pad_names(board);
-    let pads: Vec<_> = collect_copper(board)
-        .into_iter()
-        .filter(|node| node.pad_center.is_some())
+    // Every piece of every pad (its size on each layer, a removed ring's
+    // barrel), joined as one copper, as the ratsnest joins them (#3499);
+    // the piece holding the pad centre stands for the pad.
+    let copper = collect_copper(board);
+    let is_pad: BTreeSet<ItemRef> = copper
+        .iter()
+        .filter(|n| n.pad_center.is_some())
+        .map(|n| n.item)
         .collect();
-    let slot: HashMap<ItemRef, usize> = pads.iter().enumerate().map(|(i, n)| (n.item, i)).collect();
+    let pads: Vec<_> = copper
+        .into_iter()
+        .filter(|n| is_pad.contains(&n.item))
+        .collect();
+    let mut slots: HashMap<ItemRef, Vec<usize>> = HashMap::new();
+    for (i, n) in pads.iter().enumerate() {
+        slots.entry(n.item).or_default().push(i);
+    }
     let index = BoardIndex::build(board);
     let mut islands = UnionFind::new(pads.len());
+    for parts in slots.values() {
+        for pair in parts.windows(2) {
+            islands.union(pair[0], pair[1]);
+        }
+    }
     for (i, node) in pads.iter().enumerate() {
         for hit in index.hit_rect(&node.shape.aabb(), RectSelect::Touching) {
-            let Some(&j) = slot.get(&hit) else { continue };
-            let other = &pads[j];
-            if other.net == node.net
-                && other.layers & node.layers != 0
-                && node.shape.overlaps(&other.shape)
-            {
-                islands.union(i, j);
+            for &j in slots.get(&hit).into_iter().flatten() {
+                let other = &pads[j];
+                if other.net == node.net
+                    && other.layers & node.layers != 0
+                    && node.shape.overlaps(&other.shape)
+                {
+                    islands.union(i, j);
+                }
             }
         }
     }
     let mut roots: BTreeMap<u32, BTreeSet<usize>> = BTreeMap::new();
     for (i, pad) in pads.iter().enumerate() {
-        roots.entry(pad.net).or_default().insert(islands.find(i));
+        if pad.pad_center.is_some() {
+            roots.entry(pad.net).or_default().insert(islands.find(i));
+        }
     }
     let total = roots.values().map(|r| r.len().saturating_sub(1)).sum();
     // A pad centre names the pad a ratsnest line ends on.

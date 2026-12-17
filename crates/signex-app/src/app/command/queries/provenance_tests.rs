@@ -20,6 +20,8 @@ fn by(command: &str, origin: StepOrigin) -> Arc<StepProvenance> {
         command: command.to_string(),
         operands: Vec::new(),
         origin,
+        client: None,
+        rule: "ceiling-holds",
     })
 }
 

@@ -11,6 +11,10 @@ use super::{Point, SchematicSheet, SymbolTransform, instance_pins};
 /// Upper bound on the capture radius (mm): one 50 mil step around a hotspot.
 pub const SCHEMATIC_HOTSPOT_RADIUS_MM: f64 = 1.27;
 
+/// The grid (mm) of a sheet whose file names none: 50 mil, the grid the
+/// person's view starts on (#2874).
+pub const DEFAULT_SHEET_GRID_MM: f64 = 1.27;
+
 /// The capture radius (mm) to use with a snap grid of `grid_mm` (`0.0` or
 /// less when snapping is off): [`SCHEMATIC_HOTSPOT_RADIUS_MM`], capped at half
 /// a grid step. The radius must stay under one step, or a click on the grid

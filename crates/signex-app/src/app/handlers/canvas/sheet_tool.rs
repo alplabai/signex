@@ -5,8 +5,8 @@
 
 use std::path::PathBuf;
 
+use crate::app::engine_ids::app_ids;
 use iced::Task;
-use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::Point;
 
 use super::super::super::*;
@@ -117,7 +117,7 @@ impl Signex {
 
     fn place_sheet(&mut self, anchor: Point, corner: Point, on_disk: Vec<String>) {
         let stem = self.unused_child_sheet_stem(on_disk);
-        match signex_engine::child_sheet_from_corners(anchor, corner, &stem, &mut UuidV7Ids) {
+        match signex_engine::child_sheet_from_corners(anchor, corner, &stem, &mut app_ids()) {
             Some(child_sheet) => {
                 let symbol = child_sheet.uuid;
                 let placed = self.apply_engine_command(
@@ -160,7 +160,7 @@ impl Signex {
             cursor,
             &signex_engine::unused_entry_name(symbol),
             None,
-            &mut UuidV7Ids,
+            &mut app_ids(),
         );
         let command = signex_engine::Command::PlaceSheetPin {
             sheet_id: symbol.uuid,

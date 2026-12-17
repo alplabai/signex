@@ -16,3 +16,6 @@ uuid.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.signex]
+role = "domain"

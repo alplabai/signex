@@ -22,7 +22,6 @@ pub mod parameter;
 pub mod plane;
 pub mod suppressed;
 
-pub use attr::LinkedRadius;
 pub use data::SketchData;
 pub use host::{RoleShape, SketchAction, SketchHost, SketchRole};
 

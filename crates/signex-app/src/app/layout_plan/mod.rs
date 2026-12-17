@@ -199,9 +199,7 @@ impl Signex {
             .map_err(|e| e.to_string())?;
         let to = self.document_state.pcb_revisions.get(path).copied();
         if let (Some(from), Some(to)) = (from, to) {
-            self.interaction_state
-                .pcb_drc
-                .carry_revision(path, from, to);
+            self.document_state.carry_pcb_drc_revision(path, from, to);
         }
         Ok(true)
     }

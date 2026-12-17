@@ -1,7 +1,7 @@
 //! The security rules of #1923, each shown end to end: what is refused, with
 //! which reason, and that nothing was written.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use support::{

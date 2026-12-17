@@ -52,11 +52,11 @@ pub(super) fn group_label(group: FabGroup) -> MessageId {
     }
 }
 
-/// The four groups, two to a column; `step_without_vias` is the box under
+/// The four groups, two to a column; `step_with_vias` is the box under
 /// the STEP row.
 pub(super) fn grid<'a>(
     ticked: &FabOutputKinds,
-    step_without_vias: bool,
+    step_with_vias: bool,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -65,7 +65,7 @@ pub(super) fn grid<'a>(
         let mut column: Column<Element<'a, Message>> =
             Column::new().spacing(SP.xl).width(Length::FillPortion(1));
         for group in groups {
-            column = column.push(group_view(group, ticked, step_without_vias, i18n, tokens));
+            column = column.push(group_view(group, ticked, step_with_vias, i18n, tokens));
         }
         columns = columns.push(column.boxed());
     }
@@ -76,7 +76,7 @@ pub(super) fn grid<'a>(
 fn group_view<'a>(
     group: FabGroup,
     ticked: &FabOutputKinds,
-    step_without_vias: bool,
+    step_with_vias: bool,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -98,14 +98,14 @@ fn group_view<'a>(
         }
         // Likewise the vias box under the STEP row (#2498).
         if *kind == FabOutput::Step {
-            let no_vias = kit::tick(
-                step_without_vias,
-                t!(i18n, ids::FAB_OUTPUTS_STEP_NO_VIAS),
+            let with_vias = kit::tick(
+                step_with_vias,
+                t!(i18n, ids::FAB_OUTPUTS_STEP_INCLUDE_VIAS),
                 ticked.step.then(|| fo(FabOutputsMsg::StepViasToggled)),
             );
             col = col.push(kit::under_tick(kit::dependent(
                 ticked.step,
-                no_vias,
+                with_vias,
                 tokens,
             )));
         }

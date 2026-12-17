@@ -1,7 +1,7 @@
 //! #2868: each look field of a dimension is one replace, one undo step.
 
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionTextPosition, DimensionUnits,
 };
@@ -15,7 +15,7 @@ const ID: Uuid = Uuid::from_u128(4);
 fn board() -> PcbBoard {
     let mut board: PcbBoard =
         serde_json::from_value(serde_json::json!({ "uuid": Uuid::from_u128(1) })).unwrap();
-    board.free.dimensions.push(LinearDimension::new(
+    board.free.dimensions.push(BoardDimension::new(
         ID,
         Point::new(0.0, 10.0),
         Point::new(10.0, 10.0),

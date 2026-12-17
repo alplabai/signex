@@ -61,18 +61,45 @@ fn copy_to_free_slot(path: &Path) -> Result<PathBuf, std::io::Error> {
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         };
-        if let Err(error) = std::io::copy(&mut source, &mut target) {
+        // On disk before the caller replaces the live file.
+        let copied = std::io::copy(&mut source, &mut target).and_then(|_| target.sync_all());
+        if let Err(error) = copied {
             // The half-written file is ours alone: this call created it.
             drop(target);
             std::fs::remove_file(&candidate).ignore("removing our own partial backup");
             return Err(error);
         }
+        sync_parent_dir(&candidate);
         return Ok(candidate);
     }
     Err(std::io::Error::other(format!(
         "all {MAX_ASIDE_SLOTS} .bak slots are taken beside {}",
         path.display()
     )))
+}
+
+/// Fsync the folder holding `file`, so its new name survives a crash too.
+/// Unix only: Windows cannot open a folder handle this way. Best-effort: the
+/// data is already on disk, so a failure here is logged, not returned.
+fn sync_parent_dir(file: &Path) {
+    #[cfg(unix)]
+    {
+        let dir = match file.parent() {
+            Some(dir) if !dir.as_os_str().is_empty() => dir,
+            _ => Path::new("."),
+        };
+        if let Err(error) = std::fs::File::open(dir).and_then(|dir| dir.sync_all()) {
+            tracing::warn!(
+                target: "signex::keymap",
+                "could not sync the folder of the shortcuts backup {} ({error})",
+                file.display()
+            );
+        }
+    }
+    // `file` is read only by the unix branch.
+    #[cfg(not(unix))]
+    // ast-grep-ignore: no-binding-silencer
+    let _ = file;
 }
 
 /// Windows `fs::copy` keeps the source's mtime, which would rank a backup
@@ -143,7 +170,8 @@ fn slot_path(path: &Path, slot: u32) -> Option<PathBuf> {
 /// app: new backups take the first free slot, so a refilled gap can hold
 /// the newest file. One `read_dir` of the parent finds every `<name>.bak`
 /// and `<name>.bak.N` at once (no per-slot probing). A missing parent
-/// directory is "no backup"; any other `read_dir` error is an `Err`.
+/// directory is "no backup"; any other `read_dir` error is an `Err`, while
+/// one entry that cannot be read is skipped.
 fn newest_backup_at(path: &Path) -> Result<Option<PathBuf>, std::io::Error> {
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
         return Ok(None);
@@ -159,23 +187,53 @@ fn newest_backup_at(path: &Path) -> Result<Option<PathBuf>, std::io::Error> {
         Err(error) => return Err(error),
     };
     let base = name.to_string_lossy();
-    let mut newest: Option<((std::time::SystemTime, u32), PathBuf)> = None;
-    for entry in entries {
-        let entry = entry?;
-        let file_name = entry.file_name().to_string_lossy().into_owned();
-        let Some(slot) = backup_slot_of(&base, &file_name) else {
-            continue;
+    // Only backup-named entries are stat'ed.
+    let backups = entries.filter_map(|entry| {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => return Some(Err(error)),
         };
-        let modified = entry
-            .metadata()?
-            .modified()
-            .unwrap_or(std::time::UNIX_EPOCH);
-        let key = (modified, slot);
+        let slot = backup_slot_of(&base, &entry.file_name().to_string_lossy())?;
+        Some(entry.metadata().map(|meta| BackupEntry {
+            modified: meta.modified().unwrap_or(std::time::UNIX_EPOCH),
+            slot,
+            path: entry.path(),
+        }))
+    });
+    Ok(newest_of(backups))
+}
+
+/// One backup found beside the shortcuts file.
+struct BackupEntry {
+    modified: std::time::SystemTime,
+    slot: u32,
+    path: PathBuf,
+}
+
+/// The newest of `backups`, by modification time with the slot number
+/// breaking a tie. An entry that cannot be read (removed between the
+/// listing and its stat) is skipped, so it never hides the others.
+fn newest_of(
+    backups: impl Iterator<Item = Result<BackupEntry, std::io::Error>>,
+) -> Option<PathBuf> {
+    let mut newest: Option<((std::time::SystemTime, u32), PathBuf)> = None;
+    for backup in backups {
+        let backup = match backup {
+            Ok(backup) => backup,
+            Err(error) => {
+                tracing::warn!(
+                    target: "signex::keymap",
+                    "skipped a shortcuts backup entry that could not be read ({error})"
+                );
+                continue;
+            }
+        };
+        let key = (backup.modified, backup.slot);
         if newest.as_ref().is_none_or(|(best, _)| key > *best) {
-            newest = Some((key, entry.path()));
+            newest = Some((key, backup.path));
         }
     }
-    Ok(newest.map(|(_, path)| path))
+    newest.map(|(_, path)| path)
 }
 
 /// The slot number `file_name` names as a backup of `base`: `<base>.bak` is
@@ -194,35 +252,31 @@ fn backup_slot_of(base: &str, file_name: &str) -> Option<u32> {
 /// has a problem no rename will fix.
 const MAX_ASIDE_SLOTS: u32 = 100;
 
-/// First free sibling name to move the live shortcuts file aside to
-/// before a restore overwrites it.
+/// Move the live shortcuts file aside to the first free slot before a
+/// restore overwrites it; `Ok(None)` when there is no live file.
 ///
 /// Slot 1 is the plain `.bak`; the ladder numbers from `.bak.2`, so this
 /// covers exactly [`MAX_ASIDE_SLOTS`] names and the exhaustion message
-/// below stays true. A slot counts as free only when
-/// `symlink_metadata` answers `NotFound`; any other error aborts
-/// carrying that errno rather than laddering past it, because
-/// `Path::exists()` answers `false` for a name it merely cannot stat and
-/// `std::fs::rename` silently replaces its destination — the file that
-/// vanished would be the user's earlier backup.
-fn free_aside_path(path: &Path) -> Result<PathBuf, std::io::Error> {
-    for slot in 1..=MAX_ASIDE_SLOTS {
-        let Some(candidate) = slot_path(path, slot) else {
-            return Err(std::io::Error::other(format!(
-                "shortcuts file has no file name to back up: {}",
-                path.display()
-            )));
-        };
-        match std::fs::symlink_metadata(&candidate) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(candidate),
-            Err(error) => return Err(error),
-            Ok(_) => {}
-        }
+/// below stays true. The move itself claims the slot and never replaces
+/// one, also one taken after any check (#3750); an error other than a
+/// taken slot is reported with its errno, never laddered past.
+fn move_aside(path: &Path) -> Result<Option<PathBuf>, std::io::Error> {
+    if path.file_name().is_none() {
+        return Err(std::io::Error::other(format!(
+            "shortcuts file has no file name to back up: {}",
+            path.display()
+        )));
     }
-    Err(std::io::Error::other(format!(
-        "all {MAX_ASIDE_SLOTS} .bak slots are taken beside {}",
-        path.display()
-    )))
+    let slots = (1..=MAX_ASIDE_SLOTS).filter_map(|slot| slot_path(path, slot));
+    match crate::io_ports::move_to_free_slot(path, slots) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(std::io::Error::other(format!(
+                "all {MAX_ASIDE_SLOTS} .bak slots are taken beside {}",
+                path.display()
+            )))
+        }
+        moved => moved,
+    }
 }
 
 /// Move the live shortcuts file aside to a free slot, then write `set`
@@ -239,17 +293,34 @@ pub fn restore_profiles_at(
     path: &Path,
     set: &ShortcutProfileSet,
 ) -> Result<Option<PathBuf>, ProfileLoadError> {
+    restore_profiles_with(path, set, save_profile_set_at)
+}
+
+/// [`restore_profiles_at`] with the write of `set` passed in.
+fn restore_profiles_with(
+    path: &Path,
+    set: &ShortcutProfileSet,
+    write: impl FnOnce(&Path, &ShortcutProfileSet) -> Result<(), ProfileLoadError>,
+) -> Result<Option<PathBuf>, ProfileLoadError> {
     let aside = match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(ProfileLoadError::Io(error)),
-        Ok(_) => {
-            let target = free_aside_path(path).map_err(ProfileLoadError::Io)?;
-            std::fs::rename(path, &target).map_err(ProfileLoadError::Io)?;
-            Some(target)
-        }
+        Ok(_) => move_aside(path).map_err(ProfileLoadError::Io)?,
     };
-    save_profile_set_at(path, set)?;
-    Ok(aside)
+    let Err(error) = write(path, set) else {
+        return Ok(aside);
+    };
+    // Put the live file back, or the next launch loads only the built-ins.
+    let Some(aside) = aside else {
+        return Err(error);
+    };
+    match std::fs::rename(&aside, path) {
+        Ok(()) => Err(error),
+        Err(back) => Err(ProfileLoadError::Io(std::io::Error::other(format!(
+            "{error}; moving the shortcuts file back from {} also failed: {back}",
+            aside.display()
+        )))),
+    }
 }
 
 /// Delete a profile backup. Only ever called from an explicit user

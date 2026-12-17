@@ -248,3 +248,32 @@ fn a_new_library_file_on_a_held_project_is_neither_written_nor_listed() {
     }));
     assert!(app.document_state.projects[0].data.libraries.is_empty());
 }
+
+/// #3829: a library rename re-points the owning project file on a worker, so
+/// a held project file refuses it in the dialog before the library moves or
+/// the project file is written.
+#[test]
+fn a_library_rename_on_a_held_project_moves_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _book, project) = held_project(dir.path());
+    let library = dir.path().join("Parts").join("Parts.snxlib");
+    std::fs::create_dir_all(library.parent().unwrap()).unwrap();
+    std::fs::write(&library, b"format = \"snxlib/2\"\n").unwrap();
+    let saved = std::fs::read(&project).ok();
+
+    let state = rename_dialog(library.clone(), "Renamed.snxlib", false);
+    app.ui_state.rename_dialog = Some(Box::new(state));
+    let task = app.handle_rename_submit();
+    run_task(&mut app, task);
+
+    let dialog = app.ui_state.rename_dialog.as_ref().expect("stays open");
+    let error = dialog.error.clone().unwrap_or_default();
+    assert!(error.contains(HELD_REASON), "{error}");
+    assert!(library.exists(), "the library did not move");
+    assert!(!library.with_file_name("Renamed.snxlib").exists());
+    assert_eq!(
+        std::fs::read(&project).ok(),
+        saved,
+        "the project file is as it was"
+    );
+}

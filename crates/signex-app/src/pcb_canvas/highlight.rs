@@ -18,10 +18,11 @@ const MIN_BAND_PX: f32 = 3.0;
 /// The copper to paint, in board nm.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Highlight {
-    pub selected: Vec<Shape>,
+    /// Shared with the selection's mark cache, so a paint clones no shape.
+    pub selected: std::sync::Arc<[Shape]>,
     pub hover: Option<Shape>,
     /// Bodies of selected footprints, outlined with a faint fill.
-    pub bodies: Vec<Shape>,
+    pub bodies: std::sync::Arc<[Shape]>,
     pub hover_body: Option<Shape>,
     /// Where a paste would put its copy: something not on the board yet. An
     /// object already on the board moves itself and has no ghost.
@@ -70,13 +71,13 @@ impl canvas::Program<Message> for HighlightLayer<'_> {
         let mut layers = canvas.drag_preview_geometry(renderer, view, &camera);
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         canvas.paint_drag_preview_texts(&mut frame, view, &camera);
-        for shape in &canvas.highlight.selected {
+        for shape in canvas.highlight.selected.iter() {
             paint(&mut frame, shape, &camera, view, accent, 0.45, 1.5);
         }
         if let Some(shape) = &canvas.highlight.hover {
             paint(&mut frame, shape, &camera, view, accent, 0.2, 1.0);
         }
-        for shape in &canvas.highlight.bodies {
+        for shape in canvas.highlight.bodies.iter() {
             paint(&mut frame, shape, &camera, view, accent, 0.08, 1.5);
         }
         if let Some(shape) = &canvas.highlight.hover_body {
@@ -132,6 +133,24 @@ fn screen(camera: &BoardCamera, p: PointNm) -> Point {
 
 /// The screen box around a board box: all four corners, since a turned view
 /// (#2316) can put any of them at the top left.
+/// Whether `shape` paints anything in `view`. Its screen box is grown by
+/// the widest band a mark draws: a zero-width edge that runs straight
+/// across or down the screen has a box of no height or width, which
+/// `Rectangle::intersects` never counts, so that edge of a selected pour
+/// went unmarked (#3985).
+pub(super) fn on_view(shape: &Shape, camera: &BoardCamera, view: Rectangle) -> bool {
+    let aabb = shape.aabb();
+    let extent = screen_extent(camera, aabb.min, aabb.max);
+    let grown = Rectangle::new(
+        Point::new(extent.x - MIN_BAND_PX, extent.y - MIN_BAND_PX),
+        iced::Size::new(
+            extent.width + 2.0 * MIN_BAND_PX,
+            extent.height + 2.0 * MIN_BAND_PX,
+        ),
+    );
+    view.intersects(&grown)
+}
+
 fn screen_extent(camera: &BoardCamera, min: PointNm, max: PointNm) -> Rectangle {
     let corners = [
         min,
@@ -157,8 +176,7 @@ fn paint(
     fill_alpha: f32,
     outline_px: f32,
 ) {
-    let aabb = shape.aabb();
-    if !view.intersects(&screen_extent(camera, aabb.min, aabb.max)) {
+    if !on_view(shape, camera, view) {
         return;
     }
     let fill = Color {

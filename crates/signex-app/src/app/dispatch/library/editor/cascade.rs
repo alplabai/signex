@@ -189,7 +189,8 @@ impl Signex {
         ])
     }
 
-    /// [`Self::refresh_editors_in_library`] on this thread.
+    /// [`Self::refresh_editors_in_library`] on this thread (tests only).
+    #[cfg(test)]
     pub(in crate::app::dispatch::library) fn refresh_editors_in_library_blocking(
         &mut self,
         root: &std::path::Path,
@@ -214,7 +215,8 @@ impl Signex {
         ])
     }
 
-    /// [`Self::refresh_cascaded_library`] on this thread.
+    /// [`Self::refresh_cascaded_library`] on this thread (tests only).
+    #[cfg(test)]
     pub(in crate::app::dispatch::library) fn refresh_cascaded_library_blocking(
         &mut self,
         root: &std::path::Path,
@@ -258,7 +260,8 @@ impl Signex {
     }
 
     /// [`Self::refresh_editors_after_cascade`] on this thread, for the save
-    /// that is blocking by design.
+    /// that is blocking by design (tests only).
+    #[cfg(test)]
     pub(in crate::app::dispatch::library) fn refresh_editors_after_cascade_blocking(
         &mut self,
         path: &std::path::Path,
@@ -315,24 +318,6 @@ pub(super) fn bump_footprint_versions(
         bumped.insert(fp.uuid, fp.version.clone());
     }
     bumped
-}
-
-/// Carry the versions the save wrote back into an editor's copy.
-pub(super) fn apply_symbol_versions(file: &mut SymbolFile, versions: &HashMap<Uuid, String>) {
-    for symbol in &mut file.symbols {
-        if let Some(v) = versions.get(&symbol.uuid) {
-            symbol.version.clone_from(v);
-        }
-    }
-}
-
-/// The footprint counterpart of [`apply_symbol_versions`].
-pub(super) fn apply_footprint_versions(file: &mut FootprintFile, versions: &HashMap<Uuid, String>) {
-    for fp in &mut file.footprints {
-        if let Some(v) = versions.get(&fp.uuid) {
-            fp.version.clone_from(v);
-        }
-    }
 }
 
 /// The symbols of `file` the save changed.

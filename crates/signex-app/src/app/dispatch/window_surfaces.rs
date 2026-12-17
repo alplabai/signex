@@ -35,4 +35,25 @@ impl Signex {
             interaction.context_submenu = None;
         }
     }
+
+    /// Forget what the undocked tab window `id` held (its canvases, wire and
+    /// pause) and show its tab in the main window again; `tab` is `None` when
+    /// the window was not an undocked tab. The tab itself stays in
+    /// `document_state.tabs`.
+    pub(crate) fn drop_undocked_window(
+        &mut self,
+        id: iced::window::Id,
+        tab: Option<&std::path::Path>,
+    ) {
+        self.end_wire_of_window(id);
+        self.end_pause_of_window(id);
+        self.interaction_state.canvases.remove(&id);
+        self.interaction_state.pcb_canvases.remove(&id);
+        self.interaction_state.pcb_selections.remove(&id);
+        self.forget_pcb_carry_of_window(id);
+        if let Some(path) = tab {
+            self.show_redocked_tab(path);
+        }
+        self.settle_document_tiling();
+    }
 }

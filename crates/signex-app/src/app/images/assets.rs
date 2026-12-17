@@ -12,8 +12,9 @@ use std::sync::Arc;
 
 use iced::Task;
 use serde_json::json;
+use signex_erc::missing_images::{ImageKey, MissingImages, placed_images};
 use signex_types::image_asset::IMAGE_ASSET_DIR;
-use signex_types::image_asset_report::{AssetReport, ImageUse, ScannedAsset, asset_report};
+use signex_types::image_asset_report::{AssetReport, ScannedAsset, asset_report, image_uses};
 use signex_types::schematic::{SchDrawing, SchematicSheet};
 
 use super::ImagesMsg;
@@ -62,26 +63,6 @@ impl ProjectSheetsRead {
     pub(crate) fn assemble(&self) -> ProjectSheetSet {
         assemble_project_sheets_quiet_from(&self.open, &self.pages, &self.root, self.fold)
     }
-}
-
-/// Every placed image of `sheets`.
-pub(crate) fn image_uses<'a>(
-    sheets: impl IntoIterator<Item = (&'a PathBuf, &'a SchematicSheet)>,
-) -> Vec<ImageUse> {
-    let mut uses = Vec::new();
-    for (path, sheet) in sheets {
-        for drawing in &sheet.drawings {
-            if let SchDrawing::Image(image) = drawing {
-                uses.push(ImageUse {
-                    sheet: path.clone(),
-                    image: image.uuid,
-                    file: image.file.clone(),
-                    hash: image.hash.clone(),
-                });
-            }
-        }
-    }
-    uses
 }
 
 /// What one scan reads, owned, for a blocking thread.
@@ -156,38 +137,28 @@ pub(crate) fn missing_images_by_sheet(
     project_sheets: &HashSet<PathBuf>,
     sheets: &HashMap<PathBuf, SchematicSheet>,
     images: &ErcImages,
-) -> HashMap<PathBuf, BTreeSet<(String, String)>> {
-    let mut read: HashMap<(PathBuf, String, String), bool> = HashMap::new();
-    let mut missing: HashMap<PathBuf, BTreeSet<(String, String)>> = HashMap::new();
-    for used in image_uses(sheets.iter()) {
-        let root = match (images.roots.get(&used.sheet), project_dir) {
-            (Some(root), _) => root.clone(),
-            (None, Some(dir)) if project_sheets.contains(&used.sheet) => dir.to_path_buf(),
-            (None, _) => used
-                .sheet
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_default(),
-        };
-        let waiting = images
-            .pending
-            .iter()
-            .any(|(at, file, hash)| *at == root && *file == used.file && *hash == used.hash);
-        if waiting {
-            continue;
-        }
-        let key = (root, used.file.clone(), used.hash.clone());
-        let gone = *read.entry(key).or_insert_with_key(|(root, file, hash)| {
-            super::read::read_placed_image(root, file, hash).is_err()
-        });
-        if gone {
-            missing
-                .entry(used.sheet)
-                .or_default()
-                .insert((used.file, used.hash));
-        }
+) -> MissingImages {
+    // Which reads, and what a read's answer means for each sheet, are
+    // `signex_erc::missing_images`'s (the batch `erc` shares them, #3641).
+    let placed = placed_images(
+        project_dir,
+        project_sheets,
+        &image_uses(sheets.iter()),
+        &images.roots,
+        &images.pending,
+    );
+    let mut read: HashMap<ImageKey, bool> = HashMap::new();
+    for key in placed.to_read() {
+        read.entry(key.clone())
+            .or_insert_with_key(|(root, file, hash)| {
+                super::read::read_placed_image(root, file, hash).is_err()
+            });
     }
-    missing
+    let gone: HashSet<ImageKey> = read
+        .into_iter()
+        .filter_map(|(key, is_gone)| is_gone.then_some(key))
+        .collect();
+    placed.missing_by_sheet(&gone)
 }
 
 impl Signex {
@@ -216,11 +187,12 @@ impl Signex {
                 .get(sheet)
                 .map(|engine| (sheet.to_path_buf(), engine.document().clone())),
         };
+        let pending = pending_in(&self.document_state, &root);
         AssetScan {
             root,
             project,
             loose,
-            pending: pending_in(&self.document_state, &self.image_root(sheet)),
+            pending,
         }
     }
 
@@ -229,22 +201,18 @@ impl Signex {
     pub(crate) fn erc_images(&self) -> ErcImages {
         let docs = &self.document_state;
         ErcImages {
-            roots: docs
-                .engines
-                .keys()
-                .map(|path| (path.clone(), self.image_root(path)))
-                .collect(),
+            roots: self.image_roots(),
             pending: pending_image_keys(docs),
         }
     }
 
     /// What a scan of `root` depends on in memory: the images of the open
-    /// sheets that resolve to it, the picks waiting for a save, and the
-    /// copies landed since.
-    fn asset_key(&self, root: &Path) -> u64 {
+    /// sheets that resolve to it (`roots`: each open sheet's root), the
+    /// picks waiting for a save, and the copies landed since.
+    fn asset_key(&self, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> u64 {
         let mut uses: Vec<(PathBuf, String, String)> = Vec::new();
         for (path, engine) in &self.document_state.engines {
-            if self.image_root(path) != root {
+            if roots.get(path).map(PathBuf::as_path) != Some(root) {
                 continue;
             }
             for used in image_uses([(path, engine.document())]) {
@@ -287,10 +255,11 @@ impl Signex {
             .assets
             .requested
             .contains_key(&root);
-        if !force && !known && !self.root_has_images(&root) {
+        let roots = self.image_roots();
+        if !force && !known && !self.root_has_images(&root, &roots) {
             return Task::none();
         }
-        let key = self.asset_key(&root);
+        let key = self.asset_key(&root, &roots);
         if !force && self.ui_state.image_cache.assets.requested.get(&root) == Some(&key) {
             return Task::none();
         }
@@ -303,8 +272,9 @@ impl Signex {
         Self::scan_task(scan, root, key, None)
     }
 
-    /// Whether an open sheet of `root` names an image or a pick waits.
-    fn root_has_images(&self, root: &Path) -> bool {
+    /// Whether an open sheet of `root` (by `roots`) names an image or a
+    /// pick waits.
+    fn root_has_images(&self, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> bool {
         !self.document_state.image_copies.is_empty()
             || self.document_state.engines.iter().any(|(path, engine)| {
                 engine
@@ -312,7 +282,7 @@ impl Signex {
                     .drawings
                     .iter()
                     .any(|d| matches!(d, SchDrawing::Image(_)))
-                    && self.image_root(path) == root
+                    && roots.get(path).map(PathBuf::as_path) == Some(root)
             })
     }
 
@@ -324,7 +294,7 @@ impl Signex {
     ) -> Task<Message> {
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || scan.run())
+                crate::io_ports::worker::run_job(move || scan.run())
                     .await
                     .map_err(|error| error.to_string())
             },
@@ -350,7 +320,7 @@ impl Signex {
     ) -> (CommandOutcome, Task<Message>) {
         let root = self.image_root(&sheet);
         let scan = self.asset_scan_of(&sheet);
-        let key = self.asset_key(&root);
+        let key = self.asset_key(&root, &self.image_roots());
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
         let task = Self::scan_task(scan, root, key, Some((waiting, sheet)));
@@ -382,7 +352,7 @@ impl Signex {
             return Task::none();
         };
         let (waiting, sheet) = *waiting;
-        self.finish_waiting_command(waiting, &sheet, move |_| match report {
+        self.finish_completed_command(waiting, &sheet, move |_| match report {
             Ok(report) => CommandOutcome::Answered(json!({
                 "root": root,
                 "folder": IMAGE_ASSET_DIR,

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use signex_types::schematic::{FillType, Point, SchDrawing, SelectedItem, SelectedKind};
 
 use super::super::Input;
-use super::{app_in, ask_with_task, call, line};
+use super::{app_in, ask_with_task, call, end_the_wire, line};
 use crate::app::{EditMsg, Message, Signex};
 use crate::dock::DockMessage;
 use crate::panels::{DrawingFieldId as F, PanelMsg};
@@ -256,12 +256,8 @@ fn reverting_the_agents_group_after_a_mid_typing_edit_keeps_the_persons_step() {
 
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, b) = typing_on_b(dir.path());
-    // `app_in` leaves a wire preview on `b` with no wire begun, a state no
-    // input reaches and no Esc ends; a revert waits for a wire, so this
-    // probe's person draws nothing.
-    let canvas = app.interaction_state.active_canvas_mut();
-    canvas.wire_preview.clear();
-    canvas.drawing_mode = false;
+    // A revert waits for a wire, so this probe's person draws nothing.
+    end_the_wire(&mut app);
     app.agent.journals_on = true;
     let depth = app.document_state.engines[&b].undo_position();
     let junctions = app.document_state.engines[&b].document().junctions.len();

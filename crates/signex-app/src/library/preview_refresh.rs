@@ -207,7 +207,7 @@ impl LibraryState {
                         && state.draft.row.symbol_ref == item.reference =>
                 {
                     if let Some(fresh) = reresolve(*result, item.kind, &item.reference) {
-                        state.gui.symbol = fresh;
+                        state.gui.set_symbol(fresh);
                     }
                 }
                 Resolved::Footprint(result)
@@ -265,7 +265,7 @@ pub fn preview_refresh_task(
     let turn = state.writes.read_turn(&plan.root);
     iced::Task::perform(
         async move {
-            let readout = tokio::task::spawn_blocking(move || {
+            let readout = crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 plan.read()
             })

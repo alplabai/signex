@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use iced::widget::{Space, container, row, scrollable};
-use iced::{Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
 use signex_widgets::{button, raw, text};
@@ -33,6 +33,9 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// Pure pad-layout standalone editing is what `.snxfpt` needs first.
 /// `mirror_card` is the editor's open Mirror card (mockup row 191). The
 /// chrome under the Active Bar starts below a bar drawn at `bar_size`.
+/// `grid_visible` is the app's grid toggle the canvas obeys (#2801).
+// The tab view reads independent slices of app state and owns none of them.
+#[allow(clippy::too_many_arguments)]
 pub fn view_footprint<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
@@ -41,6 +44,7 @@ pub fn view_footprint<'a>(
     show_layer_strip: bool,
     ui_family: &str,
     mirror_card: Option<&MirrorCard>,
+    grid_visible: bool,
 ) -> Element<'a, LibraryMessage> {
     use crate::library::editor::footprint::state::EditorMode;
     // v0.16.2.2 — footprint canvas uses Altium PCB-editor colours
@@ -58,7 +62,7 @@ pub fn view_footprint<'a>(
     // The canvas fills the tab: layer visibility lives in the Layers dock
     // panel, and the cursor and pad summary in the global status bar
     // (`footprint::status`), so nothing sits under the canvas (#2262).
-    let canvas_area = view_footprint_canvas(editor, tokens, (bg, grid), mirror_card);
+    let canvas_area = view_footprint_canvas(editor, tokens, (bg, grid), mirror_card, grid_visible);
 
     // Active bar floats OVER the canvas via Stack so the canvas
     // drawing area extends edge-to-edge behind it instead of being
@@ -197,16 +201,11 @@ fn view_footprint_layers_strip<'a>(
                 container(text(raw("")).size(TS.caption))
                     .width(Length::Fixed(SP.m))
                     .height(Length::Fixed(SP.m))
-                    .style(move |_: &Theme| iced::widget::container::Style {
-                        background: Some(iced::Background::Color(swatch)),
-                        border: Border {
-                            width: 1.0,
-                            radius: 2.0.into(),
-                            color: iced::Color { a: 0.5, ..swatch },
-                            ..Border::default()
-                        },
-                        ..iced::widget::container::Style::default()
-                    }),
+                    .style(crate::kit::surface::framed(
+                        Some(swatch),
+                        iced::Color { a: 0.5, ..swatch },
+                        2.0,
+                    )),
                 text(raw(layer.label())).size(TS.caption).color(label_color),
             ]
             .spacing(SP.s)
@@ -217,28 +216,9 @@ fn view_footprint_layers_strip<'a>(
             path: toggle_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleLayer(layer_standard)),
         })
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: if on {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.05,
-                )))
-            } else {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.01,
-                )))
-            },
-            border: Border {
-                width: 1.0,
-                radius: 2.0.into(),
-                color: if on {
-                    swatch
-                } else {
-                    iced::Color { a: 0.5, ..border }
-                },
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        });
+        .style(crate::kit::editor_faces::layer_toggle_pill(
+            on, swatch, border, 2.0,
+        ));
         row_widget = row_widget.push(pill.boxed());
     }
 
@@ -286,16 +266,11 @@ fn view_footprint_toolbar<'a>(
                 container(text(raw("")).size(TS.body))
                     .width(Length::Fixed(SP.m))
                     .height(Length::Fixed(SP.m))
-                    .style(move |_: &Theme| iced::widget::container::Style {
-                        background: Some(iced::Background::Color(swatch)),
-                        border: Border {
-                            width: 1.0,
-                            radius: 2.0.into(),
-                            color: iced::Color { a: 0.5, ..swatch },
-                            ..Border::default()
-                        },
-                        ..iced::widget::container::Style::default()
-                    }),
+                    .style(crate::kit::surface::framed(
+                        Some(swatch),
+                        iced::Color { a: 0.5, ..swatch },
+                        2.0,
+                    )),
                 text(raw(layer.label())).size(TS.body).color(label_color),
             ]
             .spacing(SP.m)
@@ -306,28 +281,12 @@ fn view_footprint_toolbar<'a>(
             path: toggle_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleLayer(layer_standard)),
         })
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: if on {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.05,
-                )))
-            } else {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.01,
-                )))
-            },
-            border: Border {
-                width: 1.0,
-                radius: crate::styles::RADIUS.into(),
-                color: if on {
-                    swatch
-                } else {
-                    iced::Color { a: 0.5, ..border }
-                },
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        });
+        .style(crate::kit::editor_faces::layer_toggle_pill(
+            on,
+            swatch,
+            border,
+            crate::styles::RADIUS,
+        ));
         row_widget = row_widget.push(pill.boxed());
     }
 
@@ -343,18 +302,11 @@ fn view_footprint_toolbar<'a>(
             path: auto_fit_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleAutoFit),
         })
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: Some(iced::Background::Color(iced::Color::from_rgba(
-                1.0, 1.0, 1.0, 0.02,
-            ))),
-            border: Border {
-                width: 1.0,
-                radius: crate::styles::RADIUS.into(),
-                color: border,
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        });
+        .style(crate::kit::editor_faces::white_wash_button(
+            0.02,
+            border,
+            crate::styles::RADIUS,
+        ));
 
     let save_path = editor.path.clone();
     let save_btn = button(
@@ -367,18 +319,11 @@ fn view_footprint_toolbar<'a>(
         path: save_path,
         msg: PrimitiveEdit::Save,
     })
-    .style(move |_: &Theme, _| iced::widget::button::Style {
-        background: Some(iced::Background::Color(iced::Color::from_rgba(
-            1.0, 1.0, 1.0, 0.02,
-        ))),
-        border: Border {
-            width: 1.0,
-            radius: crate::styles::RADIUS.into(),
-            color: border,
-            ..Border::default()
-        },
-        ..iced::widget::button::Style::default()
-    });
+    .style(crate::kit::editor_faces::white_wash_button(
+        0.02,
+        border,
+        crate::styles::RADIUS,
+    ));
 
     // v0.13.1 — Sketch mode toggle. Three pills (Normal / Sketch /
     // 3D View) sit between the layer toggles and the auto-fit /
@@ -395,24 +340,11 @@ fn view_footprint_toolbar<'a>(
                 path,
                 msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SetMode(target)),
             })
-            .style(move |_: &Theme, _| iced::widget::button::Style {
-                background: if active {
-                    Some(iced::Background::Color(iced::Color::from_rgba(
-                        1.0, 1.0, 1.0, 0.08,
-                    )))
-                } else {
-                    Some(iced::Background::Color(iced::Color::from_rgba(
-                        1.0, 1.0, 1.0, 0.02,
-                    )))
-                },
-                border: Border {
-                    width: 1.0,
-                    radius: crate::styles::RADIUS.into(),
-                    color: border,
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            })
+            .style(crate::kit::editor_faces::white_wash_button(
+                if active { 0.08 } else { 0.02 },
+                border,
+                crate::styles::RADIUS,
+            ))
     };
     let mode = editor.gui.state.mode;
     let mode_row = row![
@@ -464,6 +396,7 @@ pub(super) fn view_footprint_canvas<'a>(
     tokens: &'a ThemeTokens,
     (bg, grid): (iced::Color, iced::Color),
     mirror_card: Option<&MirrorCard>,
+    grid_visible: bool,
 ) -> Element<'a, LibraryMessage> {
     let border = theme_ext::border_color(tokens);
 
@@ -497,6 +430,7 @@ pub(super) fn view_footprint_canvas<'a>(
         // The Mirror ghost draws what the card's OK writes (mockup row 191).
         mirror_card: shown_mirror_card(editor, mirror_card),
         body_3d: Some(BodyBox::of(editor.primitive())),
+        grid_visible,
     };
     let canvas_widget: Element<'a, LibraryMessage> = iced::widget::canvas(prog)
         .width(Length::Fill)
@@ -506,19 +440,9 @@ pub(super) fn view_footprint_canvas<'a>(
     let translated = canvas_widget.map(move |msg| translate_footprint_canvas_msg(msg, &path));
 
     container(translated)
-        .padding(0)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(bg)),
-            border: Border {
-                width: 1.0,
-                radius: 0.0.into(),
-                color: border,
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(crate::kit::surface::framed(Some(bg), border, 0.0))
         .boxed()
 }
 
@@ -535,6 +459,18 @@ pub(super) fn view_footprint_canvas<'a>(
 /// ahead of the general arm) is directly testable.
 fn translate_footprint_canvas_msg(msg: LibraryMessage, path: &Path) -> LibraryMessage {
     match msg {
+        // A sketch drag tick runs as `footprint_sketch_move` (#3720).
+        LibraryMessage::EditorEvent {
+            msg:
+                EditorMsg::Footprint(
+                    tick @ (FootprintEditorMsg::SketchMovePoint { .. }
+                    | FootprintEditorMsg::SketchMoveLine { .. }),
+                ),
+            ..
+        } => LibraryMessage::SketchDragTicked {
+            path: path.to_path_buf(),
+            tick,
+        },
         LibraryMessage::EditorEvent {
             msg: EditorMsg::Footprint(msg),
             ..
@@ -613,6 +549,26 @@ mod tests {
                 ..
             } => {}
             other => panic!("expected uniform Footprint passthrough, got {other:?}"),
+        }
+    }
+
+    // A sketch drag tick runs as `footprint_sketch_move` (#3720), so it
+    // leaves the canvas as a drag event of the editor's path.
+    #[test]
+    fn a_sketch_drag_tick_becomes_a_drag_event_of_the_editor_path() {
+        let path = PathBuf::from("t.snxfpt");
+        let id = signex_sketch::id::SketchEntityId::new();
+        let tick = FootprintEditorMsg::SketchMovePoint {
+            id,
+            dx: 1.0,
+            dy: 0.0,
+        };
+        match translate_footprint_canvas_msg(wrap(tick), &path) {
+            LibraryMessage::SketchDragTicked {
+                path: to,
+                tick: FootprintEditorMsg::SketchMovePoint { id: moved, .. },
+            } => assert_eq!((to, moved), (path, id)),
+            other => panic!("expected a sketch drag event, got {other:?}"),
         }
     }
 

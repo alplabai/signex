@@ -95,16 +95,6 @@ impl<'a> Lexer<'a> {
         self.src[self.cursor..].chars().next()
     }
 
-    /// Consume characters while `pred` holds.
-    fn eat_while(&mut self, pred: impl Fn(char) -> bool) {
-        while let Some(c) = self.peek_char() {
-            if !pred(c) {
-                break;
-            }
-            self.cursor += c.len_utf8();
-        }
-    }
-
     /// Produce the next token, advancing the cursor.
     pub(crate) fn next_token(&mut self) -> Result<Spanned, ExprError> {
         self.skip_ws();
@@ -218,42 +208,86 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// Eat a quantity literal: digits/dot followed by an optional unit
-    /// suffix. The cursor is positioned at a digit when this is called.
+    /// Eat a quantity literal ([`quantity_end`]). The cursor is positioned
+    /// at a digit when this is called.
     fn lex_quantity(&mut self) -> Token {
         let start = self.cursor;
-        self.eat_while(|c| c.is_ascii_digit() || c == '.');
-        // Unit letters (no underscores or digits — those would be a
-        // separate identifier or token).
-        let suffix_start = self.cursor;
-        self.eat_while(is_unit_char);
-        // RKM: a lone prefix letter followed by digits is the decimal point.
-        let marker = &self.src[suffix_start..self.cursor];
-        let is_rkm = marker.chars().count() == 1
-            && prefix_factor(marker).is_some()
-            && self.peek_char().is_some_and(|c| c.is_ascii_digit());
-        if is_rkm {
-            self.eat_while(|c| c.is_ascii_digit());
-            self.eat_while(is_unit_char);
-        }
+        self.cursor = quantity_end(self.src, start);
         Token::Quantity(self.src[start..self.cursor].to_string())
     }
 
-    /// Eat an identifier: `[a-zA-Z_][a-zA-Z0-9_]*`, then any `.name`
-    /// segments of a path. The cursor is on an alpha or underscore when
-    /// this is called.
+    /// Eat an identifier ([`identifier_end`]). The cursor is on an alpha
+    /// or underscore when this is called.
     fn lex_ident(&mut self) -> Token {
         let start = self.cursor;
-        let ident_char = |c: char| c.is_ascii_alphanumeric() || c == '_';
-        self.eat_while(ident_char);
-        while self.peek_byte() == Some(b'.')
-            && self
-                .peek_byte_at(1)
-                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-        {
-            self.cursor += 1;
-            self.eat_while(ident_char);
-        }
+        self.cursor = identifier_end(self.src, start);
         Token::Ident(self.src[start..self.cursor].to_string())
+    }
+}
+
+/// The end of the run of characters from `at` that `keep` accepts.
+fn eat_while(source: &str, at: usize, keep: impl Fn(char) -> bool) -> usize {
+    source[at..]
+        .char_indices()
+        .find(|&(_, c)| !keep(c))
+        .map_or(source.len(), |(i, _)| at + i)
+}
+
+/// The end of the quantity literal starting at the digit at `at`: digits
+/// and dots, then unit letters (no underscores or digits: those would be a
+/// separate identifier or token). A lone prefix letter followed by digits
+/// is RKM's decimal point, and the digits and a unit after it belong to
+/// the literal too.
+pub(crate) fn quantity_end(source: &str, at: usize) -> usize {
+    let digits_end = eat_while(source, at, |c| c.is_ascii_digit() || c == '.');
+    let suffix_end = eat_while(source, digits_end, is_unit_char);
+    let marker = &source[digits_end..suffix_end];
+    let is_rkm = marker.chars().count() == 1
+        && prefix_factor(marker).is_some()
+        && source[suffix_end..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_digit());
+    if !is_rkm {
+        return suffix_end;
+    }
+    let rkm_digits_end = eat_while(source, suffix_end, |c| c.is_ascii_digit());
+    eat_while(source, rkm_digits_end, is_unit_char)
+}
+
+/// The end of the identifier starting at `at`: `[a-zA-Z_][a-zA-Z0-9_]*`,
+/// then any `.name` segments of a path.
+pub(crate) fn identifier_end(source: &str, at: usize) -> usize {
+    let ident_char = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut end = eat_while(source, at, ident_char);
+    let bytes = source.as_bytes();
+    while bytes.get(end) == Some(&b'.')
+        && bytes
+            .get(end + 1)
+            .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+    {
+        end = eat_while(source, end + 1, ident_char);
+    }
+    end
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::*;
+
+    /// The scanners `rename.rs` shares end each literal and name where the
+    /// lexer ends its token.
+    #[test]
+    fn the_shared_scanners_end_where_the_lexer_ends_a_token() {
+        for (src, end) in [("2mm+", 3), ("4k7*", 3), ("2n2F)", 4), ("1.5 mm", 3)] {
+            assert_eq!(quantity_end(src, 0), end, "{src}");
+            let token = Lexer::new(src).next_token().expect("a token").tok;
+            assert_eq!(token, Token::Quantity(src[..end].to_string()), "{src}");
+        }
+        for (src, end) in [("R1.Value+", 8), ("pitch2 ", 6), ("a._b.c(", 6), ("x.1", 1)] {
+            assert_eq!(identifier_end(src, 0), end, "{src}");
+            let token = Lexer::new(src).next_token().expect("a token").tok;
+            assert_eq!(token, Token::Ident(src[..end].to_string()), "{src}");
+        }
     }
 }

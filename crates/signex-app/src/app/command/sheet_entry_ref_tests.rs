@@ -47,6 +47,7 @@ fn sheet_symbol(name: &str, entries: &[(&str, (f64, f64))]) -> ChildSheet {
             })
             .collect(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -125,6 +126,28 @@ fn a_sheet_name_with_a_space_is_a_sheet_entry_reference() {
         panic!("not answered: {outcome:?}");
     };
     assert_eq!(report["ends"][1]["ref"], "Power Stage.SDA");
+}
+
+/// #2182: a sheet name that opens with a bracket is a name, not a point form.
+#[test]
+fn a_sheet_name_opening_with_a_bracket_is_a_sheet_entry_reference() {
+    let mut named = top();
+    named.child_sheets[0].name = "(old) PSU".into();
+    named.child_sheets[0].pins[0].name = "VIN".into();
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_of(&dir, named);
+    let outcome = run(&mut app, "place_wire", &["start=U1.2", "end=(old) PSU.VIN"]);
+    let CommandOutcome::Answered(report) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(report["ends"][1]["ref"], "(old) PSU.VIN");
+    assert_eq!(report["ends"][1]["at"], serde_json::json!([SDA.0, SDA.1]));
+    let outcome = run(
+        &mut app,
+        "place_net_label",
+        &["at=(old) PSU.VIN", "text=VIN"],
+    );
+    assert_eq!(outcome, CommandOutcome::Ran);
 }
 
 #[test]

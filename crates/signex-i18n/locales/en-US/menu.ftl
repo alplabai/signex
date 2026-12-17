@@ -166,6 +166,8 @@ ctx-dock-back = Dock back
 # Menu of a component row of the Components panel (the verb "place").
 ctx-components-row-place = Place
 ctx-components-row-edit = Edit Component
+# Greyed unless exactly one placed part is selected on the canvas (#1297).
+ctx-components-row-swap = Swap Selected Part
 ctx-components-row-copy-part-number = Copy Part Number
 # Grid sizes of the footprint editor's grid picker. The unit is part of the text.
 ctx-grid-1-mil = 1 Mil
@@ -422,3 +424,24 @@ ctx-tree-show-history = Show History
 # Add New to Project row that opens New Schematic with the sheet template
 # cards (mockup row 216).
 ctx-add-schematic-from-template = Schematic from template…
+# schematic-layout-ui
+# #3666, mockup rows m232-m234: the layout rules and modules rows of the
+# menu bar and the canvas menu.
+menu-view-show-sheet-keepouts = Show Sheet Keepouts
+menu-design-schematic-layout-rules = Schematic Layout Rules…
+menu-design-schematic-layout = Schematic Layout Rules
+menu-design-draw-keepout = Draw Keepout
+menu-design-modules = Modules
+menu-design-new-module = New Module from Selection
+ctx-drawing-policy = Drawing Policy
+ctx-policy-use-class = Use net class
+ctx-policy-use-default = Use default
+ctx-edit-drawing-policy = Edit Drawing Policy…
+ctx-module = Module
+# $module is a module's title.
+ctx-module-add-to = Add to { $module }
+ctx-module-remove = Remove from Module
+ctx-module-new = New Module from Selection
+ctx-sheet-rules = Sheet Rules
+ctx-sheet-draw-keepout = Draw Keepout
+ctx-edit-sheet-rules = Edit Sheet Rules…

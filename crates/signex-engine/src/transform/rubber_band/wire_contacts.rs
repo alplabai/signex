@@ -145,9 +145,10 @@ pub fn carried_points(
 /// The selected wires among `points` that cannot be carried whole, read with
 /// the move applied to `document`: a point whose carry would make the
 /// reconcile dot a contact that had no dot (`carried_point_bails`). Such a
-/// wire moves plainly at every point; carrying only its other points could
-/// reroute a wire both share and part a net the plain move keeps. Judged with
-/// the bends `policy` asks for (its drag wiring mode), as the carry makes them.
+/// wire moves plainly at every point in the unguarded grip pass
+/// ([`follow_moved_wires`]): carrying only its other points could reroute a
+/// wire both share and part a net the plain move keeps, and nothing would
+/// check it. Judged with the bends `policy` asks for, as the carry makes them.
 #[must_use]
 pub fn bailing_wires(
     document: &SchematicSheet,
@@ -173,7 +174,41 @@ pub fn bailing_wires(
     out
 }
 
-/// Carry `points` (none of a bailing wire) by the rules of the module docs,
+/// The old keys of `points` that cannot be carried, read with the move
+/// applied to `document`: those whose carry would make the reconcile dot a
+/// contact that had no dot (`carried_point_bails`). The guarded move moves
+/// only these plainly and still carries the wire's other points; its rounds
+/// check the result against the intent like any other (#2521). The verdict
+/// of one point does not depend on the others, so a carry of the rest finds
+/// none bailing. Judged with the bends `policy` asks for, as the carry makes
+/// them.
+#[must_use]
+pub fn bailing_points(
+    document: &SchematicSheet,
+    points: &[WirePoint],
+    items: &[SelectedItem],
+    policy: &Policy,
+) -> HashSet<Key> {
+    if points.is_empty() {
+        return HashSet::new();
+    }
+    let moves: Vec<Move> = points.iter().map(WirePoint::as_move).collect();
+    // Only read: no wire is added, so no id is drawn.
+    let mut no_ids = SequentialIds::default();
+    let env = carry_env(
+        document,
+        &moves,
+        selected_of(items),
+        policy.clone(),
+        &mut no_ids,
+    );
+    (moves.iter())
+        .map(|mv| pt_key(&mv.old))
+        .filter(|&at| env.carried_point_bails(at))
+        .collect()
+}
+
+/// Carry `points` (none that bails) by the rules of the module docs,
 /// with the move applied to `document`, under the guard's `policy`. New wires
 /// take their ids from `ids`.
 pub fn carry_points(

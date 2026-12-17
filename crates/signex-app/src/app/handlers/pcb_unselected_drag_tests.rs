@@ -247,7 +247,8 @@ fn an_unselected_track_drags_and_stretches_the_tracks_joined_to_it() {
         assert!(canvas.previews_drag(), "the drag previews on the board");
         let following = canvas.drag_preview_following().to_vec();
         let drawn = carried_board(r.board(), &carry.carried(), &following, carry.delta);
-        with_stretched_tracks(drawn, r.board(), carry, &following).segments
+        let mut ids = signex_types::object_id::UuidV7Ids;
+        with_stretched_tracks(drawn, r.board(), carry, &following, &mut ids).segments
     };
     r.release(p(7.5, 3.0));
     assert_eq!(r.track(DRAGGED), (p(5.0, 3.0), p(10.0, 3.0)), "moved whole");

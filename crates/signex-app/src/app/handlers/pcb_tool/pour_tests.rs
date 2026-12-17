@@ -9,7 +9,7 @@ use super::form_tests::{form, panel};
 use super::pour_cut_tests::draw_pour;
 use super::tests::{app_with_board, board_of, click, escape, run, undo};
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::{Message, Signex};
+use crate::app::{Message, Signex, land_board_work};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::panels::pcb_primitive_properties::{
@@ -32,10 +32,13 @@ fn area_panel(app: &Signex) -> ZoneFacts {
     }
 }
 
-/// Draws the pour and picks it with a click inside it, off the track.
+/// Draws the pour and picks it with a click inside it, off the track; its
+/// fill landed.
 fn picked_pour(app: &mut Signex) -> PrimitiveTarget {
     draw_pour(app);
+    land_board_work(app);
     click(app, 5.0, 3.0);
+    land_board_work(app);
     area_panel(app).common.target
 }
 
@@ -60,6 +63,7 @@ fn typed_and_entered(
             field,
         },
     );
+    land_board_work(app);
 }
 
 #[test]
@@ -158,6 +162,7 @@ fn repour_selected_needs_a_selected_pour_and_reports_it() {
     click(&mut app, 5.0, 3.0);
     let reported_before = crate::diagnostics::logged_count(reported);
     run(&mut app, "repour_selected");
+    land_board_work(&mut app);
     assert!(crate::diagnostics::logged_count(reported) > reported_before);
     let fills = app
         .current_pour_fills(&path)
@@ -167,6 +172,7 @@ fn repour_selected_needs_a_selected_pour_and_reports_it() {
     escape(&mut app);
     let reported_before = crate::diagnostics::logged_count(reported);
     run(&mut app, "repour_all");
+    land_board_work(&mut app);
     assert!(crate::diagnostics::logged_count(reported) > reported_before);
     assert_eq!(
         serde_json::to_string(board_of(&app, &path)).unwrap(),
@@ -246,6 +252,7 @@ fn unfill_selected_is_one_step_and_repour_fills_the_pour_again() {
     );
 
     run(&mut app, "unfill_selected");
+    land_board_work(&mut app);
     let zone = &board_of(&app, &path).zones[0];
     assert!(zone.is_unfilled_pour() && !zone.is_shelved_pour());
     assert_eq!(zone.outline, outline, "the outline stays");
@@ -260,6 +267,7 @@ fn unfill_selected_is_one_step_and_repour_fills_the_pour_again() {
             target: target.clone(),
         }),
     );
+    land_board_work(&mut app);
     assert!(!board_of(&app, &path).zones[0].unfilled, "Repour fills it");
     assert_eq!(steps(&app, &path), at_start + 2, "one undo step");
     let (_, pieces) = area_panel(&app).copper.expect("the fill is computed");
@@ -348,7 +356,9 @@ fn repour_all_reports_its_group_and_undo_takes_the_repour_back() {
     let document = format!("document={}", path.display());
     let args = CommandArgs::parse_operands(&command, &[&document]).expect("operands parse");
     let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
-    let (outcome, _task) = app.run_command_request(agent, CommandRequest::new(command, args));
+    let subject = app.agent_subject();
+    let (outcome, _task) =
+        app.run_command_request(agent, subject, CommandRequest::new(command, args));
 
     assert!(
         matches!(

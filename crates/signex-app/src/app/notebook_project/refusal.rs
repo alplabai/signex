@@ -124,14 +124,30 @@ pub(crate) fn reserved_target(target: &std::path::Path) -> Result<(), Translatab
 }
 
 /// The file an export writes, `path` resolved against the project folder
-/// `project_dir`: refused unless its extension is `extension`, when it
-/// names a Signex document (`.snx*`) or a reserved place
-/// ([`reserved_target`]), and when it exists without `overwrite`.
+/// `project_dir`: refused as [`export_path`] refuses it, and when it exists
+/// without `overwrite`.
 pub(crate) fn export_target(
     project_dir: &std::path::Path,
     path: &std::path::Path,
     extension: &str,
     overwrite: bool,
+) -> Result<std::path::PathBuf, Translatable> {
+    let target = export_path(project_dir, path, extension)?;
+    let shown = target.display().to_string();
+    if !overwrite && target.exists() {
+        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS).arg("value", shown));
+    }
+    Ok(target)
+}
+
+/// `path` resolved against the project folder `project_dir`, without
+/// looking at the disk: refused unless its extension is `extension`, when it
+/// names a Signex document (`.snx*`) or a reserved place
+/// ([`reserved_target`]).
+pub(crate) fn export_path(
+    project_dir: &std::path::Path,
+    path: &std::path::Path,
+    extension: &str,
 ) -> Result<std::path::PathBuf, Translatable> {
     let target = if path.is_absolute() {
         path.to_path_buf()
@@ -153,9 +169,6 @@ pub(crate) fn export_target(
         return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_BAD_TARGET_EXT)
             .arg("ext", format!(".{extension}"))
             .arg("value", shown));
-    }
-    if !overwrite && target.exists() {
-        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS).arg("value", shown));
     }
     Ok(target)
 }

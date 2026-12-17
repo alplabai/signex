@@ -9,8 +9,8 @@ use signex_types::designator::compare_references;
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{Footprint, Pad};
 use signex_types::schematic::{
-    InstancePath, LabelType, LibPin, PIN_LENGTH_MM, Point, SchematicSheet, Symbol, SymbolTransform,
-    instance_pins, pin_direction,
+    InstancePath, LabelType, LibPin, Point, SchematicSheet, Symbol, SymbolTransform, instance_pins,
+    pin_outward, same_net_name,
 };
 use uuid::Uuid;
 
@@ -249,7 +249,7 @@ fn pad_row(input: &TakeInput, fp: &Footprint, pad: &Pad, on_pad: &[&PadPin]) -> 
     };
     let same = match on_pad {
         [] => board.is_none(),
-        pins => pins.iter().all(|p| schematic(p) == board),
+        pins => pins.iter().all(|p| same_pad_net(schematic(p), board)),
     };
     if same {
         return None;
@@ -301,6 +301,16 @@ fn pad_row(input: &TakeInput, fp: &Footprint, pad: &Pad, on_pad: &[&PadPin]) -> 
     })
 }
 
+/// Whether a pin's schematic net and its pad's board net are one net. Names
+/// compare by join key (#3682): a pin on the net shown as `" VCC "` is on
+/// the board's `VCC`.
+fn same_pad_net(schematic: Option<&str>, board: Option<&str>) -> bool {
+    match (schematic, board) {
+        (Some(a), Some(b)) => same_net_name(a, b),
+        (a, b) => a == b,
+    }
+}
+
 fn blank_move(fp: &Footprint, sheet: InstancePath) -> PinMove {
     PinMove {
         footprint: fp.uuid,
@@ -325,24 +335,8 @@ fn blocked_row(key: TakeKey, mv: PinMove, why: TakeBlock) -> TakeRow {
 /// The pin's tip in sheet space and the unit vector from its body end to
 /// the tip.
 fn pin_ends(symbol: &Symbol, pin: &LibPin) -> (Point, (f64, f64)) {
-    let xform = SymbolTransform::from_symbol(symbol);
-    let p = &pin.pin;
-    let (dx, dy) = pin_direction(p.rotation);
-    let len = if p.length > 0.0 {
-        p.length
-    } else {
-        PIN_LENGTH_MM
-    };
-    let tip = xform.apply(p.position);
-    let inner = xform.apply(Point::new(p.position.x + dx * len, p.position.y + dy * len));
-    let (ox, oy) = (tip.x - inner.x, tip.y - inner.y);
-    let norm = ox.hypot(oy);
-    let outward = if norm > 0.0 {
-        (ox / norm, oy / norm)
-    } else {
-        (1.0, 0.0)
-    };
-    (tip, outward)
+    let tip = SymbolTransform::from_symbol(symbol).apply(pin.pin.position);
+    (tip, pin_outward(pin, symbol))
 }
 
 /// Whether any wire or label the detach takes off is locked.
@@ -371,12 +365,12 @@ fn board_label(
         .sheet
         .labels
         .iter()
-        .filter(|l| sheet.label_nets.get(&l.uuid).is_some_and(|n| n == net))
+        .filter(|l| (sheet.label_nets.get(&l.uuid)).is_some_and(|n| same_net_name(n, net)))
         .min_by(|a, b| a.text.cmp(&b.text));
     if let Some(label) = found {
         return Ok((label.label_type, label.text.clone()));
     }
-    if input.net_names.contains(net) {
+    if input.net_names.iter().any(|n| same_net_name(n, net)) {
         return Err(TakeBlock::NetNotOnSheet(net.to_string()));
     }
     let kind = if sheet.placement.is_root() {

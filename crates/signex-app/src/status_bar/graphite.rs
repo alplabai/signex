@@ -2,15 +2,19 @@
 //! read-out texts and the small controls the clusters are made of. Legacy
 //! themes never reach these helpers.
 
+#[cfg(test)]
+use iced::Background;
 use iced::widget::{Text, Widget, container, row};
-use iced::{Background, Border, Color, Element, Padding, Theme};
+use iced::{Color, Element, Padding, Theme};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::coord::Unit;
+use signex_types::measure::mm_per;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
 
 use super::ViewAngleReadout;
 use crate::app::StatusBarRequest;
+use crate::kit::{bar_faces, inset, note_face, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, HAIRLINE, LINE_HEIGHT, Radii, Spacing, TypeScale, ti};
 
@@ -120,23 +124,11 @@ pub fn snap_pill(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (fill, ink) = if snapping {
-        (Some(Background::Color(r.ok_soft)), ti(tokens.success))
+        (Some(r.ok_soft), ti(tokens.success))
     } else {
         (None, r.ink3)
     };
-    let hover = ti(tokens.hover);
-    move |_, status| button::Style {
-        background: match (status, fill) {
-            (button::Status::Hovered, None) => Some(Background::Color(hover)),
-            _ => fill,
-        },
-        text_color: ink,
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::snap_pill(fill, ink, ti(tokens.hover), BAR_CONTROL_RADIUS)
 }
 
 /// Active-layer pill: the `selected` fill and ink, a `hover` fill under the
@@ -146,33 +138,13 @@ pub fn layer_pill(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (fill, ink, hover) = (r.selected, r.selected_ink, ti(tokens.hover));
-    move |_, status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered | button::Status::Pressed => hover,
-            _ => fill,
-        })),
-        text_color: ink,
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::flat_swap((fill, hover), ink, BAR_CONTROL_RADIUS)
 }
 
 /// The active layer as a plain label (Strip layer switcher, mockup row 6):
 /// no fill, no hover, the text ink.
 pub fn layer_label(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let ink = ti(tokens.text);
-    move |_| container::Style {
-        background: None,
-        text_color: Some(ink),
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    bar_faces::label_frame(ti(tokens.text), BAR_CONTROL_RADIUS)
 }
 
 /// The selection summary as a button: a sunken pill in the text ink, since
@@ -181,18 +153,7 @@ pub fn selection_pill(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (sunken, ink, hover) = (resolve(tokens).sunken, ti(tokens.text), ti(tokens.hover));
-    move |_, status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered | button::Status::Pressed => hover,
-            _ => sunken,
-        })),
-        text_color: ink,
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::flat_swap((sunken, hover), ink, BAR_CONTROL_RADIUS)
 }
 
 /// The bordered Panels button.
@@ -201,38 +162,14 @@ pub fn panels_button(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (raised, line) = (resolve(tokens).raised, ti(tokens.border));
     let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
-    move |_, status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered | button::Status::Pressed => hover,
-            _ => raised,
-        })),
-        text_color: ink,
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::bordered_swap((raised, hover), line, ink, BAR_CONTROL_RADIUS)
 }
 
 /// The popover surface: raised fill, hairline, card radius, floating shadow.
 pub fn popup(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let (raised, line, ink) = (resolve(tokens).raised, ti(tokens.border), ti(tokens.text));
     let shadow = crate::styles::floating_shadow(tokens);
-    move |_| container::Style {
-        background: Some(Background::Color(raised)),
-        text_color: Some(ink),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
+    bar_faces::popover(raised, ink, line, (Radii::GRAPHITE.card, shadow))
 }
 
 /// A popover row: flat, with a `hover` fill and the small radius.
@@ -240,18 +177,7 @@ pub fn popup_row(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
-    move |_, status| button::Style {
-        background: match status {
-            button::Status::Hovered | button::Status::Pressed => Some(Background::Color(hover)),
-            _ => None,
-        },
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    note_face::hover_row(hover, ink, iced::border::rounded(Radii::GRAPHITE.small))
 }
 
 /// The picked row of a popover list: the `selected` fill and ink, hovered or
@@ -261,15 +187,7 @@ pub fn popup_row_active(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (fill, ink) = (r.selected, r.selected_ink);
-    move |_, _| button::Style {
-        background: Some(Background::Color(fill)),
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::solid_face(fill, ink, Radii::GRAPHITE.small)
 }
 
 /// Ink of the "open" check mark in a popover row.
@@ -288,10 +206,7 @@ pub(super) fn rule<'a>(tokens: &ThemeTokens) -> Element<'a, StatusBarRequest> {
     container(iced::widget::Space::new())
         .width(HAIRLINE)
         .height(RULE_HEIGHT)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(ink)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(ink)))
         .boxed()
 }
 
@@ -308,11 +223,20 @@ pub(super) fn zoom_text(i18n: &I18n, zoom: f64) -> Localized {
 
 /// The cursor readout: `(x, y)` as numbers in `unit`.
 pub(super) fn coord_values(unit: Unit, x: f64, y: f64) -> (String, String) {
+    let (decimals, per) = (status_decimals(unit), mm_per(unit));
+    (
+        format!("{:.*}", decimals, x / per),
+        format!("{:.*}", decimals, y / per),
+    )
+}
+
+/// Decimals the status bar shows a length with in `unit`.
+fn status_decimals(unit: Unit) -> usize {
     match unit {
-        Unit::Mm => (format!("{x:.3}"), format!("{y:.3}")),
-        Unit::Mil => (format!("{:.1}", x / 0.0254), format!("{:.1}", y / 0.0254)),
-        Unit::Inch => (format!("{:.4}", x / 25.4), format!("{:.4}", y / 25.4)),
-        Unit::Micrometer => (format!("{:.0}", x * 1000.0), format!("{:.0}", y * 1000.0)),
+        Unit::Mm => 3,
+        Unit::Mil => 1,
+        Unit::Inch => 4,
+        Unit::Micrometer => 0,
     }
 }
 
@@ -336,23 +260,22 @@ pub(super) fn no_cursor_texts(i18n: &I18n) -> (Localized, Localized) {
 
 /// A grid spacing in `unit`, with its unit symbol.
 pub(crate) fn grid_value(size_mm: f32, unit: Unit) -> String {
-    let mm = f64::from(size_mm);
-    match unit {
-        Unit::Mm => format!("{mm:.3} {unit}"),
-        Unit::Mil => format!("{:.1} {unit}", mm / 0.0254),
-        Unit::Inch => format!("{:.4} {unit}", mm / 25.4),
-        Unit::Micrometer => format!("{:.0} {unit}", mm * 1000.0),
-    }
+    let value = f64::from(size_mm) / mm_per(unit);
+    format!("{:.*} {unit}", status_decimals(unit), value)
 }
 
 /// The Grid span's value: the spacing in `unit`, or "OFF". Millimetres drop
-/// trailing zeros ("1.27 mm"), as the mockup's read-out does.
+/// trailing zeros ("1.27 mm"), as the mockup's read-out does, and keep four
+/// places so 1 mil reads 0.0254 mm, as the grid picker captions it.
 pub(super) fn grid_label(visible: bool, size_mm: f32, unit: Unit) -> String {
     if !visible {
         return "OFF".to_string();
     }
     match unit {
-        Unit::Mm => format!("{} {unit}", (f64::from(size_mm) * 1000.0).round() / 1000.0),
+        Unit::Mm => format!(
+            "{} {unit}",
+            (f64::from(size_mm) * 10_000.0).round() / 10_000.0
+        ),
         _ => grid_value(size_mm, unit),
     }
 }
@@ -382,7 +305,7 @@ pub(super) fn mono_button(
     request: StatusBarRequest,
 ) -> button::Button<'static, StatusBarRequest, Text<'static>> {
     button(label)
-        .padding([1.0, SP.s])
+        .padding(bar_faces::readout_pad(SP.s))
         .style(button::text)
         .on_press(request)
 }
@@ -398,11 +321,11 @@ pub(super) fn footprint_grid_readout<'a>(
         .spacing(SP.xs)
         .align_y(iced::Alignment::Center);
     let toggle = button(face)
-        .padding([1.0, SP.s])
+        .padding(bar_faces::readout_pad(SP.s))
         .style(button::text)
         .on_press(StatusBarRequest::ToggleGrid);
     let caret = button(super::board::layer_chevron(tokens))
-        .padding([1.0, SP.xs])
+        .padding(bar_faces::readout_pad(SP.xs))
         .style(button::text)
         .on_press(StatusBarRequest::GridCaretClicked { window: None });
     row![toggle.boxed(), caret.boxed()]
@@ -425,7 +348,7 @@ pub(super) fn view_angle<'a>(
                 .spacing(SP.xs)
                 .align_y(iced::Alignment::Center),
         )
-        .padding([1.0, SP.s])
+        .padding(bar_faces::readout_pad(SP.s))
         .style(button::text)
         .on_press(StatusBarRequest::ViewAngleClicked);
         let tip = container(text(r.tooltip).size(TS.body))
@@ -445,27 +368,22 @@ pub(super) fn view_angle<'a>(
         .on_submit(StatusBarRequest::ViewAngleSubmitted)
         .font(mono_font())
         .size(TS.body)
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         // Room for "-359.9" in the mono face.
         .width(TS.body * 5.0)
-        .style(move |_: &Theme, status| signex_widgets::text_input::Style {
-            background: Background::Color(field_bg),
-            border: Border {
-                width: 1.0,
-                color: match status {
-                    signex_widgets::text_input::Status::Focused { .. } => accent,
-                    _ => line,
-                },
-                radius: BAR_CONTROL_RADIUS.into(),
-                ..Border::default()
+        .style(bar_faces::focus_edged_input(
+            field_bg,
+            (line, accent),
+            BAR_CONTROL_RADIUS,
+            bar_faces::InputInk {
+                placeholder: muted,
+                value: ink,
+                selection: Color { a: 0.4, ..accent },
             },
-            placeholder: muted,
-            value: ink,
-            selection: Color { a: 0.4, ..accent },
-        });
+        ));
     row![
         button(caption)
-            .padding([1.0, SP.s])
+            .padding(bar_faces::readout_pad(SP.s))
             .style(button::text)
             .on_press(StatusBarRequest::ViewAngleClicked),
         field,
@@ -513,6 +431,14 @@ mod tests {
         assert_eq!(grid_label(false, 1.27, Unit::Mm), "OFF");
     }
 
+    /// Every mil rung reads in mm as the grid picker captions it (#2801).
+    #[test]
+    fn a_mil_step_reads_its_full_mm_value() {
+        assert_eq!(grid_label(true, 0.0254, Unit::Mm), "0.0254 mm");
+        assert_eq!(grid_label(true, 0.635, Unit::Mm), "0.635 mm");
+        assert_eq!(grid_label(true, 0.025, Unit::Mm), "0.025 mm");
+    }
+
     /// The unit sits after Y, not by the grid, so the Grid read-out always
     /// names its own unit (mockup row 6, accepted by Caner).
     #[test]
@@ -541,6 +467,17 @@ mod tests {
             ("1270".to_string(), "-2500".to_string())
         );
         assert_eq!(grid_label(true, 0.127, Unit::Micrometer), "127 um");
+    }
+
+    /// Sub-micrometre positions round to the nearest whole micrometre.
+    #[test]
+    fn micrometres_round_to_the_nearest_whole_one() {
+        assert_eq!(
+            coord_values(Unit::Micrometer, 1.2346, 0.0004),
+            ("1235".to_string(), "0".to_string())
+        );
+        assert_eq!(grid_value(0.0254, Unit::Micrometer), "25 um");
+        assert_eq!(grid_value(0.0254, Unit::Mil), "1.0 mil");
     }
 
     /// X and Y are numbers only; the unit is written once, after Y.

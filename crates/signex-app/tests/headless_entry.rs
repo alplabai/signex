@@ -24,10 +24,21 @@ const PROBE_ENV: &str = "SIGNEX_HEADLESS_ENTRY_PROBE";
 
 fn run_probe(scenario: &str) {
     let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args(["probe", "--exact", "--nocapture", "--test-threads=1"])
+        .args([
+            "headless_entry::probe",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(PROBE_ENV, scenario)
         .output()
         .expect("run the probe");
+    // The child ran its probe: one test, not none (#3969).
+    let ran = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        ran.contains("ok. 1 passed;"),
+        "the probe ran no test:\n{ran}"
+    );
     assert!(
         output.status.success(),
         "scenario {scenario} failed:\n{}\n{}",
@@ -68,6 +79,13 @@ fn a_headless_boot_is_refused_without_a_config_root_override() {
     run_probe("no_override");
 }
 
+/// ADR-0006 N12: headless ports alone do not make a headless app; the
+/// confine rule must keep every person and agent inside the project too.
+#[test]
+fn an_app_whose_confine_was_not_narrowed_is_not_headless() {
+    run_probe("unconfined");
+}
+
 #[test]
 fn probe() {
     let Ok(scenario) = std::env::var(PROBE_ENV) else {
@@ -76,6 +94,7 @@ fn probe() {
     match scenario.as_str() {
         "run" => run(),
         "no_override" => no_override(),
+        "unconfined" => unconfined(),
         "undo_round_trip" => undo_round_trip(),
         "undo_depth" => undo_depth(),
         "undo_depth_dispatch" => undo_depth_dispatch(),
@@ -317,6 +336,22 @@ fn no_override() {
     assert_eq!(app.ui_state.grid_visible, grid, "nothing ran");
 }
 
+/// The override set and headless ports installed by hand, but the desktop
+/// confine rule never narrowed: only the confine check can refuse.
+fn unconfined() {
+    let isolated = tempfile::tempdir().expect("override root");
+    set_config_root_override(isolated.path().to_path_buf()).expect("override");
+    install_before_boot(FontSet::BundledOnly).expect("fonts");
+    let (mut app, _boot) = Signex::new();
+    app.ui_state.io = signex_app::io_ports::IoPorts::headless(Default::default());
+    assert!(!app.confines_every_subject_to_project());
+    let grid = app.ui_state.grid_visible;
+    let (outcome, _task) =
+        app.dispatch_command_headless(&id("toggle_visible_grid"), CommandArgs::none());
+    assert_eq!(outcome, CommandOutcome::NotHeadless);
+    assert_eq!(app.ui_state.grid_visible, grid, "nothing ran");
+}
+
 fn run() {
     let real = default_config_root().expect("the test redirect resolves");
     std::fs::create_dir_all(&real).expect("real root");
@@ -341,8 +376,9 @@ fn run() {
     let mut driver = TaskDriver::new();
     driver.settle(&mut app, boot).expect("boot settled");
     assert_eq!(
-        app.ui_state
-            .erc_severity_override
+        app.document_state
+            .machine_rules
+            .severity
             .get(&signex_erc::RuleKind::UnusedPin),
         Some(&signex_erc::Severity::Off),
         "the explicit rule profile is in force"
@@ -737,6 +773,7 @@ fn net_class_assign() {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),

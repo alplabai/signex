@@ -24,7 +24,7 @@ use super::registry::{self, Owner};
 use super::token::Token;
 use super::transport::{Accepted, Listener, endpoint_name};
 use super::wire::MAX_REQUEST_BYTES;
-use super::{AgentCall, AgentMsg, AgentReply, Input};
+use super::{AgentCall, AgentMsg, AgentReply, ConnectionId, Input};
 use crate::app::Message;
 
 /// How many agent connections are served at once; more are dropped.
@@ -132,7 +132,7 @@ pub(super) fn token_path(dir: &std::path::Path, boot_id: &str) -> PathBuf {
 /// guard is made before the first file, so a failure part way removes it.
 async fn start(config: &ListenerConfig) -> Result<(Listener, Guard), String> {
     let config = config.clone();
-    tokio::task::spawn_blocking(move || {
+    crate::io_ports::worker::run_job(move || {
         files::prepare_dir(&config.dir)?;
         let guard = Guard {
             dir: config.dir.clone(),
@@ -168,6 +168,8 @@ pub(super) async fn serve(config: ListenerConfig, mut out: mpsc::Sender<Message>
         return;
     }
     let mut connections = FuturesUnordered::new();
+    // The number the last served connection took (#3701).
+    let mut numbered = 0_u64;
     let mut failures = 0_u32;
     let mut healthy = false;
     loop {
@@ -209,16 +211,18 @@ pub(super) async fn serve(config: ListenerConfig, mut out: mpsc::Sender<Message>
                         if !say(&mut out, AgentMsg::ConnectionOpened { pid }).await {
                             return;
                         }
+                        numbered += 1;
+                        let connection = ConnectionId::new(&config.boot_id, numbered);
                         let served = out.clone();
                         connections.push(async move {
-                            serve_connection(conn, pid, served).await;
-                            pid
+                            serve_connection(conn, (pid, connection.clone()), served).await;
+                            (pid, connection)
                         });
                     }
                 }
             },
-            Some(pid) = connections.next(), if !connections.is_empty() => {
-                if !say(&mut out, AgentMsg::ConnectionClosed { pid }).await {
+            Some((pid, connection)) = connections.next(), if !connections.is_empty() => {
+                if !say(&mut out, AgentMsg::ConnectionClosed { pid, connection }).await {
                     return;
                 }
             }
@@ -234,18 +238,22 @@ async fn say(out: &mut mpsc::Sender<Message>, msg: AgentMsg) -> bool {
 /// One connection: each line is a request, answered by one line, in order.
 /// The connection ends when the client closes it, sits idle too long, sends a
 /// line over the limit or the app stops answering.
-pub(super) async fn serve_connection<S>(stream: S, pid: Option<u32>, out: mpsc::Sender<Message>)
-where
+/// `peer` is the client's process and the connection's id.
+pub(super) async fn serve_connection<S>(
+    stream: S,
+    peer: (Option<u32>, ConnectionId),
+    out: mpsc::Sender<Message>,
+) where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    serve_connection_within(stream, pid, out, WRITE_TIMEOUT).await;
+    serve_connection_within(stream, peer, out, WRITE_TIMEOUT).await;
 }
 
 /// [`serve_connection`] closing the connection when a reply takes longer than
 /// `write_timeout` to write.
 pub(super) async fn serve_connection_within<S>(
     stream: S,
-    pid: Option<u32>,
+    (pid, connection): (Option<u32>, ConnectionId),
     mut out: mpsc::Sender<Message>,
     write_timeout: Duration,
 ) where
@@ -259,7 +267,7 @@ pub(super) async fn serve_connection_within<S>(
         };
         // After a line over the limit the bytes cannot be framed again.
         let last = matches!(input, Input::Oversized);
-        let (reply, answer) = AgentReply::channel();
+        let (reply, answer) = AgentReply::channel_on(connection.clone());
         if !say(&mut out, AgentMsg::Request(AgentCall { pid, input, reply })).await {
             return;
         }

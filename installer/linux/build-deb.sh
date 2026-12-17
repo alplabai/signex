@@ -6,6 +6,8 @@
 #   installer/linux/build-deb.sh <binary_path> <version> <arch>
 #
 #   <arch> — "amd64" (x86_64) or "arm64" (aarch64) in Debian terminology.
+#
+# Another product name comes from the environment (installer/product.sh).
 
 set -euo pipefail
 
@@ -13,11 +15,32 @@ BINARY_PATH="${1:?usage: build-deb.sh <binary> <version> <arch>}"
 VERSION="${2:?missing version}"
 ARCH="${3:?missing arch}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../product.sh
+source "$SCRIPT_DIR/../product.sh"
+
+# The libc6 floor is the glibc ceiling the binary was checked against
+# (scripts/glibc-ceiling.txt, #3718): it needs no newer glibc, so no older
+# one may install it.
+GLIBC_FLOOR="$({ grep -v '^#' "$SCRIPT_DIR/../../scripts/glibc-ceiling.txt" || true; } | { grep -v '^[[:space:]]*$' || true; })"
+if [[ ! "$GLIBC_FLOOR" =~ ^[0-9]+\.[0-9]+$ ]]; then
+  echo "scripts/glibc-ceiling.txt must hold one version line, as 2.35" >&2
+  exit 1
+fi
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-PKG_DIR="$WORK_DIR/signex_${VERSION}_${ARCH}"
+PKG_DIR="$WORK_DIR/${PRODUCT_BIN}_${VERSION}_${ARCH}"
+# The binary looks for <exe dir>/../share/signex/library, and no file may be
+# in two packages, so another product lives in its own folder under /opt with
+# a link in /usr/bin.
+if [[ "$PRODUCT_BIN" == signex ]]; then
+  PREFIX="$PKG_DIR/usr"
+else
+  PREFIX="$PKG_DIR/opt/$PRODUCT_BIN"
+  mkdir -p "$PREFIX/bin"
+fi
+DOC_DIR="$PKG_DIR/usr/share/doc/$PRODUCT_BIN"
 mkdir -p "$PKG_DIR/DEBIAN"
 mkdir -p "$PKG_DIR/usr/bin"
 mkdir -p "$PKG_DIR/usr/share/applications"
@@ -27,109 +50,113 @@ mkdir -p "$PKG_DIR/usr/share/icons/hicolor/512x512/apps"
 mkdir -p "$PKG_DIR/usr/share/icons/hicolor/scalable/apps"
 mkdir -p "$PKG_DIR/usr/share/icons/hicolor/scalable/mimetypes"
 mkdir -p "$PKG_DIR/usr/share/mime/packages"
-mkdir -p "$PKG_DIR/usr/share/doc/signex"
+mkdir -p "$DOC_DIR"
 
-cp "$BINARY_PATH" "$PKG_DIR/usr/bin/signex"
+cp "$BINARY_PATH" "$PREFIX/bin/$PRODUCT_BIN"
 # Licenses of the fonts compiled into the binary (#1179).
-bash "$SCRIPT_DIR/../copy-font-licenses.sh" "$PKG_DIR/usr/share/doc/signex/fonts"
+bash "$SCRIPT_DIR/../copy-font-licenses.sh" "$DOC_DIR/fonts"
 # Licence, NOTICE and third-party notices (Apache-2.0 §4(d), #2487).
-bash "$SCRIPT_DIR/../copy-notices.sh" "$PKG_DIR/usr/share/doc/signex"
-chmod 755 "$PKG_DIR/usr/bin/signex"
+bash "$SCRIPT_DIR/../copy-notices.sh" "$DOC_DIR"
+copy_product_licenses "$DOC_DIR"
+chmod 755 "$PREFIX/bin/$PRODUCT_BIN"
+if [[ "$PRODUCT_BIN" != signex ]]; then
+  ln -s "/opt/$PRODUCT_BIN/bin/$PRODUCT_BIN" "$PKG_DIR/usr/bin/$PRODUCT_BIN"
+fi
 
 # Stock library -> /usr/share/signex/library (the app resolves it as
 # <exe dir>/../share/signex/library). Skipped on a clone without the assets.
 STOCK_LIB="$(cd "$SCRIPT_DIR/../.." && pwd)/assets/stock-library"
 if [[ -f "$STOCK_LIB/Stock.snxlib" ]]; then
-  mkdir -p "$PKG_DIR/usr/share/signex/library"
-  cp -R "$STOCK_LIB/." "$PKG_DIR/usr/share/signex/library/"
-  find "$PKG_DIR/usr/share/signex/library" \( -name .git -o -name .gitkeep \) -exec rm -rf {} +
+  mkdir -p "$PREFIX/share/signex/library"
+  cp -R "$STOCK_LIB/." "$PREFIX/share/signex/library/"
+  find "$PREFIX/share/signex/library" \( -name .git -o -name .gitkeep \) -exec rm -rf {} +
 fi
 
-# Signex application icons for desktop launchers. The desktop entry
-# below uses Icon=signex, so hicolor app icons must be installed under
-# the matching basename at each available size.
-cp "$SCRIPT_DIR/signex-128.png" "$PKG_DIR/usr/share/icons/hicolor/128x128/apps/signex.png"
-cp "$SCRIPT_DIR/signex-256.png" "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/signex.png"
-cp "$SCRIPT_DIR/signex-512.png" "$PKG_DIR/usr/share/icons/hicolor/512x512/apps/signex.png"
+# Application icons for desktop launchers. The desktop entry below
+# uses Icon=<bin>, so hicolor app icons must be installed under the
+# matching basename at each available size.
+for size in 128 256 512; do
+  cp "$(product_png $size)" "$PKG_DIR/usr/share/icons/hicolor/${size}x${size}/apps/$PRODUCT_BIN.png"
+done
 
 # Signex file-format icons (SVG) — Linux uses the SVG source
 # directly, scaled by the desktop environment. Names follow the
 # freedesktop.org MIME-icon convention
-# `application-vnd.alpcaner.signex.<ext>.svg` so the
-# hicolor-scalable theme pairs them with the MIME types declared
-# below.
+# `application-vnd.alpcaner.<bin>.<ext>.svg`; the MIME types below
+# name them, so another product has files of its own here too.
+MIME_ICON="application-vnd.alpcaner.$PRODUCT_BIN"
 REPO_ROOT_FOR_ICONS="$(cd "$SCRIPT_DIR/../.." && pwd)"
 FILE_ICON_DIR="$REPO_ROOT_FOR_ICONS/crates/signex-app/assets/icons/files"
 for ext in snxprj snxsch snxpcb snxfpt snxsim snxlib snxsym snxblk snxpkg snxmat snxcfg snxmod; do
   src="$FILE_ICON_DIR/$ext.svg"
   if [[ -f "$src" ]]; then
-    cp "$src" "$PKG_DIR/usr/share/icons/hicolor/scalable/mimetypes/application-vnd.alpcaner.signex.$ext.svg"
+    cp "$src" "$PKG_DIR/usr/share/icons/hicolor/scalable/mimetypes/$MIME_ICON.$ext.svg"
   fi
 done
 
 # freedesktop.org MIME XML — one glob per Signex extension.
-cat > "$PKG_DIR/usr/share/mime/packages/signex.xml" <<MIME_EOF
+cat > "$PKG_DIR/usr/share/mime/packages/$PRODUCT_BIN.xml" <<MIME_EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/vnd.alpcaner.signex.snxprj">
     <comment>Signex Project</comment>
     <glob pattern="*.snxprj"/>
-    <icon name="application-vnd.alpcaner.signex.snxprj"/>
+    <icon name="$MIME_ICON.snxprj"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxsch">
     <comment>Signex Schematic</comment>
     <glob pattern="*.snxsch"/>
-    <icon name="application-vnd.alpcaner.signex.snxsch"/>
+    <icon name="$MIME_ICON.snxsch"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxpcb">
     <comment>Signex PCB</comment>
     <glob pattern="*.snxpcb"/>
-    <icon name="application-vnd.alpcaner.signex.snxpcb"/>
+    <icon name="$MIME_ICON.snxpcb"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxfpt">
     <comment>Signex Footprint</comment>
     <glob pattern="*.snxfpt"/>
-    <icon name="application-vnd.alpcaner.signex.snxfpt"/>
+    <icon name="$MIME_ICON.snxfpt"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxsim">
     <comment>Signex Simulation</comment>
     <glob pattern="*.snxsim"/>
-    <icon name="application-vnd.alpcaner.signex.snxsim"/>
+    <icon name="$MIME_ICON.snxsim"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxlib">
     <comment>Signex Library</comment>
     <glob pattern="*.snxlib"/>
-    <icon name="application-vnd.alpcaner.signex.snxlib"/>
+    <icon name="$MIME_ICON.snxlib"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxsym">
     <comment>Signex Symbol</comment>
     <glob pattern="*.snxsym"/>
-    <icon name="application-vnd.alpcaner.signex.snxsym"/>
+    <icon name="$MIME_ICON.snxsym"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxblk">
     <comment>Signex Block Diagram</comment>
     <glob pattern="*.snxblk"/>
-    <icon name="application-vnd.alpcaner.signex.snxblk"/>
+    <icon name="$MIME_ICON.snxblk"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxpkg">
     <comment>Signex Package</comment>
     <glob pattern="*.snxpkg"/>
-    <icon name="application-vnd.alpcaner.signex.snxpkg"/>
+    <icon name="$MIME_ICON.snxpkg"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxmat">
     <comment>Signex PCB Material</comment>
     <glob pattern="*.snxmat"/>
-    <icon name="application-vnd.alpcaner.signex.snxmat"/>
+    <icon name="$MIME_ICON.snxmat"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxcfg">
     <comment>Signex Config</comment>
     <glob pattern="*.snxcfg"/>
-    <icon name="application-vnd.alpcaner.signex.snxcfg"/>
+    <icon name="$MIME_ICON.snxcfg"/>
   </mime-type>
   <mime-type type="application/vnd.alpcaner.signex.snxmod">
     <comment>Signex SPICE Model</comment>
     <glob pattern="*.snxmod"/>
-    <icon name="application-vnd.alpcaner.signex.snxmod"/>
+    <icon name="$MIME_ICON.snxmod"/>
   </mime-type>
 </mime-info>
 MIME_EOF
@@ -143,31 +170,34 @@ DEB_VERSION="${VERSION/-/\~}"
 # Control file — Installed-Size is approx (binary + assets); dpkg-deb
 # computes the actual compressed size when it builds.
 INSTALLED_SIZE=$(du -sk "$PKG_DIR/usr" | cut -f1)
+if [[ "$PRODUCT_BIN" != signex ]]; then
+  INSTALLED_SIZE=$(( INSTALLED_SIZE + $(du -sk "$PREFIX" | cut -f1) ))
+fi
 cat > "$PKG_DIR/DEBIAN/control" <<CONTROL_EOF
-Package: signex
+Package: $PRODUCT_BIN
 Version: $DEB_VERSION
 Section: electronics
 Priority: optional
 Architecture: $ARCH
-Depends: libc6 (>= 2.35), libgcc-s1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libxcursor1, libxrandr2, libxi6, libxinerama1, libvulkan1
+Depends: libc6 (>= $GLIBC_FLOOR), libgcc-s1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libxcursor1, libxrandr2, libxi6, libxinerama1, libvulkan1
 Installed-Size: $INSTALLED_SIZE
 Maintainer: alpCaner <alpcaner92@gmail.com>
-Homepage: https://github.com/alplabai/signex
+Homepage: $PRODUCT_URL
 Description: AI-first EDA editor
- Signex is an electronics design automation editor with an
+ $PRODUCT_NAME is an electronics design automation editor with an
  Altium-inspired interaction layer and native .snx* file
  formats.
 CONTROL_EOF
 
 # .desktop entry for menu integration. MimeType covers the Signex
-# native extensions declared in `usr/share/mime/packages/signex.xml`.
-cat > "$PKG_DIR/usr/share/applications/signex.desktop" <<DESKTOP_EOF
+# native extensions declared in `usr/share/mime/packages/<bin>.xml`.
+cat > "$PKG_DIR/usr/share/applications/$PRODUCT_BIN.desktop" <<DESKTOP_EOF
 [Desktop Entry]
 Type=Application
-Name=Signex
+Name=$PRODUCT_NAME
 Comment=AI-first EDA editor
-Exec=/usr/bin/signex %F
-Icon=signex
+Exec=/usr/bin/$PRODUCT_BIN %F
+Icon=$PRODUCT_BIN
 Terminal=false
 Categories=Development;Electronics;Engineering;
 MimeType=application/vnd.alpcaner.signex.snxprj;application/vnd.alpcaner.signex.snxsch;application/vnd.alpcaner.signex.snxpcb;application/vnd.alpcaner.signex.snxfpt;application/vnd.alpcaner.signex.snxsim;application/vnd.alpcaner.signex.snxlib;application/vnd.alpcaner.signex.snxsym;application/vnd.alpcaner.signex.snxblk;application/vnd.alpcaner.signex.snxpkg;application/vnd.alpcaner.signex.snxmat;application/vnd.alpcaner.signex.snxcfg;application/vnd.alpcaner.signex.snxmod;
@@ -212,14 +242,14 @@ chmod 755 "$PKG_DIR/DEBIAN/postrm"
 
 # README copied into the docs dir — Debian policy expects at least a
 # changelog, but a short README keeps the lintian warning small.
-cat > "$PKG_DIR/usr/share/doc/signex/README.Debian" <<DOC_EOF
-Signex $VERSION
+cat > "$DOC_DIR/README.Debian" <<DOC_EOF
+$PRODUCT_NAME $VERSION
 ---------------
-Installed by signex_${VERSION}_${ARCH}.deb.
-Report issues at https://github.com/alplabai/signex/issues.
+Installed by ${PRODUCT_BIN}_${VERSION}_${ARCH}.deb.
+Report issues at $PRODUCT_SUPPORT_URL.
 DOC_EOF
 
-OUTPUT="signex_${VERSION}_${ARCH}.deb"
+OUTPUT="${PRODUCT_BIN}_${VERSION}_${ARCH}.deb"
 rm -f "$OUTPUT"
 
 # --root-owner-group emits root:root for every file, which lintian requires.

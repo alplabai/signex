@@ -7,8 +7,8 @@ use signex_i18n::RenderTranslatable;
 
 use serde_json::Value;
 use signex_types::schematic::{
-    ChildSheet, HAlign, Junction, Label, LabelType, Point, SchematicSheet, Symbol, TextNote,
-    VAlign, Wire,
+    ChildSheet, HAlign, Junction, Label, LabelType, Point, SchDirective, SchematicSheet, Symbol,
+    TextNote, VAlign, Wire,
 };
 use uuid::Uuid;
 
@@ -117,23 +117,52 @@ pub(in crate::app) fn sheet(id: u128) -> SchematicSheet {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     }
 }
 
-/// A path in a real temp dir, so it is absolute on every host.
+/// A path in a real temp dir, so it is absolute on every host. The folder is
+/// this test's own (#3836): a file another test or an earlier run left
+/// behind is never in it, and it is removed when the test ends. The test
+/// harness runs each test on a thread of its own (nextest too), so the
+/// folder belongs to the calling thread. Two apps made in one test share it
+/// on purpose: comparison tests such as `color_net_by_path_does_the_same`
+/// key both apps' engines by the same `path()`, and none of them writes files.
 pub(in crate::app) fn path(name: &str) -> PathBuf {
-    std::env::temp_dir().join("snx-2172").join(name)
+    thread_local! {
+        static DIR: FixtureDir =
+            FixtureDir(std::env::temp_dir().join(format!("snx-2172-{}", Uuid::now_v7())));
+    }
+    DIR.with(|dir| dir.0.join(name))
+}
+
+/// One test's fixture folder; removed, with whatever the test wrote in it,
+/// when the test's thread ends.
+struct FixtureDir(PathBuf);
+
+impl Drop for FixtureDir {
+    fn drop(&mut self) {
+        // Most tests write nothing, so there is often no folder to remove.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// An app with one clean sheet open per `(file name, sheet id)`; the last one
 /// opened is the active one.
 pub(in crate::app) fn app_with(sheets: &[(&str, u128)]) -> Signex {
+    app_with_grid(sheets, signex_types::schematic::DEFAULT_SHEET_GRID_MM)
+}
+
+/// [`app_with`], each sheet on the grid `grid_mm` (#2874).
+pub(in crate::app) fn app_with_grid(sheets: &[(&str, u128)], grid_mm: f64) -> Signex {
     let _ = crate::diagnostics::init_logging();
     let (mut app, _task) = Signex::new();
     for (name, id) in sheets {
-        fixture::add_sheet_with(&mut app, &path(name), sheet(*id));
+        let mut sheet = sheet(*id);
+        sheet.grid_mm = grid_mm;
+        fixture::add_sheet_with(&mut app, &path(name), sheet);
         app.document_state.mark_document_clean(&path(name));
     }
     app
@@ -186,6 +215,37 @@ fn paint_wire_a(app: &mut Signex) {
         },
     )
     .expect("the sheet takes a colour");
+}
+
+/// #3836: the fixtures' folder belongs to this test process, so a file
+/// another test (or an earlier run) left in the old shared folder is not
+/// in it.
+#[test]
+fn the_fixture_folder_is_this_processs_own() {
+    let dir = path("a.snxsch").parent().expect("a folder").to_path_buf();
+    let shared = std::env::temp_dir().join("snx-2172");
+    assert_ne!(dir, shared, "the folder every test process shares");
+    assert!(dir.starts_with(std::env::temp_dir()), "{dir:?}");
+    assert_eq!(path("P.snxprj").parent(), Some(dir.as_path()));
+}
+
+/// #3836: two tests of one process (plain `cargo test`) do not share the
+/// fixture folder, and what a test wrote there is gone once it ends.
+#[test]
+fn each_test_has_its_own_fixture_folder_and_it_is_removed_when_the_test_ends() {
+    let mine = path("P.snxprj").parent().expect("a folder").to_path_buf();
+    // Another test, as the harness runs it: on a thread of its own.
+    let other = std::thread::spawn(|| {
+        let project = path("P.snxprj");
+        let dir = project.parent().expect("a folder").to_path_buf();
+        std::fs::create_dir_all(&dir).expect("the folder");
+        std::fs::write(&project, "{}").expect("the project file");
+        dir
+    })
+    .join()
+    .expect("the other test ran");
+    assert_ne!(other, mine, "the other test's folder is not this one's");
+    assert!(!other.exists(), "{other:?} outlived its test");
 }
 
 #[test]
@@ -455,6 +515,39 @@ fn a_net_with_two_names_is_called_by_the_smallest() {
     assert_eq!(
         super::sheet_view::net_name_of_wire(&sheet, uid(WIRE_B)).as_deref(),
         Some("ALT")
+    );
+}
+
+/// `sheet(SHEET)` with a label `ALT` on the far end of WIRE_B, (10,10), and
+/// a Compile Mask over that end alone: the label is masked, the wire is not.
+fn sheet_with_a_masked_label() -> SchematicSheet {
+    let mut sheet = sheet(SHEET);
+    sheet.labels.push(label(99, "ALT", (10.0, 10.0)));
+    sheet.directives.push(SchDirective::CompileMask {
+        uuid: uid(98),
+        start: Point::new(9.0, 9.0),
+        end: Point::new(11.0, 11.0),
+    });
+    sheet
+}
+
+#[test]
+fn a_masked_label_on_an_unmasked_wire_does_not_name_the_net() {
+    let sheet = sheet_with_a_masked_label();
+    assert_eq!(
+        super::sheet_view::net_name_of_wire(&sheet, uid(WIRE_B)).as_deref(),
+        Some("GND"),
+        "the netlist leaves the masked label out, so the net keeps its other name"
+    );
+}
+
+#[test]
+fn a_net_named_only_by_a_masked_label_has_no_elements() {
+    let sheet = sheet_with_a_masked_label();
+    assert_eq!(
+        super::sheet_view::elements_on_net(&sheet, "alt"),
+        Vec::<Uuid>::new(),
+        "the masked label and the wire it touches are not on a net called ALT"
     );
 }
 

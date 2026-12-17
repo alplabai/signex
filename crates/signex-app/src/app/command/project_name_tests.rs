@@ -54,6 +54,7 @@ pub(super) fn parent() -> SchematicSheet {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
     sheet.wires.push(wire((0.0, 0.0), (5.08, 0.0)));
     sheet.wires.push(wire((10.16, 0.0), (15.24, 0.0)));
@@ -93,8 +94,12 @@ fn write(path: &Path, sheet: SchematicSheet) {
 /// child sheet stays closed.
 pub(crate) fn project_app(dir: &tempfile::TempDir) -> Signex {
     let _ = crate::diagnostics::init_logging();
-    write(&dir.path().join("top.snxsch"), parent());
-    write(&dir.path().join("child.snxsch"), child());
+    // A grid both the whole-mm and the 1.27 mm points the tests place on sit
+    // on (#2874).
+    for (name, mut sheet) in [("top.snxsch", parent()), ("child.snxsch", child())] {
+        sheet.grid_mm = 0.01;
+        write(&dir.path().join(name), sheet);
+    }
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
     app.ui_state.snap_enabled = false;
     app.open_or_focus_sheet_path(dir.path().join("top.snxsch"));
@@ -824,6 +829,7 @@ fn sheet_symbol(name: &str, file: &str, entries: &[(&str, (f64, f64))]) -> Child
             })
             .collect(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

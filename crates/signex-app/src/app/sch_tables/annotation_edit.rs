@@ -153,7 +153,8 @@ pub(crate) fn apply_annotation_edit(
         | SchDrawing::Circle { .. }
         | SchDrawing::Arc { .. }
         | SchDrawing::Polyline { .. }
-        | SchDrawing::Image(_) => false,
+        | SchDrawing::Image(_)
+        | SchDrawing::TimingDiagram(_) => false,
     };
     (applied && next != *drawing).then_some(next)
 }

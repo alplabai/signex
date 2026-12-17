@@ -14,7 +14,9 @@
 //!    when it has none), then [`Signex::run_command_request`] with
 //!    [`RequestSurface::Headless`] (or [`Signex::dispatch_command_headless`],
 //!    the runner behind it), driving each task;
-//! 5. [`Signex::end_headless_session`] to flush and exit.
+//! 5. [`Signex::end_headless_session`] to flush and exit, then
+//!    [`Signex::unwritten_timing_draft_lines`]: a run that ends with any
+//!    fails (#3579).
 
 use std::path::PathBuf;
 
@@ -32,8 +34,9 @@ pub use crate::app::command::queries::{is_check, is_query};
 pub use crate::app::command::{
     CommandArgs, CommandOutcome, CommandRequest, EditSpec, MAX_EDITS, OperandError, OperandValue,
     RefusalCause, RequestOutcome, RequestSurface, edit_list_text, edit_refusal, operand_text,
-    parse_documents, parse_edit_list, parse_expect_revisions,
+    parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
 };
+use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 pub use crate::app::document_ids::DocumentTarget;
 use crate::app::{Message, Signex};
 pub use crate::command::catalog::{CommandMetadata, metadata_for_str};
@@ -52,6 +55,63 @@ pub fn user_cell_trust_answers() -> CellTrustAnswers {
         .and_then(|root| std::fs::read(root.join("prefs.json")).ok())
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
     crate::app::notebook_cells::prefs_from_json(prefs.as_ref()).trust
+}
+
+/// The `--rules` text that names the person's `User Default` profile.
+const USER_DEFAULT_RULES: &str = "user_default";
+
+/// The rule profile a headless run boots with (#3625): one the run named
+/// with `--rules`, read once before the run starts.
+#[derive(Debug, Clone)]
+pub struct RunRuleProfile {
+    profile: RuleProfile,
+    is_user_default: bool,
+}
+
+impl RunRuleProfile {
+    /// The profile's name.
+    pub fn name(&self) -> &str {
+        &self.profile.name
+    }
+}
+
+/// The profile `--rules <text>` names, read-only, from the person's own
+/// rule-profile library (the carve-out of
+/// [`crate::rule_profiles::user_profiles_dir`]): `user_default` (or `User
+/// Default`) for their `User Default` profile, else the profile of that name
+/// as written. A name no profile has, a path, the shipped name in another
+/// case or a profile that cannot be read is refused, with the names there
+/// are.
+pub fn read_run_rule_profile(text: &str) -> Result<RunRuleProfile, String> {
+    use crate::rule_profiles::{self, USER_DEFAULT_PROFILE_NAME};
+    let is_user_default = text == USER_DEFAULT_RULES || text == USER_DEFAULT_PROFILE_NAME;
+    let name = if is_user_default {
+        USER_DEFAULT_PROFILE_NAME
+    } else {
+        text
+    };
+    let dir = rule_profiles::user_profiles_dir();
+    match rule_profiles::profile_named(dir.as_deref(), name) {
+        Ok(profile) => Ok(RunRuleProfile {
+            profile,
+            is_user_default,
+        }),
+        Err(why) => {
+            let listing = rule_profiles::list_library(dir.as_deref());
+            let names: Vec<String> = listing
+                .profiles
+                .iter()
+                .map(|listed| match listed.kind {
+                    rule_profiles::ProfileKind::UserDefault => USER_DEFAULT_RULES.to_string(),
+                    _ => format!("\"{}\"", listed.profile.name),
+                })
+                .collect();
+            Err(format!(
+                "--rules: {why}; the rule profiles here are {}",
+                names.join(", ")
+            ))
+        }
+    }
 }
 
 /// The largest file a headless run reads for a query without being named it:
@@ -138,8 +198,10 @@ impl std::error::Error for HeadlessBootError {}
 
 impl Signex {
     /// Boot for a headless run, opening `paths` like a command-line launch
-    /// and checking ERC with `rules`, never the machine's User Default
-    /// profile.
+    /// and checking a project that stores no rules with `rules`, standing in
+    /// for the machine's User Default profile, which is not read. A check
+    /// report names `rules` as `rule_source: "user_default"`, since they take
+    /// that profile's place.
     ///
     /// Unlike [`Signex::boot`] it does not sweep or move recovery copies,
     /// scan fonts (see [`crate::fonts::catalog::install_before_boot`]),
@@ -150,7 +212,55 @@ impl Signex {
         paths: Vec<PathBuf>,
         rules: &RuleProfile,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, rules, None)
+        Self::boot_headless_inner(paths, Some(rules), None)
+    }
+
+    /// The headless configurator's one step for the IO ports and the
+    /// confine rule together: dialogs answered from `answers`, launches
+    /// refused, no git ([`crate::io_ports::IoPorts::headless`]), and the
+    /// confine rule narrowed so a person reaches only the project folder, as
+    /// an agent does (ADR-0006 N12).
+    pub fn configure_headless(&mut self, answers: crate::io_ports::HeadlessAnswers) {
+        self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+        self.document_state.confine_to_project();
+    }
+
+    /// Whether the confine rule keeps every person and agent inside the
+    /// project folder, as [`Self::configure_headless`] leaves it.
+    pub fn confines_every_subject_to_project(&self) -> bool {
+        self.document_state
+            .admission
+            .confine()
+            .confines_every_subject_to_project()
+    }
+
+    /// [`Self::boot_headless`] checking a project that stores no rules with
+    /// the built-in defaults: no profile of the person's is read, so the same
+    /// command gives the same result on every machine (#3625, reverting the
+    /// #3600 default; ADR-0006 N11). A run that wants one names it with
+    /// `--rules` ([`Self::boot_headless_with_rules`]). A check report names
+    /// the source (`rule_set.rule_source`).
+    pub fn boot_headless_hermetic(
+        paths: Vec<PathBuf>,
+    ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
+        Self::boot_headless_inner(paths, None, None)
+    }
+
+    /// [`Self::boot_headless`] checking a project that stores no rules with
+    /// the profile the run named ([`read_run_rule_profile`], #3625). A check
+    /// report names it (`rule_source` `user_default` or `named_profile`,
+    /// `rule_profile`).
+    pub fn boot_headless_with_rules(
+        paths: Vec<PathBuf>,
+        rules: &RunRuleProfile,
+    ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
+        let (mut app, task) = Self::boot_headless_inner(paths, Some(&rules.profile), None)?;
+        app.document_state
+            .set_machine_rules_origin(MachineRulesOrigin::Named {
+                name: rules.profile.name.clone(),
+                is_user_default: rules.is_user_default,
+            });
+        Ok((app, task))
     }
 
     /// [`Self::boot_headless`] keeping `undo_depth` undo steps in every
@@ -164,12 +274,12 @@ impl Signex {
         rules: &RuleProfile,
         undo_depth: &str,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, rules, Some(undo_depth))
+        Self::boot_headless_inner(paths, Some(rules), Some(undo_depth))
     }
 
     fn boot_headless_inner(
         paths: Vec<PathBuf>,
-        rules: &RuleProfile,
+        rules: Option<&RuleProfile>,
         undo_depth: Option<&str>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
         if !crate::config_root::is_override_active() {
@@ -186,7 +296,10 @@ impl Signex {
             }
             app.set_undo_depth(read.depth);
         }
-        app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+        app.configure_headless(Default::default());
+        // No window to keep answering: the board work runs inline, so an
+        // edit's answer holds its fills and no settle budget drops a job.
+        app.interaction_state.pcb_ratsnest.run_inline();
         // A headless run never listens, whatever the config root says.
         app.ui_state.agent_connections_enabled = false;
         app.ui_state.preferences_draft_agent_connections_enabled = false;
@@ -194,7 +307,16 @@ impl Signex {
         app.ui_state.live_erc.runs_here = false;
         // And lists no project: the run holds its own (`agent_client::hold`).
         app.agent.lists_projects = false;
-        let rules_applied = app.handle_user_default_loaded(&Ok(Some(rules.clone())));
+        // Without `rules` nothing is read: the built-in defaults stand, and a
+        // check report says no profile was named.
+        let rules_applied = match rules {
+            Some(rules) => app.handle_user_default_loaded(&Ok(Some(rules.clone()))),
+            None => {
+                app.document_state
+                    .set_machine_rules_origin(MachineRulesOrigin::Hermetic);
+                Task::none()
+            }
+        };
         let opens = Self::startup_open_messages(paths)
             .into_iter()
             .map(Task::done);
@@ -202,6 +324,17 @@ impl Signex {
             app,
             Task::batch([boot, rules_applied].into_iter().chain(opens)),
         ))
+    }
+
+    /// Which rules a project that stores none is checked with, as a check
+    /// report names them (`built_in_defaults` in a hermetic run, with why),
+    /// for a runner's log.
+    pub fn machine_rule_source(&self) -> String {
+        let source = self.document_state.machine_rules.rule_source(false);
+        match self.rule_source_note(false) {
+            Some(note) => format!("{source} ({note})"),
+            None => source.to_string(),
+        }
     }
 
     /// Journal this run's agent commands in the project's `.signex/` (#2253):
@@ -320,16 +453,6 @@ impl Signex {
         writes
     }
 
-    /// The dialog answers of an app from [`Self::boot_headless`]; `None`
-    /// for an app with native dialogs.
-    /// Let `keymap_assign` and `keymap_clear` read and write the user's own
-    /// shortcuts file at `path` (from `keymap::user_config_path`) in this
-    /// headless run, past its throwaway config root: the one carve-out,
-    /// `docs/CLI.md` (#2495). Nothing else reads it.
-    pub fn edit_user_shortcuts_at(&mut self, path: std::path::PathBuf) {
-        self.ui_state.keymap_command_file = Some(Box::new(path));
-    }
-
     /// Let this headless run's notebook export run Python cells, for a run
     /// that holds the `run-cells` capability: by the person's own kept
     /// `answers` ([`user_cell_trust_answers`]), so a project folder whose
@@ -340,6 +463,8 @@ impl Signex {
         self.ui_state.notebook_tabs.cells.headless_answers = Some(answers);
     }
 
+    /// The dialog answers of an app from [`Self::boot_headless`]; `None`
+    /// for an app with native dialogs.
     pub fn headless_answers(&self) -> Option<&HeadlessAnswers> {
         match &self.ui_state.io.picker {
             Picker::Headless(answers) => Some(answers),
@@ -349,8 +474,9 @@ impl Signex {
 
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
-    /// config root override, native dialogs, launches not refused, or git
-    /// commits not skipped) nothing runs: [`CommandOutcome::NotHeadless`].
+    /// config root override, native dialogs, launches not refused, git
+    /// commits not skipped, or a confine rule that lets a person past the
+    /// project folder) nothing runs: [`CommandOutcome::NotHeadless`].
     pub fn dispatch_command_headless(
         &mut self,
         command: &AppCommandId,
@@ -360,6 +486,7 @@ impl Signex {
             || self.headless_answers().is_none()
             || self.ui_state.io.opener != crate::io_ports::Opener::Refuse
             || self.ui_state.io.git != crate::io_ports::GitCommits::Skip
+            || !self.confines_every_subject_to_project()
         {
             return (CommandOutcome::NotHeadless, Task::none());
         }
@@ -393,6 +520,9 @@ impl Signex {
         {
             return (CommandOutcome::disabled(reason), Task::none());
         }
+        // No `update` runs here, so a footprint's owner reads the open
+        // libraries as they are now (#3803).
+        self.sync_open_library_files();
         // Operands run only through the command's own operand handler; one
         // without a handler is refused, never run as if it had none (#2155).
         let missing = (!args.has_operands())

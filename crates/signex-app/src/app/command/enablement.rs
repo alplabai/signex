@@ -329,7 +329,7 @@ impl Signex {
             can_redo,
             project_dirty: self.active_project_is_dirty(),
             document_has_file: own.has_file,
-            has_dirty_documents: !self.unsaved_set().is_empty()
+            has_dirty_documents: self.has_unsaved()
                 || (document.engines.values()).any(|e| e.live_edit_drawing().is_some())
                 || self.has_typed_sheet_draft(),
             has_document: !document.tabs.is_empty(),
@@ -673,6 +673,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 lib_symbols: Default::default(),
                 extensions: Default::default(),
                 requirements: Default::default(),
@@ -843,10 +844,14 @@ mod tests {
             // #2415: the rest of the sheet's Place tools.
             "place_bus_entry",
             "place_sheet_symbol",
+            // #3511: the device sheet picker opens on a sheet only.
+            "place_device_sheet_symbol",
             "place_no_connect",
             "place_no_erc",
             "place_text_string",
             "place_text_frame",
+            // #3522 W5: the timing skeleton lands on the sheet in view.
+            "place_timing_diagram",
             "place_note",
             "draw_line",
             "draw_arc",
@@ -1219,9 +1224,15 @@ mod tests {
     #[test]
     fn planned_tool_commands_are_never_enabled_but_always_explain() {
         let ids = planned_ids();
-        assert!(ids.contains(&"place_device_sheet_symbol"), "{ids:?}");
-        // #1280: the harness tools are built.
-        assert!(!ids.contains(&"place_signal_harness"), "{ids:?}");
+        // #1280, #3511, #3512: the harness tools, Device Sheet Symbol and
+        // Reuse Block are built, so no tool is planned; both sheet tools are
+        // live on a schematic.
+        assert!(ids.is_empty(), "{ids:?}");
+        let sheet = with_schematic();
+        for built in ["place_device_sheet_symbol", "place_reuse_block"] {
+            assert!(enabled(&sheet, built), "{built} on a schematic");
+            assert!(!is_planned_command(&id(built)), "{built}");
+        }
         let with_command = crate::active_bar::PLANNED_TOOLS
             .iter()
             .filter(|(planned, _)| {
@@ -1259,19 +1270,19 @@ mod tests {
     }
 
     #[test]
-    fn a_planned_tool_keystroke_still_logs_the_refusal() {
+    fn a_built_sheet_tool_keystroke_logs_no_planned_refusal() {
+        // No tool is planned since #3511 and #3512: neither sheet tool's
+        // keystroke may end in the planned refusal.
         let _ = crate::diagnostics::init_logging();
-        let (mut app, _t) = Signex::new();
-        let _ = app.dispatch_command(
-            &id("place_device_sheet_symbol"),
-            CommandArgs::default(),
-            None,
-        );
+        let mut app = with_schematic();
+        for command in ["place_device_sheet_symbol", "place_reuse_block"] {
+            let _ = app.dispatch_command(&id(command), CommandArgs::default(), None);
+        }
         assert!(
-            crate::diagnostics::recent_entries().iter().any(|e| e
-                .message
-                .starts_with("Planned, not available yet: Device Sheet Symbol")),
-            "the refusal must reach the Messages panel, not be dropped"
+            !crate::diagnostics::recent_entries()
+                .iter()
+                .any(|e| e.message.starts_with("Planned, not available yet")),
+            "a built tool was refused as planned"
         );
     }
 

@@ -6,13 +6,14 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_types::project::{LibraryRetarget, retarget_library_entry};
+use signex_types::project::{LibraryRetarget, SavedProjectFile, retarget_library_entry_with};
 
 use crate::app::parent_reference_disk::{ParentDiskOutcomes, Renamed, patch_parents};
 use crate::app::path_ops::ReferenceRewrite;
 use crate::app::path_ops::{DeleteIo, LibraryRenameIo, ParentSheets, RenameIoError};
 use crate::app::project_entry_disk::{EntryPatch, remove_entry, retarget_sheet_entry};
 use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::io_ports::LocalSavedProject;
 use crate::persist::SaveBarrier;
 
 /// Runs a blocking job on tokio's blocking pool. A worker that panicked or was
@@ -20,40 +21,12 @@ use crate::persist::SaveBarrier;
 pub async fn run_blocking<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
-    tokio::task::spawn_blocking(job)
-        .await
-        .map_err(|e| format!("the background task failed: {e}"))
+    crate::io_ports::worker::run_job(job).await
 }
 
-/// Blocking: write `bytes` to `path` unless a file is there already. The
-/// name is claimed with `create_new` first, so a file made there after any
-/// earlier check is never replaced (an `AlreadyExists` error, nothing
-/// written); the bytes then replace only that empty claim through the atomic
-/// write, and a failed write gives the name back. With `create_parents` a
-/// missing folder is made first (an export into a new folder); without it a
-/// missing folder fails with `NotFound` and nothing is created (a table of
-/// contents beside a root sheet whose folder went away). A crash between the
-/// claim and the atomic write's rename can leave the claim as an empty file.
-pub(crate) fn write_new(path: &Path, bytes: &[u8], create_parents: bool) -> std::io::Result<()> {
-    if create_parents
-        && let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent)?;
-    }
-    drop(
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)?,
-    );
-    signex_types::atomic_io::atomic_write(path, bytes).inspect_err(|_| {
-        // Only the empty claim made above is removed; nothing else was there.
-        if let Err(cleanup) = std::fs::remove_file(path) {
-            tracing::warn!(path = %path.display(), error = %cleanup, "could not remove an empty claimed file");
-        }
-    })
-}
+/// The one create-never-replace write (#3750): the bytes land whole under a
+/// name nothing held, never as an empty claim a crash could leave behind.
+pub(crate) use crate::io_ports::write_new;
 
 /// Moves one file. Also reads the parent sheets a reference rewrite will
 /// need, so the completion never reads a file inside `update`.
@@ -131,9 +104,15 @@ impl RenameJob {
         )
         .map_err(|e| RenameIoError::ProjectNotPatched {
             reason: format!("the project file could not be written ({e})"),
-            moved_back: std::fs::rename(&self.to, &self.from).map_err(|e| e.to_string()),
+            moved_back: move_back(&self.to, &self.from),
         })
     }
+}
+
+/// Undo a move: `to` back to `from`, never replacing a file that appeared at
+/// `from` meanwhile (#3750).
+fn move_back(to: &Path, from: &Path) -> Result<(), String> {
+    crate::io_ports::move_no_replace(to, from).map_err(|e| e.to_string())
 }
 
 fn read_parent_sheets(paths: &[PathBuf]) -> ParentSheets {
@@ -156,18 +135,23 @@ fn read_sheet(path: &Path) -> Result<signex_types::schematic::SchematicSheet, St
     Ok(sheet)
 }
 
-/// `fs::rename` replaces an existing file on Unix, so the destination is
-/// checked first, as the synchronous code did. On a case-insensitive volume a
-/// case-only rename finds itself at the destination; that is the same file,
-/// not a collision, so it moves through a temporary name (#1832).
+/// Move without replacing anything at the destination, a dangling link
+/// included, also one that appears after any check (#3750). On a
+/// case-insensitive volume a case-only rename finds itself at the
+/// destination; that is the same file, not a collision, so it moves through
+/// a temporary name (#1832).
 fn move_file(from: &Path, to: &Path) -> Result<(), RenameIoError> {
-    if to.exists() {
-        if !is_case_only_rename_of_same_file(from, to) {
-            return Err(RenameIoError::TargetExists);
+    match crate::io_ports::move_no_replace(from, to) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+            return Err(RenameIoError::Os(e.to_string()));
         }
-        return move_via_temp_name(from, to);
+        Err(_) => {}
     }
-    std::fs::rename(from, to).map_err(|e| RenameIoError::Os(e.to_string()))
+    if !is_case_only_rename_of_same_file(from, to) {
+        return Err(RenameIoError::TargetExists);
+    }
+    move_via_temp_name(from, to)
 }
 
 /// Do `from` and `to` differ only in letter case and name the same file on
@@ -214,15 +198,26 @@ fn folder_lists_name(path: &Path) -> bool {
 
 /// Move `from` to a fresh name beside it, then onto `to`, so a filesystem that
 /// treats the two names as one still records the new spelling. A second step
-/// that fails puts the file back under `from`.
+/// that fails puts the file back under `from`. No step replaces a file that
+/// appeared at its destination meanwhile (#3750).
 fn move_via_temp_name(from: &Path, to: &Path) -> Result<(), RenameIoError> {
+    move_via_temp_name_with(from, to, crate::io_ports::move_no_replace)
+}
+
+/// [`move_via_temp_name`] with every step done by `move_no_replace`, so a
+/// test can fail one step (write-ledger E4 item 8).
+fn move_via_temp_name_with(
+    from: &Path,
+    to: &Path,
+    mut move_no_replace: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), RenameIoError> {
     let os = |e: std::io::Error| RenameIoError::Os(e.to_string());
     let temp = unused_sibling_name(from).ok_or_else(|| {
         RenameIoError::Os("no free temporary name for a case-only rename".to_string())
     })?;
-    std::fs::rename(from, &temp).map_err(os)?;
-    if let Err(e) = std::fs::rename(&temp, to) {
-        let back = std::fs::rename(&temp, from).map_or_else(
+    move_no_replace(from, &temp).map_err(os)?;
+    if let Err(e) = move_no_replace(&temp, to) {
+        let back = move_no_replace(&temp, from).map_or_else(
             |b| format!("; it is left at {} ({b})", temp.display()),
             |()| String::new(),
         );
@@ -251,6 +246,13 @@ pub struct LibraryRenameJob {
 
 impl LibraryRenameJob {
     pub fn run(self) -> LibraryRenameIo {
+        // Through the port, so a linked project file stays a link (#3829).
+        self.run_with(&LocalSavedProject)
+    }
+
+    /// [`Self::run`] writing the project file through `saved`, so a test can
+    /// fail that write (write-ledger E4 item 8).
+    fn run_with(self, saved: &dyn SavedProjectFile) -> LibraryRenameIo {
         self.saves.wait();
         match move_file(&self.old, &self.new) {
             Err(RenameIoError::TargetExists) => return LibraryRenameIo::TargetExists,
@@ -261,11 +263,11 @@ impl LibraryRenameJob {
             Ok(()) => {}
         }
         let new_name = self.new.file_name().unwrap_or_default();
-        match retarget_library_entry(&self.project_path, &self.old, new_name) {
+        match retarget_library_entry_with(saved, &self.project_path, &self.old, new_name) {
             Ok(outcome) => LibraryRenameIo::Moved(outcome),
             Err(e) => LibraryRenameIo::ProjectNotPatched {
                 reason: format!("the project file could not be written ({e})"),
-                moved_back: std::fs::rename(&self.new, &self.old).map_err(|e| e.to_string()),
+                moved_back: move_back(&self.new, &self.old),
             },
         }
     }
@@ -288,14 +290,15 @@ impl LibraryRollbackJob {
         } else {
             Ok(())
         };
-        let moved_back = std::fs::rename(&self.new, &self.old).map_err(|e| e.to_string());
+        let moved_back = move_back(&self.new, &self.old);
         (patch_undo, moved_back)
     }
 
     fn undo_patch(&self) -> Result<(), String> {
         let old_name = self.old.file_name().unwrap_or_default();
+        let saved = &LocalSavedProject;
         let outcome: Result<LibraryRetarget, _> =
-            retarget_library_entry(&self.project_path, &self.new, old_name);
+            retarget_library_entry_with(saved, &self.project_path, &self.new, old_name);
         outcome.map(|_| ()).map_err(|back| {
             format!(
                 "; the project file {} still lists {}: {back}. Save the project to fix it",
@@ -387,9 +390,12 @@ impl DeleteJob {
             return (DeleteIo::NotBinned(refusal), EntryPatch::NotListed);
         };
         // The entry is gone from the saved project: put the original bytes
-        // back, and when that is impossible say the project is stale.
+        // back, and when that is impossible say the project is stale. Through
+        // the port, so a linked project file stays a link (#3960).
+        let saved: &dyn SavedProjectFile = &LocalSavedProject;
         let restored = match &original {
-            Some(original) => signex_types::atomic_io::atomic_write(file, original)
+            Some(original) => saved
+                .write_bytes(file, original)
                 .map_err(|back| back.to_string()),
             None => Err("the original could not be read".to_string()),
         };
@@ -484,6 +490,10 @@ pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
 }
 
 #[cfg(test)]
+#[path = "path_op_jobs_tests.rs"]
+mod path_op_jobs_tests;
+
+#[cfg(test)]
 mod write_new_tests {
     use super::write_new;
 
@@ -501,5 +511,47 @@ mod write_new_tests {
         let fresh = dir.path().join("sub").join("new.csv");
         write_new(&fresh, b"rows", true).expect("written");
         assert_eq!(std::fs::read(&fresh).expect("read"), b"rows");
+    }
+}
+
+#[cfg(test)]
+mod move_file_tests {
+    use super::move_file;
+
+    /// #3750: a dangling link at the destination is something there. The
+    /// move is refused and both names stay as they were; `exists()` read
+    /// the link as free and the rename replaced it.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_at_the_destination_is_never_replaced() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let from = dir.path().join("a.snxsch");
+        let to = dir.path().join("b.snxsch");
+        std::fs::write(&from, "mine").expect("write");
+        std::os::unix::fs::symlink(dir.path().join("gone.snxsch"), &to).expect("link");
+
+        let moved = move_file(&from, &to);
+
+        assert_eq!(
+            moved,
+            Err(crate::app::path_ops::RenameIoError::TargetExists)
+        );
+        assert_eq!(std::fs::read(&from).expect("still there"), b"mine");
+        let meta = std::fs::symlink_metadata(&to).expect("the link");
+        assert!(meta.file_type().is_symlink(), "the link was replaced");
+    }
+
+    /// A free destination still takes the file, under one name.
+    #[test]
+    fn a_free_destination_takes_the_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let from = dir.path().join("a.snxsch");
+        let to = dir.path().join("b.snxsch");
+        std::fs::write(&from, "mine").expect("write");
+
+        move_file(&from, &to).expect("moved");
+
+        assert!(!from.exists());
+        assert_eq!(std::fs::read(&to).expect("moved"), b"mine");
     }
 }

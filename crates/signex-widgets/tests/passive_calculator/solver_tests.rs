@@ -10,8 +10,29 @@ fn options(kind: ComponentKind, target: f64, max_parts: usize) -> SolveOptions {
         series: ESeries::E24,
         max_parts,
         default_tolerance: Tolerance::Percent5,
-        result_limit: 5,
+        result_limit: 1,
     }
+}
+
+/// `solve` returns the closest network only: a limit above one gets the
+/// same single network as a limit of one, and a limit of zero gets none.
+#[test]
+fn a_limit_above_one_returns_only_the_closest_network() {
+    let one = solve(options(ComponentKind::Resistor, 235.75, 3));
+    let five = solve(SolveOptions {
+        result_limit: 5,
+        ..options(ComponentKind::Resistor, 235.75, 3)
+    });
+    assert_eq!(five.len(), 1);
+    assert_eq!(
+        five[0].plain_expression(ComponentKind::Resistor),
+        one[0].plain_expression(ComponentKind::Resistor)
+    );
+    let none = solve(SolveOptions {
+        result_limit: 0,
+        ..options(ComponentKind::Resistor, 235.75, 3)
+    });
+    assert!(none.is_empty());
 }
 
 #[test]

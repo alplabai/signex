@@ -149,12 +149,15 @@ impl Object {
         };
         Object {
             kind,
+            polarity: self.polarity,
+            aperture: self.aperture,
+            attributes: self.attributes.clone(),
+            at: self.at.clone(),
             shapes: self
                 .shapes
                 .iter()
                 .map(|s| s.clone().translated(by))
                 .collect(),
-            ..self.clone()
         }
     }
 

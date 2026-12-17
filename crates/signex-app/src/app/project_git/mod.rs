@@ -13,6 +13,10 @@ mod update;
 pub(crate) mod view;
 
 #[cfg(test)]
+mod author_tests;
+#[cfg(test)]
+mod switch_case_tests;
+#[cfg(test)]
 mod switch_notebook_tests;
 #[cfg(test)]
 mod switch_tests;
@@ -218,9 +222,10 @@ pub enum ProjectGitMsg {
     AuthorEdited { project_id: ProjectId, text: String },
     /// Enter in the Author field: the typed author goes to git config.
     AuthorSubmitted { project_id: ProjectId },
-    /// The git config write finished.
+    /// The git config write finished; `written` is the draft it wrote.
     AuthorWritten {
         project_id: ProjectId,
+        written: String,
         result: Result<(), String>,
     },
 }

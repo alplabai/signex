@@ -109,6 +109,7 @@ fn sheet() -> SchematicSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     sheet.drawings.push(SchDrawing::Line {
         uuid: uuid::Uuid::now_v7(),

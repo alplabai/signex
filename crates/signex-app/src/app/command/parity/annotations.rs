@@ -27,8 +27,8 @@ mod symbol_shape;
 pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // Core edits and runs that read past their gate.
     // A project without rules runs with the machine's ERC overrides
-    // (`erc_rule_settings`).
-    (&["run_erc"], Bridge, &[RenderCache, Settings]),
+    // (`erc_rule_settings`). Its sheets come from the engines (#2448).
+    (&["run_erc"], Bridge, &[Settings]),
     // The active document's project: its sheets to compile or to list.
     (
         &["compile_project", "add_table_of_contents"],
@@ -98,6 +98,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "stitch_vias",
             "add_teardrops",
             "remove_teardrops",
+            "remove_unused_pad_shapes",
+            "restore_pad_shapes",
             "gloss_selected_routes",
             "board_shape_from_selection",
             "keepout_from_selection",
@@ -176,7 +178,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["toggle_live_erc"], Operand, &[Settings]),
     (&["toggle_live_erc"], HeadlessWithoutOperands, &[Settings]),
     // A project without rules of its own edits from the machine rules
-    // (`rules_text_of` falls back on `ui_state.machine_drc_rules`); a preset
+    // (`rules_text_of` falls back on `document_state.machine_rules.drc`); a preset
     // comes from the machine's profile library.
     (
         &[
@@ -189,6 +191,18 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "rules_set_edit",
             "rules_set_apply",
             "rules_preset_apply",
+        ],
+        Operand,
+        &[Settings],
+    ),
+    // #3666: the same for a layout rule edit, which stores the machine's
+    // rules first (`seeded_project_rules`) in a project that has none.
+    (
+        &[
+            "set_net_drawing_policy",
+            "set_sheet_rule",
+            "add_sheet_keepout",
+            "remove_sheet_keepout",
         ],
         Operand,
         &[Settings],
@@ -228,7 +242,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // The DRC results act on the board in view only (`drc_results_board`,
     // handlers/pcb_drc_results.rs); Show also centres that window's camera
     // (`center_on_world` reads the canvas `viewport`). The last DRC run
-    // (`interaction_state.pcb_drc`, `PcbDrc` in app/state/pcb_drc.rs) is
+    // (`document_state.pcb_drc`, `PcbDrc` in app/core/checks/drc.rs) is
     // core-bound session state, check results being an ADR-0006 core
     // category listed in scripts/uifree-state.txt, so it is no implicit input.
     (&["show_drc_violation"], Operand, &[ActiveDocument, Window]),
@@ -254,10 +268,11 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // (`project_has_net`, closed sheets read first), not the GUI's style
     // cache (#2549), so nothing implicit.
     (&["assign_net_class"], Operand, &[]),
-    // An agent's revert is refused while the person draws, types into or
-    // moves on that sheet in any window (`person_busy_on`).
+    // An agent's revert, and a restore of a sheet (#3894), is refused while
+    // the person draws, types into or moves on that sheet in any window
+    // (`person_busy_on`).
     (
-        &["revert"],
+        &["revert", "restore_revisions"],
         Operand,
         &[ActiveDocument, Window, InProgressEdit],
     ),
@@ -298,7 +313,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     ),
     // The board update acts on the project its `document` names (#2470),
     // else on the active project (the workspace pointer, not the tab in
-    // view); an open Update PCB dialog only refuses it.
+    // view); an open Update PCB dialog or a run waiting for its list (the
+    // agent's own slot, not UI state) only refuses it (#3032).
     (&["update_pcb_from_schematic"], Operand, &[ActiveDocument]),
     (
         &["update_pcb_from_schematic"],
@@ -431,7 +447,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // Checks read from memory, the active tab's render snapshot not used
     // (`erc_check_inputs`), confined by the origin. A project without rules
     // is checked with the machine's ERC overrides (`erc_rule_settings_quiet`)
-    // or DRC rules (`ui_state.machine_drc_rules`): configuration. `check_drc`
+    // or DRC rules (`document_state.machine_rules.drc`): configuration. `check_drc`
     // reads the parts' 3D bodies from its `libraries` operand's files, else
     // from the open libraries (core library state, `drc_library_roots`,
     // #3032).
@@ -445,10 +461,10 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // The answer names the view angle of the board's canvas.
     (&["document_info"], Query, &[Window]),
     // `rules_explain` and `rules_get` read the board's last DRC run
-    // (`interaction_state.pcb_drc`, `PcbDrc` in app/state/pcb_drc.rs), which
+    // (`document_state.pcb_drc`, `PcbDrc` in app/core/checks/drc.rs), which
     // is core-bound session state (check results, an ADR-0006 core category
     // in scripts/uifree-state.txt), not an implicit input. A project without
-    // rules reads the machine rules (`ui_state.machine_drc_rules`), a preset
+    // rules reads the machine rules (`document_state.machine_rules.drc`), a preset
     // diff the machine's profile library, and the project settings the
     // machine's annotate undo default: configuration.
     (
@@ -494,6 +510,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "query_power_tree",
             // #2943: the project's rails and its parts, read off the UI thread.
             "query_rail_budget",
+            // #3666: the named project's layout rules and modules.
+            "get_schematic_layout_rules",
+            "list_modules",
             // #2937, #2462, #2460, #2938, #1297: the footprint list, the board
             // against the schematic, the board's counters, the priced BOM
             // and the part search.
@@ -513,6 +532,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "list_annotations",
             // #3067: the histories of the named sheet or project.
             "query_provenance",
+            // #3522: the named sheet's timing diagrams; the lanes' nets
+            // from the open sheets and the project's index in hand.
+            "query_timing_diagrams",
         ],
         Query,
         &[],
@@ -652,9 +674,6 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // (`interaction_state.custom_filter_presets`, prefs-backed through
     // fonts/presets.rs): configuration.
     (&["apply_selection_filter_preset"], Operand, &[Settings]),
-    // The live keyboard profiles (`ui_state.keymap_profiles`, the saved
-    // `keyboard_shortcuts.toml`) and the installed extensions' commands (#2495).
-    (&["keymap_assign", "keymap_clear"], Operand, &[Settings]),
     // #2696: the project must be on the recent or pinned list
     // (`ui_state.recent_projects`, `ui_state.pinned_projects`, saved in the
     // prefs).
@@ -689,10 +708,10 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     ),
     // A footprint editor tab clears its own selection (#3233).
     (&["unselect_all"], Bridge, &[ActiveDocument, Selection]),
-    // The placement handlers: a point must be where a click lands (grid,
-    // and for a wire the electrical grid of the edited sheet's engine, #2542);
-    // what the operands leave out comes from the project defaults, never the
-    // pre-placement form (#2326).
+    // The placement handlers: a point must be on the edited sheet's own grid,
+    // and for a wire where that sheet's hotspots leave it (#2542, #2874); the
+    // wire draw mode is tool state. What the operands leave out comes
+    // from the project defaults, never the pre-placement form (#2326).
     (&["place_wire", "draw_wire"], Operand, &[ToolState]),
     (&["place_bus", "draw_bus"], Operand, &[ToolState]),
     (PLACEMENTS, Operand, &[ToolState]),
@@ -710,13 +729,10 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // #2953: a designator is written for the placement the sheet in view
     // shows, and only on that sheet (`designator_edit_commands`).
     (&["set_object_text"], Operand, &[ActiveDocument]),
-    // The tool defaults, and the active layer when `layer` is not given.
-    // Declared 6.P3 exception: still the person's form until #2876 (docs/DECISIONS.md, 2026-11-24).
-    (
-        &["add_board_graphic"],
-        Operand,
-        &[PrePlacementForm, ToolState],
-    ),
+    // The active layer when `layer` is not given. Width and text height are
+    // the project's drawing defaults, not the person's form (#2876,
+    // docs/DECISIONS.md, 2026-12-11).
+    (&["add_board_graphic"], Operand, &[ToolState]),
     // GUI routes.
     (&["find_similar_objects"], Bridge, &[Cursor, RenderCache]),
     (&["find_similar_objects"], BridgeContextMenu, &[RenderCache]),
@@ -922,6 +938,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "find",
             "find_text",
             "find_and_replace",
+            "open_annotations_panel",
             "open_command_palette",
             "open_compiled_design",
             "open_grid_properties",
@@ -963,6 +980,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "repour_selected",
             "unfill_selected",
             "remove_teardrops",
+            // #3499: the dialog opens on the selection's vias, pads and nets.
+            "remove_unused_pad_shapes",
+            "restore_pad_shapes",
         ],
         Bridge,
         &[Selection],
@@ -1054,7 +1074,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (PLANNED, StillRunsUnavailable, &[]),
 ];
 
-const PLANNED: &[&str] = &["place_device_sheet_symbol"];
+/// Empty: Device Sheet Symbol (#3511) and Reuse Block (#3512) were built.
+const PLANNED: &[&str] = &[];
 
 pub(super) type Annotation = (&'static [&'static str], Form, &'static [Input]);
 

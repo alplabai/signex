@@ -1,16 +1,26 @@
-//! `Signex::new` — initial application state + boot Task. Split from
-//! `app/bootstrap.rs` as pure code motion.
+//! `Signex::new`: the initial application state and its boot Task.
 
 use super::super::*;
 
 use crate::canvas::CanvasSlot;
+
+use super::main_window::main_window_settings;
 
 impl Signex {
     /// [`Signex::new`] plus one `FileMsg::Opened` per command-line
     /// document (#317), so a file association opens its file through the
     /// same flow as File > Open — including its error notice.
     pub fn boot(startup_paths: Vec<std::path::PathBuf>) -> (Self, Task<Message>) {
-        let (mut app, boot_task) = Self::new();
+        let (app, task) = Self::boot_boxed(startup_paths);
+        (*app, task)
+    }
+
+    /// [`Self::boot`] built in its box and kept there. The window's boot
+    /// (`launch::boot_window`) hands iced the box, so no frame on the main
+    /// stack, 1 MB on Windows, holds the app (#3797).
+    #[inline(never)]
+    pub(crate) fn boot_boxed(startup_paths: Vec<std::path::PathBuf>) -> (Box<Self>, Task<Message>) {
+        let (mut app, boot_task) = Self::new_boxed();
         // The window the person works in lists its open projects for the agent
         // registry (#1924); an app made any other way (a test, a headless run)
         // does not.
@@ -22,16 +32,17 @@ impl Signex {
         if crate::config_root::is_test_redirect_active() {
             app.agent.use_test_runtime_dir();
         }
-        Self::boot_from(app, boot_task, startup_paths)
+        let task = Self::boot_from(&mut app, boot_task, startup_paths);
+        (app, task)
     }
 
-    /// Everything [`Signex::boot`] does after `new`, split out so a test can
-    /// give the app a recovery folder of its own.
+    /// Everything [`Signex::boot`] does after `new`, on the app in place,
+    /// split out so a test can give the app a recovery folder of its own.
     pub(super) fn boot_from(
-        app: Self,
+        app: &mut Self,
         boot_task: Task<Message>,
         startup_paths: Vec<std::path::PathBuf>,
-    ) -> (Self, Task<Message>) {
+    ) -> Task<Message> {
         Self::boot_from_on(
             app,
             boot_task,
@@ -43,11 +54,11 @@ impl Signex {
     /// [`Self::boot_from`] for an explicit OS, so a test can see what a Mac
     /// launch adds without a Mac.
     pub(in crate::app) fn boot_from_on(
-        mut app: Self,
+        app: &mut Self,
         boot_task: Task<Message>,
         startup_paths: Vec<std::path::PathBuf>,
         platform: crate::keymap::Platform,
-    ) -> (Self, Task<Message>) {
+    ) -> Task<Message> {
         let opens = Self::startup_open_messages(startup_paths)
             .into_iter()
             .map(Task::done);
@@ -72,7 +83,15 @@ impl Signex {
         });
         // The old prefs.json rules become the user's default profile; here,
         // not in `new`, so a test app never writes a profile library.
-        app.ui_state.machine_rules_loading = crate::rule_profiles::profiles_dir().is_some();
+        let has_profiles_dir = crate::rule_profiles::profiles_dir().is_some();
+        app.document_state
+            .expect_machine_rules_load(has_profiles_dir);
+        if !has_profiles_dir {
+            // A check report says why the built-in defaults run (#3625).
+            app.document_state.set_machine_rules_origin(
+                crate::app::core::checks::machine_rules::MachineRulesOrigin::NoConfigFolder,
+            );
+        }
         let profile_migration = Self::migrate_default_profile_task();
         let controls_probe = Self::detect_window_controls_task();
         // The one-time macOS shortcut question opens a native dialog and
@@ -83,20 +102,17 @@ impl Signex {
             crate::fonts::load_prefs_json().as_ref(),
             platform,
         );
-        (
-            app,
-            Task::batch(
-                [
-                    boot_task,
-                    font_scan,
-                    recovery_sweep,
-                    profile_migration,
-                    controls_probe,
-                    keymap_prompt,
-                ]
-                .into_iter()
-                .chain(opens),
-            ),
+        Task::batch(
+            [
+                boot_task,
+                font_scan,
+                recovery_sweep,
+                profile_migration,
+                controls_probe,
+                keymap_prompt,
+            ]
+            .into_iter()
+            .chain(opens),
         )
     }
 
@@ -180,6 +196,7 @@ impl Signex {
         let symbol_pin_selection = crate::fonts::read_symbol_pin_selection_pref_from(prefs);
         let zoom_step_percent = crate::fonts::read_zoom_step_percent_pref_from(prefs);
         let pcb_dim_others_percent = crate::fonts::read_pcb_dim_others_pref_from(prefs);
+        let pcb_ratsnest_tenth_px = crate::fonts::read_pcb_ratsnest_width_pref_from(prefs);
         let ui_scale =
             crate::fonts::read_ui_scale_pref_from(prefs, &crate::fonts::prefs_file_path());
         let undo_depth =
@@ -319,9 +336,18 @@ impl Signex {
         let restored_geometry = remember_window_geometry
             .then(crate::app::window_geometry::load)
             .flatten();
+        // The desktop, the CLI and the test boot hold the unrestricted ceiling
+        // from construction, so their person is never denied (ADR-0008 D6);
+        // the person goes to the transports, which stamp it. No policy or
+        // timer adapter takes the service handle yet.
+        let (membership, configured_person) = signex_commands::admission::unrestricted();
+        let (admission, _service) =
+            crate::app::core::ports::admission::Admission::desktop(membership);
+        let io = crate::io_ports::IoPorts::default();
+        let boot_clock = io.clock;
         let mut app = Box::new(Self {
             ui_state: UiState {
-                io: crate::io_ports::IoPorts::default(),
+                io,
                 // Persisted user-toggleable state (UX §1.5). Reads
                 // fall back to defaults when the prefs file is absent
                 // or the key missing — same as a fresh install.
@@ -408,6 +434,9 @@ impl Signex {
                 preferences_draft_grid_style: crate::fonts::read_grid_style_pref_from(prefs),
                 pcb_gpu_render,
                 preferences_draft_pcb_gpu_render: pcb_gpu_render,
+                schematic_gpu: crate::schematic_gpu::SchematicGpu::new(
+                    crate::fonts::read_hardware_acceleration_pref_from(prefs),
+                ),
                 antialiasing,
                 preferences_draft_antialiasing: antialiasing,
                 ui_scale,
@@ -416,6 +445,8 @@ impl Signex {
                 preferences_draft_zoom_step_percent: zoom_step_percent,
                 pcb_dim_others_percent,
                 preferences_draft_pcb_dim_others_percent: pcb_dim_others_percent,
+                pcb_ratsnest_tenth_px,
+                preferences_draft_pcb_ratsnest_tenth_px: pcb_ratsnest_tenth_px,
                 annotate_undo,
                 preferences_draft_annotate_undo: annotate_undo,
                 move_keeps_wires,
@@ -492,7 +523,6 @@ impl Signex {
                 preferences_keymap_editor: keymap_editor,
                 preferences_keymap_status: crate::app::KeymapStatus::default(),
                 keymap_load_error,
-                keymap_command_file: None,
                 // #603 — probed independently of `keymap_load_error`,
                 // because the backup outlives the failure that produced
                 // it and must stay reachable after a successful save
@@ -505,9 +535,12 @@ impl Signex {
                 preferences_nav_search: String::new(),
                 preferences_keymap_recorder: None,
                 preferences_keymap_writing: None,
+                quit_wait_unsaved: None,
+                quit_prompt_unsaved: None,
                 preferences_dirty: false,
                 rename_dialog: None,
                 remove_dialog: None,
+                exclude_saves: Box::default(),
                 project_close_confirm: None,
                 create_child_sheet_confirm: None,
                 pending_create_sheet: None,
@@ -523,8 +556,10 @@ impl Signex {
                 sheet_numbering_reads: 0,
                 sheet_sync: None,
                 sheet_sync_reads: 0,
+                device_sheet: Default::default(),
                 board_reannotate: None,
                 board_reannotate_options: Default::default(),
+                pad_shapes: None,
                 rooms: Default::default(),
                 fab_outputs: None,
                 diff_pair_classes: None,
@@ -545,43 +580,30 @@ impl Signex {
                 net_inspector: Default::default(),
                 compiled_design: Default::default(),
                 unions: Default::default(),
+                schematic_layout: Default::default(),
                 smart_paste: None,
                 variant_part_edit: None,
                 toasts: Default::default(),
                 object_list: Default::default(),
                 annotations: Default::default(),
                 snippets: Default::default(),
+                sheet_templates: Default::default(),
                 todo: Default::default(),
                 paste_array: None,
                 paste_array_opens: 0,
                 text_edit_opens: 0,
                 rich_notes: Default::default(),
+                timing: Default::default(),
                 selection_filter_custom: None,
                 erc_violations: Vec::new(),
-                erc_violations_by_path: std::collections::HashMap::new(),
-                erc_waived_hidden: std::collections::BTreeMap::new(),
-                erc_waived_findings: Vec::new(),
-                erc_lapsed_waivers: std::collections::BTreeSet::new(),
-                erc_page_frames: Default::default(),
                 erc_waive_draft: None,
                 validation_panels: Default::default(),
                 erc_focus_global_index: None,
-                erc_epoch: 0,
-                erc_run_epoch: 0,
-                erc_run_generation: 0,
-                erc_run_rule_set: None,
                 pending_profile_update: None,
-                erc_running: false,
                 live_erc: Box::new(crate::app::handlers::erc::LiveErc::new(live_erc)),
-                // The machine's rules live in the `User Default` profile; the
-                // boot task loads them (`ErcMsg::UserDefaultLoaded`).
-                erc_severity_override: std::collections::HashMap::new(),
-                machine_drc_rules: Default::default(),
                 profile_manager: Default::default(),
                 default_rule_profile,
-                machine_rules_loading: false,
                 machine_rules_problem: None,
-                machine_rules_locked: None,
                 save_profile_dialog: None,
                 profile_writes: Default::default(),
                 net_colors: std::collections::HashMap::new(),
@@ -611,9 +633,9 @@ impl Signex {
                 parameter_manager_open: false,
                 parameter_table: Box::default(),
                 parameter_import: None,
+                pin_import: None,
                 reorder_picker: None,
                 move_pick: None,
-                pin_matrix_overrides: std::collections::HashMap::new(),
                 erc_rule_list: Default::default(),
                 annotate_locked: std::collections::HashSet::new(),
                 annotate_preview: Default::default(),
@@ -630,8 +652,8 @@ impl Signex {
                 lasso_polygon: None,
                 net_color_custom: crate::app::state::NetColorCustomState::default(),
                 command_palette: crate::app::command_palette::CommandPaletteState::default(),
-                start_screen: Box::new(crate::start_screen::StartScreenState::at_boot(
-                    chrono::Utc::now(),
+                start_screen: Box::new(crate::start_screen::StartScreenState::at_boot_on(
+                    &boot_clock,
                 )),
                 tab_overflow_menu_open: false,
                 tab_find: Box::default(),
@@ -640,8 +662,11 @@ impl Signex {
                 workspace_layouts: Box::new(workspace_layouts),
                 full_window: None,
                 image_cache: Default::default(),
+                document_memos: Default::default(),
             },
             document_state: DocumentState {
+                admission,
+                consents: crate::app::core::ports::admission::ConsentTickets::new(),
                 document_saves: crate::persist::DocumentSaves::default(),
                 parked_save_all_settles: Default::default(),
                 document_ids: Default::default(),
@@ -651,6 +676,7 @@ impl Signex {
                 project_fs: Default::default(),
                 disk_poll: Default::default(),
                 ownership: Default::default(),
+                open_library_files: Vec::new(),
                 erc_fallback_noted: Default::default(),
                 profile_drift_noted: Default::default(),
                 read_only_refusal_noted: Default::default(),
@@ -687,6 +713,11 @@ impl Signex {
                 rail_rename: Default::default(),
                 agent_edits: Default::default(),
                 check_runs: Default::default(),
+                erc: Default::default(),
+                // The machine's rules live in the `User Default` profile; the
+                // boot task loads them (`ErcMsg::UserDefaultLoaded`).
+                machine_rules: Default::default(),
+                pcb_drc: Default::default(),
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
                 pending_git_commits: Vec::new(),
@@ -716,6 +747,7 @@ impl Signex {
                 generated_reports: std::collections::HashMap::new(),
                 output_jobs: Default::default(),
                 image_copies: Vec::new(),
+                save_as_landed_copies: Vec::new(),
             },
             document_view: DocumentViewState {
                 drafts: drafts.clone(),
@@ -724,10 +756,6 @@ impl Signex {
                 dock,
                 dock_layout_sync,
                 search_prefs,
-                bom_boards: crate::bom_boards::BomBoardsState::boot(
-                    prefs,
-                    std::sync::Arc::new(crate::bom_boards::PrefsBomBoardsStore::user_prefs()),
-                ),
                 navigator_job: Default::default(),
                 window_hierarchies: Default::default(),
                 missing_fonts: Default::default(),
@@ -735,6 +763,7 @@ impl Signex {
                 installed_font_picker: None,
                 pad_clipboard: None,
                 project_tabs: std::collections::HashMap::new(),
+                bom_studio_tabs: std::collections::HashMap::new(),
                 window_panel_ctx: std::collections::HashMap::new(),
                 window_panel_ctx_keys: std::collections::HashMap::new(),
                 panel_ctx: crate::panels::PanelContext {
@@ -788,6 +817,7 @@ impl Signex {
                     net_inspector: Default::default(),
                     compiled_design: Default::default(),
                     unions: Default::default(),
+                    modules: Default::default(),
                     variants: Default::default(),
                     object_list: Default::default(),
                     command_log: Default::default(),
@@ -799,6 +829,7 @@ impl Signex {
                     pcb_frame_text: None,
                     layer_stack: None,
                     polygons: None,
+                    polygons_updating: false,
                     length_matching: None,
                     length_matching_ui: Default::default(),
                     selection_count: 0,
@@ -813,6 +844,7 @@ impl Signex {
                     snap_grid_draft: None,
                     symbol_choices: vec![],
                     footprint_choices: vec![],
+                    part_supply: None,
                     footprint_card: None,
                     drawing_edit_buf: std::collections::HashMap::new(),
                     drawing_edit_buf_for: None,
@@ -822,6 +854,7 @@ impl Signex {
                     annotation: Default::default(),
                     selected_child_sheet: None,
                     selected_child_sheet_file: None,
+                    selected_device_sheet: None,
                     directive_panel: None,
                     port_net_params: None,
                     orphan_net_parameters: Vec::new(),
@@ -868,6 +901,7 @@ impl Signex {
                         prefs,
                     ),
                     page_format_mode: crate::panels::PageFormatMode::default(),
+                    page_templates: Default::default(),
                     sheet_frame: Default::default(),
                     page_origin: crate::panels::PageOrigin::default(),
                     sheet_color: Default::default(),
@@ -885,8 +919,12 @@ impl Signex {
                 page_setup_memory: Default::default(),
                 tab_placements: Default::default(),
                 net_nav: Default::default(),
+                off_sheet: Default::default(),
+                stand_in_texts: Default::default(),
                 raster_queue: Default::default(),
                 error_notice: None,
+                queued_notices: Default::default(),
+                disk_card_recheck: None,
                 netlist_incomplete_prompt: None,
                 bom_preview: None,
                 gerber_viewer: Default::default(),
@@ -914,7 +952,8 @@ impl Signex {
                 pcb_room_corner_drag: None,
                 pcb_ratsnest: Default::default(),
                 board_fits: Default::default(),
-                pcb_drc: Default::default(),
+                pcb_drc_filter: Default::default(),
+                pcb_drc_waive_draft: None,
                 board_net_classes: Default::default(),
                 cross_select: Default::default(),
                 board_sketch: None,
@@ -1025,8 +1064,9 @@ impl Signex {
             agent: crate::app::agent::AgentState::with_permission_modes(
                 crate::fonts::read_agent_modes_from(prefs),
             ),
-            pan_zoom_bench: None,
+            benches: Default::default(),
             extensions: Default::default(),
+            configured_person,
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).
@@ -1044,8 +1084,9 @@ impl Signex {
         // config list and the stock path probe are cheap, but every manifest
         // and table read runs in a Task, so the first frame is not blocked.
         // Each lands as `LibraryMessage::MountFinished`; a missing library
-        // warns and stays empty.
-        app.library.global_libraries = crate::panels::components_panel::global_prefs::load();
+        // warns and stays empty; a list that cannot be read is said in Messages.
+        app.library.global_libraries =
+            crate::panels::components_panel::global_prefs::load_reported(&app.ui_state.i18n);
         let configured: Vec<std::path::PathBuf> = app
             .library
             .global_libraries
@@ -1130,38 +1171,6 @@ pub(in crate::app) fn first_run_tour_boot(
         iced::Task::future(std::future::ready(()))
             .then(|()| crate::app::dispatch::dismiss_first_run_tour_task()),
     )
-}
-
-/// Settings for the main window. Every case is borderless (the custom strip
-/// replaces the title bar) except macOS with native traffic lights, where the
-/// OS keeps its title bar, made transparent so the strip draws behind it.
-fn main_window_settings(native_decorations: bool) -> iced::window::Settings {
-    iced::window::Settings {
-        size: iced::Size::new(1400.0, 900.0),
-        icon: super::bundled_window_icon(),
-        // Without native decorations the strip draws the buttons, and the
-        // 6 px strips in `resize_edges_overlay` provide edge resizing.
-        decorations: native_decorations,
-        // Without this winit closes the window on its own and the close
-        // request never reaches the unsaved-changes guard.
-        exit_on_close_request: false,
-        platform_specific: native_title_bar(native_decorations),
-        ..Default::default()
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn native_title_bar(native: bool) -> iced::window::settings::PlatformSpecific {
-    iced::window::settings::PlatformSpecific {
-        title_hidden: native,
-        titlebar_transparent: native,
-        fullsize_content_view: native,
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn native_title_bar(_native: bool) -> iced::window::settings::PlatformSpecific {
-    super::window_platform_specific()
 }
 
 #[cfg(test)]

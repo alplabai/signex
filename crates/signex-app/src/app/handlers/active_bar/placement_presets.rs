@@ -131,6 +131,11 @@ impl Signex {
             ActiveBarAction::PlaceSheetSymbol => {
                 follow = self.update(Message::Tool(ToolMessage::SelectTool(Tool::Sheet)));
             }
+            // #3511: pick a device sheet of an open library; Place arms
+            // `Tool::DeviceSheet` with it on the cursor.
+            ActiveBarAction::PlaceDeviceSheetSymbol => {
+                follow = self.update(crate::app::DeviceSheetMsg::Requested.into());
+            }
             // Sheet entry has its own tool: one click on a sheet symbol's
             // border places an entry.
             ActiveBarAction::PlaceSheetEntry => {
@@ -215,7 +220,7 @@ impl Signex {
                     .pending_net_color
                     .filter(|c| c.a != 0)
                     .map(|c| iced::Color::from_rgb8(c.r, c.g, c.b))
-                    .unwrap_or(iced::Color::from_rgb(0.40, 0.40, 0.93));
+                    .unwrap_or(crate::app::state::NET_COLOR_SEED);
                 self.ui_state.net_color_custom.draft = seed;
                 // The pen, not a palette row's net.
                 self.ui_state.net_color_custom.net = None;

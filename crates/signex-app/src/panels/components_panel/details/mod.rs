@@ -16,7 +16,7 @@ mod heads_tests;
 mod pan_app_tests;
 
 use iced::widget::{Column, Space, column, container, pick_list, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{raw, text};
 
@@ -234,7 +234,7 @@ pub(crate) fn view<'a>(
 
     let empty = |message: signex_widgets::Label<'a>, color: Color| -> Element<'a, LibraryMessage> {
         container(text(message).size(HINT_TEXT_SIZE).color(color))
-            .padding([SP.s, 10.0])
+            .padding(crate::kit::inset::xy(super::look::EDGE, SP.s))
             .width(Length::Fill)
             .boxed()
     };
@@ -286,7 +286,9 @@ pub(crate) fn view<'a>(
         || Space::new().boxed(),
         |key| place_button(key, tokens, i18n),
     );
-    col = col.push(graphite::header_card(d, maker, subtitle, place, tokens));
+    col = col.push(graphite::header_card(
+        d, maker, subtitle, place, tokens, i18n,
+    ));
     col = col.push(actions::buttons(panel, tokens, i18n));
     let title = |label| graphite::section_label(t!(i18n, label), tokens);
 
@@ -468,16 +470,7 @@ pub(crate) fn preview_box<'a, M: 'a>(
         // Inset by the border so a preview's own fill leaves the stroke and
         // the rounded corners visible.
         .padding(PREVIEW_BORDER_WIDTH)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(bg)),
-            border: Border {
-                width: PREVIEW_BORDER_WIDTH,
-                radius: radius.into(),
-                color: border_c,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(Some(bg), border_c, radius))
         .boxed()
 }
 

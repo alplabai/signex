@@ -33,6 +33,9 @@ pub struct StoredFont {
     pub file_name: String,
     /// Where it is now, relative to the project folder.
     pub path: String,
+    /// The project folder it was stored in, so a copy can be removed by
+    /// path after its project closed.
+    pub dir: PathBuf,
     pub info: FontFileInfo,
     /// False when the same bytes were already in the folder.
     pub copied: bool,
@@ -110,6 +113,7 @@ pub(super) fn store_font_file(
     Ok(StoredFont {
         file_name,
         path,
+        dir: project_dir.to_path_buf(),
         info,
         copied: !present,
     })
@@ -137,6 +141,7 @@ pub(super) fn remove_unlisted_copy(
     i18n: Arc<I18n>,
 ) -> Task<Message> {
     Task::future(async move {
+        // ast-grep-ignore: no-raw-blocking-spawn (remove_copy_now does file IO itself; census edit rule)
         tokio::task::spawn_blocking(move || remove_copy_now(&project_dir, &path, &i18n))
             .await
             .ignore("the removal says its own failure");

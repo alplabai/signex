@@ -1,0 +1,207 @@
+//! The board outputs of a job, made once for every caller (#3646): the
+//! Fabrication Outputs writer and an Export Job in the app, and
+//! `signex-batch outjob`. Pure: the board in, the files' bytes out, nothing
+//! written. The STEP model and the assembly drawings are not here; they need
+//! the app's 3D and print code.
+
+use signex_types::designator::DesignatorStandard;
+use signex_types::output_job::{GerberSettings, OutputKind};
+use signex_types::pcb::PcbBoard;
+use signex_types::project::{FabOutputKinds, is_base_variant};
+
+use super::messages::{FabMessage, panel_refused_message, refused_message};
+use super::{FabError, FabExtras, FabFileKind, FabNote, FabOptions, OdbForm, check_job, generate};
+
+/// One made file: its name in the output folder (`/`-separated for the
+/// ODB++ folder form), its kind as the `fabrication_outputs` answer names it
+/// (`gerber`, `assembly_pdf`, ...) and its bytes.
+pub struct MadeFile {
+    pub name: String,
+    pub kind: &'static str,
+    pub bytes: Vec<u8>,
+}
+
+/// Why a board's files could not be made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuildProblem {
+    /// A file could not be made (no outline, a bad name, ...).
+    Refused(FabError),
+    /// The board's panel does not lay out (#2410); the reason.
+    PanelRefused(String),
+}
+
+impl BuildProblem {
+    /// The problem as a catalog message.
+    pub fn message(&self) -> FabMessage {
+        match self {
+            Self::Refused(error) => refused_message(error),
+            Self::PanelRefused(why) => panel_refused_message(why),
+        }
+    }
+}
+
+/// What to make from a board.
+pub struct BuildRequest<'a> {
+    pub kinds: &'a FabOutputKinds,
+    /// The file-name stem every file starts with.
+    pub name: &'a str,
+    /// Make the files from the board's panel (#2410) when it has one.
+    pub whole_panel: bool,
+    /// The standard the board's designators are shown under (#1416).
+    pub designator_standard: Option<DesignatorStandard>,
+    /// How the Gerber images are written (#1299).
+    pub gerber: &'a GerberSettings,
+}
+
+/// The files of a [`BuildRequest`].
+pub struct Built {
+    /// The board the files were made from: its panel when asked for and it
+    /// has one. The documents the app makes beside the files read it.
+    pub board: PcbBoard,
+    /// The checked, trimmed file-name stem.
+    pub name: String,
+    pub files: Vec<MadeFile>,
+    pub notes: Vec<FabNote>,
+}
+
+/// Make the fabrication files `request` asks for. The name and the outline
+/// are checked even when no fabrication file is chosen, so a caller that
+/// goes on to make documents from [`Built::board`] has a checked board.
+pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built, BuildProblem> {
+    let board = fab_board(board, request.whole_panel)?;
+    let name = check_job(&board, request.name)
+        .map_err(BuildProblem::Refused)?
+        .to_string();
+    let mut files = Vec::new();
+    let notes = if request.kinds.has_fab_files() {
+        let options = FabOptions {
+            designator_standard: request.designator_standard,
+            gerber_settings: request.gerber.clone(),
+            ..fab_options(request.kinds, &name)
+        };
+        fab_files(&board, &options, &mut files).map_err(BuildProblem::Refused)?
+    } else {
+        Vec::new()
+    };
+    Ok(Built {
+        board,
+        name,
+        files,
+        notes,
+    })
+}
+
+/// The fabrication files of `board` into `made`; their notes.
+pub fn fab_files(
+    board: &PcbBoard,
+    options: &FabOptions,
+    made: &mut Vec<MadeFile>,
+) -> Result<Vec<FabNote>, FabError> {
+    let extras = FabExtras::of_board(board);
+    let set = generate(board, &extras, options)?;
+    made.extend(set.files.into_iter().map(|file| MadeFile {
+        kind: kind_id(&file.kind),
+        name: file.name,
+        bytes: file.contents.into_bytes(),
+    }));
+    Ok(set.notes)
+}
+
+/// The board the files are made from: its whole panel (#2410) when asked
+/// and the board has one, else the board itself.
+pub fn fab_board(board: PcbBoard, whole_panel: bool) -> Result<PcbBoard, BuildProblem> {
+    match board.options.panel {
+        Some(panel) if whole_panel => pcb_geom::panel::panel_board(&board, &panel)
+            .map_err(|e| BuildProblem::PanelRefused(e.to_string())),
+        _ => Ok(board),
+    }
+}
+
+/// What `generate` writes for `kinds`, files named `name`.
+pub fn fab_options(kinds: &FabOutputKinds, name: &str) -> FabOptions {
+    let form = if kinds.odb_folder {
+        OdbForm::Directory
+    } else {
+        OdbForm::Archive
+    };
+    FabOptions {
+        name: name.to_string(),
+        gerber: kinds.gerber,
+        drill: kinds.drill,
+        centroid: kinds.centroid,
+        test_netlist: kinds.test_netlist,
+        ipc2581: kinds.ipc2581,
+        odb: kinds.odb.then_some(form),
+        designator_standard: None,
+        gerber_settings: Default::default(),
+    }
+}
+
+/// The answer's word for a fabrication file's kind.
+fn kind_id(kind: &FabFileKind) -> &'static str {
+    match kind {
+        FabFileKind::Gerber { .. } => "gerber",
+        FabFileKind::Drill { .. } => "drill",
+        FabFileKind::DrillTable => "drill_table",
+        FabFileKind::Centroid => "centroid",
+        FabFileKind::TestNetlist => "test_netlist",
+        FabFileKind::Ipc2581 => "ipc2581",
+        FabFileKind::Odb => "odb",
+        FabFileKind::Job => "job",
+    }
+}
+
+/// The writer's kinds for one board output: only `kind` on.
+pub fn kinds_of(kind: OutputKind, odb_folder: bool) -> FabOutputKinds {
+    let mut kinds = FabOutputKinds {
+        gerber: false,
+        drill: false,
+        centroid: false,
+        test_netlist: false,
+        ipc2581: false,
+        odb: false,
+        odb_folder,
+        assembly_pdf: false,
+        assembly_svg: false,
+        step: false,
+    };
+    match kind {
+        OutputKind::Gerber => kinds.gerber = true,
+        OutputKind::NcDrill => kinds.drill = true,
+        OutputKind::PickAndPlace => kinds.centroid = true,
+        OutputKind::TestPoints => kinds.test_netlist = true,
+        OutputKind::Ipc2581 => kinds.ipc2581 = true,
+        OutputKind::Odb => kinds.odb = true,
+        OutputKind::Step => kinds.step = true,
+        OutputKind::AssemblyPdf => kinds.assembly_pdf = true,
+        OutputKind::SchematicPdf
+        | OutputKind::SchematicPng
+        | OutputKind::Bom
+        | OutputKind::Netlist => {}
+    }
+    kinds
+}
+
+/// Whether the output lists the board's parts, which a variant changes.
+pub fn lists_parts(kind: OutputKind) -> bool {
+    matches!(
+        kind,
+        OutputKind::PickAndPlace
+            | OutputKind::AssemblyPdf
+            | OutputKind::Ipc2581
+            | OutputKind::Odb
+            | OutputKind::Step
+    )
+}
+
+/// The refusal of board output `output` (of `kind`) for `variant`, when it
+/// lists parts and `variant` is not the base one: the writer takes no
+/// variant, so it would write the base variant's parts under another name
+/// (docs/OUTPUT_JOBS.md, "Board outputs").
+pub fn variant_refusal(kind: OutputKind, output: &str, variant: &str) -> Option<String> {
+    (lists_parts(kind) && !is_base_variant(variant)).then(|| {
+        format!(
+            "{output}: the board writer does not apply variants yet, so it cannot write variant {variant}"
+        )
+    })
+}

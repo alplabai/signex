@@ -73,6 +73,7 @@ fn sheet() -> SchematicSheet {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         }],
         labels: vec![label],
         junctions: vec![Junction {

@@ -11,6 +11,8 @@
 mod context;
 mod context_read;
 mod dispatch;
+mod documents;
+mod graphite;
 mod host;
 mod id;
 mod lease;
@@ -25,11 +27,15 @@ mod view;
 pub use context::{
     ActiveProject, ContextChanged, DocumentKind, ExtensionContext, FocusedDocument, SelectedObject,
 };
+pub use documents::{DocumentContent, DocumentReader, DocumentSnapshot};
 pub use host::{ExtensionHost, InstallError};
 pub use id::{ExtensionId, InvalidExtensionName};
 pub use lease::{EditKind, EditRequest, LeaseRefused};
 pub use message::ExtensionMsg;
-pub use points::{ExtensionCommand, ExtensionPoints, PreferenceValues, RegisterError};
+pub use points::{
+    ExtensionCommand, ExtensionPoints, NewProjectClosed, NewProjectDraft, PreferenceValues,
+    RegisterError,
+};
 pub use prefs::PreferenceSaved;
 pub use signex_i18n::{ExtensionMessages, MessageId};
 pub(crate) use slots::TitleBarItem;
@@ -53,10 +59,18 @@ use iced::Task;
 pub use crate::app::Message;
 /// The dock region a panel is docked in, for `Panels::add` (#3086).
 pub use crate::dock::PanelPosition;
+/// How an extension runs a catalog command, its own or a built-in one:
+/// `update` returns `Message::Menu(MenuMessage::Command(id))`, the message a
+/// menu row sends (#3513).
+pub use crate::keymap::AppCommandId;
+pub use crate::menu_bar::MenuMessage;
 /// What a [`SelectedObject`] holds: a sheet object's id and kind, and a
 /// board item's (#3085).
 pub use pcb_geom::ItemRef;
 pub use signex_types::schematic::{SelectedItem, SelectedKind};
+
+/// The Graphite kit pieces an extension draws with (#3903).
+pub use graphite::{kit, project_thumbnail, styles};
 
 /// The version of this API. It goes up by one in the release that changes
 /// the API in a way an extension written for the previous version might not

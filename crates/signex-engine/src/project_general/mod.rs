@@ -18,7 +18,7 @@
 //! sections (#1689-#1693) edit through the same history; their commands are
 //! in `sections` and each is a step of its own. So do the Requirements
 //! section's edits (#2339, `requirements`), the rails edit (#2943,
-//! `rails`), a BOM line's alternates (#2938, `bom_alternates`), the Design
+//! `rails`), the modules edit (#3666, `modules`), a BOM line's alternates (#2938, `bom_alternates`), the Design
 //! Checklist tab's (#1291, `checklist`), the Fonts section's edits
 //! (#1178, `fonts`) and the To-Do panel's (#3505, `tasks`). An extension's
 //! project data (#3074, `extension_data`)
@@ -29,6 +29,7 @@ mod bom_alternates;
 mod checklist;
 mod extension_data;
 mod fonts;
+mod modules;
 mod rails;
 mod requirements;
 mod sections;
@@ -50,6 +51,7 @@ pub use bom_alternates::ProjectBomCommand;
 pub use checklist::ProjectChecklistCommand;
 pub use extension_data::ProjectExtensionCommand;
 pub use fonts::ProjectFontCommand;
+pub use modules::ProjectModulesCommand;
 pub use rails::ProjectRailCommand;
 pub use requirements::ProjectRequirementCommand;
 pub use sections::ProjectSectionCommand;
@@ -236,6 +238,9 @@ enum RunField {
     AgentJournalLines,
     /// The named extension's value: what its section sends in a row.
     ExtensionData(String),
+    /// A BOM Studio box typed in (#3715), named by
+    /// [`ProjectBomCommand::typed_setting`].
+    BomSetting(String),
 }
 
 impl RunField {
@@ -367,8 +372,12 @@ impl ProjectGeneralHistory {
             }
             ProjectGeneralCommand::SetFabOutputs(kinds) => data.fab_outputs = kinds,
             ProjectGeneralCommand::SetDiffPairClasses(classes) => {
-                // An unreadable section is never replaced (DECISIONS 2026-11-23).
-                if !data.has_unreadable_schematic_design() {
+                // An unreadable section is never replaced (DECISIONS 2026-11-23),
+                // and a set with a blank or doubled name is never stored
+                // (#2737; `Self::apply_diff_pair_classes` says why).
+                if !data.has_unreadable_schematic_design()
+                    && signex_types::diff_pair_class::check_class_names(&classes).is_ok()
+                {
                     data.schematic_design.diff_pair_classes = classes;
                 }
             }
@@ -387,6 +396,19 @@ impl ProjectGeneralHistory {
             self.run_open = !is_pick;
         }
         true
+    }
+
+    /// Store the project's differential pair classes (#1282) as
+    /// [`ProjectGeneralCommand::SetDiffPairClasses`] does, refusing a set
+    /// with a blank name or a name used twice (#2737): nothing changes and
+    /// nothing is recorded then.
+    pub fn apply_diff_pair_classes(
+        &mut self,
+        data: &mut ProjectData,
+        classes: Vec<signex_types::diff_pair_class::DiffPairClass>,
+    ) -> Result<bool, signex_types::diff_pair_class::DiffPairClassProblem> {
+        signex_types::diff_pair_class::check_class_names(&classes)?;
+        Ok(self.apply(data, ProjectGeneralCommand::SetDiffPairClasses(classes)))
     }
 
     /// Apply one section edit (#1689-#1693) as an undo step of its own.
@@ -451,14 +473,32 @@ impl ProjectGeneralHistory {
         self.apply_step(data, |data| command.apply(data))
     }
 
+    /// Apply one modules edit (#3666) as an undo step of its own, like
+    /// [`Self::apply_section`].
+    pub fn apply_modules(
+        &mut self,
+        data: &mut ProjectData,
+        command: &ProjectModulesCommand,
+    ) -> Result<bool, signex_types::project::LayoutProblem> {
+        self.apply_step(data, |data| command.apply(data))
+    }
+
     /// Apply one BOM alternates edit (#2938) as an undo step of its own,
-    /// like [`Self::apply_section`].
+    /// like [`Self::apply_section`]. A typed BOM Studio setting (the Build
+    /// quantity, the overage, a line's overage; #3715) joins the open run of
+    /// the same setting instead, like typing in the General section, so
+    /// "250" typed is one step.
     pub fn apply_bom_alternate(
         &mut self,
         data: &mut ProjectData,
         command: &ProjectBomCommand,
     ) -> Result<bool, signex_types::project::BomAlternateProblem> {
-        self.apply_step(data, |data| command.apply(data))
+        match command.typed_setting() {
+            Some(setting) => self.apply_run(data, RunField::BomSetting(setting), |data| {
+                command.apply(data)
+            }),
+            None => self.apply_step(data, |data| command.apply(data)),
+        }
     }
 
     /// Store one extension's project data (#3074). Values the same
@@ -471,11 +511,25 @@ impl ProjectGeneralHistory {
         command: &ProjectExtensionCommand,
     ) -> Result<bool, signex_types::project::ExtensionDataError> {
         let field = RunField::ExtensionData(command.extension.clone());
+        self.apply_run(data, field, |data| command.apply(data))
+    }
+
+    /// Run `edit` as part of the open run of `field`, or a new step that
+    /// opens one: edits of the same field in a row join one undo step until
+    /// the run is closed (a section or tab switch, a save, an undo) or
+    /// another edit comes between. A refused edit records nothing and ends
+    /// the run.
+    fn apply_run<E>(
+        &mut self,
+        data: &mut ProjectData,
+        field: RunField,
+        edit: impl FnOnce(&mut ProjectData) -> Result<(), E>,
+    ) -> Result<bool, E> {
         if self.run_field.as_ref() != Some(&field) {
             self.run_open = false;
         }
         let before = GeneralSnapshot::of(data);
-        if let Err(error) = command.apply(data) {
+        if let Err(error) = edit(data) {
             self.run_open = false;
             self.run_field = None;
             return Err(error);

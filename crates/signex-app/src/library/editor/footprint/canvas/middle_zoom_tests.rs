@@ -57,6 +57,7 @@ impl Rig {
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let cursor = mouse::Cursor::Available(at);
         let action = canvas::Program::update(&fpc, &mut self.cstate, &event, BOUNDS, cursor);
@@ -189,6 +190,22 @@ fn an_armed_footprint_tools_ghost_follows_the_pointer_through_the_zoom() {
     };
     assert_eq!(px_per_mm, rig.cstate.scale);
     assert!(rig.cstate.last_snap.is_some(), "the snap did not re-run");
+}
+
+/// Regression pin: a move that does not zoom still sends the tracking's
+/// message, so the readout and a ghost follow the pointer.
+#[test]
+fn a_middle_move_that_does_not_zoom_still_reports_the_pointer() {
+    let mut rig = Rig::new();
+    rig.state.pads_tool = PadsTool::PlacePad;
+    rig.press(mouse::Button::Middle, PRESS);
+    let scale = rig.cstate.scale;
+    let message = rig.move_to(Point::new(PRESS.x + 120.0, PRESS.y));
+    assert_eq!(rig.cstate.scale, scale, "precondition: no zoom");
+    assert!(
+        matches!(message, Some(FootprintEditorMsg::CursorAt { .. })),
+        "the move must report the pointer: {message:?}"
+    );
 }
 
 #[test]

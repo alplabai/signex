@@ -395,8 +395,8 @@ mod segmented_row_tests {
     use super::*;
     use signex_types::schematic::Point as SheetPoint;
 
-    /// The texts of `row` laid out in the default 300 px dock, each on one
-    /// line with the others.
+    /// The texts of `row` laid out in a 300 px dock (narrower than the
+    /// 320 px default), each on one line with the others.
     fn assert_one_line(row: Element<'_, PanelMsg>, labels: &[String]) {
         let shown = crate::layout_probe::lay_out_texts(row, iced::Size::new(300.0, 200.0));
         let ys: Vec<f32> = labels
@@ -419,7 +419,7 @@ mod segmented_row_tests {
     /// Mockup row 157 (#3460): Direction (Horizontal / Vertical / Aligned)
     /// and Precision (0 / 0.0 / 0.00 / 0.000) each stay on one line.
     #[test]
-    fn direction_and_precision_stay_on_one_line_at_the_default_dock() {
+    fn direction_and_precision_stay_on_one_line_at_a_300_px_dock() {
         let (app, _boot) = crate::app::Signex::new();
         let ctx = app.document_view.panel_ctx.clone();
         let d = SchDimension::new(

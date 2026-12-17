@@ -338,6 +338,7 @@ impl Signex {
         // minute, and `view` never reads the clock.
         self.read_clock();
         self.settle_unit_for_active_document();
+        self.note_favorite_folds();
         // The app-wide requests (project probe, row summaries, Navigator
         // assembly, a pending profile update) belong to the main window. A
         // window's refresh runs with its sheet swapped in and must not
@@ -544,6 +545,8 @@ impl Signex {
                 std::mem::take(&mut ctx.placed_symbols),
             )
         });
+        // The held ring is kept and only refreshed when something was logged.
+        let kept_diagnostics = std::mem::take(&mut self.document_view.panel_ctx.diagnostics);
 
         // The tree is a pure function of `projects`; keep the previous one
         // (and its expand/collapse state) while they are unchanged (#1383).
@@ -565,6 +568,7 @@ impl Signex {
             std::mem::take(&mut self.document_view.panel_ctx.orphan_net_parameters);
         // Moved, not cloned: a clone of an editor's content loses its cursor.
         let pcb_frame_text = self.document_view.panel_ctx.pcb_frame_text.take();
+        let timing_panel = self.take_timing_panel_state();
         let active_schematic_snapshot = self.active_render_snapshot();
         let active_pcb_snapshot = self.active_pcb_snapshot();
 
@@ -585,6 +589,7 @@ impl Signex {
         let snap_grid_draft = self.document_view.panel_ctx.snap_grid_draft.clone();
         let symbol_choices = self.document_view.panel_ctx.symbol_choices.clone();
         let footprint_choices = self.document_view.panel_ctx.footprint_choices.clone();
+        let part_supply = self.document_view.panel_ctx.part_supply.clone();
         let footprint_card = self.document_view.panel_ctx.footprint_card.clone();
         let drawing_edit_buf_page =
             active_schematic_snapshot.map(|sheet| (sheet.page.origin, sheet.paper_size.clone()));
@@ -597,7 +602,8 @@ impl Signex {
         let drawing_edit_buf_for = self.document_view.panel_ctx.drawing_edit_buf_for;
         let selected_drawing = self.document_view.panel_ctx.selected_drawing.clone();
         let selected_drawing_placement = self.document_view.panel_ctx.selected_drawing_placement;
-        let annotation = self.annotation_panel_state();
+        let mut annotation = self.annotation_panel_state();
+        annotation.timing = timing_panel;
         let selected_child_sheet = self.document_view.panel_ctx.selected_child_sheet.clone();
         let selected_child_sheet_file = self
             .document_view
@@ -760,6 +766,7 @@ impl Signex {
             net_inspector: self.document_view.panel_ctx.net_inspector.clone(),
             // Kept: `sync_unions_panel` and `refresh_harness_panel` own these.
             unions: self.document_view.panel_ctx.unions.clone(),
+            modules: Box::new(self.modules_panel_view()),
             harness: self.document_view.panel_ctx.harness.clone(),
             // Kept: `sync_variants_panel` owns it.
             variants: self.document_view.panel_ctx.variants.clone(),
@@ -774,11 +781,12 @@ impl Signex {
             snippets: std::sync::Arc::clone(&self.document_view.panel_ctx.snippets),
             // Kept in step with the project by `todo_panel`.
             todo: std::sync::Arc::clone(&self.document_view.panel_ctx.todo),
-            notebook_badges: std::sync::Arc::clone(&self.ui_state.annotations.badges),
+            notebook_badges: self.design_notes_badges(),
             pcb_board: self.pcb_board_summary().map(Box::new),
             pcb_frame_text,
             layer_stack: self.layer_stack_facts(),
             polygons: self.polygon_facts(),
+            polygons_updating: self.panel_board_work_pending(),
             length_matching: self.length_matching_facts(),
             length_matching_ui: self.document_view.panel_ctx.length_matching_ui.clone(),
             selection_count,
@@ -793,6 +801,7 @@ impl Signex {
             snap_grid_draft,
             symbol_choices,
             footprint_choices,
+            part_supply,
             footprint_card,
             drawing_edit_buf,
             drawing_edit_buf_for,
@@ -802,6 +811,7 @@ impl Signex {
             annotation,
             selected_child_sheet,
             selected_child_sheet_file,
+            selected_device_sheet: self.document_view.panel_ctx.selected_device_sheet.clone(),
             directive_panel,
             port_net_params,
             orphan_net_parameters,
@@ -830,12 +840,12 @@ impl Signex {
             erc_violation_waivers,
             erc_waive_draft: self.ui_state.erc_waive_draft.clone(),
             erc_focus_index: self.ui_state.erc_focus_global_index,
-            erc_running: self.ui_state.erc_running,
+            erc_running: self.document_state.erc.running,
             erc_results_stale: self.erc_results_stale(),
-            erc_ran: !self.ui_state.erc_violations_by_path.is_empty(),
+            erc_ran: !self.document_state.erc.violations_by_path.is_empty(),
             validation: self.validation_panels_view(),
             diagnostics_level: crate::diagnostics::configured_level_label().to_string(),
-            diagnostics: crate::diagnostics::recent_entries(),
+            diagnostics: kept_diagnostics,
             pcb_drc: self.pcb_drc_panel(),
             selection_filters: self.interaction_state.selection_filters.clone(),
             custom_filter_presets: self.interaction_state.custom_filter_presets.clone(),
@@ -844,6 +854,10 @@ impl Signex {
             page_format_mode: active_schematic_snapshot
                 .map(|snapshot| snapshot.page.format)
                 .unwrap_or_default(),
+            page_templates: self
+                .ui_state
+                .sheet_templates
+                .facts(active_schematic_snapshot),
             sheet_frame: active_schematic_snapshot
                 .map(|snapshot| snapshot.frame)
                 .unwrap_or_default(),
@@ -865,6 +879,7 @@ impl Signex {
                 ..self.document_view.panel_ctx.selection_form.clone()
             },
         };
+        self.sync_diagnostics_panel_ctx();
         self.sync_pcb_frame_text();
         self.fill_symbol_lists(kept_symbol_lists);
         if !tree_unchanged {

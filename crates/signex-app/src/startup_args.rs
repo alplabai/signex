@@ -16,9 +16,10 @@ use std::path::{Component, Path, PathBuf};
 ///
 /// `args` is argv *without* the program name. Anything starting with `-`
 /// is a flag this app does not own and is skipped, as is an empty
-/// argument. Extensions are deliberately not filtered: an unsupported
-/// file must reach the open flow so the user sees an error rather than an
-/// empty workspace.
+/// argument, up to a literal `--`: every argument after it is a path, so
+/// a file named `-a.snxsch` opens as `signex -- -a.snxsch`. Extensions are
+/// deliberately not filtered: an unsupported file must reach the open flow
+/// so the user sees an error rather than an empty workspace.
 ///
 /// A relative path is never passed on as relative: a sheet opened from one
 /// has no folder, so its child-sheet references resolve against nothing.
@@ -29,8 +30,18 @@ pub fn document_paths<I>(args: I, cwd: Result<&Path, &io::Error>) -> Result<Vec<
 where
     I: IntoIterator<Item = OsString>,
 {
+    let mut after_double_dash = false;
     args.into_iter()
-        .filter(|arg| !arg.is_empty() && !arg.to_string_lossy().starts_with('-'))
+        .filter(|arg| {
+            if after_double_dash {
+                return !arg.is_empty();
+            }
+            if arg == "--" {
+                after_double_dash = true;
+                return false;
+            }
+            !arg.is_empty() && !arg.to_string_lossy().starts_with('-')
+        })
         .map(|arg| absolute(PathBuf::from(arg), cwd))
         .collect()
 }
@@ -81,8 +92,8 @@ pub enum StartupAction {
 }
 
 /// Classify argv (without the program name). `--version` / `--help` win
-/// over everything else, in argument order, so the early-exit paths never
-/// need a display or GPU.
+/// over everything else before a literal `--`, in argument order, so the
+/// early-exit paths never need a display or GPU.
 pub fn startup_action<I>(args: I, cwd: Result<&Path, &io::Error>) -> StartupAction
 where
     I: IntoIterator<Item = OsString>,
@@ -92,6 +103,7 @@ where
         match arg.to_str() {
             Some("--version" | "-V") => return StartupAction::PrintVersion,
             Some("--help" | "-h") => return StartupAction::PrintHelp,
+            Some("--") => break,
             _ => {}
         }
     }
@@ -175,6 +187,25 @@ mod tests {
         assert_eq!(
             document_paths(args(&["--foo", "", "-x", "a.snxsch"]), Ok(cwd)),
             Ok(vec![cwd.join("a.snxsch")])
+        );
+    }
+
+    /// After a literal `--` every argument is a path, even one that starts
+    /// with "-" (#3749).
+    #[test]
+    fn arguments_after_a_double_dash_are_paths() {
+        let cwd = Path::new("/work");
+        assert_eq!(
+            document_paths(args(&["-x", "--", "-a.snxsch", "--", "b.snxsch"]), Ok(cwd)),
+            Ok(vec![
+                cwd.join("-a.snxsch"),
+                cwd.join("--"),
+                cwd.join("b.snxsch")
+            ])
+        );
+        assert_eq!(
+            startup_action(args(&["--", "--help"]), Ok(cwd)),
+            StartupAction::Launch(vec![cwd.join("--help")])
         );
     }
 

@@ -1,6 +1,7 @@
 # ADR-0003 — Deferred work: explicit owed state, one flush before boundaries, consistent history
 
 - **Status:** Accepted 2026-11-17 (Hakan; proposed 2026-10-25, applied since, and binding for ADR-0006)
+- **Amended by [ADR-0008](adr-0008-shared-sessions.md)** (accepted 2026-12-09, #3694): D2 and D3, for sessions with more than one member. Each carries an "Amended by ADR-0008" pointer (#3726).
 - **Scope:** `signex-app` — every piece of work that finishes after `update` returns (`Task::perform`, `spawn_blocking`, a `Subscription` producer, the document save queue), and the persistence, undo/redo and document-switch paths that can observe it
 - **Extends:** ADR-0001 §A1 (`update` is the only mutation site; IO is returned as a `Task`) and D8 (a background worker's join handle and cancel token are state in the Model; D1 extends that from workers to every piece of owed work). D2 knowingly blocks `update` for bounded waits; see D2
 - **Trigger:** each move of work off the UI thread reopened the same data-loss class and each feature solved it locally: schematic saves (#997, #1008, tracked in #859), the PDF preview (#940), and the footprint sketch drag solve (#1047, branch `perf/1047-async-sketch-solve`, not merged). Review of #1047 found four holes in a row (see the appendix); each wrote wrong geometry to disk, kept an unsolved state in undo history or marked a dirty document clean. Nothing in the codebase states the rules those fixes rely on.
@@ -51,6 +52,8 @@ The first adopter of the full shape is `SketchSolveSlot` (#1047 / PR #1095, `sig
 
 ### D2. One flush hook before every boundary
 
+*Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0003 item 1):* in a session with more than one member, every way a document lease ends is a boundary (ADR-0008 D11), and owed work denied on re-admission is rolled back as a rejection (ADR-0008 D9). On a shell that serves several people, writing the set-aside copies of a lost project lease is a boundary too, for compute work and drafts only; an owed write in flight does not hold it back (ADR-0008 D11).
+
 Every boundary calls one per-document **`finish_pending()`** before it reads, writes, restores or replaces the document. It completes or cancels the owed work **synchronously**, with the same semantics as when the result arrives (so a rejected solve is rolled back exactly as the arriving rejection would be).
 
 The boundaries:
@@ -74,6 +77,8 @@ Today each site hand-writes the first flavour (`barrier().wait()` on the UI thre
 **Sanctioned exception to "`update` never blocks".** The barrier waits and the inline settles block `update` for a bounded time. ADR-0001 D8 routes IO through `Task`; this ADR treats these two bounded waits as the narrow exception, because the alternative (a chained `Task` between every boundary and its action) lets a second action interleave with the owed work, which is the bug class. The bound must stay: a write is short, a settle is at most three solves. A new unbounded wait is not covered.
 
 ### D3. Undo snapshots are always of finished states
+
+*Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0003 item 2):* in a session with more than one member, a document's batches and solves have one actor, its lease holder (ADR-0008 D20).
 
 An undo snapshot is taken only of a finished state. An async intermediate state is never recorded as its own lasting step: intermediates collapse into **one undo step per committed user action**, recorded once the result settles.
 
@@ -120,7 +125,7 @@ When two code paths must agree on a decision, they share one implementation, **o
 Two live cases:
 
 - **Finite-number checks (#828, #1018): one authority.** `signex_types::numeric` holds `parse_finite_f64`, `parse_toml_finite` and `first_non_finite_path`; the two branches that grew a walker each converged on it, and `signex-types` `format/finite_toml.rs` and `signex-library` `primitive/footprint/mod.rs` call the same one.
-- **Path case folding (#937, #1034): one authority for keys, one sanctioned exception for identity.** The *key* is `path_key_with(path, CaseFold)` with the fold chosen per project from a volume probe (`signex-app` `state/scope.rs`, `core/case_fold.rs`, `state/project_case.rs`); the Discard-check reach sets take that same fold as a parameter (`DocumentState::lexical_reach_sets(fold)`, fixed by #774 for #1034). The cross-project *identity* keys (`real_path` / `join_tail` in `state/sheet_refs.rs`) are the documented exception and **must not be switched to the project `CaseFold`**: they decide the fold per directory from the volume probe (`VolumeCase::ignores_case`), lowercasing only the part that does not exist yet or, when nothing can be probed, the whole path. "Ignores case when undecided" is deliberate, because a wrong KEY only mis-stitches a netlist and is reported, whereas a wrong IDENTITY could let Discard All drop a sheet another project shares; identity takes the data-loss-safe side (`state/project_case.rs` module docs). A deviation needs that kind of stated reason, at its site.
+- **Path case folding (#937, #1034): one authority for keys, one sanctioned exception for identity.** The *key* is `path_key_with(path, CaseFold)` with the fold chosen per project from a volume probe (`signex-app` `state/scope.rs` and `state/project_case.rs`, over `signex_types::path_key`); the Discard-check reach sets take that same fold as a parameter (`DocumentState::lexical_reach_sets(fold)`, fixed by #774 for #1034). The cross-project *identity* keys (`real_path` / `join_tail` in `state/sheet_refs.rs`) are the documented exception and **must not be switched to the project `CaseFold`**: they decide the fold per directory from the volume probe (`VolumeCase::ignores_case`), lowercasing only the part that does not exist yet or, when nothing can be probed, the whole path. "Ignores case when undecided" is deliberate, because a wrong KEY only mis-stitches a netlist and is reported, whereas a wrong IDENTITY could let Discard All drop a sheet another project shares; identity takes the data-loss-safe side (`state/project_case.rs` module docs). A deviation needs that kind of stated reason, at its site.
 
 ## How the rules compose: a checklist for new deferred work
 
@@ -163,7 +168,7 @@ Verdicts: **C** compliant, **G** gap (numbered, concrete scenario below), **N/A*
 | 5 | Open schematic / PCB: `open.rs:417-438`, `:477-497`; completion `dispatch/document.rs:133-160`, `open_schematic_tab` `load_gateway.rs:323` | pushes a tab, inserts the engine | no | **yes**: only `pending_opens` guards a duplicate open, not Save As, Rename or Delete | yes: `report_open_failure` | G2, G9 |
 | 6 | New Project / sample project: `open.rs:60-66`, `:145-156` | opens the project and its sheet via the sync open path | no | `pending_opens` per path | yes (`report_new_project_failure`, `report_sample_failure`) | C |
 | 7 | Project close ref resolution: `close_project.rs:42-54`, `handle_close_refs_resolved` `:76` | opens the Close gate | no | no: `refs_are_current` re-validates against the live workspace and re-spawns (`:106-108`); project looked up by `ProjectId` | yes (`log_error`, close cancelled) | C |
-| 8 | ERC run: `erc_run.rs:17-32`, `apply_erc_run_result` `:98` | `erc_violations_by_path`, markers | n/a (derived, display only) | superseded runs dropped by `erc_run_generation` (`:103`); a result for an edited sheet is shown until the next run | yes (`log_warning`), `erc_running` cleared | C |
+| 8 | ERC run: `erc_run.rs:17-32`, `apply_erc_run_result` `:98` | `erc.violations_by_path`, markers | n/a (derived, display only) | superseded runs dropped by `erc.generation` (`:103`); a result for an edited sheet is shown until the next run | yes (`log_warning`), `erc.running` cleared | C |
 | 9 | Annotate preview: `annotate_preview.rs:343-391` | preview cache | n/a (preview) | generation + fingerprint (`:331`, `:369`) | yes; failure clears the fingerprint so the next refresh retries | C |
 | 10 | History panel load: `runtime/history.rs:90-125` | panel entries | n/a (display) | generation + path | yes (`Err` mapped) | C |
 | 11 | Git commit after save: `git.rs:98-155`, `handle_project_git_commit_done` `:162` | none on the model; commits the working tree | **yes**: History restore does not wait for it | n/a | yes (`log_warning`), repo slot freed (`:171`) | G3 |

@@ -6,16 +6,22 @@
 //! `.snxprj` goes last. A failure takes back what this call wrote. Nothing in
 //! the original folder is ever written.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 use signex_types::atomic_io::atomic_write;
 
 use super::dropped_keys::dropped_from_file;
+use super::pictures::PlacedPictures;
 use super::plan::{CopyPlan, Listed};
 use crate::app::handlers::document_files::new_project::{NewProjectLayout, resolve_new_project};
 
 /// One file of the copy: where it is read, and its path in the new folder.
-type CopyFile = (PathBuf, PathBuf);
+pub(super) type CopyFile = (PathBuf, PathBuf);
+
+/// One write of the copy: where it is read, its path in the new folder, and
+/// its bytes when the writer already holds them (a picture).
+type QueuedFile<'a> = (&'a Path, PathBuf, Option<Vec<u8>>);
 
 /// What a Save of the copy came to when nothing failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,9 +72,11 @@ fn write_files(plan: &CopyPlan) -> Result<PathBuf, String> {
     Ok(target.project_path)
 }
 
-/// Write every file of the copy, then its `.snxprj`. A document with unsaved
-/// edits takes its bytes from memory (`plan.unsaved`), every other one is
-/// read from the original folder.
+/// Write every file of the copy, then the pictures its sheets place, then
+/// its `.snxprj`. A document with unsaved edits takes its bytes from memory
+/// (`plan.unsaved`), every other one is read from the original folder. The
+/// pictures (`pictures`, #3660) are found in the sheets as they are written
+/// and join the queue once the files are done, with their bytes.
 fn write_all(
     plan: &CopyPlan,
     files: &[CopyFile],
@@ -76,18 +84,47 @@ fn write_all(
     project_path: &Path,
     written: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
-    for (from, rel) in files {
-        let to = folder.join(rel);
-        let edited = plan
-            .unsaved
-            .iter()
-            .find(|(unsaved, _)| unsaved == rel)
-            .map(|(_, bytes)| bytes);
+    let mut placed = Some(PlacedPictures::of(
+        &plan.listed,
+        &plan.open_sheet_pictures,
+        plan.i18n.clone(),
+    ));
+    let mut queue: VecDeque<QueuedFile<'_>> = (files.iter())
+        .map(|(from, rel)| (from.as_path(), rel.clone(), None))
+        .collect();
+    loop {
+        let Some((from, rel, held)) = queue.pop_front() else {
+            // The files are written: the pictures their sheets place follow,
+            // once, even when there were no files.
+            let Some(sheets) = placed.take() else {
+                break;
+            };
+            let pictures = sheets.read(&plan.source_dir, &plan.pictures, files);
+            let source = plan.source_dir.as_path();
+            queue.extend(
+                pictures
+                    .into_iter()
+                    .map(|(rel, bytes)| (source, rel, Some(bytes))),
+            );
+            continue;
+        };
+        let to = folder.join(&rel);
+        let edited = held.as_ref().or_else(|| {
+            (plan.unsaved.iter())
+                .find(|(unsaved, _)| *unsaved == rel)
+                .map(|(_, bytes)| bytes)
+        });
+        if let (Some(bytes), Some(placed)) = (edited, placed.as_mut()) {
+            placed.note(&rel, bytes);
+        }
         let write = match edited {
             Some(bytes) => atomic_write(&to, bytes),
             None => {
                 let bytes = std::fs::read(from)
                     .map_err(|e| format!("could not read {}: {e}", from.display()))?;
+                if let Some(placed) = placed.as_mut() {
+                    placed.note(&rel, &bytes);
+                }
                 atomic_write(&to, &bytes)
             }
         };

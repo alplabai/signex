@@ -4,7 +4,7 @@
 //! committed PNGs. Regenerate them with
 //!
 //! ```text
-//! cargo test -p signex-app --test guide_screenshots -- --ignored
+//! cargo test -p signex-app --test screens -- --ignored guide_screenshots::
 //! ```
 //!
 //! `render_readme_screenshots` writes `hero.png`, `editor.png` and the three
@@ -20,9 +20,7 @@
     reason = "integration tests discard Results with `let _ = ...` routinely; see regression.rs"
 )]
 
-#[path = "regression/settle_support.rs"]
-#[allow(dead_code)]
-mod settle_support;
+use crate::settle_support;
 
 use iced::advanced::renderer::Style;
 use iced::{Color, Font, Pixels, Size};
@@ -468,6 +466,7 @@ fn open_readme_project(app: &mut Signex, dir: &std::path::Path) -> PathBuf {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),

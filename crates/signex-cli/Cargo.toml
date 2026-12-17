@@ -5,6 +5,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+# The end-to-end tests are one test binary (tests/main.rs), not one per file:
+# each binary linked the whole crate again (#3969).
+autotests = false
 
 [lib]
 name = "signex_cli"
@@ -13,6 +16,10 @@ path = "src/lib.rs"
 [[bin]]
 name = "signex-cli"
 path = "src/main.rs"
+
+[[test]]
+name = "cli"
+path = "tests/main.rs"
 
 [dependencies]
 signex-app = { path = "../signex-app" }
@@ -32,7 +39,7 @@ serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 # The home folder, which never becomes an allowed root.
-dirs = "5"
+dirs = "6"
 # The throwaway config root every run works under.
 tempfile = "3"
 
@@ -46,3 +53,6 @@ chrono.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.signex]
+role = "app"

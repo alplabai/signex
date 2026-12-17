@@ -58,6 +58,28 @@ BOM line 3 (R1, R2): column Power for R2: unknown parameter 'VCC'
 `bom_lines` (`docs/CLI.md`, "BOM lines") lists the same failures as its
 `issues` instead.
 
+## Lifecycle column
+
+The Lifecycle column (#1297) shows the library state of a line's part. It is
+not in the default columns; a template or the export's column list adds it
+(template key `lifecycle`). The words are fixed English, like the other
+headers of an exported file:
+
+| Library state  | BOM word  |
+|----------------|-----------|
+| Released       | Active    |
+| Deprecated     | NRND      |
+| Obsolete       | EOL       |
+| Draft          | Draft     |
+| In review      | In review |
+| no library row | Unknown   |
+
+A part is matched to its library row by the `(library_id, row_id)` it was
+placed from, else by MPN, the way its price is. A grouped line whose parts
+disagree shows the worst, in this order: EOL, NRND, Unknown, Draft and In
+review, Active. A part whose library is not open, or out of scope for the
+run, reads Unknown.
+
 ## BOM templates
 
 A BOM template keeps a set of columns in order, computed ones included: the
@@ -84,7 +106,8 @@ Each column is one of:
 - `column`: a standard column by key: `name`, `designator`, `lib_ref`,
   `reference`, `qty`, `value`, `footprint`, `description`, `unit_price`,
   `buy_qty`, `extended_price`, `currency`, `stock`, `distributor`,
-  `price_age`, `alternates` (a line's alternate parts, #2938);
+  `price_age`, `alternates` (a line's alternate parts, #2938), `lifecycle`
+  (a line's library state, #1297);
 - `field`: a part field by name;
 - `name` with `expression`: a computed column.
 
@@ -131,8 +154,10 @@ default columns. Decisions: `docs/DECISIONS.md`, 2026-12-01, #3164, and
 The General tab's Prices section has a Boards field (#3463): Buy Qty and
 Ext. Price, and so the footer total and a computed column's `BuyQty` and
 `ExtendedPrice`, are priced for that many boards, each line buying its
-fitted quantity times the boards; Qty stays per board. The quantity is kept
-per project in the user's `prefs.json` (key `bom_boards`, one entry per
-project file), so the dialog opened again for the project prices the same
-build. The project file does not carry it; 1 is not stored and a loose
-sheet keeps nothing.
+fitted quantity times the boards; Qty stays per board. The quantity is the
+project's Build quantity (`bom_build_quantity` in the `.snxprj`, #3715), the
+one BOM Studio shows, so the dialog opened again for the project prices the
+same build and a teammate gets it through git. A new quantity is one undo
+step of the project's General history and leaves the project unsaved; what
+is typed in a row is one step, until Enter or the dialog opens again. 1 is
+not stored and a loose sheet keeps nothing.

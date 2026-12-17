@@ -1,7 +1,9 @@
 # id	gate	enablement over the sampled contexts (FNV-1a)
 add_board_graphic	Pcb	0cb63c9a2aad9cbf
 add_job_output	-	f2929686b07ef725
+add_module_members	-	4e7c417219dca1bf
 add_net_class	-	4e7c417219dca1bf
+add_sheet_keepout	-	4e7c417219dca1bf
 add_table_of_contents	Sheets	dbabab24e3cbbb45
 add_teardrops	Pcb	0cb63c9a2aad9cbf
 add_to_union	Schematic	8e09f593453af6e9
@@ -33,6 +35,7 @@ attach_notebook_file	-	f2929686b07ef725
 auto_place	EditablePcb	22ecd9f10a206528
 autoplace_fields	-	4e7c417219dca1bf
 back_annotate_schematics	PcbSync	f376c8a55ce521dd
+bind_timing_lane	-	4e7c417219dca1bf
 block_add	-	4e7c417219dca1bf
 block_group	-	4e7c417219dca1bf
 block_group_set	-	4e7c417219dca1bf
@@ -92,6 +95,7 @@ copy_attributes_or_add_vertex	-	4e7c417219dca1bf
 copy_board_3d_screenshot	Board3dView	67f23fb7bfc76e84
 copy_project_path	-	f2929686b07ef725
 copy_stock_to_library	-	f2929686b07ef725
+create_module	-	4e7c417219dca1bf
 create_rooms_from_sheets	PcbInProject	c643cadf6f4ab87d
 create_sheet_from_sheet_symbol	-	f2929686b07ef725
 create_sheet_symbol_from_sheet	Schematic	8e09f593453af6e9
@@ -110,6 +114,7 @@ cycle_unit	-	f2929686b07ef725
 cycle_wire_bus_graphic_mode	-	f2929686b07ef725
 cycle_wiring_mode	-	f2929686b07ef725
 delete_layer_set	Pcb	119d310e454dd5e4
+delete_module	-	4e7c417219dca1bf
 delete_net_class	-	4e7c417219dca1bf
 delete_selection	DeleteTarget	c32fe7014858ad26
 distribute_horizontally	-	4e7c417219dca1bf
@@ -185,9 +190,11 @@ footprint_mode_view_3d	-	f2929686b07ef725
 footprint_move_pads	-	4e7c417219dca1bf
 footprint_recompute_courtyard_outline	-	f2929686b07ef725
 footprint_renumber_pads	-	f2929686b07ef725
+footprint_sketch_move	-	4e7c417219dca1bf
 force_annotate_all_schematics	ActiveSheet	53ed14af06de5133
 generate_block_diagram	ProjectSheet	b9cf07c7e6ca1a9f
 generate_design_notebook	OpenProject	ee0317ecaf5bfb5b
+get_schematic_layout_rules	-	f2929686b07ef725
 gloss_selected_routes	PcbSelection	002f10a3036e32f8
 go_to_net_partner	-	f2929686b07ef725
 hide_layer	Pcb	119d310e454dd5e4
@@ -203,10 +210,9 @@ import_dxf_outline	Pcb	0cb63c9a2aad9cbf
 import_graphics	Schematic	8e09f593453af6e9
 import_library	-	f2929686b07ef725
 import_parameters	Schematic	f8bd7a5cb84e915b
+import_pin_assignments	Schematic	f8bd7a5cb84e915b
 keep_workspace_snapshot	-	f2929686b07ef725
 keepout_from_selection	PcbSelection	002f10a3036e32f8
-keymap_assign	-	f2929686b07ef725
-keymap_clear	-	f2929686b07ef725
 lasso_select	-	f2929686b07ef725
 layout_plan_get	-	f2929686b07ef725
 layout_plan_set	-	4e7c417219dca1bf
@@ -223,6 +229,7 @@ list_annotations	-	f2929686b07ef725
 list_diff_pairs	-	f2929686b07ef725
 list_documents	-	f2929686b07ef725
 list_image_assets	-	f2929686b07ef725
+list_modules	-	f2929686b07ef725
 list_snippets	-	f2929686b07ef725
 list_templates	-	f2929686b07ef725
 locate_project	-	f2929686b07ef725
@@ -264,8 +271,10 @@ notebook_reference_card	-	f2929686b07ef725
 notebook_reference_picker	-	f2929686b07ef725
 notebook_references	-	f2929686b07ef725
 notebook_timeline	-	f2929686b07ef725
+notebook_timing_svg	-	f2929686b07ef725
 notebook_view	-	f2929686b07ef725
 number_schematic_sheets	ProjectSheet	b9cf07c7e6ca1a9f
+open_annotations_panel	-	f2929686b07ef725
 open_child_sheet	-	f2929686b07ef725
 open_command_palette	-	f2929686b07ef725
 open_compiled_design	-	f2929686b07ef725
@@ -306,7 +315,13 @@ place_board_circle	EditablePcb	22ecd9f10a206528
 place_board_component	EditablePcb	22ecd9f10a206528
 place_board_diff_pair	EditablePcb	22ecd9f10a206528
 place_board_dimension	EditablePcb	22ecd9f10a206528
+place_board_dimension_angular	EditablePcb	22ecd9f10a206528
+place_board_dimension_baseline	EditablePcb	22ecd9f10a206528
+place_board_dimension_center_mark	EditablePcb	22ecd9f10a206528
+place_board_dimension_datum	EditablePcb	22ecd9f10a206528
+place_board_dimension_diameter	EditablePcb	22ecd9f10a206528
 place_board_dimension_horizontal	EditablePcb	22ecd9f10a206528
+place_board_dimension_leader	EditablePcb	22ecd9f10a206528
 place_board_dimension_radial	EditablePcb	22ecd9f10a206528
 place_board_dimension_vertical	EditablePcb	22ecd9f10a206528
 place_board_fill	EditablePcb	22ecd9f10a206528
@@ -333,7 +348,7 @@ place_bus_entry	Schematic	8e09f593453af6e9
 place_compile_mask	Schematic	8e09f593453af6e9
 place_component	-	4e7c417219dca1bf
 place_design_block	Schematic	8e09f593453af6e9
-place_device_sheet_symbol	Planned	51d88627df287325
+place_device_sheet_symbol	Schematic	8e09f593453af6e9
 place_diff_pair	Schematic	8e09f593453af6e9
 place_global_label	Schematic	8e09f593453af6e9
 place_graphic	Schematic	8e09f593453af6e9
@@ -361,6 +376,7 @@ place_table	Schematic	8e09f593453af6e9
 place_text	Schematic	8e09f593453af6e9
 place_text_frame	Schematic	8e09f593453af6e9
 place_text_string	Schematic	8e09f593453af6e9
+place_timing_diagram	Schematic	8e09f593453af6e9
 place_wire	Schematic	8e09f593453af6e9
 place_wire_to_bus_entry	-	4e7c417219dca1bf
 placement_accept	-	f2929686b07ef725
@@ -422,6 +438,7 @@ query_pins	-	f2929686b07ef725
 query_power_tree	-	f2929686b07ef725
 query_provenance	-	f2929686b07ef725
 query_rail_budget	-	f2929686b07ef725
+query_timing_diagrams	-	f2929686b07ef725
 read_document	-	f2929686b07ef725
 read_output_job	-	f2929686b07ef725
 reannotate_board	Pcb	0cb63c9a2aad9cbf
@@ -434,8 +451,12 @@ remove_board_panel	Pcb	0cb63c9a2aad9cbf
 remove_from_union	Schematic	8e09f593453af6e9
 remove_last_vertex	VertexTarget	ababbac020415415
 remove_length_group	Pcb	0cb63c9a2aad9cbf
+remove_module_members	-	4e7c417219dca1bf
 remove_recent_project	-	f2929686b07ef725
+remove_sheet_keepout	-	4e7c417219dca1bf
 remove_teardrops	Pcb	0cb63c9a2aad9cbf
+remove_unused_pad_shapes	Pcb	0cb63c9a2aad9cbf
+rename_module	-	4e7c417219dca1bf
 rename_net_class	-	4e7c417219dca1bf
 render_view	-	f2929686b07ef725
 repair_pin_junctions	Schematic	8e09f593453af6e9
@@ -449,6 +470,8 @@ reset_local_coordinates	-	f2929686b07ef725
 reset_schematic_designators	-	4e7c417219dca1bf
 reset_workspace_layout	-	f2929686b07ef725
 resolve	-	f2929686b07ef725
+restore_pad_shapes	Pcb	0cb63c9a2aad9cbf
+restore_revisions	-	4e7c417219dca1bf
 restore_workspace_snapshot	-	f2929686b07ef725
 revert	-	4e7c417219dca1bf
 rotate_clockwise	Turn	5981fbbf293997ca
@@ -522,7 +545,9 @@ set_layer_tab_names	Pcb	119d310e454dd5e4
 set_layer_visible	Pcb	119d310e454dd5e4
 set_length_group	Pcb	0cb63c9a2aad9cbf
 set_library_document_options	-	f2929686b07ef725
+set_module_core	-	4e7c417219dca1bf
 set_net_class_rules	-	4e7c417219dca1bf
+set_net_drawing_policy	-	4e7c417219dca1bf
 set_net_tie	-	4e7c417219dca1bf
 set_object_position	-	4e7c417219dca1bf
 set_object_rotation	-	4e7c417219dca1bf
@@ -537,6 +562,7 @@ set_pour_fill	Pcb	0cb63c9a2aad9cbf
 set_pour_properties	Pcb	0cb63c9a2aad9cbf
 set_pour_thermal_relief	Pcb	0cb63c9a2aad9cbf
 set_selection_filters	-	f2929686b07ef725
+set_sheet_rule	-	4e7c417219dca1bf
 set_sheet_symbol_size	-	4e7c417219dca1bf
 set_sheet_variable	-	4e7c417219dca1bf
 set_symbol_parameter	-	4e7c417219dca1bf
@@ -544,6 +570,7 @@ set_teardrop_rule	Pcb	0cb63c9a2aad9cbf
 set_text_note_format	-	4e7c417219dca1bf
 set_text_note_frame	-	4e7c417219dca1bf
 set_text_note_size	-	4e7c417219dca1bf
+set_timing_diagram	-	4e7c417219dca1bf
 set_via_span	Pcb	0cb63c9a2aad9cbf
 sheet_navigation_back	-	f2929686b07ef725
 sheet_navigation_forward	-	f2929686b07ef725

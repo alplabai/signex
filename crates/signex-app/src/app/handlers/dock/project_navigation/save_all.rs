@@ -167,11 +167,11 @@ impl Signex {
         }
         // Counted until the probes land: a branch switch waits (#3076).
         self.document_state.begin_save_all_probe();
+        let probed = dirs.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || probe_dirs(dirs))
-                    .await
-                    .unwrap_or_default()
+                let joined = crate::io_ports::worker::run_job(move || probe_dirs(probed)).await;
+                probes_landed(dirs, joined)
             },
             move |(probes, undecided)| {
                 Message::File(FileMsg::SaveAllProbed(Box::new(SaveAllPlan {
@@ -368,12 +368,7 @@ impl Signex {
                     "it changed while it was being saved, or a save of it is still running"
                         .to_string()
                 });
-            let name = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("(unnamed file)")
-                .to_string();
-            failed.push((name, reason));
+            failed.push((crate::app::state::sheet_refs::file_label(path), reason));
         }
         failed.extend(rows_failed);
         failed.extend(rows.iter().filter_map(|address| {
@@ -428,8 +423,16 @@ impl Signex {
                         sweep
                     }
                 }
+                SaveAllNext::ExcludeFromProject(ticket) => {
+                    Task::batch([sweep, self.exclude_after_save(ticket)])
+                }
             };
         }
+        // Not excluded: the prompt comes back for a retry or Cancel.
+        let kept_name = match next {
+            SaveAllNext::ExcludeFromProject(ticket) => self.reopen_held_exclude_prompt(ticket),
+            _ => None,
+        };
         // The library stays open with its drafts: a Remove from Signex
         // waiting on this close is dropped.
         if let SaveAllNext::CloseLibrary { library_path } = &next {
@@ -447,10 +450,14 @@ impl Signex {
                 signex_i18n::ids::NOTICE_SAVE_ALL_FAILED
             }
             SaveAllNext::Quit => signex_i18n::ids::NOTICE_SAVE_ALL_QUIT_HELD,
+            SaveAllNext::ExcludeFromProject(_) => signex_i18n::ids::NOTICE_SAVE_ALL_EXCLUDE_KEPT,
         };
-        let message = signex_i18n::Translatable::new(id)
+        let mut message = signex_i18n::Translatable::new(id)
             .arg("count", failed.len())
             .arg("listing", listing);
+        if matches!(next, SaveAllNext::ExcludeFromProject(_)) {
+            message = message.arg("name", kept_name.unwrap_or_default());
+        }
         crate::diagnostics::log_warning(message.render_en_us());
         self.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(message));
         // The app stays open: a system quit request still waiting is declined.
@@ -591,14 +598,19 @@ impl Signex {
         sheet_refs: crate::app::state::sheet_refs::SheetRefs,
         kept_paths: &[std::path::PathBuf],
     ) -> Task<Message> {
-        let unchanged = self.document_state.stale_causes(&sheet_refs).is_empty()
+        // One reach walk serves the staleness check and the scan.
+        let reach = self.document_state.reach_sets(&sheet_refs);
+        let unchanged = self
+            .document_state
+            .stale_causes_with(&sheet_refs, &reach)
+            .is_empty()
             && self
                 .document_state
                 .projects
                 .iter()
                 .position(|p| p.id == project_id)
                 .is_some_and(|idx| {
-                    let scan = self.current_close_scan(idx, &sheet_refs);
+                    let scan = self.current_close_scan_with(idx, &sheet_refs, &reach);
                     scan.mine.is_empty()
                         && scan.mine_rows.is_empty()
                         && same_paths(&scan.kept, kept_paths)
@@ -751,6 +763,23 @@ pub(super) type DirProbes = (
     HashMap<std::path::PathBuf, bool>,
     Vec<(std::path::PathBuf, CaseProbeOutcome)>,
 );
+
+/// The probe worker's answer. One that panicked leaves every directory
+/// undecided, so the undecided warning fires, rather than an empty answer.
+pub(super) fn probes_landed(
+    dirs: Vec<std::path::PathBuf>,
+    joined: Result<DirProbes, String>,
+) -> DirProbes {
+    joined.unwrap_or_else(|error| {
+        crate::app::worker_join::log_worker_failure("Save All case probe", &error);
+        let reason = format!("the probe worker failed: {error}");
+        let undecided = dirs
+            .into_iter()
+            .map(|dir| (dir, CaseProbeOutcome::StatFailed(reason.clone())))
+            .collect();
+        (HashMap::new(), undecided)
+    })
+}
 
 /// Ask each directory's volume whether it ignores case. Pure: the caller
 /// reports the undecided ones from `update`.

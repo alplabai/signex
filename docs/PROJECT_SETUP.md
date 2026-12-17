@@ -109,7 +109,13 @@ The new `.snxprj` gets, in its first write and only when set (the rule
 profile copy is added after, as for every new project):
 
 - `project_defaults.pcb`: copper layers, thickness, clearance, track width,
-  via size and via drill (mm).
+  via size and via drill (mm). Its `drawing` part (#2876) holds the line
+  width (`width_mm`) and text frame text height (`text_height_mm`) a board
+  drawing added by an agent or the CLI (`add_board_graphic`) takes; it is
+  written only when it differs from the built-in 0.1 mm and 1.0 mm, and no
+  dialog sets it yet. A build from before reads the file and drops `drawing`
+  when it re-saves it. A width below zero or a text height not above zero
+  makes the section unusable, as below.
 - `project_defaults.sheet`: paper size token and title block on or off.
 - `project_defaults.profile`: the id of the profile picked (a built-in token
   such as `standard`, or a saved profile's `user-...` id). Only the id is
@@ -363,10 +369,27 @@ What the copy holds:
   reads). A document opened read-only from a newer minor is copied as on
   disk. A copied sheet or board keeps its id, so with both projects open the
   copy's is renumbered in memory (`Signex::reconcile_document_ids`).
+- **Every picture its copied sheets place** (#3660), at the path the sheet
+  names, never under a free name (`project_save_as::pictures`). An open
+  sheet gives its pictures from memory; any other sheet is read as the copy
+  writes it, and one that does not read is named in Messages, since the
+  pictures it places cannot be found. Only a picture a copied sheet places
+  goes along; a file under `assets/images/` nothing places stays behind. The
+  pictures are written after the documents, by the same writes. A picture
+  still waiting for its copy into the
+  project (picked from outside and not saved yet) is written from its bytes
+  in memory, and the original keeps it waiting (#3275); any other is read
+  from the original folder by the placed-image reader
+  (`images::read::read_placed_image`): a path out of the project or through
+  a link out of it is refused, only a regular file up to the image size cap
+  is read, and its content must be what the sheet placed. A picture that
+  cannot be read (missing, changed, refused) is left out and named in
+  Messages, and the copy goes on: the original draws it as missing too.
 
 A listed file that is not on disk and not open with edits, or an entry that lies outside the project
 folder, refuses the whole copy before anything is written. Every file goes
-through `atomic_write`, the `.snxprj` last; a failure removes what the copy
+through `atomic_write`, the pictures after the documents and the `.snxprj`
+last; a failure, a picture's write included, removes what the copy
 wrote, every folder below the copy's folder that this left empty (those
 `atomic_write` made included), and the copy's folder when Save made it, and
 the dialog shows why. A target folder that was there before stays, empty.

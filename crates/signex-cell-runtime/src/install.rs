@@ -10,8 +10,7 @@ use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use signex_notebook::cell::RuntimeStatus;
+use signex_notebook::cell::{RuntimeStatus, sha256_hex};
 
 use crate::protocol::WORKER_PROTOCOL;
 
@@ -174,7 +173,17 @@ fn open_at(root: &Path) -> Result<InstalledRuntime, RuntimeProblem> {
     // else: a changed `libpython` or standard-library file, or a planted
     // `.pth`, `sitecustomize.py` or extension module, would run in every
     // later worker before the hook is in (security review 2, minor 12).
-    check_file(&runtime, &runtime.manifest.worker)?;
+    // The worker is one of the files, so `verify_files` checks it; it must
+    // be named, or it would be run unchecked.
+    if !runtime
+        .manifest
+        .files
+        .contains_key(&runtime.manifest.worker)
+    {
+        return Err(RuntimeProblem::Changed {
+            file: runtime.manifest.worker.clone(),
+        });
+    }
     verify_files(&runtime)?;
     Ok(runtime)
 }
@@ -215,7 +224,7 @@ fn check_file(runtime: &InstalledRuntime, path: &str) -> Result<(), RuntimeProbl
     let expected = runtime.manifest.files.get(path).ok_or_else(changed)?;
     let file = inside(&runtime.root, path).ok_or_else(changed)?;
     let bytes = std::fs::read(file).map_err(|_| changed())?;
-    if hex_sha256(&bytes).eq_ignore_ascii_case(expected) {
+    if sha256_hex(&bytes).eq_ignore_ascii_case(expected) {
         Ok(())
     } else {
         Err(changed())
@@ -252,13 +261,6 @@ fn inside(root: &Path, relative: &str) -> Option<PathBuf> {
         .then(|| root.join(path))
 }
 
-fn hex_sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 /// Install the runtime zip `archive` with its detached `signature` into
 /// `data_dir`, once its checksum is `pin`'s and its signature checks with
 /// `pin`'s key. Blocking: the app calls it from a task.
@@ -268,7 +270,7 @@ pub fn install_from_archive(
     pin: &RuntimePin<'_>,
     data_dir: &Path,
 ) -> Result<InstalledRuntime, InstallError> {
-    if !hex_sha256(archive).eq_ignore_ascii_case(pin.sha256) {
+    if !sha256_hex(archive).eq_ignore_ascii_case(pin.sha256) {
         return Err(InstallError::HashMismatch);
     }
     let key = ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, pin.public_key);
@@ -278,23 +280,30 @@ pub fn install_from_archive(
     let root = data_dir.join(RUNTIME_FOLDER);
     let staging = data_dir.join(format!("{RUNTIME_FOLDER}.partial"));
     let old = data_dir.join(format!("{RUNTIME_FOLDER}.old"));
-    for leftover in [&staging, &old] {
-        remove_tree(leftover)?;
-    }
+    let leftovers: &dyn Leftovers = &Disk;
+    leftovers.remove(&staging)?;
+    // A `.old` left by an earlier install is only in the way if it stays;
+    // the swap below says so then.
+    let _removed = leftovers.remove(&old);
     std::fs::create_dir_all(&staging)?;
+    // `open_at` has checked every file against the manifest.
     let unpacked = unpack(archive, &staging).and_then(|()| {
         let runtime = open_at(&staging)?;
-        verify_files(&runtime)?;
         if runtime.manifest.python != pin.python {
-            return Err(InstallError::HashMismatch);
+            return Err(InstallError::Problem(RuntimeProblem::OtherFormat {
+                found: runtime.version(),
+            }));
         }
         make_read_only(&staging)?;
-        Ok(())
+        Ok(runtime)
     });
-    if let Err(error) = unpacked {
-        remove_tree(&staging)?;
-        return Err(error);
-    }
+    let runtime = match unpacked {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            leftovers.remove(&staging)?;
+            return Err(error);
+        }
+    };
     if root.exists() {
         std::fs::rename(&root, &old)?;
     }
@@ -305,8 +314,30 @@ pub fn install_from_archive(
         }
         return Err(error.into());
     }
-    remove_tree(&old)?;
-    Ok(open_at(&root)?)
+    // The new runtime is in place: the old folder not going away is not a
+    // failed install, and the next one clears it.
+    let _removed = leftovers.remove(&old);
+    Ok(InstalledRuntime {
+        root,
+        manifest: runtime.manifest,
+    })
+}
+
+/// The folders an install clears, reached through this trait so the
+/// removal's file access has one place.
+trait Leftovers {
+    /// Remove `leftover` and what is in it; nothing when it is not there.
+    fn remove(&self, leftover: &Path) -> Result<(), InstallError>;
+}
+
+/// The real file system.
+struct Disk;
+
+impl Leftovers for Disk {
+    fn remove(&self, leftover: &Path) -> Result<(), InstallError> {
+        remove_tree(leftover)?;
+        Ok(())
+    }
 }
 
 /// Unpack `archive` into `dest`: regular files and folders only, each

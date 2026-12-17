@@ -1,6 +1,9 @@
 # Rule file for scripts/check_uifree_state.sh (ADR-0006, "Enforcement": core-bound
 # state stays UI-free before its slice). Owned by the maintainers (CODEOWNERS):
-# a new `module` line needs Caner's or Hakan's approval.
+# a new `module` line needs Caner's or Hakan's approval. The gate judges the
+# type-resolved facts of the Dylint lint `type_uses` (defs named where they are
+# defined), not the source text: docs/architecture/io-census.md, "The UI-free
+# state ratchet".
 #
 #   struct <path> <Struct> [<field globs>]  scan these fields (comma-separated
 #                                           `*` globs, `!glob` excludes; all
@@ -10,8 +13,12 @@
 #                                           when omitted)
 #   module <path>                           a signex-app module accepted as
 #                                           UI-free; its types become allowed
-#                                           field origins and it must pass the
-#                                           closure check
+#                                           field origins, it must have facts
+#                                           from its own file, and it and every
+#                                           module under it must pass the
+#                                           closure check; a module under it
+#                                           is no allowed origin without its
+#                                           own line
 #   crate <ident>                           a third-party data crate allowed as
 #                                           a field origin
 #
@@ -59,9 +66,8 @@ struct crates/signex-app/src/app/footprint_history.rs FootprintHistorySnapshot
 struct crates/signex-app/src/library/state/row_draft.rs RowDraft
 struct crates/signex-app/src/library/state/preview_history.rs RowHistory
 # Dirty state, and the disk facts a document's dirty and changed-on-disk
-# answers rest on.
+# answers rest on. ContentHash lives in signex-io, a DOMAIN crate (IO-1, #3655).
 struct crates/signex-app/src/app/core/dirty_documents.rs DirtyDocuments
-struct crates/signex-app/src/persist/disk_baseline.rs ContentHash
 enum crates/signex-app/src/persist/disk_baseline.rs DiskDrift
 struct crates/signex-app/src/app/handlers/document_files/disk_poll.rs DiskPoll
 # Histories: project rules and undo groups. The project General history is
@@ -75,9 +81,9 @@ enum crates/signex-app/src/app/core/undo_groups.rs UndoGroupKind
 struct crates/signex-app/src/app/state/agent_edits.rs AgentEdits
 struct crates/signex-app/src/app/command/edit_reads.rs EditReads
 struct crates/signex-app/src/app/project_sheets.rs ProjectSheetSet
-struct crates/signex-app/src/app/project_sheets.rs RefusedChild
+# RefusedChild moved to signex-net (#1304): UI-free by its crate.
 # CommandOutcome moved to signex-commands (slice 7): UI-free by its crate,
-# which scripts/check_arch_guard.sh keeps in DOMAIN.
+# whose role is domain (scripts/check_arch_guard.sh).
 struct crates/signex-app/src/app/state/mod.rs PendingGitCommit
 struct crates/signex-app/src/app/state/mod.rs DeferredGitCommit
 struct crates/signex-app/src/app/state/mod.rs AltiumImportRun
@@ -108,9 +114,9 @@ struct crates/signex-app/src/persist/document_save.rs DocumentSaveJob
 struct crates/signex-app/src/persist/document_save.rs InFlight
 struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 # Check results and profiles (slice 4b): kept ERC runs, the ERC outcome, the
-# board DRC, the profile file writes waiting their turn, and from UiState the
-# ERC/profile/machine/io fields plus the listed extras (`pin_matrix_overrides`,
-# ERC configuration persisted beside `erc_severity_override`). Every new
+# ERC run state and results, the machine's rule set (#2448), the board DRC,
+# the profile file writes waiting their turn, and from UiState the
+# ERC/profile/machine/io fields. Every new
 # `erc_*`, `profile_*` or `machine_*` field of UiState is scanned. Each `!`
 # below is a scan boundary, not a waiver: the field is GUI state, not
 # core-bound data. They are the waiver being typed, the dialog flag, the
@@ -125,16 +131,17 @@ struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 struct crates/signex-app/src/app/core/check_runs.rs CheckRuns
 struct crates/signex-app/src/app/core/check_runs.rs KeptRun
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRunOutcome
-struct crates/signex-app/src/app/core/checks/erc.rs WaivedFinding
-struct crates/signex-app/src/app/state/pcb_drc.rs PcbDrc
-struct crates/signex-app/src/app/state/pcb_drc.rs DrcDone
-struct crates/signex-app/src/app/state/pcb_drc.rs DrcInput
+struct crates/signex-app/src/app/core/checks/erc.rs ErcRun
+struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
+struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
+struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
+struct crates/signex-app/src/app/core/checks/drc.rs DrcInput
 struct crates/signex-app/src/app/state/rule_profile_ui.rs ProfileWriteQueue
 struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
 enum crates/signex-app/src/app/state/rule_profile_ui.rs QueuedWrite
 enum crates/signex-app/src/rule_profiles/manage.rs RuleEdit
-struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io,pin_matrix_overrides
+struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue
@@ -148,6 +155,7 @@ enum crates/signex-app/src/app/agent/journal/append.rs Journal
 # Third-party data crates.
 crate uuid  # `Uuid` ids: symbol/footprint `cascade_owed`, LoadedProject.pending_libraries
 crate serde_json  # `Value` payloads: CommandOutcome::Answered (Hakan, 2026-11-18)
+crate chrono  # `DateTime` values held by app/core types (DocumentTimes, CompiledResult); the core guard allows them and its clock rule bans `::now` (Hakan, 2026-12-12)
 
 # UI-free modules (ADR-0006). Approved by Hakan, 2026-11-30 (#3314, decision A:
 # the footprint pad and solve types move into listed modules before the fields
@@ -169,3 +177,9 @@ module crates/signex-app/src/app/footprint_history.rs
 # iced Task and its messages stay in sketch_solve_task.rs. Principle: owed work
 # is core-bound (ADR-0003 D1).
 module crates/signex-app/src/app/footprint_solve.rs
+# The save barrier's test-only wait observer (WaitObserver), compiled under
+# `cfg(any(test, feature = "__internal_tests"))` so integration tests can
+# block until a caller really waits (write-ledger.md, B8). Evidence: it names
+# std only and nothing from its parent. Principle: the listed Ledger holds it,
+# and a std-only type is UI-free. Approved by Hakan, 2026-12-16.
+module crates/signex-app/src/persist/document_save/barrier_observer.rs

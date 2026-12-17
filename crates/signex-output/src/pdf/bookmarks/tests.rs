@@ -47,7 +47,7 @@ fn default_opts() -> PdfOptions {
         orientation: SheetOrientation::Landscape,
         colour_mode: ColourMode::Colour,
         page_range: PageRange::All,
-        sheet_template: None,
+        sheet_templates: Default::default(),
         margins: Margins {
             top_mm: 10.0,
             right_mm: 10.0,
@@ -74,6 +74,8 @@ fn default_opts() -> PdfOptions {
         include_diff_pairs: false,
         include_notes: false,
         include_collapsed_notes: false,
+        include_timing_diagrams: false,
+        timing_last_good: Default::default(),
         bookmark_zoom: 0.5,
         generate_nets_info: false,
         bookmark_pins: false,

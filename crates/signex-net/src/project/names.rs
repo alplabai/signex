@@ -5,7 +5,7 @@
 //! one won. The naming rule is in `docs/NET_NAMING.md`.
 
 use signex_types::project::ChannelNaming;
-use signex_types::schematic::{LabelType, Point};
+use signex_types::schematic::{LabelType, Point, net_label_name};
 use uuid::Uuid;
 
 use super::channels::scoped_name;
@@ -126,12 +126,12 @@ pub(super) fn multi_name_sources(
             }
         };
         for l in analyses[oid].net_labels.get(&root).into_iter().flatten() {
-            if !l.text.is_empty() {
+            if net_label_name(&l.text).is_some() {
                 out.push(source(&l.text, Some(l.label_type), l.position, l.uuid));
             }
         }
         for (v, tip, id) in analyses[oid].power_by_root.get(&root).into_iter().flatten() {
-            if !v.is_empty() {
+            if net_label_name(v).is_some() {
                 out.push(source(v, None, *tip, *id));
             }
         }

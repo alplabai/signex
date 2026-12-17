@@ -76,7 +76,7 @@ pub(crate) fn read_templates(roots: &[TemplateRoot], kind: ReuseKind) -> Templat
 fn facts_of(kind: ReuseKind, file: &Path) -> TemplateFacts {
     match kind {
         ReuseKind::ProjectTemplate => project_facts(file),
-        ReuseKind::SheetTemplate | ReuseKind::Snippet => {
+        ReuseKind::SheetTemplate | ReuseKind::Snippet | ReuseKind::DeviceSheet => {
             let name = file
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -85,6 +85,8 @@ fn facts_of(kind: ReuseKind, file: &Path) -> TemplateFacts {
             facts.sheets = name.into_iter().collect();
             facts
         }
+        // A frame template is no circuit template: this picker never lists it.
+        ReuseKind::FrameTemplate => TemplateFacts::default(),
     }
 }
 
@@ -115,8 +117,10 @@ fn project_facts(folder: &Path) -> TemplateFacts {
         .schematic_root
         .clone()
         .or_else(|| data.sheets.first().map(|sheet| sheet.filename.clone()));
+    // Only a sheet inside the folder is read, as Create reads it (#3519).
     let mut facts = first
         .as_ref()
+        .filter(|name| super::store::inside(folder, name).is_ok())
         .map(|name| sheet_facts(&folder.join(name)))
         .unwrap_or_default();
     facts.sheets = first.iter().cloned().collect();

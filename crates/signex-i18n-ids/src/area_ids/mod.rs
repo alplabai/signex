@@ -14,13 +14,17 @@ mod board_sketch;
 mod board_status;
 mod board_view;
 mod bom;
+mod bom_studio;
 mod checklist;
 mod chrome;
 mod command_log;
 mod command_needs;
+mod command_operands;
 mod compare_board;
 mod dialog;
 mod dialog_text;
+mod drc_dsl;
+mod drc_notes;
 mod drc_rules;
 mod editors;
 mod fab_outputs;
@@ -52,6 +56,7 @@ mod pcb_graphics;
 mod pcb_primitive;
 mod pcb_stack;
 mod pdf_preview;
+mod pin_import;
 mod placeholder;
 mod preferences;
 mod project;
@@ -60,6 +65,7 @@ mod render_view;
 mod requirements;
 mod rooms;
 mod route_page;
+mod rule_source;
 mod rules;
 mod sheet_sync;
 mod sketch_bake;
@@ -68,6 +74,8 @@ mod sketch_parameters;
 mod sketch_snap;
 mod sketch_tools;
 mod sketch_warnings;
+mod timing;
+mod timing_lanes;
 mod update_pcb;
 mod workspace_layouts;
 
@@ -97,6 +105,7 @@ mod panels_pcb_filters;
 mod panels_project_summary;
 mod panels_properties;
 mod pcb_layers;
+mod pcb_pad_shapes;
 mod pcb_properties;
 mod pcb_reannotate;
 mod preferences_appearance;
@@ -120,13 +129,17 @@ pub use board_sketch::*;
 pub use board_status::*;
 pub use board_view::*;
 pub use bom::*;
+pub use bom_studio::*;
 pub use checklist::*;
 pub use chrome::*;
 pub use command_log::*;
 pub use command_needs::*;
+pub use command_operands::*;
 pub use compare_board::*;
 pub use dialog::*;
 pub use dialog_text::*;
+pub use drc_dsl::*;
+pub use drc_notes::*;
 pub use drc_rules::*;
 pub use editors::*;
 pub use fab_outputs::*;
@@ -158,6 +171,7 @@ pub use pcb_graphics::*;
 pub use pcb_primitive::*;
 pub use pcb_stack::*;
 pub use pdf_preview::*;
+pub use pin_import::*;
 pub use placeholder::*;
 pub use preferences::*;
 pub use project::*;
@@ -166,6 +180,7 @@ pub use render_view::*;
 pub use requirements::*;
 pub use rooms::*;
 pub use route_page::*;
+pub use rule_source::*;
 pub use rules::*;
 pub use sheet_sync::*;
 pub use sketch_bake::*;
@@ -174,6 +189,8 @@ pub use sketch_parameters::*;
 pub use sketch_snap::*;
 pub use sketch_tools::*;
 pub use sketch_warnings::*;
+pub use timing::*;
+pub use timing_lanes::*;
 pub use update_pcb::*;
 pub use workspace_layouts::*;
 
@@ -202,6 +219,7 @@ pub use panels_pcb_filters::*;
 pub use panels_project_summary::*;
 pub use panels_properties::*;
 pub use pcb_layers::*;
+pub use pcb_pad_shapes::*;
 pub use pcb_properties::*;
 pub use pcb_reannotate::*;
 pub use preferences_appearance::*;
@@ -228,13 +246,17 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         board_status::BOARD_STATUS,
         board_view::BOARD_VIEW,
         bom::BOM,
+        bom_studio::BOM_STUDIO,
         checklist::CHECKLIST,
         chrome::CHROME,
         command_log::COMMAND_LOG,
         command_needs::COMMAND_NEEDS,
+        command_operands::COMMAND_OPERANDS,
         compare_board::COMPARE_BOARD,
         dialog::DIALOG,
         dialog_text::DIALOG_TEXT,
+        drc_dsl::DRC_DSL,
+        drc_notes::DRC_NOTES,
         drc_rules::DRC_RULES,
         editors::EDITORS,
         fab_outputs::FAB_OUTPUTS,
@@ -259,6 +281,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         panels::PANELS,
         parameter_io::PARAMETER_IO,
         passive_calculator::PASSIVE_CALCULATOR,
+        pin_import::PIN_IMPORT,
         pcb::PCB,
         pcb_board::PCB_BOARD,
         pcb_component::PCB_COMPONENT,
@@ -274,6 +297,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         requirements::REQUIREMENTS,
         rooms::ROOMS,
         route_page::ROUTE_PAGE,
+        rule_source::RULE_SOURCE,
         rules::RULES,
         sheet_sync::SHEET_SYNC,
         sketch_snap::SKETCH_SNAP,
@@ -285,6 +309,8 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         sketch_bake::SKETCH_BAKE,
         sketch_tools::SKETCH_TOOLS,
         sketch_warnings::SKETCH_WARNINGS,
+        timing::TIMING,
+        timing_lanes::TIMING_LANES,
         back_annotate::BACK_ANNOTATE,
         cross_probe::CROSS_PROBE,
         dialog_annotate::DIALOG_ANNOTATE,
@@ -310,6 +336,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         panels_project_summary::PANELS_PROJECT_SUMMARY,
         panels_properties::PANELS_PROPERTIES,
         pcb_layers::PCB_LAYERS,
+        pcb_pad_shapes::PCB_PAD_SHAPES,
         pcb_properties::PCB_PROPERTIES,
         pcb_reannotate::PCB_REANNOTATE,
         preferences_appearance::PREFERENCES_APPEARANCE,

@@ -64,6 +64,18 @@ impl NameParts {
     }
 }
 
+/// The name the prompt shows for `target`: the bare name of a project, the
+/// file name of a file.
+fn current_name(target: &std::path::Path, is_project_rename: bool) -> String {
+    if is_project_rename {
+        target.file_stem()
+    } else {
+        target.file_name()
+    }
+    .map(|s| s.to_string_lossy().into_owned())
+    .unwrap_or_default()
+}
+
 impl Signex {
     pub(in crate::app::view) fn view_rename_dialog(&self) -> Element<'_, Message> {
         let dialog = self.view_rename_dialog_body();
@@ -99,13 +111,7 @@ impl Signex {
             modal,
         );
 
-        let current = if st.is_project_rename {
-            st.target_path.file_stem()
-        } else {
-            st.target_path.file_name()
-        }
-        .and_then(|s| s.to_str())
-        .unwrap_or("");
+        let current = current_name(&st.target_path, st.is_project_rename);
         let prompt = t!(
             i18n,
             if st.is_project_rename {
@@ -319,6 +325,17 @@ mod tests {
         // A dotted stem keeps its dots; only the last extension is fixed.
         let dotted = NameParts::of("a.b.snxsch", Path::new("/p/a.b.snxsch"), false);
         assert_eq!(dotted.stem, "a.b");
+    }
+
+    /// A file whose name is not valid UTF-8 shows a lossy name, not an empty one.
+    #[cfg(unix)]
+    #[test]
+    fn the_prompt_names_a_file_whose_name_is_not_utf8() {
+        use super::current_name;
+        use std::os::unix::ffi::OsStrExt;
+        let target = Path::new("/p").join(std::ffi::OsStr::from_bytes(b"caf\xE9.snxsch"));
+        assert_eq!(current_name(&target, false), "caf\u{FFFD}.snxsch");
+        assert_eq!(current_name(&target, true), "caf\u{FFFD}");
     }
 
     /// A project rename edits the bare name; a buffer set without the

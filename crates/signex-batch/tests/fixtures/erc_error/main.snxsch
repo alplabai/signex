@@ -1,0 +1,134 @@
+format = "snxsch/1.1"
+schematic_id = "e2c00000-0000-4000-8000-000000000100"
+version = 1
+generator = "signex"
+generator_version = "0.1.0"
+paper_size = "A4"
+root_sheet_page = "1"
+
+
+[sheets.components]
+content = """
+uuid                                  ref  library        pos_x     pos_y     rotation  value   mpn
+e2c00000-0000-4000-8000-000000000001  U1   Device:Driver  50800000  50800000  0         driver  ""
+e2c00000-0000-4000-8000-000000000002  U2   Device:Driver  88900000  50800000  0         driver  ""
+"""
+
+[sheets.wires]
+content = """
+uuid                                  start_x   start_y   end_x     end_y     stroke_width
+e2c00000-0000-4000-8000-000000000010  55880000  50800000  83820000  50800000  0
+"""
+
+[sheets.junctions]
+content = """
+uuid  pos_x  pos_y  diameter
+"""
+
+[sheets.labels]
+content = """
+uuid                                  text  pos_x     pos_y     rotation  kind    shape  font_size  justify  justify_v
+e2c00000-0000-4000-8000-000000000030  SIG   55880000  50800000  0         global  ""     1.27       left     bottom
+"""
+
+[extras.symbols.e2c00000-0000-4000-8000-000000000001]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.e2c00000-0000-4000-8000-000000000002]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = true
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.sheet]
+child_sheets = []
+no_connects = []
+text_notes = []
+buses = []
+bus_entries = []
+drawings = []
+no_erc_directives = []
+
+[extras.sheet.title_block]
+company = "Alp Lab"
+date = "2026-01-01"
+rev = "A"
+title = "ERC exit-code fixture"
+
+[extras.sheet.lib_symbols."Device:Driver"]
+id = "Device:Driver"
+reference = "U"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Generic single-output driver"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Device:Driver".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:Driver".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."Device:Driver".graphics.graphic.start]
+x = -2.54
+y = -2.54
+
+[extras.sheet.lib_symbols."Device:Driver".graphics.graphic.end]
+x = 2.54
+y = 2.54
+
+[[extras.sheet.lib_symbols."Device:Driver".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:Driver".pins.pin]
+direction = "output"
+shape_style = "plain"
+rotation = 180.0
+length = 2.54
+name = "OUT"
+number = "1"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:Driver".pins.pin.position]
+x = 5.08
+y = 0.0

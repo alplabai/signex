@@ -430,6 +430,8 @@ fn design_block_read(app: &mut Signex, epoch: u64) {
             target: PathBuf::from(SHEET),
             epoch,
             sheet: Ok(block_sheet()),
+            // A plain Place Design Block: no Reuse Block numbering (#3549).
+            seed: None,
         },
     );
 }

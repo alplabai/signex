@@ -78,12 +78,15 @@ impl Signex {
                 // is where it used to live: the card is not export-only
                 // (#532), so neither is clearing it.
                 self.decline_origin_trust();
-                self.document_view.error_notice = None;
+                self.held_drafts_card_dismissed();
+                self.document_view.close_error_notice();
                 Task::none()
             }
             OverlayMsg::DiskConflictOverwriteChosen => self.handle_disk_conflict_overwrite(),
             OverlayMsg::DiskConflictReloadChosen => self.handle_disk_conflict_reload(),
             OverlayMsg::DiskConflictSaveAsChosen => self.handle_disk_conflict_save_as(),
+            OverlayMsg::TimingDraftKeepOpenChosen => self.held_drafts_kept_open(),
+            OverlayMsg::TimingDraftDiscardChosen => self.held_drafts_discarded(),
             OverlayMsg::ErrorNoticeCopyPressed => match &self.document_view.error_notice {
                 Some(notice) => {
                     iced::clipboard::write(notice.copy_text(&self.ui_state.i18n)).discard()
@@ -164,6 +167,7 @@ impl Signex {
             ProjectMsg::CompiledDesign(msg) => self.dispatch_compiled_design_message(msg),
             ProjectMsg::BlockDiagramSync(msg) => self.dispatch_block_diagram_sync_message(msg),
             ProjectMsg::VariantPartEdit(msg) => self.dispatch_variant_part_edit_message(msg),
+            ProjectMsg::SheetTemplates(msg) => self.dispatch_sheet_templates_message(msg),
             ProjectMsg::CloseRefsResolved { project_id, result } => {
                 self.handle_close_refs_resolved(project_id, result)
             }
@@ -171,7 +175,12 @@ impl Signex {
                 project_id,
                 outcome,
             } => self.handle_case_probed(project_id, outcome),
-            ProjectMsg::DocumentHeadersRead { project_id, reads } => {
+            ProjectMsg::DocumentHeadersRead {
+                project_id,
+                reads,
+                refused,
+            } => {
+                self.note_refused_header_reads(refused);
                 self.handle_document_headers_read(project_id, reads)
             }
             ProjectMsg::FsFactsProbed(generation, facts) => {
@@ -315,6 +324,11 @@ impl Signex {
             return Task::none();
         }
         if self.is_pause_of_another(window) {
+            return Task::none();
+        }
+        // A sheet drawing in progress goes first; the tool goes with the
+        // next right-click, as on a board (Caner, 2026-12-11, #3849).
+        if self.drop_schematic_gesture() {
             return Task::none();
         }
         let canvas = self.interaction_state.active_canvas();
@@ -545,6 +559,7 @@ impl Signex {
                             crate::app::command::InvocationContext {
                                 origin: opened_at,
                                 project,
+                                from_view: false,
                             },
                         );
                         // Gated and run in the menu's window, as a key or the
@@ -554,6 +569,7 @@ impl Signex {
                     ContextAction::OpenChildSheet => {
                         self.open_selected_child_sheet().unwrap_or_else(Task::none)
                     }
+                    ContextAction::DeviceSheet(msg) => self.dispatch_device_sheet(msg),
                     ContextAction::CreateChildSheet => match self.selected_child_sheet() {
                         Some((symbol, _)) => self.create_child_sheet_from_symbol(symbol),
                         None => Task::none(),
@@ -782,6 +798,7 @@ impl Signex {
                 self.ui_state.erc_profile_menu_open = false;
                 self.dispatch_erc_message(action.message())
             }
+            ErcMsg::Layout(msg) => self.handle_layout_rules_message(msg),
         }
     }
 
@@ -803,6 +820,8 @@ impl Signex {
             PreferencesMsg::Close => self.handle_preferences_close_requested(),
             PreferencesMsg::Nav(nav) => self.handle_preferences_navigation_requested(nav),
             PreferencesMsg::Inner(msg) => self.handle_preferences_message(msg),
+            PreferencesMsg::KeymapWriteNotSavedAtQuit => self.keep_keymap_draft_at_quit(),
+            PreferencesMsg::KeymapWriteSavedAtQuit => self.resume_quit_after_keymap_write(),
         };
         // Preferences handlers report real failures — a refused write, a
         // recovery action that could not move the broken file aside — and
@@ -1022,6 +1041,7 @@ impl Signex {
         interaction.submenu_unhovered_since = None;
         self.document_view.dock.tab_menu = None;
         self.library.components_panel.row_menu = None;
+        self.ui_state.schematic_layout.row_menu = None;
         self.ui_state.tab_overflow_menu_open = false;
     }
 }

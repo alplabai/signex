@@ -85,6 +85,7 @@ impl Signex {
                 for canvas in self.interaction_state.all_pcb_canvases_mut() {
                     canvas.clear_bg_cache();
                 }
+                self.repaint_footprint_backdrops();
                 let visible = self.ui_state.grid_visible;
                 let save = crate::fonts::background_pref_write("grid_visible", move || {
                     crate::fonts::write_grid_visible_pref(visible)
@@ -145,6 +146,7 @@ impl Signex {
                     self.sync_pcb_board_summary();
                 }
                 self.end_fp_grid_drags();
+                self.end_length_member_drag();
                 // Mockup row 207: a document tab let go on an edge splits.
                 let pane_drop = self.pane_drop_on_release(released_in);
                 self.handle_layout_drag_finished();

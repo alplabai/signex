@@ -8,6 +8,8 @@ exclude = ["fuzz", "vendor/iced_aw", "crates/signex-cell-worker"]
 members = [
     "crates/signex-app",
     "crates/signex-cli",
+    "crates/signex-batch",
+    "crates/signex-io-fs",
     "crates/signex-engine",
     "crates/signex-bom",
     "crates/signex-types",
@@ -19,6 +21,7 @@ members = [
     "crates/signex-net",
     "crates/signex-history",
     "crates/signex-commands",
+    "crates/signex-io",
     "crates/signex-output",
     "crates/chrome-catalog",
     "crates/signex-library",
@@ -51,6 +54,7 @@ default-members = [
     "crates/signex-net",
     "crates/signex-history",
     "crates/signex-commands",
+    "crates/signex-io",
     "crates/signex-output",
     "crates/signex-library",
     "crates/signex-expr",
@@ -75,7 +79,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "26.11.1"
+version = "26.12.1"
 edition = "2024"
 # MSRV tracks the pinned toolchain (`rust-toolchain.toml` channel). We build,
 # test, and support exactly one toolchain — the pinned stable — so the declared
@@ -107,6 +111,10 @@ toml_edit = "0.22"
 # Identity
 uuid = { version = "1.23.1", features = ["v7", "serde"] }
 
+# Per-process seeded hasher for the point and index maps of connectivity
+# (#3946). Zlib; the 0.2.0 the renderer stack already builds, so it adds no crate.
+foldhash = "0.2"
+
 # Error handling
 thiserror = "2"
 anyhow = "1"
@@ -123,9 +131,9 @@ chumsky = "0.12"
 regex = "1"
 
 # Output generation
-pdf-writer = "0.14"
+pdf-writer = "0.15"
 rust_xlsxwriter = "0.101"
-tiny-skia = "0.11"
+tiny-skia = "0.12"
 ttf-parser = "0.25"
 # Reading a cell figure's axes back for the out-of-date plot preview
 # (#3214). The release Typst's SVG reader already builds, so it adds no crate.
@@ -148,6 +156,7 @@ signex-req = { path = "crates/signex-req" }
 signex-net = { path = "crates/signex-net" }
 signex-history = { path = "crates/signex-history" }
 signex-commands = { path = "crates/signex-commands" }
+signex-io = { path = "crates/signex-io" }
 signex-output = { path = "crates/signex-output" }
 signex-3d-model-importer = { path = "crates/signex-3d-model-importer" }
 signex-mcad = { path = "crates/signex-mcad" }
@@ -155,6 +164,9 @@ signex-gerber = { path = "crates/signex-gerber" }
 signex-notebook = { path = "crates/signex-notebook" }
 signex-wavedrom = { path = "crates/signex-wavedrom" }
 signex-cell-runtime = { path = "crates/signex-cell-runtime" }
+# The file-system adapter (ADR-0006): only a configurator file listed in
+# scripts/io-census/adapter-users.txt may name it.
+signex-io-fs = { path = "crates/signex-io-fs" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
 # exporters (Apache-2.0; DECISIONS, Typst row). typst-assets' `fonts` feature
@@ -188,7 +200,7 @@ tantivy = "0.27"
 # could silently drift from the real one — intentionally omitted.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 axum = { version = "0.7", features = ["ws"] }
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "net", "fs", "io-util", "sync"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "sqlite", "macros", "chrono", "uuid", "migrate"] }
 pdf-extract = "0.12"
 tower-http = { version = "0.6", features = ["cors", "trace", "auth", "validate-request", "limit"] }
@@ -244,25 +256,25 @@ unused_must_use = "deny"
 # level, which scripts/check_lint_lockstep.sh now fails CI over (#570).
 
 # Signex fork of iced (upstream master + cherry-picked PRs, see FORK.md in alplabai/iced).
-# Tag iced-signex-v0.15.0-alpha.11 = fork commit d8aa6f0ba (the signex release branch). Pinned by rev, not tag: a tag can be moved. It includes MonitorData::size() dividing by the scale factor (alplabai/iced#49), which the window placement code relies on, the canvas glyph mesh cache (alplabai/iced#79) for rotated text (#2128), and the native menu API (`iced::menu`, quit requests, `system::menu_failures`; failure report alplabai/iced#93).
+# Fork commit 914b55d48 = the signex branch after alplabai/iced#165: a66abc962 plus alplabai/iced#162 (marks in the event loop for the input bench, a subscription that loses no press, release or key and merges what waits of moves, wheel steps and key repeats, no endless redraw while a button is held, #3946) and alplabai/iced#165 (a cached mesh moved by its transformation alone uploads only its uniforms, #3946). Before it, a66abc962 = the signex release branch after alplabai/iced#160: tag iced-signex-v0.15.0-alpha.11 (d8aa6f0ba) plus alplabai/iced#157 (outline glyphs drawn without hinting, so a scaled rotated-text layer matches a fresh one, #2128) and alplabai/iced#159 (`system::graphics()` reports what draws the windows, with the graphics API, alplabai/iced#158; Hardware acceleration and the GPU Render fallback read it, #199, #3698). Pinned by rev, not tag: a tag can be moved. It includes MonitorData::size() dividing by the scale factor (alplabai/iced#49), which the window placement code relies on, the canvas glyph mesh cache (alplabai/iced#79) for rotated text (#2128), and the native menu API (`iced::menu`, quit requests, `system::menu_failures`; failure report alplabai/iced#93).
 [patch.crates-io]
 iced_fonts = { path = "vendor/iced_fonts" }
-iced = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_core = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_futures = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_graphics = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_program = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_renderer = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_runtime = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_vello_cpu = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_wgpu = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_widget = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_winit = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_debug = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
+iced = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_core = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_futures = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_graphics = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_program = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_renderer = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_runtime = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_vello_cpu = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_wgpu = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_widget = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_winit = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_debug = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
 # The headless test harness (`iced_test::Simulator`) and the widget selectors
 # it finds by, for the stable widget id tests (#2426, docs/WIDGET_IDS.md).
-iced_selector = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
-iced_test = { git = "https://github.com/alplabai/iced", rev = "d8aa6f0ba94f4705706c649bffd3b1a6876cf061" }
+iced_selector = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
+iced_test = { git = "https://github.com/alplabai/iced", rev = "914b55d48c5856d89b7334d0e779c670d9e9f5a4" }
 # Same alplabai/wgpu rev as alplabai/iced's root Cargo.toml (alplabai/iced#133, #2848): wgpu 30.0.1 plus DX12 window
 # swapchains with DXGI_SCALING_NONE, so a resize shows no stretched frame. The whole family comes from one
 # rev so there is one copy of each crate. A stale patch only warns: after every iced re-pin or wgpu bump,
@@ -277,11 +289,20 @@ wgpu-core-deps-windows-linux-android = { git = "https://github.com/alplabai/wgpu
 wgpu-hal = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
 wgpu-naga-bridge = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
 wgpu-types = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
+# Signex fork of solidcore: 1.0.1 plus the planar-face index that speeds up the board body
+# build with many drilled holes (#2498), offered upstream. Pinned by rev, not branch:
+# a branch can move. Back to the crates.io release once upstream ships it.
+solidcore = { git = "https://github.com/alplabai/solidcore", rev = "ed9798b679d1a610d9b9a0d7f5f67731fc4e00e8" }
 
 # Local release builds keep cargo's parallel codegen defaults; shipped binaries
 # get lto = "thin" + codegen-units = 1 from env in .github/workflows/release.yml.
 [profile.release]
 strip = "symbols"
+
+# Debug builds keep file:line only, as CI does: faster builds and links (#3969).
+# For local variables in a debugger, build with CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
 
 # The TOML parser runs optimised in debug and test builds too. A document's
 # extras are TOML; unoptimised, a sheet with thousands of child sheets takes

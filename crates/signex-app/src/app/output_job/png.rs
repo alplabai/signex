@@ -87,6 +87,7 @@ impl Signex {
         let writing = folder.clone();
         Ok(Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (build_and_write does file IO itself; census edit rule)
                 tokio::task::spawn_blocking(move || build_and_write(&writing, None, vec![work]))
                     .await
                     .map_err(|e| format!("the export did not finish: {e}"))
@@ -130,7 +131,7 @@ impl Signex {
             ),
             Err(reason) => super::operands::png_refusal(reason),
         };
-        self.finish_waiting_command(waiting, &target, move |_| outcome)
+        self.finish_written_command(waiting, &target, move |_| outcome)
     }
 
     fn refuse_sheet_png(&mut self, reason: &str) {

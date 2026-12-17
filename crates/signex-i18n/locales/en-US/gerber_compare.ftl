@@ -26,7 +26,7 @@ gerber-compare-pick-unknown = These files do not say which board they came from.
 gerber-compare-pick-button = Pick a board…
 gerber-compare-pick-title = Pick the board to compare with
 gerber-compare-failed-read = Gerber Viewer: the board { $board } could not be read ({ $why }); nothing was compared.
-gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board Signex can read ({ $why }); nothing was compared.
+gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board { -brand-name } can read ({ $why }); nothing was compared.
 
 ## The blue banner when the board was saved after the package was written.
 ## $saved and $written are local times.

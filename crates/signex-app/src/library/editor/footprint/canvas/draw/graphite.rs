@@ -5,7 +5,9 @@
 //! keeps the black Altium-style board.
 
 use iced::Color;
-use signex_types::theme::ThemeTokens;
+use signex_types::theme::{ThemeId, ThemeTokens};
+
+use crate::kit::canvas_ink::CanvasInk;
 
 /// Spacing the dot grid aims for on screen, in px.
 const DOT_STEP_PX: f32 = 16.0;
@@ -18,8 +20,10 @@ pub(crate) struct GraphiteLook {
     pub origin: Color,
 }
 
-const fn rgb(r: u8, g: u8, b: u8) -> Color {
-    Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
+/// The chrome ink of the footprint canvas. The board is one dark ground in
+/// every Graphite theme, so the ink is Graphite Dark's.
+pub(crate) fn board_ink() -> CanvasInk {
+    CanvasInk::for_theme(ThemeId::GraphiteDark)
 }
 
 /// The board look every Graphite theme paints a footprint with: the dark
@@ -29,7 +33,7 @@ pub(crate) fn board_look() -> GraphiteLook {
     GraphiteLook {
         bg: crate::render_config::to_iced(&board.background),
         dot: crate::render_config::to_iced(&board.grid),
-        origin: rgb(0xD1, 0x6B, 0xA5),
+        origin: board_ink().board_origin,
     }
 }
 
@@ -64,6 +68,14 @@ mod tests {
     fn look_round_trips_through_the_background() {
         assert_eq!(look_from_bg(board_look().bg), Some(board_look()));
         assert_eq!(look_from_bg(Color::BLACK), None);
+    }
+
+    /// The board look's ink is the same in both Graphite themes.
+    #[test]
+    fn the_board_ink_is_the_same_in_both_graphite_themes() {
+        let light = CanvasInk::for_theme(ThemeId::GraphiteLight);
+        assert_eq!(board_ink(), light);
+        assert_eq!(board_look().origin, light.board_origin);
     }
 
     #[test]

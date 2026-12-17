@@ -471,3 +471,95 @@ fn a_pointer_names_only_a_sha256_hash() {
     let hostile = b"version https://git-lfs.github.com/spec/v1\noid sha256:../../evil\nsize 1\n";
     assert_eq!(lfs::parse_pointer(hostile), None);
 }
+
+/// A folder a failed switch kept holds the only copy of a file it could not
+/// put back; a later switch in the same process must not delete it (#3757).
+#[test]
+fn a_later_switch_leaves_the_folder_an_earlier_failure_kept() {
+    let (dir, repo) = lfs_repo();
+    let change = LfsChange {
+        rel: PathBuf::from("m.step"),
+        repo_path: b"m.step".to_vec(),
+        incoming: Incoming::Absent,
+        blob: git2::Oid::ZERO_SHA1,
+        mode: 0o100644,
+    };
+    // The earlier failure's file has bytes the later switch's file lacks, so
+    // an overwrite of the kept copy is seen whatever the folder is called.
+    const ONLY_COPY: &[u8] = b"the only copy";
+    fs::write(dir.path().join("m.step"), ONLY_COPY).unwrap();
+    // A switch that failed: the working file went into its stash folder, and
+    // a folder now sits where it belongs, so it cannot be put back.
+    let mut stash = Stash::begin(&repo, dir.path(), &[change]).unwrap();
+    let kept = stash.dir.clone();
+    fs::create_dir(dir.path().join("m.step")).unwrap();
+    fs::write(dir.path().join("m.step").join("blocker"), b"x").unwrap();
+    assert_eq!(stash.put_back(dir.path(), &[]), vec!["m.step".to_owned()]);
+    assert_eq!(fs::read(kept.join("0")).unwrap(), ONLY_COPY);
+    fs::remove_dir_all(dir.path().join("m.step")).unwrap();
+    fs::write(dir.path().join("m.step"), MODEL_MAIN).unwrap();
+
+    assert_eq!(switch(dir.path(), &side(), &[]).unwrap(), "side");
+
+    assert_eq!(fs::read(kept.join("0")).unwrap(), ONLY_COPY);
+    assert_eq!(fs::read_dir(&kept).unwrap().count(), 1);
+    assert_eq!(fs::read(dir.path().join("m.step")).unwrap(), MODEL_SIDE);
+}
+
+/// A saved index that cannot be read refuses the switch before any write,
+/// instead of leaving rollback with nothing to restore (#3757).
+#[test]
+fn an_unreadable_index_refuses_the_switch_before_any_write() {
+    let (dir, repo) = lfs_repo();
+    let index = repo.path().join("index");
+    fs::remove_file(&index).unwrap();
+    fs::create_dir(&index).unwrap();
+
+    let result = switch(dir.path(), &side(), &[]);
+
+    match result {
+        Err(SwitchRefusal::Failed(msg)) => {
+            assert!(msg.contains("read the saved index"), "{msg}")
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert_eq!(fs::read(dir.path().join("m.step")).unwrap(), MODEL_MAIN);
+    assert_eq!(head(&repo), "main");
+}
+
+/// Rollback publishes the saved index through `index.lock`: a lock held by
+/// another process makes it fail instead of writing over that process (#3757).
+#[test]
+fn restoring_the_index_waits_for_index_lock() {
+    let (dir, repo) = lfs_repo();
+    let saved = read_saved_index(&repo).unwrap();
+    fs::write(repo.path().join("index"), b"changed meanwhile").unwrap();
+    fs::write(repo.path().join("index.lock"), b"").unwrap();
+
+    let result = restore_index(&repo, &saved);
+
+    assert!(result.is_err());
+    assert_eq!(
+        fs::read(repo.path().join("index")).unwrap(),
+        b"changed meanwhile"
+    );
+    drop(dir);
+}
+
+/// Two switches in one process do not share a stash folder (#3757).
+#[test]
+fn two_switches_in_one_process_get_different_folders() {
+    let (dir, repo) = lfs_repo();
+    let change = || LfsChange {
+        rel: PathBuf::from("m.step"),
+        repo_path: b"m.step".to_vec(),
+        incoming: Incoming::Absent,
+        blob: git2::Oid::ZERO_SHA1,
+        mode: 0o100644,
+    };
+
+    let first = Stash::begin(&repo, dir.path(), &[change()]).unwrap();
+    let second = Stash::begin(&repo, dir.path(), &[change()]).unwrap();
+
+    assert_ne!(first.dir, second.dir);
+}

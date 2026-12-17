@@ -33,13 +33,21 @@ impl Signex {
     /// The check of `board`, in `project` (`None`: a loose board), ready to
     /// run off the UI thread. Captured here from memory: no file is read. A
     /// closed board is read by the job; a headless run or an agent reads only
-    /// what a headless query may (`document_ids::confined_read`).
+    /// what a headless query may (`document_ids::confined_read`) of the
+    /// project's folder, or of a loose board's own folder (#3886), and each
+    /// library's files only inside its own folder.
     pub(crate) fn drc_check_job(
         &self,
         board: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
-        self.drc_check_job_with(board, project, self.session_library_roots())
+        // On the agent channel only the project's own libraries are read
+        // (#3571); a person's run reads every open library.
+        let libraries = match self.project_library_ids(project) {
+            Some(ids) => self.session_library_roots_of(&ids),
+            None => self.session_library_roots(),
+        };
+        self.drc_check_job_with(board, project, libraries)
     }
 
     /// [`Self::drc_check_job`] reading the parts' 3D bodies from `libraries`
@@ -56,29 +64,39 @@ impl Signex {
             .map(|p| p.data.net_classes.clone())
             .unwrap_or_default();
         let stored = project.and_then(|p| p.data.rules.as_ref());
-        let (profile, project_layer) = drc_layers(stored, &self.ui_state.machine_drc_rules);
+        let (profile, project_layer) = drc_layers(stored, &self.document_state.machine_rules.drc);
         let layers = Layers {
             profile: profile.cloned(),
             project: project_layer.cloned(),
         };
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
-        let rule_set = self.drc_rule_set(project, stored);
-        let warnings: Vec<String> = project
+        let confine = self.document_read_confinement(project.map(LoadedProject::dir), board);
+        let confined = confine.is_some();
+        let mut rule_set = self.drc_rule_set(project, stored);
+        let mut warnings: Vec<String> = project
             .is_none()
             .then(|| LOOSE_BOARD_WARNING.to_string())
             .into_iter()
             .collect();
+        warnings.extend(self.insert_rule_source(stored.is_some(), &mut rule_set));
         let path = board.to_path_buf();
         move || {
             let board = match open {
                 Some(board) => board,
                 None => read_board(&path, confine.as_deref())?,
             };
+            // A confined run reads each library's files only inside its
+            // own folder, as `check_drc` does (`drc_library_roots`).
+            let libraries = if confined {
+                libraries.kept_to_their_folders()
+            } else {
+                libraries
+            };
             let (report, names) = run_check_with(&board, &classes, &layers, &libraries)?;
             let name = path.display().to_string();
+            // An agent's answer: the run's notes in en-US, as Messages says them.
+            let en_us = signex_i18n::I18n::en_us();
             Ok(signex_drc::findings::check_report(
-                &report, &board, &names, &name, warnings, rule_set,
+                &report, &board, &names, &name, warnings, rule_set, &*en_us,
             ))
         }
     }
@@ -93,7 +111,7 @@ impl Signex {
     ) -> Map<String, Value> {
         let (source, section) = match stored {
             Some(rules) => ("project", &rules.drc),
-            None => ("machine", &self.ui_state.machine_drc_rules),
+            None => ("machine", &self.document_state.machine_rules.drc),
         };
         let mut out = Map::new();
         out.insert("source".into(), json!(source));
@@ -107,7 +125,8 @@ impl Signex {
 }
 
 /// The board file at `path`, read and parsed; refused when it lies outside
-/// the project folder `confine` or is no file a headless run reads.
+/// the folder `confine` (its project's, or its own for a loose board) or is
+/// no file a headless run reads.
 pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard, String> {
     if let Some(dir) = confine {
         crate::app::document_ids::confined_read(dir, path)?;

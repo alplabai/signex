@@ -92,6 +92,13 @@ impl Signex {
                 Task::none()
             }
             M::CloseAnswered { project_id, answer } => self.answer_report_close(project_id, answer),
+            M::ExportPdfPressed { project_id } => self.ask_report_pdf_path(project_id),
+            M::ExportPdfPathChosen {
+                project_id,
+                path,
+                notebook,
+            } => self.build_report_pdf(project_id, path, notebook),
+            M::ExportPdfBuilt { path, result } => self.write_report_pdf(path, result),
         }
     }
 
@@ -152,7 +159,7 @@ impl Signex {
         self.bring_report_tab_forward(id, path);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || draw(&text, page, colours))
+                crate::io_ports::worker::run_job(move || draw(&text, page, colours))
                     .await
                     .map_err(|error| format!("the compile did not finish: {error}"))
                     .and_then(|drawn| drawn)
@@ -425,7 +432,7 @@ impl Signex {
         let generation = tab.generation;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || draw_page(&notebook, page, colours))
+                crate::io_ports::worker::run_job(move || draw_page(&notebook, page, colours))
                     .await
                     .ok()
                     .flatten()

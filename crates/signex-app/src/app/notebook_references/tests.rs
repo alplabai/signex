@@ -203,6 +203,69 @@ fn a_command_for_another_project_answers_from_its_own_read() {
     }
 }
 
+/// #3792: a command run again on its notebook read that waits once more
+/// answers its caller with the outcome of that second wait, not `Deferred`.
+/// A reference command answers from the read, so the waiting command is
+/// made one that waits again: `block_add` on a diagram that is not open,
+/// which reads it and waits for it.
+#[test]
+fn a_command_that_waits_again_after_its_notebook_read_answers_with_the_final_outcome() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["power.snxsch"]);
+    app.document_state.active_project = Some(app.document_state.projects[0].id);
+    let diagram = dir.path().join("dcdc-buck.snxblk");
+    let text = include_str!("../../../../signex-types/tests/corpus/block_diagram/dcdc-buck.snxblk");
+    std::fs::write(&diagram, text).expect("write the diagram");
+    let block_add = AppCommandId::new("block_add").expect("a catalog id");
+    let document = format!("document={}", diagram.display());
+    let block_args = CommandArgs::parse_operands(&block_add, &[document.as_str(), "name=Sensor"])
+        .expect("operands parse");
+
+    let (command, args) = args(&app, "notebook_references", &[]);
+    let (outcome, task) = app.run_operands(&command, &args);
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("not deferred: {outcome:?}");
+    };
+    let landed = crate::task_driver::TaskDriver::new()
+        .outputs(task)
+        .expect("the read lands");
+    let mut next = Vec::new();
+    for message in landed {
+        let message = match message {
+            Message::Dock(crate::dock::DockMessage::Panel(
+                crate::panels::PanelMsg::NotebookReferences(NotebookReferenceMsg::CommandRead(
+                    mut read,
+                )),
+            )) => {
+                read.rerun.command = block_add.clone();
+                read.rerun.args = block_args.clone();
+                Message::Dock(crate::dock::DockMessage::Panel(
+                    crate::panels::PanelMsg::NotebookReferences(NotebookReferenceMsg::CommandRead(
+                        read,
+                    )),
+                ))
+            }
+            message => message,
+        };
+        next.push(app.update(message));
+    }
+    let (outcome, _) = app.settle_deferred(ticket, iced::Task::batch(next));
+
+    let CommandOutcome::Answered(added) = outcome else {
+        panic!("not the final outcome: {outcome:?}");
+    };
+    let id = added["id"].as_str().expect("the new block's id");
+    let editor = app.open_diagram(&diagram).expect("the diagram is held");
+    assert!(
+        editor
+            .doc
+            .diagram
+            .blocks
+            .iter()
+            .any(|b| b.id.to_string() == id)
+    );
+}
+
 #[test]
 fn notebook_references_answers_each_reference_its_state_and_fixes() {
     let mut app = app();
@@ -381,6 +444,35 @@ fn a_renamed_reference_card_says_so_and_offers_update() {
     );
 }
 
+/// #3470 (mockup row 196): a renamed reference's card names the part by
+/// its stored id with its value, and beside the preview it counts the uses
+/// on the shown page out of all of them, in place of the blocks.
+#[test]
+fn a_renamed_card_shows_the_stored_id_and_the_uses_on_the_page() {
+    use super::views::reference_card_on_page;
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let card = card(Reference::Component("R7".into()));
+    let texts: Vec<String> = lay_out_texts(
+        reference_card_on_page(&card, "design.snxnbk", 2, Some(1), &i18n(), &tokens),
+        WINDOW,
+    )
+    .into_iter()
+    .map(|t| plain(t.text))
+    .collect();
+    for expected in [
+        "Part",
+        "same part, id 0000…07, 100k",
+        "In this page",
+        "1 of 1 use",
+    ] {
+        assert!(
+            texts.iter().any(|t| t == expected),
+            "no {expected:?}: {texts:?}"
+        );
+    }
+    assert!(!texts.iter().any(|t| t == "Used in"), "{texts:?}");
+}
+
 #[test]
 fn a_deleted_reference_card_offers_remove_and_keep_as_text() {
     let tokens = theme_tokens(ThemeId::GraphiteLight);
@@ -404,7 +496,7 @@ fn a_badge_card_lists_its_blocks_and_opens_the_first() {
     let tokens = theme_tokens(ThemeId::GraphiteLight);
     let badges = crate::panels::annotations::notebook_badges(&scan());
     let badge = badge_of(&badges, &BadgeTarget::Part("L1".into())).expect("L1");
-    let texts = lay_out_texts(badge_card(badge, &i18n(), &tokens), WINDOW);
+    let texts = lay_out_texts(badge_card(badge, None, &i18n(), &tokens), WINDOW);
     let title = shown(
         signex_i18n::ids::NOTEBOOK_BADGE_CARD_TITLE,
         &[("name", "L1".into()), ("count", 1usize.into())],
@@ -413,7 +505,7 @@ fn a_badge_card_lists_its_blocks_and_opens_the_first() {
     find(&texts, &title);
     find(&texts, "An issue is open");
     find(&texts, "Warm");
-    let pressed = messages_on_click(badge_card(badge, &i18n(), &tokens), WINDOW, "Warm");
+    let pressed = messages_on_click(badge_card(badge, None, &i18n(), &tokens), WINDOW, "Warm");
     assert_eq!(
         pressed,
         [NotebookReferenceMsg::BlockOpened {
@@ -421,6 +513,45 @@ fn a_badge_card_lists_its_blocks_and_opens_the_first() {
             line: 8
         }]
     );
+}
+
+/// #3470 (mockup row 197): the badge card's head gives the part's value,
+/// and each row is the block's id with its title, result and date; the
+/// kind word is only for a block with no id.
+#[test]
+fn a_badge_card_lists_block_ids_with_title_result_and_date() {
+    let source = "#measurement(id: \"MEAS-009\", title: [Output ripple], date: \"2026-11-24\", target: component(\"C15\"), value: 18, unit: \"mV\", limit: (max: 30))\n\
+#calculation(id: \"CALC-2.2\", title: [Output ripple, computed], status: \"current\", result: 16.7, unit: \"mV\")[#component(\"C15\")]\n";
+    let (blocks, problems) = signex_notebook::scan(source);
+    assert!(problems.is_empty(), "{problems:?}");
+    let badges = signex_notebook::badges([("design.snxnbk", blocks.as_slice())]);
+    let badge = badge_of(&badges, &BadgeTarget::Part("C15".into())).expect("C15");
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let texts: Vec<String> =
+        lay_out_texts(badge_card(badge, Some("22 µF"), &i18n(), &tokens), WINDOW)
+            .into_iter()
+            .map(|t| plain(t.text))
+            .collect();
+    for expected in [
+        "C15 · 22 µF · 2 blocks",
+        "MEAS-009",
+        "Output ripple",
+        "18\u{2009}mV · Pass · 2026-11-24",
+        "CALC-2.2",
+        "Output ripple, computed",
+        "16.7\u{2009}mV · Up to date",
+    ] {
+        assert!(
+            texts.iter().any(|t| t == expected),
+            "no {expected:?}: {texts:?}"
+        );
+    }
+    for kind in ["Measurement", "Calculation"] {
+        assert!(
+            !texts.iter().any(|t| t == kind),
+            "{kind} in place of an id: {texts:?}"
+        );
+    }
 }
 
 #[test]

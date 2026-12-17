@@ -13,6 +13,7 @@ use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionTextPosition, DimensionUnits,
 };
+use signex_types::pcb_dimension_value::DatumAxis;
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
@@ -291,8 +292,10 @@ pub struct PrimitiveCommon {
     /// Text typed into a field and not applied yet.
     pub drafts: BTreeMap<PrimitiveField, String>,
     pub show_more: bool,
-    /// The header's search text: only rows whose label contains it show.
+    /// The header's search text, as the search box shows it.
     pub search: String,
+    /// `search` folded once: only rows whose label contains it show.
+    pub needle: crate::panels::search_needle::SearchNeedle,
     /// The pick button is waiting for a click on the board.
     pub picking_net: bool,
     /// Placing is paused for these values to be edited (Tab, #2393).
@@ -325,11 +328,7 @@ impl PrimitiveCommon {
 
     /// Whether a row labelled `label` passes the search.
     pub fn shows(&self, i18n: &signex_i18n::I18n, label: &str) -> bool {
-        let query = self.search.trim();
-        query.is_empty()
-            || i18n
-                .fold_for_search(label)
-                .contains(&i18n.fold_for_search(query))
+        self.needle.finds(i18n, label)
     }
 }
 
@@ -428,6 +427,25 @@ pub struct ViaFacts {
     pub reaches: (bool, bool),
     /// The copper layer the illustration's top view shows.
     pub view_layer: Option<CopperLayer>,
+    /// The side view (#3618); `None` when the vias differ in span or
+    /// removed rings.
+    pub side: Option<SideViewFacts>,
+}
+
+/// The side view of a placed via or through-hole pad (#3618, mockup row
+/// 96b): the board's copper rows, the drilled span and the rows whose ring
+/// was removed (#3499). Rows are 0-based, top first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SideViewFacts {
+    /// Each copper layer and the dielectric under it, mm.
+    pub copper: Vec<(CopperLayer, f64)>,
+    pub span: (usize, usize),
+    /// The rows of the span whose ring takes effect as removed; a stale
+    /// token draws none.
+    pub bare_rows: Vec<usize>,
+    /// The drilled depth, mm.
+    pub depth_mm: f64,
+    pub is_micro: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -457,6 +475,9 @@ pub struct PadFacts {
     /// The paste and solder mask Source and Expansion (#3228).
     pub paste_mask: PadMaskFacts,
     pub solder_mask: PadMaskFacts,
+    /// A plated through-hole pad's side view (#3618); `None` for any other
+    /// pad, or when the pads differ in removed rings.
+    pub side: Option<SideViewFacts>,
 }
 
 /// One pad mask's Source and Expansion (#3228, mockup row 97).
@@ -589,6 +610,12 @@ pub struct DimensionFacts {
     pub layers: Vec<AreaLayerChoice>,
     /// Arrows, text, extension lines and number format (#2868).
     pub style: DimensionStyleFacts,
+    /// The note the selected leaders share (#2906); `None` where they
+    /// differ, empty for no note.
+    pub note: Option<String>,
+    /// The axis the selected datum dimensions share (#2906), X when unset;
+    /// `None` where they differ.
+    pub axis: Option<DatumAxis>,
 }
 
 /// The look the selected dimensions share (#2868); `None` where they

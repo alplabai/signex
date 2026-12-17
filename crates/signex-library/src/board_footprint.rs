@@ -344,6 +344,7 @@ fn copper_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintR
         custom_outline,
         rotation: pad.rotation,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         // #2593: the pour connecting to the board pad reads these.
         thermal: pad.thermal,
@@ -487,6 +488,12 @@ fn board_layers(layers: &[LayerId]) -> Result<Vec<String>, FootprintResolveError
         }
     }
     Ok(out.into_iter().map(pcb_layer_token).collect())
+}
+
+/// The board layers one library pad layer token names, by the table a board
+/// footprint is resolved with (#3994); empty for a token it does not know.
+pub fn layer_token_board_layers(token: &str) -> Vec<PcbLayer> {
+    pcb_layers(token).unwrap_or_default()
 }
 
 /// The board layers one library layer token names. A board token

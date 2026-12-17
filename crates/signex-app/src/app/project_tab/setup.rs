@@ -217,6 +217,7 @@ impl Signex {
             );
         }
         let stored = project.data.project_defaults.clone();
+        let stored_drawing = stored.pcb.as_ref().map(|pcb| pcb.drawing);
         let stored_designators = project.data.designator_standard();
         let fresh = NewProjectState::of_project(&project.data, &self.document_state.setup_profiles);
         let part = SetupPart::of(&msg);
@@ -321,6 +322,11 @@ impl Signex {
                 designators = (stored_designators != Some(draft.setup.designators))
                     .then_some(draft.setup.designators);
             }
+        }
+        // The board drawing defaults (#2876) are not part of the rules or a
+        // profile, and no field here sets them: the stored ones stay.
+        if let (Some(pcb), Some(drawing)) = (defaults.pcb.as_mut(), stored_drawing) {
+            pcb.drawing = drawing;
         }
         let command = match tier_rules {
             Some((_, Ok(rules))) => ProjectGeneralCommand::SetFabTier {

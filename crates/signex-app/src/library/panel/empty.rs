@@ -2,7 +2,7 @@
 //! card that says so, with Open Library… as its action.
 
 use iced::widget::{column, container};
-use iced::{Alignment, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -35,7 +35,9 @@ pub(super) fn card<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, DockMes
             .color(r.ink3)
             .align_x(iced::alignment::Horizontal::Center)
             .boxed(),
-        container(open).padding([SP.m, 0.0]).boxed(),
+        container(open)
+            .padding(crate::kit::inset::vertical(SP.m))
+            .boxed(),
     ]
     .spacing(SP.xs)
     .align_x(Alignment::Center)
@@ -44,16 +46,11 @@ pub(super) fn card<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, DockMes
         container(body)
             .padding([SP.xl, SP.l])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: None,
-                border: Border {
-                    width: 1.0,
-                    color: edge,
-                    radius: Radii::GRAPHITE.card.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::framed(
+                None,
+                edge,
+                Radii::GRAPHITE.card,
+            )),
     )
     .padding(SP.m)
     .width(Length::Fill)

@@ -145,8 +145,10 @@ fn ctx(
         key: None,
         harness: Default::default(),
         images: Vec::new(),
+        timing: Default::default(),
         class_conflicts: Vec::new(),
         lone_pairs: Vec::new(),
+        layout: Default::default(),
     }
 }
 
@@ -995,13 +997,18 @@ fn width_rule(ctx: &ErcContext, out: &mut Vec<crate::diagnostic::Diagnostic>) {
     bus_bit_width_mismatch(ctx, &bus_analysis(ctx), out);
 }
 
+mod blank_labels;
 mod bus_hier_tests;
 mod bus_runs_tests;
 mod bus_tests;
 mod completeness_tests;
 mod index_equivalence;
+mod layout_tests;
+mod padded_names;
+mod sheet_nets_tests;
 mod sheet_pin_tests;
 mod sheet_pin_tests_repeat;
+mod sheet_rule_tests;
 
 fn hier_label(text: &str, pos: Point) -> ErcLabel {
     ErcLabel {

@@ -17,6 +17,7 @@
 //! - [`ownership`] — the single answer to "which sketch entities does
 //!   this pad own?", shared by the move and delete mirrors.
 
+mod anchors;
 mod attr;
 mod helpers;
 mod mint;
@@ -24,6 +25,8 @@ mod ownership;
 mod remint_in_place;
 mod solve;
 
+#[cfg(test)]
+mod solve_tests;
 #[cfg(test)]
 mod tests;
 
@@ -45,6 +48,7 @@ use mint::{
 
 pub use crate::app::footprint_draft::rotation_expr;
 
+pub use ownership::record_shape_params;
 pub use remint_in_place::remint_pad_geometry_in_place;
 pub use solve::{
     mirror_solve_to_chamfer_anchors, mirror_solve_to_oval_geometry, mirror_solve_to_oval_size,

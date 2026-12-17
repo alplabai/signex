@@ -129,6 +129,7 @@ impl Signex {
         #[cfg(test)]
         FINISH_UPDATES.with(|n| n.set(n.get() + 1));
         self.refresh_placement_reference();
+        self.refresh_off_sheet_cues();
         self.drop_start_row_menu_off_screen();
         self.sync_panel_ctx_mirrors();
         let shown_browser = match self.document_state.tabs.get(self.document_state.active_tab) {
@@ -148,6 +149,7 @@ impl Signex {
         let object_list = self.sync_object_list();
         let variants_panel = self.sync_variants_panel();
         let board_parts = self.read_variant_parts_for_board();
+        let bom_studio = self.sync_bom_studio();
         let font_uses = self.read_font_uses_in_view();
         let footprint_card = self.refresh_footprint_card();
         self.sync_label_class_pick();
@@ -197,6 +199,7 @@ impl Signex {
             object_list,
             variants_panel,
             board_parts,
+            bom_studio,
             font_uses,
             footprint_card,
         ])
@@ -334,11 +337,12 @@ impl Signex {
         self.sync_sheet_symbol_repeat_view();
         self.document_view.panel_ctx.selection_form.kinds =
             crate::panels::SelectionKinds::of(&self.interaction_state.active_canvas().selected);
-        let selected = &self.interaction_state.active_canvas_mut().selected;
+        let selected = &self.interaction_state.active_canvas().selected;
         self.document_view.panel_ctx.selection_count = selected.len();
         self.document_view.panel_ctx.selection_info.clear();
         self.document_view.panel_ctx.symbol_choices.clear();
         self.document_view.panel_ctx.footprint_choices.clear();
+        self.document_view.panel_ctx.part_supply = None;
         self.document_view.panel_ctx.footprint_card = None;
         self.document_view.panel_ctx.selected_uuid = None;
         self.document_view.panel_ctx.selected_kind = None;
@@ -346,6 +350,7 @@ impl Signex {
         self.document_view.panel_ctx.selected_drawing_placement = Default::default();
         self.document_view.panel_ctx.selected_child_sheet = None;
         self.document_view.panel_ctx.selected_child_sheet_file = None;
+        self.document_view.panel_ctx.selected_device_sheet = None;
         self.document_view.panel_ctx.selected_wire_style = None;
         self.document_view.panel_ctx.multi_draft = None;
         self.document_view.panel_ctx.multi_groups = match self.document_state.active_engine() {
@@ -354,10 +359,8 @@ impl Signex {
             }
             _ => Default::default(),
         };
-        let selected_items = selected.clone();
         self.document_view.panel_ctx.multi_footprint_choices =
-            self.common_footprint_choices(&selected_items);
-        let selected = &self.interaction_state.active_canvas_mut().selected;
+            self.common_footprint_choices(selected);
 
         if selected.len() != 1 {
             if !selected.is_empty() {
@@ -442,6 +445,32 @@ impl Signex {
                 .map(|s| self.footprint_choices_for(s))
                 .unwrap_or_default();
             self.document_view.panel_ctx.footprint_choices = footprints;
+            // The row's lifecycle and best cached stock (#1297).
+            self.document_view.panel_ctx.part_supply = engine
+                .document()
+                .symbols
+                .iter()
+                .find(|s| s.uuid == details.selected_uuid)
+                .map(|s| {
+                    // A part placed without its row link is matched by its
+                    // MPN field, as the BOM matches it.
+                    let mpn = signex_types::schematic::MPN_FIELDS
+                        .iter()
+                        .find_map(|wanted| {
+                            s.fields
+                                .iter()
+                                .find(|(key, value)| {
+                                    key.eq_ignore_ascii_case(wanted) && !value.trim().is_empty()
+                                })
+                                .map(|(_, value)| value.as_str())
+                        });
+                    crate::library::placed_part::part_supply(
+                        &self.library,
+                        s.library_id,
+                        s.row_id,
+                        mpn,
+                    )
+                });
             // Library name + drift for a placed library symbol (#912).
             if let Some(lib_id) = self
                 .document_view
@@ -558,6 +587,8 @@ impl Signex {
                     .as_ref()
                     .and_then(|sheet| Self::child_sheet_file(&path, &sheet.filename));
                 self.document_view.panel_ctx.selected_child_sheet = sheet;
+                self.document_view.panel_ctx.selected_device_sheet =
+                    self.device_sheet_facts(&path, details.selected_uuid);
             }
         }
         self.document_view.panel_ctx.footprint_card = self.resolve_footprint_card();
@@ -661,6 +692,9 @@ impl Signex {
             graphite: crate::canvas::GraphiteCanvasInk::from_tokens(
                 &self.tokens_for(self.ui_state.preferences_draft_theme),
             ),
+            canvas_ink: crate::kit::canvas_ink::CanvasInk::from_tokens(
+                &self.tokens_for(self.ui_state.preferences_draft_theme),
+            ),
             snap_enabled: self.ui_state.snap_enabled,
             snap_grid_mm: crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm),
             snap_hotspots: self.ui_state.snap_hotspots,
@@ -696,6 +730,11 @@ impl Signex {
                 .and_then(|path| self.document_state.designator_standard_for(path)),
             selection_filters: &self.interaction_state.selection_filters,
             placement: None,
+            off_sheet: self.off_sheet_view(
+                self.document_state
+                    .sheet_path_for_window(window, &self.ui_state)
+                    .map(std::path::PathBuf::as_path),
+            ),
             power_port_pending: self.interaction_state.pending_power.is_some(),
             unions: self.union_view(
                 self.document_state
@@ -709,7 +748,14 @@ impl Signex {
             ),
             rich_notes: Some(&self.ui_state.rich_notes.renders),
             device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window),
+            antialiasing: self.ui_state.antialiasing,
+            pipeline_check: Some(self.ui_state.schematic_gpu.pipeline_check()),
             image_cache: Some(&self.ui_state.image_cache),
+            // The window's own sheet: a copy holds the same diagram ids.
+            timing: self
+                .document_state
+                .sheet_path_for_window(window, &self.ui_state)
+                .map(|path| self.ui_state.timing.renders.of_sheet(path)),
         }
     }
 

@@ -199,6 +199,7 @@ fn hierarchy() -> ExportContext {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
     ctx.sheets[1].placement = InstancePath::root().child(child_uuid);
     ctx.sheets[1].schematic.labels.push(Label::new(

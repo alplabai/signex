@@ -5,7 +5,7 @@
 //! strip scrolls sideways with the body.
 
 use iced::widget::{Row, column, container, mouse_area, row, scrollable};
-use iced::{Alignment, Background, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::I18n;
 use signex_library::templates::ColumnKey;
 use signex_types::theme::ThemeTokens;
@@ -81,7 +81,7 @@ pub(super) fn view<'a>(
     // A drag's drop target takes the `selected` fill, as the body rows do
     // (#3245: a drop target keeps the `selected` fill).
     let selected = r.selected;
-    let mut cells: Row<Element<'a, LibraryMessage>> = row![].spacing(0);
+    let mut cells: Row<Element<'a, LibraryMessage>> = row![];
     // The Previews thumbnail column has no title.
     // Its right edge carries the same separator as every column, so the line
     // continues to the left of the first column.
@@ -89,10 +89,7 @@ pub(super) fn view<'a>(
         let separator = container(iced::widget::Space::new())
             .width(1.0)
             .height(HEADER_HEIGHT)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            });
+            .style(crate::kit::surface::fill(Some(line)));
         cells = cells.push(
             row![
                 iced::widget::Space::new()
@@ -111,7 +108,7 @@ pub(super) fn view<'a>(
                 .wrapping(iced::widget::text::Wrapping::None)
                 .width(Length::Fill)
         ]
-        .spacing(2)
+        .spacing(crate::kit::metrics::CAPTION_GAP)
         .align_y(Alignment::Center);
         if let Some(mark) = sort_mark(table, &column) {
             label = label.push(
@@ -122,7 +119,9 @@ pub(super) fn view<'a>(
             );
         }
         let label = container(label)
-            .padding([0.0, 6.0])
+            .padding(crate::kit::inset::horizontal(
+                crate::kit::metrics::LIST_CELL_PAD_X,
+            ))
             .width(Length::Fill)
             .height(HEADER_HEIGHT)
             .center_y(HEADER_HEIGHT)
@@ -135,10 +134,7 @@ pub(super) fn view<'a>(
         // selected fill.
         let is_target = matches!(&table.drag, Some(TableDrag::Column { column: from, over: Some(o), .. })
             if o == &column && from != &column);
-        let label = label.style(move |_: &Theme| container::Style {
-            background: is_target.then_some(Background::Color(selected)),
-            ..container::Style::default()
-        });
+        let label = label.style(crate::kit::surface::fill(is_target.then_some(selected)));
         // A press starts a drag; the click's sort runs when it is released
         // in place (`ComponentsTableMsg::DragEnded`). The release is also
         // read here: a press and release in one batch (a touchpad tap) ends
@@ -163,13 +159,9 @@ pub(super) fn view<'a>(
         let separator = container(iced::widget::Space::new())
             .width(1.0)
             .height(HEADER_HEIGHT)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            });
+            .style(crate::kit::surface::fill(Some(line)));
         cells = cells.push(
             row![press, handle, separator]
-                .spacing(0)
                 .width(Length::Fixed(width + HANDLE_WIDTH + 1.0))
                 .boxed(),
         );
@@ -185,10 +177,7 @@ pub(super) fn view<'a>(
         .width(Length::Fill);
     let band = container(strip)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(chrome)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(Some(chrome)));
     // The header rule runs the table's full width, from its left edge.
     column![
         band,

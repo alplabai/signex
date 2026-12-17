@@ -147,6 +147,12 @@ pub enum FileMsg {
     /// The off-thread patch of the saved `.snxprj` after a sheet Save As
     /// finished (#1824).
     SaveAsProjectPatched(Box<SaveAsProjectPatched>),
+    /// A project that opened was listed in Open Recent as `given`; the
+    /// worker read how the list spells it (#3749), or why it could not.
+    RecentProjectSpelled {
+        given: PathBuf,
+        spelled: Result<PathBuf, String>,
+    },
 }
 
 /// What a sheet Save As did to the saved project file.
@@ -211,6 +217,9 @@ pub enum ProjectMsg {
     /// In variant flyout (mockup rows 208, 209); routed to
     /// `dispatch_variant_part_edit_message`.
     VariantPartEdit(crate::app::VariantPartEditMsg),
+    /// The frame templates of the open libraries and the project were read
+    /// (#3510); routed to `dispatch_sheet_templates_message`.
+    SheetTemplates(crate::app::SheetTemplatesMsg),
     /// The off-thread child-sheet resolution that Close Project starts
     /// finished (#741). Carries the project by id, not index, because the
     /// project list can shift while the worker reads; `Err` is a worker that
@@ -231,6 +240,8 @@ pub enum ProjectMsg {
     DocumentHeadersRead {
         project_id: crate::app::ProjectId,
         reads: Vec<crate::app::document_ids::HeaderRead>,
+        /// Why each file a confined read refused was not read.
+        refused: Vec<String>,
     },
     /// The off-thread filesystem probe behind the project tree's
     /// `(missing)` marks and library listings finished (#111); `Err` is a

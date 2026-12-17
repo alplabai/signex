@@ -15,6 +15,12 @@ pub(super) fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
+/// `notes` in en-US, as Messages and `check_drc` say them (#3675).
+pub(super) fn en_us(notes: &[signex_i18n::Translatable]) -> Vec<String> {
+    use signex_i18n::RenderTranslatable;
+    notes.iter().map(RenderTranslatable::render_en_us).collect()
+}
+
 pub(super) fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32, layer: &str) -> Segment {
     Segment {
         locked: false,
@@ -40,6 +46,7 @@ pub(super) fn via(n: u128, at: (f64, f64), net: u32) -> Via {
         net,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     }
@@ -64,6 +71,7 @@ pub(super) fn pad(n: u128, at: (f64, f64), net: u32, pad_type: PadType, layer: &
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -315,6 +323,22 @@ fn an_item_that_does_not_convert_is_listed_as_skipped() {
     let report = run(&b, &DrcRules::new(RULE));
     assert_eq!(report.skipped.len(), 1);
     assert!(!report.is_clean());
+}
+
+/// #3764: a via whose inner-layer size does not convert keeps its outer
+/// copper, which the index reads, but its pieces fail: it is listed as
+/// skipped, once, not left out unsaid.
+#[test]
+fn a_via_whose_copper_pieces_do_not_convert_is_listed_as_skipped() {
+    let mut v = via(1, (5.0, 0.0), 1);
+    v.layer_sizes = Some(signex_types::pcb::LayerSizes::TopMiddleBottom {
+        top: 0.6,
+        middle: f64::NAN,
+        bottom: 0.6,
+    });
+    let report = run(&board(vec![], vec![], vec![v]), &DrcRules::new(RULE));
+    let skipped: Vec<ItemRef> = report.skipped.iter().map(|r| r.item).collect();
+    assert_eq!(skipped, [ItemRef::Via(id(3001))]);
 }
 
 #[test]
@@ -632,4 +656,30 @@ fn a_custom_pad_keeps_clear_of_copper_in_its_notch() {
     broken.pads[0].custom_outline.truncate(2);
     let report = run(&board(vec![broken], vec![], vec![]), &rules);
     assert_eq!(report.skipped.len(), 1);
+}
+
+#[test]
+fn audit_track_pair_oracle() {
+    let mut mismatches = vec![];
+    for (x, base) in [(1_300_000_i64, 2_150_000_i64), (1_140_000, 2_270_000)] {
+        for dy in -10..=10 {
+            let y = base + dy;
+            let (u, v) = (x as f64 / 1e6, y as f64 / 1e6);
+            let a = track(1, (0., 0.), (3., 4.), 1, "TopCopper");
+            let b = track(2, (u, v), (u, v + 1.), 2, "TopCopper");
+            let report = run(&board(vec![], vec![a, b], vec![]), &DrcRules::new(RULE));
+            let five_d = 3 * y - 4 * x;
+            let want = if five_d <= 5 * 250_000 {
+                vec![ViolationKind::Short]
+            } else if five_d < 5 * 450_000 {
+                vec![ViolationKind::Clearance]
+            } else {
+                vec![]
+            };
+            if kinds(&report) != want {
+                mismatches.push((x, dy, want, kinds(&report)));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{mismatches:?}");
 }

@@ -62,6 +62,7 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         Message::BlockDiagram(diagram) => block_diagram_during_checkout(diagram),
         Message::Export(export) => export_during_checkout(export),
         Message::Preferences(preferences) => preferences_during_checkout(preferences),
+        Message::Edit(crate::app::EditMsg::Timing(timing)) => timing.during_checkout(),
         // A person's actions: edits, tools, menus, the palette, keys, the
         // pointer, drags, renames, removals and in-place text.
         Message::Menu(_)
@@ -87,11 +88,11 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         | Message::NetColor(_)
         | Message::PcbCanvas(_)
         | Message::CommandPalette(_)
-        | Message::PanZoomBench(_)
+        | Message::PanZoomBench(_) => Refuse,
+        #[cfg(feature = "input-bench")]
+        Message::InputBench(_) => Refuse,
         // These carry no task result: every message is a person's.
-        | Message::CrossProbe(_)
-        | Message::BomPreview(_)
-        | Message::DiffPairClasses(_) => Refuse,
+        Message::CrossProbe(_) | Message::BomPreview(_) | Message::DiffPairClasses(_) => Refuse,
         // An extension's payload cannot be told apart from its own task's
         // result (a lease server's answer, say), and dropping that result
         // would leave the lease hook answering from stale state, so it is
@@ -189,12 +190,14 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
     };
     match message {
         M::DrcFinished { .. }
+        | M::BoardWorkDone { .. }
         | M::PartHeightsRead(_)
         | M::DrcFixComputed(_)
         | M::ViewSave(_)
         | M::Board3d(Board3dMsg::ScreenshotSaved { .. } | Board3dMsg::ModelsRead { .. })
         | M::FabOutputs(
             FabOutputsMsg::Written { .. }
+            | FabOutputsMsg::Progressed { .. }
             | FabOutputsMsg::CommandWritten { .. }
             | FabOutputsMsg::FolderOpenFailed { .. },
         )
@@ -296,7 +299,8 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::GitCommitDone { .. }
         | ProjectMsg::ProjectFolderRenamed { .. }
         | ProjectMsg::ProjectFileRenamed { .. }
-        | ProjectMsg::SheetFilesListed { .. } => Hold,
+        | ProjectMsg::SheetFilesListed { .. }
+        | ProjectMsg::SheetTemplates { .. } => Hold,
         // A missing font's count, and a running Replace's reads, are held:
         // the Replace holds a running slot that a dropped read would leave
         // taken, and the checkout's reloads make its read stale, so it is
@@ -317,6 +321,11 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         ProjectMsg::SheetNumbering(numbering) => sheet_numbering_during_checkout(numbering),
         ProjectMsg::AssignFootprints(assign) => assign_footprints_during_checkout(assign),
         ProjectMsg::Notebook(notebook) => notebook_during_checkout(notebook),
+        // A checklist link's held read is followed by its command's answer.
+        ProjectMsg::Tab(crate::app::ProjectTabMsg::Checklist {
+            msg: crate::app::project_tab::ChecklistMsg::LinkOpenLanded(_),
+            ..
+        }) => Hold,
         ProjectMsg::Setup { .. }
         | ProjectMsg::DocumentSetup { .. }
         | ProjectMsg::SaveAs { .. }
@@ -390,6 +399,7 @@ fn notebook_during_checkout(message: &crate::app::NotebookMsg) -> DuringCheckout
     match message {
         M::Read { .. }
         | M::Compiled { .. }
+        | M::OverdueCompileEnded { .. }
         | M::PageDrawn { .. }
         | M::Saved { .. }
         | M::ImportRead { .. }
@@ -417,7 +427,8 @@ fn block_diagram_during_checkout(message: &crate::app::BlockDiagramMsg) -> Durin
 /// held: the job file read, the PNG pages written, a started run's steps, a
 /// job file read, written or listed for its tab, and the jobs scanned after
 /// a save. Starting a run (from a key, the palette or a save's wait), and
-/// every edit in the Export Job tab, is refused.
+/// every edit in the Export Job tab, is refused. A BOM Studio message is
+/// sorted by `bom_tab::checkout`.
 fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
     use crate::app::ExportMsg as M;
     use crate::app::OutputJobMsg as J;
@@ -452,17 +463,24 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
         | M::NetlistCancelIncomplete
         | M::BlockDiagram { .. }
         | M::NotebookPdf { .. } => DuringCheckout::Refuse,
+        M::BomStudio(studio) => crate::app::bom_tab::bom_studio_during_checkout(studio),
     }
 }
 
-/// The write of saved preferences is held; opening, closing, navigating and
-/// every change to the preferences are refused (the change sub-enum is large,
-/// so it defaults to refuse).
+/// The write of saved preferences and the file probes' results are held;
+/// opening, closing, navigating and every change to the preferences are
+/// refused (the change sub-enum is large, so it defaults to refuse).
 fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCheckout {
     use crate::app::PreferencesMsg as M;
     use crate::preferences::PrefMsg;
     match message {
-        M::Inner(PrefMsg::SaveWritesFinished) => DuringCheckout::Hold,
+        M::Inner(
+            PrefMsg::SaveWritesFinished
+            | PrefMsg::PrefsFileProbed(_)
+            | PrefMsg::KeymapBackupProbed(_),
+        )
+        | M::KeymapWriteNotSavedAtQuit
+        | M::KeymapWriteSavedAtQuit => DuringCheckout::Hold,
         M::Open | M::Close | M::Nav(_) | M::Inner(_) => DuringCheckout::Refuse,
     }
 }
@@ -514,6 +532,7 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::ConnectionOpened { .. }
         | AgentMsg::ConnectionClosed { .. }
         | AgentMsg::ApprovalTimedOut { .. }
+        | AgentMsg::AnswerGuardEnded { .. }
         | AgentMsg::JournalDrained { .. } => DuringCheckout::Hold,
         // An approval runs the waiting request; the person answers again
         // once the checkout is done.
@@ -606,7 +625,9 @@ fn window_during_checkout(message: &WindowMsg) -> DuringCheckout {
         | WindowMsg::NativeMenuFailed(_)
         | WindowMsg::ControlsLayoutDetected(_)
         | WindowMsg::WindowFullscreenChanged(..)
-        | WindowMsg::MainWindowMonitorSizeRead(_) => DuringCheckout::Hold,
+        | WindowMsg::MainWindowMonitorSizeRead(_)
+        | WindowMsg::GraphicsReported(_)
+        | WindowMsg::PipelinesChecked(_) => DuringCheckout::Hold,
         _ => DuringCheckout::Refuse,
     }
 }
@@ -632,7 +653,8 @@ fn file_during_checkout(message: &FileMsg) -> DuringCheckout {
         | FileMsg::DirCaseProbed { .. }
         | FileMsg::SaveAllSettled(_)
         | FileMsg::DocumentSaveWaitFailed(_)
-        | FileMsg::SaveAsProjectPatched(_) => DuringCheckout::Hold,
+        | FileMsg::SaveAsProjectPatched(_)
+        | FileMsg::RecentProjectSpelled { .. } => DuringCheckout::Hold,
         FileMsg::Opened(_)
         | FileMsg::NewProject(_)
         | FileMsg::AltiumImportPicked(_)
@@ -706,6 +728,14 @@ fn library_during_checkout(message: &LibraryMessage) -> DuringCheckout {
 }
 
 impl Signex {
+    /// Why a running checkout refuses `message`; `None` when none runs or it
+    /// runs or is held.
+    pub(crate) fn checkout_refusal(&self, message: &Message) -> Option<Translatable> {
+        self.interaction_state.branch_checkout.as_ref()?;
+        (during_checkout(message) == DuringCheckout::Refuse)
+            .then(|| Translatable::new(ids::PROJECT_VCS_SWITCHING_REFUSED))
+    }
+
     /// The one choke point (`Signex::update`): `message` back when it runs
     /// now, `None` when a checkout holds or refuses it.
     pub(crate) fn admit_during_checkout(&mut self, message: Message) -> Option<Message> {
@@ -755,6 +785,7 @@ impl Signex {
             held: Vec::new(),
             refusal_said: false,
         }));
+        self.forget_closed_lane_nets();
     }
 
     /// The checkout reported back: the app is no longer modal, and the

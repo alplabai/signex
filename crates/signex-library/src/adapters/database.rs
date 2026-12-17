@@ -25,7 +25,9 @@ use crate::component::{ComponentRow, ROW_SCHEMA, ROW_SCHEMA_HEADER};
 use crate::identity::{InternalPn, RowId};
 use crate::library_file::SnxlibManifest;
 use crate::manifest::{LibraryMeta, LibraryMode, Manifest};
-use crate::primitive::{Footprint, PrimitiveKind, SimModel, Symbol};
+use crate::primitive::{
+    Footprint, PRIMITIVE_SCHEMA, PRIMITIVE_SCHEMA_HEADER, PrimitiveKind, SimModel, Symbol,
+};
 use edit_lock::{EditLocks, locked_error_from_body};
 
 /// Connect-timeout for the HTTP client. A hung TLS handshake should
@@ -498,6 +500,7 @@ impl DatabaseAdapter {
         };
         let lock_target = base.and(LockTarget::primitive(collection, uuid));
         let req = self.attach_lock(req, lock_target.as_ref());
+        let req = req.header(PRIMITIVE_SCHEMA_HEADER, PRIMITIVE_SCHEMA.to_string());
         let resp = self
             .auth(req.header("x-signex-message", message).json(&payload))
             .send()

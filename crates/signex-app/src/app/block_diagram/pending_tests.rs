@@ -102,7 +102,7 @@ fn pend_remove(app: &mut Signex, file: &Path, [from, to]: [Uuid; 2]) -> Uuid {
 
 fn marks(app: &Signex, file: &Path) -> PendingMarks {
     let editor = app.open_diagram(file).expect("open");
-    PendingMarks::of(&editor.doc.diagram, &editor.tab.sync.changes)
+    PendingMarks::of(&editor.doc.diagram, &editor.tab.sync.changes, &|_| true)
 }
 
 fn amber(app: &Signex) -> Color {

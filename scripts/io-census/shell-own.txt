@@ -12,11 +12,24 @@
 # crates/signex-app/src/io_ports/native.rs may open a dialog, browser or
 # launcher.
 
-# what: the native port adapters (picker, opener, recycle bin, clock).
+# what: the native port adapters (picker, opener, recycle bin, clock, the
+#   effect runner's threads, the capped read and the saved-project file).
 # evidence: file dialogs (rfd), launchers and the clock behind the picker and
 #   opener ports (#1931); a headless run answers or refuses them instead.
+#   Listed file by file: io_ports/new_file.rs is counted, since it creates
+#   project files and folders (write_new, create_folders; #3923).
+#   headless_tests.rs is #[cfg(test)], so not listed. saved_project.rs (the
+#   .snxprj read and write) and capped_read.rs (reads of user-chosen files)
+#   are project IO, not shell-own; held here until a follow-up counts them.
 # principle: an adapter is where shell IO lives (ADR-0006 H3, "One IO path").
-crates/signex-app/src/io_ports
+crates/signex-app/src/io_ports/capped_read.rs
+crates/signex-app/src/io_ports/clock.rs
+crates/signex-app/src/io_ports/mod.rs
+crates/signex-app/src/io_ports/native.rs
+crates/signex-app/src/io_ports/picker.rs
+crates/signex-app/src/io_ports/recycle_bin.rs
+crates/signex-app/src/io_ports/saved_project.rs
+crates/signex-app/src/io_ports/worker.rs
 
 # what: keyboard shortcut profiles, their backups and the profile lock.
 # evidence: keymap/profile/storage.rs and keymap/backup.rs read and write the
@@ -36,7 +49,8 @@ crates/signex-app/src/app/handlers/keymap_mod_prompt.rs
 # evidence: each file reads or writes one UI key (board view state, the dock
 #   layout, fast grids, the language, the layer strip, the PCB bar's last
 #   rows, the Components panel views, the Favorites panel's starred
-#   components, filter presets, the recent and pinned projects list);
+#   components, whether sheets may draw on the graphics card, filter presets,
+#   the recent and pinned projects list);
 #   bundled.rs registers the built-in fonts with iced.
 # principle: UI preference values and UI fonts are shell-own. Counted:
 #   the shared prefs.json read and write (fonts/mod.rs, prefs_file.rs,
@@ -55,6 +69,7 @@ crates/signex-app/src/fonts/components_views.rs
 crates/signex-app/src/fonts/dock_layout.rs
 crates/signex-app/src/fonts/fast_grids.rs
 crates/signex-app/src/fonts/favorites.rs
+crates/signex-app/src/fonts/hardware_acceleration.rs
 crates/signex-app/src/fonts/language.rs
 crates/signex-app/src/fonts/layer_strip.rs
 crates/signex-app/src/fonts/pcb_bar.rs
@@ -104,7 +119,8 @@ crates/signex-app/src/frame_probe.rs
 # what: process launch, launch arguments and the GPU back end.
 # evidence: launch.rs starts the app (standard streams, relaunch processes);
 #   startup_args.rs reads launch arguments from the environment;
-#   gpu_backend.rs picks the GPU back end from the environment.
+#   gpu_backend.rs picks the GPU back end from the environment and reads the
+#   tester switch for drawing sheets on the graphics card.
 # principle: launch arguments, standard streams and the GPU are shell-own.
 crates/signex-app/src/launch.rs
 crates/signex-app/src/startup_args.rs
@@ -123,6 +139,18 @@ crates/signex-app/src/chrome
 crates/signex-app/src/pan_zoom_bench
 crates/signex-app/src/app/handlers/pan_zoom_bench.rs
 
+# what: the input benchmark, in a build with the input-bench feature only.
+# evidence: input_bench/ reads its switches from the environment, takes the
+#   time of each event, moves the real pointer and reads the window's pixels
+#   through the window system (X11, Windows GDI), and copies the document it
+#   measures into a temporary folder of its own with settings of its own;
+#   handlers/input_bench.rs writes the table and its CSV to a file and stdout.
+# principle: a developer diagnostic of the shell's input and drawing; it
+#   touches no design (the person's documents and settings are neither read
+#   nor changed), like the pan and zoom benchmark above.
+crates/signex-app/src/input_bench
+crates/signex-app/src/app/handlers/input_bench.rs
+
 # what: the command-line shell's entry point.
 # evidence: main.rs reads arguments and writes results to standard streams.
 # principle: launch arguments and standard streams are shell-own. Path
@@ -131,9 +159,42 @@ crates/signex-app/src/app/handlers/pan_zoom_bench.rs
 #   on the baseline.
 crates/signex-cli/src/main.rs
 
+# what: the batch command line's entry point.
+# evidence: main.rs reads launch arguments and writes usage and errors to
+#   standard streams.
+# principle: launch arguments and standard streams are shell-own. The rest of
+#   signex-batch is the argument model and holds no IO.
+crates/signex-batch/src/main.rs
+
 # what: the library server.
 # evidence: its own Postgres database, TCP listener, environment configuration,
 #   API token file, and the clock, threads and ids of that service.
 # principle: ADR-0006 "One IO path", Scope: a separate system that hosts no
 #   core (signex-library-server) is outside the census.
 crates/signex-library-server
+
+# what: TEMPORARY adapter home of the library adapter's own file access (the
+#   regular-file check for a library's .gitattributes, the
+#   modification stamp of a skipped primitive file, the write locks a
+#   branch switch takes, the never-replacing write of a new library file,
+#   and the hashing of the files a commit records), until ADR-0006 slice 5a
+#   moves it into signex-io-fs. Not a shell-own kind of IO.
+# evidence: crates/signex-library/src/io_ports/attributes_file.rs
+#   (LocalAttributesFile::place: symlink_metadata of the file;
+#   ::read_to_string: the read of the file; ::write_regular: the same check,
+#   then the atomic write), and
+#   crates/signex-library/src/io_ports/skip_stamp.rs (LocalSkipStamp::modified:
+#   the mtime stat that lets a listing warn once per file version), and
+#   crates/signex-library/src/io_ports/library_locks.rs
+#   (LocalLibraryLocks::library_of: the folder reads that find a file's
+#   library; ::lock_path and ::hold: the library write lock), and
+#   crates/signex-library/src/io_ports/new_file.rs (LocalNewFile::write_new:
+#   the create-never-replace write of a library init, #3750), and
+#   crates/signex-library/src/io_ports/working_files.rs
+#   (LocalWorkingFiles::prepare: each extra file of a commit read, hashed
+#   and stored once, through the repository index, before index.lock).
+# principle: an adapter is where IO lives. It is held here only until the
+#   configurators pass signex-io-fs as a port (a follow-up issue); callers
+#   reach it through the AttributesFile, SkipStamp, LibraryLocks, NewFile and
+#   WorkingFiles traits.
+crates/signex-library/src/io_ports

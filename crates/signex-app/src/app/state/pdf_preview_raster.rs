@@ -357,6 +357,7 @@ impl PreviewState {
             raster_generation: 0,
             source_path: None,
             export_status: None,
+            unfinished_notes_said: None,
         }
     }
 }
@@ -372,6 +373,7 @@ mod tests {
             width_px: 1,
             height_px: 1,
             rgba: vec![0, 0, 0, 255],
+            unfinished_notes: 0,
         }
     }
 

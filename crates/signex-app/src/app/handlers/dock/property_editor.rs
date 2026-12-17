@@ -153,6 +153,9 @@ impl Signex {
                 }
             }
             crate::panels::PanelMsg::ToggleItemLocked(item) => {
+                // The typed timing source lands first, as its own step, so
+                // the lock never strands it as a refused draft (#3579).
+                self.commit_active_timing_drafts();
                 let locked = self
                     .document_state
                     .active_engine()

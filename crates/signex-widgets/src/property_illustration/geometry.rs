@@ -24,6 +24,16 @@ impl Fit {
         Self { scale, offset }
     }
 
+    /// The fit of `view` into a drawing `base_height` tall grown to
+    /// `bounds`: the scale of the base height, the view centred in the
+    /// bounds, so the growth is room above and below the view.
+    pub fn grown(view: Size, bounds: Size, base_height: f32) -> Self {
+        let base = Size::new(bounds.width, base_height.min(bounds.height));
+        let mut fit = Self::new(view, base);
+        fit.offset.y += (bounds.height - base.height) / 2.0;
+        fit
+    }
+
     pub fn point(&self, p: Point) -> Point {
         Point::new(
             p.x * self.scale + self.offset.x,

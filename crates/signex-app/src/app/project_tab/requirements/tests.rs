@@ -27,8 +27,8 @@ use crate::keymap::AppCommandId;
 fn app() -> (Signex, ProjectId, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     let project = &app.document_state.projects[0];
     write_project(&project.path, &project.data).expect("the project file");
     app.open_project_tab(0);

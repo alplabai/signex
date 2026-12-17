@@ -27,10 +27,21 @@ const BOARD: &str = "0193a2f0-7b1c-7cde-8123-000000000003";
 
 fn run_probe(scenario: &str) {
     let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args(["probe", "--exact", "--nocapture", "--test-threads=1"])
+        .args([
+            "headless_documents::probe",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(PROBE_ENV, scenario)
         .output()
         .expect("run the probe");
+    // The child ran its probe: one test, not none (#3969).
+    let ran = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        ran.contains("ok. 1 passed;"),
+        "the probe ran no test:\n{ran}"
+    );
     assert!(
         output.status.success(),
         "scenario {scenario} failed:\n{}\n{}",
@@ -232,6 +243,7 @@ fn write_project(dir: &Path) -> PathBuf {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),

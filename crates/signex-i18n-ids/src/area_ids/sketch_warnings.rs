@@ -41,6 +41,10 @@ define_ids! {
     SKETCH_WARNING_BODY_PROFILE_OPEN = "sketch-warning-body-profile-open";
     SKETCH_WARNING_BODY_PROFILE_BRANCHES = "sketch-warning-body-profile-branches";
     SKETCH_WARNING_BODY_TRACE_FAILED = "sketch-warning-body-trace-failed";
+    SKETCH_WARNING_BODY_PROFILE_EXTRA = "sketch-warning-body-profile-extra";
+    SKETCH_WARNING_BODY_OPEN_CHAIN_IGNORED = "sketch-warning-body-open-chain-ignored";
+    SKETCH_WARNING_BODY_BRANCHING_CHAIN_IGNORED = "sketch-warning-body-branching-chain-ignored";
+    SKETCH_WARNING_BODY_CHAIN_IGNORED = "sketch-warning-body-chain-ignored";
     SKETCH_WARNING_FIDUCIAL_PASTE_IGNORED = "sketch-warning-fiducial-paste-ignored";
     SKETCH_WARNING_FIDUCIAL_DRILL_IGNORED = "sketch-warning-fiducial-drill-ignored";
     SKETCH_WARNING_FIDUCIAL_SHAPE_FORCED = "sketch-warning-fiducial-shape-forced";
@@ -114,6 +118,7 @@ define_ids! {
     SKETCH_WARNING_KIND_MOUNTING_HOLES = "sketch-warning-kind-mounting-holes";
     SKETCH_WARNING_KIND_MECHANICAL = "sketch-warning-kind-mechanical";
     SKETCH_WARNING_KIND_COMPONENT_ANCHORS = "sketch-warning-kind-component-anchors";
+    SKETCH_WARNING_KIND_BODY_OUTLINE = "sketch-warning-kind-body-outline";
     SKETCH_WARNING_EDIT_FAILED = "sketch-warning-edit-failed";
     SKETCH_WARNING_LOG = "sketch-warning-log";
     SKETCH_WARNING_LOG_REJECTED = "sketch-warning-log-rejected";

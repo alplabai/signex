@@ -9,7 +9,7 @@ use iced::widget::{Column, Row, container, pick_list, responsive};
 use iced::{Background, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, ids, t};
 
-use super::color_code::ComponentColorCode;
+use super::color_code::ResistorColorCode;
 use super::color_code_view::color_code_representations;
 use super::control::TARGET_UNAVAILABLE;
 use super::domain::{ComponentKind, SiPrefix, Tolerance};
@@ -65,6 +65,15 @@ impl RkmEncoder {
             )
             .spacing(SP.m)
             .width(Length::Fill);
+        // A Value typed with a comma is refused, and says why (#2182).
+        if self.is_value_comma() {
+            page = page.push(
+                text(t!(i18n, ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL))
+                    .size(TS.body)
+                    .color(palette.error)
+                    .boxed(),
+            );
+        }
         if self.kind == ComponentKind::Resistor {
             page = page.push(self.optional_section(i18n, palette));
         }
@@ -91,7 +100,7 @@ impl RkmEncoder {
         }
         page.push(color_code_representations(
             i18n,
-            ComponentColorCode::representations_for_kind_with_temperature_coefficient(
+            ResistorColorCode::representations_for_kind_with_temperature_coefficient(
                 self.kind,
                 self.component(),
                 self.tolerance,

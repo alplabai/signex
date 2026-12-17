@@ -79,7 +79,7 @@ workspace-layouts-undo = Undo
 # File dialogs of Import… and Export….
 workspace-layouts-import-title = Import Workspace Layouts
 workspace-layouts-export-title = Export Workspace Layouts
-workspace-layouts-file-filter = Signex workspace layouts
+workspace-layouts-file-filter = { -brand-name } workspace layouts
 
 # Messages lines. { $name } is a layout's name, { $path } a file.
 workspace-layouts-applied = Workspace layout “{ $name }” applied
@@ -108,9 +108,9 @@ workspace-layouts-imported = Workspace layouts: imported { $count } from { $path
 # { $entry } its place in the imported file, { $why } a reason below.
 workspace-layouts-list-unreadable = Workspace layouts: the stored list is not readable; only the built-in layouts are available
 # The banner of Save Layout and Manage Layouts, and the Messages line of a refused edit.
-workspace-layouts-list-locked = Your saved layouts cannot be read by this version of Signex. They stay unchanged in prefs.json, so layouts cannot be saved, changed or imported.
+workspace-layouts-list-locked = Your saved layouts cannot be read by this version of { -brand-name }. They stay unchanged in prefs.json, so layouts cannot be saved, changed or imported.
 # { $name } is a built-in layout's name.
-workspace-layouts-edit-kept = Workspace layouts: your stored edit of “{ $name }” cannot be read by this version of Signex; it stays unchanged, so Update from current is off for it
+workspace-layouts-edit-kept = Workspace layouts: your stored edit of “{ $name }” cannot be read by this version of { -brand-name }; it stays unchanged, so Update from current is off for it
 workspace-layouts-skipped-unknown-builtin = Workspace layouts: skipped the edit of an unknown built-in layout “{ $key }”
 workspace-layouts-skipped-builtin-edit = Workspace layouts: skipped your edit of the built-in layout “{ $key }”: { $why }
 workspace-layouts-skipped-builtin-id = Workspace layouts: skipped a layout stored under the built-in id “{ $key }”
@@ -123,9 +123,9 @@ workspace-layouts-why-no-name = it has no name
 workspace-layouts-why-panels-unreadable = its panels are not readable
 workspace-layouts-why-split-unknown = its document split is unknown
 workspace-layouts-why-nothing-stored = it stores neither panels nor a split
-workspace-layouts-why-not-layouts-file = it is not a Signex workspace layouts file
+workspace-layouts-why-not-layouts-file = it is not a { -brand-name } workspace layouts file
 # { $format } is the file's export format, { $reads } the newest this build reads.
-workspace-layouts-why-newer = it was written by a newer Signex (format { $format }, this one reads { $reads })
+workspace-layouts-why-newer = it was written by a newer { -brand-name } (format { $format }, this one reads { $reads })
 workspace-layouts-why-no-list = it has no layouts list
 # { $error } is the system's or the parser's reason.
 workspace-layouts-why-read-failed = reading it failed: { $error }

@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use signex_commands::catalog::MAX_TARGETS;
+use signex_i18n::{MessageId, RenderTranslatable, Translatable, ids};
 use signex_types::format::mm_as_stored_nm;
+use signex_types::typed_point::{PointRefused, is_bracketed_point, split_typed_point};
 use uuid::Uuid;
 
 use crate::app::document_ids::DocumentTarget;
@@ -57,33 +59,189 @@ pub enum OperandError {
     /// The value is not of the operand's kind.
     Invalid {
         operand: String,
-        expected: &'static str,
+        expected: ExpectedForm,
         got: String,
     },
     /// A target list longer than [`MAX_TARGETS`].
     TooMany { operand: String, max: usize },
+    /// A number typed with a comma (#2182): refused with
+    /// [`signex_types::measure::COMMA_DECIMAL_REASON`], never guessed at.
+    CommaDecimal { operand: String, got: String },
 }
 
-impl std::fmt::Display for OperandError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl OperandError {
+    /// The refusal of `got`, typed for number operand `operand`, when it
+    /// holds a comma.
+    pub(crate) fn comma_decimal(operand: &str, got: &str) -> Option<Self> {
+        signex_types::measure::is_comma_decimal(got).then(|| Self::CommaDecimal {
+            operand: operand.to_string(),
+            got: got.to_string(),
+        })
+    }
+}
+
+/// The form a refused operand value must have: one catalog line each
+/// (`command_operands.ftl`), shared by every command whose operand has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExpectedForm {
+    Point,
+    PointOrPinRef,
+    PointInRange,
+    /// A typed point in none of the accepted forms (#2182): mismatched
+    /// brackets, a coordinate missing or extra, or two forms mixed.
+    PointForms,
+    /// A list of points (`;`) where one point is taken (#2182).
+    SinglePoint,
+    RightAngle,
+    Turn,
+    PlainText,
+    NonEmptyText,
+    PlainPath,
+    AbsolutePath,
+    Bool,
+    Color,
+    PlainDocument,
+    Document,
+    Length,
+    Uuids,
+}
+
+impl ExpectedForm {
+    /// Every form, for the catalog tests.
+    #[cfg(test)]
+    pub(crate) const ALL: [Self; 17] = [
+        Self::Point,
+        Self::PointOrPinRef,
+        Self::PointInRange,
+        Self::PointForms,
+        Self::SinglePoint,
+        Self::RightAngle,
+        Self::Turn,
+        Self::PlainText,
+        Self::NonEmptyText,
+        Self::PlainPath,
+        Self::AbsolutePath,
+        Self::Bool,
+        Self::Color,
+        Self::PlainDocument,
+        Self::Document,
+        Self::Length,
+        Self::Uuids,
+    ];
+
+    /// The catalog line that says this form.
+    pub fn message_id(self) -> MessageId {
         match self {
-            Self::Malformed(arg) => write!(f, "`{arg}` is not key=value"),
-            Self::Unknown { command, operand } => {
-                write!(f, "`{command}` takes no operand `{operand}`")
+            Self::Point => ids::COMMAND_OPERAND_FORM_POINT,
+            Self::PointOrPinRef => ids::COMMAND_OPERAND_FORM_POINT_OR_PIN_REF,
+            Self::PointInRange => ids::COMMAND_OPERAND_FORM_POINT_IN_RANGE,
+            Self::PointForms => ids::COMMAND_OPERAND_FORM_POINT_FORMS,
+            Self::SinglePoint => ids::COMMAND_OPERAND_FORM_SINGLE_POINT,
+            Self::RightAngle => ids::COMMAND_OPERAND_FORM_RIGHT_ANGLE,
+            Self::Turn => ids::COMMAND_OPERAND_FORM_TURN,
+            Self::PlainText => ids::COMMAND_OPERAND_FORM_PLAIN_TEXT,
+            Self::NonEmptyText => ids::COMMAND_OPERAND_FORM_NON_EMPTY_TEXT,
+            Self::PlainPath => ids::COMMAND_OPERAND_FORM_PLAIN_PATH,
+            Self::AbsolutePath => ids::COMMAND_OPERAND_FORM_ABSOLUTE_PATH,
+            Self::Bool => ids::COMMAND_OPERAND_FORM_BOOL,
+            Self::Color => ids::COMMAND_OPERAND_FORM_COLOR,
+            Self::PlainDocument => ids::COMMAND_OPERAND_FORM_PLAIN_DOCUMENT,
+            Self::Document => ids::COMMAND_OPERAND_FORM_DOCUMENT,
+            Self::Length => ids::COMMAND_OPERAND_FORM_LENGTH,
+            Self::Uuids => ids::COMMAND_OPERAND_FORM_UUIDS,
+        }
+    }
+}
+
+impl OperandError {
+    /// The refusal as a catalog line (#3673). Output that leaves the screen
+    /// (an agent reply, a headless result, the Command Log) renders it in
+    /// en-US.
+    pub fn reason(&self) -> Translatable {
+        self.reason_with(&mut str::to_owned)
+    }
+
+    /// The refusal as en-US text, for output that leaves the screen. It
+    /// repeats every value as given (#3692): the plain rendering drops
+    /// U+2068/U+2069, so a value holding one goes in as a stand-in and is put
+    /// back after.
+    pub fn render_en_us(&self) -> String {
+        let mut held = Vec::new();
+        let reason = self.reason_with(&mut |text| hold(text, &mut held));
+        let line = reason.render_en_us();
+        if held.is_empty() {
+            return line;
+        }
+        put_back(&line, &held)
+    }
+
+    /// [`Self::reason`] with each text argument passed through `text`.
+    fn reason_with(&self, text: &mut dyn FnMut(&str) -> String) -> Translatable {
+        match self {
+            Self::Malformed(argument) => {
+                Translatable::new(ids::COMMAND_OPERAND_MALFORMED).arg("argument", text(argument))
             }
-            Self::Missing { command, operand } => {
-                write!(f, "`{command}` needs the operand `{operand}`")
+            Self::Unknown { command, operand } => Translatable::new(ids::COMMAND_OPERAND_UNKNOWN)
+                .arg("command", text(command))
+                .arg("operand", text(operand)),
+            Self::Missing { command, operand } => Translatable::new(ids::COMMAND_OPERAND_MISSING)
+                .arg("command", text(command))
+                .arg("operand", text(operand)),
+            Self::Duplicate(operand) => {
+                Translatable::new(ids::COMMAND_OPERAND_DUPLICATE).arg("operand", text(operand))
             }
-            Self::Duplicate(operand) => write!(f, "operand `{operand}` is given twice"),
             Self::Invalid {
                 operand,
                 expected,
                 got,
-            } => write!(f, "operand `{operand}` must be {expected}, got `{got}`"),
-            Self::TooMany { operand, max } => {
-                write!(f, "operand `{operand}` names more than {max} items")
+            } => Translatable::new(ids::COMMAND_OPERAND_INVALID)
+                .arg("operand", text(operand))
+                .arg("expected", Translatable::new(expected.message_id()))
+                .arg("got", text(got)),
+            // As text: a count argument would be grouped (`10,000`).
+            Self::TooMany { operand, max } => Translatable::new(ids::COMMAND_OPERAND_TOO_MANY)
+                .arg("operand", text(operand))
+                .arg("max", max.to_string()),
+            Self::CommaDecimal { operand, got } => {
+                Translatable::new(ids::COMMAND_OPERAND_COMMA_DECIMAL)
+                    .arg("operand", text(operand))
+                    .arg("got", text(got))
             }
         }
+    }
+}
+
+/// Noncharacters that bracket a stand-in's index; the catalog holds neither.
+const STAND_IN_OPEN: char = '\u{FDD0}';
+const STAND_IN_CLOSE: char = '\u{FDD1}';
+
+/// `text`, or a stand-in for it in `held` when the plain rendering would
+/// change it: it holds an isolation mark, or a stand-in bracket.
+fn hold(text: &str, held: &mut Vec<String>) -> String {
+    if !text.contains(['\u{2068}', '\u{2069}', STAND_IN_OPEN]) {
+        return text.to_owned();
+    }
+    held.push(text.to_owned());
+    format!("{STAND_IN_OPEN}{}{STAND_IN_CLOSE}", held.len() - 1)
+}
+
+/// `line` with each stand-in replaced by the value it holds.
+fn put_back(line: &str, held: &[String]) -> String {
+    let mut parts = line.split(STAND_IN_OPEN);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (index, tail) = part.split_once(STAND_IN_CLOSE).unwrap_or(("", part));
+        let value = index.parse::<usize>().ok().and_then(|i| held.get(i));
+        out.push_str(value.map_or("", String::as_str));
+        out.push_str(tail);
+    }
+    out
+}
+
+/// The en-US catalog line, for a caller that wants the error as text.
+impl std::fmt::Display for OperandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.render_en_us())
     }
 }
 
@@ -113,7 +271,7 @@ impl CommandArgs {
             if values.insert(name.to_string(), value).is_some() {
                 return Err(OperandError::Duplicate(name.to_string()));
             }
-            texts.insert(name.to_string(), text.to_string());
+            texts.insert(name.to_string(), kept_text(operand, text));
         }
         if let Some(op) = schema
             .iter()
@@ -130,7 +288,8 @@ impl CommandArgs {
         })
     }
 
-    /// Each operand as the text it was given, by name.
+    /// Each operand as given, a bracketed point as its canonical `x,y`
+    /// (#2182), by name.
     pub(crate) fn operand_texts(&self) -> &BTreeMap<String, String> {
         &self.operands.texts
     }
@@ -182,7 +341,7 @@ pub(crate) fn missing_headless_operand(command: &AppCommandId) -> Option<&'stati
 }
 
 fn parse_value(operand: &Operand, text: &str) -> Result<OperandValue, OperandError> {
-    let invalid = |expected: &'static str| OperandError::Invalid {
+    let invalid = |expected: ExpectedForm| OperandError::Invalid {
         operand: operand.name.to_string(),
         expected,
         got: text.to_string(),
@@ -195,21 +354,39 @@ fn parse_value(operand: &Operand, text: &str) -> Result<OperandValue, OperandErr
             .filter(|n| n.is_finite())
             .map(|n| n + 0.0)
     };
+    // One number with a comma (`1,27`, `1,000`) is refused with the reason
+    // (#2182); a point splits on its comma first, so `x,y` is not one.
+    let is_number = matches!(
+        operand.kind,
+        OperandKind::Angle | OperandKind::Turn | OperandKind::Length
+    );
+    if is_number && let Some(refused) = OperandError::comma_decimal(operand.name, text) {
+        return Err(refused);
+    }
+    // `x,y`, `(x,y)`, `[x,y]` or `[x y]` (#2182); anything else is a pin
+    // reference.
+    let is_coordinate = text.contains(',') || is_bracketed_point(text);
     match operand.kind {
         // A lone number (`1.5`) is a mistyped coordinate, not a pin reference.
-        OperandKind::Point if !text.contains(',') && is_number_pair(text.trim()) => {
-            Err(invalid("x,y in mm"))
+        OperandKind::Point if !is_coordinate && is_number_pair(text.trim()) => {
+            Err(invalid(ExpectedForm::Point))
         }
-        OperandKind::Point if !text.contains(',') => pin_ref(text).ok_or_else(|| {
-            invalid("x,y in mm, a pin reference like R1.2, or a sheet entry like Charger.SDA")
-        }),
+        OperandKind::Point if !is_coordinate => {
+            pin_ref(text).ok_or_else(|| invalid(ExpectedForm::PointOrPinRef))
+        }
         OperandKind::Point => {
-            let (x, y) = text.split_once(',').ok_or_else(|| invalid("x,y in mm"))?;
+            let (x, y) = match split_typed_point(text) {
+                Ok(pair) => pair,
+                Err(why) => {
+                    return bracketed_pin_ref(text)
+                        .ok_or_else(|| point_refused(operand.name, text, why));
+                }
+            };
             // A coordinate the document cannot store as nm would make it unsaveable.
             let storable = |n: Option<f64>| n.filter(|mm| mm_as_stored_nm(*mm).is_some());
             match (storable(number(x)), storable(number(y))) {
                 (Some(x), Some(y)) => Ok(OperandValue::Point(x, y)),
-                _ => Err(invalid("x,y in mm within the drawing range")),
+                _ => Err(invalid(ExpectedForm::PointInRange)),
             }
         }
         // The pre-placement form offers 0, 90, 180 and 270 only, so a right
@@ -217,40 +394,44 @@ fn parse_value(operand: &Operand, text: &str) -> Result<OperandValue, OperandErr
         OperandKind::Angle => number(text)
             .filter(|deg| deg % 90.0 == 0.0 && deg.abs() <= 360.0)
             .map(|deg| OperandValue::Angle(deg.rem_euclid(360.0) + 0.0))
-            .ok_or_else(|| invalid("a multiple of 90 degrees")),
+            .ok_or_else(|| invalid(ExpectedForm::RightAngle)),
         // A view turn keeps its sign: -90 is a quarter turn counter-clockwise.
         OperandKind::Turn => number(text)
             .filter(|deg| deg.abs() <= 360.0)
             .map(OperandValue::Angle)
-            .ok_or_else(|| invalid("degrees within ±360")),
+            .ok_or_else(|| invalid(ExpectedForm::Turn)),
         OperandKind::Text if text.chars().any(char::is_control) => {
-            Err(invalid("text without control characters"))
+            Err(invalid(ExpectedForm::PlainText))
         }
         OperandKind::Text if text.trim().is_empty() && operand.required => {
-            Err(invalid("non-empty text"))
+            Err(invalid(ExpectedForm::NonEmptyText))
         }
         OperandKind::Text => Ok(OperandValue::Text(text.to_string())),
         OperandKind::Path if text.chars().any(char::is_control) => {
-            Err(invalid("a path without control characters"))
+            Err(invalid(ExpectedForm::PlainPath))
         }
         OperandKind::Path if Path::new(text).is_absolute() => {
             Ok(OperandValue::Path(text.to_string()))
         }
-        OperandKind::Path => Err(invalid("an absolute path")),
+        OperandKind::Path => Err(invalid(ExpectedForm::AbsolutePath)),
         OperandKind::Bool => match text {
             "true" => Ok(OperandValue::Bool(true)),
             "false" => Ok(OperandValue::Bool(false)),
-            _ => Err(invalid("true or false")),
+            _ => Err(invalid(ExpectedForm::Bool)),
         },
-        OperandKind::Color => parse_color(text).ok_or_else(|| invalid("#rrggbb")),
+        OperandKind::Color => parse_color(text).ok_or_else(|| invalid(ExpectedForm::Color)),
+        // `DocumentTarget::parse` refuses a control character first, too.
+        OperandKind::Document if text.chars().any(char::is_control) => {
+            Err(invalid(ExpectedForm::PlainDocument))
+        }
         OperandKind::Document => DocumentTarget::parse(text)
             .map(OperandValue::Document)
-            .map_err(invalid),
+            .map_err(|_| invalid(ExpectedForm::Document)),
         // A length the document cannot store as nm would be unusable.
         OperandKind::Length => number(text)
             .filter(|mm| *mm > 0.0 && mm_as_stored_nm(*mm).is_some())
             .map(OperandValue::Length)
-            .ok_or_else(|| invalid("a length in mm above zero")),
+            .ok_or_else(|| invalid(ExpectedForm::Length)),
         OperandKind::Targets => parse_targets(operand.name, text).map(OperandValue::Targets),
     }
 }
@@ -261,7 +442,7 @@ fn parse_value(operand: &Operand, text: &str) -> Result<OperandValue, OperandErr
 pub(crate) fn parse_targets(operand: &str, text: &str) -> Result<Vec<Uuid>, OperandError> {
     let invalid = |got: &str| OperandError::Invalid {
         operand: operand.to_string(),
-        expected: "uuids, comma separated",
+        expected: ExpectedForm::Uuids,
         got: got.to_string(),
     };
     let parts: Vec<&str> = text
@@ -296,6 +477,42 @@ fn is_number_pair(text: &str) -> bool {
         || text.parse::<f64>().is_ok()
 }
 
+/// The text the Command Log and the journals keep for operand `text`: a
+/// point typed in a bracket form as its canonical `x,y` (#2182), anything
+/// else as given.
+fn kept_text(operand: &Operand, text: &str) -> String {
+    match split_typed_point(text) {
+        Ok((x, y)) if operand.kind == OperandKind::Point && is_bracketed_point(text) => {
+            format!("{x},{y}")
+        }
+        _ => text.to_string(),
+    }
+}
+
+/// The refusal of `got`, typed for point operand `operand`: a spaced pair
+/// with decimal commas gets the decimal reason, a list of points says one
+/// point is taken, any other malformed point names the accepted forms.
+fn point_refused(operand: &str, got: &str, why: PointRefused) -> OperandError {
+    let expected = match why {
+        PointRefused::CommaDecimal => {
+            return OperandError::CommaDecimal {
+                operand: operand.to_string(),
+                got: got.to_string(),
+            };
+        }
+        PointRefused::PointList => ExpectedForm::SinglePoint,
+        PointRefused::UnmatchedBrackets
+        | PointRefused::MissingCoordinate
+        | PointRefused::ExtraCoordinate
+        | PointRefused::MixedForm => ExpectedForm::PointForms,
+    };
+    OperandError::Invalid {
+        operand: operand.to_string(),
+        expected,
+        got: got.to_string(),
+    }
+}
+
 /// `<designator>.<pin>` or `<sheet name>.<entry name>`, split at the first `.`
 /// (an entry or pin name may contain a `.`, a designator or sheet name may
 /// not); neither side empty, no control characters. The value is trimmed; a
@@ -307,6 +524,25 @@ fn pin_ref(text: &str) -> Option<OperandValue> {
         designator: designator.to_string(),
         pin: pin.to_string(),
     })
+}
+
+/// [`pin_ref`] of a sheet or designator whose name opens with a bracket
+/// (`(PSU).VIN`, `[A].SDA`, `(old) PSU.VIN`): the text before the first `.`
+/// opens with a bracket that it also closes, round a non-empty name, and
+/// holds no other bracket or comma. A malformed point (`[5.08 10.16`,
+/// `[1.5]`, `(1.5 2)`) is not one: its bracket closes after the first `.`.
+fn bracketed_pin_ref(text: &str) -> Option<OperandValue> {
+    let (designator, _) = text.trim().split_once('.')?;
+    let close = match designator.chars().next()? {
+        '(' => ')',
+        '[' => ']',
+        _ => return None,
+    };
+    let (inside, after) = designator[1..].split_once(close)?;
+    let plain = |s: &str| !s.contains(['(', ')', '[', ']', ',']);
+    (!inside.trim().is_empty() && plain(inside) && plain(after))
+        .then(|| pin_ref(text))
+        .flatten()
 }
 
 /// `#rrggbb` or `rrggbb`: six hex digits, nothing else.

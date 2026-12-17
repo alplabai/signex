@@ -6,7 +6,7 @@
 
 use crate::render_config::{GridStyle, PinSelectionMode};
 use iced::widget::{Space, Widget, column, container, row, scrollable};
-use iced::{Background, Border, Element, Length, Theme};
+use iced::{Element, Length};
 use signex_types::theme::ThemeId;
 use signex_widgets::{button, raw, text};
 
@@ -56,6 +56,7 @@ use distributors::content_library_distributors;
 use editing::content_editing;
 use keymap::content_keyboard_shortcuts;
 pub use keymap::{KeymapDraftNotWritten, KeymapDraftWritten, KeymapViewMsg, KeymapViewState};
+pub use keymap::{KeymapReloadMsg, KeymapReloadStart, KeymapReloadState, keymap_reload_start};
 use language::content_language;
 pub use pages_state::PreferencesPagesState;
 pub use pages_view::{PagesViewMsg, PagesViewState};
@@ -70,9 +71,7 @@ use schematic_display::{DisplayPage, content_schematic_display};
 // Shared style / text / button helpers live in `widgets`; re-export them
 // at their original module-local visibility so the shell here and every
 // section submodule keep resolving them through `use super::*`.
-pub(in crate::preferences) use widgets::{
-    danger_button_style, text_muted, text_primary, text_warning,
-};
+pub(in crate::preferences) use widgets::{danger_button_style, text_muted, text_warning};
 
 // ─── Navigation Items ─────────────────────────────────────────
 
@@ -224,6 +223,12 @@ pub enum PrefMsg {
     /// returns them as background tasks, so the file-health probe that
     /// reports a refused write has to wait for this.
     SaveWritesFinished,
+    /// The `prefs.json` health probe ran off the update thread (#602,
+    /// #3736): the banner's text, `None` when the file loads.
+    PrefsFileProbed(Option<String>),
+    /// The keyboard-shortcuts backup scan ran off the update thread (#603,
+    /// #3736): the newest backup on disk, if any.
+    KeymapBackupProbed(Option<String>),
     /// Set the page's draft to the defaults (#2627). Like any draft edit,
     /// nothing is written until Apply or OK, and Cancel discards it.
     RestoreDefaults(PrefNav),
@@ -236,6 +241,8 @@ pub enum PrefMsg {
     /// Toggle the experimental PCB GPU render. Applies as live preview,
     /// persisted on Save.
     DraftPcbGpuRender(bool),
+    /// Hardware acceleration of schematic sheets on or off; a live preview (#199).
+    DraftHardwareAcceleration(bool),
     /// Anti-aliasing on or off; applies at the next start.
     DraftAntialiasing(bool),
     /// Choose the undo scope of an annotate run. Persisted on Save.
@@ -303,6 +310,9 @@ pub enum PrefMsg {
     /// Update how much copper off a highlighted board net dims (percent,
     /// 0..=100). Persisted on Save (#2514).
     DraftPcbDimOthersPercent(u8),
+    /// Update the ratsnest's width on screen, in tenths of a logical pixel
+    /// (5..=30). Previewed live, persisted on Save (#3983).
+    DraftPcbRatsnestWidth(u8),
     /// Update the interface scale (percent, 80..=200 in 10 % steps).
     /// Applied to every window on Save.
     DraftUiScalePercent(u16),
@@ -396,6 +406,8 @@ pub enum PrefMsg {
     /// Save's write of the keymap working copy finished (#2969). Boxed: it
     /// carries two profile sets.
     KeymapDraftWritten(Box<KeymapDraftWritten>),
+    /// Reload from disk (#3325).
+    KeymapReload(KeymapReloadMsg),
     /// Open the chord recorder for a specific binding, or for a command
     /// with no key yet (`unassigned`), whose OK adds a binding.
     KeymapRecorderOpen {
@@ -445,6 +457,7 @@ pub struct PrefsView<'a> {
     pub draft_font: &'a str,
     pub draft_grid_style: GridStyle,
     pub draft_pcb_gpu_render: bool,
+    pub schematic_gpu: &'a crate::schematic_gpu::SchematicGpu,
     pub draft_antialiasing: bool,
     pub draft_annotate_undo: crate::annotate_undo::AnnotateUndo,
     pub draft_move_keeps_wires: bool,
@@ -459,6 +472,8 @@ pub struct PrefsView<'a> {
     pub draft_pcb_defaults: &'a crate::pcb_defaults_prefs::PcbDefaultsDraft,
     /// How much other copper dims while a board net is highlighted (#2514).
     pub draft_pcb_dim_others_percent: u8,
+    /// The ratsnest's width on screen, tenths of a pixel (#3983).
+    pub draft_pcb_ratsnest_tenth_px: u8,
     pub draft_trackpad_pan: bool,
     pub draft_wheel_mode: crate::canvas::WheelMode,
     pub draft_layer_switcher: crate::layer_strip_prefs::LayerSwitcher,
@@ -496,6 +511,11 @@ pub struct PrefsView<'a> {
     pub pages_view: &'a PagesViewState,
     /// View state of the Keyboard shortcuts page.
     pub keymap_view: &'a KeymapViewState,
+    /// Where a Reload from disk stands (#3325).
+    pub keymap_reload: &'a KeymapReloadState,
+    /// Why the last save left the shortcuts file as it was; `Some` shows
+    /// the banner with Reload from disk (#3325).
+    pub keymap_not_saved: Option<&'a signex_i18n::Translatable>,
     /// View state of the Component Classes page.
     pub classes_view: &'a ClassesViewState,
     pub draft_symbol_grid_size_mm: f32,
@@ -635,7 +655,11 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         }),
         PrefNav::PcbDefaults => content_pcb_defaults(v.draft_pcb_defaults, panel_tokens, i18n),
         PrefNav::PcbDisplay => {
-            pcb_display::content_pcb_display(v.draft_pcb_dim_others_percent, panel_tokens, i18n)
+            let (dim, ratsnest) = (
+                v.draft_pcb_dim_others_percent,
+                v.draft_pcb_ratsnest_tenth_px,
+            );
+            pcb_display::content_pcb_display(dim, ratsnest, panel_tokens, i18n)
         }
         PrefNav::RuleProfiles => content_profiles(
             v.profiles,
@@ -666,11 +690,7 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     )
     .width(Length::Fill)
     .height(Length::Fill)
-    .padding(0)
-    .style(move |theme: &Theme| container::Style {
-        background: Some(Background::Color(theme.palette().background.base.color)),
-        ..container::Style::default()
-    })
+    .style(crate::kit::prefs_faces::page_fill)
     .boxed()
 }
 
@@ -687,7 +707,8 @@ fn build_prefs_file_banner<'a>(
     i18n: &signex_i18n::I18n,
     t: &signex_types::theme::ThemeTokens,
 ) -> Option<Element<'a, PrefMsg>> {
-    use crate::styles::{PillTone, Radii, chrome_px, pill_colors, ti, tokens};
+    use crate::kit::{callout, inset, surface};
+    use crate::styles::{PillTone, chrome_px, pill_colors, ti, tokens};
     use setting_row::{StatusGlyph, semibold, small_button_style, status_glyph};
     use signex_i18n::{ids, t};
     if load_error.is_none() && status.is_empty() {
@@ -759,7 +780,7 @@ fn build_prefs_file_banner<'a>(
                     .height(Length::Fill)
                     .align_y(iced::alignment::Vertical::Center),
             )
-            .padding([0.0, SP.m])
+            .padding(inset::horizontal(SP.m))
             .height(Length::Fixed(chrome_px(22.0 * 11.0 / 12.0)))
             .on_press(msg)
             .style(small_button_style(t))
@@ -798,16 +819,9 @@ fn build_prefs_file_banner<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Start),
     )
-    .padding([SP.m, chrome_px(10.0 * 11.0 / 12.0)])
+    .padding(callout::padding())
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(surface::soft(fill));
     Some(
         container(strip)
             .padding(iced::Padding {

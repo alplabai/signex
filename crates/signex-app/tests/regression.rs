@@ -241,6 +241,14 @@ mod board_dimension_settings;
 // arc in the same undo step.
 #[path = "regression/board_dimension_kinds.rs"]
 mod board_dimension_kinds;
+// #2906: diameter, centre mark, angular, baseline, datum and leader
+// dimensions placed, following what they measure, saved and read back.
+#[path = "regression/board_dimension_kinds_2906.rs"]
+mod board_dimension_kinds_2906;
+// #3611: diameter and radial dimensions on a pad's rim and drill, following
+// the footprint, saved and read back.
+#[path = "regression/board_dimension_pads_3611.rs"]
+mod board_dimension_pads_3611;
 // #1312 PR 2: Back Annotate.
 #[path = "regression/back_annotate.rs"]
 mod back_annotate;
@@ -534,6 +542,8 @@ mod primitive_container_merge;
 mod primitive_disk_conflict;
 #[path = "regression/primitive_save_cascade.rs"]
 mod primitive_save_cascade;
+#[path = "regression/primitive_save_undo_versions.rs"]
+mod primitive_save_undo_versions;
 #[path = "regression/reload_and_switch_state.rs"]
 mod reload_and_switch_state;
 #[path = "regression/save_all_menu.rs"]
@@ -778,6 +788,11 @@ mod net_class_rendering;
 #[path = "regression/net_classes_panel.rs"]
 mod net_classes_panel;
 
+// #3682 — labels join by their name without surrounding whitespace; the
+// label text and the class's saved name stay as written.
+#[path = "regression/padded_net_names.rs"]
+mod padded_net_names;
+
 // #1079 — the canvas draws the sheet frame, zones and title block.
 #[path = "regression/sheet_frame_canvas.rs"]
 mod sheet_frame_canvas;
@@ -977,3 +992,10 @@ mod editor_mode_switch;
 // instances that keep a place keep their skips and overrides.
 #[path = "regression/pattern_kind_switch.rs"]
 mod pattern_kind_switch;
+// #3665: the layout ERC rules over the bundled sample project, on its own
+// frame and on every built-in template.
+#[path = "regression/sample_layout_erc.rs"]
+mod sample_layout_erc;
+// #3665: the layout measurement timed on the sample (ignored; run by hand).
+#[path = "regression/layout_timing.rs"]
+mod layout_timing;

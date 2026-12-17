@@ -10,13 +10,14 @@ use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, segmented, text};
 
-use super::super::{PrefMsg, SP, TS, danger_button_style, text_muted, text_primary, text_warning};
+use super::super::{PrefMsg, SP, TS, danger_button_style, text_muted, text_warning};
 use super::{ProfileEditorTab, ProfilePageMsg, ProfilesMsg, page, pane};
 use crate::app::rule_profile_ui::ProfileManager;
 use crate::app::view::dialogs::{
     RuleEditor, changed_cell_count, changed_rule_count, matrix_pane, one_rule_line, severity_pane,
     shipped_rules,
 };
+use crate::kit::inset;
 use crate::rule_profiles::{ListedProfile, ProfileKind};
 use crate::styles::{PillTone, pill, tokens::resolve};
 
@@ -102,14 +103,14 @@ fn head<'a>(
         text(UserText::new(name.to_string()))
             .size(TS.label)
             .font(signex_widgets::ui_font::at(iced::font::Weight::Semibold))
-            .style(text_primary)
+            .style(crate::kit::form::palette_text(false))
     ]
     .spacing(SP.s)
     .align_y(Alignment::Center);
     if editable && is_saved {
         title = title.push(
             container(text(t!(i18n, ids::PREFERENCES_PROFILES_SAVED)).size(TS.caption))
-                .padding([0.0, SP.s])
+                .padding(inset::horizontal(SP.s))
                 .style(pill(tokens, PillTone::Ok))
                 .boxed(),
         );
@@ -203,7 +204,7 @@ fn one_rule(
         row![
             text(title)
                 .size(TS.label)
-                .style(text_primary)
+                .style(crate::kit::form::palette_text(false))
                 .width(Length::Fill),
             button(text(t!(i18n, ids::DIALOG_BUTTON_CLOSE)).size(TS.body))
                 .padding([SP.xs, SP.m])

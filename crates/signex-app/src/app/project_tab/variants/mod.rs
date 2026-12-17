@@ -70,8 +70,8 @@ pub(super) use read::PartsReadInputs;
 pub use view_state::VariantManagerUi;
 
 use iced::font::Weight;
-use iced::widget::{Column, column, container, row, svg};
-use iced::{Background, Border, Color, Element, Font, Length, Theme, Widget as _};
+use iced::widget::{Column, column, container, row};
+use iced::{Color, Element, Font, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_output::{VariantMatrix, VariantRow};
 use signex_types::project::{PlacedPart, VariantPart, VariantSettings, is_base_variant};
@@ -83,6 +83,8 @@ use super::ProjectTabState;
 use super::table::{SP, TS, note, problem};
 use crate::app::Message;
 use crate::app::state::{LoadedProject, ProjectId};
+use crate::kit::svg_glyph::svg_ink;
+use crate::kit::{inset, surface};
 use crate::library::LibraryState;
 use crate::styles::{PillTone, Radii, ti};
 
@@ -394,16 +396,7 @@ fn frame<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(panel)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(panel), line, Radii::GRAPHITE.card))
         .boxed()
 }
 
@@ -436,21 +429,14 @@ const PILL_PAD_RATIO: f32 = 0.75;
 /// A rounded pill of catalog words in `tone`.
 fn pill<'a>(words: Localized, tone: PillTone, tokens: &ThemeTokens) -> Element<'a, Message> {
     container(text(words).size(TS.caption).font(medium()))
-        .padding([0.0, SP.m * PILL_PAD_RATIO])
+        .padding(inset::horizontal(SP.m * PILL_PAD_RATIO))
         .style(crate::styles::pill(tokens, tone))
         .boxed()
 }
 
 /// A 16 × 16 stroke glyph (`currentColor`) drawn `size` square in `color`.
 fn glyph<'a>(bytes: &'static [u8], size: f32, color: Color) -> Element<'a, Message> {
-    svg(crate::icons::static_glyph(bytes))
-        .width(size)
-        .height(size)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(color),
-            ..Default::default()
-        })
-        .boxed()
+    svg_ink(crate::icons::static_glyph(bytes), size, color).boxed()
 }
 
 const GLYPH_STAR: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 2.2l1.75 3.6 3.95.55-2.85 2.75.7 3.9L8 11.15 4.45 13l.7-3.9L2.3 6.35l3.95-.55z" fill="currentColor"/></svg>"#;

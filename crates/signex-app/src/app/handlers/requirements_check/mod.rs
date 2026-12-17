@@ -80,7 +80,7 @@ impl Signex {
     ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
         let data = &project.data;
         let needs = Needs::of_run(&requirements, only.as_deref());
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confined = self.is_confined();
         let confine = confined.then(|| project.dir().to_path_buf());
         let board_path = board_path(project);
         let erc: Option<Run> = needs.erc.then(|| self.requirements_erc_run(project));
@@ -94,6 +94,9 @@ impl Signex {
             .filter(|_| wants_board)
             .and_then(|path| self.document_state.pcb_board(path).cloned());
         let boms = (needs.parts || needs.bom).then(|| self.requirements_bom_inputs(project));
+        // On the agent channel only the project's own libraries are read
+        // for part states and prices (#3571).
+        let scope = self.project_library_ids(Some(project));
         let base = Facts {
             project: project.path.display().to_string(),
             requirements,
@@ -105,18 +108,19 @@ impl Signex {
             parts: None,
             variant_parts: HashMap::new(),
             row_states: if needs.parts {
-                row_states(&self.library)
+                row_states(&self.library, scope.as_ref())
             } else {
                 HashMap::new()
             },
             bom: None,
             prices: if needs.bom {
-                crate::library::bom_prices::price_book(&self.library)
+                crate::library::bom_prices::price_book_in(&self.library, scope.as_ref())
             } else {
                 Default::default()
             },
             rails: data.rails(),
             warnings: Vec::new(),
+            bom_warnings: Vec::new(),
             only,
         };
         move || {
@@ -130,7 +134,7 @@ impl Signex {
                 let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
                 match bom::project_boms(inputs, read, confine.as_deref()) {
                     Ok(boms) => {
-                        facts.warnings.extend(boms.warnings);
+                        facts.bom_warnings.extend(boms.warnings);
                         facts.parts = needs.parts.then_some(Ok(boms.parts));
                         facts.variant_parts = boms.variant_parts;
                         facts.bom = needs.bom.then_some(Ok(boms.grouped));
@@ -193,9 +197,15 @@ fn read_project_board(
 
 /// The lifecycle state of every row of every open library, by its library
 /// row key.
-fn row_states(library: &LibraryState) -> HashMap<String, String> {
+fn row_states(
+    library: &LibraryState,
+    allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
+) -> HashMap<String, String> {
     let mut states = HashMap::new();
     for open in &library.open_libraries {
+        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
+            continue;
+        }
         let library_id = open.library_id.to_string();
         for row in open.tables.values().flatten() {
             let key = signex_output::bom::library_row_key(&library_id, &row.row_id.to_string());

@@ -179,6 +179,7 @@ impl Signex {
         Task::perform(
             async move {
                 let job = job;
+                // ast-grep-ignore: no-raw-blocking-spawn (NoteJob::run reads the clock itself; census edit rule)
                 tokio::task::spawn_blocking(move || job.run()).await
             },
             move |result| {
@@ -267,10 +268,7 @@ impl Signex {
 
 /// The task that reports the typing pause of `generation`.
 fn pause(generation: u64) -> Task<Message> {
-    // The timer is made inside the future, so building the task outside a
-    // runtime (a headless run, a test) does not need one.
-    Task::perform(
-        async { tokio::time::sleep(TYPING_PAUSE).await },
-        move |()| Message::from(RichNoteMsg::EditorPaused { generation }),
-    )
+    Task::perform(crate::io_ports::sleep(TYPING_PAUSE), move |()| {
+        Message::from(RichNoteMsg::EditorPaused { generation })
+    })
 }

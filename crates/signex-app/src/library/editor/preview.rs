@@ -19,6 +19,7 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use super::super::messages::{EditorMsg, LibraryMessage};
 use super::super::state::{EditorAddress, LibraryState, RowEditor};
+use super::general::{PadMatch, pad_match};
 use super::kit::{self, SP, TS};
 
 /// The General tab (mockup row 128): see [`super::general::view`].
@@ -71,28 +72,18 @@ pub(crate) fn pin_map_tab<'a>(
 /// or when it has no pins. A pin has a pad when it is overridden or the
 /// footprint carries a pad of its number.
 pub(crate) fn pin_map_counts(state: RowEditor<'_>) -> Option<(usize, usize)> {
-    let sym = state.gui.symbol.as_ref()?;
-    if sym.pins.is_empty() {
-        return None;
-    }
-    let lines = pin_lines(
-        sym.pins
-            .iter()
-            .map(|p| (p.number.as_str(), p.name.as_str())),
-        &state.draft.row.pin_map_overrides,
-    );
+    let lines = row_pin_lines(state)?;
+    Some(mapped_count(&lines)).filter(|&(_, total)| total > 0)
+}
+
+/// (lines with a pad, lines): a line has a pad when it is overridden or the
+/// footprint carries its pad.
+pub(super) fn mapped_count(lines: &[PinLine]) -> (usize, usize) {
     let mapped = lines
         .iter()
-        .filter(|l| {
-            l.is_override
-                || state
-                    .gui
-                    .footprint
-                    .as_ref()
-                    .is_some_and(|f| f.pads.iter().any(|p| p.number == l.pad))
-        })
+        .filter(|l| l.is_override || l.has_pad == Some(true))
         .count();
-    Some((mapped, lines.len()))
+    (mapped, lines.len())
 }
 
 pub(super) fn editor_event(address: &EditorAddress, msg: EditorMsg) -> LibraryMessage {
@@ -132,45 +123,76 @@ pub(super) struct PinLine {
     pub(super) name: String,
     pub(super) pad: String,
     pub(super) is_override: bool,
+    /// The electrical type of this line's own pin.
+    pub(super) electrical: signex_library::PinDirection,
+    /// Whether the footprint has `pad`; `None` while no footprint is loaded.
+    pub(super) has_pad: Option<bool>,
 }
 
 /// Table lines for `pins`: a pin's pad is its override, else its own number.
-pub(super) fn pin_lines<'p>(
-    pins: impl Iterator<Item = (&'p str, &'p str)>,
+/// The footprint's pad numbers go into one set, so each line is a lookup.
+fn pin_lines(
+    pins: &[signex_library::SymbolPin],
     overrides: &[signex_library::PinPadOverride],
+    footprint: Option<&signex_library::Footprint>,
 ) -> Vec<PinLine> {
-    pins.map(|(number, name)| {
-        let (pad, is_override) = signex_library::PinPadOverride::pad_for_pin(overrides, number);
-        PinLine {
-            number: number.to_string(),
-            name: name.to_string(),
-            pad: pad.to_string(),
-            is_override,
-        }
-    })
-    .collect()
+    let pads: Option<std::collections::HashSet<&str>> =
+        footprint.map(|f| f.pads.iter().map(|p| p.number.as_str()).collect());
+    pins.iter()
+        .map(|pin| {
+            let (pad, is_override) =
+                signex_library::PinPadOverride::pad_for_pin(overrides, &pin.number);
+            PinLine {
+                number: pin.number.clone(),
+                name: pin.name.clone(),
+                pad: pad.to_string(),
+                is_override,
+                electrical: pin.electrical,
+                has_pad: pads.as_ref().map(|set| set.contains(pad)),
+            }
+        })
+        .collect()
 }
 
-/// Graphite Match cell: how the pin's pad was found.
+/// The lines of the row's symbol against its footprint; `None` before the
+/// symbol loads.
+pub(super) fn row_pin_lines(state: RowEditor<'_>) -> Option<Vec<PinLine>> {
+    let sym = state.gui.symbol.as_ref()?;
+    Some(pin_lines(
+        &sym.pins,
+        &state.draft.row.pin_map_overrides,
+        state.gui.footprint.as_ref(),
+    ))
+}
+
+/// The Pin Map Match cell's pill text and tone; `None` when no footprint is
+/// loaded to match against, which shows a dash instead.
+fn pin_map_pill(
+    matched: &PadMatch,
+    pad: &str,
+    i18n: &I18n,
+) -> Option<(String, crate::styles::PillTone)> {
+    use crate::styles::PillTone;
+    let (id, tone) = match matched {
+        PadMatch::Override => (ids::EDITORS_COMPONENT_PIN_MAP_PILL_OVERRIDE, PillTone::Info),
+        PadMatch::ByNumber => (ids::EDITORS_COMPONENT_PIN_MAP_PILL_BY_NUMBER, PillTone::Ok),
+        PadMatch::NoPad => (ids::EDITORS_COMPONENT_PIN_MAP_PILL_NO_PAD, PillTone::Warn),
+        PadMatch::NoFootprint => return None,
+    };
+    Some((t!(i18n, id, "pad" => pad).to_string(), tone))
+}
+
+/// Pin Map Match cell: how the pin's pad was found.
 fn match_pill<'a>(
-    state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    use crate::styles::PillTone;
-    if line.is_override {
-        return kit::toned_pill("Override".to_string(), PillTone::Info, tokens);
-    }
-    let Some(footprint) = state.gui.footprint.as_ref() else {
-        return text(t!(i18n, ids::EDITORS_COMPONENT_NO_MATCH))
+    match pin_map_pill(&pad_match(line.is_override, line.has_pad), &line.pad, i18n) {
+        Some((label, tone)) => kit::toned_pill(label, tone, tokens),
+        None => text(t!(i18n, ids::EDITORS_COMPONENT_NO_MATCH))
             .size(TS.body)
-            .boxed();
-    };
-    if footprint.pads.iter().any(|p| p.number == line.pad) {
-        kit::toned_pill("By number".to_string(), PillTone::Ok, tokens)
-    } else {
-        kit::toned_pill(format!("No pad '{}'", line.pad), PillTone::Warn, tokens)
+            .boxed(),
     }
 }
 
@@ -180,7 +202,12 @@ fn pin_map_subsection<'a>(
     i18n: &I18n,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
-    let summary = pin_map_counts(state).map(|(mapped, total)| {
+    let lines = row_pin_lines(state);
+    let counts = lines
+        .as_deref()
+        .map(mapped_count)
+        .filter(|&(_, total)| total > 0);
+    let summary = counts.map(|(mapped, total)| {
         kit::toned_pill(
             format!("{mapped} of {total} mapped"),
             if mapped == total {
@@ -197,7 +224,7 @@ fn pin_map_subsection<'a>(
         tokens,
     );
 
-    let Some(sym) = state.gui.symbol.as_ref() else {
+    let Some(lines) = lines else {
         return column![
             header,
             kit::empty_state(
@@ -208,7 +235,7 @@ fn pin_map_subsection<'a>(
         ]
         .boxed();
     };
-    if sym.pins.is_empty() {
+    if lines.is_empty() {
         return column![
             header,
             kit::empty_state(
@@ -243,15 +270,7 @@ fn pin_map_subsection<'a>(
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let mut table: Column<Element<'a, LibraryMessage>> = column![table_header].width(Length::Fill);
 
-    for (index, line) in pin_lines(
-        sym.pins
-            .iter()
-            .map(|p| (p.number.as_str(), p.name.as_str())),
-        &state.draft.row.pin_map_overrides,
-    )
-    .into_iter()
-    .enumerate()
-    {
+    for (index, line) in lines.into_iter().enumerate() {
         let label = if line.is_override {
             "Edit override"
         } else {
@@ -265,19 +284,13 @@ fn pin_map_subsection<'a>(
             )),
             tokens,
         );
-        let direction: Element<'a, LibraryMessage> = sym
-            .pins
-            .iter()
-            .find(|p| p.number == line.number)
-            .map_or_else(
-                || Space::new().boxed(),
-                |p| {
-                    text(t!(i18n, super::pin_labels::direction_message(p.electrical)))
-                        .size(TS.body)
-                        .color(muted)
-                        .boxed()
-                },
-            );
+        let direction: Element<'a, LibraryMessage> = text(t!(
+            i18n,
+            super::pin_labels::direction_message(line.electrical)
+        ))
+        .size(TS.body)
+        .color(muted)
+        .boxed();
         let cells = vec![
             (
                 text(signex_i18n::UserText::new(line.number.clone()))
@@ -304,7 +317,7 @@ fn pin_map_subsection<'a>(
                     .boxed(),
                 widths[0],
             ),
-            (match_pill(state, &line, tokens, i18n), widths[2]),
+            (match_pill(&line, tokens, i18n), widths[2]),
             (action, widths[3]),
         ];
         table = table.push(kit::table_row(cells, index, None, tokens));
@@ -414,13 +427,91 @@ pub(super) fn where_used_label(i18n: &I18n, sheets: usize, projects: usize) -> L
 mod tests {
     use super::*;
 
+    /// The Pin Map pill keeps the pad number and its words.
+    #[test]
+    fn the_pin_map_pill_names_the_pad_it_did_not_find() {
+        let i18n = I18n::en_us();
+        let words = |matched: PadMatch| {
+            pin_map_pill(&matched, "B2", &i18n)
+                .map(|(label, _)| label.replace(['\u{2068}', '\u{2069}'], ""))
+        };
+        assert_eq!(words(PadMatch::NoPad).as_deref(), Some("No pad 'B2'"));
+        assert_eq!(words(PadMatch::ByNumber).as_deref(), Some("By number"));
+        assert_eq!(words(PadMatch::Override).as_deref(), Some("Override"));
+        assert_eq!(words(PadMatch::NoFootprint), None);
+    }
+
+    fn pins(rows: &[(&str, &str, signex_library::PinDirection)]) -> Vec<signex_library::SymbolPin> {
+        rows.iter()
+            .map(|(number, name, electrical)| {
+                let mut pin = signex_library::SymbolPin::new(*number, *name);
+                pin.electrical = *electrical;
+                pin
+            })
+            .collect()
+    }
+
+    fn footprint(pads: &[&str]) -> signex_library::Footprint {
+        let mut fp = signex_library::Footprint::empty("t");
+        for number in pads {
+            fp.pads.push(signex_library::Pad {
+                number: (*number).into(),
+                ..signex_library::Pad::default()
+            });
+        }
+        fp
+    }
+
     #[test]
     fn pin_lines_one_per_pin_with_overrides_marked() {
+        use signex_library::PinDirection::{Input, Output};
         let overrides = [signex_library::PinPadOverride::new("2", "B2")];
-        let lines = pin_lines([("1", "IN"), ("2", "OUT")].into_iter(), &overrides);
+        let lines = pin_lines(
+            &pins(&[("1", "IN", Input), ("2", "OUT", Output)]),
+            &overrides,
+            None,
+        );
         assert_eq!(lines.len(), 2);
         assert_eq!((lines[0].pad.as_str(), lines[0].is_override), ("1", false));
         assert_eq!((lines[1].pad.as_str(), lines[1].is_override), ("B2", true));
+    }
+
+    /// Two pins that share a number each show their own type; the table
+    /// used to look the type up by number and showed the first pin's twice.
+    #[test]
+    fn each_line_carries_its_own_pins_type() {
+        use signex_library::PinDirection::{Input, PowerInput};
+        let lines = pin_lines(
+            &pins(&[("1", "VCC", PowerInput), ("1", "EN", Input)]),
+            &[],
+            None,
+        );
+        let types: Vec<_> = lines.iter().map(|l| l.electrical).collect();
+        assert_eq!(types, vec![PowerInput, Input]);
+    }
+
+    /// The pad match is read from one set of the footprint's pad numbers:
+    /// `None` with no footprint, else whether the line's pad is there.
+    #[test]
+    fn each_line_knows_whether_the_footprint_has_its_pad() {
+        use signex_library::PinDirection::Passive;
+        let symbol_pins = pins(&[
+            ("1", "A", Passive),
+            ("2", "B", Passive),
+            ("3", "C", Passive),
+        ]);
+        let overrides = [signex_library::PinPadOverride::new("3", "EP")];
+        let has = |fp: Option<&signex_library::Footprint>| -> Vec<Option<bool>> {
+            pin_lines(&symbol_pins, &overrides, fp)
+                .iter()
+                .map(|l| l.has_pad)
+                .collect()
+        };
+        assert_eq!(has(None), vec![None, None, None]);
+        let fp = footprint(&["1", "EP", "MOUNT"]);
+        assert_eq!(has(Some(&fp)), vec![Some(true), Some(false), Some(true)]);
+        let lines = pin_lines(&symbol_pins, &overrides, Some(&fp));
+        assert_eq!(mapped_count(&lines), (2, 3));
     }
 
     #[test]

@@ -21,8 +21,10 @@ the sketch-mode UI ([Sketch mode](#sketch-mode)).
 
 A loop needs only one tagged edge: the bake walks the closed profile through
 it (`trace_closed_profile`), and edges tagged alike in one loop bake it once.
-Arcs are tessellated with `ARC_SAMPLES` points, a circle with
-`4 * ARC_SAMPLES` corners. Construction and centerline entities never bake
+Arcs and circles are tessellated by one rule (`arc_segments`): enough
+segments that no chord strays more than `CHORD_TOLERANCE_MM` (0.025 mm) from
+the curve, and at least `ARC_SAMPLES` segments per arc and `4 * ARC_SAMPLES`
+corners per circle. Construction and centerline entities never bake
 (`Entity::bake_skipped`), as in footprints.
 
 A mounting hole's drill is its `drill_expr` (a length expression over the
@@ -325,8 +327,10 @@ line of the Outline checks, and in the bake preview card when the bake
 refuses an open profile. The line names the gap and the tolerance (`Gap 0.03
 mm, closes under the 0.05 mm heal tolerance`); a wider gap says `Gap 0.12 mm
 is wider than the 0.05 mm heal tolerance` and offers no button. Close gap
-joins the two end points into one (every edge, constraint and pattern that
-named the removed end names the kept one; a fixed end is kept), re-solves,
+joins the two end points into one (every edge, constraint, pattern and pad
+ledger that named the removed end names the kept one; an end carrying an
+attribute such as a pad or silk is kept, then a fixed end, and two ends that
+both carry one are refused), re-solves,
 and is one undo step. The open ends are found by one helper on both hosts,
 `signex_bake::open_ends`. An end pairs only with an end on the same plane and
 of the same role, and Close gap refuses two ends of different roles, so it
@@ -428,6 +432,30 @@ circle is not carried yet.
 The backdrop also draws placed pads (top, bottom or Multi-Layer copper)
 and component courtyards faint, in the board palette's colours, which are
 the same in both Graphite themes.
+
+### The board's grids {#board-grids}
+
+The board's extra grids (Board Options ▸ Grid Manager, `BoardOptions::grids`)
+are drawn in the board sketch and snapped to, read-only (#2727, Caner
+2026-12-16). They are edited in the board options only, never from the
+sketch.
+
+- **Drawn.** Each grid counts from its own origin in its saved colour,
+  lowest priority first, over the sketch's own grids, through the sketch's
+  own grid painting: on the Graphite board look that is dots across the
+  canvas, not the board view's lines clipped to the board and faded by zoom.
+  View ▸ Toggle Grid hides them with the rest.
+- **Snapped to.** The grid snapped to is the one a placement tool on the
+  board view takes: the first extra grid for non-components
+  (`BoardGrid::first_for`). When one of its nodes is within the board
+  feature reach (8 px at the current zoom) the cursor lands on it as a
+  Grid snap; otherwise the sketch's own grid takes it. It comes after every
+  other snap, just before the sketch grid, behind the same Grids switch.
+- **Not in the Grid Manager.** The sketch's Grid Manager lists and edits the
+  sketch's own `[[grids]]` only (#3284).
+- The backdrop carries the grids (`BoardBackdrop::grids`) when sketch mode
+  starts and after a commit; a grid changed in the board options while the
+  sketch is open shows on the next of those.
 
 ## Pattern links on a board
 

@@ -101,7 +101,7 @@ struct PreviewSheets {
 /// not be read.
 #[derive(Debug)]
 pub struct AnnotatePreviewLoad {
-    sheets: PreviewSheets,
+    sheets: Arc<PreviewSheets>,
     warnings: Vec<String>,
 }
 
@@ -215,14 +215,14 @@ fn load_preview_sheets(inputs: AnnotatePreviewInputs) -> AnnotatePreviewLoad {
         .as_ref()
         .map(StoredSheetPrefixes::known);
     AnnotatePreviewLoad {
-        sheets: PreviewSheets {
+        sheets: Arc::new(PreviewSheets {
             sheets: out,
             multi,
             scheme: inputs.scheme,
             pages,
             prefixes,
             known,
-        },
+        }),
         warnings,
     }
 }
@@ -452,9 +452,10 @@ fn preview_blocks<'a>(
 }
 
 /// Content fingerprint of everything the preview depends on in memory: the
-/// tab list and, per open document, each symbol's identity, designator,
-/// placement order inputs and child-sheet references. Changes on any edit,
-/// undo/redo, open or close, whichever path made it.
+/// tab list and, per open document, its engine's revision. Changes on any edit,
+/// undo/redo, open or close, whichever path made it: every change of a sheet
+/// moves its revision, and revisions are unique across engines, so no symbol
+/// is read on the updates the dialog stays open for (#3734).
 fn fingerprint(state: &crate::app::state::DocumentState) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     state.active_path.hash(&mut h);
@@ -470,28 +471,7 @@ fn fingerprint(state: &crate::app::state::DocumentState) -> u64 {
     let mut paths: Vec<&PathBuf> = state.engines.keys().collect();
     paths.sort();
     for path in paths {
-        path.hash(&mut h);
-        let doc = state.engines[path].document();
-        for sym in &doc.symbols {
-            (
-                sym.uuid,
-                &sym.lib_id,
-                &sym.reference,
-                &sym.value,
-                sym.unit,
-                sym.is_power,
-                sym.position.x.to_bits(),
-                sym.position.y.to_bits(),
-            )
-                .hash(&mut h);
-            // Per-placement designators (#1919) live here, not in `reference`.
-            for instance in &sym.instances {
-                (&instance.path, &instance.reference).hash(&mut h);
-            }
-        }
-        for child in &doc.child_sheets {
-            (child.uuid, &child.filename).hash(&mut h);
-        }
+        (path, state.engines[path].revision()).hash(&mut h);
     }
     h.finish()
 }
@@ -601,7 +581,7 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || load_preview_sheets(inputs))
+                crate::io_ports::worker::run_job(move || load_preview_sheets(inputs))
                     .await
                     .map_err(|e| format!("Annotate preview worker failed: {e}"))
             },
@@ -629,20 +609,14 @@ impl Signex {
                 for warning in &load.warnings {
                     crate::diagnostics::log_warning(warning);
                 }
-                self.ui_state.annotate_preview.sheets = Arc::new(load.sheets.clone());
+                self.ui_state.annotate_preview.sheets = Arc::clone(&load.sheets);
                 self.recompute_annotate_entries();
             }
             Err(why) => {
                 crate::diagnostics::log_warning(format!("Annotate preview failed: {why}"));
                 // Not remembered as loaded: the next refresh retries.
-                let cache = &mut self.ui_state.annotate_preview;
-                cache.fingerprint = None;
-                cache.load_failed = true;
-                cache.sheets = Arc::default();
-                cache.entries.clear();
-                cache.starts.clear();
-                cache.numbering_problem = None;
-                cache.examples.clear();
+                self.invalidate_annotate_preview();
+                self.ui_state.annotate_preview.load_failed = true;
             }
         }
     }

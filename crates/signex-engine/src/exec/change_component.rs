@@ -139,7 +139,7 @@ impl ComponentChangePreview {
 /// together. Treating the picked symbol alone is the safe side: at worst a
 /// multi-unit `U?` part is changed one unit at a time, and the user sees
 /// each step, where the other way silently rewrites a part nobody picked.
-pub(super) fn placed_units(doc: &SchematicSheet, symbol_id: Uuid) -> Vec<&Symbol> {
+pub(crate) fn placed_units(doc: &SchematicSheet, symbol_id: Uuid) -> Vec<&Symbol> {
     let Some(at) = doc.symbols.iter().position(|s| s.uuid == symbol_id) else {
         return Vec::new();
     };

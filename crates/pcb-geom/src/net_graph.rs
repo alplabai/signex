@@ -22,13 +22,14 @@ use signex_types::pcb_stack::StackLayerKind;
 
 use crate::area_touch::{areas_meet, shape_meets_area};
 use crate::copper::{
-    layer_bit, layer_mask, no_net_copper_near, pad_pieces, via_layers, via_pieces,
+    layer_bit, layer_mask, no_net_copper_near, pad_pieces, pad_pieces_full, via_layers, via_pieces,
+    via_pieces_full,
 };
 use crate::free::arc_shapes;
 use crate::index::{ItemRef, track_shape};
 use crate::rect::RectNm;
 use crate::region::Polygon;
-use crate::shape::{Shape, closest_on_segment, segments_intersect};
+use crate::shape::{Shape, closest_on_segment, segment_distance_bounds, segments_intersect};
 use crate::union_find::UnionFind;
 use crate::units::PointNm;
 use crate::zone_fill::{zone_area, zone_fills_of_nets};
@@ -86,6 +87,16 @@ pub struct IslandCheck {
     pub pours_filled: usize,
 }
 
+/// Which copper a via or pad node holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rings {
+    /// The copper it has: only the barrel where Remove Unused Pad Shapes
+    /// took the ring off. An item left with no copper is no node.
+    Kept,
+    /// Every ring, removed or not: whether a removed ring is used (#3499).
+    All,
+}
+
 /// The pads and vias of `net` on `board`, not in `route`, that the items
 /// of `route` on that net touch (#3498): what loop removal reads before it
 /// builds the whole graph. Empty when an item it reads cannot be read.
@@ -94,7 +105,7 @@ pub fn end_contacts(board: &PcbBoard, net: u32, route: &BTreeSet<ItemRef>) -> Ve
     let wanted = |kind: NodeKind, item: ItemRef| {
         route.contains(&item) || matches!(kind, NodeKind::Pad | NodeKind::Via)
     };
-    let Some(nodes) = net_nodes(board, &nets, wanted) else {
+    let Some(nodes) = net_nodes(board, &nets, Rings::Kept, wanted) else {
         return Vec::new();
     };
     let (own, ends): (Vec<&NetNode>, Vec<&NetNode>) =
@@ -112,16 +123,16 @@ pub fn end_contacts(board: &PcbBoard, net: u32, route: &BTreeSet<ItemRef>) -> Ve
 /// each, both ways: none comes loose and no two islands join (#3498, gloss
 /// while routing). Each board's pours join through their own fill,
 /// recomputed. An item on one board only (a track merged away) is not
-/// compared. A pour piece left touching no item where none was before
-/// fails too. `false` when either board's copper of `nets` cannot all be
-/// read.
+/// compared. A pour piece left touching no item fails too, piece by piece
+/// ([`left_alone`]). `false` when either board's copper of `nets` cannot
+/// all be read.
 pub fn islands_match(before: &PcbBoard, after: &PcbBoard, nets: &BTreeSet<u32>) -> bool {
     let (Some(old), Some(new)) = (net_graph(before, nets), net_graph(after, nets)) else {
         return false;
     };
-    let (was, was_alone) = old.item_islands(before);
-    let (now, now_alone) = new.item_islands(after);
-    if now_alone > was_alone {
+    let (was, was_pieces) = old.item_islands(before);
+    let (now, now_pieces) = new.item_islands(after);
+    if left_alone(&was_pieces, &now_pieces) {
         return false;
     }
     let mut forward: BTreeMap<usize, usize> = BTreeMap::new();
@@ -137,13 +148,49 @@ pub fn islands_match(before: &PcbBoard, after: &PcbBoard, nets: &BTreeSet<u32>) 
     true
 }
 
+/// One piece of zone copper of a graph's nets, as [`islands_match`] reads
+/// it: its net, layers and area, and whether its island holds no item.
+struct ZonePiece {
+    net: u32,
+    layers: u32,
+    area: Polygon,
+    alone: bool,
+}
+
+/// Whether a piece of zone copper touching no item `now` is copper that
+/// was held `was`: it overlaps a piece of its net and layer that an item
+/// held, or overlaps no piece at all (new floating copper). Piece by
+/// piece, so a piece left alone is not hidden by another, of this net or
+/// any other, that an item now reaches.
+fn left_alone(was: &[ZonePiece], now: &[ZonePiece]) -> bool {
+    now.iter().filter(|piece| piece.alone).any(|piece| {
+        let under: Vec<&ZonePiece> = (was.iter())
+            .filter(|old| old.net == piece.net && old.layers & piece.layers != 0)
+            .filter(|old| areas_meet(&old.area, &piece.area))
+            .collect();
+        under.is_empty() || under.iter().any(|old| !old.alone)
+    })
+}
+
 /// The graph of `nets`' copper on `board`; `None` when any pad, track,
 /// arc, via or zone of those nets does not become a node.
 pub fn net_graph(board: &PcbBoard, nets: &BTreeSet<u32>) -> Option<NetGraph> {
-    let nodes = net_nodes(board, nets, |_, _| true)?;
+    graph(board, nets, Rings::Kept)
+}
+
+/// [`net_graph`] with every via and pad ring, removed or not, and no zone
+/// of no net (#3499): what [`NetGraph::contact_layers`] reads to tell a
+/// used ring from an unused one.
+pub fn net_graph_all_rings(board: &PcbBoard, nets: &BTreeSet<u32>) -> Option<NetGraph> {
+    graph(board, nets, Rings::All)
+}
+
+fn graph(board: &PcbBoard, nets: &BTreeSet<u32>, rings: Rings) -> Option<NetGraph> {
+    let nodes = net_nodes(board, nets, rings, |_, _| true)?;
     let mut zones = Vec::new();
     for (index, zone) in board.zones.iter().enumerate() {
-        if !nets.contains(&zone.net) {
+        let no_net = rings == Rings::All && zone.net == 0;
+        if !nets.contains(&zone.net) || no_net {
             continue;
         }
         let layers = layer_mask(std::iter::once(zone.layer.as_str()));
@@ -163,18 +210,23 @@ pub fn net_graph(board: &PcbBoard, nets: &BTreeSet<u32>) -> Option<NetGraph> {
 fn net_nodes(
     board: &PcbBoard,
     nets: &BTreeSet<u32>,
+    rings: Rings,
     wanted: impl Fn(NodeKind, ItemRef) -> bool,
 ) -> Option<Vec<NetNode>> {
     let planes = plane_mask(board);
     let mut nodes = Vec::new();
     for footprint in &board.footprints {
-        for pad in footprint.pads.iter().filter(|p| nets.contains(&pad_net(p))) {
+        for pad in footprint
+            .pads
+            .iter()
+            .filter(|p| nets.contains(&p.net_number()))
+        {
             let item = ItemRef::Pad {
                 footprint: footprint.uuid,
                 pad: pad.uuid,
             };
             if wanted(NodeKind::Pad, item) {
-                nodes.push(pad_node(footprint, pad, item)?);
+                nodes.extend(pad_node(footprint, pad, item, rings)?);
             }
         }
     }
@@ -183,11 +235,11 @@ fn net_nodes(
         .free
         .pads
         .iter()
-        .filter(|p| nets.contains(&pad_net(p)))
+        .filter(|p| nets.contains(&p.net_number()))
     {
         let item = ItemRef::FreePad(pad.uuid);
         if wanted(NodeKind::Pad, item) {
-            nodes.push(pad_node(&frame, pad, item)?);
+            nodes.extend(pad_node(&frame, pad, item, rings)?);
         }
     }
     for segment in board.segments.iter().filter(|s| nets.contains(&s.net)) {
@@ -217,7 +269,14 @@ fn net_nodes(
         if !wanted(NodeKind::Via, item) {
             continue;
         }
-        let pieces = via_pieces(via).ok().filter(|_| via_layers(via) != 0)?;
+        let pieces = match rings {
+            Rings::Kept => via_pieces(via),
+            Rings::All => via_pieces_full(via),
+        };
+        let pieces = pieces.ok().filter(|_| via_layers(via) != 0)?;
+        if pieces.is_empty() {
+            continue;
+        }
         let mut via_node = node(item, (NodeKind::Via, via.net, via.locked), pieces)?;
         via_node.on_plane = via_layers(via) & planes != 0;
         nodes.push(via_node);
@@ -225,13 +284,23 @@ fn net_nodes(
     Some(nodes)
 }
 
-fn pad_net(pad: &Pad) -> u32 {
-    pad.net.as_ref().map_or(0, |n| n.number)
-}
-
-fn pad_node(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<NetNode> {
-    let pieces = pad_pieces(footprint, pad).ok()?;
-    node(item, (NodeKind::Pad, pad_net(pad), false), pieces)
+/// The pad's node: `None` when its copper cannot be read, `Some(None)` when
+/// every ring it had was removed.
+fn pad_node(
+    footprint: &Footprint,
+    pad: &Pad,
+    item: ItemRef,
+    rings: Rings,
+) -> Option<Option<NetNode>> {
+    let pieces = match rings {
+        Rings::Kept => pad_pieces(footprint, pad),
+        Rings::All => pad_pieces_full(footprint, pad),
+    };
+    let pieces = pieces.ok()?;
+    if pieces.is_empty() {
+        return Some(None);
+    }
+    node(item, (NodeKind::Pad, pad.net_number(), false), pieces).map(Some)
 }
 
 fn node(
@@ -350,8 +419,8 @@ fn contact_points(a: &Shape, b: &Shape) -> Option<Vec<PointNm>> {
     let reach = i128::from(ra.max(0)) + i128::from(rb.max(0));
     let mut points = Vec::new();
     for (end, (x, y)) in [(p, (r, s)), (q, (r, s)), (r, (p, q)), (s, (p, q))] {
-        let foot = closest_on_segment(x, y, end);
-        if end.distance_sq(foot) <= reach * reach {
+        if segment_distance_bounds(x, y, end).ceil <= reach * reach {
+            let foot = closest_on_segment(x, y, end);
             points.push(PointNm::new(
                 end.x + (foot.x - end.x) / 2,
                 end.y + (foot.y - end.y) / 2,
@@ -551,22 +620,26 @@ impl NetGraph {
     }
 
     /// The island of every item of the graph on `board` (the board it was
-    /// built from), the zones joining through their copper; and how many
-    /// islands are zone copper touching no item.
-    fn item_islands(&self, board: &PcbBoard) -> (BTreeMap<ItemRef, usize>, usize) {
+    /// built from), the zones joining through their copper; and every piece
+    /// of zone copper, marked when its island holds no item.
+    fn item_islands(&self, board: &PcbBoard) -> (BTreeMap<ItemRef, usize>, Vec<ZonePiece>) {
         let (areas, _) = self.zone_copper(board);
         let links = self.area_links(&areas);
         let roots = self.islands(areas.len(), &links, &BTreeSet::new());
         let count = self.nodes.len();
         let held: BTreeSet<usize> = roots[..count].iter().copied().collect();
-        let alone: BTreeSet<usize> = (roots[count..].iter())
-            .filter(|root| !held.contains(root))
-            .copied()
+        let pieces = (areas.into_iter().enumerate())
+            .map(|(z, (net, layers, area))| ZonePiece {
+                net,
+                layers,
+                area,
+                alone: !held.contains(&roots[count + z]),
+            })
             .collect();
         let items = (self.nodes.iter().enumerate())
             .map(|(i, node)| (node.item, roots[i]))
             .collect();
-        (items, alone.len())
+        (items, pieces)
     }
 
     /// Whether every node not in `removed`, and every area, is in the same
@@ -632,6 +705,9 @@ impl NetGraph {
         (0..count + areas).map(|i| sets.find(i)).collect()
     }
 }
+
+#[path = "net_graph_rings.rs"]
+mod ring_contacts;
 
 #[cfg(test)]
 #[path = "net_graph_tests.rs"]

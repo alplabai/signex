@@ -8,7 +8,6 @@
 
 use std::path::{Path, PathBuf};
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 use signex_types::schematic::StampField;
@@ -17,12 +16,12 @@ use super::document_operands::named_sheet;
 use super::library_dialog_operands::{refuse, send, text};
 use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 use crate::library::messages::LibraryMessage;
 use crate::library::part_sync::Choice;
 use crate::library::updates_dialog::LibraryUpdatesState;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 const FIELDS: [(&str, StampField); 3] = [
     ("footprint", StampField::Footprint),
@@ -208,6 +207,23 @@ pub(super) fn apply_library_updates(app: &mut Signex, args: &CommandArgs) -> Ran
     if let Err(reason) = chosen {
         put_back(app, waiting_state, waiting);
         return refuse(reason);
+    }
+    // On the agent channel an update of a library outside the document's
+    // project is refused whole, and the dialog stays as it was (#3571). Only
+    // the parts this request updates count, not those it leaves waiting.
+    let foreign = if app.agent.serving {
+        state
+            .entries
+            .iter()
+            .filter(|entry| entry.selected)
+            .find(|entry| !app.library_id_in_scope(entry.library_id, args))
+            .map(|entry| entry.library_id.to_string())
+    } else {
+        None
+    };
+    if let Some(named) = foreign {
+        put_back(app, waiting_state, waiting);
+        return refused(super::library_scope::outside_project(&named));
     }
     let answered = answer(&sheet, &state);
     // Shown as the open dialog; one open for another sheet waits next in

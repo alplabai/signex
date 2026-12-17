@@ -15,6 +15,7 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 
 use super::snap::{SnapObject, SnapQuery};
 use super::snap_curves::{Curve, crossings, graphic_curves, ring_edges};
+use super::snap_placed::{PlacedPad, PlacedParts};
 
 /// Points per quarter turn of a round pad edge.
 const EDGE_STEPS: usize = 8;
@@ -33,6 +34,7 @@ pub(super) enum Points {
 /// pointer at `at`.
 pub(super) fn candidates(
     board: &PcbBoard,
+    placed: Option<&PlacedParts>,
     query: &SnapQuery,
     at: Point,
     points: Points,
@@ -52,9 +54,38 @@ pub(super) fn candidates(
     let mut out = Vec::new();
     // Tracks, arcs and drawings: Track/Arc Lines, and what crosses.
     let mut lines: Vec<Curve> = Vec::new();
+    let placed = placed.filter(|placed| placed.fits(board));
+    // The same points in the same order as the scan below, from the parts
+    // placed once per board.
+    for footprint in placed
+        .into_iter()
+        .flat_map(|placed| &placed.footprints)
+        .filter(|fp| !query.skip.contains(&fp.uuid))
+    {
+        if wants(SnapObject::FootprintOrigins) && query.net.is_none() && on(footprint.origin_bit) {
+            out.push(footprint.position);
+        }
+        for pad in &footprint.pads {
+            placed_pad_points(query, pad, at, nearest, &mut out);
+        }
+        for graphic in footprint
+            .graphics
+            .iter()
+            .flatten()
+            .filter(|g| layer_on(&g.layer))
+        {
+            if wants(SnapObject::ArcCenters)
+                && let Some(center) = graphic.center
+            {
+                out.push(center);
+            }
+            lines.extend(graphic.curves.iter().copied());
+        }
+    }
     for footprint in board
         .footprints
         .iter()
+        .filter(|_| placed.is_none())
         .filter(|fp| !query.skip.contains(&fp.uuid))
     {
         // A running route with a net lands on pads, not on part origins.
@@ -257,6 +288,40 @@ fn pad_points(
             .map(PointNm::to_mm)
             .collect();
         out.extend(nearest_on_ring(&ring, at));
+    }
+}
+
+/// [`pad_points`] for a pad placed beforehand.
+fn placed_pad_points(
+    query: &SnapQuery,
+    pad: &PlacedPad,
+    at: Point,
+    nearest: bool,
+    out: &mut Vec<Point>,
+) {
+    if !query.shown.shows(PickKind::Pads)
+        || !copper_on(query, pad.layers)
+        || (query.shown.through_hidden && pad.through)
+        || query.net.is_some_and(|own| pad.net != 0 && pad.net != own)
+    {
+        return;
+    }
+    let wants = |kind: SnapObject| query.objects.contains(&kind);
+    if wants(SnapObject::PadCenters)
+        && let Some(center) = pad.center
+    {
+        out.push(center);
+    }
+    let Some(shape) = &pad.shape else {
+        return;
+    };
+    if wants(SnapObject::PadVertices)
+        && let Some(vertices) = &shape.vertices
+    {
+        out.extend(vertices.iter().copied());
+    }
+    if wants(SnapObject::PadEdges) && nearest {
+        out.extend(nearest_on_ring(&shape.ring, at));
     }
 }
 

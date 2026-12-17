@@ -177,12 +177,7 @@ impl DirectivePanel {
                 .into_iter()
                 .find(|on| on.directive == id)
         {
-            in_pair =
-                signex_types::schematic::diff_pair_halves(&on.net_name, true).is_some_and(|h| {
-                    [h.positive, h.negative]
-                        .iter()
-                        .all(|n| netlist.nets.iter().any(|net| &net.name == n))
-                });
+            in_pair = net_in_pair(&on.net_name, &netlist);
             net = Some(on.net_name);
         }
         let nets = signex_net::blanket_nets(sheet, &netlist, &directive)
@@ -251,6 +246,18 @@ impl DirectivePanel {
     }
 }
 
+/// Whether the net `name` is one half of a pair whose two halves are nets
+/// of `netlist`. The halves are read from the join key and found by it
+/// (#3682): `" USB_D_P"` pairs with `USB_D_N`.
+pub(super) fn net_in_pair(name: &str, netlist: &signex_types::net::Netlist) -> bool {
+    use signex_types::schematic::{diff_pair_halves, join_key_or_self, same_net_name};
+    diff_pair_halves(join_key_or_self(name), true).is_some_and(|h| {
+        [h.positive, h.negative]
+            .iter()
+            .all(|n| netlist.nets.iter().any(|net| same_net_name(&net.name, n)))
+    })
+}
+
 /// The nets a Net Blanket's board pour may name: the caught ones in list
 /// order, then the sheet's other named nets sorted, none auto-named.
 fn pour_net_choices(nets: &[BlanketNetRow], netlist: &signex_types::net::Netlist) -> Vec<String> {
@@ -305,13 +312,7 @@ fn blanket_wires(
 
 /// A stored value as a field shows it: no trailing zeros past the point.
 pub fn format_value(value: f64) -> String {
-    let text = format!("{value:.3}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text.is_empty() || text == "-" {
-        "0".to_string()
-    } else {
-        text.to_string()
-    }
+    signex_widgets::length_format::trim_fixed(value, 3)
 }
 
 /// The rule list of a directive, as the Suppressed rules section shows it.

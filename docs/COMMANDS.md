@@ -76,7 +76,10 @@ item on the properties named.
 `net=<name>` (compared without case); without it they act on the net of
 the selection or of what is under the cursor.
 
-A point operand (`at`, `start`, `end`) also takes a pin reference
+A point operand (`at`, `start`, `end`) is one point in mm, written `x,y`
+(canonical), `(x,y)`, `[x,y]` or `[x y]`, spaces inside allowed; `;` is
+kept for a list of points. Rules in [CLI.md](CLI.md), "Points" (#2182).
+A point operand also takes a pin reference
 `<designator>.<pin>` (`R1.2`) or `<sheet name>.<entry name>` (`Charger.SDA`):
 the pin's tip, or the sheet entry's point, on the sheet the edit targets.
 `place_wire`, `draw_wire`, `place_bus` and `draw_bus` check a run before it
@@ -109,6 +112,8 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | command id | label | category | Signex Standard | Classic |
 | --- | --- | --- | --- | --- |
 | `add_job_output` | Add an output to an Export Job | design | — | — |
+| `add_module_members` | Add parts to a module | design | — | — |
+| `add_sheet_keepout` | Add a keepout area to a kind of sheet | design | — | — |
 | `apply_board_schematic_differences` | Apply board and schematic differences by id | pcb_sync | — | — |
 | `apply_edits` | Apply edits (agent) | edit | — | — |
 | `apply_layout_board` | Workspace layout: Layout | window | — | — |
@@ -153,6 +158,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `copy_attributes_or_add_vertex` | Copy attributes from object under cursor or add vertex while drawing | interactive | `Insert`, `Alt+I` (macOS) | — |
 | `copy_project_path` | Copy the path of a recent or pinned project | file | — | — |
 | `copy_stock_to_library` | Copy a stock symbol or footprint to a library | file | — | — |
+| `create_module` | Create a module of parts | design | — | — |
 | `cross_probe` | Cross probe the selection to the board or schematic | select | `T C` | `Shift+C` |
 | `cut` | Cut | edit | `Mod+X` | `Mod+X` |
 | `cycle_fast_grid` | Cycle fast grid | view | — | `Alt+4` |
@@ -162,6 +168,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `cycle_unit` | Cycle display unit | view | `Q`, `Ctrl+Q` | `Q`, `Ctrl+Q` |
 | `cycle_wire_bus_graphic_mode` | Cycle the wire/bus corner mode: 90 degrees, 45 degrees start, 45 degrees end, any angle | interactive | — | `Shift+Space` |
 | `cycle_wiring_mode` | Change wiring mode while dragging connected electrical objects | interactive | `Ctrl+Space`, `Shift+Tab` (macOS) | — |
+| `delete_module` | Delete a module | design | — | — |
 | `delete_selection` | Delete selection | edit | `Backspace`, `Delete` | `Backspace`, `Delete` |
 | `document_info` | Document info | file | — | — |
 | `drag_keep_connections` | Drag while keeping connections | modify | — | `G` |
@@ -190,13 +197,12 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `find_text` | Find text | search | — | — |
 | `flip_gerber_view` | Show the Gerber board from the bottom | view | — | — |
 | `generate_design_notebook` | Generate a design notebook from the project | design | — | — |
+| `get_schematic_layout_rules` | Show the project's schematic layout rules and modules | design | — | — |
 | `highlight_gerber_net` | Highlight a net in the Gerber Viewer | view | — | — |
 | `home_view` | Reset the view rotation and Flip, then fit the board or sheet | view | — | — |
 | `import_graphics` | Import graphics | place | — | `Mod+Shift+F` |
 | `import_library` | Import a library made in another tool | file | — | — |
 | `keep_workspace_snapshot` | Save a snapshot of the whole workspace | window | — | — |
-| `keymap_assign` | Give a command a key in a custom keyboard profile | preferences | — | — |
-| `keymap_clear` | Take a command's keys away in a custom keyboard profile | preferences | — | — |
 | `leave_full_window_surface` | Leave the full-window view | window | — | — |
 | `library_add_row` | Add a row to a library table | library | — | — |
 | `library_remove_row` | Remove a row from a library | library | — | — |
@@ -206,6 +212,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `list_annotations` | List the annotation blocks of the project's Design Notebook | design | — | — |
 | `list_documents` | List documents | file | — | — |
 | `list_image_assets` | List the project's image assets | file | — | — |
+| `list_modules` | List the project's modules | design | — | — |
 | `list_snippets` | List the snippets of the project and the library | file | — | — |
 | `list_templates` | List the sheet and project templates | file | — | — |
 | `locate_project` | Point a recent or pinned project at its moved file | file | — | — |
@@ -235,7 +242,9 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `notebook_reference_picker` | List what the @ reference picker offers | design | — | — |
 | `notebook_references` | List the notebook's references and the stale ones | design | — | — |
 | `notebook_timeline` | Show the measurement timeline of a net, part or pin | design | — | — |
+| `notebook_timing_svg` | Give a notebook timing block as SVG, or save it to a file | reports | — | — |
 | `notebook_view` | Set the view, the side panel or the next problem of the Design Notebook tab | view | — | — |
+| `open_annotations_panel` | Open Annotations panel | panels | — | — |
 | `open_command_palette` | Open command palette | commands | `Ctrl+K`, `Mod+Shift+P` | `Ctrl+K`, `Mod+Shift+P` |
 | `open_compiled_design` | Open Compiled Design panel | panels | — | — |
 | `open_datasheet` | Open datasheet | edit | — | `D` |
@@ -309,19 +318,24 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `query_power_tree` | Query the project's power tree | design | — | — |
 | `query_provenance` | Query who made each undo step | file | — | — |
 | `query_rail_budget` | Query the project's rail budget | validation | — | — |
+| `query_timing_diagrams` | List a sheet's timing diagrams and their lanes' nets | file | — | — |
 | `read_document` | Read document | file | — | — |
 | `read_output_job` | Read an Export Job: its outputs, profiles, history and run | design | — | — |
 | `recover_library` | Recover a library that is missing or has lost its history | file | — | — |
 | `redo` | Redo | edit | `Mod+Shift+Z` (macOS), `Ctrl+Shift+Z`, `Ctrl+Y` | `Ctrl+Shift+Z`, `Mod+Shift+Z` (macOS), `Ctrl+Y` |
 | `refresh_view` | Refresh/redraw | view | `End` | `F5` |
 | `remove_last_vertex` | Remove last placed vertex while drawing | interactive | `Backspace` | — |
+| `remove_module_members` | Remove parts from a module | design | — | — |
 | `remove_recent_project` | Remove a project from the recent list | file | — | — |
+| `remove_sheet_keepout` | Remove a keepout area from a kind of sheet | design | — | — |
+| `rename_module` | Rename a module | design | — | — |
 | `render_view` | Render a view to an image | view | — | — |
 | `repeat_last_item` | Repeat last item | edit | — | `Insert` |
 | `report_manager_bom` | Report Manager / BOM | reports | `R I` | — |
 | `reset_local_coordinates` | Reset local coordinates | view | — | `Space` |
 | `reset_workspace_layout` | Reset the edited built-in workspace layout | window | — | — |
 | `resolve` | Resolve id | file | — | — |
+| `restore_revisions` | Restore documents to a revision | edit | — | — |
 | `restore_workspace_snapshot` | Restore the saved workspace snapshot | window | — | — |
 | `revert` | Revert an agent's edit step | edit | — | — |
 | `rotate_clockwise` | Rotate clockwise by 90 degrees | modify | `Shift+Space` | `Shift+R` |
@@ -349,6 +363,9 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_job_profile` | Make, rename, remove or change an Export Job profile | design | — | — |
 | `set_job_triggers` | Set what runs an Export Job profile automatically | design | — | — |
 | `set_library_document_options` | Set the document options of a library | view | — | — |
+| `set_module_core` | Set or clear the core part of a module | design | — | — |
+| `set_net_drawing_policy` | Set how a net, a net class or every net is drawn | design | — | — |
+| `set_sheet_rule` | Set the least part spacing of a kind of sheet | design | — | — |
 | `show_all_design_objects` | Show all design objects | view | — | — |
 | `show_current_command_hotkeys` | Show graphical editing hotkey list for current command | help | `F1` | — |
 | `show_current_command_shortcuts` | Show valid shortcuts for the current interactive command | help | `Shift+F1` | — |
@@ -412,6 +429,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `assign_footprints` | Assign footprints | design | — | — |
 | `assign_net_class` | Assign net to class | design | — | — |
 | `back_annotate_schematics` | Back-annotate the board's designators and values to the schematic | pcb_sync | — | — |
+| `bind_timing_lane` | Bind a timing diagram lane to a net | edit | — | — |
 | `break_union` | Break the selected union | edit | — | — |
 | `bring_to_front` | Bring to front | modify | — | — |
 | `bring_to_front_of` | Bring to front of | modify | — | — |
@@ -458,6 +476,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `highlight_net_under_cursor` | Highlight net under cursor | select | — | ``` |
 | `highlight_related_net_objects` | Highlight/select related net objects across sheets | select | `Alt+Click` | — |
 | `import_parameters` | Import parameters from a CSV file, with a preview to apply | design | — | — |
+| `import_pin_assignments` | Import pin assignments from an .ioc, XDC or CSV file as net labels, with a preview to apply | file | — | — |
 | `lasso_select` | Lasso select | select | — | — |
 | `leave_sheet` | Leave sheet / go to parent sheet | navigation | — | `Alt+Backspace` |
 | `list_diff_pairs` | List the differential pairs of a project's schematic | design | — | — |
@@ -512,6 +531,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `place_text` | Place text | place | — | `T` |
 | `place_text_frame` | Place text frame | place | — | — |
 | `place_text_string` | Place text string | place | — | — |
+| `place_timing_diagram` | Place timing diagram | place | — | — |
 | `place_wire` | Place wire | place | `Ctrl+W`, `P W` | `W` |
 | `place_wire_to_bus_entry` | Place wire-to-bus entry | place | — | — |
 | `previous_highlighted_net_item` | Previous item on highlighted net | select | — | `Shift+Tab` |
@@ -543,6 +563,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_text_note_format` | Set a text note to plain or rich text | edit | — | — |
 | `set_text_note_frame` | Set the frame of a rich text note | edit | — | — |
 | `set_text_note_size` | Set the size of a rich text note | edit | — | — |
+| `set_timing_diagram` | Set the source, template, scale, turn or name of a timing diagram | edit | — | — |
 | `sheet_navigation_back` | Sheet navigation back | navigation | `Alt+Left` | `Alt+Left` |
 | `sheet_navigation_forward` | Sheet navigation forward | navigation | — | `Alt+Right` |
 | `show_image_in_folder` | Show an image's file in its folder | edit | — | — |
@@ -626,7 +647,13 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `place_board_component` | Pick a library part and place its footprint on the board | place | — | — |
 | `place_board_diff_pair` | Route a differential pair side by side at its coupled width and gap, around other nets | place | — | — |
 | `place_board_dimension` | Place an aligned dimension on the board, measured along its two points | place | — | — |
+| `place_board_dimension_angular` | Place an angular dimension on the board, the angle between two edges | place | — | — |
+| `place_board_dimension_baseline` | Place a baseline dimension on the board, each point measured from one base | place | — | — |
+| `place_board_dimension_center_mark` | Place a center mark on an arc or circle of the board | place | — | — |
+| `place_board_dimension_datum` | Place a datum dimension on the board, each point's offset from an origin | place | — | — |
+| `place_board_dimension_diameter` | Place a diameter dimension on an arc or circle of the board | place | — | — |
 | `place_board_dimension_horizontal` | Place a linear dimension on the board, measured across | place | — | — |
+| `place_board_dimension_leader` | Place a leader on the board, a note with an arrow | place | — | — |
 | `place_board_dimension_radial` | Place a radial dimension on an arc or circle of the board | place | — | — |
 | `place_board_dimension_vertical` | Place a linear dimension on the board, measured up or down | place | — | — |
 | `place_board_fill` | Place a rectangle of solid copper on the active copper layer | place | `P F` | `Shift+Alt+F` |
@@ -656,11 +683,13 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `remove_board_panel` | Remove the board's panel | pcb | — | — |
 | `remove_length_group` | Remove a length-matching group of a board; its nets stay | pcb | — | — |
 | `remove_teardrops` | Remove the teardrops of the selected nets, or of every net | pcb | — | — |
+| `remove_unused_pad_shapes` | Remove the rings of vias and through-hole pads on inner layers where nothing connects to them | pcb | — | — |
 | `rename_net_class` | Rename a net class | design | — | — |
 | `repour_all` | Fill every polygon pour of the board again and report their copper | pcb | — | — |
 | `repour_selected` | Fill the selected polygon pours again and report their copper | pcb | — | — |
 | `reset_board_origin` | Move the board origin to the bottom-left of the board outline | edit | — | — |
 | `reset_layer_colors` | Give every layer the board palette color again | view | — | — |
+| `restore_pad_shapes` | Put back the removed rings of vias and through-hole pads | pcb | — | — |
 | `route_options` | Read or set the Interactive Routing options of a board | pcb | — | — |
 | `rules_add` | Add a design rule | design | — | — |
 | `rules_conflicts` | List shadowed and conflicting design rules | validation | — | — |
@@ -754,3 +783,4 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `footprint_move_pads` | Move footprint pads by an offset | modify | — | — |
 | `footprint_recompute_courtyard_outline` | Recompute footprint courtyard outline from pads | library | — | — |
 | `footprint_renumber_pads` | Renumber the pads of the footprint being edited | library | `Shift+R` | — |
+| `footprint_sketch_move` | Move a footprint sketch point or line by an offset | modify | — | — |

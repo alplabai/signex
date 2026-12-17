@@ -11,6 +11,7 @@ use signex_types::coord::Unit;
 use signex_widgets::enable_section::EnableSection;
 use signex_widgets::{Label, text};
 
+use super::super::rows::ROW_INSET;
 use super::header::{is_open, section, segment};
 use super::{Ctx, fields};
 use crate::panels::PanelMsg;
@@ -213,14 +214,26 @@ fn courtyard_section<'a>(
         t!(i18n, ids::EDITORS_FP_PROPS_COURTYARD),
         fp.auto_fit_courtyard,
     )
-    .on_toggle(|_| PanelMsg::FpEditorToggleAutoFitCourtyard);
+    .on_toggle(|_| PanelMsg::FpEditorToggleAutoFitCourtyard)
+    .indent_body(ROW_INSET);
     if let Some(extent) = fp.courtyard_extent_mm {
         courtyard = courtyard.trailing(courtyard_size(extent, cx));
     }
     let header = courtyard.view(enable_section_style(tokens), body.boxed());
     // The line width strokes a hand-drawn courtyard too, so it stays live
-    // under the switch (maintainer decision 2026-11-24).
-    col.push(header).push(courtyard_line_width_row(cx))
+    // under the switch (maintainer decision 2026-11-24); it is indented
+    // like the switch's own fields (mockup row 124).
+    let indent = signex_widgets::enable_section::label_indent(
+        signex_widgets::enable_section::DEFAULT_INSET,
+        ROW_INSET,
+    );
+    let line_width = container(courtyard_line_width_row(cx))
+        .padding(iced::Padding {
+            left: indent,
+            ..iced::Padding::ZERO
+        })
+        .width(Length::Fill);
+    col.push(header).push(line_width.boxed())
 }
 
 /// The courtyard size for the header line, right-aligned in the room the

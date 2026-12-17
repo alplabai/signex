@@ -1,12 +1,14 @@
 //! Document Options ▸ General ▸ Page Options (#2531): the Sheet
-//! illustration, Format, the paper (a named size, or typed W / H for a
-//! Custom format), Orientation, Origin, Show Border with its zone counts,
-//! Show Title Block and the sheet's default font.
+//! illustration, Format, the frame template (Template format, #3510), the
+//! paper (a named size, or typed W / H for a Custom format), Orientation,
+//! Origin, Show Border with its zone counts, Show Title Block and the
+//! sheet's default font.
 
 use super::super::*;
 use super::doc_rows::{axis_field, enable_box, label_row, pair, row_label, segmented_row};
 use super::document_options::{DocumentOptionsMsg, ZoneAxis, hover_row, illustration_view, msg};
 use super::general::{orientation_label, origin_label};
+use super::page_template::template_row;
 use super::sheet_illustration::{
     BORDER, ORIENTATION, ORIGIN, PAPER, PAPER_HEIGHT, PAPER_WIDTH, SheetFacts, TITLE_BLOCK, ZONES,
     mm_text, sheet_illustration,
@@ -219,18 +221,12 @@ pub(super) fn page_options_section<'a>(ctx: &'a PanelContext) -> Column<Element<
     if is_custom {
         c = c.push(custom_size_row(ctx));
     } else {
-        c = c.push(hover_row(PAPER, hover, &ctx.tokens, paper_row(ctx)));
+        // Template picks a frame template first; picking one seeds the
+        // paper and orientation below (#3510).
         if mode == PageFormatMode::Template {
-            c = c.push(
-                container(
-                    text(t!(i18n, ids::PANELS_PROPERTIES_TEMPLATE_DEFAULTS))
-                        .size(TS.caption)
-                        .color(muted),
-                )
-                .padding(crate::kit::inset::horizontal(SP.m))
-                .boxed(),
-            );
+            c = c.push(template_row(ctx));
         }
+        c = c.push(hover_row(PAPER, hover, &ctx.tokens, paper_row(ctx)));
         let (size, orientation) = SheetSize::parse(&ctx.paper_size);
         if size.is_recognized() {
             let options = [SheetOrientation::Landscape, SheetOrientation::Portrait]

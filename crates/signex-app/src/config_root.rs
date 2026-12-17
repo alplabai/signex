@@ -76,11 +76,13 @@ pub fn default_config_root() -> Option<PathBuf> {
 }
 
 /// The user's own config root, whatever [`set_config_root_override`] says:
-/// for the two documented carve-outs from a headless run's throwaway root,
-/// the keyboard-shortcut commands of `signex-cli` (`docs/CLI.md`, #2495)
-/// and, read-only, the Python-cell answers a run holding `run-cells` runs
-/// cells by (`crate::headless::user_cell_trust_answers`, #2977). Does not
-/// count as a config read. Nothing else may use it.
+/// for the documented carve-outs from a headless run's throwaway root
+/// (`docs/CLI.md`, "Security"), all read-only: the Python-cell answers a
+/// run holding `run-cells` runs cells by
+/// (`crate::headless::user_cell_trust_answers`, #2977); and, only for a run
+/// given `--rules`, the rule profile it names (`crate::headless::read_run_rule_profile` through
+/// `crate::rule_profiles::user_profiles_dir`, #3625). Does not count as a
+/// config read. Nothing else may use it.
 ///
 /// Under the test redirect it is the folder [`TEST_USER_CONFIG_ROOT_ENV`]
 /// names, else the redirect root: a `signex-cli` binary built with the
@@ -318,5 +320,39 @@ mod tests {
         drop(isolated);
         assert_eq!(crate::keymap::config_path().unwrap(), shared);
         assert!(!mine.parent().unwrap().exists());
+    }
+
+    /// #3969: the folders Signex keeps its settings and data under follow
+    /// the XDG rules on Linux, as they did with `dirs` 5: an absolute
+    /// `XDG_CONFIG_HOME` / `XDG_DATA_HOME`, else `~/.config` and
+    /// `~/.local/share`. A move here would hide every user's settings.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_os_config_and_data_folders_follow_the_xdg_rules() {
+        let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set"));
+        let xdg = |var: &str, fallback: &str| {
+            std::env::var_os(var)
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .unwrap_or_else(|| home.join(fallback))
+        };
+        assert_eq!(dirs::home_dir(), Some(home.clone()));
+        assert_eq!(dirs::config_dir(), Some(xdg("XDG_CONFIG_HOME", ".config")));
+        assert_eq!(
+            dirs::data_local_dir(),
+            Some(xdg("XDG_DATA_HOME", ".local/share"))
+        );
+    }
+
+    /// #3969: on macOS the same folders sit under `~/Library/Application
+    /// Support`, as they did with `dirs` 5.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_os_config_and_data_folders_are_application_support_on_macos() {
+        let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set"));
+        let support = home.join("Library/Application Support");
+        assert_eq!(dirs::home_dir(), Some(home.clone()));
+        assert_eq!(dirs::config_dir(), Some(support.clone()));
+        assert_eq!(dirs::data_local_dir(), Some(support));
     }
 }

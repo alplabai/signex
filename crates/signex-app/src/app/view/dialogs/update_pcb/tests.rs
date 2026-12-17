@@ -27,8 +27,8 @@ fn the_dialog_builds_in_every_phase() {
             Some(std::path::PathBuf::from("/w/demo.snxpcb")),
             false,
         );
-        state.phase = phase;
-        state.list = Some(Default::default());
+        state.core.phase = phase;
+        state.core.list = Some(Default::default());
         app.ui_state.update_pcb = Some(Box::new(state));
         let _ = app.view_update_pcb_dialog();
     }
@@ -87,8 +87,8 @@ fn the_table_builds_with_problems_under_every_filter() {
             Some(std::path::PathBuf::from("/w/demo.snxpcb")),
             false,
         );
-        state.phase = Phase::Ready;
-        state.list = Some(list.clone());
+        state.core.phase = Phase::Ready;
+        state.core.list = Some(list.clone());
         state.table.filter = filter;
         state.validation = Some(Ok(()));
         app.ui_state.update_pcb = Some(Box::new(state));
@@ -189,8 +189,8 @@ fn the_redesign_builds_with_every_problem_and_filter() {
                 Some(std::path::PathBuf::from("/w/demo.snxpcb")),
                 false,
             );
-            state.phase = Phase::Ready;
-            state.list = Some(list.clone());
+            state.core.phase = Phase::Ready;
+            state.core.list = Some(list.clone());
             state.table.filter = filter;
             state.table.notes_open = n % 2 == 0;
             state.table.query = if n == 3 { "vcc".into() } else { String::new() };

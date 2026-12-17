@@ -75,6 +75,7 @@ fn fixture(designator: &str, active_child: bool) -> Fixture {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     let mut child = sheet();
     child.symbols.push(Symbol {
@@ -140,6 +141,7 @@ fn write_project_file(
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
@@ -492,6 +494,7 @@ fn contents_project() -> ContentsProject {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     let mut buck = sheet();
     buck.title_block.insert("title".into(), "Buck".into());

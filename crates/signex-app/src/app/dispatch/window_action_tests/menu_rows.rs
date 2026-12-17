@@ -61,6 +61,9 @@ const BOARD_ROWS: &[&str] = &[
     "board_sketch",
     "gloss_selected_routes",
     "add_teardrops",
+    // #3499: the dialog opens on the board the window shows.
+    "remove_unused_pad_shapes",
+    "restore_pad_shapes",
     "board_shape_from_selection",
     "keepout_from_selection",
     "arrange_in_box",
@@ -83,6 +86,7 @@ fn menu_row_message(id: &str) -> Message {
     let args = CommandArgs::in_context(InvocationContext {
         origin: Some((5.0, 5.0)),
         project: None,
+        from_view: false,
     });
     core_to_message(&command, &args).unwrap_or_else(|| panic!("{id} resolves to a message"))
 }

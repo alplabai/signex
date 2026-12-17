@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{CheckboxLabel as _, button, checkbox, text, text_input};
@@ -53,7 +53,7 @@ pub(crate) fn tag_pill<'a, M: Clone + 'a>(
                     .size(TS.caption)
                     .color(r.ink3),
             )
-            .padding(0)
+            .padding(Padding::ZERO)
             .on_press(msg)
             .style(crate::styles::ghost_button(theme_tokens))
             .boxed(),
@@ -64,14 +64,10 @@ pub(crate) fn tag_pill<'a, M: Clone + 'a>(
         .padding(crate::kit::inset::horizontal(SP.s))
         .height(Length::Fixed(chrome_px(16.0 * 11.0 / 12.0)))
         .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(
+            Some(fill),
+            Radii::GRAPHITE.button,
+        ))
         .boxed()
 }
 

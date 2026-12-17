@@ -9,6 +9,7 @@ use super::interaction_snapshot_tests::interaction_snapshot;
 use super::queries::tests::{WIRE_A, answer, app_with, path, sheet, uid};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
+use crate::app::agent::tests::{end_the_wire, start_the_wire};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::command::catalog::{OperandKind, all_command_ids, metadata_for_str};
 use crate::keymap::AppCommandId;
@@ -59,15 +60,26 @@ fn app_at_work() -> Signex {
     let mut app = app_with(&[("a.snxsch", A), ("b.snxsch", B)]);
     app.ui_state.snap_enabled = false;
     fixture::activate(&mut app, &path("b.snxsch"));
+    start_the_wire(&mut app, signex_types::schematic::Point::new(1.0, 2.0));
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.selected = vec![signex_types::schematic::SelectedItem::new(
         uid(WIRE_A),
         signex_types::schematic::SelectedKind::Wire,
     )];
-    canvas.wire_preview = vec![signex_types::schematic::Point::new(1.0, 2.0)];
-    canvas.drawing_mode = true;
     app.interaction_state.current_tool = crate::app::Tool::Wire;
     app
+}
+
+/// #3822: the fixture's wire in progress is the one a first click begins.
+#[test]
+fn the_fixtures_wire_is_the_one_a_first_click_begins() {
+    let app = app_at_work();
+    let state = &app.interaction_state;
+    assert!(state.wire_drawing, "a wire is begun");
+    assert_eq!(state.wire_window, state.acting_window, "in the main window");
+    assert!(state.active_canvas().drawing_mode);
+    assert_eq!(state.wire_points, state.active_canvas().wire_preview);
+    assert_eq!(state.wire_points.len(), 1, "the first click's point");
 }
 
 #[test]
@@ -485,6 +497,10 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
         "set_image",
         "relink_image",
         "show_image_in_folder",
+        // #3522 W5: a timing diagram placed or set on the sheet in view or
+        // the named one.
+        "place_timing_diagram",
+        "set_timing_diagram",
         // #2665: Smart Paste's array, on the sheet in view or the named one.
         "smart_paste",
         // #1283: a snippet saved from, or placed on, the sheet in view or the
@@ -533,11 +549,16 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "find_items",
                     "apply_edits",
                     "revert",
+                    // #3894: `document` is one of the documents put back.
+                    "restore_revisions",
                     "rules_list",
                     "rules_get",
                     "rules_add",
                     "rules_set",
                     "rules_remove",
+                    // #3522: the named sheet's timing diagrams and lanes.
+                    "bind_timing_lane",
+                    "query_timing_diagrams",
                     "rules_enable",
                     "rules_effective",
                     "rules_explain",
@@ -563,6 +584,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "stitch_vias",
                     "add_teardrops",
                     "remove_teardrops",
+                    // #3499: the pad rings of the named board.
+                    "remove_unused_pad_shapes",
+                    "restore_pad_shapes",
                     "set_teardrop_rule",
                     "set_pad_teardrop",
                     "set_pour_properties",
@@ -589,6 +613,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #3013: the pads of the footprint they name.
                     "footprint_move_pads",
                     "footprint_align_pads",
+                    // #3720: the sketch of the footprint it names.
+                    "footprint_sketch_move",
                     // #3013: the sheet whose library updates wait, and the
                     // project a new library is created for.
                     "apply_library_updates",
@@ -663,6 +689,19 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #2943: the project's rails and their budget.
                     "project_set_rail",
                     "query_rail_budget",
+                    // #3666: the project's layout rules and modules.
+                    "get_schematic_layout_rules",
+                    "set_net_drawing_policy",
+                    "set_sheet_rule",
+                    "add_sheet_keepout",
+                    "remove_sheet_keepout",
+                    "list_modules",
+                    "create_module",
+                    "rename_module",
+                    "set_module_core",
+                    "add_module_members",
+                    "remove_module_members",
+                    "delete_module",
                     // #3075: the sheet or board it draws.
                     "render_view",
                     // #2394: the board view's layer commands.
@@ -784,6 +823,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "notebook_timeline",
                     "notebook_attachments",
                     "export_notebook_timeline",
+                    // #3522: a timing block's SVG.
+                    "notebook_timing_svg",
                     "mark_notebook_attachment_valid",
                     "attach_notebook_file",
                     // #2838: the symbol editor's curve shapes, on the
@@ -827,6 +868,11 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "bom_set_alternate_order",
                     "query_bom",
                     "change_component",
+                    // #3571: the library queries reach only the libraries of
+                    // the named document's project (optional in the catalog;
+                    // on the agent channel, refused when left out).
+                    "query_library",
+                    "search_parts",
                 ]
                 .contains(&name),
                 "{name} declares a document operand"
@@ -879,8 +925,6 @@ fn undo_by_id_is_refused_while_the_person_draws_on_that_sheet() {
         "color_net",
         &["at=5,0", "color=#336699", &by_id(B)],
     );
-    app.interaction_state.wire_drawing = true;
-    app.interaction_state.wire_points = vec![signex_types::schematic::Point::new(1.0, 2.0)];
     let drawing = interaction_snapshot(&app);
     let before = colours(&app, "b.snxsch");
 
@@ -904,13 +948,8 @@ fn undo_by_id_is_refused_while_the_person_draws_on_that_sheet() {
         &["at=5,0", "color=#336699", &by_id(A)],
     );
     assert_eq!(run(&mut app, "undo", &[&by_id(A)]), CommandOutcome::Ran);
-    // Done drawing: the sheet takes its step. The canvas's own wire in
-    // progress (`app_at_work`) ends too; the busy check reads it (#2548).
-    app.interaction_state.wire_drawing = false;
-    app.interaction_state.wire_points.clear();
-    let canvas = app.interaction_state.active_canvas_mut();
-    canvas.drawing_mode = false;
-    canvas.wire_preview.clear();
+    // Done drawing: the person ends the wire, and the sheet takes its step.
+    end_the_wire(&mut app);
     assert_eq!(run(&mut app, "undo", &[&by_id(B)]), CommandOutcome::Ran);
     assert_eq!(colours(&app, "b.snxsch"), 0);
 }
@@ -934,6 +973,8 @@ fn undo_and_redo_by_id_wait_while_the_person_draws_undocked_or_types_on_that_she
     );
     assert_eq!(run(&mut app, "undo", &[&by_id(A)]), CommandOutcome::Ran);
     let before = app.document_state.engines[&a].document().net_colors.clone();
+    // The person ends their wire on b in the main window first.
+    end_the_wire(&mut app);
 
     let window = iced::window::Id::unique();
     app.ui_state.windows.insert(

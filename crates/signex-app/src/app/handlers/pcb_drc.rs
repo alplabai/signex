@@ -7,7 +7,9 @@
 use std::sync::Arc;
 
 use iced::Task;
-use signex_drc::{DrcRules, ViolationKind, findings};
+use signex_drc::{DrcRules, ViolationKind, findings, notes};
+use signex_i18n::RenderTranslatable;
+#[cfg(test)]
 use signex_types::project::DrcRuleSet;
 
 use crate::app::state::DrcInput;
@@ -25,11 +27,27 @@ impl Signex {
             crate::diagnostics::log_info("DRC: no PCB is open");
             return Task::none();
         };
-        let Some(board) = self.active_pcb().cloned() else {
+        let Some(board) = self.active_pcb() else {
             crate::diagnostics::log_info("DRC: the active document is not a PCB");
             return Task::none();
         };
+        // Asked before the board is copied for the run.
+        if self.pcb_drc_running(&path) {
+            return Task::none();
+        }
+        let board = board.clone();
         self.start_pcb_drc(path, board)
+    }
+
+    /// Whether a check of the board at `path` is in flight; said in
+    /// Messages, since a run asked for now starts nothing.
+    pub(crate) fn pcb_drc_running(&self, path: &std::path::Path) -> bool {
+        let running = self.document_state.pcb_drc.is_running_for(path);
+        if running {
+            // One run per board at a time: its result is what the panel will show.
+            crate::diagnostics::log_info("DRC: a check of this board is already running");
+        }
+        running
     }
 
     /// Check `board`, the board at `path`, whether or not its tab is in
@@ -45,13 +63,11 @@ impl Signex {
             .get(&path)
             .copied()
             .unwrap_or(0);
-        if self.interaction_state.pcb_drc.is_running_for(&path) {
-            // One run per board at a time: its result is what the panel will show.
-            crate::diagnostics::log_info("DRC: a check of this board is already running");
+        if self.pcb_drc_running(&path) {
             return Task::none();
         }
         let (loose, classes, layers) = self.drc_inputs(&path);
-        let generation = self.interaction_state.pcb_drc.begin(DrcInput {
+        let generation = self.document_state.begin_pcb_drc(DrcInput {
             path,
             revision,
             net_classes: classes.clone(),
@@ -60,7 +76,7 @@ impl Signex {
         let libraries = self.session_library_roots();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     run_check_with(&board, &classes, &layers, &libraries)
                 })
                 .await
@@ -90,7 +106,7 @@ impl Signex {
             .unwrap_or_default();
         let (profile, project_layer) = drc_layers(
             project.and_then(|p| p.data.rules.as_ref()),
-            &self.ui_state.machine_drc_rules,
+            &self.document_state.machine_rules.drc,
         );
         let layers = Layers {
             profile: profile.cloned(),
@@ -112,41 +128,39 @@ impl Signex {
     }
 
     /// Apply a finished run, unless a newer one superseded it. A `loose`
-    /// board's run says first that it was in no open project.
+    /// board's run says first that it was in no open project. The report
+    /// is moved out of the message, copied only if something else holds it.
     pub(crate) fn handle_pcb_drc_finished(
         &mut self,
         generation: u64,
         loose: bool,
-        result: &DrcRunResult,
+        result: Arc<DrcRunResult>,
     ) {
-        match result {
+        match Arc::unwrap_or_clone(result) {
             Err(reason) => {
-                if self.interaction_state.pcb_drc.abandon(generation) {
+                if self.document_state.abandon_pcb_drc(generation) {
                     crate::diagnostics::log_warning(format!("DRC could not run: {reason}"));
                 }
             }
             Ok((report, net_names)) => {
                 // The clock is read here, once: the status bar and its DRC
-                // popover say how long ago this was (#2460).
-                let now = std::time::SystemTime::now();
-                if self.interaction_state.pcb_drc.finish(
-                    generation,
-                    report.clone(),
-                    net_names.clone(),
-                    now,
-                ) {
+                // popover say how long ago this was (#2460). Read through the
+                // app's clock port, so this handler does no IO (ADR-0006).
+                let now = std::time::SystemTime::from(self.ui_state.io.clock.now());
+                if self
+                    .document_state
+                    .finish_pcb_drc(generation, report, net_names, now)
+                {
                     self.ui_state.board_status.now = Some(now);
                     if loose {
                         // As `check_drc` words it in its report's warnings.
                         crate::diagnostics::log_warning(super::LOOSE_BOARD_WARNING);
                     }
                     // The board names a room finding's part and room (#3058).
-                    let board = self
-                        .interaction_state
-                        .pcb_drc
-                        .last()
-                        .and_then(|done| self.document_state.pcb_board(&done.path));
-                    log_report(report, board, net_names);
+                    if let Some(done) = self.document_state.pcb_drc.last() {
+                        let board = self.document_state.pcb_board(&done.path);
+                        log_report(&done.report, board, &done.net_names);
+                    }
                     self.log_lapsed_drc_waivers();
                 }
             }
@@ -157,7 +171,7 @@ impl Signex {
     /// One Messages line when the last run found waivers whose objects
     /// changed since they were waived (#2307): those findings are back.
     fn log_lapsed_drc_waivers(&self) {
-        let Some(done) = self.interaction_state.pcb_drc.last() else {
+        let Some(done) = self.document_state.pcb_drc.last() else {
             return;
         };
         let Some(board) = self.document_state.pcb_board(&done.path) else {
@@ -210,14 +224,32 @@ impl Signex {
         path: &std::path::Path,
         pcb: &signex_types::pcb::PcbBoard,
     ) -> crate::panels::DrcPanel {
+        self.pcb_drc_panel_limited(path, pcb, crate::panels::DRC_MAX_ROWS)
+    }
+
+    /// [`Self::pcb_drc_panel`] with every finding as a row, for an answer
+    /// to a command: the panel lists a capped number, an answer does not.
+    pub(crate) fn pcb_drc_panel_all(&self) -> Option<crate::panels::DrcPanel> {
+        let path = self.active_tab_path()?;
+        let pcb = self.active_pcb()?;
+        Some(self.pcb_drc_panel_limited(&path, pcb, usize::MAX))
+    }
+
+    /// [`Self::pcb_drc_panel_for`] listing at most `max_rows` findings.
+    fn pcb_drc_panel_limited(
+        &self,
+        path: &std::path::Path,
+        pcb: &signex_types::pcb::PcbBoard,
+        max_rows: usize,
+    ) -> crate::panels::DrcPanel {
         let path = path.to_path_buf();
         let waivers = &pcb.options.drc_waivers;
-        let drc = &self.interaction_state.pcb_drc;
+        let drc = &self.document_state.pcb_drc;
         let mut panel = crate::panels::DrcPanel {
             running: drc.is_running_for(&path),
-            filter: drc.filter.clone(),
+            filter: self.interaction_state.pcb_drc_filter.clone(),
             view: self.ui_state.validation_panels.drc.clone(),
-            waive_draft: drc.waive_draft.clone(),
+            waive_draft: self.interaction_state.pcb_drc_waive_draft.clone(),
             copper: pcb.copper_order(),
             ..Default::default()
         };
@@ -228,7 +260,9 @@ impl Signex {
         let done = run.done;
         let report = &done.report;
         panel.ran = true;
-        panel.last_run = Some(done.finished_time());
+        panel.last_run = Some(crate::panels::messages_row::clock_time(
+            done.finished_at.into(),
+        ));
         panel.stale = run.stale;
         if report.rules.from_default {
             panel.default_clearance_mm =
@@ -247,12 +281,11 @@ impl Signex {
             .iter()
             .filter(|v| DrcCategory::of(v.kind) == DrcCategory::Other)
             .count();
-        panel.skipped = report.skipped.len();
+        // A footprint copper drawing left out (#2912) is an item not checked.
+        panel.skipped = report.skipped.len() + report.skipped_drawings.len();
         panel.skipped_keepouts = report.skipped_keepouts.len();
-        panel.hidden = report
-            .violations
-            .len()
-            .saturating_sub(crate::panels::DRC_MAX_ROWS);
+        panel.edge_unchecked = report.edge_unchecked.is_some();
+        panel.hidden = report.violations.len().saturating_sub(max_rows);
         // Net 0 is no net: left empty for the panel to word.
         let name = |net: u32| match net {
             0 => String::new(),
@@ -267,7 +300,7 @@ impl Signex {
             .violations
             .iter()
             .enumerate()
-            .take(crate::panels::DRC_MAX_ROWS)
+            .take(max_rows)
             .map(|(index, v)| {
                 let layers = pcb_geom::copper_layers(v.layers);
                 crate::panels::DrcRow {
@@ -305,7 +338,7 @@ impl Signex {
             return;
         };
         let Some(items) = self
-            .interaction_state
+            .document_state
             .pcb_drc
             .done_for(&path)
             .and_then(|d| d.report.violations.get(index))
@@ -327,25 +360,9 @@ pub(crate) fn drc_severities(
     signex_drc::resolve_severities(profile, project)
 }
 
-/// The `(profile, project)` rule layers a DRC run reads, severities and
-/// rule text alike, as ERC picks its rules: a project that stores a rule
-/// set uses its `rules.drc` alone, so it checks the same on every machine;
-/// otherwise the machine's `User Default` profile layer.
-pub(crate) fn drc_layers<'a>(
-    project: Option<&'a signex_types::project::ProjectRules>,
-    machine: &'a DrcRuleSet,
-) -> (Option<&'a DrcRuleSet>, Option<&'a DrcRuleSet>) {
-    match project {
-        Some(rules) => (None, Some(&rules.drc)),
-        None => (Some(machine), None),
-    }
-}
-
-/// The rule layers, owned, for the background run.
-pub(super) struct Layers {
-    pub(super) profile: Option<DrcRuleSet>,
-    pub(super) project: Option<DrcRuleSet>,
-}
+// The layer choice, rule compile and run are shared with headless runs
+// (#3646); the app passes its machine layer and its library-built bodies.
+pub(crate) use signex_drc_dsl::hermetic::{Layers, compile_rules, drc_layers};
 
 /// The run itself, off the UI thread: the rule text is compiled here too.
 /// No library model is read: a part's 3D body is its stored height.
@@ -360,56 +377,24 @@ pub(super) fn run_check(
 
 /// [`run_check`], the parts' 3D bodies read from the open `libraries` when
 /// a rule measures them (#2939); a model that cannot be read is a note,
-/// and that part's stored height is used.
+/// and that part's stored height is used. The run `signex-batch`'s
+/// Validate makes too (`hermetic::run_reading_bodies`, #3663).
 pub(super) fn run_check_with(
     board: &signex_types::pcb::PcbBoard,
     classes: &[signex_types::net_class::NetClass],
     layers: &Layers,
     libraries: &super::pcb_drc_bodies::DrcLibraries,
 ) -> DrcRunResult {
-    let mut rules = compile_rules(board, classes, layers)?;
-    let models = if rules.measures_bodies() {
+    let rules = compile_rules(board, classes, layers)?;
+    signex_drc_dsl::hermetic::run_reading_bodies(board, rules, |board| {
         let (models, unread) = super::pcb_drc_bodies::body_models(board, libraries);
-        rules.notes.extend(unread);
-        models
-    } else {
-        signex_drc::BodyModels::new()
-    };
-    let report = signex_drc::run_with_bodies(board, &rules, &models);
-    let names = board
-        .nets
-        .iter()
-        .map(|n| (n.number, n.name.clone()))
-        .collect();
-    Ok((report, names))
-}
-
-/// The rules a check of `board` applies, the rule text compiled: shared
-/// by the check and Interactive Routing (#2389), so a route keeps exactly
-/// the clearances the check asks.
-pub(super) fn compile_rules(
-    board: &signex_types::pcb::PcbBoard,
-    classes: &[signex_types::net_class::NetClass],
-    layers: &Layers,
-) -> Result<DrcRules, String> {
-    let (profile, project) = (layers.profile.as_ref(), layers.project.as_ref());
-    let written = signex_drc_dsl::compile_layers(profile, project);
-    let mut rules = DrcRules::for_board(board, classes)
-        .map_err(|e| format!("the board's clearance rules are not usable: {e}"))?
-        .with_user_rules(board, classes, written.rules.iter().cloned());
-    rules.severities = signex_drc::resolve_severities_with(profile, project, &written.rules);
-    // The text's own messages first, then what the rules lower.
-    let lowered = std::mem::take(&mut rules.notes);
-    rules.notes = written.messages;
-    rules.notes.extend(lowered);
-    rules.rules_not_applied = written.not_applied;
-    rules.texts_not_applied = written.unparsed;
-    Ok(rules)
+        (models, unread)
+    })
 }
 
 /// The summary line. Its wording changes only when the run has written
 /// rules, so a run without rule text logs what it always did.
-fn summary_line(report: &signex_drc::DrcReport) -> String {
+pub(super) fn summary_line(report: &signex_drc::DrcReport) -> String {
     let count = |k| report.count(k);
     let rules = &report.rules;
     let board_mm = findings::mm(rules.clearance);
@@ -423,9 +408,12 @@ fn summary_line(report: &signex_drc::DrcReport) -> String {
         let n = report.skipped_keepouts.len();
         tail.push_str(&format!("; {n} keepout(s) could not be checked"));
     }
-    if !report.skipped.is_empty() {
-        let n = report.skipped.len();
+    let n = report.skipped.len() + report.skipped_drawings.len();
+    if n > 0 {
         tail.push_str(&format!("; {n} item(s) could not be checked"));
+    }
+    if report.edge_unchecked.is_some() {
+        tail.push_str(&notes::summary_edge_not_checked().render_en_us());
     }
     format!(
         "DRC: {} clearance, {} short, {} unconnected, {} keepout ({clearance}){tail}",
@@ -441,19 +429,17 @@ fn summary_line(report: &signex_drc::DrcReport) -> String {
 /// it off a long summary.
 fn log_rule_text(report: &signex_drc::DrcReport) {
     for note in &report.rules.notes {
-        crate::diagnostics::log_warning(note.clone());
+        crate::diagnostics::log_warning(note.render_en_us());
     }
     for remark in &report.rules.remarks {
-        crate::diagnostics::log_info(remark.clone());
+        crate::diagnostics::log_info(remark.render_en_us());
     }
     if report.rules.texts_not_applied > 0 {
-        crate::diagnostics::log_warning("DRC rules: the rule text was not applied (syntax error)");
+        crate::diagnostics::log_warning(notes::rule_text_not_applied().render_en_us());
     }
     if report.rules.rules_not_applied > 0 {
-        crate::diagnostics::log_warning(format!(
-            "DRC rules: {} written rule(s) not applied",
-            report.rules.rules_not_applied
-        ));
+        let note = notes::rules_not_applied(report.rules.rules_not_applied);
+        crate::diagnostics::log_warning(note.render_en_us());
     }
     let written = report.rules.user_rules().count();
     if written > 0 {
@@ -498,11 +484,11 @@ fn log_report(
 ) {
     let summary = summary_line(report);
     for entry in &report.rules.severities.unrecognised {
-        crate::diagnostics::log_info(format!("DRC rules: ignoring unrecognised entry ({entry})"));
+        crate::diagnostics::log_info(notes::unrecognised_entry(entry).render_en_us());
     }
     log_rule_text(report);
     if let Some(note) = findings::default_clearance_note(&report.rules) {
-        crate::diagnostics::log_info(note);
+        crate::diagnostics::log_info(note.render_en_us());
     }
     let unapplied = report.rules.rules_not_applied + report.rules.texts_not_applied > 0;
     if report.is_clean() && !unapplied {
@@ -511,10 +497,18 @@ fn log_report(
     }
     crate::diagnostics::log_warning(summary);
     for skipped in &report.skipped_keepouts {
-        crate::diagnostics::log_warning(findings::skipped_keepout_warning(skipped));
+        crate::diagnostics::log_warning(findings::skipped_keepout_warning(skipped).render_en_us());
     }
     for skipped in &report.skipped {
-        crate::diagnostics::log_warning(findings::skipped_warning(skipped));
+        crate::diagnostics::log_warning(findings::skipped_warning(skipped).render_en_us());
+    }
+    for skipped in &report.skipped_drawings {
+        crate::diagnostics::log_warning(
+            signex_drc::skipped_drawing_warning(skipped).render_en_us(),
+        );
+    }
+    if let Some(error) = &report.edge_unchecked {
+        crate::diagnostics::log_warning(findings::edge_skipped_warning(error).render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

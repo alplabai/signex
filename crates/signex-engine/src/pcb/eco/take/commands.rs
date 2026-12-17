@@ -8,14 +8,14 @@ use std::collections::{HashMap, HashSet};
 use signex_types::format::{UnknownColumns, UnknownFields};
 use signex_types::object_id::IdSource;
 use signex_types::schematic::{
-    BodyStyle, HAlign, Label, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
+    BodyStyle, Label, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
 };
 use uuid::Uuid;
 
 use super::part_symbol::board_part_symbol;
 use super::place::EdgePlacer;
 use super::{PinMove, TakeChange, TakeRow};
-use crate::Command;
+use crate::{Command, pin_label};
 
 /// The commands that make `rows` (open rows only; a blocked one is skipped)
 /// on `sheet`, the file they all write to. Items `sheet` no longer holds are
@@ -79,7 +79,7 @@ pub fn take_commands(
     for row in &open {
         if let TakeChange::PadNet(pin) = &row.change
             && sheet.symbols.iter().any(|s| s.uuid == pin.unit)
-            && let Some(label) = pin_label(pin, ids.next_id())
+            && let Some(label) = take_label(pin, ids.next_id())
         {
             commands.push(Command::PlaceLabel { label });
         }
@@ -116,34 +116,9 @@ pub fn take_commands(
 
 /// The label `id` that puts the pin on the board's net, reading outward
 /// from its tip; `None` when the board has the pad on no net.
-fn pin_label(pin: &PinMove, id: Uuid) -> Option<Label> {
+fn take_label(pin: &PinMove, id: Uuid) -> Option<Label> {
     let (kind, text) = pin.label.clone()?;
-    let (ox, oy) = pin.outward;
-    let (rotation, justify) = if ox.abs() >= oy.abs() {
-        (
-            0.0,
-            if ox >= 0.0 {
-                HAlign::Left
-            } else {
-                HAlign::Right
-            },
-        )
-    } else {
-        // Sheet space is Y down: a pin pointing up reads bottom to top.
-        (
-            90.0,
-            if oy <= 0.0 {
-                HAlign::Left
-            } else {
-                HAlign::Right
-            },
-        )
-    };
-    Some(Label {
-        rotation,
-        justify,
-        ..Label::with_id(id, text, pin.tip, kind)
-    })
+    Some(pin_label(id, kind, text, pin.tip, pin.outward))
 }
 
 /// A board-only part about to be placed.

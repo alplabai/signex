@@ -105,6 +105,11 @@ impl PasteDraft {
     pub fn rows(&self) -> Vec<PastedRow> {
         read_mapped(&self.content.text(), &self.columns)
     }
+
+    /// The box's length cells left out for a comma ([`comma_lengths`]).
+    pub fn comma_lengths(&self) -> usize {
+        comma_lengths(&self.content.text(), &self.columns)
+    }
 }
 
 /// What column `index` is read as under the map `columns`: a column past
@@ -115,6 +120,26 @@ pub fn field_at(columns: &[PasteField], index: usize) -> PasteField {
         .or_else(|| DEFAULT_COLUMNS.get(index))
         .copied()
         .unwrap_or(PasteField::Ignore)
+}
+
+/// How many length cells of `text`, read through `columns`, were left out
+/// because they hold a comma (#2182). Other unreadable cells are not
+/// counted.
+pub fn comma_lengths(text: &str, columns: &[PasteField]) -> usize {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            split_columns(line)
+                .into_iter()
+                .enumerate()
+                .filter(|&(i, cell)| {
+                    field_at(columns, i) == PasteField::Length
+                        && signex_types::measure::is_comma_decimal(cell)
+                })
+                .count()
+        })
+        .sum()
 }
 
 /// The rows of `text` read through the column map `columns`, as Apply
@@ -352,14 +377,10 @@ fn read_cell(row: &mut PastedRow, field: PasteField, cell: &str) {
     }
 }
 
-/// A typed length in mm, a comma read as the decimal point; `None` when it
-/// is not a finite number.
+/// A typed length in mm; `None` when it is not a finite number. `.` is the
+/// only decimal separator: a comma is refused (#2182).
 pub fn parse_mm(text: &str) -> Option<f64> {
-    text.trim()
-        .replace(',', ".")
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite())
+    signex_types::measure::parse_engineering_number(text).ok()
 }
 
 /// What Apply paste would do: rows read, pins updated, pins added, and the

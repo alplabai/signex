@@ -5,7 +5,7 @@
 //! (`empty`); unreadable, it says so and offers nothing.
 
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::check::CheckReport;
 use signex_types::project::{
@@ -13,10 +13,13 @@ use signex_types::project::{
     ProjectData, StateCounts,
 };
 use signex_types::theme::ThemeTokens;
-use signex_widgets::text;
+use signex_widgets::{FitRow, text};
 
 use super::super::look::{ButtonKind, Glyph, pill, text_button, text_button_inked, ui_font};
 use super::super::table::{SP, TS, note, page_scroller, problem};
+use super::columns::{
+    CARD_MIN, Columns, OWNER_W, STATE_W, UPDATED_W, cards_per_line, columns, table_width,
+};
 use super::links::LinkChoice;
 use super::words::{
     link_words, notice_words, problem_words, result_words, stage_words, state_words,
@@ -24,17 +27,10 @@ use super::words::{
 use super::{ChecklistMsg, ChecklistTabState, message};
 use crate::app::Message;
 use crate::app::state::{LoadedProject, ProjectId};
+use crate::kit::{surface, tab_faces};
 use crate::styles::tokens::{muted_text, resolve};
 use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
-/// Width of the State column (92 px, as drawn).
-const STATE_W: f32 = TS.body * 23.0 / 3.0;
-/// Width of the Owner column (112 px).
-const OWNER_W: f32 = TS.body * 28.0 / 3.0;
-/// Width of the Linked to column (252 px).
-const LINK_W: f32 = TS.body * 21.0;
-/// Width of the Updated column (80 px, a whole date).
-const UPDATED_W: f32 = TS.body * 20.0 / 3.0;
 /// Height of a progress bar (6 px).
 const BAR_H: f32 = TS.body / 2.0;
 /// Width of a stage heading's bar (120 px).
@@ -54,7 +50,7 @@ pub(super) struct Ctx<'s> {
     pub(super) tokens: &'s ThemeTokens,
 }
 
-impl Ctx<'_> {
+impl<'s> Ctx<'s> {
     pub(super) fn send(&self, msg: ChecklistMsg) -> Message {
         message(self.project_id, msg)
     }
@@ -65,6 +61,31 @@ impl Ctx<'_> {
             .as_ref()
             .map(|link| link.result(self.data, self.report))
     }
+
+    /// Why item `item`'s link is incomplete: the last run's gaps about it,
+    /// in order, as written (#3937); none for any other result.
+    pub(super) fn gaps_of(&self, item: &ChecklistItem) -> Vec<&'s str> {
+        match (&item.link, self.report) {
+            (Some(link), Some(report)) if self.result_of(item) == Some(LinkResult::Incomplete) => {
+                link.gaps(report)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The first of [`Self::gaps_of`].
+    pub(super) fn gap_of(&self, item: &ChecklistItem) -> Option<&'s str> {
+        self.gaps_of(item).into_iter().next()
+    }
+
+    /// How many of the last run's cautions the row counts for item `item`'s
+    /// link: none unless it passes or is incomplete.
+    pub(super) fn cautions_of(&self, item: &ChecklistItem) -> usize {
+        match (item.link.as_ref(), self.report, self.result_of(item)) {
+            (Some(link), Some(report), Some(result)) => link.warning_count(result, report),
+            _ => 0,
+        }
+    }
 }
 
 /// What [`view`] shows beside the project and the tab's state.
@@ -73,6 +94,8 @@ pub(super) struct Seen<'s> {
     pub(super) choices: &'s [LinkChoice],
     pub(super) i18n: &'s I18n,
     pub(super) tokens: &'s ThemeTokens,
+    /// The tab body's width, which the table fits (#3939).
+    pub(super) width: f32,
 }
 
 pub(super) fn view<'a>(
@@ -96,7 +119,7 @@ pub(super) fn view<'a>(
             seen.tokens,
         ),
         Ok(None) => padded(super::empty::empty(&ctx), seen.tokens),
-        Ok(Some(checklist)) => started(&ctx, &checklist),
+        Ok(Some(checklist)) => started(&ctx, &checklist, seen.width),
     }
 }
 
@@ -107,7 +130,7 @@ pub(super) fn padded<'a>(
 ) -> Element<'a, Message> {
     let inner = container(content)
         .width(Length::Fill)
-        .padding([SP.xl + SP.s, SP.xl * 2.0]);
+        .padding(tab_faces::tab_page_pad());
     page_scroller(inner.boxed(), tokens)
 }
 
@@ -122,28 +145,30 @@ pub(super) fn notice_line<'a>(ctx: &Ctx) -> Option<Element<'a, Message>> {
     })
 }
 
-/// A started checklist: the list column, and the selected item's pane.
-fn started<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
+/// A started checklist: the list column, and the selected item's pane. The
+/// table fits the list's share of the tab body `width` (#3939).
+fn started<'a>(ctx: &Ctx, checklist: &DesignChecklist, width: f32) -> Element<'a, Message> {
+    let selected = ctx
+        .state
+        .and_then(|state| state.selected.as_deref())
+        .and_then(|id| checklist.item(id));
+    let table_w = table_width(width, selected.map(|_| super::detail::PANE_W));
     let mut list: Column<Element<'a, Message>> = Column::new()
         .spacing(SP.l)
         .push(super::bar::bar(ctx, checklist))
-        .push(stage_cards(ctx, checklist));
+        .push(stage_cards(ctx, checklist, cards_per_line(table_w)));
     if let Some(reason) = run_failed(ctx) {
         list = list.push(problem(reason, ctx.tokens));
     }
     if let Some(line) = notice_line(ctx) {
         list = list.push(line);
     }
-    let selected = ctx
-        .state
-        .and_then(|state| state.selected.as_deref())
-        .and_then(|id| checklist.item(id));
     if selected.is_none()
         && let Some(refused) = ctx.state.and_then(|state| state.problem.as_ref())
     {
         list = list.push(problem(problem_words(refused, ctx.i18n), ctx.tokens));
     }
-    list = list.push(table(ctx, checklist));
+    list = list.push(table(ctx, checklist, columns(table_w)));
     let list = padded(list.boxed(), ctx.tokens);
     match selected {
         Some(item) => row![list, super::detail::pane(ctx, item)]
@@ -161,17 +186,28 @@ fn run_failed(ctx: &Ctx) -> Option<Localized> {
 }
 
 /// One card per stage and the release total: closed of all, the bar, and
-/// the counts.
-fn stage_cards<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
-    let mut cards: Row<Element<'a, Message>> = Row::new().spacing(SP.m);
-    for stage in ChecklistStage::ALL {
-        let counts = checklist.counts(Some(stage));
-        cards = cards.push(stage_card(ctx, t!(ctx.i18n, stage_words(stage)), counts));
-    }
-    let total = checklist.counts(None);
+/// the counts. Sharing the width, at most `per_line` to a line; short of
+/// [`CARD_MIN`] each, they fold onto more lines (`FitRow`, #3939).
+fn stage_cards<'a>(
+    ctx: &Ctx,
+    checklist: &DesignChecklist,
+    per_line: usize,
+) -> Element<'a, Message> {
+    let mut cards: Vec<Element<'a, Message>> = ChecklistStage::ALL
+        .into_iter()
+        .map(|stage| {
+            let counts = checklist.counts(Some(stage));
+            stage_card(ctx, t!(ctx.i18n, stage_words(stage)), counts)
+        })
+        .collect();
     let release = t!(ctx.i18n, ids::CHECKLIST_STAGE_RELEASE);
-    cards = cards.push(stage_card(ctx, release, total));
-    cards.width(Length::Fill).boxed()
+    cards.push(stage_card(ctx, release, checklist.counts(None)));
+    FitRow::new(cards)
+        .spacing(SP.m)
+        .fill(true)
+        .cell_floor(CARD_MIN)
+        .max_columns(per_line)
+        .into()
 }
 
 fn stage_card<'a>(ctx: &Ctx, name: Localized, counts: StateCounts) -> Element<'a, Message> {
@@ -205,16 +241,7 @@ fn stage_card<'a>(ctx: &Ctx, name: Localized, counts: StateCounts) -> Element<'a
     container(body)
         .width(Length::FillPortion(1))
         .padding([SP.m, SP.l])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
 }
 
@@ -245,10 +272,7 @@ fn segment<'a>(count: usize, color: Color) -> Element<'a, Message> {
     container(Space::new().width(Length::Fill).height(Length::Fill))
         .width(Length::FillPortion(portion))
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(color)))
         .boxed()
 }
 
@@ -279,11 +303,12 @@ fn heading<'a>(words: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
         .boxed()
 }
 
-/// The items grouped by stage under a heading row; a stage with no item
-/// shown is left out.
-fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
+/// The items grouped by stage under a heading row, in the columns `cols`
+/// keeps; a stage with no item shown is left out.
+fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist, cols: Columns) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let head = cells(
+        cols,
         heading(t!(i18n, ids::CHECKLIST_COLUMN_STATE), tokens),
         heading(t!(i18n, ids::CHECKLIST_COLUMN_ITEM), tokens),
         heading(t!(i18n, ids::CHECKLIST_COLUMN_OWNER), tokens),
@@ -304,7 +329,7 @@ fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
         any = true;
         rows = rows.push(group_head(ctx, stage, checklist.counts(Some(stage))));
         for item in items {
-            rows = rows.push(item_row(ctx, item));
+            rows = rows.push(item_row(ctx, item, cols));
         }
     }
     if !any {
@@ -314,37 +339,34 @@ fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
     let line = ti(tokens.border);
     container(rows)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(None, line, Radii::GRAPHITE.card))
         .boxed()
 }
 
-/// One row's five cells at the column widths.
+/// One row's cells at the column widths: Owner and Updated only while
+/// `cols` keeps them.
 fn cells<'a>(
+    cols: Columns,
     state: Element<'a, Message>,
     item: Element<'a, Message>,
     owner: Element<'a, Message>,
     link: Element<'a, Message>,
     updated: Element<'a, Message>,
 ) -> Element<'a, Message> {
-    row![
-        container(state).width(Length::Fixed(STATE_W)),
-        container(item).width(Length::Fill),
-        container(owner).width(Length::Fixed(OWNER_W)),
-        container(link).width(Length::Fixed(LINK_W)),
-        container(updated).width(Length::Fixed(UPDATED_W)),
-    ]
-    .spacing(SP.m)
-    .align_y(Alignment::Center)
-    .padding([SP.s, SP.l])
-    .boxed()
+    let mut line: Row<Element<'a, Message>> = Row::new()
+        .push(container(state).width(Length::Fixed(STATE_W)).boxed())
+        .push(container(item).width(Length::Fill).boxed());
+    if cols.owner {
+        line = line.push(container(owner).width(Length::Fixed(OWNER_W)).boxed());
+    }
+    line = line.push(container(link).width(Length::Fixed(cols.link)).boxed());
+    if cols.updated {
+        line = line.push(container(updated).width(Length::Fixed(UPDATED_W)).boxed());
+    }
+    line.spacing(SP.m)
+        .align_y(Alignment::Center)
+        .padding([SP.s, SP.l])
+        .boxed()
 }
 
 /// A stage's heading row: its name, the bar and closed of all.
@@ -372,10 +394,7 @@ fn group_head<'a>(ctx: &Ctx, stage: ChecklistStage, counts: StateCounts) -> Elem
     container(line)
         .width(Length::Fill)
         .padding([SP.s, SP.l])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(fill)))
         .boxed()
 }
 
@@ -393,16 +412,22 @@ pub(super) fn result_tone(result: LinkResult) -> PillTone {
     match result {
         LinkResult::Passes => PillTone::Ok,
         LinkResult::Fails(_) => PillTone::Err,
-        LinkResult::NotRun | LinkResult::NoCheck => PillTone::Neutral,
+        LinkResult::Incomplete | LinkResult::NotRun | LinkResult::NoCheck => PillTone::Neutral,
     }
 }
 
 /// The link's words and what it says: a linked check that passes on an open
 /// item says so and offers Mark done, which the owner presses; any other
-/// result is a pill. A design object's words cross-probe when clicked. On the
-/// selected row the words take the `selected` inks, so they read on either
-/// look's fill (#3245).
-fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<'a, Message> {
+/// result (an incomplete one too) is a pill. A design object's words
+/// cross-probe when clicked. On the selected row the words take the
+/// `selected` inks, so they read on either look's fill (#3245). In a
+/// narrowed column (`wraps`) the parts take more lines (#3939).
+fn link_cell<'a>(
+    ctx: &Ctx,
+    item: &ChecklistItem,
+    is_selected: bool,
+    wraps: bool,
+) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let r = resolve(tokens);
     let (link_ink, quiet_ink) = if is_selected {
@@ -459,12 +484,41 @@ fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<
         }
         None => {}
     }
-    link.boxed()
+    if wraps {
+        link.wrap().vertical_spacing(SP.xs).boxed()
+    } else {
+        link.boxed()
+    }
 }
 
-/// One item: its state, title (and why it was waived), owner, link with the
-/// link's result, and the day of its last edit. A click selects it.
-fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
+/// The notes of `item`'s link under its title (#3937), in the row's `muted`
+/// ink: why an incomplete check did not pass, on one line cut at the
+/// column's edge like the tables' cells (the link card in the item pane
+/// shows it whole), then how many warnings of the last run are about it.
+fn link_notes<'a>(ctx: &Ctx, item: &ChecklistItem, muted: Color) -> Vec<Element<'a, Message>> {
+    let i18n = ctx.i18n;
+    let mut notes = Vec::new();
+    if let Some(reason) = ctx.gap_of(item) {
+        let words = t!(i18n, ids::CHECKLIST_INCOMPLETE_BECAUSE, "reason" => reason);
+        let cut = text(words)
+            .size(TS.caption)
+            .color(muted)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End);
+        notes.push(cut.boxed());
+    }
+    let count = ctx.cautions_of(item);
+    if count > 0 {
+        let words = t!(i18n, ids::CHECKLIST_CHECK_WARNINGS, "count" => count);
+        notes.push(text(words).size(TS.caption).color(muted).boxed());
+    }
+    notes
+}
+
+/// One item: its state, title (and why it was waived, then its link's
+/// notes), owner, link with the link's result, and the day of its last
+/// edit, in the columns `cols` keeps. A click selects it.
+fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem, cols: Columns) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let state = pill(
         t!(i18n, state_words(item.state)),
@@ -502,6 +556,9 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
         let words = t!(i18n, ids::CHECKLIST_WAIVED_BECAUSE, "reason" => reason);
         title = title.push(note(words, tokens));
     }
+    for line in link_notes(ctx, item, muted) {
+        title = title.push(line);
+    }
     let owner = text(UserText::new(item.owner.clone().unwrap_or_default()))
         .size(TS.body)
         .color(secondary)
@@ -510,17 +567,16 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
         .size(TS.caption)
         .color(muted)
         .boxed();
-    let link = link_cell(ctx, item, is_selected);
-    let line = cells(state, title.boxed(), owner, link, updated);
+    let link = link_cell(ctx, item, is_selected, cols.is_link_narrow());
+    let line = cells(cols, state, title.boxed(), owner, link, updated);
     let (fill, rule) = (r.selected, r.line_soft);
     let framed = container(line)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: is_selected.then_some(Background::Color(fill)),
-            border: Border::default()
-                .top(iced::border::Side::default().width(HAIRLINE).color(rule)),
-            ..container::Style::default()
-        });
+        .style(tab_faces::rule_above(
+            is_selected.then_some(fill),
+            HAIRLINE,
+            rule,
+        ));
     mouse_area(framed)
         .on_press(ctx.send(ChecklistMsg::ItemSelected(item.id.clone())))
         .boxed()

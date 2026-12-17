@@ -5,6 +5,8 @@ define_ids! {
     PANELS_HISTORY_NO_ACTIVE_FILE = "panels-history-no-active-file";
     PANELS_HISTORY_NO_REPO = "panels-history-no-repo";
     PANELS_HISTORY_LOADING = "panels-history-loading";
+    PANELS_HISTORY_EMPTY = "panels-history-empty";
+    PANELS_TREE_EMPTY = "panels-tree-empty";
     PANELS_HISTORY_READ_FAILED = "panels-history-read-failed";
     PANELS_HISTORY_RESTORE = "panels-history-restore";
     PANELS_HISTORY_DISCARD_AND_RESTORE = "panels-history-discard-and-restore";
@@ -110,7 +112,6 @@ define_ids! {
     PANELS_COMPONENTS_DETAILS_FOOTPRINT_DEFAULT = "panels-components-details-footprint-default";
     PANELS_COMPONENTS_DETAILS_FOOTPRINT_UNNAMED = "panels-components-details-footprint-unnamed";
     PANELS_COMPONENTS_DETAILS_NO_PARAMETERS = "panels-components-details-no-parameters";
-    PANELS_STUB_BOM_STUDIO = "panels-stub-bom-studio";
     PANELS_STUB_SNIPPETS = "panels-stub-snippets";
     PANELS_STUB_LIBRARY = "panels-stub-library";
     // history-show-differences
@@ -149,6 +150,9 @@ define_ids! {
     PANELS_TODO_REFUSED_EMPTY = "panels-todo-refused-empty";
     PANELS_TODO_REFUSED_TOO_LONG = "panels-todo-refused-too-long";
     PANELS_TODO_REFUSED = "panels-todo-refused";
+    PANELS_TODO_REFUSED_UNKNOWN = "panels-todo-refused-unknown";
+    PANELS_TODO_REFUSED_NOT_STORED = "panels-todo-refused-not-stored";
+    PANELS_TODO_REFUSED_PROJECT_CLOSED = "panels-todo-refused-project-closed";
     PANELS_TODO_TARGET_NOT_FOUND = "panels-todo-target-not-found";
     // The Snippets panel (#3141, mockup row 212).
     PANELS_SNIPPETS_SEARCH = "panels-snippets-search";

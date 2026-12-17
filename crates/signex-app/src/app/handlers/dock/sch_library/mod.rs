@@ -679,6 +679,7 @@ impl Signex {
             PanelMsg::FpEditorGuideAddHorizontal => self.handle_fp_editor_guide_add_horizontal(),
             PanelMsg::FpEditorGuideDelete(idx) => self.handle_fp_editor_guide_delete(idx),
             PanelMsg::FpEditorGuideToggle(idx) => self.handle_fp_editor_guide_toggle(idx),
+            PanelMsg::FpEditorGuide(guide) => self.handle_fp_editor_guide_msg(*guide),
             PanelMsg::FpEditorGuideSetPosition(idx, raw) => {
                 self.handle_fp_editor_guide_set_position(idx, raw)
             }

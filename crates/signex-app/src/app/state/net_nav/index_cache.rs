@@ -107,6 +107,12 @@ impl NetIndexCache {
         self.entries.get(&project).map(|(_, data)| Arc::clone(data))
     }
 
+    /// The index held for `project`, for a test that replaces it.
+    #[cfg(test)]
+    pub fn latest_mut(&mut self, project: ProjectId) -> Option<&mut Arc<ProjectNetData>> {
+        self.entries.get_mut(&project).map(|(_, data)| data)
+    }
+
     /// Record that `project` should hold the index for `key`. `true` when a
     /// worker has to start now: the cache neither holds the key, nor has a
     /// worker running for the project (a newer key waits for it to land and

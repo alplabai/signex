@@ -8,6 +8,30 @@ use signex_output::{Exporter, NetlistExporter, NetlistOptions};
 use super::super::super::super::*;
 
 impl Signex {
+    /// The options the user did not pick in the dialog, taken from the scope
+    /// just built, so the preview and the exported PDF print alike: class
+    /// styles (a sheet not open in a tab is styled like one that is), the
+    /// schematic defaults, the port cross references, the not-fitted
+    /// preference and each page's template (#3510).
+    pub(super) fn finish_pdf_options(
+        &self,
+        options: &mut signex_output::PdfOptions,
+        source: &std::path::Path,
+        ctx: &signex_output::ExportContext,
+        issues: &super::ExportIssues,
+    ) {
+        options.net_class_styles =
+            super::class_styles::export_class_styles(&self.document_state, source, ctx);
+        options.schematic_defaults = self.document_state.schematic_defaults_for(source);
+        options.port_cross_refs = issues
+            .sheet_numbering
+            .as_ref()
+            .map(|numbering| numbering.cross_refs().clone())
+            .unwrap_or_default();
+        options.draw_not_fitted = self.ui_state.cross_out_not_fitted;
+        options.sheet_templates = self.pdf_sheet_templates(ctx);
+    }
+
     pub(crate) fn handle_export_pdf_open_dialog(&mut self) -> iced::Task<Message> {
         // A board exports through Board Print / PDF (#2402).
         if self.has_active_pcb() {
@@ -52,8 +76,9 @@ impl Signex {
 
         // The pages print the date of this export (`read_clock`).
         self.read_clock();
+        let templates = self.ui_state.sheet_templates.set().clone();
         let (mut ctx, issues) =
-            match super::build_export_scope_for_source(&self.document_state, &source) {
+            match super::build_export_scope_for_source(&self.document_state, &source, &templates) {
                 Some(c) => c,
                 None => {
                     self.refuse_export(
@@ -66,18 +91,7 @@ impl Signex {
         if self.refused_for_channel_naming(&issues) {
             return Task::none();
         }
-        // Class styles are not something the user picked in the modal: they
-        // follow the netlist this export just derived, so a sheet that is
-        // not open in a tab is styled like one that is.
-        options.net_class_styles =
-            super::class_styles::export_class_styles(&self.document_state, &source, &ctx);
-        options.schematic_defaults = self.document_state.schematic_defaults_for(&source);
-        options.port_cross_refs = issues
-            .sheet_numbering
-            .as_ref()
-            .map(|numbering| numbering.cross_refs().clone())
-            .unwrap_or_default();
-        options.draw_not_fitted = self.ui_state.cross_out_not_fitted;
+        self.finish_pdf_options(&mut options, &source, &ctx, &issues);
         // Human-consumed deliverable: a partial PDF beats a refusal — the
         // user may well be printing or reviewing mid-refactor with a child
         // file genuinely absent from disk. So this degrades rather than
@@ -168,8 +182,9 @@ impl Signex {
         };
 
         self.read_clock();
+        let templates = self.ui_state.sheet_templates.set().clone();
         let (ctx, issues) =
-            match super::build_export_scope_for_source(&self.document_state, &source) {
+            match super::build_export_scope_for_source(&self.document_state, &source, &templates) {
                 Some(c) => c,
                 None => {
                     crate::diagnostics::log_warning(format!(

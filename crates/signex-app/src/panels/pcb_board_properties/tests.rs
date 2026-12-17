@@ -937,6 +937,25 @@ fn the_size_row_reads_the_board_shape_and_offers_to_edit_it() {
     );
 }
 
+/// A ring that lands on the extent's corners but misses one, or has no
+/// area, is not a rectangle.
+#[test]
+fn a_degenerate_ring_is_not_a_rectangle() {
+    let p = |x: f64, y: f64| Point { x, y };
+    let square = [p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0), p(0.0, 10.0)];
+    assert!(outline_is_rectangle(&square));
+    let closed = [square.as_slice(), &[p(0.0, 0.0)]].concat();
+    assert!(outline_is_rectangle(&closed));
+    let missing_corner = [p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0), p(10.0, 0.0)];
+    assert!(!outline_is_rectangle(&missing_corner));
+    let flat = [p(0.0, 0.0), p(10.0, 0.0), p(0.0, 0.0), p(10.0, 0.0)];
+    assert!(!outline_is_rectangle(&flat));
+    let point = [p(1.0, 1.0); 4];
+    assert!(!outline_is_rectangle(&point));
+    let bow_tie = [p(0.0, 0.0), p(10.0, 10.0), p(10.0, 0.0), p(0.0, 10.0)];
+    assert!(!outline_is_rectangle(&bow_tie));
+}
+
 /// #2523: an outline that is not a rectangle reads as its bounding box.
 #[test]
 fn a_shaped_outline_reads_as_a_bounding_box() {

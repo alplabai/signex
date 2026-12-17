@@ -83,4 +83,15 @@ impl Metrics {
     pub fn height(&self, height_em: f32) -> f32 {
         self.em(height_em)
     }
+
+    /// The height of one line of `role` text: the band a builder reserves
+    /// for a label, the box the fit pass gives it.
+    pub fn line_height(&self, role: TextRole) -> f32 {
+        self.text(role) * super::callout_layout::LINE_HEIGHT_EM
+    }
+
+    /// The free space the fit pass keeps between two labels.
+    pub fn clearance(&self) -> f32 {
+        self.em(super::callout_layout::CLEARANCE_EM)
+    }
 }

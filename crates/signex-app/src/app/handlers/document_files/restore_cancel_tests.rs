@@ -154,6 +154,39 @@ fn a_cancelled_restore_that_wrote_nothing_says_so() {
     assert!(!app.document_state.pending_restores.contains(&path));
 }
 
+/// The revision a consent ticket would hash for the document at `path`.
+fn revision_of(app: &mut Signex, path: &Path) -> Option<u64> {
+    app.document_state.track_document_revisions();
+    let revisions = &app.document_state.dirty_docs.revisions;
+    revisions.get(path).map(|(_, revision)| *revision)
+}
+
+/// #3791: a restore that rewrites the file after its tab closed, with
+/// nothing left holding the document, still moves its revision, so a
+/// waiting consent ticket goes stale (ADR-0008 D7).
+#[test]
+fn a_restore_finishing_with_nothing_holding_the_document_moves_its_revision() {
+    let (_dir, path, sha, mut app) = footprint_fixture();
+    let task = app.click_restore_on_listed_history(&sha);
+    let _ = app.close_tab_now(0);
+    assert!(
+        !app.document_state.holds_document(&path),
+        "nothing holds it"
+    );
+    let before = revision_of(&mut app, &path);
+
+    finish_restore(&mut app, collect_messages(task));
+
+    assert!(
+        std::fs::read_to_string(&path)
+            .expect("read")
+            .contains("name = \"old\"")
+    );
+    let after = revision_of(&mut app, &path);
+    assert!(after.is_some(), "changed");
+    assert_ne!(after, before, "the rewrite moved it");
+}
+
 #[test]
 fn a_second_restore_while_a_cancelled_one_runs_says_why_it_did_nothing() {
     let _ = crate::diagnostics::init_logging();

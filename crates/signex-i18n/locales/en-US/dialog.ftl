@@ -48,7 +48,7 @@ dialog-assign-footprints-changes =
     }
 # Why Apply changed nothing. $path is a sheet file; $part is a designator.
 dialog-assign-footprints-err-closed = { $path } was closed after the list was read. Nothing was changed; open the dialog again.
-dialog-assign-footprints-err-read-only = { $path } is read-only (written by a newer Signex). Nothing was changed.
+dialog-assign-footprints-err-read-only = { $path } is read-only (written by a newer { -brand-name }). Nothing was changed.
 dialog-assign-footprints-err-refused = { $part } can no longer take the picked footprint. Nothing was changed; open the dialog again.
 dialog-assign-footprints-err-not-changed = { $path } refused the change. Nothing was changed.
 dialog-assign-footprints-err-stale = The footprint of { $part } changed after the list was read. Nothing was changed; open the dialog again.
@@ -199,7 +199,7 @@ dialog-selection-filter-texts = Texts
 
 ## ERC dialog: which rules are being edited, and saving them as a profile
 dialog-erc-scope-project = Editing the rules stored in this project.
-dialog-erc-scope-newer-project = This project's rule set is from a newer Signex and is kept unchanged; editing the "User Default" rule profile (this machine's rules).
+dialog-erc-scope-newer-project = This project's rule set is from a newer { -brand-name } and is kept unchanged; editing the "User Default" rule profile (this machine's rules).
 dialog-erc-scope-project-without-rules = Editing the "User Default" rule profile (this machine's rules); this project stores no rules.
 dialog-erc-scope-user-default = Editing the "User Default" rule profile (this machine's rules).
 dialog-erc-profile-save-title = Save the project's ERC rules as a profile
@@ -447,7 +447,7 @@ dialog-dpc-n-net = N net
 dialog-dpc-no-project = Differential Pair Classes: open a project first.
 dialog-dpc-project-closed = Differential Pair Classes: the project was closed; nothing was applied.
 # The banner, and the Messages line of a refused edit, while the project's schematic_design section is unreadable.
-dialog-schematic-design-unreadable = This project's channel naming, harness definitions and differential pair classes cannot be read by this version of Signex. They stay unchanged in the project file and cannot be edited here.
+dialog-schematic-design-unreadable = This project's channel naming, harness definitions and differential pair classes cannot be read by this version of { -brand-name }. They stay unchanged in the project file and cannot be edited here.
 # Why a class's name and Delete are greyed. $count is a whole number.
 dialog-dpc-locked-by-pairs = { $count ->
         [one] { $count } pair uses this class: it keeps its name and cannot be deleted.

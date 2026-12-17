@@ -8,7 +8,7 @@ use signex_app::app::{
     ContextMenuMsg, DocumentSetupMsg, LoadedProject, Message, NewProjectMsg, ProjectTreeAction,
     SetupKind, Signex,
 };
-use signex_app::io_ports::{HeadlessAnswers, IoPorts};
+use signex_app::io_ports::HeadlessAnswers;
 use signex_app::test_adapter::BoardEngines;
 use signex_types::designator::DesignatorStandard;
 use signex_types::format::SnxSchematic;
@@ -76,6 +76,7 @@ pub(crate) fn add_project(
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
@@ -234,7 +235,7 @@ fn new_schematic_create_applies_the_sheet_size_and_the_designator_standard() {
     );
     // The file dialog answers with the new sheet's path.
     let answers = HeadlessAnswers::default();
-    f.app.ui_state.io = IoPorts::headless(answers.clone());
+    f.app.configure_headless(answers.clone());
     let target = f.dir.join("Power.snxsch");
     answers.replace_all([("path".to_string(), target.display().to_string())]);
     create(&mut f.app);
@@ -512,7 +513,7 @@ fn a_refused_sheet_write_changes_no_designator_standard() {
         NewProjectMsg::DesignatorsPicked(DesignatorStandard::Iec81346_2),
     );
     let answers = HeadlessAnswers::default();
-    f.app.ui_state.io = IoPorts::headless(answers.clone());
+    f.app.configure_headless(answers.clone());
     answers.replace_all([
         ("path".to_string(), target.display().to_string()),
         ("overwrite".to_string(), "true".to_string()),
@@ -584,7 +585,7 @@ fn removing_the_projects_default_profile_clears_its_id() {
 /// Create the New Schematic dialog's sheet at `name` in the fixture folder.
 fn create_sheet_at(f: &mut Fixture, name: &str) -> SchematicSheet {
     let answers = HeadlessAnswers::default();
-    f.app.ui_state.io = IoPorts::headless(answers.clone());
+    f.app.configure_headless(answers.clone());
     let target = f.dir.join(name);
     answers.replace_all([("path".to_string(), target.display().to_string())]);
     create(&mut f.app);
@@ -677,20 +678,22 @@ fn a_failed_profile_write_is_undone() {
         NewProjectMsg::SaveProfileNameEdited("Undo 2317".into()),
     );
     setup(&mut f.app, NewProjectMsg::SaveProfileConfirmed);
-    let id = f
+    let set = f
         .app
         .document_state
         .setup_profiles
         .iter()
         .find(|p| p.name == "Undo 2317")
-        .map(|p| p.id.clone())
+        .cloned()
         .expect("saved in the app");
+    let id = set.id.clone();
     send(
         &mut f.app,
         Message::Project(ProjectMsg::SetupProfilesWritten {
             note: String::new(),
             undo: Box::new(ProfileUndo::Saved {
                 id: id.clone(),
+                set,
                 previous: None,
             }),
             result: Err("disk full".into()),

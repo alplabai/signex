@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Input, WIRE_A, app_at_work, ask_raw_as, call, path, uid};
+use super::{Input, WIRE_A, app_at_work, ask_raw_as, call, end_the_wire, path, uid};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
 use crate::keymap::AppCommandId;
@@ -47,7 +47,8 @@ fn junction_at(app: &mut Signex, pid: u32, client: &str, at: [i32; 2]) {
 fn gui(app: &mut Signex, name: &str) -> RequestOutcome {
     let command = AppCommandId::new(name).expect("a valid id");
     let request = CommandRequest::new(command, CommandArgs::none());
-    app.run_command_request(GUI, request).0
+    app.run_command_request(GUI, app.window_subject(), request)
+        .0
 }
 
 fn provenance(app: &mut Signex, document: &str, since: Option<u64>) -> Value {
@@ -78,14 +79,12 @@ fn kinds(list: &Value) -> Vec<&str> {
         .collect()
 }
 
-/// The person deletes the selected wire, the CLI and another client each
-/// place a junction: one step from each origin.
+/// The person deletes the selected wire, then a socket client that calls
+/// itself the CLI and another client each place a junction: one step each.
 fn three_origins() -> Signex {
     let mut app = app_at_work();
     app.interaction_state.current_tool = crate::app::Tool::Select;
-    let canvas = app.interaction_state.active_canvas_mut();
-    canvas.wire_preview.clear();
-    canvas.drawing_mode = false;
+    end_the_wire(&mut app);
     assert_eq!(gui(&mut app, "delete_selection"), RequestOutcome::ran());
     junction_at(&mut app, CLI_PID, "signex-cli", [20, 20]);
     junction_at(&mut app, BOT_PID, "bot", [30, 30]);
@@ -111,7 +110,8 @@ fn steps_from_each_origin_are_listed_with_their_objects() {
     );
 
     assert_eq!(steps[1]["command"], "apply_edits");
-    assert_eq!(steps[1]["origin"], "cli");
+    // #3685: the socket is the transport, whatever name the client gives.
+    assert_eq!(steps[1]["origin"], "socket");
     assert!(
         kinds(&steps[1]["added"]).contains(&"junction"),
         "{}",
@@ -131,6 +131,50 @@ fn steps_from_each_origin_are_listed_with_their_objects() {
     assert_eq!(
         steps[2]["revision"], now,
         "the last step left the sheet now"
+    );
+}
+
+/// #3894: two socket clients share the origin `socket`; each step names the
+/// client that made it, and the person's step names none.
+#[test]
+fn each_step_names_the_client_that_made_it() {
+    let mut app = three_origins();
+    let answer = provenance(&mut app, &doc("b.snxsch"), None);
+    let steps = steps(&answer);
+    assert_eq!(steps.len(), 3, "{answer}");
+    assert_eq!(steps[0]["client"], Value::Null, "the person's step");
+    assert_eq!(steps[1]["client"], "signex-cli");
+    assert_eq!(steps[2]["client"], "bot");
+    assert_eq!(steps[1]["origin"], steps[2]["origin"]);
+}
+
+/// ADR-0008 D7: the person's Allow is not journaled, so the rule a request
+/// went on by is on its step, whatever its origin; a step no request made
+/// (typing in a cell) has none.
+#[test]
+fn each_step_names_the_rule_its_request_went_on_by() {
+    let mut app = three_origins();
+    let engine = app
+        .document_state
+        .engines
+        .get_mut(&path("b.snxsch"))
+        .unwrap();
+    let typed = signex_engine::Command::SetSymbolField {
+        symbol_id: uid(7),
+        key: "MPN".into(),
+        value: "a".into(),
+    };
+    assert!(engine.execute(typed).unwrap().changed);
+
+    let answer = provenance(&mut app, &doc("b.snxsch"), None);
+    let rules: Vec<Value> = (steps(&answer).iter())
+        .map(|step| step["rule"].clone())
+        .collect();
+    let holds = json!("ceiling-holds");
+    assert_eq!(
+        rules,
+        [holds.clone(), holds.clone(), holds, Value::Null],
+        "{answer}"
     );
 }
 
@@ -236,18 +280,19 @@ fn a_since_that_is_not_a_revision_is_refused() {
 fn each_surface_has_its_origin() {
     use signex_engine::StepOrigin;
     let app = app_at_work();
-    assert_eq!(app.surface_step_origin(GUI), StepOrigin::Window);
+    assert_eq!(app.request_source(GUI), ((None, None), StepOrigin::Window));
     assert_eq!(
-        app.surface_step_origin(RequestSurface::Headless),
-        StepOrigin::Cli
+        app.request_source(RequestSurface::Headless),
+        ((Some(std::process::id()), None), StepOrigin::Cli)
     );
     let agent = |client: Option<&str>| crate::app::core::origin::Origin::Agent {
         pid: Some(1),
         client: client.map(str::to_string),
     };
+    // #3685: a socket client's own name never makes it the CLI.
     assert_eq!(
         app.step_origin_of(&agent(Some("signex-cli"))),
-        StepOrigin::Cli
+        StepOrigin::Socket
     );
     assert_eq!(app.step_origin_of(&agent(Some("bot"))), StepOrigin::Socket);
     assert_eq!(app.step_origin_of(&agent(None)), StepOrigin::Socket);
@@ -255,6 +300,60 @@ fn each_surface_has_its_origin() {
         app.step_origin_of(&crate::app::core::origin::Origin::Person),
         StepOrigin::Window
     );
+}
+
+/// #3685: a headless run's agent is the CLI by its transport, whatever name
+/// the run or a request goes under; the person is still the window.
+#[test]
+fn a_headless_runs_agent_is_the_cli_whatever_its_name() {
+    use crate::app::core::origin::Origin;
+    use signex_engine::StepOrigin;
+    let mut app = app_at_work();
+    app.configure_headless(Default::default());
+    app.agent.run_client = Some("bringup-script".to_string());
+    let agent = |client: Option<&str>| Origin::Agent {
+        pid: Some(std::process::id()),
+        client: client.map(str::to_string),
+    };
+    assert_eq!(app.step_origin_of(&agent(None)), StepOrigin::Cli);
+    assert_eq!(app.step_origin_of(&agent(Some("bot"))), StepOrigin::Cli);
+    assert_eq!(app.step_origin_of(&Origin::Person), StepOrigin::Window);
+}
+
+/// #3685: a headless run's step is listed with the origin `cli` through
+/// `query_provenance`, by its transport (the socket steps above are not).
+#[test]
+fn a_headless_runs_step_is_listed_as_the_cli() {
+    use crate::app::command::CommandOutcome;
+    use crate::app::core::origin::Origin;
+    let mut app = app_at_work();
+    app.configure_headless(Default::default());
+    let id = AppCommandId::new("apply_edits").expect("a valid id");
+    let revision = app.document_state.engines[&path("b.snxsch")].revision();
+    let operands = [
+        format!("document={}", doc("b.snxsch")),
+        format!("expect_revision={revision}"),
+        r#"edits=[{"id":"place_junction","args":{"at":[20,20]}}]"#.to_string(),
+    ];
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&id, &refs).expect("operands");
+    let run = Origin::agent(Some(std::process::id()));
+    let (outcome, _task) = app.with_origin(run, |app| {
+        app.stamped_by_origin(&id, &args, |app| {
+            app.run_headless_command_in_test(&id, args.clone())
+        })
+    });
+    assert!(
+        !matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+
+    let answer = project_steps(&mut app, &doc("b.snxsch"));
+    let steps = steps(&answer);
+    let last = steps.last().expect("the run's step");
+    assert_eq!(last["command"], "apply_edits", "{answer}");
+    assert_eq!(last["origin"], "cli", "{answer}");
+    assert!(kinds(&last["added"]).contains(&"junction"), "{last}");
 }
 
 /// The socket reads a project's provenance by naming the project file; it
@@ -311,6 +410,8 @@ fn a_socket_request_and_a_typing_run_never_share_a_step() {
         command: "apply_edits".into(),
         operands: Vec::new(),
         origin: StepOrigin::Socket,
+        client: None,
+        rule: "ceiling-holds",
     });
     app.stamped(&bot, |app| type_value(app, "ab"));
     type_value(&mut app, "abc");

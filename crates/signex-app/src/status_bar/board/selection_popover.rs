@@ -13,10 +13,11 @@ use signex_widgets::text;
 
 use super::super::graphite::TS;
 use super::kit::{
-    Glyph, PX, ROW_GLYPH, caption, card, card_width, footer, glyph, header, list_row, mono_weight,
+    Glyph, ROW_GLYPH, caption, card, card_width, footer, glyph, header, list_row, mono_weight,
     scrolling, small_button, zoom_link,
 };
 use super::{BoardPopoverEvent, BoardPopoverKind, SelectedRow, SelectedWhat, SelectionList};
+use crate::kit::bar_faces;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
@@ -63,7 +64,7 @@ fn selected_row<'a>(
                 "footprint" => footprint.clone()
             );
             let body = row![name, caption(about, tokens)]
-                .spacing(4.0 * PX)
+                .spacing(bar_faces::POP_GAP)
                 .align_y(iced::Alignment::Center);
             (Glyph::Part, body.boxed())
         }

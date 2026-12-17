@@ -99,6 +99,7 @@ fn blank_preview() -> crate::app::state::PreviewState {
         raster_generation: 0,
         source_path: None,
         export_status: None,
+        unfinished_notes_said: None,
     }
 }
 
@@ -178,6 +179,7 @@ fn the_quit_confirm_card_fits_a_window_just_wider_than_its_design() {
     app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
         dirty_paths: vec![std::path::PathBuf::from("a.snxsch")],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     assert_card_inside(
         &mut app,

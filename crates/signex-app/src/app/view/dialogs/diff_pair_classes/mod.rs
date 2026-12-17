@@ -5,6 +5,8 @@
 //! values are edited on it too, the pairs that use it and the suffix
 //! pairing), Cancel / OK below. State and rules: `app/diff_pair_classes/`.
 
+#[cfg(test)]
+mod card_tests;
 mod preview;
 
 use iced::widget::{Column, Row, Space, column, container, row, scrollable};
@@ -18,9 +20,8 @@ use crate::app::diff_pair_classes::{
     field_value,
 };
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, Spacing, TypeScale, dialog_button, dialog_footer_split, ti, tokens,
-};
+use crate::kit::dialog_footer::{FooterAction, FooterKind};
+use crate::styles::{Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -69,9 +70,15 @@ impl Signex {
         let i18n = self.ui_state.i18n.as_ref();
         let cancel = Some(dpc(DiffPairClassesMsg::CancelRequested));
         let pairs = state.members.len() as u32;
-        let header = super::header::graphite_header_closing(
-            t!(i18n, ids::DIALOG_DPC_TITLE).into_string(),
-            Some(
+        // The title bar's X and Esc are Cancel; the dialog claims no Enter.
+        let spec = self
+            .kit_sized_spec(
+                "diff-pair-classes",
+                t!(i18n, ids::DIALOG_DPC_TITLE).into(),
+                dpc(DiffPairClassesMsg::CancelRequested),
+                SIZE,
+            )
+            .subtitle(
                 t!(
                     i18n,
                     ids::DIALOG_DPC_SUBTITLE,
@@ -79,13 +86,8 @@ impl Signex {
                     "classes" => state.classes.len() as u32,
                     "pairs" => pairs
                 )
-                .into_string(),
-            ),
-            None,
-            cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
+                .into(),
+            );
         let divider = crate::kit::divider::vertical(tokens);
         let body = row![
             class_list(state, i18n, tokens),
@@ -125,30 +127,32 @@ impl Signex {
                     .boxed(),
             );
         }
-        let footer = dialog_footer_split(
-            extras,
-            vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_DPC_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::DIALOG_DPC_OK),
-                    super::graphite::call_to_action(tokens),
-                    (!is_locked).then(|| dpc(DiffPairClassesMsg::OkRequested)),
-                    tokens,
-                ),
-            ],
-        );
-        container(column![header, body, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, SIZE.0),
-        )))
-        .height(Length::Fixed(SIZE.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        let action = |kind, label: signex_i18n::Localized, on_press| FooterAction {
+            kind,
+            label: label.into(),
+            on_press,
+            icon: None,
+        };
+        let actions = vec![
+            action(FooterKind::Cancel, t!(i18n, ids::DIALOG_DPC_CANCEL), cancel),
+            action(
+                FooterKind::Primary,
+                t!(i18n, ids::DIALOG_DPC_OK),
+                (!is_locked).then(|| dpc(DiffPairClassesMsg::OkRequested)),
+            ),
+        ];
+        // The caption, a refused OK and the locked-design warning are the
+        // footer's left notes.
+        let notes = Row::<Element<'_, Message>>::with_children(extras)
+            .spacing(SP.m)
+            .align_y(iced::Alignment::Center);
+        let spec = spec.footer_element(crate::kit::dialog_footer_with(
+            tokens,
+            actions,
+            Some(notes.boxed()),
+            None,
+        ));
+        crate::kit::modal_card(tokens, spec, body.boxed(), None)
     }
 }
 

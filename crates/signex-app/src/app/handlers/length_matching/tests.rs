@@ -360,6 +360,45 @@ fn a_member_dragged_onto_another_group_moves_there_in_one_step() {
     assert_eq!(board(&app, &path).options, before);
 }
 
+/// #3519: a member let go outside the tab, where only the window's own
+/// release arrives, is let go; a later click on another group moves
+/// nothing.
+#[test]
+fn a_member_let_go_outside_the_tab_is_not_moved_by_a_later_click() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let ddr = add_ddr(&mut app);
+    send(
+        &mut app,
+        LengthMatchingMsg::NetAdded {
+            group: ddr,
+            net: "DDR_DQ6".into(),
+        },
+    );
+    let clk = add_clk(&mut app);
+    let before = board(&app, &path).options.clone();
+    send(
+        &mut app,
+        LengthMatchingMsg::MemberDragged {
+            group: ddr,
+            net: "DDR_DQ6".into(),
+        },
+    );
+    assert!(
+        app.is_pointer_drag_active(),
+        "the window's release is heard"
+    );
+    let window = iced::window::Id::unique();
+    let _ = app.update(Message::Ui(crate::app::UiMsg::DragEnd(window)));
+    assert_eq!(
+        app.document_view.panel_ctx.length_matching_ui.dragging,
+        None
+    );
+    // A plain click let go on the CLK group sends that group's release.
+    send(&mut app, LengthMatchingMsg::MemberDropped(clk));
+    assert_eq!(board(&app, &path).options, before, "nothing moved");
+}
+
 #[test]
 fn show_on_board_brings_the_board_tab_forward_with_the_net_highlighted() {
     let (mut app, path, _dir) = app();
@@ -487,6 +526,30 @@ fn delete_group_with_also_delete_rule_takes_the_rule_from_the_project() {
 }
 
 #[test]
+fn a_machine_rule_is_not_offered_as_the_projects() {
+    // The project stores no rules, so this machine's stand in for Run DRC;
+    // the group's rule there is not the project's to delete (#3519).
+    let (mut app, path, _dir) = app();
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    app.document_state.machine_rules.drc.dsl = Some(RULES.into());
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    let facts = app.document_view.panel_ctx.length_matching.clone();
+    assert!(
+        facts.is_some_and(|f| !f.groups[0].has_rule),
+        "a machine rule is not the project's"
+    );
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    send(&mut app, LengthMatchingMsg::DeleteRuleToggled(true));
+    send(&mut app, LengthMatchingMsg::GroupDeleted(group));
+    assert!(board(&app, &path).options.length_groups.is_empty());
+    assert!(
+        app.document_state.projects[0].data.rules.is_none(),
+        "the machine's rules are not stored in the project"
+    );
+}
+
+#[test]
 fn delete_group_without_the_tick_keeps_the_rule() {
     let (mut app, path, _dir) = app();
     with_rules(&mut app);
@@ -534,4 +597,74 @@ fn the_net_being_routed_is_marked_routing() {
     }));
     let facts = app.length_matching_facts().expect("the board is in view");
     assert_eq!(facts.routing, ["DDR_DQ0"]);
+}
+
+/// The report's net list with a mark only a rebuild drops.
+fn mark_facts(app: &mut Signex) {
+    let facts = app.document_view.panel_ctx.length_matching.as_mut();
+    facts.expect("facts").nets.push("MARK".into());
+}
+
+fn facts_marked(app: &Signex) -> bool {
+    let facts = app.document_view.panel_ctx.length_matching.as_ref();
+    facts.is_some_and(|f| f.nets.iter().any(|n| n == "MARK"))
+}
+
+#[test]
+fn typing_picking_and_folding_do_not_rebuild_the_length_report() {
+    // #3735 app-handlers-2-5: the report is rebuilt for edits only.
+    let (mut app, _path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    mark_facts(&mut app);
+    type_in(&mut app, LengthField::Target, "29");
+    send(
+        &mut app,
+        LengthMatchingMsg::RuleTyped {
+            group,
+            field: LengthField::Tolerance,
+            text: "0.3".into(),
+        },
+    );
+    send(&mut app, LengthMatchingMsg::GroupPicked(group));
+    send(&mut app, LengthMatchingMsg::GroupToggled(group));
+    send(
+        &mut app,
+        LengthMatchingMsg::FilterPicked(crate::panels::length_matching::LengthFilter::OutOfBand),
+    );
+    send(
+        &mut app,
+        LengthMatchingMsg::MemberDragged {
+            group,
+            net: "DDR_DQ0".into(),
+        },
+    );
+    send(&mut app, LengthMatchingMsg::DragEnded);
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    send(&mut app, LengthMatchingMsg::DeleteRuleToggled(true));
+    send(&mut app, LengthMatchingMsg::GroupDeleteCancelled);
+    assert!(facts_marked(&app), "no message above rebuilt the report");
+
+    send(
+        &mut app,
+        LengthMatchingMsg::NetAdded {
+            group,
+            net: "DDR_DQ0".into(),
+        },
+    );
+    assert!(!facts_marked(&app), "an edit rebuilds the report");
+    let facts = app.document_view.panel_ctx.length_matching.as_ref();
+    assert!(facts.is_some_and(|f| f.groups[0].members.len() == 1));
+}
+
+#[test]
+fn an_undo_of_a_group_edit_reaches_the_report() {
+    // The report follows a change made outside the Length Matching views.
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let _ = add_ddr(&mut app);
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert!(board(&app, &path).options.length_groups.is_empty());
+    let facts = app.document_view.panel_ctx.length_matching.as_ref();
+    assert!(facts.is_some_and(|f| f.groups.is_empty()), "{facts:?}");
 }

@@ -4,6 +4,8 @@
 
 use iced::Color;
 
+use super::graphite::board_ink;
+
 /// Colours of the sketch cursor marks.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(in crate::library::editor::footprint::canvas) struct CursorInk {
@@ -15,19 +17,17 @@ pub(in crate::library::editor::footprint::canvas) struct CursorInk {
     pub halo: Color,
 }
 
-/// Marks for the dark board ground.
-const LIGHT_INK: CursorInk = CursorInk {
-    mark: Color::from_rgba(0.94, 0.94, 0.94, 0.95),
-    frame: Color::from_rgba(0.55, 0.76, 1.0, 1.0),
-    halo: Color::from_rgba(0.0, 0.0, 0.0, 0.75),
-};
-
 impl CursorInk {
     /// The ink of sketch mode: it paints the board ground whatever the
     /// canvas colour (see `background::draw_backdrop`), so the ink is the
-    /// board's.
+    /// board's: light marks for the dark ground.
     pub(in crate::library::editor::footprint::canvas) fn sketch() -> Self {
-        LIGHT_INK
+        let ink = board_ink();
+        Self {
+            mark: ink.cursor_mark,
+            frame: ink.cursor_frame,
+            halo: ink.cursor_halo,
+        }
     }
 }
 
@@ -35,6 +35,13 @@ impl CursorInk {
 mod tests {
     use super::super::graphite::board_look;
     use super::*;
+
+    /// Marks for the dark board ground.
+    const LIGHT_INK: CursorInk = CursorInk {
+        mark: Color::from_rgba(0.94, 0.94, 0.94, 0.95),
+        frame: Color::from_rgba(0.55, 0.76, 1.0, 1.0),
+        halo: Color::from_rgba(0.0, 0.0, 0.0, 0.75),
+    };
 
     /// Perceived brightness of `c`, 0 (black) to 1 (white).
     fn luminance(c: Color) -> f32 {

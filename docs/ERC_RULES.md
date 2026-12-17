@@ -96,7 +96,10 @@ All four net rules read membership from the shared connectivity
 cannot see the rest of a net that leaves the sheet, so a net is skipped when it
 carries a Global, Hierarchical or Power label, touches a sheet pin or a bus
 entry, or carries a power port or power flag. Pins on a no-connect marker are
-not counted.
+not counted. A label whose text is blank, or a power port whose value is,
+names no net (`net_label_name`, #3676), so it neither carries the net off the
+sheet nor feeds it, and a blank local label does not make a net "named" for
+`single_pin_net` (#3692). A power flag counts whatever its value.
 
 "Can drive" is generous on purpose: only `Input`, `PowerInput` and
 `DoNotConnect` pins cannot. `Passive`, `Unclassified`, `Clock` and the rest
@@ -183,8 +186,16 @@ until the user runs ERC (`docs/RENDERING_RULES.md`, "ERC markers").
   its primary or peer object, its point or its net's name is in that scope;
   on a sheet the edit did not change, only findings on a net whose name
   changed elsewhere are. A change the scope cannot place (the sheet's library
-  symbols, harness objects or sheet variables) re-checks the whole sheet, and
-  so does a sheet first seen in the update that edited it.
+  symbols, harness objects or sheet variables, or its frame template, frame
+  settings, paper or font, which move what the layout rules read) re-checks
+  the whole sheet, and so does a sheet first seen in the update that edited
+  it. A frame template listing that lands with a different set of templates
+  (a template file edited, added or removed) re-checks every open sheet
+  whole. Nothing watches the template folders: an edited template file is
+  only seen when a listing runs, which is when the folders in view change
+  (a project or library opened or closed) while the sheet in view uses a
+  template, or when the Template menu opens. Until
+  then live ERC keeps checking against the templates it last listed.
 - **Quiet.** Every other finding stays as the last check left it: a live
   check never brings up findings on parts of the design nobody touched, and
   it writes no line in Messages (only a failed worker is said). It does not
@@ -299,3 +310,252 @@ the files on its own thread and names the missing ones in
 `ErcConfig::missing_images`; an image picked but not saved yet is not
 missing. The shipped profile `Signex Default` went to 1.6 for it. See
 `docs/SCHEMATIC_IMAGES.md`, "Missing files".
+
+## Timing lanes
+
+Added for #3522. Two rules about the lanes of a timing diagram on the sheet,
+both Info, in group Parts beside the annotation rules, one finding per lane
+at the centre of its band, selecting the diagram:
+
+| Rule | Message | When |
+|---|---|---|
+| `timing_lane_unmatched` | "Lane {lane} of {diagram} matches no net"; for a lane bound to a missing net, "Lane {lane} of {diagram} is bound to {net}, which is not a net of this design" | A named lane stands for no net: no net has its name, or two or more match ignoring case and none is bound, or it is bound to a net no sheet of the design names (never there, or renamed or removed since; #3575) |
+| `timing_lane_binding_stale` | "Lane {lane} of {diagram} was bound as {bound name}" | The lane was bound under another name and has been renamed since; Keep for <new name> clears it |
+
+{diagram} is the diagram's name, else its head text, else "Timing diagram
+N". Which net a lane stands for is `signex_net::link_lanes`'s answer, the one
+Properties ▸ Lanes and nets shows; the project run passes every project
+sheet's net names in `ErcConfig::project_net_names`, live ERC checks the
+sheet's own. The lanes and their bands come from the renderer's layout, so
+ERC needs no drawing; a source that does not read has no lanes and raises
+neither rule. The shipped profile `Signex Default` went to 1.7 for them. See
+`docs/architecture/snxsch-timing-diagram.md`, "Lanes and nets".
+
+## Layout rules
+
+Added for #3665 (Caner, 2026-12-07). Five rules about where things are drawn
+on a sheet, all Warning by default so no existing project starts failing a CI
+gate at `--fail-on error`. Four are in group Parts, beside
+`symbol_outside_sheet`; `unnamed_label` is in group Labels. The shipped
+profile `Signex Default` went to 1.8 for them.
+
+They read the sheet's layout as drawn (`signex_erc::SheetLayout`): each
+symbol's body box, each visible label, reference and value text box, and the
+frame's inner border and title block. One helper measures it,
+`signex_output::erc_layout::sheet_layout`, with the bundled fonts' own glyph
+widths, so Run ERC, `check_erc` and `signex-batch erc` see the same boxes on
+every machine. Live ERC runs the same check, layout measured, and takes the
+findings on what an edit touched (see "Live ERC"): a change of a sheet's
+template, frame settings, paper or font re-checks that whole sheet, and a
+template file edit re-checks every open sheet when its listing lands (only
+a listing sees the edit; see "Live ERC").
+`unnamed_label` needs no layout.
+
+Shared rules:
+
+- **Touching is not overlapping.** Two boxes overlap only when they share
+  area, more than 1 µm (the `pt_key` step) in both directions. Boxes that
+  meet at an edge or a corner, or within float noise of one, do not. An
+  object on the inner border line is inside it, and a wire that runs along
+  or ends on the title block's edge does not cross it.
+- **One finding per object or pair.** A pair is reported once, and every
+  run lists the findings in the same order. In a pair of parts or of two
+  texts, the one with the lower uuid (for texts, the lower owner uuid, then
+  label, reference, value) comes first and is the finding's object; in a
+  text over a body, the text always is, the body its peer. Parts are named by designator (a power port by its net name),
+  labels by their text, in quotes.
+- **No frame, no check.** A sheet whose layout has no inner border is not
+  checked by `object_outside_border`, and one with no title block is not
+  checked by `title_block_collision`: the sheet draws no border (Page
+  Options turns it off) or no title block, or the run cannot read its
+  template. There is no fallback to the paper edge. A sheet that names no
+  template is checked on the standard frame it draws.
+- **Batch and unfound templates.** `signex-batch erc` reads the project's
+  `templates/frames` and the built-ins, not the open libraries Run ERC reads.
+  A sheet naming any template id batch can't find (an open library's, a
+  typo, a deleted file) is checked with no border and no title block, so
+  those two rules skip it there while Run ERC checks it on the template it
+  draws. Batch says so on stderr, once per sheet, naming the sheet and the
+  template id, so a CI run never skips silently. Caner 2026-12-08.
+
+| Rule | Message | When |
+|---|---|---|
+| `part_overlap` | "Parts '{a}' and '{b}' overlap" | Two symbol bodies share area. At the middle of the shared area; selects the first part, the second is its peer. |
+| `text_overlap` | "{text} overlaps {other}", e.g. "Label 'SDA' overlaps the body of 'U3'", "Value of 'R1' overlaps label 'SDA'" | A label's, reference's or value's text box shares area with a symbol body, or with another label's, reference's or value's box. At the label's anchor, or the field's part's. |
+| `object_outside_border` | "Part '{part}' extends outside the sheet border", "Wire from (x, y) to (x, y) mm extends outside the sheet border", "Label '{text}' extends outside the sheet border" | A symbol body, a wire or a label's text box is not wholly inside the inner border, even partly. A wire's finding sits at its end outside. |
+| `title_block_collision` | "{object} overlaps the title block" | A symbol body, a wire, a label's text or a part's reference or value shares area with the title block. |
+| `unnamed_label` | "{Net / Global / Hierarchical / Power} label at (x, y) mm has blank text" | A label whose text is empty or only whitespace. Connectivity uses the same test (`net_label_name`, #3676): such a label names no net and joins nothing. |
+
+`text_overlap` scope: a part's own reference and value are not checked
+against its own body, nor against each other; autoplace sets them on or beside
+the body on purpose. Every other pair is checked: a label over any body, a
+part's field over another part's body, and any two texts of different owners.
+A value box is the value as the page shows it without the project's special
+strings; a hidden field has no box.
+
+### How `object_outside_border` differs from `symbol_outside_sheet`
+
+`symbol_outside_sheet` (Info) tests one point, a symbol's anchor, against the
+paper. `object_outside_border` (Warning) tests what is drawn, a symbol's body,
+a wire or a label's text, against the frame's inner border. A part whose body
+hangs over the border, or a label whose text runs off it, is only the second;
+a symbol off the paper is both, two findings for one object. Both are kept as
+they are.
+
+The canvas's off-sheet cue (#3845) uses the same boxes and the same test
+(`Aabb::holds_box`) on the frame the sheet draws on screen, so an object the
+canvas outlines as outside the border is one Run ERC's
+`object_outside_border` reports.
+
+## Layout policy rules
+
+Added for #3666 (Caner, 2026-12-08). Six rules that check the project's
+layout rules (`rules.layout` in the `.snxprj`, see
+[`snxprj-format.md`](architecture/snxprj-format.md#project-scoped-rules-1085)),
+in their own group, Layout policy, all Warning by default. They check
+nothing until the project sets a policy or a sheet rule: the default policy
+is `none`, so a project without layout rules has no finding. The shipped
+profile `Signex Default` went to 1.9 for them. The layout rules are part of
+the project's rule set: they enter the rule-set hash a profile records and
+the ERC report's (only when the project has any, so every hash recorded
+before stays valid), Save as profile writes them, and a project seeded from a
+profile takes them. Their `rule_source` is `project`, the only place they
+live.
+
+**Net drawing policies.** A net's policy is its own entry, else its class's,
+else the default (`LayoutRules::policy_for`). The class is the one the
+netlist gives the net (a directive), else the first class of the project's
+net-class table holding one of its names. The net is looked up by its
+exported name, then by every name a member gives it (a label, a power port,
+a sheet pin), so a child net is found by its port name. The four rules read
+the stitched project netlist and its member index, the nets the export
+writes, and run in the project pass only: a sheet checked on its own, or a
+run with no project root, checks no policy. Each finding is filed under the
+sheet it is on, once per sheet however many times it is placed.
+
+A *wire tree* is what wires and junctions join on one sheet, with no label
+or name join (the physical half of `signex_net::SheetConnectivity`). A pin
+is on the tree whose wire end or junction is at its tip, a label on the tree
+whose wire it sits on.
+
+| Rule | Message | When |
+|---|---|---|
+| `net_policy_direct` | "Net {net} is drawn as {n} separate wire trees on sheet {sheet}; its policy is Direct" | The net's wires on one sheet are more than one tree, so some are joined only by a name. At the second tree's first wire (sheet order). |
+| `net_policy_label` | "Pin {pin} on net {net} has no {net} label; its policy is Label" | A pin's own tree holds no label of the net (net, global, hierarchical or power label) and no power port of it, or holds one that an earlier pin (by designator) already takes. At the pin. Caner 2026-12-08. |
+| `net_policy_power` | "Net {net} reaches {pin} by a wire, not a power port; its policy is Power" | A pin's own tree holds no power port of the net (it is joined by a label or a wire), or holds one an earlier pin already takes, so the pin hangs off another pin's wire. At the pin. |
+| `net_policy_port` | "Net {net} crosses to sheet {sheet} without a sheet port; its policy is Port" | The net reaches a sheet from its first sheet other than through sheet ports (a child's hierarchical label meeting a sheet pin of the sheet that places it): by a global label or a power port. On that sheet, at its first global label or power port. |
+
+`{pin}` is `designator.number`; `{net}` is the exported net name. A pin
+counts only once per tree: Label and Power ask for a label or a port *at
+each pin*, so two pins wired together share one, and the second is a
+finding. A power port's own pin is no part's pin.
+
+**Sheet rules.** A project sheet takes the rule of its template, else of its
+paper size (`A4`, `A3 portrait` is `A3`), else the `other` rule
+(`LayoutRules::sheet_rule_for`); a loose sheet (an open tab outside the
+project) takes none. They read the sheet's measured layout, as the layout
+rules above do, so live ERC, `check_erc` and `signex-batch erc` see the same
+bodies.
+
+| Rule | Message | When |
+|---|---|---|
+| `sheet_min_spacing` | "Parts '{a}' and '{b}' are {gap} mm apart; the sheet rule asks {min} mm" | Two part bodies whose shortest distance (the gap between their boxes, diagonal at a corner) is under `min_spacing_mm`, with the 1 µm slack: bodies exactly the spacing apart pass, and touching bodies are 0.00 mm apart. Bodies that overlap are left to `part_overlap`; power ports are not parts. In the middle of the gap; selects the first part, the second is its peer. |
+| `sheet_keepout` | "Part '{part}' lies in keepout '{name}'" | A symbol body (a power port's too) shares area with a keepout, placed at the inner border's top-left corner plus its `x`, `y`, y down. Touching is not overlapping. A sheet with no inner border is not checked. At the part. |
+
+## Layout policy in the app {#layout-policy-in-the-app}
+
+Added for #3666 (mockup rows m232-m235; Caner decided them 2026-12-08). Every
+surface below edits through the path the agent commands take
+(`project_tab/layout/`, `ui_edits.rs`): a press and a command leave the same
+rules or modules, one undo step each. Code: `app/schematic_layout/`.
+
+**The Layout page.** The Electrical Rules Check dialog has a switch at its
+top: *Rules and pin matrix* (the rule list beside the matrix, as before) and
+*Layout*, live while the sheet in view belongs to a project. Design ▸
+Schematic Layout Rules… opens the dialog on Layout; Tools ▸ Electrical Rules
+Check opens it on Rules and pin matrix. The page edits a draft of the
+project's `rules.layout` with the same edits the commands make
+(`LayoutRules::set_net_policy`, `set_min_spacing`, `add_keepout`,
+`remove_keepout`); **Apply** stores the draft as one step of the project's
+rule history, **Cancel** (or closing the dialog) drops it, **Reset to shipped
+profile** puts the shipped profile's layout rules (none) in the draft, and
+**Run ERC** applies, then runs.
+
+- *Net drawing policies*: the Default policy (None (not checked), the shipped
+  default, or Direct, Label, Power, Port), then one row per net class and per
+  net that has a policy of its own, with its kind, its policy, the rule that
+  checks it, and ✕, which takes the row out so the net follows the level
+  above. Find filters the rows. Add net class… lists the project's classes
+  and Add net… the nets the app holds in memory (the open sheets and the last
+  project net index; no file is read), less the ones with a row; a new row
+  starts at the default's policy, Direct while the default checks nothing.
+  Rows are for nets and net classes only.
+- *Sheet rules*: the Applies-to list (Template: id, Sheet size: A3, All
+  other sheets; a template row wins over a size row), Add sheet size or
+  template… (the open sheets' templates and sizes and A4 to A0), then the
+  picked rule's minimum spacing between symbol bodies (text overlaps stay
+  with `text_overlap`) and its keepouts, in mm from the top-left corner of
+  the frame's inner border. A cell keeps what is typed until Apply; a value
+  the rules cannot take is drawn refused and keeps Apply from storing, with a
+  line in Messages. The preview draws the paper and inner border of an open
+  sheet the rule applies to, with its keepouts dashed. Draw on a sheet
+  applies the draft, closes the dialog and arms the keepout tool.
+
+**Draw Keepout.** The tool (Design ▸ Schematic Layout Rules ▸ Draw Keepout,
+the sheet menu's Sheet Rules ▸ Draw Keepout, the page's Draw on a sheet)
+takes two clicks on the sheet in view; the rectangle becomes a keepout of
+the sheet's template rule, else its size rule, named the first free "Keepout
+N", stored to 0.01 mm from the inner border's corner, one undo step. A sheet
+that draws no inner border takes none and says so.
+
+**View ▸ Show Sheet Keepouts** draws the keepouts of the rule each sheet is
+checked with as dashed boxes on the canvas. Keepouts are check data: they
+are not printed or exported. The switch is off at launch and not saved; the
+row shows a check mark while it is on, in the window's menu bar and the
+native one. While the keepout tool is on, the status bar asks for the first
+corner, then the opposite one.
+
+**Drawing Policy on the canvas.** On a net (the project's net index, else a
+selected label) the selection menu's Drawing Policy submenu sets Direct,
+Label, Power or Port at once; Use net class takes the net's row out; Use
+default gives the net a row at the default's policy (or takes it out while
+the default is None); Edit Drawing Policy… opens the page on the net's row.
+Each pick is one undo step. A net class row of the Net Classes panel has
+the same Drawing Policy submenu on its right-click menu (Direct, Label,
+Power, Port, Use default, which takes the class's row out), through the
+path `set_net_drawing_policy target=class:<name>` takes.
+
+**The Modules panel** (View ▸ Modules, mockup row m234) lists the project's
+modules: title, core (or "no core") and part count, the members while the
+module is unfolded (★ on the core, Make Core on the others), and how many
+parts of the open sheets are in no module. Find filters by title or member.
+Its + (and Design ▸ Modules ▸ New Module from Selection, and the sheet
+menu's Module ▸ New Module from Selection) makes a module of the selected
+parts with the part of most pins as core, and opens its title for typing.
+Picking a module selects its parts on the sheet in view; the picked module's
+foot holds Rename… (also a double-click on the title), Set Core from
+Selection, Add Selected Parts, Remove Selected Parts, Select Members and
+Delete Module. The sheet menu's Module submenu adds the selection to a
+module or takes it out of whichever holds it. A part belongs to one module:
+adding it to another moves it, and Messages says "C3 moved from module
+Filter to module Buck". There is no canvas hull. A module's right-click
+menu holds the foot's actions, and F2 renames the picked module while the
+pointer is over the panel.
+
+**Findings.** The six rules' findings sit under a Layout policy heading in
+the ERC panel, after the other rules. A selected or hovered finding of a net
+policy rule offers Edit Drawing Policy… (the page on its net's row); one of
+`sheet_min_spacing` or `sheet_keepout` offers Edit Sheet Rules… (the page on
+the rule its sheet is checked with). They are row actions beside Show and
+Waive, and a finding's right-click menu lists the same actions: Show, Add
+No-Connect, Waive net, Waive and the way to its rule, as the row offers
+them. The three panel row menus share one overlay
+(`view/context_menu/layout_row_menu.rs`); each row closes the menu, then
+runs its button's message.
+
+**Live ERC and profiles.** A change of the project's layout rules (a
+command, Apply, a canvas pick, an undo or redo) has the next live check
+take every open sheet whole, as a template change does. Update from profile
+lists a profile's differing layout rules as one line and adopts them with
+the ERC and DRC rules, so a project that took a profile carrying layout
+rules reads the profile's name, not "(modified)".

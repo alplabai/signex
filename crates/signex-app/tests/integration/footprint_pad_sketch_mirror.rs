@@ -83,9 +83,10 @@ fn point_xy(sketch: &SketchData, id: SketchEntityId) -> Option<(f64, f64)> {
 ///
 /// This is the boundary the wave-1 tests never crossed. All three
 /// editor-side ownership fields — `sketch_entity_id`,
-/// `corner_entity_ids`, `shape_params` — are session-volatile:
+/// `corner_entity_ids`, `shape_params` — were session-volatile:
 /// `EditorPad::from_pad` sets every one of them to `None` / empty
-/// because none has a home on `Pad`. So on reopen the pad owned
+/// because none has a home on `Pad` (`shape_params` is seeded back
+/// from `PadAttr::shape_params` since #3737). So on reopen the pad owned
 /// nothing AND had no link at all, and `mirror_move_pad_in_sketch`
 /// early-returned on the missing link before ownership even mattered.
 /// The pad's whole RoundRect outline stayed where it was minted while
@@ -113,8 +114,14 @@ fn issue142_reopened_pad_still_moves_its_whole_outline() {
         "reopened pad must be relinked to its sketch centre"
     );
     assert!(
-        content.pads[0].corner_entity_ids.is_none() && content.pads[0].shape_params.is_empty(),
-        "the volatile fields are still empty — the durable ledger is what has to carry this"
+        content.pads[0].corner_entity_ids.is_none(),
+        "the bbox corners are still volatile — the durable ledger is what has to carry them"
+    );
+    // #3737: the shape-parameter ledger is durable now, seeded back from
+    // `PadAttr::shape_params` on open.
+    assert!(
+        content.pads[0].shape_params.contains_key("corner_r_ne_arc"),
+        "the reopened pad must carry its corner Arc sidecars from its PadAttr"
     );
 
     let (dx, dy) = (3.0, -2.0);

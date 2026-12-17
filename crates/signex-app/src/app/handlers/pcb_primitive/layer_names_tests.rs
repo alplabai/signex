@@ -10,7 +10,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::panels::pcb_primitive_properties::{PcbPrimitiveFacts, TrackFacts};
 
 /// Four copper layers and a track on the second inner one.
-fn board() -> PcbBoard {
+pub(super) fn board() -> PcbBoard {
     let layer = |id: u8, name: &str| json!({"id": id, "name": name, "layer_type": "signal"});
     serde_json::from_value(json!({
         "uuid": Uuid::from_u128(1),
@@ -28,7 +28,7 @@ fn board() -> PcbBoard {
     .unwrap()
 }
 
-fn track_facts(app: &mut Signex, path: &std::path::Path) -> TrackFacts {
+pub(super) fn track_facts(app: &mut Signex, path: &std::path::Path) -> TrackFacts {
     app.select_pcb_items(&[ItemRef::Track(Uuid::from_u128(7))]);
     let board = app.document_state.pcb_board(path).expect("board").clone();
     match app.pcb_primitive_facts(path, &board) {

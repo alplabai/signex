@@ -3,7 +3,7 @@
 
 use crate::annotate_undo::{AnnotateUndo, annotate_undo_label};
 use iced::widget::{Column, row};
-use iced::{Alignment, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_widgets::{button, text};
 
@@ -56,7 +56,7 @@ pub(super) fn content_annotation<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             .spacing(SP.m)
             .align_y(Alignment::Center),
         )
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(PrefMsg::DraftAnnotateUndo(scope))
         .style(crate::styles::ghost_button(t))
         .boxed()
@@ -70,13 +70,9 @@ pub(super) fn content_annotation<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             .size(TS.body)
             .color(accent),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .on_press(PrefMsg::Nav(PrefNav::Editing))
-    .style(move |_: &Theme, _| button::Style {
-        background: None,
-        text_color: accent,
-        ..button::Style::default()
-    });
+    .style(crate::kit::button::flat_ink(accent));
 
     setting_row::page(vec![
         setting_row::page_heading(

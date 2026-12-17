@@ -7,6 +7,7 @@ mod copper_drawings;
 mod drill_slots;
 mod end_caps;
 pub(crate) mod fixture;
+mod footprint_copper;
 mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
@@ -14,9 +15,11 @@ mod layer_sizes;
 mod odb;
 mod odb_eda;
 mod origin;
+mod oval_barrel;
 mod panel;
 mod pockets;
 mod reference_sign;
+mod removed_rings;
 mod same_net;
 mod via_protection;
 mod via_protection_spec;
@@ -406,7 +409,8 @@ fn a_full_width_text_frame_line_stays_inside_its_box() {
     let frame = super::frame::FabFrame::of(&board);
     let mut images = super::collect::Images::new();
     let mut tally = super::notes::Tally::default();
-    super::text::texts(&mut images, &board, frame, &mut tally);
+    let names = super::net_names::NetNames::first_entry(&board);
+    super::text::texts(&mut images, (&board, &names), frame, &mut tally);
     assert_eq!(tally.skipped, 0);
     let left = frame.of_mm(p(0.0, 0.0), "left").unwrap().x;
     let right = frame.of_mm(p(20.0, 0.0), "right").unwrap().x;
@@ -448,7 +452,8 @@ fn a_text_frame_line_break_writes_a_second_line_below_the_first() {
         let frame = super::frame::FabFrame::of(&board);
         let mut images = super::collect::Images::new();
         let mut tally = super::notes::Tally::default();
-        super::text::texts(&mut images, &board, frame, &mut tally);
+        let names = super::net_names::NetNames::first_entry(&board);
+        super::text::texts(&mut images, (&board, &names), frame, &mut tally);
         assert_eq!(tally.skipped, 0, "{text:?}");
         let mut ys: Vec<f64> = Vec::new();
         for mark in images.values().flatten() {
@@ -520,6 +525,7 @@ fn via_on(id: u128, at: Point, via_type: ViaType, layers: &[&str]) -> Via {
         unknown_columns: Default::default(),
         attributes: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
     }
 }

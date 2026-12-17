@@ -95,8 +95,8 @@ mod tests {
         let id = ThemeId::GraphiteDark;
         let tokens = SelectedSegmentLook::Neutral.apply(id, theme_tokens(id));
         let e = tokens.extended;
-        assert_eq!(e.selected_segment, Some(Color::from_hex("#3D4047")));
-        assert_eq!(e.selected_segment_ink, Some(Color::from_hex("#FFFFFF")));
+        assert_eq!(e.selected_segment, Color::parse_hex("#3D4047"));
+        assert_eq!(e.selected_segment_ink, Color::parse_hex("#FFFFFF"));
         assert_eq!(e.selected_segment_shadow, e.shadow);
     }
 
@@ -106,8 +106,8 @@ mod tests {
         let e = SelectedSegmentLook::Accent
             .apply(id, theme_tokens(id))
             .extended;
-        assert_eq!(e.selected_segment, Some(Color::from_hex("#C2552D")));
-        assert_eq!(e.selected_segment_ink, Some(Color::from_hex("#FFFFFF")));
+        assert_eq!(e.selected_segment, Color::parse_hex("#C2552D"));
+        assert_eq!(e.selected_segment_ink, Color::parse_hex("#FFFFFF"));
         assert_eq!(e.selected_segment_shadow.map(|c| c.a), Some(0));
     }
 
@@ -123,15 +123,15 @@ mod tests {
         ] {
             let base = theme_tokens(id);
             let e = SelectedSegmentLook::Neutral.apply(id, base).extended;
-            assert_eq!(e.selected, Some(Color::from_hex(neutral)), "{id:?}");
-            assert_eq!(e.selected_ink, Some(Color::from_hex(neutral_ink)), "{id:?}");
+            assert_eq!(e.selected, Color::parse_hex(neutral), "{id:?}");
+            assert_eq!(e.selected_ink, Color::parse_hex(neutral_ink), "{id:?}");
             // Unset: theme_ext falls back to the hover colour.
             assert_eq!(e.selected_hover, None, "{id:?}");
             assert_ne!(e.selected, Some(base.selection), "{id:?}");
             assert_ne!(e.selected, e.accent_soft, "{id:?}");
             let e = SelectedSegmentLook::Accent.apply(id, base).extended;
-            assert_eq!(e.selected, Some(Color::from_hex("#C2552D")), "{id:?}");
-            assert_eq!(e.selected_ink, Some(Color::from_hex("#FFFFFF")), "{id:?}");
+            assert_eq!(e.selected, Color::parse_hex("#C2552D"), "{id:?}");
+            assert_eq!(e.selected_ink, Color::parse_hex("#FFFFFF"), "{id:?}");
             let glow = Color::new(0xC2, 0x55, 0x2D, 64);
             assert_eq!(e.selected_hover, Some(glow), "{id:?}");
         }

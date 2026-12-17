@@ -485,6 +485,154 @@ fn the_toolbar_is_one_row_when_wide_and_two_when_narrow() {
     );
 }
 
+/// #3995, mockup row 86: CLASS, DOCUMENT, SOURCE and TIME are as wide as
+/// their longest value and MESSAGE takes the rest; in a narrow dock the row
+/// still ends inside the pane.
+#[test]
+fn the_fixed_columns_fit_their_values_and_message_takes_the_rest() {
+    let ctx = toolbar_ctx();
+    let i18n = I18n::en_us();
+    let rows = shown(&ctx.diagnostics, &ctx.validation.messages, false, &i18n);
+    let [class_w, document_w, source_w, _] = column_widths(&i18n, &rows);
+    let window = iced::Size::new(1400.0, 400.0);
+    let laid = lay_out_texts(view_messages(&ctx), window);
+    let x = |label: &str| crate::layout_probe::find(&laid, label).bounds.x;
+    assert!(
+        (x("DOCUMENT") - x("CLASS") - class_w).abs() < 1.0,
+        "{laid:#?}"
+    );
+    assert!(
+        (x("SOURCE") - x("DOCUMENT") - document_w).abs() < 1.0,
+        "DOCUMENT is {} px, measured {document_w}",
+        x("SOURCE") - x("DOCUMENT")
+    );
+    assert!(
+        (x("MESSAGE") - x("SOURCE") - source_w).abs() < 1.0,
+        "SOURCE is {} px, measured {source_w}",
+        x("MESSAGE") - x("SOURCE")
+    );
+    assert!(
+        x("TIME") - x("MESSAGE") > window.width / 2.0,
+        "MESSAGE takes the rest: {laid:#?}"
+    );
+    let narrow = iced::Size::new(360.0, 400.0);
+    let laid = lay_out_texts(view_messages(&ctx), narrow);
+    let time = crate::layout_probe::find(&laid, "TIME").bounds;
+    assert!(time.x + time.width <= narrow.width + 1.0, "{time:?}");
+}
+
+/// #3995, mockup row 86: the sheet name is mono at full ink, the source in
+/// muted ink.
+#[test]
+fn the_document_is_mono_and_the_source_muted() {
+    let mut ctx = toolbar_ctx();
+    for id in [
+        signex_types::theme::ThemeId::GraphiteLight,
+        signex_types::theme::ThemeId::GraphiteDark,
+    ] {
+        ctx.tokens = signex_types::theme::theme_tokens(id);
+        let look = cell_look(&ctx.tokens);
+        let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+        assert_eq!(look.document_font, mono, "{id:?}");
+        assert_eq!(
+            look.document_ink,
+            theme_ext::text_primary(&ctx.tokens),
+            "{id:?}"
+        );
+        assert_eq!(look.source_ink, resolve(&ctx.tokens).ink3, "{id:?}");
+        assert_ne!(look.source_ink, look.document_ink, "{id:?}");
+        assert_eq!(look.time_ink, resolve(&ctx.tokens).ink4, "{id:?}");
+        assert_ne!(look.time_ink, look.source_ink, "{id:?}");
+    }
+    let laid = lay_out_texts(view_messages(&ctx), iced::Size::new(1400.0, 400.0));
+    let drawn = crate::layout_probe::find(&laid, "power.snxsch").bounds;
+    let in_mono = crate::layout_probe::natural::<PanelMsg>(
+        text(UserText::new("power.snxsch"))
+            .size(TS.body)
+            .font(crate::fonts::iced_font_for_family(
+                crate::fonts::CHROME_MONO_FONT,
+            ))
+            .boxed(),
+        "power.snxsch",
+    );
+    assert!(
+        (drawn.width - in_mono.width).abs() < 0.5,
+        "drawn {drawn:?}, mono {in_mono:?}"
+    );
+}
+
+/// #3995, mockup row 86: the header labels are caption size, weight 500,
+/// in the faint ink.
+#[test]
+fn the_header_labels_are_caption_medium_and_faint() {
+    let mut ctx = toolbar_ctx();
+    for id in [
+        signex_types::theme::ThemeId::GraphiteLight,
+        signex_types::theme::ThemeId::GraphiteDark,
+    ] {
+        ctx.tokens = signex_types::theme::theme_tokens(id);
+        let heading = heading_style(&ctx.tokens);
+        assert_eq!(heading.text_size, TS.caption, "{id:?}");
+        assert!(heading.medium, "{id:?}");
+        assert_eq!(heading.ink, resolve(&ctx.tokens).ink4, "{id:?}");
+        assert_eq!(heading.band, None, "{id:?}");
+        assert!(heading.rule, "{id:?}");
+    }
+    let laid = lay_out_texts(view_messages(&ctx), iced::Size::new(1400.0, 400.0));
+    let drawn = crate::layout_probe::find(&laid, "MESSAGE").bounds;
+    let caption_medium = crate::layout_probe::natural::<PanelMsg>(
+        text(UserText::new("MESSAGE"))
+            .size(TS.caption)
+            .font(iced::Font {
+                weight: iced::font::Weight::Medium,
+                ..signex_widgets::ui_font::regular()
+            })
+            .boxed(),
+        "MESSAGE",
+    );
+    assert!(
+        (drawn.width - caption_medium.width).abs() < 0.5
+            && (drawn.height - caption_medium.height).abs() < 0.5,
+        "drawn {drawn:?}, caption medium {caption_medium:?}"
+    );
+}
+
+/// #3995, mockup row 86: the header sits on the panel colour, no band,
+/// with the hairline under it.
+#[test]
+fn the_header_has_no_band_and_a_rule_under_it() {
+    use crate::kit::table::{HEADER_BAND_ID, HEADER_RULE_ID};
+    use crate::panels::section_header_tests::pixel;
+    use iced::advanced::widget::Id;
+    let mut ctx = toolbar_ctx();
+    for id in [
+        signex_types::theme::ThemeId::GraphiteLight,
+        signex_types::theme::ThemeId::GraphiteDark,
+    ] {
+        ctx.tokens = signex_types::theme::theme_tokens(id);
+        let window = iced::Size::new(900.0, 300.0);
+        let laid = lay_out_texts(view_messages(&ctx), window);
+        let at = |label: &str| crate::layout_probe::find(&laid, label).bounds;
+        let x = (at("TIME").x - 8.0) as usize;
+        let header_y = at("MESSAGE").center_y() as usize;
+        let row_y = at("library not opened").center_y() as usize;
+        let pixels = crate::layout_probe::draw_pixels(view_messages(&ctx), window);
+        let width = window.width as usize;
+        let header = pixel(&pixels, width, x, header_y);
+        let ground = pixel(&pixels, width, x, row_y);
+        assert!(
+            header.iter().zip(ground).all(|(h, g)| h.abs_diff(g) <= 2),
+            "{id:?}: header {header:?}, row ground {ground:?}"
+        );
+        let [sr, sg, sb, _] = resolve(&ctx.tokens).sunken.into_rgba8();
+        assert_ne!(header, [sr, sg, sb], "{id:?}: no sunken band");
+        let boxes = crate::layout_probe::lay_out_containers(view_messages(&ctx), window);
+        let count = |name: &'static str| boxes.iter().filter(|(i, _)| *i == Id::new(name)).count();
+        assert_eq!(count(HEADER_BAND_ID), 1, "{id:?}");
+        assert_eq!(count(HEADER_RULE_ID), 1, "{id:?}");
+    }
+}
+
 mod screens {
     use super::*;
 

@@ -20,7 +20,8 @@
 #             none of the helpers that log directly (`log_sheet_repairs`,
 #             `report_bare_pin_taps`, `report_unrecognized_sheet_size`,
 #             `warn_if_read_only`). A line for Messages is a Notice.
-#   no_traits The module declares no `trait` and no `impl .. for ..`.
+#   no_traits The module declares no `trait`, no `impl .. for ..` and no
+#             `macro_rules!`, whose body can expand to one (#2708).
 #   closures  No closure or fn-pointer type (`impl FnOnce(..)`, `F: Fn(..)`,
 #             `fn(..)`): wrapper code never runs inside the core half.
 #   removal   The module drops an engine in exactly two places (#2326 D5):
@@ -35,13 +36,14 @@
 #
 # All read the code through ast-grep, so comments do not count. Test code is
 # left out: files named `tests.rs` or `*_tests.rs`, anything under a `tests/`
-# or `*_tests/` folder, and items under `#[cfg(test)]`.
+# or `*_tests/` folder, and items under `#[cfg(test)]`. That such a file is
+# test code is checked by scripts/check_test_mod_cfg.sh (#2708).
 #
 # Blind spots: those of scripts/check_sheet_change_seam.sh (a renamed import is
-# caught at the import only; a macro-generated method is not guarded; a second
-# fn of a listed name in that file counts as the wrapper; a local binding named
-# like a core function counts as a use; a production file named like a test is
-# skipped). The removal rule reads the `engines` field by name: a destructured
+# caught at the import only; a macro-generated method is not guarded, and a
+# macro defined outside the module and called in it is not read; a second fn
+# of a listed name in that file counts as the wrapper; a local binding named
+# like a core function counts as a use). The removal rule reads the `engines` field by name: a destructured
 # `let Self { engines, .. } = self` or a write over all of `*self` is not seen.
 # An overwrite is not counted as a drop: `engines.insert(<path>, ..)` over a
 # path that already holds an engine (it returns `Some`), or a write through
@@ -191,9 +193,9 @@ drops="$(hits document-load-engine-drop)"
 in_err="$(hits document-load-engines-remove-err)"
 sync_clear="$(hits document-load-sync-clear)"
 if [[ -n "$traits" ]]; then
-  echo "Load seam guard: FAIL — $CORE declares a trait or a trait impl:"
+  echo "Load seam guard: FAIL — $CORE declares a trait, a trait impl or a macro_rules!:"
   printf '%s\n' "$traits" | awk '{ print "  " $0 }'
-  echo "  A trait method would reach the core half past the wrapper list (#2704); use an inherent fn."
+  echo "  A trait method would reach the core half past the wrapper list (#2704), and a macro can generate one (#2708); use an inherent fn."
   fail=1
 fi
 if [[ -n "$gui" ]]; then
@@ -226,4 +228,4 @@ fi
 if (( fail )); then
   exit 1
 fi
-echo "Load seam guard: OK — the core half is called only by the $count listed wrappers (#2704); no GUI names, traits or closures in $CORE; engines dropped only in the Err arm and the sync fallback."
+echo "Load seam guard: OK — the core half is called only by the $count listed wrappers (#2704); no GUI names, traits, macro_rules! or closures in $CORE; engines dropped only in the Err arm and the sync fallback."

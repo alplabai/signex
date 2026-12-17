@@ -104,6 +104,7 @@ impl Default for LibraryState {
             external_poll_stall_reported: false,
             external_poll_failure_reported: false,
             pricing_refresh: None,
+            bom_refresh: None,
             writes: Default::default(),
             owed_cascades: Default::default(),
             closing: Default::default(),
@@ -616,6 +617,7 @@ impl LibraryState {
     /// checks the flag between rows and again before it saves, so nothing is
     /// written after this returns. Used on app quit.
     pub fn cancel_pricing_refresh(&self) {
+        self.cancel_bom_refresh();
         if let Some(run) = &self.pricing_refresh {
             run.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         }
@@ -624,6 +626,7 @@ impl LibraryState {
     /// Stop the walk if it is for one of `libraries` (a library
     /// unmounting).
     pub fn cancel_pricing_refresh_of(&self, libraries: &[PathBuf]) {
+        self.cancel_bom_refresh_of(libraries);
         if let Some(run) = &self.pricing_refresh
             && libraries.contains(&run.library_path)
         {
@@ -736,6 +739,24 @@ impl LibraryState {
         if self.is_stock_root(path) {
             return ComponentsMountSource::Stock;
         }
+        self.non_stock_mount_source(path, project_paths)
+    }
+
+    /// [`Self::mount_source_for`] of the mounted library at `root`, for
+    /// `view`: the stock library is the mount `update` recorded in
+    /// `stock_library`, so no path is resolved on disk.
+    pub fn open_mount_source(&self, root: &Path) -> ComponentsMountSource {
+        if self.is_stock_mount(root) {
+            return ComponentsMountSource::Stock;
+        }
+        self.non_stock_mount_source(root, &[])
+    }
+
+    fn non_stock_mount_source(
+        &self,
+        path: &Path,
+        project_paths: &[PathBuf],
+    ) -> ComponentsMountSource {
         if project_paths.iter().any(|p| p == path) {
             return ComponentsMountSource::Project;
         }

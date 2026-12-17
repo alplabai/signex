@@ -720,3 +720,13 @@ fn the_icon_strip_scrolls_in_a_short_window() {
         "scrolled to its end, the strip's last row is not under the cursor: {scrolled:?}"
     );
 }
+
+/// The boot time comes from the clock port: a fixed clock pins it.
+#[test]
+fn the_boot_time_is_read_from_the_clock_port() {
+    let at = chrono::DateTime::parse_from_rfc3339("2026-12-13T09:30:00+03:00")
+        .expect("a valid instant")
+        .with_timezone(&chrono::Local);
+    let state = StartScreenState::at_boot_on(&crate::io_ports::Clock::Fixed(at));
+    assert_eq!(state.now, Some(at.with_timezone(&Utc)));
+}

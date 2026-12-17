@@ -27,10 +27,6 @@ use crate::pcb_canvas::layer_style;
 
 type Ran = (CommandOutcome, Task<Message>);
 
-/// The largest file an import reads: far past any board drawing, and a
-/// stray pick of a huge file is refused instead of read into memory.
-const MAX_DXF_BYTES: u64 = 64 * 1024 * 1024;
-
 impl Signex {
     pub(crate) fn handle_dxf_import(&mut self, event: DxfImportMsg) -> Task<Message> {
         match event {
@@ -194,7 +190,7 @@ impl Signex {
             engine.board(),
             &text,
             target,
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         )
         .map_err(|e| e.to_string())?;
         let step = CheckedStep {
@@ -227,6 +223,7 @@ fn read_dxf(
     let reading = path.clone();
     Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (read_text does file IO itself; census edit rule)
             tokio::task::spawn_blocking(move || read_text(&reading))
                 .await
                 .map_err(|e| format!("the read did not finish: {e}"))
@@ -244,23 +241,10 @@ fn read_dxf(
     )
 }
 
-pub(super) fn read_text(path: &Path) -> Result<String, String> {
-    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-    if size > MAX_DXF_BYTES {
-        return Err(format!(
-            "the file is {size} bytes, more than the {MAX_DXF_BYTES} a DXF import reads"
-        ));
-    }
-    std::fs::read(path)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .map_err(|e| e.to_string())
-}
+/// The one DXF read every import shares (#3750).
+pub(super) use super::dxf_text::read_dxf_text as read_text;
 
-pub(super) fn file_label(path: &Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string())
-}
+pub(super) use crate::app::state::sheet_refs::file_label;
 
 /// The command run without operands: the file dialog, for the outline or
 /// the active layer.

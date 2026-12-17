@@ -14,10 +14,11 @@ use crate::template::{FramePrimitive, FrameTextAnchor};
 ///
 /// The frame is lowered for the sheet's own paper and placed with the same
 /// [`PageTransform`] as the content, which lays out that paper rectangle
-/// while the frame is on, so the page matches the canvas (#1134). A chosen
-/// template supplies its frame and title block; otherwise the standard ones
-/// the canvas draws are used. The sheet's own frame settings then decide
-/// the border, the zone counts and whether the title block is drawn.
+/// while the frame is on, so the page matches the canvas (#1134). The
+/// sheet's template in `opts.sheet_templates` supplies the margin and the
+/// title block, else the standard ones; the sheet's own frame settings
+/// decide the border, the zone counts and whether the title block is drawn
+/// ([`crate::template::Template::sheet_frame`], as the canvas does, #3510).
 pub(crate) fn sheet_frame_elements(
     sheet: &crate::SheetSnapshot,
     opts: &PdfOptions,
@@ -29,29 +30,23 @@ pub(crate) fn sheet_frame_elements(
     if !opts.include_title_block {
         return Vec::new();
     }
-    let (frame, title_block) = match opts
-        .sheet_template
-        .as_ref()
-        .and_then(crate::template::load_builtin)
-    {
-        Some(template) => (template.frame, template.title_block),
-        None => (
-            crate::template::Frame::default(),
-            crate::template::standard_title_block(),
-        ),
+    let standard;
+    let template = match opts.sheet_templates.get(&sheet.path) {
+        Some(template) => template,
+        None => {
+            standard = crate::template::Template::standard();
+            &standard
+        }
     };
+    let (frame, title_block) = template.sheet_frame(&sheet.schematic.frame);
 
     let metadata = ctx.metadata.for_schematic(&sheet.schematic);
     let sub_ctx = sheet_substitution(sheet, opts, &metadata);
     let (paper_w_mm, paper_h_mm) = super::layout::sheet_paper_mm(sheet);
-    let settings = &sheet.schematic.frame;
-    let primitives = crate::template::lower_sheet_frame(
-        paper_w_mm,
-        paper_h_mm,
-        &frame.with_sheet_settings(settings),
-        settings.show_title_block.then_some(&title_block),
-        |text| crate::resolve(text, &sub_ctx),
-    );
+    let primitives =
+        crate::template::lower_sheet_frame(paper_w_mm, paper_h_mm, &frame, title_block, |text| {
+            crate::resolve(text, &sub_ctx)
+        });
     let xform = PageTransform::new(sheet, page_w_mm, page_h_mm, opts, units_per_mm);
     frame_elements(&primitives, &xform, opts.palette.sheet_border)
 }
@@ -346,6 +341,73 @@ mod tests {
             ..PdfOptions::default()
         };
         assert!(sheet_frame_elements(&sheet, &off, &ctx, 297.0, 210.0, 1.0).is_empty());
+    }
+
+    /// A template with a 6 mm margin and a one-cell title block.
+    fn acme_template() -> crate::template::Template {
+        let mut template = crate::template::Template::standard();
+        template.id = crate::template::TemplateId::from("acme_a4");
+        template.frame.border_margin_mm = 6.0;
+        template.title_block = crate::template::TitleBlock {
+            width_mm: 60.0,
+            height_mm: 12.0,
+            fields: Vec::new(),
+            cells: vec![crate::template::TitleBlockCell {
+                w_mm: 60.0,
+                h_mm: 12.0,
+                caption: "Product".into(),
+                value: "Acme ${TITLE}".into(),
+                ..standard_title_block().cells[0].clone()
+            }],
+        };
+        template
+    }
+
+    /// #3510: the page draws the sheet's own template, its margin and its
+    /// title block, as the canvas lowers it; a page not listed keeps the
+    /// standard frame.
+    #[test]
+    fn a_sheet_with_a_user_template_prints_its_title_block_and_margin() {
+        let sheet = sheet();
+        let ctx = ctx(sheet.clone());
+        let template = acme_template();
+        let opts = PdfOptions {
+            sheet_templates: [(sheet.path.clone(), template.clone())].into(),
+            ..on_sheet()
+        };
+        let page = sheet_frame_elements(&sheet, &opts, &ctx, 297.0, 210.0, 1.0);
+        assert!(text_at(&page, "Acme Power supply").is_some(), "{page:?}");
+        assert!(text_at(&page, "2 of 3").is_none(), "no standard cells");
+        // The standard frame's border is at 10 mm, its zone strip at 5 mm.
+        let path_from = |mm: f32| {
+            let near = |p: &SvgPoint| (p.x - mm).abs() < 1e-4 && (p.y - mm).abs() < 1e-4;
+            page.iter().any(|e| match e {
+                SvgElement::Path { commands, .. } => {
+                    matches!(commands.first(), Some(SvgPathCommand::MoveTo(p)) if near(p))
+                }
+                _ => false,
+            })
+        };
+        assert!(
+            path_from(6.0),
+            "the border sits at the template's 6 mm margin"
+        );
+        assert!(!path_from(10.0), "not at the standard margin");
+
+        let (frame, block) = template.sheet_frame(&sheet.schematic.frame);
+        let canvas = crate::template::lower_sheet_frame(297.0, 210.0, &frame, block, |text| {
+            text.replace("${TITLE}", "Power supply")
+        });
+        let xform = PageTransform::new(&sheet, 297.0, 210.0, &opts, 1.0);
+        let expected = frame_elements(&canvas, &xform, opts.palette.sheet_border);
+        assert_eq!(format!("{page:?}"), format!("{expected:?}"));
+
+        let other = SheetSnapshot {
+            path: PathBuf::from("/p/other.snxsch"),
+            ..sheet.clone()
+        };
+        let page = sheet_frame_elements(&other, &opts, &ctx, 297.0, 210.0, 1.0);
+        assert!(text_at(&page, "2 of 3").is_some(), "unlisted: standard");
     }
 }
 

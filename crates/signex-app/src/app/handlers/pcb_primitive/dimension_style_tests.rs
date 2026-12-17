@@ -3,7 +3,7 @@
 
 use signex_engine::pcb::primitive_edit::{DimensionEdit, DimensionStyleEdit as E};
 use signex_types::pcb::Point;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::ArrowStyle;
 use uuid::Uuid;
 
@@ -11,8 +11,8 @@ use super::dimension_style::{style_facts, words_edit};
 use super::{PrimitiveEdit, dimension_edit, dimension_style_edit};
 use crate::panels::pcb_primitive_properties::PrimitiveField as F;
 
-fn dimension(id: u128) -> LinearDimension {
-    LinearDimension::new(
+fn dimension(id: u128) -> BoardDimension {
+    BoardDimension::new(
         Uuid::from_u128(id),
         Point::new(0.0, 0.0),
         Point::new(10.0, 0.0),
@@ -56,6 +56,16 @@ fn each_look_field_maps_to_its_edit() {
     assert_eq!(
         dimension_edit(&width),
         Some(Ok(DimensionEdit::LineWidth(0.2)))
+    );
+    // #2906: a leader's Note is its Text field; a datum's Axis its pick.
+    assert_eq!(
+        dimension_edit(&PrimitiveEdit::Text("See note 3".into())),
+        Some(Ok(DimensionEdit::Text("See note 3".into())))
+    );
+    let axis = signex_types::pcb_dimension_value::DatumAxis::Y;
+    assert_eq!(
+        dimension_edit(&PrimitiveEdit::DatumAxis(axis)),
+        Some(Ok(DimensionEdit::Axis(axis)))
     );
 }
 

@@ -6,7 +6,7 @@
 //! Save as template and the template list, Export CSV, Reset from template
 //! and Import from another project.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use signex_types::project::{ChecklistStage, EditStamp, NewChecklistItem};

@@ -51,6 +51,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "set_footprint_text",
     "footprint_move_pads",
     "footprint_align_pads",
+    "footprint_sketch_move",
     // #2817: the symbol file `document` names; new pasted pins go
     // on part 1's normal body, not the editor's view.
     "edit_symbol_pins",
@@ -76,6 +77,10 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "set_image",
     "relink_image",
     "show_image_in_folder",
+    // #3522: a timing lane's binding, by diagram `id`.
+    "bind_timing_lane",
+    // #3522 W5: a timing diagram's Properties, by `id`.
+    "set_timing_diagram",
     "set_net_tie",
     "project_move_sheet",
     "project_add_variant",
@@ -104,6 +109,13 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "project_export_checklist_csv",
     "project_open_checklist_link",
     "project_set_rail",
+    // #3666: the named project's modules; the parts are read from its sheets.
+    "create_module",
+    "rename_module",
+    "set_module_core",
+    "add_module_members",
+    "remove_module_members",
+    "delete_module",
     // #1178: the Fonts section's edits on the named project; the added
     // font file is the `path` operand.
     "project_add_font",
@@ -116,6 +128,8 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "delete_selection",
     // Mockup row 199: the named project's notebook files.
     "export_notebook_timeline",
+    // #3522: a timing block of the named project's notebook.
+    "notebook_timing_svg",
     "mark_notebook_attachment_valid",
     "attach_notebook_file",
     // #2470: the area tools take their layer and net as operands,
@@ -184,6 +198,8 @@ pub(super) const PLACEMENTS: &[&str] = &[
     "place_graphic",
     // #1283: a snippet is placed as a design block.
     "place_snippet",
+    // #3522 W5: a timing diagram, its corner on the grid like a click's.
+    "place_timing_diagram",
 ];
 
 /// The library row writes (#2944): the browser's row edits, from operands.

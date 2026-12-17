@@ -2,6 +2,7 @@
 //! rules and the layer messages.
 
 use signex_drc::{CopperObject, Limit, NetScope};
+use signex_i18n::{RenderTranslatable, Translatable};
 use signex_types::project::DrcRuleSet;
 use signex_types::violation::Severity;
 
@@ -22,8 +23,20 @@ fn one(src: &str) -> Compiled {
     got
 }
 
-fn messages(got: &Compiled) -> Vec<&str> {
-    got.diagnostics.iter().map(|d| d.message.as_str()).collect()
+/// What the compiler said, in en-US (#3681).
+fn messages(got: &Compiled) -> Vec<String> {
+    got.diagnostics
+        .iter()
+        .map(|d| d.message.render_en_us())
+        .collect()
+}
+
+/// A layer's lines, in en-US (#3681).
+fn lines(messages: &[Translatable]) -> Vec<String> {
+    messages
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect()
 }
 
 #[test]
@@ -98,7 +111,12 @@ fn a_syntax_error_has_a_span_and_applies_no_rule() {
     assert_eq!((d.level, d.rule.as_deref()), (Level::Error, None));
     // The parser stops at `0.2mm`, where `>=` or `<=` belongs.
     assert_eq!(d.line_col(src), (2, 31), "{d:?}");
-    assert!(d.render(src).starts_with("line 2, column 31: "), "{d:?}");
+    assert!(
+        d.render(src)
+            .render_en_us()
+            .starts_with("line 2, column 31: "),
+        "{d:?}"
+    );
 }
 
 #[test]
@@ -133,10 +151,10 @@ fn an_implausible_or_zero_limit_is_said() {
     );
     let names: Vec<_> = got.rules.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["big", "none", "all", "holes", "bare"]);
-    let said: Vec<_> = got
-        .diagnostics
-        .iter()
-        .map(|d| (d.level, d.message.as_str()))
+    let rendered = messages(&got);
+    let said: Vec<_> = (got.diagnostics.iter())
+        .zip(&rendered)
+        .map(|(d, message)| (d.level, message.as_str()))
         .collect();
     assert_eq!(
         said,
@@ -312,19 +330,19 @@ fn layer_messages_name_the_layer_and_say_what_was_dropped() {
     let project = layer("rule a on via require drill >= 2in then error\nrule b on");
     let got = compile_layers(None, Some(&project));
     assert!(got.rules.is_empty());
-    assert_eq!(got.messages.len(), 1, "{:?}", got.messages);
+    let said = lines(&got.messages);
+    assert_eq!(said.len(), 1, "{said:?}");
     assert!(
-        got.messages[0].starts_with("DRC DSL (project): line 2, column ")
-            && got.messages[0].ends_with("; no rule of this text is applied"),
-        "{:?}",
-        got.messages
+        said[0].starts_with("DRC DSL (project): line 2, column ")
+            && said[0].ends_with("; no rule of this text is applied"),
+        "{said:?}"
     );
     let skipped = compile_layers(
         Some(&layer("rule a on via require drill >= 2in then error")),
         None,
     );
     assert_eq!(
-        skipped.messages,
+        lines(&skipped.messages),
         [
             "DRC DSL (profile): line 1, column 33: rule 'a': unknown unit 'in' (mm, mil, um or nm); the rule is skipped"
         ]
@@ -371,7 +389,7 @@ fn a_minimum_above_its_maximum_is_reported_as_not_applied() {
     assert_eq!(names, ["v"]);
     assert_eq!(got.not_applied, 1);
     assert_eq!(
-        got.messages,
+        lines(&got.messages),
         [
             "DRC DSL (project): line 1, column 25: rule 'w': width >= 0.3mm is above width <= 0.2mm; the rule is skipped"
         ]

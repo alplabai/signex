@@ -27,6 +27,7 @@ use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
 use super::footprint_pad_operands as fp_pads;
 use super::footprint_place_operands as fp_place;
+use super::footprint_sketch_operands as fp_sketch;
 use super::footprint_text_operands as fp_text;
 use super::hierarchy_operands as hierarchy;
 use super::layer_strip_operands as strip;
@@ -64,6 +65,7 @@ use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
 use crate::app::handlers::pcb_component::part_swap_operands as swap;
 use crate::app::handlers::pcb_tune as tune;
 use crate::app::notebook_references::commands as notebook;
+use crate::app::project_tab as project;
 use crate::app::rooms;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -71,7 +73,7 @@ use crate::keymap::AppCommandId;
 pub(crate) use super::operand_reasons::needs_operands_reason;
 
 /// What running one command from its operands did, and any follow-up task.
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// Runs one command from its parsed operands.
 pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;
@@ -152,6 +154,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("apply_edits", agent::apply_edits),
     ("revert", agent::revert),
+    ("restore_revisions", agent::restore_revisions),
     ("place_net_label", place::net_label),
     ("place_local_net_label", place::net_label),
     ("place_global_label", place::global_label),
@@ -195,6 +198,20 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     (
         "show_image_in_folder",
         super::image_operands::show_image_in_folder,
+    ),
+    // #3522: a timing lane bound to a net, as Lanes and nets binds it.
+    (
+        "bind_timing_lane",
+        super::timing_lane_operands::bind_timing_lane,
+    ),
+    // #3522 W5: a timing diagram on a sheet, and its Properties.
+    (
+        "place_timing_diagram",
+        super::timing_operands::place_timing_diagram,
+    ),
+    (
+        "set_timing_diagram",
+        super::timing_operands::set_timing_diagram,
     ),
     // #2665: the Smart Paste dialog's choices, placed at once.
     ("smart_paste", smart_paste::smart_paste),
@@ -365,6 +382,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #3013: Move Selection By and Align Selection on named footprint pads.
     ("footprint_move_pads", fp_pads::footprint_move_pads),
     ("footprint_align_pads", fp_pads::footprint_align_pads),
+    // #3720: the sketch drag on a named Point or Line.
+    ("footprint_sketch_move", fp_sketch::footprint_sketch_move),
     // #3013: the library dialogs' actions (mockup rows 132-138).
     (
         "set_library_document_options",
@@ -390,9 +409,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "apply_selection_filter_preset",
         filter::apply_selection_filter_preset,
     ),
-    // #2495: a key binding in a custom keyboard profile.
-    ("keymap_assign", super::keymap_operands::keymap_assign),
-    ("keymap_clear", super::keymap_operands::keymap_clear),
     ("rules_add", crate::app::rules_tab::rules_add),
     ("rules_set", crate::app::rules_tab::rules_set),
     ("rules_remove", crate::app::rules_tab::rules_remove),
@@ -429,6 +445,12 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("stitch_vias", tools::stitch_by_operands),
     ("add_teardrops", tools::add_teardrops_by_operands),
     ("remove_teardrops", tools::remove_teardrops_by_operands),
+    // #3499: via and through-hole pad rings on the named board.
+    (
+        "remove_unused_pad_shapes",
+        tools::remove_unused_pad_shapes_by_operands,
+    ),
+    ("restore_pad_shapes", tools::restore_pad_shapes_by_operands),
     // The board's teardrop rule, a pad's own setting, a pour's fill rules.
     ("set_teardrop_rule", board_rule::set_teardrop_rule),
     ("set_pad_teardrop", board_rule::set_pad_teardrop),
@@ -462,6 +484,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     (
         "export_notebook_timeline",
         crate::app::notebook_measurements::export_notebook_timeline,
+    ),
+    // #3522: a timing block's SVG, given back or written to `path`.
+    (
+        "notebook_timing_svg",
+        crate::app::notebook_measurements::notebook_timing_svg,
     ),
     (
         "mark_notebook_attachment_valid",
@@ -601,6 +628,17 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "project_set_rail",
         crate::app::project_tab::project_set_rail,
     ),
+    // #3666: the project's layout rules and modules.
+    ("set_net_drawing_policy", project::set_net_drawing_policy),
+    ("set_sheet_rule", project::set_sheet_rule),
+    ("add_sheet_keepout", project::add_sheet_keepout),
+    ("remove_sheet_keepout", project::remove_sheet_keepout),
+    ("create_module", project::create_module),
+    ("rename_module", project::rename_module),
+    ("set_module_core", project::set_module_core),
+    ("add_module_members", project::add_module_members),
+    ("remove_module_members", project::remove_module_members),
+    ("delete_module", project::delete_module),
     (
         "project_run_requirements",
         crate::app::project_tab::project_run_requirements,
@@ -774,24 +812,26 @@ fn named_board_net(app: &Signex, args: &CommandArgs) -> Result<Option<String>, R
 /// `select_board_net net=..` (#2403): what the Net Inspector row's Select
 /// sends.
 fn select_board_net(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let name = match named_board_net(app, args) {
-        Ok(name) => name,
-        Err(refusal) => return refusal,
-    };
-    let net = crate::app::BoardNetMsg::SelectRequested(name);
-    let task = app.update(Message::Pcb(crate::app::PcbMsg::Net(net)));
-    (CommandOutcome::Ran, task)
+    board_net_request(app, args, crate::app::BoardNetMsg::SelectRequested)
 }
 
 /// `highlight_board_net net=..` (#2403): what the Net Inspector row's
 /// Highlight sends.
 fn highlight_board_net(app: &mut Signex, args: &CommandArgs) -> Ran {
+    board_net_request(app, args, crate::app::BoardNetMsg::HighlightRequested)
+}
+
+/// Send the Net Inspector request `request` makes for the net `args` names.
+fn board_net_request(
+    app: &mut Signex,
+    args: &CommandArgs,
+    request: impl FnOnce(Option<String>) -> crate::app::BoardNetMsg,
+) -> Ran {
     let name = match named_board_net(app, args) {
         Ok(name) => name,
         Err(refusal) => return refusal,
     };
-    let net = crate::app::BoardNetMsg::HighlightRequested(name);
-    let task = app.update(Message::Pcb(crate::app::PcbMsg::Net(net)));
+    let task = app.update(Message::Pcb(crate::app::PcbMsg::Net(request(name))));
     (CommandOutcome::Ran, task)
 }
 
@@ -889,6 +929,11 @@ impl Signex {
                 reason: reason.into(),
             };
             return (outcome, Task::none());
+        }
+        // A snippet or template named by name is looked up in a listing
+        // read first; the command runs again on it (#3756).
+        if let Some(listing) = self.list_reuse_first(command, args) {
+            return listing;
         }
         // What its checks read from disk is read off the UI thread first, and
         // the command runs when that lands (#2199).

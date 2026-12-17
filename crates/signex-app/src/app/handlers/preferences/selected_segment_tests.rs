@@ -68,8 +68,8 @@ fn the_preference_persists_and_round_trips() {
 #[test]
 fn apply_changes_the_chip_in_the_main_and_undocked_windows() {
     let (mut app, undocked) = dark_app_with_undocked();
-    let neutral = Some(Color::from_hex("#3D4047"));
-    let accent = Some(Color::from_hex("#C2552D"));
+    let neutral = Some(Color::parse_hex("#3D4047").expect("a hex colour"));
+    let accent = Some(Color::parse_hex("#C2552D").expect("a hex colour"));
     assert_eq!(fills(&app, undocked), [neutral, neutral]);
 
     send(
@@ -111,9 +111,9 @@ fn a_theme_switch_updates_the_chip_at_once_in_every_window() {
     assert_eq!(fills(&app, undocked), [light, light]);
     // #3245: a light theme's selected states take the Accent look too.
     let selected = app.document_view.panel_ctx.tokens.extended.selected;
-    assert_eq!(selected, Some(Color::from_hex("#C2552D")));
+    assert_eq!(selected, Color::parse_hex("#C2552D"));
 
     let _ = app.update(Message::Ui(UiMsg::ThemeChanged(ThemeId::GraphiteDark)));
-    let accent = Some(Color::from_hex("#C2552D"));
+    let accent = Some(Color::parse_hex("#C2552D").expect("a hex colour"));
     assert_eq!(fills(&app, undocked), [accent, accent]);
 }

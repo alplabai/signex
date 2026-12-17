@@ -29,6 +29,8 @@ pub(crate) use canvas::SymbolTool;
 /// `symbol_draw_*` commands' commit.
 pub(crate) use updates::place_shape;
 
+/// The Snap ▾ targets the editor document keeps for the session (#3506).
+pub use state::SymbolSnapTargets;
 /// The Properties panel's state and messages for a symbol editor (mockup
 /// rows 122 and 123), and the rectangle Width / Height rule its form and the graphic
 /// edit share: the slice's surface for the panel and the dock handler.
@@ -42,8 +44,9 @@ pub use state::{FieldKey, SymbolSelectionHistory, SymbolSelectionRecord};
 /// The rows `edit_symbol_pins` sets and pastes (#2817), read and applied
 /// by the same rules as the Pin table tab.
 pub use state::{
-    PartView, PinRow, PinRowChange, RowsApplied, apply_rows, electrical_id, orientation_id,
-    parse_paste_fields, parse_paste_mode, parse_pin_rows, read_mapped, unescape_paste,
+    PartView, PinRow, PinRowChange, RowsApplied, apply_rows, comma_lengths, electrical_id,
+    orientation_id, parse_paste_fields, parse_paste_mode, parse_pin_rows, read_mapped,
+    unescape_paste,
 };
 /// The Pin table document tab's state, messages and edits (mockup row 122b).
 pub use state::{

@@ -276,7 +276,10 @@ converter is started suspended, put in the job, then resumed, so nothing
 it starts can be outside it. Where the system refuses a job,
 only the converter process itself is killed. After the converter exits,
 its pipes are read for at most 2 s more, so a process it left behind
-cannot hold the import.
+cannot hold the import. On Unix the exited converter is reaped only after
+the group kills that follow its exit (#3784): until then its process id
+holds the group id, so a kill never reaches a group the system has given
+to another program.
 
 Quitting Signex stops a running import at once. Signex waits up to 10 s
 for the converter to stop, then for the clean-up to finish: a stopped

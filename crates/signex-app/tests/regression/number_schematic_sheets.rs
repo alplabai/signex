@@ -37,6 +37,7 @@ fn symbol(name: &str, filename: &str, id: u128, x: f64) -> ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -117,6 +118,7 @@ pub(crate) fn rig() -> Rig {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),

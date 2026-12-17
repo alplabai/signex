@@ -5,7 +5,7 @@
 
 use super::super::*;
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row, scrollable};
-use iced::{Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_output::{BomColumn, BomFormat};
 use signex_types::theme::ThemeTokens;
@@ -13,8 +13,11 @@ use signex_widgets::{Label, SegmentedStyle, button, raw, segmented, text, text_i
 
 use super::super::graphite_annotate::checkbox_pip;
 use crate::app::state::{BomPreviewState, BomSidebarTab};
+use crate::kit::button::flat_ink;
+use crate::kit::surface::framed;
+use crate::kit::tab_faces::form_input_pad;
 use crate::styles::tokens::resolve;
-use crate::styles::{ChromeMetrics, HAIRLINE, Radii, Spacing, TypeScale, ti};
+use crate::styles::{ChromeMetrics, Radii, Spacing, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -31,7 +34,7 @@ const BOARDS_W: f32 = 70.0;
 const SECTION_GAP: f32 = SP.xl + SP.s;
 
 /// The standard columns the Columns tab offers, in its order.
-static COLUMN_OPTIONS: [(BomColumn, MessageId); 15] = [
+static COLUMN_OPTIONS: [(BomColumn, MessageId); 16] = [
     (BomColumn::Name, ids::BOM_COLUMN_NAME),
     (BomColumn::Description, ids::BOM_COLUMN_DESCRIPTION),
     (BomColumn::Designator, ids::BOM_COLUMN_DESIGNATOR),
@@ -49,6 +52,8 @@ static COLUMN_OPTIONS: [(BomColumn, MessageId); 15] = [
     (BomColumn::PriceAge, ids::BOM_COLUMN_PRICE_AGE),
     // The project's alternates per line (#2938).
     (BomColumn::Alternates, ids::BOM_COLUMN_ALTERNATES),
+    // The library state of each line's parts (#1297).
+    (BomColumn::Lifecycle, ids::BOM_COLUMN_LIFECYCLE),
 ];
 
 /// Segmented-control colours of the sidebar.
@@ -108,10 +113,7 @@ pub(super) fn check_row<'a>(
     .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .height(CHECK_ROW_H)
-    .style(move |_: &Theme, _: button::Status| button::Style {
-        text_color: ink,
-        ..button::Style::default()
-    })
+    .style(flat_ink(ink))
     .boxed()
 }
 
@@ -124,15 +126,7 @@ pub(super) fn card_list<'a>(
     container(Column::with_children(rows))
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(framed(None, edge, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -283,9 +277,10 @@ fn prices<'a>(
             .width(FORM_KEY_W),
         text_input(t!(i18n, ids::BOM_BOARDS), preview.boards_text.as_str())
             .on_input(|typed| Message::BomPreview(BomPreviewMsg::BoardsChanged(typed)))
+            .on_submit(Message::BomPreview(BomPreviewMsg::BoardsSubmitted))
             .style(crate::panels::form_look::text_input_style)
             .font(super::super::graphite::mono())
-            .padding([4, 6])
+            .padding(form_input_pad())
             .size(TS.body)
             .width(BOARDS_W),
         text(t!(i18n, ids::BOM_BOARDS_PRICES))
@@ -421,10 +416,7 @@ fn column_row<'a>(
     .on_press(Message::BomPreview(BomPreviewMsg::ToggleColumn(col)))
     .padding(iced::Padding::ZERO)
     .width(Length::Fill)
-    .style(move |_: &Theme, _: button::Status| button::Style {
-        text_color: ink,
-        ..button::Style::default()
-    });
+    .style(flat_ink(ink));
     let mut line_items = row![grip, tick]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center);

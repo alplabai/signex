@@ -98,6 +98,7 @@ define_ids! {
     PDF_LAYER_NET_LABELS = "pdf-layer-net-labels";
     PDF_LAYER_POWER_PORTS = "pdf-layer-power-ports";
     PDF_LAYER_TITLE_BLOCK = "pdf-layer-title-block";
+    PDF_LAYER_TIMING_DIAGRAMS = "pdf-layer-timing-diagrams";
     PDF_LAYER_NOT_FITTED = "pdf-layer-not-fitted";
     PDF_LAYER_WATERMARK = "pdf-layer-watermark";
     PDF_LAYER_WATERMARK_LOCKED = "pdf-layer-watermark-locked";
@@ -126,6 +127,7 @@ define_ids! {
     PDF_DIFF_PAIRS = "pdf-diff-pairs";
     PDF_NOTES = "pdf-notes";
     PDF_COLLAPSED_NOTES = "pdf-collapsed-notes";
+    PDF_TIMING_DIAGRAMS = "pdf-timing-diagrams";
     PDF_PAGE_SIZE_ISO_A0 = "pdf-page-size-iso-a0";
     PDF_PAGE_SIZE_ISO_A1 = "pdf-page-size-iso-a1";
     PDF_PAGE_SIZE_ISO_A2 = "pdf-page-size-iso-a2";

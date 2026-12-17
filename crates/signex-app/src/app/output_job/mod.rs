@@ -12,6 +12,7 @@
 mod auto;
 mod board_work;
 mod commands;
+mod disk;
 mod document;
 pub(crate) mod file;
 mod gerber_commands;
@@ -24,11 +25,15 @@ mod view;
 mod write;
 
 #[cfg(test)]
+mod auto_headless_tests;
+#[cfg(test)]
 mod auto_tests;
 #[cfg(test)]
 mod command_tests;
 #[cfg(test)]
 mod gerber_tests;
+#[cfg(test)]
+mod history_tests;
 #[cfg(test)]
 mod package_tests;
 #[cfg(test)]
@@ -63,6 +68,8 @@ pub(crate) use gerber_commands::{
 };
 pub(crate) use operands::{export_sheet_png, run_output_job};
 pub use pipeline::{Built, Packaged, RunMsg, ValidateOutcome};
+#[cfg(test)]
+pub(crate) use pipeline::{Layout, package_for_parity};
 pub use run::RunAsk;
 pub use tab::{JobTabMsg, NamingMode, OutputJobUi, PackagingSwitch, TabPage, TriggerEdit};
 pub use write::{CheckCounts, JobReport, WrittenOutput};
@@ -160,14 +167,5 @@ impl Signex {
             OutputJobMsg::Document(msg) => self.dispatch_job_doc_message(msg),
             OutputJobMsg::Auto(msg) => self.dispatch_auto_message(msg),
         }
-    }
-
-    /// The job the main window's active tab shows, when it is an Export Job.
-    pub(crate) fn output_job_tab_in_window(&self, is_main: bool) -> Option<PathBuf> {
-        let docs = &self.document_state;
-        docs.tabs
-            .get(docs.active_tab)
-            .filter(|tab| is_main && tab.kind.is_output_job())
-            .map(|tab| tab.path.clone())
     }
 }

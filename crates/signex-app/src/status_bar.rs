@@ -18,8 +18,8 @@ mod grid_popover;
 mod variant;
 pub(crate) use board::{
     AnchorBar, BoardPopoverModel, BoardReadout, ConnectionTally, DrcAge, DrcList, DrcTally,
-    GridChoice, LAYER_DROPDOWN_WIDTH, LayerChoice, LayerDropdownGroup, LayerList, NetRow,
-    SelectedRow, SelectedWhat, SelectionList, UnroutedList, board_grid_value, custom_pitch,
+    DrcUnchecked, GridChoice, LAYER_DROPDOWN_WIDTH, LayerChoice, LayerDropdownGroup, LayerList,
+    NetRow, SelectedRow, SelectedWhat, SelectionList, UnroutedList, board_grid_value, custom_pitch,
     group_layers, popover_left as board_popover_left, popover_view as board_popover_view,
     stepped_pitch as board_stepped_pitch, two_column_card as layer_dropdown_card,
 };
@@ -86,6 +86,10 @@ pub(crate) struct SurfaceReadout {
     /// A project is open and this window shows no document (mockup row 2):
     /// the bar keeps the cursor columns, empty, and Panels.
     pub no_document: bool,
+    /// A Library Browser or component editor tab's state summary (#2262):
+    /// the bar shows it in place of the cursor, grid, tool and zoom, which
+    /// such a tab has none of.
+    pub library: Option<Localized>,
     /// Skipped libraries still missing (mockup row 138); above zero the bar
     /// shows the Library Missing chip.
     pub missing_libraries: usize,
@@ -98,6 +102,18 @@ pub(crate) struct SurfaceReadout {
     /// The active variant of the project whose sheet or board is in view
     /// (#3152, mockup row 59 a); `None` for a document in no project.
     pub variant: Option<VariantReadout>,
+    /// What a sheet's bar says about the Design Notebook (#3470, mockup
+    /// row 197); `None` off a sheet or with nothing to say.
+    pub notebook: Option<NotebookReadout>,
+}
+
+/// The notebook segment of a sheet's bar: the blocks about the one
+/// selected part ("Selected R7 · 3 notebook blocks") and, while the badges
+/// show, the sheet's badge summary.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct NotebookReadout {
+    pub selection: Option<Localized>,
+    pub badges: Option<Localized>,
 }
 
 /// The board's active layer pill: a caption, the name and the colour the

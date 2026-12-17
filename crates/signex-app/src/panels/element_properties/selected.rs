@@ -45,13 +45,7 @@ pub(in crate::panels) fn view_selected_element_properties<'a>(
 
     let uuid = ctx.selected_uuid;
     let selected_kind = ctx.selected_kind;
-    let get = |key: &str| -> String {
-        ctx.selection_info
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default()
-    };
+    let get = |key: &str| super::rows::info_row(&ctx.selection_info, key);
 
     // ── Editable properties based on element type ──
     // Power ports get their own panel; regular symbols keep the existing

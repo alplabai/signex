@@ -8,15 +8,14 @@
 
 use std::path::Path;
 
-use signex_output::{
-    BomExporter, BomFormat, BomOptions, ExportContext, Exporter, NetlistExporter, NetlistOptions,
-    PageSize, PdfExporter, PdfOptions, PreviewOptions, PreviewRasterizer, png_resolution_capped,
-};
-use signex_types::output_job::{OutputKind, PlannedOutput, png_page_file};
+use signex_output::job::{JobPageInputs, NetlistGaps, job_pdf_options};
+use signex_output::{BomOptions, ExportContext, NetlistFormat, PdfOptions, PreviewOptions};
+use signex_types::output_job::{OutputKind, PlannedOutput};
 use signex_types::project::is_base_variant;
 
 use super::ExportIssues;
 use crate::app::Signex;
+use crate::app::images::export::ExportImageReads;
 
 /// One output of a run, ready to be written.
 pub(crate) enum JobWork {
@@ -32,6 +31,8 @@ pub(crate) enum JobWork {
         file: String,
         ctx: Box<ExportContext>,
         options: Box<PdfOptions>,
+        /// The placed images' files, read with the pages (#3650).
+        images: ExportImageReads,
     },
     /// The pages as PNG files, one a page, drawn off the UI thread.
     Png {
@@ -39,6 +40,7 @@ pub(crate) enum JobWork {
         file: String,
         ctx: Box<ExportContext>,
         options: Box<PreviewOptions>,
+        images: ExportImageReads,
     },
     /// A board output's files, made off the UI thread from a copy of the
     /// board (`app::output_job::board_work`).
@@ -89,21 +91,29 @@ impl JobWork {
                 file,
                 ctx,
                 options,
+                images,
             } => {
-                let pdf = PdfExporter
-                    .export(&ctx, &options)
-                    .map_err(|e| format!("{output}: PDF export failed: {e}"))?;
-                let warnings = super::uncovered_chars_warning(&pdf.uncovered_chars)
+                // A file that cannot be read is left out and said, as the
+                // Export dialog says it.
+                let (options, left_out) = images.into_options(*options);
+                let pdf = signex_output::job::pdf_file(&output, &file, &ctx, &options)?;
+                let warnings = left_out
                     .into_iter()
+                    .chain(super::uncovered_chars_warning(&pdf.uncovered_chars))
                     .chain(super::unfinished_notes_warning(pdf.unfinished_notes))
+                    .chain(crate::app::images::export::blank_images_warning(
+                        &pdf.blank_images,
+                    ))
+                    .chain(crate::app::timing::export::broken_timing_warning(
+                        &pdf.broken_timing_diagrams,
+                    ))
                     .map(|warning| format!("{output}: {warning}"))
                     .collect();
-                let bytes = pdf.bytes;
                 Ok((
                     vec![JobFile {
                         output,
-                        file,
-                        bytes,
+                        file: pdf.file.file,
+                        bytes: pdf.file.bytes,
                     }],
                     warnings,
                 ))
@@ -113,50 +123,32 @@ impl JobWork {
                 file,
                 ctx,
                 options,
-            } => render_png(output, &file, &ctx, &options),
+                images,
+            } => {
+                let PreviewOptions { pdf, dpi } = *options;
+                let (pdf, left_out) = images.into_options(pdf);
+                let options = PreviewOptions { pdf, dpi };
+                let png = signex_output::job::png_files(&output, &file, &ctx, &options)?;
+                let left_out: Vec<String> = left_out
+                    .into_iter()
+                    .map(|warning| format!("{output}: {warning}"))
+                    .collect();
+                let files = png
+                    .files
+                    .into_iter()
+                    .map(|page| JobFile {
+                        output: output.clone(),
+                        file: page.file,
+                        bytes: page.bytes,
+                    })
+                    .collect();
+                Ok((files, left_out.into_iter().chain(png.warnings).collect()))
+            }
             Self::Board { output, i18n, job } => {
                 crate::app::output_job::render_board(output, &i18n, *job)
             }
         }
     }
-}
-
-fn render_png(
-    output: String,
-    file: &str,
-    ctx: &ExportContext,
-    options: &PreviewOptions,
-) -> Result<(Vec<JobFile>, Vec<String>), String> {
-    let expected = PreviewRasterizer.outline(ctx, options).len();
-    if expected == 0 {
-        return Err(format!("{output}: no page to draw"));
-    }
-    let pages = PreviewRasterizer.render_png(ctx, options);
-    if pages.len() != expected {
-        return Err(format!(
-            "{output}: {} of {expected} pages could not be drawn",
-            expected - pages.len()
-        ));
-    }
-    let mut warnings = Vec::new();
-    if png_resolution_capped(options) {
-        warnings.push(format!(
-            "{output}: at {} dpi the page is past {} pixels a side, so it was drawn at a lower resolution",
-            options.dpi,
-            signex_output::MAX_PREVIEW_EDGE_PX
-        ));
-    }
-    // Named by print position, so two pages never share a file.
-    let files = pages
-        .into_iter()
-        .enumerate()
-        .map(|(i, page)| JobFile {
-            output: output.clone(),
-            file: png_page_file(file, i + 1),
-            bytes: page.bytes,
-        })
-        .collect();
-    Ok((files, warnings))
 }
 
 impl Signex {
@@ -168,8 +160,9 @@ impl Signex {
         plan: &[PlannedOutput],
         variant: &str,
     ) -> Result<JobBuild, String> {
-        let (ctx, issues) = super::build_export_scope_for_source(&self.document_state, source)
-            .ok_or_else(|| format!("{} is not open", source.display()))?;
+        let templates = self.ui_state.sheet_templates.set();
+        let scope = super::build_export_scope_for_source(&self.document_state, source, templates);
+        let (ctx, issues) = scope.ok_or_else(|| format!("{} is not open", source.display()))?;
         if issues.channel_naming_unreadable {
             return Err(channel_naming_refusal());
         }
@@ -184,16 +177,17 @@ impl Signex {
             let work = match output.kind {
                 kind if kind.is_board() => self.board_job_work(source, output, variant)?,
                 OutputKind::SchematicPdf => {
-                    let (ctx, options) = self.job_pages(source, &ctx, variant)?;
+                    let (ctx, options, images) = self.job_pages(source, &ctx, &issues, variant)?;
                     JobWork::Pdf {
                         output: output.name.clone(),
                         file: output.file.clone(),
                         ctx: Box::new(ctx),
                         options: Box::new(options),
+                        images,
                     }
                 }
                 OutputKind::SchematicPng => {
-                    let (ctx, pdf) = self.job_pages(source, &ctx, variant)?;
+                    let (ctx, pdf, images) = self.job_pages(source, &ctx, &issues, variant)?;
                     JobWork::Png {
                         output: output.name.clone(),
                         file: output.file.clone(),
@@ -202,6 +196,7 @@ impl Signex {
                             pdf,
                             dpi: f64::from(output.dpi),
                         }),
+                        images,
                     }
                 }
                 OutputKind::Bom => self.job_bom(source, &ctx, variant, output, &mut build)?,
@@ -223,8 +218,9 @@ impl Signex {
         file: &str,
         dpi: u32,
     ) -> Result<(JobWork, String), String> {
-        let (ctx, issues) = super::build_export_scope_for_source(&self.document_state, source)
-            .ok_or_else(|| format!("{} is not open", source.display()))?;
+        let templates = self.ui_state.sheet_templates.set();
+        let scope = super::build_export_scope_for_source(&self.document_state, source, templates);
+        let (ctx, issues) = scope.ok_or_else(|| format!("{} is not open", source.display()))?;
         if issues.channel_naming_unreadable {
             return Err(channel_naming_refusal());
         }
@@ -236,7 +232,7 @@ impl Signex {
                 project.data.active_variant_name()
             })
             .to_string();
-        let (ctx, pdf) = self.job_pages(source, &ctx, &variant)?;
+        let (ctx, pdf, images) = self.job_pages(source, &ctx, &issues, &variant)?;
         let work = JobWork::Png {
             output: "PNG".to_string(),
             file: file.to_string(),
@@ -245,35 +241,41 @@ impl Signex {
                 pdf,
                 dpi: f64::from(dpi),
             }),
+            images,
         };
         Ok((work, variant))
     }
 
     /// The scope and print options of every page in `variant`: the first
-    /// page's paper, the default print palette, every page.
+    /// page's paper, the default print palette, every page, the port cross
+    /// references of the scope's sheet numbering, and the placed images'
+    /// files still to be read off the UI thread (#3650).
     fn job_pages(
         &self,
         source: &Path,
         ctx: &ExportContext,
+        issues: &ExportIssues,
         variant: &str,
-    ) -> Result<(ExportContext, PdfOptions), String> {
-        let Some(first) = ctx.sheets.first() else {
-            return Err("the project has no page to print".to_string());
+    ) -> Result<(ExportContext, PdfOptions, ExportImageReads), String> {
+        let inputs = JobPageInputs {
+            port_cross_refs: issues
+                .sheet_numbering
+                .as_ref()
+                .map(|numbering| numbering.cross_refs().clone())
+                .unwrap_or_default(),
+            images: Default::default(),
+            net_class_styles: super::class_styles::export_class_styles(
+                &self.document_state,
+                source,
+                ctx,
+            ),
+            schematic_defaults: self.document_state.schematic_defaults_for(source),
+            sheet_templates: self.pdf_sheet_templates(ctx),
         };
-        let (sheet_size, sheet_orientation) = first.schematic.sheet_size();
-        let (page_size, orientation) = PageSize::from_sheet_size(&sheet_size, sheet_orientation);
-        let mut options = PdfOptions {
-            page_size,
-            orientation,
-            ..PdfOptions::default()
-        };
-        options.net_class_styles =
-            super::class_styles::export_class_styles(&self.document_state, source, ctx);
-        options.schematic_defaults = self.document_state.schematic_defaults_for(source);
-        options.variant = Some(variant.to_string());
-        let mut ctx = ctx.clone();
-        super::apply_printed_variant(&mut ctx.metadata, &mut options.variant);
-        Ok((ctx, options))
+        let (ctx, mut options) = job_pdf_options(ctx, inputs, variant)?;
+        options.timing_last_good = self.ui_state.timing.renders.last_good();
+        let images = self.export_image_reads(&ctx);
+        Ok((ctx, options, images))
     }
 
     /// The BOM of `ctx` in `variant`, as the BOM dialog writes it; its file's
@@ -286,39 +288,27 @@ impl Signex {
         output: &PlannedOutput,
         build: &mut JobBuild,
     ) -> Result<JobWork, String> {
-        let mut ctx = ctx.clone();
-        crate::library::drift::apply_library_names(&mut ctx, &self.library.drift.names);
-        if ctx.netlist_sheets.is_empty() {
-            build.warnings.push(format!(
-                "{}: the project hierarchy could not be derived, so parts on child sheets are not listed",
-                output.name
-            ));
-        }
         let options = BomOptions {
             active_variant: (!is_base_variant(variant)).then(|| variant.to_string()),
-            format: BomFormat::from_output_path(Path::new(&output.file)),
             price_book: crate::library::bom_prices::price_book(&self.library),
+            lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&self.library, None),
             board_left_out: self.board_left_out_of_bom(source),
             ..BomOptions::default()
         };
-        let bom = BomExporter
-            .export(&ctx, &options)
-            .map_err(|e| format!("{}: BOM export failed: {e}", output.name))?;
-        let report = &bom.validation_report;
-        build.bom_errors += report.error_count();
-        build.bom_warnings += report.warning_count();
-        if !report.issues.is_empty() {
-            build.warnings.push(format!(
-                "{}: the BOM checks found {} error(s) and {} warning(s)",
-                output.name,
-                report.error_count(),
-                report.warning_count()
-            ));
-        }
+        let bom = signex_output::job::bom_file(
+            &output.name,
+            &output.file,
+            ctx,
+            &self.library.drift.names,
+            options,
+        )?;
+        build.bom_errors += bom.check_errors;
+        build.bom_warnings += bom.check_warnings;
+        build.warnings.extend(bom.warnings);
         Ok(JobWork::File {
             output: output.name.clone(),
-            file: output.file.clone(),
-            bytes: bom.bytes,
+            file: bom.file.file,
+            bytes: bom.file.bytes,
         })
     }
 }
@@ -330,22 +320,21 @@ fn job_netlist(
     issues: &ExportIssues,
     output: &PlannedOutput,
 ) -> Result<JobWork, String> {
-    if let Some(refusal) = issues.shared_reference_refusal(ctx) {
-        return Err(format!("{}: {refusal}", output.name));
-    }
-    if issues.netlist_is_incomplete() {
-        return Err(format!(
-            "{}: the project netlist is incomplete, and a run never writes a partial netlist: {}",
-            output.name,
-            issues.messages().join("; ")
-        ));
-    }
-    let netlist = NetlistExporter
-        .export(ctx, &NetlistOptions::default())
-        .map_err(|e| format!("{}: netlist export failed: {e}", output.name))?;
+    let gaps = NetlistGaps {
+        stitch: &issues.stitch,
+        missing_pages: &issues.missing_pages,
+        unreadable: &issues.unreadable,
+    };
+    let netlist = signex_output::job::netlist_file(
+        &output.name,
+        &output.file,
+        ctx,
+        &gaps,
+        NetlistFormat::default(),
+    )?;
     Ok(JobWork::File {
         output: output.name.clone(),
-        file: output.file.clone(),
+        file: netlist.file,
         bytes: netlist.bytes,
     })
 }

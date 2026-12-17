@@ -3,7 +3,7 @@
 //! answers every difference of the opened board with an id, `board_status`
 //! counts the same differences, and neither writes a file.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

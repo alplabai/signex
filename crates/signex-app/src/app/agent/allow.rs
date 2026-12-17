@@ -224,7 +224,10 @@ mod tests {
                 // #2424: a drawing added to, or a field of one set on, the
                 // named board.
                 "add_board_graphic",
+                // #3666: the named project's layout rules and modules.
+                "add_module_members",
                 "add_net_class",
+                "add_sheet_keepout",
                 "add_teardrops",
                 // #2470: numbering on the named sheet's project.
                 "annotate_schematic_quietly",
@@ -245,6 +248,8 @@ mod tests {
                 // #2470: Back Annotate and Re-Annotate Board on the named
                 // project or board.
                 "back_annotate_schematics",
+                // #3522: a timing lane bound to a net on the named sheet.
+                "bind_timing_lane",
                 // #2796: the block diagram edits, on the named diagram.
                 "block_add",
                 "block_group",
@@ -292,7 +297,9 @@ mod tests {
                 "color_net",
                 // #2949: the Variant Manager's top bar actions.
                 "compare_variants",
+                "create_module",
                 "create_rooms_from_sheets",
+                "delete_module",
                 "delete_net_class",
                 "delete_selection",
                 "document_info",
@@ -313,8 +320,11 @@ mod tests {
                 // footprint's pads.
                 "footprint_align_pads",
                 "footprint_move_pads",
+                // #3720: the sketch drag on the named footprint.
+                "footprint_sketch_move",
                 // #2945: the design report of the named project.
                 "generate_design_notebook",
+                "get_schematic_layout_rules",
                 "gloss_selected_routes",
                 // #2394: the board view's layers, on the named board.
                 "hide_layer",
@@ -334,6 +344,7 @@ mod tests {
                 "list_documents",
                 // #1116: a query, the named sheet's project's image assets.
                 "list_image_assets",
+                "list_modules",
                 // #1283: the snippets and templates in view, as JSON.
                 "list_snippets",
                 "list_templates",
@@ -434,11 +445,18 @@ mod tests {
                 // #3067: who made each applied undo step.
                 "query_provenance",
                 "query_rail_budget",
+                // #3522: a query, the named sheet's timing diagrams.
+                "query_timing_diagrams",
                 "read_document",
                 "reannotate_board",
                 "remove_board_panel",
                 "remove_length_group",
+                "remove_module_members",
+                "remove_sheet_keepout",
                 "remove_teardrops",
+                // #3499: the pad rings of the named board.
+                "remove_unused_pad_shapes",
+                "rename_module",
                 "rename_net_class",
                 // #3075: a sheet or a board drawn to a PNG, a query; without
                 // `document` it reads the person's active tab (read only).
@@ -449,6 +467,10 @@ mod tests {
                 "reset_board_origin",
                 "reset_layer_colors",
                 "resolve",
+                "restore_pad_shapes",
+                // #3894 (Caner 2026-12-13): the named documents put back to
+                // a revision as one undo step.
+                "restore_revisions",
                 "revert",
                 // #2719: the routing options on the named board.
                 "route_options",
@@ -496,7 +518,9 @@ mod tests {
                 "set_layer_stack",
                 "set_layer_visible",
                 "set_length_group",
+                "set_module_core",
                 "set_net_class_rules",
+                "set_net_drawing_policy",
                 "set_object_transparency",
                 "set_object_visible",
                 "set_pad_shape",
@@ -509,6 +533,7 @@ mod tests {
                 "set_pour_fill",
                 "set_pour_properties",
                 "set_pour_thermal_relief",
+                "set_sheet_rule",
                 // The board's teardrop rule.
                 "set_teardrop_rule",
                 "set_via_span",

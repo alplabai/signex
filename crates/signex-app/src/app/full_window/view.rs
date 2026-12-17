@@ -3,13 +3,13 @@
 //! over the whole working area. Pure.
 
 use iced::widget::{Space, column, container, row};
-use iced::{Alignment, Background, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
 use super::FullWindowMsg;
 use crate::app::{Message, Signex, WindowMsg};
-use crate::extension::ViewContext;
+use crate::extension::{DocumentReader, ViewContext};
 use crate::styles::{Spacing, TypeScale, ti, tokens};
 
 const SP: Spacing = Spacing::DEFAULT;
@@ -43,11 +43,9 @@ impl Signex {
         let header = container(header)
             .padding([SP.xs, SP.m])
             .width(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(Background::Color(strip_bg)),
-                ..container::Style::default()
-            });
-        let cx = ViewContext::new(tokens, i18n);
+            .style(crate::kit::surface::fill(Some(strip_bg)));
+        // The surface reads the open documents read-only (#3891).
+        let cx = ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(self));
         let body = container(
             self.extensions
                 .view_full_window(kind, cx)

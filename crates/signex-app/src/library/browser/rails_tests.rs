@@ -75,8 +75,13 @@ fn view<'a>(
 
 /// Where the rail icon of the library at `root` lays out.
 fn icon_of(app: &Signex, root: &Path) -> Rectangle {
+    icon_in(app, root, ThemeId::GraphiteLight)
+}
+
+/// [`icon_of`] in theme `theme`.
+fn icon_in(app: &Signex, root: &Path, theme: ThemeId) -> Rectangle {
     let stock = stock_file();
-    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let tokens = theme_tokens(theme);
     let id = library_entry_id(root);
     lay_out_containers(view(app, &stock, &tokens), WINDOW)
         .into_iter()
@@ -184,4 +189,82 @@ fn a_read_only_librarys_rail_icon_carries_the_badge_and_says_so() {
     .to_string();
     assert_eq!(probes[0].tips, [read_only_tip], "the stock icon's tooltip");
     assert_eq!(probes[1].tips, ["Writable"], "the writable icon's tooltip");
+}
+
+/// The rail, its right-click menu and its badge hold in Graphite Light and
+/// Dark alike.
+#[test]
+fn the_rail_lays_out_and_opens_its_menu_in_both_graphite_themes() {
+    let mut app = app_with_two_libraries();
+    let stock = stock_file();
+    let report = t!(
+        app.ui_state.i18n,
+        ids::LIBRARY_IMPORT_DIALOG_MENU_VIEW_REPORT
+    )
+    .to_string();
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let at = icon_in(&app, &stock, id);
+        assert!(
+            at.x + at.width <= RAIL_W,
+            "{id:?}: the icon is on the rail: {at:?}"
+        );
+
+        let containers = lay_out_containers(view(&app, &stock, &tokens), WINDOW);
+        let badge = containers
+            .iter()
+            .find(|(found, _)| *found == read_only_badge_id(&stock))
+            .map(|(_, bounds)| *bounds)
+            .expect("the stock icon's lock badge");
+        assert!(
+            at.contains(Point::new(badge.x, badge.y))
+                && badge.center().x > at.center().x
+                && badge.center().y > at.center().y,
+            "{id:?}: the badge sits in the icon's bottom right corner: {badge:?} in {at:?}"
+        );
+
+        let right_click = [
+            mouse::Event::ButtonPressed(mouse::Button::Right),
+            mouse::Event::ButtonReleased(mouse::Button::Right),
+        ]
+        .map(iced::Event::Mouse);
+        let sent = messages_for_events(
+            view(&app, &stock, &tokens),
+            WINDOW,
+            at.center(),
+            &right_click,
+        );
+        let toggle = sent
+            .into_iter()
+            .find(|m| {
+                matches!(
+                    m,
+                    LibraryMessage::Import(LibraryImportMsg::Dialog(
+                        ImportDialogMsg::LibraryMenuToggled(root)
+                    )) if *root == stock
+                )
+            })
+            .expect("the right-click toggled the stock library's menu");
+        settle(&mut app, Message::Library(toggle));
+        let menu = lay_out_overlay_texts(view(&app, &stock, &tokens), WINDOW);
+        let item = find(&menu, &report).bounds;
+        assert!(
+            item.x >= at.x + at.width && item.x + item.width <= WIDTH,
+            "{id:?}: the menu opens beside the icon, whole: {item:?}"
+        );
+        // Toggle it shut again for the next theme.
+        let close = import_menu_closed(&app, &stock);
+        if let Some(close) = close {
+            settle(&mut app, Message::Library(close));
+        }
+    }
+}
+
+/// The message that closes the stock library's open menu, if one is open.
+fn import_menu_closed(app: &Signex, stock: &Path) -> Option<LibraryMessage> {
+    (app.library.import_menu.as_deref() == Some(stock)).then(|| {
+        LibraryMessage::Import(LibraryImportMsg::Dialog(
+            ImportDialogMsg::LibraryMenuToggled(stock.to_path_buf()),
+        ))
+    })
 }

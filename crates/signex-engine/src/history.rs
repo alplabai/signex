@@ -301,6 +301,13 @@ impl Engine {
             .any(|step| step.group() == Some(group))
     }
 
+    /// Whether any undo or redo entry still belongs to `group`.
+    pub fn holds_group(&self, group: UndoGroupId) -> bool {
+        let undo = self.history.undo_steps().iter();
+        undo.chain(self.history.redo_steps())
+            .any(|step| step.group() == Some(group))
+    }
+
     /// Group of the entry the next [`Engine::undo`] would revert, if any.
     pub fn next_undo_group(&self) -> Option<UndoGroupId> {
         self.history
@@ -413,20 +420,36 @@ impl Engine {
         if self.next_undo_group() != Some(group) {
             return Ok(None);
         }
-        let patch_pair = self.undo()?;
+        let typed = self.set_aside_live_edit();
+        let patch_pair = match self.undo() {
+            Ok(patch_pair) => patch_pair,
+            Err(error) => {
+                self.land_set_aside_edit(typed, None)?;
+                return Err(error);
+            }
+        };
         self.history.discard_top();
-        Ok(patch_pair)
+        self.land_set_aside_edit(typed, patch_pair)
     }
 
     /// [`Self::discard_undo_group_top`] for a run that stamped no group: the
     /// caller knows the top entry is the one it just recorded. `None` when
     /// there was nothing to undo.
     pub fn discard_undo_top(&mut self) -> Result<Option<PatchPair>, EngineError> {
-        let patch_pair = self.undo()?;
+        // An open drawing-field edit is the user's typing, not the step to
+        // discard: it lands as its own step after the discard.
+        let typed = self.set_aside_live_edit();
+        let patch_pair = match self.undo() {
+            Ok(patch_pair) => patch_pair,
+            Err(error) => {
+                self.land_set_aside_edit(typed, None)?;
+                return Err(error);
+            }
+        };
         if patch_pair.is_some() {
             self.history.discard_top();
         }
-        Ok(patch_pair)
+        self.land_set_aside_edit(typed, patch_pair)
     }
 
     pub fn redo(&mut self) -> Result<Option<PatchPair>, EngineError> {

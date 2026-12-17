@@ -85,6 +85,8 @@ struct OpenOverlays {
     sheet_numbering_open: bool,
     sheet_sync_open: bool,
     board_reannotate_open: bool,
+    /// Remove Unused Pad Shapes or Restore Pad Shapes (#3499).
+    board_pad_shapes_open: bool,
     /// Create Rooms from Sheets (#2457).
     create_rooms_open: bool,
     fab_outputs_open: bool,

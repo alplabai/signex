@@ -6,7 +6,7 @@ use crate::app::Signex;
 use crate::keymap::AppCommandId;
 use crate::panels::PanelKind;
 
-const PANEL_ROWS: [(&str, PanelKind); 10] = [
+const PANEL_ROWS: [(&str, PanelKind); 11] = [
     ("Projects", PanelKind::Projects),
     ("Components", PanelKind::Components),
     ("Navigator", PanelKind::Navigator),
@@ -17,6 +17,7 @@ const PANEL_ROWS: [(&str, PanelKind); 10] = [
     ("Unions", PanelKind::Unions),
     ("Annotations", PanelKind::Annotations),
     ("Command Log", PanelKind::CommandLog),
+    ("Modules", PanelKind::Modules),
 ];
 
 pub(crate) fn context(app: &Signex) -> MenuContext<'static> {
@@ -99,8 +100,9 @@ fn a_panel_hidden_behind_another_tab_stays_checked() {
 
 /// The View rows that are on/off toggles of their own, not panels: View ▸
 /// Notebook Badges shows or hides the badges on every sheet (mockup row
-/// 197, Caner 2026-11-25).
-const TOGGLE_ROWS: [&str; 1] = ["Notebook Badges"];
+/// 197, Caner 2026-11-25). View ▸ Show Sheet Keepouts draws the sheet
+/// keepouts dashed, off by default (mockup row m233, Caner 2026-12-08).
+const TOGGLE_ROWS: [&str; 2] = ["Notebook Badges", "Show Sheet Keepouts"];
 
 #[test]
 fn other_view_rows_carry_no_check_mark() {

@@ -62,8 +62,7 @@ jobs:
       pull-requests: read
     outputs:
       build: ${{ steps.decide.outputs.build }}
-      test_build_os: ${{ steps.decide.outputs.test_build_os }}
-      test_parts: ${{ steps.decide.outputs.test_parts }}
+      macos_tests: ${{ steps.decide.outputs.macos_tests }}
       library_server: ${{ steps.decide.outputs.library_server }}
       routing_corpus: ${{ steps.decide.outputs.routing_corpus }}
     steps:
@@ -75,7 +74,6 @@ jobs:
         id: decide
         env:
           CI_EVENT: ${{ github.event_name }}
-          CI_REF: ${{ github.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -128,15 +126,14 @@ jobs:
           echo "routing_corpus=$routing_corpus" >> "$GITHUB_OUTPUT"
           echo "Routing corpus fetched and load-checked: $routing_corpus"
           echo "Postgres job needed: $library_server"
-          # The macOS tests (#3352): macOS has 5 runners org-wide, so they run
-          # on trunk pushes, the nightly schedule, manual runs and PRs
-          # labelled `ci:macos`, as one part; Windows always runs three. The
-          # label is read live, because a re-run reuses the old payload. A
-          # failed lookup leaves macOS out; its tests are not required.
+          # The macOS tests (#3352, #3586): macOS has 5 runners org-wide, so
+          # they run on the nightly schedule, manual runs and PRs labelled
+          # `ci:macos`, as one part, but not on trunk pushes; Windows always
+          # runs three. The label is read live, because a re-run reuses the
+          # old payload. A failed lookup leaves macOS out; its tests are not
+          # required.
           macos=false
           if [ "$CI_EVENT" = schedule ] || [ "$CI_EVENT" = workflow_dispatch ]; then
-            macos=true
-          elif [ "$CI_EVENT" = push ] && [ "$CI_REF" = refs/heads/trunk ]; then
             macos=true
           elif [ -n "$PR_NUMBER" ]; then
             labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || { echo "::warning::ci:macos label lookup failed; macOS tests skipped"; labels=""; }
@@ -144,14 +141,7 @@ jobs:
               macos=true
             fi
           fi
-          build_os='"windows-latest"'
-          parts='{"os":"windows-latest","part":1,"of":3},{"os":"windows-latest","part":2,"of":3},{"os":"windows-latest","part":3,"of":3}'
-          if [ "$macos" = true ]; then
-            build_os="$build_os"',"macos-latest"'
-            parts="$parts"',{"os":"macos-latest","part":1,"of":1}'
-          fi
-          echo "test_build_os=[$build_os]" >> "$GITHUB_OUTPUT"
-          echo "test_parts=[$parts]" >> "$GITHUB_OUTPUT"
+          echo "macos_tests=$macos" >> "$GITHUB_OUTPUT"
           echo "macOS tests: $macos"
 
   check:
@@ -163,10 +153,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+    # actions: read: the IO census reads trunk's latest Linux facts artifact.
+    permissions:
+      contents: read
+      actions: read
+    env:
+      # The IO census lint facts: Linux on every run; macOS and Windows on
+      # the nightly schedule and manual runs only (io-census-os checks them).
+      IO_FACTS_RUN: ${{ matrix.os == 'ubuntu-latest' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     steps:
+      # Depth 2: the IO census compares against the base (HEAD^1).
       - uses: actions/checkout@v5
         with:
           submodules: false
+          fetch-depth: 2
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -200,13 +200,15 @@ jobs:
 
       # The core a browser viewer needs must compile for wasm32 (#2431, draft
       # ADR-0007 D7). uuid takes its `js` feature on wasm32 only, through
-      # signex-types; `--locked` keeps Cargo.lock as it is.
+      # signex-types; `--locked` keeps Cargo.lock as it is. signex-io, the IO
+      # contract crate, must stay buildable there too (ADR-0006, IO-1).
       - name: Check the viewer core for wasm32
         if: runner.os == 'Linux'
         run: >-
           cargo check --locked --target wasm32-unknown-unknown
           -p signex-types -p signex-net -p pcb-geom -p signex-sketch
           -p signex-bom -p signex-output -p signex-gfx -p signex-renderer
+          -p signex-io
 
       # No `-W clippy::all`. `clippy::all` is already the default lint set, so
       # the flag bought nothing — but a *group-level* `-W` sets every lint in
@@ -239,21 +241,256 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-      # The IO census (#3478, ADR-0006 "One IO path") on every OS, as the ADR
-      # decides. ast-grep reads the source text whatever the cfg, so each OS
-      # sees the same hits; the baseline-growth and edited-line checks need
-      # the base commit and run in `lint`. Hard gate.
+      # The IO census (#3478, ADR-0006 "One IO path"). Its helper calls come
+      # from the io_call_sites lint (tools/dylint/signex_arch, #3484), which
+      # resolves calls by type and sees only the code this OS compiles. Every
+      # run lints Linux (the workspace and the cell worker) and runs the
+      # census against the base here; macOS and Windows are linted by the
+      # nightly schedule, and io-census-os checks them (an OS-only call is
+      # seen up to a day late). Docs: docs/architecture/io-census.md, "CI".
+      # Hard gate.
       - name: Install ast-grep
         id: install-ast-grep
         if: ${{ !cancelled() }}
         uses: taiki-e/install-action@v2
         with:
-          tool: ast-grep@0.51.1
+          tool: ast-grep@0.51.3
 
-      - name: IO census
-        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+      # Only the lint's build directory is cached (Linux, saved from trunk,
+      # like rust-cache): with it warm, cargo re-checks only the crates a
+      # change touches and their dependents. The nightly is downloaded and
+      # cargo-dylint comes prebuilt, so neither takes cache space (#3587:
+      # the repository's caches share 10 GB).
+      - name: Restore the lint build
+        id: io-cache
+        if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/dylint-target
+          key: io-facts-target-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
+          restore-keys: io-facts-target-${{ runner.os }}-
+
+      # Prebuilt binaries from the dylint releases (through cargo-binstall).
+      - name: Install cargo-dylint
+        if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
+        continue-on-error: true
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-dylint@6.4.0,dylint-link@6.4.0
+
+      - name: Install the lint toolchain
+        id: install-lint
+        if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
         shell: bash
-        run: bash scripts/check_io_census.sh
+        working-directory: ${{ runner.temp }}
+        # The nightly is only for the lint library. If the prebuilt
+        # cargo-dylint was not installed, it builds with the job's toolchain
+        # (1.100.1, the default outside the repo).
+        run: |
+          rustup toolchain install nightly-2026-08-20 --profile minimal --component rustc-dev,llvm-tools-preview
+          if ! command -v cargo-dylint >/dev/null || ! command -v dylint-link >/dev/null; then
+            echo "::warning title=IO census::prebuilt cargo-dylint/dylint-link missing; building them from source"
+            cargo install --locked cargo-dylint@6.4.0 dylint-link@6.4.0
+          fi
+
+      # pyo3 in the cell worker (a workspace of its own) builds against
+      # CPython 3.12; only Linux lints it, as only Linux checks it.
+      - uses: actions/setup-python@v5
+        id: python
+        if: ${{ runner.os == 'Linux' && !cancelled() }}
+        with:
+          python-version: "3.12"
+
+      # Trunk's latest Linux facts. They serve twice: as the base's facts
+      # when they come from the base tree, and, when the build cache missed,
+      # as the facts of every crate this change does not touch
+      # (collect_facts.sh --reuse). Trusted only from a successful push run
+      # of this workflow on this repository's trunk (no fork's branch named
+      # trunk, no PR run), whose commit is the base or an ancestor of it, and
+      # whose facts carry that commit's tree key (verify_facts.sh). Anything
+      # else: nothing is reused, and the base and the head are linted in full.
+      - name: Trunk's IO census facts
+        id: trunk-facts
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.install-lint.outcome == 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          drop() { echo "Trunk's IO census facts not used: $*"; exit 0; }
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then base="$BEFORE"; fi
+          git cat-file -e "$base^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$base" || drop "no base commit"
+          base="$(git rev-parse "$base")"
+          run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=trunk&event=push&status=success&per_page=20" \
+            --jq "[.workflow_runs[] | select(.event == \"push\" and .head_branch == \"trunk\" and .head_repository.full_name == \"$REPO\")][0] // empty | [.id, .head_sha] | @tsv")" \
+            || drop "the runs could not be listed"
+          [ -n "$run" ] || drop "no successful trunk push run"
+          read -r run_id sha <<<"$run"
+          # The run's commit is the base or behind it on trunk.
+          status="$(gh api "repos/$REPO/compare/$sha...$base" --jq .status)" || drop "cannot compare $sha with the base"
+          case "$status" in identical | ahead) ;; *) drop "$sha is not an ancestor of the base ($status)" ;; esac
+          id="$(gh api "repos/$REPO/actions/runs/$run_id/artifacts" \
+            --jq '[.artifacts[] | select(.name == "io-census-facts-ubuntu-latest" and (.expired | not))][0].id // empty')" || drop "the artifacts could not be listed"
+          [ -n "$id" ] || drop "run $run_id left no Linux facts"
+          mkdir -p "$RUNNER_TEMP/trunk-facts"
+          gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/trunk-facts.zip" || drop "download failed"
+          unzip -q -o "$RUNNER_TEMP/trunk-facts.zip" -d "$RUNNER_TEMP/trunk-facts" || drop "unzip failed"
+          git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$sha" || drop "cannot fetch $sha"
+          bash scripts/io-census/verify_facts.sh "$RUNNER_TEMP/trunk-facts/facts.jsonl" "$sha" || drop "the facts are not $sha's"
+          echo "file=$RUNNER_TEMP/trunk-facts/facts.jsonl" >> "$GITHUB_OUTPUT"
+          echo "commit=$sha" >> "$GITHUB_OUTPUT"
+
+      # macOS and Windows IO is checked nightly only (totals only): say so on
+      # a PR when the newest successful nightly run is over two days old.
+      - name: Nightly IO census age
+        if: ${{ !cancelled() && runner.os == 'Linux' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          last="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
+            --jq '.workflow_runs[0].created_at // empty' || true)"
+          if [ -z "$last" ]; then
+            echo "::notice title=IO census::No successful nightly run yet; macOS- and Windows-only IO is not checked."
+          elif [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -gt $(( 2 * 86400 )) ]; then
+            echo "::notice title=IO census::The newest successful nightly run is from $last; macOS- and Windows-only IO is checked only by that run."
+          fi
+
+      # The base's facts, then the head's (Linux; the nightly macOS and
+      # Windows runs collect the head's only). The base's: trunk's facts when
+      # they are the base's tree, else the base checked out in place and
+      # linted with --reuse of trunk's facts, so only the crates that differ
+      # between them are linted (a full run when trunk's facts are missing
+      # or their names or shared inputs moved). The head's: a full run on a
+      # warm build directory (cargo re-checks only what changed), --reuse of
+      # the base's facts on a cold one. The census never runs without the
+      # base's facts. Base: the merge commit's first parent, or the push's
+      # `before`.
+      - name: IO census facts
+        id: io-facts
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' && steps.install-lint.outcome == 'success' }}
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/dylint-target
+          CARGO_INCREMENTAL: "0"
+          PYO3_PYTHON: ${{ steps.python.outputs.python-path }}
+          CACHE_HIT: ${{ steps.io-cache.outputs.cache-matched-key }}
+          TRUNK_FACTS: ${{ steps.trunk-facts.outputs.file }}
+          TRUNK_COMMIT: ${{ steps.trunk-facts.outputs.commit }}
+        run: |
+          facts="$RUNNER_TEMP/io-facts"
+          mkdir -p "$facts"
+          cw=()
+          [ "$RUNNER_OS" = Linux ] && cw=(--cell-worker)
+          head_reuse=""
+          if [ "$RUNNER_OS" = Linux ]; then
+            base=HEAD^1
+            if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+              git fetch -q --no-tags --depth=1 origin "$BEFORE"
+              base="$BEFORE"
+            fi
+            base="$(git rev-parse "$base")"
+            head="$(git rev-parse HEAD)"
+            # Trunk's facts stand in for the base's only when they are the
+            # base's tree and were collected under the head's rules, lint
+            # and config (trunk's commit against the head: a rules-only
+            # trunk commit whose push run has not finished keeps the base's
+            # tree key, not its rules); otherwise the base is linted with
+            # the head's.
+            if [ -n "$TRUNK_FACTS" ] \
+              && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$TRUNK_COMMIT" --same-rules-as "$head" \
+              && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
+              cp "$TRUNK_FACTS" "$facts/base.jsonl"
+            else
+              # The head's collector and census on the base's tree.
+              tools="$RUNNER_TEMP/census-tools"
+              mkdir -p "$tools"
+              cp -R scripts tools dylint.toml "$tools/"
+              reuse=()
+              [ -n "$TRUNK_FACTS" ] && reuse=(--reuse "$TRUNK_FACTS")
+              trap 'git checkout -q --detach "$head"' EXIT
+              git checkout -q --detach "$base"
+              IO_CENSUS_ROOT="$PWD" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
+              git checkout -q --detach "$head"
+              trap - EXIT
+            fi
+            head_reuse="$facts/base.jsonl"
+            echo "base=$base" >> "$GITHUB_OUTPUT"
+          fi
+          args=(-o "$facts/facts.jsonl" "${cw[@]}")
+          if [ -z "$CACHE_HIT" ] && [ -n "$head_reuse" ]; then args+=(--reuse "$head_reuse"); fi
+          bash scripts/io-census/collect_facts.sh "${args[@]}"
+
+      # The lint's own tests (UI test, config unit tests) and the collector
+      # on a real nested workspace (scripts/io-census/test_collect_facts.sh).
+      # Linux only: the lint is the same on every OS.
+      - name: Lint library tests
+        if: ${{ runner.os == 'Linux' && !cancelled() && steps.install-lint.outcome == 'success' }}
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/dylint-target
+        run: |
+          (cd tools/dylint/signex_arch && cargo test)
+          bash scripts/io-census/test_collect_facts.sh
+
+      # The sizes behind the cache entry, so the 10 GB budget is measured,
+      # not guessed (#3587).
+      - name: Report the lint cache size
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
+        shell: bash
+        run: |
+          du -h -d1 "$RUNNER_TEMP/dylint-target" 2>/dev/null || true
+          du -sh ~/.rustup/toolchains/nightly-2026-08-20-* ~/.dylint_drivers 2>/dev/null || true
+
+      # Linux only: the nightly macOS and Windows runs start cold rather than
+      # spend the repository's cache on a build directory per OS.
+      - name: Save the lint build
+        if: ${{ !cancelled() && runner.os == 'Linux' && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/dylint-target
+          key: io-facts-target-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
+
+      # Trunk's push runs leave the Linux facts for the next PRs (reuse and
+      # base facts); the schedule leaves every OS's for io-census-os.
+      - name: Upload the IO census facts
+        if: ${{ !cancelled() && steps.io-facts.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: io-census-facts-${{ matrix.os }}
+          path: ${{ runner.temp }}/io-facts/facts.jsonl
+          retention-days: 14
+
+      # The census against the base, on the Linux facts (macOS and Windows:
+      # io-census-os, nightly), with the base's facts from the step above;
+      # without them the census stops (io-census.md, "Rules").
+      - name: IO census
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
+        shell: bash
+        env:
+          BASE: ${{ steps.io-facts.outputs.base }}
+          IO_CENSUS_FACTS: ${{ runner.temp }}/io-facts/facts.jsonl
+          IO_CENSUS_BASE_FACTS: ${{ runner.temp }}/io-facts/base.jsonl
+          IO_CENSUS_REQUIRED_RUNS: linux/workspace linux/cell-worker
+        run: bash scripts/check_io_census.sh --no-growth "$BASE"
+
+      # Core-bound state stays UI-free (#2494, ADR-0006): fields of the types in
+      # scripts/uifree-state.txt that reach a UI or unlisted signex-app type may
+      # only get fewer, and a listed UI-free module names nothing outside the
+      # allowlist. Judged on the type_uses facts of "IO census facts"
+      # (docs/architecture/io-census.md, "The UI-free state ratchet"). Hard gate.
+      - name: UI-free state ratchet
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
+        shell: bash
+        env:
+          UIFREE_FACTS: ${{ runner.temp }}/io-facts/facts.jsonl
+        run: bash scripts/check_uifree_state.sh
 
       # The type-resolved half of the IO census (#2431, #3478): clippy with
       # scripts/domain-clippy/clippy.toml over the DOMAIN crates' production
@@ -362,6 +599,62 @@ jobs:
       - name: Doctests
         run: cargo test --workspace --doc
 
+      # signex-batch (#1304) end to end on the debug target the steps above
+      # built: ERC, BOM, PDF and netlist over a fixture project. The fixture
+      # has two ERC warnings (one since #3665: a label's text over a part body)
+      # and no error, so `--fail-on error` must pass.
+      # SOURCE_DATE_EPOCH pins ${CurrentDate} and ${CurrentTime} (UTC), so two
+      # runs write the same files. Docs: docs/BATCH_CLI.md.
+      - name: Build signex-batch
+        run: cargo build --locked -p signex-batch
+
+      - name: Run signex-batch ERC, BOM, PDF and netlist
+        env:
+          SOURCE_DATE_EPOCH: "1767225600"
+        run: |
+          project=crates/signex-batch/tests/fixtures/flat/flat.snxprj
+          out="$RUNNER_TEMP/batch-out"
+          mkdir -p "$out"
+          batch=target/debug/signex-batch
+          "$batch" erc "$project" --fail-on error --format json --out "$out/erc.json"
+          "$batch" bom "$project" --out "$out/bom.csv"
+          "$batch" pdf "$project" --out "$out/schematic.pdf"
+          "$batch" netlist "$project" --out "$out/netlist.net"
+          ls -l "$out"
+
+      # `outjob` (#3636) writes only inside the project's folder, so the fixture
+      # project and its Export Job are copied to a temp folder first. Two runs
+      # (the second into --out) must write the same files; the files and the
+      # JSON summary go to the artifact below.
+      - name: Run signex-batch outjob
+        env:
+          SOURCE_DATE_EPOCH: "1767225600"
+        run: |
+          fixtures=crates/signex-batch/tests/fixtures
+          work="$RUNNER_TEMP/outjob-project"
+          out="$RUNNER_TEMP/batch-out"
+          rm -rf "$work"
+          mkdir -p "$work" "$out"
+          cp "$fixtures"/flat/flat.snxprj "$fixtures"/flat/main.snxsch "$work/"
+          cp "$fixtures"/outjob/release.snxout "$work/"
+          batch=target/debug/signex-batch
+          "$batch" outjob "$work/flat.snxprj" "$work/release.snxout" \
+            --format json > "$out/outjob.json"
+          "$batch" outjob "$work/flat.snxprj" "$work/release.snxout" \
+            --out "$work/again" --format json > /dev/null
+          diff -r "$work/out" "$work/again"
+          cp -R "$work/out" "$out/outjob"
+          find "$out/outjob" -type f
+
+      - name: Upload the batch outputs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: batch-cli-outputs
+          path: ${{ runner.temp }}/batch-out
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Upload pixel golden candidates
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
@@ -385,13 +678,18 @@ jobs:
   # two runner slots, one of them macOS (5 org-wide), per queued PR.
   #
   # Build once, run in parts: compiling the workspace's test binaries took
-  # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build`
-  # compiles once per OS into a nextest archive; `test-os` runs that archive
-  # in partitions in parallel: three on Windows, one on macOS (#3352). Line
-  # tables only, instead of full debug info, cuts compile and link time;
-  # panics and backtraces keep file:line. The macOS legs run only when
-  # `changes` lists them (see its Decide step).
-  test-os-build:
+  # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build-<os>`
+  # compiles once into a nextest archive; `test-os-<os>` runs that archive
+  # in partitions in parallel: three on Windows, one on macOS (#3352). One
+  # build job per OS (#3355), so each OS's parts wait only for their own
+  # build and a failed build on one OS never skips the other's parts. Each
+  # OS's jobs write their steps out in full; change both OSes together. The
+  # one-entry `os` matrix keeps `matrix.os` (artifact names, check names)
+  # the same in both.
+  # Line tables only, instead of full debug info, cuts compile and link
+  # time; panics and backtraces keep file:line. The macOS jobs run only when
+  # `changes` says so (see its Decide step).
+  test-os-build-windows:
     name: test build · ${{ matrix.os }}
     needs: changes
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
@@ -402,7 +700,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.test_build_os) }}
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -421,8 +719,23 @@ jobs:
         with:
           tool: cargo-nextest
 
+      # macOS only (#3586): linking ~60 integration-test binaries in parallel
+      # on a 3-vCPU, 7 GB runner made links 4x slower in slow runs; memory
+      # pressure is the suspect. Set here, not in `env:`, so other OSes keep
+      # cargo's default rather than an empty value.
+      - name: Limit build parallelism on macOS
+        if: runner.os == 'macOS'
+        run: echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+
       - name: Build the test archive
         run: cargo nextest archive --workspace --profile ci --archive-file nextest-${{ matrix.os }}.tar.zst
+
+      # Confirms or rules out memory pressure on a slow run (#3586).
+      - name: Report memory pressure (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          memory_pressure || true
+          vm_stat || true
 
       - uses: actions/upload-artifact@v4
         with:
@@ -433,15 +746,106 @@ jobs:
       - name: Doctests
         run: cargo test --workspace --doc
 
-  test-os:
+  test-os-build-macos:
+    name: test build · ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.macos_tests == 'true'
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
+
+      # Prebuilt binary; config and the reason for nextest in .config/nextest.toml.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      # macOS only (#3586): linking ~60 integration-test binaries in parallel
+      # on a 3-vCPU, 7 GB runner made links 4x slower in slow runs; memory
+      # pressure is the suspect. Set here, not in `env:`, so other OSes keep
+      # cargo's default rather than an empty value.
+      - name: Limit build parallelism on macOS
+        if: runner.os == 'macOS'
+        run: echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+
+      - name: Build the test archive
+        run: cargo nextest archive --workspace --profile ci --archive-file nextest-${{ matrix.os }}.tar.zst
+
+      # Confirms or rules out memory pressure on a slow run (#3586).
+      - name: Report memory pressure (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          memory_pressure || true
+          vm_stat || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextest-${{ matrix.os }}
+          path: nextest-${{ matrix.os }}.tar.zst
+          retention-days: 1
+
+      - name: Doctests
+        run: cargo test --workspace --doc
+
+  test-os-windows:
     name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
-    needs: [changes, test-os-build]
+    needs: [changes, test-os-build-windows]
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.test_parts) }}
+        os: [windows-latest]
+        part: [1, 2, 3]
+        of: [3]
+    steps:
+      # Tests read fixtures from the source tree; the archive holds only binaries.
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextest-${{ matrix.os }}
+
+      # Tests that spawn a workspace binary use `env!("CARGO_BIN_EXE_…")`,
+      # an absolute path baked in at build time. Extracting the archive into
+      # this checkout puts `target/` at that same path (the build job checked
+      # out to the same directory on the same runner image).
+      - name: Test (part ${{ matrix.part }} of ${{ matrix.of }})
+        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/${{ matrix.of }}
+
+  test-os-macos:
+    name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
+    needs: [changes, test-os-build-macos]
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.macos_tests == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        part: [1]
+        of: [1]
     steps:
       # Tests read fixtures from the source tree; the archive holds only binaries.
       - uses: actions/checkout@v5
@@ -468,7 +872,7 @@ jobs:
   # exercises the Postgres migrations against a real server. The test is
   # `#[ignore]`d without the URL, hence `--ignored`. Throwaway CI-only
   # credentials on a job-local service container; no secrets.
-  # Skipped in the merge queue for the same reason as `test-os`.
+  # Skipped in the merge queue for the same reason as the `test-os-*` jobs.
   library-server-pg:
     name: test · library-server postgres
     needs: changes
@@ -497,9 +901,12 @@ jobs:
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
 
+      # Saved from the nightly schedule only: this rarely run job's ~0.7 GB
+      # entry kept the repo cache at its 10 GB limit, which evicted the test
+      # job's entry on every lockfile change (#3946).
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/trunk' }}
+          save-if: ${{ github.ref == 'refs/heads/trunk' && github.event_name == 'schedule' }}
 
       - name: Test (postgres)
         run: cargo test -p signex-library-server --test integration_db -- --ignored
@@ -586,11 +993,15 @@ jobs:
   # SIGNEX_REQUIRE_PYTHON_RUNTIME=1 makes every escape test fail, not skip,
   # when the runtime did not come up. The same routes are pinned without a
   # runtime in signex-notebook's policy tests, which the `test` job runs.
+  # It builds on the release legs' image and holds every binary of the
+  # runtime to the app's glibc ceiling (scripts/glibc-ceiling.txt, #3718), so
+  # the runtime it tests is one the oldest supported Linux can load;
+  # scripts/check_glibc_images.sh keeps the image there.
   cell-escapes:
     name: test · cell sandbox escapes
     needs: changes
     if: needs.changes.outputs.build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
         with:
@@ -600,15 +1011,23 @@ jobs:
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
 
+      # The cache key does not name the runner image: without `key`, this job
+      # would restore a cache built on ubuntu-latest, whose build scripts need
+      # a newer glibc than 22.04 has.
       - uses: Swatinem/rust-cache@v2
         with:
+          key: ubuntu-22.04
           workspaces: |
             . -> target
             crates/signex-cell-worker -> target
-          save-if: ${{ github.ref == 'refs/heads/trunk' }}
+          # Saved from the nightly schedule only (~0.8 GB): see library-server-pg.
+          save-if: ${{ github.ref == 'refs/heads/trunk' && github.event_name == 'schedule' }}
 
       - name: Build the test runtime
         run: bash scripts/build_test_python_runtime.sh "$RUNNER_TEMP/signex-data"
+
+      - name: Check the runtime's glibc ceiling
+        run: bash scripts/check_glibc_ceiling.sh "$RUNNER_TEMP/signex-data/python-runtime"
 
       - name: Escape tests
         env:
@@ -655,10 +1074,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check licenses
 
+      # Blocking (#3412): every git dependency must be listed in deny.toml
+      # [sources] allow-git.
       - name: Check sources
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check sources
-        continue-on-error: true
 
       # Advisories are informational, not a merge gate: they fire on newly
       # published RUSTSEC entries against the shared Cargo.lock (mostly
@@ -672,22 +1092,47 @@ jobs:
         continue-on-error: true
 
       # `[bans]` in deny.toml (the glyphon regression ban; duplicate
-      # versions at "warn") was configured but never evaluated, because only
-      # the three checks above ran (#664). Hard: a banned crate fails the job.
+      # versions) was configured but never evaluated, because only the three
+      # checks above ran (#664). Hard: a banned crate fails the job, and so
+      # does a crate locked at a second version that deny.toml's `skip` list
+      # does not name.
       - name: Check bans
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check bans
 
       # ADR-0001 D5 (#664): workspace dependency edges are an allow-list in
       # scripts/arch-edges.txt, and domain crates may not depend on the
-      # UI/GPU stack. Rules and rationale live in the script.
+      # UI/GPU stack; every crate has a role (scripts/arch-roles.txt), and
+      # roles only tighten against the base (#3531). Rules and rationale live
+      # in the script.
       - name: Architecture guard
         if: ${{ !cancelled() }}
-        run: bash scripts/check_arch_guard.sh
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure guard: HEAD^1 is the branch a
+          # pull_request or merge_group run lands on; a push compares with
+          # the tip before it. fetch-depth: 0 above keeps both in the clone.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_arch_guard.sh --no-growth "$base"
 
       - name: Architecture guard controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_arch_guard.sh
+
+      # ADR-0006 "Crates of the IO path": signex-io depends on serde and
+      # sha2 only; any other normal dependency fails.
+      - name: IO contract dependencies
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_io_contract_deps.sh
+
+      - name: IO contract dependencies controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_io_contract_deps.sh
 
       # ADR-0006 (#2326): app/core/ names no crate:: path outside the core,
       # no iced, tokio, blocking helpers or std::fs/thread/process. Rules
@@ -711,6 +1156,27 @@ jobs:
       - name: Layer ratchet controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_layer_ratchet.sh
+
+      # The images that build Linux binaries (release.yml's Linux legs, the
+      # Python runtime's job) have a glibc within scripts/glibc-ceiling.txt,
+      # and the ceiling check holds a binary or a whole folder to it (#3718).
+      - name: glibc ceiling images
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_glibc_images.sh
+
+      - name: glibc ceiling images controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_glibc_images.sh
+
+      - name: glibc ceiling check controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_glibc_ceiling.sh
+
+      # A package built under another product's name shares no file with
+      # Signex's (installer/product.sh).
+      - name: Installer product name controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_installer_product.sh
 
       # The footprint editor's state/ module may not import iced, I18n
       # rendering or widget types (one named exception), because the view
@@ -777,6 +1243,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_raw_labels.sh
 
+      - name: App test-target guard
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_app_test_targets.sh
+
       # This step fails hard (NOT continue-on-error) on a violation, and
       # `ci · required` gates the merge on this job, so a violation actually
       # blocks it (GH #548 proposal 2).
@@ -803,7 +1273,8 @@ jobs:
 
       # The engine takes new object ids from the caller (#2429, ADR-0006);
       # Uuid::now_v7 / new_v4 in signex-engine production code only at the
-      # sites in scripts/engine-ids-allowlist.txt, which may only shrink. Hard gate.
+      # sites in scripts/engine-ids-allowlist.txt, which may only shrink; app
+      # code names UuidV7Ids only at scripts/app-ids-allowlist.txt (#3820). Hard gate.
       - name: Engine id gate
         if: ${{ !cancelled() }}
         run: bash scripts/check_engine_ids.sh
@@ -823,7 +1294,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: taiki-e/install-action@v2
         with:
-          tool: ast-grep@0.51.1
+          tool: ast-grep@0.51.3
 
       # Skipped when the install failed: that step has already failed the job.
       - name: ast-grep rules
@@ -845,14 +1316,8 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_catalog_ids.sh
 
-      # Core-bound state stays UI-free (#2494, ADR-0006): fields of the structs in
-      # scripts/uifree-state.txt with a UI or unlisted signex-app type may only
-      # get fewer, and a listed UI-free module imports nothing outside the
-      # allowlist. Rules and blind spots live in the script. Hard gate.
-      - name: UI-free state ratchet
-        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
-        run: bash scripts/check_uifree_state.sh
-
+      # The UI-free state ratchet itself runs in `check` on the Linux lint
+      # facts; its controls run on canned facts here.
       - name: UI-free state ratchet controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_uifree_state.sh
@@ -882,41 +1347,8 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_core_closure.sh
 
-      # The IO census (#3478, ADR-0006 "One IO path"): production IO outside
-      # the shell-own paths only at the lines of scripts/io-census-baseline.txt.
-      # Here also against the base: a baseline line the base lacks or a higher
-      # count fails, and so does an edit to a baselined IO line. It replaces
-      # the native-side-effect gate; its clippy half (check_domain_io.sh) runs
-      # in `check`, and `check` runs it on every OS. Rules and blind spots
-      # live in the script. Hard gate.
-      - name: IO census
-        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          # Same base as the core closure guard above.
-          base=HEAD^1
-          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
-            base="$BEFORE"
-          fi
-          bash scripts/check_io_census.sh --no-growth "$base"
-
-      # Smoke run of the --no-growth path on the real tree: a scratch worktree
-      # of HEAD with one comment line appended, so the base run (git archive,
-      # --base-run) and the edit rule always run here, also when the base has
-      # no census yet. Drop this step once the census is on trunk: the step
-      # above then always takes the base path.
-      - name: IO census, --no-growth smoke run
-        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
-        shell: bash
-        run: |
-          smoke="$(mktemp -d)/tree"
-          git worktree add -q --detach "$smoke" HEAD
-          trap 'git worktree remove --force "$smoke"' EXIT
-          printf '\n// IO census smoke run\n' >> "$smoke/crates/signex-types/src/lib.rs"
-          IO_CENSUS_ROOT="$smoke" bash scripts/check_io_census.sh --no-growth HEAD
-
+      # The IO census against the base runs in `io-census` (it needs the lint
+      # facts `check` collects on every OS); its controls run here.
       - name: IO census controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_io_census.sh
@@ -928,8 +1360,9 @@ jobs:
         run: bash scripts/test_check_domain_io.sh
 
       # App-authored English with no catalog id (#2326 M2, #2644): calls of
-      # `CommandOutcome::disabled` and `Translatable::legacy_english` may only
-      # get fewer. Rules and blind spots live in the script. Hard gate.
+      # `CommandOutcome::disabled`, `Translatable::legacy_english` and a
+      # literal through `Translatable::verbatim(UserText::new(..))` (#2707)
+      # may only get fewer. Rules and blind spots live in the script. Hard gate.
       - name: Legacy-English ratchet
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/check_legacy_english.sh
@@ -961,6 +1394,17 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_document_load_seam.sh
 
+      # The path guards leave test-named files out (`*_tests.rs`, `tests/`);
+      # this checks that every mod loading one is under a test cfg (#2708).
+      # Rules and blind spots live in the script. Hard gate.
+      - name: Test-module guard
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_test_mod_cfg.sh
+
+      - name: Test-module guard controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_test_mod_cfg.sh
+
       # Command operands run only through the entries in app/command and the
       # agent route (#2731): zero production calls elsewhere in signex-app.
       # Rules and blind spots live in the script. Hard gate.
@@ -972,6 +1416,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_command_entry.sh
 
+      # unrestricted() only in the configurators listed in
+      # scripts/unrestricted-users.txt, and the default id only through it
+      # (ADR-0008 D4, D6; #3720). Rules and blind spots live in the script.
+      # Hard gate.
+      - name: Unrestricted guard
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_unrestricted_users.sh
+
+      - name: Unrestricted guard controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_unrestricted_users.sh
+
       # A panic in the app must not leave a value taken out (#2651, ADR-0006):
       # production catch_unwind calls under crates/signex-app/src/app may only
       # get fewer. Rules and blind spots live in the script. Hard gate.
@@ -982,6 +1438,30 @@ jobs:
       - name: catch_unwind ratchet controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_app_catch_unwind.sh
+
+      # Admission reads no ambient current origin (ADR-0008 D3, #3720): the
+      # production touches of agent.origin and agent.serving, and the calls
+      # of agent_peer() and with_origin(..), may only get fewer, and SS-1
+      # takes them to 0. Rules and blind spots live in the script. Hard gate.
+      - name: Ambient-read ratchet
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_ambient_origin.sh
+
+      - name: Ambient-read ratchet controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_ambient_origin.sh
+
+      # Writes to one field of the IO ports (`ui_state.io.clock = ..`), all in
+      # tests, may only get fewer; the IoPorts split takes them to 0 (ADR-0006
+      # N12, #2326). The whole-port write is the ast-grep rule
+      # no-port-field-write. Rules and blind spots live in the script. Hard gate.
+      - name: Port field-write ratchet
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_port_field_writes.sh
+
+      - name: Port field-write ratchet controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_port_field_writes.sh
 
       # The projector draws documents and writes none (#2326 slice 3, #2705):
       # no core-state write and no wrapper call under app/projector.
@@ -1121,6 +1601,58 @@ jobs:
             fi
           fi
 
+  # The IO census with every OS's lint facts (#3484), nightly and on manual
+  # runs only: PRs lint Linux, so an IO call in macOS- or Windows-only code
+  # is caught here, up to a day after it lands. It fails when the merged
+  # totals exceed the baseline, and then opens (or comments on) one issue.
+  # Not part of `ci · required`. docs/architecture/io-census.md, "CI".
+  io-census-os:
+    name: io census · every OS (nightly)
+    needs: [changes, check]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: ast-grep@0.51.3
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: io-census-facts-*
+          path: ${{ runner.temp }}/io-facts
+
+      - name: IO census, every OS
+        id: census
+        run: |
+          facts="$RUNNER_TEMP/io-facts"
+          cat "$facts"/io-census-facts-*/facts.jsonl > "$facts/all.jsonl"
+          for run in linux/workspace linux/cell-worker macos/workspace windows/workspace; do
+            os="${run%/*}"; part="${run#*/}"
+            jq -e --arg os "$os" --arg part "$part" 'select(.fact == "meta" and .os == $os and ((.runs // []) | index($part)))' \
+              "$facts/all.jsonl" >/dev/null || { echo "::error::No lint facts for $run; the nightly check job did not collect them."; exit 2; }
+          done
+          IO_CENSUS_FACTS="$facts/all.jsonl" bash scripts/check_io_census.sh
+
+      - name: Report on an issue
+        if: ${{ failure() && steps.census.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="IO census: OS-specific IO beyond the baseline on trunk"
+          body="The nightly IO census with the macOS and Windows lint facts failed: $RUN_URL. An IO call in code that only those OSes compile landed without a port (docs/architecture/io-census.md, \"CI\")."
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
+
   # The ONE status context branch protection requires from this workflow.
   # Adding, renaming or path-gating a job here never needs a ruleset edit:
   # list it under `needs` and this job decides. A Rust job counts as passed
@@ -1128,8 +1660,8 @@ jobs:
   required:
     name: ci · required
     if: always()
-    # test-os and library-server-pg stay out on purpose: neither has ever
-    # been a required check.
+    # The test-os-* jobs and library-server-pg stay out on purpose: none has
+    # ever been a required check.
     needs: [changes, check, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
     steps:

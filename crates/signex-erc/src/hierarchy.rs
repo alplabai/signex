@@ -55,6 +55,30 @@ impl HierarchyMemo {
             .0
     }
 
+    /// Context for the sheet `sheets` holds under `key`, shared with every
+    /// parent that reaches it: a cached context is cloned, and one projected
+    /// here is cached unless its subtree had a cycle cut. `None` when
+    /// `sheets` has no sheet under `key`.
+    ///
+    /// Only for the sheet `sheets` holds: a sheet that lost a key collision
+    /// is a different sheet and goes through [`HierarchyMemo::context_for`].
+    pub fn shared_context_for<'a>(
+        &mut self,
+        key: &'a SheetKey,
+        resolutions: &'a Resolutions,
+        sheets: &Sheets,
+    ) -> Option<ErcContext> {
+        if let Some(hit) = self.contexts.get(key) {
+            return Some(ErcContext::clone(hit));
+        }
+        let snapshot = sheets.get(key)?;
+        let (ctx, cut) = self.expand(snapshot, Some(key), resolutions, sheets, &mut Vec::new());
+        if !cut {
+            self.contexts.insert(key.clone(), Arc::new(ctx.clone()));
+        }
+        Some(ctx)
+    }
+
     /// Returns the context and whether a cycle cut happened inside it.
     fn expand<'a>(
         &mut self,

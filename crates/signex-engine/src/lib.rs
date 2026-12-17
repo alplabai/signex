@@ -8,17 +8,28 @@ mod clipboard_harness;
 mod clipboard_text;
 mod curve_info;
 mod derived_ids;
+mod device_sheet;
+#[cfg(test)]
+mod device_sheet_tests;
 pub mod font_uses;
 mod notice;
 pub use notice::{BarePin, EngineNotice, NoticeMark, RefusedPinDot};
 mod history;
+mod history_revert;
+pub use history_revert::{BlockingStep, StepRevertRefusal};
 mod history_snapshot;
 mod id_collision;
 mod lock;
 mod multi_edit;
 mod net_class_table;
 pub mod part_swap;
+#[cfg(test)]
+mod pass_count_tests;
+#[cfg(test)]
+mod pass_counts;
 mod paste_edit;
+mod pin_label;
+pub use pin_label::pin_label;
 mod placed_edit;
 mod placement;
 mod placement_repeat;
@@ -27,9 +38,10 @@ mod power_port;
 mod project_general;
 mod provenance;
 pub use provenance::{
-    AppliedStep, ObjectChanges, ObjectRef, Stamped, StampedStep, StepMark, StepOrigin,
-    StepProvenance, StepStamp, applied_steps, applied_steps_in, diff_by_key, field_changes,
-    latest_revision, stamp_history_after, step_mark,
+    AppliedStep, ObjectChanges, ObjectRef, RevisionDropped, RevisionPoint, Stamped, StampedStep,
+    StepMark, StepOrigin, StepProvenance, StepStamp, applied_steps, applied_steps_in, diff_by_key,
+    field_changes, latest_revision, revision_point, revision_point_of, stamp_history_after,
+    step_mark,
 };
 mod selection;
 mod selection_payload;
@@ -52,6 +64,7 @@ mod sheet_sync_entries;
 mod sheet_sync_repeat_tests;
 #[cfg(test)]
 mod sheet_sync_tests;
+mod timing_frames;
 mod transform;
 
 mod dxf_plane;
@@ -78,6 +91,8 @@ mod annotation_tests;
 mod curve_drawing_tests;
 #[cfg(test)]
 mod document_id_tests;
+#[cfg(test)]
+mod timing_diagram_tests;
 
 #[cfg(test)]
 mod carry_guard_tests;
@@ -143,6 +158,9 @@ pub use command::{
     SelectionTransform, SheetEntryRename, SheetPort, SymbolEntryRenames, SymbolFlag,
     SymbolTextField, TextNoteProps, TextTarget,
 };
+pub use device_sheet::{
+    DevicePortChanges, device_port_changes, device_sheet_symbol, update_from_library_command,
+};
 pub use error::EngineError;
 pub use exec::change_component::{
     ComponentChangePreview, ComponentReplacement, DataChange, change_component_preview,
@@ -184,7 +202,8 @@ pub use power_port::{place_power_port, restyle_power_port};
 pub use project_general::{
     HISTORY_LIMIT as PROJECT_GENERAL_HISTORY_LIMIT, ProjectBomCommand, ProjectChecklistCommand,
     ProjectExtensionCommand, ProjectFontCommand, ProjectGeneralCommand, ProjectGeneralHistory,
-    ProjectRailCommand, ProjectRequirementCommand, ProjectSectionCommand, ProjectTaskCommand,
+    ProjectModulesCommand, ProjectRailCommand, ProjectRequirementCommand, ProjectSectionCommand,
+    ProjectTaskCommand,
 };
 pub use selection::{
     ClipboardSelection, SelectionAnchor, SelectionDetails, info_keys, partition_cuttable,
@@ -220,7 +239,7 @@ pub use transform::rubber_band::{
     follow_moved_pins, follow_wire_grip, moved_pin_tips, moved_wire_contacts, wire_contact_points,
 };
 pub(crate) use transform::rubber_band::{
-    WirePoint, bailing_wires, carried_points, carry_points, held_at, pin_dots_to_keep,
+    WirePoint, bailing_points, carried_points, carry_points, held_at, pin_dots_to_keep,
     plain_pin_dots_left_out,
 };
 pub use unions::UnionRefusal;
@@ -260,7 +279,7 @@ fn makes_pin_contacts(cmd: &Command) -> bool {
 const JUNCTION_TOLERANCE_MM: f64 = 0.01;
 
 /// Each pin point (the netlist's 1 um key space) with the parts whose pin ends sit there.
-type PinOwners = std::collections::HashMap<signex_net::uf::Key, Vec<uuid::Uuid>>;
+type PinOwners = signex_net::PointMap<signex_net::uf::Key, Vec<uuid::Uuid>>;
 
 #[derive(Debug)]
 pub struct Engine {
@@ -373,8 +392,10 @@ pub struct Engine {
 /// The next value of the revision source.
 static NEXT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// Process-wide revision source: values are never reused across engines.
-pub(crate) fn next_revision() -> u64 {
+/// Process-wide revision source: values are never reused across engines,
+/// nor across the app's other documents that take their revisions from it
+/// (a consent ticket hashes them, ADR-0008 D7).
+pub fn next_revision() -> u64 {
     NEXT_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
@@ -574,7 +595,7 @@ impl Engine {
             taps_before: None,
             crossed_taps: Vec::new(),
             move_refused: false,
-            derived_ids: derived_ids::DerivedIds::default(),
+            derived_ids: derived_ids::DerivedIds::v7_stand_in(),
             notices: Vec::new(),
             preset_taps: None,
             preset_pin_owners: None,
@@ -599,44 +620,9 @@ impl Engine {
         let snx = signex_types::format::SnxSchematic::parse(&text)
             .map_err(|error| EngineError::OpenFailed(anyhow::Error::msg(error.to_string())))?;
 
-        Ok(Self {
-            document: snx.sheet,
-            path: Some(path.to_path_buf()),
-            history: History::at_start(DEFAULT_UNDO_DEPTH),
-            history_suppressed: false,
-            transaction: None,
-            batch_ids: Default::default(),
-            field_edit_run: None,
-            text_mark: None,
-            typing_start: None,
-            live_edit: None,
-            #[cfg(test)]
-            pre_image_clones: 0,
-            revision: crate::next_revision(),
-            base_revision: 0,
-            connectivity_revision: crate::next_revision(),
-            instance: crate::next_revision(),
-            warnings: Vec::new(),
-            unkept_pins: Vec::new(),
-            preset_before: None,
-            preset_base: None,
-            preset_dots: None,
-            preset_wires: None,
-            preset_sheet: None,
-            taps_before: None,
-            crossed_taps: Vec::new(),
-            move_refused: false,
-            derived_ids: derived_ids::DerivedIds::default(),
-            notices: Vec::new(),
-            preset_taps: None,
-            preset_pin_owners: None,
-            #[cfg(test)]
-            full_scan_moves: false,
-            #[cfg(test)]
-            full_scan_guard: false,
-            #[cfg(test)]
-            full_scan_follow: false,
-        })
+        let mut engine = Self::new_with_path(snx.sheet, Some(path.to_path_buf()))?;
+        engine.history = History::at_start(DEFAULT_UNDO_DEPTH);
+        Ok(engine)
     }
 
     /// Where the ids of the objects this engine derives come from (pin and
@@ -645,6 +631,11 @@ impl Engine {
     /// it is set.
     pub fn set_id_source(&mut self, ids: Box<dyn signex_types::object_id::IdSource + Send + Sync>) {
         self.derived_ids = derived_ids::DerivedIds::new(ids);
+    }
+
+    /// Whether the host set the id source ([`Self::set_id_source`]).
+    pub fn has_host_id_source(&self) -> bool {
+        self.derived_ids.is_from_host()
     }
 
     /// The pins the last commands could not keep connected (drained).
@@ -873,6 +864,11 @@ impl Engine {
             _ => None,
         };
         self.refuse_if_read_only(incoming)?;
+        // A sheet its save would refuse is never installed (#3755).
+        if let Some(document) = incoming {
+            signex_types::format::refuse_repeated_extras_keys(document)
+                .map_err(EngineError::RepeatedObjectUuid)?;
+        }
         // A refusal touches nothing, so it moves no revision.
         let refusal = self.locked_item_refusal(&cmd);
         if let Some(refusal) = refusal.or_else(|| self.id_in_use_refusal(&cmd)) {
@@ -949,6 +945,7 @@ impl Engine {
             | Command::MoveSymbolAbsolute { .. }
             | Command::ReorderObjects { .. }
             | Command::ReconcileChildSheetPins { .. }
+            | Command::ApplyLibrarySheetPorts { .. }
             | Command::RenameChildSheetFile { .. }
             | Command::ModifyChildSheet { .. }
             | Command::SetChildSheetInstances { .. }
@@ -957,6 +954,7 @@ impl Engine {
             | Command::SetSheetColor { .. }
             | Command::SetPageOrigin { .. }
             | Command::SetPageFormat { .. }
+            | Command::ApplyPageTemplate { .. }
             | Command::SetTitleBlockField { .. }
             | Command::SetSheetVariable { .. }
             | Command::SetDocumentFontFamily { .. }
@@ -1290,6 +1288,7 @@ mod tests {
                 },
             ],
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1352,6 +1351,7 @@ mod tests {
                 user_moved: true,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1403,6 +1403,7 @@ mod tests {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1455,6 +1456,7 @@ mod tests {
             fields_autoplaced: false,
             pins,
             instances: Vec::new(),
+            library_sheet: None,
         }
     }
 
@@ -2176,6 +2178,7 @@ mod tests {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -2227,6 +2230,7 @@ mod tests {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -2278,6 +2282,7 @@ mod tests {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         }
     }
 

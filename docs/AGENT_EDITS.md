@@ -206,11 +206,182 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
     on any slot showing the sheet: a move armed from an undocked window is
     armed on that window's slot, the app-wide flag is not read);
   - the group is not one an agent made in this session.
-  A reverted step does not land on the redo stack.
+  A reverted step does not land on the redo stack. With `allow_older=true`
+  an older step is taken back as described in "Reverting an older step".
 - The headless `undo document=..` of #2172 still exists; on an agent's step it
   now says to use `revert`. It and `redo document=..` wait on the same
   `Signex::person_busy_on` check as `revert` (#2548); the person's own Ctrl+Z
   does not.
+
+## Reverting an older step (#3895)
+
+```
+{"id": "revert", "args": {"document": "main.snxsch", "group": 7, "allow_older": true}}
+```
+
+- Without `allow_older` nothing changes: `revert` takes back only the newest
+  step and refuses an older one, as above. With it, and the group still the
+  newest step on every sheet it spans, the revert is the same as without it.
+- When the group has a later step on top on any of its sheets, it is taken
+  back on its own (`Engine::sheet_without_step`): the objects it added go,
+  the objects it changed or removed come back as it found them, and every
+  later step is kept. The take-back is one new step under a new group on
+  every sheet of the group (`agent_edits/land.rs`), recorded as an agent step
+  labelled "Agent: revert of <label>": one Ctrl+Z undoes it everywhere, and
+  `revert` with the new group, the answer's `step`, takes it back. The answer
+  says `reverted`, the old `group`, the new `step`, the call's sheet's
+  `revision` and, across sheets, `sheets` as above.
+- A later step depends on the group when it touches an object the group
+  touched, an object being a sheet object by uuid as `query_provenance` lists
+  them. Then the revert is refused, nothing changes, and the reason says
+  "a later step sits on top" and names the blocking step: its revision, its
+  command and group, and the first objects both touch. Two steps on different
+  objects are independent even when one is electrically joined to the other
+  (a junction placed on a wire the group drew).
+- It is refused, too, when the group changed the sheet's settings (paper,
+  title block, net colours, drawing places), which are not objects to take
+  back one by one; when it is more than one step on a sheet; when the person
+  can redo a step (the new step would drop it); when the person is busy on
+  the sheet; and when a lease refuses the undo. Embedded library symbols the
+  group dropped come back with the symbols that use them.
+- A net-class pick on top does not block it: a pick changes no sheet object.
+
+## Reverting several steps together (#3918)
+
+```
+{"id": "revert", "args": {"document": "main.snxsch", "group": [7, 8], "allow_older": true}}
+```
+
+- `group` takes a JSON list of groups as well as one: a change and the
+  later steps that depend on it. A list of one is the same as that group.
+  A list needs `allow_older=true` (without it, nothing changes and the
+  reason says so); a group named twice or an empty list is refused.
+- The groups are taken back together as one new step under a new group on
+  every sheet of the groups (`Engine::sheet_without_steps`), labelled
+  "Agent: revert of <label>; <label>": one Ctrl+Z undoes it everywhere.
+  Each sheet takes back the groups on it, newest first. A group made on one
+  sheet is on `document`; the call names every sheet of the groups in
+  `document` and `documents`, and none other, as for one group.
+- Each group is judged as an older step is above, but only against the
+  later steps not in the list. A list that leaves out a dependent is
+  refused, nothing changes, and the reason names the blocking step as
+  above ("cannot be taken back with the groups listed").
+- The answer says `reverted`, the `groups` taken back, the new `step`, the
+  call's sheet's `revision` and, across sheets, `sheets`.
+
+## Restoring revisions (#3894)
+
+```
+{"id": "restore_revisions", "args": {"document": "main.snxsch",
+  "revisions": {"main.snxsch": 790, "power.snxsch": 412}}}
+{"id": "restore_revisions", "args": {"document": "main.snxsch",
+  "revisions": {"main.snxsch": 790}, "allow_dirty": true}}
+{"id": "restore_revisions", "args": {"document": "main.snxsch",
+  "revisions": {"main.snxsch": 790}, "expect_revisions": {"main.snxsch": 905},
+  "allow_dirty": true}}
+```
+
+For a tool that reviews a set of changes and offers "restore to before these
+changes": each document of `revisions` goes back to the state it held at its
+revision, a `revision` that `query_provenance` answered for it or for one of
+its steps. Which state a revision names is in
+[PROVENANCE.md](PROVENANCE.md), "Restoring a revision". `document` is one of
+the documents of `revisions`, the one the request is about.
+
+- **One undo step, reversed whole.** The sheets of a call are put back as one
+  new step under one group (`agent_edits/land.rs`), recorded as an agent
+  step labelled "Agent: restore_revisions on <files>": one Ctrl+Z on any of
+  them undoes it on all, and `revert` with the answered `group` takes it
+  back. A board, a symbol or footprint file, a block diagram or a component
+  row is put back on its own, as one step of its own history that Undo
+  reverses. One call puts back sheets only, or one other document: an undo
+  step does not span a sheet and a library document. A project file is
+  refused; its sheets are named instead.
+- **A board** (#3915). Its state at the revision is made by running the
+  undo steps of the newer steps, newest first, on a copy
+  (`BoardEngine::board_at_revision`), and lands as one board step,
+  `BoardCommand::ReplaceBoard`, labelled "Agent: restore_revisions on
+  <file>": the whole board is replaced under its own id, and no dimension
+  follows and no removed ring comes back in that step, since the board is a
+  state its history held. One Undo brings back what it replaced. Every view
+  of the board is refreshed as after an undo (canvas, ratsnest, pick index,
+  panels and undocked windows), and drafts typed over the old board are
+  dropped. The answer's `group` is `null`; the board's `revision` is its
+  revision after the step. It is refused, as for the other documents, while
+  it has unsaved changes without `allow_dirty`, a step the person can redo,
+  a lease or a read-only file, and also while the board's sketch is open on
+  it (the sketch would write its copy over the board put back) or the person
+  is busy on it (`Signex::person_busy_on_board`): a shape or route being
+  drawn or a placement paused, text typed into Properties or the Polygons
+  panel and not entered, or a move armed.
+- **Unsaved work is never replaced without asking.** A document with unsaved
+  changes is refused, nothing changed, and the reason says to ask the person
+  and call again with `allow_dirty=true`; the replaced state stays on the
+  undo stack, so Undo brings it back. A step the person undid and could redo
+  refuses the call even with `allow_dirty` (the new step would drop it), and
+  so do the person being busy on a sheet (`Signex::person_busy_on`), text
+  typed into a row and not entered, a read-only document and a lease. A
+  component row is held by its library's lease, as for the row's own Undo.
+- **Work under way in a library editor** (#3933). No undo step holds it,
+  so the call is refused, `allow_dirty` or not, with `<document> has
+  <what>; nothing was changed`, while an open footprint has text typed into
+  a Properties field or a value on the drawing and not entered, a placement
+  dialog open, a Move or Align dialog open (both act on the selection, which
+  a restore recalls from its step), a pad edit waiting for "This pad / All
+  pads" or "Replace outline / Keep outline", a sketch tool step under way (a
+  shape's first click placed, a centre pick armed), or a track, arc or
+  polygon being placed (`FootprintEditorState::unfinished_work`). The Line
+  and Place Track tools keep their last point after every segment, so both
+  reasons say to press Esc. It also applies while an open symbol has a drag
+  under way, polygon vertices placed and not finished, or a Move dialog open
+  (`SymbolDocument::unfinished_work`). The symbol canvas's half-placed
+  gesture holds canvas coordinates, or a handle index that is used only once
+  the drag's move run starts, so a restore cannot leave it naming anything
+  gone. Last, it applies while an open block diagram has
+  Properties text typed and not committed, which the restore would drop
+  with the selection it was typed for, or a connection half made
+  (`BlockDiagramViewState::unfinished_work`). An Undo or a restore that
+  does go ahead takes a footprint's pending tool step back to idle when it
+  names a sketch entity the restored sketch lacks, so the next click never
+  builds a shape on a missing Point (`ToolPending::settle_after_restore`).
+- **The state the person confirmed** (#3931). A caller that reads the
+  history and asks the person first passes `expect_revisions`, a JSON object
+  keyed like `revisions`, of the revision it last saw of each document. A
+  document that moved since refuses the whole call before anything changes,
+  `allow_dirty` or not, with the reason in the shape of a stale
+  `expect_revision`: `<document>: the document changed since revision <seen>
+  (it is at <now>); read it again and retry. Nothing was changed`. A sheet
+  compares its own revision. A symbol or footprint file, a block diagram or
+  a component row has none ([PROVENANCE.md](PROVENANCE.md), "Revisions"):
+  the `revision` `query_provenance` answered is the one to pass, and the
+  document moved when a step it still holds left a newer revision, or when
+  it changed later in a way no step shows: a symbol or footprint draft's own
+  revision moved (every change and every opening moves it), a block diagram
+  was opened again, or a row's history was opened again, reloaded,
+  restarted, had its steps dropped or took a cascade
+  (`DocumentState::history_changed_at`). The reason gives the newer of the
+  two as `<now>`. The versions a library save bumps in an open symbol or
+  footprint file move the draft's revision, so a save after the confirm is
+  a move; they also reach every step the draft holds, so neither the restore
+  nor Undo puts back a version from before the bump (#3935). A key that is
+  not a document of `revisions`, or one named twice, is refused as a usage
+  error; a document of `revisions` with no expected revision is put back as
+  before. A key is a document id or an absolute path, as in `revisions`: the
+  `id` and `path` `query_provenance` answers, and the keys of a restore's
+  answered `revisions`, go in unchanged.
+  An undo the person makes after the confirm refuses the call too: on a
+  sheet, a symbol or a footprint file the undo moves its revision, so the
+  call is refused as stale; on a block diagram or a row the undone step is
+  one the person can redo, which refuses it.
+- Every document is judged first: all of them are put back, or none.
+- The answer: `restored` (whether anything changed), `group` (the sheets'
+  step; `null` otherwise) and `revisions`, each document's revision now
+  under the name the call gave it. A document already at its revision is left
+  alone; when all are, `restored` is `false` and nothing is recorded.
+- `signex-cli` confines every document of `revisions` and `expect_revisions`
+  like a `document` operand. The socket takes both as JSON objects. The
+  command has no menu row and no key. It is not an edit of an `apply_edits`
+  list: like `revert` it steps the history.
 
 ## Origin (#2253)
 
@@ -225,7 +396,8 @@ ADR-0001 D4).
 - The socket sets it for every request it reads, a refused one included, with
   the pid of the client. `client` is the client's own name, when its request
   carries one (`signex-cli` sends its own); otherwise it stays empty rather
-  than invented.
+  than invented. It is a label: the request's class (`socket` or `cli`)
+  comes from its transport, never from it (#3685).
 - A headless run (`dispatch_command_headless`) sets it to an agent whose pid is
   the process's own.
 - Messages: the "Agent request (pid N): ..." line is as before. An agent step
@@ -296,7 +468,19 @@ nothing applied, the project is read, and the edit runs again on it.
   off"), turned off and on again (a new session token: "the session token is
   missing or wrong"), or its document left the agent's reach. Like that
   refusal at request time, it is a `refused` line of the access journal and
-  has no edit line.
+  has no edit line. An export whose worker already wrote its files
+  (`fabrication_outputs`, `run_output_job`, `export_block_diagram`, a notebook
+  PDF, an output-job PNG, `export_board_report`, `export_board_pdf`, and
+  `generate_design_notebook` with `save=true`) is never refused this way
+  (#3700, #3814): its reply is the real result, and its `reason` adds "the
+  agent session ended while this ran:" and the gate's reason. A run that
+  wrote nothing (a failed write, a report not saved) only answers and is
+  refused as before. The other finishes that write files (the Export Job
+  edits and saves, `save_snippet`, the checklist template and CSV,
+  `generate_block_diagram` / `regenerate_block_diagram`) are not on the
+  channel (`allow.rs`: a file path, no required `document`, or the person's
+  config), so no socket request waits on them; a window's or a headless
+  run's finish meets no gate.
 - No read: a loose sheet, or a project whose sheets are all open, is checked
   from memory and the edit runs at once. A `place_component` that names an
   open library and one row of it reads that row, so it waits; one whose
@@ -341,7 +525,6 @@ the answer in `data` and the sheet in `changed`.
 - A headless run has an origin but its commands are not grouped: it has no
   person, and its own `undo` refuses a grouped agent step. Grouping them waits
   for the journals (#2253).
-- The origin's `client` is always empty until the wire carries a client name.
 - A click-click move that is already floating is widget-local state the app
   cannot see, so `revert` cannot refuse for it. A revert does not edit the
   selection for items other than wires, so a float over reverted agent items

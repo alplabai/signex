@@ -75,6 +75,7 @@ impl Signex {
             let (id, path) = (*id, doc.path.clone());
             reads.push(Task::perform(
                 async move {
+                    // ast-grep-ignore: no-raw-blocking-spawn (read_changed does file IO itself; census edit rule)
                     tokio::task::spawn_blocking(move || read_changed(&path, expected))
                         .await
                         .unwrap_or(None)
@@ -141,7 +142,7 @@ impl Signex {
     /// Raise the File Changed on Disk card for the notebook at `path`,
     /// unless a card is up already: one card at a time.
     pub(super) fn raise_notebook_disk_conflict(&mut self, path: PathBuf) {
-        if self.document_view.error_notice.is_none() {
+        if self.document_view.card_slot_free() {
             self.document_view.error_notice =
                 Some(ErrorNotice::disk_changed(path, DiskDrift::Changed));
         }
@@ -177,7 +178,7 @@ impl Signex {
         Some(Task::perform(
             async move {
                 // The person's own read of their notebook, as the tab's.
-                tokio::task::spawn_blocking(move || super::open::read_notebook(&folder, None))
+                crate::io_ports::worker::run_job(move || super::open::read_notebook(&folder, None))
                     .await
                     .map_err(|error| format!("the notebook read did not finish: {error}"))
                     .and_then(|read| read)
@@ -222,7 +223,9 @@ impl Signex {
         let Some(text) = read.text.as_deref() else {
             return kept("the file is no longer on disk".to_string());
         };
-        if let Err(error) = NotebookDocument::reading(path.clone()).open_text(text) {
+        // The document the check opens is the one that lands: parsed once.
+        let mut opened = NotebookDocument::reading(path.clone());
+        if let Err(error) = super::open::open_notebook_text(&mut opened, text) {
             return kept(format!("the file does not open as a notebook ({error})"));
         }
         crate::diagnostics::log_info(format!(
@@ -233,6 +236,6 @@ impl Signex {
             tab.disk.reported = None;
         }
         self.document_state.clear_document_dirty(&path);
-        self.land_notebook_read(id, Ok(read))
+        self.land_opened_notebook_read(id, read, opened)
     }
 }

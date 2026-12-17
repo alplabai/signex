@@ -13,6 +13,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -23,6 +24,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -33,32 +35,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
-        ..CommandMetadata::DEFAULT
-    },
-    // #2495: a key binding in a custom keyboard profile, from a CLI run or
-    // a script; a person uses Preferences ▸ Keyboard shortcuts.
-    CommandMetadata {
-        id: "keymap_assign",
-        capability: Some(crate::capability::Capability::Save),
-        category: "preferences",
-        label: command_ids::CMD_KEYMAP_ASSIGN,
-        menu_label: None,
-        group: CommandGroup::General,
-        enable: Enablement::Always,
-        flags: CommandFlags::NONE,
-        operands: super::operands::KEYMAP_ASSIGN,
-        ..CommandMetadata::DEFAULT
-    },
-    CommandMetadata {
-        id: "keymap_clear",
-        capability: Some(crate::capability::Capability::Save),
-        category: "preferences",
-        label: command_ids::CMD_KEYMAP_CLEAR,
-        menu_label: None,
-        group: CommandGroup::General,
-        enable: Enablement::Always,
-        flags: CommandFlags::NONE,
-        operands: super::operands::KEYMAP_CLEAR,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -69,6 +46,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -79,6 +57,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -89,6 +68,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -99,6 +79,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -109,6 +90,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -119,6 +101,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Mockup row 207: up to four panes, one document kind each.
@@ -130,6 +113,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -140,6 +124,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Mockup row 207 (#1307): the document area's panes.
@@ -151,6 +136,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -161,6 +147,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -171,6 +158,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Mockup row 207: the pane menu.
@@ -182,6 +170,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -192,6 +181,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -202,6 +192,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -212,6 +203,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2470: a dock panel opened, closed, collapsed or expanded by its
@@ -226,6 +218,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: super::operands::DOCK_PANEL,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -236,6 +229,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -246,6 +240,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -256,6 +251,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -266,6 +262,20 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
+        ..CommandMetadata::DEFAULT
+    },
+    // #3335: the Annotations panel for the palette and the keymap. No
+    // default key; View ▸ Annotations keeps its own menu message.
+    CommandMetadata {
+        id: "open_annotations_panel",
+        category: "panels",
+        label: command_ids::CMD_OPEN_ANNOTATIONS_PANEL,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Workspace layouts (mockup row 166): View ▸ Window ▸ Layouts. Unbound by default:
@@ -278,6 +288,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -288,6 +299,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -298,6 +310,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -308,6 +321,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -329,6 +343,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -339,6 +354,8 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // The workspace snapshot (#3069): the whole workspace, kept for the
@@ -351,6 +368,8 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        // Sets the in-memory snapshot only and writes nothing; read (ADR-0008 D7 l.242).
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -361,6 +380,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Leave the full-window extension surface (#3070); Esc does the same.
@@ -372,6 +392,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
 ];

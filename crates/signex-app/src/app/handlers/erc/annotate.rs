@@ -22,7 +22,7 @@ pub(super) fn annotate_unopened_in_memory(
     let context = format!("Annotate failed on unopened sheet '{}'", path.display());
     let repairs = sheet.take_load_repairs();
     let mut engine = match signex_engine::Engine::new(sheet) {
-        Ok(engine) => engine,
+        Ok(engine) => crate::app::engine_ids::with_app_ids(engine),
         Err(error) => {
             crate::diagnostics::log_error(&context, &anyhow::Error::new(error));
             return Err(PassFailed);

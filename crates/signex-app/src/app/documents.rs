@@ -100,6 +100,10 @@ pub enum TabKind {
     /// `notebook/generated/design-report.snxnbk`, which its Save writes
     /// (`app/notebook_generate/report_tab`).
     DesignReport(super::state::ProjectId),
+    /// The project's BOM Studio as a page tab (#2793), one tab per project.
+    /// Tab state lives in [`crate::app::DocumentViewState::bom_studio_tabs`]
+    /// keyed by this id; `TabInfo.path` is the `.snxprj` path (`app/bom_tab`).
+    BomStudio(super::state::ProjectId),
 }
 
 impl TabKind {
@@ -203,6 +207,14 @@ impl TabKind {
         }
     }
 
+    /// `Some(id)` if this tab is a project's BOM Studio tab.
+    pub fn as_bom_studio(&self) -> Option<super::state::ProjectId> {
+        match self {
+            TabKind::BomStudio(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// `Some(id)` if this tab is a project's Design Checklist tab.
     pub fn as_design_checklist(&self) -> Option<super::state::ProjectId> {
         match self {
@@ -241,7 +253,8 @@ impl TabKind {
     }
 
     /// A page tab, not a drawing: the Project, Rules, Layer Stack, Pin
-    /// table, Variant Manager, Design Checklist and Design Notebook tabs.
+    /// table, Variant Manager, Design Checklist, Design Notebook and BOM
+    /// Studio tabs.
     /// None is undocked or restored from History.
     pub fn is_project_page(&self) -> bool {
         // Mockup rows 178 and 107: the Polygon Manager and Length Matching
@@ -259,6 +272,7 @@ impl TabKind {
                 | TabKind::DesignChecklist(_)
                 | TabKind::Notebook(_)
                 | TabKind::DesignReport(_)
+                | TabKind::BomStudio(_)
         )
     }
 }
@@ -399,6 +413,8 @@ pub struct SymbolEditorView {
     /// gate which entities the canvas hit-tester considers. Mirrors
     /// the footprint editor's `selection_filter`.
     pub selection_filter: crate::library::editor::symbol::state::SymbolSelectionFilter,
+    /// The Snap ▾ targets (#3506): session state, never saved; all on.
+    pub snap_targets: crate::library::editor::symbol::SymbolSnapTargets,
     /// v0.13 — Open active-bar dropdown menu. `None` = no menu open.
     pub active_bar_menu: Option<crate::library::editor::symbol::state::SymActiveBarMenu>,
     /// v0.13 — Pause flag for placement (TAB during Place Pin / etc.).
@@ -555,6 +571,7 @@ impl SymbolEditorView {
             viewport: iced::Size::ZERO,
             fitted: None,
             selection_filter: Default::default(),
+            snap_targets: Default::default(),
             active_bar_menu: None,
             placement_paused: false,
             pin_type: None,
@@ -616,6 +633,9 @@ pub struct FootprintEditorView {
     pub trackpad_pan: bool,
     /// Preferences "Mouse wheel", synced with `trackpad_pan`.
     pub wheel_mode: crate::canvas::WheelMode,
+    /// The UI language, synced with the canvas words: the Messages lines the
+    /// editor says itself follow it (#3806). en-US until the first sync.
+    pub language: std::sync::Arc<signex_i18n::I18n>,
 }
 
 pub use super::footprint_history::{FieldEditKey, FootprintHistorySnapshot};
@@ -709,6 +729,7 @@ impl FootprintDocument {
                 zoom_step: default_zoom_step(),
                 trackpad_pan: false,
                 wheel_mode: Default::default(),
+                language: signex_i18n::I18n::off_screen(),
             },
         }
     }
@@ -902,7 +923,7 @@ impl FootprintDocument {
     /// v0.24 Phase 1 — capture the current state into a snapshot
     /// without altering the history stack. Used by `push_history`
     /// + `undo`/`redo` to read the canonical state by-value.
-    fn snapshot(&mut self) -> FootprintHistorySnapshot {
+    pub(super) fn snapshot(&mut self) -> FootprintHistorySnapshot {
         let step_id = std::sync::Arc::new(self.draft.next_step_id());
         self.gui.state.remember_selection(&step_id);
         FootprintHistorySnapshot {
@@ -917,7 +938,7 @@ impl FootprintDocument {
     }
 
     /// Writes a snapshot back into the live editor state and redraws.
-    fn restore(&mut self, snap: FootprintHistorySnapshot) {
+    pub(super) fn restore(&mut self, snap: FootprintHistorySnapshot) {
         let FootprintDocument { draft, gui, .. } = self;
         let state = &mut gui.state;
         // Refused field text belongs to the state that is gone.
@@ -941,14 +962,6 @@ impl FootprintDocument {
         state.selected_sketch = selection.sketch;
         state.selected_sketch_secondary = selection.sketch_secondary;
         content.switch_minted_centres = snap.switch_minted_centres;
-        // An armed centre pick names a pattern of the state that is gone
-        // (#3232).
-        if matches!(
-            state.tool_pending,
-            crate::library::editor::footprint::ToolPending::RepickPolarCenter { .. }
-        ) {
-            state.tool_pending = crate::library::editor::footprint::ToolPending::Idle;
-        }
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.
         state.clear_silk_selection();
@@ -966,6 +979,11 @@ impl FootprintDocument {
         // to the state that is gone: the chip, the card and the canvas badge
         // count none for the restored one (#2931).
         state.conflict.clear();
+        // A pending tool step may name an entity or a pattern that is gone
+        // (#3232, #3933).
+        state
+            .tool_pending
+            .settle_after_restore(draft.primitive().sketch.as_ref());
     }
 
     /// HI-23: builder that seeds `global_snap_disabled` from
@@ -1049,6 +1067,8 @@ pub enum Tool {
     Polyline,
     /// Two-click corner-to-corner hierarchical sheet symbol.
     Sheet,
+    /// One click places the picked library device sheet's symbol (#3511).
+    DeviceSheet,
     /// One click on a sheet symbol's border places an entry (pin) there.
     SheetEntry,
     /// Two clicks measure the offset between two points (#1256). Read-only.
@@ -1084,6 +1104,8 @@ pub enum Tool {
     EllipticalArc,
     /// Two opposite corners, as the Rectangle (#1267).
     RoundRectangle,
+    /// Two opposite corners draw a keepout of the sheet's rule (#3666).
+    SheetKeepout,
 }
 
 impl std::fmt::Display for Tool {
@@ -1105,6 +1127,7 @@ impl std::fmt::Display for Tool {
             Tool::Arc => write!(f, "Draw Arc"),
             Tool::Polyline => write!(f, "Draw Polygon"),
             Tool::Sheet => write!(f, "Place Sheet"),
+            Tool::DeviceSheet => write!(f, "Place Device Sheet Symbol"),
             Tool::SheetEntry => write!(f, "Place Sheet Entry"),
             Tool::Measure => write!(f, "Measure Distance"),
             Tool::BreakWire => write!(f, "Break Wire"),
@@ -1122,6 +1145,7 @@ impl std::fmt::Display for Tool {
             Tool::Ellipse => write!(f, "Draw Ellipse"),
             Tool::EllipticalArc => write!(f, "Draw Elliptical Arc"),
             Tool::RoundRectangle => write!(f, "Draw Round Rectangle"),
+            Tool::SheetKeepout => write!(f, "Draw Sheet Keepout"),
         }
     }
 }

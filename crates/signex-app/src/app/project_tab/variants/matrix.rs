@@ -9,7 +9,7 @@
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row, scrollable};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{Localized, ids, t};
 use signex_output::{VariantMatrix, VariantRow};
 use signex_types::project::{FOOTPRINT_PARAMETER, MPN_PARAMETER, VALUE_PARAMETER};
@@ -25,8 +25,9 @@ use super::{
     tint_over_panel,
 };
 use crate::app::Message;
+use crate::kit::{inset, list_box, prefs_faces, surface, tab_faces};
 use crate::styles::tokens::resolve;
-use crate::styles::{PillTone, Radii, ti};
+use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
 /// Height of a matrix row, in `body`-size characters.
 pub(super) const ROW_EMS: f32 = 30.0 / 12.0;
@@ -116,15 +117,7 @@ pub(super) fn view<'a>(m: &Manager<'_>, matrix: &VariantMatrix) -> Element<'a, M
     .width(Length::Fill)
     .height(Length::Fill)
     .clip(true)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(surface::framed(None, edge, Radii::GRAPHITE.button));
     // At least as wide as every column needs; wider than its room, the
     // matrix scrolls sideways instead of cutting a column (#3037).
     let table = scrollable(MinWidth::new(table.boxed(), columns.least()))
@@ -206,16 +199,14 @@ fn heading<'a>(m: &Manager<'_>, columns: &Columns) -> Element<'a, Message> {
             is_active.then_some(r.accent_text),
         ));
     }
-    let sunken = r.sunken;
-    let side = iced::border::Side::default().width(1.0).color(r.line_soft);
     container(line)
         .width(Length::Fill)
         .height(Length::Fixed(TS.body * HEAD_EMS))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            border: Border::default().bottom(side),
-            ..container::Style::default()
-        })
+        .style(tab_faces::rule_below(
+            Some(r.sunken),
+            HAIRLINE,
+            Some(r.line_soft),
+        ))
         .boxed()
 }
 
@@ -225,23 +216,13 @@ fn head_cell<'a>(
     width: Length,
     underline: Option<Color>,
 ) -> Element<'a, Message> {
-    let side = iced::border::Side::default()
-        .width(ACTIVE_RULE)
-        .color(underline.unwrap_or(Color::TRANSPARENT));
     container(face)
         .width(width)
         .height(Length::Fill)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .align_y(iced::alignment::Vertical::Center)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: if underline.is_some() {
-                Border::default().bottom(side)
-            } else {
-                Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tab_faces::rule_below(None, ACTIVE_RULE, underline))
         .boxed()
 }
 
@@ -273,14 +254,10 @@ fn part_row<'a>(m: &Manager<'_>, columns: &Columns, part: &VariantRow) -> Elemen
     for (index, variant) in m.variants().enumerate() {
         line = line.push(variant_cell(m, part, variant, columns.variant(index)));
     }
-    let side = iced::border::Side::default().width(1.0).color(r.line_soft);
     container(line.align_y(Alignment::Center))
         .width(Length::Fill)
         .height(Length::Fixed(TS.body * ROW_EMS))
-        .style(move |_: &Theme| container::Style {
-            border: Border::default().bottom(side),
-            ..container::Style::default()
-        })
+        .style(tab_faces::rule_below(None, HAIRLINE, Some(r.line_soft)))
         .boxed()
 }
 
@@ -332,15 +309,12 @@ fn variant_cell<'a>(
     let boxed = container(body_cell(face, Length::Fill, fill))
         .width(width)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: ACTIVE_RULE,
-                color: edge,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(prefs_faces::framed_with_width(
+            None,
+            edge,
+            ACTIVE_RULE,
+            Radii::GRAPHITE.small,
+        ));
     let project_id = m.project_id;
     mouse_area(boxed)
         .on_press(tab_message(ProjectTabMsg::VariantManager {
@@ -403,17 +377,10 @@ fn alternate_pill<'a>(m: &Manager<'_>, mpn: &str) -> Element<'a, Message> {
     let fill = r.info_soft;
     container(face)
         .height(Length::Fixed(TS.body * CELL_EMS))
-        .padding([0.0, SP.m * 0.75])
+        .padding(inset::horizontal(list_box::PILL_PAD_X))
         .align_y(iced::alignment::Vertical::Center)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.small))
         .boxed()
 }
 
@@ -438,17 +405,10 @@ fn value_pill<'a>(
     let fill = r.chip_neutral;
     container(face)
         .height(Length::Fixed(TS.body * CELL_EMS))
-        .padding([0.0, SP.m * 0.75])
+        .padding(inset::horizontal(list_box::PILL_PAD_X))
         .align_y(iced::alignment::Vertical::Center)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.small))
         .boxed()
 }
 
@@ -517,13 +477,10 @@ pub(super) fn body_cell<'a>(
     container(face)
         .width(width)
         .height(Length::Fill)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .align_y(iced::alignment::Vertical::Center)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            ..container::Style::default()
-        })
+        .style(surface::fill(fill))
         .boxed()
 }
 
@@ -562,18 +519,16 @@ pub(super) fn cell_pill<'a>(
     ]
     .spacing(SP.xs)
     .align_y(Alignment::Center);
+    let pad_x = if fill.is_some() {
+        list_box::PILL_PAD_X
+    } else {
+        SP.xs
+    };
     container(face)
         .height(Length::Fixed(TS.body * CELL_EMS))
-        .padding([0.0, if fill.is_some() { SP.m * 0.75 } else { SP.xs }])
+        .padding(inset::horizontal(pad_x))
         .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(fill, Radii::GRAPHITE.small))
         .boxed()
 }
 

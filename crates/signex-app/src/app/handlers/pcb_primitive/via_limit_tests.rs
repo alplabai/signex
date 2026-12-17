@@ -88,7 +88,7 @@ fn the_minimum_drill_is_the_rule_the_check_applies_else_the_setup() {
     assert_eq!(via_facts(&mut app, &path, SIGNAL).min_drill, Some(0.3));
 
     // Setup 0.3, a board rule of 0.2: the panel says what the check says.
-    app.ui_state.machine_drc_rules.dsl = Some(
+    app.document_state.machine_rules.drc.dsl = Some(
         "rule vias on via require drill >= 0.2mm then error\n\
          rule power on via when class == \"Power\" require drill >= 0.3mm then error\n"
             .into(),

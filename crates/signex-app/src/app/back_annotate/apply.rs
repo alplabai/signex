@@ -73,6 +73,7 @@ impl Signex {
                 }
                 let commands = sheet_commands(&document, file_edits, *single);
                 let mut engine = signex_engine::Engine::new(document)
+                    .map(crate::app::engine_ids::with_app_ids)
                     .map_err(|e| self.back_annotate_refused(file, &e.to_string()))?;
                 engine
                     .execute_batch(commands)

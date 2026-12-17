@@ -50,13 +50,10 @@ pub(crate) fn write_centroid(board: &PcbBoard, unnamed: &mut usize, skipped: &mu
     out
 }
 
-/// A CSV field, quoted when it holds a comma, a quote or a line break.
+/// A CSV field, quoted when it holds a comma, a quote or a line break, a
+/// spreadsheet formula lead neutralised (`signex_types::csv_cell`).
 fn csv(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
+    signex_types::csv_cell::encode(value)
 }
 
 #[cfg(test)]
@@ -68,5 +65,15 @@ mod tests {
         assert_eq!(csv("10k"), "10k");
         assert_eq!(csv("1,5k"), "\"1,5k\"");
         assert_eq!(csv("a\"b"), "\"a\"\"b\"");
+    }
+
+    #[test]
+    fn formula_leading_fields_are_neutralised_and_signed_values_kept() {
+        assert_eq!(csv("=HYPERLINK(\"x\")"), "\"'=HYPERLINK(\"\"x\"\")\"");
+        assert_eq!(csv("@SUM(A1)"), "\"'@SUM(A1)\"");
+        assert_eq!(csv("+cmd"), "\"'+cmd\"");
+        assert_eq!(csv("\tx"), "\"'\tx\"");
+        assert_eq!(csv("-5V"), "-5V");
+        assert_eq!(csv("+3.3V"), "+3.3V");
     }
 }

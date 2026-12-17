@@ -26,6 +26,7 @@ use crate::{raw, text};
 use chrono::{DateTime, Duration, Utc};
 use iced::widget::{Column, Space, Widget, column, container};
 use iced::{Border, Element, Length};
+use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
 
 use crate::theme_ext;
@@ -66,20 +67,21 @@ pub struct HistoryEntry {
 /// └───────────────────────────────┘
 /// ```
 ///
-/// Empty `entries` renders a single muted "No history yet." card so
-/// fresh libraries don't show an empty void. `now` is parameterised
-/// to keep the relative-time math testable; production callers pass
-/// `Utc::now()`.
+/// Empty `entries` renders a single muted card holding the caller's
+/// `empty_label` so fresh libraries don't show an empty void. `now` is
+/// parameterised to keep the relative-time math testable; production
+/// callers pass `Utc::now()`.
 pub fn history_pane<'a, M>(
     entries: &[HistoryEntry],
     now: DateTime<Utc>,
     tokens: &ThemeTokens,
+    empty_label: Localized,
 ) -> Element<'a, M>
 where
     M: 'a,
 {
     if entries.is_empty() {
-        return empty_pane(tokens);
+        return empty_pane(tokens, empty_label);
     }
 
     let muted = theme_ext::text_secondary(tokens);
@@ -128,14 +130,14 @@ where
     col.boxed()
 }
 
-fn empty_pane<'a, M>(tokens: &ThemeTokens) -> Element<'a, M>
+fn empty_pane<'a, M>(tokens: &ThemeTokens, label: Localized) -> Element<'a, M>
 where
     M: 'a,
 {
     let muted = theme_ext::text_secondary(tokens);
     let border = theme_ext::border_color(tokens);
     let bg = theme_ext::panel_bg(tokens).background;
-    container(text(raw("No history yet.")).size(12).color(muted))
+    container(text(label).size(12).color(muted))
         .padding([6, 8])
         .width(Length::Fill)
         .style(move |_theme: &iced::Theme| container::Style {

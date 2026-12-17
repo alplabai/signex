@@ -109,6 +109,7 @@ impl Signex {
         let checked = path.clone();
         Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (try_exists on this line is the IO; census edit rule)
                 tokio::task::spawn_blocking(move || checked.try_exists().map_err(|e| e.to_string()))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
@@ -238,8 +239,8 @@ impl Signex {
             && matches!(state.phase, Phase::NoBoard | Phase::Failed(_))
             && state.board.as_ref().is_none_or(|board| *board == path)
         {
-            state.board = Some(path);
-            state.phase = Phase::Opening;
+            state.core.board = Some(path);
+            state.core.phase = Phase::Opening;
         }
         opened
     }

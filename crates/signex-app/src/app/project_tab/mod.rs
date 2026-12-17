@@ -16,12 +16,15 @@ mod agent_journals;
 mod bom_alternates;
 mod checklist;
 mod commands;
+#[cfg(test)]
+mod draft_reset_tests;
 mod erc_annotation;
 mod extension_sections;
 #[cfg(test)]
 mod extension_sections_tests;
 mod fonts;
 mod general;
+mod layout;
 mod libraries;
 mod look;
 mod open;
@@ -47,6 +50,12 @@ mod agent_journals_tests;
 mod bom_alternates_tests;
 #[cfg(test)]
 mod commands_tests;
+#[cfg(test)]
+mod held_section_tests;
+#[cfg(test)]
+mod layout_modules_tests;
+#[cfg(test)]
+mod layout_rules_tests;
 #[cfg(test)]
 mod open_command_tests;
 #[cfg(test)]
@@ -78,8 +87,14 @@ pub(crate) use commands::{
     project_set_annotate_undo, project_set_default_variant, project_set_version_control,
 };
 pub use fonts::{FontsTabState, ProjectFontsMsg};
+#[cfg(test)]
+pub(super) use fonts::{font_collection, spare_font};
 pub(crate) use fonts::{project_add_font, project_remove_font, project_set_font_license};
 pub use general::ProjectGeneralFacts;
+pub(crate) use layout::{
+    add_module_members, add_sheet_keepout, create_module, delete_module, remove_module_members,
+    remove_sheet_keepout, rename_module, set_module_core, set_net_drawing_policy, set_sheet_rule,
+};
 pub use parameters::ParameterGroup;
 #[cfg(test)]
 pub(crate) use preview_ui::PreviewPopup;
@@ -255,6 +270,21 @@ pub struct ProjectTabState {
     /// every unpinned tab, and shows a pin in place of its close cross.
     /// Session only; kept while the tab is closed, so it reopens pinned.
     pub pinned: bool,
+}
+
+impl ProjectTabState {
+    /// Forget what was typed: the boxes show the stored values again. Run
+    /// by a section switch and by an undo or redo.
+    pub(crate) fn clear_drafts(&mut self) {
+        self.default_drafts.clear();
+        self.setup_draft = None;
+        self.journal_lines_draft = None;
+        self.variant_rename = None;
+        self.variant_problem = None;
+        self.parameter_rename = None;
+        self.parameter_rename_refused = false;
+        self.fonts.clear_drafts();
+    }
 }
 
 /// Messages of a Project tab, namespaced under `ProjectMsg::Tab`. Each

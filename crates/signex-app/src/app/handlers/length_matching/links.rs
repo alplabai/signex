@@ -11,20 +11,24 @@ use signex_drc_dsl::table::catalog::Domain;
 use signex_drc_dsl::table::{self, RuleTable};
 use uuid::Uuid;
 
+use crate::app::rules_tab::{RulesOrigin, edit_refusal};
 use crate::app::state::pcb_query::BoardNetHighlight;
 use crate::app::{Message, Signex, TabKind};
 
 impl Signex {
-    /// The rule table of the project the board in view belongs to.
+    /// The rule table the project the board in view belongs to stores;
+    /// `None` while it stores none and the machine's rules stand in, so a
+    /// machine rule is never offered as the project's (#3519).
     pub(super) fn length_rules_table(&self) -> Option<RuleTable> {
         let project = self.rules_project_for(None)?;
-        let (text, _) = self.rules_text_of(project)?;
-        Some(table::table(&text))
+        let (text, origin) = self.rules_text_of(project)?;
+        (origin == RulesOrigin::Project).then(|| table::table(&text))
     }
 
     /// Keep the net called `net` bright on the board at `path`; already
-    /// bright, it stays so (a row press never turns it off).
-    pub(super) fn highlight_length_member(&mut self, path: &Path, net: &str) {
+    /// bright, it stays so (a row press never turns it off). A timing
+    /// lane's click highlights its board net through it too (#3522).
+    pub(crate) fn highlight_length_member(&mut self, path: &Path, net: &str) {
         let Some(number) = self
             .document_state
             .pcb_board(path)
@@ -104,10 +108,13 @@ impl Signex {
         let project = self
             .rules_project_for(None)
             .ok_or_else(|| "no project is open".to_string())?;
-        let (text, _) = self
+        let (text, origin) = self
             .rules_text_of(project)
             .ok_or_else(|| "the project is no longer open".to_string())?;
-        let edited = table::remove_rule(&text, rule).map_err(|e| e.to_string())?;
+        if origin != RulesOrigin::Project {
+            return Err(format!("the project stores no rule {rule}"));
+        }
+        let edited = table::remove_rule(&text, rule).map_err(|e| edit_refusal(&e))?;
         self.commit_rules_text(project, edited, &[WrittenRuleEdit::Dropped(rule)])
     }
 }

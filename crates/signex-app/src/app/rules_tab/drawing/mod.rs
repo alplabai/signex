@@ -29,7 +29,7 @@ mod tests;
 
 use iced::keyboard::{Key, Modifiers};
 use iced::widget::{column, container, stack};
-use iced::{Background, Element, Length, Task, Widget as _};
+use iced::{Element, Length, Task, Widget as _};
 use signex_drc_dsl::table::{LimitField, RuleKind};
 use signex_i18n::I18n;
 use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
@@ -41,6 +41,7 @@ use signex_widgets::property_illustration::{
 use labels::Layout;
 use scene::{BoardInk, Scene, VIEW_H, VIEW_W, Values};
 
+use crate::kit::surface;
 use crate::styles::{Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -230,14 +231,10 @@ pub(crate) fn view<'a>(
         container(board)
             .center_x(Length::Fill)
             .padding(SP.m)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(Background::Color(ground)),
-                border: iced::Border {
-                    radius: crate::styles::Radii::GRAPHITE.card.into(),
-                    ..iced::Border::default()
-                },
-                ..container::Style::default()
-            });
+            .style(surface::rounded_fill(
+                Some(ground),
+                crate::styles::Radii::GRAPHITE.card,
+            ));
     column![
         header::header(state.expanded, target, i18n, tokens),
         framed,

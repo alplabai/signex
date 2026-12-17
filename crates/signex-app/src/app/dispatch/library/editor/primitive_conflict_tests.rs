@@ -48,6 +48,30 @@ fn the_blocking_save_is_refused_naming_the_symbol_and_writes_nothing() {
     assert!(app.document_state.is_document_dirty(&path));
 }
 
+/// A File Changed on Disk card waiting for its re-check holds the card
+/// slot: the refused save's card does not go up ahead of it. The save is
+/// still refused, the draft stays modified and the file keeps the outside
+/// change (#3776).
+#[test]
+fn a_disk_card_waiting_for_its_recheck_keeps_the_conflict_card_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path, theirs) = conflicted(dir.path());
+    let job = dir.path().join("fab.snxout");
+    app.document_view.hold_slot_for_a_disk_card_recheck(&job);
+
+    TaskDriver::new()
+        .send(&mut app, Message::File(FileMsg::Save))
+        .unwrap();
+
+    assert!(
+        app.document_view.error_notice.is_none(),
+        "no card goes up ahead of the re-check"
+    );
+    assert!(app.document_view.disk_card_recheck.is_some());
+    assert_eq!(std::fs::read(&path).unwrap(), theirs);
+    assert!(app.document_state.is_document_dirty(&path));
+}
+
 /// Reload from disk installs a new editor, as the sheet card's Reload
 /// installs a new engine: the undo history starts empty.
 #[test]

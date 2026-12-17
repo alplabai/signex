@@ -9,7 +9,7 @@ impl Signex {
     /// One background write per preference the Save arm commits, each
     /// snapshotting its value from `ui_state` now, at dispatch time. Call
     /// after the draft has been committed into `ui_state`.
-    pub(super) fn committed_pref_writes(&self) -> Vec<Task<Message>> {
+    pub(in crate::app::handlers) fn committed_pref_writes(&self) -> Vec<Task<Message>> {
         let ui = &self.ui_state;
         let font = ui.ui_font_name.clone();
         let classes = ui.component_classes.clone();
@@ -20,6 +20,7 @@ impl Signex {
         let cross_out_not_fitted = ui.cross_out_not_fitted;
         let pcb_defaults = ui.pcb_dimension_defaults.clone();
         let pcb_dim_others = ui.pcb_dim_others_percent;
+        let ratsnest_tenth_px = ui.pcb_ratsnest_tenth_px;
         let (trackpad_pan, remember_geometry) = (ui.trackpad_pan, ui.remember_window_geometry);
         let wheel_mode = ui.wheel_mode;
         let layer_switcher = ui.layer_switcher;
@@ -48,7 +49,7 @@ impl Signex {
         fn write(key: &'static str, job: impl FnOnce() + Send + 'static) -> Task<Message> {
             crate::fonts::background_pref_write(key, job)
         }
-        vec![
+        let mut writes = vec![
             write("ui_font", move || crate::fonts::write_ui_font_pref(&font)),
             write("grid_style", move || {
                 crate::fonts::write_grid_style_pref(grid_style)
@@ -76,6 +77,9 @@ impl Signex {
             }),
             write(crate::fonts::PCB_DIM_OTHERS_KEY, move || {
                 crate::fonts::write_pcb_dim_others_pref(pcb_dim_others)
+            }),
+            write(crate::fonts::PCB_RATSNEST_WIDTH_KEY, move || {
+                crate::fonts::write_pcb_ratsnest_width_pref(ratsnest_tenth_px)
             }),
             write("trackpad_pan", move || {
                 crate::fonts::write_trackpad_pan_pref(trackpad_pan)
@@ -139,6 +143,15 @@ impl Signex {
             write("component_classes", move || {
                 crate::fonts::write_component_classes_pref(&classes)
             }),
-        ]
+        ];
+        // Only where its row shows: a build that does not offer it writes no
+        // value for it (#199).
+        if ui.schematic_gpu.is_offered() {
+            let hardware_acceleration = ui.schematic_gpu.saved;
+            writes.push(write(crate::fonts::HARDWARE_ACCELERATION_KEY, move || {
+                crate::fonts::write_hardware_acceleration_pref(hardware_acceleration)
+            }));
+        }
+        writes
     }
 }

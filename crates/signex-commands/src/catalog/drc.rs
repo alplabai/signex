@@ -39,6 +39,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::RUNS_HEADLESS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -50,6 +51,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::CHECK_DRC,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2939: each part's height and where it came from, read-only.
@@ -62,6 +64,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::PART_HEIGHTS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2339: the project's requirements list run as checks, headless.
@@ -74,6 +77,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::CHECK_REQUIREMENTS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2943: every rail of the project against its parts; changes nothing.
@@ -86,6 +90,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2399: the DRC results panel and what it does. A violation is named by
@@ -98,6 +103,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -109,6 +115,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::NONE,
         operands: operands::DRC_VIOLATION,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -166,6 +173,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::NONE,
         operands: operands::DRC_FILTER,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -176,6 +184,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -187,6 +196,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::RULES_LIST,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -198,6 +208,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::RULES_ONE,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -253,6 +264,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::RULES_EFFECTIVE,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -264,6 +276,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::RULES_EXPLAIN,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -275,6 +288,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Steps 5 and 6: the class matrix, named rule sets and presets.
@@ -287,6 +301,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -342,6 +357,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::RULES_PRESET,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

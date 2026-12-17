@@ -2,7 +2,7 @@
 //! and number format, each set as one field of a `DimensionEdit`.
 
 use signex_types::pcb::Point;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionTextPosition, DimensionUnits,
 };
@@ -55,7 +55,7 @@ fn positive(value: f64) -> Result<f64, PrimitiveEditRefusal> {
 /// `edit` applied to `dimension`. Picking Manual starts the value where it
 /// is drawn, so it does not jump.
 pub fn apply_style(
-    dimension: &mut LinearDimension,
+    dimension: &mut BoardDimension,
     edit: &DimensionStyleEdit,
 ) -> Result<(), PrimitiveEditRefusal> {
     use DimensionStyleEdit as E;

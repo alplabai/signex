@@ -47,6 +47,7 @@ pub(super) fn add_project(app: &mut Signex, libs: &[&std::path::Path]) -> crate:
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 extensions: Default::default(),
                 lib_symbols: Default::default(),
                 requirements: Default::default(),

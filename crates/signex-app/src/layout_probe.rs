@@ -66,6 +66,67 @@ pub(crate) fn lay_out_containers<M>(
     collect.0
 }
 
+/// The bounds of every frame of `element` (a container or a button, with or
+/// without an id) laid out in a window of `window`, in tree order.
+pub(crate) fn lay_out_frames<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+) -> Vec<Rectangle> {
+    let mut collect = CollectFrames(Vec::new());
+    operate_laid_out(element, window, &mut collect);
+    collect.0
+}
+
+/// The smallest of `frames` around `inner` that is wider than it: the
+/// button or the row a label sits in, not a box that only hugs the label.
+/// A text widget's bounds can be as tall as its button, so only its ink
+/// ([`ink_offset`]) says where its glyphs sit.
+pub(crate) fn frame_around(frames: &[Rectangle], inner: Rectangle) -> Rectangle {
+    const EPS: f32 = 0.01;
+    frames
+        .iter()
+        .filter(|f| {
+            f.width > inner.width + EPS
+                && f.x <= inner.x + EPS
+                && f.y <= inner.y + EPS
+                && f.x + f.width + EPS >= inner.x + inner.width
+                && f.y + f.height + EPS >= inner.y + inner.height
+        })
+        .min_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)))
+        .copied()
+        .unwrap_or_else(|| panic!("no frame around {inner:?} in {frames:#?}"))
+}
+
+/// How far the ink in the columns `cols` of `frame` sits below the frame's
+/// vertical centre (negative: above), in `pixels` drawn `width` px wide by
+/// [`draw_pixels`]. Ink is a pixel that differs by more than 40 in a channel
+/// from the frame's own fill, read 3 px in from its left edge at its centre.
+pub(crate) fn ink_offset(
+    pixels: &[u8],
+    width: usize,
+    frame: Rectangle,
+    cols: std::ops::Range<usize>,
+) -> f32 {
+    let at = |x: usize, y: usize| {
+        let i = (y * width + x) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let paper = at(frame.x as usize + 3, frame.center_y() as usize);
+    let (y0, y1) = (frame.y.ceil() as usize, frame.y + frame.height);
+    let inked: Vec<usize> = (y0..y1 as usize)
+        .filter(|&y| {
+            cols.clone().any(|x| {
+                let got = at(x, y);
+                (0..3).any(|c| got[c].abs_diff(paper[c]) > 40)
+            })
+        })
+        .collect();
+    let (Some(top), Some(bottom)) = (inked.first(), inked.last()) else {
+        panic!("no ink in {cols:?} of {frame:?}");
+    };
+    (*top as f32 + *bottom as f32 + 1.0) / 2.0 - frame.center_y()
+}
+
 /// The texts of the overlays `element` shows laid out in a window of
 /// `window` with no cursor over it: an open drop-down's list, not a
 /// tooltip, which opens only on hover.
@@ -521,6 +582,26 @@ impl<'a, M> Capture<'a, M> {
         self.deliver(events)
     }
 
+    /// The texts of the overlays open now: the tooltip of what the pointer
+    /// rests on after [`Self::move_to`], an open drop-down's list.
+    pub(crate) fn overlay_texts(&mut self) -> Vec<LaidOutText> {
+        let viewport = Rectangle::with_size(self.window);
+        let mut texts = CollectTexts(Vec::new());
+        let layout = Layout::new(self.tree.size);
+        let overlays = self.element.overlay(
+            &mut self.tree,
+            layout,
+            &self.renderer,
+            &viewport,
+            iced::Vector::ZERO,
+            self.window,
+        );
+        for mut overlay in overlays {
+            overlay.as_overlay_mut().operate(&self.renderer, &mut texts);
+        }
+        texts.0
+    }
+
     fn deliver(&mut self, events: &[iced::Event]) -> Vec<M> {
         deliver_with(
             &mut self.element,
@@ -536,6 +617,28 @@ impl<'a, M> Capture<'a, M> {
     /// pixels, for comparing what two views look like (a selected control,
     /// not just a label).
     pub(crate) fn pixels(&mut self) -> Vec<u8> {
+        self.pixels_at(1.0)
+    }
+
+    /// The next view of the same window, its widgets' state kept, as the
+    /// runtime rebuilds the view after a message; `window` may be resized.
+    pub(crate) fn replace(
+        &mut self,
+        mut element: Element<'a, M, Theme, iced::Renderer>,
+        window: Size,
+    ) {
+        self.tree.diff(&mut element);
+        element.layout(
+            &mut self.tree,
+            &self.renderer,
+            &layout::Limits::new(Size::ZERO, window),
+        );
+        self.element = element;
+        self.window = window;
+    }
+
+    /// [`Self::pixels`] at `scale` device pixels a logical pixel.
+    pub(crate) fn pixels_at(&mut self, scale: f32) -> Vec<u8> {
         use iced::advanced::renderer::Headless as _;
         // As the runtime does before every frame: a redraw sets each
         // widget's status (a button that never saw one draws as disabled).
@@ -559,8 +662,11 @@ impl<'a, M> Capture<'a, M> {
             panic!("the probe renderer is the software one");
         };
         software.screenshot(
-            Size::new(self.window.width as u32, self.window.height as u32),
-            1.0,
+            Size::new(
+                (self.window.width * scale) as u32,
+                (self.window.height * scale) as u32,
+            ),
+            scale,
             iced::Color::BLACK,
         )
     }
@@ -588,10 +694,12 @@ pub(crate) fn natural<M>(element: Element<'_, M, Theme, iced::Renderer>, label: 
 pub(crate) fn load_app_fonts() {
     static LOADED: OnceLock<()> = OnceLock::new();
     LOADED.get_or_init(|| {
+        // Before the lock below: the start-up fonts take it themselves.
+        let faces = crate::fonts::bundled::start_up_fonts();
         let mut fonts = iced::advanced::graphics::text::font_system()
             .write()
             .expect("font system");
-        for face in crate::fonts::bundled::registered() {
+        for face in faces {
             fonts.load_font(std::borrow::Cow::Borrowed(face));
         }
     });
@@ -684,6 +792,18 @@ impl<T> Operation<T> for CollectContainers {
         if let Some(id) = id {
             self.0.push((id.clone(), bounds));
         }
+    }
+}
+
+struct CollectFrames(Vec<Rectangle>);
+
+impl<T> Operation<T> for CollectFrames {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn container(&mut self, _id: Option<&Id>, bounds: Rectangle, _viewport: &Rectangle) {
+        self.0.push(bounds);
     }
 }
 

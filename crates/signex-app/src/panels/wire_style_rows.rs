@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use iced::widget::{Column, Row, Space, container};
-use iced::{Alignment, Color, Element, Font, Length, Widget};
+use iced::{Alignment, Color, Element, Length, Widget};
 use signex_types::schematic::WireWidthPreset;
 
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
@@ -165,7 +165,7 @@ fn color_field_face<'a>(face: FieldFace<'_>, i18n: &I18n) -> Element<'a, PanelMs
     let left = hex.left(current, on_pick.as_ref());
     let is_refused = hex.is_refused();
     let input = signex_widgets::text_input(t!(i18n, default_name), hex.text(current))
-        .font(Font::MONOSPACE)
+        .font(signex_widgets::ui_font::mono())
         .size(TS.body)
         .padding(crate::kit::inset::vertical(SP.s))
         .width(Length::Fill)
@@ -397,6 +397,14 @@ pub(in crate::panels) fn toggle_points(hex_box: iced::Rectangle) -> (iced::Point
 mod tests {
     use super::*;
 
+    /// The hex field and its width probe set mono text in the shared chrome
+    /// mono, never the platform monospace (#3864).
+    #[test]
+    fn hex_text_never_names_the_platform_monospace() {
+        let source = include_str!("wire_style_rows.rs");
+        assert!(!source.contains(concat!("Font::", "MONOSPACE")));
+    }
+
     /// Each preset reads as `WireWidthPreset::label`, the English the list
     /// showed before, and a choice is found by its value.
     #[test]
@@ -530,7 +538,7 @@ mod tests {
         assert!(chevron_end <= dock, "the chevron ends at {chevron_end}");
         let code = layout_probe::natural::<PanelMsg>(
             text(UserText::new("#FFF7E0".to_string()))
-                .font(Font::MONOSPACE)
+                .font(signex_widgets::ui_font::mono())
                 .size(TS.body)
                 .boxed(),
             "#FFF7E0",

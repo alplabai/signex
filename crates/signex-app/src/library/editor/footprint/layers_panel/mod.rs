@@ -8,7 +8,7 @@
 //! press is a `PanelMsg` that the dock handler forwards to the editor.
 
 use iced::widget::{Column, container, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::theme::ThemeTokens;
@@ -38,7 +38,7 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding([6.0, SP.m])
+        .padding(crate::kit::editor_faces::note_pad())
         .width(Length::Fill)
         .boxed();
     };
@@ -159,44 +159,30 @@ fn layer_row<'a>(
         .align_x(iced::alignment::Horizontal::Center),
     )
     .width(Length::Fixed(EYE_WIDTH))
-    .padding([SP.xs, 0.0])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .on_press(PanelMsg::FpEditorLayerEyeClicked(face.eye))
-    .style(move |_: &Theme, status| button::Style {
-        background: match status {
-            button::Status::Hovered => Some(Background::Color(Color { a: 0.08, ..ink })),
-            _ => None,
-        },
-        text_color: label_ink,
-        border: Border {
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    });
+    .style(crate::kit::editor_faces::wash_row(
+        false, ink, label_ink, radius,
+    ));
 
     let swatch = container(iced::widget::Space::new())
         .width(Length::Fixed(SWATCH))
         .height(Length::Fixed(SWATCH))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(if visible {
+        .style(crate::kit::surface::framed(
+            Some(if visible {
                 swatch_colour
             } else {
                 Color {
                     a: 0.35,
                     ..swatch_colour
                 }
-            })),
-            border: Border {
-                width: 1.0,
-                color: Color {
-                    a: 0.5,
-                    ..swatch_colour
-                },
-                radius: 2.0.into(),
-                ..Border::default()
+            }),
+            Color {
+                a: 0.5,
+                ..swatch_colour
             },
-            ..container::Style::default()
-        });
+            2.0,
+        ));
 
     // A click on the rest of the row makes it the draw layer (#3205); the
     // draw layer's row is tinted.
@@ -216,22 +202,10 @@ fn layer_row<'a>(
     .align_y(iced::Alignment::Center);
     let mut pick = button(name)
         .width(Length::Fill)
-        .padding([SP.xs, 0.0])
-        .style(move |_: &Theme, status| button::Style {
-            background: match (active, status) {
-                (true, _) => Some(Background::Color(Color { a: 0.16, ..ink })),
-                (false, button::Status::Hovered) => {
-                    Some(Background::Color(Color { a: 0.08, ..ink }))
-                }
-                _ => None,
-            },
-            text_color: label_ink,
-            border: Border {
-                radius: radius.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .padding(crate::kit::inset::vertical(SP.xs))
+        .style(crate::kit::editor_faces::wash_row(
+            active, ink, label_ink, radius,
+        ));
     if let Some(layer) = face.pick {
         pick = pick.on_press(PanelMsg::FpEditorDrawLayerPicked(layer));
     }
@@ -241,7 +215,7 @@ fn layer_row<'a>(
             .spacing(SP.m)
             .align_y(iced::Alignment::Center),
     )
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .width(Length::Fill)
     .boxed()
 }
@@ -256,23 +230,6 @@ fn action_button<'a>(
     button(text(label).size(TS.body).color(ink))
         .padding([SP.s, SP.l])
         .on_press(msg)
-        .style(move |_: &Theme, status| button::Style {
-            background: Some(Background::Color(Color {
-                a: if status == button::Status::Hovered {
-                    0.10
-                } else {
-                    0.03
-                },
-                ..ink
-            })),
-            text_color: ink,
-            border: Border {
-                width: 1.0,
-                color: Color { a: 0.2, ..ink },
-                radius: radius.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
+        .style(crate::kit::editor_faces::ink_wash_frame(ink, radius))
         .boxed()
 }

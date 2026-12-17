@@ -50,6 +50,11 @@ pub(crate) struct Gpu {
 
 /// The renderer. A machine with no adapter fails loudly instead.
 pub(crate) fn gpu() -> Gpu {
+    gpu_with(None)
+}
+
+/// [`gpu`], with iced's own canvases drawn with `antialiasing`.
+fn gpu_with(antialiasing: Option<iced::advanced::graphics::Antialiasing>) -> Gpu {
     // A test that panicked while holding the lock must not fail every later
     // GPU test, so a poisoned lock is taken over.
     let lock = GPU_LOCK
@@ -90,7 +95,7 @@ pub(crate) fn gpu() -> Gpu {
         device,
         queue,
         wgpu::TextureFormat::Rgba8Unorm,
-        None,
+        antialiasing,
         iced::advanced::graphics::Shell::headless(),
     );
     // The app loads its faces through the iced builder; a test must do it.
@@ -158,7 +163,17 @@ pub(super) fn render_at(
     element: Element<'_, crate::app::Message>,
     dpi: f32,
 ) -> Frame {
-    let size = Size::new(WIDTH as f32, HEIGHT as f32);
+    render_sized(gpu, element, Size::new(WIDTH as f32, HEIGHT as f32), dpi)
+}
+
+/// `element` laid out in a logical window of `size` at `dpi`: a whole app
+/// window needs more room than a canvas.
+pub(crate) fn render_sized(
+    gpu: &mut Gpu,
+    element: Element<'_, crate::app::Message>,
+    size: Size,
+    dpi: f32,
+) -> Frame {
     let mut ui = UserInterface::build(element, size, Cache::default(), &mut gpu.renderer);
     ui.draw(
         &mut gpu.renderer,
@@ -168,7 +183,7 @@ pub(super) fn render_at(
         },
         iced::mouse::Cursor::Unavailable,
     );
-    let (width, height) = ((WIDTH as f32 * dpi) as u32, (HEIGHT as f32 * dpi) as u32);
+    let (width, height) = ((size.width * dpi) as u32, (size.height * dpi) as u32);
     let viewport = iced::advanced::graphics::Viewport::with_physical_size(
         Size::new(width, height),
         iced::advanced::renderer::Scale {
@@ -1029,5 +1044,11 @@ fn a_padded_mount_keeps_the_gpu_label_on_the_cpu_text() {
     );
 }
 
+#[cfg(test)]
+mod check;
+#[cfg(test)]
+mod fills;
+#[cfg(test)]
+mod glyphs;
 #[cfg(test)]
 mod order;

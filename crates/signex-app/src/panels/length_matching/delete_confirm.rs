@@ -6,11 +6,13 @@
 //! cancels.
 
 use iced::widget::{Space, column, container, mouse_area, opaque, row, stack};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{CheckboxLabel as _, button, checkbox, text};
 
 use super::{DeleteAsk, LengthGroupRow, LengthMatchingMsg, msg};
+use crate::kit::layer_faces::ringed;
+use crate::kit::surface;
 use crate::panels::{PanelContext, PanelMsg, form_look};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, Spacing, TypeScale, danger_button, ti};
@@ -46,16 +48,12 @@ pub(super) fn layer<'a>(
     let ring = ti(ctx.tokens.accent);
     let cancel = button(text(t!(ctx.i18n, ids::LENGTH_MATCHING_CANCEL)).size(TS.dense))
         .padding([SP.xs, SP.m])
-        .style(move |theme: &Theme, status| {
-            let mut style = form_look::ghost_button(theme, status);
-            style.border = Border {
-                width: FOCUS_RING,
-                color: ring,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            };
-            style
-        })
+        .style(ringed(
+            form_look::ghost_button,
+            FOCUS_RING,
+            ring,
+            Radii::GRAPHITE.button,
+        ))
         .on_press(msg(LengthMatchingMsg::GroupDeleteCancelled));
     let delete = button(text(t!(ctx.i18n, ids::LENGTH_MATCHING_DELETE_GROUP)).size(TS.dense))
         .padding([SP.xs, SP.m])
@@ -77,27 +75,9 @@ pub(super) fn layer<'a>(
     let card = container(body)
         .padding(SP.l)
         .width(Length::Fixed(TS.body * CARD_EM))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
-    let scrim = r.scrim;
-    let backdrop = mouse_area(
-        container(Space::new())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(scrim)),
-                ..container::Style::default()
-            }),
-    )
-    .on_press(msg(LengthMatchingMsg::GroupDeleteCancelled));
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card));
+    let backdrop = mouse_area(surface::backdrop(r.scrim))
+        .on_press(msg(LengthMatchingMsg::GroupDeleteCancelled));
     let centred = container(opaque(card)).center(Length::Fill).padding(SP.l);
     stack![opaque(backdrop), centred]
         .width(Length::Fill)

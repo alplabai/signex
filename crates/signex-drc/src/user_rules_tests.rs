@@ -6,7 +6,7 @@ use signex_types::pcb::{NetDef, PcbBoard, PcbSetup, ViaType};
 use signex_types::project::DrcRuleSet;
 use signex_types::violation::Severity;
 
-use super::tests::{board, id, track, via};
+use super::tests::{board, en_us, id, track, via};
 use super::*;
 
 const RULE: i64 = 200_000;
@@ -92,6 +92,22 @@ fn a_pair_needs_the_stricter_side_so_a_net_rule_below_the_setup_does_not_loosen_
     assert_eq!(verdict_of(&b, vec![gnd]), Some((200_000, None)));
 }
 
+/// #3682: a board net saved as " GND " (a padded label's spelling) is the
+/// net a rule written for GND covers; inner spaces still tell names apart.
+/// The rule asks more than the other side's `HV` class (0.5 mm), so only
+/// a covered net reads it.
+#[test]
+fn a_net_rule_covers_a_padded_spelling_of_its_net() {
+    let mut b = pair(0.4);
+    b.nets[0].name = " GND ".into();
+    let gnd = clearance("gnd", NetScope::Net("GND".into()), 700_000);
+    let want = Some((700_000, Some("user::gnd".to_string())));
+    assert_eq!(verdict_of(&b, vec![gnd]), want);
+    b.nets[0].name = "G ND".into();
+    let missed = clearance("gnd", NetScope::Net("GND".into()), 700_000);
+    assert_eq!(verdict_of(&b, vec![missed]), Some((500_000, None)));
+}
+
 #[test]
 fn on_equal_values_the_more_severe_side_wins_then_the_written_rule_is_named() {
     // GND's side falls back to the 0.2 mm setup (an error); HV_A's side is
@@ -127,7 +143,7 @@ fn a_rule_whose_scope_matches_no_net_is_said() {
     let typo = clearance("hv", NetScope::Class("Hv".into()), 600_000);
     let rules = rules_for(&b, vec![typo]);
     assert_eq!(
-        rules.notes,
+        en_us(&rules.notes),
         ["DRC rule 'hv': there is no net class 'Hv'; the rule checks nothing"]
     );
     let absent = vec![
@@ -138,7 +154,7 @@ fn a_rule_whose_scope_matches_no_net_is_said() {
     let rules = rules_for(&b, absent);
     assert!(rules.notes.is_empty(), "{:?}", rules.notes);
     assert_eq!(
-        rules.remarks,
+        en_us(&rules.remarks),
         [
             "DRC rule 'vbus': no net of this board is 'VBUS'; the rule checks nothing",
             "DRC rule 'usb': no net of this board matches 'USB_*'; the rule checks nothing",
@@ -165,7 +181,7 @@ fn an_inner_layer_rule_on_a_two_layer_board_lowers_nothing() {
         })
         .collect();
     assert_eq!(
-        rules_for(&four, vec![inner]).notes,
+        en_us(&rules_for(&four, vec![inner]).notes),
         ["DRC rule 'inner' lowers net class 'HV' clearance 0.5 \u{2192} 0.15 mm"]
     );
 }
@@ -174,7 +190,7 @@ fn an_inner_layer_rule_on_a_two_layer_board_lowers_nothing() {
 fn a_lowering_to_zero_is_written_as_zero() {
     let none = clearance("none", NetScope::Board, 0);
     assert_eq!(
-        rules_for(&pair(0.4), vec![none]).notes,
+        en_us(&rules_for(&pair(0.4), vec![none]).notes),
         ["DRC rule 'none' lowers net class 'HV' clearance 0.5 \u{2192} 0 mm"]
     );
 }
@@ -193,7 +209,7 @@ fn a_lowering_note_compares_with_what_the_net_would_otherwise_need() {
     );
     // The 0.6 mm is the setup's, not the class's: the note says so.
     assert_eq!(
-        rules.notes,
+        en_us(&rules.notes),
         ["DRC rule 'r' lowers the board setup clearance for net class 'HV' 0.6 \u{2192} 0.55 mm"]
     );
 }
@@ -329,7 +345,7 @@ fn a_written_rule_below_a_class_value_is_said_once_per_rule_and_class() {
     });
     let base = clearance("base", NetScope::Board, 150_000);
     assert_eq!(
-        rules_for(&b, vec![base.clone()]).notes,
+        en_us(&rules_for(&b, vec![base.clone()]).notes),
         ["DRC rule 'base' lowers net class 'HV' clearance 0.5 \u{2192} 0.15 mm"]
     );
     // A class rule outranks `base` for HV nets: nothing is lowered.

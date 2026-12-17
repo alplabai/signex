@@ -31,6 +31,7 @@ fn pad(thermal: PadThermal) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal,
         mask: Default::default(),
@@ -258,4 +259,36 @@ fn a_pad_whose_every_spoke_is_blocked_is_left_unconnected() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0].net, 1);
     assert!(crate::ratsnest(&with(false)).is_empty(), "solid join");
+}
+
+/// A square from `(x0, y0)` to `(x1, y1)` in nm.
+fn square(x0: i64, y0: i64, x1: i64, y1: i64) -> crate::region::Polygon {
+    let p = PointNm::new;
+    crate::region::Polygon::new(vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)], Vec::new())
+}
+
+/// #3946: the join keeps a piece by testing one fill piece at a time, those
+/// whose box meets its own; that answers as the whole-fill intersection,
+/// for a spoke-only piece that meets the fill at one corner too.
+#[test]
+fn the_join_keeps_a_piece_as_the_whole_fill_intersection_says() {
+    let fill = vec![square(0, 0, 1000, 1000), square(5000, 0, 6000, 1000)];
+    let boxes: Vec<_> = fill.iter().map(crate::region::Polygon::bounds).collect();
+    let cases = [
+        (
+            "a spoke meeting the fill at one corner",
+            square(1000, 1000, 1500, 1500),
+        ),
+        ("a spoke over the fill", square(800, 200, 1500, 400)),
+        ("a spoke clear of the fill", square(2000, 2000, 2500, 2500)),
+    ];
+    for (what, piece) in cases {
+        let whole = !crate::region::intersection(std::slice::from_ref(&piece), &fill).is_empty();
+        assert_eq!(super::meets_fill(&piece, &fill, &boxes), whole, "{what}");
+    }
+    let over = square(800, 200, 1500, 400);
+    assert!(
+        super::meets_fill(&over, &fill, &boxes),
+        "a spoke over the fill is kept"
+    );
 }

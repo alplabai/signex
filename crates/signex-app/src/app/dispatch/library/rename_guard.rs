@@ -16,7 +16,7 @@ use crate::library::stock_copy::StockCopyMsg;
 impl Signex {
     /// Why `msg` cannot run now, or `None` when it can. The cause leads: the
     /// Messages panel clips a record near 160 characters.
-    pub(super) fn library_write_refusal(
+    pub(crate) fn library_write_refusal(
         &self,
         msg: &LibraryMessage,
     ) -> Option<signex_i18n::Translatable> {
@@ -41,10 +41,12 @@ impl Signex {
     /// draft; saving stays refused during both. View-only
     /// events (cursor, pan, zoom, menus, selection) still go through. An
     /// extension's lease hook is asked about every edit, undo and redo, never
-    /// about Save (#3076).
+    /// about Save (#3076). A canvas sketch drag tick is an edit (#3720).
     pub(super) fn primitive_edit_refusal(&self, msg: &LibraryMessage) -> Option<String> {
-        let LibraryMessage::PrimitiveEditorEvent { path, msg } = msg else {
-            return None;
+        let (path, msg) = match msg {
+            LibraryMessage::PrimitiveEditorEvent { path, msg } => (path, msg),
+            LibraryMessage::SketchDragTicked { path, .. } => return self.editor_edit_refusal(path),
+            _ => return None,
         };
         let kind = match msg {
             PrimitiveEdit::Save => return self.deleting_library_refusal(path),
@@ -191,6 +193,7 @@ fn symbol_msg_is_view_only(msg: &SymbolEditorMsg) -> bool {
             | S::ToggleSelectionFilter(_)
             | S::AllFiltersPicked
             | S::NoFiltersPicked
+            | S::SnapTargetToggled(_)
             | S::ShowContextMenu { .. }
             | S::CloseContextMenu
             | S::ContextMenuOpenSubmenu(_)
@@ -537,6 +540,7 @@ mod tests {
                         },
                     ),
                 ),
+                logged: Default::default(),
             }),
         };
         assert!(

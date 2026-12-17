@@ -247,6 +247,7 @@ pub(super) fn repeated() -> (Signex, ProjectId, tempfile::TempDir) {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     };

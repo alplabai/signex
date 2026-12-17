@@ -13,6 +13,8 @@ mod detail;
 mod detail_tests;
 mod model;
 mod modes;
+#[cfg(test)]
+mod scale_tests;
 mod table;
 #[cfg(test)]
 mod tests;

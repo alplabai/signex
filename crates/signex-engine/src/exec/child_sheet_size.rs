@@ -149,6 +149,7 @@ mod tests {
                 pin("B", 20.0, 30.0),
             ],
             instances: Vec::new(),
+            library_sheet: None,
         }
     }
 

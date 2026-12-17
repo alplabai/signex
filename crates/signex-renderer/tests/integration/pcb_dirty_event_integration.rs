@@ -1,8 +1,8 @@
-//! Integration test for PCB app-event to dirty-flag routing.
+//! Integration test for PCB app events and the redraw they ask for.
 
 use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_renderer::pcb::{
-    DrcMarkerInput, PcbAppEvent, PcbRenderer, PcbSnapshot, RatsnestInput, dirty_flags_for_events,
+    DrcMarkerInput, PcbAppEvent, PcbRenderer, PcbSnapshot, RatsnestInput, needs_redraw,
 };
 use signex_renderer::schematic::ViewRenderer;
 use signex_renderer::theme::ResolvedTheme;
@@ -33,18 +33,15 @@ fn pcb_event_flow_updates_only_expected_scene_families() {
     let theme = ResolvedTheme::builtin_default();
     let mut scene = Scene::default();
 
-    let dirty = dirty_flags_for_events(&[
+    for event in [
         PcbAppEvent::TraceEdited,
         PcbAppEvent::ZoneRefilled,
         PcbAppEvent::DrcResultsUpdated,
-    ]);
+    ] {
+        assert!(needs_redraw(event), "{event:?} must redraw the board");
+    }
 
-    assert!(dirty.contains(DirtyFlags::LINES));
-    assert!(dirty.contains(DirtyFlags::POLYGONS));
-    assert!(dirty.contains(DirtyFlags::OVERLAY));
-    assert!(!dirty.contains(DirtyFlags::CIRCLES));
-    assert!(!dirty.contains(DirtyFlags::TEXT));
-
+    let dirty = DirtyFlags::LINES | DirtyFlags::POLYGONS | DirtyFlags::OVERLAY;
     PcbRenderer::build_scene(&snapshot, &theme, dirty, &mut scene);
 
     assert_eq!(scene.lines.len(), 2);
@@ -57,6 +54,5 @@ fn pcb_event_flow_updates_only_expected_scene_families() {
 
 #[test]
 fn camera_only_event_does_not_request_geometry_uploads() {
-    let dirty = dirty_flags_for_events(&[PcbAppEvent::CameraMoved]);
-    assert_eq!(dirty, DirtyFlags::empty());
+    assert!(!needs_redraw(PcbAppEvent::CameraMoved));
 }

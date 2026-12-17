@@ -542,8 +542,9 @@ fn a_sheet_shown_as_a_channel_refuses_edits_from_the_table() {
     let _ = crate::diagnostics::init_logging();
     let mut app = app();
     all_sheets(&mut app);
-    let channels = &mut app.ui_state.compiled_design.channel_tabs;
-    channels.insert(PathBuf::from(B), 1);
+    // A real repeated sheet: a view counts only while the sheet has it.
+    crate::app::compiled_design::channel_view_tests::place_as_repeat(&mut app, Path::new(B));
+    app.set_shown_channel(PathBuf::from(B), Some(1));
     let said = crate::diagnostics::said_on_this_thread();
     typed(&mut app, B, 3, "12%");
     assert_eq!(field(&app, B, 3, "Tolerance").as_deref(), Some("10%"));
@@ -924,4 +925,62 @@ fn a_failed_read_of_the_closed_sheets_names_each_sheet_in_messages() {
         "{said:?}"
     );
     assert!(app.listed_closed_sheets().is_empty());
+}
+
+/// #3736 (app-handlers-3-6): each reader lists the project's closed pages
+/// once, and the scope notes take the pages the view build listed.
+#[test]
+fn the_parameter_readers_list_the_closed_pages_once_each() {
+    use crate::app::handlers::parameter_closed_sheets::CLOSED_PAGE_SCANS;
+    let scans = || CLOSED_PAGE_SCANS.with(|scans| scans.get());
+    let app = with_closed_b_read();
+
+    let before = scans();
+    let sheets = app.parameter_documents();
+    assert_eq!(sheets.len(), 2, "a open, b's copy listed");
+    assert_eq!(scans() - before, 1, "parameter_documents");
+
+    let before = scans();
+    assert_eq!(app.closed_parameter_sheets(), 0, "b is listed");
+    assert_eq!(scans() - before, 1, "closed_parameter_sheets");
+
+    let pages = app.shown_closed_pages();
+    assert_eq!(pages, paths(&[B]));
+    let before = scans();
+    assert_eq!(app.parameter_scope_notes_in(&pages).len(), 1, "b listed");
+    let sheets = app.parameter_documents_in(&pages);
+    assert_eq!(sheets.len(), 2);
+    assert_eq!(scans() - before, 0, "a view build lists them once");
+}
+
+/// #3736 with #3740: two layout passes of one view build list the closed
+/// pages no more, derive the listing once, and b's closed row carries the
+/// one shared copy of b's path.
+#[test]
+fn layout_passes_share_the_closed_pages_and_the_listing() {
+    use crate::app::handlers::parameter_closed_sheets::CLOSED_PAGE_SCANS;
+    use crate::app::state::document_memos::PARAMETER_LISTINGS;
+    let scans = || CLOSED_PAGE_SCANS.with(|scans| scans.get());
+    let listings = || PARAMETER_LISTINGS.with(|n| n.get());
+    let app = with_closed_b_read();
+
+    let pages = app.shown_closed_pages();
+    let (scans_before, listings_before) = (scans(), listings());
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let sheets = app.parameter_documents_in(&pages);
+        let listing = app.parameter_listing(&sheets);
+        let row = (listing.rows.iter())
+            .find(|row| row.reference == "R3")
+            .expect("b's R3 is listed");
+        assert!(sheets[row.sheet].is_closed, "b's row is read-only");
+        assert_eq!(&*listing.sheet_paths[row.sheet], Path::new(B));
+        seen.push(std::sync::Arc::clone(&listing.sheet_paths[row.sheet]));
+    }
+    assert_eq!(scans() - scans_before, 0, "the pages were taken once");
+    assert_eq!(listings() - listings_before, 1, "one listing per key");
+    assert!(
+        std::sync::Arc::ptr_eq(&seen[0], &seen[1]),
+        "both passes share b's path"
+    );
 }

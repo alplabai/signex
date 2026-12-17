@@ -319,8 +319,6 @@ define_ids! {
     VARIANT_MANAGER_STYLE_MARKED_DETAIL = "variant-manager-style-marked-detail";
     VARIANT_MANAGER_STYLE_DELTA = "variant-manager-style-delta";
     VARIANT_MANAGER_STYLE_DELTA_DETAIL = "variant-manager-style-delta-detail";
-    // Open in BOM Studio with no sheet of the project open (#2949).
-    VARIANT_MANAGER_BOM_NO_SHEET = "variant-manager-bom-no-sheet";
     VARIANT_MANAGER_DUPLICATE = "variant-manager-duplicate";
     VARIANT_MANAGER_SET_DEFAULT = "variant-manager-set-default";
     VARIANT_MANAGER_DEFAULT = "variant-manager-default";
@@ -481,6 +479,7 @@ define_ids! {
     PROJECT_FONTS_NO_FAMILY = "project-fonts-no-family";
     PROJECT_FONTS_RESTRICTED = "project-fonts-restricted";
     PROJECT_FONTS_IO = "project-fonts-io";
+    PROJECT_FONTS_UNREAD = "project-fonts-unread";
     PROJECT_FONTS_NOT_A_REGULAR_FILE = "project-fonts-not-a-regular-file";
     PROJECT_FONTS_OUTSIDE_PROJECT = "project-fonts-outside-project";
     PROJECT_FONTS_LIST_UNREADABLE = "project-fonts-list-unreadable";
@@ -502,6 +501,7 @@ define_ids! {
     PROJECT_FONTS_NOT_LOADED_RESERVED = "project-fonts-not-loaded-reserved";
     PROJECT_FONTS_NOT_LOADED_UNREADABLE = "project-fonts-not-loaded-unreadable";
     PROJECT_FONTS_NOT_LOADED_TOO_MANY = "project-fonts-not-loaded-too-many";
+    PROJECT_FONTS_NOT_LOADED_TOO_MANY_FACES = "project-fonts-not-loaded-too-many-faces";
     PROJECT_FONTS_NOT_LOADED_TOO_BIG = "project-fonts-not-loaded-too-big";
     PROJECT_FONTS_NOT_LOADED_NOT_HASHED = "project-fonts-not-loaded-not-hashed";
     PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT = "project-fonts-not-loaded-family-absent";

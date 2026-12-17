@@ -10,6 +10,18 @@ mod defaults;
 mod defaults_tests;
 mod drafts;
 mod keymap;
+mod keymap_kept_draft;
+#[cfg(test)]
+mod keymap_kept_draft_quit_tests;
+#[cfg(test)]
+mod keymap_kept_draft_tests;
+#[cfg(test)]
+mod keymap_quit_keep_tests;
+#[cfg(test)]
+mod keymap_quit_recheck_tests;
+mod keymap_reload;
+#[cfg(test)]
+mod keymap_reload_tests;
 mod keymap_save;
 #[cfg(test)]
 mod keymap_save_tests;
@@ -82,7 +94,12 @@ impl Signex {
             return self.handle_detach_modal(super::super::state::ModalId::Preferences);
         }
         self.ui_state.preferences_open = true;
+        let kept = self.ui_state.preferences_pages.keymap_draft_kept;
         self.seed_preferences_drafts_from_live();
+        if kept {
+            // A draft kept from a failed write (#3325) is an unsaved change.
+            self.recompute_preferences_dirty();
+        }
         // Reopened while a save's write runs: the page shows what is being
         // written, so a Discard before the close no longer applies.
         if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
@@ -100,7 +117,11 @@ impl Signex {
         // it around / drag it onto a second monitor. Same pattern as
         // Print Preview, BOM Preview, Annotate, ERC.
         let detach = self.handle_detach_modal(super::super::state::ModalId::Preferences);
-        Task::batch([detach, self.profiles_pane_task()])
+        Task::batch([
+            detach,
+            self.profiles_pane_task(),
+            self.probe_preferences_files(),
+        ])
     }
 
     /// App-level close request (Esc ladder, `PreferencesMsg::Close`). Same
@@ -143,6 +164,7 @@ impl Signex {
         self.ui_state.preferences_draft_component_classes = self.ui_state.component_classes.clone();
         self.ui_state.preferences_draft_grid_style = self.ui_state.grid_style;
         self.ui_state.preferences_draft_pcb_gpu_render = self.ui_state.pcb_gpu_render;
+        self.ui_state.schematic_gpu.draft = self.ui_state.schematic_gpu.saved;
         self.ui_state.preferences_draft_antialiasing = self.ui_state.antialiasing;
         self.ui_state.preferences_draft_annotate_undo = self.ui_state.annotate_undo;
         self.ui_state.preferences_draft_move_keeps_wires = self.ui_state.move_keeps_wires;
@@ -181,6 +203,7 @@ impl Signex {
         self.ui_state.preferences_draft_zoom_step_percent = self.ui_state.zoom_step_percent;
         self.ui_state.preferences_draft_pcb_dim_others_percent =
             self.ui_state.pcb_dim_others_percent;
+        self.ui_state.preferences_draft_pcb_ratsnest_tenth_px = self.ui_state.pcb_ratsnest_tenth_px;
         // #2977: Notebook ▸ Python cells.
         self.seed_notebook_cells_draft();
         self.ui_state.preferences_draft_ui_scale_percent =
@@ -190,13 +213,21 @@ impl Signex {
         // Fresh working copy of the live profile set for the Keyboard
         // Shortcuts pane; drop any stale recorder / status with it. Not while
         // a save's write runs: the live set is about to become what the page
-        // holds, and its result reseeds the page (#2969).
-        if self.ui_state.preferences_keymap_writing.is_none() {
+        // holds, and its result reseeds the page (#2969). Not over a draft
+        // kept from a failed write either: it reopens with its banner (#3325).
+        let kept = std::mem::take(&mut self.ui_state.preferences_pages.keymap_draft_kept);
+        if self.ui_state.preferences_keymap_writing.is_none() && !kept {
             self.ui_state.preferences_keymap_editor =
                 crate::keymap::KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
         }
         self.ui_state.preferences_keymap_status.clear();
         self.ui_state.preferences_keymap_recorder = None;
+        // A pending Reload from disk was asked on the page just reseeded;
+        // a read still out lands on `Idle` and is dropped (#3325).
+        self.ui_state.preferences_pages.keymap_reload = Default::default();
+        if !kept {
+            self.ui_state.preferences_pages.keymap_not_saved = None;
+        }
         // The Rule Profiles status line is transient feedback about one
         // action, not a draft — a fresh dialog (or a Discard) must not
         // reopen showing the last session's result.
@@ -204,17 +235,6 @@ impl Signex {
         // Same rule for the prefs-file recovery result — one action's
         // outcome, not a draft.
         self.ui_state.preferences_prefs_status.clear();
-        // Re-probe the prefs file itself (#602). `keymap_load_error` is
-        // deliberately NOT cleared here (see `UiState`): it can only be
-        // trusted again once this process has written that file. This one
-        // can, because the check is a single file read with no state
-        // behind it — so a user who repairs `prefs.json` in an editor and
-        // reopens Preferences sees the banner gone instead of being told
-        // to restart, and one who breaks it mid-session sees it appear.
-        self.refresh_prefs_load_error();
-        // #603 — and the shortcuts backup, for the same reason: the file
-        // can appear or be removed between two openings of this dialog.
-        self.refresh_keymap_backup();
         self.ui_state.preferences_dirty = false;
         self.ui_state.preferences_pages.dirty_pages.clear();
     }
@@ -225,8 +245,24 @@ impl Signex {
     /// outlives the failure that produced it, so the Restore and Discard
     /// controls have to stay reachable long after the banner is gone.
     fn refresh_keymap_backup(&mut self) {
-        self.ui_state.keymap_backup =
-            crate::keymap::existing_backup_profiles_path().map(|bak| bak.display().to_string());
+        self.ui_state.keymap_backup = keymap_backup_on_disk();
+    }
+
+    /// Re-probe the prefs file (#602) and the shortcuts backup (#603) for
+    /// a Preferences open or a draft revert (Discard & Close, the closed
+    /// window backstop), off the update thread (#3736). Each lands as its
+    /// own message. `keymap_load_error` is deliberately NOT re-probed (see
+    /// `UiState`): it can only be trusted again once this process has
+    /// written that file. The prefs check has no state behind it, so a user
+    /// who repairs `prefs.json` in an editor and reopens Preferences sees
+    /// the banner gone, and one who breaks it mid-session sees it appear;
+    /// the backup can appear or go between two openings.
+    pub(crate) fn probe_preferences_files(&self) -> Task<Message> {
+        use crate::preferences::PrefMsg;
+        Task::batch([
+            self.probe_prefs_file(),
+            probe_task(keymap_backup_on_disk, PrefMsg::KeymapBackupProbed),
+        ])
     }
 
     /// The backup the Preferences row currently shows: what Restore and
@@ -269,7 +305,8 @@ impl Signex {
         }
     }
 
-    /// Re-read `prefs.json`'s health into the banner flag (#602).
+    /// Re-read `prefs.json`'s health into the banner flag (#602), off the
+    /// update thread (#3736); it lands as `PrefMsg::PrefsFileProbed`.
     ///
     /// One cheap file read, so it can run on every Preferences open and
     /// after every burst of preference writes rather than being trusted
@@ -278,10 +315,11 @@ impl Signex {
     /// early-returns when the dialog is already up, so without a probe on
     /// the Save path a user who hand-edits the file beside the running app
     /// gets every write refused with the dialog still reporting success.
-    fn refresh_prefs_load_error(&mut self) {
-        self.ui_state.prefs_load_error = crate::fonts::check_prefs_file()
-            .err()
-            .map(|error| error.to_string());
+    fn probe_prefs_file(&self) -> Task<Message> {
+        probe_task(
+            prefs_load_error,
+            crate::preferences::PrefMsg::PrefsFileProbed,
+        )
     }
 
     pub(crate) fn handle_preferences_navigation_requested(
@@ -301,16 +339,15 @@ impl Signex {
     /// `preferences_open` or close the window; callers own that. Idempotent —
     /// safe to call more than once.
     pub(crate) fn revert_preferences_drafts(&mut self) {
+        // The keyboard page is held while a save's write runs (#2969); only
+        // Discard & Close asks its result to reseed it (#3325).
         self.seed_preferences_drafts_from_live();
-        // The keyboard page is held while a save's write runs; its result
-        // reseeds it from the live set (#2969).
-        if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
-            writing.discard_after = true;
-        }
         // Revert the live-preview GPU flag to the saved value; the content
         // cache clear below repaints the PCB canvas so a discarded toggle
         // takes no effect.
         self.set_pcb_gpu_render(self.ui_state.pcb_gpu_render);
+        // #3983: the ratsnest width previewed live goes back to the saved one.
+        self.sync_pcb_canvas_from_visible_board();
         // #630 — the schematic grid style previewed live, so push the
         // committed value back to every window's canvas.
         // #629 — the symbol grid style is the only one of the three
@@ -340,7 +377,9 @@ impl Signex {
 
         match msg {
             PrefMsg::Noop => {}
-            PrefMsg::SaveWritesFinished => self.refresh_prefs_load_error(),
+            PrefMsg::SaveWritesFinished => return self.probe_prefs_file(),
+            PrefMsg::PrefsFileProbed(error) => self.ui_state.prefs_load_error = error,
+            PrefMsg::KeymapBackupProbed(backup) => self.ui_state.keymap_backup = backup,
             PrefMsg::NavSearchChanged(query) => {
                 self.ui_state.preferences_nav_search = query;
             }
@@ -355,9 +394,21 @@ impl Signex {
                 return self.handle_preferences_close_requested();
             }
             PrefMsg::DiscardAndClose => {
+                // A draft a quit kept while Preferences was open is dropped
+                // with the page, which the revert reseeds (#3325).
+                self.ui_state.preferences_pages.keymap_draft_kept = false;
                 self.revert_preferences_drafts();
+                // The keyboard page is held while a save's write runs; its
+                // result reseeds it from the live set (#2969). A window
+                // destroyed instead keeps a draft that fails (#3325).
+                if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+                    writing.discard_after = true;
+                }
                 self.ui_state.preferences_open = false;
-                return self.close_detached_modal(super::super::state::ModalId::Preferences);
+                return Task::batch([
+                    self.probe_preferences_files(),
+                    self.close_detached_modal(super::super::state::ModalId::Preferences),
+                ]);
             }
             PrefMsg::SaveAndClose => {
                 // Save as the Save button does; a refused save leaves the
@@ -375,6 +426,7 @@ impl Signex {
             PrefMsg::KeymapDraftWritten(written) => {
                 return self.handle_keymap_draft_written(*written);
             }
+            PrefMsg::KeymapReload(msg) => return self.handle_keymap_reload(msg),
             PrefMsg::RestoreDefaults(page) => self.restore_preferences_page_defaults(page),
             // The drafts and the component-class edits live in `drafts`.
             // Listed one by one rather than caught by a `_ =>`, so this
@@ -384,6 +436,7 @@ impl Signex {
             | PrefMsg::DraftFont(..)
             | PrefMsg::DraftGridStyle(..)
             | PrefMsg::DraftPcbGpuRender(..)
+            | PrefMsg::DraftHardwareAcceleration(..)
             | PrefMsg::DraftAntialiasing(..)
             | PrefMsg::DraftAnnotateUndo(..)
             | PrefMsg::DraftMoveKeepsWires(..)
@@ -410,6 +463,7 @@ impl Signex {
             | PrefMsg::DraftSymbolGridStyle(..)
             | PrefMsg::DraftZoomStepPercent(..)
             | PrefMsg::DraftPcbDimOthersPercent(..)
+            | PrefMsg::DraftPcbRatsnestWidth(..)
             | PrefMsg::DraftUiScalePercent(..)
             | PrefMsg::DraftSymbolPinSelection(..)
             | PrefMsg::DraftLanguage(..)
@@ -471,6 +525,43 @@ impl Signex {
 
         Task::none()
     }
+}
+
+/// `probe` on the blocking pool, its result landed as `landed`. A worker
+/// that failed lands nothing, so the row or banner keeps what it showed.
+fn probe_task<T: Send + 'static>(
+    probe: fn() -> T,
+    landed: fn(T) -> crate::preferences::PrefMsg,
+) -> Task<Message> {
+    use crate::preferences::PrefMsg;
+    Task::perform(crate::io_ports::worker::run_job(probe), move |result| {
+        let msg = match result {
+            Ok(found) => landed(found),
+            Err(error) => {
+                tracing::warn!(
+                    target: "signex::preferences",
+                    %error,
+                    "a Preferences file probe failed"
+                );
+                PrefMsg::Noop
+            }
+        };
+        Message::Preferences(PreferencesMsg::Inner(msg))
+    })
+}
+
+/// `prefs.json`'s health (#602): the banner's text, `None` when it loads.
+/// Blocking IO.
+fn prefs_load_error() -> Option<String> {
+    crate::fonts::check_prefs_file()
+        .err()
+        .map(|error| error.to_string())
+}
+
+/// The keyboard-shortcuts backup on disk (#603), as the row names it.
+/// Blocking IO.
+fn keymap_backup_on_disk() -> Option<String> {
+    crate::keymap::existing_backup_profiles_path().map(|bak| bak.display().to_string())
 }
 
 /// The text of a file a dialog picked to import. A read failure is logged

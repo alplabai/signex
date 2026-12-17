@@ -1,5 +1,5 @@
 //! Page tabs: document tabs that show one of a project's pages rather than
-//! a drawing (Project, Rules and Layer Stack today; BOM Studio, Export Job
+//! a drawing (Project, Rules, Layer Stack and BOM Studio today; Export Job
 //! and the other #2523 kinds join here). Two rules hold for every one:
 //!
 //! - the title is `<project name> — <page name>` ("sensor-node — Layer
@@ -31,6 +31,7 @@ pub(crate) fn page_name(kind: &TabKind) -> Option<MessageId> {
         TabKind::DesignChecklist(_) => Some(ids::CHECKLIST_TAB_TITLE),
         TabKind::Notebook(_) => Some(ids::NOTEBOOK_TAB_TITLE),
         TabKind::DesignReport(_) => Some(ids::NOTEBOOK_REPORT_TAB_TITLE),
+        TabKind::BomStudio(_) => Some(ids::PANELS_TAB_BOM_STUDIO_PAGE),
         TabKind::Schematic
         | TabKind::Pcb
         | TabKind::ComponentEditor(_)
@@ -54,6 +55,7 @@ pub(crate) fn page_project(kind: &TabKind) -> Option<ProjectId> {
         .or_else(|| kind.as_design_checklist())
         .or_else(|| kind.as_notebook())
         .or_else(|| kind.as_design_report())
+        .or_else(|| kind.as_bom_studio())
 }
 
 /// `<project> — <page>` in the language of `i18n`, without bidi marks so

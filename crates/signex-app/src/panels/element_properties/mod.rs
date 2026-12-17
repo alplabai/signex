@@ -16,8 +16,11 @@ mod channel_variant_tests;
 mod channel_view;
 mod child_sheet;
 mod child_sheet_repeat;
+#[cfg(test)]
+mod child_sheet_repeat_tests;
 mod curve;
 mod design_notes;
+mod device_sheet;
 mod dimension;
 mod directive;
 mod drawing;
@@ -48,10 +51,14 @@ mod power_port;
 mod rich_note;
 pub(in crate::panels) mod rows;
 mod selected;
+mod supply_rows;
 mod symbol;
 mod symbol_field;
 mod table;
 mod text_note;
+// #3522 W5: a timing diagram's Properties and what they keep.
+mod timing;
+mod timing_state;
 
 pub(super) use annotation::view_dimension_tool_properties;
 pub use annotation::{
@@ -67,6 +74,7 @@ pub(super) use child_sheet::view_child_sheet_properties;
 pub use directive::BlanketEdit;
 pub(in crate::panels) use directive::format_value;
 pub use image::{ImagePanelField, ImagePanelState};
+pub use timing_state::{TimingFacts, TimingField, TimingPanelState, TimingReadOnly, TimingSource};
 // #1281, #1489: the Net Parameters and Net Blanket surfaces.
 mod blanket;
 // #2664: a Net Blanket's board pour.
@@ -91,3 +99,5 @@ pub use no_erc::NoErcRuleEdit;
 pub(crate) use part_panel::open_part_menu;
 pub use part_panel::{PartPanelEffect, PartPanelMsg, PartPanelState};
 pub(super) use selected::view_selected_element_properties;
+// #3522 W6: Properties ▸ Lanes and nets of a timing diagram.
+pub(crate) mod timing_lanes;

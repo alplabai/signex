@@ -3,7 +3,7 @@
 # Agent journals group (#2253).
 project-agent-journals-title = Agent journals
 project-agent-journals-keep-in-git = Keep agent journals in git
-project-agent-journals-keep-in-git-help = Keeps .signex/agent-*.jsonl in git. Turned off, Signex lists them in its managed .gitignore block when the project is saved; a journal that is already committed stays tracked.
+project-agent-journals-keep-in-git-help = Keeps .signex/agent-*.jsonl in git. Turned off, { -brand-name } lists them in its managed .gitignore block when the project is saved; a journal that is already committed stays tracked.
 project-agent-journals-summarise = Summarise agent changes in the commit message
 project-agent-journals-summarise-help = Saved with the project; it takes effect once commit messages list agent changes, which a later version adds.
 project-agent-journals-lines = Journal size (lines)
@@ -26,7 +26,7 @@ project-section-group-rules = RULES & DEFAULTS
 project-section-group-tracking = TRACKING
 # The group of the sections installed extensions add (#3073).
 project-section-group-extensions = EXTENSIONS
-project-extension-data-unreadable = The project's extension data is not readable by this version of Signex; the change was not stored.
+project-extension-data-unreadable = The project's extension data is not readable by this version of { -brand-name }; the change was not stored.
 
 # General section (mockup row 29).
 project-general-help = The project's name, description and the designator standard new parts follow.
@@ -37,7 +37,7 @@ project-general-designator-standard = Designator standard
 project-general-library-designator = Library designator
 # $standards is the picker's choices, joined with a middle dot.
 project-general-designator-hint = { $standards }
-project-general-designator-newer = Set by a newer Signex version — kept unchanged
+project-general-designator-newer = Set by a newer { -brand-name } version — kept unchanged
 project-general-files = Files
 project-general-directory = Directory
 project-general-root-schematic = Root schematic
@@ -225,7 +225,7 @@ project-erc-annotation-help = Rules and annotation settings stored in this proje
 project-erc-title = ERC rules
 project-erc-stored = This project stores its own ERC rules; they travel with the project file.
 project-erc-machine = This project uses this machine's ERC rules (User Default). Store them in the project so they travel with it.
-project-erc-unreadable = This project holds ERC rules from a newer version of Signex; they are kept and not applied.
+project-erc-unreadable = This project holds ERC rules from a newer version of { -brand-name }; they are kept and not applied.
 project-erc-store = Store ERC rules in this project
 project-erc-edit-hint = Change a rule's severity in Project ▸ Electrical Rules Check.
 project-erc-rule-count = { $count }
@@ -298,7 +298,7 @@ project-vcs-switching-title = Switching branch…
 project-vcs-switching-branch = To { $branch }
 # Messages, once per branch switch, for an action refused while its checkout ran.
 project-vcs-switching-refused = Not done: a branch switch was running
-project-vcs-switch-unsaved = { $file } has unsaved edits. Save or discard them before switching; Signex never saves for you.
+project-vcs-switch-unsaved = { $file } has unsaved edits. Save or discard them before switching; { -brand-name } never saves for you.
 project-vcs-switch-busy = A save, commit or restore is still running. Try again when it finishes.
 project-vcs-switch-unknown = That branch no longer exists.
 project-vcs-switch-no-commits = The repository has no commit yet, so there is nothing to switch from.
@@ -422,8 +422,6 @@ variant-manager-style-marked = Fitted, marked
 variant-manager-style-marked-detail = Normal with an NF mark
 variant-manager-style-delta = Normal + Δ
 variant-manager-style-delta-detail = Normal look, Δ badge
-# Messages line when Open in BOM Studio finds no sheet of the project open.
-variant-manager-bom-no-sheet = Open a sheet of the project to open its BOM.
 variant-manager-duplicate = Duplicate
 variant-manager-set-default = Set as default
 # Pill on the default variant's row and card.
@@ -668,6 +666,7 @@ project-fonts-unreadable-file = { $file } is not a font this build can read
 project-fonts-no-family = the font file names no font family
 project-fonts-restricted = { $family } does not allow embedding, so it is not copied into the project
 project-fonts-io = { $file } could not be read or copied: { $why }
+project-fonts-unread = { $file } is listed but could not be read. Check that the file is readable.
 project-fonts-not-a-regular-file = { $file } is not a regular file
 # { $path } is where the font would be stored, inside the project folder.
 project-fonts-outside-project = { $path } leaves the project folder through a link, so the font is not copied
@@ -694,6 +693,7 @@ project-fonts-not-loaded-wrong-family = the font inside names { $found }, which 
 project-fonts-not-loaded-reserved = { $family } is a bundled or installed font, and a project font cannot take its name
 project-fonts-not-loaded-unreadable = it is not a font this build can read
 project-fonts-not-loaded-too-many = a project loads at most { $max } font files
+project-fonts-not-loaded-too-many-faces = a font collection loads at most { $max } font faces
 project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
 project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file… gives every project font
 project-fonts-not-loaded-family-absent = the font inside does not contain the family { $family } the project lists for it, so that name is not registered

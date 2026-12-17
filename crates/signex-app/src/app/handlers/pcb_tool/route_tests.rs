@@ -228,8 +228,10 @@ fn esc_ends_the_run_then_the_tool_and_a_click_on_the_end_ends_the_run() {
     assert_eq!(board_of(&app, &path).segments.len(), 1, "nothing was added");
 }
 
+/// #3981 (Caner 2026-12-16): a track started with a non-copper layer active
+/// routes on copper, the top layer, instead of placing nothing.
 #[test]
-fn track_needs_a_copper_layer_active() {
+fn track_started_on_a_non_copper_layer_routes_on_copper() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
     let overlay = PcbLayer::Technical(signex_types::pcb_layer::TechnicalLayer::SilkscreenTop);
@@ -239,7 +241,9 @@ fn track_needs_a_copper_layer_active() {
     run(&mut app, "place_board_track");
     click(&mut app, 2.0, 0.0);
     click(&mut app, 5.0, 0.0);
-    assert_eq!(board_of(&app, &path).segments.len(), 1, "nothing is routed");
+    let board = board_of(&app, &path);
+    assert_eq!(board.segments.len(), 2, "the run is routed");
+    assert_eq!(board.segments[1].layer, "TopCopper", "on L1 (Top)");
 }
 
 /// #2400: a class made in the board Net Classes panel, with a track width

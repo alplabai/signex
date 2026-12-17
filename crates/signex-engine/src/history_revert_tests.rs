@@ -1,0 +1,228 @@
+//! #3895: an older step is taken back on its own when no later step touches
+//! its objects; #3894: the sheet as it was at a revision.
+
+use signex_types::schematic::{FillType, NoConnect, Point, SchDrawing};
+
+use super::*;
+use crate::Command;
+use crate::test_support::test_sheet;
+
+fn rect(id: uuid::Uuid, right: f64) -> SchDrawing {
+    SchDrawing::Rect {
+        uuid: id,
+        start: Point::new(0.0, 0.0),
+        end: Point::new(right, 10.0),
+        width: 0.2,
+        fill: FillType::None,
+        stroke_color: None,
+        locked: false,
+    }
+}
+
+fn no_connect_at(x: f64) -> Command {
+    Command::PlaceNoConnect {
+        no_connect: NoConnect {
+            uuid: uuid::Uuid::now_v7(),
+            position: Point::new(x, 0.0),
+        },
+    }
+}
+
+fn engine() -> Engine {
+    Engine::new(test_sheet()).unwrap()
+}
+
+fn grouped(engine: &mut Engine, command: Command, raw: u64) -> UndoGroupId {
+    let group = UndoGroupId::new(raw);
+    engine
+        .execute_batch_grouped([command], Some(group))
+        .unwrap();
+    group
+}
+
+#[test]
+fn an_older_step_no_later_step_touches_is_taken_back_and_the_later_ones_kept() {
+    let mut engine = engine();
+    let older = grouped(&mut engine, no_connect_at(10.0), 1);
+    let drawing = uuid::Uuid::now_v7();
+    engine
+        .execute(Command::PlaceSchDrawing {
+            drawing: rect(drawing, 20.0),
+        })
+        .unwrap();
+    let sheet = engine.sheet_without_step(older).expect("independent");
+    assert!(sheet.no_connects.is_empty(), "the older step is gone");
+    assert_eq!(sheet.drawings.len(), 1, "the later step stays");
+    assert_eq!(sheet.drawings[0].uuid(), drawing);
+    assert_eq!(engine.document().no_connects.len(), 1, "it only reads");
+}
+
+#[test]
+fn a_later_step_on_the_same_object_blocks_and_is_named() {
+    let mut engine = engine();
+    let drawing = uuid::Uuid::now_v7();
+    let older = grouped(
+        &mut engine,
+        Command::PlaceSchDrawing {
+            drawing: rect(drawing, 20.0),
+        },
+        2,
+    );
+    let later = grouped(
+        &mut engine,
+        Command::UpdateSchDrawing {
+            drawing: rect(drawing, 30.0),
+        },
+        3,
+    );
+    let Err(StepRevertRefusal::DependedOn(blocking)) = engine.sheet_without_step(older) else {
+        panic!("the later edit of the drawing depends on it");
+    };
+    assert_eq!(blocking.group, Some(later));
+    assert_eq!(blocking.revision, engine.revision());
+    assert_eq!(
+        blocking.shared,
+        vec![ObjectRef::new("drawing", drawing.to_string())]
+    );
+}
+
+#[test]
+fn a_changed_object_comes_back_as_it_was() {
+    let mut engine = engine();
+    let (a, b) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    for id in [a, b] {
+        engine
+            .execute(Command::PlaceSchDrawing {
+                drawing: rect(id, 20.0),
+            })
+            .unwrap();
+    }
+    let older = grouped(
+        &mut engine,
+        Command::UpdateSchDrawing {
+            drawing: rect(a, 40.0),
+        },
+        4,
+    );
+    engine.execute(no_connect_at(5.0)).unwrap();
+    let sheet = engine.sheet_without_step(older).expect("independent");
+    assert_eq!(sheet.drawings[0], rect(a, 20.0));
+    assert_eq!(sheet.no_connects.len(), 1);
+}
+
+#[test]
+fn a_step_that_changed_the_sheets_settings_is_refused() {
+    let mut engine = engine();
+    let mut wider = engine.document().clone();
+    wider.paper_size = "A3".to_string();
+    let older = grouped(
+        &mut engine,
+        Command::ReplaceDocument {
+            document: Box::new(wider),
+        },
+        5,
+    );
+    engine.execute(no_connect_at(5.0)).unwrap();
+    assert_eq!(
+        engine.sheet_without_step(older).map(|_| ()),
+        Err(StepRevertRefusal::SheetSettings)
+    );
+}
+
+#[test]
+fn a_group_not_in_the_history_is_refused() {
+    let engine = engine();
+    assert_eq!(
+        engine.sheet_without_step(UndoGroupId::new(9)).map(|_| ()),
+        Err(StepRevertRefusal::NotInHistory)
+    );
+}
+
+#[test]
+fn the_sheet_at_a_revision_is_the_state_the_steps_up_to_it_left() {
+    let mut engine = engine();
+    let opened = engine.revision();
+    engine.execute(no_connect_at(1.0)).unwrap();
+    let first = engine.revision();
+    engine.execute(no_connect_at(2.0)).unwrap();
+    assert!(
+        engine
+            .sheet_at_revision(engine.revision())
+            .unwrap()
+            .is_none()
+    );
+    let at_first = engine.sheet_at_revision(first).unwrap().expect("older");
+    assert_eq!(at_first.no_connects.len(), 1);
+    assert_eq!(at_first.uuid, engine.document().uuid);
+    let at_open = engine.sheet_at_revision(opened).unwrap().expect("older");
+    assert!(at_open.no_connects.is_empty());
+}
+
+#[test]
+fn a_revision_older_than_the_kept_steps_is_refused() {
+    let mut engine = engine();
+    engine.set_undo_depth(1);
+    let opened = engine.revision();
+    engine.execute(no_connect_at(1.0)).unwrap();
+    engine.execute(no_connect_at(2.0)).unwrap();
+    assert!(matches!(
+        engine.sheet_at_revision(opened),
+        Err(RevisionDropped)
+    ));
+    assert!(matches!(
+        engine.sheet_at_revision(engine.revision()),
+        Ok(None)
+    ));
+}
+
+/// #3918's example: step 1 draws, step 2 changes that drawing, step 3 is
+/// unrelated. Returns the drawing and the three groups.
+fn change_with_a_dependent(engine: &mut Engine) -> (uuid::Uuid, [UndoGroupId; 3]) {
+    let drawing = uuid::Uuid::now_v7();
+    let place = Command::PlaceSchDrawing {
+        drawing: rect(drawing, 20.0),
+    };
+    let first = grouped(engine, place, 11);
+    let change = Command::UpdateSchDrawing {
+        drawing: rect(drawing, 30.0),
+    };
+    let second = grouped(engine, change, 12);
+    let third = grouped(engine, no_connect_at(5.0), 13);
+    (drawing, [first, second, third])
+}
+
+#[test]
+fn a_change_and_its_dependent_are_taken_back_together_and_the_rest_kept() {
+    let mut engine = engine();
+    let (_, [first, second, _]) = change_with_a_dependent(&mut engine);
+    assert!(
+        engine.sheet_without_step(first).is_err(),
+        "on its own the change is depended on"
+    );
+    for groups in [[first, second], [second, first]] {
+        let sheet = engine.sheet_without_steps(&groups).expect("together");
+        assert!(sheet.drawings.is_empty(), "the drawing and its change go");
+        assert_eq!(sheet.no_connects.len(), 1, "the unrelated step stays");
+    }
+    assert_eq!(engine.document().drawings.len(), 1, "it only reads");
+}
+
+#[test]
+fn a_list_that_leaves_out_a_dependent_is_refused_naming_it() {
+    let mut engine = engine();
+    let (drawing, [first, second, _]) = change_with_a_dependent(&mut engine);
+    let later = grouped(
+        &mut engine,
+        Command::UpdateSchDrawing {
+            drawing: rect(drawing, 40.0),
+        },
+        14,
+    );
+    let Err((_, StepRevertRefusal::DependedOn(blocking))) =
+        engine.sheet_without_steps(&[first, second])
+    else {
+        panic!("the left-out later change depends on the list");
+    };
+    assert_eq!(blocking.group, Some(later));
+    assert_eq!(blocking.revision, engine.revision());
+}

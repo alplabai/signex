@@ -82,7 +82,7 @@ impl Signex {
         Task::perform(
             async move {
                 let read_path = path.clone();
-                let read = tokio::task::spawn_blocking(move || {
+                let read = crate::io_ports::worker::run_job(move || {
                     super::read::read_picked_image(&read_path, &root, &pending).map(Arc::new)
                 })
                 .await
@@ -183,7 +183,7 @@ impl Signex {
         CopiedSelection::from_drawings(
             vec![SchDrawing::Image(image)],
             self.fragment_grid_mm(),
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         )
         .map_err(|error| error.to_string())?
         .ok_or_else(|| picked.file.clone())

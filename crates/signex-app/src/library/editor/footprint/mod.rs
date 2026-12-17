@@ -38,8 +38,12 @@ pub mod pad_stack_check;
 pub mod pad_to_sketch;
 pub mod pads_active_bar;
 pub mod parameters_table;
+#[cfg(test)]
+mod pending_step_restore_tests;
 pub mod preview3d;
 pub mod renumber;
+#[cfg(test)]
+mod restore_refusal_tests;
 #[cfg(test)]
 mod silk_ownership_tests;
 mod sketch_bake;
@@ -57,12 +61,18 @@ pub mod sketch_mode;
 pub mod sketch_redundancy_task;
 #[cfg(test)]
 mod sketch_redundancy_task_tests;
+#[cfg(test)]
+mod sketch_revision_tests;
 pub mod sketch_solve_task;
 #[cfg(test)]
 mod sketch_solve_task_tests;
+#[cfg(test)]
+mod sketch_unsolved_tests;
 pub mod sketch_warning;
 pub mod snap;
 pub mod snap_board;
+#[cfg(test)]
+mod snap_board_grid_tests;
 #[cfg(test)]
 mod snap_board_tests;
 #[cfg(test)]

@@ -64,6 +64,7 @@ fn clear_objects(sheet: &mut SchematicSheet) {
         font_family: _,
         typst_release: _,
         root_sheet_page: _,
+        grid_mm: _,
         child_sheets: _,
         directives: _,
         unions: _,
@@ -77,6 +78,7 @@ fn clear_objects(sheet: &mut SchematicSheet) {
         drawing_placements: _,
         frame: _,
         page: _,
+        page_template: _,
         unknown: _,
     } = sheet;
     symbols.clear();
@@ -121,6 +123,7 @@ fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
         font_family: _,
         typst_release: _,
         root_sheet_page: _,
+        grid_mm: _,
         child_sheets: _,
         directives: _,
         unions: _,
@@ -134,6 +137,7 @@ fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
         drawing_placements: _,
         frame: _,
         page: _,
+        page_template: _,
         unknown: _,
     } = copy;
     merged.symbols.extend(symbols);

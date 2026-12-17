@@ -3,7 +3,7 @@
 //! Distances and orientations are exact `i128` arithmetic on nm values.
 //! Two steps take an `f64` and round back to the nearest nm: turning a
 //! point into a rotated pad's frame, and the foot of a perpendicular on a
-//! track. The error is under 1 nm, below what the file stores.
+//! track for the marker only. The error is under 1 nm, below what the file stores.
 
 use std::sync::Arc;
 
@@ -155,7 +155,7 @@ impl Shape {
         match *self {
             Shape::Disc { center, radius } => within(p.distance_sq(center), radius + tol),
             Shape::Capsule { a, b, radius } => {
-                within(p.distance_sq(closest_on_segment(a, b, p)), radius + tol)
+                within(segment_distance_bounds(a, b, p).ceil, radius + tol)
             }
             Shape::Rect {
                 center,
@@ -192,8 +192,10 @@ impl Shape {
                 point_in_polygon(ring, p)
                     || (reach > 0
                         && (0..n).any(|i| {
-                            let foot = closest_on_segment(ring[i], ring[(i + 1) % n], p);
-                            within(p.distance_sq(foot), reach)
+                            within(
+                                segment_distance_bounds(ring[i], ring[(i + 1) % n], p).ceil,
+                                reach,
+                            )
                         }))
             }
         }
@@ -397,6 +399,59 @@ fn to_frame(p: PointNm, center: PointNm, rotation_deg: f64) -> PointNm {
     rotate(p.minus(center), -sin, cos)
 }
 
+/// Bounds on a squared distance in nm². Compare the floor first, then the
+/// ceiling so exact contact wins a tie with a point just outside the radius.
+/// Two fractional values in the same interval are equal for integer rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct SquaredBounds {
+    pub floor: i128,
+    pub ceil: i128,
+}
+
+impl SquaredBounds {
+    pub const fn exact(value: i128) -> Self {
+        Self {
+            floor: value,
+            ceil: value,
+        }
+    }
+}
+
+/// Squared distance to a segment, rounded down and up in nm².
+/// For an integer threshold k, floor(d²) < k and ceil(d²) <= k
+/// implement strict and inclusive comparisons respectively.
+/// Only the display witness needs a rounded projection point.
+pub(crate) fn segment_distance_bounds(a: PointNm, b: PointNm, p: PointNm) -> SquaredBounds {
+    let ab = b.minus(a);
+    let ap = p.minus(a);
+    let len = ab.dot(ab);
+    let dot = ap.dot(ab);
+    if dot <= 0 || dot >= len {
+        let d = p.distance_sq(if dot <= 0 { a } else { b });
+        return SquaredBounds::exact(d);
+    }
+    // |AP|² - dot² / |AB|². Interior projection implies 0 < dot < len.
+    let (quotient, rem) = if let Some(square) = dot.checked_mul(dot) {
+        (square / len, square % len)
+    } else {
+        // Divide as the product is formed. At each bit of dot, (q,r)
+        // represents prefix * dot = q * len + r. Here 3*len fits
+        // comfortably in i128 under the board coordinate bound.
+        let (mut q, mut r) = (0_i128, 0_i128);
+        for i in (0..i128::BITS - dot.leading_zeros()).rev() {
+            let t = 2 * r + ((dot >> i) & 1) * dot;
+            q = 2 * q + t / len;
+            r = t % len;
+        }
+        (q, r)
+    };
+    let ceil = ap.dot(ap) - quotient;
+    SquaredBounds {
+        floor: ceil - i128::from(rem != 0),
+        ceil,
+    }
+}
+
 /// The point of segment `a`–`b` nearest to `p`.
 pub(crate) fn closest_on_segment(a: PointNm, b: PointNm, p: PointNm) -> PointNm {
     let ab = b.minus(a);
@@ -430,7 +485,7 @@ fn capsule_touches_rect(a: PointNm, b: PointNm, radius: i64, rect: &RectNm) -> b
         || within(rect.clamp(b).distance_sq(b), radius)
         || corners
             .iter()
-            .any(|&c| within(c.distance_sq(closest_on_segment(a, b, c)), radius))
+            .any(|&c| within(segment_distance_bounds(a, b, c).ceil, radius))
 }
 
 /// Sign of the turn `a` → `b` → `c`: 1 left, -1 right, 0 collinear.

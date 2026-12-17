@@ -11,7 +11,9 @@
 use std::time::Duration;
 
 use iced::Task;
-use signex_notebook::{CardAction, PageHit, PagePoint, PageRect, PageReference, SourceSpot};
+use signex_notebook::{
+    CardAction, CardFacts, PageHit, PagePoint, PageRect, PageReference, Reference, SourceSpot,
+};
 
 use super::compile::PREVIEW_PIXELS_PER_PT;
 use super::open::MAIN_FILE;
@@ -203,7 +205,7 @@ impl Signex {
         tab.preview.serial += 1;
         let serial = tab.preview.serial;
         tab.preview.hover = Some((under, serial));
-        Task::perform(tokio::time::sleep(HOVER_DELAY), move |()| {
+        Task::perform(crate::io_ports::sleep(HOVER_DELAY), move |()| {
             Message::from(NotebookMsg::PageHoverSettled {
                 project_id: id,
                 serial,
@@ -236,6 +238,7 @@ impl Signex {
             return Task::none();
         };
         tab.preview.menu = None;
+        tab.timing.figure_menu = None;
         tab.preview.has_keys = true;
         let hit = tab.preview.pointer.and_then(|at| {
             let good = tab.compile.last_good.as_ref()?;
@@ -251,15 +254,34 @@ impl Signex {
                 self.notebook_line_picked(id, spot.line);
                 Task::none()
             }
+            // #3522: a timing figure, Show in source as its menu's row.
+            Some(PageHit::Timing { label }) => self.timing_block_shown(id, &label),
             Some(PageHit::Source(_)) | None => Task::none(),
         }
     }
 
     /// A right-click on the page: the menu of the reference under the
-    /// pointer opens; off a reference an open one closes.
+    /// pointer opens, or a timing figure's (#3522); off both an open one
+    /// closes.
     pub(super) fn notebook_page_menu_requested(&mut self, id: ProjectId) {
-        if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
-            tab.preview.menu = tab.preview.pointer.and_then(|at| reference_at(tab, at));
+        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
+            return;
+        };
+        tab.timing.figure_menu = None;
+        tab.preview.menu = tab.preview.pointer.and_then(|at| reference_at(tab, at));
+        if tab.preview.menu.is_some() {
+            return;
+        }
+        let Some(at) = tab.preview.pointer else {
+            return;
+        };
+        let hit = tab
+            .compile
+            .last_good
+            .as_ref()
+            .and_then(|good| good.notebook.as_ref()?.hit(at));
+        if let Some(PageHit::Timing { label }) = hit {
+            self.open_timing_figure_menu(id, label, at);
         }
     }
 
@@ -297,6 +319,32 @@ impl Signex {
             tab.preview.card_anchor = tab.card.is_some().then_some(found.rect);
         }
     }
+}
+
+impl NotebookTab {
+    /// Count the uses of a stale card's reference on the shown page into
+    /// `card_on_page`, once the card, the page or the compile changed: the
+    /// lane reads the count, it does not walk the page each redraw.
+    pub(super) fn count_card_on_page(&mut self) {
+        self.card_on_page = self
+            .card
+            .as_ref()
+            .filter(|(card, _)| matches!(card.facts, CardFacts::Stale { .. }))
+            .and_then(|(card, _)| uses_on_shown_page(self, &card.reference));
+    }
+}
+
+/// How many uses of `reference` the shown page of the last good compile
+/// prints (a stale card's "In this page", #3470); `None` with no compile.
+fn uses_on_shown_page(tab: &NotebookTab, reference: &Reference) -> Option<usize> {
+    let notebook = tab.compile.last_good.as_ref()?.notebook.as_ref()?;
+    let on_page = notebook.references_on(tab.page);
+    Some(
+        on_page
+            .iter()
+            .filter(|found| &found.reference == reference)
+            .count(),
+    )
 }
 
 /// The reference at `at` on the shown page of the last good compile.

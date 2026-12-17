@@ -476,11 +476,15 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "place_bus_entry"
         | "place_sheet_symbol"
         | "draw_hierarchical_sheet"
+        // #3511: the device sheet picker places onto the sheet in view.
+        | "place_device_sheet_symbol"
         | "place_no_connect"
         | "place_no_erc"
         | "place_text"
         | "place_text_string"
         | "place_text_frame"
+        // #3522 W5: the timing skeleton lands on the sheet in view.
+        | "place_timing_diagram"
         | "place_note"
         | "draw_line"
         | "draw_graphic_line"
@@ -527,6 +531,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // #1295: the table's CSV, of and into the active sheet.
         | "export_parameters"
         | "import_parameters"
+        // #1303: the net labels land on the open sheets of the project.
+        | "import_pin_assignments"
         // Lists the parts of the active schematic's project.
         | "assign_footprints"
         // Dots the bare pin touches of the sheet in view.
@@ -598,6 +604,13 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "place_board_dimension_horizontal"
         | "place_board_dimension_vertical"
         | "place_board_dimension_radial"
+        // #2906: the further dimension kinds.
+        | "place_board_dimension_diameter"
+        | "place_board_dimension_angular"
+        | "place_board_dimension_baseline"
+        | "place_board_dimension_datum"
+        | "place_board_dimension_leader"
+        | "place_board_dimension_center_mark"
         // #2424: the Graphics tools.
         | "place_board_line"
         | "place_board_graphic_arc"
@@ -647,6 +660,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "set_pad_thermal_relief" => Needs::Pcb,
         // #2408: with nothing selected these act on every pour or net.
         "stitch_vias" | "add_teardrops" | "remove_teardrops" => Needs::Pcb,
+        // #3499: with nothing selected these act on every via and pad.
+        "remove_unused_pad_shapes" | "restore_pad_shapes" => Needs::Pcb,
         "set_teardrop_rule" | "set_pad_teardrop" | "set_pour_properties" => Needs::Pcb,
         // #2408, #2409: these act on the selection only.
         "gloss_selected_routes" | "board_shape_from_selection" | "keepout_from_selection" => {

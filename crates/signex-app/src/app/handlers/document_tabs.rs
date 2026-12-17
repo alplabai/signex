@@ -13,8 +13,8 @@ impl Signex {
             TabMessage::Select(idx) => {
                 // If a drag is in flight from a different tab in the
                 // same bar, treat release-on-idx as a drop/reorder
-                // instead of a tab switch. Matches Altium's drag-the-
-                // tab behaviour and mirrors the dock-region reorder
+                // instead of a tab switch: dragging a tab onto another
+                // moves it there. This mirrors the dock-region reorder
                 // below in `dock::mod.rs`. Reordering is only meaningful
                 // on the main tab bar — undocked windows show a single
                 // tab, so a drag ending on their own tab is a no-op.
@@ -346,6 +346,10 @@ impl Signex {
                 // so the sheet parks dirty like any other edit. Another
                 // sheet's drafts stay pending.
                 self.commit_title_block_drafts_where(|sheet| sheet == path);
+                // A timing source the sheet refused asks first (#3579).
+                if self.ask_if_held_on(&path) {
+                    return Task::none();
+                }
             }
             // A board in sketch mode takes its sketch before the dirty
             // check parks it; a refused bake keeps the tab open (#2234).
@@ -424,6 +428,10 @@ impl Signex {
         {
             self.cancel_placement_session();
         }
+        // A Repour report owed for this board has no board to wait for. Its
+        // page tabs closed above without reaching here, so this is the
+        // board's own tab, and its pages go with it.
+        (self.interaction_state.pcb_ratsnest).drop_owed_report(&closing_path);
         // A loose sheet's designator note is keyed by its own path; forget it
         // so reopening the sheet says it again (a project's is forgotten on
         // project close).
@@ -595,6 +603,10 @@ impl Signex {
                     .filter(|&i| i != keep_idx)
                     .collect();
                 indices.sort_unstable_by(|a, b| b.cmp(a));
+                // A refused timing draft asks before anything closes (#3579).
+                if self.ask_before_closing_tabs(&indices, false) {
+                    return Task::none();
+                }
                 let mut tasks = Vec::with_capacity(indices.len());
                 for i in indices {
                     tasks.push(self.close_tab_parking_dirty(i));
@@ -606,6 +618,10 @@ impl Signex {
                 }
             }
             A::CloseAll => {
+                let all: Vec<usize> = (0..self.document_state.tabs.len()).collect();
+                if self.ask_before_closing_tabs(&all, true) {
+                    return Task::none();
+                }
                 self.cancel_in_flight_reads();
                 let mut tasks = Vec::new();
                 for idx in (0..self.document_state.tabs.len()).rev() {
@@ -623,6 +639,9 @@ impl Signex {
                 // leaves the indices still to visit where they were.
                 let mut indices = self.strip_tabs_right_of(idx);
                 indices.reverse();
+                if self.ask_before_closing_tabs(&indices, false) {
+                    return Task::none();
+                }
                 let tasks: Vec<Task<Message>> = indices
                     .into_iter()
                     .map(|i| self.close_tab_parking_dirty(i))

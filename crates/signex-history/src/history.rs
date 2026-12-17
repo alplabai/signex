@@ -88,10 +88,11 @@ impl<S> History<S> {
 
     /// Drop the newest redo step, the one an undo just produced, so no redo
     /// can bring it back (a run that failed halfway and is reported as never
-    /// having happened). A save point on the state it held is forgotten.
+    /// having happened). A save point on the state it held is forgotten; one
+    /// further along the redo stack moves a step closer.
     pub fn discard_top(&mut self) -> Option<S> {
         let top = self.redo.pop()?;
-        self.point.forget_if_at(self.undo.len() + 1);
+        self.point.removed_above(self.undo.len());
         Some(top)
     }
 
@@ -526,6 +527,21 @@ mod tests {
         h.step(6, true);
         assert_eq!(h.discard_top(), Some(6));
         assert!(!h.is_dirty(), "depth 1 is still the saved state");
+    }
+
+    #[test]
+    fn discard_top_moves_a_point_deeper_in_the_redo_stack_one_step_closer() {
+        let mut h = history();
+        h.record(0);
+        h.record(1);
+        h.record(2);
+        h.mark_saved(); // depth 3, the state `30` below
+        h.step(30, true);
+        h.step(20, true);
+        assert_eq!(h.discard_top(), Some(20));
+        assert!(h.is_dirty());
+        assert_eq!(h.step(10, false), Some(30));
+        assert!(!h.is_dirty(), "the saved state is now one redo away");
     }
 
     #[test]

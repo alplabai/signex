@@ -1,5 +1,6 @@
 //! The board Tools edits (#2408, #2409): via stitching, teardrops, gloss,
-//! board outline and keepout from a selection, and arrange in a box.
+//! board outline and keepout from a selection, arrange in a box, and
+//! Remove Unused Pad Shapes and its Restore (#3499).
 //!
 //! Pure: each reads a board, does its geometry in `pcb_geom`, and returns
 //! the commands the caller runs as one undo step with a report of what they
@@ -11,6 +12,8 @@ mod arrange;
 mod gloss;
 mod keepout;
 mod outline;
+mod pad_rings;
+mod ring_live;
 mod stitch;
 mod teardrop;
 
@@ -21,6 +24,11 @@ pub(crate) use arrange::{ARRANGE_GAP_MM, PackGrid, packing_order};
 pub use gloss::gloss_tracks;
 pub use keepout::keepout_from_selection;
 pub use outline::outline_from_tracks;
+pub use pad_rings::{
+    PadShapeCount, PadShapeKinds, PadShapeScope, remove_unused_pad_shapes, restore_pad_shapes,
+    unused_pad_shapes_preview,
+};
+pub(crate) use ring_live::restore_touched_rings;
 pub use stitch::{DEFAULT_STITCH_PITCH_MM, StitchArea, default_stitch_pitch_mm, stitch_vias};
 pub use teardrop::{add_teardrops, remove_teardrops};
 
@@ -48,6 +56,10 @@ pub enum ToolRefusal {
     NothingFits,
     #[error("there are no teardrops to remove")]
     NoTeardrops,
+    #[error("no via or through-hole pad in the scope has an unused pad shape")]
+    NoUnusedPadShapes,
+    #[error("no via or through-hole pad in the scope has a removed pad shape")]
+    NoRemovedPadShapes,
     #[error("no track of the chosen nets enters a pad or via of its net")]
     NoTeardropPlace,
     #[error(
@@ -100,11 +112,23 @@ pub struct ToolReport {
     /// The outline points written, for an outline edit.
     #[serde(skip_serializing_if = "is_zero")]
     pub outline_points: usize,
+    /// The pad shapes taken off or put back per copper layer (#3499).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pad_shapes: Vec<PadShapeCount>,
+    /// Locked items a pad shape tool left as they are (#3499).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub locked: usize,
+    /// Items a pad shape tool could not judge, as the copper of their net
+    /// could not be read; their rings are left as they are (#3499).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unreadable: usize,
 }
 
 fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
+#[cfg(test)]
+mod pad_rings_tests;
 #[cfg(test)]
 mod tests;

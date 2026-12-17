@@ -27,7 +27,7 @@ pub struct NotebookProbe {
     /// What stays bright while the rest is dimmed; `None` once a canvas
     /// click or Esc ended the dim (decision Q8).
     pub bright: Option<Arc<HashSet<uuid::Uuid>>>,
-    /// The section of the notebook the cursor was in.
+    /// The section of the notebook that holds the probed reference.
     pub section: Option<String>,
     /// The sheet has come forward since the probe started.
     pub arrived: bool,
@@ -52,7 +52,7 @@ impl Signex {
         let part = reference.component()?;
         let scan = self.ui_state.annotations.scan.clone()?;
         let place = scan.parts.as_ref()?.get(part)?.clone();
-        let section = self.note_notebook_left(project);
+        let section = self.note_notebook_left(project, reference);
         // Decision Q9: the notebook goes on the sheet back history.
         self.document_view.net_nav.history.visit(&notebook);
         self.ui_state.annotations.probe = Some(NotebookProbe {

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use signex_library::primitive::footprint::PadShape as LibPadShape;
 use signex_sketch::Solver;
 use signex_sketch::array::{Array, ArrayId, ArrayKind, NumberingScheme};
+use signex_sketch::entity::Entity;
 use signex_sketch::parameter::resolve;
 use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 use signex_types::pcb_pad_shape::PadShapeFault;
@@ -264,4 +265,47 @@ fn a_profile_that_crosses_itself_bakes_nothing() {
             fault: PadShapeFault::OutlineCrossesItself,
         }]
     );
+}
+
+/// A pattern of `count` copies of an L-shaped profile pad.
+fn l_shaped_pattern(count: usize) -> Fixture {
+    let mut f = Fixture::new();
+    let edges = f.polygon(&L_SHAPE);
+    let source = f.pad_of(edges[0], (0.5, 0.5));
+    f.sketch.arrays.push(Array {
+        id: ArrayId::new(),
+        kind: ArrayKind::Linear {
+            source,
+            count_expr: count.to_string(),
+            dx_expr: "5mm".into(),
+            dy_expr: "0mm".into(),
+            depopulation: None,
+        },
+        numbering: NumberingScheme::default(),
+        suppressed_pads: Default::default(),
+    });
+    f
+}
+
+/// The profile walks one pad bake of `f` takes, and the pads it bakes.
+fn traces_to_bake(f: &Fixture) -> (usize, usize) {
+    use crate::pass_counts::{Pass, take};
+    let solve = f.solve();
+    let (mut out, mut warnings) = (Vec::new(), Vec::new());
+    take(Pass::ProfileTrace);
+    crate::bake_pads(&f.sketch, &solve, &HashMap::new(), &mut out, &mut warnings).unwrap();
+    crate::bake_arrays(&f.sketch, &solve, &HashMap::new(), &mut out, &mut warnings).unwrap();
+    (take(Pass::ProfileTrace), out.len())
+}
+
+/// #3763 sketch-bake-6: the instances of a profile pattern share their
+/// source's outline, so it is traced once per bake, not once (or three
+/// times) per instance.
+#[test]
+fn a_profile_pattern_traces_its_outline_once_whatever_its_count() {
+    let (few, few_pads) = traces_to_bake(&l_shaped_pattern(2));
+    let (many, many_pads) = traces_to_bake(&l_shaped_pattern(8));
+
+    assert_eq!((few_pads, many_pads), (2, 8));
+    assert_eq!(many, few, "the walks do not grow with the instances");
 }

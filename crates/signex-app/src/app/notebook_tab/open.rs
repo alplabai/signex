@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_notebook::{
-    DEFAULT_NOTEBOOK_FILE, LoadProblem, NotebookDocument, NotebookSources, notebook_path,
+    DEFAULT_NOTEBOOK_FILE, LoadProblem, NotebookDocument, NotebookFileError, NotebookSources,
+    notebook_path,
 };
 
 use super::{Load, NotebookMsg};
@@ -27,6 +28,22 @@ pub struct NotebookRead {
     pub sources: NotebookSources,
     /// The chapters that could not be read.
     pub problems: Vec<LoadProblem>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many read notebook texts this thread opened.
+    pub(super) static TEXTS_OPENED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Open the read `text` into `doc`: where the app parses a notebook file.
+pub(super) fn open_notebook_text(
+    doc: &mut NotebookDocument,
+    text: &str,
+) -> Result<(), NotebookFileError> {
+    #[cfg(test)]
+    TEXTS_OPENED.with(|opened| opened.set(opened.get() + 1));
+    doc.open_text(text)
 }
 
 /// Blocking: read the notebook in `folder` (the project's `notebook/`) and
@@ -140,7 +157,7 @@ impl Signex {
         Task::perform(
             async move {
                 // The tab's read is a person's: it opens the notebook they asked for.
-                tokio::task::spawn_blocking(move || read_notebook(&folder, None))
+                crate::io_ports::worker::run_job(move || read_notebook(&folder, None))
                     .await
                     .map_err(|error| format!("the notebook read did not finish: {error}"))
                     .and_then(|read| read)
@@ -155,8 +172,15 @@ impl Signex {
     }
 
     /// `id`'s notebook at `path` is being read: a fresh document marked as
-    /// reading, the tab's text dropped until the read lands.
+    /// reading, the tab's text dropped until the read lands. Text it held is
+    /// dropped now and replaced by the file's when the read lands (a reload,
+    /// or a read again after another program or a branch switch wrote the
+    /// file): two changes (ADR-0008 D7); a first read is an open, and moves
+    /// nothing.
     pub(super) fn mark_notebook_reading(&mut self, id: ProjectId, path: PathBuf) {
+        let held = (self.document_state.notebooks.get(&id)).and_then(|doc| doc.body.as_ref());
+        let over_held = held.is_some();
+        self.document_state.note_read_started(&path, over_held);
         self.document_state
             .notebooks
             .insert(id, NotebookDocument::reading(path));
@@ -189,6 +213,32 @@ impl Signex {
         id: ProjectId,
         result: Result<Arc<NotebookRead>, String>,
     ) -> Task<Message> {
+        self.land_read(id, result, None)
+    }
+
+    /// [`Self::land_notebook_read`] of a read whose text the caller already
+    /// opened into `opened` (a document of the same path), so it is not
+    /// parsed again.
+    pub(super) fn land_opened_notebook_read(
+        &mut self,
+        id: ProjectId,
+        read: Arc<NotebookRead>,
+        opened: NotebookDocument,
+    ) -> Task<Message> {
+        self.land_read(id, Ok(read), Some(opened))
+    }
+
+    fn land_read(
+        &mut self,
+        id: ProjectId,
+        result: Result<Arc<NotebookRead>, String>,
+        opened: Option<NotebookDocument>,
+    ) -> Task<Message> {
+        let reading =
+            (self.document_state.notebooks.get(&id)).filter(|doc| doc.load == Load::Reading);
+        if let Some(path) = reading.map(|doc| doc.path.clone()) {
+            self.document_state.note_read_landed(&path);
+        }
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();
         };
@@ -210,12 +260,20 @@ impl Signex {
                 problem.file, problem.line, problem.path
             ));
         }
-        doc.sources = read.sources.clone();
         let Some(text) = read.text.as_deref() else {
+            doc.sources = read.sources.clone();
             doc.load = Load::Missing;
             return Task::none();
         };
-        match doc.open_text(text) {
+        let landed = match opened {
+            Some(opened) => {
+                *doc = opened;
+                Ok(())
+            }
+            None => open_notebook_text(doc, text),
+        };
+        doc.sources = read.sources.clone();
+        match landed {
             Ok(()) => {
                 tab.show_body(doc);
                 let compile = self.request_notebook_compile(id);
@@ -276,18 +334,6 @@ impl Signex {
         self.ui_state.notebook_tabs.remove(&id);
         self.document_state.generated_reports.remove(&id);
         self.ui_state.notebook_generate.reports.remove(&id);
-    }
-
-    /// The project whose notebook tab the main window shows, if it shows
-    /// one.
-    pub(crate) fn notebook_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
-        if !is_main {
-            return None;
-        }
-        let docs = &self.document_state;
-        docs.tabs
-            .get(docs.active_tab)
-            .and_then(|tab| tab.kind.as_notebook())
     }
 
     /// The project whose notebook file is `path`, if its notebook is held:

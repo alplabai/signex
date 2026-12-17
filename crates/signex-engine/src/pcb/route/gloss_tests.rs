@@ -55,6 +55,7 @@ fn glossed_with_edge(
         net_gap: &gap,
         edge,
         widest_edge: 0,
+        classes: &[],
         excluded,
     };
     checked_gloss(board, draft, &ask, &clearance, rules.widest_clearance())
@@ -503,6 +504,7 @@ fn glossed_under(
         net_gap: &gap,
         edge: &edge,
         widest_edge: rules.widest_edge_clearance(),
+        classes: &[],
         excluded: &none,
     };
     checked_gloss(board, draft, &ask, &clearance, rules.widest_clearance())
@@ -561,4 +563,143 @@ fn gloss_refuses_at_the_edge_exactly_when_the_drc_would_flag() {
             assert_eq!(edge_flags(&landed, &rules), 0, "edge at {y}");
         }
     }
+}
+
+fn both_weak() -> RouteGloss {
+    RouteGloss {
+        route: GlossEffort::Weak,
+        pushed: GlossEffort::Weak,
+    }
+}
+
+/// `board` with net `net` renamed `name` and a net `partner` added.
+fn named(mut board: PcbBoard, net: u32, name: &str, partner: (u32, &str)) -> PcbBoard {
+    for n in board.nets.iter_mut().filter(|n| n.number == net) {
+        n.name = name.into();
+    }
+    board.nets.push(signex_types::pcb::NetDef {
+        number: partner.0,
+        name: partner.1.into(),
+    });
+    board
+}
+
+/// #3547 items 5 and 7: a route of one net of a differential pair glosses
+/// neither its own tracks nor those it pushed, in the engine, whoever asks
+/// (the caller passes no exclusion). The same route on a net of no pair
+/// cuts the pushed V.
+#[test]
+fn a_route_of_one_net_of_a_pair_glosses_nothing_it_pushed() {
+    let (board, draft) = pushed_board();
+    assert!(glossed(&board, &draft, both_weak(), &none()).is_some());
+    let pair = named(board, 1, "D_P", (3, "D_N"));
+    assert!(glossed(&pair, &draft, both_weak(), &none()).is_none());
+    let (efforts, _) = limits_of(&pair, &draft, both_weak());
+    assert_eq!(efforts, RouteGloss::default(), "both efforts off");
+}
+
+/// #3547 item 7: the engine itself leaves a pushed net of a pair, and a
+/// pushed length group's member, unglossed, with no exclusion passed.
+#[test]
+fn the_engine_leaves_pushed_pair_and_length_group_nets_alone() {
+    let (board, draft) = pushed_board();
+    let effort = pushed(GlossEffort::Weak);
+    let pair = named(board.clone(), 2, "X_P", (4, "X_N"));
+    assert!(glossed(&pair, &draft, effort, &none()).is_none());
+    let mut grouped = board;
+    let group = serde_json::json!({
+        "uuid": Uuid::from_u128(0x700), "name": "bus", "target_mm": 10.0,
+        "tolerance_mm": 1.0, "members": ["B"]
+    });
+    grouped
+        .options
+        .length_groups
+        .push(serde_json::from_value(group).unwrap());
+    assert!(glossed(&grouped, &draft, effort, &none()).is_none());
+    let (_, excluded) = limits_of(&grouped, &draft, effort);
+    assert_eq!(excluded, BTreeSet::from([2]));
+}
+
+/// [`gloss_limits`] of `draft` on `board` for a plain ask with `efforts`
+/// and no exclusion passed.
+fn limits_of(
+    board: &PcbBoard,
+    draft: &RouteDraft,
+    efforts: RouteGloss,
+) -> (RouteGloss, BTreeSet<u32>) {
+    let laid = BTreeMap::new();
+    let excluded = none();
+    let zero = |_: u32, _: u32| 0;
+    let ask = GlossAsk {
+        efforts,
+        frozen: CornerMode::Angle45End,
+        laid: &laid,
+        pinned: Vec::new(),
+        net_gap: &zero,
+        edge: &zero,
+        widest_edge: 0,
+        classes: &[],
+        excluded: &excluded,
+    };
+    gloss_limits(board, draft, &ask)
+}
+
+/// Net B's run laid as `was` (before the push) and pushed into an L whose
+/// chord is a 45° diagonal, as long as or longer than `was`.
+fn pushed_into_an_l(was: [Segment; 2]) -> (PcbBoard, RouteDraft) {
+    let board = PcbBoard {
+        segments: was.to_vec(),
+        ..board(Vec::new(), Vec::new())
+    };
+    let draft = RouteDraft {
+        tracks: vec![seg(100, (0.0, 10.0), (5.0, 10.0), 1)],
+        shoved: vec![
+            seg(20, (20.0, 0.0), (25.0, 0.0), 2),
+            seg(21, (25.0, 0.0), (25.0, 5.0), 2),
+        ],
+        shoved_from: was.to_vec(),
+        ..RouteDraft::default()
+    };
+    (board, draft)
+}
+
+/// #3547 item 4: Weak pushed gloss keeps the pushed run's own corner rule,
+/// read from its geometry before the push. A run laid along an axis keeps
+/// 90°: its 45° chord is refused under a 45° route (Strong still cuts it).
+/// A run that had a diagonal keeps 45°: the chord is cut.
+#[test]
+fn weak_pushed_gloss_keeps_the_pushed_runs_own_corner_rule() {
+    let axis = [
+        seg(20, (20.0, 0.0), (23.0, 0.0), 2),
+        seg(21, (23.0, 0.0), (25.0, 0.0), 2),
+    ];
+    let (board, draft) = pushed_into_an_l(axis);
+    assert!(glossed(&board, &draft, pushed(GlossEffort::Weak), &none()).is_none());
+    assert!(glossed(&board, &draft, pushed(GlossEffort::Strong), &none()).is_some());
+    let diagonal = [
+        seg(20, (20.0, 0.0), (22.0, 2.0), 2),
+        seg(21, (22.0, 2.0), (25.0, 2.0), 2),
+    ];
+    let (board, draft) = pushed_into_an_l(diagonal);
+    assert!(glossed(&board, &draft, pushed(GlossEffort::Weak), &none()).is_some());
+}
+
+/// #3547 item 6 (m3): two tracks alike but for their unknown columns do not
+/// merge; with equal columns they do.
+#[test]
+fn unlike_unknown_columns_do_not_merge() {
+    let mut board = board(Vec::new(), Vec::new());
+    board.segments = vec![
+        seg(1, (0.0, 0.0), (5.0, 0.0), 1),
+        seg(2, (5.0, 0.0), (5.0, 5.0), 1),
+    ];
+    let both: BTreeSet<Uuid> = [Uuid::from_u128(1), Uuid::from_u128(2)].into();
+    let clearance = |_: u32, _: u32| 200_000;
+    assert!(!pcb_geom::gloss(&board, &both, clearance).is_empty());
+    let column: signex_types::format::UnknownColumns =
+        serde_json::from_value(serde_json::json!([["x", "1"]])).unwrap();
+    board.segments[1].unknown_columns = column.clone();
+    assert!(pcb_geom::gloss(&board, &both, clearance).is_empty());
+    board.segments[0].unknown_columns = column;
+    assert!(!pcb_geom::gloss(&board, &both, clearance).is_empty());
 }

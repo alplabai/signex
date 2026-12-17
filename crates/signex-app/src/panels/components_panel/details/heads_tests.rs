@@ -45,6 +45,37 @@ fn loaded() -> ComponentsPanelState {
     panel
 }
 
+/// #1297: the header pill words a Released row Active, a Deprecated one NRND.
+#[test]
+fn the_header_pill_words_the_lifecycle_state() {
+    let i18n = I18n::en_us();
+    let grid = SheetGrid {
+        visible: true,
+        pitch_mm: 2.54,
+        style: GridStyle::Dots,
+    };
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let colors = canvas_colors(ThemeId::GraphiteLight);
+    for (state, word) in [
+        (signex_library::LifecycleState::Released, "Active"),
+        (signex_library::LifecycleState::Deprecated, "NRND"),
+        (signex_library::LifecycleState::Obsolete, "EOL"),
+    ] {
+        let mut panel = loaded();
+        if let Some(d) = panel.details.loaded.as_mut() {
+            d.state = state;
+        }
+        let laid = lay_out_texts(
+            view(&panel, None, &tokens, &colors, grid, 1.0, &i18n),
+            WINDOW,
+        );
+        assert!(
+            laid.iter().any(|t| t.text == word),
+            "{state:?}: no {word:?} pill in {laid:?}"
+        );
+    }
+}
+
 #[test]
 fn the_symbol_and_footprint_heads_share_a_baseline() {
     let panel = loaded();

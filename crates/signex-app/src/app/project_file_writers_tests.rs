@@ -40,6 +40,7 @@ const ENCODE_ONLY: Writer = Exempt("encodes the project in memory and writes no 
 #[rustfmt::skip]
 const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/agent/journal/queue.rs", "drained", OTHER_MAP),
+    ("app/agent/journal/queue.rs", "start_idle", OTHER_MAP),
     ("app/agent/journal/queue.rs", "take_for_quit", OTHER_MAP),
     ("app/board_reuse/store.rs", "answer_read_failure", OTHER_MAP),
     ("app/board_reuse/store.rs", "retry_answered_failure", OTHER_MAP),
@@ -155,10 +156,15 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Exempt("the volume's case rule, which is not saved")),
     ("app/state/project_extension_data.rs", "apply_project_extension_data",
         Asked(&[("app/project_tab/extension_sections.rs", "store_extension_data")])),
+    ("app/state/project_modules.rs", "apply_project_modules",
+        Asked(&[("app/project_tab/layout/modules.rs", "apply_project_modules")])),
     ("app/state/project_task.rs", "apply_project_task",
         Asked(&[("app/todo_panel/mod.rs", "apply_project_task")])),
     ("app/update_pcb/new_pcb.rs", "make_new_pcb",
         Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
+    // A library rename's re-point of the owning project file, and its undo
+    // (#3829): the rename was asked about that project before the job ran.
+    ("io_ports/saved_project.rs", "write", Asked(ON_RENAME)),
     ("persist/project_save.rs", "run_project_write", SAVE),
 ];
 

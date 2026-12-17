@@ -3,12 +3,13 @@
 //! run's files moved since, where they were.
 
 use iced::widget::{Space, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
 use super::{Look, SP, TS};
 use crate::app::gerber_viewer::{CompareMsg, GerberViewerMsg, RunOrigin};
+use crate::kit::surface;
 use crate::styles::ti;
 
 pub(super) fn view<'a>(
@@ -61,14 +62,6 @@ pub(super) fn view<'a>(
         .width(Length::Fill)
         .padding([SP.xs, SP.m])
         // An information banner, not a selection: the info tone (#3245).
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(info_soft)),
-            border: Border {
-                color: info,
-                width: 1.0,
-                ..Border::default()
-            },
-            ..Default::default()
-        })
+        .style(surface::framed(Some(info_soft), info, 0.0))
         .boxed()
 }

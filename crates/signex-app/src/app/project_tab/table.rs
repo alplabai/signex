@@ -7,7 +7,7 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{
     Column, Row, Space, Stack, column, container, hover, mouse_area, row, scrollable,
 };
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::project::ListMove;
 use signex_types::theme::ThemeTokens;
@@ -16,6 +16,8 @@ use signex_widgets::text;
 use super::look::{Glyph, ICON, glyph, icon_button, mono_font, ui_font};
 use super::row_drag::GRIP_W;
 use crate::app::Message;
+use crate::kit::chrome_faces::dialog_faces::row_ground;
+use crate::kit::{inset, surface, tab_faces};
 use crate::styles::{HAIRLINE, Radii, Spacing, TypeScale, tokens as ink};
 
 pub(super) const TS: TypeScale = TypeScale::DEFAULT;
@@ -216,15 +218,7 @@ pub(in crate::app::project_tab) fn grid_table<'a>(
     container(table)
         .width(Length::Fill)
         .padding(HAIRLINE)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: border,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(None, border, Radii::GRAPHITE.card))
         .boxed()
 }
 
@@ -268,29 +262,25 @@ fn head_row<'a>(
         .width(Length::Fill)
         .height(Length::Fixed(HEAD_H))
         .align_y(Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            border: Border {
-                color: line_soft,
-                radius: head_radius,
-                ..Border::default()
-            }
-            .bottom(hairline_if(has_rows)),
-            ..container::Style::default()
-        })
+        .style(tab_faces::banded(
+            Some(sunken),
+            head_radius,
+            hairline_if(has_rows),
+            line_soft,
+        ))
         .boxed()
 }
 
-/// A bottom hairline, or none.
-fn hairline_if(drawn: bool) -> iced::border::Side {
-    iced::border::Side::default().width(if drawn { HAIRLINE } else { 0.0 })
+/// The width of a bottom hairline, or none.
+fn hairline_if(drawn: bool) -> f32 {
+    if drawn { HAIRLINE } else { 0.0 }
 }
 
 /// A cell of a grid table: `content` in its column's width, padded 0 10 px.
 fn cell_box<'a>(content: Element<'a, Message>, width: Length) -> Element<'a, Message> {
     container(content)
         .width(width)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .align_y(Vertical::Center)
         .clip(true)
         .boxed()
@@ -330,7 +320,7 @@ fn grid_row<'a>(
         overlay = overlay.push(
             container(buttons)
                 .width(width)
-                .padding([0.0, SP.s])
+                .padding(inset::horizontal(SP.s))
                 .align_x(Horizontal::Right)
                 .align_y(Vertical::Center)
                 .boxed(),
@@ -339,16 +329,12 @@ fn grid_row<'a>(
     let base = container(cells)
         .width(Length::Fill)
         .height(Length::Fixed(ROW_H))
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                color: line_soft,
-                radius,
-                ..Border::default()
-            }
-            .bottom(hairline_if(!is_last)),
-            ..container::Style::default()
-        });
+        .style(tab_faces::banded(
+            fill,
+            radius,
+            hairline_if(!is_last),
+            line_soft,
+        ));
     let shown = hover(base, hover_layer(overlay, radius, tokens)).boxed();
     match line.grip {
         Some(grip) => with_grip(shown, grip, tokens),
@@ -383,10 +369,7 @@ fn with_grip<'a>(
             container(Space::new())
                 .width(Length::Fill)
                 .height(Length::Fixed(HAIRLINE * 2.0))
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(accent)),
-                    ..container::Style::default()
-                })
+                .style(surface::fill(Some(accent)))
                 .boxed(),
         );
     }
@@ -404,13 +387,6 @@ fn hover_layer<'a>(
     container(overlay)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(hovered)),
-            border: Border {
-                radius,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(row_ground(Some(hovered), radius))
         .boxed()
 }

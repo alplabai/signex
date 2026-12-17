@@ -66,6 +66,8 @@ impl Signex {
             Tool::Sheet => {
                 return self.place_sheet_click(world_x, world_y);
             }
+            // #3511: each press places; a double-click places nothing more.
+            Tool::DeviceSheet => return Task::none(),
             // #1280: a double-click stands for the connector's second click.
             Tool::HarnessConnector => {
                 if self.interaction_state.shape_anchor.is_some() {

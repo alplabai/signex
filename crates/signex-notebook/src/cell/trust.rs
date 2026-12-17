@@ -24,11 +24,7 @@ fn digest_of<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> String {
         digest.update((part.len() as u64).to_le_bytes());
         digest.update(part);
     }
-    digest
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    super::cache::hex_lower(&digest.finalize())
 }
 
 /// The hash of the cells a project folder's answer is kept with: every

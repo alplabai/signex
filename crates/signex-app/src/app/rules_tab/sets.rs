@@ -11,6 +11,7 @@ use signex_drc_dsl::table::sets;
 use signex_types::project::NamedRuleSet;
 
 use super::commands::{Ran, answered, refused, text};
+use super::edit_refusal;
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
@@ -94,7 +95,7 @@ impl Signex {
         if drc.sets.contains_key(name) {
             return Err(format!("a constraint set called '{name}' already exists"));
         }
-        let set = sets::new_set(values, severity).map_err(|e| e.to_string())?;
+        let set = sets::new_set(values, severity).map_err(|e| edit_refusal(&e))?;
         let text = drc.dsl.clone().unwrap_or_default();
         self.commit_set(id, name, None, set.clone(), text)?;
         Ok(set)
@@ -115,14 +116,14 @@ impl Signex {
             .sets
             .get(name)
             .ok_or_else(|| format!("no constraint set is called '{name}'"))?;
-        let mut fresh = sets::new_set(values, severity).map_err(|e| e.to_string())?;
+        let mut fresh = sets::new_set(values, severity).map_err(|e| edit_refusal(&e))?;
         // No severity given keeps the set's own.
         if severity.is_none_or(|s| s.trim().is_empty()) {
             fresh.severity = held.severity.clone();
         }
         let src = drc.dsl.clone().unwrap_or_default();
-        let (text, set) =
-            sets::sync_set(&src, name, &sets::redefined(held, fresh)).map_err(|e| e.to_string())?;
+        let (text, set) = sets::sync_set(&src, name, &sets::redefined(held, fresh))
+            .map_err(|e| edit_refusal(&e))?;
         self.commit_set(id, name, Some(held), set.clone(), text)?;
         Ok(set)
     }
@@ -143,7 +144,7 @@ impl Signex {
             .get(name)
             .ok_or_else(|| format!("no constraint set is called '{name}'"))?;
         let src = drc.dsl.clone().unwrap_or_default();
-        let (text, set) = sets::apply_set(&src, name, held, scope).map_err(|e| e.to_string())?;
+        let (text, set) = sets::apply_set(&src, name, held, scope).map_err(|e| edit_refusal(&e))?;
         self.commit_set(id, name, Some(held), set.clone(), text)?;
         Ok(set)
     }

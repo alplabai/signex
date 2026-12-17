@@ -22,20 +22,14 @@ pub(crate) struct DocumentsJob {
     /// `None` makes none.
     pub pdf: Option<(BoardPrintOptions, BoardPrintText)>,
     pub svg: bool,
-    /// What the STEP model is made from; `None` makes none.
+    /// What the STEP model is made from, with whatever watches it
+    /// ([`StepContext::watched_by`]); `None` makes none.
     pub step: Option<StepContext>,
     /// The footprints the assembly drawings cross out (#3376), by uuid.
     pub not_fitted: HashSet<Uuid>,
 }
 
-/// One made file: its name in the output folder, its kind as the
-/// `fabrication_outputs` answer names it (`gerber`, `assembly_pdf`, ...)
-/// and its bytes.
-pub(crate) struct MadeFile {
-    pub name: String,
-    pub kind: &'static str,
-    pub bytes: Vec<u8>,
-}
+pub(crate) use signex_output::fab::MadeFile;
 
 /// The assembly PDF's options: both sides' drawings, a page each, on the
 /// page Board Print / PDF was last used with.

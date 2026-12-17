@@ -118,6 +118,7 @@ mod tests {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
         let got = dangling_bus_ends(&sheet, pt(20.0, 5.0), pt(40.0, 5.0));
         assert_eq!(got, [RunEnd::Start]);

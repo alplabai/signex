@@ -247,13 +247,19 @@ impl Signex {
     pub(crate) fn refresh_polygon_facts(&mut self) {
         self.fill_polygon_manager_board();
         self.document_view.panel_ctx.polygons = self.polygon_facts();
+        self.document_view.panel_ctx.polygons_updating = self.panel_board_work_pending();
     }
 
     /// On a Polygon Manager tab no canvas fills the board, so the tab fills
     /// it itself: after a tab switch, a reload or an edit, the fills may be
     /// another board's or an older revision's. A no-op on any other tab, and
-    /// when the fills are already this revision's.
+    /// when the fills are already this revision's. Where the board job runs
+    /// (#3971) it fills the tab's board and the rows show "updating" until
+    /// it lands.
     pub(crate) fn fill_polygon_manager_board(&mut self) {
+        if !self.interaction_state.pcb_ratsnest.runs_inline() {
+            return;
+        }
         let docs = &self.document_state;
         let Some(tab) = docs.tabs.get(docs.active_tab) else {
             return;

@@ -8,6 +8,7 @@ use signex_i18n::{ids, t};
 use signex_widgets::{raw, text, text_input};
 
 use crate::app::{ErcMsg, Message, Signex};
+use crate::kit::view_faces::{FORM_GAP, profile_form_pad};
 use crate::styles::{DialogButtonKind, dialog_button};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -64,9 +65,9 @@ impl Signex {
                 container(iced::widget::scrollable(list)).height(Length::Fit.max(120)),
                 buttons
             ]
-            .spacing(6),
+            .spacing(FORM_GAP),
         )
-        .padding([8, 14])
+        .padding(profile_form_pad())
         .width(Length::Fill)
         .boxed()
     }
@@ -90,7 +91,7 @@ impl Signex {
                 .size(TS.body)
                 .color(text_c)
         ]
-        .spacing(6);
+        .spacing(FORM_GAP);
         if dialog.confirm_overwrite {
             let name = dialog.name.trim();
             panel = panel
@@ -188,7 +189,7 @@ impl Signex {
             );
         }
         container(panel)
-            .padding([8, 14])
+            .padding(profile_form_pad())
             .width(Length::Fill)
             .boxed()
     }

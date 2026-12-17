@@ -25,7 +25,10 @@ reduced-motion setting has nothing to turn off.
   colour palette floats its toast over the foot of its list, Manage Layouts
   at the foot of the dialog, the board sketch just above its mode bar.
 - The shell's toasts (`OverlayId::ShellToasts`) sit centred at the foot of
-  the main window's canvas, at most 520 px wide, the newest at the bottom,
+  the main window's canvas (on a board that shows its layer strip, the
+  canvas above the strip, as the orientation tile and the zoom pill sit, so
+  a toast never covers a layer tab, #3519), at most 520 px wide, the newest
+  at the bottom,
   at most three (a fourth drops the oldest). They paint above the panels and
   under the menus and dialogs; Esc does not close them. Only the cards take
   the pointer.
@@ -54,3 +57,8 @@ A shell toast can carry a link instead of an Undo (`ToastOpens`): Add PCB
 made from the project setup (#3475) says "`<board>` created from project
 setup: …" with **Change…**, which closes the toast and opens the project's
 Rules tab. It has no Undo.
+
+A shell toast can also be a notice alone, with no Undo and no link: an
+extension's full-window surface posts one with
+`FullWindowSurfaceKind::notice_message` (#3892, `docs/EXTENSION_API.md`,
+"Notices"). It times out and stacks like the others.

@@ -158,6 +158,7 @@ define_ids! {
     NOTEBOOK_TAB_STRIP_REFERENCES = "notebook-tab-strip-references";
     // notebook-tab-from-schematic (#3092)
     NOTEBOOK_TAB_FROM_SCHEMATIC = "notebook-tab-from-schematic";
+    NOTEBOOK_TAB_FROM_SCHEMATIC_ID = "notebook-tab-from-schematic-id";
     NOTEBOOK_TAB_NEXT_BLOCK = "notebook-tab-next-block";
     NOTEBOOK_TAB_BACK_TO_SCHEMATIC = "notebook-tab-back-to-schematic";
     // notebook-tab-annotations (#3386)
@@ -167,6 +168,36 @@ define_ids! {
     NOTEBOOK_TAB_FOLD_SECTION = "notebook-tab-fold-section";
     NOTEBOOK_TAB_UNFOLD_SECTION = "notebook-tab-unfold-section";
     NOTEBOOK_TAB_FOLDED_LINES = "notebook-tab-folded-lines";
+    // timing blocks (#3522, mockup row 230)
+    NOTEBOOK_TAB_BLOCK_ANNOTATIONS = "notebook-tab-block-annotations";
+    NOTEBOOK_TAB_BLOCK_COMPUTED = "notebook-tab-block-computed";
+    NOTEBOOK_TAB_BLOCK_TIMING = "notebook-tab-block-timing";
+    NOTEBOOK_TAB_COMPLETION_HEAD = "notebook-tab-completion-head";
+    NOTEBOOK_TAB_COMPLETION_TIMING = "notebook-tab-completion-timing";
+    NOTEBOOK_TAB_COMPLETION_REGISTER = "notebook-tab-completion-register";
+    NOTEBOOK_TAB_COMPLETION_KEYS = "notebook-tab-completion-keys";
+    NOTEBOOK_TAB_TIMING_COPY_SVG = "notebook-tab-timing-copy-svg";
+    NOTEBOOK_TAB_TIMING_SAVE_SVG = "notebook-tab-timing-save-svg";
+    NOTEBOOK_TAB_TIMING_SHOW_IN_SOURCE = "notebook-tab-timing-show-in-source";
+    NOTEBOOK_TAB_TIMING_SAVE_TITLE = "notebook-tab-timing-save-title";
+    NOTEBOOK_TAB_TIMING_SVG_FILTER = "notebook-tab-timing-svg-filter";
+    NOTEBOOK_TAB_TIMING_SVG_SAVED = "notebook-tab-timing-svg-saved";
+    NOTEBOOK_TAB_TIMING_SVG_FAILED = "notebook-tab-timing-svg-failed";
+    NOTEBOOK_TAB_TIMING_SVG_NONE = "notebook-tab-timing-svg-none";
+    NOTEBOOK_TAB_TIMING_NO_LABEL = "notebook-tab-timing-no-label";
+    NOTEBOOK_TAB_TIMING_LABEL_NOT_TEXT = "notebook-tab-timing-label-not-text";
+    NOTEBOOK_TAB_TIMING_DUPLICATE_LABEL = "notebook-tab-timing-duplicate-label";
+    NOTEBOOK_TAB_TIMING_NO_SOURCE = "notebook-tab-timing-no-source";
+    NOTEBOOK_TAB_TIMING_NOT_JSON = "notebook-tab-timing-not-json";
+    NOTEBOOK_TAB_TIMING_UNKNOWN_ARGUMENT = "notebook-tab-timing-unknown-argument";
+    NOTEBOOK_TAB_TIMING_ERROR = "notebook-tab-timing-error";
+    NOTEBOOK_TAB_TIMING_WARNING = "notebook-tab-timing-warning";
+    NOTEBOOK_TAB_STATUS_TIMING_ERRORS = "notebook-tab-status-timing-errors";
+    NOTEBOOK_TAB_STATUS_TIMING_NO_LABEL = "notebook-tab-status-timing-no-label";
+    NOTEBOOK_TAB_STATUS_WITH_TIMING = "notebook-tab-status-with-timing";
+    NOTEBOOK_TAB_CMD_TIMING_NO_LABEL = "notebook-tab-cmd-timing-no-label";
+    NOTEBOOK_TAB_CMD_TIMING_NOT_DRAWN = "notebook-tab-cmd-timing-not-drawn";
+    NOTEBOOK_TAB_CMD_BAD_TEMPLATE = "notebook-tab-cmd-bad-template";
     // notebook-tab-report-title (#2978)
     NOTEBOOK_REPORT_TAB_TITLE = "notebook-tab-report-title";
     NOTEBOOK_REPORT_REGENERATE = "notebook-tab-report-regenerate";
@@ -193,4 +224,9 @@ define_ids! {
     NOTEBOOK_REPORT_CLOSE_SAVE = "notebook-tab-report-close-save";
     NOTEBOOK_REPORT_CLOSE_DISCARD = "notebook-tab-report-close-discard";
     NOTEBOOK_REPORT_CLOSE_CANCEL = "notebook-tab-report-close-cancel";
+    NOTEBOOK_TAB_OUTLINE_ATTACHMENTS = "notebook-tab-outline-attachments";
+    NOTEBOOK_TAB_OUTLINE_ATTACHMENTS_FOLDER = "notebook-tab-outline-attachments-folder";
+    NOTEBOOK_REPORT_EXPORT_PDF_TIP = "notebook-tab-report-export-pdf-tip";
+    NOTEBOOK_REPORT_EXPORT_FAILED = "notebook-tab-report-export-failed";
+    NOTEBOOK_REPORT_EXPORT_PROJECT_CLOSED = "notebook-tab-report-export-project-closed";
 }

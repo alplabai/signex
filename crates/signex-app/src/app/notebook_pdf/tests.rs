@@ -108,7 +108,7 @@ fn every_setting_follows_its_control() {
     send(&mut app, NotebookPdfMsg::VariantPicked("Lite".into()));
     send(
         &mut app,
-        NotebookPdfMsg::IncludeToggled(IncludeFlag::PythonSource),
+        NotebookPdfMsg::IncludeToggled(IncludeFlag::BlockSource),
     );
     send(
         &mut app,
@@ -130,7 +130,7 @@ fn every_setting_follows_its_control() {
     let options = &dialog.options;
     assert_eq!(options.paper, Paper::Letter);
     assert_eq!(options.variant, "Lite");
-    assert!(options.python_source && !options.contents);
+    assert!(options.print_block_source && !options.contents);
     assert!(!options.annotations.contains(&AnnotationKind::Issue));
     assert_eq!(options.stale, StaleRule::Fail);
     assert_eq!(dialog.path_text, "out/nb.pdf");

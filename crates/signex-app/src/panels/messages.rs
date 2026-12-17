@@ -628,15 +628,15 @@ pub enum PanelMsg {
     /// v0.18.20 — Per-row delete button on the Guide Manager. Removes
     /// the guide at the given index.
     FpEditorGuideDelete(usize),
-    /// v0.18.20 — Per-row enabled toggle on the Guide Manager. Flips
-    /// `guides[idx].enabled` so the user can hide individual guides
-    /// without deleting them.
+    /// The shown box on a row of the Snap & Grid page's Guides list (#2727).
+    /// Flips `guides[idx].enabled`: a hidden guide is kept but neither drawn
+    /// nor snapped to.
     FpEditorGuideToggle(usize),
-    /// v0.18.20 — Per-row position edit on the Guide Manager. The text
-    /// input emits the raw string; the dispatcher parses to f64 and
-    /// no-ops on invalid input so intermediate keystrokes don't fight
-    /// the user.
+    /// v0.18.20 — Per-row position edit: the raw text; the dispatcher
+    /// parses it to f64 and ignores what does not parse.
     FpEditorGuideSetPosition(usize, String),
+    /// The Guides header's + and its menu (#2727).
+    FpEditorGuide(super::FpGuideMsg),
     /// v0.14.2 — open a sibling `.snxfpt` from the Footprint Library
     /// panel. The handler routes through the existing
     /// `handle_open_primitive` flow so the file gets a fresh tab + a
@@ -672,10 +672,8 @@ pub enum PanelMsg {
     ClearErc,
     /// Focus a specific ERC diagnostic row from the global flattened list.
     FocusErcViolation(usize),
-    /// User clicked the Quick Fix chip on an ERC violation row. Routes
-    /// to a per-rule handler — UnusedPin places a NoConnect at the
-    /// pin, every other rule falls back to "zoom + select" (same as
-    /// clicking the row body).
+    /// The Quick Fix chip of an ERC row: UnusedPin places a NoConnect at the
+    /// pin; every other rule zooms and selects, as a click on the row does.
     ErcQuickFix(usize),
     /// Waive (`waive`) or restore a net-level finding's (rule id, net) pair
     /// (#1581). Stored in the project's rule set; one undo step.
@@ -762,6 +760,8 @@ pub enum PanelMsg {
     CompiledDesign(crate::app::CompiledDesignMsg),
     /// The Unions panel (mockup row 158).
     Unions(crate::app::unions::UnionsMsg),
+    /// The Modules panel and the ERC panel's way to a layout rule (#3666).
+    Layout(crate::app::schematic_layout::PanelLayoutMsg),
     /// The Variants panel (#3153).
     Variants(super::VariantsPanelMsg),
     /// The PCB panel (mockup row 106).
@@ -1180,6 +1180,8 @@ pub enum PanelMsg {
     /// Document Options view events: Parameters filter, zone counts and the
     /// illustration hover (#2531).
     DocumentOptions(super::DocumentOptionsMsg),
+    /// Page Options ▸ Template: the frame template menu and its pick (#3510).
+    PageTemplate(super::PageTemplateMsg),
     /// The placed part's ⋯ menu, its focused pin and its illustration
     /// hover (mockup rows 42, 50).
     Part(super::PartPanelMsg),

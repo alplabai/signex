@@ -176,7 +176,7 @@ fn esc_ends_the_tool_and_the_pan_past_the_edge() {
 
 // ── The pointer listener ─────────────────────────────────────────────
 
-fn with_main_window(mut app: Signex) -> (Signex, iced::window::Id) {
+pub(super) fn with_main_window(mut app: Signex) -> (Signex, iced::window::Id) {
     let main = iced::window::Id::unique();
     app.ui_state.main_window_id = Some(main);
     (app, main)
@@ -306,31 +306,38 @@ fn the_pointer_coming_back_after_leaving_the_window_is_a_pointer_again() {
 // ── Drags: the sheet's box select, the board's marquee ───────────────
 
 fn send_sheet(app: &Signex, state: &mut CanvasState, event: Event, at: Point) {
-    let main = app.ui_state.main_window_id.expect("the main window");
-    let canvas = SchematicCanvas::new(
-        app.interaction_state.active_canvas(),
-        app.canvas_view_prefs(main),
-    );
-    let cursor = mouse::Cursor::Available(at);
-    let _ = canvas.update(state, &event, BOUNDS, cursor);
+    let _ = sheet_status(app, state, event, at);
 }
 
-fn send_board(app: &Signex, state: &mut PcbCanvasState, event: Event, at: Point) {
+/// Send `event` to the board canvas; the message it published and the
+/// status it left the event with, as the listener would see it.
+pub(super) fn send_board(
+    app: &Signex,
+    state: &mut PcbCanvasState,
+    event: Event,
+    at: Point,
+) -> (Option<Message>, iced::event::Status) {
     let canvas: &PcbCanvas = &app.interaction_state.pcb_canvas;
     let cursor = mouse::Cursor::Available(at);
-    let _ = canvas.update(state, &event, BOUNDS, cursor);
+    canvas.update(state, &event, BOUNDS, cursor).map_or(
+        (None, iced::event::Status::Ignored),
+        |action| {
+            let (message, _, status) = action.into_inner();
+            (message, status)
+        },
+    )
 }
 
-fn moved_to(at: Point) -> Event {
+pub(super) fn moved_to(at: Point) -> Event {
     Event::Mouse(mouse::Event::CursorMoved { position: at })
 }
 
-fn left_press() -> Event {
+pub(super) fn left_press() -> Event {
     Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
 }
 
 /// An empty board tab, active, with no tool armed.
-fn empty_board_app() -> Signex {
+pub(super) fn empty_board_app() -> Signex {
     let mut app = bare_app();
     let board = serde_json::from_value(serde_json::json!({
         "uuid": uuid::Uuid::from_u128(1),
@@ -402,6 +409,87 @@ fn a_board_marquee_dragged_over_the_dock_pans_the_board_until_the_release() {
     assert!(world_x(&app) > before, "the board did not pan right");
 
     heard(&mut app, main, WindowInput::LeftButtonReleased);
+    assert!(app.edge_pan_motion().is_none(), "the release ends it");
+}
+
+pub(super) fn left_release() -> Event {
+    Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+}
+
+/// Send `event` to the sheet canvas and return the status its action left
+/// the event with, as the listener would see it.
+fn sheet_status(
+    app: &Signex,
+    state: &mut CanvasState,
+    event: Event,
+    at: Point,
+) -> iced::event::Status {
+    let main = app.ui_state.main_window_id.expect("the main window");
+    let canvas = SchematicCanvas::new(
+        app.interaction_state.active_canvas(),
+        app.canvas_view_prefs(main),
+    );
+    let cursor = mouse::Cursor::Available(at);
+    canvas
+        .update(state, &event, BOUNDS, cursor)
+        .map_or(iced::event::Status::Ignored, |action| action.into_inner().2)
+}
+
+/// #3976: a release no widget took in the main window reached the canvas,
+/// which marks the drag released, so the listener sends no message for it.
+#[test]
+fn a_release_the_canvas_sees_ends_the_drag_with_no_listener_message() {
+    let (app, main) = with_main_window(sheet_with_pointer(Tool::Select, None));
+    let mut state = CanvasState::default();
+    let middle = Point::new(400.0, 300.0);
+    send_sheet(&app, &mut state, moved_to(middle), middle);
+    send_sheet(&app, &mut state, left_press(), middle);
+    send_sheet(&app, &mut state, moved_to(RIGHT_BAND), RIGHT_BAND);
+    let link = &app.interaction_state.active_canvas().edge_pan;
+    assert!(step_x(&app) > 0.0, "precondition: the box select pans");
+    let status = sheet_status(&app, &mut state, left_release(), RIGHT_BAND);
+    assert!(app.edge_pan_motion().is_none(), "the release ends it");
+    assert!(!link.drag_held(true), "a drag the app reads ends too");
+    assert!(
+        !WindowInput::LeftButtonReleased.is_passed_on(status, main, Some(main)),
+        "no second update for the release"
+    );
+
+    // The board's link; its release statuses are in `release_status_tests`.
+    let (app, _) = with_main_window(empty_board_app());
+    let mut state = PcbCanvasState::default();
+    send_board(&app, &mut state, moved_to(middle), middle);
+    send_board(&app, &mut state, left_press(), middle);
+    send_board(&app, &mut state, moved_to(RIGHT_BAND), RIGHT_BAND);
+    send_board(&app, &mut state, left_release(), RIGHT_BAND);
+    let link = &app.interaction_state.pcb_canvas.edge_pan;
+    assert!(!link.drag_held(true), "the board's carry or marquee ends");
+}
+
+/// #3976: a release a widget took before the canvas, or one in another
+/// window, still reaches the app and stops the pan; other input always does.
+#[test]
+fn a_release_the_canvas_may_not_see_still_stops_the_pan() {
+    use iced::event::Status;
+    let (mut app, main) = with_main_window(sheet_with_pointer(Tool::Select, None));
+    let other = iced::window::Id::unique();
+    let release = WindowInput::LeftButtonReleased;
+    assert!(release.is_passed_on(Status::Captured, main, Some(main)));
+    assert!(release.is_passed_on(Status::Ignored, other, Some(main)));
+    assert!(release.is_passed_on(Status::Ignored, main, None));
+    let press = WindowInput::ButtonPressed;
+    assert!(press.is_passed_on(Status::Ignored, main, Some(main)));
+
+    let mut state = CanvasState::default();
+    let middle = Point::new(400.0, 300.0);
+    send_sheet(&app, &mut state, moved_to(middle), middle);
+    send_sheet(&app, &mut state, left_press(), middle);
+    // The box starts inside the canvas, as in the dock test above.
+    let inside = Point::new(450.0, 330.0);
+    send_sheet(&app, &mut state, moved_to(inside), inside);
+    send_sheet(&app, &mut state, moved_to(FAR_PAST), FAR_PAST);
+    assert!(step_x(&app) > 0.0, "precondition: the box select pans");
+    heard(&mut app, other, release);
     assert!(app.edge_pan_motion().is_none(), "the release ends it");
 }
 

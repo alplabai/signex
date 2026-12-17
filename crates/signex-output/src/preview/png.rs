@@ -123,6 +123,7 @@ mod tests {
             width_px: 4,
             height_px: 4,
             rgba: vec![255; 4 * 4 * 4 - 1],
+            unfinished_notes: 0,
         };
         assert_eq!(encode_png(&page), None);
     }

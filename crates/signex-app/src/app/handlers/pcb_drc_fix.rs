@@ -10,12 +10,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use serde_json::{Value, json};
 use signex_drc::{BodyModels, DrcReport, DrcRules, Violation, WaiverState};
 use signex_engine::pcb::drc_fix::{FixRun, FixScope, Fixed, Left, fix_findings};
 use signex_i18n::{RenderTranslatable, Translatable, ids, t};
-use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::PcbBoard;
 
 use crate::app::agent::WaitingCommand;
@@ -88,10 +88,19 @@ fn fixes_off_thread(
         (BodyModels::new(), Vec::new())
     };
     let run =
-        fix_findings(board, rules, &models, scope, &mut UuidV7Ids).map_err(|e| e.to_string())?;
+        fix_findings(board, rules, &models, scope, &mut app_ids()).map_err(|e| e.to_string())?;
+    // An agent's answer: en-US, as Run DRC's Messages say it.
+    let rule_warnings = signex_drc::findings::rule_warnings(rules)
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect();
+    let unread_models = unread_models
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect();
     Ok(WorkedFixes {
         run,
-        rule_warnings: signex_drc::findings::rule_warnings(rules),
+        rule_warnings,
         unread_models,
         rules_applied: rules.texts_not_applied == 0 && rules.rules_not_applied == 0,
     })
@@ -135,7 +144,7 @@ impl Signex {
         let ticket = waiting.ticket;
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     fixes_off_thread(&pcb, &rules, &libraries, &scope)
                 })
                 .await
@@ -284,4 +293,4 @@ fn remaining_json(report: &DrcReport, board: &PcbBoard) -> Value {
 
 #[cfg(test)]
 #[path = "pcb_drc_fix_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -12,9 +12,12 @@
 //! - [`keys`] — modifier tracking + keyboard handling.
 //! - [`middle_zoom`] — the middle-button drag zoom.
 //! - [`centre_pick`] — the press that answers an armed centre pick.
+//! - [`guide_place`] — the press that places a guide armed from the
+//!   Guides +.
 
 mod camera;
 mod centre_pick;
+mod guide_place;
 #[cfg(test)]
 pub(super) use camera::chrome_insets;
 mod keys;

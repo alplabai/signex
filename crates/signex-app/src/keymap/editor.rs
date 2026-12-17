@@ -429,21 +429,6 @@ impl KeymapEditorModel {
         self.clear_command_keys_where(command, |_| true)
     }
 
-    /// Take the key `keys` from `command` in the active custom profile on
-    /// this OS, compared as the strokes it presses here (`Mod+K` is
-    /// `Ctrl+K` off macOS). Returns how many keys went (0 when it had none).
-    pub fn clear_active_command_key(
-        &mut self,
-        command: &AppCommandId,
-        keys: &ShortcutTrigger,
-    ) -> Result<usize, ProfileLoadError> {
-        let platform = self.platform;
-        let wanted = resolved_strokes(keys, platform);
-        self.clear_command_keys_where(command, |trigger| {
-            resolved_strokes(trigger, platform) == wanted
-        })
-    }
-
     fn clear_command_keys_where(
         &mut self,
         command: &AppCommandId,
@@ -534,50 +519,6 @@ impl KeymapEditorModel {
     /// draft is already in the profile, but its text is still the person's.
     pub fn has_trigger_drafts(&self) -> bool {
         !self.trigger_drafts.is_empty() || !self.invalid_trigger_drafts.is_empty()
-    }
-
-    /// Whether the active profile already binds `keys` to `command` in
-    /// `context` on this OS, compared as the strokes pressed here.
-    pub fn has_active_key(
-        &self,
-        command: &AppCommandId,
-        context: ShortcutContext,
-        keys: &ShortcutTrigger,
-    ) -> bool {
-        let Some(wanted) = resolved_strokes(keys, self.platform) else {
-            return false;
-        };
-        let profile = self.profiles.active_profile();
-        profile.bindings.iter().enumerate().any(|(index, binding)| {
-            binding.applies_on(self.platform)
-                && binding.context == context
-                && matches!(&binding.action, ShortcutBindingAction::Command(c) if c == command)
-                && binding.triggers.iter().any(|trigger| {
-                    resolved_strokes(trigger, self.platform).as_ref() == Some(&wanted)
-                        && !is_shadowed_by_unbind(profile, index, trigger, self.platform)
-                })
-        })
-    }
-
-    /// The conflicts of the active profile `command` takes part in on `keys`
-    /// in `context`: what the page's State column marks on that row.
-    pub fn key_conflicts(
-        &self,
-        command: &AppCommandId,
-        context: ShortcutContext,
-        keys: &ShortcutTrigger,
-    ) -> Vec<BindingConflict> {
-        let Some(wanted) = resolved_strokes(keys, self.platform) else {
-            return Vec::new();
-        };
-        self.active_conflicts()
-            .into_iter()
-            .filter(|conflict| {
-                conflict.context == context
-                    && conflict.sequence == wanted
-                    && (&conflict.first_command == command || &conflict.second_command == command)
-            })
-            .collect()
     }
 
     pub fn into_profiles(self) -> ShortcutProfileSet {
@@ -696,22 +637,6 @@ impl From<ShortcutProfile> for KeymapEditorModel {
         let profiles = ShortcutProfileSet::new([profile], active)
             .expect("single-profile editor model uses its profile as active");
         Self::new(profiles)
-    }
-}
-
-/// The strokes a key sequence presses on `platform`; `None` for a gesture.
-fn resolved_strokes(
-    trigger: &ShortcutTrigger,
-    platform: Platform,
-) -> Option<Vec<crate::keymap::KeyStroke>> {
-    match trigger {
-        ShortcutTrigger::KeySequence(strokes) => Some(
-            strokes
-                .iter()
-                .map(|stroke| stroke.resolved_for(platform))
-                .collect(),
-        ),
-        ShortcutTrigger::PointerGesture(_) => None,
     }
 }
 

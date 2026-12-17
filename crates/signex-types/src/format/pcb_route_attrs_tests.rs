@@ -42,6 +42,7 @@ fn via(n: u128, attributes: ViaAttributes) -> Via {
         net: 0,
         via_type: ViaType::Through,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
         attributes,
         unknown_columns: Default::default(),

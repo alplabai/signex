@@ -1,0 +1,14 @@
+id: confine-rule-desktop-only
+valid:
+  - "fn f() -> ConfineRule { ConfineRule::project_only() }"
+  - "fn f(m: Membership) { let _ = Admission::new(m, ConfineRule::project_only()); }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn t() { let _ = ConfineRule::desktop(); }
+    }
+invalid:
+  - "fn f() -> ConfineRule { ConfineRule::desktop() }"
+  - "fn f() { let _ = signex_commands::admission::ConfineRule::desktop(); }"
+  - "fn f(m: Membership) { let _ = Admission::desktop(m); }"
+  - "fn f(m: Membership) { let _ = crate::app::core::ports::admission::Admission::desktop(m); }"

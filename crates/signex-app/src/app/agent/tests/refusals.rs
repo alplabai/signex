@@ -121,6 +121,75 @@ fn while_the_setting_is_off_nothing_is_served_and_no_socket_file_exists() {
     );
 }
 
+/// Make the retry of `project`'s path, which did not resolve, due now.
+fn retry_due(app: &mut Signex, project: &std::path::Path) {
+    let retry = chrono::TimeDelta::from_std(super::super::handler::REGISTRY_RETRY)
+        .expect("the retry time fits a time delta");
+    let now = app.ui_state.io.clock.now();
+    let tried = app
+        .agent
+        .unresolved
+        .get_mut(project)
+        .expect("the path that did not resolve is kept");
+    *tried = now - retry;
+}
+
+/// With the setting off a project whose path does not resolve starts no retry
+/// timer, and is claimed at the first update, once its retry is due, that
+/// resolves it.
+#[test]
+fn while_the_setting_is_off_an_unresolved_project_starts_no_timer() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut app = super::app_in(root.path());
+    app.ui_state.agent_connections_enabled = false;
+    let project = app.document_state.projects[0].path.clone();
+    assert!(!project.exists(), "the path does not resolve");
+    let _ = app.update(crate::app::Message::noop());
+    assert_eq!(app.agent_listener_subscription().units(), 0);
+    assert!(!app.agent.project_locks.contains_key(&project));
+
+    std::fs::write(&project, b"").expect("project file");
+    retry_due(&mut app, &project);
+    let _ = app.update(crate::app::Message::noop());
+    assert!(
+        app.agent.project_locks.contains_key(&project),
+        "the lock is taken once the path resolves again"
+    );
+    assert_eq!(app.agent_listener_subscription().units(), 0);
+}
+
+/// #3741: a project path that does not resolve is not asked again at every
+/// update; the update after its retry time has passed asks again.
+#[test]
+fn an_unresolved_project_is_asked_again_only_once_its_retry_is_due() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut app = super::app_in(root.path());
+    let project = app.document_state.projects[0].path.clone();
+    let _ = app.update(crate::app::Message::noop());
+    let tried = *app
+        .agent
+        .unresolved
+        .get(&project)
+        .expect("the path that did not resolve is kept");
+    let _ = app.update(crate::app::Message::noop());
+    assert_eq!(
+        app.agent.unresolved.get(&project),
+        Some(&tried),
+        "not asked again before the retry is due"
+    );
+
+    std::fs::write(&project, b"").expect("project file");
+    let _ = app.update(crate::app::Message::noop());
+    assert!(
+        !app.agent.project_locks.contains_key(&project),
+        "the path that resolves again waits for its retry"
+    );
+    retry_due(&mut app, &project);
+    let _ = app.update(crate::app::Message::noop());
+    assert!(app.agent.project_locks.contains_key(&project));
+    assert!(!app.agent.unresolved.contains_key(&project));
+}
+
 #[test]
 fn a_missing_or_wrong_token_is_refused_and_the_command_is_not_even_named() {
     let mut app = app_at_work();
@@ -547,4 +616,37 @@ fn a_command_while_a_checkout_runs_is_refused_with_the_reason() {
 
     let _ = app.end_checkout();
     assert!(app.checkout_branch().is_none());
+}
+
+/// #3568: a run attached to project P that names a library of another open
+/// project Q (here by id, with a sheet of P as its `document`) edits
+/// nothing: no library row write is on the channel, whatever it names.
+#[test]
+fn a_library_row_write_naming_another_projects_library_is_refused() {
+    let mut app = app_at_work();
+    let other = uuid::Uuid::now_v7().to_string();
+    for (id, extra) in [
+        ("library_add_row", json!({"table": "R", "part": "R-9"})),
+        (
+            "library_set_row",
+            json!({"part": "R-1", "field": "description", "value": "x"}),
+        ),
+        ("library_remove_row", json!({"part": "R-1"})),
+        (
+            "library_set_state",
+            json!({"part": "R-1", "state": "released"}),
+        ),
+        ("library_set_part", json!({"part": "R-1", "mpn": "X"})),
+    ] {
+        let mut args = extra;
+        args["library"] = json!(other);
+        args["document"] = json!(doc("a.snxsch"));
+        let request = line(&app, id, args);
+        refused_with(
+            &mut app,
+            Input::Line(request),
+            &format!("`{id}`"),
+            "is not on the agent channel",
+        );
+    }
 }

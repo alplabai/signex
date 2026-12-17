@@ -76,7 +76,7 @@ pub(crate) fn write_cache(
             path.display()
         ));
     }
-    let bytes = cache.to_bytes();
+    let bytes = cache.to_bytes().map_err(|error| error.to_string())?;
     // The opened folder decides where it lands (#3443).
     crate::app::document_ids::write_file_in(
         Some(project_dir),
@@ -162,7 +162,7 @@ mod tests {
         let helpers = helpers_hash(&notebook_helpers(project.path()).unwrap());
         let cache = one_result();
         // `write_cache` with this test's data folder.
-        let bytes = cache.to_bytes();
+        let bytes = cache.to_bytes().unwrap();
         std::fs::create_dir_all(project.path().join(".signex")).unwrap();
         std::fs::write(project.path().join(CELL_CACHE_PATH), &bytes).unwrap();
         write_record(

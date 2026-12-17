@@ -171,7 +171,7 @@ fn draw_editor_state(editor: &FootprintEditorState, fp: &Footprint, at: &Preview
             signex_library::RowId::from_uuid(uuid::Uuid::nil()),
         ),
         bg_color: crate::library::editor::footprint::canvas::BACKDROP_BG,
-        grid_color: crate::library::editor::footprint::canvas::BACKDROP_GRID,
+        grid_color: crate::library::editor::footprint::canvas::backdrop_grid(),
         cache: &cache,
         sketch: None,
         silk_f: &fp.silk_f,
@@ -183,6 +183,7 @@ fn draw_editor_state(editor: &FootprintEditorState, fp: &Footprint, at: &Preview
         wheel_mode: Default::default(),
         mirror_card: None,
         body_3d: None,
+        grid_visible: true,
     };
     let camera = FootprintCanvasState::with_view(at.scale(), at.offset());
     let renderer = headless_renderer();

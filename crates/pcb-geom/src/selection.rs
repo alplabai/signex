@@ -88,12 +88,15 @@ impl Selection {
 
 impl Selection {
     /// The footprints a placement edit acts on: each selected footprint and
-    /// the footprint of each selected pad, since a pad does not move alone.
+    /// the footprint of each selected pad or copper drawing (#2912), since
+    /// neither moves alone.
     pub fn footprints(&self) -> BTreeSet<uuid::Uuid> {
         self.items
             .iter()
             .filter_map(|item| match *item {
-                ItemRef::Footprint(id) | ItemRef::Pad { footprint: id, .. } => Some(id),
+                ItemRef::Footprint(id)
+                | ItemRef::Pad { footprint: id, .. }
+                | ItemRef::FootprintGraphic { footprint: id, .. } => Some(id),
                 ItemRef::Track(_)
                 | ItemRef::Via(_)
                 | ItemRef::Zone { .. }
@@ -211,7 +214,7 @@ fn pick_where<'a>(
 fn rank(item: ItemRef) -> u8 {
     match item {
         ItemRef::Via(_) => 0,
-        ItemRef::Pad { .. } | ItemRef::FreePad(_) => 1,
+        ItemRef::Pad { .. } | ItemRef::FreePad(_) | ItemRef::FootprintGraphic { .. } => 1,
         ItemRef::Track(_) | ItemRef::Arc(_) => 2,
         // Board strings, dimensions and drawings sit over the copper they
         // label (#2373), and a drawing's thin stroke over a part's body takes

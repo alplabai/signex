@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
+use signex_types::path_key::CaseFold;
 use signex_types::project::ProjectData;
 
-use crate::app::core::case_fold::CaseFold;
 use crate::app::core::pending_library::PendingLibrarySpec;
 use crate::app::core::project_id::ProjectId;
 

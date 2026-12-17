@@ -1,0 +1,341 @@
+//! The files of the run's outputs, made in memory before anything is written.
+//!
+//! The per-kind work is `signex_output::job` (`pdf_file`, `png_files`,
+//! `bom_file`, `netlist_file`), the code the app's job run calls; the options
+//! are the app job's (`job_print_options`, `job_bom_options`), so an output of
+//! a job is the file the app's job writes. As in the app, the BOM
+//! and the netlist are built first (their checks feed Validate) and the pages
+//! and the board's files (`board_work`) are made after Validate has let the
+//! run go on.
+
+use signex_output::bom::board_left_out;
+use signex_output::job::{NetlistGaps, bom_file, netlist_file, pdf_file, png_files};
+use signex_output::{BomOptions, ExportContext, NetlistFormat, PdfOptions, PreviewOptions};
+use signex_types::output_job::{OutputKind, PlannedOutput};
+use signex_types::pcb::PcbBoard;
+
+use super::board_work::{self, BoardWork};
+use super::plan::Job;
+use crate::board::LoadedBoard;
+use crate::files::ProjectFiles;
+use crate::library_columns::{LibraryColumns, read_library_columns};
+use crate::outcome::Outcome;
+use crate::pdf::{drawing_notes, job_print_options};
+use crate::scope::{Scope, refused};
+use crate::variant::named_variant;
+
+/// One output of the run, ready to be made.
+pub(super) enum Work {
+    /// Bytes built already: a BOM or a netlist.
+    File {
+        output: String,
+        file: String,
+        bytes: Vec<u8>,
+    },
+    /// The pages as one PDF, drawn after Validate.
+    Pdf {
+        output: String,
+        file: String,
+        ctx: Box<ExportContext>,
+        options: Box<PdfOptions>,
+        /// The placed images left out, said with the drawing's warnings.
+        left_out: Vec<String>,
+    },
+    /// The pages as PNG files, one a page, drawn after Validate.
+    Png {
+        output: String,
+        file: String,
+        ctx: Box<ExportContext>,
+        options: Box<PreviewOptions>,
+        left_out: Vec<String>,
+    },
+    /// The files of a board output, made after Validate.
+    Board(Box<BoardWork>),
+}
+
+/// One file of the run: the output it belongs to and its name in the folder.
+pub(super) struct Made {
+    pub(super) output: String,
+    pub(super) file: String,
+    pub(super) bytes: Vec<u8>,
+}
+
+/// The work of the run, what its scope warned about, and what the BOM checks
+/// found (the input of Validate).
+pub(super) struct Built {
+    pub(super) work: Vec<Work>,
+    pub(super) warnings: Vec<String>,
+    pub(super) bom_errors: usize,
+    pub(super) bom_warnings: usize,
+}
+
+/// Build the work of every planned output from `scope` and the project's
+/// `board`. `Err` is a refusal (exit 1) that wrote nothing: `notes` are the
+/// lines before its reason.
+pub(super) fn build(
+    files: &dyn ProjectFiles,
+    scope: &Scope,
+    job: &Job,
+    board: Option<&LoadedBoard>,
+    notes: &mut Vec<String>,
+) -> Result<Built, Outcome> {
+    let mut built = Built {
+        work: Vec::new(),
+        warnings: scope.issues.messages(),
+        bom_errors: 0,
+        bom_warnings: 0,
+    };
+    let outputs = &job.run.plan.outputs;
+    // The libraries are read once, for every BOM of the run.
+    let libraries = outputs
+        .iter()
+        .any(|output| output.kind == OutputKind::Bom)
+        .then(|| read_library_columns(files, &scope.project, &scope.ctx));
+    if let Some(libraries) = &libraries {
+        notes.extend(libraries.notes.iter().cloned());
+    }
+    for output in outputs {
+        let made = match output.kind {
+            OutputKind::SchematicPdf => pages(files, scope, job, output, false),
+            OutputKind::SchematicPng => pages(files, scope, job, output, true),
+            OutputKind::Bom => bom(scope, job, output, board, libraries.as_ref(), &mut built),
+            OutputKind::Netlist => netlist(scope, output),
+            // `plan::refuse_unsupported` took the STEP model and the assembly
+            // PDF.
+            kind if kind.is_board() => {
+                board_work::plan(&scope.project, board, output, &job.variant)
+                    .map(|work| (Work::Board(Box::new(work)), Vec::new()))
+            }
+            other => Err(format!(
+                "{}: {} is not written by this run",
+                output.name,
+                other.id()
+            )),
+        };
+        match made {
+            Ok((work, notes_of_output)) => {
+                notes.extend(notes_of_output);
+                built.work.push(work);
+            }
+            Err(reason) => return Err(refused(notes.clone(), reason)),
+        }
+    }
+    Ok(built)
+}
+
+/// The PDF or PNG pages of the scope in the run's variant, with the placed
+/// images read through the port and the port cross references, as in the
+/// app's job (#3650).
+fn pages(
+    files: &dyn ProjectFiles,
+    scope: &Scope,
+    job: &Job,
+    output: &PlannedOutput,
+    png: bool,
+) -> Result<(Work, Vec<String>), String> {
+    let mut ctx = scope.ctx.clone();
+    let (options, left_out) = job_print_options(
+        files,
+        &mut ctx,
+        &scope.project,
+        &scope.issues,
+        &scope.frames,
+        job.variant.clone(),
+    )?;
+    let work = match png {
+        true => Work::Png {
+            output: output.name.clone(),
+            file: output.file.clone(),
+            ctx: Box::new(ctx),
+            options: Box::new(PreviewOptions {
+                pdf: options,
+                dpi: f64::from(output.dpi),
+            }),
+            left_out,
+        },
+        false => Work::Pdf {
+            output: output.name.clone(),
+            file: output.file.clone(),
+            ctx: Box::new(ctx),
+            options: Box::new(options),
+            left_out,
+        },
+    };
+    Ok((work, Vec::new()))
+}
+
+/// The options the app's job run starts a BOM with (`job_bom`): the variant
+/// and the parts the project's `board` leaves out (`board_left_out`, as the
+/// app reads them from the board); no alternates. A project with no board
+/// leaves nothing out. The price and lifecycle books are filled by the caller.
+pub(super) fn job_bom_options(variant: &str, board: Option<&PcbBoard>) -> BomOptions {
+    BomOptions {
+        active_variant: named_variant(variant),
+        board_left_out: board.map(board_left_out).unwrap_or_default(),
+        ..BomOptions::default()
+    }
+}
+
+/// The BOM of the scope in the run's variant, its format picked by the file's
+/// extension, with the library columns the project's libraries give, in the
+/// options of [`job_bom_options`].
+fn bom(
+    scope: &Scope,
+    job: &Job,
+    output: &PlannedOutput,
+    board: Option<&LoadedBoard>,
+    libraries: Option<&LibraryColumns>,
+    built: &mut Built,
+) -> Result<(Work, Vec<String>), String> {
+    let mut options = job_bom_options(&job.variant, board.map(|loaded| &loaded.board));
+    let no_names = std::collections::HashMap::new();
+    let names = match libraries {
+        Some(libraries) => {
+            options.price_book = libraries.price_book.clone();
+            options.lifecycle_book = libraries.lifecycle_book.clone();
+            &libraries.names
+        }
+        None => &no_names,
+    };
+    let bom = bom_file(&output.name, &output.file, &scope.ctx, names, options)?;
+    built.bom_errors += bom.check_errors;
+    built.bom_warnings += bom.check_warnings;
+    built.warnings.extend(bom.warnings);
+    let work = Work::File {
+        output: output.name.clone(),
+        file: bom.file.file,
+        bytes: bom.file.bytes,
+    };
+    Ok((work, Vec::new()))
+}
+
+/// The `.NET` netlist of the scope; one with a hole in it is refused, as the
+/// app's run refuses it.
+fn netlist(scope: &Scope, output: &PlannedOutput) -> Result<(Work, Vec<String>), String> {
+    let gaps = NetlistGaps {
+        stitch: &scope.issues.stitch,
+        missing_pages: &scope.issues.missing_pages,
+        unreadable: &scope.issues.unreadable,
+    };
+    let file = netlist_file(
+        &output.name,
+        &output.file,
+        &scope.ctx,
+        &gaps,
+        NetlistFormat::default(),
+    )?;
+    let work = Work::File {
+        output: output.name.clone(),
+        file: file.file,
+        bytes: file.bytes,
+    };
+    Ok((work, Vec::new()))
+}
+
+/// Draw the pages of `work`, after Validate. The files in the order of the
+/// plan, and the warnings of the drawing; `Err` is the reason an output could
+/// not be made.
+pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String> {
+    let mut made = Vec::new();
+    let mut warnings = Vec::new();
+    for item in work {
+        match item {
+            Work::File {
+                output,
+                file,
+                bytes,
+            } => made.push(Made {
+                output,
+                file,
+                bytes,
+            }),
+            Work::Pdf {
+                output,
+                file,
+                ctx,
+                options,
+                left_out,
+            } => {
+                let pdf = pdf_file(&output, &file, &ctx, &options)?;
+                // In the app's order: the images left out, then what the
+                // drawing could not do.
+                let said = drawing_notes(
+                    &pdf.uncovered_chars,
+                    pdf.unfinished_notes,
+                    &pdf.blank_images,
+                    pdf.broken_timing_diagrams.len(),
+                );
+                warnings.extend(
+                    left_out
+                        .into_iter()
+                        .chain(said)
+                        .map(|line| format!("{output}: {line}")),
+                );
+                made.push(Made {
+                    output,
+                    file: pdf.file.file,
+                    bytes: pdf.file.bytes,
+                });
+            }
+            Work::Png {
+                output,
+                file,
+                ctx,
+                options,
+                left_out,
+            } => {
+                let png = png_files(&output, &file, &ctx, &options)?;
+                warnings.extend(
+                    left_out
+                        .into_iter()
+                        .map(|line| format!("{output}: {line}"))
+                        .chain(png.warnings),
+                );
+                made.extend(png.files.into_iter().map(|page| Made {
+                    output: output.clone(),
+                    file: page.file,
+                    bytes: page.bytes,
+                }));
+            }
+            Work::Board(work) => {
+                let (files, said) = board_work::make(*work)?;
+                made.extend(files);
+                warnings.extend(said);
+            }
+        }
+    }
+    Ok((made, warnings))
+}
+
+#[cfg(test)]
+mod tests {
+    use signex_types::pcb::SymbolLink;
+    use signex_types::pcb_component::ComponentType;
+    use signex_types::schematic::InstancePath;
+    use uuid::Uuid;
+
+    use super::super::board_fixture::fab_board;
+    use super::*;
+
+    /// The app's job BOM (`job_bom`) sets the variant and the parts the
+    /// board leaves out, and no alternates; a project with no board leaves
+    /// nothing out.
+    #[test]
+    fn the_job_bom_has_the_variant_the_boards_exclusions_and_no_alternates() {
+        let base = job_bom_options("Base", None);
+        assert_eq!(base.active_variant, None);
+        assert!(base.alternates.is_empty());
+        assert!(base.board_left_out.is_empty());
+
+        let link = SymbolLink::new(InstancePath::root(), [Uuid::from_u128(1)]);
+        let mut board = fab_board();
+        board.footprints[0].schematic_link = Some(link.clone());
+        board.footprints[0].component.component_type = ComponentType::Mechanical;
+        board.footprints[1].schematic_link =
+            Some(SymbolLink::new(InstancePath::root(), [Uuid::from_u128(2)]));
+        let lite = job_bom_options("Lite", Some(&board));
+        assert_eq!(lite.active_variant.as_deref(), Some("Lite"));
+        assert!(lite.alternates.is_empty());
+        assert_eq!(lite.board_left_out, [link]);
+    }
+}

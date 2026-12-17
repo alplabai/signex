@@ -1,10 +1,11 @@
 //! Above the table: the shortcuts-file banner (#595), the backup row (#603),
-//! the profile row and the conflict banner.
+//! the profile row and the conflict banner. The not-saved banner (#3325) is
+//! built on the same warn banner, in `reload_banner`.
 
 use std::sync::LazyLock;
 
 use iced::widget::{Row, Space, column, container, row, svg};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, ids, shortcut_ids as sids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -12,8 +13,9 @@ use signex_widgets::text;
 
 use super::{ButtonLook, KeymapViewMsg, SP, TS, command_label, page_button, stroke_labels};
 use crate::keymap::{BindingConflict, KeymapEditorModel, Platform, ShortcutProfileKind};
+use crate::kit::{surface, svg_glyph};
 use crate::preferences::{PrefMsg, keycaps};
-use crate::styles::{Radii, ti, tokens};
+use crate::styles::{ti, tokens};
 
 /// The profile picker's width: 240 px at the 12 px body.
 const PICKER_W: f32 = TS.body * 20.0;
@@ -26,7 +28,7 @@ static WARN_HANDLE: LazyLock<svg::Handle> = LazyLock::new(|| svg::Handle::from_m
 
 /// The mock's `.banner.warn`: warn-soft fill, button radius, the warn
 /// triangle, then `body` (ink text) taking the rest of the line.
-fn warn_banner<'a>(
+pub(super) fn warn_banner<'a>(
     body: Element<'a, PrefMsg>,
     action: Option<Element<'a, PrefMsg>>,
     t: &ThemeTokens,
@@ -34,13 +36,7 @@ fn warn_banner<'a>(
     let fill = tokens::resolve(t).warn_soft;
     let warn = ti(t.warning);
     let glyph = TS.body + SP.xs;
-    let icon = svg(WARN_HANDLE.clone())
-        .width(Length::Fixed(glyph))
-        .height(Length::Fixed(glyph))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(warn),
-            ..Default::default()
-        });
+    let icon = svg_glyph::svg_ink(WARN_HANDLE.clone(), glyph, warn);
     let mut line: Row<Element<'a, PrefMsg>> = Row::new()
         .spacing(SP.m)
         .align_y(Alignment::Center)
@@ -52,14 +48,7 @@ fn warn_banner<'a>(
     container(line)
         .padding([SP.m, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::soft(fill))
         .boxed()
 }
 

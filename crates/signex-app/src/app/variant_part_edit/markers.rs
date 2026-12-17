@@ -21,6 +21,8 @@ use signex_widgets::text;
 use uuid::Uuid;
 
 use crate::app::{Message, Signex};
+use crate::kit::inset;
+use crate::kit::metrics::STEP_XS_HALF as LINE_GAP;
 use crate::styles::{PillTone, Spacing, TypeScale, pill, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -229,7 +231,7 @@ fn mark_view<'a>(
             .font(crate::styles::medium_font()),
     )
     .height(Length::Fixed(MARK_H))
-    .padding([0.0, SP.xs])
+    .padding(inset::horizontal(SP.xs))
     .center_y(Length::Fixed(MARK_H))
     .style(pill(tokens, tone));
     let ink = ti(tokens.text);
@@ -238,7 +240,7 @@ fn mark_view<'a>(
             .into_iter()
             .map(|line| line.size(TS.caption).color(ink).boxed()),
     )
-    .spacing(SP.xs / 2.0);
+    .spacing(LINE_GAP);
     let tip = container(card)
         .padding([SP.xs, SP.s])
         .style(crate::styles::context_menu(tokens));

@@ -32,6 +32,15 @@ pub(crate) fn clip_rect(viewport: Size, device_px_per_logical_px: f32) -> Rectan
 }
 
 /// The translation that carries geometry built at camera offset `from` to
+/// offset `to`, whatever its fraction, or `None` when it is longer than
+/// `limit` on an axis. For vector meshes only (the outline-text layer, #2128):
+/// a translation moves them exactly. Bitmap content uses [`whole_pixel_shift`].
+pub(crate) fn any_shift(from: (f32, f32), to: (f32, f32), limit: Vector) -> Option<Vector> {
+    let shift = Vector::new(to.0 - from.0, to.1 - from.1);
+    (shift.x.abs() <= limit.x && shift.y.abs() <= limit.y).then_some(shift)
+}
+
+/// The translation that carries geometry built at camera offset `from` to
 /// offset `to`, or `None` when it is not a whole number of device pixels on
 /// each axis (hairline snapping works on that grid and only commutes with
 /// whole-pixel shifts) or is longer than `limit` on an axis.

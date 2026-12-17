@@ -32,6 +32,7 @@ pub(super) fn app_with_wires(wires: Vec<Wire>) -> (Signex, PathBuf) {
         generator_version: String::new(),
         paper_size: "A4".to_string(),
         root_sheet_page: "1".to_string(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         symbols: Vec::new(),
         wires,
         junctions: Vec::new(),
@@ -55,6 +56,7 @@ pub(super) fn app_with_wires(wires: Vec<Wire>) -> (Signex, PathBuf) {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         font_family: None,
         typst_release: None,
     };
@@ -422,6 +424,9 @@ fn deliver(
             graphite: signex_app::canvas::GraphiteCanvasInk::from_tokens(
                 &signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight),
             ),
+            canvas_ink: signex_app::kit::canvas_ink::CanvasInk::for_theme(
+                signex_types::theme::ThemeId::GraphiteLight,
+            ),
             snap_enabled: false,
             snap_grid_mm: 1.27,
             snap_hotspots: false,
@@ -450,6 +455,7 @@ fn deliver(
             placement: with_ghost
                 .then(|| app.interaction_state.placement.as_ref().map(|s| &s.ghost))
                 .flatten(),
+            off_sheet: Default::default(),
             power_port_pending: false,
             swallow_right_release: false,
             unions: signex_app::schematic_runtime::unions::UnionView {
@@ -461,7 +467,10 @@ fn deliver(
             notebook_badges: Default::default(),
             rich_notes: None,
             device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
+            antialiasing: false,
+            pipeline_check: None,
             image_cache: None,
+            timing: None,
             active_bar_size: Default::default(),
         };
         let view = SchematicCanvas::new(app.interaction_state.active_canvas(), prefs);

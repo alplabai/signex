@@ -129,6 +129,54 @@ fn a_placed_no_connect_re_checks_its_point() {
     assert!(merge_live(&[cleared], &[], &scope).is_empty());
 }
 
+/// A layout finding (#3665) on a part no edit touched, far from everything.
+fn layout_finding() -> Violation {
+    let mut v = Violation::new(
+        RuleId::builtin(RuleKind::TitleBlockCollision),
+        RuleKind::TitleBlockCollision,
+        Severity::Warning,
+        "Part 'U1' overlaps the title block",
+        pt(200.0, 180.0),
+    );
+    v.primary = Some(SelectedItem::new(Uuid::now_v7(), SelectedKind::Symbol));
+    v
+}
+
+/// A change that moves the frame or the text boxes but no object: without a
+/// whole-sheet re-check the layout finding stays as the last check left it.
+fn re_checks_the_layout(change: impl FnOnce(&mut SchematicSheet)) {
+    let before = two_runs();
+    let mut after = before.clone();
+    change(&mut after);
+    let scope = edit_scope(Some(&before), &after);
+    assert!(scope.whole_sheet, "{scope:?}");
+    let stale = layout_finding();
+    assert!(scope.covers(&stale));
+    assert!(merge_live(&[stale], &[], &scope).is_empty());
+}
+
+#[test]
+fn a_changed_page_template_re_checks_the_whole_sheet() {
+    re_checks_the_layout(|sheet| sheet.page_template = Some("iso_a3_landscape".into()));
+}
+
+#[test]
+fn a_changed_frame_re_checks_the_whole_sheet() {
+    re_checks_the_layout(|sheet| sheet.frame.show_title_block = !sheet.frame.show_title_block);
+}
+
+#[test]
+fn a_changed_paper_size_re_checks_the_whole_sheet() {
+    re_checks_the_layout(|sheet| {
+        sheet.paper_size = if sheet.paper_size == "A3" { "A4" } else { "A3" }.into();
+    });
+}
+
+#[test]
+fn a_changed_font_re_checks_the_whole_sheet() {
+    re_checks_the_layout(|sheet| sheet.font_family = Some("Roboto".into()));
+}
+
 #[test]
 fn a_changed_sheet_variable_re_checks_the_whole_sheet() {
     let before = two_runs();

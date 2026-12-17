@@ -9,8 +9,8 @@ mod sections;
 pub(super) use sections::section_layers;
 
 use iced::widget::tooltip::Position;
-use iced::widget::{Column, Space, container, row, svg};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget};
+use iced::widget::{Column, Space, container, row};
+use iced::{Alignment, Element, Length, Padding, Widget};
 use signex_i18n::{ids, t};
 use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{button, text, text_input};
@@ -19,11 +19,15 @@ use super::metrics::{ALL_LAYERS_ROW, EMPTY_PAD_X, EMPTY_PAD_Y, EYE, FIELD, ICON,
 use super::rows::{eye, medium};
 use super::{LayersPanelMsg, LayersPanelUi, PcbLayersPanel, SEARCH_PAD, SP, TS, row_button};
 use crate::app::PcbViewMsg;
+use crate::kit::form::frameless_input;
+use crate::kit::inset;
+use crate::kit::layer_faces::toggle_outline;
+use crate::kit::svg_glyph::svg_ink;
 use crate::panels::form_look;
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::tokens::{hover_overlay, resolve};
-use crate::styles::{Radii, chip_style, field, ghost_button, ti};
+use crate::styles::{chip_style, field, ghost_button, ti};
 
 pub(super) fn view<'a>(
     panel: &'a PcbLayersPanel,
@@ -64,32 +68,20 @@ fn search_row<'a>(
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
     let (ink4, ink3, ink) = (r.ink4, r.ink3, ti(tokens.text));
-    let icon = svg(crate::icons::icon_chrome_search(ctx.theme_id))
-        .width(ICON)
-        .height(ICON)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink4),
-            ..Default::default()
-        });
+    let icon = svg_ink(crate::icons::icon_chrome_search(ctx.theme_id), ICON, ink4);
     let accent = ti(tokens.accent);
     let input = text_input(t!(i18n, ids::PCB_LAYERS_SEARCH), ui.search.clone())
         .on_input(|query| panel_msg(LayersPanelMsg::SearchChanged(query)))
         .size(TS.body)
-        .padding(0)
-        .style(move |_: &Theme, _| iced::widget::text_input::Style {
-            background: Background::Color(iced::Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: iced::Color { a: 0.4, ..accent },
-        })
+        .padding(Padding::ZERO)
+        .style(frameless_input(ink4, ink, accent))
         .width(Length::Fill);
     let search = container(
         row![icon, input]
             .spacing(ROW_GAP)
             .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.m])
+    .padding(inset::horizontal(SP.m))
     .width(Length::Fill)
     .center_y(FIELD)
     .style(field(tokens, false));
@@ -115,32 +107,10 @@ fn search_row<'a>(
     let (open_fill, line, wash) = (r.selected, ti(tokens.border), hover_overlay(tokens));
     // Open, the button is on the `selected` fill: its glyph takes the ink.
     let more_ink = if open { r.selected_ink } else { ink3 };
-    let more_icon = svg(crate::icons::icon_chrome_more(ctx.theme_id))
-        .width(ICON)
-        .height(ICON)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(more_ink),
-            ..Default::default()
-        });
+    let more_icon = svg_ink(crate::icons::icon_chrome_more(ctx.theme_id), ICON, more_ink);
     let more = button(container(more_icon).center_x(FIELD).center_y(FIELD))
-        .padding(0)
-        .style(move |_: &Theme, status| {
-            let hovered = matches!(status, iced::widget::button::Status::Hovered);
-            iced::widget::button::Style {
-                background: if open {
-                    Some(Background::Color(open_fill))
-                } else {
-                    hovered.then_some(Background::Color(wash))
-                },
-                border: Border {
-                    width: 1.0,
-                    color: line,
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            }
-        })
+        .padding(Padding::ZERO)
+        .style(toggle_outline(open, open_fill, wash, line))
         .on_press(panel_msg(LayersPanelMsg::MoreMenuToggled));
     let more = hint_tooltip(
         more.boxed(),
@@ -183,15 +153,9 @@ fn naming_row<'a>(
         .style(form_look::ghost_button)
         .on_press_maybe(save);
     let ink3 = resolve(&ctx.tokens).ink3;
-    let close = svg(crate::icons::icon_close(ctx.theme_id))
-        .width(ICON)
-        .height(ICON)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink3),
-            ..Default::default()
-        });
+    let close = svg_ink(crate::icons::icon_close(ctx.theme_id), ICON, ink3);
     let cancel = button(container(close).center_x(EYE).center_y(EYE))
-        .padding(0)
+        .padding(Padding::ZERO)
         .style(row_button(&ctx.tokens))
         .on_press(panel_msg(LayersPanelMsg::SetNamingCancelled));
     container(
@@ -237,7 +201,7 @@ fn all_layers_row<'a>(panel: &PcbLayersPanel, ctx: &PanelContext) -> Element<'a,
         .spacing(ROW_GAP)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.m])
+    .padding(inset::horizontal(SP.m))
     .width(Length::Fill)
     .center_y(ALL_LAYERS_ROW)
     .boxed()

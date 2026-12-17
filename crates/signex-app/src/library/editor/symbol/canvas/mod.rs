@@ -23,12 +23,10 @@
 //! / Dark Gray / Light Gray / Cream per-symbol library.
 
 use iced::Color;
-use iced::Rectangle;
-use iced::Renderer;
-use iced::Theme;
 use iced::event::Event;
 use iced::mouse;
 use iced::widget::canvas;
+use iced::{Rectangle, Renderer, Theme};
 use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_library::{Symbol, SymbolGraphicKind, SymbolPin};
 use signex_renderer::schematic::{
@@ -49,6 +47,7 @@ mod graphite;
 mod input;
 mod pins;
 mod press;
+mod snap;
 mod types;
 
 pub use types::{CanvasAction, CanvasState, SymbolTool};
@@ -135,6 +134,7 @@ pub struct SymbolCanvas<'a> {
     /// Altium-style "centre crosshair" so the symbol's anchor is
     /// always visible.
     pub axis_color: Color,
+    pub ink: crate::kit::canvas_ink::CanvasInk,
     /// Device pixels per logical pixel in the window this editor draws in
     /// (`UiState::device_px_per_logical_px`); the stroke floor works in it
     /// (#1887). Set with [`Self::with_device_px_per_logical_px`].
@@ -150,6 +150,8 @@ pub struct SymbolCanvas<'a> {
     pub tool_epoch: u64,
     /// The editor's edge pan link (#2872). Set with [`Self::with_edge_pan`].
     pub edge_pan: Option<&'a crate::canvas::EdgePanLink>,
+    /// Snap ▾ targets and the snap mark (#3506). Set with `with_snap_targets`.
+    snap: snap::CanvasSnap<'a>,
 }
 
 impl<'a> SymbolCanvas<'a> {
@@ -208,6 +210,7 @@ impl<'a> SymbolCanvas<'a> {
             selected_color: accent_color,
             text_color: palette.text,
             axis_color: palette.axis,
+            ink: graphite::default_ink(),
             device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
             trackpad_pan: false,
             wheel_mode: Default::default(),
@@ -215,6 +218,7 @@ impl<'a> SymbolCanvas<'a> {
                 crate::canvas::Camera::ZOOM_STEP_PERCENT_DEFAULT,
             ),
             edge_pan: None,
+            snap: snap::CanvasSnap::default(),
         }
     }
 
@@ -366,16 +370,6 @@ fn item_in_selection(group: &SymbolSelection, item: &SymbolSelection) -> bool {
         ) => graphic_indices.contains(idx),
         _ => false,
     }
-}
-
-/// Returns `true` when the graphic at `idx` should be drawn in the
-/// selection colour. Handles single-graphic, Multiple, and All
-/// selections. Thin wrapper over `state::graphic_is_selected` — kept
-/// here too since `hit_test_graphic_handle` (state-side) needs the
-/// exact same check to scope `PolygonVertex` handle hit-testing to
-/// the selected polygon only.
-fn is_graphic_selected(sel: &Option<SymbolSelection>, idx: usize) -> bool {
-    state::graphic_is_selected(sel, idx)
 }
 
 impl<'a> canvas::Program<CanvasAction> for SymbolCanvas<'a> {
@@ -545,6 +539,7 @@ impl<'a> canvas::Program<CanvasAction> for SymbolCanvas<'a> {
         if gesture_is_current {
             self.draw_curve_preview(&mut frame, state);
         }
+        self.draw_snap_mark(&mut frame, state);
 
         vec![frame.into_geometry()]
     }
@@ -607,13 +602,18 @@ impl<'a> SymbolCanvas<'a> {
         let mut polygons = Vec::new();
         let mut labels = Vec::new();
         let mut pin_texts = Vec::new();
+        let mask = state::SelectionMask::build(
+            selected,
+            self.symbol.pins.len(),
+            self.symbol.graphics.len(),
+        );
 
         let mut body_drawn = false;
         for (i, g) in self.symbol.graphics.iter().enumerate() {
             if !state::graphic_on_part(g, self.view) {
                 continue;
             }
-            let is_selected = is_graphic_selected(selected, i);
+            let is_selected = mask.graphic(i);
             let stroke_color = if is_selected {
                 self.selected_color
             } else {
@@ -769,12 +769,7 @@ impl<'a> SymbolCanvas<'a> {
             }
 
             let geom = PinRenderGeometry::compute(pin);
-            let selected = match selected {
-                Some(SymbolSelection::Pin(j)) => *j == i,
-                Some(SymbolSelection::Multiple { pin_indices, .. }) => pin_indices.contains(&i),
-                Some(SymbolSelection::All) => true,
-                _ => false,
-            };
+            let selected = mask.pin(i);
             let stroke_color = if selected {
                 self.selected_color
             } else {
@@ -897,6 +892,10 @@ fn symbol_draw_options(
 mod layout_keys_tests;
 #[cfg(test)]
 mod middle_zoom_tests;
+#[cfg(test)]
+mod release_status_tests;
+#[cfg(test)]
+mod snap_tests;
 #[cfg(test)]
 mod stroke_law_tests;
 #[cfg(test)]

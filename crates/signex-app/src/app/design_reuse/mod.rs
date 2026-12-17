@@ -28,7 +28,7 @@ use signex_types::reuse::{NameRefusal, ReuseKind, ReuseListing, ReuseScope};
 pub use picker::{TemplateFor, TemplateGroupKind, TemplatePicker, TemplatePickerMsg};
 pub(crate) use save_template::PickerOwner;
 pub(crate) use store::{
-    ProjectTemplate, apply_project_template_to, read_project_template, sheet_from_template,
+    Made, ProjectTemplate, apply_project_template_to, read_project_template, sheet_from_template,
 };
 
 use crate::app::agent::WaitingCommand;
@@ -71,6 +71,26 @@ impl SavedSnippet {
 pub enum ListAnswer {
     Snippets,
     Templates,
+}
+
+impl ListAnswer {
+    /// The command that asks for this listing; any other that waits for it
+    /// names a snippet or template by name and runs again on it (#3756).
+    const fn command(self) -> &'static str {
+        match self {
+            Self::Snippets => "list_snippets",
+            Self::Templates => "list_templates",
+        }
+    }
+}
+
+/// How the command that waits for a listing came, so a by-name command
+/// runs again as it came (#3756). A run from the person's own surfaces says
+/// so in its arguments (`InvocationContext::from_view`, #2717).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RerunAs {
+    /// Over the agent socket.
+    pub serving: bool,
 }
 
 /// The user's library folder, `None` when the platform has no config folder.
@@ -138,8 +158,33 @@ impl Signex {
             .collect()
     }
 
+    /// The real file of the `kind` entry at `entry` (an entry path), the
+    /// extension in any case (#3756): as the listing a by-name command runs
+    /// on holds it, else, for a snippet, as the Snippets panel last listed
+    /// it; `entry` itself when neither lists it. Reads no disk.
+    pub(crate) fn reuse_file(&self, kind: ReuseKind, entry: &Path) -> PathBuf {
+        if let Some(listing) = &self.document_state.agent_edits.reuse_listing {
+            return listing.file_of(kind, entry);
+        }
+        let panel = self
+            .ui_state
+            .snippets
+            .listing
+            .as_deref()
+            .filter(|_| kind == ReuseKind::Snippet);
+        let listed = panel
+            .into_iter()
+            .flat_map(|listing| listing.snippets.iter())
+            .map(|snippet| snippet.entry.file.clone());
+        kind.entry_candidates(entry, listed)
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| entry.to_path_buf())
+    }
+
     /// List the `kinds` of the folders in view off the update thread; the
-    /// `command` is answered when the listing lands (`Deferred`).
+    /// `command` is answered when the listing lands (`Deferred`), or, one
+    /// that names a snippet or template by name, run again on it.
     pub(crate) fn start_reuse_listing(
         &mut self,
         command: &AppCommandId,
@@ -147,12 +192,15 @@ impl Signex {
         kinds: Vec<ReuseKind>,
         answer: ListAnswer,
     ) -> Ran {
-        let roots = self.reuse_roots_in_view();
+        let roots = self.reuse_roots_for(command, args);
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
+        let rerun_as = RerunAs {
+            serving: self.agent.serving,
+        };
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || signex_types::reuse::list(&roots, &kinds))
+                crate::io_ports::worker::run_job(move || signex_types::reuse::list(&roots, &kinds))
                     .await
                     .unwrap_or_else(|error| ReuseListing {
                         unreadable: vec![format!("the listing did not finish: {error}")],
@@ -163,6 +211,7 @@ impl Signex {
                 Message::Edit(EditMsg::Extras(PlacementExtrasMsg::ReuseListed {
                     waiting: waiting.clone(),
                     answer,
+                    rerun_as,
                     listing: Arc::new(listing),
                 }))
             },
@@ -170,16 +219,48 @@ impl Signex {
         (CommandOutcome::Deferred { ticket }, task)
     }
 
-    /// A listing landed: answer the command that waits for it.
+    /// A listing landed: answer the command that waits for it, or run again
+    /// on it the command that names a snippet or template by name.
     pub(crate) fn reuse_listed(
         &mut self,
         waiting: WaitingCommand,
         answer: ListAnswer,
-        listing: &ReuseListing,
+        rerun_as: RerunAs,
+        listing: Arc<ReuseListing>,
     ) -> Task<Message> {
+        if waiting.command.as_str() != answer.command() {
+            return self.rerun_on_listing(waiting, rerun_as, listing);
+        }
         let folders = self.reuse_roots_in_view();
-        let value = listing_answer(answer, listing, &folders);
-        self.finish_waiting_command(waiting, Path::new(""), |_| CommandOutcome::Answered(value))
+        let value = listing_answer(answer, &listing, &folders);
+        self.finish_completed_command(waiting, Path::new(""), |_| CommandOutcome::Answered(value))
+    }
+
+    /// Run `waiting` again with `listing` in the Model, as the caller and
+    /// channel that sent it; its names are looked up in that listing
+    /// ([`Self::reuse_file`]), so a file made outside the app since the last
+    /// listing is found. The person's Save as Snippet runs again as the
+    /// person; nobody waits on its ticket.
+    fn rerun_on_listing(
+        &mut self,
+        waiting: WaitingCommand,
+        rerun_as: RerunAs,
+        listing: Arc<ReuseListing>,
+    ) -> Task<Message> {
+        let WaitingCommand {
+            ticket,
+            command,
+            args,
+            origin,
+        } = waiting;
+        let previous = self.document_state.swap_reuse_listing(Some(listing));
+        let task = if args.context.from_view {
+            self.save_selection_on_listing(&command, &args)
+        } else {
+            self.rerun_on_reuse_listing(ticket, &command, &args, origin, rerun_as.serving)
+        };
+        self.document_state.swap_reuse_listing(previous);
+        task
     }
 }
 

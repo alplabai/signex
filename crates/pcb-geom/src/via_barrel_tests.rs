@@ -1,5 +1,6 @@
 use super::*;
 use signex_types::pcb::{LayerDef, PcbBoard, Point, Segment, Via, ViaType};
+use signex_types::pcb_arc::TrackArc;
 use uuid::Uuid;
 
 /// Centre of top copper to centre of bottom copper in the stack a 1.6 mm
@@ -32,6 +33,7 @@ fn via(n: u128, (x, y): (f64, f64), net: u32) -> Via {
         net,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     }
@@ -97,6 +99,29 @@ fn a_via_left_on_one_layer_or_on_another_net_adds_nothing() {
 }
 
 #[test]
+fn a_copper_arc_leaving_the_via_counts_its_barrel() {
+    // 4 mm on top into the via, then a bottom copper arc out of it: the
+    // routed length counts the arc, so the barrel between them counts too.
+    let mut b = board(
+        vec![track(1, (0.0, 0.0), (4.0, 0.0), "TopCopper", 1)],
+        vec![via(10, (4.0, 0.0), 1)],
+    );
+    b.free.arcs.push(TrackArc {
+        uuid: Uuid::from_u128(2),
+        start: Point::new(4.0, 0.0),
+        mid: Point::new(5.0, 1.0),
+        end: Point::new(6.0, 0.0),
+        width: 0.2,
+        layer: "BottomCopper".into(),
+        net: 1,
+        locked: false,
+        end_cap: Default::default(),
+    });
+    let barrels = net_via_barrels_mm(&b, 1);
+    assert!(close(barrels, THROUGH_BARREL_MM), "{barrels}");
+}
+
+#[test]
 fn a_track_ending_outside_the_via_pad_is_not_through_it() {
     let b = board(
         vec![
@@ -138,4 +163,29 @@ fn a_blind_via_counts_an_inner_layer_between_the_ends_it_names() {
         .collect();
     let barrels = net_via_barrels_mm(&b, 1);
     assert!(close(barrels, TOP_TO_INNER1_MM), "{barrels}");
+}
+
+/// #3499: where the via's ring was removed, a track end on the old ring
+/// but off the barrel does not leave the via there; one on the barrel does.
+#[test]
+fn a_removed_ring_counts_only_a_track_ending_on_the_barrel() {
+    let mut v = via(10, (4.0, 0.0), 1);
+    v.removed_rings = vec!["BottomCopper".into()];
+    // Ring radius 0.3 mm, drill radius 0.15 mm: 4.25 is on the old ring.
+    let on_old_ring = board(
+        vec![
+            track(1, (0.0, 0.0), (4.0, 0.0), "TopCopper", 1),
+            track(2, (4.25, 0.0), (4.25, 3.0), "BottomCopper", 1),
+        ],
+        vec![v.clone()],
+    );
+    assert_eq!(net_via_barrels_mm(&on_old_ring, 1), 0.0);
+    let on_barrel = board(
+        vec![
+            track(1, (0.0, 0.0), (4.0, 0.0), "TopCopper", 1),
+            track(2, (4.1, 0.0), (4.1, 3.0), "BottomCopper", 1),
+        ],
+        vec![v],
+    );
+    assert!(close(net_via_barrels_mm(&on_barrel, 1), THROUGH_BARREL_MM));
 }

@@ -138,3 +138,14 @@ fn discard_drops_the_text_of_a_parked_row() {
 
     assert!(!app.document_state.row_drafts.contains_key(&address));
 }
+
+#[test]
+fn has_unsaved_agrees_with_the_unsaved_set() {
+    let (clean, _task) = Signex::new();
+    assert!(!clean.has_unsaved());
+    assert_eq!(clean.has_unsaved(), !clean.unsaved_set().is_empty());
+
+    let (app, _address) = app_with_half_typed_row();
+    assert!(app.has_unsaved());
+    assert_eq!(app.has_unsaved(), !app.unsaved_set().is_empty());
+}

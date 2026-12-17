@@ -2,6 +2,7 @@
 //! over files that silently miss copper.
 
 use pcb_geom::DrawnCopperFault;
+use signex_types::pcb::Footprint;
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
@@ -11,7 +12,7 @@ use uuid::Uuid;
 
 /// Something the fabrication files do not hold. The app words it; this
 /// crate only counts and names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FabNote {
     /// Copper zones whose fill was not supplied (zone filling, #2216). An
     /// outline is never written in place of a fill: it would short every
@@ -32,6 +33,20 @@ pub enum FabNote {
         layer: CopperLayer,
         /// The layer's stack number, 1 for the top copper: the name the
         /// note gives it (#2569).
+        number: u32,
+        fault: DrawnCopperFault,
+    },
+    /// A footprint's own drawing on copper that the shared conversion
+    /// (`pcb_geom::footprint_graphic_copper`) refuses (#2912): the design
+    /// rule check names it too, and the copper images hold none of it.
+    FootprintCopperSkipped {
+        /// The footprint's designator.
+        designator: String,
+        footprint: Uuid,
+        /// The drawing's place in the footprint's `graphics`, from 0.
+        index: u32,
+        layer: CopperLayer,
+        /// The layer's stack number, as for `DrawnCopperSkipped`.
         number: u32,
         fault: DrawnCopperFault,
     },
@@ -91,9 +106,9 @@ impl Tally {
         ]
         .into_iter()
         .filter(|note| note.count() > 0)
-        .chain(self.drawn_copper_skipped.iter().copied())
-        .chain(self.pockets_skipped.iter().copied())
-        .chain(self.pocket_images_not_listed.iter().copied())
+        .chain(self.drawn_copper_skipped.iter().cloned())
+        .chain(self.pockets_skipped.iter().cloned())
+        .chain(self.pocket_images_not_listed.iter().cloned())
         .collect()
     }
 
@@ -129,11 +144,36 @@ impl Tally {
         });
     }
 
+    /// Note that drawing `index` of `footprint`, on `layer` of `copper`, was
+    /// left out of the copper (#2912): why, from the shared conversion.
+    pub(crate) fn skip_footprint_copper(
+        &mut self,
+        (footprint, index): (&Footprint, usize),
+        (layer, copper): (CopperLayer, &CopperOrder),
+    ) {
+        let fault = footprint
+            .graphics
+            .get(index)
+            .and_then(|graphic| pcb_geom::footprint_graphic_copper(footprint, graphic).err());
+        let Some(fault) = fault else {
+            self.skipped += 1;
+            return;
+        };
+        self.note_drawn_copper(FabNote::FootprintCopperSkipped {
+            designator: footprint.reference.clone(),
+            footprint: footprint.uuid,
+            index: u32::try_from(index).unwrap_or(u32::MAX),
+            layer,
+            number: copper.number(layer),
+            fault,
+        });
+    }
+
     /// Take the per-item notes (drawn copper, pockets) of another output's
     /// tally: the images of every output skip the same items, named once.
     pub(crate) fn merge_named(&mut self, other: &Tally) {
         for note in &other.drawn_copper_skipped {
-            self.note_drawn_copper(*note);
+            self.note_drawn_copper(note.clone());
         }
         for note in &other.pockets_skipped {
             if let FabNote::PocketSkipped { id, fault } = *note {
@@ -151,12 +191,13 @@ impl Tally {
 
 impl FabNote {
     /// How many items the note is about: one for a named item.
-    pub fn count(self) -> usize {
-        match self {
+    pub fn count(&self) -> usize {
+        match *self {
             FabNote::ZonesNotFilled { count }
             | FabNote::PartsWithoutDesignator { count }
             | FabNote::ItemsSkipped { count } => count,
             FabNote::DrawnCopperSkipped { .. }
+            | FabNote::FootprintCopperSkipped { .. }
             | FabNote::PocketSkipped { .. }
             | FabNote::PocketImageNotListed { .. } => 1,
         }

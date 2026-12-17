@@ -3,16 +3,23 @@
 //! count chips; the chosen tab has the `selected` fill and a 2 px
 //! accent underline.
 
+#[cfg(test)]
+use iced::Background;
 use iced::widget::{Row, Space, column, container, row, svg};
-use iced::{Alignment, Background, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::chips::ChipMetrics;
 use signex_widgets::text;
 
 use crate::app::{CompiledDesignMsg, Message};
+use crate::kit::{inset, surface, view_faces};
 use crate::panels::PanelContext;
 use crate::panels::compiled_design::ChannelStripView;
 use crate::styles::{Spacing, TypeScale, ti, tokens::resolve};
+
+/// The tab look, under the name the tests below use.
+#[cfg(test)]
+use crate::kit::view_faces::channel_tab_look as tab_look;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -78,19 +85,13 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, view: &'a ChannelStripView) -> Ele
         container(Space::new())
             .width(Length::Fill)
             .height(1)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(edge)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(edge))),
         container(tabs)
-            .padding(Padding::from([0.0, SP.s]))
+            .padding(inset::horizontal(SP.s))
             .width(Length::Fill)
             .height(metrics.tab_height)
             .align_y(iced::alignment::Vertical::Center)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(chrome)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(chrome))),
     ]
     .width(Length::Fill)
     .boxed()
@@ -107,13 +108,10 @@ fn tab<'a>(
     let tokens = ctx.tokens;
     let accent = ti(tokens.accent);
     let button = signex_widgets::button(label)
-        .padding(Padding::from([0.0, metrics.tab_pad_h]))
+        .padding(inset::horizontal(metrics.tab_pad_h))
         .height(metrics.tab_height)
         .on_press(on_press)
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            let hovered = matches!(status, iced::widget::button::Status::Hovered);
-            tab_look(&tokens, is_on, hovered)
-        });
+        .style(view_faces::channel_tab(tokens, is_on));
     if !is_on {
         return button.boxed();
     }
@@ -123,39 +121,12 @@ fn tab<'a>(
         container(Space::new())
             .width(Length::Fill)
             .height(UNDERLINE)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(accent)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(accent))),
     )
     .width(Length::Fill)
     .height(Length::Fill)
     .align_y(iced::alignment::Vertical::Bottom);
     iced::widget::stack![button, underline].boxed()
-}
-
-/// A tab's fill and ink: the chosen tab is `selected` with its ink, an off
-/// tab is unfilled (hover fill under the pointer) in the secondary text
-/// token, so its label reads on the strip in either theme (mockup row 151).
-fn tab_look(
-    tokens: &signex_types::theme::ThemeTokens,
-    is_on: bool,
-    hovered: bool,
-) -> iced::widget::button::Style {
-    let res = resolve(tokens);
-    let (background, text_color) = match (is_on, hovered) {
-        (true, _) => (Some(Background::Color(res.selected)), res.selected_ink),
-        (false, true) => (
-            Some(Background::Color(ti(tokens.hover))),
-            ti(tokens.text_secondary),
-        ),
-        (false, false) => (None, ti(tokens.text_secondary)),
-    };
-    iced::widget::button::Style {
-        background,
-        text_color,
-        ..iced::widget::button::Style::default()
-    }
 }
 
 #[cfg(test)]

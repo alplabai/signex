@@ -149,22 +149,13 @@ fn card_style(
     radius: f32,
     shadow: iced::Shadow,
 ) -> impl Fn(&iced::Theme) -> container::Style + 'static {
-    let (fill, line, ink) = (look.r.raised, look.border, look.text);
-    move |_| container::Style {
-        background: Some(Background::Color(fill)),
-        text_color: Some(ink),
-        border: iced::Border {
-            width: theme_ext::HAIRLINE,
-            color: line,
-            radius: radius.into(),
-            ..iced::Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
+    crate::kit::bar_faces::popover(look.r.raised, look.text, look.border, (radius, shadow))
 }
 
 const M: Metrics = Metrics::at(TS.body);
+
+/// The gap between the stacked cards of a corner: twice the popover gap.
+const CORNER_GAP: f32 = M.popover_gap * 2.0;
 
 /// The colours the view's chrome reads, resolved once per frame.
 #[derive(Debug, Clone, Copy)]
@@ -290,17 +281,21 @@ impl Signex {
         let backdrop = container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(move |_| container::Style {
-                background: Some(fill),
-                ..container::Style::default()
-            });
-        let scene = shader(program).width(Length::Fill).height(Length::Fill);
+            .style(crate::kit::view_faces::backed(fill, 0.0));
         // A screenshot hides the chrome; the stack keeps its three layers.
         let chrome = if session.is_capturing() {
             Space::new().boxed()
         } else {
             self.board_3d_chrome(session, &built)
         };
+        // The 3D view has no CPU drawing: where the renderer drops shaders,
+        // a card says why the scene is missing (#3711).
+        if !self.ui_state.schematic_gpu.draws_3d() {
+            let look = Look::of(&self.document_view.panel_ctx.tokens);
+            let card = overlays::needs_graphics_card(&self.ui_state.i18n, &look);
+            return Some(stack![backdrop, card, chrome].boxed());
+        }
+        let scene = shader(program).width(Length::Fill).height(Length::Fill);
         Some(stack![backdrop, scene, chrome].boxed())
     }
 
@@ -316,7 +311,7 @@ impl Signex {
         let look = Look::of(&self.document_view.panel_ctx.tokens);
         let board = self.document_state.pcb_board(&session.board_path);
 
-        let mut corner = column![].spacing(M.popover_gap * 2.0);
+        let mut corner = column![].spacing(CORNER_GAP);
         if let Some(toast) = overlays::unread_toast(i18n, session, &look) {
             corner = corner.push(toast);
         }
@@ -353,16 +348,16 @@ impl Signex {
         let bar = toolbar::toolbar(i18n, session, &keys, &look);
         // The popovers hang under their own buttons (the toolbar draws
         // them); with neither open, the lighting toast is centred under it.
-        let popover_open = session.explode_open || session.shot_menu_open;
-        let top: Element<'_, Message> = if !popover_open && session.lighting_toast.is_some() {
-            let toast = overlays::lighting_toast(i18n, session.lighting, &keys.lighting, &look);
-            column![bar, toast]
-                .spacing(M.toast_gap)
-                .align_x(Alignment::Center)
-                .boxed()
-        } else {
-            bar
-        };
+        let top: Element<'_, Message> =
+            if !session.is_popover_open() && session.lighting_toast.is_some() {
+                let toast = overlays::lighting_toast(i18n, session.lighting, &keys.lighting, &look);
+                column![bar, toast]
+                    .spacing(M.toast_gap)
+                    .align_x(Alignment::Center)
+                    .boxed()
+            } else {
+                bar
+            };
         let top = container(top)
             .width(Length::Fill)
             .height(Length::Fill)
@@ -377,12 +372,13 @@ impl Signex {
 }
 
 /// The top right corner: the view cube under the toolbar's band, and the
-/// stack legend under it while the view is tall enough.
+/// stack legend under it while the view is tall enough. The legend steps
+/// aside while the Explode popover or the screenshot menu is open (#2891).
 fn cube_corner<'a>(i18n: &I18n, session: &Board3dSession, look: &Look) -> Element<'a, Message> {
     let mut corner = column![view_cube::view_cube(i18n, session.side, look)]
-        .spacing(M.popover_gap * 2.0)
+        .spacing(CORNER_GAP)
         .align_x(Alignment::End);
-    if legend::legend_fits(session.viewport[1]) {
+    if !session.is_popover_open() && legend::legend_fits(session.viewport[1]) {
         corner = corner.push(legend::stack_legend(i18n, look));
     }
     container(corner)
@@ -423,6 +419,32 @@ mod tests {
             M.bar_top + size.height,
             M.cube_top()
         );
+    }
+
+    /// #2891: the stack legend steps aside while the Explode popover or the
+    /// screenshot menu is open, and is back when neither is.
+    #[test]
+    fn the_legend_is_hidden_while_a_popover_is_open() {
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let look = Look::of(&tokens);
+        let window = Size::new(1600.0, 1000.0);
+        let mut session = Board3dSession::open(Path::new("board.snxpcb"));
+        session.viewport = [window.width, window.height];
+        assert!(legend::legend_fits(session.viewport[1]), "a tall view");
+        let shows_legend = |session: &Board3dSession| {
+            let corner = cube_corner(I18n::en_us_ref(), session, &look);
+            crate::layout_probe::lay_out_texts(corner, window)
+                .iter()
+                .any(|text| text.text == "Stack, laminate out")
+        };
+        assert!(shows_legend(&session), "no popover");
+        session.explode_open = true;
+        assert!(!shows_legend(&session), "the Explode popover is open");
+        session.explode_open = false;
+        session.shot_menu_open = true;
+        assert!(!shows_legend(&session), "the screenshot menu is open");
+        session.shot_menu_open = false;
+        assert!(shows_legend(&session), "both closed again");
     }
 
     /// Mockup row 175: the chrome names the keys both built-in profiles

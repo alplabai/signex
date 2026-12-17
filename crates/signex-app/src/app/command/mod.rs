@@ -12,6 +12,18 @@ pub(crate) mod active_bar;
 #[cfg(test)]
 mod agent_edit_cross_sheet_tests;
 #[cfg(test)]
+mod agent_edit_restore_board_tests;
+#[cfg(test)]
+pub(crate) mod agent_edit_restore_busy_tests;
+#[cfg(test)]
+mod agent_edit_restore_expect_tests;
+#[cfg(test)]
+mod agent_edit_restore_tests;
+#[cfg(test)]
+mod agent_edit_revert_older_tests;
+#[cfg(test)]
+mod agent_edit_revert_several_tests;
+#[cfg(test)]
 mod agent_edit_tests;
 mod agent_edits;
 mod args;
@@ -66,6 +78,9 @@ mod footprint_pad_operands;
 mod footprint_place_operand_tests;
 mod footprint_place_operands;
 #[cfg(test)]
+mod footprint_sketch_operand_tests;
+mod footprint_sketch_operands;
+#[cfg(test)]
 mod footprint_text_operand_tests;
 mod footprint_text_operands;
 #[cfg(test)]
@@ -76,11 +91,6 @@ mod hierarchy_operands;
 mod image_operands;
 #[cfg(test)]
 pub(in crate::app) mod interaction_snapshot_tests;
-#[cfg(test)]
-mod keymap_operand_tests;
-#[cfg(test)]
-mod keymap_operand_write_race_tests;
-mod keymap_operands;
 mod layer_strip_operands;
 #[cfg(test)]
 mod library_dialog_operand_tests;
@@ -93,6 +103,7 @@ mod library_row_lock_tests;
 #[cfg(test)]
 mod library_row_operand_tests;
 mod library_row_operands;
+mod library_scope;
 #[cfg(test)]
 mod library_update_operand_tests;
 mod library_update_operands;
@@ -103,6 +114,8 @@ mod need_context;
 mod needs;
 #[cfg(test)]
 mod needs_reason_tests;
+// #3522 W6: a timing lane bound to a net.
+mod timing_lane_operands;
 /// The enablement gate, for the hostile-operand test's not-reached set.
 #[cfg(test)]
 pub(crate) use needs::needs as enablement_gate;
@@ -113,6 +126,8 @@ mod no_erc_operand_tests;
 #[cfg(test)]
 mod notebook_generate_tests;
 mod opened;
+#[cfg(test)]
+mod operand_error_tests;
 #[cfg(test)]
 mod operand_handler_tests;
 mod operand_handlers;
@@ -151,6 +166,7 @@ mod pour_operands;
 pub(crate) mod project_name_tests;
 mod project_names;
 pub(crate) mod queries;
+mod reorder_noop;
 #[cfg(test)]
 mod repair_reset_operand_tests;
 mod repair_reset_operands;
@@ -170,6 +186,8 @@ mod selection_operand_tests;
 mod selection_operands;
 #[cfg(test)]
 mod sheet_entry_ref_tests;
+#[cfg(test)]
+mod sheet_grid_snap_tests;
 mod sheet_swap_operands;
 #[cfg(test)]
 mod sheet_symbol_check_tests;
@@ -196,6 +214,8 @@ mod text_note_format_tests;
 #[cfg(test)]
 mod thermal_operand_tests;
 mod thermal_operands;
+// #3522 W5: placing and setting a sheet timing diagram.
+mod timing_operands;
 pub(crate) mod translator;
 #[cfg(test)]
 mod undo_agreement_tests;
@@ -208,7 +228,7 @@ mod wire_snap_sheet_tests;
 
 pub use agent_edits::{
     EditSpec, MAX_EDITS, edit_list_text, edit_refusal, operand_text, parse_documents,
-    parse_edit_list, parse_expect_revisions,
+    parse_edit_list, parse_expect_revisions, parse_revisions,
 };
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
@@ -234,6 +254,9 @@ use signex_i18n::RenderTranslatable;
 
 use super::*;
 
+/// What a command's handler returns: its outcome and the work it started.
+pub(crate) type Ran = (CommandOutcome, Task<Message>);
+
 impl Signex {
     /// The Command Registry's dispatch entry point — resolve a stable
     /// [`crate::keymap::AppCommandId`] and run it exactly as if the
@@ -253,15 +276,35 @@ impl Signex {
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
         let request = CommandRequest::new(command.clone(), args);
-        let (outcome, task) = self.run_command_request(RequestSurface::Gui { window }, request);
-        // Only the missing-operand refusal is said here; every other command
+        let person = self.window_subject();
+        let (outcome, task) =
+            self.run_command_request(RequestSurface::Gui { window }, person, request);
+        // The missing-operand refusal is said here, and a board tool asked
+        // for where no board is in view (#3848); every other command
         // reports (or stays silent) exactly as before.
+        let board_tool =
+            crate::app::pcb_tools::BoardPlaceTool::of_command(command.as_str()).is_some();
         if let RequestOutcome::Refused {
             reason,
             cause: RefusalCause::NotAvailable,
         } = outcome
-            && operand_handlers::needs_operands_reason(command) == Some(reason.as_str())
+            && (operand_handlers::needs_operands_reason(command) == Some(reason.as_str())
+                || board_tool)
         {
+            // "No PCB is open" misleads while another window shows one; a
+            // read-only board in this window keeps it.
+            let elsewhere = board_tool
+                && !self.window_shows_board(window)
+                && self.board_shown_in_another_window(window);
+            let reason = if elsewhere {
+                signex_i18n::t!(
+                    &self.ui_state.i18n,
+                    signex_i18n::ids::PCB_TOOL_BOARD_IN_OTHER_WINDOW
+                )
+                .into_string()
+            } else {
+                reason
+            };
             crate::diagnostics::log_info(format!(
                 "Command: {} did nothing: {reason}",
                 command.as_str()
@@ -280,7 +323,9 @@ impl Signex {
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
         let request = CommandRequest::new(command.clone(), CommandArgs::none());
-        let (outcome, task) = self.run_command_request(RequestSurface::Gui { window }, request);
+        let person = self.window_subject();
+        let (outcome, task) =
+            self.run_command_request(RequestSurface::Gui { window }, person, request);
         if let RequestOutcome::Refused {
             reason,
             cause: RefusalCause::NotAvailable,
@@ -413,6 +458,13 @@ impl Signex {
         // An edit of a document a full-window surface hides (#3175).
         if let Some(refusal) = self.surface_refusal(command, window) {
             return (refusal, Task::none());
+        }
+        // Bring to Front / Send to Back with the selection already in place
+        // records no step, so it is not reported as run.
+        if window.is_none()
+            && let Some(noop) = self.reorder_noop_outcome(command)
+        {
+            return (noop, Task::none());
         }
         // Close Document follows the window the stroke came from (#1787).
         if routing::closes_in_its_window(command)
@@ -611,18 +663,20 @@ mod tests {
         let _ = crate::diagnostics::init_logging();
         let (mut app, _task) = Signex::new();
 
-        let command = AppCommandId::new("place_device_sheet_symbol").unwrap();
+        // Up Hierarchy with no sheet open: no tool is planned since #3511
+        // and #3512, so a handler that explains itself stands in.
+        let command = AppCommandId::new("navigate_up_hierarchy").unwrap();
         let (outcome, _task) = app.dispatch_command_reporting(&command, CommandArgs::none(), None);
 
         assert!(
             matches!(&outcome, CommandOutcome::Disabled { reason }
-                if reason.render_en_us() == "Planned, not available yet"),
+                if reason.render_en_us() == "The active sheet has no parent sheet"),
             "{outcome:?}"
         );
         assert!(
-            crate::diagnostics::recent_entries().iter().any(|e| e
-                .message
-                .starts_with("Planned, not available yet: Device Sheet Symbol")),
+            crate::diagnostics::recent_entries()
+                .iter()
+                .any(|e| e.message.starts_with("Up Hierarchy:")),
             "the handler ran and explained"
         );
     }

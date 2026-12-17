@@ -77,6 +77,9 @@ notice-project-add-library-unavailable = Adding a library to the project from th
 # $action is an internal tag of the change (such as "add" or "remove"), in
 # English; $error is the system's reason, in English.
 notice-global-libraries-not-saved = Could not save the global library list ({ $action }): { $error }
+# At startup the global library list could not be read or parsed. $path is
+# the list's file; $error is the system's reason, in English.
+notice-global-libraries-not-read = The global library list { $path } could not be read, so no global library is loaded: { $error }. Fix or remove the file, then restart { -brand-name }.
 # Remove from Signex could not take a removed library out of the global
 # library list; each such library's path and the system's reason are shown
 # under it. $count is how many.
@@ -144,12 +147,6 @@ notice-edit-lease-refused = Not changed: { $file } cannot be edited now. { $reas
 
 ## Project tree: exclude, delete, quit
 
-# $name is the document's name in the project tree; $error is the system's
-# reason, in English.
-notice-not-excluded = "{ $name }" was not excluded: { $error }
-# $file is the file that could not be saved; $name is the document's name in
-# the project tree; $error is the system's reason, in English.
-notice-not-excluded-unsaved = Could not save "{ $file }", so "{ $name }" was not excluded: { $error }
 # $name is the document's name in the project tree.
 notice-exclude-not-a-page = "{ $name }" is placed by a sheet symbol and is not a page of this project, so there is nothing to exclude. Remove or change the sheet symbol instead.
 # $name is the document's name; $parents lists the sheets that also place it.
@@ -164,9 +161,9 @@ notice-delete-failed = Could not delete "{ $name }": { $error }
 # Delete never removes a file permanently (#2652). $name is the document's
 # name; $bin is the platform's bin (dialog-recycle-bin-windows or
 # dialog-recycle-bin-other); $reason is the system's reason, in English.
-notice-delete-not-binned = "{ $name }" was not deleted: it could not be moved to the { $bin } ({ $reason }). Signex does not delete files permanently, so it is left where it was.
+notice-delete-not-binned = "{ $name }" was not deleted: it could not be moved to the { $bin } ({ $reason }). { -brand-name } does not delete files permanently, so it is left where it was.
 # $name is the document's name; $bin is the platform's bin.
-notice-delete-no-bin = "{ $name }" was not deleted: its folder has no { $bin } (a network share has none). Signex does not delete files permanently, so it is left where it was.
+notice-delete-no-bin = "{ $name }" was not deleted: its folder has no { $bin } (a network share has none). { -brand-name } does not delete files permanently, so it is left where it was.
 # Messages, after a delete. $path is the deleted file or folder; $bin is the
 # platform's bin.
 notice-delete-moved-to-bin = Moved { $path } to the { $bin }.
@@ -233,6 +230,12 @@ notice-save-all-failed =
 # $listing names each one with its reason, one per line.
 notice-save-all-quit-held =
     Could not save { $count } item(s) — { -brand-name } stayed open so nothing is lost. Save them manually, or choose Discard All to exit anyway:
+    {"  "}{ $listing }
+# Excluding a document from its project: $count is how many documents were
+# not saved (a whole number); $name is the document's name in the project
+# tree; $listing names each one with its reason, one per line.
+notice-save-all-exclude-kept =
+    Could not save { $count } item(s), so "{ $name }" was not excluded:
     {"  "}{ $listing }
 # $path is the project folder; $reason is why, in English.
 notice-vcs-auto-commit-off = The repository at { $path } was created, but auto-commit is not enabled: { $reason }
@@ -348,8 +351,12 @@ notice-link-launch-incomplete = The browser launch for { $url } did not complete
 notice-edit-locked-skipped = Skipped { $count } locked object(s): { $names }; unlock in Properties to change them
 # An edit refused on a sheet a newer Signex wrote. $name is the file name, or
 # notice-edit-this-sheet; $format is the newer format ("snxsch/1.7").
-notice-edit-read-only = Not changed: { $name } is read-only, written by a newer Signex ({ $format }). Edit it in that version.
+notice-edit-read-only = Not changed: { $name } is read-only, written by a newer { -brand-name } ({ $format }). Edit it in that version.
 notice-edit-this-sheet = This sheet
+# An edit refused on a library device sheet opened from a device sheet symbol
+# (#3511). $name is the file name, or notice-edit-this-sheet; $library is the
+# library's name.
+notice-edit-library-device = Not changed: { $name } is read-only, a library device sheet of { $library }. Edit it in the library.
 # An edit refused because what it changes is locked. $action is what the edit
 # would do, in English ("moved"); $names lists the objects ("R1, R2").
 notice-edit-item-locked-one = { $name } is locked and cannot be { $action }; unlock it in Properties first

@@ -38,6 +38,21 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &NotebookTab) -> Footer<'a> {
         ),
         None => status,
     };
+    // #3522, mockup row 230: "1 timing block does not parse · line 217".
+    let notes = tab
+        .compile
+        .last
+        .as_ref()
+        .map_or(&[][..], |last| last.timing.notes.as_slice());
+    let status = match crate::app::notebook_tab::timing::status(look.i18n, notes) {
+        Some(timing) => t!(
+            look.i18n,
+            ids::NOTEBOOK_TAB_STATUS_WITH_TIMING,
+            "status" => status.into_string(),
+            "timing" => timing
+        ),
+        None => status,
+    };
     let (line, column) = tab.text.as_ref().map_or((0, 0), |text| text.cursor());
     let cursor = t!(
         look.i18n,

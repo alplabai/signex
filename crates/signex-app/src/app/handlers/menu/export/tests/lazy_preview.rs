@@ -115,6 +115,7 @@ fn a_page_result_from_before_an_options_change_is_dropped() {
                 width_px: 1,
                 height_px: 1,
                 rgba: vec![0, 0, 0, 255],
+                unfinished_notes: 0,
             },
         )]),
     });

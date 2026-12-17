@@ -8,7 +8,6 @@
 //! Points are refused off the grid, as for any placement. See docs/CLI.md,
 //! "Dimensions".
 
-use iced::Task;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -19,9 +18,9 @@ use signex_types::schematic::{
 use super::placement_operands::run_edit;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::handlers::canvas::{DimensionToolStyle, dimension_from_clicks};
-use crate::app::{Message, Signex, Tool};
+use crate::app::{Signex, Tool};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `place_linear_dimension start=x,y end=x,y at=x,y [direction=..]
 /// [units=..] [precision=..] [arrows=..] [text=..] [document=..]`: horizontal

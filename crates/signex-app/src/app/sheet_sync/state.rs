@@ -66,6 +66,9 @@ pub enum SheetSyncProblem {
     NotChanged(PathBuf),
     /// A closed child sheet changed on disk after it was read.
     DiskChanged(PathBuf),
+    /// The sheet symbol is a device sheet symbol: its child is a library
+    /// sheet, which a sync never writes (#3511).
+    DeviceSheet,
 }
 
 /// The open dialog.

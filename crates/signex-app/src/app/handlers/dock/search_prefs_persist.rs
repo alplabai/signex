@@ -76,11 +76,15 @@ impl Signex {
     /// flushed and the app exits. While a rename or delete runs the session
     /// does not end (reported; call again once it finished). Unsaved
     /// documents and library rows are not saved, as there is nobody to ask;
-    /// each is reported.
+    /// each is reported, and so is each typed timing source its sheet
+    /// refused (`unwritten_timing_draft_lines`, #3579).
     pub fn end_headless_session(&mut self) -> Task<Message> {
+        // The end says each unwritten draft once, below (#3579).
+        self.hush_timing_refusals();
         if !self.prepare_quit() {
             return Task::none();
         }
+        self.say_unwritten_timing_drafts();
         for row in self.library.dirty_editors(&self.document_state.row_drafts) {
             crate::diagnostics::log_warning(format!(
                 "Headless session ended with unsaved changes in library row {} of {} in {}",
@@ -154,7 +158,7 @@ impl Signex {
         let pending = prefs.flush().map(write_search_prefs_task);
         let drained = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || barrier.wait())
+                crate::io_ports::worker::run_job(move || barrier.wait())
                     .await
                     .map_err(|join_error| {
                         format!("waiting for the search prefs write failed: {join_error}")
@@ -180,7 +184,7 @@ fn wait_for_pref_writes_then(next: Task<Message>) -> Task<Message> {
     let limit = pref_write_quit_limit(false);
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 #[cfg(test)]
                 if let Some(probe) = &probe {
                     probe.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -223,11 +227,8 @@ fn search_prefs_timer(armed: Option<u64>) -> Task<Message> {
     let Some(generation) = armed else {
         return Task::none();
     };
-    // The `async` block keeps the timer lazy: `tokio::time::sleep`
-    // registers with the reactor when called, and `update` runs outside
-    // the runtime's context.
     Task::perform(
-        async { tokio::time::sleep(SEARCH_PREFS_SAVE_DEBOUNCE).await },
+        crate::io_ports::sleep(SEARCH_PREFS_SAVE_DEBOUNCE),
         move |()| Message::SearchPrefs(SearchPrefsMsg::SaveDebounceElapsed(generation)),
     )
 }
@@ -235,7 +236,7 @@ fn search_prefs_timer(armed: Option<u64>) -> Task<Message> {
 fn write_search_prefs_task(write: SearchPrefsWrite) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || write.run())
+            crate::io_ports::worker::run_job(move || write.run())
                 .await
                 .map_err(|join_error| format!("the write task failed: {join_error}"))
                 .and_then(|result| result)

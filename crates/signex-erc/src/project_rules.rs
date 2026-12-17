@@ -10,9 +10,9 @@
 
 use std::collections::HashMap;
 
-use signex_types::project::ErcRules;
+use signex_types::project::{ErcRules, ProjectData};
 
-use crate::{PinAxis, RuleKind, Severity};
+use crate::{ErcConfig, PinAxis, RuleKind, Severity};
 
 impl RuleKind {
     /// Stable string id written to preferences and to the `.snxprj`.
@@ -58,6 +58,19 @@ impl RuleKind {
             RuleKind::ImageFileMissing => "image_file_missing",
             RuleKind::NetClassConflict => "net_class_conflict",
             RuleKind::DiffPairPartnerMissing => "diff_pair_partner_missing",
+            RuleKind::TimingLaneUnmatched => "timing_lane_unmatched",
+            RuleKind::TimingLaneBindingStale => "timing_lane_binding_stale",
+            RuleKind::PartOverlap => "part_overlap",
+            RuleKind::TextOverlap => "text_overlap",
+            RuleKind::ObjectOutsideBorder => "object_outside_border",
+            RuleKind::TitleBlockCollision => "title_block_collision",
+            RuleKind::UnnamedLabel => "unnamed_label",
+            RuleKind::NetPolicyDirect => "net_policy_direct",
+            RuleKind::NetPolicyLabel => "net_policy_label",
+            RuleKind::NetPolicyPower => "net_policy_power",
+            RuleKind::NetPolicyPort => "net_policy_port",
+            RuleKind::SheetMinSpacing => "sheet_min_spacing",
+            RuleKind::SheetKeepout => "sheet_keepout",
         }
     }
 
@@ -164,6 +177,27 @@ pub fn resolve(rules: &ErcRules) -> ResolvedRules {
         .filter(|rule| !out.severity.contains_key(rule))
         .collect();
     out
+}
+
+/// The config an ERC run over `data` uses: the pin matrix `pin_matrix` (the
+/// project's resolved overrides, or the machine's when it stores none), the
+/// harness definitions its design saves, and its layout rules and net
+/// classes (#3666). Run ERC, `check_erc` and `signex-batch erc` all build it
+/// here. `None` is no project: none of these.
+pub fn config_for(
+    data: Option<&ProjectData>,
+    pin_matrix: &HashMap<(u8, u8), Severity>,
+) -> ErcConfig {
+    let harness = data
+        .map(|d| d.schematic_design.harness_definitions.as_slice())
+        .unwrap_or_default();
+    let layout = data
+        .and_then(|d| d.rules.as_ref())
+        .and_then(|rules| rules.layout.clone());
+    let classes = data.map(|d| d.net_classes.as_slice()).unwrap_or_default();
+    ErcConfig::with_pin_matrix_overrides(pin_matrix)
+        .with_harness_definitions(harness)
+        .with_layout_rules(layout, classes)
 }
 
 /// How many built-in rules run at each severity under `overrides` (a rule

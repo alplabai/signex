@@ -99,6 +99,8 @@ impl Signex {
                 self.child_sheet_file_browsed(*id, picked.as_deref());
                 Task::none()
             }
+            SelectionFormMsg::DeviceSheetUpdateClicked(id) => self
+                .dispatch_device_sheet(crate::app::DeviceSheetMsg::UpdateFromLibraryRequested(*id)),
             // `SelectionForm::update` took every other message.
             _ => Task::none(),
         })

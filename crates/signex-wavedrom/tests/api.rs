@@ -32,6 +32,26 @@ fn lane_names_carry_the_group_path() {
     );
 }
 
+/// The head's plain text names an unnamed diagram on a sheet (#3522); a
+/// blank or missing head has none.
+#[test]
+fn head_text_is_the_plain_head() {
+    let head = |source: &str| {
+        parse(source)
+            .ok()
+            .and_then(|d| d.head_text().map(String::from))
+    };
+    assert_eq!(
+        head("{signal: [{name: 'a', wave: '01'}], head: {text: ' SPI read ', tick: 0}}"),
+        Some("SPI read".to_string())
+    );
+    assert_eq!(
+        head("{signal: [{name: 'a', wave: '01'}], head: {text: '  '}}"),
+        None
+    );
+    assert_eq!(head(SOURCE), None);
+}
+
 #[test]
 fn lane_bands_stack_one_pitch_apart() {
     let rendered = render(SOURCE, &Theme::light(), &RenderOptions::default()).ok();

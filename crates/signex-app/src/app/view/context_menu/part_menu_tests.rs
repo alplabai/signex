@@ -113,6 +113,79 @@ fn esc_closes_the_part_menu_only_in_the_window_that_shows_it() {
     assert_eq!(app.document_view.panel_ctx.part_panel.menu_for, None);
 }
 
+/// An undocked document window showing `other.snxsch`, with the part
+/// selected on its canvas.
+fn undock_a_document(app: &mut Signex) -> iced::window::Id {
+    let window = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        window,
+        crate::app::state::WindowKind::UndockedTab {
+            path: std::path::PathBuf::from("other.snxsch"),
+            title: "other".to_string(),
+        },
+    );
+    let mut slot = crate::canvas::CanvasSlot::new();
+    slot.selected = vec![signex_types::schematic::SelectedItem::new(
+        PART,
+        signex_types::schematic::SelectedKind::Symbol,
+    )];
+    app.interaction_state.canvases.insert(window, slot);
+    window
+}
+
+fn window_menu_for(app: &Signex, window: iced::window::Id) -> Option<uuid::Uuid> {
+    app.document_view.window_panel_ctx[&window]
+        .part_panel
+        .menu_for
+}
+
+/// #3275: Esc in the main window does not close the part menu an undocked
+/// document window shows; Esc in that window does.
+#[test]
+fn esc_in_main_leaves_an_undocked_document_windows_part_menu_open() {
+    let (mut app, _boot) = Signex::new();
+    app.ui_state.first_run_tour_open = false;
+    let main = app.ui_state.main_window_id.expect("the main window");
+    let window = undock_a_document(&mut app);
+    let mut ctx = app.document_view.panel_ctx.clone();
+    ctx.selected_uuid = Some(PART);
+    ctx.part_panel.menu_for = Some(PART);
+    app.document_view.window_panel_ctx.insert(window, ctx);
+    assert_eq!(
+        app.part_menu_site().map(|site| site.window),
+        Some(window),
+        "the window shows the menu"
+    );
+    assert!(
+        app.escape_overlay_message().is_none(),
+        "the main window's ladder does not reach it"
+    );
+    escape_in(&mut app, main);
+    assert_eq!(
+        window_menu_for(&app, window),
+        Some(PART),
+        "Esc in main left it open"
+    );
+    escape_in(&mut app, window);
+    assert_eq!(window_menu_for(&app, window), None);
+}
+
+/// #3275: Esc in an undocked document window does not close the part menu
+/// the main window shows; Esc in main does.
+#[test]
+fn esc_in_an_undocked_document_window_leaves_mains_part_menu_open() {
+    let (mut app, main) = app_with_part_menu((120.0, 160.0));
+    let window = undock_a_document(&mut app);
+    escape_in(&mut app, window);
+    assert_eq!(
+        app.document_view.panel_ctx.part_panel.menu_for,
+        Some(PART),
+        "Esc in the undocked window left it open"
+    );
+    escape_in(&mut app, main);
+    assert_eq!(app.document_view.panel_ctx.part_panel.menu_for, None);
+}
+
 /// Opening the ⋯ menu closes the menu that was open, as every other menu's
 /// open handler does, and the menu still opens.
 #[test]

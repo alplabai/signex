@@ -526,22 +526,33 @@ pub(super) fn net_value<'a>(look: Look<'a>, common: &'a PrimitiveCommon) -> Elem
             net: choice.number,
         }
     });
-    let icon = iced::widget::svg(crate::icons::icon_dd_cross_probe(look.ctx.theme_id))
-        .width(Length::Fixed(TS.label))
-        .height(Length::Fixed(TS.label));
-    let mut pick = button(icon)
-        .padding([SP.xs, SP.s])
-        .style(form_look::option_tile(common.picking_net));
-    if common.is_editable() {
-        pick = pick.on_press(PanelMsg::PcbPrimitive(PcbPrimitiveMsg::NetPickStarted {
-            target: common.target.clone(),
-        }));
-    }
-    let pick = with_tip(look, pick.boxed(), ids::PCB_PRIM_PICK_NET);
+    let pick = pick_net_button(look, common);
+    let pick = with_tip(look, pick, ids::PCB_PRIM_PICK_NET);
+    // A shrinking row, so the Fill button takes the dropdown's height, not
+    // the panel's.
     row![container(list).width(Length::Fill), pick]
         .spacing(SP.s)
         .align_y(iced::Alignment::Center)
+        .height(Length::Shrink)
         .boxed()
+}
+
+/// "Pick a net from the board": the kit's icon button at the kit's glyph
+/// size, as tall as the Net dropdown beside it, pressed while picking
+/// (#3986).
+pub(super) fn pick_net_button<'a>(
+    look: Look<'a>,
+    common: &'a PrimitiveCommon,
+) -> Element<'a, PanelMsg> {
+    use crate::kit::icon_button::{icon_button_styled, icon_glyph};
+    let icon = icon_glyph(crate::icons::icon_dd_cross_probe(look.ctx.theme_id));
+    let on_press = common.is_editable().then(|| {
+        PanelMsg::PcbPrimitive(PcbPrimitiveMsg::NetPickStarted {
+            target: common.target.clone(),
+        })
+    });
+    let style = form_look::option_tile(common.picking_net);
+    icon_button_styled(icon, on_press, style, Length::Fill)
 }
 
 /// The Layer row of an arc, string or dimension (#2373): its colour chip

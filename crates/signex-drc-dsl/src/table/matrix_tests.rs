@@ -2,6 +2,7 @@
 //! edits of the rule text that leave every other rule as typed.
 
 use signex_drc::NetScope;
+use signex_i18n::RenderTranslatable;
 use signex_types::project::FabTemplate;
 
 use super::matrix::{CellChange, CellKey, cell, cells, set_cell};
@@ -66,12 +67,14 @@ fn other_class_needs_a_class_and_a_clearance() {
         "rule m on clearance when other_class == \"LV\" require clearance >= 1mm then error",
     );
     assert_eq!(alone.rules.len(), 0);
-    assert!(alone.diagnostics[0].message.contains("needs a 'class'"));
+    let said = alone.diagnostics[0].message.render_en_us();
+    assert!(said.contains("needs a 'class'"), "{said}");
     let track = compile(
         "rule m on track when class == \"HV\" and other_class == \"LV\" require width >= 1mm then error",
     );
     assert_eq!(track.rules.len(), 0);
-    assert!(track.diagnostics[0].message.contains("clearance rule only"));
+    let said = track.diagnostics[0].message.render_en_us();
+    assert!(said.contains("clearance rule only"), "{said}");
 }
 
 #[test]

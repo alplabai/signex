@@ -35,8 +35,8 @@ fn part(reference: &str, value: &str, fields: &[(&str, &str)]) -> Symbol {
 fn app() -> (Signex, ProjectId, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     let mut power = part("#PWR01", "GND", &[]);
     power.is_power = true;
     let sheet = SchematicSheet {
@@ -130,8 +130,8 @@ fn showing_the_section_reads_the_parts_matrix_off_the_ui_thread() {
 fn app_with(symbols: Vec<Symbol>) -> (Signex, ProjectId, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     let sheet = SchematicSheet {
         symbols,
         ..Default::default()

@@ -21,7 +21,10 @@ mod drawn_copper;
 mod drill_slot;
 mod end_cap;
 mod extent;
+mod fill_index;
+mod fills_and_rats;
 mod flip;
+mod footprint_copper;
 mod free;
 #[cfg(test)]
 mod free_tests;
@@ -73,14 +76,21 @@ pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard, pl
 pub use closed_path::{PathRefusal, closed_path};
 pub use connections::{ConnectionCounts, NetUnrouted, PadName, connection_counts};
 pub use copper::{
-    CopperItem, collect_copper, copper_layers, layer_bit, layer_mask, net_at, no_net_copper,
-    pad_layers, pad_pieces, pieces_on, via_layers, via_pieces,
+    CheckedCopper, CopperItem, checked_copper, collect_copper, copper_layers, layer_bit,
+    layer_mask, net_at, no_net_copper, pad_layers, pad_pieces, pad_pieces_full, pad_removed_layers,
+    pieces_on, via_layers, via_pieces, via_pieces_full, via_removed_layers,
 };
 pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
-pub use drill_slot::pad_drill_slot;
+pub use drill_slot::{pad_drill_slot, pad_hole_shape};
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use extent::{items_extent, items_named};
+pub use fill_index::{FillGap, FillIndex};
+pub use fills_and_rats::{FillsAndRats, fills_and_rats};
 pub use flip::flip_footprint;
+pub use footprint_copper::{
+    FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
+    footprint_copper_faults, footprint_drawn_copper, footprint_graphic, footprint_graphic_copper,
+};
 pub use free::{
     ARC_CHORD_ERROR_MM, arc_is_copper, arc_shapes, dimension_shapes, free_copper_on,
     free_pad_shape, text_shape,
@@ -99,7 +109,8 @@ pub use item_box::item_box;
 pub use measure::{Span, edge_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_graph::{
-    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph, nodes_touch,
+    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph,
+    net_graph_all_rings, nodes_touch,
 };
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,
@@ -110,7 +121,7 @@ pub use pick_filter::{PickFilter, PickKind};
 pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
 pub use progress::{off_board_footprints, total_routed_length_mm};
-pub use ratsnest::{RatLine, ratsnest, ratsnest_with_fills};
+pub use ratsnest::{RatLine, ratsnest, ratsnest_with_copper, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{
     OFFSET_ARC_POINTS, Polygon, chord_sag, difference, intersection, offset, twice_signed_area,
@@ -143,8 +154,8 @@ pub use text_frame::{
     text_frame_lines, text_frame_size_mm, wrap as wrap_text_frame,
 };
 pub use track_follow::{
-    ARC_FOLLOW_MAX_GROWTH, ArcEnds, ArcFollowFault, TrackEnds, arcs_on_vias, stretch_rule,
-    tracks_on_pads, tracks_on_tracks, tracks_on_vias,
+    ARC_FOLLOW_MAX_GROWTH, ArcEnds, ArcFollowFault, TrackEnds, arcs_on_moved, arcs_on_pads,
+    arcs_on_vias, stretch_rule, tracks_on_pads, tracks_on_tracks, tracks_on_vias,
 };
 pub use transform::{Placement, Side, pad_shape, pad_world_center, pad_world_rotation_deg};
 pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_marquee_select};
@@ -153,5 +164,5 @@ pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
 pub use zone_fill::{
     Unfilled, ZoneFill, ZoneFills, pour_fill_order, shaped_outline_mm, zone_area, zone_fills,
-    zone_fills_of_nets,
+    zone_fills_after, zone_fills_of_nets, zones_affected_by,
 };

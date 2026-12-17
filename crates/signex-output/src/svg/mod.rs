@@ -27,17 +27,24 @@ mod images;
 #[cfg(test)]
 mod images_tests;
 mod labels;
+mod layout_text;
 mod markers;
 mod not_fitted;
+mod placed_image;
 mod repeat_stack;
 mod rich_note;
 mod sch_table;
 mod symbols;
 mod text;
+mod timing;
+#[cfg(test)]
+mod timing_tests;
 mod wire_style;
 pub(crate) use drawings::annotation_extent;
 pub(crate) use images::decode_rgba;
 pub use images::{ExportImages, SvgPicture};
+pub(crate) use layout_text::{label_box, reference_box, value_box};
+pub use placed_image::{FILE_NOT_THERE, placed_image_path, verify_placed_image};
 #[cfg(test)]
 mod annotation_drawing_tests;
 #[cfg(test)]
@@ -121,6 +128,8 @@ pub struct SvgRenderContext {
     /// Rich notes printed as their source because their compile did not run
     /// to its end (#3248).
     pub unfinished_notes: usize,
+    /// Timing diagrams whose source did not draw, printed greyed (#3522).
+    pub broken_timing: Vec<crate::timing::BrokenTiming>,
 }
 
 pub struct SvgEvaluatorInputs<'a> {
@@ -167,6 +176,40 @@ fn normalize_standard_text_with_ctx(input: &str, ctx: &ExpressionEvalContext<'_>
     // in Phase 2.3 of the Apache-clean remediation. Inputs no longer carry
     // those tokens because the main repo no longer parses Standard files.
     evaluate_expressions(input, ctx)
+}
+
+/// A symbol's own text tables: its fields as `@{name}` variables, and its
+/// uuid as its designator for `${refdes:<uuid>}`. The page and ERC's text
+/// boxes (#3665) read a symbol's texts over these, through
+/// [`symbol_eval_ctx`].
+fn symbol_text_tables(
+    sym: &signex_types::schematic::Symbol,
+) -> (HashMap<String, String>, HashMap<String, String>) {
+    let vars = crate::field_value::symbol_eval_variables(sym);
+    let mut refdes = HashMap::new();
+    if !sym.uuid.is_nil() && !sym.reference.is_empty() {
+        refdes.insert(sym.uuid.to_string(), sym.reference.clone());
+    }
+    (vars, refdes)
+}
+
+/// The context a symbol's own texts are evaluated in: `part` and `refdes`
+/// over [`symbol_text_tables`] (or the export's designators), `cell` the
+/// export's, none outside one.
+fn symbol_eval_ctx<'a>(
+    sym: &'a signex_types::schematic::Symbol,
+    part: &'a dyn signex_types::variables::Resolver,
+    refdes: &'a dyn signex_types::variables::Resolver,
+    cell: Option<&'a str>,
+) -> ExpressionEvalContext<'a> {
+    ExpressionEvalContext {
+        current_refdes: (!sym.reference.is_empty()).then_some(sym.reference.as_str()),
+        current_value: (!sym.value.is_empty()).then_some(sym.value.as_str()),
+        cell,
+        at_variables: Some(part),
+        refdes_variables: Some(refdes),
+        ..ExpressionEvalContext::default()
+    }
 }
 
 fn rgb_to_color(r: f32, g: f32, b: f32) -> Color {
@@ -295,6 +338,7 @@ mod tests {
             elements,
             paper,
             unfinished_notes: 0,
+            broken_timing: Vec::new(),
         }
     }
 

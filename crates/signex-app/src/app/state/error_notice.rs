@@ -41,7 +41,8 @@ pub enum NoticeSeverity {
 }
 
 /// The headings whose card is a warning; every other heading is an error.
-const WARNING_TITLES: [MessageId; 7] = [
+const WARNING_TITLES: [MessageId; 8] = [
+    ids::TIMING_DRAFT_HELD_TITLE,
     ids::NOTICE_LIBRARY_REMOVE_TITLE,
     ids::NOTICE_TRUST_SERVER_TITLE,
     ids::NOTICE_DISK_CHANGED_TITLE,
@@ -91,6 +92,12 @@ pub enum NoticeAction {
         origin: String,
         path: std::path::PathBuf,
         intent: crate::library::mount::MountIntent,
+    },
+    /// A close or quit found typed timing sources their sheets refused
+    /// (#3579): Discard draft, Keep open on a tab close, or Cancel.
+    HeldTimingDrafts {
+        held: Vec<crate::app::timing::HeldTimingDraft>,
+        wait: crate::app::timing::HeldDraftsWait,
     },
 }
 

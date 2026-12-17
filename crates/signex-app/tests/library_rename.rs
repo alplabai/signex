@@ -1706,3 +1706,169 @@ fn a_duplicate_library_completion_is_ignored() {
         "memory and disk agree"
     );
 }
+
+// ---- decision 1 Stage A: characterization ----------------------------------
+
+/// B2: the move and the project patch landed, the mount cannot follow, and the
+/// rollback task is held. In that window a project save is refused while the
+/// rename's slot is held, but a footprint draft save in the library's folder
+/// is not: it writes and the draft reads clean. The rollback then puts the
+/// file and the project back. Contradicts `rename_guard.rs:39-41` ("saving
+/// stays refused during both"); see the ignored partner below.
+#[test]
+fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() {
+    let _ = diagnostics::init_logging();
+    let _records = rollback_records_lock();
+    let mut f = fixture();
+    let renamed = f.alpha.with_file_name("alpha2.snxlib");
+    f.app.document_state.projects[0].data.description = Some("unsaved".to_string());
+    f.app.document_state.mark_document_dirty(&f.prj);
+    let task = submit_rename_task(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
+    f.app
+        .library
+        .pending_mounts
+        .insert(f.alpha.clone(), MountIntent::Silent);
+    let rollbacks: Vec<iced::Task<Message>> = run_task_messages(task)
+        .into_iter()
+        .map(|message| f.app.update(message))
+        .collect();
+    assert!(
+        renamed.exists() && !f.alpha.exists(),
+        "rollback not run yet"
+    );
+    assert!(
+        f.app
+            .document_state
+            .pending_path_ops
+            .library_rename_running()
+    );
+    let patched = fs::read(&f.prj).unwrap();
+
+    let save = f.app.update(Message::File(FileMsg::Save));
+    let _ = run_task_messages(save);
+    assert_eq!(
+        fs::read(&f.prj).unwrap(),
+        patched,
+        "the project save wrote nothing"
+    );
+    let refusal = "proj.snxprj cannot be saved while the rename of alpha.snxlib";
+    assert!(
+        diagnostics::recent_entries()
+            .iter()
+            .any(|e| e.message.contains(refusal))
+    );
+    let (draft, draft_bytes) = open_dirty_footprint_in_alpha(&mut f);
+    let draft_save = f
+        .app
+        .update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            path: draft.clone(),
+            msg: PrimitiveEdit::Save,
+        }));
+    for message in run_task_messages(draft_save) {
+        let _ = f.app.update(message);
+    }
+    assert_ne!(
+        fs::read(&draft).unwrap(),
+        draft_bytes,
+        "the draft save wrote"
+    );
+    assert!(!f.app.document_state.is_document_dirty(&draft));
+
+    for rollback in rollbacks {
+        settle_task(&mut f.app, rollback);
+    }
+
+    assert_rolled_back(&f, &renamed);
+    assert_eq!(parse_project(&f.prj).unwrap().description, None);
+    assert!(f.app.document_state.is_document_dirty(&f.prj));
+}
+
+#[test]
+#[ignore = "decision 1 Stage A: suspected bug, a library draft save lands while a library rename's rollback is pending; see ADR-0006 port design decision 1 (Stage A)"]
+fn before_a_library_rollback_a_draft_save_is_refused() {
+    let _ = diagnostics::init_logging();
+    let _records = rollback_records_lock();
+    let mut f = fixture();
+    let task = submit_rename_task(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
+    f.app
+        .library
+        .pending_mounts
+        .insert(f.alpha.clone(), MountIntent::Silent);
+    let rollbacks: Vec<iced::Task<Message>> = run_task_messages(task)
+        .into_iter()
+        .map(|message| f.app.update(message))
+        .collect();
+    let (draft, draft_bytes) = open_dirty_footprint_in_alpha(&mut f);
+
+    let draft_save = f
+        .app
+        .update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            path: draft.clone(),
+            msg: PrimitiveEdit::Save,
+        }));
+    for message in run_task_messages(draft_save) {
+        let _ = f.app.update(message);
+    }
+    let written = fs::read(&draft).unwrap() != draft_bytes;
+    for rollback in rollbacks {
+        settle_task(&mut f.app, rollback);
+    }
+
+    assert!(
+        !written,
+        "the draft save wrote during the rename's rollback window"
+    );
+    assert!(f.app.document_state.is_document_dirty(&draft));
+}
+
+/// An existing footprint of `alpha`, open with an unsaved edit behind its
+/// tab; returns its path and the bytes on disk.
+fn open_dirty_footprint_in_alpha(f: &mut Fixture) -> (PathBuf, Vec<u8>) {
+    use signex_app::app::FootprintDocument;
+    use signex_library::FootprintFile;
+
+    let fpt = fs::read_dir(f.alpha.parent().unwrap().join("footprints"))
+        .expect("footprints dir")
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|x| x == "snxfpt"))
+        .expect("a footprint file");
+    let bytes = fs::read(&fpt).expect("read");
+    let file = FootprintFile::from_toml_str(&String::from_utf8_lossy(&bytes)).expect("parse");
+    let mut editor = FootprintDocument::new(fpt.clone(), file);
+    editor.draft.file.footprints[0].name.push_str(" edited");
+    editor.mark_dirty();
+    f.app
+        .document_state
+        .footprint_editors
+        .insert(fpt.clone(), editor);
+    f.app.document_state.mark_document_dirty(&fpt);
+    f.app.document_state.tabs.push(TabInfo {
+        title: "fp".into(),
+        path: fpt.clone(),
+        project_id: Some(f.project_id),
+        kind: TabKind::FootprintEditor(fpt.clone()),
+    });
+    f.app.document_state.active_tab = f.app.document_state.tabs.len() - 1;
+    (fpt, bytes)
+}
+
+/// B5: an unreadable `.snxprj` fails a library rename (a sheet rename would
+/// move and leave the project dirty): the library is moved back and the
+/// damaged file is left as it is.
+#[test]
+fn a_library_rename_with_an_unreadable_project_file_moves_the_library_back() {
+    let _ = diagnostics::init_logging();
+    let _records = rollback_records_lock();
+    let mut f = fixture();
+    let renamed = f.alpha.with_file_name("alpha2.snxlib");
+    fs::write(&f.prj, b"{ broken").unwrap();
+
+    submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
+
+    assert!(f.alpha.exists() && !renamed.exists(), "moved back");
+    assert_eq!(fs::read(&f.prj).unwrap(), b"{ broken", "not overwritten");
+    assert_eq!(entry_paths(&f.app)[0], PathBuf::from("alpha/alpha.snxlib"));
+    assert!(f.app.library.library_at(&f.alpha).is_some());
+    assert!(f.app.document_view.error_notice.is_some());
+}

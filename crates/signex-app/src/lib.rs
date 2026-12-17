@@ -33,7 +33,7 @@ pub mod app;
 pub mod autosave;
 pub mod board_3d_shader;
 pub mod board_view_prefs;
-pub mod bom_boards;
+pub mod bom_overage;
 pub mod branding;
 pub mod canvas;
 pub(crate) mod canvas_marks;
@@ -54,8 +54,13 @@ pub mod first_run_tour;
 pub mod fonts;
 pub mod frame_probe;
 pub mod gpu_backend;
+pub mod gpu_check;
 pub mod headless;
+pub(crate) mod hover_hold;
 pub mod icons;
+#[cfg(feature = "input-bench")]
+pub mod input_bench;
+pub mod input_bench_env;
 pub mod io_ports;
 pub mod library_import;
 pub mod pan_zoom_bench;
@@ -68,6 +73,8 @@ pub mod smart_paste;
 mod ignore;
 pub mod keyboard_shortcuts_modal;
 pub mod keymap;
+#[cfg(test)]
+pub(crate) mod keypad_probe;
 pub mod kit;
 pub mod launch;
 pub mod layer_strip_prefs;
@@ -94,9 +101,11 @@ pub mod renderer_scene_canvas;
 pub mod rule_profiles;
 pub mod sample_project;
 pub mod scene_generation;
+pub(crate) mod scene_glyph_shader;
 pub mod scene_gpu_upload;
 mod scene_line_snap;
 pub mod scene_shader;
+pub mod schematic_gpu;
 pub mod schematic_runtime;
 #[cfg(test)]
 mod selection_guard_tests;
@@ -109,6 +118,8 @@ pub mod tab_bar;
 pub mod task_driver;
 #[cfg(any(test, feature = "__internal_tests"))]
 pub mod test_adapter;
+#[cfg(any(test, feature = "__internal_tests"))]
+pub mod test_gui;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub(crate) mod text_trunc;

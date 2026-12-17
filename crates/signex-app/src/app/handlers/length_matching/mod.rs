@@ -99,6 +99,39 @@ fn pair_of_net(board: &PcbBoard, classes: &[NetClass], net: &str) -> Option<Stri
     Some(pair_name(name(pair.positive)?, name(pair.negative)?))
 }
 
+/// Whether `msg` can change the length report: an edit, or a move to
+/// another tab or panel. Typing, picking, folding, filtering, dragging and
+/// the delete confirm change only the views' own state, so the report is
+/// not rebuilt for them; a change made elsewhere reaches it through
+/// `after_board_change` and the panel context rebuild.
+fn rebuilds_facts(msg: &LengthMatchingMsg) -> bool {
+    use LengthMatchingMsg as M;
+    match msg {
+        M::TabOpened
+        | M::PanelShown
+        | M::FieldSubmitted(_)
+        | M::TopologyPicked { .. }
+        | M::RulesOpened(_)
+        | M::MemberShown { .. }
+        | M::MemberDropped(_)
+        | M::NetAdded { .. }
+        | M::MemberRemoved { .. }
+        | M::GroupAdded
+        | M::GroupDeleted(_) => true,
+        M::FilterPicked(_)
+        | M::GroupToggled(_)
+        | M::GroupPicked(_)
+        | M::MemberClicked { .. }
+        | M::FieldTyped { .. }
+        | M::RuleTyped { .. }
+        | M::MemberDragged { .. }
+        | M::DragEnded
+        | M::GroupDeleteAsked(_)
+        | M::DeleteRuleToggled(_)
+        | M::GroupDeleteCancelled => false,
+    }
+}
+
 impl Signex {
     pub(crate) fn handle_length_matching(&mut self, msg: LengthMatchingMsg) -> Task<Message> {
         use LengthMatchingMsg as M;
@@ -115,6 +148,7 @@ impl Signex {
         // What the drop and the confirm act on, before `apply` clears it.
         let (dragged, asked) = (ui.dragging.clone(), ui.deleting);
         ui.apply(&msg);
+        let rebuild = rebuilds_facts(&msg);
         let task = match (msg, board) {
             (M::TabOpened, _) => {
                 self.open_board_page_tab(TabKind::LengthMatching);
@@ -175,8 +209,16 @@ impl Signex {
             (M::RulesOpened(group), Some(_)) => self.open_length_group_rule(group),
             _ => Task::none(),
         };
-        self.document_view.panel_ctx.length_matching = self.length_matching_facts();
+        if rebuild {
+            self.document_view.panel_ctx.length_matching = self.length_matching_facts();
+        }
         task
+    }
+
+    /// A left release anywhere ends a member drag (#3519). One let go
+    /// over a group was dropped there first, by that group's own release.
+    pub(crate) fn end_length_member_drag(&mut self) {
+        self.document_view.panel_ctx.length_matching_ui.dragging = None;
     }
 
     /// The groups of the board in view, on its PCB tab or its Length

@@ -16,6 +16,7 @@ mod links;
 mod pad_mask;
 mod pair;
 mod placement;
+mod side_view;
 mod stack_facts;
 mod tune;
 mod via_type;
@@ -26,6 +27,8 @@ mod dimension_style_tests;
 #[cfg(test)]
 mod layer_names_tests;
 #[cfg(test)]
+mod search_tests;
+#[cfg(test)]
 mod tune_tests;
 #[cfg(test)]
 mod via_limit_tests;
@@ -34,6 +37,7 @@ pub(crate) use dimension_style::dimension_style_edit;
 pub(crate) use free::dimension_edit;
 pub(crate) use graphic::graphic_edit;
 pub(crate) use pair::set_diff_pair_width;
+pub(crate) use side_view::stack_section;
 pub(crate) use stack_facts::type_choice;
 pub(crate) use zone::zone_edit;
 
@@ -48,6 +52,7 @@ use signex_engine::pcb::primitive_edit::{
 };
 use signex_i18n::{MessageId, ids, t};
 use signex_types::pcb::{MaskExpansion, PadShape, PcbBoard};
+use signex_types::pcb_dimension_value::DatumAxis;
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
@@ -162,6 +167,8 @@ pub(crate) enum PrimitiveEdit {
     ThermalRelief(bool),
     /// A field of a dimension's look (#2868).
     DimensionStyle(DimensionStyleEdit),
+    /// A datum dimension's axis (#2906).
+    DatumAxis(DatumAxis),
     /// How a track, arc or line ends (#2575).
     EndCap(EndCap),
 }
@@ -341,6 +348,13 @@ impl Signex {
                     target,
                     PrimitiveEdit::DimensionStyle(edit.clone()),
                     dimension_style::edit_name(edit),
+                );
+            }
+            M::DatumAxisPicked { target, axis } => {
+                self.apply_primitive_edit(
+                    target,
+                    PrimitiveEdit::DatumAxis(*axis),
+                    ids::PCB_PRIM_DIM_AXIS,
                 );
             }
             M::ArcModePicked(mode) => self.pick_arc_mode(*mode),
@@ -636,10 +650,15 @@ fn primitive_command(
             free::free_command(board, items, edit)
         }
         Some(ItemRef::Graphic { .. }) => graphic::graphic_command(board, items, edit),
-        // A room edits through Room Properties (#2457).
-        Some(ItemRef::Footprint(_) | ItemRef::FootprintText { .. } | ItemRef::Room(_)) | None => {
-            Ok(None)
-        }
+        // A room edits through Room Properties (#2457); a footprint's copper
+        // drawing (#2912) in its footprint.
+        Some(
+            ItemRef::Footprint(_)
+            | ItemRef::FootprintText { .. }
+            | ItemRef::FootprintGraphic { .. }
+            | ItemRef::Room(_),
+        )
+        | None => Ok(None),
     }
 }
 

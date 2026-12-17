@@ -138,3 +138,47 @@ fn a_library_that_is_not_open_or_a_part_it_has_not_is_refused() {
     };
     assert!(reason.render_en_us().contains("has no part `X-9`"));
 }
+
+/// #3568: the library every library row answers with is declared by its row,
+/// so an attached run's scrub judges its `path`; two projects' libraries are
+/// told apart by that path.
+#[test]
+fn a_library_row_answers_only_the_library_object_it_declares() {
+    use crate::command::catalog::{PathKey, metadata_for_str};
+
+    for id in [
+        "query_library",
+        "library_add_row",
+        "library_set_row",
+        "library_remove_row",
+        "library_set_state",
+        "library_set_part",
+    ] {
+        let row = metadata_for_str(id).expect("a catalog row");
+        assert_eq!(row.path_keys, [PathKey::document("library")], "{id}");
+    }
+
+    let (dir_a, dir_b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_a) = mounted(&dir_a);
+    let root_b = dir_b.path().join("parts.snxlib");
+    let id_b = library_on_disk(&root_b);
+    app.library.open_library(root_b).expect("mount B");
+    let in_project_a = |path: &str| Path::new(path).starts_with(dir_a.path());
+
+    for (id, is_a) in [(id_a, true), (id_b, false)] {
+        let library = format!("library={id}");
+        let found = answer(in_window(&mut app, &[library.as_str()]));
+        let mut keys: Vec<&str> = found
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["count", "library", "rows"]);
+        let named = found["library"].as_object().expect("the library object");
+        assert_eq!(named["id"], id.to_string());
+        let path = named["path"].as_str().expect("the library's path");
+        assert_eq!(in_project_a(path), is_a, "{path}");
+    }
+}

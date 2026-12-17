@@ -10,10 +10,10 @@ use crate::property::SchematicProperty;
 // Schematic text constants
 // ---------------------------------------------------------------------------
 
-/// Default schematic text height: 1.27 mm = 50 mils = 10 Altium pt.
+/// Default schematic text height: 1.27 mm = 50 mils = 10 schematic pt.
 pub const SCHEMATIC_TEXT_MM: f64 = 1.27;
 
-/// Altium schematic point → mm: 1 pt = 0.127 mm (10 pt = 1.27 mm).
+/// Schematic font point → mm: 1 pt = 0.127 mm (10 pt = 1.27 mm).
 pub const SCHEMATIC_PT_TO_MM: f64 = 0.127;
 
 /// Schematic coarse grid step: 2.54 mm = 100 mils. Used as pin length,
@@ -846,6 +846,10 @@ mod row_stamp_tests;
 pub use row_stamp::{
     LinkStamp, RowStamp, StampField, StampValues, Theirs, Verdict, base_of, resolve,
 };
+mod label_name;
+pub use label_name::{join_key_or_self, net_join_key, net_label_name, same_net_name};
+mod library_sheet;
+pub use library_sheet::LibrarySheetLink;
 mod net_params;
 mod pin_map;
 mod pin_token;
@@ -891,6 +895,8 @@ pub use rich_note_layout::{
 };
 mod selected_objects;
 pub use selected_objects::selected_objects;
+mod border;
+pub use border::LAYOUT_TOUCH_MM;
 mod sheet;
 pub use sheet::*;
 mod font_uses;
@@ -913,8 +919,8 @@ pub use stroke::*;
 pub use wire_width::WireWidthPreset;
 mod hotspot;
 pub use hotspot::{
-    MoveHotspots, SCHEMATIC_HOTSPOT_RADIUS_MM, hotspot_capture_radius, snap_move_to_hotspot,
-    snap_to_hotspot,
+    DEFAULT_SHEET_GRID_MM, MoveHotspots, SCHEMATIC_HOTSPOT_RADIUS_MM, hotspot_capture_radius,
+    snap_move_to_hotspot, snap_to_hotspot,
 };
 mod junction_color;
 pub use junction_color::junction_wire_colors;
@@ -951,8 +957,9 @@ mod text_extents;
 mod text_widths;
 pub use symbol_geometry::{
     SymbolPrimitive, arc_polyline, body_bounds, instance_pins, lower_placed_symbol, lower_symbol,
-    pin_direction, pin_tips, primitives_bounds, primitives_bounds_in, segment_crosses_interior,
-    symbol_crossed_by, text_aabb, text_aabb_lines, text_aabb_with_width, text_height_mm,
+    pin_direction, pin_outward, pin_tips, primitives_bounds, primitives_bounds_in,
+    segment_crosses_interior, symbol_crossed_by, text_aabb, text_aabb_lines, text_aabb_with_width,
+    text_height_mm,
 };
 pub use text_extents::{
     StoredTextExtent, TextExtents, TextProbe, decide_width_mm, face_is_available, probes, text_hash,
@@ -996,6 +1003,13 @@ pub use sch_table::{
 mod drawing_kinds_tests;
 mod sch_image;
 pub use sch_image::{SchImage, first_size_mm, free_area_mm};
+mod sch_timing;
+#[cfg(test)]
+mod sch_timing_tests;
+pub use sch_timing::{
+    LaneBinding, SchTimingDiagram, TIMING_SCALE_FULL_PERCENT, TIMING_SCALE_MAX_PERCENT,
+    TIMING_SCALE_MIN_PERCENT, timing_point_on_sheet,
+};
 mod sch_image_edit;
 pub use sch_image_edit::{
     IMAGE_MAX_EDGE_MM, ImageEdit, ImageEditRefusal, ImageHandle, resized_by_handle,

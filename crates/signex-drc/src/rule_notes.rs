@@ -9,8 +9,10 @@ use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::PcbBoard;
 
 use pcb_geom::{layer_mask, nm_to_mm};
+use signex_i18n_ids::Translatable;
 
 use crate::DrcRules;
+use crate::notes;
 use crate::user_rules::{self, CopperObject, LimitKind, NetScope, ScopedRule};
 
 /// `(warnings, infos)` for `rules` whose net, class or pattern scope covers
@@ -20,36 +22,24 @@ use crate::user_rules::{self, CopperObject, LimitKind, NetScope, ScopedRule};
 pub(crate) fn empty_scopes(
     rules: &[ScopedRule],
     classes: &[NetClass],
-) -> (Vec<String>, Vec<String>) {
+) -> (Vec<Translatable>, Vec<Translatable>) {
     let (mut warnings, mut infos) = (Vec::new(), Vec::new());
     for scoped in rules.iter().filter(|s| s.covers_no_net()) {
         let name = &scoped.rule.name;
-        let nothing = "the rule checks nothing";
         match &scoped.rule.nets {
-            NetScope::Class(class) if !classes.iter().any(|c| &c.name == class) => warnings.push(
-                format!("DRC rule '{name}': there is no net class '{class}'; {nothing}"),
-            ),
-            NetScope::Class(class) => infos.push(format!(
-                "DRC rule '{name}': net class '{class}' has no net on this board; {nothing}"
-            )),
-            NetScope::Net(net) => infos.push(format!(
-                "DRC rule '{name}': no net of this board is '{net}'; {nothing}"
-            )),
-            NetScope::Pattern(glob) => infos.push(format!(
-                "DRC rule '{name}': no net of this board matches '{glob}'; {nothing}"
-            )),
+            NetScope::Class(class) if !classes.iter().any(|c| &c.name == class) => {
+                warnings.push(notes::no_class(name, class))
+            }
+            NetScope::Class(class) => infos.push(notes::class_without_nets(name, class)),
+            NetScope::Net(net) => infos.push(notes::no_such_net(name, net)),
+            NetScope::Pattern(glob) => infos.push(notes::no_matching_net(name, glob)),
             NetScope::ClassPair(a, b) => {
                 let missing = [a, b]
                     .into_iter()
                     .find(|class| !classes.iter().any(|c| &c.name == *class));
                 match missing {
-                    Some(class) => warnings.push(format!(
-                        "DRC rule '{name}': there is no net class '{class}'; {nothing}"
-                    )),
-                    None => infos.push(format!(
-                        "DRC rule '{name}': net class '{a}' or '{b}' has no net on this \
-                         board; {nothing}"
-                    )),
+                    Some(class) => warnings.push(notes::no_class(name, class)),
+                    None => infos.push(notes::class_pair_without_nets(name, a, b)),
                 }
             }
             NetScope::Board => {}
@@ -66,23 +56,18 @@ pub(crate) fn lowered_classes(
     rules: &DrcRules,
     board: &PcbBoard,
     classes: &[NetClass],
-) -> Vec<String> {
+) -> Vec<Translatable> {
     lowered(rules, board, classes)
         .into_iter()
         .map(|l| {
             // Name what the rule lowers: the class value, or the board
             // setup's when that is the larger.
-            let what = if l.setup_is_larger {
-                format!("the board setup clearance for net class '{}'", l.class)
+            let note = if l.setup_is_larger {
+                notes::lowers_setup
             } else {
-                format!("net class '{}' clearance", l.class)
+                notes::lowers_class
             };
-            format!(
-                "DRC rule '{}' lowers {what} {} \u{2192} {} mm",
-                l.rule,
-                mm(l.from_nm),
-                mm(l.to_nm)
-            )
+            note(&l.rule, &l.class, &mm(l.from_nm), &mm(l.to_nm))
         })
         .collect()
 }

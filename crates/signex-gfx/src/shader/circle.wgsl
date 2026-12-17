@@ -37,6 +37,16 @@ struct VertexOut {
     @location(4) color: vec4<f32>,
 };
 
+// Whether the target has several samples per pixel: see `line.wgsl`.
+override MULTISAMPLED: bool = false;
+
+// Whether a pixel centre `rel` from the middle of a square of this half side
+// is in it: its left and top edges are, the others are not.
+fn centre_is_in_square(rel: vec2<f32>, half_side: f32) -> bool {
+    let tie = camera.mm_per_px / 256.0;
+    return all(rel > vec2<f32>(-half_side - tie)) && all(rel < vec2<f32>(half_side - tie));
+}
+
 fn sdf_circle(p: vec2<f32>, center: vec2<f32>, radius: f32) -> f32 {
     return length(p - center) - radius;
 }
@@ -62,7 +72,10 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: CircleInstance) -> VertexOut {
 
     // Size the quad from the floored values, or an enlarged circle gets clipped
     // by a quad built for the original.
-    let half_extent = radius + max(stroke_width * 0.5, 0.0);
+    var half_extent = radius + max(stroke_width * 0.5, 0.0);
+    if (MULTISAMPLED) {
+        half_extent += camera.mm_per_px;
+    }
 
     let c0 = inst.center + vec2<f32>(-half_extent, -half_extent);
     let c1 = inst.center + vec2<f32>(-half_extent, half_extent);
@@ -110,6 +123,10 @@ fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
     let use_fill = input.half_stroke < 0.001;
     let d = select(ring_dist, fill_dist, use_fill);
 
-    let alpha = 1.0 - smoothstep(-edge_soft, edge_soft, d);
+    var alpha = 1.0 - smoothstep(-edge_soft, edge_soft, d);
+    let half_side = input.radius + max(input.half_stroke, 0.0);
+    if (MULTISAMPLED && !centre_is_in_square(input.world_pos - input.center, half_side)) {
+        alpha = 0.0;
+    }
     return vec4<f32>(input.color.rgb, input.color.a * alpha);
 }

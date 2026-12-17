@@ -1,0 +1,35 @@
+[package]
+name = "signex-io-fs"
+description = "Signex file-system adapter: capped reads, folder listing and atomic writes for headless callers (ADR-0006)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_io_fs"
+path = "src/lib.rs"
+
+[dependencies]
+# The replacing atomic write is signex_types::atomic_io; this crate adds no
+# second copy.
+signex-types.workspace = true
+# `write_new`: the temp file and the rename that never replaces, on each
+# platform (#3695).
+tempfile = "3"
+# `read_library`: the read-only local adapter, so only this adapter crate holds
+# the library file IO of the batch CLI (#3639).
+signex-library = { workspace = true, features = ["local-git"] }
+thiserror.workspace = true
+uuid.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# O_NONBLOCK for `read_capped`'s open, so a FIFO at the path cannot hang it
+# (#3750). Already in the dependency graph; only the constant is used.
+libc = "0.2"
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "adapter"

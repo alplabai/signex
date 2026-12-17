@@ -180,7 +180,7 @@ impl Signex {
         .style(crate::panels::form_look::text_input_style)
         .on_input(|t| msg(ProjectMsg::CreateChildSheetPathChanged(t)))
         .font(super::graphite::mono())
-        .padding([6, 8])
+        .padding(crate::kit::view_faces::path_field_pad())
         .size(TS.label)
         .width(Length::Fill);
         // A name that exists: Enter does nothing and focus stays here, so

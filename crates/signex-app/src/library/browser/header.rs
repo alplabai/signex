@@ -25,14 +25,7 @@ pub(super) fn tinted_icon<'a>(
     size: f32,
     ink: iced::Color,
 ) -> Element<'a, LibraryMessage> {
-    iced::widget::svg(handle)
-        .width(size)
-        .height(size)
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    crate::kit::svg_glyph::svg_glyph(handle, size, Some(ink))
 }
 
 /// The header line of the tab, its search field `search_w` wide.

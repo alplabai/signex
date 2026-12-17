@@ -47,16 +47,13 @@ pub(crate) fn ensure_capacity(
         max_buffer_size,
     } = *params;
 
-    let max_elems = (max_buffer_size / elem_size.max(1) as u64).max(1) as usize;
-    let writable = required.min(max_elems);
-    if writable < required {
-        warn_clamp_once(label, required, writable);
+    let plan = plan_capacity(required, *capacity, elem_size, max_buffer_size);
+    if plan.writable < required {
+        warn_clamp_once(label, required, plan.writable);
     }
 
-    if writable > *capacity {
-        // Power-of-two headroom, but never past the element count the device
-        // limit permits (a clamped capacity need not be a power of two).
-        *capacity = writable.next_power_of_two().min(max_elems);
+    if plan.capacity != *capacity {
+        *capacity = plan.capacity;
         *buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: *capacity as u64 * elem_size as u64,
@@ -65,7 +62,36 @@ pub(crate) fn ensure_capacity(
         });
     }
 
-    writable
+    plan.writable
+}
+
+/// What [`ensure_capacity`] decides, without the device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CapacityPlan {
+    /// Elements the caller may write: `required`, clamped to the limit.
+    pub writable: usize,
+    /// The buffer's element capacity afterwards.
+    pub capacity: usize,
+}
+
+/// How many of `required` elements of `elem_size` bytes fit under
+/// `max_buffer_size`, and the capacity to hold them given the `current` one.
+pub(crate) fn plan_capacity(
+    required: usize,
+    current: usize,
+    elem_size: usize,
+    max_buffer_size: u64,
+) -> CapacityPlan {
+    let max_elems = (max_buffer_size / elem_size.max(1) as u64).max(1) as usize;
+    let writable = required.min(max_elems);
+    let capacity = if writable > current {
+        // Power-of-two headroom, but never past the element count the device
+        // limit permits (a clamped capacity need not be a power of two).
+        writable.next_power_of_two().min(max_elems)
+    } else {
+        current
+    };
+    CapacityPlan { writable, capacity }
 }
 
 fn warn_clamp_once(label: &'static str, required: usize, writable: usize) {
@@ -83,25 +109,17 @@ mod tests {
     // The growth helper needs a real `wgpu::Device` to exercise buffer
     // recreation, so its allocation path is covered by the headless smoke
     // passes in `debug_pass`. These pure tests pin the clamp arithmetic — the
-    // part that guards the render thread from an oversize `create_buffer`.
+    // part that guards the render thread from an oversize `create_buffer` —
+    // through `plan_capacity`, the function `ensure_capacity` calls.
 
-    /// Mirror of `ensure_capacity`'s pure clamp math, so the arithmetic that
-    /// decides how many elements fit under `max_buffer_size` is testable
-    /// without a GPU device.
     fn writable_and_capacity(
         required: usize,
         current: usize,
         elem_size: usize,
         max_buffer_size: u64,
     ) -> (usize, usize) {
-        let max_elems = (max_buffer_size / elem_size.max(1) as u64).max(1) as usize;
-        let writable = required.min(max_elems);
-        let capacity = if writable > current {
-            writable.next_power_of_two().min(max_elems)
-        } else {
-            current
-        };
-        (writable, capacity)
+        let plan = super::plan_capacity(required, current, elem_size, max_buffer_size);
+        (plan.writable, plan.capacity)
     }
 
     #[test]

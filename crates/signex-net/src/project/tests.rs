@@ -2,10 +2,12 @@
 use super::*;
 use crate::fixtures::{empty_sheet, junction, label, pt, wire};
 
+mod blank_labels;
 mod components;
 mod cross_refs;
 mod instances;
 mod net_members;
+mod padded_labels;
 use crate::build_netlist;
 use signex_types::schematic::{
     ChildSheet, FillType, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, SheetPin,
@@ -116,6 +118,7 @@ fn child_sheet(name: &str, filename: &str, pins: Vec<SheetPin>) -> ChildSheet {
         fields_autoplaced: false,
         pins,
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -1011,6 +1014,7 @@ fn occurrences_count_every_placement_of_a_nested_child() {
 }
 
 mod buses;
+mod compile_masks;
 mod multi_named_report;
 mod multi_root;
 mod multiple_names;

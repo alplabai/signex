@@ -247,6 +247,9 @@ impl LibraryState {
         self.sync_panel_rows(i18n);
         self.sync_browser_caches(i18n);
         self.sync_uncommitted();
+        if let Some(dialog) = self.import_dialog.as_deref_mut() {
+            dialog.sync_search_keys(i18n);
+        }
     }
 
     /// [`Self::sync_view_caches_in`] under en-US.

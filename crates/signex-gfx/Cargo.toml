@@ -8,13 +8,15 @@ repository.workspace = true
 
 [dependencies]
 wgpu = "30"
-glam = "0.32.1"
+glam = "0.33.12"
 bytemuck = { version = "1", features = ["derive"] }
 cryoglyph = { git = "https://github.com/iced-rs/cryoglyph.git", rev = "cf38ed5ea0cfe95270b31ced2910560a7fcc5003" }
 ttf-parser = { workspace = true }
 rstar = "0.12"
 bitflags = "2"
 log = "0.4"
+# Glyph outline meshes (#3590); already in the lockfile via iced's lyon.
+lyon_tessellation = "1"
 # Concave-safe polygon fill: the authoritative ear-clip triangulator (see
 # `polygon.rs::append_fill`) already lives in signex-sketch's geom toolkit —
 # reused here rather than re-derived, per the one-authoritative-contract rule.
@@ -40,3 +42,6 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).
 [lints]
 workspace = true
+
+[package.metadata.signex]
+role = "mixed"

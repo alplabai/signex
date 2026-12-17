@@ -1,0 +1,10 @@
+# Files that may call signex_commands::admission::unrestricted()
+# (scripts/check_unrestricted_users.sh, ADR-0008 D6): only configurator files.
+# The desktop, the CLI and the test boot pass it at construction, so their
+# person is never denied; a shell that serves several people never calls it.
+# One file path per line, with a `# why` comment above it.
+
+# Builds the core state of every desktop, headless (CLI) and test app
+# (`Signex::new_boxed_from`) until ADR-0006 5a moves construction into the
+# desktop and CLI configurators.
+crates/signex-app/src/app/bootstrap/new.rs

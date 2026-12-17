@@ -1,0 +1,56 @@
+[package]
+name = "signex-batch"
+description = "Signex headless batch exports for CI: ERC, BOM, PDF and netlist without the GUI (#1304)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_batch"
+path = "src/lib.rs"
+
+[[bin]]
+name = "signex-batch"
+path = "src/main.rs"
+
+# The domain crates the subcommand bodies call. signex-app, iced, wgpu and the
+# preferences never join.
+[dependencies]
+# The BOM's price and lifecycle ages are read against the run's clock
+# (`SOURCE_DATE_EPOCH` pins it).
+chrono.workspace = true
+# Validate's DRC: the run's `BodyModels` and the check report
+# (`findings::check_report`) the app's Validate reads.
+signex-drc.workspace = true
+# The DRC run the app and the batch share (`hermetic`): rule layers, compiled
+# rules, and the run that reads part bodies only for a body rule.
+signex-drc-dsl.workspace = true
+signex-erc.workspace = true
+signex-erc-dsl.workspace = true
+# Renders the app's message keys in en-US (as signex-cli does), so the notes the
+# GUI words by key read the same here.
+signex-i18n.workspace = true
+# The BOM's library columns (`bom_books`), the rows and the 3D models the
+# library port hands back, and the DRC bodies built from those models
+# (`footprint_model::body_models`, #3663). No feature: reading a library
+# file is the port's, filled by signex-io-fs.
+signex-library.workspace = true
+signex-net.workspace = true
+signex-output.workspace = true
+signex-types.workspace = true
+# Symbol and library ids of a placed part's `lib_id`.
+uuid.workspace = true
+# The file-system adapter (ADR-0006). Only src/main.rs names it (listed in
+# scripts/io-census/adapter-users.txt); the library reads files through its
+# `ProjectFiles` port.
+signex-io-fs.workspace = true
+# `outjob --format json` prints the shared `JobReport` (the tests also build
+# project files with it).
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "app"

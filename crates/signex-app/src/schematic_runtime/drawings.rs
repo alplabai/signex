@@ -73,24 +73,14 @@ pub(super) fn push_drawing(
         SchDrawing::Image(i) => {
             if i.border {
                 let base = focus_color(to_iced(&colors.body), focus_set, i.uuid);
-                let look = Look {
-                    stroke: to_rgba(base),
-                    fill: CLEAR,
-                    width_mm: defaults.shape_stroke_mm(0.0) as f32,
-                };
-                let (lo, hi) = i.bounds();
-                out.push(polygon(
-                    vec![
-                        [lo.x as f32, lo.y as f32],
-                        [hi.x as f32, lo.y as f32],
-                        [hi.x as f32, hi.y as f32],
-                        [lo.x as f32, hi.y as f32],
-                    ],
-                    &look,
-                ));
+                out.push(box_outline(i.bounds(), base, defaults));
             }
             return;
         }
+        // #3522: not in the content scene. The canvas draws it on a layer
+        // above the circuit (`canvas/draw/timing.rs`), whatever its place in
+        // the drawing list.
+        SchDrawing::TimingDiagram(_) => return,
         SchDrawing::Line {
             uuid,
             width,
@@ -169,8 +159,28 @@ pub(super) fn push_drawing(
         SchDrawing::Bezier(_)
         | SchDrawing::Dimension(_)
         | SchDrawing::Table(_)
-        | SchDrawing::Image(_) => {}
+        | SchDrawing::Image(_)
+        | SchDrawing::TimingDiagram(_) => {}
     }
+}
+
+/// The unfilled outline of the box `(lo, hi)` in `color` and the default
+/// shape stroke: an image's border.
+fn box_outline(
+    (lo, hi): (Point, Point),
+    color: Color,
+    defaults: &signex_types::schematic::SchematicDefaults,
+) -> OrderedItem {
+    let look = Look {
+        stroke: to_rgba(color),
+        fill: CLEAR,
+        width_mm: defaults.shape_stroke_mm(0.0) as f32,
+    };
+    let corners = [(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)];
+    polygon(
+        corners.iter().map(|&(x, y)| [x as f32, y as f32]).collect(),
+        &look,
+    )
 }
 
 /// The texts a drawing writes on the sheet (a dimension's value, a
@@ -200,7 +210,8 @@ pub(super) fn push_drawing_texts(
         | SchDrawing::Polyline { .. }
         | SchDrawing::Bezier(_)
         | SchDrawing::Image(_)
-        | SchDrawing::Curve(_) => {}
+        | SchDrawing::Curve(_)
+        | SchDrawing::TimingDiagram(_) => {}
     }
 }
 
@@ -231,6 +242,10 @@ pub(crate) fn annotation_aabb(drawing: &SchDrawing) -> Aabb {
         }
         SchDrawing::Image(i) => {
             let (lo, hi) = i.bounds();
+            vec![lo, hi]
+        }
+        SchDrawing::TimingDiagram(t) => {
+            let (lo, hi) = t.bounds();
             vec![lo, hi]
         }
         SchDrawing::Line { .. }

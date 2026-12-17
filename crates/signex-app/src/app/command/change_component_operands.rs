@@ -12,7 +12,6 @@
 
 use std::path::Path;
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::{
     Command, ComponentReplacement, change_component_preview, pin_choices, pin_table,
@@ -22,11 +21,11 @@ use uuid::Uuid;
 
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue, library_row};
+use crate::app::Signex;
 use crate::app::handlers::placed_part::{part_name, replacement_of};
 use crate::app::mutation_gateway::MutationOutcome as Applied;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `change_component document=.. id=.. library=.. part=.. [pins=old:new,..]
 /// [drop=Name,..] [dry_run=true]`.
@@ -120,7 +119,7 @@ impl Signex {
             .edit_path()
             .map(Path::to_path_buf)
             .ok_or("no schematic is open")?;
-        let library = self.open_library_named(&text(args, "library")?)?;
+        let library = self.open_library_scoped(&text(args, "library")?, args)?;
         let (table, row_id) = library_row(library, &text(args, "part")?)?;
         let resolved = self.prefetched_part(&(library.root.clone(), table, row_id))?;
         if resolved.is_power {

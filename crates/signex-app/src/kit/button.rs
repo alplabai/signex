@@ -33,6 +33,16 @@ pub fn size(small: bool) -> ButtonSize {
     }
 }
 
+/// `face` stretched to a kit button's fixed height and centred in it. The
+/// fork's button lays its content out at the top of the padded area and
+/// [`size`] pads only the sides, so a bare face hugs the top edge (#3844).
+/// Only for a button of fixed height: in a fitted one the face would grow.
+pub fn centred<'a, W>(face: W) -> iced::widget::Container<'a, W> {
+    iced::widget::container(face)
+        .height(Length::Fill)
+        .align_y(iced::Alignment::Center)
+}
+
 fn fill(c: Color) -> Option<Background> {
     Some(Background::Color(c))
 }
@@ -269,9 +279,9 @@ pub fn small_labelled<'a, M: Clone + 'a>(
 ) -> iced::Element<'a, M> {
     use iced::Widget as _;
     let size = size(true);
-    signex_widgets::button(
+    signex_widgets::button(centred(
         signex_widgets::text(label).size(crate::styles::TypeScale::DEFAULT.caption),
-    )
+    ))
     .height(size.height)
     .padding(size.padding)
     .style(look)
@@ -300,7 +310,7 @@ pub fn small_menu<'a, M: Clone + 'a>(
     ]
     .spacing(metrics::BUTTON_GAP)
     .align_y(iced::Alignment::Center);
-    signex_widgets::button(face)
+    signex_widgets::button(centred(face))
         .height(size.height)
         .padding(size.padding)
         .style(small(tokens))
@@ -317,7 +327,7 @@ pub fn small_face<'a, M: Clone + 'a>(
 ) -> iced::Element<'a, M> {
     use iced::Widget as _;
     let size = size(true);
-    signex_widgets::button(face.into())
+    signex_widgets::button(centred(face.into()))
         .padding(size.padding)
         .height(size.height)
         .style(small(tokens))
@@ -383,6 +393,89 @@ pub fn tint_by(
     }
 }
 
+/// A bare button in `ink`: no fill, no edge, the same at every status (a
+/// glyph or a link inside a chip).
+pub fn flat_ink(ink: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, _: button::Status| button::Style {
+        background: None,
+        text_color: ink,
+        ..button::Style::default()
+    }
+}
+
+/// A bare row button: `lit` paints it `tint`, else a hover (not a press)
+/// paints `hover`; the ink stays the button's own.
+pub fn lit_row(
+    lit: bool,
+    tint: Color,
+    hover: Color,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| button::Style {
+        background: if lit {
+            Some(Background::Color(tint))
+        } else {
+            matches!(status, button::Status::Hovered).then_some(Background::Color(hover))
+        },
+        ..button::Style::default()
+    }
+}
+
+/// `base` that, while `on`, takes `fill` and `ink` inside its own edge (a
+/// tool button whose popover is open).
+pub fn lit(
+    base: impl Fn(&Theme, button::Status) -> button::Style + 'static,
+    on: bool,
+    fill: Color,
+    ink: Color,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |theme: &Theme, status: button::Status| {
+        let mut style = base(theme, status);
+        if on {
+            style.background = Some(Background::Color(fill));
+            style.text_color = ink;
+        }
+        style
+    }
+}
+
+#[cfg(test)]
+mod lit_tests {
+    use super::*;
+
+    #[test]
+    fn a_lit_row_takes_the_tint_before_the_hover() {
+        let at = |lit, status| lit_row(lit, Color::WHITE, Color::BLACK)(&Theme::Dark, status);
+        assert_eq!(
+            at(true, button::Status::Active).background,
+            Some(Background::Color(Color::WHITE))
+        );
+        assert_eq!(
+            at(false, button::Status::Hovered).background,
+            Some(Background::Color(Color::BLACK))
+        );
+        assert_eq!(at(false, button::Status::Pressed).background, None);
+    }
+
+    #[test]
+    fn a_lit_button_keeps_its_edge_and_a_flat_one_has_none() {
+        let edged = |_: &Theme, _: button::Status| button::Style {
+            border: Border {
+                width: 1.0,
+                ..Border::default()
+            },
+            ..button::Style::default()
+        };
+        let on = lit(edged, true, Color::WHITE, Color::BLACK)(&Theme::Dark, button::Status::Active);
+        assert_eq!(on.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(on.text_color, Color::BLACK);
+        assert_eq!(on.border.width, 1.0);
+        let flat = flat_ink(Color::WHITE)(&Theme::Dark, button::Status::Hovered);
+        assert_eq!((flat.background, flat.text_color), (None, Color::WHITE));
+        let still = flat_ink(Color::WHITE)(&Theme::Dark, button::Status::Active);
+        assert_eq!((still.background, still.text_color), (None, Color::WHITE));
+    }
+}
+
 #[cfg(test)]
 mod footprint_properties_tests {
     use super::*;
@@ -441,6 +534,37 @@ mod tests {
             assert!(s.width < 300.0, "{id:?} {s:?}");
             let style = active(small(&t));
             assert_ne!(style.border.width, 0.0, "{id:?}: bordered");
+        }
+    }
+
+    /// #3844: a small kit button's label is drawn centred in its 22 px, not
+    /// against the top edge, in both themes (the ink of "Clear", which has
+    /// no descender).
+    #[test]
+    fn a_small_buttons_label_is_centred_in_it() {
+        use crate::layout_probe::{
+            draw_pixels, find, frame_around, ink_offset, lay_out_frames, lay_out_texts,
+        };
+        let window = iced::Size::new(600.0, 100.0);
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let el = || {
+                small_labelled(
+                    signex_i18n::UserText::new("Clear").into(),
+                    small(&t),
+                    Some(()),
+                )
+            };
+            let label = find(&lay_out_texts(el(), window), "Clear").bounds;
+            let frame = frame_around(&lay_out_frames(el(), window), label);
+            assert!(
+                (frame.height - metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5,
+                "{id:?} {frame:?}"
+            );
+            let pixels = draw_pixels(el(), window);
+            let cols = label.x.ceil() as usize..(label.x + label.width) as usize;
+            let off = ink_offset(&pixels, window.width as usize, frame, cols);
+            assert!(off.abs() <= 1.0, "{id:?}: {off} px off centre");
         }
     }
 

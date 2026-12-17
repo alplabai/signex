@@ -24,7 +24,7 @@ use super::super::wire::MAX_REQUEST_BYTES;
 use super::{app_at_work, line, path, revision, snapshot};
 use crate::app::{Message, Signex};
 
-fn runtime() -> tokio::runtime::Runtime {
+pub(super) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -50,7 +50,7 @@ fn app_and_config(root: &Path) -> (Signex, ListenerConfig, PathBuf) {
     (app, config, dir)
 }
 
-fn scratch() -> tempfile::TempDir {
+pub(super) fn scratch() -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix("snx-1924-live")
         .tempdir()
@@ -83,7 +83,7 @@ async fn read_reply(
     serde_json::from_str(text.trim_end()).unwrap_or(Value::Null)
 }
 
-async fn ask(
+pub(super) async fn ask(
     app: &mut Signex,
     messages: &mut mpsc::Receiver<Message>,
     client: &mut BufReader<UnixStream>,
@@ -95,7 +95,7 @@ async fn ask(
 }
 
 /// Start the listener and take the app through its `ListenerStarted`.
-async fn start(
+pub(super) async fn start(
     app: &mut Signex,
     config: &ListenerConfig,
 ) -> (
@@ -602,7 +602,7 @@ fn a_client_that_never_reads_its_reply_is_dropped_after_the_write_timeout() {
         let (sender, mut messages) = mpsc::channel(4);
         let connection = tokio::spawn(serve_connection_within(
             server_end,
-            Some(7),
+            (Some(7), super::super::ConnectionId::new("live", 1)),
             sender,
             Duration::from_millis(200),
         ));
@@ -939,4 +939,35 @@ fn a_retry_tick_waits_for_a_registry_write_still_running() {
     assert!(!app.agent.registry_in_flight);
     let tick = app.update(Message::Agent(AgentMsg::RegistryRetryTick));
     assert!(tick.units() > 0);
+}
+
+/// A project that fails to resolve for a moment is still open: its entry is
+/// not removed with the entries of the closed ones.
+#[test]
+fn a_project_that_fails_to_resolve_keeps_its_registry_entry() {
+    let root = scratch();
+    let (app, _config, dir) = app_and_config(root.path());
+    let project = app.document_state.projects[0].path.clone();
+    std::fs::create_dir_all(project.parent().unwrap()).unwrap();
+    std::fs::write(&project, "{}").unwrap();
+    let canonical = std::fs::canonicalize(&project).unwrap();
+    let entry = dir
+        .join(super::super::files::REGISTRY_DIR)
+        .join(registry::entry_file_name(&canonical));
+    let owner = registry::Owner {
+        pid: std::process::id(),
+        boot_id: "dddddddddddddddd".into(),
+        endpoint: String::new(),
+    };
+    registry::sync(&dir, &owner, std::slice::from_ref(&project)).unwrap();
+    assert!(entry.exists());
+
+    let moved = project.with_extension("away");
+    std::fs::rename(&project, &moved).unwrap();
+    assert!(registry::sync(&dir, &owner, std::slice::from_ref(&project)).is_err());
+    assert!(entry.exists(), "the open project's entry survived");
+
+    std::fs::rename(&moved, &project).unwrap();
+    registry::sync(&dir, &owner, &[]).unwrap();
+    assert!(!entry.exists(), "a closed project's entry is removed");
 }

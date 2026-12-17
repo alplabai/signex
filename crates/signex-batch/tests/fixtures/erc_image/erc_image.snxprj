@@ -1,0 +1,14 @@
+{
+  "format": "snxprj/1",
+  "name": "erc_image",
+  "dir": "",
+  "schematic_root": "main.snxsch",
+  "pcb_file": null,
+  "sheets": [
+    { "name": "main", "filename": "main.snxsch" }
+  ],
+  "variant_definitions": [],
+  "active_variant": null,
+  "libraries": [],
+  "enable_git": false
+}

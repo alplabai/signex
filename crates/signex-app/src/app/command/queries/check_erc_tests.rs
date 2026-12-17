@@ -385,13 +385,13 @@ fn a_finding_a_net_waiver_hides_is_listed_with_that_net_waiver() {
 
 /// The ERC results, the panel's flags and what Messages was told.
 fn erc_state(app: &Signex) -> (u64, bool, u64, usize, usize, usize) {
-    let ui = &app.ui_state;
+    let erc = &app.document_state.erc;
     (
-        ui.erc_run_generation,
-        ui.erc_running,
-        ui.erc_epoch,
-        ui.erc_violations_by_path.len(),
-        ui.erc_violations.len(),
+        erc.generation,
+        erc.running,
+        erc.epoch,
+        erc.violations_by_path.len(),
+        app.ui_state.erc_violations.len(),
         app.document_state.erc_fallback_noted.len(),
     )
 }
@@ -538,6 +538,12 @@ fn run_erc_says_an_unreadable_rule_set_as_before() {
         "rules": {"schema": 2, "erc": {}}
     }))
     .expect("unknown keys");
+    // A window that read its `User Default` profile says it as before; one
+    // without it names the built-in defaults (#3625, Hakan 2026-12-07:
+    // `rules_undo_routing_tests::run_erc_names_the_rules_used_for_an_unreadable_project_rule_set`).
+    app.document_state.set_machine_rules_origin(
+        crate::app::core::checks::machine_rules::MachineRulesOrigin::UserDefault,
+    );
     let line = "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and this machine's ERC rules (the User Default profile) are used.";
     let id = app.document_state.projects[0].id;
     let mark = crate::diagnostics::newest_entry_id();
@@ -546,8 +552,10 @@ fn run_erc_says_an_unreadable_rule_set_as_before() {
     assert!(app.document_state.erc_fallback_noted.contains(&id));
     // The text is the same in every test, so another test's run may add
     // lines to the shared log meanwhile: at least this run's one. That check
-    // alone can be met by a concurrent test (`erc_run/rules_tests.rs`).
-    let said = logged_lines(mark, "rule set cannot be read by this version");
+    // alone can be met by a concurrent test (`erc_run/rules_tests.rs`). The
+    // filter is this origin's own wording, since a concurrent run without
+    // `User Default` says the built-in defaults (#3625).
+    let said = logged_lines(mark, "(the User Default profile) are used");
     assert!(!said.is_empty(), "{said:?}");
     for (level, stored) in &said {
         assert_eq!(*level, DiagnosticLevel::Warning, "{stored}");
@@ -612,8 +620,9 @@ fn a_check_finds_what_run_erc_finds() {
     let checked = report(&mut app, &top(&dir), &[]);
     app.run_erc_blocking();
     let mut ran: Vec<(String, String)> = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .iter()
         .flat_map(|(path, list)| {
             list.iter()
@@ -671,6 +680,42 @@ fn the_report_names_the_rule_set_it_used() {
     assert_eq!(sha.len(), 64, "{stored}");
 }
 
+/// #3640: a window with no `User Default` profile file whose edit of the
+/// machine's rules could not be written runs the edited rules, and the
+/// check report names them, not the built-in defaults.
+#[test]
+fn a_check_after_an_unsaved_edit_of_the_machine_rules_names_the_edited_rules() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write(&child_path(&dir), child_with_free_wire(100.0));
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::NoProfile);
+    let dangling = |report: &Value| {
+        report["findings"]
+            .as_array()
+            .expect("findings")
+            .iter()
+            .any(|f| f["rule"] == "builtin::dangling_wire_endpoint")
+    };
+    let before = report(&mut app, &top(&dir), &[]);
+    assert!(dangling(&before), "{before}");
+
+    let _ = app.handle_erc_severity_changed(
+        signex_erc::RuleKind::DanglingWire,
+        signex_erc::Severity::Off,
+    );
+    let _ = app.handle_profile_write_finished(&Err("the profile folder is read-only".into()));
+
+    let after = report(&mut app, &top(&dir), &[]);
+    assert!(!dangling(&after), "the edited rules ran: {after}");
+    let rule_set = &after["rule_set"];
+    assert_eq!(rule_set["rule_source"], "edited_unsaved", "{rule_set}");
+    let note = rule_set["rule_source_note"].as_str().unwrap_or_default();
+    assert!(note.contains("edited"), "{rule_set}");
+    assert!(!note.contains("built-in defaults"), "{rule_set}");
+}
+
 /// Run ERC's count of the findings each net waiver hides (the panel's
 /// "hidden" line), one finding hidden.
 #[test]
@@ -691,7 +736,7 @@ fn run_erc_counts_the_one_finding_a_net_waiver_hides() {
         .insert(rule.clone(), ["LONELY".to_string()].into_iter().collect());
     set_rules(&mut app, rules);
     app.run_erc_blocking();
-    let hidden = &app.ui_state.erc_waived_hidden;
+    let hidden = &app.document_state.erc.waived_hidden;
     assert_eq!(
         hidden.get(&(rule, "LONELY".to_string())),
         Some(&1),
@@ -766,7 +811,12 @@ fn another_agent_query_still_names_a_page_it_does_not_read_in_messages() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, name, outside) = project_with_outside_page(&dir);
     let mark = crate::diagnostics::newest_entry_id();
-    let (outcome, _) = as_agent(&mut app, "list_documents", &[]);
+    let (outcome, task) = as_agent(&mut app, "list_documents", &[]);
+    // The head read checks the page on its worker and names it when it lands
+    // (#3745), so the task runs before the page goes.
+    for message in crate::persist::run_task::outputs(task) {
+        let _ = app.update(message);
+    }
     std::fs::remove_file(&outside).ok();
     assert!(
         matches!(outcome, CommandOutcome::Answered(_)),

@@ -11,11 +11,16 @@ use crate::area_touch::{areas_meet, shape_meets_area};
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::free::arc_shapes;
 use crate::index::track_shape;
+use crate::rect::RectNm;
 use crate::region::Polygon;
 use crate::shape::Shape;
 
 /// Twice an area of one mm², in nm².
 const TWICE_NM2_PER_MM2: f64 = 2.0e12;
+
+/// Room for a box rounded to whole nm, so the box test before the exact
+/// one never leaves out copper that touches.
+const BOX_SLACK: i64 = 2;
 
 /// `pieces` less the islands `zone`'s rules drop, and how many were dropped.
 pub(super) fn drop_islands(
@@ -99,8 +104,24 @@ impl NetCopper {
         NetCopper { shapes, areas }
     }
 
+    /// Whether any of it meets `piece`. Copper whose box misses the piece's
+    /// box cannot, so the exact test runs only on the rest (#3946): every
+    /// piece against every net copper was a large share of a fill.
     fn touches(&self, piece: &Polygon) -> bool {
-        self.shapes.iter().any(|s| shape_meets_area(s, piece))
-            || self.areas.iter().any(|a| areas_meet(a, piece))
+        let Some(reach) = piece.bounds().map(|b| b.inflate(BOX_SLACK)) else {
+            return self.shapes.iter().any(|s| shape_meets_area(s, piece))
+                || self.areas.iter().any(|a| areas_meet(a, piece));
+        };
+        let near = |b: Option<RectNm>| b.is_none_or(|b| b.intersects(&reach));
+        (self.shapes.iter())
+            .filter(|s| near(Some(s.aabb())))
+            .any(|s| shape_meets_area(s, piece))
+            || (self.areas.iter())
+                .filter(|a| near(a.bounds()))
+                .any(|a| areas_meet(a, piece))
     }
 }
+
+#[cfg(test)]
+#[path = "islands_tests.rs"]
+mod tests;

@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::widget::{Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_library::library_vcs::{LibraryVcsState, VcsAttention};
 use signex_types::theme::ThemeTokens;
@@ -27,6 +27,7 @@ use super::kit::{
 use super::projects::no_match;
 use super::{StartScreenMsg, StartScreenState, message};
 use crate::app::Message;
+use crate::kit::{bar_faces, inset, metrics};
 use crate::library::messages::LibraryMessage;
 use crate::library::state::ComponentsMountSource;
 use crate::styles::{PillTone, Radii, Spacing, TypeScale, ti, tokens::resolve};
@@ -75,7 +76,8 @@ pub fn loaded_libraries(
         .open_libraries
         .iter()
         .map(|lib| {
-            let scope = library.mount_source_for(&lib.root, &[]);
+            // Runs in `view`: no path is resolved on disk here.
+            let scope = library.open_mount_source(&lib.root);
             let vcs = (scope != ComponentsMountSource::Stock)
                 .then(|| library_folder(&lib.root))
                 .flatten()
@@ -219,21 +221,9 @@ fn header<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, Message> {
         ),
         Space::new().boxed(),
     ))
-    .padding([SP.s + SP.xs / 2.0, SP.l])
+    .padding(inset::xy(SP.l, bar_faces::STEP_S_HALF))
     .width(Length::Fill)
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(Background::Color(band)),
-        border: Border {
-            radius: iced::border::Radius {
-                top_left: corner,
-                top_right: corner,
-                bottom_right: 0.0,
-                bottom_left: 0.0,
-            },
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(bar_faces::top_rounded(band, corner))
     .boxed()
 }
 
@@ -253,7 +243,7 @@ fn library_row<'a>(tokens: &ThemeTokens, i18n: &I18n, lib: &LoadedLibrary) -> El
             .ellipsis(iced::widget::text::Ellipsis::End),
         caption,
     ]
-    .spacing(SP.xs / 2.0)
+    .spacing(metrics::STEP_XS_HALF)
     .width(Length::Fill);
     // A count chip: neutral for global and project libraries alike (#3245).
     let tone = PillTone::Neutral;
@@ -337,7 +327,7 @@ fn vcs_cell<'a>(tokens: &ThemeTokens, i18n: &I18n, lib: &LoadedLibrary) -> Eleme
                 .color(resolve(tokens).ink4)
                 .width(Length::Fill),
         ]
-        .spacing(SP.xs / 2.0)
+        .spacing(metrics::STEP_XS_HALF)
         .boxed(),
     }
 }

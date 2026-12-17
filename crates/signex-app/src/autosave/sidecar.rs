@@ -9,13 +9,18 @@
 //! directory keeps every project clean. The cost is that the name must
 //! encode the document's full path: `<file name>-<hash of the path>.recovery`.
 //!
-//! The sidecar holds exactly the bytes a normal save would write, so a
-//! user can also rescue it by hand (copy it, rename it to `.snxsch`). It
+//! The sidecar holds a complete document a normal open reads, so a user
+//! can also rescue it by hand (copy it, rename it to `.snxsch`). It is not
+//! always byte for byte what Save writes: an autosave embeds the library
+//! bodies, where Save of a project sheet may store them in the project's
+//! table instead. It
 //! is always a different file from the document, and it is written with
 //! [`signex_types::atomic_io::atomic_write`]: a crash mid-autosave leaves
 //! the previous sidecar or the new one, never half of one.
 
 use std::path::{Path, PathBuf};
+
+use crate::app::CaseFold;
 
 use super::keys::{self, KeyForm};
 use super::pending_move;
@@ -73,10 +78,11 @@ fn adopt_legacy_with(
 /// Log each recovery file named for `document` up to case that no key form of
 /// it matches, so a copy stranded by an unknown spelling can be found by hand.
 pub(super) fn log_unmatched_spellings(recovery_dir: &Path, document: &Path) {
-    let Some(name) = document
-        .file_name()
-        .map(|n| n.to_string_lossy().to_lowercase())
-    else {
+    // The fold of the merging key forms (#3819), not `str::to_lowercase`.
+    let fold = |n: &std::ffi::OsStr| {
+        signex_types::path_key::fold_name(&n.to_string_lossy(), CaseFold::from_probe(true))
+    };
+    let Some(name) = document.file_name().map(fold) else {
         return;
     };
     let Ok(entries) = std::fs::read_dir(recovery_dir) else {
@@ -85,7 +91,7 @@ pub(super) fn log_unmatched_spellings(recovery_dir: &Path, document: &Path) {
     let known = keys::all_keys(recovery_dir, document, keys::stable_ignores_case(document));
     let suffix = format!(".{SIDECAR_EXTENSION}");
     for path in entries.flatten().map(|e| e.path()) {
-        let file = path.file_name().map(|n| n.to_string_lossy().to_lowercase());
+        let file = path.file_name().map(fold);
         let stem = file
             .as_deref()
             .and_then(|f| f.strip_suffix(suffix.as_str()))
@@ -102,27 +108,9 @@ pub(super) fn log_unmatched_spellings(recovery_dir: &Path, document: &Path) {
     }
 }
 
-/// Move `from` to `to` without ever replacing a file at `to`: a hard link is
-/// created first (it fails when `to` exists), then the old name is dropped.
-/// Where links are unsupported, an existing `to` is refused and the rename
-/// is used.
-pub(super) fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
-    match std::fs::hard_link(from, to) {
-        Ok(()) => {
-            if let Err(e) = std::fs::remove_file(from) {
-                crate::diagnostics::log_warning(format!(
-                    "{e}: the recovery copy {} now also exists as {}",
-                    from.display(),
-                    to.display()
-                ));
-            }
-            Ok(())
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
-        Err(_) if to.exists() => Err(std::io::ErrorKind::AlreadyExists.into()),
-        Err(_) => std::fs::rename(from, to),
-    }
-}
+/// Move `from` to `to` without ever replacing anything at `to`: the shared
+/// move of [`crate::io_ports::move_no_replace`] (#3750).
+pub(super) use crate::io_ports::move_no_replace;
 
 /// A move found `dst` already holding a copy: keep the newest under `dst` and
 /// set the other aside as `.older`, so neither is deleted and the new path is
@@ -133,27 +121,27 @@ pub(super) fn resolve_taken(dst: &Path, src: &Path, document: &Path) -> Result<(
 
 /// Rename `from` to a free `.older` name next to `current` (never replacing one).
 fn set_aside(from: &Path, current: &Path) -> Result<PathBuf, String> {
-    // Never overwrite an earlier set-aside copy: claim the first free
-    // name (`.older`, `.older.1`, ...) by creating it with `create_new`,
-    // which fails if it exists, so two processes cannot pick one name.
-    // With none free the move is refused, so the document stays
+    // Never overwrite an earlier set-aside copy: the move takes the first
+    // free name (`.older`, `.older.1`, ...) and fails on a taken one, so two
+    // processes cannot pick one name and no empty claim is left behind
+    // (#3750). With none free the move is refused, so the document stays
     // protected by what is on disk.
-    let aside = claim_aside_name(current)?;
-    if let Err(e) = std::fs::rename(from, &aside) {
-        // Do not leave the empty claim behind.
-        if let Err(cleanup) = std::fs::remove_file(&aside) {
-            crate::diagnostics::log_warning(format!(
-                "{cleanup}: could not remove the unused claim {}",
-                aside.display()
-            ));
-        }
-        return Err(format!(
-            "{e}: could not set aside recovery copy {} as {}",
+    match crate::io_ports::move_to_free_slot(from, aside_names(current)) {
+        Ok(Some(aside)) => Ok(aside),
+        Ok(None) => Err(format!(
+            "the recovery copy {} to set aside is gone",
+            from.display()
+        )),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(format!(
+            "no free name to set aside the recovery copy {}",
+            current.display()
+        )),
+        Err(e) => Err(format!(
+            "{e}: could not set aside recovery copy {} beside {}",
             from.display(),
-            aside.display()
-        ));
+            current.display()
+        )),
     }
-    Ok(aside)
 }
 
 fn adopt_one(
@@ -222,37 +210,19 @@ fn adopt_one(
     })
 }
 
-/// Atomically claim the first free set-aside name for `current` by creating an
-/// empty file there. The caller renames the copy over its own claim.
-fn claim_aside_name(current: &Path) -> Result<PathBuf, String> {
+/// The set-aside names for `current`, in the order they are tried:
+/// `.older`, `.older.1`, … `.older.99`.
+fn aside_names(current: &Path) -> impl Iterator<Item = PathBuf> {
     let mut base = current.to_path_buf().into_os_string();
     base.push(".");
     base.push(SUPERSEDED_EXTENSION);
-    for n in 0..100u32 {
+    (0..100u32).map(move |n| {
         let mut name = base.clone();
         if n > 0 {
             name.push(format!(".{n}"));
         }
-        let candidate = PathBuf::from(name);
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(_) => return Ok(candidate),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => {
-                return Err(format!(
-                    "{e}: could not claim a name to set aside the recovery copy {}",
-                    current.display()
-                ));
-            }
-        }
-    }
-    Err(format!(
-        "no free name to set aside the recovery copy {}",
-        current.display()
-    ))
+        PathBuf::from(name)
+    })
 }
 
 /// FNV-1a over `bytes`; also the stamp of a draft without a revision counter.

@@ -7,6 +7,8 @@
 //! origin at the sheet's top-left corner and Y pointing down, the schematic
 //! convention; each consumer applies its own mm → unit mapping.
 
+use signex_types::schematic::Aabb;
+
 use super::{FontStyle, Frame, TitleBlock, TitleBlockCell};
 
 /// Stroke width of the frame lines, in mm.
@@ -67,12 +69,14 @@ pub fn lower_sheet_frame(
     resolve: impl Fn(&str) -> String,
 ) -> Vec<FramePrimitive> {
     let mut out = Vec::new();
-    let margin = frame.border_margin_mm.max(0.0);
-    let inner_w = width_mm - 2.0 * margin;
-    let inner_h = height_mm - 2.0 * margin;
-    if inner_w <= 0.0 || inner_h <= 0.0 {
+    let Some(DrawingArea {
+        margin,
+        inner_w,
+        inner_h,
+    }) = DrawingArea::of(width_mm, height_mm, frame)
+    else {
         return out;
-    }
+    };
 
     if frame.show_border {
         out.push(FramePrimitive::Rect {
@@ -92,6 +96,101 @@ pub fn lower_sheet_frame(
     }
 
     out
+}
+
+/// The sheet inset by the frame's margin, in which the border and the title
+/// block are drawn.
+#[derive(Debug, Clone, Copy)]
+struct DrawingArea {
+    margin: f64,
+    inner_w: f64,
+    inner_h: f64,
+}
+
+impl DrawingArea {
+    /// `None` when the margins leave nothing of a `width_mm` × `height_mm`
+    /// sheet.
+    fn of(width_mm: f64, height_mm: f64, frame: &Frame) -> Option<Self> {
+        let margin = frame.border_margin_mm.max(0.0);
+        let inner_w = width_mm - 2.0 * margin;
+        let inner_h = height_mm - 2.0 * margin;
+        (inner_w > 0.0 && inner_h > 0.0).then_some(Self {
+            margin,
+            inner_w,
+            inner_h,
+        })
+    }
+}
+
+/// Where a title block sits: the drawing area's bottom-right corner, scaled
+/// down to fit a sheet too small for it, never clipped.
+#[derive(Debug, Clone, Copy)]
+struct TitlePlace {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    scale: f64,
+}
+
+impl TitlePlace {
+    /// `None` for a block with no extent.
+    fn of(margin: f64, inner_w: f64, inner_h: f64, block: &TitleBlock) -> Option<Self> {
+        if block.width_mm <= 0.0 || block.height_mm <= 0.0 {
+            return None;
+        }
+        let scale = (inner_w / block.width_mm)
+            .min(inner_h / block.height_mm)
+            .min(1.0);
+        let w = block.width_mm * scale;
+        let h = block.height_mm * scale;
+        Some(Self {
+            x: margin + inner_w - w,
+            y: margin + inner_h - h,
+            w,
+            h,
+            scale,
+        })
+    }
+}
+
+/// Where [`lower_sheet_frame`] draws the drawing border and the title block,
+/// in the same sheet mm: what a layout check reads (#3665).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FrameAreas {
+    /// The inner (drawing-area) border; `None` with the border off or on a
+    /// sheet smaller than its margins.
+    pub inner_border: Option<Aabb>,
+    /// The title block's outline; `None` without one.
+    pub title_block: Option<Aabb>,
+}
+
+/// The [`FrameAreas`] of the frame [`lower_sheet_frame`] draws with the same
+/// arguments.
+pub fn frame_areas(
+    width_mm: f64,
+    height_mm: f64,
+    frame: &Frame,
+    title_block: Option<&TitleBlock>,
+) -> FrameAreas {
+    let Some(area) = DrawingArea::of(width_mm, height_mm, frame) else {
+        return FrameAreas::default();
+    };
+    let DrawingArea {
+        margin,
+        inner_w,
+        inner_h,
+    } = area;
+    let inner_border = frame
+        .show_border
+        .then(|| Aabb::new(margin, margin, margin + inner_w, margin + inner_h));
+    let title_block = title_block
+        .and_then(|block| TitlePlace::of(margin, inner_w, inner_h, block))
+        .map(|p| Aabb::new(p.x, p.y, p.x + p.w, p.y + p.h));
+    FrameAreas {
+        inner_border,
+        title_block,
+    }
 }
 
 fn push_zones(
@@ -189,16 +288,10 @@ fn push_title_block(
     block: &TitleBlock,
     resolve: &impl Fn(&str) -> String,
 ) {
-    if block.width_mm <= 0.0 || block.height_mm <= 0.0 {
+    let Some(TitlePlace { x, y, w, h, scale }) = TitlePlace::of(margin, inner_w, inner_h, block)
+    else {
         return;
-    }
-    let scale = (inner_w / block.width_mm)
-        .min(inner_h / block.height_mm)
-        .min(1.0);
-    let w = block.width_mm * scale;
-    let h = block.height_mm * scale;
-    let x = margin + inner_w - w;
-    let y = margin + inner_h - h;
+    };
     out.push(FramePrimitive::Rect {
         x,
         y,
@@ -578,5 +671,41 @@ mod tests {
     fn a_sheet_smaller_than_its_margins_draws_nothing() {
         let prims = lower_sheet_frame(15.0, 15.0, &Frame::default(), None, |s| s.to_string());
         assert!(prims.is_empty());
+        let areas = frame_areas(15.0, 15.0, &Frame::default(), Some(&standard_title_block()));
+        assert_eq!(areas, FrameAreas::default());
+    }
+
+    /// #3665: the areas a layout check reads are the outlines drawn, on a
+    /// sheet where the block fits and on one where it is scaled down.
+    #[test]
+    fn the_frame_areas_are_the_drawn_border_and_title_block() {
+        let block = standard_title_block();
+        for width in [297.0, 100.0] {
+            let prims = lower_sheet_frame(width, 210.0, &Frame::default(), Some(&block), |s| {
+                s.to_string()
+            });
+            let outline = |line: f64| {
+                prims.iter().find_map(|p| match p {
+                    FramePrimitive::Rect {
+                        x,
+                        y,
+                        w,
+                        h,
+                        width_mm,
+                    } if *width_mm == line => Some(Aabb::new(*x, *y, x + w, y + h)),
+                    _ => None,
+                })
+            };
+            let areas = frame_areas(width, 210.0, &Frame::default(), Some(&block));
+            assert_eq!(areas.inner_border, outline(FRAME_LINE_MM), "{width}");
+            assert_eq!(areas.title_block, outline(TITLE_BLOCK_LINE_MM), "{width}");
+            assert!(areas.inner_border.is_some() && areas.title_block.is_some());
+        }
+        let borderless = Frame {
+            show_border: false,
+            ..Frame::default()
+        };
+        let areas = frame_areas(297.0, 210.0, &borderless, None);
+        assert_eq!(areas, FrameAreas::default());
     }
 }

@@ -348,7 +348,7 @@ impl Signex {
         self.requirements_tab(project_id).running = true;
         Task::perform(
             async move {
-                let ran = tokio::task::spawn_blocking(job)
+                let ran = crate::io_ports::worker::run_job(job)
                     .await
                     .map_err(|error| format!("the check did not finish: {error}"));
                 let board_mm = ran.as_ref().ok().and_then(|(_, measured)| *measured);

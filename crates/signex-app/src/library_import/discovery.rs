@@ -123,14 +123,26 @@ fn absolute_entries(path: Option<&OsString>) -> impl Iterator<Item = PathBuf> + 
 }
 
 /// Every candidate program, in discovery order, de-duplicated by
-/// canonical path; a single-converter variable that names no file is
-/// reported in the second list.
+/// canonical path; a single-converter variable that names no file, or a
+/// relative path, is reported in the second list.
 pub fn candidates(env: &DiscoveryEnv) -> (Vec<PathBuf>, Vec<(PathBuf, ImportError)>) {
     let mut found = Vec::new();
     let mut bad = Vec::new();
     for (var, value) in &env.singles {
         let path = PathBuf::from(value);
         if value.is_empty() {
+            continue;
+        }
+        if !path.is_absolute() {
+            // Checked here and run elsewhere, a relative path could name
+            // two files; list and PATH entries are refused the same way.
+            bad.push((
+                path.clone(),
+                ImportError::OverrideNotAbsolute {
+                    env: var.clone(),
+                    path,
+                },
+            ));
             continue;
         }
         if path.is_file() {
@@ -325,8 +337,12 @@ mod tests {
 
     #[test]
     fn a_bad_single_variable_is_named() {
+        // Absolute on every OS: "/no/such" has no drive on Windows, so the
+        // relative-path refusal would come first.
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("no-such-converter");
         let env = DiscoveryEnv {
-            singles: vec![("SNX_X".into(), "/no/such/converter".into())],
+            singles: vec![("SNX_X".into(), missing.into_os_string())],
             ..Default::default()
         };
         let (found, bad) = candidates(&env);

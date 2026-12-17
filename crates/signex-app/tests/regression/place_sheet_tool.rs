@@ -22,6 +22,7 @@ pub(crate) fn empty_sheet() -> SchematicSheet {
         generator_version: String::new(),
         paper_size: "A4".to_string(),
         root_sheet_page: "1".to_string(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         symbols: Vec::new(),
         wires: Vec::new(),
         junctions: Vec::new(),
@@ -45,6 +46,7 @@ pub(crate) fn empty_sheet() -> SchematicSheet {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         unknown: Default::default(),
         font_family: None,
         typst_release: None,
@@ -163,14 +165,19 @@ fn escape_mid_drag_cancels_and_returns_to_select() {
     assert!(sheets(&app).is_empty(), "no partial sheet after Esc");
 }
 
+/// A right-click mid-drag drops the first corner and keeps the tool; the
+/// next one ends it (Caner, 2026-12-11, #3849).
 #[test]
-fn cancel_drawing_mid_drag_also_cancels() {
+fn cancel_drawing_mid_drag_drops_the_corner_then_the_tool() {
     let tmp = TempDir::new().expect("tempdir");
     let mut app = app_with_sheet_tool(tmp.path().join("root.snxsch"));
 
     click(&mut app, 10.0, 10.0);
     let _ = app.update(Message::Tool(ToolMessage::CancelDrawing));
+    assert_eq!(app.interaction_state.current_tool, Tool::Sheet);
+    assert!(app.interaction_state.shape_anchor.is_none());
 
+    let _ = app.update(Message::Tool(ToolMessage::CancelDrawing));
     assert_eq!(app.interaction_state.current_tool, Tool::Select);
     assert!(app.interaction_state.shape_anchor.is_none());
 }
@@ -231,6 +238,7 @@ fn defaults_are_unique_in_the_parent_and_the_project() {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
@@ -306,6 +314,7 @@ fn defaults_are_unique_across_parents_of_one_project() {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),

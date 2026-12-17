@@ -112,6 +112,36 @@ impl Signex {
         }
     }
 
+    /// What the person is in the middle of on the board at `path` that an
+    /// agent's `restore_revisions` must not cut under, as `person_busy_on`
+    /// says for a sheet (#3915): a shape or route being drawn or a placement
+    /// paused, text typed into Properties or the Polygons panel and not
+    /// entered, or a move armed.
+    pub(crate) fn person_busy_on_board(&self, path: &Path) -> Option<&'static str> {
+        let interaction = &self.interaction_state;
+        let tool = interaction.pcb_tool.as_ref().filter(|s| s.path == path);
+        if tool.is_some_and(|s| !s.points.is_empty() || s.paused.is_some()) {
+            return Some("the person is drawing on this board; try again when the shape is done");
+        }
+        let primitive = &interaction.pcb_primitive;
+        let typed_primitive = !primitive.drafts.is_empty()
+            && (primitive.draft_target.as_ref()).is_some_and(|t| t.board == path);
+        let typed_footprint =
+            (interaction.pcb_footprint_draft.as_ref()).is_some_and(|d| d.board == path);
+        let typed_component = (interaction.pcb_component.draft.as_ref())
+            .is_some_and(|d| d.board == path && !d.texts.is_empty());
+        let polygons = &self.document_view.panel_ctx.pcb_panel.polygons;
+        let typed_pour = polygons.is_for(path)
+            && !(polygons.drafts.is_empty() && polygons.bulk_drafts.is_empty());
+        if typed_primitive || typed_footprint || typed_component || typed_pour {
+            return Some("the person is typing into an item of this board; try again when done");
+        }
+        if (interaction.pcb_carry.as_ref()).is_some_and(|carry| carry.path == path) {
+            return Some("the person has a move armed on this board; try again when it is done");
+        }
+        None
+    }
+
     /// The board at `path` changed: repaint every window that shows it. The
     /// main window's canvas, ratsnest and pick index follow the revision when
     /// it is the active tab; an undocked window keeps its own camera and

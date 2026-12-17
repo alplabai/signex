@@ -65,10 +65,12 @@ impl Signex {
         let ticket = waiting.ticket;
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_notebook_files(&dir, confine.as_deref()))
-                    .await
-                    .map_err(|e| format!("the notebook read stopped: {e}"))
-                    .and_then(|scan| scan)
+                crate::io_ports::worker::run_job(move || {
+                    read_notebook_files(&dir, confine.as_deref())
+                })
+                .await
+                .map_err(|e| format!("the notebook read stopped: {e}"))
+                .and_then(|scan| scan)
             },
             move |scan| {
                 Message::Agent(AgentMsg::AnnotationsListed(Box::new(AnnotationsListed {
@@ -98,7 +100,7 @@ impl Signex {
                     .arg("why", why.clone()),
             },
         };
-        self.finish_waiting_command(waiting, &project, move |_| outcome)
+        self.finish_completed_command(waiting, &project, move |_| outcome)
     }
 }
 

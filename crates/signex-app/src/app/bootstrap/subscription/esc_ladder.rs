@@ -197,6 +197,8 @@ impl OpenOverlays {
             | OverlayId::ActiveBarMenu
             | OverlayId::ComponentsRowContextMenu
             | OverlayId::StartRowContextMenu
+            // Its Esc is `layout_row_menu_escape` (`dispatch/escape.rs`).
+            | OverlayId::LayoutRowMenu
             | OverlayId::LayerTabContextMenu
             | OverlayId::PanelList
             | OverlayId::DockDragZone
@@ -281,9 +283,14 @@ impl OpenOverlays {
             OverlayId::SheetSync => self
                 .sheet_sync_open
                 .then(|| Message::from(crate::app::SheetSyncMsg::CancelRequested)),
+            // A kit modal: its own spec claims Esc first (`kit_modals`).
+            OverlayId::DeviceSheetPicker => None,
             OverlayId::BoardReannotate => self
                 .board_reannotate_open
                 .then(|| Message::from(crate::app::BoardReannotateMsg::CancelRequested)),
+            OverlayId::BoardPadShapes => self
+                .board_pad_shapes_open
+                .then(|| Message::from(crate::app::PadShapesMsg::CancelRequested)),
             OverlayId::CreateRooms => self
                 .create_rooms_open
                 .then(|| Message::from(crate::app::rooms::CreateRoomsMsg::Cancelled)),

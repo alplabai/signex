@@ -2,7 +2,7 @@
 //! binary answers with a check report, compares a later run with an earlier
 //! one, refuses a baseline it does not keep and writes nothing.
 
-mod support;
+use crate::support;
 
 use serde_json::json;
 use support::{jsonl, pins_fixture, run_cli, snapshot, temp_root, without_journals};
@@ -114,6 +114,23 @@ fn a_page_outside_the_project_folder_is_not_read_and_is_named_in_warnings() {
     );
     let named = warnings_naming(&report, &["outside.snxsch", "outside the project folder"]);
     assert!(!named.is_empty(), "{report}");
+}
+
+/// #3887 (Caner, 2026-12-13): the CLI's answer says whether the check
+/// skipped a part: `incomplete` is true with a page it did not read and
+/// false for a run that read every page.
+#[test]
+fn the_answer_says_whether_the_check_skipped_a_page() {
+    let (_guard, root) = temp_root();
+    let fx = pins_fixture(&root);
+    let full = check_main(&fx.project);
+    assert_eq!(full["incomplete"], json!(false), "{full}");
+    assert_eq!(full["warnings"], json!([]), "{full}");
+
+    std::fs::copy(&fx.sheet, root.join("outside.snxsch")).expect("copy");
+    add_page(&fx.project, "../outside.snxsch");
+    let skipped = check_main(&fx.project);
+    assert_eq!(skipped["incomplete"], json!(true), "{skipped}");
 }
 
 /// A FIFO named as a page does not hang a headless check, and is named as a

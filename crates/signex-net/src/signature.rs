@@ -7,14 +7,15 @@
 //! signatures sees exactly the differences the netlist and the hierarchy
 //! would. Net numbers (`N$3`) are not part of it; only what a net contains is.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use signex_types::schematic::{InstancePath, Point, SchematicSheet};
 use uuid::Uuid;
 
+use crate::PointMap;
 use crate::build::{
     SegmentIndex, anchor_point, best_net_name_of, collect_net_labels, collect_terminals,
-    merged_sheet_parent, power_name_carriers, pt_key,
+    logical_connectivity, power_name_carriers, pt_key,
 };
 use crate::uf::{Key, find as uf_find};
 
@@ -62,9 +63,9 @@ pub fn net_signatures(sheet: &SchematicSheet) -> Vec<NetSignature> {
 
 /// The union-find over the sheet's points and the identified nets on it.
 struct Derived {
-    parent: HashMap<Key, Key>,
+    parent: PointMap<Key, Key>,
     wires: Vec<(Point, Point)>,
-    nets: HashMap<Key, NetSignature>,
+    nets: PointMap<Key, NetSignature>,
 }
 
 fn empty_net() -> NetSignature {
@@ -77,7 +78,7 @@ fn empty_net() -> NetSignature {
 }
 
 fn derive(sheet: &SchematicSheet) -> Derived {
-    let mut parent = merged_sheet_parent(sheet);
+    let mut parent = logical_connectivity(sheet).into_parent();
     let wires: Vec<(Point, Point)> = sheet.wires.iter().map(|w| (w.start, w.end)).collect();
     let index = SegmentIndex::new(&wires);
     for pin in sheet.child_sheets.iter().flat_map(|c| c.pins.iter()) {
@@ -87,7 +88,12 @@ fn derive(sheet: &SchematicSheet) -> Derived {
     let labels = collect_net_labels(sheet, &mut parent);
     let power = power_name_carriers(sheet, &mut parent);
 
-    let mut nets: HashMap<Key, NetSignature> = HashMap::new();
+    // At most one net per terminal root, label root and child-sheet pin.
+    let pins: usize = sheet.child_sheets.iter().map(|c| c.pins.len()).sum();
+    let mut nets: PointMap<Key, NetSignature> = PointMap::with_capacity_and_hasher(
+        terminals.len() + labels.len() + pins,
+        Default::default(),
+    );
     for (root, list) in terminals {
         let net = nets.entry(root).or_insert_with(empty_net);
         net.terminals
@@ -113,13 +119,17 @@ fn derive(sheet: &SchematicSheet) -> Derived {
             net.name = name;
         }
     }
-    // A power port names its net even without a label.
+    // A power port names its net even without a label; an unpadded twin of
+    // its value on the net shows instead (#3682).
     for (root, value, ..) in &power {
         if let Some(net) = nets.get_mut(root)
             && net.name.is_empty()
             && !value.is_empty()
         {
-            net.name.clone_from(value);
+            let on_root = (power.iter())
+                .filter(|(r, ..)| r == root)
+                .map(|(_, v, ..)| v.as_str());
+            net.name = crate::build::name_choice::unpadded_or(value, on_root).to_string();
         }
     }
     Derived {
@@ -182,7 +192,7 @@ pub fn net_members(sheet: &SchematicSheet) -> Vec<(NetSignature, BTreeSet<Uuid>)
         mut nets,
         ..
     } = derive(sheet);
-    let mut on_net: HashMap<Key, BTreeSet<Uuid>> = HashMap::new();
+    let mut on_net: PointMap<Key, BTreeSet<Uuid>> = PointMap::default();
     for wire in &sheet.wires {
         let root = uf_find(&mut parent, pt_key(&wire.start));
         on_net.entry(root).or_default().insert(wire.uuid);
@@ -230,6 +240,7 @@ mod tests {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
         sheet
     }

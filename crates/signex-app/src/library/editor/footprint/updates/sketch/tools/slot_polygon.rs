@@ -6,6 +6,7 @@
 //! edit, so it is one undo step, and back to the tool's first click.
 
 use super::ToolClickCtx;
+use crate::app::engine_ids::app_ids;
 use crate::library::editor::footprint::sketch_conflict::mutate_solve_or_revert;
 use crate::library::editor::footprint::sketch_dispatch::report_solve_failure;
 use crate::library::editor::footprint::sketch_warning::{DimensionTool, ToolRefusal};
@@ -14,7 +15,6 @@ use crate::library::editor::footprint::state::{SketchTool, ToolPending};
 use signex_sketch::geom::shapes::{self, PlacedPoint, ShapeParts, ShapeRefusal};
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::plane::PlaneId;
-use signex_types::object_id::UuidV7Ids;
 
 /// The clicks that place a centre: the Slot's two, the Polygon's one.
 pub(super) fn apply(
@@ -101,7 +101,7 @@ fn close_slot(
     let half = shapes::slot_half_width(a_at, b_at, click);
     let a = PlacedPoint { id: a, at: a_at };
     let b = PlacedPoint { id: b, at: b_at };
-    match shapes::slot(plane, a, b, half, &mut UuidV7Ids) {
+    match shapes::slot(plane, a, b, half, &mut app_ids()) {
         Ok(parts) => {
             add_parts(editor, parts, flags);
             editor.gui.state.tool_pending = ToolPending::Idle;
@@ -144,7 +144,7 @@ fn close_polygon(
         return false;
     };
     let centre = PlacedPoint { id: centre, at };
-    match shapes::regular_polygon(plane, centre, click, sides, &mut UuidV7Ids) {
+    match shapes::regular_polygon(plane, centre, click, sides, &mut app_ids()) {
         Ok(parts) => {
             let first = parts.clicked_point;
             add_parts(editor, parts, flags);

@@ -47,13 +47,15 @@ pub enum ColumnKey {
     Footprint,
     Stock,
     Price,
+    /// The row's lifecycle state; hidden unless a view lists it (#1297).
+    Lifecycle,
     /// A parameter, or a min-to-max pair, by name.
     Param(String),
 }
 
 impl ColumnKey {
     /// The row fields, in the order the column picker lists them.
-    pub const ROW_FIELDS: [ColumnKey; 7] = [
+    pub const ROW_FIELDS: [ColumnKey; 8] = [
         ColumnKey::PartNumber,
         ColumnKey::LibraryRef,
         ColumnKey::Description,
@@ -61,6 +63,7 @@ impl ColumnKey {
         ColumnKey::Footprint,
         ColumnKey::Stock,
         ColumnKey::Price,
+        ColumnKey::Lifecycle,
     ];
 
     pub fn param(name: impl Into<String>) -> ColumnKey {
@@ -77,6 +80,7 @@ impl ColumnKey {
             ColumnKey::Footprint => "row:footprint",
             ColumnKey::Stock => "row:stock",
             ColumnKey::Price => "row:price",
+            ColumnKey::Lifecycle => "row:lifecycle",
             ColumnKey::Param(name) => name,
         }
     }

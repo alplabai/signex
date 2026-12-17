@@ -10,10 +10,12 @@ struct Camera {
     // `CameraUniform` — the two layouts must agree byte for byte.
     min_stroke_px: f32,
     min_radius_px: f32,
+    // `CameraUniform::_pad[0]`: device pixels per logical pixel, for
+    // `STYLE_SCREEN_WIDTH` lines; 0 counts as 1.
     // Three scalars, not a vec3: a `vec3<f32>` carries 16-byte alignment in
     // WGSL, which would push the struct to 112 bytes and mismatch the
     // 96-byte `CameraUniform`. wgpu rejects the bind group outright.
-    _pad0: f32,
+    device_px_per_logical_px: f32,
     _pad1: f32,
     _pad2: f32,
 }
@@ -39,6 +41,38 @@ struct VertexOut {
     @location(5) @interpolate(flat) style: u32,
 };
 
+// Whether the target has several samples per pixel (`pipeline::shader_options`).
+// The edge is soft by itself, so such a target must not soften it again: the
+// quad is then a pixel larger on each side, and a pixel is in or out as a whole,
+// by its centre, as on a single-sample target.
+override MULTISAMPLED: bool = false;
+
+// Whether a pixel centre `depth` inside an edge is in. As in rasterization, a
+// left or top edge has the centres on it. `inward` points in from the edge.
+fn centre_is_in(depth: f32, inward: vec2<f32>) -> bool {
+    let is_level = abs(inward.x) < 0.000001;
+    // A slanted edge has hardly a centre on it, and a margin would only take or
+    // drop pixels that the rasterizer does not.
+    let tie = select(0.0, camera.mm_per_px / 256.0, is_level || abs(inward.y) < 0.000001);
+    let has_ties = (is_level && inward.y > 0.0) || (!is_level && inward.x > 0.0);
+    return depth > select(tie, -tie, has_ties);
+}
+
+fn centre_is_in_quad(input: VertexOut) -> bool {
+    let ba = input.p1 - input.p0;
+    let len = max(length(ba), 0.000001);
+    let dir = ba / len;
+    let normal = vec2<f32>(-dir.y, dir.x);
+    let rel = input.world_pos - input.p0;
+    let along = dot(rel, dir);
+    let across = dot(rel, normal);
+    let hw = input.half_width;
+    return centre_is_in(along + hw, dir)
+        && centre_is_in(len + hw - along, -dir)
+        && centre_is_in(across + hw, normal)
+        && centre_is_in(hw - across, -normal);
+}
+
 // Low `style` bit selects the dash pattern — mirrors `LineSegment::STYLE_DASHED`
 // (`crates/signex-gfx/src/primitive/line.rs`).
 const STYLE_DASHED: u32 = 1u;
@@ -47,6 +81,9 @@ const STYLE_DOTTED: u32 = 2u;
 // Bit 2 ends the segment square at its points - mirrors
 // `LineSegment::STYLE_FLAT_ENDS`.
 const STYLE_FLAT_ENDS: u32 = 4u;
+// Bit 3 gives the width in logical screen pixels - mirrors
+// `LineSegment::STYLE_SCREEN_WIDTH`.
+const STYLE_SCREEN_WIDTH: u32 = 8u;
 
 fn sdf_segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
     let pa = p - a;
@@ -68,13 +105,20 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: LineInstance) -> VertexOut {
     // `mm_per_px` converts that pixel floor into the world units this instance
     // is expressed in. `0.0` leaves the width untouched.
     let min_width = camera.min_stroke_px * camera.mm_per_px;
-    let hw = max(inst.width, min_width) * 0.5;
-    let ext = dir * hw;
+    let device_scale = select(camera.device_px_per_logical_px, 1.0, camera.device_px_per_logical_px <= 0.0);
+    let screen_width = inst.width * device_scale * camera.mm_per_px;
+    let width = select(inst.width, screen_width, (inst.style & STYLE_SCREEN_WIDTH) != 0u);
+    let hw = max(width, min_width) * 0.5;
+    var reach = hw;
+    if (MULTISAMPLED) {
+        reach += camera.mm_per_px;
+    }
+    let ext = dir * reach;
 
-    let c0 = inst.p0 - ext + normal * hw;
-    let c1 = inst.p0 - ext - normal * hw;
-    let c2 = inst.p1 + ext + normal * hw;
-    let c3 = inst.p1 + ext - normal * hw;
+    let c0 = inst.p0 - ext + normal * reach;
+    let c1 = inst.p0 - ext - normal * reach;
+    let c2 = inst.p1 + ext + normal * reach;
+    let c3 = inst.p1 + ext - normal * reach;
 
     var world = c2;
     switch (vi) {
@@ -156,6 +200,10 @@ fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
         if (pos_in_period > dash_mm) {
             alpha = 0.0;
         }
+    }
+
+    if (MULTISAMPLED && !centre_is_in_quad(input)) {
+        alpha = 0.0;
     }
 
     return vec4<f32>(input.color.rgb, input.color.a * alpha);

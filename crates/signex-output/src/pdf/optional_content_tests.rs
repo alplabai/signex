@@ -2,7 +2,8 @@
 use std::collections::BTreeSet;
 
 use signex_types::schematic::{
-    HarnessConnector, HarnessEntry, HarnessWire, Junction, Label, LabelType, Point, Symbol, Wire,
+    HarnessConnector, HarnessEntry, HarnessWire, Junction, Label, LabelType, Point, SchDrawing,
+    SchTimingDiagram, Symbol, Wire,
 };
 
 use super::tests::sample_ctx;
@@ -14,7 +15,7 @@ const DNP_PART: uuid::Uuid = uuid::Uuid::from_u128(0x2610);
 
 /// One sheet with a wire and its junction, a signal harness (wire and a
 /// connector with one entry), a part, a part marked DNP (#2610), a power
-/// port and a net label.
+/// port, a net label and a timing diagram (#3522).
 pub(super) fn layered_ctx() -> ExportContext {
     let mut ctx = sample_ctx(1);
     let sheet = &mut ctx.sheets[0].schematic;
@@ -73,6 +74,14 @@ pub(super) fn layered_ctx() -> ExportContext {
     sheet
         .labels
         .push(Label::new("VCC", Point::new(30.0, 20.0), LabelType::Net));
+    sheet
+        .drawings
+        .push(SchDrawing::TimingDiagram(SchTimingDiagram::new(
+            uuid::Uuid::from_u128(0x3522),
+            Point::new(140.0, 100.0),
+            r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#.to_string(),
+            [40.0, 10.0],
+        )));
     ctx
 }
 
@@ -163,6 +172,7 @@ fn layers_write_one_named_group_each_in_list_order() {
             "Net labels and ports",
             "Power ports",
             "Title block and border",
+            "Timing diagrams",
             "Not-fitted parts",
             "Watermark",
         ]
@@ -197,11 +207,12 @@ fn layer_spans_merge_neighbours_of_one_group_and_skip_empty_runs() {
 #[test]
 fn group_names_match_the_layer_list() {
     let names: Vec<&str> = PdfLayer::ALL.iter().map(|l| l.group_name()).collect();
-    assert_eq!(names.len(), 8);
+    assert_eq!(names.len(), 9);
     assert_eq!(names[0], "Wires and buses");
     assert_eq!(names[1], "Signal harnesses");
-    assert_eq!(names[6], "Not-fitted parts");
-    assert_eq!(names[7], "Watermark");
+    assert_eq!(names[6], "Timing diagrams");
+    assert_eq!(names[7], "Not-fitted parts");
+    assert_eq!(names[8], "Watermark");
 }
 
 /// Each group's operand id names it back (`export_schematic_pdf layers=`).
@@ -306,7 +317,7 @@ fn the_not_fitted_group_can_open_hidden() {
 fn written_layers_follow_the_options() {
     assert!(PdfOptions::default().written_layers().is_empty(), "flat");
     let layers = layered(&[], false).written_layers();
-    assert_eq!(layers.len(), 7);
+    assert_eq!(layers.len(), 8);
     assert_eq!(layers.last(), Some(&PdfLayer::NotFittedParts));
     assert_eq!(layered(&[], true).written_layers(), PdfLayer::ALL);
 }
@@ -458,7 +469,7 @@ fn the_watermark_group_always_prints() {
 fn no_watermark_writes_no_watermark_group() {
     let text = export_text(&layered_ctx(), &layered(&[], false));
     let names: Vec<String> = ocg_objects(&text).into_iter().map(|(_, n)| n).collect();
-    assert_eq!(names.len(), 7);
+    assert_eq!(names.len(), 8);
     assert!(!names.iter().any(|n| n == "Watermark"));
 }
 

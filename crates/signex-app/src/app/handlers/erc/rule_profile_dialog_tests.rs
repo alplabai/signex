@@ -11,16 +11,16 @@ use crate::rule_profiles::{self, SaveOutcome};
 fn workspace(tag: &str) -> crate::app::Signex {
     let dir = std::env::temp_dir().join(format!("signex-dlg-{tag}-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
 fn no_project() -> crate::app::Signex {
     let (mut app, _) = crate::app::Signex::new();
     assert!(app.document_state.active_document_project().is_none());
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
@@ -275,7 +275,7 @@ fn the_no_project_dialog_writes_the_user_default_profile_not_prefs() {
     let mut app = no_project();
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     assert_eq!(
-        app.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        app.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Off
     );
 
@@ -301,11 +301,11 @@ fn the_no_project_dialog_writes_the_user_default_profile_not_prefs() {
 
     // Loading it back gives the dialog the same rules (a restart).
     let mut fresh = no_project();
-    fresh.ui_state.machine_rules_loading = true;
+    fresh.document_state.machine_rules.loading = true;
     let _ = fresh.handle_user_default_loaded(&Ok(Some(stored)));
-    assert!(!fresh.ui_state.machine_rules_loading);
+    assert!(!fresh.document_state.machine_rules.loading);
     assert_eq!(
-        fresh.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        fresh.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Off
     );
 
@@ -326,7 +326,7 @@ fn a_pin_matrix_click_with_no_project_is_stored_in_the_profile_too() {
         1,
         "one cell differs from the factory matrix"
     );
-    assert!(!app.ui_state.pin_matrix_overrides.is_empty());
+    assert!(!app.document_state.machine_rules.pin_matrix.is_empty());
 }
 
 #[test]
@@ -372,24 +372,24 @@ fn a_project_with_its_own_rules_leaves_the_machine_rules_alone() {
     let _ = app.handle_store_erc_rules_in_project();
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     let _ = app.handle_pin_matrix_cell_cycled(1, 1);
-    assert!(app.ui_state.erc_severity_override.is_empty());
-    assert!(app.ui_state.pin_matrix_overrides.is_empty());
+    assert!(app.document_state.machine_rules.severity.is_empty());
+    assert!(app.document_state.machine_rules.pin_matrix.is_empty());
     assert!(app.ui_state.profile_writes.is_idle());
 }
 
 #[test]
 fn machine_rules_are_not_editable_until_the_profile_has_loaded() {
     let mut app = no_project();
-    app.ui_state.machine_rules_loading = true;
+    app.document_state.machine_rules.loading = true;
     let task = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     assert_eq!(task.units(), 0);
-    assert!(app.ui_state.erc_severity_override.is_empty());
+    assert!(app.document_state.machine_rules.severity.is_empty());
     assert!(
         app.ui_state.profile_writes.is_idle(),
         "no snapshot of defaults is written"
     );
     assert_eq!(app.handle_pin_matrix_cell_cycled(1, 1).units(), 0);
-    assert!(app.ui_state.pin_matrix_overrides.is_empty());
+    assert!(app.document_state.machine_rules.pin_matrix.is_empty());
 }
 
 #[test]
@@ -399,15 +399,308 @@ fn an_unreadable_user_default_is_reported_and_never_replaced_by_an_edit() {
     std::fs::write(&file, b"{not json").unwrap();
 
     let mut app = no_project();
-    app.ui_state.machine_rules_loading = true;
+    app.document_state.machine_rules.loading = true;
     let why = rule_profiles::load_user_default(lib.path()).unwrap_err();
     let _ = app.handle_user_default_loaded(&Err(why));
-    assert!(!app.ui_state.machine_rules_loading);
+    assert!(!app.document_state.machine_rules.loading);
 
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     let write = app.ui_state.profile_writes.running().cloned().unwrap();
     assert!(write.run(lib.path()).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), b"{not json");
+}
+
+/// #3600: the rules count as the user's `User Default` only once a write of
+/// them landed; a refused write leaves the report saying why the built-in
+/// defaults stand in.
+#[test]
+fn the_rule_source_turns_user_default_only_when_the_profile_write_lands() {
+    let mut app = no_project();
+    let _ = app.handle_user_default_loaded(&Err("bad json".into()));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults",
+        "queued, not yet written"
+    );
+    let _ = app.handle_profile_write_finished(&Err("refused".into()));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+    assert!(app.rule_source_note(false).unwrap().contains("bad json"));
+
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+    assert_eq!(app.rule_source_note(false), None);
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(true),
+        "project"
+    );
+}
+
+/// #3640: with no `User Default` file to hold them, edited machine rules run
+/// as soon as they are edited; until a write of them lands, `rule_source`
+/// and both notes say the edited, unsaved rules ran.
+#[test]
+fn edited_machine_rules_that_are_not_saved_are_reported_as_edited() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    for origin in [
+        MachineRulesOrigin::NoProfile,
+        MachineRulesOrigin::NoConfigFolder,
+    ] {
+        let mut app = no_project();
+        app.document_state.set_machine_rules_origin(origin.clone());
+        let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+        assert_eq!(
+            app.document_state.machine_rules.rule_source(false),
+            "edited_unsaved",
+            "{origin:?}: queued, not yet written"
+        );
+        let _ = app.handle_profile_write_finished(&Err("refused".into()));
+        assert_eq!(
+            app.document_state.machine_rules.rule_source(false),
+            "edited_unsaved",
+            "{origin:?}"
+        );
+        assert_eq!(
+            app.document_state.machine_rules.rule_source(true),
+            "project"
+        );
+        let note = app.rule_source_note(false).expect("a note");
+        assert!(note.contains("edited"), "{origin:?}: {note}");
+        assert!(!note.contains("built-in defaults"), "{origin:?}: {note}");
+        let unreadable = app.unreadable_rules_note();
+        assert!(unreadable.contains("edited"), "{origin:?}: {unreadable}");
+        assert!(
+            !unreadable.contains("built-in defaults"),
+            "{origin:?}: {unreadable}"
+        );
+
+        let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+        let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+        assert_eq!(
+            app.document_state.machine_rules.rule_source(false),
+            "user_default",
+            "{origin:?}"
+        );
+        assert_eq!(app.rule_source_note(false), None, "{origin:?}");
+    }
+}
+
+/// #3818: rules read from `User Default` and then edited are the edited,
+/// unsaved rules until a write of them lands, as #3640 has it for the
+/// built-in defaults; a refused write leaves them so.
+#[test]
+fn edited_user_default_rules_whose_write_fails_are_reported_as_edited() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    let _ = app.handle_profile_write_finished(&Err("refused".into()));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "edited_unsaved"
+    );
+    let note = app.rule_source_note(false).expect("a note");
+    assert!(note.contains("edited"), "{note}");
+
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}
+
+/// #3818: a write that lands while a later edit's write still waits does
+/// not make that edit saved; when the later write fails, the edited rules
+/// are reported.
+#[test]
+fn a_later_edit_whose_write_fails_after_an_earlier_one_landed_is_reported_as_edited() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+    let _ = app.handle_profile_write_finished(&Err("refused".into()));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "edited_unsaved"
+    );
+}
+
+/// #3625: before the boot read of `User Default` lands, a window's check
+/// says the profile is not read yet; a hermetic headless run says no profile
+/// was named. Both run the built-in defaults.
+#[test]
+fn the_built_in_defaults_note_tells_a_window_from_a_hermetic_run() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    assert_eq!(
+        app.document_state.machine_rules.origin,
+        MachineRulesOrigin::NotRead
+    );
+    let window = app.rule_source_note(false).expect("a note");
+    assert!(window.contains("has not been read yet"), "{window}");
+    assert!(!window.contains("no rule profile was named"), "{window}");
+
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Hermetic);
+    let hermetic = app.rule_source_note(false).expect("a note");
+    assert!(hermetic.contains("no rule profile was named"), "{hermetic}");
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+    assert_eq!(app.rule_source_note(true), None);
+}
+
+/// #3625: a profile a run named with `--rules` is reported by its name; a
+/// project's own rules win and the note says the profile was not used; the
+/// unreadable-project-rules warning names it.
+#[test]
+fn a_profile_the_run_named_is_reported_by_its_name() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    assert_eq!(app.rule_source_note(true), None, "a window says nothing");
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Named {
+            name: "Quiet".into(),
+            is_user_default: false,
+        });
+    let machine = &app.document_state.machine_rules;
+    assert_eq!(machine.rule_source(false), "named_profile");
+    assert_eq!(machine.rule_source(true), "project");
+    assert_eq!(app.rule_source_note(false), None);
+    let not_used = app.rule_source_note(true).expect("a note");
+    assert!(not_used.contains("\"Quiet\" was not used"), "{not_used}");
+    let unreadable = app.unreadable_rules_note();
+    assert!(unreadable.contains("\"Quiet\""), "{unreadable}");
+    assert!(!unreadable.contains("User Default"), "{unreadable}");
+
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Named {
+            name: "User Default".into(),
+            is_user_default: true,
+        });
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}
+
+/// #3625: the line about entries from a newer Signex names the profile that
+/// was read, `User Default` or the one a run named with `--rules`.
+#[test]
+fn the_newer_entries_line_names_the_profile_read() {
+    let _ = crate::diagnostics::init_logging();
+    let mut app = no_project();
+    let mut profile = signex_types::project::RuleProfile::new(
+        "Quiet",
+        "1",
+        signex_types::project::ErcRules::default(),
+    );
+    profile
+        .erc
+        .severity
+        .insert("rule_from_a_newer_build".into(), "off".into());
+    let since = crate::diagnostics::newest_entry_id();
+
+    let _ = app.handle_user_default_loaded(&Ok(Some(profile)));
+
+    let said: Vec<String> = crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|e| Some(e.id) > since && e.message.contains("entries from a newer Signex"))
+        .map(|e| e.message.clone())
+        .collect();
+    // Concurrent tests may log their own profile's line; this one's is there.
+    assert!(
+        said.iter()
+            .any(|line| line.starts_with("The Quiet rule profile holds 1 ")),
+        "{said:?}"
+    );
+}
+
+/// #3625: the warning about a project's unreadable rule set names the rules
+/// that ran instead, by where the machine's rules came from.
+#[test]
+fn the_unreadable_project_rules_note_names_the_rules_that_ran() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    let cases = [
+        (
+            MachineRulesOrigin::UserDefault,
+            "(the User Default profile)",
+        ),
+        (
+            MachineRulesOrigin::Named {
+                name: "Quiet".into(),
+                is_user_default: false,
+            },
+            "\"Quiet\" that --rules names",
+        ),
+        (
+            MachineRulesOrigin::Hermetic,
+            "built-in defaults are used (no rule profile was named",
+        ),
+        (MachineRulesOrigin::NotRead, "built-in defaults are used."),
+        (MachineRulesOrigin::NoProfile, "built-in defaults are used."),
+        (
+            MachineRulesOrigin::NoConfigFolder,
+            "built-in defaults are used.",
+        ),
+        (
+            MachineRulesOrigin::Unreadable("bad".into()),
+            "built-in defaults are used.",
+        ),
+    ];
+    for (origin, says) in cases {
+        app.document_state.set_machine_rules_origin(origin.clone());
+        let note = app.unreadable_rules_note();
+        assert!(note.contains("cannot be read by this version"), "{note}");
+        assert!(note.contains(says), "{origin:?}: {note}");
+        let user_default = matches!(origin, MachineRulesOrigin::UserDefault);
+        assert_eq!(
+            note.contains("User Default"),
+            user_default,
+            "{origin:?}: {note}"
+        );
+    }
+}
+
+/// #3625: with no config folder there is no profile to read later, so the
+/// note says so, and the boot read's "no file" answer does not change it.
+#[test]
+fn with_no_config_folder_the_note_promises_no_later_read() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::NoConfigFolder);
+    let _ = app.handle_user_default_loaded(&Ok(None));
+    assert_eq!(
+        app.document_state.machine_rules.origin,
+        MachineRulesOrigin::NoConfigFolder
+    );
+    let note = app.rule_source_note(false).expect("a note");
+    assert!(note.contains("no config folder"), "{note}");
+    assert!(!note.contains("not been read yet"), "{note}");
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
 }
 
 #[test]
@@ -433,7 +726,7 @@ fn loading_a_profile_with_rules_from_a_newer_build_keeps_the_known_ones() {
         .insert("future_rule".into(), "error".into());
     let _ = app.handle_user_default_loaded(&Ok(Some(profile)));
     assert_eq!(
-        app.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        app.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Off
     );
 }
@@ -445,7 +738,7 @@ fn the_dialog_says_when_the_machine_rules_are_loading_or_not_saving() {
     let mut app = no_project();
     assert_eq!(app.machine_rules_notice(), None);
 
-    app.ui_state.machine_rules_loading = true;
+    app.document_state.machine_rules.loading = true;
     assert!(app.machine_rules_notice().unwrap().contains("Loading"));
     let _ = app.handle_user_default_loaded(&Err("bad json".into()));
     let notice = app.machine_rules_notice().unwrap();
@@ -534,8 +827,8 @@ fn a_refused_migration_keeps_the_machine_rules_read_only_for_the_session() {
         0
     );
     assert_eq!(app.handle_pin_matrix_cell_cycled(1, 1).units(), 0);
-    assert!(app.ui_state.erc_severity_override.is_empty());
-    assert!(app.ui_state.pin_matrix_overrides.is_empty());
+    assert!(app.document_state.machine_rules.severity.is_empty());
+    assert!(app.document_state.machine_rules.pin_matrix.is_empty());
     assert!(
         app.ui_state.profile_writes.is_idle(),
         "nothing queued, nothing written"

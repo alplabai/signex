@@ -484,6 +484,14 @@ impl Signex {
             &msg,
             FootprintEditorMsg::Renumber(crate::library::editor::footprint::RenumberMsg::Started)
         );
+        // What a landing solve logged, on its worker and here, goes to the
+        // moves that owed it (#3687).
+        let landing = match &msg {
+            FootprintEditorMsg::SketchSolved { logged, .. } => {
+                Some((logged.clone(), crate::app::agent::RequestMessages::begin()))
+            }
+            _ => None,
+        };
         if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
             let move_by_was_open = editor.gui.state.move_by_modal.is_some();
             apply_footprint_primitive_edit(editor, msg);
@@ -507,6 +515,9 @@ impl Signex {
             let redundancy = dispatch_redundancy(editor, &path).map(Message::Library);
             self.refresh_panel_ctx();
             self.finish_editor_edit(&path, replay_probe);
+            if let Some((worker, caught)) = landing {
+                self.owed_solve_landed_said(&path, &worker, caught);
+            }
             return Task::batch([answered, solve, redundancy, focus, pins]);
         }
 
@@ -634,8 +645,9 @@ impl Signex {
     }
 
     /// [`Self::refresh_primitive_cache_for`] on this thread, for the save
-    /// that is blocking by design (`save_primitive_tab_blocking`), which
-    /// has no task to return.
+    /// that is blocking by design (`save_primitive_tab_blocking`, tests
+    /// only), which has no task to return.
+    #[cfg(test)]
     fn refresh_primitive_cache_blocking(&mut self, path: &std::path::Path) {
         let Some(root) = self.library_root_containing(path) else {
             return;

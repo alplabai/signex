@@ -8,8 +8,8 @@ fn close(a: Point, b: Point) -> bool {
     (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9
 }
 
-fn dimension(start: Point, end: Point, offset: f64) -> LinearDimension {
-    LinearDimension::new(Uuid::from_u128(1), start, end, offset)
+fn dimension(start: Point, end: Point, offset: f64) -> BoardDimension {
+    BoardDimension::new(Uuid::from_u128(1), start, end, offset)
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn a_dimension_of_one_point_or_a_number_that_is_not_finite_draws_nothing() {
 fn a_dimension_round_trips_through_json() {
     let d = dimension(p(0.0, 0.0), p(3.0, 4.0), -1.5);
     let json = serde_json::to_string(&d).unwrap();
-    let back: LinearDimension = serde_json::from_str(&json).unwrap();
+    let back: BoardDimension = serde_json::from_str(&json).unwrap();
     assert_eq!(back, d);
 }
 

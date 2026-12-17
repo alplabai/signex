@@ -156,7 +156,7 @@ fn the_pdf_text_follows_the_language() {
     assert_eq!(shown(&app), "SHEETS");
 }
 
-/// Folded sections say what they hold: "4 of 9" boxes of Schematics
+/// Folded sections say what they hold: "5 of 10" boxes of Schematics
 /// include, "3 on" of Bookmarks and Nets, the logical structure, and the
 /// ticked sheets.
 #[test]
@@ -169,8 +169,9 @@ fn folded_sections_show_their_summaries() {
         .map(|(k, _)| k.clone())
         .collect();
     let options = &mut preview.pdf_options;
-    // Schematics include: No-ERC, No-Connect, Notes and Collapsed notes
-    // (Compile Masks and Differential Pairs are off by default).
+    // Schematics include: No-ERC, No-Connect, Notes, Collapsed notes and
+    // Timing diagrams (Compile Masks and Differential Pairs are off by
+    // default).
     options.include_parameter_sets = false;
     options.include_probes = false;
     options.include_blankets = false;
@@ -181,7 +182,7 @@ fn folded_sections_show_their_summaries() {
     options.use_physical_structure = false;
 
     let texts = texts_of(app.view_pdf_settings_column(&preview), COLUMN);
-    for summary in ["3 of 4", "4 of 9", "3 on", "Logical"] {
+    for summary in ["3 of 4", "5 of 10", "3 on", "Logical"] {
         assert!(texts.iter().any(|t| t == summary), "{summary}: {texts:#?}");
     }
     // Folded: their boxes are not drawn.
@@ -646,4 +647,38 @@ fn the_dialog_window_names_the_file_and_its_sheets() {
         .detached_modal_subtitle(ModalId::PrintPreview)
         .map(|s| s.replace(['\u{2068}', '\u{2069}'], ""));
     assert_eq!(subtitle.as_deref(), Some("dcdc.snxsch · 4 sheets"));
+}
+
+/// #3522 (mockup rows 111 and 168): Schematics include has a Timing
+/// diagrams box, on by default, and the layer list a Timing diagrams row
+/// right after Title block and border. The box sets the option and is the
+/// one PDF option that redraws the pages.
+#[test]
+fn timing_diagrams_have_an_include_box_and_a_layer_row() {
+    let (mut app, _task) = Signex::new();
+    let mut preview = four_sheets();
+    preview.dialog.layers.is_on = true;
+    assert!(preview.pdf_options.include_timing_diagrams);
+    let texts = texts_of(app.view_pdf_settings_column(&preview), COLUMN);
+    let rows: Vec<usize> = (texts.iter().enumerate())
+        .filter(|(_, t)| *t == "Timing diagrams")
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(rows.len(), 2, "the box and the layer row: {texts:#?}");
+    let title = texts.iter().position(|t| t == "Title block and border");
+    assert!(
+        title.is_some_and(|at| rows.contains(&(at + 1))),
+        "{texts:#?}"
+    );
+    assert!(PdfOptionMsg::TimingDiagramsToggled(false).redraws_pages());
+    assert!(!PdfOptionMsg::BookmarkSheetsToggled(false).redraws_pages());
+    app.document_view.preview = Some(preview);
+    let _ = app.update(PdfOptionMsg::TimingDiagramsToggled(false).into());
+    let options = &app
+        .document_view
+        .preview
+        .as_ref()
+        .expect("open")
+        .pdf_options;
+    assert!(!options.include_timing_diagrams);
 }

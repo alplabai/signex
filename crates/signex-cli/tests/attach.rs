@@ -5,7 +5,7 @@
 //! the real binary does with the registry, the token file and the socket.
 #![cfg(unix)]
 
-mod support;
+use crate::support;
 
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -240,6 +240,14 @@ impl FakeApp {
             .filter(|request| request["id"] != "document_info")
             .collect()
     }
+
+    /// The `document_info` lookups it was sent so far, in order.
+    fn lookups(&self) -> Vec<Value> {
+        let sent = self.requests.lock().unwrap().clone();
+        sent.into_iter()
+            .filter(|request| request["id"] == "document_info")
+            .collect()
+    }
 }
 
 fn answered(data: Value, changed: &[&str]) -> Value {
@@ -353,6 +361,28 @@ fn a_run_with_the_project_open_in_a_running_app_runs_there_and_prints_the_headle
     assert_eq!(snapshot(&w.fx.dir), before, "the CLI wrote a file");
     // The app's entry is not the run's to touch.
     assert_eq!(w.entry().unwrap()["kind"], "gui");
+}
+
+/// #3625: `--rules` names the profile a headless run boots with; a running
+/// Signex checks with its own rules, so an attached run refuses it before
+/// anything is sent, as `--trust-origin`.
+#[test]
+fn rules_is_refused_when_the_run_attaches() {
+    let w = world();
+    let app = w.app(&[]);
+
+    let commands = jsonl(&[json!({"id": "list_documents"})]);
+    let out = w.cli(&["run", w.project(), "--rules", "user_default"], &commands);
+    let sent = app.finish();
+
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    assert!(out.lines.is_empty(), "{}", out.stdout);
+    assert!(
+        out.stderr.contains("--rules applies to a headless run"),
+        "{}",
+        out.stderr
+    );
+    assert!(sent.is_empty(), "a request reached the app: {sent:?}");
 }
 
 #[test]
@@ -782,6 +812,34 @@ fn an_attached_project_save_goes_through_when_every_file_it_writes_is_inside() {
     assert_eq!(sent[0]["args"]["document"], PROJECT_DOC);
 }
 
+/// #3767: an attached save asks the app about its document once; what the
+/// save writes is checked on the same answer the confinement checked.
+#[test]
+fn an_attached_save_asks_about_its_document_once() {
+    let w = world();
+    let done = json!({"id": "save_document", "status": "ran", "messages": [], "changed": []});
+    let inside = w.fx.dir.join("libs").join("mine.snxlib");
+    let app = w.app_saving(&[done], vec![inside.to_str().unwrap().into()]);
+
+    let out = w.cli(
+        &[
+            "run",
+            w.project(),
+            "save_document",
+            "--arg",
+            &format!("document={PROJECT_DOC}"),
+            "--save",
+        ],
+        "",
+    );
+
+    assert_eq!(out.lines[0]["status"], "ran", "{}", out.stdout);
+    let lookups = app.lookups();
+    assert_eq!(app.finish().len(), 1);
+    assert_eq!(lookups.len(), 1, "{lookups:?}");
+    assert_eq!(lookups[0]["args"]["document"], PROJECT_DOC);
+}
+
 /// A pending library outside the run's folders refuses the whole save: nothing
 /// is sent to the app, and the refusal names that file.
 #[test]
@@ -898,6 +956,45 @@ fn a_pin_query_cannot_reach_another_open_projects_part() {
         "the other project's query was sent: {sent:?}"
     );
     assert_eq!(sent[0]["args"]["document"], SHEET_A);
+}
+
+/// #3516: `render_view` with no `document` draws the person's active tab. When
+/// that is another open project's sheet, the answer (its path and its image)
+/// is refused; a render of this run's own sheet comes through whole.
+#[test]
+fn a_render_of_another_projects_active_sheet_is_refused() {
+    let w = world();
+    let sheet = w.fx.sheet.to_str().unwrap().to_string();
+    let render = |path: &str, project: &str| {
+        json!({"id": "render_view", "status": "answered", "messages": [], "changed": [],
+            "data": {"document": {"id": "d", "kind": "schematic", "path": path,
+                "project": {"path": project}},
+                "media_type": "image/png", "png_base64": "SECRET-IMAGE"}})
+    };
+    let app = w.app(&[
+        render(OTHER_PROJECT_SHEET, "/somewhere/else/ProjectB/B.snxprj"),
+        render(&sheet, w.project()),
+    ]);
+    let commands = jsonl(&[
+        json!({"id": "render_view"}),
+        json!({"id": "render_view", "args": {"document": SHEET_A}}),
+    ]);
+    let out = w.cli(&["run", w.project(), "--keep-going"], &commands);
+    app.finish();
+
+    assert_eq!(out.lines.len(), 2, "{}", out.stdout);
+    assert_eq!(out.lines[0]["status"], "refused", "{}", out.lines[0]);
+    let reason = out.lines[0]["reason"].as_str().unwrap();
+    assert!(reason.contains("outside the folders"), "{reason}");
+    for leaked in ["somewhere/else", "SECRET-IMAGE"] {
+        assert!(
+            !out.lines[0].to_string().contains(leaked),
+            "{leaked} leaked: {}",
+            out.lines[0]
+        );
+    }
+    assert_eq!(out.lines[1]["status"], "answered", "{}", out.lines[1]);
+    assert_eq!(out.lines[1]["data"]["document"]["path"], sheet);
 }
 
 /// Sent with no `document`, the app would act on the person's active

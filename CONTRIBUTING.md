@@ -91,8 +91,31 @@ sudo apt-get install -y \
 git clone https://github.com/alplabai/signex.git
 cd signex
 cargo build --workspace
-cargo run -p signex-app
+cargo run -p signex-app            # debug build, for development
+cargo run --release -p signex-app  # optimised build, to use or time Signex
 ```
+
+The debug build is for working on Signex: it builds faster but runs many
+times slower, so drawing and the response to the mouse lag on larger designs.
+To use Signex, or to judge or report its speed, build with `--release`;
+performance numbers and bug reports about speed need a release build
+(`docs/PERFORMANCE.md`).
+
+Debug builds keep only file and line debug info, as CI does, which makes
+building and linking faster. To see local variables in a debugger, build with
+`CARGO_PROFILE_DEV_DEBUG=full cargo build`.
+
+For faster builds, you can run the compiler's front end on several threads.
+It is an unstable option, so it needs nightly Rust or `RUSTC_BOOTSTRAP=1`:
+
+```bash
+RUSTC_BOOTSTRAP=1 RUSTFLAGS="-Zthreads=8" cargo build -p signex-app
+```
+
+On a 16-thread machine this cut a clean build by about 12 % (221 s to 194 s)
+and a one-line edit's rebuild by about 1 s (#3969). Keep it in your shell, never in
+`.cargo/config.toml`: that file also drives CI and release builds, which stay
+on the stable compiler without unstable options.
 
 The release packages for Linux are built on Ubuntu 22.04 so they need glibc
 2.35 or newer (`scripts/check_glibc_ceiling.sh`, #1688); a build from source
@@ -119,7 +142,7 @@ CI hard gates — see "Merge rules for `trunk`" below. The repo-level gates CI
 runs in its `lint · repo gates` job are plain scripts you can run locally:
 
 ```bash
-bash scripts/check_arch_guard.sh        # crate dependency edges vs scripts/arch-edges.txt
+bash scripts/check_arch_guard.sh        # crate dependency edges vs scripts/arch-edges.txt, and crate roles
 bash scripts/check_core_guard.sh        # app/core/ free of UI, runtimes, IO and the rest of the app (ADR-0006)
 bash scripts/check_file_size.sh         # god-file ratchet
 bash scripts/check_discarded_tasks.sh   # no `let _ =` on an iced::Task
@@ -127,14 +150,16 @@ bash scripts/check_lint_lockstep.sh     # workspace lints present in every membe
 bash scripts/check_layer_ratchet.sh   # layer-crossing counts vs scripts/layer-ratchet-baseline.txt
 bash scripts/check_style_ratchet.sh   # hand-written styles, raw colours, numeric padding vs scripts/style-ratchet-baseline.txt
 bash scripts/check_footprint_state_imports.sh # footprint editor state/ imports no iced, I18n rendering or widget types (one named exception)
-bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine-ids-allowlist.txt
-bash scripts/check_io_census.sh      # production IO only at scripts/io-census-baseline.txt, outside shell-own paths (needs ast-grep 0.51.1 as in CI, jq; docs/architecture/io-census.md)
+bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine-ids-allowlist.txt, app UuidV7Ids only at scripts/app-ids-allowlist.txt
+bash scripts/io-census/collect_facts.sh -o facts.jsonl && IO_CENSUS_FACTS=facts.jsonl bash scripts/check_io_census.sh  # production IO only at scripts/io-census-baseline.txt, outside shell-own paths (needs ast-grep 0.51.3 as in CI, jq, cargo-dylint; docs/architecture/io-census.md)
 bash scripts/check_domain_io.sh       # its clippy half: every banned call in the DOMAIN crates is a census hit (builds; needs ast-grep, jq)
 bash scripts/check_app_catch_unwind.sh # app catch_unwind count may only fall (needs ast-grep, jq)
+bash scripts/check_ambient_origin.sh  # agent.origin / agent.serving touches and agent_peer() / with_origin(..) calls may only fall, to 0 in ADR-0008 SS-1 (needs ast-grep, jq)
 bash scripts/check_projector_writes.sh # app/projector writes no core state and calls no wrapper (needs ast-grep, jq)
 bash scripts/check_core_outside_writes.sh # writes to the slice 4 field groups from outside the core match scripts/core-outside-writes.txt (needs ast-grep, jq)
 bash scripts/check_seam_tab_reads.sh  # tabs / active_tab uses in the seam modules match scripts/seam-tab-reads-baseline.txt (needs ast-grep, jq)
 bash scripts/check_document_load_seam.sh # only the load wrappers call app/state/document_load (needs ast-grep, jq)
+bash scripts/check_test_mod_cfg.sh    # every mod that loads a test-named file (`*_tests.rs`, `tests/`, `test_support.rs`, `test_adapter/`) is under a test cfg (needs ast-grep, jq)
 bash scripts/changelog_assemble.sh --check   # changelog.d fragments
 ```
 
@@ -277,6 +302,31 @@ main     ← stable releases only (protected, requires PR + approval)
    ([Claiming an issue](#claiming-an-issue), step 3)
 8. Push and open a PR against `trunk`, with `Closes #N` in the body
 
+### Batch PRs: one record per issue
+
+A PR that closes more than one issue (a batch) carries, in its body, one row
+per issue in the **Per-issue record** table of the PR template (#3337). A
+reader later has to tell from the PR which issue touched what and which issue
+allowed each behaviour change; the changelog fragments describe the change for
+users and do not answer that.
+
+| Column | What goes in it |
+|---|---|
+| **Issue** | `#N`, one row per issue. A `Closes #N` line for each one stays in the body too. |
+| **Where it touches** | The crates, modules and files the issue changed, or the editor area (schematic, PCB, footprint, library, app shell) when the list is long. |
+| **Behaviour changes** | Every existing behaviour the issue changes or removes: a test assertion, a menu, keymap or command row, a documented decision, a default value. Name the issue comment or `docs/DECISIONS.md` row that allows each one. Write "None" when there are none. |
+| **Tests** | The tests that pin the new behaviour, by name. |
+
+Review checks the table against the diff: a changed file or a changed
+assertion that no row explains is a review finding. A behaviour change a
+maintainer decided also gets its own row in
+[`docs/DECISIONS.md`](docs/DECISIONS.md) (a new row that names the row it
+changes, as the log's header says; the old row only gains a "superseded by"
+note), and the area's doc is updated in the same PR, as for any other PR.
+
+A PR that closes one issue can keep the plain **Changes** list; the table is
+for batches.
+
 ### Changelog fragments
 
 Do **not** edit `CHANGELOG.md` in a PR: every merge would make every other open
@@ -393,17 +443,27 @@ In short:
   `scripts/arch-edges.txt` and keeps domain crates off the UI/GPU stack. A new
   crate edge is a design change: name the edge and its reason in the PR
   description. A domain crate never gains an edge onto the UI/GPU stack.
-  `--generate` only regenerates the table after that decision), the god-file and
+  `--generate` only regenerates the table after that decision. **A new crate
+  needs a role**: `[package.metadata.signex] role = "..."` in its
+  `Cargo.toml`, one of `domain`, `adapter`, `app`, `mixed`, and the same
+  line in `scripts/arch-roles.txt`. Roles only tighten against the base: a
+  new crate does not start as `mixed`, no crate moves to `mixed`, and a
+  `domain` crate keeps its role. An `app` or
+  `adapter` crate is also listed in `dylint.toml` `[signex_arch.roles]`. A
+  domain crate depends only on domain crates. See
+  `docs/architecture/crate-roles.md`), the god-file and
   discarded-Task ratchets, lint lockstep and the changelog fragment check). A
   PR that touches only prose skips the Rust jobs and still gets a green
-  `ci · required` from the lint job. The `cargo-deny` sources/advisories steps
-  stay informational and don't block.
-- The macOS test jobs run on trunk pushes, nightly, manual runs and PRs
-  labelled `ci:macos`; `check · macos-latest` still runs on every PR. When a
-  PR touches platform code (window chrome, keymaps, file paths,
+  `ci · required` from the lint job. The `cargo-deny` licenses and sources steps
+  block; the advisories step stays informational.
+- The macOS test jobs run nightly, on manual runs and on PRs labelled
+  `ci:macos`, not on trunk pushes; `check · macos-latest` still runs on every
+  PR. When a PR touches platform code (window chrome, keymaps, file paths,
   `cfg(target_os)` code), add the label, then "Re-run all jobs" (or push).
 - PRs merge through the **merge queue**, which squashes: one logical change,
   one commit.
+- A merge waits until the trunk run of the previous merge has finished
+  green, so a red trunk is always traced to one merge (#3337).
 
 ## Good First Issues
 
@@ -511,7 +571,9 @@ Every new id is a UUID v7: call `Uuid::now_v7()`. Engine code
 (`crates/signex-engine`) mints none: it takes new ids from the caller's
 `signex_types::object_id::IdSource`, as operands or through
 `Engine::set_id_source` (ADR-0006); `scripts/check_engine_ids.sh` enforces
-it. `clippy.toml` disallows
+it. App code takes the caller ids it mints from `app::engine_ids::app_ids`,
+the source the app also sets on every engine, never its own `UuidV7Ids`; the
+same script checks that (#3820). `clippy.toml` disallows
 `Uuid::new_v4()`, and CI runs clippy with `-D warnings`, so a new v4 call fails
 the build. (The workspace lists `uuid` without `v4`, but a dependency turns
 that feature back on, so the lint is the real guard.)
@@ -555,10 +617,6 @@ rather than FSL so that a contribution can ship in every Signex edition,
 including Signex Pro. The licence self-declaration in the pull request
 template and the license-guard checks described below apply to every pull
 request.
-
-A Contributor License Agreement is planned. Once it is published, a bot will
-ask for it on each pull request and enforce it, and it replaces the
-Apache-2.0 inbound grant above.
 
 ## License compliance for contributions
 

@@ -30,7 +30,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{Origin, Outcome, RefusalKind, TestAdapter};
 use crate::command::catalog::{Operand, OperandKind, all_command_ids, metadata_for};
@@ -48,6 +48,47 @@ const KNOWN_HANGS: &[(&str, &str)] = &[];
 /// not under test, and a slow runner stalling one of the walk's ~6,500 setup
 /// deliveries must not fail the walk (#3534).
 const DELIVER_LIMIT: Duration = Duration::from_secs(5);
+
+/// A step at least this slow is printed with its time, so a `--nocapture`
+/// run on a slow runner shows how near setup and the calls under test come
+/// to their limits (#3546; what to read from it: docs/PERFORMANCE.md).
+const SLOW_STEP: Duration = Duration::from_secs(1);
+
+/// The slowest step of each kind the walk timed (`setup`, `handler`,
+/// `delivery`), with what it was. The walk prints them at its end, so every
+/// run shows how near setup and the calls under test came to their limits,
+/// not only a run with a step past [`SLOW_STEP`] (#3546).
+#[derive(Default)]
+struct Slowest {
+    steps: BTreeMap<&'static str, (Duration, String)>,
+}
+
+impl Slowest {
+    /// Time `what` of `step` since `started`.
+    fn note(&mut self, step: &'static str, what: &str, started: Instant) {
+        self.record(step, what, started.elapsed());
+    }
+
+    /// Print `what` of `step` when it is slow; keep it when it is the
+    /// slowest of its step so far.
+    fn record(&mut self, step: &'static str, what: &str, took: Duration) {
+        if took >= SLOW_STEP {
+            eprintln!("SLOW {step} {what}: {took:?}");
+        }
+        let slowest = self.steps.entry(step).or_default();
+        if took > slowest.0 {
+            *slowest = (took, what.to_string());
+        }
+    }
+
+    /// One line per step: `slowest <step> <what>: <time>`.
+    fn lines(&self) -> Vec<String> {
+        self.steps
+            .iter()
+            .map(|(step, (took, what))| format!("slowest {step} {what}: {took:?}"))
+            .collect()
+    }
+}
 
 /// Per kind, a floor under the junk calls that reached a handler: about half
 /// of what trunk reached when this landed (point 141, angle 12, turn 3,
@@ -75,12 +116,13 @@ struct Fixture {
     board: PathBuf,
 }
 
-fn fixture() -> Fixture {
-    fixture_with(board_text())
+/// The fixture, its setup steps timed into `slowest`.
+fn fixture(slowest: &mut Slowest) -> Fixture {
+    fixture_with(board_text(), slowest)
 }
 
 /// [`fixture`] with `board_text` as its board.
-fn fixture_with(board_text: String) -> Fixture {
+fn fixture_with(board_text: String, slowest: &mut Slowest) -> Fixture {
     let mut adapter = TestAdapter::new();
     let dir = adapter.root().join("P");
     std::fs::create_dir_all(&dir).expect("the project folder");
@@ -90,10 +132,14 @@ fn fixture_with(board_text: String) -> Fixture {
     std::fs::write(&board, board_text).expect("write the board");
     let project = dir.join("P.snxprj");
     signex_types::project::write_project(&project, &project_data(&dir)).expect("write the project");
+    let started = Instant::now();
     open(&mut adapter, &project);
+    slowest.note("setup", "open_document", started);
     for path in [&sheet, &board] {
+        let started = Instant::now();
         let read = adapter.open_from_tree(path).expect("the tree opens it");
         adapter.deliver(read).expect("the read finishes");
+        slowest.note("setup", "open_from_tree", started);
     }
     Fixture {
         adapter,
@@ -145,6 +191,7 @@ fn project_data(dir: &Path) -> signex_types::project::ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
@@ -291,12 +338,24 @@ enum Failure {
     Hang,
 }
 
-/// Run `id` once with `args`: what it did, or a panic or a hang.
-fn call(fixture: &mut Fixture, id: &str, args: &[String]) -> Result<Outcome, Failure> {
+/// Run `id` once with `args`: what it did, or a panic or a hang. Its
+/// handler and delivery are timed into `slowest`.
+fn call(
+    fixture: &mut Fixture,
+    id: &str,
+    args: &[String],
+    slowest: &mut Slowest,
+) -> Result<Outcome, Failure> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let ran = catch_unwind(AssertUnwindSafe(|| {
+        // The handler runs before the deliver limit starts: time it apart.
+        let started = Instant::now();
         let (outcome, pending) = fixture.adapter.execute(id, &args, Origin::Agent);
-        deliver_within(&mut fixture.adapter, pending, DELIVER_LIMIT).map(|()| outcome)
+        slowest.note("handler", id, started);
+        let started = Instant::now();
+        let delivered = deliver_within(&mut fixture.adapter, pending, DELIVER_LIMIT);
+        slowest.note("delivery", id, started);
+        delivered.map(|()| outcome)
     }));
     match ran {
         Ok(Ok(outcome)) => Ok(outcome),
@@ -384,6 +443,7 @@ struct Found {
     report: Vec<String>,
     /// Per kind: calls, calls that reached a handler, calls that ran.
     counts: BTreeMap<&'static str, (usize, usize, usize)>,
+    slowest: Slowest,
 }
 
 impl Found {
@@ -429,13 +489,14 @@ fn call_on(
     target: Target,
     id: &str,
     args: &[String],
+    slowest: &mut Slowest,
 ) -> Result<Outcome, Failure> {
     let document = target.path(fixture);
     fixture
         .adapter
         .activate(&document)
         .expect("the target's tab is open");
-    call(fixture, id, args)
+    call(fixture, id, args, slowest)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -468,7 +529,7 @@ fn resolution_refusals(
     target: Target,
     found: &mut Found,
 ) -> BTreeSet<String> {
-    let mut fixture = fixture();
+    let mut fixture = fixture(&mut found.slowest);
     let valid_args = arguments(operands, None, &target.path(&fixture));
     let without: Vec<String> = valid_args
         .iter()
@@ -486,14 +547,14 @@ fn resolution_refusals(
     }
     let mut refusals = BTreeSet::new();
     for args in probes {
-        match call_on(&mut fixture, target, id, &args) {
+        match call_on(&mut fixture, target, id, &args, &mut found.slowest) {
             Ok(Outcome::Refused { reason_en, .. }) => {
                 refusals.insert(reason_en);
             }
             Ok(Outcome::Ran) => {}
             Err(failure) => {
                 found.record(id, "document", format!("{id} probe {args:?}"), failure);
-                fixture = self::fixture();
+                fixture = self::fixture(&mut found.slowest);
             }
         }
     }
@@ -516,9 +577,9 @@ fn targets(
             gates: gates.clone(),
             resolution: resolution_refusals(id, operands, target, found),
         };
-        let mut fixture = fixture();
+        let mut fixture = fixture(&mut found.slowest);
         let args = arguments(operands, None, &target.path(&fixture));
-        match call_on(&mut fixture, target, id, &args) {
+        match call_on(&mut fixture, target, id, &args, &mut found.slowest) {
             Ok(Outcome::Ran) => accepted.push((target, not)),
             Ok(Outcome::Refused { reason_en, .. }) => {
                 // What the all-valid call is refused for, the junk did not
@@ -549,19 +610,19 @@ fn walk(id: &'static str, gates: &BTreeSet<String>, found: &mut Found) {
         return;
     }
     for (target, not) in targets(id, operands, gates, found) {
-        let mut fixture = fixture();
+        let mut fixture = fixture(&mut found.slowest);
         for bad in operands {
             for value in junk(bad.kind, fixture.adapter.root()) {
                 let document = target.path(&fixture);
                 let args = arguments(operands, Some((bad, &value)), &document);
-                match call_on(&mut fixture, target, id, &args) {
+                match call_on(&mut fixture, target, id, &args, &mut found.slowest) {
                     Ok(outcome) => found.count(bad, &outcome, &not),
                     Err(failure) => {
                         let shown: String = value.chars().take(40).collect();
                         let what = format!("{id} {}={shown:?} on {}", bad.name, document.display());
                         found.record(id, bad.name, what, failure);
                         // The app may be broken past this point; start again.
-                        fixture = self::fixture();
+                        fixture = self::fixture(&mut found.slowest);
                     }
                 }
             }
@@ -574,20 +635,22 @@ const PLACE_BLOCK: &str = "place_board_reuse_block";
 /// The fixture with the design reuse board of `app::board_reuse::tests`
 /// (channels A and B) and channel A saved as the block `x`, the project's
 /// blocks read: `place_board_reuse_block name=x designator=U2` places it.
-fn reuse_fixture() -> Fixture {
+fn reuse_fixture(slowest: &mut Slowest) -> Fixture {
     let board = crate::app::board_reuse::tests::board();
     let text = signex_types::format::SnxPcb::new(board)
         .write_string()
         .expect("encode the reuse board");
-    let mut fixture = fixture_with(text);
+    let mut fixture = fixture_with(text, slowest);
     let document = format!("document={}", fixture.board.display());
     let save = ["name=x", "ids=U1,R1", document.as_str()];
+    let started = Instant::now();
     let (outcome, pending) =
         fixture
             .adapter
             .execute("save_board_reuse_block", &save, Origin::Agent);
     assert_eq!(outcome, Outcome::Ran, "the fixture saves the block");
     fixture.adapter.deliver(pending).expect("the save finishes");
+    slowest.note("setup", "save_board_reuse_block", started);
     fixture
 }
 
@@ -617,16 +680,28 @@ fn walk_place_block_turns(gates: &BTreeSet<String>, found: &mut Found) {
         gates: gates.clone(),
         resolution: resolution_refusals(PLACE_BLOCK, operands, Target::Board, found),
     };
-    let mut fixture = reuse_fixture();
+    let mut fixture = reuse_fixture(&mut found.slowest);
     let args = place_block_args(&fixture, None);
-    match call_on(&mut fixture, Target::Board, PLACE_BLOCK, &args) {
+    match call_on(
+        &mut fixture,
+        Target::Board,
+        PLACE_BLOCK,
+        &args,
+        &mut found.slowest,
+    ) {
         Ok(outcome) => assert_eq!(outcome, Outcome::Ran, "the block places on U2"),
         Err(failure) => found.record(PLACE_BLOCK, "", format!("{PLACE_BLOCK} {args:?}"), failure),
     }
     for value in junk(degrees.kind, fixture.adapter.root()) {
-        let mut fixture = reuse_fixture();
+        let mut fixture = reuse_fixture(&mut found.slowest);
         let args = place_block_args(&fixture, Some(&value));
-        match call_on(&mut fixture, Target::Board, PLACE_BLOCK, &args) {
+        match call_on(
+            &mut fixture,
+            Target::Board,
+            PLACE_BLOCK,
+            &args,
+            &mut found.slowest,
+        ) {
             Ok(outcome) => found.count(degrees, &outcome, &not),
             Err(failure) => {
                 let what = format!("{PLACE_BLOCK} degrees={value:?}");
@@ -660,6 +735,24 @@ fn a_call_past_the_limit_is_a_hang_and_the_setup_limit_returns() {
     assert_eq!(adapter.driver.limits().max_duration, setup_limit);
 }
 
+/// Each step keeps its slowest time and what took it, whether or not that
+/// time was past [`SLOW_STEP`], so a passing run still shows its margins.
+#[test]
+fn the_walk_keeps_the_slowest_time_of_each_step() {
+    let mut slowest = Slowest::default();
+    slowest.record("setup", "open_document", Duration::from_millis(2));
+    slowest.record("setup", "open_from_tree", Duration::from_millis(7));
+    slowest.record("delivery", "place_wire", Duration::from_millis(1));
+    slowest.record("setup", "open_document", Duration::from_millis(3));
+    assert_eq!(
+        slowest.lines(),
+        [
+            "slowest delivery place_wire: 1ms",
+            "slowest setup open_from_tree: 7ms",
+        ]
+    );
+}
+
 #[test]
 fn every_id_survives_junk_in_each_operand() {
     let _ = crate::diagnostics::init_logging();
@@ -674,6 +767,9 @@ fn every_id_survives_junk_in_each_operand() {
     }
     for (kind, (calls, reached, ran)) in &found.counts {
         eprintln!("hostile {kind}: {calls} calls, {reached} reached a handler, {ran} ran");
+    }
+    for line in found.slowest.lines() {
+        eprintln!("hostile {line}");
     }
     for (kind, floor) in MIN_REACHED {
         let reached = found.counts.get(kind.name()).map_or(0, |count| count.1);

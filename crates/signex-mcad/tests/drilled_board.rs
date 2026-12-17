@@ -172,6 +172,35 @@ fn a_cancelled_body_build_stops_with_cancelled() {
     }
 }
 
+/// `count` clear 0.4 mm vias at a 2 mm pitch on a board wide enough.
+fn vias(count: u32) -> Vec<Hole> {
+    (0..count)
+        .map(|i| {
+            round(
+                2.0 + 2.0 * f64::from(i % 20),
+                2.0 + 2.0 * f64::from(i / 20),
+                0.4,
+            )
+        })
+        .collect()
+}
+
+/// #2498: drilling adds a constant number of faces per via, so the face
+/// count grows linearly: doubling the vias doubles the extra faces.
+#[test]
+fn the_face_count_grows_linearly_with_the_vias() {
+    let outline = [[0.0, 0.0], [42.0, 0.0], [42.0, 42.0], [0.0, 42.0]];
+    let faces = |count: u32| {
+        board_body(&outline, &vias(count), THICKNESS)
+            .expect("board body")
+            .face_count()
+    };
+    let (none, small, mid, large) = (faces(0), faces(10), faces(20), faces(40));
+    assert!(small > none);
+    assert_eq!(mid - small, small - none, "10 -> 20 vias");
+    assert_eq!(large - mid, 2 * (mid - small), "20 -> 40 vias");
+}
+
 fn model(board: &Solid) -> StepModel<'_> {
     StepModel {
         schema: StepSchema::Ap214,

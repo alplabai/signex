@@ -43,20 +43,7 @@ impl Signex {
         let mouse_sub = if modal_drag_active {
             // Modal drag takes priority — release ends the modal drag
             // specifically (not the generic DragEnd).
-            iced::event::listen().map(|event| match event {
-                iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
-                    Message::Ui(UiMsg::DragMove(position.x, position.y))
-                }
-                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
-                    iced::mouse::Button::Left,
-                )) => Message::Overlay(OverlayMsg::ModalDragEnd),
-                // Window::Resized intentionally omitted — the
-                // `window::resize_events()` subscription below carries
-                // the window id so we can drop non-main resizes. If
-                // we also forwarded the raw event here, a detached
-                // modal's resize would clobber the main window's size.
-                _ => Message::noop(),
-            })
+            iced::event::listen_with(modal_drag_mouse)
         } else if self.ui_state.tab_dragging.is_some() {
             // A document tab over the canvas, which takes the moves and the
             // release (mockup row 207): `drag_events::tab_drag_events`.
@@ -68,20 +55,7 @@ impl Signex {
             // user starts a modal drag — otherwise the first delta is huge
             // and the dialog jumps. DragMove is a no-op when no drag is
             // active (it just updates last_mouse_pos).
-            iced::event::listen().map(|event| match event {
-                iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
-                    Message::Ui(UiMsg::DragMove(position.x, position.y))
-                }
-                iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
-                    iced::mouse::Button::Left,
-                )) => Message::ContextMenu(ContextMenuMsg::Close),
-                // Window::Resized intentionally omitted — the
-                // `window::resize_events()` subscription below carries
-                // the window id so we can drop non-main resizes. If
-                // we also forwarded the raw event here, a detached
-                // modal's resize would clobber the main window's size.
-                _ => Message::noop(),
-            })
+            iced::event::listen_with(idle_mouse)
         };
         // Window-close events from winit: routed so Phase 2/3 can drop
         // detached-modal / undocked-tab entries from ui_state.windows.
@@ -113,18 +87,14 @@ impl Signex {
 
         // Hover-open timer for the right-click context-menu submenus.
         // Active while ANY menu that owns submenus is open — canvas
-        // right-click, project-tree right-click, or document-tab
-        // right-click. The dispatcher checks `pending_submenu`'s
-        // elapsed time on each tick.
+        // right-click, project-tree right-click, document-tab
+        // right-click, or a layout panel row's (#3705). The dispatcher
+        // checks `pending_submenu`'s elapsed time on each tick.
         let any_menu_open = self.interaction_state.context_menu.is_some()
             || self.interaction_state.project_tree_context_menu.is_some()
-            || self.interaction_state.tab_context_menu.is_some();
-        let hover_tick = if any_menu_open {
-            iced::time::every(std::time::Duration::from_millis(50))
-                .map(|_| Message::ContextMenu(ContextMenuMsg::SubmenuTickHover))
-        } else {
-            Subscription::none()
-        };
+            || self.interaction_state.tab_context_menu.is_some()
+            || self.ui_state.schematic_layout.row_menu.is_some();
+        let hover_tick = window_subscriptions::submenu_hover_tick(any_menu_open);
 
         // Hover-tooltip wake tick. The tooltip overlay only shows
         // after the cursor has dwelled on a placed symbol for 250 ms
@@ -237,6 +207,8 @@ impl Signex {
             self.live_erc_subscription(),
             // A notebook block's two-second ring (#3092); none while unrung.
             self.notebook_ring_subscription(),
+            // The disk poll of the closed sheets a lane scope read (#3626).
+            self.timing_closed_nets_subscription(),
             library_poll,
             row_lock_tick,
             autosave_tick,
@@ -248,8 +220,65 @@ impl Signex {
             self.board_3d_subscription(),
             // None unless started with SIGNEX_BENCH_PAN_ZOOM (#2472).
             self.pan_zoom_bench_subscription(),
+            // None unless started with SIGNEX_BENCH_INPUT (#3946).
+            #[cfg(feature = "input-bench")]
+            self.input_bench_subscription(),
             // One frame while an extension context change is owed (#3085).
             self.extension_context_subscription(),
         ])
     }
 }
+
+/// The mouse while a modal is dragged: its moves, and the release that ends
+/// the drag. Like `iced::event::listen`, only events no widget captured.
+/// Any other event makes no message: a message that does nothing still
+/// costs an update, a view and a frame (#3968).
+fn modal_drag_mouse(
+    event: iced::Event,
+    status: iced::event::Status,
+    _window: iced::window::Id,
+) -> Option<Message> {
+    if status == iced::event::Status::Captured {
+        return None;
+    }
+    match event {
+        iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+            Some(Message::Ui(UiMsg::DragMove(position.x, position.y)))
+        }
+        iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left)) => {
+            Some(Message::Overlay(OverlayMsg::ModalDragEnd))
+        }
+        // Window::Resized intentionally omitted: `window::resize_events()`
+        // carries the window id, so a detached modal's resize does not
+        // clobber the main window's size.
+        _ => None,
+    }
+}
+
+/// The mouse when nothing is dragged: its moves keep `last_mouse_pos` fresh
+/// for a modal drag about to start, and a left press closes a context menu.
+/// Like `iced::event::listen`, only events no widget captured. Any other
+/// event makes no message (#3968).
+fn idle_mouse(
+    event: iced::Event,
+    status: iced::event::Status,
+    _window: iced::window::Id,
+) -> Option<Message> {
+    if status == iced::event::Status::Captured {
+        return None;
+    }
+    match event {
+        iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+            Some(Message::Ui(UiMsg::DragMove(position.x, position.y)))
+        }
+        iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)) => {
+            Some(Message::ContextMenu(ContextMenuMsg::Close))
+        }
+        // Window::Resized intentionally omitted, as in `modal_drag_mouse`.
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "events_tests.rs"]
+mod tests;

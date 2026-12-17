@@ -75,7 +75,7 @@ pub fn entries(
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     use crate::library::editor::footprint::sketch_mode::menus;
     match menu {
-        FpActiveBarMenu::Filter => filter_entries(state, path, footprint_presets),
+        FpActiveBarMenu::Filter => filter_entries(state, path, tid, footprint_presets),
         FpActiveBarMenu::Snap => {
             super::snap_menu::with_board_rows(snap_entries(state, path.clone()), state, path, i18n)
         }
@@ -93,16 +93,17 @@ pub fn entries(
 fn filter_entries(
     state: &FootprintEditorState,
     path: PathBuf,
+    tid: ThemeId,
     footprint_presets: &[crate::active_bar::FootprintFilterPreset],
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     use SelectionFilterKind as K;
     use iced::widget::{column, container, row};
-    use iced::{Color, Length, Widget};
+    use iced::{Length, Widget};
     use signex_widgets::active_bar_dropdown::chip_btn;
 
     let f = state.selection_filter;
-    // Theme accent — matches the schematic Filter dropdown chips.
-    let chip_border = Color::from_rgba8(0xE7, 0x8B, 0x2A, 1.0);
+    let chip_border =
+        crate::kit::bar_faces::filter_chip_edge(&signex_types::theme::theme_tokens(tid));
 
     // Chip factory delegates to the shared `chip_btn` helper so PCB +
     // schematic + footprint render identical chip chrome.
@@ -120,7 +121,7 @@ fn filter_entries(
 
     // All-On / All-Off toggle: click flips every kind. Domain must
     // match `FootprintToggleAllFilters`'s handler (SelectionFilterKind::ALL,
-    // 12 kinds — set_all's full domain), not the 10-kind ALTIUM_PILLS
+    // 12 kinds — set_all's full domain), not the 10-kind FILTER_CHIPS
     // chip-row subset, or the label can lie (e.g. "All - On" while
     // Pours/Cutouts are off) and a click flips the wrong direction.
     let all_on = K::ALL.iter().all(|k| f.get(*k));
@@ -200,7 +201,6 @@ fn filter_entries(
         )
         .padding([SP.s, SP.m]),
     ]
-    .spacing(0)
     .width(Length::Shrink);
 
     vec![DropdownEntry::Custom(layout.boxed())]

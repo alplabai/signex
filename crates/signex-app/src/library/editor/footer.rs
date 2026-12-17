@@ -7,7 +7,7 @@
 //! Copy to Library… instead (Caner, 2026-11-20).
 
 use iced::widget::{Space, Widget, container, row};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length};
 use signex_i18n::{I18n, ids, t};
 use signex_widgets::{button, text, theme_ext, tooltip};
 
@@ -248,10 +248,7 @@ fn reload_button<'a>(
     ))
     .width(TS.body)
     .height(TS.body)
-    .style(move |_: &Theme, _| iced::widget::svg::Style {
-        color: Some(ink),
-        ..Default::default()
-    });
+    .style(crate::kit::svg_glyph::glyph_ink(ink));
     let content = row![
         icon.boxed(),
         text(t!(i18n, ids::EDITORS_COMPONENT_RELOAD_SAVED))

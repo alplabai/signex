@@ -14,12 +14,12 @@ use signex_types::block_diagram::{
     generate_block_diagram, read_block_diagram, regenerate_block_diagram_with, write_block_diagram,
 };
 use signex_types::document_id::DocumentId;
-use signex_types::object_id::UuidV7Ids;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::block_diagram::SyncFound;
 use crate::app::design_read::DesignGraph;
+use crate::app::engine_ids::app_ids;
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::state::scope::CaseFold;
 
@@ -86,7 +86,7 @@ impl SyncJob {
         let options = RegenerateOptions {
             unlink: self.unlink,
         };
-        let regenerated = regenerate_block_diagram_with(base, &derived, &mut UuidV7Ids, options)
+        let regenerated = regenerate_block_diagram_with(base, &derived, &mut app_ids(), options)
             .map_err(|e| not_run(e.to_string()))?;
         let answer = json!({
             "path": self.target.display().to_string(),
@@ -108,7 +108,7 @@ impl SyncJob {
     pub(crate) fn run_check(self, base: &BlockDiagram) -> Result<SyncFound, Translatable> {
         let derived = self.derive()?;
         let options = RegenerateOptions { unlink: true };
-        let regenerated = regenerate_block_diagram_with(base, &derived, &mut UuidV7Ids, options)
+        let regenerated = regenerate_block_diagram_with(base, &derived, &mut app_ids(), options)
             .map_err(|e| not_run(e.to_string()))?;
         Ok(SyncFound {
             derived,
@@ -157,7 +157,9 @@ impl SyncJob {
         if !overwrite && self.target.exists() {
             return Err(self.about(ids::PROJECT_BLOCK_DIAGRAM_EXISTS));
         }
-        let diagram = generate_block_diagram(derived, &mut UuidV7Ids, DocumentId::new())
+        let mut id_source = app_ids();
+        let document = DocumentId::from_source(&mut id_source);
+        let diagram = generate_block_diagram(derived, &mut id_source, document)
             .map_err(|e| not_run(e.to_string()))?;
         write_block_diagram(&self.target, &diagram, SNXBLK_FORMAT_V1).map_err(|e| {
             self.about(ids::PROJECT_BLOCK_DIAGRAM_NOT_WRITTEN)
@@ -185,7 +187,7 @@ impl SyncJob {
             unlink: self.unlink,
         };
         let regenerated =
-            regenerate_block_diagram_with(&read.diagram, derived, &mut UuidV7Ids, options)
+            regenerate_block_diagram_with(&read.diagram, derived, &mut app_ids(), options)
                 .map_err(|e| not_run(e.to_string()))?;
         let write = apply && !regenerated.changes.is_empty();
         if write {

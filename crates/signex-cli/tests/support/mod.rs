@@ -193,6 +193,7 @@ fn project_data(dir: &Path, libraries: Vec<LibraryEntry>) -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
@@ -232,6 +233,8 @@ pub struct Live {
     /// The agent registry the run holds its project in, when `start` made
     /// one: not the user's.
     _runtime: Option<tempfile::TempDir>,
+    /// The run's `HOME` and config folders: empty, not the user's.
+    _home: tempfile::TempDir,
 }
 
 impl Live {
@@ -242,11 +245,12 @@ impl Live {
         live
     }
 
-    /// [`Live::start`] with the agent registry under `runtime`.
+    /// [`Live::start`] with the agent registry under `runtime`. The user's
+    /// config is an empty folder of the run's own, as in [`run_cli_env`].
     pub fn start_in(runtime: &Path, args: &[&str]) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
+        let home = tempfile::tempdir().expect("home dir");
+        let mut child = cli_command(runtime, home.path())
             .args(args)
-            .env("XDG_RUNTIME_DIR", runtime)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -257,6 +261,7 @@ impl Live {
             child,
             lines,
             _runtime: None,
+            _home: home,
         }
     }
 
@@ -304,14 +309,16 @@ pub fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
-/// The three files a run that may save writes under `.signex/` (#2253).
-pub const JOURNAL_FILES: [&str; 3] = [
+/// The files a run that may save writes under `.signex/` (#2253; the
+/// admission journal, ADR-0008 D7).
+pub const JOURNAL_FILES: [&str; 4] = [
     "agent-edits.jsonl",
     "agent-access.jsonl",
+    "agent-admission.jsonl",
     "agent-journal.lock",
 ];
 
-/// `snapshot` without those three files: only they are ignored, so any other
+/// `snapshot` without those files: only they are ignored, so any other
 /// file a run leaves under `.signex/` (or anywhere) still shows.
 pub fn without_journals(mut files: BTreeMap<PathBuf, Vec<u8>>) -> BTreeMap<PathBuf, Vec<u8>> {
     files.retain(|path, _| {
@@ -335,18 +342,46 @@ pub struct Output {
     pub stderr: String,
 }
 
+/// `command` with `HOME`, `XDG_CONFIG_HOME` and the test user config root in
+/// the empty folder `home`, so the child never reads the developer's own
+/// config (such as their `User Default` rule profile, #3600, #3628).
+fn with_empty_config<'a>(command: &'a mut Command, home: &Path) -> &'a mut Command {
+    command
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env(
+            signex_app::config_root::TEST_USER_CONFIG_ROOT_ENV,
+            home.join("user-config"),
+        )
+}
+
+/// The `signex-cli` binary with its agent registry under `runtime` and an
+/// empty config under `home` (see [`with_empty_config`]). For a test that
+/// spawns the child itself; `run_cli_env` and `Live` use it too (#3925).
+pub fn cli_command(runtime: &Path, home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_signex-cli"));
+    command.env("XDG_RUNTIME_DIR", runtime);
+    with_empty_config(&mut command, home);
+    command
+}
+
 /// Run `signex-cli <args>` with `stdin` and parse every output line as JSON.
 pub fn run_cli(args: &[&str], stdin: impl AsRef<[u8]>) -> Output {
     run_cli_env(args, stdin, &[])
 }
 
 /// [`run_cli`] with environment variables set for the child. Unless `env`
-/// names `XDG_RUNTIME_DIR`, the child's agent registry is a folder of its own.
+/// names `XDG_RUNTIME_DIR`, the child's agent registry is a folder of its own;
+/// unless it names `HOME`, `XDG_CONFIG_HOME` or the test user config root,
+/// they are an empty folder too, so the child never reads the developer's
+/// own config (such as their `User Default` rule profile, #3600).
+/// Windows runs of `-p signex-cli` stay non-hermetic: its config folder comes
+/// from the Known Folder API, not the environment.
 pub fn run_cli_env(args: &[&str], stdin: impl AsRef<[u8]>, env: &[(&str, &Path)]) -> Output {
     let runtime = tempfile::tempdir().expect("runtime dir");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
+    let home = tempfile::tempdir().expect("home dir");
+    let mut child = cli_command(runtime.path(), home.path())
         .args(args)
-        .env("XDG_RUNTIME_DIR", runtime.path())
         .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

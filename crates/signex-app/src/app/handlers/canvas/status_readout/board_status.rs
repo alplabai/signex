@@ -13,8 +13,8 @@ use signex_types::pcb::PcbBoard;
 use super::super::super::super::*;
 use crate::status_bar::{
     AnchorBar, BoardPopoverKind, BoardPopoverModel, BoardReadout, ConnectionTally, DrcAge, DrcList,
-    DrcTally, GridChoice, LayerChoice, LayerDropdownGroup, LayerList, NetRow, SelectedRow,
-    SelectedWhat, SelectionList, UnroutedList, group_layers,
+    DrcTally, DrcUnchecked, GridChoice, LayerChoice, LayerDropdownGroup, LayerList, NetRow,
+    SelectedRow, SelectedWhat, SelectionList, UnroutedList, group_layers,
 };
 
 /// Rows the Selection and DRC popovers list; the rest are counted.
@@ -69,7 +69,7 @@ impl Signex {
                 total: counts.total,
                 unrouted: counts.unrouted,
             });
-        let drc = match self.interaction_state.pcb_drc.done_for(&path) {
+        let drc = match self.document_state.pcb_drc.done_for(&path) {
             None => DrcTally::NotRun,
             Some(done) => DrcTally::Ran {
                 violations: done.report.violations.len(),
@@ -174,7 +174,8 @@ impl Signex {
         let i18n = &self.ui_state.i18n;
         let active = view.shown_active();
         let order = board.copper_order();
-        let rows = crate::app::view::pcb_strip::strip_layers(board, &view)
+        let used = self.used_layers_for(path, board, &view);
+        let rows = crate::app::view::pcb_strip::strip_layers_with(board, &view, used.as_deref())
             .into_iter()
             .map(|layer| LayerChoice {
                 layer,
@@ -234,7 +235,7 @@ impl Signex {
 
     /// The last DRC run of the board: when, the edits since, its violations.
     fn drc_list(&self, path: &Path, board: &PcbBoard) -> DrcList {
-        let drc = &self.interaction_state.pcb_drc;
+        let drc = &self.document_state.pcb_drc;
         let running = drc.is_running_for(path);
         let Some(run) = self.drc_run_for(path) else {
             return DrcList {
@@ -243,11 +244,18 @@ impl Signex {
                 rows: Vec::new(),
                 more: 0,
                 copper: board.copper_order(),
+                unchecked: DrcUnchecked::default(),
             };
         };
         let (done, edits) = (run.done, run.edits_since);
-        let time = done.finished_time();
-        let mut rows = self.pcb_drc_panel_for(path, board).rows;
+        let time = crate::panels::messages_row::clock_time(done.finished_at.into());
+        let panel = self.pcb_drc_panel_for(path, board);
+        let unchecked = DrcUnchecked {
+            items: panel.skipped,
+            keepouts: panel.skipped_keepouts,
+            edge: panel.edge_unchecked,
+        };
+        let mut rows = panel.rows;
         let total = done.report.violations.len();
         rows.truncate(POPOVER_ROWS);
         DrcList {
@@ -256,6 +264,7 @@ impl Signex {
             more: total.saturating_sub(rows.len()),
             rows,
             copper: board.copper_order(),
+            unchecked,
         }
     }
 

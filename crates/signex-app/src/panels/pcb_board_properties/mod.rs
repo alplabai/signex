@@ -42,7 +42,9 @@ use signex_engine::pcb::snap::SnapObject;
 use signex_i18n::{ids, t};
 use signex_types::coord::Unit;
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_options::{BoardOptions, DesignatorDisplay, GuideKind, PolygonNaming};
+use signex_types::pcb_options::{
+    AngleStep, BoardOptions, DesignatorDisplay, GuideKind, PolygonNaming,
+};
 use signex_types::pcb_panel::{PanelField, PanelSeparation};
 use signex_widgets::property_illustration::{IllustrationHover, IllustrationMsg};
 use uuid::Uuid;
@@ -76,6 +78,9 @@ pub struct PcbBoardPanelView {
     pub grid_draft_board: Option<std::path::PathBuf>,
     /// Other fields being typed, until Enter applies them (#2374).
     pub drafts: BTreeMap<BoardField, String>,
+    /// The board those fields were typed on: only that board shows or takes
+    /// them, as with the step (#3519).
+    pub drafts_board: Option<std::path::PathBuf>,
     /// The grid card whose ⋯ menu is open (#2386).
     pub grid_menu: Option<GridCard>,
     /// The grid card whose fields are shown under it.
@@ -181,12 +186,17 @@ pub enum PcbBoardMsg {
     GridStepTyped(String),
     /// Enter in that field, or the field left: apply the typed step.
     GridStepSubmitted,
+    /// Esc in that field: drop the typed step; it arrives ahead of the
+    /// blur, so leaving with Esc applies nothing (#3519).
+    GridStepEscaped,
     SnapToGuidesToggled,
     SnapToAxesToggled,
     /// Text typed in one of the panel's fields (#2374).
     FieldTyped(BoardField, String),
     /// Enter in that field: apply what was typed.
     FieldSubmitted(BoardField),
+    /// Esc in a field that leaving applies: drop its draft (#3519).
+    FieldEscaped(BoardField),
     /// The Guide Manager's Add: a guide of this kind through the origin.
     GuideAdded(GuideKind),
     /// The Guide Manager's Place: the next click on the board sets a guide
@@ -234,6 +244,8 @@ pub enum PcbBoardMsg {
     DesignatorDisplayPicked(DesignatorDisplay),
     /// A Fast Grids button: set the board's snap step to that fast grid.
     FastGridApplied(usize),
+    /// The Grid Manager's Angle step dropdown (#3672).
+    AngleStepPicked(AngleStep),
     /// Get Size From Sheet Layer.
     SheetFromBoardToggled,
     /// The Panel section's Remove Panel (#2410): runs `remove_board_panel`.
@@ -256,6 +268,7 @@ impl PcbBoardMsg {
             // the board both see (#3477).
             | Self::GridStepTyped(_)
             | Self::GridStepSubmitted
+            | Self::GridStepEscaped
             | Self::FieldSubmitted(_)
             | Self::GuideAdded(_)
             | Self::GuidePlaceArmed(_)
@@ -272,6 +285,7 @@ impl PcbBoardMsg {
             | Self::PolygonNamingPicked(_)
             | Self::DesignatorDisplayPicked(_)
             | Self::FastGridApplied(_)
+            | Self::AngleStepPicked(_)
             | Self::SheetFromBoardToggled
             | Self::PanelRemoveClicked
             | Self::PanelSeparationPicked(_) => true,
@@ -294,6 +308,7 @@ impl PcbBoardMsg {
             | Self::SnapToGuidesToggled
             | Self::SnapToAxesToggled
             | Self::FieldTyped(..)
+            | Self::FieldEscaped(_)
             | Self::GuideMenuToggled(_)
             | Self::GuideAddMenuToggled
             | Self::GuidePlaceModeToggled
@@ -375,14 +390,7 @@ impl PcbBoardSummary {
 
     /// The summary of `board` with totals already counted.
     pub fn with_stats(board: &PcbBoard, name: String, selected: usize, stats: BoardStats) -> Self {
-        let extent_mm = board.outline.split_first().map(|(first, rest)| {
-            let (mut lo, mut hi) = ((first.x, first.y), (first.x, first.y));
-            for p in rest {
-                lo = (lo.0.min(p.x), lo.1.min(p.y));
-                hi = (hi.0.max(p.x), hi.1.max(p.y));
-            }
-            (lo.0, lo.1, hi.0, hi.1)
-        });
+        let extent_mm = outline_extent(&board.outline);
         let size_mm = extent_mm.map(|(x0, y0, x1, y1)| (x1 - x0, y1 - y0));
         Self {
             name,
@@ -430,18 +438,21 @@ impl PcbBoardSummary {
 /// Whether `outline` is an axis-aligned rectangle, by the rule of the Size
 /// row here: the board sketch's Board section reads its size the same way.
 pub fn outline_is_rectangle(outline: &[signex_types::pcb::Point]) -> bool {
-    let Some((first, rest)) = outline.split_first() else {
-        return false;
-    };
-    let extent = rest.iter().fold(
-        (first.x, first.y, first.x, first.y),
-        |(x0, y0, x1, y1), p| (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y)),
-    );
-    is_rectangle(outline, extent)
+    outline_extent(outline).is_some_and(|extent| is_rectangle(outline, extent))
 }
 
-/// Whether `outline` is the rectangle `extent`: four corners, each on a
-/// corner of the extent (a repeated closing vertex is ignored).
+/// The bounding box of `outline` as `(x0, y0, x1, y1)`; `None` when empty.
+fn outline_extent(outline: &[signex_types::pcb::Point]) -> Option<(f64, f64, f64, f64)> {
+    let (first, rest) = outline.split_first()?;
+    Some(rest.iter().fold(
+        (first.x, first.y, first.x, first.y),
+        |(x0, y0, x1, y1), p| (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y)),
+    ))
+}
+
+/// Whether `outline` is the rectangle `extent`: an extent with area and four
+/// vertices, one on each of its corners (a repeated closing vertex is
+/// ignored).
 fn is_rectangle(outline: &[signex_types::pcb::Point], extent: (f64, f64, f64, f64)) -> bool {
     // One nanometre, the file's resolution.
     const SAME: f64 = 1e-6;
@@ -450,8 +461,35 @@ fn is_rectangle(outline: &[signex_types::pcb::Point], extent: (f64, f64, f64, f6
         _ => outline,
     };
     let (x0, y0, x1, y1) = extent;
-    let on = |v: f64, a: f64, b: f64| (v - a).abs() < SAME || (v - b).abs() < SAME;
-    ring.len() == 4 && ring.iter().all(|p| on(p.x, x0, x1) && on(p.y, y0, y1))
+    if ring.len() != 4 || x1 - x0 < SAME || y1 - y0 < SAME {
+        return false;
+    }
+    // The corner a coordinate sits on: 0 at the low edge, 1 at the high one.
+    let side = |v: f64, lo: f64, hi: f64| {
+        if (v - lo).abs() < SAME {
+            Some(0)
+        } else if (v - hi).abs() < SAME {
+            Some(1)
+        } else {
+            None
+        }
+    };
+    let mut at = [(0_u8, 0_u8); 4];
+    for (slot, p) in at.iter_mut().zip(ring) {
+        let (Some(sx), Some(sy)) = (side(p.x, x0, x1), side(p.y, y0, y1)) else {
+            return false;
+        };
+        *slot = (sx, sy);
+    }
+    let corners = at
+        .iter()
+        .fold(0_u8, |seen, &(sx, sy)| seen | (1 << (sx + 2 * sy)));
+    // Each side runs along an edge of the extent, so the ring is no bow tie.
+    let along = (0..4).all(|i| {
+        let (a, b) = (at[i], at[(i + 1) % 4]);
+        a.0 == b.0 || a.1 == b.1
+    });
+    corners == 0b1111 && along
 }
 
 /// The unit the panel shows and reads lengths in: mm, mil or µm, as its

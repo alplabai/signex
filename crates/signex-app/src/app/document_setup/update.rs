@@ -127,7 +127,10 @@ impl Signex {
         let Some(state) = self.ui_state.document_setup.as_mut() else {
             return opened;
         };
-        state.templates = Some(TemplatePicker::new(target));
+        let mut picker = TemplatePicker::new(target);
+        // Counted, so Save current as template… knows when its read landed.
+        picker.read_started();
+        state.templates = Some(picker);
         let listed = list_templates_task(roots, target, |msg| {
             Message::from(DocumentSetupMsg::Template(msg))
         });

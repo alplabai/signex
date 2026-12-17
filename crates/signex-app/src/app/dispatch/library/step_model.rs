@@ -30,7 +30,7 @@ fn read_step_task(path: PathBuf, footprint: Uuid, file: PathBuf) -> Task<Message
     let reading = file.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 read_step_file_to_attach(&reading).map(|bytes| StepModelBytes(Arc::from(bytes)))
             })
             .await

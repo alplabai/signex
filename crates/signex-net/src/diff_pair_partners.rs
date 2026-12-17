@@ -6,12 +6,13 @@
 //! `X_P` / `X_N`, `XDP` / `XDN` or `X+` / `X-` on one sheet. Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`, "Differential pairs".
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use signex_types::diff_pair_class::DiffPairClass;
 use signex_types::net::Netlist;
 use signex_types::schematic::{
     DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, Point, SchDirective, SchematicSheet, diff_pair_halves,
+    join_key_or_self,
 };
 use uuid::Uuid;
 
@@ -36,7 +37,9 @@ pub struct LonePairMember {
 /// signal far more often than a pair, so it is a member only when a
 /// directive says so.
 fn positive_half(name: &str) -> Option<DiffPairHalves> {
-    diff_pair_halves(name, true).filter(|halves| halves.positive == name)
+    // Read from the join key (#3682): " USB_P" is the half USB_P.
+    let key = join_key_or_self(name);
+    diff_pair_halves(key, true).filter(|halves| halves.positive == key)
 }
 
 /// Whether anything on `sheet` can make a pair: a pair directive, or a label
@@ -46,7 +49,7 @@ fn may_have_pairs(sheet: &SchematicSheet) -> bool {
     let positive = |text: &str| {
         DIFF_PAIR_SUFFIX_PAIRS
             .iter()
-            .any(|(pos, _, _)| text.len() > pos.len() && text.ends_with(pos))
+            .any(|(pos, _, _)| text.trim().len() > pos.len() && text.trim().ends_with(pos))
     };
     sheet
         .directives
@@ -80,13 +83,14 @@ pub fn lone_pair_members(sheet: &SchematicSheet) -> Vec<LonePairMember> {
             (Some(net), None) | (None, Some(net)) => net,
             _ => continue,
         };
-        let Some(halves) = diff_pair_halves(&present, true) else {
+        let key = join_key_or_self(&present);
+        let Some(halves) = diff_pair_halves(key, true) else {
             continue;
         };
         if out.iter().any(|m| m.net == present) {
             continue;
         }
-        let partner = if halves.positive == present {
+        let partner = if halves.positive == key {
             halves.negative
         } else {
             halves.positive
@@ -105,7 +109,9 @@ pub fn lone_pair_members(sheet: &SchematicSheet) -> Vec<LonePairMember> {
             label,
         });
     }
-    let names: HashSet<&str> = netlist.nets.iter().map(|n| n.name.as_str()).collect();
+    let names: HashSet<&str> = (netlist.nets.iter())
+        .map(|n| join_key_or_self(&n.name))
+        .collect();
     let powers = crate::directives::power_names(sheet);
     for net in &netlist.nets {
         let Some(halves) = positive_half(&net.name) else {
@@ -199,16 +205,22 @@ pub fn listed_pairs(
 /// The pairs of `netlist` found by name: a positive net whose negative
 /// partner is on the sheet too, by positive net name.
 fn named_pairs(netlist: &Netlist, file: &str) -> Vec<ListedPair> {
-    let names: HashSet<&str> = netlist.nets.iter().map(|n| n.name.as_str()).collect();
+    // Halves by join key, each listed as the netlist shows it (#3682).
+    let shown: HashMap<&str, &str> = (netlist.nets.iter())
+        .map(|n| (join_key_or_self(&n.name), n.name.as_str()))
+        .collect();
     let mut out: Vec<ListedPair> = netlist
         .nets
         .iter()
-        .filter_map(|net| positive_half(&net.name))
-        .filter(|halves| names.contains(halves.negative.as_str()))
-        .map(|halves| ListedPair {
-            name: halves.name,
-            positive: Some(halves.positive),
-            negative: Some(halves.negative),
+        .filter_map(|net| Some((net, positive_half(&net.name)?)))
+        .filter_map(|(net, halves)| {
+            let negative = shown.get(halves.negative.as_str())?;
+            Some((net.name.clone(), negative.to_string(), halves.name))
+        })
+        .map(|(positive, negative, name)| ListedPair {
+            name,
+            positive: Some(positive),
+            negative: Some(negative),
             class: None,
             found_by: PairFoundBy::Suffix,
             sheet: file.to_string(),

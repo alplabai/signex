@@ -147,7 +147,8 @@ pub fn net_copper(board: &PcbBoard, net: u32) -> Vec<Shape> {
         .collect()
 }
 
-/// The net of a track, via, pad, copper arc, free pad or drawn area; `None`
+/// The net of a track, via, pad, copper arc, free pad, drawn area or
+/// footprint copper drawing (#2912); `None`
 /// for a footprint body, a string, a dimension, an item not on the board, or
 /// one on no net.
 pub fn item_net(board: &PcbBoard, item: ItemRef) -> Option<u32> {
@@ -177,6 +178,9 @@ pub fn item_net(board: &PcbBoard, item: ItemRef) -> Option<u32> {
                 .net
                 .as_ref()?
                 .number
+        }
+        ItemRef::FootprintGraphic { footprint, index } => {
+            crate::footprint_copper_drawing(board, footprint, index)?.net
         }
         ItemRef::Footprint(_)
         | ItemRef::Text(_)

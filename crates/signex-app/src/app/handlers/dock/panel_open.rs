@@ -41,6 +41,11 @@ impl Signex {
         if kind == PanelKind::OutputJobs {
             return self.open_project_output_job();
         }
+        // BOM Studio is a document tab too (#2793, DECISIONS 2026-12-06):
+        // its row opens the project's tab, or focuses it.
+        if kind == PanelKind::BomStudio {
+            return self.open_bom_studio_for_active_project();
+        }
         // On a board, Net Classes is a mode of the PCB panel (mockup row 106).
         if kind == PanelKind::NetClasses && self.has_active_pcb() {
             self.document_view.panel_ctx.pcb_panel.mode = crate::panels::PcbPanelMode::NetClasses;
@@ -69,6 +74,13 @@ impl Signex {
                 && self.library_panel_kind() == alias_kind;
         }
         self.document_view.dock.locate(kind).is_some() || self.detached_panel_window(kind).is_some()
+    }
+
+    /// Whether `kind` is on screen: a detached window, a floating panel or
+    /// the front tab of an expanded dock region. A panel docked behind
+    /// another tab, or in a collapsed region, is open but not shown.
+    pub(crate) fn is_panel_shown(&self, kind: PanelKind) -> bool {
+        self.detached_panel_window(kind).is_some() || self.document_view.dock.is_frontmost(kind)
     }
 
     /// Every panel kind that is open somewhere, in `ALL_PANELS` order.

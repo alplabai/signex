@@ -14,7 +14,7 @@ use iced::{Color, Point, Rectangle, Renderer, Theme, Vector, Widget, mouse};
 use super::preview_view::{GestureInput, PreviewGesture, PreviewView};
 use crate::canvas::{Camera, WheelMode};
 use crate::library::editor::footprint::canvas::{
-    BACKDROP_BG, BACKDROP_GRID, BackdropLook, FIT_PAD, FootprintCanvasState, PreviewFootprint,
+    BACKDROP_BG, BackdropLook, FIT_PAD, FootprintCanvasState, PreviewFootprint, backdrop_grid,
     draw_back_layers, draw_backdrop, draw_courtyard, draw_fab, draw_layer_graphics, draw_origin,
     draw_pad_bodies, draw_pad_numbers, draw_silk, graphite_look_for,
 };
@@ -294,11 +294,13 @@ impl FootprintPreview<'_> {
             let area = Rectangle::new(Point::ORIGIN, bounds.size());
             let look = BackdropLook {
                 bg,
-                grid: BACKDROP_GRID,
+                grid: backdrop_grid(),
                 sketch: false,
                 snap: &snap,
                 grids: &[],
                 grid_origin: None,
+                board_grids: &[],
+                grid_shown: true,
             };
             draw_backdrop(frame, &camera, area, look);
             // The legacy yellow crosshair does not read on the paper ground.

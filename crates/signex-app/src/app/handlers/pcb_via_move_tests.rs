@@ -91,12 +91,30 @@ fn rig_on(board: PcbBoard) -> Rig {
     if let Some(message) = settled.and_then(|action| action.into_inner().0) {
         let _ = app.update(message);
     }
+    hold_the_sheet_zoom(&mut app);
     Rig {
         app,
         path,
         state,
         _dir: dir,
     }
+}
+
+/// Holds the 48 px/mm fit the drag pixels below were written for, at the
+/// same view centre. The board fit now reaches further in on a small board.
+fn hold_the_sheet_zoom(app: &mut Signex) {
+    let (x, y, scale) = app.interaction_state.pcb_canvas.live_camera();
+    let held = crate::canvas::Camera::MAX_SCALE;
+    let centre = (
+        BOUNDS.x + BOUNDS.width / 2.0,
+        BOUNDS.y + BOUNDS.height / 2.0,
+    );
+    let at = ((centre.0 - x) / scale, (centre.1 - y) / scale);
+    app.interaction_state.pcb_canvas.set_pane_camera((
+        centre.0 - at.0 * held,
+        centre.1 - at.1 * held,
+        held,
+    ));
 }
 
 impl Rig {
@@ -334,7 +352,8 @@ fn the_preview_draws_the_via_and_its_track_where_they_are_going() {
     // What the preview draws: the moved via and its track bent at one 45°
     // corner, as the drop bends it (Caner, 2026-11-25, #2513).
     let drawn = carried_board(&before, &carry.carried(), &following, carry.delta);
-    let drawn = with_stretched_tracks(drawn, &before, carry, &following);
+    let mut ids = signex_types::object_id::UuidV7Ids;
+    let drawn = with_stretched_tracks(drawn, &before, carry, &following, &mut ids);
     let runs = |a: (f64, f64), b: (f64, f64)| {
         (drawn.segments.iter()).any(|s| close(s.start, a.0, a.1) && close(s.end, b.0, b.1))
     };
@@ -352,6 +371,26 @@ fn the_preview_draws_the_via_and_its_track_where_they_are_going() {
     assert!(left.segments.is_empty(), "the track left its old place");
     assert!(left.vias.iter().all(|via| via.uuid != FREE));
     assert_eq!(rig.live(), saved, "nothing moves before the release");
+}
+
+/// The new leg of a stretched track takes its id from the id source the
+/// caller passes, not from the clock.
+#[test]
+fn the_stretch_preview_takes_its_leg_ids_from_the_id_source() {
+    let mut rig = rig();
+    let before = rig.board().clone();
+    rig.press(Point::new(20.0, 10.0));
+    rig.move_to(Point::new(24.0, 13.0));
+    let canvas = &rig.app.interaction_state.pcb_canvas;
+    let following = canvas.drag_preview_following().to_vec();
+    let carry = rig.app.interaction_state.pcb_carry.as_ref().expect("carry");
+    let drawn = carried_board(&before, &carry.carried(), &following, carry.delta);
+    let mut ids = signex_types::object_id::SequentialIds::default();
+    let drawn = with_stretched_tracks(drawn, &before, carry, &following, &mut ids);
+    assert!(
+        drawn.segments.iter().any(|s| s.uuid == Uuid::from_u128(1)),
+        "the leg is the first id the source issued"
+    );
 }
 
 #[test]
@@ -415,6 +454,25 @@ fn a_via_inside_a_footprint_drags_once_a_click_has_picked_it() {
     rig.drag(on_via, Point::new(12.2, 11.2));
     let via = rig.via(ON_PAD).position;
     assert!(close(via, 12.0, 11.0), "{via:?}");
+    assert!(close(rig.u1_at(), 10.0, 10.0), "the footprint stays");
+}
+
+/// #2725: with only vias in the selection filter, a press on a via inside a
+/// footprint drags the via; with the parts filtered out, a press on the part
+/// does not move it.
+#[test]
+fn the_footprint_grab_follows_the_selection_filter() {
+    let mut rig = rig_on(board_with_via_on_u1(false));
+    let filter = &mut rig.app.ui_state.pcb_pick_filter;
+    filter.set_on_kinds([pcb_geom::PickKind::Vias]);
+    rig.drag(Point::new(10.2, 10.2), Point::new(12.2, 11.2));
+    let via = rig.via(ON_PAD).position;
+    assert!(close(via, 12.0, 11.0), "the via moves: {via:?}");
+    assert!(close(rig.u1_at(), 10.0, 10.0), "the footprint stays");
+
+    let filter = &mut rig.app.ui_state.pcb_pick_filter;
+    filter.set_on_kinds([pcb_geom::PickKind::Tracks]);
+    rig.drag(Point::new(9.7, 9.8), Point::new(11.7, 10.8));
     assert!(close(rig.u1_at(), 10.0, 10.0), "the footprint stays");
 }
 
@@ -502,6 +560,34 @@ fn a_via_dropped_on_its_arcs_far_end_is_refused_and_the_board_stays() {
     let (shown, changed, _rig) = drag_arc_via_to(Point::new(24.0, 10.0));
     assert!(!changed, "nothing moved");
     assert!(close(shown, 0.0, 0.0), "the preview stays put: {shown:?}");
+}
+
+/// #2725: Messages names a refused arc by its net, its layer's name and its
+/// start, from the catalog, never by its id.
+#[test]
+fn a_refused_arc_is_named_by_net_layer_and_start_in_messages() {
+    let _ = crate::diagnostics::init_logging();
+    let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
+    let mut board = board_with_arc();
+    board.nets.push(signex_types::pcb::NetDef {
+        number: 1,
+        name: "VBUS_2725".into(),
+    });
+    let mut rig = rig_on(board);
+    rig.drag(Point::new(20.0, 10.0), Point::new(24.0, 10.0));
+    assert!(close(rig.via(FREE).position, 20.0, 10.0), "refused");
+    let said: Vec<String> = crate::diagnostics::recent_entries()
+        .into_iter()
+        .filter(|entry| entry.id > since && entry.message.contains("VBUS_2725"))
+        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect();
+    let wanted = "Move: the arc on net VBUS_2725 on L1 (Top) from (20.000, 10.000) mm \
+                  would collapse onto its other end; nothing changed";
+    assert!(said.iter().any(|line| line == wanted), "{said:?}");
+    assert!(
+        said.iter().all(|line| !line.contains(&ARC.to_string())),
+        "{said:?}"
+    );
 }
 
 #[test]

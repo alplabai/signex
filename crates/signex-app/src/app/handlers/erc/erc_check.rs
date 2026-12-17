@@ -13,7 +13,7 @@ use signex_erc::check::{finding, finding_waiver, net_waiver};
 use signex_types::check::{CheckReport, WaivedFinding};
 
 use super::erc_job::{ErcRunInputs, run_erc_check_job};
-use super::erc_run::{UNREADABLE_RULES_NOTE, unrecognised_rule_note};
+use super::erc_run::unrecognised_rule_note;
 use crate::app::Signex;
 use crate::app::project_sheets::{open_sheets_snapshot, project_pages, project_root_sheet_path};
 use crate::app::state::LoadedProject;
@@ -30,20 +30,24 @@ impl Signex {
     /// The check of `sheet`'s `project` (`None`: a loose sheet), ready to run
     /// off the UI thread. Captured here from memory: no file is read.
     /// A headless run or an agent reads only what a headless query may
-    /// (`document_ids::confined_read`) of the project's folder.
+    /// (`document_ids::confined_read`) of the project's folder, or of a
+    /// loose sheet's own folder (#3886).
     pub(crate) fn erc_check_job(
         &self,
         sheet: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> CheckReport + Send + 'static {
-        let (inputs, notes) = self.erc_check_inputs(sheet, project);
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
-        let rule_set = json!({
-            "source": if project.and_then(|p| p.data.rules.as_ref()).is_some() { "project" } else { "machine" },
+        let (inputs, mut notes) = self.erc_check_inputs(sheet, project);
+        let confine = self.document_read_confinement(project.map(LoadedProject::dir), sheet);
+        let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
+        let mut rule_set = json!({
+            "source": if stores_rules { "project" } else { "machine" },
             "profile": inputs.rule_set.profile_name,
             "sha256": inputs.rule_set.sha256,
         });
+        if let Some(fields) = rule_set.as_object_mut() {
+            notes.extend(self.insert_rule_source(stores_rules, fields));
+        }
         move || {
             let report = erc_check_report(inputs, confine.as_deref(), notes);
             report.with_rule_set(rule_set)
@@ -63,7 +67,6 @@ impl Signex {
         let inputs = ErcRunInputs {
             open: open_sheets_snapshot(&self.document_state),
             tab_paths: Vec::new(),
-            active: None,
             pages: project_pages(project),
             root: Some(
                 project
@@ -73,12 +76,12 @@ impl Signex {
             project_dir: project.map(|p| p.dir().to_path_buf()),
             overrides,
             rule_set: self.rule_set_identity_of(project),
-            config: signex_erc::ErcConfig::with_pin_matrix_overrides(&pin_matrix_overrides)
-                .with_harness_definitions(
-                    project
-                        .map(|p| p.data.schematic_design.harness_definitions.as_slice())
-                        .unwrap_or_default(),
-                ),
+            // The one config builder Run ERC and `signex-batch erc` use, so
+            // the layout rules (#3666) reach `check_erc` too.
+            config: signex_erc::project_rules::config_for(
+                project.map(|p| &p.data),
+                &pin_matrix_overrides,
+            ),
             net_waivers: rules.map(|r| r.erc_net_waivers.clone()).unwrap_or_default(),
             violation_waivers: rules.map(|r| r.erc_waivers.clone()).unwrap_or_default(),
             channel_naming: project
@@ -86,6 +89,7 @@ impl Signex {
                 .unwrap_or_default(),
             fold: crate::app::state::project_case::fold_of(project),
             images: self.erc_images(),
+            templates: self.ui_state.sheet_templates.set().clone(),
         };
         (inputs, notes)
     }
@@ -111,12 +115,12 @@ impl Signex {
             None => {
                 let unreadable = project.is_some_and(|p| p.data.has_unreadable_rules());
                 let notes = unreadable
-                    .then(|| UNREADABLE_RULES_NOTE.to_string())
+                    .then(|| self.unreadable_rules_note())
                     .into_iter()
                     .collect();
                 (
-                    self.ui_state.erc_severity_override.clone(),
-                    self.ui_state.pin_matrix_overrides.clone(),
+                    self.document_state.machine_rules.severity.clone(),
+                    self.document_state.machine_rules.pin_matrix.clone(),
                     notes,
                 )
             }

@@ -67,9 +67,11 @@ pub const LAYOUT_PLAN_SET: &[Operand] = &[
 
 /// `query_library` (#2944): the rows of the open library `library` (its id
 /// or path), or the row `part` names (a row id or a part number), or the
-/// rows holding `text`.
+/// rows holding `text`. On the agent channel `document` is needed: it names
+/// the project whose libraries the run may read (#3571).
 pub const QUERY_LIBRARY: &[Operand] = &[
     required("library", OperandKind::Text),
     optional("part", OperandKind::Text),
     optional("text", OperandKind::Text),
+    optional("document", OperandKind::Document),
 ];

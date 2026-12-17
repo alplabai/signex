@@ -214,6 +214,7 @@ impl Signex {
             options,
             generation: Some(dialog.generation),
             waiting: None,
+            timings: self.notebook_timing_cache(dialog.project),
         })
     }
 
@@ -280,7 +281,7 @@ impl Signex {
         if let Some(waiting) = request.waiting {
             let answer = answer_json(&request.project_dir, &request.notebook, &path, &summary);
             let answered =
-                self.finish_waiting_command(waiting, &path, |_| CommandOutcome::Answered(answer));
+                self.finish_written_command(waiting, &path, |_| CommandOutcome::Answered(answer));
             return Task::batch([written, answered]);
         }
         self.edit_notebook_pdf(|dialog| {
@@ -306,8 +307,9 @@ impl Signex {
         if let Some(waiting) = request.waiting {
             let target = request.project_dir.clone();
             let reason = crate::app::notebook_project::because(why);
-            return self
-                .finish_waiting_command(waiting, &target, |_| CommandOutcome::Disabled { reason });
+            return self.finish_completed_command(waiting, &target, |_| CommandOutcome::Disabled {
+                reason,
+            });
         }
         self.edit_notebook_pdf(|dialog| {
             if Some(dialog.generation) != request.generation {
@@ -335,7 +337,7 @@ impl Signex {
         let opener = self.ui_state.io.opener;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let opened = if reveal {
                         opener.reveal(&path)
                     } else {

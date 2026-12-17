@@ -9,7 +9,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
@@ -17,8 +17,8 @@ use signex_widgets::{Label, raw, text};
 
 use super::messages::LibraryMessage;
 use crate::styles::{
-    DialogButtonKind, DialogIcon, LINE_HEIGHT, PillTone, Radii, Spacing, TypeScale, dialog_body,
-    dialog_button, dialog_footer_split, dialog_intro, pill_colors, ti, tokens,
+    DialogButtonKind, DialogIcon, LINE_HEIGHT, PillTone, Spacing, TypeScale, dialog_body,
+    dialog_button, dialog_footer_split, dialog_intro, pill_colors, tokens,
 };
 
 /// Fixed widths of the Library modals that size themselves (the others
@@ -362,15 +362,7 @@ pub(crate) fn notice_banner<'a>(
     container(line)
         .padding([BANNER_PAD_Y, BANNER_PAD_X])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::tinted(fill, ink))
         .boxed()
 }
 
@@ -381,7 +373,6 @@ pub(crate) fn key_value_box<'a, M: 'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, M> {
     let key_ink = tokens::resolve(tokens).ink4;
-    let line = ti(tokens.border);
     let mut grid: Column<Element<'a, M>> = Column::new().spacing(KV_ROW_GAP).width(Length::Fill);
     for (key, value) in rows {
         let key = container(
@@ -402,15 +393,7 @@ pub(crate) fn key_value_box<'a, M: 'a>(
     container(grid)
         .padding(KV_PAD)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::list_frame(tokens))
         .boxed()
 }
 

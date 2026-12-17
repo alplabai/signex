@@ -17,6 +17,7 @@ use signex_widgets::{text, text_input};
 use super::super::super::look::ui_font;
 use super::super::super::table::{SP, TS};
 use crate::app::Message;
+use crate::kit::surface;
 use crate::styles::board_palette::{BoardPalette, BoardSwatch};
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -276,14 +277,7 @@ pub(super) fn preview<'a>(
     let framed = container(art)
         .padding(SP.s)
         .width(Length::Fill)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(iced::Background::Color(ground)),
-            border: iced::Border {
-                radius: SP.xs.into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(Some(ground), SP.xs));
     let col: Column<Element<'a, Message>> = column![title.boxed(), framed.boxed()]
         .spacing(SP.xs)
         .width(Length::Fill);

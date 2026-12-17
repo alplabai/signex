@@ -63,22 +63,9 @@ const _: () = assert!(
 /// Least contrast (WCAG ratio) a marker's ring and cross keep against the sheet.
 const MARKER_MIN_CONTRAST: f32 = 3.0;
 
-fn severity_color(severity: ErcSeverity) -> Color {
-    match severity {
-        ErcSeverity::Error => Color::from_rgb(0.95, 0.25, 0.25),
-        ErcSeverity::Warning => Color::from_rgb(0.98, 0.72, 0.20),
-        ErcSeverity::Info => Color::from_rgb(0.30, 0.55, 0.85),
-    }
-}
-
-/// The ring and cross colour for `severity` on a sheet of `paper` and
-/// `background`: the severity colour, pulled toward black on a light sheet and
-/// toward white on a dark one until it reads against both (#1768).
-fn marker_stroke(severity: ErcSeverity, paper: Color, background: Color) -> Color {
-    marker_stroke_from(severity_color(severity), paper, background)
-}
-
-/// [`marker_stroke`] starting from `base` instead of the severity colour.
+/// The ring and cross colour from `base` on a sheet of `paper` and
+/// `background`: `base` pulled toward black on a light sheet and toward white
+/// on a dark one until it reads against both (#1768).
 fn marker_stroke_from(base: Color, paper: Color, background: Color) -> Color {
     use crate::styles::tokens::{contrast_ratio, relative_luminance};
     // Pull toward whichever pole sits farther from both sheet colours.
@@ -171,7 +158,7 @@ fn point_marker_stroke(
     match severity {
         ErcSeverity::Error => marker_stroke_from(graphite.err, paper, background),
         ErcSeverity::Warning => marker_stroke_from(graphite.warn, paper, background),
-        ErcSeverity::Info => marker_stroke(severity, paper, background),
+        ErcSeverity::Info => marker_stroke_from(graphite.info, paper, background),
     }
 }
 
@@ -548,6 +535,14 @@ mod tests {
     use crate::styles::tokens::contrast_ratio;
     use signex_types::theme::{ThemeId, canvas_colors};
 
+    /// The stroke the canvas draws for `severity` with `id`'s own Graphite
+    /// inks, on `colors` (the theme's sheet unless a test swaps it).
+    fn marker_stroke(id: ThemeId, severity: ErcSeverity, colors: &CanvasColors) -> Color {
+        let tokens = signex_types::theme::theme_tokens(id);
+        let graphite = crate::canvas::GraphiteCanvasInk::from_tokens(&tokens);
+        point_marker_stroke(severity, colors, &graphite)
+    }
+
     #[test]
     fn the_cross_keeps_a_screen_px_floor_and_grows_with_zoom_beyond_it() {
         let marker = ErcMarker {
@@ -819,13 +814,20 @@ mod tests {
 
     #[test]
     fn a_light_paper_on_a_dark_background_still_reads_on_the_paper() {
-        let (light, dark) = (iced::Color::WHITE, iced::Color::BLACK);
-        for severity in [ErcSeverity::Error, ErcSeverity::Warning, ErcSeverity::Info] {
-            let stroke = marker_stroke(severity, light, dark);
-            assert!(
-                contrast_ratio(stroke, light) >= MARKER_MIN_CONTRAST,
-                "{severity:?}"
-            );
+        let light = iced::Color::WHITE;
+        for &id in ThemeId::BUILTINS {
+            let colors = CanvasColors {
+                paper: signex_types::theme::Color::new(0xFF, 0xFF, 0xFF, 0xFF),
+                background: signex_types::theme::Color::new(0, 0, 0, 0xFF),
+                ..canvas_colors(id)
+            };
+            for severity in [ErcSeverity::Error, ErcSeverity::Warning, ErcSeverity::Info] {
+                let stroke = marker_stroke(id, severity, &colors);
+                assert!(
+                    contrast_ratio(stroke, light) >= MARKER_MIN_CONTRAST,
+                    "{severity:?} on {id:?}"
+                );
+            }
         }
     }
 
@@ -836,7 +838,7 @@ mod tests {
             let colors = canvas_colors(id);
             let (paper, background) = (to_iced(&colors.paper), to_iced(&colors.background));
             for severity in severities {
-                let stroke = marker_stroke(severity, paper, background);
+                let stroke = marker_stroke(id, severity, &colors);
                 for sheet in [paper, background] {
                     let ratio = contrast_ratio(stroke, sheet);
                     assert!(

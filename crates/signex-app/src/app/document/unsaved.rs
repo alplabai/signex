@@ -55,6 +55,16 @@ impl Signex {
         }
     }
 
+    /// Is anything unsaved? [`Self::unsaved_set`]'s `!is_empty()`, without
+    /// building and sorting the lists.
+    pub(crate) fn has_unsaved(&self) -> bool {
+        let docs = &self.document_state;
+        docs.stored_dirty_paths().next().is_some()
+            || docs.dirty_primitive_paths().next().is_some()
+            || self.board_sketch_owed().is_some()
+            || !self.library.dirty_editors(&docs.row_drafts).is_empty()
+    }
+
     /// How many files are unsaved: the title bar's "N unsaved".
     pub(crate) fn unsaved_file_count(&self) -> usize {
         self.unsaved_files_with_sketch().len()

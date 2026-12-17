@@ -378,10 +378,32 @@ pcb-prim-top-view = Top view
 pcb-prim-side-view = Side view
 # A copper layer counted from the top: L1 is Top, the last is Bottom.
 pcb-prim-layer-position = L{ $n }
-# The cross-section's header: the drill pair and the protection type.
+# The via drawing's header: the drill pair and the protection type.
 pcb-prim-via-section-header = { $pair } · { $class }
 pcb-prim-fill-summary = Fill: { $fill }
 pcb-prim-fill-capped-summary = Fill: { $fill } · capped
+
+## The side view of a placed via or through-hole pad (#3618, mockup row 96b).
+# On a copper row whose ring Tools ▸ Remove Unused Pad Shapes took off.
+pcb-prim-ring-removed = ring removed
+# Under the side view; $layers names the rows, "L2, L3".
+pcb-prim-rings-removed = { $count ->
+    [one] { $count } ring removed ({ $layers }). Restore it with Tools ▸ Restore Pad Shapes.
+   *[other] { $count } rings removed ({ $layers }). Restore them with Tools ▸ Restore Pad Shapes.
+}
+# Under a blind or buried via's side view; $layers lists the rows it does not drill.
+pcb-prim-outside-span = { $count ->
+    [one] { $layers } is outside the span.
+   *[other] { $layers } are outside the span.
+}
+# Under the side view: what it shows and how many of its rows keep a ring.
+pcb-prim-side-caption = Side view · { $name } · { $rings } of { $rows } rings
+pcb-prim-side-diameter = Diameter { $value }
+pcb-prim-side-drill = Drill { $value }
+pcb-prim-side-pad = Pad { $value }
+pcb-prim-side-hole = Hole { $value }
+# The drilled depth beside the side view.
+pcb-prim-side-depth = { $value } mm
 
 ## Pad (mockup row 97): the copper table, the hole and the mask switches.
 pcb-prim-all-layers = All layers
@@ -529,6 +551,13 @@ polygon-manager-needs-attention = Needs attention
 polygon-manager-panel-where = { $net } · { $layer }
 # A cell with no value: a shelved pour's order, a pour with no fill.
 polygon-manager-none-value = —
+# A pour's copper cell while the pours are filled in the background (#3971).
+polygon-manager-updating = updating…
+# The toolbar's status meanwhile.
+polygon-manager-status-updating = { $pours ->
+    [one] 1 pour
+   *[other] { $pours } pours
+} · updating…
 ## A dimension's look (#2868): its Arrows, Text, Extension Lines, and Units and Format sections.
 pcb-prim-dim-arrows = Arrows
 pcb-prim-dim-arrow-style = Arrow Style
@@ -571,6 +600,23 @@ pcb-prim-dim-show-unit = Show unit
 pcb-prim-dim-prefix = Prefix
 pcb-prim-dim-suffix = Suffix
 pcb-prim-dim-trailing-zeros = Trailing zeros
+## A dimension's kind and the fields of the kinds of #2906.
+# The read-only row naming what the dimension measures.
+pcb-prim-dim-type = Type
+pcb-prim-dim-type-aligned = Aligned
+pcb-prim-dim-type-horizontal = Linear Horizontal
+pcb-prim-dim-type-vertical = Linear Vertical
+pcb-prim-dim-type-radial = Radial
+pcb-prim-dim-type-diameter = Diameter
+pcb-prim-dim-type-angular = Angular
+pcb-prim-dim-type-baseline = Baseline
+pcb-prim-dim-type-datum = Datum
+pcb-prim-dim-type-leader = Leader
+pcb-prim-dim-type-center-mark = Center Mark
+# A leader's text.
+pcb-prim-dim-note = Note
+# The axis a datum dimension measures its offsets along: X or Y.
+pcb-prim-dim-axis = Axis
 # mockup row 96
 # The closed Via Type field's sizes; $diameter and $drill are in mm.
 pcb-prim-via-type-sizes = { $diameter }/{ $drill }

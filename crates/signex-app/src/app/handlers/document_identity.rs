@@ -58,6 +58,9 @@ impl Signex {
         self.document_view.drafts.rekey(old_path, new_path);
         self.rekey_zone_drafts(old_path, new_path);
         self.rekey_note_drafts(old_path, new_path);
+        // The channel the sheet shows goes with it (#2737).
+        self.document_state.rekey_channel_view(old_path, new_path);
+        self.rekey_timing_drafts(old_path, new_path);
         // So do a power rail rename waiting on its reads and a drawing value
         // still being typed: left at the old path, the rename would be refused
         // and the typed value would not be committed on the sheet (#3320).
@@ -156,13 +159,18 @@ impl Signex {
     }
 
     /// Hand an extension message to the host, which keys a document a mark
-    /// change names as every other path-keyed record of it is keyed.
+    /// change names as every other path-keyed record of it is keyed. The
+    /// New Project step hooks are asked again after it (#3889): the
+    /// message may have changed what an extension holds.
     pub(crate) fn route_extension_message(
         &mut self,
         message: crate::extension::ExtensionMsg,
     ) -> iced::Task<crate::app::Message> {
         let docs = &self.document_state;
-        self.extensions
-            .route(message, &|path| docs.document_path_key(path))
+        let task = self
+            .extensions
+            .route(message, &|path| docs.document_path_key(path));
+        self.refresh_new_project_steps();
+        task
     }
 }

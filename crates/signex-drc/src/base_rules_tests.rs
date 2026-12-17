@@ -5,7 +5,7 @@ use signex_types::pcb::{DrillDef, PadType, PcbBoard};
 use signex_types::pcb_route_attrs::MaskExpansion;
 use signex_types::violation::Severity;
 
-use super::tests::{board, footprint, pad, via};
+use super::tests::{board, en_us, footprint, pad, via};
 use super::*;
 
 fn rule(name: &str, limits: Vec<Limit>) -> UserRule {
@@ -161,9 +161,8 @@ fn a_rule_below_the_fab_floor_is_noted_and_flagged() {
     let looser = rule("tight_pitch", vec![Limit::MinClearance(100_000)]);
     let stricter = rule("safe", vec![Limit::MinClearance(300_000)]);
     let rules = DrcRules::new(200_000).with_user_rules(&b, &[], vec![floor, looser, stricter]);
-    let notes: Vec<&String> = rules
-        .notes
-        .iter()
+    let notes: Vec<String> = en_us(&rules.notes)
+        .into_iter()
         .filter(|n| n.contains("fab floor"))
         .collect();
     assert_eq!(
@@ -198,9 +197,8 @@ fn a_fab_floor_holds_only_where_its_scope_reaches() {
         on("inner", INNER, 150_000),
     ];
     let rules = DrcRules::new(200_000).with_user_rules(&b, &[], rules);
-    let notes: Vec<&String> = rules
-        .notes
-        .iter()
+    let notes: Vec<String> = en_us(&rules.notes)
+        .into_iter()
         .filter(|n| n.contains("fab floor"))
         .collect();
     assert_eq!(
@@ -239,7 +237,7 @@ fn a_broad_rule_is_not_below_a_more_specific_fab_floor() {
     let broad = rule("broad", vec![Limit::MinClearance(100_000)]);
     let rules = DrcRules::new(200_000).with_user_rules(&b, &[], vec![floor, broad]);
     assert!(
-        !rules.notes.iter().any(|n| n.contains("fab floor")),
+        !en_us(&rules.notes).iter().any(|n| n.contains("fab floor")),
         "{:?}",
         rules.notes
     );
@@ -275,4 +273,63 @@ fn a_via_under_both_its_diameter_and_its_annular_ring_is_two_findings() {
         [ViolationKind::AnnularRing, ViolationKind::ViaDiameter],
         "two measurements, two findings"
     );
+}
+
+/// A via (0.6 mm at (5, 0)) is checked against the surface pads of its
+/// net near it: one under it, one 0.1 mm off; a far pad and a pad of
+/// another net are no finding.
+#[test]
+fn a_via_is_checked_against_the_near_pads_of_its_net() {
+    let smd = |n: u128, x: f64, net: u32| pad(n, (x, 0.0), net, PadType::Smd, "TopCopper");
+    let pads = vec![
+        smd(1, 5.0, 1),
+        smd(2, 5.9, 1),
+        smd(3, 10.0, 1),
+        smd(4, 4.2, 2),
+    ];
+    let b = board(
+        vec![footprint(1, pads)],
+        vec![],
+        vec![via(1, (5.0, 0.0), 1)],
+    );
+    let found = report(&b, vec![rule("vip", vec![Limit::MinViaPadGap(200_000)])]);
+    let mut gaps: Vec<(ItemRef, i64)> = found
+        .violations
+        .iter()
+        .filter(|v| v.kind == ViolationKind::ViaInPad)
+        .map(|v| (v.items[0].min(v.items[1]), v.measured_nm))
+        .collect();
+    gaps.sort_unstable();
+    let pad_ref = |n: u128| ItemRef::Pad {
+        footprint: super::tests::id(1001),
+        pad: super::tests::id(n),
+    };
+    assert_eq!(gaps.len(), 2, "{gaps:?}");
+    assert_eq!(gaps[0], (pad_ref(1), 0));
+    assert_eq!(gaps[1].0, pad_ref(2));
+    assert!((99_000..=101_000).contains(&gaps[1].1), "{gaps:?}");
+}
+
+#[test]
+fn a_positive_sub_nm_mask_strip_is_a_sliver_but_contact_is_not() {
+    use super::tests::track;
+    for (y, expected) in [(2.15, false), (2.150001, true), (2.150002, true)] {
+        let mut tracks = vec![
+            track(1, (0.0, 0.0), (3.0, 4.0), 1, "TopCopper"),
+            track(2, (1.3, y), (1.3, y + 1.0), 1, "TopCopper"),
+        ];
+        for t in &mut tracks {
+            t.attributes.solder_mask = MaskExpansion::Manual { mm: 0.0 };
+        }
+        let b = board(vec![], tracks, vec![]);
+        let result = report(&b, vec![rule("mask", vec![Limit::MinMaskSliver(100_000)])]);
+        assert_eq!(
+            result
+                .violations
+                .iter()
+                .any(|v| v.kind == ViolationKind::MaskSliver),
+            expected,
+            "y = {y}"
+        );
+    }
 }

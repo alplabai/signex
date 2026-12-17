@@ -146,9 +146,12 @@ pub fn probe(request: &ProjectFsRequest) -> ProjectFsFacts {
                     facts.mtimes.insert(path.clone(), modified);
                 }
             }
-            Err(_) => {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 facts.exists.insert(path.clone(), false);
             }
+            // A permission, IO or offline-share error says nothing about
+            // whether the path exists: leave it unprobed.
+            Err(_) => {}
         }
     }
     (facts.hierarchies, facts.repaired) = walk_hierarchies(&request.hierarchy);
@@ -453,6 +456,23 @@ mod tests {
             ..ProjectFsRequest::default()
         });
         cache
+    }
+
+    /// #3745: only NotFound marks a path missing; a stat that fails for
+    /// another reason leaves it unprobed.
+    #[test]
+    fn a_stat_error_other_than_not_found_is_not_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let absent = dir.path().join("absent.snxsch");
+        // A path with a NUL byte fails the stat with InvalidInput.
+        let unreadable = PathBuf::from("bad\0name.snxsch");
+        let facts = probe(&ProjectFsRequest {
+            exists: vec![absent.clone(), unreadable.clone()],
+            ..ProjectFsRequest::default()
+        });
+        assert!(facts.is_missing(&absent));
+        assert!(!facts.is_missing(&unreadable));
+        assert!(!facts.knows_present(&unreadable));
     }
 
     #[test]

@@ -11,7 +11,10 @@
 #                           e.g. `container::Style {`, `button::Style {`).
 #                           A line counts once, even if it has both.
 #   raw_colors              a line with `Color::from_rgb`, `from_rgba`,
-#                           `from_rgb8` or `from_rgba8` (any path prefix).
+#                           `from_rgb8` or `from_rgba8` (any path prefix), or
+#                           a call of the kit's colour constructors
+#                           `opaque_rgb(` / `black_at(` (kit::chrome_faces::paint),
+#                           which wrap them for the theme maths.
 #   numeric_padding_spacing a line where a `.padding(` or `.spacing(` call
 #                           has a numeric literal in its argument list on
 #                           that line: `.padding(4)`, `.spacing(6.0)`,
@@ -66,7 +69,7 @@ hits() {
       pattern='\.style\((move[[:space:]]+)?\||[a-z_]+::Style[[:space:]]*\{'
       ;;
     raw_colors)
-      pattern='Color::from_rgba?8?\('
+      pattern='Color::from_rgba?8?\(|(^|[^A-Za-z0-9_])(opaque_rgb|black_at)\('
       ;;
     numeric_padding_spacing)
       pattern='\.(padding|spacing)\(([^)]*[^A-Za-z0-9_.])?[0-9]'

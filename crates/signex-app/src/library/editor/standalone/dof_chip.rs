@@ -3,7 +3,7 @@
 //! the zoom pill. All read the document.
 
 use iced::widget::{Space, column, container, row};
-use iced::{Border, Element, Length, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::sketch::SketchHost;
 use signex_types::theme::ThemeTokens;
@@ -61,30 +61,21 @@ fn pill<'a>(
             container(Space::new())
                 .width(Length::Fixed(size))
                 .height(Length::Fixed(size))
-                .style(move |_: &iced::Theme| iced::widget::container::Style {
-                    background: Some(iced::Background::Color(color)),
-                    border: Border {
-                        radius: 999.0.into(),
-                        ..Border::default()
-                    },
-                    ..Default::default()
-                })
+                .style(crate::kit::surface::rounded_fill(
+                    Some(color),
+                    Radii::GRAPHITE.pill,
+                ))
                 .boxed(),
         );
     }
     content = content.push(text(label).size(TS.caption).color(ink).boxed());
     container(content)
         .padding([SP.xs, SP.l])
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                width: 1.0,
-                color: line,
-                ..Border::default()
-            },
-            ..Default::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(fill),
+            line,
+            Radii::GRAPHITE.pill,
+        ))
         .boxed()
 }
 
@@ -111,7 +102,7 @@ pub fn chrome_row<'a>(
         Space::new().height(crate::active_bar::bar_band_bottom(&bar_size.metrics())),
         line
     ])
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .width(Length::Fill)
     .height(Length::Fill)
     .boxed()

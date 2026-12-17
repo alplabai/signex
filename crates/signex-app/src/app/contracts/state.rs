@@ -18,6 +18,9 @@ pub enum ContextAction {
         project: Option<String>,
     },
     OpenChildSheet,
+    /// A device sheet symbol's row (#3511): the menu closes, then the event
+    /// runs on the sheet of the window the menu was in.
+    DeviceSheet(crate::app::DeviceSheetMsg),
     /// Write the missing child file of the selected sheet symbol, with one
     /// port per entry, then open it.
     CreateChildSheet,
@@ -79,6 +82,17 @@ pub enum ContextSubmenu {
     /// "Unions ›": create a union from the selection, add or remove the
     /// selection, break the union (mockup row 158). Shown with a selection.
     Unions,
+    /// "Drawing Policy ›": the net drawing policy of the selected net
+    /// (#3666). Shown when the selection is on a net of a project.
+    DrawingPolicy,
+    /// "Module ›": the selected parts' module (#3666). Shown with parts of
+    /// a project selected.
+    Module,
+    /// "Sheet Rules ›": Draw Keepout and Edit Sheet Rules… (#3666). Shown on
+    /// a sheet of a project.
+    SheetRules,
+    /// "Drawing Policy ›" of a Net Classes panel row's menu (#3666).
+    ClassPolicy,
     /// The greyed "Planned (N) ›" launcher of the sheet menu: the features
     /// not built yet, each row with what it will do (Graphite mockup #62).
     Planned,
@@ -305,6 +319,9 @@ pub struct AppQuitConfirmState {
     /// keyed by `(library, table, row)` rather than a file path, so they
     /// are listed and saved alongside `dirty_paths`, not inside it.
     pub dirty_rows: Vec<crate::library::state::EditorAddress>,
+    /// The keyboard shortcuts draft kept from a failed write (#3325) is
+    /// listed. Save All does not write it; Discard All drops it.
+    pub keymap_draft: bool,
 }
 
 /// What a Save All does once every write it started has completed.
@@ -325,6 +342,10 @@ pub enum SaveAllNext {
     /// Run the branch switch Save and switch asked for: the GUI holds the
     /// request under this ticket (`ProjectGitState::take_saving`).
     SwitchBranch(u64),
+    /// Exclude a document from its project: the tail of the Exclude prompt's
+    /// Save: the GUI holds the prompt as it stood when Save was chosen under
+    /// this ticket (`ExcludeSaves::take`).
+    ExcludeFromProject(u64),
 }
 
 /// A Save All whose loose documents' volumes have been probed off-thread;

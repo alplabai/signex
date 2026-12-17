@@ -1,0 +1,19 @@
+{
+  "format": "snxprj/1",
+  "name": "erc_waived",
+  "dir": "",
+  "schematic_root": "main.snxsch",
+  "pcb_file": null,
+  "sheets": [
+    { "name": "main", "filename": "main.snxsch" }
+  ],
+  "variant_definitions": [],
+  "active_variant": null,
+  "rules": {
+    "erc_net_waivers": {
+      "builtin::pin_type_conflict": ["SIG"]
+    }
+  },
+  "libraries": [],
+  "enable_git": false
+}

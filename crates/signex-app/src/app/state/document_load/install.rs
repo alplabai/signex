@@ -20,7 +20,8 @@ impl DocumentState {
         let path = self.active_tab_path();
         match (path, schematic) {
             (Some(p), Some(sheet)) => {
-                let result = Engine::new_with_path(sheet, Some(p.clone()));
+                let result = Engine::new_with_path(sheet, Some(p.clone()))
+                    .map(crate::app::engine_ids::with_app_ids);
                 self.install_active(p, result)
             }
             _ => {
@@ -65,11 +66,14 @@ impl DocumentState {
     ) -> SheetInstall {
         self.note_documents_changed();
         match result {
+            // The tracker takes the new engine for a change (ADR-0008 D7).
             Ok(engine) => {
                 self.engines.insert(path.to_path_buf(), engine);
                 SheetInstall::installed()
             }
             Err(error) => {
+                // Dropping what it held is no close: a change.
+                self.note_document_changed(path);
                 self.engines.remove(path);
                 SheetInstall::failed(Some(failed_install(
                     ids::NOTICE_LOAD_RESTORE_ENGINE_FAILED,

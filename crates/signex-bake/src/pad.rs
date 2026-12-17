@@ -7,9 +7,8 @@
 //!
 //! Layer-name strings are produced by
 //! [`crate::layer_label::layer_label`] so the baked
-//! footprint matches the Altium-style label set ("Top Layer", "Top
-//! Solder", "Top Paste", …) used by the rest of the Signex PCB
-//! taxonomy.
+//! footprint matches the label set ("Top Layer", "Top Solder", "Top
+//! Paste", …) used by the rest of the Signex PCB taxonomy.
 //!
 //! Cleanroom: no third-party constraint-solver, footprint-generator,
 //! or numerical-library source consulted.
@@ -36,7 +35,7 @@
 //!   invokes those modules separately.
 //! - `construction = true` entities are skipped silently.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use signex_expr::ExprNode;
 use signex_expr::{LiteralContext, UnitFamily, parse};
@@ -58,13 +57,17 @@ use signex_types::pcb::Point;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_pad_shape::trapezoid_corners;
 
+use crate::array::ArrayPass;
 use crate::eval_util::{eval_length, opt_eval_length, parse_in, strip_eq_prefix};
 use crate::layer_label::layer_id;
-use crate::pad_profile::{BakesAs, refuses_profile, standard_pad};
+use crate::pad_profile::{BakesAs, PadProfile, PadProfiles, refuses_profile};
 use crate::warning::BakeWarning;
 
 /// Bake every entity tagged with [`PadAttr`] into a [`LibPad`]. Adds a
-/// warning to `warnings` for what a pad ignores or falls back on.
+/// warning to `warnings` for what a pad ignores or falls back on. The
+/// sources the arrays claim are left to [`crate::bake_arrays`]; a caller
+/// that wants both bakes [`bake_pads_and_arrays`], which bakes each array
+/// once.
 pub fn bake_pads(
     sketch: &SketchData,
     solve: &FullSolveOutput,
@@ -72,25 +75,72 @@ pub fn bake_pads(
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
-    // Build the params AST and its EvalContext once; every direct
-    // (non-array) pad bake shares it, with no array_index.
-    let params_ast = crate::params::params_ast(sketch, params_canonical);
+    lone_pads_after_arrays(sketch, solve, params_canonical, out, warnings).map(drop)
+}
+
+/// [`bake_pads`] and then [`crate::bake_arrays`], with each array baked
+/// once: the pass that tells which sources the arrays claim is the one
+/// whose pads and warnings are appended (#3763).
+pub fn bake_pads_and_arrays(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    params_canonical: &HashMap<String, f64>,
+    out: &mut Vec<LibPad>,
+    warnings: &mut Vec<BakeWarning>,
+) -> Result<(), SketchError> {
+    lone_pads_after_arrays(sketch, solve, params_canonical, out, warnings)?.emit(out, warnings)
+}
+
+/// Bake every array, held back, then the lone pads into `out`; the arrays
+/// are handed back for the caller to append or drop.
+fn lone_pads_after_arrays(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    params_canonical: &HashMap<String, f64>,
+    out: &mut Vec<LibPad>,
+    warnings: &mut Vec<BakeWarning>,
+) -> Result<ArrayPass, SketchError> {
+    let params_ast = crate::params::params_ast(&solve.param_units, params_canonical);
+    let mut profiles = PadProfiles::default();
+    let arrays = ArrayPass::run(sketch, solve, &params_ast, &mut profiles);
+    let claimed = arrays.claimed_sources();
+    bake_lone_pads(
+        sketch,
+        solve,
+        &params_ast,
+        &claimed,
+        &mut profiles,
+        out,
+        warnings,
+    )?;
+    Ok(arrays)
+}
+
+/// Bake every pad but the array sources in `claimed`.
+fn bake_lone_pads(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    params_ast: &BTreeMap<String, ExprNode>,
+    claimed: &HashSet<SketchEntityId>,
+    profiles: &mut PadProfiles,
+    out: &mut Vec<LibPad>,
+    warnings: &mut Vec<BakeWarning>,
+) -> Result<(), SketchError> {
+    // Every lone pad shares one EvalContext, with no array_index.
     let ctx = EvalContext {
         params: params_ast.clone(),
         array_index: None,
     };
 
-    // An array source is baked by `bake_arrays` as instance 0, numbered by the
+    // An array source is baked by its array as instance 0, numbered by the
     // array's scheme (and possibly depopulated). Baking it here as well would
     // stack a second pad, with the source's own number, on top of instance 0.
     // Skipping the source here, rather than instance 0 there, keeps the
     // array's numbering and depopulation indices intact. An array that is
     // skipped with a warning (zero count, over the cap, ...) produces no
     // instance 0, so its source is baked here like any other pad.
-    let array_sources = claimed_array_sources(sketch, solve, &params_ast);
-
     for entity in &sketch.entities {
-        if entity.bake_skipped() || array_sources.contains(&entity.id) {
+        if entity.bake_skipped() || claimed.contains(&entity.id) {
             continue;
         }
         let pad_attr = match entity.pad.as_ref() {
@@ -99,11 +149,12 @@ pub fn bake_pads(
         };
 
         // An open or self-crossing profile bakes no pad (mockup row 219).
-        if refuses_profile(pad_attr, &pad_attr.number, sketch, solve, warnings) {
+        let profile = profiles.of(pad_attr, sketch, solve);
+        if refuses_profile(pad_attr, &pad_attr.number, profile, sketch, solve, warnings) {
             continue;
         }
         let pad = bake_one_pad(
-            entity.id, pad_attr, &ctx, 0.0, 0.0, None, sketch, solve, warnings,
+            entity.id, pad_attr, profile, &ctx, 0.0, 0.0, None, sketch, solve, warnings,
         )?;
         out.push(pad);
     }
@@ -116,34 +167,6 @@ pub fn bake_pads(
     Ok(())
 }
 
-/// The sources of the arrays that actually place pads. An array that bakes
-/// nothing without a warning (every instance depopulated) still owns its
-/// source.
-fn claimed_array_sources(
-    sketch: &SketchData,
-    solve: &FullSolveOutput,
-    params_ast: &BTreeMap<String, ExprNode>,
-) -> std::collections::HashSet<SketchEntityId> {
-    sketch
-        .arrays
-        .iter()
-        .filter(|array| {
-            let mut placed = Vec::new();
-            let mut skipped = Vec::new();
-            let baked = crate::array::bake_pattern(
-                array.id,
-                sketch,
-                solve,
-                params_ast,
-                &mut placed,
-                &mut skipped,
-            );
-            baked.is_ok() && (!placed.is_empty() || skipped.is_empty())
-        })
-        .map(|array| array.kind.source())
-        .collect()
-}
-
 /// Per-pad bake — exposed `pub(crate)` so `array::bake_arrays` can
 /// reuse the body without code duplication.
 ///
@@ -151,6 +174,7 @@ fn claimed_array_sources(
 /// the pad's own `offset_x_expr` / `offset_y_expr`.
 /// `extra_pad_number`, when `Some`, overrides `pad_attr.number`
 /// (LinearArray numbering scheme).
+/// `profile` is the one [`PadProfiles::of`] gave for `pad_attr`.
 #[expect(
     clippy::too_many_arguments,
     reason = "10 arguments: the full pad geometry is passed positionally rather than boxed into a struct the callers do not otherwise need"
@@ -158,6 +182,7 @@ fn claimed_array_sources(
 pub(crate) fn bake_one_pad(
     sketch_point_id: SketchEntityId,
     pad_attr: &PadAttr,
+    profile: Option<&PadProfile>,
     ctx: &EvalContext,
     extra_dx: f64,
     extra_dy: f64,
@@ -185,7 +210,7 @@ pub(crate) fn bake_one_pad(
     let standard = if pad_attr.kind == PadKind::Fiducial {
         None
     } else {
-        standard_pad(pad_attr, sketch, solve)
+        profile.and_then(|profile| profile.standard)
     };
     let position = match &standard {
         Some(s) => [s.centre[0] + extra_dx, s.centre[1] + extra_dy],
@@ -254,8 +279,7 @@ pub(crate) fn bake_one_pad(
             ctx,
             warnings,
             &pad_number,
-            sketch,
-            solve,
+            profile,
             source_position,
         )?
     };
@@ -285,7 +309,7 @@ pub(crate) fn bake_one_pad(
 
     Ok(LibPad {
         number: pad_number,
-        kind: lib_kind(pad_attr.kind, warnings, &pad_attr.number),
+        kind: lib_kind(pad_attr.kind),
         shape,
         size: [size_x, size_y],
         position,
@@ -367,7 +391,7 @@ fn rotation_deg(expr: &Option<String>, ctx: &EvalContext) -> Result<f64, SketchE
 // Helpers — kind / shape / layer mapping
 // ─────────────────────────────────────────────────────────────────────
 
-fn lib_kind(k: PadKind, _warnings: &mut Vec<BakeWarning>, _pad_number: &str) -> LibPadKind {
+fn lib_kind(k: PadKind) -> LibPadKind {
     match k {
         PadKind::Smd => LibPadKind::Smd,
         PadKind::Tht => LibPadKind::Tht,
@@ -455,8 +479,7 @@ fn bake_shape(
     ctx: &EvalContext,
     warnings: &mut Vec<BakeWarning>,
     pad_number: &str,
-    sketch: &SketchData,
-    solve: &FullSolveOutput,
+    profile: Option<&PadProfile>,
     pad_position: [f64; 2],
 ) -> Result<LibPadShape, SketchError> {
     Ok(match s {
@@ -506,34 +529,31 @@ fn bake_shape(
                 points: points.clone(),
             })
         }
-        PadShape::Custom(CustomPadShape::SketchProfile { source }) => {
-            // v0.14.1: trace the closed profile from source[0] through
-            // the walker, translate vertices into pad-local mm
-            // (subtract the pad's footprint position), and emit
-            // LibPadShape::Custom. On any trace failure, fall back to
-            // bbox Rect with a warning so the bake doesn't poison the
-            // whole pad.
-            let seed = match source.first() {
-                Some(id) => *id,
-                None => {
-                    warnings.push(BakeWarning::CustomProfileEmpty {
-                        pad: pad_number.to_owned(),
-                    });
-                    return Ok(LibPadShape::Rect);
-                }
+        PadShape::Custom(CustomPadShape::SketchProfile { .. }) => {
+            // v0.14.1: the closed profile traced from source[0] (`profile`,
+            // `None` when the source list is empty), its vertices
+            // translated into pad-local mm (less the pad's footprint
+            // position), as LibPadShape::Custom. On any trace failure,
+            // fall back to bbox Rect with a warning so the bake doesn't
+            // poison the whole pad.
+            let Some(profile) = profile else {
+                warnings.push(BakeWarning::CustomProfileEmpty {
+                    pad: pad_number.to_owned(),
+                });
+                return Ok(LibPadShape::Rect);
             };
-            match crate::profile::trace_closed_profile(sketch, solve, seed) {
+            match &profile.traced {
                 Ok(world_pts) => {
                     let local_pts: Vec<[f64; 2]> = world_pts
-                        .into_iter()
-                        .map(|[x, y]| [x - pad_position[0], y - pad_position[1]])
+                        .iter()
+                        .map(|&[x, y]| [x - pad_position[0], y - pad_position[1]])
                         .collect();
                     LibPadShape::Custom(LibPolygon { points: local_pts })
                 }
                 Err(error) => {
                     warnings.push(BakeWarning::CustomProfileTraceFailed {
                         pad: pad_number.to_owned(),
-                        error,
+                        error: error.clone(),
                     });
                     LibPadShape::Rect
                 }

@@ -365,6 +365,7 @@ define_ids! {
     LIBRARY_COMMAND_NEEDS = "library-command-needs";
     LIBRARY_COMMAND_LIBRARY_UNKNOWN = "library-command-library-unknown";
     LIBRARY_COMMAND_OPTIONS_OPEN = "library-command-options-open";
+    LIBRARY_COMMAND_OPTIONS_NOT_APPLIED = "library-command-options-not-applied";
     LIBRARY_COMMAND_SHEET_COLOR = "library-command-sheet-color";
     LIBRARY_COMMAND_UNIT = "library-command-unit";
     LIBRARY_COMMAND_UPDATES_NONE = "library-command-updates-none";
@@ -404,6 +405,7 @@ define_ids! {
     // library import (#3113, #3114)
     LIBRARY_IMPORT_NOT_INSTALLED = "library-import-not-installed";
     LIBRARY_IMPORT_OVERRIDE_NOT_A_FILE = "library-import-override-not-a-file";
+    LIBRARY_IMPORT_OVERRIDE_NOT_ABSOLUTE = "library-import-override-not-absolute";
     LIBRARY_IMPORT_DESCRIBE_FAILED = "library-import-describe-failed";
     LIBRARY_IMPORT_UNSUPPORTED_CONTRACT = "library-import-unsupported-contract";
     LIBRARY_IMPORT_PATH_NOT_ABSOLUTE = "library-import-path-not-absolute";
@@ -677,4 +679,7 @@ define_ids! {
     LIBRARY_SERVER_NO_VERSION_CONTROL = "library-server-no-version-control";
     LIBRARY_SERVER_NO_PRIMITIVE_FILES = "library-server-no-primitive-files";
     LIBRARY_SERVER_NO_GIT_REPAIR = "library-server-no-git-repair";
+    // gitattributes-skipped (#3830)
+    LIBRARY_VCS_LFS_RULES_SKIPPED = "library-vcs-lfs-rules-skipped";
+    LIBRARY_IMPORT_ATTRIBUTES_SKIPPED = "library-import-attributes-skipped";
 }

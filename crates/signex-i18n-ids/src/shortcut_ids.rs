@@ -99,7 +99,15 @@ define_ids! {
         PREF_KEYMAP_STATUS_SAVED_KEPT = "pref-keymap-status-saved-kept";
         PREF_KEYMAP_STATUS_BACKUP_FAILED = "pref-keymap-status-backup-failed";
         PREF_KEYMAP_STATUS_SAVE_FAILED = "pref-keymap-status-save-failed";
+        // Reload from disk (#3325).
+        PREF_KEYMAP_STATUS_RELOADED = "pref-keymap-status-reloaded";
+        PREF_KEYMAP_STATUS_RELOAD_FAILED = "pref-keymap-status-reload-failed";
+        PREF_KEYMAP_STATUS_RELOAD_WRITING = "pref-keymap-status-reload-writing";
+        PREF_KEYMAP_RELOAD = "pref-keymap-reload";
+        PREF_KEYMAP_RELOAD_CONFIRM = "pref-keymap-reload-confirm";
+        PREF_KEYMAP_RELOAD_CONFIRM_YES = "pref-keymap-reload-confirm-yes";
         PREF_KEYMAP_QUIT_NOT_SAVED = "pref-keymap-quit-not-saved";
+        PREF_KEYMAP_QUIT_KEPT = "pref-keymap-quit-kept";
         // board-3d-keys-screenshot
         PREF_KEYMAP_CONTEXT_BOARD_3D = "pref-keymap-context-board-3d";
     }

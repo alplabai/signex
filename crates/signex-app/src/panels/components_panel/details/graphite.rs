@@ -2,18 +2,17 @@
 //! lifecycle pill, the section labels and the parameter table.
 
 use iced::widget::{Column, column, container, row};
-use iced::{Alignment, Border, Element, Font, Length, Padding, Theme, Widget};
+use iced::{Alignment, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, theme_ext};
 
 use super::ComponentDetails;
-use crate::library::editor::kit::{
-    TableColumn, lifecycle_label, lifecycle_tone, table_header, table_row, toned_pill,
-};
+use crate::library::editor::kit::{TableColumn, table_header, table_row, toned_pill};
 use crate::library::messages::LibraryMessage;
+use crate::panels::components_panel::lifecycle_words::lifecycle_words;
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, Radii, Spacing, TypeScale, ti};
+use crate::styles::{Radii, Spacing, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -48,9 +47,11 @@ pub(super) fn header_card<'a>(
     subtitle: Option<signex_widgets::Label<'a>>,
     place: Element<'a, LibraryMessage>,
     tokens: &ThemeTokens,
+    i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let r = resolve(tokens);
     let ink = ti(tokens.text);
+    let (state_word, state_tone) = lifecycle_words(Some(d.state));
     let title = row![
         text(signex_i18n::UserText::new(d.internal_pn.as_str()))
             .size(TS.body)
@@ -61,16 +62,13 @@ pub(super) fn header_card<'a>(
             .color(ink)
             .width(Length::Fill)
             .boxed(),
-        toned_pill(
-            lifecycle_label(d.state).to_string(),
-            lifecycle_tone(d.state),
-            tokens
-        ),
+        toned_pill(t!(i18n, state_word).into_string(), state_tone, tokens),
         place,
     ]
-    .spacing(8)
+    .spacing(crate::kit::metrics::LIST_TITLE_GAP)
     .align_y(Alignment::Center);
-    let mut card: Column<Element<'a, LibraryMessage>> = column![title].spacing(4);
+    let mut card: Column<Element<'a, LibraryMessage>> =
+        column![title].spacing(crate::kit::metrics::LIST_INLINE_GAP);
     match subtitle {
         Some(line) => {
             card = card.push(text(line).size(TS.caption).color(r.ink3).boxed());
@@ -102,7 +100,7 @@ pub(super) fn header_card<'a>(
         );
     }
     container(card)
-        .padding(10)
+        .padding(crate::kit::inset::detail_card())
         .width(Length::Fill)
         .style(crate::styles::card(tokens))
         .boxed()
@@ -155,7 +153,7 @@ pub(super) fn parameter_table<'a>(
                 .size(TS.caption)
                 .color(star_ink),
         )
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(LibraryMessage::ComponentsTable(
             crate::library::messages::ComponentsTableMsg::PinToggled(line.name.clone()),
         ))
@@ -184,15 +182,11 @@ pub(super) fn parameter_table<'a>(
     container(table)
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                radius: Radii::GRAPHITE.control.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            None,
+            line,
+            Radii::GRAPHITE.control,
+        ))
         .boxed()
 }
 

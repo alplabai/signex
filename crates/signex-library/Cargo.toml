@@ -19,15 +19,26 @@ sha2 = { workspace = true }
 flate2 = { workspace = true }
 base64 = { workspace = true }
 thiserror = { workspace = true }
-anyhow = { workspace = true }
 url = { version = "2", features = ["serde"] }
 csv = "1.3"
 
 # Atomic-write helper used by adapters (HI-6).
 signex-types = { workspace = true }
 
+# The BOM's price and lifecycle books the library rows fill (`bom_books`).
+signex-bom = { workspace = true }
+
 # Reads a footprint's attached 3D model (STEP, VRML) for `footprint_model`.
 signex-3d-model-importer = { workspace = true }
+
+# The DRC body models a footprint's 3D model fills (`footprint_model::
+# body_models`), built here once for the app and signex-batch (#3663).
+signex-drc = { workspace = true }
+
+# The note of a 3D model a DRC run could not read, as a message id with its
+# arguments (`footprint_model::unread_model_note`); the app and signex-batch
+# each render it (#3663).
+signex-i18n-ids = { workspace = true }
 
 # Optional 2D parametric sketch field on Footprint (v0.13+).
 signex-sketch = { workspace = true }
@@ -54,7 +65,7 @@ keyring = { workspace = true, optional = true }
 # `HttpTransport` port (#3329), and `oauth2::http` supplies the plain types.
 oauth2 = { version = "5", default-features = false, optional = true }
 tokio = { workspace = true, optional = true }
-dirs = { version = "5", optional = true }
+dirs = { version = "6", optional = true }
 
 # Logging — used to surface non-fatal errors (cache writes, token rotation,
 # mutex poison, etc.) without aborting the call. Light-weight and pure-Rust;
@@ -137,3 +148,6 @@ required-features = ["local-git"]
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).
 [lints]
 workspace = true
+
+[package.metadata.signex]
+role = "domain"

@@ -78,6 +78,9 @@ pub struct DrcPanel {
     /// Items, and keepouts, the run could not check (#2300).
     pub skipped: usize,
     pub skipped_keepouts: usize,
+    /// The run skipped the board-edge check: an outline point did not
+    /// convert (#3764).
+    pub edge_unchecked: bool,
     pub rows: Vec<DrcRow>,
     /// Violations past [`MAX_ROWS`].
     pub hidden: usize,

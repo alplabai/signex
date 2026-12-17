@@ -7,7 +7,7 @@ use iced::widget::{Column, Row, container, pick_list};
 use iced::{Background, Border, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 
-use super::color_code::ComponentColorCode;
+use super::color_code::ResistorColorCode;
 use super::color_code_view::color_code_representations;
 use super::domain::{ComponentKind, PreferredComponent, Tolerance};
 use super::look::CalculatorPalette;
@@ -31,7 +31,6 @@ pub struct ComponentCard {
     kind: ComponentKind,
     component: PreferredComponent,
     tolerance: Tolerance,
-    is_highlighted: bool,
 }
 
 impl ComponentCard {
@@ -46,15 +45,7 @@ impl ComponentCard {
             kind,
             component,
             tolerance,
-            is_highlighted: false,
         }
-    }
-
-    /// Outlines the card in the accent while its symbol in the network
-    /// drawing is under the pointer.
-    pub fn highlighted(mut self, is_highlighted: bool) -> Self {
-        self.is_highlighted = is_highlighted;
-        self
     }
 
     pub fn view<'a>(
@@ -68,7 +59,6 @@ impl ComponentCard {
             kind,
             component,
             tolerance,
-            is_highlighted,
         } = self;
         let value = |shown: String| -> Element<'a, ComponentCardMessage> {
             text(data(shown))
@@ -107,15 +97,11 @@ impl ComponentCard {
 
         let color_codes = color_code_representations(
             i18n,
-            ComponentColorCode::representations_for_kind(kind, component, tolerance),
+            ResistorColorCode::representations_for_kind(kind, component, tolerance),
             kind,
             palette,
         );
-        let border = if is_highlighted {
-            palette.accent
-        } else {
-            palette.border
-        };
+        let border = palette.border;
         container(
             Column::new()
                 .push(details.boxed())

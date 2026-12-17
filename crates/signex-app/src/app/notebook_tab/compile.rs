@@ -16,8 +16,8 @@ use signex_notebook::attachment::DesignValues;
 use signex_notebook::measurement::Timeline;
 use signex_notebook::report::{AttachmentState, Summary, attachments_report, lane_timeline_report};
 use signex_notebook::{
-    CompileOptions, CompiledNotebook, IsoDate, NotebookSources, NotebookStatus, PageColours,
-    PageImage, SourceSpot, compile_with_inputs, preview_inputs,
+    CompileOptions, CompiledNotebook, IsoDate, NotebookSources, NotebookStatus, OverdueCompile,
+    PageColours, PageImage, SourceSpot, compile_with_inputs_watched, preview_inputs,
 };
 
 use super::{NotebookMsg, NotebookTab};
@@ -68,6 +68,12 @@ pub struct CompileOutcome {
     pub lane: Lane,
     /// The Python cells' counts and where each is (#2977).
     pub cells: crate::app::notebook_cells::CellsOutcome,
+    /// The timing blocks' drawing cache after this compile and their
+    /// problems (#3522).
+    pub timing: super::timing::TimingOutcome,
+    /// The thread of a compile stopped at its limit, which still runs
+    /// (#3080).
+    pub overdue: Option<OverdueCompile>,
 }
 
 /// A page ready for the image widget.
@@ -86,6 +92,9 @@ pub struct CompileState {
     pub running: Option<u64>,
     /// An edit landed while a compile ran: compile again when it lands.
     pub owed: bool,
+    /// The thread of the last compile stopped at its limit: no compile
+    /// starts while it still runs (#3080).
+    pub overdue: Option<OverdueCompile>,
     /// The newest compile, which may have failed.
     pub last: Option<Arc<CompileOutcome>>,
     /// The newest compile that gave pages.
@@ -102,6 +111,13 @@ impl CompileState {
         self.last
             .as_ref()
             .is_some_and(|outcome| !outcome.status.compiled)
+    }
+
+    /// True while a compile stopped at its limit still runs on its thread.
+    pub fn overdue_running(&self) -> bool {
+        self.overdue
+            .as_ref()
+            .is_some_and(OverdueCompile::is_running)
     }
 
     /// What the margin lane shows: of the newest compile.
@@ -132,6 +148,9 @@ struct CompileJob {
     /// What the page prints of the Python cells (#2977); `None` with no
     /// project folder.
     cells: Option<crate::app::notebook_cells::CellsInput>,
+    /// The tab's timing drawings, so only a block whose source changed is
+    /// drawn again and a broken one keeps its last good drawing (#3522).
+    timing: signex_notebook::timing::TimingCache,
 }
 
 impl CompileJob {
@@ -167,17 +186,19 @@ impl CompileJob {
             .as_ref()
             .map(|input| crate::app::notebook_cells::page_cells(input, &self.sources, &values))
             .unwrap_or_default();
+        let cache = std::mem::take(&mut self.timing);
+        let (page_timings, timing) = super::timing::draw(cache, &self.sources);
         let options = CompileOptions {
             today,
             cells: page_cells,
-            timings: None,
+            timings: Some(page_timings),
             // The preview's Calculations say when they were computed.
             computed_at: Some(chrono::Local::now().format("%H:%M").to_string()),
         };
         // The preview style: kind glyphs, amber stale references, and the
         // reference links the page map reads; the PDF export passes none.
         let inputs = preview_inputs(&self.stale);
-        let compilation = compile_with_inputs(&self.sources, &options, &inputs);
+        let (compilation, overdue) = compile_with_inputs_watched(&self.sources, &options, &inputs);
         let status = NotebookStatus::of(&self.sources, &compilation);
         let notebook = compilation.notebook.map(Arc::new);
         let page = notebook.as_ref().and_then(|notebook| {
@@ -228,6 +249,8 @@ impl CompileJob {
             thumbnails,
             lane,
             cells,
+            timing,
+            overdue,
         }
     }
 }
@@ -295,7 +318,9 @@ impl Signex {
         let Some(text) = &tab.text else {
             return Task::none();
         };
-        if tab.compile.running.is_some() {
+        // A compile stopped at its limit still spinning holds the next one
+        // too, so edits do not pile up threads (#3080).
+        if tab.compile.running.is_some() || tab.compile.overdue_running() {
             tab.compile.owed = true;
             return Task::none();
         }
@@ -326,6 +351,7 @@ impl Signex {
                 waiting: tab.cells.asking.is_some(),
                 refused: tab.cells.refused,
             }),
+            timing: tab.timing.cache.clone(),
         };
         tab.compile.running = Some(job.generation);
         tab.compile.owed = false;
@@ -344,23 +370,48 @@ impl Signex {
     /// the compile an edit owed meanwhile. A compile that is not the one
     /// running (the tab was reopened, or a later one started) is dropped.
     /// A compile of the text as it is now writes the Issue of a failing
-    /// Measurement (`failing.rs`, #3097).
+    /// Measurement (`failing.rs`, #3097). A compile stopped at its limit
+    /// whose thread still runs is waited for off the UI thread, and one
+    /// that panicked is said in Messages (#3080).
     pub(super) fn notebook_compiled(
         &mut self,
         id: ProjectId,
         outcome: Arc<CompileOutcome>,
     ) -> Task<Message> {
+        log_panicked_compile(&outcome);
         let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
             return Task::none();
         };
         if tab.compile.running != Some(outcome.generation) {
             return Task::none();
         }
+        let overdue = (outcome.overdue.clone()).filter(OverdueCompile::is_running);
         land(tab, outcome);
-        if tab.compile.owed {
+        let next = if tab.compile.owed {
+            self.request_notebook_compile(id)
+        } else {
+            self.open_failing_measurements_in_tab(id)
+        };
+        match overdue {
+            Some(thread) => Task::batch([overdue_compile_ended(id, &thread), next]),
+            None => next,
+        }
+    }
+
+    /// The thread of a compile stopped at its limit ended: run the compile
+    /// an edit owed meanwhile (#3080).
+    pub(super) fn notebook_overdue_compile_ended(&mut self, id: ProjectId) -> Task<Message> {
+        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
+            return Task::none();
+        };
+        if tab.compile.overdue_running() {
+            return Task::none();
+        }
+        tab.compile.overdue = None;
+        if tab.compile.owed && tab.compile.running.is_none() {
             return self.request_notebook_compile(id);
         }
-        self.open_failing_measurements_in_tab(id)
+        Task::none()
     }
 
     /// Draw page `page` of the last good compile for the preview.
@@ -377,11 +428,12 @@ impl Signex {
         };
         let page = page.min(notebook.page_count().saturating_sub(1));
         tab.page = page;
+        tab.count_card_on_page();
         let generation = good.generation;
         let scale = tab.preview.zoom.render_pixels_per_pt();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     notebook
                         .render_page(page, scale)
                         .map(|drawn| colours.apply(&drawn))
@@ -436,7 +488,7 @@ pub(super) async fn run_compile(
     work: impl FnOnce() -> CompileOutcome + Send + 'static,
     generation: u64,
 ) -> CompileOutcome {
-    match tokio::task::spawn_blocking(work).await {
+    match crate::io_ports::worker::run_job(work).await {
         Ok(outcome) => outcome,
         Err(error) => {
             crate::diagnostics::log_warning(format!(
@@ -447,10 +499,38 @@ pub(super) async fn run_compile(
     }
 }
 
+/// Say in Messages that `outcome`'s compile panicked, with the panic's
+/// text: once, as the compile lands in `update`, since signex-notebook
+/// logs nothing (#3080). The line carries the hint alone ("the compiler
+/// stopped with: …"), so the panic text fits the record's length cut.
+fn log_panicked_compile(outcome: &CompileOutcome) {
+    let panics = outcome.status.problems.iter();
+    for problem in panics.filter(|problem| problem.message == signex_notebook::PANICKED_NOTEBOOK) {
+        crate::diagnostics::log_warning(format!("[notebook] {}", problem.hints.join("; ")));
+    }
+}
+
+/// Say when `thread`, a compile stopped at its limit, ends (#3080). Awaited
+/// as a future, not on a blocking thread, so quitting while it still runs
+/// does not wait for it.
+fn overdue_compile_ended(id: ProjectId, thread: &OverdueCompile) -> Task<Message> {
+    Task::perform(thread.ended(), move |()| {
+        Message::from(NotebookMsg::OverdueCompileEnded { project_id: id })
+    })
+}
+
 /// Keep `outcome` on `tab`: always as the newest compile, and as the last
-/// good one when it gave pages.
+/// good one when it gave pages. A compile stopped at its limit is kept
+/// with its thread, which holds the next compile while it runs (#3080).
 pub(super) fn land(tab: &mut NotebookTab, outcome: Arc<CompileOutcome>) {
     tab.compile.running = None;
+    if let Some(thread) = &outcome.overdue {
+        tab.compile.overdue = Some(thread.clone());
+    }
+    // A worker that died drew nothing: the cache it took stays the tab's.
+    if let Some(cache) = &outcome.timing.cache {
+        tab.timing.cache = cache.clone();
+    }
     if outcome.status.compiled {
         if let Some((page, image)) = &outcome.page {
             tab.page = *page;
@@ -468,6 +548,7 @@ pub(super) fn land(tab: &mut NotebookTab, outcome: Arc<CompileOutcome>) {
                 .collect();
         }
         tab.compile.last_good = Some(outcome.clone());
+        tab.count_card_on_page();
     }
     tab.compile.last = Some(outcome);
 }
@@ -499,6 +580,8 @@ impl CompileOutcome {
             thumbnails: Vec::new(),
             lane: Lane::default(),
             cells: Default::default(),
+            timing: Default::default(),
+            overdue: None,
         }
     }
 }

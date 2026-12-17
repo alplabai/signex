@@ -4,7 +4,7 @@
 //! panel instead, or — if it must ship planned — add it to `EXPECTED` and
 //! justify it in the PR. A panel that became real must be removed too.
 
-const EXPECTED: &[&str] = &["PanelKind::BomStudio", "PanelKind::Library"];
+const EXPECTED: &[&str] = &["PanelKind::Library"];
 
 /// The panel kind named by the nearest `PanelKind::` before each stub
 /// call, so one-line arms and multi-line `=> {` arms are both seen.

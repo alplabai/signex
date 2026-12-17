@@ -229,6 +229,47 @@ fn the_folded_previews_toggle_shows_the_pane_again() {
     );
 }
 
+/// The fold steps and the rail's toggle in Graphite Dark, as in Light above.
+#[test]
+fn the_folds_and_the_previews_toggle_hold_in_graphite_dark() {
+    let dark = ThemeId::GraphiteDark;
+    let mut app = app_with_a_selected_row();
+    let stock = stock_file();
+    let i18n = &app.ui_state.i18n;
+    let libraries = t!(i18n, ids::LIBRARY_BROWSER_LIBRARIES).to_string();
+    let tables = t!(i18n, ids::LIBRARY_BROWSER_TABLES).to_string();
+    let edit = t!(i18n, ids::LIBRARY_BROWSER_EDIT_DETAILS).to_string();
+
+    let wide = laid_out(&app, WIDE, dark);
+    assert!(shows(&wide, &libraries) && shows(&wide, &tables) && shows(&wide, &edit));
+    let folded = laid_out(&app, PREVIEW_FOLDED, dark);
+    assert!(shows(&folded, &libraries) && shows(&folded, &tables));
+    assert!(!shows(&folded, &edit), "the preview pane folded");
+    let narrowest = laid_out(&app, NARROWEST, dark);
+    assert!(!shows(&narrowest, &libraries) && !shows(&narrowest, &tables));
+    assert!(!shows(&narrowest, &edit));
+
+    let at = toggle_point(&folded, PREVIEW_FOLDED);
+    let tokens = theme_tokens(dark);
+    let view = super::view_at(
+        PREVIEW_FOLDED,
+        &stock,
+        &app.library,
+        &app.library.library_browsers[&stock],
+        &tokens,
+        &app.ui_state.i18n,
+        super::PreviewLook::for_tests(),
+    );
+    let sent = messages_on_click_at(view, Size::new(PREVIEW_FOLDED, HEIGHT), None, at);
+    let toggle = sent
+        .into_iter()
+        .find(|m| matches!(m, LibraryMessage::BrowserPreviewToggled { .. }))
+        .expect("the rail's toggle was pressed");
+    settle(&mut app, Message::Library(toggle));
+    assert!(shows(&laid_out(&app, PREVIEW_FOLDED, dark), &edit));
+    assert!(shows(&laid_out(&app, NARROWEST, dark), &edit));
+}
+
 /// `label` laid out whole inside a window `width` wide.
 fn assert_inside(texts: &[LaidOutText], label: &str, id: ThemeId, width: f32) {
     let at = find(texts, label).bounds;

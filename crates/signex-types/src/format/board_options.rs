@@ -2,8 +2,8 @@
 //! extra snap grids, the sheet, the polygon naming scheme, the
 //! designator display, the board origin (#2384), the panel (#2410,
 //! `board_panel`), the layer colours (2026-11-18), the length-matching
-//! groups (#2797, `length_groups`), the teardrop rule (`board_teardrops`)
-//! and the layout plan (#2942, `board_layout_plan`).
+//! groups (#2797, `length_groups`), the teardrop rule (`board_teardrops`),
+//! the layout plan (#2942, `board_layout_plan`) and the angle step (#3672).
 //!
 //! Written only when the options differ from the default, so a board
 //! without any re-saves byte-identical and a file from before the section
@@ -16,11 +16,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::FormatError;
-use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
-use crate::pcb::{PcbBoard, Point};
+use super::units::{NonFiniteField, checked_nm_point as point, checked_nm_to_mm, mm_to_nm};
+use crate::pcb::PcbBoard;
 use crate::pcb_options::{
-    BoardGrid, BoardGuide, BoardOptions, BoardOrigin, BoardSheet, DesignatorDisplay, DrcWaiver,
-    GuideKind, LayerColor, PolygonNaming,
+    AngleStep, BoardGrid, BoardGuide, BoardOptions, BoardOrigin, BoardSheet, DesignatorDisplay,
+    DrcWaiver, GuideKind, LayerColor, PolygonNaming,
 };
 use crate::theme::Color;
 
@@ -37,6 +37,11 @@ pub(in crate::format) struct BoardOptionsRaw {
     polygon_naming: PolygonNaming,
     #[serde(default)]
     designator_display: DesignatorDisplay,
+    /// The angle step in whole degrees (#3672, only in `snxpcb/1.22`),
+    /// absent while Off. Held as any TOML value so a later minor's step,
+    /// whatever its form, still loads ([`angle_step`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    angle_step: Option<toml::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sheet: Option<SheetRaw>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -134,19 +139,26 @@ struct GridRaw {
 }
 
 /// The board options of the file; the default when it has no section.
-pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptions, FormatError> {
+/// `from_newer_minor`: the file's token is newer than this build's, so it
+/// opens read-only.
+pub(in crate::format) fn read(
+    raw: Option<BoardOptionsRaw>,
+    from_newer_minor: bool,
+) -> Result<BoardOptions, FormatError> {
     let Some(raw) = raw else {
         return Ok(BoardOptions::default());
     };
-    let point = |x: i64, y: i64| Point::new(nm_to_mm(x), nm_to_mm(y));
     let sheet = raw
         .sheet
-        .map(|s| BoardSheet {
-            from_board: s.from_board,
-            origin: point(s.x, s.y),
-            width: nm_to_mm(s.width),
-            height: nm_to_mm(s.height),
+        .map(|s| {
+            Ok::<_, FormatError>(BoardSheet {
+                from_board: s.from_board,
+                origin: point(SHEET, 0, (s.x, "x"), (s.y, "y"))?,
+                width: checked_nm_to_mm(s.width, SHEET, 0, "width")?,
+                height: checked_nm_to_mm(s.height, SHEET, 0, "height")?,
+            })
         })
+        .transpose()?
         .unwrap_or_default();
     let guides = raw
         .guides
@@ -156,7 +168,7 @@ pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptio
             Ok(BoardGuide {
                 uuid: g.uuid,
                 kind: g.kind,
-                at: point(g.x, g.y),
+                at: point(GUIDES, row, (g.x, "x"), (g.y, "y"))?,
                 enabled: g.enabled,
                 color: color(&g.color, GUIDES, row)?,
             })
@@ -170,8 +182,13 @@ pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptio
             Ok(BoardGrid {
                 uuid: g.uuid,
                 name: g.name,
-                step_mm: nm_to_mm(g.step),
-                origin: point(g.origin_x, g.origin_y),
+                step_mm: checked_nm_to_mm(g.step, GRIDS, row, "step")?,
+                origin: point(
+                    GRIDS,
+                    row,
+                    (g.origin_x, "origin_x"),
+                    (g.origin_y, "origin_y"),
+                )?,
                 color: color(&g.color, GRIDS, row)?,
                 components: g.components,
                 non_components: g.non_components,
@@ -186,7 +203,8 @@ pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptio
         designator_display: raw.designator_display,
         origin: raw
             .origin
-            .map(|o| BoardOrigin::new(point(o.x, o.y)))
+            .map(|o| point(ORIGIN, 0, (o.x, "x"), (o.y, "y")).map(BoardOrigin::new))
+            .transpose()?
             .unwrap_or_default(),
         drc_waivers: raw.drc_waivers,
         panel: raw.panel.map(super::board_panel::read).transpose()?,
@@ -195,7 +213,31 @@ pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptio
         teardrops: super::board_teardrops::read(raw.teardrops)?,
         layout_plan: super::board_layout_plan::read(raw.layout_plan)?,
         mask_expansion: super::board_mask_expansion::read(raw.mask_expansion)?,
+        angle_step: angle_step(raw.angle_step, from_newer_minor)?,
     })
+}
+
+/// The angle step `raw` names; Off when absent. A value this build does not
+/// offer reads as Off from a newer minor (a later preset comes with a later
+/// token, and that board opens read-only, so nothing is lost). From this
+/// build's token or an older one it is damage (this build writes only its
+/// presets, and Off as no key), so it refuses the file rather than load a
+/// step a save would drop.
+fn angle_step(raw: Option<toml::Value>, from_newer_minor: bool) -> Result<AngleStep, FormatError> {
+    let Some(raw) = raw else {
+        return Ok(AngleStep::Off);
+    };
+    let degrees = raw.as_integer().and_then(|d| u32::try_from(d).ok());
+    match degrees.and_then(AngleStep::from_whole_degrees) {
+        Some(step) => Ok(step),
+        None if from_newer_minor => Ok(AngleStep::Off),
+        None => Err(FormatError::TsvFieldParse {
+            block: "board_options".to_string(),
+            row: 0,
+            field: "angle_step".to_string(),
+            message: format!("{raw} is not an angle step (1, 5, 15, 30, 45 or 90)"),
+        }),
+    }
 }
 
 fn color(cell: &str, block: &str, row: usize) -> Result<Color, FormatError> {
@@ -213,11 +255,7 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
     if options.is_default() {
         return Ok(());
     }
-    let refuse = |block: &str, row: usize, e: NonFiniteField| FormatError::NonFiniteField {
-        block: block.to_string(),
-        row,
-        field: e.0.to_string(),
-    };
+    let refuse = super::non_finite_error;
     let sheet = &options.sheet;
     let sheet = (*sheet != BoardSheet::default())
         .then(|| {
@@ -287,6 +325,8 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
         board_options: BoardOptionsRaw {
             polygon_naming: options.polygon_naming,
             designator_display: options.designator_display,
+            angle_step: (options.angle_step.whole_degrees())
+                .map(|degrees| toml::Value::Integer(i64::from(degrees))),
             sheet,
             guides,
             grids,

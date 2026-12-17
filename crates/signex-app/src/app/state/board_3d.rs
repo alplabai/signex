@@ -165,6 +165,11 @@ impl Board3dSession {
         }
     }
 
+    /// Is the Explode popover or the screenshot menu open?
+    pub fn is_popover_open(&self) -> bool {
+        self.explode_open || self.shot_menu_open
+    }
+
     /// The scene of `board` at `revision` as `view` shows it, moved apart by
     /// the explode, built when anything it depends on changed since the last
     /// call. Drawing and picking both read it.

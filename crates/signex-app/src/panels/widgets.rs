@@ -21,7 +21,6 @@ pub fn collapsible_section_header<'a>(
     i18n: &signex_i18n::I18n,
 ) -> Column<Element<'a, PanelMsg>> {
     Column::new()
-        .spacing(0)
         .width(Length::Fill)
         .push(super::section_header::section_header_in(
             colors,
@@ -151,25 +150,13 @@ pub fn part_tree_row<'a>(
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
     )
-    .padding([3.0, SP.m])
+    .padding(crate::kit::inset::pad_row())
     .width(Length::Fill)
     .on_press(PanelMsg::SymEditorSelectPart(part))
-    .style(
-        move |_: &iced::Theme, status: iced::widget::button::Status| iced::widget::button::Style {
-            background: if is_active {
-                Some(iced::Background::Color(bg_active))
-            } else if matches!(status, iced::widget::button::Status::Hovered) {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.04,
-                )))
-            } else {
-                None
-            },
-            border: iced::Border::default(),
-            text_color: label_color,
-            ..iced::widget::button::Style::default()
-        },
-    )
+    .style(crate::kit::small_panel::part_row(
+        is_active.then_some(bg_active),
+        label_color,
+    ))
     .boxed()
 }
 
@@ -212,7 +199,8 @@ pub fn form_edit_row_f64<'a>(
     };
     crate::kit::property_row_padded(
         property_label(label, muted),
-        input.boxed(),
+        // The keypad's decimal key types `.` on a comma layout too (#2182).
+        signex_widgets::numpad_point::numpad_point(input.boxed()),
         iced::Alignment::Center,
         PROPERTY_ROW_GAP,
         4.0,
@@ -231,7 +219,7 @@ pub fn shape_fill_row<'a>(
     use signex_widgets::{button, text};
     let tile = |label: MessageId, ft: FillType, active: bool| -> Element<'a, PanelMsg> {
         button(text(t!(i18n, label)).size(TS.body))
-            .padding([3.0, SP.m])
+            .padding(crate::kit::inset::pad_row())
             .on_press(PanelMsg::SetPrePlacementShapeFill(ft))
             .style(super::form_look::option_tile(active))
             .boxed()
@@ -286,7 +274,7 @@ mod label_tests {
                 assert_ne!(a, b);
             }
         }
-        assert_eq!(planned_icon(ids::PANELS_KIND_BOM_STUDIO), GLYPH_PLANNED);
+        assert_eq!(planned_icon(ids::PANELS_KIND_LIBRARY), GLYPH_PLANNED);
     }
 
     /// #2347: every property label takes the fixed column, so a wide dock

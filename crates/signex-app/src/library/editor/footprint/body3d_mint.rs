@@ -4,6 +4,7 @@
 //! docs/internal/docs/PCB_3D_RENDER_PLAN.md).
 
 use signex_library::primitive::footprint::{Body3D, BodyShape, Footprint};
+use signex_sketch::baked_kinds::BakedKind;
 
 /// "3D Body" — extrude the courtyard outline into a solid box. Height and
 /// colours come from `Body3D::default()` (no magic constants).
@@ -14,6 +15,11 @@ pub fn mint_box_from_courtyard(fp: &mut Footprint) {
         outline: Some(fp.courtyard.clone()),
         ..Body3D::default()
     };
+    // The outline is no longer the sketch's, so a body bake that finds no
+    // closed profile keeps it.
+    if let Some(sketch) = fp.sketch.as_mut() {
+        sketch.record_baked(BakedKind::BodyOutline, false);
+    }
 }
 
 /// "Extruded 3D Body" — extrude with no explicit outline so preview3d /

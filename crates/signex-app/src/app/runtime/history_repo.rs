@@ -38,9 +38,9 @@ async fn on_worker<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
     failed: impl FnOnce(String) -> T,
 ) -> T {
-    match tokio::task::spawn_blocking(job).await {
+    match crate::io_ports::worker::run_job(job).await {
         Ok(value) => value,
-        Err(e) => failed(format!("spawn_blocking: {e}")),
+        Err(e) => failed(e),
     }
 }
 
@@ -202,7 +202,7 @@ impl Signex {
         let ui = &mut self.document_view.history.ui;
         ui.more_open = false;
         ui.prompt = None;
-        ui.files.clear();
+        ui.files = Arc::default();
         ui.picked_file = None;
         ui.diff = None;
         if ui.selected.as_deref() == Some(sha.as_str()) {
@@ -441,7 +441,7 @@ impl Signex {
         });
         if kept.is_none() {
             history.ui.selected = None;
-            history.ui.files.clear();
+            history.ui.files = Arc::default();
             history.ui.picked_file = None;
             history.ui.diff = None;
         }
@@ -458,10 +458,10 @@ impl Signex {
         if generation != history.generation || history.ui.selected.as_deref() != Some(sha) {
             return;
         }
-        history.ui.files = result.unwrap_or_else(|error| {
+        history.ui.files = Arc::new(result.unwrap_or_else(|error| {
             tracing::warn!(target: "signex::history", %error, "commit files not read");
             Vec::new()
-        });
+        }));
     }
 
     fn finish_ref_created(&mut self, result: Result<(), String>) -> Task<Message> {
@@ -612,8 +612,26 @@ mod tests {
         ui.files = vec![
             file(FileStatus::Modified, "dcdc-buck.snxpcb"),
             file(FileStatus::Modified, "power.snxsch"),
-        ];
+        ]
+        .into();
         app
+    }
+
+    /// Publishing the History state shares the selected commit's file list
+    /// with the panel context instead of copying it on every update (#3745).
+    /// Compared by the list's buffer, so it reads the same on the old `Vec`
+    /// field. Mutation: make `HistoryUi::files` a plain `Vec` again; the
+    /// publish then copies it and the buffers differ.
+    #[test]
+    fn the_panel_context_shares_the_selected_commits_files() {
+        let mut app = app_with_selected_commit();
+        app.publish_history();
+        let published = &app.document_view.panel_ctx.history.ui.files;
+        assert_eq!(published.len(), 2);
+        assert_eq!(
+            app.document_view.history.ui.files.as_ptr(),
+            published.as_ptr()
+        );
     }
 
     /// Press a commit-strip control. The diff state is set synchronously; the
@@ -713,7 +731,7 @@ mod tests {
     #[test]
     fn show_differences_waits_for_the_commit_files() {
         let mut app = app_with_selected_commit();
-        app.document_view.history.ui.files.clear();
+        app.document_view.history.ui.files = Default::default();
         commit_press(&mut app, HistoryCommitMsg::ShowDifferencesPressed);
         assert_eq!(open_diff(&app), None);
     }

@@ -6,3 +6,7 @@
 # `signex_io_<x>` crate name in production code outside the signex-io-*
 # crates may appear only in a listed file; no file re-exports one. One file
 # path per line; dev-dependencies need no line.
+
+# The batch command line: builds the file-system adapter and hands it to the
+# library as a port (#1304).
+crates/signex-batch/src/main.rs

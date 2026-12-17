@@ -39,7 +39,7 @@ fn track(n: u128, net: u32, a: (f64, f64), b: (f64, f64)) -> Segment {
 /// Nets GND, VCC, SIG and AUX on the Standard setup (0.15 mm clearance):
 /// GND and VCC 0.1 mm apart (a clearance), AUX over GND (a short), SIG
 /// 0.6 mm from VCC (clean).
-fn sample_board() -> PcbBoard {
+pub(super) fn sample_board() -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
@@ -158,7 +158,7 @@ fn run_drc_held(app: &mut Signex, path: &Path) -> signex_drc::DrcReport {
     crate::task_driver::TaskDriver::new()
         .settle(app, task)
         .expect("the run lands");
-    let done = app.interaction_state.pcb_drc.done_for(path);
+    let done = app.document_state.pcb_drc.done_for(path);
     done.expect("Run DRC reported").report.clone()
 }
 
@@ -188,6 +188,9 @@ pub(super) fn run_drc_rules_and_items(
                     | pcb_geom::ItemRef::Room(id) => id.to_string(),
                     pcb_geom::ItemRef::FootprintText { footprint, field } => {
                         format!("{footprint}/{}", field.id())
+                    }
+                    pcb_geom::ItemRef::FootprintGraphic { footprint, index } => {
+                        format!("{footprint}/graphic/{index}")
                     }
                 })
                 .collect();
@@ -284,7 +287,7 @@ fn a_project_rule_layer_is_applied_with_its_severity() {
             .all(|f| !f["rule"].as_str().unwrap().starts_with("user::"))
     );
     // The machine layer is not read once the project stores rules.
-    app.ui_state.machine_drc_rules =
+    app.document_state.machine_rules.drc =
         dsl("rule machine on clearance require clearance >= 5mm then error");
     set_rules(
         &mut app,
@@ -318,7 +321,7 @@ fn a_loose_board_is_checked_with_the_machine_layer_and_says_so() {
     let mut app = project_app(&dir);
     let loose = dir.path().join("elsewhere").join("loose.snxpcb");
     app.open_pcb_tab(loose.clone(), "loose.snxpcb".into(), sample_board());
-    app.ui_state.machine_drc_rules =
+    app.document_state.machine_rules.drc =
         dsl("rule loose_wide on clearance require clearance >= 1mm then info");
     let checked = report(&mut app, &loose, &[]);
     assert_eq!(warnings(&checked)[0], LOOSE_BOARD_WARNING, "{checked}");
@@ -409,7 +412,7 @@ fn a_baseline_of_another_board_or_an_erc_run_is_refused() {
 /// The DRC state and panel, as text.
 fn drc_state(app: &Signex) -> (String, Option<crate::panels::DrcPanel>) {
     (
-        format!("{:?}", app.interaction_state.pcb_drc),
+        format!("{:?}", app.document_state.pcb_drc),
         app.pcb_drc_panel(),
     )
 }
@@ -485,8 +488,11 @@ fn a_check_says_its_rule_text_in_the_report_not_in_messages() {
     drop(serial);
 }
 
+/// #3919: a rule scoped to a net the board lacks is a remark, info only: not
+/// in check_drc's warnings, and not lost, since Run DRC's notes and its
+/// Messages still say it.
 #[test]
-fn a_rule_scope_that_matches_no_net_is_a_warning() {
+fn a_rule_scope_that_matches_no_net_is_not_a_warning() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = board_app(&dir);
     let name = format!("nowhere_{}", Uuid::now_v7().simple());
@@ -503,9 +509,18 @@ fn a_rule_scope_that_matches_no_net_is_a_warning() {
     let checked = report(&mut app, &path, &[]);
     assert_eq!(logged(mark, &name), Vec::<String>::new());
     assert!(
-        warnings(&checked).iter().any(|w| w.contains(&name)),
+        !warnings(&checked).iter().any(|w| w.contains(&name)),
         "{checked}"
     );
+    open_board(&mut app, &path);
+    let mark = crate::diagnostics::newest_entry_id();
+    let ran = run_drc(&mut app, &path);
+    let said = signex_drc::findings::run_notes(&ran);
+    assert!(
+        said.iter().any(|note| note.render_en_us().contains(&name)),
+        "{said:?}"
+    );
+    assert!(!logged(mark, &name).is_empty(), "Run DRC says it");
 }
 
 /// The project of [`board_app`] listing a board `file` instead.

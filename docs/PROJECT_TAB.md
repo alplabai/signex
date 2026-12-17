@@ -8,11 +8,15 @@ history, which the ERC dialog and the Rules tab share.
 
 ## Page tabs (#2523)
 
-The Project, Rules, Layer Stack, Variant Manager and Design Checklist
-([DESIGN_CHECKLIST.md](DESIGN_CHECKLIST.md)) tabs are page tabs:
+The Project, Rules, Layer Stack, Variant Manager, BOM Studio and Design
+Checklist ([DESIGN_CHECKLIST.md](DESIGN_CHECKLIST.md)) tabs are page tabs:
 document tabs that show one of a project's pages rather than a drawing. The
-later page kinds (Length Matching, Polygon Manager, BOM Studio, Export Job,
-Design Notebook) join them. Two rules hold for every page tab, in
+later page kinds (Length Matching, Polygon Manager, Export Job, Design
+Notebook) join them. A BOM Studio tab (`app/bom_tab`, #2793) is one per
+project, titled `<project> — BOM` with the kind code `BOM`, and opens from
+Tools ▸ Reports ▸ Bill of Materials…, its panel row or the Variant Manager's
+Open in BOM Studio, which picks that variant; the BOM template dialog is File
+▸ Export ▸ BOM…. Two rules hold for every page tab, in
 `app/page_tab.rs`:
 
 - **Title.** `<project> — <page>`, for example `dcdc-buck — Rules` or
@@ -402,8 +406,20 @@ every platform and language, not one name per face) is neither the bundled
 default, nor a family the machine has, nor one another open project
 registered; a face names at least one family the project lists for the
 file (a style-qualified second name is allowed), and from a collection only
-such faces are registered, the others skipped (#3401 Q12); and the file is
-named by
+such faces are registered, the others skipped (#3401 Q12). A collection is
+loaded face by face (#3453): each listed face is cut out as a standalone
+font, so an unlisted sibling family never reaches the font system, and only
+the listed faces' names are judged. A second project listing another family
+of the same file loads that family's faces too, and is not refused: a file
+already loaded is read again whenever a family the project lists for it is
+missing from what was loaded, and whether it is a collection is read from
+its content (the `ttcf` tag), not its extension, since Add font file keeps
+the source's extension. Loaded faces are remembered face by face, not by
+family name, so a face sharing a name with a loaded one still loads. One
+collection loads at most 16 faces (header entries that point at one table
+directory are one face); a collection header that counts more faces than
+the file has room for, or more than 256 entries, is refused as unreadable
+before the font reader parses it. The file is named by
 the SHA-256 of its content, as Add font file... names it. A file that fails,
 or is not a readable font, is refused with a Messages line naming it and is
 not read again until the project is reopened. Only names the file really
@@ -423,7 +439,10 @@ read lands, not while it runs. A project loads at most 64 font files and 64 MiB 
 already in the font system counts toward both for every project that lists
 it, and a file read from disk counts whether it was accepted or not, so
 reopening resets nothing; the first file past a cap is named once and the
-rest are left unloaded.
+rest are left unloaded. The faces cut out of a collection count toward the
+64 MiB on top of the file: on the read that cuts them, and the same again
+on every later read that keeps the file loaded, so a font past the budget
+when the project opened is still past it after a font is added or removed.
 
 A family row carries the Schematic default badge when it is the Schematic
 defaults font (`font_family`, no new key), and Use for new text on the

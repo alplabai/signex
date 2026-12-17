@@ -9,11 +9,11 @@
 
 use std::path::PathBuf;
 
+use signex_types::path_key::CaseFold;
 use signex_types::project::ProjectData;
 use uuid::Uuid;
 
 use super::{DocumentSaveJob, SaveOutcome};
-use crate::app::core::case_fold::CaseFold;
 use crate::library::NewLibraryDefaults;
 use crate::library::commands::{
     PendingLibrarySpec, create_pending_library, register_library_entry,
@@ -37,6 +37,10 @@ pub struct LibraryCreated {
     pub library_id: Uuid,
     pub spec: PendingLibrarySpec,
     pub result: Result<(), String>,
+    /// Git LFS was asked for and the library was set up, but its
+    /// `.gitattributes` lacks the LFS rules: the setup left a file that is
+    /// not a regular one as it is (#3830).
+    pub lfs_rules_skipped: bool,
 }
 
 /// Outcome of one `.snxprj` write, carried back to `update`.
@@ -75,10 +79,15 @@ pub fn run_project_write(plan: ProjectWritePlan, job: DocumentSaveJob) -> Projec
         if result.is_ok() {
             register_library_entry(&mut data, &spec.lib_path, library_id, fold);
         }
+        let lfs_rules_skipped = result.is_ok()
+            && spec.enable_git
+            && spec.use_lfs
+            && signex_library::adapters::local_git::lfs_rules_missing(&spec.lib_path);
         libraries.push(LibraryCreated {
             library_id,
             spec,
             result: result.map_err(|error| error.to_string()),
+            lfs_rules_skipped,
         });
     }
     let (bytes, result) = match signex_types::project::encode_project(&data) {

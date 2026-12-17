@@ -371,7 +371,7 @@ impl Signex {
                             // is crash-safe (`atomic_write`): an export over
                             // an existing file never leaves it half written.
                             let target = path.clone();
-                            let written = tokio::task::spawn_blocking(move || {
+                            let written = crate::io_ports::worker::run_job(move || {
                                 crate::keymap::write_profile_file(&target, &profile)
                                     .map_err(|error| error.to_string())
                             })

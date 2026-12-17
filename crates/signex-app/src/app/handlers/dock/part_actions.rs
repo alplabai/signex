@@ -132,18 +132,16 @@ impl Signex {
     }
 
     /// Esc closes the part's open ⋯ menu in Properties, and nothing behind
-    /// it (#2640). A menu a detached Properties window shows is that
-    /// window's Esc, not the main window's (#3251).
+    /// it (#2640). A menu another window shows, a detached Properties or an
+    /// undocked document, is that window's Esc, not the main window's
+    /// (#3251, #3275).
     pub(crate) fn part_menu_escape(&self) -> Option<Message> {
-        let is_detached = self.part_menu_site().is_some_and(|site| {
-            matches!(
-                self.ui_state.windows.get(&site.window),
-                Some(crate::app::state::WindowKind::DetachedPanel(_))
-            )
-        });
+        let elsewhere = self
+            .part_menu_site()
+            .is_some_and(|site| Some(site.window) != self.ui_state.main_window_id);
         let shows = self.document_view.panel_ctx.part_panel.menu_for.is_some()
             && self.document_view.dock.is_frontmost(PanelKind::Properties)
-            && !is_detached;
+            && !elsewhere;
         shows.then(|| {
             Message::Dock(crate::dock::DockMessage::Panel(
                 crate::panels::PanelMsg::Part(PartPanelMsg::MenuDismissed),

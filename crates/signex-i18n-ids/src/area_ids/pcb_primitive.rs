@@ -277,6 +277,16 @@ define_ids! {
     PCB_PRIM_VIA_SECTION_HEADER = "pcb-prim-via-section-header";
     PCB_PRIM_FILL_SUMMARY = "pcb-prim-fill-summary";
     PCB_PRIM_FILL_CAPPED_SUMMARY = "pcb-prim-fill-capped-summary";
+    // #3618: the side view of a placed via or through-hole pad.
+    PCB_PRIM_RING_REMOVED = "pcb-prim-ring-removed";
+    PCB_PRIM_RINGS_REMOVED = "pcb-prim-rings-removed";
+    PCB_PRIM_OUTSIDE_SPAN = "pcb-prim-outside-span";
+    PCB_PRIM_SIDE_CAPTION = "pcb-prim-side-caption";
+    PCB_PRIM_SIDE_DIAMETER = "pcb-prim-side-diameter";
+    PCB_PRIM_SIDE_DRILL = "pcb-prim-side-drill";
+    PCB_PRIM_SIDE_PAD = "pcb-prim-side-pad";
+    PCB_PRIM_SIDE_HOLE = "pcb-prim-side-hole";
+    PCB_PRIM_SIDE_DEPTH = "pcb-prim-side-depth";
     PCB_PRIM_ALL_LAYERS = "pcb-prim-all-layers";
     PCB_PRIM_SHAPE_ALL_LAYERS_TIP = "pcb-prim-shape-all-layers-tip";
     PCB_PRIM_HOLE = "pcb-prim-hole";
@@ -387,6 +397,8 @@ define_ids! {
     POLYGON_MANAGER_NEEDS_ATTENTION = "polygon-manager-needs-attention";
     POLYGON_MANAGER_PANEL_WHERE = "polygon-manager-panel-where";
     POLYGON_MANAGER_NONE_VALUE = "polygon-manager-none-value";
+    POLYGON_MANAGER_UPDATING = "polygon-manager-updating";
+    POLYGON_MANAGER_STATUS_UPDATING = "polygon-manager-status-updating";
     PCB_PRIM_DIM_ARROWS = "pcb-prim-dim-arrows";
     PCB_PRIM_DIM_ARROW_STYLE = "pcb-prim-dim-arrow-style";
     PCB_PRIM_DIM_ARROW_FILLED = "pcb-prim-dim-arrow-filled";
@@ -422,6 +434,20 @@ define_ids! {
     PCB_PRIM_DIM_PREFIX = "pcb-prim-dim-prefix";
     PCB_PRIM_DIM_SUFFIX = "pcb-prim-dim-suffix";
     PCB_PRIM_DIM_TRAILING_ZEROS = "pcb-prim-dim-trailing-zeros";
+    // dimension kinds (#2906)
+    PCB_PRIM_DIM_TYPE = "pcb-prim-dim-type";
+    PCB_PRIM_DIM_TYPE_ALIGNED = "pcb-prim-dim-type-aligned";
+    PCB_PRIM_DIM_TYPE_HORIZONTAL = "pcb-prim-dim-type-horizontal";
+    PCB_PRIM_DIM_TYPE_VERTICAL = "pcb-prim-dim-type-vertical";
+    PCB_PRIM_DIM_TYPE_RADIAL = "pcb-prim-dim-type-radial";
+    PCB_PRIM_DIM_TYPE_DIAMETER = "pcb-prim-dim-type-diameter";
+    PCB_PRIM_DIM_TYPE_ANGULAR = "pcb-prim-dim-type-angular";
+    PCB_PRIM_DIM_TYPE_BASELINE = "pcb-prim-dim-type-baseline";
+    PCB_PRIM_DIM_TYPE_DATUM = "pcb-prim-dim-type-datum";
+    PCB_PRIM_DIM_TYPE_LEADER = "pcb-prim-dim-type-leader";
+    PCB_PRIM_DIM_TYPE_CENTER_MARK = "pcb-prim-dim-type-center-mark";
+    PCB_PRIM_DIM_NOTE = "pcb-prim-dim-note";
+    PCB_PRIM_DIM_AXIS = "pcb-prim-dim-axis";
     // mockup row 96
     PCB_PRIM_VIA_TYPE_SIZES = "pcb-prim-via-type-sizes";
     // diff-pair-track (#2585, mockup row 95)

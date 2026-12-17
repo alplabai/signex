@@ -106,6 +106,7 @@ fn netted_sheet(sheet_pin: bool) -> SchematicSheet {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
     }
     sheet
@@ -198,6 +199,7 @@ fn netted_board() -> PcbBoard {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -252,6 +254,7 @@ fn netted_board() -> PcbBoard {
             net: SIG,
             locked: false,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             via_type: ViaType::Through,
             unknown_columns: Default::default(),
         }],

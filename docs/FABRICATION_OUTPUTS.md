@@ -36,7 +36,14 @@ under ODB++ and greyed and deaf until ODB++ is ticked; unticking ODB++
 keeps its value for the next time. Under Destination are the file name, the
 output folder with Browse…, and an example of the names ("Files are named
 dcdc-…, for example dcdc-assembly.pdf."). Before a run the footer reads
-Cancel and Generate. After one it reads Generate again and Close, with the
+Cancel and Generate. While a run goes it reads Stop and Generate (greyed),
+with "Making the STEP model… N%" once the STEP model reports (#2498); Stop
+ends the run at the kernel's next hole or face and writes nothing, so the
+files an earlier run left in the folder stay as they were ("Generate was
+stopped…", in the info tone and as an info line in Messages). Stop asked
+for after the files are made and while they are written has no effect.
+Closing the dialog does not stop a run; its outcome then only reaches
+Messages. After one it reads Generate again and Close, with the
 time the outcome arrived ("Generated 14:36", read when the answer comes in,
 never while drawing), and the body shows a success banner ("14 files
 written to …") with an Open folder button, which shows the folder in the
@@ -144,8 +151,9 @@ Job's Gerber output may choose inches, another number format, other zeros,
 some layers or macro apertures (`docs/OUTPUT_JOBS.md`, "Gerber settings").
 Header attributes: `.GenerationSoftware`, `.FileFunction` (`Copper,L1,Top`,
 `Soldermask,Bot`, `Profile,NP`, ...) and `.FilePolarity`. Each aperture
-carries `.AperFunction`; on copper each pad, track, via and zone fill carries
-`.N` (net), and each pad `.P` and `.C` (designator and pad number). The X2
+carries `.AperFunction`; on copper each pad, track, via, zone fill and
+netted footprint drawing (#2912) carries `.N` (net), and each pad `.P` and
+`.C` (designator and pad number). The X2
 pad functions (`SMDPad,CuDef`, `ComponentPad`, ...) are for copper images;
 a pad's flash on a mask or paste image is `Other,PadOpening`.
 
@@ -197,6 +205,18 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
   two, or a value the geometry cannot hold) is left out whole and gets its
   own note naming its kind, id, layer and why, in the dialog and in
   Messages.
+- A footprint's own drawing or text drawing on a copper layer is conductor
+  (#2912; it was non-conductor), with `.N` the net of the first of its own
+  footprint's pads it touches, and no net when it touches none:
+  `pcb_geom::footprint_copper_drawings` decides, the derivation the design
+  rule check reads (`docs/architecture/pcb-drc.md`, "Footprint copper
+  drawings"). A drawing it refuses is left out whole and gets its own note
+  (`fab-outputs-note-footprint-copper`) naming the footprint's designator,
+  the drawing's place among its drawings and its `<footprint>/graphic/<n>`
+  id, its layer and why, in the dialog, in Messages and in an Export Job's
+  warnings; the design rule check names it too. Its copper layer joins the
+  copper stack. A footprint's
+  designator and comment stay non-conductor on copper.
 
 ## V-score lines and panels (#2410)
 
@@ -312,8 +332,10 @@ as an option name. The names `IPC-4761`, `ipc_4761`, `POCKET_DEPTH` and
 ## Pick and place
 
 CSV with a header: `Designator,Value,Footprint,X (mm),Y (mm),Rotation,Side`.
-One row per footprint with a designator whose component type is listed in
-the BOM, sorted by designator. A part the BOM lists with no designator has
+A cell a spreadsheet would run as a formula is written as text behind a
+`'`, by the BOM export's rule (`signex_types::csv_cell`, #3250). One row
+per footprint with a designator whose component type is listed in the BOM,
+sorted by designator. A part the BOM lists with no designator has
 no row; the dialog and Messages note how many. X and Y are the footprint origin in the
 frame above, in mm to three decimals; the rotation is counter-clockwise in
 that frame, the turn its pads are flashed with, so a bottom-side part's row
@@ -468,9 +490,9 @@ was last used with; the SVG files are Export Assembly SVG's drawings, the
 bottom read from below, in colour. Both draw what `docs/BOARD_OUTPUT.md`,
 "Assembly drawings", describes. The STEP model is File ▸ Export ▸ STEP 3D
 Model's (AP214), its parts' models read from the open libraries. The
-"Leave the vias out of the model" box under the STEP row (#2498), greyed
-until STEP is ticked, writes the board body without via drills; the dialog
-holds it, the project does not store it. With "Whole panel" ticked, the
+"Include vias" box under the STEP row (#2498), unticked by default and
+greyed until STEP is ticked, cuts the via drills into the board body; the
+dialog holds it, the project does not store it. With "Whole panel" ticked, the
 drawings and the model are of the panel too.
 
 What they leave out shows under the result and in the Messages warning:

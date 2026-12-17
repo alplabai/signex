@@ -31,6 +31,11 @@ impl Signex {
         let layer_stack_reason = layer_stack
             .ok()
             .and_then(|id| crate::app::command::disabled_reason(&id, &context));
+        // Without a path the view is the default one, which has Used On off.
+        let used = path
+            .as_deref()
+            .and_then(|path| self.used_layers_for(path, board, &view));
+        let i18n = self.ui_state.i18n.clone();
         crate::panels::PcbLayersPanel {
             layer_stack_live,
             layer_stack_reason,
@@ -44,7 +49,7 @@ impl Signex {
             grid_visible: self.ui_state.grid_visible,
             board_3d: self.board_3d_in_view().is_some(),
             board: path,
-            ..crate::panels::PcbLayersPanel::new(board, &view, self.ui_state.i18n.clone())
+            ..crate::panels::PcbLayersPanel::with_used_layers(board, &view, i18n, used)
         }
     }
 
@@ -106,10 +111,14 @@ impl Signex {
             .filter(|s| s.stats_key.as_ref() == Some(&key))
             .map_or_else(|| pcb_geom::BoardStats::of(board), |s| s.stats.clone());
         let ratsnest = &self.interaction_state.pcb_ratsnest;
-        // A step typed on another board is not this board's to show (#3477).
+        // What was typed on another board is not this board's to show
+        // (#3477 the step, #3519 the other fields).
         let mut view = self.ui_state.pcb_board_panel.clone();
         if view.grid_draft_board.as_ref() != Some(&tab.path) {
             view.grid_draft = None;
+        }
+        if view.drafts_board.as_ref() != Some(&tab.path) {
+            view.drafts.clear();
         }
         let summary = crate::panels::PcbBoardSummary {
             // The status bar's Unrouted count, one per ratsnest line.

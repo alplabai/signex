@@ -7,7 +7,9 @@
 use iced::widget::{Column, Row, column};
 use iced::{Alignment, Element, Widget as _};
 use signex_i18n::{Localized, UserText, ids, t};
-use signex_net::power_tree::{Converter, ConverterBranch, PowerProblem, PowerRail, RailChain};
+use signex_net::power_tree::{
+    Converter, ConverterBranch, PowerProblem, PowerRail, PowerTree, RailChain, sources_beside,
+};
 
 use super::power_tree::{
     Items, amps, arrow, loads, note, part_card, part_name, percent, rail_card, sources, strong,
@@ -20,27 +22,43 @@ use crate::app::block_diagram::state::PowerTreeRead;
 /// A rail of the chain: the sources drawn beside it (for a rail under a
 /// converter, the ones other than converters, such as a connector that
 /// also feeds it), its card, then its loads and its converters' branches.
+/// Every card is `width` px wide.
 pub(super) fn chain_row<'a>(
     look: Look<'a>,
     read: &'a PowerTreeRead,
     chain: &RailChain,
     picked: Option<&str>,
+    width: f32,
 ) -> Element<'a, TabEvent> {
     let rail = &read.tree.rails[chain.rail];
     let is_picked = picked == Some(rail.net.as_str());
     let mut line: Row<Element<'a, TabEvent>> = Row::new().spacing(SP.m).align_y(Alignment::Center);
-    if let Some(list) = sources(look, read, rail) {
+    if let Some(list) = sources(look, read, rail, width) {
         line = line.push(list.boxed()).push(arrow(look));
     }
-    line = line.push(rail_card(look, rail, is_picked));
+    line = line.push(rail_card(look, rail, is_picked, width));
     if chain.loads.is_empty() && chain.converters.is_empty() {
         return line.boxed();
     }
-    let mut after: Items<'a> = loads(look, read, rail, &chain.loads);
+    let mut after: Items<'a> = loads(look, read, rail, &chain.loads, width);
     for branch in &chain.converters {
-        after = after.push(converter_branch(look, read, branch, picked));
+        after = after.push(converter_branch(look, read, branch, picked, width));
     }
     line.push(arrow(look)).push(after.boxed()).boxed()
+}
+
+/// How many card columns [`chain_row`] draws `chain` across: its sources
+/// (or the line that it has none), its rail, then the widest of its loads
+/// and its converters' branches. An arrow sits between two columns.
+pub(super) fn chain_columns(tree: &PowerTree, chain: &RailChain) -> usize {
+    let rail = &tree.rails[chain.rail];
+    let beside = rail.sources.is_empty() || sources_beside(tree, rail).next().is_some();
+    let branches = chain.converters.iter().map(|branch| {
+        let outputs = branch.outputs.iter().map(|o| chain_columns(tree, o));
+        1 + outputs.max().unwrap_or(0)
+    });
+    let after = branches.fold(usize::from(!chain.loads.is_empty()), usize::max);
+    usize::from(beside) + 1 + after
 }
 
 /// A converter's card, then the rails it feeds.
@@ -49,15 +67,16 @@ fn converter_branch<'a>(
     read: &'a PowerTreeRead,
     branch: &ConverterBranch,
     picked: Option<&str>,
+    width: f32,
 ) -> Element<'a, TabEvent> {
     let mut line: Row<Element<'a, TabEvent>> = Row::new()
-        .push(converter_card(look, read, branch.converter))
+        .push(converter_card(look, read, branch.converter, width))
         .spacing(SP.m)
         .align_y(Alignment::Center);
     if !branch.outputs.is_empty() {
         let mut outputs: Items<'a> = Column::new().spacing(SP.s);
         for output in &branch.outputs {
-            outputs = outputs.push(chain_row(look, read, output, picked));
+            outputs = outputs.push(chain_row(look, read, output, picked, width));
         }
         line = line.push(arrow(look)).push(outputs.boxed());
     }
@@ -73,6 +92,7 @@ fn converter_card<'a>(
     look: Look<'a>,
     read: &'a PowerTreeRead,
     place: usize,
+    width: f32,
 ) -> Element<'a, TabEvent> {
     let tree = &read.tree;
     let converter = &tree.converters[place];
@@ -100,7 +120,7 @@ fn converter_card<'a>(
     {
         body = body.push(note(look, line));
     }
-    part_card(look, body, converter.part)
+    part_card(look, body, converter.part, width)
 }
 
 /// "12.00 V → 3.30 V", when both rails' voltages are known.

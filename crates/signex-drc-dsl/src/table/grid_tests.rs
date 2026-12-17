@@ -485,7 +485,7 @@ fn a_value_the_cell_would_not_show_is_refused_naming_the_winner() {
             by: Some("pwr_clear".into()),
         })
     );
-    let said = refused.unwrap_err().to_string();
+    let said = refused.unwrap_err().render(&*signex_i18n::I18n::en_us());
     assert!(said.contains("pwr_clear"), "{said}");
     // Below a fab floor on All.
     let fab = "rule fab_track on track require width >= 0.1mm then error\n";

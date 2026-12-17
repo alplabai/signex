@@ -5,7 +5,9 @@
 
 use crate::annotation::{Annotation, AnnotationKind, Status};
 use crate::date::IsoDate;
+use crate::measurement::quantity_text;
 use crate::reference::Reference;
+use crate::si::number;
 use crate::{BlockId, Record, Verdict};
 
 /// A status key, mildest first: a set of blocks takes the worst of them.
@@ -86,6 +88,50 @@ pub struct BlockMention {
     /// True for a measurement a later one `supersedes:`; it no longer
     /// counts for the badge colour.
     pub superseded: bool,
+    /// Who owns it (an Issue's or a Decision's `owner`), for Design notes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// What a Calculation or Measurement gave, for the hover card and
+    /// Design notes (#3470).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<BlockResult>,
+}
+
+/// What a checked block gave: the value it computed or measured, with its
+/// unit (`3.31 V`), and its verdict.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct BlockResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Verdict>,
+}
+
+/// Significant digits of a result value: `3.332 V`.
+const RESULT_DIGITS: u32 = 4;
+
+impl BlockResult {
+    /// The result of `record`: a Calculation's result, a Measurement's one
+    /// reading (one with several rows gives its verdict only), and the
+    /// verdict; `None` for another kind or with neither. A `compute:`
+    /// Calculation gives `None`: its page prints the computed result, which
+    /// needs the design, not the written `result` (what it shows is #4004).
+    pub fn of(record: &Record) -> Option<Self> {
+        let (value, unit) = match record {
+            Record::Calculation(calc) if calc.compute.is_some() => return None,
+            Record::Calculation(calc) => (calc.result, calc.unit.as_deref()),
+            Record::Measurement(measured) => match measured.rows.as_slice() {
+                [row] => (Some(row.measured), measured.unit.as_deref()),
+                _ => (None, None),
+            },
+            _ => return None,
+        };
+        let value = value
+            .filter(|value| value.is_finite())
+            .map(|value| quantity_text(&number(value, RESULT_DIGITS), unit.unwrap_or_default()));
+        let verdict = record.verdict();
+        (value.is_some() || verdict.is_some()).then_some(Self { value, verdict })
+    }
 }
 
 impl BlockMention {
@@ -107,6 +153,8 @@ impl BlockMention {
             failing: verdict == Some(Verdict::Fail),
             verdict,
             superseded: false,
+            owner: annotation.record.owner().map(str::to_string),
+            result: BlockResult::of(&annotation.record),
         }
     }
 

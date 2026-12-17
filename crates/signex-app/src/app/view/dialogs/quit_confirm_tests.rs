@@ -114,6 +114,7 @@ fn dirty_app(paths: &[&str], rows: Vec<EditorAddress>) -> Signex {
     app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
         dirty_paths: paths.iter().map(PathBuf::from).collect(),
         dirty_rows: rows,
+        keymap_draft: false,
     });
     app
 }
@@ -158,6 +159,7 @@ fn project(app: &mut Signex, dir: &str, name: &str, sheets: &[&str]) {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 extensions: Default::default(),
                 lib_symbols: Default::default(),
                 requirements: Default::default(),
@@ -408,7 +410,7 @@ fn read_only_quitting(paths: &[&str]) -> Signex {
     app.document_state.projects[0]
         .data
         .unknown
-        .newer_minor_source = Some("snxprj/1.8".into());
+        .newer_minor_source = Some("snxprj/1.99".into());
     app
 }
 
@@ -504,4 +506,71 @@ fn a_read_only_project_exit_prompt_offers_save_project_as() {
         ),
         "{messages:?}"
     );
+}
+
+/// An Exit prompt listing `paths` and a kept keyboard shortcuts draft
+/// (#3325).
+fn keymap_draft_quitting(paths: &[&str]) -> Signex {
+    let mut app = dirty_app(paths, Vec::new());
+    if let Some(st) = app.ui_state.app_quit_confirm.as_mut() {
+        st.keymap_draft = true;
+    }
+    app
+}
+
+/// The texts of the open Exit prompt as laid out, bidi marks stripped.
+fn quit_texts(app: &Signex) -> Vec<String> {
+    lay_out_texts(
+        app.view_app_quit_confirm_body(),
+        iced::Size::new(500.0, 900.0),
+    )
+    .iter()
+    .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+    .collect()
+}
+
+/// Only a kept keyboard shortcuts draft unsaved (#3325): it is listed under
+/// Preferences as "Keyboard shortcuts" with its failed-save note, the fact
+/// line counts one item, and Save All, which cannot write it, is not
+/// offered.
+#[test]
+fn a_kept_keymap_draft_alone_is_listed_and_withholds_save_all() {
+    let app = keymap_draft_quitting(&[]);
+    let st = app.ui_state.app_quit_confirm.clone().expect("open");
+    let listed: Vec<(QuitGroupKey, Option<signex_i18n::MessageId>, String, String)> = app
+        .app_quit_entries(&st)
+        .into_iter()
+        .map(|e| (e.group, e.kind, e.name, e.meta))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![(
+            QuitGroupKey::Preferences,
+            None,
+            "Keyboard shortcuts".to_string(),
+            "Not saved: its save failed".to_string(),
+        )]
+    );
+    let plain = quit_texts(&app);
+    let has = |needle: &str| plain.iter().any(|t| t == needle);
+    assert!(has("1 unsaved item."), "{plain:#?}");
+    assert!(has("Keyboard shortcuts"), "{plain:#?}");
+    assert!(has("Not saved: its save failed"), "{plain:#?}");
+    assert!(!has("Save All"), "{plain:#?}");
+    assert!(has("Discard All") && has("Cancel"), "{plain:#?}");
+}
+
+/// A kept keyboard shortcuts draft beside an unsaved document: Save All
+/// is offered for the document, and both are counted as items.
+#[test]
+fn a_kept_keymap_draft_beside_a_document_keeps_save_all() {
+    let app = keymap_draft_quitting(&["/x/loose.snxsch"]);
+    let plain = quit_texts(&app);
+    let has = |needle: &str| plain.iter().any(|t| t == needle);
+    assert!(has("2 unsaved items."), "{plain:#?}");
+    assert!(
+        has("loose.snxsch") && has("Keyboard shortcuts"),
+        "{plain:#?}"
+    );
+    assert!(has("Save All"), "{plain:#?}");
 }

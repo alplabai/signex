@@ -5,6 +5,7 @@ use super::*;
 mod board_status;
 pub(crate) mod chord;
 mod command_palette;
+pub(in crate::app) mod detached_panel_menu;
 mod document;
 mod escape;
 #[cfg(test)]
@@ -135,6 +136,8 @@ impl Signex {
             Message::CrossProbe(msg) => self.dispatch_cross_probe_message(msg),
             Message::UpdatePcb(msg) => self.dispatch_update_pcb_message(msg),
             Message::PanZoomBench(msg) => self.dispatch_pan_zoom_bench_message(msg),
+            #[cfg(feature = "input-bench")]
+            Message::InputBench(msg) => self.dispatch_input_bench_message(msg),
             Message::DiffPairClasses(msg) => self.dispatch_diff_pair_classes_message(msg),
             Message::GerberViewer(msg) => self.dispatch_gerber_viewer_message(msg),
             Message::BlockDiagram(msg) => self.dispatch_block_diagram_message(msg),
@@ -220,11 +223,25 @@ impl Signex {
                 // in bootstrap.
                 let corners_task = crate::chrome::apply_rounded_corners::<Message>(id);
                 let settle = self.note_window_geometry_changed(id);
-                iced::Task::batch([size_task, scale_task, corners_task, settle])
+                let graphics = self.probe_graphics();
+                let pipelines = self.watch_pipelines();
+                iced::Task::batch([
+                    size_task,
+                    scale_task,
+                    corners_task,
+                    settle,
+                    graphics,
+                    pipelines,
+                ])
             }
+            WindowMsg::GraphicsReported(report) => self.handle_graphics_reported(report),
+            WindowMsg::PipelinesChecked(verdict) => self.handle_pipelines_checked(verdict),
             WindowMsg::SecondaryWindowClosed(id) => {
                 // Main window closed → terminate the process.
                 if self.ui_state.main_window_id == Some(id) {
+                    // No window is left to ask in: a keymap write that does
+                    // not save no longer holds the exit (#3325).
+                    self.ui_state.main_window_opened = false;
                     return self.flush_quit_writes_then(iced::exit());
                 }
                 self.ui_state.forget_window_os_scale(id);
@@ -238,6 +255,7 @@ impl Signex {
                 let mut quit_answer = Task::none();
                 let mut dialog_cleanup = Task::none();
                 let mut annotate_close = Task::none();
+                let mut prefs_probe = Task::none();
                 // Drop the entry and dismiss the backing modal state so
                 // closing the OS window fully exits the modal instead of
                 // reattaching a phantom copy to the main window on the
@@ -269,9 +287,13 @@ impl Signex {
                                 // so a clean close doesn't pay the full
                                 // revert (keymap-profile rebuild + canvas
                                 // cache clears — a visible re-tessellation
-                                // hitch on a large board) for a no-op.
+                                // hitch on a large board) for a no-op. A
+                                // keymap write still running is not
+                                // discarded: if it fails, its draft reopens
+                                // (#3325).
                                 if self.ui_state.preferences_dirty {
                                     self.revert_preferences_drafts();
+                                    prefs_probe = self.probe_preferences_files();
                                 }
                                 self.ui_state.preferences_open = false;
                             }
@@ -287,6 +309,7 @@ impl Signex {
                             }
                             // A Cancel: nothing was applied.
                             ModalId::ParameterImport => self.ui_state.parameter_import = None,
+                            ModalId::PinImport => self.ui_state.pin_import = None,
                             ModalId::RenameDialog => self.ui_state.rename_dialog = None,
                             ModalId::RemoveDialog => self.ui_state.remove_dialog = None,
                             ModalId::PrintPreview => self.dismiss_print_preview(),
@@ -309,7 +332,7 @@ impl Signex {
                                     .as_ref()
                                     .is_some_and(|s| s.creating.is_none())
                                 {
-                                    self.ui_state.new_project = None;
+                                    dialog_cleanup = self.cancel_new_project_dialog();
                                 }
                             }
                             ModalId::About => self.ui_state.about_open = false,
@@ -325,7 +348,10 @@ impl Signex {
                             }
                             // A window that went away without a close
                             // request is a Cancel, never a Discard.
-                            ModalId::ErrorNotice => self.document_view.error_notice = None,
+                            ModalId::ErrorNotice => {
+                                self.held_drafts_card_dismissed();
+                                self.document_view.close_error_notice();
+                            }
                             ModalId::NetlistIncompletePrompt => {
                                 self.document_view.netlist_incomplete_prompt = None
                             }
@@ -391,14 +417,7 @@ impl Signex {
                         // canvas so we don't leak caches for a window
                         // that's gone.
                         WindowKind::UndockedTab { path, .. } => {
-                            self.end_wire_of_window(id);
-                            self.end_pause_of_window(id);
-                            self.interaction_state.canvases.remove(&id);
-                            self.interaction_state.pcb_canvases.remove(&id);
-                            self.interaction_state.pcb_selections.remove(&id);
-                            self.forget_pcb_carry_of_window(id);
-                            self.show_redocked_tab(&path);
-                            self.settle_document_tiling();
+                            self.drop_undocked_window(id, Some(&path));
                         }
                         // Closing a detached panel reattaches it to the
                         // dock so the user doesn't lose access to the
@@ -425,7 +444,13 @@ impl Signex {
                         WindowKind::ComponentEditor { .. } => {}
                     }
                 }
-                Task::batch([layout_persist, quit_answer, annotate_close, dialog_cleanup])
+                Task::batch([
+                    layout_persist,
+                    quit_answer,
+                    annotate_close,
+                    dialog_cleanup,
+                    prefs_probe,
+                ])
             }
             WindowMsg::DetachModal(modal) => self.handle_detach_modal(modal),
             WindowMsg::DetachedModalOpened { modal, id } => {
@@ -537,17 +562,14 @@ impl Signex {
                 self.close_overlays_owned_by(id);
                 self.ui_state.forget_undocked_window_size(id);
                 let reattached = self.ui_state.windows.remove(&id);
-                self.end_wire_of_window(id);
-                self.end_pause_of_window(id);
-                self.interaction_state.canvases.remove(&id);
-                self.interaction_state.pcb_canvases.remove(&id);
-                self.interaction_state.pcb_selections.remove(&id);
-                self.forget_pcb_carry_of_window(id);
-                if let Some(super::state::WindowKind::UndockedTab { path, .. }) = reattached {
-                    self.show_redocked_tab(&path);
-                }
+                let tab = match &reattached {
+                    Some(super::state::WindowKind::UndockedTab { path, .. }) => {
+                        Some(path.as_path())
+                    }
+                    _ => None,
+                };
                 // The tab is back in the main window, as a pane when tiled.
-                self.settle_document_tiling();
+                self.drop_undocked_window(id, tab);
                 iced::window::close(id)
             }
             WindowMsg::DetachFloatingPanel(idx) => self.handle_detach_floating_panel(idx),

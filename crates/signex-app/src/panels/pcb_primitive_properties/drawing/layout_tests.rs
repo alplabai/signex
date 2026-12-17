@@ -230,6 +230,7 @@ fn pad(size: (f64, f64), hole: Option<f64>) -> PadFacts {
         plated: hole.map(|_| true),
         paste_mask: rule,
         solder_mask: rule,
+        side: None,
     }
 }
 

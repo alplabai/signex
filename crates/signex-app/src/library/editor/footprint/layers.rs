@@ -348,6 +348,49 @@ impl crate::app::footprint_pad::EditorPad {
             .and_then(|name| FpLayer::from_standard_name(name.as_str()))
             .unwrap_or(FpLayer::FCu)
     }
+
+    /// The side the pad reads as (#3994): Multi-Layer when its layers name
+    /// both board sides, else the one side they name. Names go through the
+    /// library's board-footprint table, so the editor's (`*.Cu`, `B.Mask`) and
+    /// the stock library's (`Top Layer|Bottom Layer`) agree. The copper
+    /// layers decide when any names a side, so `F.Cu` + `*.Mask` stays Top;
+    /// the other layers decide only without them. Layers that name no side
+    /// read the primary layer's side.
+    pub fn pad_side(&self) -> crate::app::footprint_pad::PadSide {
+        use crate::app::footprint_pad::PadSide;
+        use signex_types::pcb_layer::BoardSide;
+        let named: Vec<PcbLayer> = self
+            .layers
+            .iter()
+            .flat_map(|name| signex_library::layer_token_board_layers(name.as_str()))
+            .collect();
+        let sides_of = |copper: bool| -> (bool, bool) {
+            named
+                .iter()
+                .filter(|layer| layer.is_copper() == copper)
+                .filter_map(|layer| layer.side())
+                .fold((false, false), |(top, bottom), side| match side {
+                    BoardSide::Top => (true, bottom),
+                    BoardSide::Bottom => (top, true),
+                })
+        };
+        let copper = sides_of(true);
+        let sides = if copper == (false, false) {
+            sides_of(false)
+        } else {
+            copper
+        };
+        match sides {
+            (true, true) => PadSide::All,
+            (true, false) => PadSide::Top,
+            (false, true) => PadSide::Bottom,
+            (false, false) => match self.primary_layer().side() {
+                FpSide::Top => PadSide::Top,
+                FpSide::Bottom => PadSide::Bottom,
+                FpSide::Board => PadSide::All,
+            },
+        }
+    }
 }
 
 impl Default for LayerVisibility {
@@ -451,5 +494,44 @@ mod tests {
             Color::from_rgb8(0xD0, 0x40, 0x40),
             "the board palette's top copper"
         );
+    }
+
+    fn side_of(names: &[&str]) -> crate::app::footprint_pad::PadSide {
+        let mut pad = crate::app::footprint_pad::EditorPad::new_default("1".into(), (0.0, 0.0));
+        pad.layers = names
+            .iter()
+            .map(|n| signex_library::LayerId::new(*n))
+            .collect();
+        pad.pad_side()
+    }
+
+    /// #3994 review: a top SMD pad whose mask or a technical layer names the
+    /// bottom side stays Top; the copper layers decide the side, so the bake
+    /// adds no bottom copper or paste.
+    #[test]
+    fn copper_decides_the_pad_side_over_technical_layers() {
+        use crate::app::footprint_pad::PadSide;
+        assert_eq!(side_of(&["F.Cu", "F.Paste", "*.Mask"]), PadSide::Top);
+        assert_eq!(side_of(&["F.Cu", "B.Fab"]), PadSide::Top);
+        assert_eq!(side_of(&["B.Cu", "*.Paste", "*.Mask"]), PadSide::Bottom);
+        assert_eq!(
+            side_of(&["Top Layer", "Top Paste", "Bottom Solder"]),
+            PadSide::Top
+        );
+    }
+
+    /// Both copper sides, or none named, still read as before: `*.Cu` is
+    /// Multi-Layer, and a hole pad naming only both masks is Multi-Layer by
+    /// its technical layers.
+    #[test]
+    fn pad_side_without_one_copper_side_reads_all_or_the_technical_layers() {
+        use crate::app::footprint_pad::PadSide;
+        assert_eq!(side_of(&["*.Cu"]), PadSide::All);
+        assert_eq!(side_of(&["*.Cu", "F.Mask"]), PadSide::All);
+        assert_eq!(side_of(&["F.Cu", "B.Cu", "F.Mask"]), PadSide::All);
+        assert_eq!(side_of(&["Multi-Layer"]), PadSide::All);
+        assert_eq!(side_of(&["F.Mask", "B.Mask"]), PadSide::All);
+        assert_eq!(side_of(&["B.Mask", "B.Paste"]), PadSide::Bottom);
+        assert_eq!(side_of(&["In1.Cu", "B.Mask"]), PadSide::Bottom);
     }
 }

@@ -56,3 +56,5 @@ part-heights-not-a-board = { $name } is not a board; query_part_heights reads th
 part-heights-not-open = { $name } is not open; open the board first
 # A `libraries` operand of a DRC command (#3032) from a confined run (an agent or a headless run) names a file outside the project folder that is no open library.
 drc-library-outside = { $path } is outside the project folder (or a link out of it), or is not a readable file, and is not an open library; `libraries` does not read it here
+# A DRC run that measures part bodies could not read the 3D model of a part's library footprint `source` (`why`), so it measures that part's stored height (#2939, #3663). The app and signex-batch both give it (signex_library::footprint_model::unread_model_note), rendered in en-US without isolation marks.
+drc-model-unread = DRC: the 3D model of { $source } could not be read ({ $why }); its stored height is used

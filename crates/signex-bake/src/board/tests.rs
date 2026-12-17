@@ -357,6 +357,23 @@ fn one_tagged_edge_is_enough_and_an_arc_is_tessellated() {
 }
 
 #[test]
+fn a_large_round_board_is_tessellated_within_the_chord_tolerance() {
+    let mut s = Sketch::new();
+    let disc = s.circle(0.0, 0.0, 50.0);
+    s.get(disc).board_outline = true;
+    let outline = s.bake().unwrap().outline.unwrap();
+    let n = outline.len();
+    for i in 0..n {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        let sagitta = 50.0 - ((a.x + b.x) / 2.0).hypot((a.y + b.y) / 2.0);
+        assert!(
+            sagitta <= crate::profile::CHORD_TOLERANCE_MM + 1e-9,
+            "segment {i} strays {sagitta} mm from the circle"
+        );
+    }
+}
+
+#[test]
 fn a_circle_outline_is_a_round_board() {
     let mut s = Sketch::new();
     let disc = s.circle(20.0, 20.0, 15.0);

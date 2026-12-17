@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use iced::widget::tooltip::Position;
 use iced::widget::{Row, container};
-use iced::{Background, Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::schematic::LibSymbol;
 use signex_types::theme::ThemeTokens;
@@ -103,7 +103,7 @@ pub(crate) fn switch<'a, M: Clone + 'a>(
             ids::LIBRARY_PANEL_ROWS_THUMBNAIL,
         ),
     ];
-    let mut group: Row<Element<'a, M>> = Row::new().spacing(0);
+    let mut group: Row<Element<'a, M>> = Row::new();
     for (value, bytes, tip) in pair {
         group = group.push(hint_tooltip(
             switch_button(bytes, value == style, on_pick(value), tokens),
@@ -114,15 +114,7 @@ pub(crate) fn switch<'a, M: Clone + 'a>(
     }
     let edge = ti(tokens.border);
     container(group)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: RADII.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(None, edge, RADII.small))
         .clip(true)
         .boxed()
 }
@@ -142,14 +134,9 @@ fn switch_button<'a, M: Clone + 'a>(
     button(container(glyph(bytes, TS.body, ink)).center(Length::Fill))
         .width(SWITCH_BUTTON)
         .height(SWITCH_BUTTON)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(message)
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: (on || matches!(status, button::Status::Hovered | button::Status::Pressed))
-                .then_some(Background::Color(hover)),
-            text_color: ink,
-            ..button::Style::default()
-        })
+        .style(crate::kit::library_faces::lit_when(on, hover, ink))
         .boxed()
 }
 
@@ -185,15 +172,6 @@ pub(crate) fn tile<'a, M: 'a>(
     container(content)
         .center_x(Length::Fixed(TILE_W))
         .center_y(Length::Fixed(TILE_H))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: RADII.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(Some(fill), edge, RADII.small))
         .boxed()
 }

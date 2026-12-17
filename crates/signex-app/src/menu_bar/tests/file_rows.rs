@@ -206,7 +206,7 @@ fn export_netlist_asks_where_to_save() {
 fn export_bom_opens_the_bom_preview() {
     let mut app = one_symbol_selected();
     let before = probe(&app);
-    let _ = click(&mut app, "Tools/Reports/Bill of Materials…");
+    let _ = click(&mut app, "File/Export/Export BOM…");
     assert_eq!(
         probe(&app),
         Probe {
@@ -214,6 +214,16 @@ fn export_bom_opens_the_bom_preview() {
             ..before
         }
     );
+}
+
+/// #2793: Tools ▸ Reports ▸ Bill of Materials… opens the BOM Studio tab, not
+/// the template dialog; with no project open it opens nothing.
+#[test]
+fn reports_bill_of_materials_opens_bom_studio_not_the_dialog() {
+    let mut app = one_symbol_selected();
+    let before = probe(&app);
+    let _ = click(&mut app, "Tools/Reports/Bill of Materials…");
+    assert_eq!(probe(&app), before, "no project, so no tab and no dialog");
 }
 
 #[test]

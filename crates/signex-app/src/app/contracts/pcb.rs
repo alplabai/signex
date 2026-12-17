@@ -32,6 +32,15 @@ pub enum PcbMsg {
     },
     /// A violation row (by its position in the report) was clicked.
     DrcViolationPicked(usize),
+    /// Board job `job`, for `key` (a board and its revision), finished
+    /// (#3971): its fills, ratsnest and counts, or why the worker failed.
+    /// `ticket` keeps the job counted as in flight until it lands.
+    BoardWorkDone {
+        key: (std::path::PathBuf, u64),
+        job: u64,
+        result: Result<Arc<crate::app::state::BoardWorked>, String>,
+        ticket: crate::app::state::JobTicket,
+    },
     /// The library models a `query_part_heights` waited for were read
     /// (#2939): answer it.
     PartHeightsRead(Box<crate::app::command::PartHeightsRead>),
@@ -69,6 +78,8 @@ pub enum PcbMsg {
     Sketch(BoardSketchMsg),
     /// Tools ▸ Re-Annotate Board and its dialog (#1312).
     Reannotate(crate::app::BoardReannotateMsg),
+    /// The Remove Unused Pad Shapes and Restore Pad Shapes dialog (#3499).
+    PadShapes(crate::app::PadShapesMsg),
     /// File ▸ Fabrication Outputs and its dialog (#2388).
     FabOutputs(crate::app::FabOutputsMsg),
     /// Tools ▸ Panelize Board and Remove Panel (#2410).
@@ -186,6 +197,11 @@ pub enum BoardToolsMsg {
     /// `arrange_in_box`: the box tool is armed for the selected components;
     /// its two corner clicks arrive as board canvas clicks.
     ArrangeRequested,
+    /// `remove_unused_pad_shapes` (#3499): its dialog opens on the board in
+    /// view with a preview of the rings it would take off.
+    PadShapesRemoveRequested,
+    /// `restore_pad_shapes` (#3499): its dialog opens on the board in view.
+    PadShapesRestoreRequested,
 }
 
 /// Length tuning asked for on the board in view (#2389), from the PCB

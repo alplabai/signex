@@ -66,6 +66,28 @@ fn a_run_record_leaves_the_rest_of_the_file() {
     assert_eq!(read.outputs, job().outputs);
 }
 
+/// A record the file already holds as its newest is not added again: a
+/// Save of the open draft that carries the record can land before the
+/// record's own append (#3275).
+#[test]
+fn a_record_the_file_already_holds_as_its_newest_is_kept_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fab.snxout");
+    let mut saved = job();
+    saved.record_run(record());
+    write_output_job(&path, &saved).unwrap();
+    append_run_record(&JobFileLock::default(), &path, record()).unwrap();
+    assert_eq!(read_output_job(&path).unwrap().history, vec![record()]);
+    let mut later = record();
+    later.started = "2026-11-18 14:09:00".into();
+    append_run_record(&JobFileLock::default(), &path, later.clone()).unwrap();
+    assert_eq!(
+        read_output_job(&path).unwrap().history,
+        vec![later, record()],
+        "a new run is added"
+    );
+}
+
 /// A job file that is a link (here to an endless device) or a named pipe
 /// is refused before it is opened: the read neither grows without end nor
 /// blocks (#3247).

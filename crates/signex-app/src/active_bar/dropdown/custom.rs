@@ -11,6 +11,7 @@ use signex_widgets::text;
 
 use crate::active_bar::{ActiveBarAction, ActiveBarMsg, CustomFilterPreset, SelectionFilter};
 use crate::icons as ic;
+use crate::kit::{inset, surface};
 
 use super::{dd_item, dd_swatch, graphite};
 
@@ -211,7 +212,7 @@ pub(crate) fn filter_menu_view<M: Clone + 'static>(
     let (top, kinds) = (one_line(top), lines_of(kinds, 6));
     let mut lines = column![container(top).padding([SP.s, SP.m])].spacing(SP.xs);
     if let Some(editing) = menu.editing {
-        let caption = container(editing_caption(tokens, editing)).padding([0.0, SP.m]);
+        let caption = container(editing_caption(tokens, editing)).padding(inset::horizontal(SP.m));
         lines = lines.push(caption.boxed());
     }
     lines
@@ -356,10 +357,7 @@ pub(super) fn titled_filter_menu_view<M: Clone + 'static>(
     let rule = container(Space::new())
         .height(1.0)
         .width(Length::Fill)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(iced::Background::Color(line)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(Some(line)));
     let mut lines = column![
         title,
         wrapped(kinds),

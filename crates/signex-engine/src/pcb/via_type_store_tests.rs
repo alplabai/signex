@@ -21,6 +21,7 @@ fn through(n: u128, size: (f64, f64)) -> Via {
         via_type: ViaType::Through,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         attributes: Default::default(),
         unknown_columns: Default::default(),
     }

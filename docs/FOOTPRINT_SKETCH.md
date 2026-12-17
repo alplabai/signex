@@ -20,6 +20,13 @@ recorded as `pads` so that deleting every entity clears them too. A sketch
 that never baked has an empty record and owns nothing: entering Sketch mode
 on a footprint with literal pads leaves them alone.
 
+The 3D body outline (`body_3d.outline`) is owned by its record alone,
+`body_outline`: a closed profile on the BodyTop plane sets the outline and
+records it, and a bake that finds no closed profile there (the profile was
+opened, removed, or every entity deleted) clears an outline the sketch
+recorded. The 3D Body mint, which sets the outline from the courtyard,
+drops the record, so the minted outline is kept.
+
 Legacy gap: a footprint saved by an older build whose tagged entity was
 already deleted has no record and keeps that geometry (it cannot be told
 from imported geometry; there is no migration). The same holds for pads: if
@@ -77,7 +84,7 @@ file again drops the markers, and the next open classifies it again.
 read with a default, so a file the sketch never baked saves byte-identical
 and an older file loads. Tokens: `silk_f`, `silk_b`, `courtyard`,
 `mask_openings`, `mask_excludes`, `paste_apertures`, `pours`, `keepouts`,
-`cutouts`, `v_scores`, `pads`. A token is never renamed or reused for another
+`cutouts`, `v_scores`, `pads`, `body_outline`. A token is never renamed or reused for another
 meaning; a token this build does not know is kept as read. `silk_f` and
 `silk_b` are reserved: this build no longer writes them.
 
@@ -157,6 +164,27 @@ the base grid in the theme's grid colour, each with its own step, displays and
 multiplier and counted from its own origin. The cursor, Align To Grid and the
 off-grid pad filter use the active grid's step and count from its origin (on a
 board sketch, from the board origin plus the grid's own).
+
+A **Guides** section sits under the Grid Manager, on the Snap & Grid page and
+in the board sketch's body (#2727, Caner 2026-12-16). Each guide is one row,
+drawn with the Grid Manager's own table row: a box that shows or hides it,
+its direction (Vertical or Horizontal) and its position, on a board sketch
+read from the board origin with Y up. Direction and position are read-only
+there. The box flips the guide's `enabled` flag, so a hidden guide is neither
+drawn nor snapped to and stays listed, greyed; the Snap Options Guides switch
+still gates the guide snap as a whole. With no guide the section reads "No
+guides".
+
+The section header's **+** (tooltip "Add guide") opens a menu of Vertical and
+Horizontal that floats over the list, so the rows stay in place (mockup row
+236). A pick arms a placement, like the board's Place on Board: the next
+canvas click adds a guide of that direction through the clicked point,
+snapped as a placement is (x for a vertical guide, y for a horizontal one),
+and the + releases after that one guide. Esc closes the menu or drops the
+armed guide and adds nothing; on a board sketch that Esc stays in sketch
+mode. Picking a tool or switching the editor mode drops the armed guide, as
+starting a board tool drops Place on Board. Guides stay session-only: none
+is saved, and placing one is no undo step.
 
 ## The sketch in the Properties panel
 
@@ -286,7 +314,8 @@ are `updates/sketch/pattern_kind.rs`.
   along Y only. A grid becomes a linear or polar pattern of `nx × ny`
   instances: the side that is not 1 as written, else the product (a number
   when both sides resolve, `(nx) * (ny)` when they do not). A polar pattern
-  takes the count over a full 360° sweep.
+  takes the count over a full 360° sweep; on a board sketch it is stored
+  `-360deg`, so it reads 360° Y up (#2727).
 - **Spacing.** dX and dY carry over between Linear and Grid as written. A
   grid of several rows becomes a line along its row (dY 0), a one-column
   grid a line down its column (dX 0). Polar has no spacing, so a polar
@@ -367,8 +396,9 @@ control stays in reach:
   it in one undo step, so Undo brings the edits back. Without edits it
   leaves at once. It never writes to disk.
 - **Bake preview** shows a count per footprint target (pads, silk,
-  courtyard, mask, paste, pours, keepouts, cutouts, V-scores); "Back to
-  sketch" closes it. While it is open the canvas draws the result (Graphite mockup row 190):
+  courtyard, mask, paste, pours, keepouts, cutouts, V-scores, 3D body
+  outline); "Back to sketch" closes it. While it is open the canvas draws
+  the result (Graphite mockup row 190):
   a veil in the ground colour, then the baked pads, silk and courtyard as
   Pads mode draws them and the mask openings, paste apertures, pours,
   keepouts and cutouts in their layer colours (the board palette's
@@ -837,8 +867,9 @@ A pad made in the sketch keeps the id of the entity that drives it
   selected and focused (`FootprintEditorState::pad_link`). The pad header
   carries it inline on the "N of M pads" line (mockup row 125). In Footprint
   mode a selected pad with sketch geometry behind it also gets a floating
-  **Edit in Sketch ▸** link at the canvas's bottom left
-  (`FootprintEditorState::edit_in_sketch_offer`, mockup row 192).
+  **Edit in Sketch ▸** link at the canvas's bottom left, right of the axes
+  tile so it never covers it (`FootprintEditorState::edit_in_sketch_offer`,
+  mockup row 192, #3995).
 - The sketch canvas draws the driving profile in the selection colour: the
   entity, the Lines of the pad outline, and the closed loop it lies in. It
   also outlines the pad that entity drives, with the same halo

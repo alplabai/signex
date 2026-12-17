@@ -17,11 +17,12 @@ pub fn unit_id(unit: LengthUnit) -> signex_i18n::MessageId {
     }
 }
 
-/// `text` as a length in `unit`, in nm. A comma reads as the decimal
-/// point; `None` for text that is not a finite number from 0 to the cap.
+/// `text` as a length in `unit`, in nm; `None` for text that is not a
+/// finite number from 0 to the cap. `.` is the only decimal separator: a
+/// comma is refused (#2182).
 pub fn parse(text: &str, unit: LengthUnit) -> Option<i64> {
-    let value: f64 = text.trim().replace(',', ".").parse().ok()?;
-    if !value.is_finite() || value < 0.0 {
+    let value = signex_types::measure::parse_engineering_number(text).ok()?;
+    if value < 0.0 {
         return None;
     }
     let per_unit = match unit {

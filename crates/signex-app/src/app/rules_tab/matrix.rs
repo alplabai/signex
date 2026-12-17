@@ -14,10 +14,10 @@ use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::PcbBoard;
 use signex_widgets::constraint_grid::{ClassPair, PairClearance, PairValues};
 
-use super::RulesTabState;
 use super::commands::{Ran, answered, project_text, refused, text};
 use super::drawing::PreviewTarget;
 use super::json::mm;
+use super::{RulesTabState, edit_refusal};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
@@ -232,6 +232,8 @@ pub(crate) fn matrix_preview(
 impl Signex {
     /// The net classes of `id`, in table order.
     pub(crate) fn rules_classes(&self, id: ProjectId) -> Vec<NetClass> {
+        #[cfg(test)]
+        super::source::count_rules_copy();
         self.document_state
             .project_by_id(id)
             .map(|p| p.data.net_classes.clone())
@@ -241,18 +243,25 @@ impl Signex {
     /// Keep the matrix widget's classes the project's, in table order. A
     /// change of classes drops the widget's pin and edit.
     pub(crate) fn sync_rules_matrix(&mut self, id: ProjectId) {
-        let names: Vec<String> = self.rules_classes(id).into_iter().map(|c| c.name).collect();
-        let tab = self.rules_tab_mut(id);
+        // Borrowed: the names are copied only when they changed.
+        let project_classes: &[NetClass] = self
+            .document_state
+            .project_by_id(id)
+            .map(|p| p.data.net_classes.as_slice())
+            .unwrap_or_default();
+        let tab = &mut self.document_view.project_tabs.entry(id).or_default().rules;
         let same = tab
             .matrix
             .classes()
             .iter()
             .map(|c| c.name.as_str())
-            .eq(names.iter().map(String::as_str));
+            .eq(project_classes.iter().map(|c| c.name.as_str()));
         if !same {
-            let classes = names
-                .into_iter()
-                .map(|name| signex_widgets::constraint_grid::MatrixClass { name })
+            let classes = project_classes
+                .iter()
+                .map(|c| signex_widgets::constraint_grid::MatrixClass {
+                    name: c.name.clone(),
+                })
                 .collect();
             tab.matrix = signex_widgets::constraint_grid::ClassMatrix::new(classes);
         }
@@ -285,7 +294,7 @@ impl Signex {
         let (src, _) = self
             .rules_text_of(id)
             .ok_or_else(|| "the project is no longer open".to_string())?;
-        let (text, change) = matrix::set_cell(&src, key, value).map_err(|e| e.to_string())?;
+        let (text, change) = matrix::set_cell(&src, key, value).map_err(|e| edit_refusal(&e))?;
         // A stale severity entry must not speak for a new or removed rule.
         let follows: Vec<WrittenRuleEdit<'_>> = match &change {
             CellChange::Added(name) | CellChange::Removed(name) => {
@@ -348,7 +357,7 @@ fn named_key(args: &CommandArgs) -> Result<CellKey, String> {
     };
     let key = CellKey::new(a.trim(), b.trim())
         .with_pair(text(args, "object_pair").unwrap_or_default())
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| edit_refusal(&e))?;
     Ok(key.with_layer(text(args, "layer").unwrap_or_default()))
 }
 

@@ -200,6 +200,7 @@ fn the_drc_header_says_when_it_ran_and_the_edits_since() {
         rows: Vec::new(),
         more: 0,
         copper: Default::default(),
+        unchecked: Default::default(),
     };
     assert_eq!(
         plain(drc_popover::last_run_text(&list, &i18n)),
@@ -269,6 +270,7 @@ fn every_popover_draws() {
             rows: Vec::new(),
             more: 0,
             copper: Default::default(),
+            unchecked: Default::default(),
         }),
         BoardPopoverModel::Selection(SelectionList {
             count: 2,

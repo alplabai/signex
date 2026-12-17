@@ -1,9 +1,10 @@
 //! Close-Project + app-quit lifecycle for the project-navigation dock.
 
 use super::*;
+#[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
-use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::app::state::scope::{CaseFold, ReachSets, path_key_with};
 use crate::app::state::sheet_refs::{SheetRefs, StaleRefs};
 use crate::app::state::volume_case::directory_ignores_case;
 use signex_i18n::RenderTranslatable;
@@ -44,6 +45,20 @@ impl Signex {
         }
     }
 
+    /// Close Project of `project`, as its row in the project tree does;
+    /// `run_auto`: false when its before-close Export Jobs already ran.
+    pub(crate) fn close_project_by_id(
+        &mut self,
+        project: ProjectId,
+        run_auto: bool,
+    ) -> Task<Message> {
+        let projects = &self.document_state.projects;
+        match projects.iter().position(|p| p.id == project) {
+            Some(index) => self.close_project_at(&[index], run_auto),
+            None => Task::none(),
+        }
+    }
+
     /// Close every tab backed by the project whose root is at
     /// `tree_path[0]`, then drop the project from the workspace and
     /// promote a sibling (or `None`) to active. Mirrors Altium's
@@ -61,6 +76,12 @@ impl Signex {
     /// in [`handle_close_refs_resolved`](Self::handle_close_refs_resolved)
     /// when the result comes back.
     pub(super) fn close_project_at_tree_path(&mut self, tree_path: &[usize]) -> Task<Message> {
+        self.close_project_at(tree_path, true)
+    }
+
+    /// [`Self::close_project_at_tree_path`]; `run_auto` runs the
+    /// before-close Export Jobs.
+    fn close_project_at(&mut self, tree_path: &[usize], run_auto: bool) -> Task<Message> {
         let Some(&project_idx) = tree_path.first() else {
             return Task::none();
         };
@@ -74,6 +95,10 @@ impl Signex {
             ));
             return Task::none();
         }
+        // A timing source one of its sheets refused asks first (#3579).
+        if self.ask_before_closing_project(project_id, !run_auto) {
+            return Task::none();
+        }
         // A board of this project in sketch mode takes its sketch before the
         // close reads what is unsaved; a refused bake holds the close.
         let sketched = self.board_sketch_owed().is_some_and(|board| {
@@ -84,8 +109,12 @@ impl Signex {
         if sketched && !self.settle_board_sketch_of(None) {
             return Task::none();
         }
-        // Export Job profiles that run before close (mockup row 114).
-        let before = self.auto_runs_before_close(project_id);
+        // Export Job profiles that run before close (mockup row 114), once.
+        let before = if run_auto {
+            self.auto_runs_before_close(project_id)
+        } else {
+            Task::none()
+        };
         Task::batch([before, self.spawn_close_refs_resolve(project_id)])
     }
 
@@ -98,7 +127,7 @@ impl Signex {
         let inputs = self.document_state.sheet_ref_inputs();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     Box::new(inputs.resolve(directory_ignores_case))
                 })
                 .await
@@ -139,6 +168,11 @@ impl Signex {
         // The gate below reads the dirty marks: a draft typed while the read
         // ran is an edit of its sheet like any other.
         self.commit_drafts_of_project(project_id);
+        // A timing source refused while the read ran asks again (#3579);
+        // its Export Jobs already ran.
+        if self.ask_before_closing_project(project_id, true) {
+            return Task::none();
+        }
         let sheet_refs = match result {
             Ok(refs) => *refs,
             Err(reason) => {
@@ -160,8 +194,13 @@ impl Signex {
         };
         // Engines are re-read here (no IO), so an edit made while the Task ran
         // is seen. Evidence that no longer describes the workspace is read
-        // again instead of acted on.
-        if !self.document_state.refs_are_current(&sheet_refs) {
+        // again instead of acted on. One walk serves the check and the scan.
+        let reach = self.document_state.reach_sets(&sheet_refs);
+        if !self
+            .document_state
+            .stale_causes_with(&sheet_refs, &reach)
+            .is_empty()
+        {
             return self.spawn_close_refs_resolve(project_id);
         }
         let Some(project) = self.document_state.projects.get(project_idx) else {
@@ -176,7 +215,7 @@ impl Signex {
         // up too. Component Preview rows are keyed by row, not file, so they
         // are not among the dirty paths; the scan places them too (#666): a
         // row is the project's only when its library is the project's own.
-        let scan = self.current_close_scan(project_idx, &sheet_refs);
+        let scan = self.current_close_scan_with(project_idx, &sheet_refs, &reach);
         if let Some(line) = scan.warning(&project_name) {
             crate::diagnostics::log_warning(line);
             self.refresh_panel_ctx();
@@ -212,8 +251,21 @@ impl Signex {
         project_idx: usize,
         sheet_refs: &SheetRefs,
     ) -> crate::app::state::sheet_refs::CloseScan {
-        self.document_state.close_scan(
+        let reach = self.document_state.reach_sets(sheet_refs);
+        self.current_close_scan_with(project_idx, sheet_refs, &reach)
+    }
+
+    /// [`Self::current_close_scan`] over `reach`, the reach walk of
+    /// `sheet_refs` the caller already made for its staleness check.
+    pub(crate) fn current_close_scan_with(
+        &self,
+        project_idx: usize,
+        sheet_refs: &SheetRefs,
+        reach: &ReachSets,
+    ) -> crate::app::state::sheet_refs::CloseScan {
+        self.document_state.close_scan_with(
             sheet_refs,
+            reach,
             project_idx,
             &self.library.dirty_editors(&self.document_state.row_drafts),
             &self.draft_library_roots(),
@@ -394,6 +446,7 @@ impl Signex {
         });
         self.document_state.net_class_history.remove(&target_id);
         self.document_view.project_tabs.remove(&target_id);
+        self.document_view.bom_studio_tabs.remove(&target_id);
         self.forget_notebook(target_id);
         self.document_state.rules_history.remove(&target_id);
         self.document_state.general_history.remove(&target_id);
@@ -456,6 +509,9 @@ impl Signex {
         self.document_state.fold_for_path(path)
     }
 
+    /// The blocking save, for the tests that drive one write on this thread.
+    /// The app writes through [`Self::begin_save_all`] (#3734).
+    #[cfg(test)]
     pub(super) fn try_save_dirty_path_with(
         &mut self,
         path: &std::path::Path,
@@ -574,6 +630,7 @@ impl Signex {
 
     /// The save legs of [`Self::try_save_dirty_path`], for a path already
     /// spelled the way the document is held.
+    #[cfg(test)]
     fn save_held_path(&mut self, path: &std::path::Path) -> anyhow::Result<()> {
         use anyhow::Context as _;
         // Reported as this file's failure; the rest of the batch still saves.
@@ -605,10 +662,7 @@ impl Signex {
             // repo. Best-effort, no-op when `enable_git` is off — the
             // primitive and project legs already do the equivalent
             // internally, so the three routes stay uniform.
-            let label = path
-                .file_name()
-                .map(|f| f.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.display().to_string());
+            let label = crate::app::state::sheet_refs::file_label(path);
             self.commit_save_to_project_git(path, &format!("Save {label}"));
             return Ok(());
         }
@@ -669,8 +723,11 @@ impl Signex {
         }
         // A project opened since the references were read has disk-only
         // children nobody resolved; read again and re-prompt rather than act
-        // on stale ownership.
-        let stale = self.document_state.stale_causes(&state.sheet_refs);
+        // on stale ownership. One walk serves this check and the scan below.
+        let reach = self.document_state.reach_sets(&state.sheet_refs);
+        let stale = self
+            .document_state
+            .stale_causes_with(&state.sheet_refs, &reach);
         if !stale.is_empty() {
             crate::diagnostics::log_warning(format!(
                 "Close Project '{}': {}, so the sheet references were re-read; confirm again",
@@ -689,7 +746,7 @@ impl Signex {
             .iter()
             .position(|p| p.id == state.project_id)
         {
-            let scan = self.current_close_scan(idx, &state.sheet_refs);
+            let scan = self.current_close_scan_with(idx, &state.sheet_refs, &reach);
             if scan.mine != state.dirty_paths
                 || scan.kept != state.kept_paths
                 || scan.mine_rows != state.dirty_rows
@@ -764,9 +821,10 @@ impl Signex {
     }
 
     /// Throw away the unsaved state of the document at `path`: its sheet
-    /// engine and save records, its net colours, its dirty mark, and any
-    /// symbol / footprint editor and tab. The one discard both Discard All
-    /// prompts (Close Project, Close Library) run per file.
+    /// engine and save records, its net colours, its dirty mark, a parked
+    /// Export Job draft, and any symbol / footprint editor and tab. The one
+    /// discard both Discard All prompts (Close Project, Close Library) run
+    /// per file.
     pub(crate) fn discard_document_draft(&mut self, path: &std::path::Path) -> Task<Message> {
         self.document_state
             .document_saves
@@ -774,6 +832,7 @@ impl Signex {
         self.document_state.document_saves.forget_disk_records(path);
         self.document_state.remove_engine(path);
         self.document_state.clear_document_dirty(path);
+        self.discard_parked_output_job(path);
         // What was typed while the prompt was up goes with the edits.
         self.drop_drafts_of_closed_sheets();
         self.discard_generated_report_at(path);
@@ -828,15 +887,25 @@ impl Signex {
                 .detached_window_of(crate::app::state::ModalId::AppQuitConfirm)
                 .map_or_else(Task::none, iced::window::gain_focus);
         }
+        // A timing source its sheet refused asks first; Save All cannot
+        // write it (#3579). The app stays open until Discard draft.
+        if self.ask_before_quitting_with_held_drafts() {
+            return Self::decline_quit();
+        }
+        // A keyboard shortcuts draft kept from a failed write is listed too
+        // (#3325); Save All cannot write it.
         let unsaved = self.unsaved_set();
-        if unsaved.is_empty() {
+        let keymap_draft = self.has_kept_keymap_draft();
+        if unsaved.is_empty() && !keymap_draft {
             return self.close_main_window_now();
         }
         self.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
             dirty_paths: unsaved.paths(),
             dirty_rows: unsaved.rows,
+            keymap_draft,
         });
         self.ui_state.quit_confirm_refreshed = false;
+        self.mark_quit_prompt();
         Task::none()
     }
 
@@ -861,14 +930,18 @@ impl Signex {
         }
         let live = self.unsaved_set();
         let live_paths = live.paths();
+        let live_keymap_draft = self.has_kept_keymap_draft();
         let Some(confirm) = self.ui_state.app_quit_confirm.as_mut() else {
             return Task::none();
         };
         confirm.dirty_paths.retain(|p| live_paths.contains(p));
         confirm.dirty_rows.retain(|r| live.rows.contains(r));
-        if confirm.dirty_paths.is_empty() && confirm.dirty_rows.is_empty() {
+        confirm.keymap_draft &= live_keymap_draft;
+        if confirm.dirty_paths.is_empty() && confirm.dirty_rows.is_empty() && !confirm.keymap_draft
+        {
             self.ui_state.app_quit_confirm = None;
             self.ui_state.quit_confirm_refreshed = false;
+            self.ui_state.quit_prompt_unsaved = None;
             return Self::decline_quit();
         }
         Task::none()
@@ -877,7 +950,12 @@ impl Signex {
     /// Actually close the main window. In `iced::daemon` this fires a
     /// `Closed` event → `SecondaryWindowClosed(main)` → `iced::exit()`,
     /// so all shutdown bookkeeping stays on the existing path.
-    pub(super) fn close_main_window_now(&mut self) -> Task<Message> {
+    pub(in crate::app::handlers::dock) fn close_main_window_now(&mut self) -> Task<Message> {
+        // A keymap write that may not save is waited for before any quit
+        // teardown, so a quit that then asks loses nothing (#3325).
+        if let Some(wait) = self.wait_for_keymap_write_before_quit() {
+            return wait;
+        }
         // Flush a debounced dock-layout write first so the last layout is
         // never lost to the quit (#692).
         let close = match self.ui_state.main_window_id {
@@ -950,16 +1028,27 @@ impl Signex {
         match choice {
             // Save Project As is answered by `handle_app_quit_choice`; here it
             // declines the quit like Cancel.
-            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => Self::decline_quit(),
+            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => {
+                self.ui_state.quit_prompt_unsaved = None;
+                Self::decline_quit()
+            }
             ProjectCloseChoice::DiscardAll => {
                 // Discard only what the user was shown. An edit made since
                 // (a window that was not locked, a route nobody thought of)
                 // is NOT in the list: refresh the confirm, keep it open, and
-                // leave every recovery copy alone.
+                // leave every recovery copy alone. A value still typed in a
+                // box is committed first, as a quit does, so it counts; so
+                // does a further edit to a listed file, row or board sketch
+                // (#3996).
+                self.commit_pending_title_block_drafts();
+                let edited_since = self.edited_behind_quit_prompt();
                 let unsaved = self.unsaved_set();
                 let (live, live_rows) = (unsaved.paths(), unsaved.rows);
-                let unseen = live.iter().any(|p| !state.dirty_paths.contains(p))
-                    || live_rows.iter().any(|r| !state.dirty_rows.contains(r));
+                let keymap_draft = self.has_kept_keymap_draft();
+                let unseen = edited_since
+                    || live.iter().any(|p| !state.dirty_paths.contains(p))
+                    || live_rows.iter().any(|r| !state.dirty_rows.contains(r))
+                    || (keymap_draft && !state.keymap_draft);
                 if unseen {
                     crate::diagnostics::log_warning(
                         "Exit: unsaved edits changed since the prompt; review the list and \
@@ -968,10 +1057,13 @@ impl Signex {
                     self.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
                         dirty_paths: live,
                         dirty_rows: live_rows,
+                        keymap_draft,
                     });
                     self.ui_state.quit_confirm_refreshed = true;
+                    self.mark_quit_prompt();
                     return Task::none();
                 }
+                self.discard_kept_keymap_draft();
                 // The user declined to keep these edits, so their
                 // recovery copies go too, and are gone before the exit.
                 let cleanup = self.autosave_discard_all();
@@ -987,6 +1079,7 @@ impl Signex {
                     self.ui_state.app_quit_confirm = Some(state);
                     return Task::none();
                 }
+                self.ui_state.quit_prompt_unsaved = None;
                 // A read-only project is left out; the quit gate prompts for
                 // it again (#2904).
                 let paths = self.saveable_paths("Exit", &state.dirty_paths);
@@ -1004,15 +1097,18 @@ impl Signex {
 
 /// A save wrote one spelling of a file whose other spellings, still dirty,
 /// may be separate files under an assumed fold.
+#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct SpellingsKept(String);
 
+#[cfg(test)]
 impl std::fmt::Display for SpellingsKept {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
+#[cfg(test)]
 impl std::error::Error for SpellingsKept {}
 
 #[cfg(test)]
@@ -1198,6 +1294,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 lib_symbols: Default::default(),
                 extensions: Default::default(),
                 requirements: Default::default(),

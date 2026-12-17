@@ -3,14 +3,13 @@
 //! A sidecar holds the bytes a normal save of the board would write
 //! (`SnxPcb::write_string`), so the shared sidecar writer, cleanup and
 //! recovery prompt in `autosave.rs` / `autosave_recovery.rs` apply
-//! unchanged. A draft is stamped with a hash of its serialised bytes
-//! ([`DocStamp::of_bytes`]): an unchanged board is not rewritten.
+//! unchanged. A draft is stamped with its board engine's revision, checked
+//! before the board is encoded: an unchanged board is not encoded again.
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 
-use super::autosave::write_task;
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::DocStamp;
 use signex_types::pcb::PcbBoard;
@@ -63,28 +62,18 @@ impl Signex {
         dir: &Path,
         path: &Path,
     ) -> Option<Task<Message>> {
-        let bytes = match self.pcb_autosave_bytes(path)? {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                let reason = format!("could not encode {} for autosave: {error}", path.display());
-                self.report_autosave_failure(&reason);
-                return None;
-            }
+        // Every change of the board moves its engine's revision, and a new
+        // engine for the path never repeats one (`state/pcb_revision.rs`).
+        // A new document id moves none; its repair marks the copy due.
+        let stamp = DocStamp {
+            revision: self.document_state.board_engine(path)?.revision(),
         };
-        let stamp = DocStamp::of_bytes(&bytes);
         if !self.document_state.autosave.needs_write(path, stamp) {
             return None;
         }
-        let superseded = self.document_state.autosave.begin(path);
-        let guard = self.document_state.autosave.track_job();
-        Some(write_task(
-            dir.to_path_buf(),
-            path.to_path_buf(),
-            stamp,
-            bytes,
-            superseded,
-            guard,
-        ))
+        let bytes = self.pcb_autosave_bytes(path)?;
+        let bytes = self.autosave_encoded(path, bytes)?;
+        self.autosave_write_task(dir, path, stamp, bytes)
     }
 
     /// Restore a PCB copy into the open tab as unsaved edits. Nothing is

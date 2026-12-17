@@ -102,4 +102,26 @@ impl ParameterSession {
     pub fn original(&self, cell: &ParameterCell) -> Option<&Option<String>> {
         self.originals.get(cell)
     }
+
+    /// [`Self::original`] of the cell `key` of `symbol` on `sheet`, for the
+    /// table's cells: the session holds only the cells typed into this
+    /// opening, so a scan of them costs less than a key built per cell.
+    pub fn original_at(
+        &self,
+        sheet: &Path,
+        symbol: uuid::Uuid,
+        key: &str,
+    ) -> Option<&Option<String>> {
+        self.originals
+            .iter()
+            .find(|(cell, _)| cell.is_at(sheet, symbol, key))
+            .map(|(_, before)| before)
+    }
+}
+
+impl ParameterCell {
+    /// Whether this is the cell `key` of `symbol` on `sheet`.
+    pub fn is_at(&self, sheet: &Path, symbol: uuid::Uuid, key: &str) -> bool {
+        self.symbol == symbol && self.key == key && self.sheet.as_deref() == Some(sheet)
+    }
 }

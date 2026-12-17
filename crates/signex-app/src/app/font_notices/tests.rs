@@ -5,12 +5,15 @@
 
 use std::path::{Path, PathBuf};
 
+use sha2::{Digest, Sha256};
 use signex_engine::font_uses::texts_asking_for;
 use signex_types::format::SnxSchematic;
+use signex_types::project::{FontEmbedding, ProjectFontFamily, ProjectFontFile};
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::document_lease::tests::{hold, holder_host};
 use crate::app::handlers::menu::export::tests::current_placement::placed_twice_on_disk;
+use crate::app::project_tab::{font_collection, spare_font};
 use crate::app::{EditMsg, Message, MissingFontMsg, ProjectMsg, Signex};
 use crate::diagnostics::{DiagnosticEntry, MessageLink};
 use crate::dock::DockMessage;
@@ -421,4 +424,69 @@ fn a_sheet_shared_with_another_open_project_refuses_the_whole_replace() {
         child.display()
     );
     assert!(line.contains(&expected), "{line}");
+}
+
+/// #3453: a collection of Foo and Bar listed for Foo registers Foo only, so
+/// a text naming Bar resolves to the fallback and the notice names Bar,
+/// while Foo resolves as a project font. The collection is a real file in
+/// the project, read by the project's font load (`project_tab::fonts`), so
+/// the face cutting in `collection.rs` decides what is registered.
+#[test]
+fn an_unlisted_family_of_a_partly_listed_collection_is_missing_and_noticed() {
+    const FOO: &str = "Robotk";
+    const BAR: &str = "Robotl";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, _child) = ghost_project(&dir, BAR);
+    let project_dir = app.document_state.projects[0].dir().to_path_buf();
+    let both = font_collection(&[spare_font('k'), spare_font('l')]);
+    let path = format!("assets/fonts/{:x}.ttc", Sha256::digest(&both));
+    std::fs::create_dir_all(project_dir.join("assets/fonts")).expect("fonts folder");
+    std::fs::write(project_dir.join(&path), &both).expect("the collection");
+    let foo = ProjectFontFamily {
+        family: FOO.into(),
+        files: vec![ProjectFontFile {
+            path,
+            style: String::new(),
+            embedding: FontEmbedding::Installable,
+            unknown: Default::default(),
+        }],
+        license: None,
+        unknown: Default::default(),
+    };
+    let listing = serde_json::to_value(vec![foo]).expect("the font list");
+    let project = &mut app.document_state.projects[0];
+    project.data.restore_project_fonts_raw(Some(listing));
+    let project_id = project.id;
+    let load = app.load_project_fonts_task(project_id);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, load)
+        .expect("the font load settled");
+    assert_eq!(
+        crate::fonts::project_fonts::of_project(&project_dir),
+        [FOO],
+        "only the listed face is registered"
+    );
+
+    assert!(crate::fonts::resolve::resolve_installed(Some(FOO), None).is_some());
+    assert!(
+        crate::fonts::resolve::resolve_installed(Some(BAR), None).is_none(),
+        "the unlisted sibling draws with the fallback"
+    );
+
+    app.report_missing_fonts(&top);
+    let count = app.start_missing_font_counts();
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, count)
+        .expect("the count settled");
+
+    let said = notices(BAR);
+    let [(_, text)] = said.as_slice() else {
+        panic!("one notice naming the unlisted family: {said:?}");
+    };
+    assert!(
+        text.starts_with(&format!("Font “{BAR}” is missing")) && text.contains("Iosevka"),
+        "{text}"
+    );
+    assert!(notices(FOO).is_empty(), "the listed family is not missing");
+    crate::fonts::project_fonts::forget(&project_dir);
 }

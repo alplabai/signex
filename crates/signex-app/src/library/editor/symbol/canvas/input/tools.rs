@@ -24,7 +24,8 @@ impl SymbolCanvas<'_> {
         // the Select tool must use the raw (unsnapped) cursor position so
         // that objects not sitting exactly on the snap grid can still be
         // clicked. We compute both up-front and choose per tool arm.
-        let (wx, wy) = world_for(self, pos.x, pos.y, bounds);
+        // A drawing tool's click lands on a checked snap target in reach.
+        let (wx, wy) = self.snapped(state, pos.x, pos.y, bounds);
         let (ux, uy) = world_unsnapped(self, pos.x, pos.y, bounds);
         match self.tool {
             SymbolTool::Select => {

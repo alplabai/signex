@@ -8,11 +8,11 @@ use super::tests::empty_board;
 use super::*;
 use crate::format_version::FormatVersion;
 use crate::pcb::Point;
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 use crate::pcb_dimension_kind::DimensionKind;
 
-fn dimension(kind: DimensionKind) -> LinearDimension {
-    let mut d = LinearDimension::new(
+fn dimension(kind: DimensionKind) -> BoardDimension {
+    let mut d = BoardDimension::new(
         Uuid::from_u128(31),
         Point::new(0.0, 0.0),
         Point::new(20.0, 5.0),
@@ -22,14 +22,14 @@ fn dimension(kind: DimensionKind) -> LinearDimension {
     if kind == DimensionKind::Radial {
         d.offset = 0.0;
         d.measures = Some(Uuid::from_u128(32));
-        // As `LinearDimension::radial` builds it: an offset of 0 puts Above
+        // As `BoardDimension::radial` builds it: an offset of 0 puts Above
         // on the other side, and the file derives a non-Manual point.
         d.text_at = d.above_text_at();
     }
     d
 }
 
-fn saved(d: LinearDimension) -> String {
+fn saved(d: BoardDimension) -> String {
     let mut board = empty_board();
     board.free.dimensions.push(d);
     SnxPcb::new(board).write_string().expect("writes")

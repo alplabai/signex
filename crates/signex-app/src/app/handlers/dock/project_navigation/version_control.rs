@@ -515,11 +515,13 @@ fn run_off_thread(
 ) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(job).await.unwrap_or_else(|e| {
-                crate::app::EnableVersionControlOutcome::InitFailed(format!(
-                    "the version-control worker stopped: {e}"
-                ))
-            })
+            crate::io_ports::worker::run_job(job)
+                .await
+                .unwrap_or_else(|e| {
+                    crate::app::EnableVersionControlOutcome::InitFailed(format!(
+                        "the version-control worker stopped: {e}"
+                    ))
+                })
         },
         move |outcome| {
             Message::EnableVersionControl(crate::app::EnableVersionControlMsg::Finished {

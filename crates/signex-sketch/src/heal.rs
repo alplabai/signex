@@ -1,15 +1,19 @@
 //! Close gap (mockup row 190): join two open profile ends that are nearly touching.
 //!
 //! The bake walks a profile through shared endpoint points, so a gap is
-//! closed by joining the two end points into one: every edge, constraint
-//! and pattern that named the removed end names the kept one, and a
-//! constraint left naming one point twice (a coincidence of the two ends)
-//! goes. Only a gap up to [`HEAL_TOLERANCE_MM`] heals; a wider one is a
-//! drawing error, not a rounding one. Rules: `docs/PCB_SKETCH.md` and
+//! closed by joining the two end points into one: every edge, constraint,
+//! pattern and pad ledger (`owned`, custom shape and paste sources) that
+//! named the removed end names the kept one, and a constraint left naming
+//! one point twice (a coincidence of the two ends) goes. An end carrying an
+//! attribute is the one kept; two such ends are not joined. Only a gap up
+//! to [`HEAL_TOLERANCE_MM`] heals; a wider one is a drawing error, not a
+//! rounding one. Rules: `docs/PCB_SKETCH.md` and
 //! `docs/FOOTPRINT_SKETCH.md`, "Close gap".
 
 use thiserror::Error;
 
+use crate::array::ArrayKind;
+use crate::attr::{CustomPadShape, PadShape, PasteAperturePattern};
 use crate::constraint::ConstraintKind;
 use crate::entity::{Entity, EntityKind};
 use crate::id::{ConstraintId, SketchEntityId};
@@ -46,6 +50,10 @@ pub enum CloseGapError {
     /// them would merge two objects into one loop.
     #[error("the two ends belong to different profiles")]
     DifferentProfiles,
+    /// Both ends carry an attribute (a pad, silk, ...): the removed point
+    /// would take its attribute with it.
+    #[error("both ends carry an attribute; joining them would lose one")]
+    BothEndsCarryAttributes,
 }
 
 /// What Close gap changed.
@@ -89,8 +97,10 @@ pub fn gap_mm(
 
 /// Join the open ends `end_a` and `end_b` of a profile when the gap
 /// between them, at the positions of `solve`, is within
-/// [`HEAL_TOLERANCE_MM`]. A fixed end is the one kept, else `end_a`. The
-/// sketch is unchanged on an error; the caller solves it again after.
+/// [`HEAL_TOLERANCE_MM`]. An end carrying an attribute (a pad, silk, ...)
+/// is the one kept, then a fixed end, else `end_a`; two ends that both
+/// carry one are refused. The sketch is unchanged on an error; the caller
+/// solves it again after.
 pub fn close_gap(
     sketch: &mut SketchData,
     solve: &FullSolveOutput,
@@ -115,10 +125,15 @@ pub fn close_gap(
             .iter()
             .any(|c| c.kind == ConstraintKind::Fixed { point: id })
     };
-    let (kept, removed) = if is_fixed(end_b) && !is_fixed(end_a) {
-        (end_b, end_a)
-    } else {
-        (end_a, end_b)
+    let (kept, removed) = match (
+        carries_attributes(sketch, end_a),
+        carries_attributes(sketch, end_b),
+    ) {
+        (true, true) => return Err(CloseGapError::BothEndsCarryAttributes),
+        (true, false) => (end_a, end_b),
+        (false, true) => (end_b, end_a),
+        (false, false) if is_fixed(end_b) && !is_fixed(end_a) => (end_b, end_a),
+        (false, false) => (end_a, end_b),
     };
     join_points(sketch, kept, removed);
     let mut dropped_constraints = Vec::new();
@@ -216,11 +231,50 @@ fn join_points(sketch: &mut SketchData, kept: SketchEntityId, removed: SketchEnt
         repoint_constraint(&mut constraint.kind, &swap);
     }
     for array in &mut sketch.arrays {
-        if let crate::array::ArrayKind::Polar { center, .. } = &mut array.kind {
-            swap(center);
+        match &mut array.kind {
+            ArrayKind::Linear { source, .. } | ArrayKind::Grid { source, .. } => swap(source),
+            ArrayKind::Polar { source, center, .. } => {
+                swap(source);
+                swap(center);
+            }
+        }
+    }
+    for pad in sketch.entities.iter_mut().filter_map(|e| e.pad.as_mut()) {
+        repoint_list(&mut pad.owned, kept, removed);
+        if let PadShape::Custom(CustomPadShape::SketchProfile { source }) = &mut pad.shape {
+            repoint_list(source, kept, removed);
+        }
+        if let PasteAperturePattern::Custom { source } = &mut pad.paste_apertures {
+            repoint_list(source, kept, removed);
         }
     }
     sketch.entities.retain(|e| e.id != removed);
+}
+
+/// Make a list of ids name `kept` where it named `removed`, once.
+fn repoint_list(ids: &mut Vec<SketchEntityId>, kept: SketchEntityId, removed: SketchEntityId) {
+    if ids.contains(&kept) {
+        ids.retain(|id| *id != removed);
+    } else {
+        for id in ids.iter_mut().filter(|id| **id == removed) {
+            *id = kept;
+        }
+    }
+}
+
+/// Whether point `id` carries anything a bare point does not (a pad, silk,
+/// a component anchor, ...): removing it would delete that with it.
+fn carries_attributes(sketch: &SketchData, id: SketchEntityId) -> bool {
+    sketch
+        .entities
+        .iter()
+        .find(|e| e.id == id)
+        .is_some_and(|e| {
+            let mut bare = Entity::new(e.id, e.plane, e.kind.clone());
+            bare.construction = e.construction;
+            bare.centerline = e.centerline;
+            *e != bare
+        })
 }
 
 /// Apply `swap` to every point a constraint names. Lines, arcs and circles
@@ -259,7 +313,8 @@ fn repoint_constraint(kind: &mut ConstraintKind, swap: &impl Fn(&mut SketchEntit
 mod tests {
     use super::*;
     use crate::Solver;
-    use crate::attr::{CourtyardAttr, KeepoutAttr, KeepoutKinds};
+    use crate::array::{Array, ArrayId};
+    use crate::attr::{CourtyardAttr, KeepoutAttr, KeepoutKinds, PadAttr};
     use crate::constraint::Constraint;
     use crate::parameter::resolve;
     use crate::plane::{Plane, PlaneId, PlaneKind};
@@ -477,6 +532,89 @@ mod tests {
         let solve = solved(&sketch);
 
         assert!(close_gap(&mut sketch, &solve, p[1], p[2]).is_ok());
+    }
+
+    #[test]
+    fn patterns_and_pad_ledgers_follow_the_kept_point() {
+        let Open { mut sketch, p, .. } = open(0.01);
+        let plane = sketch.planes[0].id;
+        let centre = SketchEntityId::new();
+        let mut pad_point = Entity::new(centre, plane, EntityKind::Point { x: 5.0, y: 5.0 });
+        pad_point.pad = Some(PadAttr {
+            shape: PadShape::Custom(CustomPadShape::SketchProfile { source: vec![p[2]] }),
+            paste_apertures: PasteAperturePattern::Custom { source: vec![p[2]] },
+            owned: vec![p[1], p[2]],
+            ..PadAttr::default()
+        });
+        sketch.entities.push(pad_point);
+        sketch.arrays.push(Array {
+            id: ArrayId::new(),
+            kind: ArrayKind::Polar {
+                source: p[2],
+                center: p[2],
+                count_expr: "2".into(),
+                sweep_angle_expr: "360deg".into(),
+                depopulation: None,
+            },
+            numbering: Default::default(),
+            suppressed_pads: Default::default(),
+        });
+        let solve = solved(&sketch);
+
+        let closed = close_gap(&mut sketch, &solve, p[1], p[2]).unwrap();
+
+        assert_eq!(closed.removed, p[2]);
+        assert_eq!(sketch.arrays[0].kind.entity_refs(), vec![p[1], p[1]]);
+        let pad = sketch
+            .entities
+            .iter()
+            .find(|e| e.id == centre)
+            .and_then(|e| e.pad.as_ref())
+            .unwrap();
+        assert_eq!(pad.owned, vec![p[1]], "no dead id, no duplicate");
+        assert_eq!(
+            pad.shape,
+            PadShape::Custom(CustomPadShape::SketchProfile { source: vec![p[1]] })
+        );
+        assert_eq!(
+            pad.paste_apertures,
+            PasteAperturePattern::Custom { source: vec![p[1]] }
+        );
+    }
+
+    #[test]
+    fn an_end_carrying_a_pad_is_the_one_kept() {
+        let Open { mut sketch, p, .. } = open(0.01);
+        for entity in &mut sketch.entities {
+            if entity.id == p[2] {
+                entity.pad = Some(PadAttr::default());
+            }
+        }
+        let solve = solved(&sketch);
+
+        let closed = close_gap(&mut sketch, &solve, p[1], p[2]).unwrap();
+
+        assert_eq!(closed.kept, p[2]);
+        let kept = sketch.entities.iter().find(|e| e.id == p[2]).unwrap();
+        assert!(kept.pad.is_some(), "the pad survives");
+    }
+
+    #[test]
+    fn two_ends_that_both_carry_attributes_are_never_joined() {
+        let Open { mut sketch, p, .. } = open(0.01);
+        for entity in &mut sketch.entities {
+            if entity.id == p[1] || entity.id == p[2] {
+                entity.pad = Some(PadAttr::default());
+            }
+        }
+        let before = sketch.clone();
+        let solve = solved(&sketch);
+
+        assert_eq!(
+            close_gap(&mut sketch, &solve, p[1], p[2]),
+            Err(CloseGapError::BothEndsCarryAttributes)
+        );
+        assert_eq!(sketch, before, "a refusal changes nothing");
     }
 
     #[test]

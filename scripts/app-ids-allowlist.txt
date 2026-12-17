@@ -1,0 +1,6 @@
+# App id-source allowlist for scripts/check_engine_ids.sh (#3820): this list may only shrink, never grow.
+# `<path under crates/signex-app/src>:<enclosing fn>`; blank lines and `#` comments are ignored.
+#
+# What: the app's one id source, which `app_ids` and `with_app_ids` hand out.
+# Principle: ADR-0006, the app mints caller ids from the source it sets on every engine (#2681).
+app/engine_ids.rs:source

@@ -124,7 +124,8 @@ pub(super) fn locked_name(board: &PcbBoard, item: ItemRef) -> Option<String> {
         ItemRef::Track(id) => BoardItemId::Segment(id),
         ItemRef::Via(id) => BoardItemId::Via(id),
         ItemRef::Arc(id) => BoardItemId::Arc(id),
-        ItemRef::Pad { footprint, .. } => {
+        // A footprint's copper drawing (#2912) is locked with its part.
+        ItemRef::Pad { footprint, .. } | ItemRef::FootprintGraphic { footprint, .. } => {
             let fp = board.footprints.iter().find(|f| f.uuid == footprint)?;
             return part_locked(fp).then(|| format!("footprint {}", placement::name(fp)));
         }

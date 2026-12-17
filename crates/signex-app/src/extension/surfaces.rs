@@ -89,6 +89,7 @@ impl ExtensionHost {
         kind: FullWindowSurfaceKind,
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
+        let cx = cx.with_context(self.context());
         self.points()
             .find_map(|points| points.full_window.view(kind.key()))
             .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
@@ -120,8 +121,9 @@ impl ExtensionHost {
             .filter(move |row| row.group == group)
     }
 
-    /// The sections of the Start-screen slot `slot`, drawn. Empty when no
-    /// extension added one, so the Start screen draws nothing there.
+    /// The shown sections of the Start-screen slot `slot`, drawn. Empty when
+    /// no extension added one or each one reports itself hidden, so the
+    /// Start screen draws nothing there.
     pub(crate) fn view_start_screen_slot<'a>(
         &'a self,
         slot: StartScreenSlot,
@@ -130,6 +132,7 @@ impl ExtensionHost {
         let cx = cx.with_context(self.context());
         self.points()
             .flat_map(|points| points.start_screen.in_slot(slot))
+            .filter(|(_, _, view)| !view.is_hidden(cx))
             .map(|(_, title, view)| DrawnSection {
                 title,
                 body: view.view(cx),

@@ -115,6 +115,47 @@ impl Signex {
         self.logged_command_on(command, operands, None, window, run)
     }
 
+    /// [`Self::logged_command`] for a canvas sketch drag tick (#3720): the
+    /// drag's first tick logs its row, and each tick after adds its offset to
+    /// that row's `by`, so one drag reads as one row. A tick that fails gets
+    /// a row of its own.
+    pub(crate) fn logged_drag_tick(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        run: impl FnOnce(&mut Self) -> (CommandOutcome, Task<Message>),
+    ) -> (CommandOutcome, Task<Message>) {
+        let operands = operands_of(args);
+        let Some(seq) = self.sketch_drag_row(&operands) else {
+            let before = self
+                .ui_state
+                .command_log
+                .log
+                .rows()
+                .next_back()
+                .map(|r| r.seq);
+            let ran = self.logged_command(command, operands, None, run);
+            let newest = self
+                .ui_state
+                .command_log
+                .log
+                .rows()
+                .next_back()
+                .map(|r| r.seq);
+            self.start_sketch_drag_row(newest.filter(|seq| Some(*seq) != before));
+            return ran;
+        };
+        self.begin_replay_capture();
+        let (outcome, task) = run(self);
+        // The tick's edit is in the row's `by`, as the first tick's was.
+        let _edit = self.end_replay_capture();
+        if dispatch_outcome(command.as_str(), &outcome).is_failed() {
+            return self.logged_command(command, operands, None, |_| (outcome, task));
+        }
+        self.continue_sketch_drag_row(seq, &operands);
+        (outcome, task)
+    }
+
     /// [`Self::logged_command`] for a command that acts on `targets`, read
     /// before it ran: its row keeps them for Replay.
     pub(crate) fn logged_command_on(
@@ -212,7 +253,7 @@ impl Signex {
             verdict_outcome(status, reason)
         };
         let document = self.named_document(&operands);
-        let source = LogSource::of_agent(client, pid);
+        let source = self.agent_log_source(client, pid);
         let seq = self.record_command(id, operands, outcome, took, source, document);
         let Some(seq) = seq else {
             return;
@@ -273,7 +314,7 @@ impl Signex {
     /// undocked one, or the agent of a headless run.
     fn dispatch_source(&self, window: Option<iced::window::Id>) -> LogSource {
         if let crate::app::agent::Origin::Agent { pid, client } = &self.agent.origin {
-            return LogSource::of_agent(client.clone(), *pid);
+            return self.agent_log_source(client.clone(), *pid);
         }
         let undocked = window
             .filter(|w| self.ui_state.main_window_id != Some(*w))
@@ -281,6 +322,16 @@ impl Signex {
             .and_then(|path| path.file_name())
             .map(|name| name.to_string_lossy().into_owned());
         LogSource::Gui { window: undocked }
+    }
+
+    /// The source of an agent's row, by its transport (#3685): a headless
+    /// run is the CLI, a socket client an agent whatever it calls itself.
+    pub(crate) fn agent_log_source(&self, client: Option<String>, pid: Option<u32>) -> LogSource {
+        if self.agent_transport() == signex_engine::StepOrigin::Cli {
+            LogSource::Cli { pid }
+        } else {
+            LogSource::of_agent(client, pid)
+        }
     }
 
     /// The document a command acted on: the one its `document` operand
@@ -495,7 +546,7 @@ impl Signex {
         let flash = self.ui_state.command_log.start_flash(target);
         Task::batch([
             iced::clipboard::write(copied).discard(),
-            Task::perform(async { tokio::time::sleep(COPIED_FOR).await }, move |()| {
+            Task::perform(crate::io_ports::sleep(COPIED_FOR), move |()| {
                 panel_message(CommandLogMsg::CopiedFlashEnded(flash))
             }),
         ])
@@ -526,7 +577,8 @@ impl Signex {
         match self.replay_operands(&command, row.operands.clone(), &texts) {
             Ok(task) => task,
             Err(error) => {
-                self.record_refused_replay(&row, error.to_string());
+                let reason = error.render_en_us();
+                self.record_refused_replay(&row, reason);
                 Task::none()
             }
         }
@@ -623,7 +675,7 @@ impl Signex {
                 let Some(path) = dialog.save_file().await else {
                     return Ok(None);
                 };
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     signex_types::atomic_io::atomic_write(&path, text.as_bytes())
                         .map(|()| Some(path.clone()))
                         .map_err(|error| format!("{}: {error}", path.display()))

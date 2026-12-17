@@ -123,6 +123,37 @@ pub(super) fn set_point_xy(sketch: &mut SketchData, id: SketchEntityId, x: f64, 
     false
 }
 
+/// Entity id to position in `sketch.entities`, built once per mirror
+/// pass. Valid while the pass only moves Points (no push, no remove).
+pub(super) type EntityIndex = std::collections::HashMap<SketchEntityId, usize>;
+
+pub(super) fn entity_index(sketch: &SketchData) -> EntityIndex {
+    sketch
+        .entities
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (e.id, i))
+        .collect()
+}
+
+/// [`set_point_xy`] through an [`EntityIndex`], without the linear scan.
+pub(super) fn set_point_xy_indexed(
+    sketch: &mut SketchData,
+    index: &EntityIndex,
+    id: SketchEntityId,
+    x: f64,
+    y: f64,
+) -> bool {
+    if let Some(&at) = index.get(&id)
+        && let EntityKind::Point { x: ex, y: ey } = &mut sketch.entities[at].kind
+    {
+        *ex = x;
+        *ey = y;
+        return true;
+    }
+    false
+}
+
 /// Bind a canonical shape-parameter key (e.g. `"corner_r"`,
 /// `"diameter"`) to a freshly-named sketch parameter at value `expr`,
 /// recording the binding on `pad.shape_params`. Returns the generated

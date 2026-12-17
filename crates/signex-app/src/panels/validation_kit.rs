@@ -12,6 +12,8 @@ use crate::kit::{RowFace, RowRules, TableEmpty, TableRow, TableSpec, table_with}
 use crate::styles::Radii;
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, PillTone, Spacing, TypeScale};
+#[cfg(test)]
+use iced::Border;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -497,8 +499,7 @@ pub(super) fn small_action<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
     let size = crate::kit::button::size(true);
-    let face =
-        container(text(label).size(TS.caption).wrapping(Wrapping::None)).center_y(Length::Fill);
+    let face = crate::kit::button::centred(text(label).size(TS.caption).wrapping(Wrapping::None));
     let small = button(face)
         .height(size.height)
         .padding(size.padding)

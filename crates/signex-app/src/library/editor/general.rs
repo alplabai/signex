@@ -4,8 +4,8 @@
 //! pin-map override editor under its row; the Pin Map tab keeps the full
 //! table with its own actions.
 
-use iced::widget::{Column, Space, Widget, column, container, row, scrollable};
-use iced::{Element, Length, Theme};
+use iced::widget::{Column, Widget, column, container, row, scrollable};
+use iced::{Element, Length};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::{CanvasColors, ThemeTokens};
 use signex_widgets::{button, text, theme_ext, tooltip};
@@ -15,7 +15,7 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 use super::super::messages::{EditorMsg, LibraryMessage};
 use super::super::state::{EditorAddress, LibraryState, RowEditor};
 use super::kit::{self, SP, TS};
-use super::preview::{PinLine, editor_event, pin_lines, pin_map_counts};
+use super::preview::{PinLine, editor_event, mapped_count, row_pin_lines};
 use crate::styles::PillTone;
 
 /// Height of the Symbol and Footprint tiles.
@@ -342,7 +342,12 @@ fn pin_to_pad_column<'a>(
     address: &EditorAddress,
     read_only: bool,
 ) -> Element<'a, LibraryMessage> {
-    let summary = pin_map_counts(state).map(|(mapped, total)| {
+    let lines = row_pin_lines(state);
+    let counts = lines
+        .as_deref()
+        .map(mapped_count)
+        .filter(|&(_, total)| total > 0);
+    let summary = counts.map(|(mapped, total)| {
         kit::toned_pill(
             t!(
                 i18n,
@@ -364,7 +369,7 @@ fn pin_to_pad_column<'a>(
         summary.into_iter().collect(),
         tokens,
     );
-    let Some(sym) = state.gui.symbol.as_ref() else {
+    let Some(lines) = lines else {
         return column![
             head,
             kit::empty_state(
@@ -376,7 +381,7 @@ fn pin_to_pad_column<'a>(
         .spacing(SP.s)
         .boxed();
     };
-    if sym.pins.is_empty() {
+    if lines.is_empty() {
         return column![
             head,
             kit::empty_state(
@@ -388,12 +393,6 @@ fn pin_to_pad_column<'a>(
         .spacing(SP.s)
         .boxed();
     }
-    let lines = pin_lines(
-        sym.pins
-            .iter()
-            .map(|p| (p.number.as_str(), p.name.as_str())),
-        &state.draft.row.pin_map_overrides,
-    );
     let hint_pin = state
         .gui
         .pin_map_state
@@ -415,13 +414,8 @@ fn pin_to_pad_column<'a>(
     )]
     .width(Length::Fill);
     for (index, line) in lines.iter().enumerate() {
-        let direction = sym
-            .pins
-            .iter()
-            .find(|p| p.number == line.number)
-            .map(|p| super::pin_labels::direction_message(p.electrical));
         table = table.push(pin_row(
-            state, line, direction, index, tokens, i18n, address, read_only,
+            state, line, index, tokens, i18n, address, read_only,
         ));
         if state.gui.pin_map_state.expanded_row.as_deref() == Some(line.number.as_str()) {
             table = table.push(super::preview::override_editor_row(
@@ -444,15 +438,11 @@ fn pin_to_pad_column<'a>(
     .height(Length::Fill)
     .padding(crate::styles::HAIRLINE)
     .clip(true)
-    .style(move |_: &Theme| container::Style {
-        border: iced::Border {
-            width: crate::styles::HAIRLINE,
-            radius: crate::styles::Radii::GRAPHITE.button.into(),
-            color: line_c,
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::framed(
+        None,
+        line_c,
+        crate::styles::Radii::GRAPHITE.button,
+    ));
     // After Match by name its report takes the hint's place (mockup row 227).
     let foot = match state.gui.pin_map_state.name_match.as_ref() {
         Some(run) => super::pin_match::report(run, tokens, i18n, address, read_only),
@@ -483,14 +473,9 @@ fn pin_widths() -> [Length; 5] {
     ]
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one table row over the editor, the pin line and the theme"
-)]
 fn pin_row<'a>(
     state: RowEditor<'a>,
     line: &PinLine,
-    direction: Option<signex_i18n::MessageId>,
     index: usize,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -509,64 +494,75 @@ fn pin_row<'a>(
             .wrapping(iced::widget::text::Wrapping::None)
             .boxed()
     };
-    let kind: Element<'a, LibraryMessage> = match direction {
-        Some(id) => text(t!(i18n, id))
-            .size(TS.body)
-            .color(muted)
-            .wrapping(iced::widget::text::Wrapping::None)
-            .boxed(),
-        None => Space::new().boxed(),
-    };
+    let kind: Element<'a, LibraryMessage> = text(t!(
+        i18n,
+        super::pin_labels::direction_message(line.electrical)
+    ))
+    .size(TS.body)
+    .color(muted)
+    .wrapping(iced::widget::text::Wrapping::None)
+    .boxed();
     // A pad cell opens the override editor under its row (read-only: inert).
     let hover = crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover);
     // A pad the last Match by name set is tinted (mockup row 227).
     let tint = super::pin_match::name_matched(state, &line.number)
         .then(|| crate::styles::pill_colors(tokens, PillTone::Info).0);
     let pad = button(cell(&line.pad))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .on_press_maybe((!read_only).then(|| {
             editor_event(
                 address,
                 EditorMsg::PinMapOpenOverrideEdit(line.number.clone()),
             )
         }))
-        .style(move |_: &Theme, status| iced::widget::button::Style {
-            background: matches!(status, iced::widget::button::Status::Hovered)
-                .then_some(hover)
-                .or(tint)
-                .map(iced::Background::Color),
-            text_color: text_c,
-            ..iced::widget::button::Style::default()
-        })
+        .style(crate::kit::editor_faces::hover_ink(hover, tint, text_c))
         .boxed();
     let cells = vec![
         (cell(&line.number), widths[0]),
         (cell(&line.name), widths[1]),
         (kind, widths[2]),
         (pad, widths[3]),
-        (match_pill(state, line, tokens, i18n), widths[4]),
+        (match_pill(line, tokens, i18n), widths[4]),
     ];
     kit::table_row(cells, index, None, tokens)
 }
 
+/// How a pin found its pad.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum PadMatch {
+    Override,
+    ByNumber,
+    NoPad,
+    NoFootprint,
+}
+
+/// `footprint_has_pad` is `None` while no footprint is loaded.
+pub(super) fn pad_match(is_override: bool, footprint_has_pad: Option<bool>) -> PadMatch {
+    match (is_override, footprint_has_pad) {
+        (true, _) => PadMatch::Override,
+        (false, None) => PadMatch::NoFootprint,
+        (false, Some(true)) => PadMatch::ByNumber,
+        (false, Some(false)) => PadMatch::NoPad,
+    }
+}
+
+/// The General tab's match: with no footprint loaded a pin has no pad.
+fn general_pad_match(is_override: bool, footprint_has_pad: Option<bool>) -> PadMatch {
+    pad_match(is_override, Some(footprint_has_pad.unwrap_or(false)))
+}
+
 /// How the pin found its pad: ok (a pad of its number), override, or no pad.
 fn match_pill<'a>(
-    state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let (id, tone) = if line.is_override {
-        (ids::EDITORS_COMPONENT_MATCH_OVERRIDE, PillTone::Info)
-    } else if state
-        .gui
-        .footprint
-        .as_ref()
-        .is_some_and(|f| f.pads.iter().any(|p| p.number == line.pad))
-    {
-        (ids::EDITORS_COMPONENT_MATCH_OK, PillTone::Ok)
-    } else {
-        (ids::EDITORS_COMPONENT_MATCH_NO_PAD, PillTone::Warn)
+    let (id, tone) = match general_pad_match(line.is_override, line.has_pad) {
+        PadMatch::Override => (ids::EDITORS_COMPONENT_MATCH_OVERRIDE, PillTone::Info),
+        PadMatch::ByNumber => (ids::EDITORS_COMPONENT_MATCH_OK, PillTone::Ok),
+        PadMatch::NoPad | PadMatch::NoFootprint => {
+            (ids::EDITORS_COMPONENT_MATCH_NO_PAD, PillTone::Warn)
+        }
     };
     kit::toned_pill(t!(i18n, id).to_string(), tone, tokens)
 }
@@ -590,6 +586,22 @@ mod tests {
             "The footprint could not be loaded. It may be missing from the open libraries."
         );
         assert!(!missing.contains("uuid"));
+    }
+
+    #[test]
+    fn a_pin_without_a_footprint_to_look_in_has_no_match() {
+        assert_eq!(pad_match(false, None), PadMatch::NoFootprint);
+        assert_eq!(pad_match(true, None), PadMatch::Override);
+        assert_eq!(pad_match(false, Some(true)), PadMatch::ByNumber);
+        assert_eq!(pad_match(false, Some(false)), PadMatch::NoPad);
+    }
+
+    #[test]
+    fn the_general_tab_flags_a_pin_with_no_footprint_as_no_pad() {
+        assert_eq!(general_pad_match(false, None), PadMatch::NoPad);
+        assert_eq!(general_pad_match(true, None), PadMatch::Override);
+        assert_eq!(general_pad_match(false, Some(true)), PadMatch::ByNumber);
+        assert_eq!(general_pad_match(false, Some(false)), PadMatch::NoPad);
     }
 
     /// Mockup row 128: the three columns keep the mock's 1fr / 1fr / 1.25fr widths.

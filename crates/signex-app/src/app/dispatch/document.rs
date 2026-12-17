@@ -112,11 +112,17 @@ impl Signex {
                 Task::batch([task, self.finish_update()])
             }
             EditMsg::SheetSync(msg) => self.dispatch_sheet_sync(msg),
+            EditMsg::DeviceSheet(msg) => self.dispatch_device_sheet(msg),
             EditMsg::RailRename(msg) => self.dispatch_rail_rename(msg),
             EditMsg::Tables(msg) => self.dispatch_tables(msg),
             EditMsg::Images(msg) => self.dispatch_images(msg),
+            EditMsg::Timing(msg) => self.dispatch_timing(msg),
             EditMsg::Unions(msg) => {
                 let task = self.handle_unions_message(msg);
+                Task::batch([task, self.finish_update()])
+            }
+            EditMsg::Modules(msg) => {
+                let task = self.handle_modules_message(msg);
                 Task::batch([task, self.finish_update()])
             }
             EditMsg::SmartPasteDialog(msg) => self.handle_smart_paste_message(msg),
@@ -220,6 +226,9 @@ impl Signex {
             FileMsg::SaveAsProjectPatched(done) => {
                 self.handle_save_as_project_patched(*done);
                 self.finish_update()
+            }
+            FileMsg::RecentProjectSpelled { given, spelled } => {
+                self.finish_recent_project_spelled(&given, spelled)
             }
             FileMsg::DocumentReadFinished { request, result } => {
                 let task = self.handle_document_read_finished(request, result);
@@ -365,6 +374,10 @@ impl Signex {
                 let task = self.dispatch_output_job_message(msg);
                 iced::Task::batch([task, self.finish_update()])
             }
+            ExportMsg::BomStudio(msg) => {
+                let task = self.dispatch_bom_studio_message(msg);
+                iced::Task::batch([task, self.finish_update()])
+            }
             ExportMsg::BlockDiagram(msg) => {
                 let task = self.handle_block_diagram_export(msg);
                 iced::Task::batch([task, self.finish_update()])
@@ -395,7 +408,7 @@ impl Signex {
                 | BomPreviewMsg::RowSelected(_)
                 | BomPreviewMsg::BodyScrolled(_)
                 | BomPreviewMsg::HeaderScrolled(_)
-                | BomPreviewMsg::BoardsKept(_)
+                | BomPreviewMsg::BoardsSubmitted
         );
         let task = self.dispatch_bom_preview_message_inner(msg);
         if reorders && let Some(p) = self.document_view.bom_preview.as_mut() {
@@ -422,8 +435,8 @@ impl Signex {
                 let task = self.handle_bom_preview_boards_changed(typed);
                 iced::Task::batch([task, self.finish_update()])
             }
-            BomPreviewMsg::BoardsKept(result) => {
-                self.bom_boards_kept(result);
+            BomPreviewMsg::BoardsSubmitted => {
+                self.handle_bom_preview_boards_submitted();
                 self.finish_update()
             }
             BomPreviewMsg::FilterChanged(text) => {
@@ -533,6 +546,24 @@ impl Signex {
                 let task = self.handle_bom_preview_close();
                 iced::Task::batch([task, self.finish_update()])
             }
+        }
+    }
+
+    /// Apply one print-preview option, then re-rasterise the page when
+    /// `rerender` is set (the option changes what the page shows).
+    fn set_pdf_option(
+        &mut self,
+        rerender: bool,
+        set: impl FnOnce(&mut crate::app::state::PreviewState),
+    ) -> Task<Message> {
+        if let Some(p) = self.document_view.preview.as_mut() {
+            set(p);
+        }
+        if rerender {
+            let task = self.handle_print_preview_rerender();
+            Task::batch([task, self.finish_update()])
+        } else {
+            self.finish_update()
         }
     }
 
@@ -651,10 +682,17 @@ impl Signex {
                 self.finish_update()
             }
             // Watermark, PDF Layers and Bookmarks (#1298): no re-render, the
-            // preview draws the watermark over the page.
+            // preview draws the watermark over the page. Timing diagrams
+            // (#3522) change the page.
             PrintPreviewMsg::PdfOption(msg) => {
+                let redraws = msg.redraws_pages();
                 self.handle_print_preview_pdf_option(msg);
-                self.finish_update()
+                if redraws {
+                    let task = self.handle_print_preview_rerender();
+                    Task::batch([task, self.finish_update()])
+                } else {
+                    self.finish_update()
+                }
             }
             PrintPreviewMsg::PanStart => {
                 self.handle_print_preview_pan_start();
@@ -687,53 +725,25 @@ impl Signex {
             // rerasterize so the Preview tab reflects the change
             // immediately.
             PrintPreviewMsg::SetIncludeNoErcMarkers(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_no_erc_markers = v;
-                }
-                let task = self.handle_print_preview_rerender();
-                Task::batch([task, self.finish_update()])
+                self.set_pdf_option(true, |p| p.pdf_options.include_no_erc_markers = v)
             }
             PrintPreviewMsg::SetIncludeNoConnectMarkers(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_no_connect_markers = v;
-                }
-                let task = self.handle_print_preview_rerender();
-                Task::batch([task, self.finish_update()])
+                self.set_pdf_option(true, |p| p.pdf_options.include_no_connect_markers = v)
             }
             PrintPreviewMsg::SetIncludeNotes(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_notes = v;
-                }
-                let task = self.handle_print_preview_rerender();
-                Task::batch([task, self.finish_update()])
+                self.set_pdf_option(true, |p| p.pdf_options.include_notes = v)
             }
             PrintPreviewMsg::SetIncludeParameterSets(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_parameter_sets = v;
-                }
-                let task = self.handle_print_preview_rerender();
-                Task::batch([task, self.finish_update()])
+                self.set_pdf_option(true, |p| p.pdf_options.include_parameter_sets = v)
             }
             PrintPreviewMsg::SetIncludeBlankets(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_blankets = v;
-                }
-                let task = self.handle_print_preview_rerender();
-                Task::batch([task, self.finish_update()])
+                self.set_pdf_option(true, |p| p.pdf_options.include_blankets = v)
             }
             PrintPreviewMsg::SetIncludeCompileMasks(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_compile_masks = v;
-                }
-                let task = self.handle_print_preview_rerender();
-                Task::batch([task, self.finish_update()])
+                self.set_pdf_option(true, |p| p.pdf_options.include_compile_masks = v)
             }
             PrintPreviewMsg::SetIncludeDiffPairs(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_diff_pairs = v;
-                }
-                let task = self.handle_print_preview_rerender();
-                Task::batch([task, self.finish_update()])
+                self.set_pdf_option(true, |p| p.pdf_options.include_diff_pairs = v)
             }
             // Bookkeeping toggles — stored on `pdf_options` for the
             // exporter to honour later (Probes and Collapsed Notes have
@@ -741,104 +751,51 @@ impl Signex {
             // support is a one-line move into the visual-toggle group
             // above.
             PrintPreviewMsg::SetUsePhysicalStructure(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.use_physical_structure = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.use_physical_structure = v)
             }
             PrintPreviewMsg::SetPhysicalDesignators(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.physical_designators = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.physical_designators = v)
             }
             PrintPreviewMsg::SetPhysicalNetLabels(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.physical_net_labels = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.physical_net_labels = v)
             }
             PrintPreviewMsg::SetPhysicalPorts(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.physical_ports = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.physical_ports = v)
             }
             PrintPreviewMsg::SetPhysicalSheetNumber(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.physical_sheet_number = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.physical_sheet_number = v)
             }
             PrintPreviewMsg::SetPhysicalDocumentNumber(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.physical_document_number = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.physical_document_number = v)
             }
             PrintPreviewMsg::SetIncludeProbes(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_probes = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.include_probes = v)
             }
             PrintPreviewMsg::SetIncludeCollapsedNotes(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.include_collapsed_notes = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.include_collapsed_notes = v)
             }
-            PrintPreviewMsg::SetQuality(q) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.quality = q;
-                }
-                // Visual toggle — preview rasterises at the new
-                // DPI so the user sees the picker reflected
-                // immediately rather than only at next export.
-                let task = self.handle_print_preview_rerender();
-                Task::batch([task, self.finish_update()])
-            }
+            // Visual toggle: the preview rasterises at the new DPI at once.
+            PrintPreviewMsg::SetQuality(q) => self.set_pdf_option(true, |p| p.quality = q),
             PrintPreviewMsg::SetBookmarkZoom(z) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.bookmark_zoom = z.clamp(0.0, 1.0);
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.bookmark_zoom = z.clamp(0.0, 1.0))
             }
             PrintPreviewMsg::SetGenerateNetsInfo(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.generate_nets_info = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.generate_nets_info = v)
             }
             PrintPreviewMsg::SetBookmarkPins(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.bookmark_pins = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.bookmark_pins = v)
             }
             PrintPreviewMsg::SetBookmarkNetLabels(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.bookmark_net_labels = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.bookmark_net_labels = v)
             }
             PrintPreviewMsg::SetBookmarkPorts(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.bookmark_ports = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.bookmark_ports = v)
             }
             PrintPreviewMsg::SetGlobalBookmarks(v) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.global_bookmarks = v;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.global_bookmarks = v)
             }
             PrintPreviewMsg::SetPcbColourMode(m) => {
-                if let Some(p) = self.document_view.preview.as_mut() {
-                    p.pdf_options.pcb_colour_mode = m;
-                }
-                self.finish_update()
+                self.set_pdf_option(false, |p| p.pdf_options.pcb_colour_mode = m)
             }
         }
     }

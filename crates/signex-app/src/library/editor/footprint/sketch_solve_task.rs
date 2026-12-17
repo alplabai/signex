@@ -163,7 +163,19 @@ fn solved_message(
         footprint_idx,
         purpose,
         outcome: Arc::new(outcome),
+        logged: Arc::default(),
     }
+}
+
+/// Run `solve` and keep in its answer the Messages lines this thread logged
+/// while it ran (the solver's warnings, #3687).
+pub(super) fn with_logged_lines(solve: impl FnOnce() -> FootprintEditorMsg) -> FootprintEditorMsg {
+    let caught = crate::diagnostics::Capture::begin();
+    let mut msg = solve();
+    if let FootprintEditorMsg::SketchSolved { logged, .. } = &mut msg {
+        *logged = Arc::new(caught.finish());
+    }
+    msg
 }
 
 /// [`run_solve`] on tokio's blocking pool, so a CPU-bound solve does not
@@ -177,11 +189,13 @@ async fn run_solve_blocking(request: SketchSolveRequest) -> FootprintEditorMsg {
         request.footprint_idx,
         request.purpose,
     );
-    let solve = move || match purpose {
-        SolvePurpose::Edit => run_solve(request),
-        SolvePurpose::Display => run_solve_inline(request),
+    let solve = move || {
+        with_logged_lines(|| match purpose {
+            SolvePurpose::Edit => run_solve(request),
+            SolvePurpose::Display => run_solve_inline(request),
+        })
     };
-    match tokio::task::spawn_blocking(solve).await {
+    match crate::io_ports::worker::run_job(solve).await {
         Ok(msg) => msg,
         Err(e) => solved_message(
             instance,
@@ -296,4 +310,17 @@ pub(crate) fn dispatch_pending(
             msg: PrimitiveEdit::Footprint(msg),
         }
     })
+}
+
+/// Take the batch `editor` owes a solve for back to its last finished
+/// state, as a rejected solve is (ADR-0003 D3), and solve the sketch it
+/// restored on this thread, as an unsolved settle is (ADR-0008 D11): owed
+/// work that admission denied (D9). A solve still running goes stale.
+/// `false` when no batch is owed.
+pub(crate) fn roll_back_owed(editor: &mut crate::app::FootprintDocument) -> bool {
+    if !super::updates::take_back_owed(editor) {
+        return false;
+    }
+    super::updates::settle_pending_inline(editor);
+    true
 }

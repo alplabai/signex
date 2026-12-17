@@ -216,6 +216,7 @@ fn channel_app() -> (Signex, ProjectId, PathBuf, tempfile::TempDir) {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     };
     let top = SchematicSheet {
         child_sheets: vec![repeat],

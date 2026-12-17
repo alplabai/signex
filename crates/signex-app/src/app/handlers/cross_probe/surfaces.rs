@@ -239,8 +239,9 @@ fn cross_selection_of_board_items(board: &PcbBoard, items: &[ItemRef]) -> CrossS
             ItemRef::Via(id) => {
                 nets.extend(board.vias.iter().filter(|v| v.uuid == id).map(|v| v.net));
             }
-            // A copper arc or free pad stands for its net (#2373).
-            ItemRef::Arc(_) | ItemRef::FreePad(_) => {
+            // A copper arc or free pad stands for its net (#2373), as does a
+            // footprint's copper drawing (#2912).
+            ItemRef::Arc(_) | ItemRef::FreePad(_) | ItemRef::FootprintGraphic { .. } => {
                 nets.extend(pcb_geom::item_net(board, *item));
             }
             // A pour, fill or solid region stands for its net; a keepout or

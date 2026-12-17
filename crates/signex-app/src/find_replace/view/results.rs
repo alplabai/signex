@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use iced::widget::{Row, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_engine::pcb::find::BoardFindKind;
 use signex_engine::{FindKind, FindQuery};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
@@ -15,6 +15,8 @@ use signex_widgets::{button, checkbox, raw, text};
 
 use super::{SP, TS};
 use crate::find_replace::{FindMatch, FindReplaceMsg, FindReplaceState};
+use crate::kit::chrome_faces::buttons::result_row as result_row_face;
+use crate::kit::{inset, surface};
 use crate::styles::{ChromeMetrics, Radii, chrome_px, ti, tokens};
 
 /// Width of the right-hand sheet column.
@@ -212,7 +214,6 @@ fn group_header<'a>(
     } else {
         Space::new().width(Length::Fixed(SHEET_W)).boxed()
     };
-    let rule = r.line_soft;
     let fill = r.sunken;
     container(
         row![
@@ -229,14 +230,7 @@ fn group_header<'a>(
     )
     .padding([SP.xs, SP.m])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            color: rule,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::fill(Some(fill)))
     .boxed()
 }
 
@@ -286,14 +280,7 @@ fn result_row<'a>(
             .wrapping(iced::widget::text::Wrapping::None);
         line = line.push(if hit && included {
             container(piece.color(hit_ink))
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(hit_fill)),
-                    border: Border {
-                        radius: Radii::GRAPHITE.small.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                })
+                .style(surface::rounded_fill(Some(hit_fill), Radii::GRAPHITE.small))
                 .boxed()
         } else {
             piece.color(ink).boxed()
@@ -363,28 +350,9 @@ fn result_row<'a>(
     button(cells)
         .width(Length::Fill)
         .height(Length::Fixed(ChromeMetrics::DEFAULT.row))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .on_press(FindReplaceMsg::SelectResult(index))
-        .style(move |_: &Theme, status: button::Status| {
-            let background = if selected {
-                Some(Background::Color(selection))
-            } else if status == button::Status::Hovered {
-                Some(Background::Color(hover))
-            } else {
-                None
-            };
-            let mut border = Border::default();
-            if selected {
-                // The current result: a 2 px accent bar on its leading edge.
-                border.color = accent;
-                border.left = iced::border::Side::default().width(2.0);
-            }
-            button::Style {
-                background,
-                border,
-                ..button::Style::default()
-            }
-        })
+        .style(result_row_face(selected, selection, hover, accent))
         .boxed()
 }
 

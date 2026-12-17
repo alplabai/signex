@@ -13,7 +13,7 @@
 //! `.snxprj`.
 //!
 //! A section this build cannot interpret — a `schema` newer than
-//! [`RULES_SCHEMA_V2`], or a value whose shape changed — never stops the
+//! [`RULES_SCHEMA_V3`], or a value whose shape changed — never stops the
 //! project from opening: [`crate::project::parse_project`] keeps it verbatim
 //! in the project's `unknown` keys, where it is written back untouched and
 //! not applied (#1180).
@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::UnknownJson;
+use super::layout_rules::{LayoutRules, RULES_SCHEMA_V3};
 
 /// Current version of the `rules` section, independent of the `.snxprj`
 /// format token.
@@ -78,6 +79,14 @@ pub struct ProjectRules {
         deserialize_with = "super::min_slot::lenient_min_slot"
     )]
     pub min_slot: Option<f64>,
+    /// Net drawing policies and sheet rules (#3666). While they hold
+    /// anything the section is written at [`RULES_SCHEMA_V3`].
+    #[serde(
+        default,
+        skip_serializing_if = "LayoutRules::is_absent",
+        deserialize_with = "super::layout_rules::checked_layout_rules"
+    )]
+    pub layout: Option<LayoutRules>,
     /// Keys written by a newer build (`annotation`, ...); kept so a save
     /// does not drop them.
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
@@ -94,6 +103,7 @@ impl Default for ProjectRules {
             erc_waivers: Vec::new(),
             drc: DrcRuleSet::default(),
             min_slot: None,
+            layout: None,
             unknown: UnknownJson::default(),
         }
     }
@@ -102,7 +112,7 @@ impl Default for ProjectRules {
 impl ProjectRules {
     /// Whether this build understands the section's version.
     pub fn is_supported_schema(&self) -> bool {
-        self.schema.unwrap_or(RULES_SCHEMA_V1) <= RULES_SCHEMA_V2
+        self.schema.unwrap_or(RULES_SCHEMA_V1) <= RULES_SCHEMA_V3
     }
 
     /// The min slot in mm, absent when none was applied or the stored value
@@ -119,15 +129,19 @@ impl ProjectRules {
         self.schema = self.written_schema();
     }
 
-    /// The schema the section is written at: 2 while it names a min slot,
-    /// else as read (a 2 with nothing that needs it goes back to 1), so a
-    /// section without the value re-saves as today.
+    /// The schema the section is written at: 3 while it holds layout rules,
+    /// else 2 while it names a min slot, else as read (a 2 or 3 with nothing
+    /// that needs it goes back to 1), so a section without them re-saves as
+    /// today.
     pub fn written_schema(&self) -> Option<u32> {
+        if !LayoutRules::is_absent(&self.layout) {
+            return Some(RULES_SCHEMA_V3);
+        }
         if self.min_slot().is_some() {
             return Some(RULES_SCHEMA_V2);
         }
         match self.schema {
-            Some(RULES_SCHEMA_V2) => Some(RULES_SCHEMA_V1),
+            Some(RULES_SCHEMA_V2 | RULES_SCHEMA_V3) => Some(RULES_SCHEMA_V1),
             other => other,
         }
     }
@@ -275,15 +289,30 @@ impl DrcRuleSet {
 /// existed stays valid; otherwise the hash of `{"erc": .., "drc": ..}`.
 /// See `docs/architecture/snxrules-format.md`, "What the hash covers".
 pub fn rule_set_sha256(erc: &ErcRules, drc: &DrcRuleSet) -> String {
+    rules_sha256(erc, drc, None)
+}
+
+/// [`rule_set_sha256`] with the layout rules (#3666): a block that holds
+/// nothing, or none, leaves the hash as it was; one that holds a policy or
+/// a sheet rule joins the hashed object as `layout`, after `drc` when it has
+/// one (`{"erc": .., "drc": .., "layout": ..}`).
+pub fn rules_sha256(erc: &ErcRules, drc: &DrcRuleSet, layout: Option<&LayoutRules>) -> String {
     #[derive(Serialize)]
     struct RuleSet<'a> {
         erc: &'a ErcRules,
+        #[serde(skip_serializing_if = "no_drc")]
         drc: &'a DrcRuleSet,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        layout: Option<&'a LayoutRules>,
     }
-    if drc.is_empty() {
+    fn no_drc(drc: &&DrcRuleSet) -> bool {
+        drc.is_empty()
+    }
+    let layout = layout.filter(|l| !l.is_empty());
+    if drc.is_empty() && layout.is_none() {
         erc.sha256_hex()
     } else {
-        canonical_sha256(&RuleSet { erc, drc })
+        canonical_sha256(&RuleSet { erc, drc, layout })
     }
 }
 
@@ -296,3 +325,6 @@ fn canonical_sha256(value: &impl Serialize) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod layout_hash_tests;

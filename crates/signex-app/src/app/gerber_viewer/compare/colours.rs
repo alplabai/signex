@@ -46,5 +46,5 @@ pub fn tone(kind: DifferenceKind) -> Tone {
 }
 
 pub fn colour([r, g, b]: [u8; 3]) -> Color {
-    Color::from_rgb8(r, g, b)
+    crate::kit::swatch::opaque([r, g, b])
 }

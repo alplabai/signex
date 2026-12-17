@@ -2,7 +2,7 @@
 //! on Run, Run all and export, so the pages print current results. Every
 //! cell with no result or an out-of-date one runs (`Trigger::Export`), and
 //! the compile prints what each shows; the source stays hidden unless the
-//! export asks for it (`python_source`).
+//! export asks for it (`print_block_source`).
 
 use super::{ExportError, ExportOptions, NotebookExport, export_with_cells};
 use crate::cell::{
@@ -11,6 +11,7 @@ use crate::cell::{
 };
 use crate::reference::Reference;
 use crate::sources::NotebookSources;
+use crate::timing::TimingCache;
 
 /// What the cells of an export run with.
 pub struct ExportCells<'a> {
@@ -23,6 +24,10 @@ pub struct ExportCells<'a> {
     pub now: &'a str,
     /// The last results; the runs update it, for the caller to keep.
     pub cache: &'a mut CellCache,
+    /// The tab's timing drawings: a block whose source does not read
+    /// prints its last good drawing greyed (Q-N7). `None` draws every
+    /// block afresh, so a broken one prints only its error.
+    pub timings: Option<&'a TimingCache>,
 }
 
 /// Run the cells of `sources` as an export does, then export with their
@@ -44,6 +49,12 @@ pub fn export_pdf_running_cells(
         now: cells.now,
     };
     let report = run_cells(&context, cells.cache, Trigger::Export);
-    let page = PageCells::build(&python, &report.cells, cells.cache, options.python_source);
-    export_with_cells(sources, options, ident, is_live, page).map(|export| (export, report))
+    let page = PageCells::build(
+        &python,
+        &report.cells,
+        cells.cache,
+        options.print_block_source,
+    );
+    export_with_cells(sources, options, ident, is_live, page, cells.timings)
+        .map(|export| (export, report))
 }

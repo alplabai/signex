@@ -86,14 +86,15 @@ impl Signex {
                     return self.close_context_menu_on_press();
                 }
                 // The second click lands as a click; a shape with three
-                // corners then closes, as a right-click closes it.
+                // corners then closes, as a right-click closes it, and a
+                // baseline, datum or leader dimension is placed (#2906).
                 let click = PcbCanvasMsg::Clicked {
                     at,
                     tolerance_mm,
                     mode: pcb_geom::ClickMode::Replace,
                 };
                 let task = self.dispatch_pcb_canvas_message(click);
-                if self.close_board_region() {
+                if self.close_board_region() || self.finish_listed_dimension() {
                     self.refresh_pcb_highlight();
                 }
                 task
@@ -407,21 +408,28 @@ fn sync_drag_preview(
             base.paint = base.paint.with_focus_of(&shown.paint);
         }
         canvas.begin_drag_preview(carried.clone(), carry.leaves_tracks, following, base);
+        canvas.keep_drag_pour_base(rest, fills);
     }
     let following = canvas.drag_preview_following().to_vec();
+    // A step refills only the pours the carried copper can change (#3957).
+    let pours = canvas.drag_pour_base();
     canvas.move_drag_preview(carry.delta, || {
         let arcs = followed_arcs(board, &carry.following_arcs(board), carry.delta);
         // A stretched track bends at its corner as the drop bends it (#2513).
         let moved = carried_board(board, &carried, &following, carry.delta);
-        let mut moved = with_stretched_tracks(moved, board, carry, &following);
+        let mut ids = crate::app::engine_ids::app_ids();
+        let mut moved = with_stretched_tracks(moved, board, carry, &following, &mut ids);
         moved.free.arcs = arcs.clone();
         let snapshot = carried_snapshot(&moved, view, standard);
         match ratsnest {
             Some((cache, path)) => {
                 let after = board_after_move(board, &carried, &following, carry.delta);
-                let after = with_stretched_tracks(after, board, carry, &following);
+                let after = with_stretched_tracks(after, board, carry, &following, &mut ids);
                 let after = with_arcs_replaced(after, &arcs);
-                let fills = pcb_geom::zone_fills(&after);
+                let fills = match &pours {
+                    Some(pours) => pours.fills_of(&after),
+                    None => pcb_geom::zone_fills(&after),
+                };
                 cache.apply_uncached(path, &after, &fills, snapshot)
             }
             None => snapshot,

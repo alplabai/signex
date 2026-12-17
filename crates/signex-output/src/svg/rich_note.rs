@@ -93,39 +93,7 @@ pub(super) fn drawing_elements(
                 f32::from(b) / 255.0,
             ),
         };
-        let at = |p: [f64; 2]| point(placed.text_to_sheet(p));
-        let mut commands = Vec::with_capacity(shape.path.len());
-        let mut last = [0.0, 0.0];
-        for op in &shape.path {
-            match *op {
-                NotePathOp::Move(p) => {
-                    commands.push(SvgPathCommand::MoveTo(at(p)));
-                    last = p;
-                }
-                NotePathOp::Line(p) => {
-                    commands.push(SvgPathCommand::LineTo(at(p)));
-                    last = p;
-                }
-                NotePathOp::Quad(c, p) => {
-                    // The cubic that draws the same quadratic.
-                    let c1 = [
-                        last[0] + 2.0 / 3.0 * (c[0] - last[0]),
-                        last[1] + 2.0 / 3.0 * (c[1] - last[1]),
-                    ];
-                    let c2 = [
-                        p[0] + 2.0 / 3.0 * (c[0] - p[0]),
-                        p[1] + 2.0 / 3.0 * (c[1] - p[1]),
-                    ];
-                    commands.push(SvgPathCommand::CubicTo(at(c1), at(c2), at(p)));
-                    last = p;
-                }
-                NotePathOp::Cubic(c1, c2, p) => {
-                    commands.push(SvgPathCommand::CubicTo(at(c1), at(c2), at(p)));
-                    last = p;
-                }
-                NotePathOp::Close => commands.push(SvgPathCommand::Close),
-            }
-        }
+        let commands = path_commands(&shape.path, |p| point(placed.text_to_sheet(p)));
         let style = match shape.kind {
             NoteShapeKind::Fill { .. } => SvgStyle {
                 stroke_alpha: 1.0,
@@ -143,6 +111,47 @@ pub(super) fn drawing_elements(
         out.push(SvgElement::Path { commands, style });
     }
     out
+}
+
+/// The commands of a lowered path, each point mapped by `at`; a quadratic
+/// becomes the cubic that draws it. A rich note and a timing diagram
+/// (`timing.rs`) export through it.
+pub(super) fn path_commands(
+    path: &[NotePathOp],
+    at: impl Fn([f64; 2]) -> SvgPoint,
+) -> Vec<SvgPathCommand> {
+    let mut commands = Vec::with_capacity(path.len());
+    let mut last = [0.0, 0.0];
+    for op in path {
+        match *op {
+            NotePathOp::Move(p) => {
+                commands.push(SvgPathCommand::MoveTo(at(p)));
+                last = p;
+            }
+            NotePathOp::Line(p) => {
+                commands.push(SvgPathCommand::LineTo(at(p)));
+                last = p;
+            }
+            NotePathOp::Quad(c, p) => {
+                let c1 = [
+                    last[0] + 2.0 / 3.0 * (c[0] - last[0]),
+                    last[1] + 2.0 / 3.0 * (c[1] - last[1]),
+                ];
+                let c2 = [
+                    p[0] + 2.0 / 3.0 * (c[0] - p[0]),
+                    p[1] + 2.0 / 3.0 * (c[1] - p[1]),
+                ];
+                commands.push(SvgPathCommand::CubicTo(at(c1), at(c2), at(p)));
+                last = p;
+            }
+            NotePathOp::Cubic(c1, c2, p) => {
+                commands.push(SvgPathCommand::CubicTo(at(c1), at(c2), at(p)));
+                last = p;
+            }
+            NotePathOp::Close => commands.push(SvgPathCommand::Close),
+        }
+    }
+    commands
 }
 
 #[cfg(test)]

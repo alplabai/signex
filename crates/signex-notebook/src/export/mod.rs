@@ -12,10 +12,13 @@ mod file_name;
 mod options;
 mod output_job;
 mod stale;
+mod timings;
 mod title;
 
 #[cfg(test)]
 mod tests_cells;
+#[cfg(test)]
+mod tests_timings;
 
 pub use bookmarks::BookmarkCounts;
 pub use cells::{ExportCells, export_pdf_running_cells};
@@ -23,6 +26,7 @@ pub use file_name::{OUTPUT_FOLDERS, default_file_name};
 pub use options::{ExportOptions, PageSelection, Paper, StaleRule};
 pub use output_job::{NOTEBOOK_PDF_OUTPUT_KIND, NotebookPdfOutput};
 pub use stale::{DesignNames, StaleCheck};
+pub use timings::BrokenTimingBlock;
 pub use title::TitleBlock;
 
 use serde::Serialize;
@@ -34,6 +38,7 @@ use crate::compile::{
 };
 use crate::reference::Reference;
 use crate::sources::NotebookSources;
+use crate::timing::TimingCache;
 
 /// Points per millimetre.
 const PT_PER_MM: f64 = 72.0 / 25.4;
@@ -123,6 +128,9 @@ pub struct ExportSummary {
     pub title: TitleBlock,
     /// The compile's warnings.
     pub warnings: Vec<Diagnostic>,
+    /// The timing blocks whose source does not read: each printed its last
+    /// good drawing greyed, or none, with its error line.
+    pub broken_timing_blocks: Vec<BrokenTimingBlock>,
 }
 
 /// A finished export: the PDF and what it holds.
@@ -185,29 +193,31 @@ pub fn export_pdf(
     ident: &str,
     is_live: impl Fn(&Reference) -> bool,
 ) -> Result<NotebookExport, ExportError> {
-    export_with_cells(sources, options, ident, is_live, PageCells::default())
+    export_with_cells(sources, options, ident, is_live, PageCells::default(), None)
 }
 
-/// [`export_pdf`] with the cells printing `cells`.
+/// [`export_pdf`] with the cells printing `cells` and the timing blocks
+/// drawn with `timing_cache` (`timings.rs`).
 fn export_with_cells(
     sources: &NotebookSources,
     options: &ExportOptions,
     ident: &str,
     is_live: impl Fn(&Reference) -> bool,
     cells: PageCells,
+    timing_cache: Option<&TimingCache>,
 ) -> Result<NotebookExport, ExportError> {
     let stale = StaleCheck::run(sources, is_live);
     if options.stale == StaleRule::Fail && !stale.stale.is_empty() {
         return Err(ExportError::Stale(stale));
     }
     let title = main_title(sources);
-    // No computed time: the same notebook exports to the same file. The
-    // timing blocks are drawn afresh; one whose source does not read
-    // prints its error line.
+    let (timings, broken_timing_blocks) =
+        timings::export_timings(sources, timing_cache, options.print_block_source);
+    // No computed time: the same notebook exports to the same file.
     let compile_options = CompileOptions {
         today: title.date,
         cells,
-        timings: None,
+        timings: Some(timings),
         computed_at: None,
     };
     let inputs = options.typst_inputs(&stale.stale_names());
@@ -245,6 +255,7 @@ fn export_with_cells(
         sha256: sha256_hex(&pdf),
         title,
         warnings: compilation.diagnostics,
+        broken_timing_blocks,
     };
     Ok(NotebookExport { pdf, summary })
 }

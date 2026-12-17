@@ -7,7 +7,7 @@ installed Rust. You do not need either.
 
 <!-- The screenshots in this guide are rendered headlessly, not captured by hand.
 Regenerate assets/screenshots/guide-*.png with:
-cargo test -p signex-app --test guide_screenshots -- --ignored
+cargo test -p signex-app --test screens -- --ignored guide_screenshots::
 (needs a GPU adapter; the test skips itself without one). -->
 
 It describes the application as it is on the `trunk` branch. Where a step
@@ -231,7 +231,7 @@ To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
   view the middle button still slides the view.
 - **Fit the sheet:** **View ▸ Fit All**.
 - **Grid:** the status bar at the bottom shows the grid size with its unit
-  (**Grid 1.270 mm**) and whether snapping is on (**Snap on**) or off
+  (**Grid 1.27 mm**) and whether snapping is on (**Snap on**) or off
   (**Snap off**). Click the grid value to show or hide the grid, and click the
   Snap pill to switch snapping. **View ▸ Toggle Grid** does the same as the
   grid click. Placed objects snap to the grid while snapping is on. On a
@@ -428,6 +428,77 @@ written like this:
 
 The full grammar is in [NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md).
 
+### Timing diagrams in the Design Notebook
+
+A timing block draws a timing or register diagram from a WaveJSON
+description, as a numbered figure in the preview and the exported PDF:
+
+````text
+#wavedrom(label: "rd-handshake", caption: "Read handshake")[```json
+{ "signal": [ { "name": "clk", "wave": "p......." } ] }
+```]
+````
+
+- **Insert one** from the toolbar's **Block ▾ ▸ Timing diagram ▸**: it lists
+  18 templates in five groups (Basic, Bus protocols, Memory, Debug and test,
+  Annotations). Picking one adds a new block holding a copy of it. Or type
+  `#wav` in the editor and pick the timing or register skeleton (↑↓ choose,
+  Enter inserts, Esc closes).
+- **The page redraws as you type.** A source that does not read keeps its
+  last good drawing, greyed, with the error line under it. The editor marks
+  the line with a red dot and a wavy underline at the column, and the peek
+  under the line and the Problems strip give the error. The status bar
+  reads "1 timing block does not parse · line 217".
+- **A block needs a label.** Without one it is not drawn: the editor marks
+  it in amber with "Not drawn: give the block a label." and the status bar
+  reads "1 timing block not drawn: no label · line 212".
+- **Right-click a timing figure** in the preview for **Copy as SVG**,
+  **Save SVG…** and **Show in source**. The SVG is the printed drawing on a
+  transparent background. A click on the figure also moves the cursor to
+  its block.
+- **Export PDF…** prints each diagram as a vector figure. A block that does
+  not read prints greyed with its error, and the done card lists it.
+  **Print block source** prints the WaveJSON (and a Python cell's source)
+  above its drawing.
+- From the command line or an agent, `notebook_timing_svg document=<project>
+  label=<block> [path=<file.svg>]` gives the SVG, or writes it to `path`;
+  `notebook_insert kind=timing name=<template>` inserts a template.
+
+The WaveJSON subset and the Signex extensions are in
+[WAVEFORMS.md](WAVEFORMS.md).
+
+### Timing diagrams on a sheet
+
+A timing diagram can also sit on a schematic sheet, beside the circuit it
+describes, drawn in the sheet's own colours.
+
+- **Place one** with **Place ▸ Timing Diagram** (the menu bar, or the
+  canvas right-click menu under Directives and text, after Text Frame). The
+  timing skeleton, one lane `clk`, follows the cursor by its top-left
+  corner; one click places it as one undo step, Esc cancels.
+- **Properties** shows the diagram's header ("Timing diagram 1 · 1 lane"),
+  then **Name**, **Location** (Position, Rotation 0° / 90° / 180° / 270°,
+  Scale in percent), **Diagram** (Template ▾ and Source) and **State**
+  (Locked). An empty Name shows what the diagram goes by: its head text,
+  else "Timing diagram N". A diagram is never mirrored.
+- **Template ▾** lists the 18 templates in their five groups. Picking one
+  replaces the source as one undo step.
+- **Source** is the WaveJSON, with line numbers. The sheet follows as you
+  type; there is no separate preview. What you type is a draft: it becomes
+  one undo step when you leave the field (Ctrl+Enter, Esc, another row or
+  another selection), and before a save, an undo, a tab switch, a close or
+  a quit, so nothing typed is lost. A source that does not read is kept as
+  typed and saved with the sheet: the field marks the line and the column,
+  the error line under it gives the message, and the sheet keeps the last
+  good drawing, greyed.
+- A locked diagram, or one on a read-only sheet, shows its rows but takes
+  no edit; Locked unlocks it.
+- From the command line or an agent: `place_timing_diagram at=x,y
+  [template=<id> | source=<WaveJSON>] [scale=<percent>] [name=..]
+  [document=..]` places one, and `set_timing_diagram id=.. [source=.. |
+  template=..] [scale=..] [rotation=0|90|180|270] [name=..] [document=..]`
+  sets what Properties sets; see [CLI.md](CLI.md), "Timing diagrams".
+
 ### To-Do panel
 
 The To-Do panel keeps a task list for the project's design work. Open it
@@ -441,7 +512,11 @@ offered while a project is open and shows the tasks of the project in view.
 - Tick a task's box to check it off; it moves to the **Done** group. Tick
   it again to open it again. Click a group's heading to fold it.
 - Click a task's text to edit it: Enter saves, Esc puts the text back.
-  Point at a task and click the bin at its end to delete it.
+  Point at a task and click the bin at its end to delete it. An edit
+  belongs to the project it was opened in: when another project comes into
+  view, its box hides and the text waits until that project is in view
+  again, and Enter always saves it into its own project. Closing the panel
+  or the project, or an undo that removes the task, drops an unsaved edit.
 - A linked task shows its link under the text, such as **R4 · power_in**.
   Click it to open that sheet or board with the object selected. When the
   object is no longer in the design, the link turns amber and reads **no
@@ -769,6 +844,14 @@ Library…**, disabled until copying a component to another library exists.
   (`SBU1_A`, `SBU1`); an abbreviation, two letters or more from the same
   first letter in order and the same digits (`SH`, `SHIELD`). Two pads
   equally near, or one pad near two pins, are reported instead.
+- **Accept** and **Accept all** check the pad against the map as it is
+  then, not as it was at the run: when another pin is on it now (you typed
+  that pad, removed an override that put a pin back on the pad of its own
+  number, or an earlier suggestion of the same Accept all took it), the
+  suggestion is not set and the report says which pin holds the pad. So an
+  Accept never puts two pins on one pad either.
+- Binding another symbol or footprint, or a re-read of the bound one, drops
+  the report and its suggestions, which named the old pins and pads.
 - Matched and accepted pads are stored as overrides, so they show
   **override** and are saved with the component.
 
@@ -793,9 +876,15 @@ star lit, and clicking it again takes the part off. The panel lists the
 starred parts in the order you starred them, each with its library, under a
 search field that matches a part number or a library name. Favorites are
 yours, kept in your preferences on this computer rather than in a project,
-and starring is not an undo step. A starred part whose library is no longer
+and starring is not an undo step. Each star or unstar is added to the list
+your preferences hold, so a part starred in another Signex window open at
+the same time stays starred. A starred part whose library is no longer
 open stays listed in grey with the library it came from: open that library
-again, or remove the part with the bin at the end of its row.
+again, or remove the part with the bin at the end of its row. A library
+opened again under another spelling of its path is the same library to its
+favorites when it is the same file: a `.` folder always, other letter case
+only on a disk that ignores letter case. On a disk that keeps case, two
+paths that differ only in case are two libraries.
 
 The picker's header counts the open libraries and their parts. Its search
 field and **Add range filter…** share the top row, and the list shows each
@@ -1061,6 +1150,23 @@ until you unlock it. Hiding fades the members on the canvas only: printing and
 exporting are unchanged, and hiding is not an undo step. Details:
 [SCHEMATIC_UNIONS.md](SCHEMATIC_UNIONS.md).
 
+### Modules
+
+A module names the parts that belong together, such as one regulator and
+its inductor, capacitors and resistors. Modules belong to the project and
+only say who belongs where; they change no net. Select the parts and choose
+**Design ▸ Modules ▸ New Module from Selection** (or the **+** of the
+**Modules** panel, **View ▸ Modules**, or right-click ▸ **Module ▸ New
+Module from Selection**), then type its title. The part with the most pins
+becomes its core (★). The panel lists every module with its core and part
+count, and how many parts are in no module; click a module to select its
+parts on the sheet. Its foot renames the module, sets the core from the
+selection, adds or removes the selected parts, selects the members and
+deletes the module; **Make Core** on a member row makes that part the core.
+A part belongs to one module: adding it to another moves it, and Messages
+says from where. Every action is one **Undo** step. Details:
+[ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
+
 **Paste array** (from the command palette, `Ctrl+Shift+P`) places many copies
 of what you copied in a row or grid. Set **Copies**, the new copies placed
 beside the original (1 to 999, so Copies 3 gives four in all), and the X and
@@ -1108,7 +1214,10 @@ Wires connect pins and each other.
 4. The tool stays on with no wire in progress: the next click starts a new
    wire. To fix a corner and carry on drawing the same wire, press the add
    vertex key (`Insert`, `Alt+I` on macOS) instead of clicking.
-5. `Esc` or a right-click cancels the wire you are drawing.
+5. `Esc` cancels the wire you are drawing. A right-click cancels it too and
+   keeps the tool on; a second right-click ends the tool, as on a board.
+   Shapes and sheets work the same way: the first right-click drops the
+   corner you clicked, the next one ends the tool.
 
 Wires snap to the grid while snapping is on. The status bar shows the active
 tool.
@@ -1250,6 +1359,40 @@ A signal joins through the net label on its bus-entry wire, so each side needs
 its entry wires labelled. A group (`{SDA SCL}`) joins only a group with the same
 content. Still to come: a bus joined to another bus by geometry across sheets,
 and bus-aware rendering of the pin (see #1049).
+
+### Timing lanes and nets
+
+Each named lane of a timing diagram on a sheet stands for a net. Properties ▸
+**Lanes and nets** lists the lanes of the selected diagram with the net each
+one has:
+
+- **auto (SCK):** a net carries the lane's name, or exactly one net does
+  when case is ignored. The sheet's own nets are asked first, then the
+  project's.
+- **A net with the bound pill:** you picked it. Open the lane's list to bind
+  it to any net or bus member (a bus `D[0..7]` offers `D0` to `D7`); "auto"
+  or "no net" at the top of the list removes the binding. Each pick is one
+  undo step.
+- **2 matches · choose:** two nets match ignoring case (`HOLD_N` and
+  `Hold_N`). The lane is never bound by itself; the line under it says which
+  nets and where, and its list shows them first.
+- **A net with the stale pill:** the lane was bound under another name and
+  has been renamed since. The binding stays on its net and never moves to
+  another lane; **Keep for DQ2** records the new name in one undo step, and
+  picking a net again rebinds it too.
+- **no net:** nothing matches.
+
+On the canvas, rest the pointer on a lane to light its net, with a line
+such as "SCK lane ↔ net SCK · 2 pins (U2 PA5, U5 CLK)"; it goes when the
+pointer leaves. Click a lane of the selected diagram to highlight its net on
+every sheet, and, with **Tools ▸ Cross Select Mode** on, the net of the same
+name on the board. The other way, highlighting a net or selecting one of its
+wires or labels lights the lanes that stand for it, and dims the diagram's
+other lanes. ERC reports a lane that matches no net and a stale binding as
+information (see [ERC_RULES.md](ERC_RULES.md), "Timing lanes"). From the
+command line or an agent, `bind_timing_lane` binds a lane and
+`query_timing_diagrams` lists each lane's net ([CLI.md](CLI.md), "Timing
+lanes and nets").
 
 ### Net colours
 
@@ -1521,6 +1664,26 @@ ends on the lower pin of `R1`, but the upper pin connects to nothing, so the
 
 ![The ERC panel at the bottom of the window listing one unused-pin warning for R1](../assets/screenshots/guide-erc.png)
 
+### Schematic layout rules
+
+**Design ▸ Schematic Layout Rules…** opens the ERC dialog on its **Layout**
+page. Under **Net drawing policies** choose how nets are drawn: a default for
+every net, then a row per net class or net, each **Direct** (one wired tree
+per sheet), **Label** (a net label at each pin), **Power** (power ports) or
+**Port** (sheet ports across sheets). The default is **None (not checked)**.
+A net row wins over its class row, and a class row over the default. Under
+**Sheet rules** choose a template, a sheet size or "All other sheets", then
+its minimum spacing between part bodies and its keepouts, areas no part may
+cover, in mm from the top-left corner of the frame's inner border. **Apply**
+stores the page as one **Undo** step. To draw a keepout instead, choose
+**Draw on a sheet** (or right-click the sheet ▸ **Sheet Rules ▸ Draw
+Keepout**) and click two corners on the sheet; **View ▸ Show Sheet Keepouts**
+shows them dashed. Right-click a wire or label ▸ **Drawing Policy** sets its
+net's policy at once. The findings are listed under **Layout policy** in the
+ERC panel; their **Edit Drawing Policy…** and **Edit Sheet Rules…** buttons
+open the page on their rule. Details:
+[ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
+
 ## 10. Save
 
 Press `Ctrl+S` or choose **File ▸ Save**. Signex writes the sheet to its
@@ -1632,8 +1795,8 @@ The PDF is under **File ▸ Export**; the BOM, netlist and ERC report are under 
 
 **BOM (bill of materials)**
 
-1. Choose **Tools ▸ Reports ▸ Bill of Materials…** or **File ▸ Export ▸
-   Export BOM…**.
+1. Choose **File ▸ Export ▸ Export BOM…**. (**Tools ▸ Reports ▸ Bill of
+   Materials…** opens the BOM Studio tab of the project instead.)
 2. The Bill of Materials dialog opens on the table. The toolbar holds the
    **Filter lines** field, the **Variant** picker, the **Grouped** /
    **Ungrouped** / **Flat** switch and, when validation finds something, a
@@ -2497,6 +2660,19 @@ In a custom profile, point at a row and press **Edit**. Press the keys you want
 (Esc counts as a key), then **OK**; **Clear** starts over, **Stop** ends the
 recording and **Cancel** closes without a change. The new keys are saved when
 you press **Apply** or **OK** in Preferences.
+
+If the shortcuts could not be saved (for example the file was changed by
+another Signex window since this one read it), a warning banner at the top of
+the page says why and offers **Reload from disk**. It loads the saved file and
+resets the page to it. Your unsaved changes on the page are discarded, so when
+there are any Signex asks first: **Reload** goes ahead, **Cancel** keeps the
+page as it is. To keep your changes instead, **Export…** each profile you
+changed before reloading, then **Import…** it again. If the Preferences window
+was closed while a save was still being written and that save failed, the next
+time you open Preferences the page shows your changes again, unsaved, with the
+banner. Quitting Signex before that asks first: the unsaved list names
+**Keyboard shortcuts** under Preferences. **Discard All** drops the changes and
+**Cancel** keeps Signex open; open Preferences to save them.
 
 <!-- Preferences: Distributor APIs and Component Classes pages -->
 ## Preferences: Distributor APIs

@@ -10,9 +10,9 @@ use super::board_view_operands::named_board_read_only;
 use super::layer_strip_operands::on_named_board;
 use super::placement_operands::run_edit;
 use super::{CommandArgs, CommandOutcome};
-use crate::app::{Message, PcbViewMsg, Signex};
+use crate::app::{PcbViewMsg, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `repair_pin_junctions [document=..]`: a dot on every pin end of the sheet
 /// that lies inside a wire with none (`signex_engine::pin_junction_repairs`).

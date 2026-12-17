@@ -12,7 +12,6 @@
 //! save instead. The quit barrier waits for the write through
 //! [`crate::persist::InFlight`].
 
-use super::cascade;
 use super::container_save::ContainerWrite;
 use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
@@ -26,8 +25,9 @@ use crate::persist::{
 enum PostSaveRefresh<'a> {
     /// Off the UI thread; the tasks are collected for the caller to run.
     Background(&'a mut Vec<Task<Message>>),
-    /// On this thread, for the save that is blocking by design and has no
-    /// task to return.
+    /// On this thread, for the blocking save (tests only), which has no task
+    /// to return.
+    #[cfg(test)]
     Inline,
 }
 
@@ -43,6 +43,7 @@ pub(crate) enum SaveCause {
 }
 
 /// How long the blocking save waits for the reads queued ahead of it.
+#[cfg(test)]
 const BLOCKING_SAVE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl Signex {
@@ -137,7 +138,7 @@ impl Signex {
         let target = path.to_path_buf();
         Ok(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let _in_flight = guard;
                     write.run()
                 })
@@ -156,9 +157,11 @@ impl Signex {
         ))
     }
 
-    /// Save the primitive at `path` now, on this thread, for the flows that
-    /// must have the bytes on disk before they go on (the Exclude prompt's
-    /// Save). Waits for running writes first, so this one lands last.
+    /// Save the primitive at `path` now, on this thread, for the tests that
+    /// drive one write synchronously; the app's saves all run off the UI
+    /// thread (#3734). The caller waits on the `document_saves` barrier
+    /// first, which is what orders this write after any running one.
+    #[cfg(test)]
     pub(crate) fn save_primitive_tab_blocking(
         &mut self,
         path: &std::path::Path,
@@ -169,6 +172,7 @@ impl Signex {
     /// [`Self::save_primitive_tab_blocking`] waiting at most `limit` for the
     /// reads ahead of it. A save that cannot get its turn in time is refused,
     /// never written out of order (#1756).
+    #[cfg(test)]
     pub(crate) fn save_primitive_tab_blocking_within(
         &mut self,
         path: &std::path::Path,
@@ -186,6 +190,7 @@ impl Signex {
         self.save_primitive_tab_blocking_for(path, BLOCKING_SAVE_WAIT, SaveCause::Explicit)
     }
 
+    #[cfg(test)]
     fn save_primitive_tab_blocking_for(
         &mut self,
         path: &std::path::Path,
@@ -437,6 +442,7 @@ impl Signex {
 
     /// Settle a finished write that has no follow-up to start: the
     /// synchronous save paths use this, so no `Task` is produced to drop.
+    #[cfg(test)]
     fn settle_primitive_save(&mut self, done: PrimitiveSaveDone) {
         self.settle_primitive_save_state(done, PostSaveRefresh::Inline);
         self.refresh_panel_ctx();
@@ -548,6 +554,7 @@ impl Signex {
                     tasks.push(self.refresh_cascaded_library(root, rows));
                 }
             }
+            #[cfg(test)]
             PostSaveRefresh::Inline => {
                 match &elsewhere {
                     None => {
@@ -630,14 +637,11 @@ impl Signex {
                 .symbol_editors
                 .get_mut(path)
                 .map(|editor| {
-                    cascade::apply_symbol_versions(&mut editor.draft.file, versions);
+                    // Every undo step takes the bump too, so the saved depth
+                    // still reproduces the file (#3935).
+                    editor.draft.take_saved_versions(versions);
                     editor.draft.baseline = saved;
                     editor.draft.cascade_owed = owed.to_vec();
-                    // Older undo steps still hold the pre-bump version, so
-                    // the saved depth no longer reproduces the file.
-                    if editor.is_dirty() && !versions.is_empty() {
-                        editor.draft.history.forget();
-                    }
                     editor.is_dirty()
                 }),
             WrittenContainer::Footprint(saved) => self
@@ -645,15 +649,10 @@ impl Signex {
                 .footprint_editors
                 .get_mut(path)
                 .map(|editor| {
-                    cascade::apply_footprint_versions(&mut editor.draft.file, versions);
-                    // #3107: models the save embedded from `step/` stay with
-                    // the editor, so a later Save As elsewhere keeps them.
-                    editor.draft.file.models.absorb(&saved.models);
+                    editor.draft.take_saved_versions(versions);
+                    editor.draft.take_saved_models(&saved.models);
                     editor.draft.baseline = saved;
                     editor.draft.cascade_owed = owed.to_vec();
-                    if editor.is_dirty() && !versions.is_empty() {
-                        editor.draft.history.forget();
-                    }
                     editor.is_dirty()
                 }),
         };

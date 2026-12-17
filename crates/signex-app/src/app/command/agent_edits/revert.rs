@@ -1,5 +1,8 @@
 //! `revert document=.. group=N [documents=[..]]` (#2178): take back an agent's
-//! step, only while it is the newest step of that document. The agent has no
+//! step, only while it is the newest step of that document; with
+//! `allow_older=true` an older one nothing later depends on is taken back as
+//! a new step (#3895, `revert_older.rs`), and a list of groups is taken
+//! back together (#3918, `revert_several.rs`). The agent has no
 //! undo or redo, so a person's step is never one it can move. A step that
 //! spans sheets (a cross-sheet `apply_edits`) is taken back on all of them or
 //! on none, and only when the call names every one of them.
@@ -13,18 +16,42 @@ use signex_engine::UndoGroupId;
 use super::apply::{file_name, sheet_named};
 use super::wire::parse_documents;
 use crate::app::command::document_operands::named_sheet;
-use crate::app::{Message, Signex, UndoGroupKind};
+use crate::app::{Signex, UndoGroupKind};
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::super::Ran;
 
-fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
+use super::super::operand_handlers::refused;
+
+/// The groups `group` names: the whole number `apply_edits` answered, or
+/// (#3918) a JSON list of them, each once.
+fn parse_groups(text: &str) -> Result<Vec<UndoGroupId>, String> {
+    if let Ok(one) = text.parse::<u64>() {
+        return Ok(vec![UndoGroupId::new(one)]);
+    }
+    if !text.trim_start().starts_with('[') {
+        return Err("`group` must be the whole number `apply_edits` answered".to_string());
+    }
+    let numbers: Vec<u64> = serde_json::from_str(text).map_err(|_| {
+        "`group` must be the whole number `apply_edits` answered, or a list of them".to_string()
+    })?;
+    let mut groups: Vec<UndoGroupId> = Vec::with_capacity(numbers.len());
+    for number in numbers {
+        let group = UndoGroupId::new(number);
+        if groups.contains(&group) {
+            return Err(format!("`group` names group {number} twice"));
+        }
+        groups.push(group);
+    }
+    if groups.is_empty() {
+        return Err("`group` names no group".to_string());
+    }
+    Ok(groups)
 }
 
 /// The sheets of `group`: those its cross-sheet record holds, else `path` alone.
-fn members_of(app: &Signex, group: UndoGroupId, path: &Path) -> Vec<PathBuf> {
+pub(super) fn members_of(app: &Signex, group: UndoGroupId, path: &Path) -> Vec<PathBuf> {
     match app.document_state.undo_groups.get(&group) {
         Some(record) if record.kind == UndoGroupKind::AgentEdit => record.live.clone(),
         _ => vec![path.to_path_buf()],
@@ -65,8 +92,19 @@ fn blocked_on(app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
     app.person_busy_on(path).map(str::to_string)
 }
 
+/// Whether `group` is on the sheet at `path`'s undo stack under a later step.
+fn is_older(app: &Signex, path: &Path, group: UndoGroupId) -> bool {
+    (app.document_state.engines.get(path)).is_some_and(|engine| {
+        engine.next_undo_group() != Some(group) && engine.has_undo_group(group)
+    })
+}
+
 /// The sheets the call names: `document`, and each of the `documents` list.
-fn named_sheets(app: &Signex, args: &CommandArgs, path: &Path) -> Result<Vec<PathBuf>, String> {
+pub(super) fn named_sheets(
+    app: &Signex,
+    args: &CommandArgs,
+    path: &Path,
+) -> Result<Vec<PathBuf>, String> {
     let mut named = vec![path.to_path_buf()];
     if let Some(OperandValue::Text(list)) = args.operand("documents") {
         for document in parse_documents(list)? {
@@ -85,12 +123,15 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         Ok(path) => path,
         Err(reason) => return refused(reason),
     };
-    let group = match args.operand("group") {
-        Some(OperandValue::Text(text)) => text.parse::<u64>().map(UndoGroupId::new),
+    let groups = match args.operand("group") {
+        Some(OperandValue::Text(text)) => parse_groups(text),
         _ => return refused("the operand `group` is needed"),
     };
-    let Ok(group) = group else {
-        return refused("`group` must be the whole number `apply_edits` answered");
+    let group = match groups.as_deref() {
+        Ok([group]) => *group,
+        // #3918: a change and its dependents, taken back together.
+        Ok(several) => return super::revert_several::revert_several(app, args, &path, several),
+        Err(reason) => return refused(reason.clone()),
     };
     let Some(label) = app.document_state.agent_edits.labels.get(&group).cloned() else {
         return refused(format!(
@@ -114,6 +155,12 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
             group.get()
         ));
     }
+    // #3895: with `allow_older`, a step no longer the newest on a sheet is
+    // taken back as a new step when nothing later depends on it.
+    let allow_older = matches!(args.operand("allow_older"), Some(OperandValue::Bool(true)));
+    if allow_older && members.iter().any(|member| is_older(app, member, group)) {
+        return super::revert_older::revert_older(app, &path, group, &members, &label);
+    }
     // Every sheet is judged before any is touched: all of them or none.
     if let Some(reason) = members
         .iter()
@@ -131,7 +178,10 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         let Some(engine) = app.document_state.engines.get_mut(member) else {
             continue;
         };
-        match engine.discard_undo_group_top(group) {
+        let discarded = engine.discard_undo_group_top(group);
+        // A discard can leave a notice (typed drawing edit dropped).
+        Signex::report_engine_warnings(engine, &app.ui_state.i18n);
+        match discarded {
             Ok(Some(patch)) => taken.push((member.clone(), engine.revision(), patch.document)),
             Ok(None) => {
                 failure = Some("nothing was changed".to_string());

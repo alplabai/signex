@@ -27,7 +27,7 @@ impl SchematicCanvas<'_> {
             let p_a =
                 cam.world_to_screen(iced::Point::new(anchor.x as f32, anchor.y as f32), bounds);
             let p_b = cam.world_to_screen(iced::Point::new(snap_x as f32, snap_y as f32), bounds);
-            let accent = Color::from_rgb(0.94, 0.74, 0.28);
+            let accent = self.prefs.canvas_ink.amber;
             let stroke = canvas::Stroke::default().with_color(accent).with_width(1.5);
             match kind {
                 crate::canvas::ShapePreviewKind::Line => {
@@ -74,7 +74,7 @@ impl SchematicCanvas<'_> {
         // committed vertices plus a dashed rubber-band to the
         // snapped cursor. Commits on Enter or double-click.
         if !self.polyline_points.is_empty() {
-            let accent = Color::from_rgb(0.94, 0.74, 0.28);
+            let accent = self.prefs.canvas_ink.amber;
             let stroke = canvas::Stroke::default().with_color(accent).with_width(1.5);
             for pair in self.polyline_points.windows(2) {
                 let p1 = cam
@@ -119,7 +119,7 @@ impl SchematicCanvas<'_> {
         // 1 click: a dashed line to the cursor (start → current).
         // 2 clicks: a dashed 3-point curve (start → mid → cursor).
         if !self.arc_points.is_empty() {
-            let accent = Color::from_rgb(0.94, 0.74, 0.28);
+            let accent = self.prefs.canvas_ink.amber;
             let cursor_world = cam.screen_to_world(cursor_pos, bounds);
             let (snap_x, snap_y) = if self.prefs.snap_enabled && self.prefs.snap_grid_mm > 0.0 {
                 let g = self.prefs.snap_grid_mm;
@@ -226,7 +226,7 @@ impl SchematicCanvas<'_> {
             // Use the selection overlay colour so lasso
             // reads as "selection in progress" — same as
             // the box-select rubber-band.
-            let accent = Color::from_rgb(0.24, 0.62, 0.97);
+            let accent = self.prefs.canvas_ink.lasso_blue;
             let stroke = canvas::Stroke::default().with_color(accent).with_width(1.5);
             // Segments between committed vertices.
             for pair in lasso.windows(2) {

@@ -45,3 +45,11 @@ pub fn render(source: &str, theme: &Theme, options: &RenderOptions) -> Result<Re
 pub fn render_document(document: &Document, theme: &Theme, options: &RenderOptions) -> Rendered {
     render::render_document(document, theme, options)
 }
+
+/// The width and height [`render_document`] gives a diagram already read,
+/// whatever the options (#3623). A timing diagram is laid out without
+/// building the SVG; a register diagram's size comes from its drawn text,
+/// so measuring one costs a full render.
+pub fn rendered_size(document: &Document, theme: &Theme) -> (f64, f64) {
+    render::rendered_size(document, theme)
+}

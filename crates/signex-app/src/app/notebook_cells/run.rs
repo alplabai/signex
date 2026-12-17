@@ -45,6 +45,27 @@ pub(super) fn last_line(cell: &PythonCell) -> u32 {
     cell.source_line.saturating_add(lines)
 }
 
+/// The message a run's worker lands as: its result, or, when the worker
+/// ended without one (it panicked), why.
+pub(super) fn cells_run_landed(
+    id: ProjectId,
+    generation: u64,
+    ran: Result<super::RanCells, String>,
+) -> Message {
+    match ran {
+        Ok(ran) => Message::from(NotebookCellsMsg::Ran {
+            project_id: id,
+            generation,
+            ran: Arc::new(ran),
+        }),
+        Err(why) => Message::from(NotebookCellsMsg::RunFailed {
+            project_id: id,
+            generation,
+            why,
+        }),
+    }
+}
+
 impl Signex {
     /// Run cell or Run all on `id`'s notebook.
     pub(super) fn run_notebook_cells(&mut self, id: ProjectId, ask: Ask) -> Task<Message> {
@@ -168,23 +189,12 @@ impl Signex {
         };
         Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (RunJob::run reads the clock itself; census edit rule)
                 tokio::task::spawn_blocking(move || job.run())
                     .await
                     .map_err(|error| error.to_string())
             },
-            move |ran| match ran {
-                Ok(ran) => Message::from(NotebookCellsMsg::Ran {
-                    project_id: id,
-                    generation,
-                    ran: Arc::new(ran),
-                }),
-                Err(error) => {
-                    crate::diagnostics::log_warning(format!(
-                        "[notebook] the cell run did not finish: {error}"
-                    ));
-                    Message::from(NotebookCellsMsg::StopPressed { project_id: id })
-                }
-            },
+            move |ran| cells_run_landed(id, generation, ran),
         )
     }
 
@@ -324,6 +334,26 @@ impl Signex {
         self.request_notebook_compile(id)
     }
 
+    /// A run's worker ended without a result: the run is over, so the next
+    /// one can start, and the tab says why. An older run's end is dropped.
+    pub(super) fn notebook_cells_run_failed(
+        &mut self,
+        id: ProjectId,
+        generation: u64,
+        why: String,
+    ) -> Task<Message> {
+        crate::diagnostics::log_warning(format!("[notebook] the cell run did not finish: {why}"));
+        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
+            return Task::none();
+        };
+        if tab.cells.running.as_ref().map(|running| running.generation) != Some(generation) {
+            return Task::none();
+        }
+        tab.cells.running = None;
+        tab.cells.notice = Some(Translatable::new(ids::NOTEBOOK_CELLS_RUN_FAILED).arg("why", why));
+        self.request_notebook_compile(id)
+    }
+
     fn cells_notice(&mut self, id: ProjectId, notice: Translatable) {
         if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
             tab.cells.notice = Some(notice);
@@ -351,7 +381,7 @@ impl Signex {
         shared.runtime = RuntimeState::Checking;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(|| {
+                crate::io_ports::worker::run_job(|| {
                     super::jobs::check_runtime(runtime_data_dir().as_deref())
                 })
                 .await

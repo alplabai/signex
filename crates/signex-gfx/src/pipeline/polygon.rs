@@ -34,6 +34,14 @@ pub(crate) struct PolygonVertex {
     /// `miter`. A property of the corner, so both quads that share it agree on
     /// where it lands. Zero for fill vertices.
     pub(crate) edge_len: f32,
+    /// 1.0 for the stroke of a ring with only horizontal and vertical edges,
+    /// which a multisampled target snaps to whole pixels; else 0.0.
+    pub(crate) rectilinear: f32,
+    /// The bounding box of the ring this stroke corner belongs to, world mm:
+    /// `[min x, min y, max x, max y]`. The shader decides from it whether the
+    /// ring is wide enough to snap, once for the whole ring, as the CPU
+    /// canvas does (#3714). Zero for fill vertices.
+    pub(crate) ring_bounds: [f32; 4],
 }
 
 impl PolygonVertex {
@@ -45,6 +53,8 @@ impl PolygonVertex {
             half_width: 0.0,
             miter: [0.0, 0.0],
             edge_len: 0.0,
+            rectilinear: 0.0,
+            ring_bounds: [0.0; 4],
         }
     }
 }
@@ -260,6 +270,23 @@ fn corner_join(own: ([f32; 2], f32), neighbour: Option<([f32; 2], f32)>) -> ([f3
     }
 }
 
+/// Whether every edge of the closed ring is horizontal or vertical. Exactly:
+/// two ends of an edge that are not quite level could snap to two pixel rows.
+/// A ring needs three points, as on the CPU canvas (`scene_line_snap.rs`).
+fn is_rectilinear(points: &[[f32; 2]]) -> bool {
+    let next = points.iter().cycle().skip(1);
+    let mut edges = points.iter().zip(next);
+    points.len() >= 3 && edges.all(|(a, b)| a[0] == b[0] || a[1] == b[1])
+}
+
+/// The ring's bounding box, `[min x, min y, max x, max y]`.
+fn ring_bounds(points: &[[f32; 2]]) -> [f32; 4] {
+    points.iter().fold(
+        [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
+        |[x0, y0, x1, y1], &[x, y]| [x0.min(x), y0.min(y), x1.max(x), y1.max(y)],
+    )
+}
+
 /// The stroke quads of one closed ring.
 ///
 /// Each edge is a quad whose four corners sit ON the ring's vertices, each
@@ -280,6 +307,8 @@ fn append_ring_stroke(
     let normals: Vec<_> = (0..points.len())
         .map(|i| edge_normal(points[i], points[(i + 1) % points.len()]))
         .collect();
+    let rectilinear = f32::from(u8::from(is_rectilinear(points)));
+    let bounds = ring_bounds(points);
     for (i, edge) in normals.iter().enumerate() {
         let Some((normal, len)) = *edge else { continue };
         let a = points[i];
@@ -293,6 +322,8 @@ fn append_ring_stroke(
             half_width: half,
             miter: [miter[0] * side, miter[1] * side],
             edge_len: corner_len,
+            rectilinear,
+            ring_bounds: bounds,
         };
         for vertex in [
             corner(a, 1.0, start, start_len),
@@ -332,6 +363,18 @@ impl PolygonPipeline {
         target_format: wgpu::TextureFormat,
         camera_bind_group_layout: &wgpu::BindGroupLayout,
     ) -> Self {
+        Self::with_samples(device, target_format, camera_bind_group_layout, 1)
+    }
+
+    /// [`Self::new`], for a target with `samples` samples per pixel. More than
+    /// one smooths the edges, and snaps thin rectilinear outlines to pixels
+    /// (`polygon.wgsl`) on a camera with no turn or a quarter turn.
+    pub fn with_samples(
+        device: &wgpu::Device,
+        target_format: wgpu::TextureFormat,
+        camera_bind_group_layout: &wgpu::BindGroupLayout,
+        samples: u32,
+    ) -> Self {
         let shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("signex_gfx_polygon_shader"),
             source: wgpu::ShaderSource::Wgsl(shader::POLYGON_WGSL.into()),
@@ -349,7 +392,7 @@ impl PolygonPipeline {
             vertex: wgpu::VertexState {
                 module: &shader_module,
                 entry_point: Some("vs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                compilation_options: super::shader_options(samples),
                 buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<PolygonVertex>() as wgpu::BufferAddress,
                     step_mode: wgpu::VertexStepMode::Vertex,
@@ -384,6 +427,16 @@ impl PolygonPipeline {
                             shader_location: 5,
                             format: wgpu::VertexFormat::Float32,
                         },
+                        wgpu::VertexAttribute {
+                            offset: 48,
+                            shader_location: 6,
+                            format: wgpu::VertexFormat::Float32,
+                        },
+                        wgpu::VertexAttribute {
+                            offset: 52,
+                            shader_location: 7,
+                            format: wgpu::VertexFormat::Float32x4,
+                        },
                     ],
                 })],
             },
@@ -397,11 +450,11 @@ impl PolygonPipeline {
                 conservative: false,
             },
             depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
+            multisample: super::multisample(samples),
             fragment: Some(wgpu::FragmentState {
                 module: &shader_module,
                 entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                compilation_options: super::shader_options(samples),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: target_format,
                     blend: Some(wgpu::BlendState::ALPHA_BLENDING),
@@ -611,7 +664,7 @@ mod holes_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::{append_ring_stroke, triangulate_polygons};
+    use super::{append_ring_stroke, is_rectilinear, triangulate_polygons};
     use crate::primitive::polygon::GpuPolygon;
 
     /// Shoelace area of a closed contour — the ground truth a correct
@@ -767,6 +820,58 @@ mod tests {
         let vertices = triangulate_polygons(&polygons);
         assert_eq!(vertices.len(), 6 + 4 * 6);
         assert!(vertices[6..].iter().all(|v| v.half_width == 0.0));
+    }
+
+    #[test]
+    fn only_the_stroke_of_a_rectilinear_ring_is_marked_as_one() {
+        let marks = |vertices: &[[f32; 2]]| -> Vec<f32> {
+            let polygon = GpuPolygon {
+                vertices: vertices.to_vec(),
+                stroke_color: Some([1.0; 4]),
+                ..GpuPolygon::default()
+            };
+            let vertices = triangulate_polygons(&[polygon]);
+            vertices.iter().map(|v| v.rectilinear).collect()
+        };
+        let square = marks(&[[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]]);
+        let (fill, stroke) = square.split_at(6);
+        assert!(fill.iter().all(|&mark| mark == 0.0), "{fill:?}");
+        assert!(stroke.iter().all(|&mark| mark == 1.0), "{stroke:?}");
+        // One edge is slanted, the closing one.
+        let flag = marks(&[[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.5, 2.0]]);
+        assert!(flag.iter().all(|&mark| mark == 0.0), "{flag:?}");
+    }
+
+    /// Two points are no ring, as on the CPU canvas. `triangulate_polygons`
+    /// strokes no contour under three points anyway; this keeps the rule.
+    #[test]
+    fn two_points_are_no_rectilinear_ring() {
+        assert!(!is_rectilinear(&[[0.0, 0.0], [5.0, 0.0]]));
+        assert!(is_rectilinear(&[[0.0, 0.0], [5.0, 0.0], [0.0, 0.0]]));
+    }
+
+    /// The shader decides once per ring whether it snaps (#3714), so every
+    /// stroke corner carries its own ring's box: a hole's, not the outline's.
+    #[test]
+    fn every_stroke_corner_carries_the_bounds_of_its_ring() {
+        let polygon = GpuPolygon {
+            vertices: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 5.0], [0.0, 5.0]],
+            holes: vec![vec![[2.0, 1.0], [3.0, 1.0], [3.0, 2.5], [2.0, 2.5]]],
+            stroke_color: Some([1.0; 4]),
+            stroke_width: 0.2,
+            ..GpuPolygon::default()
+        };
+        let vertices = triangulate_polygons(&[polygon]);
+        let stroke = &vertices[vertices.len() - 2 * 4 * 6..];
+        let (outline, hole) = stroke.split_at(4 * 6);
+        assert!(
+            outline
+                .iter()
+                .all(|v| v.ring_bounds == [0.0, 0.0, 10.0, 5.0])
+        );
+        assert!(hole.iter().all(|v| v.ring_bounds == [2.0, 1.0, 3.0, 2.5]));
+        let fill = &vertices[..vertices.len() - stroke.len()];
+        assert!(fill.iter().all(|v| v.ring_bounds == [0.0; 4]));
     }
 
     /// Stroke corners sit on the edge and carry a unit normal; fill vertices

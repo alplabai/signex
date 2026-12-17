@@ -31,6 +31,18 @@ pub fn rule_id(v: &Violation) -> &str {
 /// link with no pad at either end) is named by where it is instead.
 pub fn waiver_key(v: &Violation) -> String {
     let mut hasher = Sha256::new();
+    hash_identity(&mut hasher, v);
+    if v.items.is_empty() && v.keepout.is_none() {
+        hasher.update(format!("\nat:{},{}", v.at.x, v.at.y).as_bytes());
+    }
+    short_hex(hasher)
+}
+
+/// What names a finding, into `hasher`: its rule, the kind of a written
+/// rule (one rule can set several limits), its items and its keepout. The
+/// waiver key and the check report's finding key both hash it; a stored
+/// key depends on these bytes not moving.
+pub(crate) fn hash_identity(hasher: &mut Sha256, v: &Violation) {
     hasher.update(rule_of(v).as_bytes());
     if v.rule.is_some() {
         hasher.update(b"\nkind:");
@@ -44,10 +56,6 @@ pub fn waiver_key(v: &Violation) -> String {
         hasher.update(b"\nkeepout:");
         hasher.update(keepout.to_string().as_bytes());
     }
-    if v.items.is_empty() && v.keepout.is_none() {
-        hasher.update(format!("\nat:{},{}", v.at.x, v.at.y).as_bytes());
-    }
-    short_hex(hasher)
 }
 
 /// The geometry of `v`'s items and keepout on `board`: lengths, angles and
@@ -106,7 +114,8 @@ pub fn waiver_json(waiver: &DrcWaiver) -> Value {
     finding_waiver_json(&waiver.rule, &waiver.fingerprint, &waiver.note, extra)
 }
 
-fn short_hex(hasher: Sha256) -> String {
+/// The hash in [`KEY_HEX_DIGITS`] hex digits: a key or a fingerprint.
+pub(crate) fn short_hex(hasher: Sha256) -> String {
     let mut hex = format!("{:x}", hasher.finalize());
     hex.truncate(KEY_HEX_DIGITS);
     hex
@@ -179,6 +188,15 @@ fn item_geometry(board: &PcbBoard, item: &ItemRef) -> Value {
             board.rooms.iter().find(|r| r.uuid == id).map(
                 |r| json!({"outline": r.outline, "margin_mm": r.margin_mm, "source": r.source}),
             )
+        }
+        // A footprint's copper drawing (#2912): where its part sits, the
+        // drawing in its frame and the net it takes from the pad it touches.
+        ItemRef::FootprintGraphic { footprint, index } => {
+            pcb_geom::footprint_graphic(board, footprint, index).map(|(fp, g)| {
+                let net = pcb_geom::footprint_copper_drawing(board, footprint, index)
+                    .map_or(0, |drawing| drawing.net);
+                json!({"placement": placement(fp), "graphic": g, "net": net_name(board, net)})
+            })
         }
     };
     found.unwrap_or_else(|| json!(format!("missing:{}", item_id(item))))

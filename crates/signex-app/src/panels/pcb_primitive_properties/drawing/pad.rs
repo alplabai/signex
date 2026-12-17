@@ -1,7 +1,9 @@
 //! The Pad illustration (mockup row 97): the pad's top view with its X and Y sizes,
 //! the paste (dashed) and mask openings and the hole, beside a side view
-//! through the board. A surface pad shows top copper only. Line art on the
-//! panel ground; the callouts carry the field names below it.
+//! through the board. A surface pad shows top copper only; a plated
+//! through-hole pad's side view is the kit's stack view under it
+//! (`side_view`, #3618). Line art on the panel ground; the callouts carry
+//! the field names below it.
 
 use iced::{Point, Rectangle, Size};
 use signex_i18n::{MessageId, ids};
@@ -15,7 +17,7 @@ use signex_widgets::property_illustration::{
 
 use super::super::PadFacts;
 use super::super::rows::Look;
-use super::{VIEW_H, canvas, layer_paint as paint};
+use super::{VIEW_H, VIEW_W, canvas, layer_paint as paint};
 use crate::styles::board_palette::BoardPalette;
 
 /// The fields the callouts are linked to.
@@ -34,6 +36,8 @@ const MASK_MARGIN_MM: f64 = 0.05;
 /// the left side room for the Y-Size label, which stands left of its
 /// dimension line.
 const TOP_VIEW: (f32, f32) = (92.0, 64.0);
+/// The top view's centre x when it stands alone (#3618).
+const CENTRED_X: f32 = VIEW_W / 2.0;
 const TOP_ROOM: f32 = 56.0;
 /// The side view's left and right x, and the board's top and bottom y.
 const SIDE_X: (f32, f32) = (150.0, 250.0);
@@ -52,9 +56,14 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         Some(layer) => paint(layer),
         None => Paint::Document(BoardPalette::new().multi_layer),
     };
-    canvas()
-        .feature(PASTE, surface)
-        .parts(top_view(look, f, (w, h), hole, shape, colour))
+    let drawing = canvas().feature(PASTE, surface);
+    // A through-hole pad with a stack side view (#3618) is drawn there, so
+    // the top view stands alone in the middle.
+    if f.side.is_some() {
+        return drawing.parts(top_view(look, f, (w, h), hole, shape, colour, CENTRED_X));
+    }
+    drawing
+        .parts(top_view(look, f, (w, h), hole, shape, colour, TOP_VIEW.0))
         .parts(side_view(look, (w, h), hole, surface, colour))
 }
 
@@ -65,8 +74,9 @@ fn top_view(
     hole: Option<f64>,
     shape: PadShape,
     colour: Paint,
+    cx: f32,
 ) -> Vec<Part> {
-    let (cx, cy) = TOP_VIEW;
+    let cy = TOP_VIEW.1;
     let scale = TOP_ROOM / (w.max(h) + 2.0 * MASK_MARGIN_MM) as f32;
     let (pw, ph) = (w as f32 * scale, h as f32 * scale);
     let margin = (MASK_MARGIN_MM as f32 * scale).max(2.5);

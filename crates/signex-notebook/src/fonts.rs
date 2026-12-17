@@ -5,8 +5,8 @@
 
 /// One embedded font file.
 pub(crate) struct BundledFont {
-    /// The file name in `crates/signex-notebook/fonts/`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by the licence test"))]
+    /// The file name in `crates/signex-notebook/fonts/`; a timing diagram
+    /// picks its faces by it (`note/svg_drawing.rs`).
     pub(crate) file: &'static str,
     /// The licence text shipped with it, in the same folder.
     #[cfg_attr(not(test), expect(dead_code, reason = "read by the licence test"))]
@@ -47,6 +47,10 @@ pub(crate) const BUNDLED_FONTS: [BundledFont; 13] = [
     font!("DejaVuSansMono-Oblique.ttf", BITSTREAM_VERA),
     font!("DejaVuSansMono.ttf", BITSTREAM_VERA),
 ];
+
+/// The file names of the DejaVu Sans Mono faces: every text of a sheet
+/// timing diagram is shaped in them (#3522, Q-S9).
+pub(crate) const DEJAVU_SANS_MONO_PREFIX: &str = "DejaVuSansMono";
 
 #[cfg(test)]
 mod tests {

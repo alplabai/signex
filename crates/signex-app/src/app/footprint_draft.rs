@@ -68,6 +68,12 @@ pub struct FootprintDraft {
     /// The id the last history step was given; see
     /// [`FootprintHistorySnapshot::step_id`].
     last_step_id: u64,
+    /// A value from the engines' revision source when the draft is made,
+    /// so a new draft is never taken for an old one, then a new one on
+    /// every change of the content (an edit, an undo or redo, a rejection
+    /// put back, a solve applied). The workspace turns a change into the
+    /// document's revision (`state/revisions.rs`, ADR-0008 D7).
+    revision: u64,
 }
 
 impl FootprintDraft {
@@ -98,12 +104,24 @@ impl FootprintDraft {
             },
             last_edit_key: None,
             last_step_id: 0,
+            revision: signex_engine::next_revision(),
         }
     }
 
     /// Does this draft hold edits that are not on disk?
     pub fn is_dirty(&self) -> bool {
         self.dirty
+    }
+
+    /// See the `revision` field.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// The content changed in a way no edit marks (a solve baked): only the
+    /// revision moves.
+    pub(crate) fn note_change(&mut self) {
+        self.revision = signex_engine::next_revision();
     }
 
     /// An edit changed the draft. A change at the saved depth that no
@@ -113,6 +131,7 @@ impl FootprintDraft {
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
         self.history.forget_if_current();
+        self.note_change();
     }
 
     /// Set the flag outright: a save or discard clears it.
@@ -132,12 +151,14 @@ impl FootprintDraft {
     pub(crate) fn give_back_rejected_edit(&mut self, point: super::SavePoint, dirty_before: bool) {
         self.history.set_point(point);
         self.dirty = dirty_before || !self.cascade_owed.is_empty();
+        self.note_change();
     }
 
     /// Dirty exactly when the history is away from the saved depth (or rows
     /// are still owed): the flag after an Undo or Redo.
     pub(in crate::app) fn sync_dirty_to_history(&mut self) {
         self.dirty = self.history.is_dirty() || !self.cascade_owed.is_empty();
+        self.note_change();
     }
 
     /// Record `snap` as an undo step: clears redo and evicts the oldest step
@@ -186,6 +207,41 @@ impl FootprintDraft {
             .active_idx
             .min(self.file.footprints.len().saturating_sub(1));
         (&mut self.content, &mut self.file.footprints[idx])
+    }
+
+    /// A save bumped `versions`, by footprint uuid (#832): the file and
+    /// every state an undo or redo can restore take them, so no step brings
+    /// back a version the library has moved past, and the revision moves
+    /// (#3935).
+    pub(crate) fn take_saved_versions(
+        &mut self,
+        versions: &std::collections::HashMap<uuid::Uuid, String>,
+    ) {
+        if versions.is_empty() {
+            return;
+        }
+        for file in self.files_mut() {
+            super::footprint_history::apply_footprint_versions(file, versions);
+        }
+        self.note_change();
+    }
+
+    /// The STEP models a save embedded from `step/` (#3107) join the file
+    /// and every state an undo or redo can restore: the saved step still
+    /// holds what the file on disk holds, so a Save As from it keeps them
+    /// (#3935).
+    pub(crate) fn take_saved_models(&mut self, models: &signex_library::EmbeddedModels) {
+        for file in self.files_mut() {
+            file.models.absorb(models);
+        }
+    }
+
+    /// The live file and the file of every undo and redo state, those a
+    /// pending sketch solve holds aside too.
+    fn files_mut(&mut self) -> impl Iterator<Item = &mut FootprintFile> {
+        let held = self.content.sketch_solve.held_steps_mut();
+        let steps = self.history.states_mut().chain(held);
+        std::iter::once(&mut self.file).chain(steps.map(|s| &mut s.file))
     }
 }
 
@@ -387,6 +443,10 @@ pub fn mirror_pad_attrs_into_sketch(pads: &[EditorPad], sketch: &mut SketchData)
 ///
 /// A margin bound to a parameter (not a plain `mm` literal) cannot be read
 /// without a solve; the editor keeps the baked value the `Pad` carries.
+///
+/// `shape_params` (the corner Arc sidecars and parameter bindings) follow
+/// the same rule where the `PadAttr` carries any (#3737); a pad written
+/// before that keeps its session copy.
 pub fn seed_pads_from_sketch_attrs(pads: &mut [EditorPad], sketch: &SketchData) {
     for pad in pads {
         let Some(id) = pad.sketch_entity_id else {
@@ -400,6 +460,13 @@ pub fn seed_pads_from_sketch_attrs(pads: &mut [EditorPad], sketch: &SketchData) 
         else {
             continue;
         };
+        if !attr.shape_params.is_empty() {
+            pad.shape_params = attr
+                .shape_params
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+        }
         pad.net = attr.net.clone();
         pad.locked = attr.locked;
         pad.electrical_type = attr.electrical_type;

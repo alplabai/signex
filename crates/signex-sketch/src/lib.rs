@@ -41,7 +41,6 @@ pub mod split;
 pub mod unit;
 
 pub use arc_snap::snap_arc_ends_onto_circles;
-pub use attr::LinkedRadius;
 pub use error::{SketchError, SolveError};
 pub use sketch::SketchData;
 pub use solver::Solver;

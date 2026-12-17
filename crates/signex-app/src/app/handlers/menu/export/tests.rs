@@ -45,6 +45,7 @@ fn child_ref(filename: &str) -> ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -192,6 +193,7 @@ pub(crate) fn app_workspace(dir: &str, listed: &[&str]) -> Signex {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             lib_symbols: Default::default(),
             extensions: Default::default(),
             requirements: Default::default(),
@@ -751,8 +753,9 @@ pub(super) fn pdf_request_all_sheets(
     app: &Signex,
     source: &std::path::Path,
 ) -> crate::app::state::PdfExportRequest {
-    let (ctx, _) =
-        super::build_export_scope_for_source(&app.document_state, source).expect("source is open");
+    let templates = app.ui_state.sheet_templates.set();
+    let scope = super::build_export_scope_for_source(&app.document_state, source, templates);
+    let (ctx, _) = scope.expect("source is open");
     crate::app::state::PdfExportRequest {
         source: source.to_path_buf(),
         options: Default::default(),
@@ -1005,6 +1008,7 @@ fn uncovered_pdf_characters_are_named_in_the_export_warning() {
 }
 
 mod base_variant;
+mod batch_parity;
 mod case_probe;
 mod class_assign;
 mod class_picker;
@@ -1072,6 +1076,7 @@ pub(crate) fn add_project(app: &mut Signex, dir: &str, listed: &[&str]) {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             lib_symbols: Default::default(),
             extensions: Default::default(),
             requirements: Default::default(),

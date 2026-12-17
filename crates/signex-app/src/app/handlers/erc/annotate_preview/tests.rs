@@ -337,6 +337,23 @@ fn the_cached_preview_is_reloaded_after_an_edit() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// app-handlers-1-9: a landed load hands its sheets to the cache, it does not
+/// deep-copy them out of the shared result.
+#[test]
+fn a_landed_load_shares_its_sheets_with_the_cache() {
+    let (mut app, dir) = fixture();
+    app.ui_state.annotate_dialog_open = true;
+    let (generation, inputs) = app.begin_annotate_preview_load().expect("load");
+    let landed = std::sync::Arc::new(Ok::<_, String>(super::load_preview_sheets(inputs)));
+    app.handle_annotate_preview_loaded(generation, &landed);
+    let load = (*landed).as_ref().expect("built as Ok");
+    assert!(std::sync::Arc::ptr_eq(
+        &app.ui_state.annotate_preview.sheets,
+        &load.sheets
+    ));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn toggling_a_lock_rederives_the_rows_without_reloading() {
     let (mut app, dir) = fixture();
@@ -419,6 +436,29 @@ fn the_fingerprint_follows_the_declared_pages() {
     let mut extra = project.data.sheets[0].clone();
     extra.filename = "added.snxsch".to_string();
     project.data.sheets.push(extra);
+    assert_ne!(before, super::fingerprint(&app.document_state));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The fingerprint reads each sheet's revision, not its symbols (#3734): an
+/// edit that touches no symbol moves it too, as every edit moves the revision.
+#[test]
+fn the_fingerprint_follows_the_sheets_revision() {
+    let (mut app, dir) = fixture();
+    let root = dir.join("a_root.snxsch");
+    let before = super::fingerprint(&app.document_state);
+    let engine = app.document_state.engines.get_mut(&root).expect("engine");
+    let mut document = engine.document().clone();
+    assert_ne!(
+        document.paper_size, "A0",
+        "the edit below changes the paper"
+    );
+    document.paper_size = "A0".to_string();
+    engine
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
+        .expect("replace");
     assert_ne!(before, super::fingerprint(&app.document_state));
     std::fs::remove_dir_all(&dir).ok();
 }

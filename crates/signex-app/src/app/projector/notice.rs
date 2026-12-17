@@ -1,4 +1,4 @@
-//! A core notice, written to the Messages panel in English.
+//! A core notice, written to the Messages panel in the user's language.
 
 use signex_i18n::I18n;
 
@@ -13,9 +13,10 @@ pub(crate) fn notice_line(i18n: &I18n, notice: &Notice) -> String {
     }
 }
 
-/// Write `notice` to the Messages panel at its level.
-pub(crate) fn log_notice(notice: &Notice) {
-    let line = notice_line(&I18n::en_us(), notice);
+/// Write `notice` to the Messages panel at its level, in `i18n`'s language
+/// (the app's, #2559).
+pub(crate) fn log_notice(i18n: &I18n, notice: &Notice) {
+    let line = notice_line(i18n, notice);
     match notice.level {
         NoticeLevel::Warning => crate::diagnostics::log_warning(line),
         NoticeLevel::Error => crate::diagnostics::log_error_line(&line),
@@ -23,6 +24,8 @@ pub(crate) fn log_notice(notice: &Notice) {
 }
 
 /// Write each of `notices` to the Messages panel, in order.
-pub(crate) fn log_notices(notices: &[Notice]) {
-    notices.iter().for_each(log_notice);
+pub(crate) fn log_notices(i18n: &I18n, notices: &[Notice]) {
+    for notice in notices {
+        log_notice(i18n, notice);
+    }
 }

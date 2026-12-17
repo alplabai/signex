@@ -3,24 +3,28 @@
 //! point and says whether it placed anything.
 //! A No-ERC directive's rule list is edited here too (#1699).
 
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{Junction, NoConnect, NoErcDirective, Point};
 
+use crate::app::engine_ids::app_ids;
 use crate::panels::NoErcRuleEdit;
 
 use super::super::super::*;
 
 /// The commands that place the power port `net_name` drawn as library symbol
-/// `lib_id` at `at`; the point check applies them to a copy first.
+/// `lib_id` at `at`, its id from `ids`; the point check applies them to a
+/// copy first.
 pub(crate) fn power_commands(
     at: Point,
     net_name: &str,
     lib_id: &str,
+    ids: &mut dyn IdSource,
 ) -> Vec<signex_engine::Command> {
     let held_entry = signex_types::schematic::power_port_lib_symbol(lib_id);
     let sym = signex_types::schematic::Symbol {
         unknown_columns: Default::default(),
         unknown: Default::default(),
-        uuid: uuid::Uuid::now_v7(),
+        uuid: ids.next_id(),
         lib_id: lib_id.to_string(),
         body_ref: String::new(),
         reference: "#PWR?".to_string(),
@@ -84,7 +88,31 @@ pub(crate) fn junction_command(at: Point) -> signex_engine::Command {
 impl Signex {
     /// Place the power port `net_name` drawn as library symbol `lib_id`.
     pub(crate) fn place_power_at(&mut self, at: Point, net_name: &str, lib_id: &str) -> bool {
-        self.apply_engine_commands(power_commands(at, net_name, lib_id), false, false)
+        let commands = power_commands(at, net_name, lib_id, &mut app_ids());
+        self.apply_engine_commands(commands, false, false)
+    }
+
+    /// What a power-port click places: [`Self::place_power_at`], its name
+    /// in the font the pre-placement form picked, as a label click does
+    /// (#3482).
+    pub(crate) fn place_power_from_form(
+        &mut self,
+        at: Point,
+        net_name: &str,
+        lib_id: &str,
+    ) -> bool {
+        let mut commands = power_commands(at, net_name, lib_id, &mut app_ids());
+        if let Some(pp) = self.document_view.panel_ctx.pre_placement.as_ref() {
+            let family = self.document_state.placed_font_family_from_form(&pp.font);
+            for command in &mut commands {
+                if let signex_engine::Command::PlaceSymbol { symbol } = command
+                    && let Some(name) = symbol.val_text.as_mut()
+                {
+                    name.font_family = family.clone();
+                }
+            }
+        }
+        self.apply_engine_commands(commands, false, false)
     }
 
     pub(crate) fn place_no_connect_at(&mut self, at: Point) -> bool {

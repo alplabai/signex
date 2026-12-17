@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use pcb_geom::{
     GeomError, Placement, PointNm, Polygon, Side, layer_bit, layer_mask, mm_to_nm, pad_layers,
-    pad_shape, pad_world_center, pad_world_rotation_deg, via_layers,
+    pad_removed_layers, pad_shape, pad_world_center, pad_world_rotation_deg, via_layers,
+    via_removed_layers,
 };
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segment, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -18,6 +19,7 @@ use super::end_caps::capped_marks;
 use super::frame::{FabFrame, fab_angle_udeg, is_quarter_turn, swaps_axes};
 use super::layers::{CopperStack, FabLayer, Face};
 use super::marks::{ApertureShape, Attributes, Function, Mark, PadKey, Step, doubled_area};
+use super::net_names::NetNames;
 use super::notes::{DrawnCopperItem, Tally};
 use super::{FabExtras, FabStroke};
 
@@ -35,11 +37,12 @@ pub(crate) fn collect(
 ) -> Images {
     let mut images = Images::new();
     let frame = FabFrame::of(board);
+    let names = NetNames::first_entry(board);
     zone_fills(&mut images, extras, frame, tally);
     for (index, footprint) in board.footprints.iter().enumerate() {
         footprint_marks(
             &mut images,
-            board,
+            (board, &names),
             footprint,
             Some(index),
             stack,
@@ -53,13 +56,21 @@ pub(crate) fn collect(
             pads: board.free.pads.clone(),
             ..signex_types::pcb_free::free_pad_frame()
         };
-        footprint_marks(&mut images, board, &free, None, stack, frame, tally);
+        footprint_marks(
+            &mut images,
+            (board, &names),
+            &free,
+            None,
+            stack,
+            frame,
+            tally,
+        );
     }
-    tracks(&mut images, board, frame, tally);
-    arcs(&mut images, board, frame, tally);
-    vias(&mut images, board, stack, frame, tally);
+    tracks(&mut images, board, &names, frame, tally);
+    arcs(&mut images, board, &names, frame, tally);
+    vias(&mut images, board, &names, stack, frame, tally);
     board_graphics(&mut images, board, frame, tally);
-    super::text::texts(&mut images, board, frame, tally);
+    super::text::texts(&mut images, (board, &names), frame, tally);
     extra_strokes(&mut images, extras, frame, tally);
     profile(&mut images, board, frame, tally);
     super::pockets::pockets(&mut images, board, frame, tally);
@@ -85,6 +96,13 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
                 .flat_map(|p| p.layers.iter().map(String::as_str))
         }))
         .chain(board.graphics.iter().map(|g| g.layer.as_str()))
+        // A footprint's copper drawings (#2912) are copper too.
+        .chain(
+            board
+                .footprints
+                .iter()
+                .flat_map(|f| f.graphics.iter().map(|g| g.layer.as_str())),
+        )
         .chain(board.free.arcs.iter().map(|a| a.layer.as_str()))
         .chain(
             board
@@ -107,18 +125,6 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
 
 pub(super) fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
     images.entry(layer).or_default().push(mark);
-}
-
-fn net_name(board: &PcbBoard, net: u32) -> Option<String> {
-    if net == 0 {
-        return None;
-    }
-    board
-        .nets
-        .iter()
-        .find(|n| n.number == net)
-        .map(|n| n.name.clone())
-        .filter(|name| !name.is_empty())
 }
 
 fn copper_layers(stack: &CopperStack, mask: u32) -> impl Iterator<Item = CopperLayer> + '_ {
@@ -208,7 +214,7 @@ fn zone_polygons(
 /// footprints, `None` for the free pads' frame.
 fn footprint_marks(
     images: &mut Images,
-    board: &PcbBoard,
+    (board, names): (&PcbBoard, &NetNames),
     footprint: &Footprint,
     index: Option<usize>,
     stack: &CopperStack,
@@ -217,7 +223,8 @@ fn footprint_marks(
 ) {
     for (pad_index, pad) in footprint.pads.iter().enumerate() {
         let key = index.map(|index| (index, pad_index));
-        if pad_marks(images, board, footprint, (pad, key), stack, frame).is_err() {
+        let net = names.pad_net(pad);
+        if pad_marks(images, board, footprint, (pad, key, net), stack, frame).is_err() {
             tally.skipped += 1;
         }
     }
@@ -228,17 +235,50 @@ fn footprint_marks(
     let to_fab = |p: Point| -> Result<PointNm, GeomError> {
         Ok(frame.point(placement.to_world(PointNm::from_mm(p, "graphic")?)))
     };
-    for graphic in &footprint.graphics {
+    // A drawing on copper is conductor of the net of the own pad it touches
+    // (#2912), as the design rule check reads it; one that gives no copper
+    // is left out whole. `fab::text` writes the texts.
+    let copper = pcb_geom::footprint_copper_drawings(footprint);
+    for (at, graphic) in footprint.graphics.iter().enumerate() {
         let Some(layer) = FabLayer::of_token(&graphic.layer) else {
             continue;
+        };
+        let net = match layer {
+            FabLayer::Copper(on) if graphic.graphic_type != "text" => {
+                match copper.iter().find(|drawing| drawing.index == at) {
+                    Some(drawing) => names.get(drawing.net),
+                    None => {
+                        tally.skip_footprint_copper((footprint, at), (on, &board.copper_order()));
+                        continue;
+                    }
+                }
+            }
+            _ => None,
         };
         let pen = Pen {
             to_fab: &to_fab,
             arc_ccw_without_mid: placement.side == Side::Bottom,
-            function: graphic_function(layer),
+            function: board_drawing_function(layer),
             width_override: (layer == FabLayer::Profile).then_some(PROFILE_WIDTH_NM),
         };
-        place_drawing(images, layer, draw(&Drawing::from(graphic), &pen), tally);
+        let drawn = draw(&Drawing::from(graphic), &pen).map(|drawn| on_net(drawn, net));
+        place_drawing(images, layer, drawn, tally);
+    }
+}
+
+/// `drawn` with every mark on the net `net` (#2912).
+fn on_net(drawn: Drawn, net: Option<String>) -> Drawn {
+    match drawn {
+        Drawn::Marks(mut marks) => {
+            for mark in &mut marks {
+                let (Mark::Flash { attributes, .. }
+                | Mark::Stroke { attributes, .. }
+                | Mark::Region { attributes, .. }) = mark;
+                attributes.net.clone_from(&net);
+            }
+            Drawn::Marks(marks)
+        }
+        other => other,
     }
 }
 
@@ -264,8 +304,9 @@ pub(super) fn graphic_function(layer: FabLayer) -> Function {
     }
 }
 
-/// What a board drawing or string marks on `layer`: conductor of no net on
-/// copper (#2883), as the design rule check reads it; else a drawing.
+/// What a board drawing or string (#2883), or a footprint's own drawing
+/// (#2912), marks on `layer`: conductor on copper, as the design rule check
+/// reads it; else a drawing.
 pub(super) fn board_drawing_function(layer: FabLayer) -> Function {
     match layer {
         FabLayer::Copper(_) => Function::Conductor,
@@ -282,13 +323,16 @@ fn pad_function(pad: &Pad) -> Function {
     }
 }
 
-/// The copper layers a pad reaches. A non-plated pad has copper only on
-/// the layers it lists.
+/// The copper layers a pad is flashed on. A non-plated pad has copper only
+/// on the layers it lists. A layer whose ring was removed (#3499) has no
+/// flash: the plated barrel there is made by the drill and plating, and a
+/// drill-sized flash would read as a pad with no annular ring.
 fn pad_copper(footprint: &Footprint, pad: &Pad) -> u32 {
-    match pad.pad_type {
+    let reach = match pad.pad_type {
         PadType::NpThru => layer_mask(pad.layers.iter().map(String::as_str)),
         _ => pad_layers(footprint, pad),
-    }
+    };
+    reach & !pad_removed_layers(footprint, pad)
 }
 
 /// The mask openings and paste of a pad: the mask and paste layers it
@@ -383,12 +427,12 @@ fn round_radius(pad: &Pad, w: i64, h: i64) -> i64 {
 }
 
 /// A pad's copper flashes and mask and paste openings; `key` names the
-/// pad on its copper flashes.
+/// pad on its copper flashes, `net` is its net.
 fn pad_marks(
     images: &mut Images,
     board: &PcbBoard,
     footprint: &Footprint,
-    (pad, key): (&Pad, Option<PadKey>),
+    (pad, key, net): (&Pad, Option<PadKey>, Option<String>),
     stack: &CopperStack,
     frame: FabFrame,
 ) -> Result<(), GeomError> {
@@ -417,12 +461,6 @@ fn pad_marks(
         .map(|(layer, size)| Ok((layer, pad_aperture(frame, footprint, pad, size)?)))
         .collect::<Result<Vec<_>, GeomError>>()?;
     let function = pad_function(pad);
-    let net = pad
-        .net
-        .as_ref()
-        .map(|n| n.name.clone())
-        .filter(|n| !n.is_empty())
-        .or_else(|| pad.net.as_ref().and_then(|n| net_name(board, n.number)));
     let pin = (!footprint.reference.is_empty())
         .then(|| (footprint.reference.clone(), pad.number.clone()));
     for (copper, (shape, at)) in flashes {
@@ -458,12 +496,18 @@ fn pad_marks(
     Ok(())
 }
 
-fn tracks(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+fn tracks(
+    images: &mut Images,
+    board: &PcbBoard,
+    names: &NetNames,
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
     for segment in &board.segments {
         let Some(layer) = FabLayer::of_token(&segment.layer) else {
             continue;
         };
-        match track_marks(board, segment, layer, frame) {
+        match track_marks(names, segment, layer, frame) {
             Ok(marks) => marks.into_iter().for_each(|mark| push(images, layer, mark)),
             Err(_) => tally.skipped += 1,
         }
@@ -473,7 +517,7 @@ fn tracks(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Ta
 /// A track's marks: one round-pen stroke, or for a Square or Flat end
 /// (#2575) its rectangle.
 fn track_marks(
-    board: &PcbBoard,
+    names: &NetNames,
     segment: &Segment,
     layer: FabLayer,
     frame: FabFrame,
@@ -482,8 +526,7 @@ fn track_marks(
     let end = frame.of_mm(segment.end, "track.end")?;
     let width = mm_to_nm(segment.width, "track.width")?.abs();
     let (function, attributes) = if layer.is_copper() {
-        let net = net_name(board, segment.net);
-        (Function::Conductor, Attributes::net(net))
+        (Function::Conductor, Attributes::net(names.get(segment.net)))
     } else {
         (graphic_function(layer), Attributes::default())
     };
@@ -505,7 +548,13 @@ fn track_marks(
 /// Free arcs (#2373) as strokes along their chords, within the error the
 /// copper list reads them with: conductor of their net on copper, a
 /// drawing on any other layer the images have.
-fn arcs(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+fn arcs(
+    images: &mut Images,
+    board: &PcbBoard,
+    names: &NetNames,
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
     for arc in &board.free.arcs {
         let Some(layer) = FabLayer::of_token(&arc.layer) else {
             continue;
@@ -524,10 +573,7 @@ fn arcs(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tall
             continue;
         };
         let (function, attributes) = if layer.is_copper() {
-            (
-                Function::Conductor,
-                Attributes::net(net_name(board, arc.net)),
-            )
+            (Function::Conductor, Attributes::net(names.get(arc.net)))
         } else {
             (graphic_function(layer), Attributes::default())
         };
@@ -559,19 +605,22 @@ fn arcs(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tall
 fn vias(
     images: &mut Images,
     board: &PcbBoard,
+    names: &NetNames,
     stack: &CopperStack,
     frame: FabFrame,
     tally: &mut Tally,
 ) {
     for via in &board.vias {
-        let flashes = copper_layers(stack, via_layers(via))
+        // No flash where its ring was removed (#3499), as for a pad.
+        let flashed = via_layers(via) & !via_removed_layers(via);
+        let flashes = copper_layers(stack, flashed)
             .map(|copper| Ok((copper, via_flash(via, copper, frame)?)))
             .collect::<Result<Vec<_>, GeomError>>();
         let Ok(flashes) = flashes else {
             tally.skipped += 1;
             continue;
         };
-        let net = net_name(board, via.net);
+        let net = names.get(via.net);
         for (copper, (at, diameter)) in flashes {
             push(
                 images,

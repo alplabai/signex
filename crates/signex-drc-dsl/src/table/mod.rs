@@ -138,7 +138,7 @@ pub fn table(src: &str) -> RuleTable {
                     level: Level::Error,
                     rule: None,
                     span,
-                    message,
+                    message: crate::messages::syntax(message),
                 })
                 .collect();
             return RuleTable {

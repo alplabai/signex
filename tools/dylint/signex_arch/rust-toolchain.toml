@@ -1,0 +1,7 @@
+# A lint library links rustc's own crates, so it needs a nightly with
+# rustc-dev. Keep it on the release line of the workspace pin
+# (/rust-toolchain.toml): this nightly is 1.100.0-nightly. Bump both together;
+# docs/architecture/io-census.md, "The type-resolved callers".
+[toolchain]
+channel = "nightly-2026-08-20"
+components = ["llvm-tools-preview", "rustc-dev"]

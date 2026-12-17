@@ -67,6 +67,7 @@ impl Signex {
                 tab.view = ViewMode::Split;
             }
             tab.card = card;
+            tab.count_card_on_page();
             tab.preview.card_anchor = None;
         }
     }
@@ -216,7 +217,7 @@ impl Signex {
         Task::perform(
             async move {
                 let target = path.clone();
-                let written = tokio::task::spawn_blocking(move || {
+                let written = crate::io_ports::worker::run_job(move || {
                     signex_types::atomic_io::atomic_write(&target, csv.as_bytes())
                         .map_err(|error| error.to_string())
                 })
@@ -224,17 +225,22 @@ impl Signex {
                 .map_err(|error| error.to_string())
                 .and_then(|done| done);
                 let shown = path.display().to_string();
-                match written {
+                let ok = written.is_ok();
+                let line = match written {
                     Ok(()) => t!(i18n, ids::NOTEBOOK_TIMELINE_EXPORTED, "path" => shown),
                     Err(why) => t!(
                         i18n, ids::NOTEBOOK_TIMELINE_EXPORT_FAILED,
                         "path" => shown, "why" => why
                     ),
-                }
-                .into_string()
+                };
+                (ok, line.into_string())
             },
-            |line| {
-                crate::diagnostics::log_info(line);
+            |(ok, line)| {
+                if ok {
+                    crate::diagnostics::log_info(line);
+                } else {
+                    crate::diagnostics::log_warning(line);
+                }
                 Message::noop()
             },
         )

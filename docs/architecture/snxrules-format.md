@@ -33,6 +33,7 @@ change is a small git diff.
 | `erc` | object, optional | Same shape as the project's `rules.erc`: `severity` (rule id to `error` / `warning` / `info` / `off`) and `pin_matrix` (`"<row axis>/<column axis>"` to severity, only cells that differ from the factory matrix). Omitted when empty. |
 | `fab` | object, optional | Whose limits a fab profile copies (#2311): `manufacturer`, `process`, `source`, `published` (free text), `router_tool_diameter` (mm, mockup row 179d; present, the file is schema `2`) and `min_slot` (mm, the narrowest slot routed across, mockup row 179d; present, the file is schema `3`). Omitted when absent. |
 | `drc` | object, optional | Same shape as the project's `rules.drc` (#2307): `severity` (DRC rule id such as `builtin::clearance` to `error` / `warning` / `info` / `off`) and `dsl` (DRC rule language text, [`DRC_RULES.md`](../DRC_RULES.md), read by each DRC run that uses this profile and written back as typed; a rule written `disabled rule ...` is kept and not applied, #2398) and `sets` (named rule sets, #2398: per name its `limits` (limit id to length as written), `severity` and `uses`, each a `scope` and the `rules` it wrote into `dsl`; omitted when empty). Omitted when empty. The Rules tab (#2398) edits the project's `rules.drc`, never a profile's: one rule's text at a time, a rule set with the rules it wrote, or a preset; a profile holding DRC rules is one of its presets, applied after a row-by-row diff as "Update from profile" applies it. A `sets` of another shape refuses the profile like any other `drc` value of the wrong shape. Enters the content hash when present ([What the hash covers](#what-the-hash-covers)). Rule ids and layers: [`pcb-drc.md`](pcb-drc.md#rule-ids-and-severities-2307-step-2a). |
+| `layout` | object, optional | Same shape as the project's `rules.layout` (#3666): net drawing policies and sheet rules ([`snxprj-format.md`](snxprj-format.md#project-scoped-rules-1085)). Omitted when it holds nothing. Added without a `schema` bump: an older build keeps it as an unknown key and writes it back. A value the rules cannot hold (a keepout without area, a spacing not above 0) refuses the profile. Save as profile writes the project's; a project seeded from a profile takes the profile's. Enters the content hash when present ([What the hash covers](#what-the-hash-covers)). |
 
 Every key is optional on load (`name` and `version` default to the empty
 string). An explicitly empty `erc` or `drc` is the same as an absent one, and
@@ -145,6 +146,12 @@ https://github.com/alplabai/signex/issues/2307#issuecomment-6824136804):
 - **a non-empty `drc` section**: the SHA-256 of the canonical JSON
   `{"erc": <erc>, "drc": <drc>}`, so a change to a DRC severity, the rule text
   (`dsl`) or a foreign key under `drc` changes the hash.
+- **layout rules** (#3666, `rules_sha256`): a `layout` block that holds
+  anything joins the object after the others, `{"erc": <erc>, "layout":
+  <layout>}` or `{"erc": <erc>, "drc": <drc>, "layout": <layout>}`. Without
+  one the hash is one of the two above, so every hash recorded before layout
+  rules existed stays valid. The ERC report's rule-set hash is the ERC hash,
+  with the layout block beside it when the project has one.
 
 The maps are ordered, so equal rule sets hash equal on every machine. `name`,
 `version`, `schema` and the top-level unknown keys are labels and are not

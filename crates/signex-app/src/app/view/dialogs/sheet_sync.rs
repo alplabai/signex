@@ -500,6 +500,7 @@ fn problem_text(problem: &SheetSyncProblem, i18n: &I18n) -> Localized {
         SheetSyncProblem::DiskChanged(sheet) => {
             t!(i18n, ids::SHEET_SYNC_ERR_DISK_CHANGED, "path" => path(sheet))
         }
+        SheetSyncProblem::DeviceSheet => t!(i18n, ids::SHEET_SYNC_DEVICE_WHY_PORTS),
     }
 }
 

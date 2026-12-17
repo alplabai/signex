@@ -263,14 +263,9 @@ impl Signex {
             self.ui_state.remove_dialog = Some(taken);
             return iced::Task::none();
         }
-        let Some(state) = self.repointed_dialog(&taken) else {
-            self.refresh_panel_ctx();
+        let Some(state) = self.exclude_still_allowed(&taken) else {
             return iced::Task::none();
         };
-        if self.refuse_remove(&state, crate::app::RemoveChoice::ExcludeFromProject) {
-            self.refresh_panel_ctx();
-            return iced::Task::none();
-        }
         // `docs` is listed under the project's fold (the host default while it
         // is undecided) but each save below decides its own spelling. That is
         // safe: a spelling the save keeps stays dirty, so the quit gate still
@@ -284,17 +279,16 @@ impl Signex {
                 self.commit_title_block_drafts_where(|sheet| {
                     path_is_under(sheet, &state.target_path, fold)
                 });
-                for doc_path in &docs {
-                    if let Err(err) = self.try_save_dirty_path_with(doc_path) {
-                        self.report_exclude_save_failure(&state, doc_path, &err);
-                        // Keep the prompt so the user can retry or cancel.
-                        self.ui_state.remove_dialog = Some(state);
-                        self.refresh_panel_ctx();
-                        return iced::Task::none();
-                    }
-                }
-                let removal = self.apply_remove(&state, RemoveChoice::ExcludeFromProject);
-                iced::Task::batch([self.autosave_sweep(), removal])
+                // The writes run off the UI thread as Save All's do, and the
+                // exclusion follows once every one of them landed (#3734).
+                let paths = self.exclude_save_paths(&docs);
+                let ticket = self.ui_state.exclude_saves.hold(state);
+                self.begin_save_all(
+                    "Exclude from Project",
+                    &paths,
+                    &[],
+                    crate::app::contracts::SaveAllNext::ExcludeFromProject(ticket),
+                )
             }
             ExcludeDirtyChoice::Discard => {
                 if let Some(why) = self.discard_block(&state) {
@@ -329,36 +323,75 @@ impl Signex {
         }
     }
 
-    fn report_exclude_save_failure(
-        &mut self,
-        state: &RemoveDialogState,
-        failed: &std::path::Path,
-        err: &anyhow::Error,
-    ) {
-        if err
-            .downcast_ref::<super::close_project::SpellingsKept>()
-            .is_some()
-        {
-            // `failed` was written; the error names the spellings that were not.
-            crate::diagnostics::log_warning(format!("Exclude from Project: {err}"));
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(
-                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_NOT_EXCLUDED)
-                    .arg("name", state.display_name.as_str())
-                    .arg("error", err.to_string()),
-            ));
-            return;
+    /// The files the Save of the prompt writes: each unsaved document and
+    /// every spelling it is held under. A spelling the write keeps unsaved
+    /// (its folder's case rule is unknown) is then named by the Save All and
+    /// stops the exclusion.
+    fn exclude_save_paths(&self, docs: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+        let mut paths: Vec<std::path::PathBuf> = docs
+            .iter()
+            .flat_map(|doc| self.held_spellings(doc, self.identity_decision(doc).fold))
+            .collect();
+        paths.sort();
+        paths.dedup();
+        paths
+    }
+
+    /// `taken` re-pointed at its project, or `None` when that project closed
+    /// or the Exclude is refused now (both said in Messages). The prompt's
+    /// choice and the tail of its Save both ask this.
+    fn exclude_still_allowed(&mut self, taken: &RemoveDialogState) -> Option<RemoveDialogState> {
+        let Some(state) = self.repointed_dialog(taken) else {
+            self.refresh_panel_ctx();
+            return None;
+        };
+        if self.refuse_remove(&state, crate::app::RemoveChoice::ExcludeFromProject) {
+            self.refresh_panel_ctx();
+            return None;
         }
-        let name = failed
-            .file_name()
-            .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_else(|| state.display_name.clone());
-        crate::diagnostics::log_error(&format!("Exclude from Project: could not save {name}"), err);
-        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(
-            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_NOT_EXCLUDED_UNSAVED)
-                .arg("file", name)
-                .arg("name", state.display_name.as_str())
-                .arg("error", format!("{err:#}")),
-        ));
+        Some(state)
+    }
+
+    /// Every write of the prompt's Save under `ticket` landed: exclude the
+    /// target, after the checks the prompt made, since its project and its
+    /// documents may have changed while the writes ran.
+    pub(crate) fn exclude_after_save(&mut self, ticket: u64) -> iced::Task<Message> {
+        use crate::app::RemoveChoice;
+        let Some(dialog) = self.ui_state.exclude_saves.take(ticket) else {
+            return iced::Task::none();
+        };
+        let Some(state) = self.exclude_still_allowed(&dialog) else {
+            return iced::Task::none();
+        };
+        // Edited while the writes ran: ask again rather than lose the edit.
+        let fold = self.dialog_fold(&state);
+        if !self.unsaved_documents(&state.target_path, fold).is_empty() {
+            crate::diagnostics::log_warning(format!(
+                "Exclude from Project: {} was edited while it was saved, so it was not excluded",
+                state.display_name
+            ));
+            self.reopen_exclude_prompt(state);
+            return iced::Task::none();
+        }
+        self.apply_remove(&state, RemoveChoice::ExcludeFromProject)
+    }
+
+    /// A write of the prompt's Save under `ticket` failed: show the prompt
+    /// again for a retry or Cancel, and return the name it excludes.
+    pub(crate) fn reopen_held_exclude_prompt(&mut self, ticket: u64) -> Option<String> {
+        let dialog = self.ui_state.exclude_saves.take(ticket)?;
+        let name = dialog.display_name.clone();
+        self.reopen_exclude_prompt(dialog);
+        Some(name)
+    }
+
+    /// Show the unsaved-edits prompt of `dialog` again, unless another
+    /// Remove dialog opened meanwhile.
+    fn reopen_exclude_prompt(&mut self, dialog: RemoveDialogState) {
+        if self.ui_state.remove_dialog.is_none() {
+            self.ui_state.remove_dialog = Some(dialog);
+        }
+        self.refresh_panel_ctx();
     }
 
     /// Drop the engines / editors and dirty markers held for `docs`, so a

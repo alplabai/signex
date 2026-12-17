@@ -58,6 +58,8 @@ pub enum UndoGroupKind {
     LibraryUpdate,
     /// A missing font replaced on every sheet of a project (#3401).
     FontReplace,
+    /// File ▸ Import ▸ Pin Assignments… labelling pins across sheets (#1303).
+    PinImport,
     /// A command run from the CLI or the agent socket whose plain steps were
     /// grouped after the fact (`command/request/undo_group.rs`).
     Command,
@@ -81,19 +83,24 @@ impl UndoGroupSheets {
             UndoGroupKind::Parameters => "parameter edit",
             UndoGroupKind::LibraryUpdate => "library update",
             UndoGroupKind::FontReplace => "font replace",
+            UndoGroupKind::PinImport => "pin import",
             UndoGroupKind::Command => "command",
         }
     }
 
-    /// The step as a message names it: "the project-wide annotate".
+    /// The step as a message names it: "the project-wide annotate". A CLI or
+    /// socket command may have edited one sheet only, so it is "the command".
     pub(crate) fn wide(&self) -> String {
         let scope = match self.kind {
             UndoGroupKind::AgentEdit => "cross-sheet",
+            UndoGroupKind::Command => return self.noun().to_string(),
             _ => "project-wide",
         };
         format!("{scope} {}", self.noun())
     }
 
+    /// What the redo-dropped line asks to run again: "Run Annotate again";
+    /// a CLI or socket command has no name here, so "Run the command again".
     pub(crate) fn title(&self) -> &'static str {
         match self.kind {
             UndoGroupKind::Annotate => "Annotate",
@@ -111,7 +118,8 @@ impl UndoGroupSheets {
             UndoGroupKind::Parameters => "Parameter Manager",
             UndoGroupKind::LibraryUpdate => "Update from library",
             UndoGroupKind::FontReplace => "Replace font",
-            UndoGroupKind::Command => "Command",
+            UndoGroupKind::PinImport => "Pin import",
+            UndoGroupKind::Command => "the command",
         }
     }
 
@@ -161,4 +169,43 @@ pub(crate) fn file_names(paths: &[std::path::PathBuf]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #3573: a command's group may hold one sheet; its refusals name it
+    /// "the command", while a project-wide run keeps its scope.
+    #[test]
+    fn a_command_group_is_not_called_project_wide() {
+        let command = UndoGroupSheets {
+            kind: UndoGroupKind::Command,
+            ..UndoGroupSheets::default()
+        };
+        assert_eq!(command.wide(), "command");
+        let agent = UndoGroupSheets {
+            kind: UndoGroupKind::AgentEdit,
+            ..UndoGroupSheets::default()
+        };
+        assert_eq!(agent.wide(), "cross-sheet agent edit");
+        assert_eq!(UndoGroupSheets::default().wide(), "project-wide annotate");
+    }
+
+    /// #3573: a command's redo-dropped line asks to "Run the command again",
+    /// not "Run Command again"; a named run keeps its name.
+    #[test]
+    fn a_command_groups_redo_dropped_line_asks_for_the_command() {
+        let command = UndoGroupSheets {
+            kind: UndoGroupKind::Command,
+            dropped: vec![std::path::PathBuf::from("/w/a.snxsch")],
+            ..UndoGroupSheets::default()
+        };
+        let expected = Translatable::new(ids::NOTICE_EDIT_GROUP_REDO_DROPPED)
+            .arg("run", "command")
+            .arg("files", "a.snxsch")
+            .arg("command", "the command");
+        assert_eq!(command.redo_dropped(), expected);
+        assert_eq!(UndoGroupSheets::default().title(), "Annotate");
+    }
 }

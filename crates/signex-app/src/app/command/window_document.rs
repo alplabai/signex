@@ -265,6 +265,10 @@ impl Signex {
         {
             self.library.components_panel.row_menu = None;
         }
+        let layout = &mut self.ui_state.schematic_layout;
+        if (layout.row_menu.as_ref()).is_some_and(|menu| menu.window == Some(window)) {
+            layout.row_menu = None;
+        }
         let dock = &mut self.document_view.dock;
         if dock
             .tab_menu
@@ -312,6 +316,20 @@ impl Signex {
         window: iced::window::Id,
     ) -> bool {
         owner == self.overlay_owner(window)
+    }
+
+    /// The window whose document a pick from an overlay `owner` opened acts
+    /// on: a detached panel's is the document the panel follows (`None`, the
+    /// main window's, unless Properties follows an undocked pause); any
+    /// other owner is its own (#3693).
+    pub(crate) fn overlay_document(
+        &self,
+        owner: Option<iced::window::Id>,
+    ) -> Option<iced::window::Id> {
+        match owner.and_then(|w| self.ui_state.windows.get(&w)) {
+            Some(WindowKind::DetachedPanel(kind)) => self.detached_properties_owner(*kind),
+            _ => owner,
+        }
     }
 
     /// [`Self::run_in_window`] for a command that reads the active tab and

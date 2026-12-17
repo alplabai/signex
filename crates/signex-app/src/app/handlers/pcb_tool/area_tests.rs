@@ -150,6 +150,7 @@ fn a_polygon_pour_fills_clear_of_other_nets_and_is_drawn_as_its_fill() {
     run(&mut app, "place_board_via");
     click(&mut app, 5.0, 2.0);
     escape(&mut app);
+    crate::app::land_board_work(&mut app);
     let fills = app.interaction_state.pcb_ratsnest.zone_fills();
     let fill = fills.of(0).expect("the pour is filled");
     assert_eq!(fill.pieces.len(), 1);

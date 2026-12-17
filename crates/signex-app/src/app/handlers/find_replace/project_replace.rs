@@ -123,7 +123,7 @@ impl Signex {
         });
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || prepare(&inputs, &wanted))
+                crate::io_ports::worker::run_job(move || prepare(&inputs, &wanted))
                     .await
                     .map_err(|e| format!("Replace worker failed: {e}"))
             },
@@ -217,8 +217,10 @@ impl Signex {
             return self.refresh_find_matches();
         }
         if job.child_sheets != self.child_sheet_signature() {
-            crate::diagnostics::log_warning(
-                "Replace cancelled: a sheet symbol was placed, removed or changed while the                  sheets were being read, so the designators' instances may differ.                  Nothing was changed; run Replace All again.",
+            crate::diagnostics::log_worded_warning(
+                "Replace cancelled: a sheet symbol was placed, removed or changed while the \
+                 sheets were being read, so the designators' instances may differ. \
+                 Nothing was changed; run Replace All again.",
             );
             return self.refresh_find_matches();
         }
@@ -303,7 +305,7 @@ impl Signex {
             left_alone += dropped;
             crate::diagnostics::log_locked_skips(&skipped);
             let outcome = engine.execute_batch_grouped(commands, Some(group));
-            crate::app::Signex::report_engine_warnings(engine);
+            crate::app::Signex::report_engine_warnings(engine, &self.ui_state.i18n);
             match outcome {
                 Ok(result) if result.changed => applied.push(Applied {
                     path,
@@ -351,13 +353,16 @@ impl Signex {
         applied: &[Applied],
     ) {
         for done in applied {
-            if let Some(engine) = self.document_state.engines.get_mut(&done.path)
-                && let Err(error) = engine.discard_undo_group_top(group)
-            {
-                crate::diagnostics::log_error(
-                    &format!("Replace: could not put back '{}'", done.path.display()),
-                    &anyhow::Error::new(error),
-                );
+            if let Some(engine) = self.document_state.engines.get_mut(&done.path) {
+                let discarded = engine.discard_undo_group_top(group);
+                // A discard can leave a notice (typed drawing edit dropped).
+                crate::app::Signex::report_engine_warnings(engine, &self.ui_state.i18n);
+                if let Err(error) = discarded {
+                    crate::diagnostics::log_error(
+                        &format!("Replace: could not put back '{}'", done.path.display()),
+                        &anyhow::Error::new(error),
+                    );
+                }
             }
             self.drop_unchanged_tabless(&done.path, done.tabless);
         }
@@ -435,7 +440,9 @@ impl Signex {
         let mut sheet = sheet.clone();
         let read_hash = sheet.take_source_hash();
         crate::app::sheet_repairs::take_and_log(path, &mut sheet);
-        match Engine::new_with_path(sheet, Some(path.to_path_buf())) {
+        match Engine::new_with_path(sheet, Some(path.to_path_buf()))
+            .map(crate::app::engine_ids::with_app_ids)
+        {
             Ok(engine) => {
                 self.document_state
                     .insert_engine(path.to_path_buf(), engine);

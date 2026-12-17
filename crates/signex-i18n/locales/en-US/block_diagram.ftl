@@ -29,7 +29,7 @@ block-diagram-nothing-to-undo = Nothing to undo in this diagram.
 block-diagram-nothing-to-redo = Nothing to redo in this diagram.
 block-diagram-nothing-to-save = This diagram has no unsaved changes.
 block-diagram-read-only = Read-only
-block-diagram-read-only-tip = This diagram is from a newer Signex: it opens read-only.
+block-diagram-read-only-tip = This diagram is from a newer { -brand-name }: it opens read-only.
 block-diagram-connect-pick-end = Pick the block or port to connect to.
 block-diagram-footer = { $blocks ->
     [one] 1 block
@@ -39,7 +39,7 @@ block-diagram-footer = { $blocks ->
    *[other] { $connections } connections
 }
 block-diagram-footer-note = Double-click a block to open its sheet. Moving blocks only changes this file.
-block-diagram-footer-read-only = Read only: this file is from a newer Signex and is never changed.
+block-diagram-footer-read-only = Read only: this file is from a newer { -brand-name } and is never changed.
 ## The default names of what the toolbar adds; the person renames them.
 block-diagram-new-block = Block { $number }
 block-diagram-new-port = Port { $number }
@@ -115,7 +115,7 @@ block-diagram-save-exists = { $file } was not saved: a file of that name is alre
 block-diagram-refused-no-document = Name the block diagram with the operand `document`.
 block-diagram-refused-not-a-diagram = { $name } is a { $kind }, not a block diagram.
 block-diagram-refused-not-open = { $file } is not an open block diagram; open it first.
-block-diagram-refused-read-only = { $file } is from a newer Signex ({ $token }) and opens read-only.
+block-diagram-refused-read-only = { $file } is from a newer { -brand-name } ({ $token }) and opens read-only.
 block-diagram-refused-saving = { $file } is already being saved.
 block-diagram-refused-restoring = { $file } is being restored from History, so the save was refused. Try again when that finishes.
 block-diagram-refused-no-project = Open a project first: a new block diagram goes in its folder.

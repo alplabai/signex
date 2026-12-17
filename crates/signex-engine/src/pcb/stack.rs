@@ -6,7 +6,8 @@
 //! between Inner 1 and Inner 2 is Inner 2, and what was on Inner 2 moves to
 //! Inner 3 with it. The rename is a bijection on the copper that stays; a
 //! per-layer size entry on a removed layer is dropped (a full list left
-//! empty becomes one size). The inverse ([`StackSnapshot`]) restores the
+//! empty becomes one size), and so is a removed-ring token (#3499). The
+//! inverse ([`StackSnapshot`]) restores the
 //! board bit for bit.
 
 use std::collections::{HashMap, HashSet};
@@ -22,6 +23,8 @@ use uuid::Uuid;
 
 use super::command::{Applied, BoardCommand, BoardPatch, BoardPatchKind};
 use super::error::BoardCommandError;
+use super::primitive_edit::RingSet;
+use super::primitive_edit::rings;
 
 /// What a stack edit replaced, to put back as it was.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +37,8 @@ pub struct StackSnapshot {
     pub renames: Vec<(String, String)>,
     /// Per-layer sizes to put back after the rename.
     pub sizes: Vec<ItemLayerSizes>,
+    /// Removed-ring lists to put back after the rename (#3499).
+    pub rings: Vec<RingSet>,
 }
 
 /// The per-layer sizes one via or pad held.
@@ -78,6 +83,8 @@ pub(super) fn set(
     // The via types have their own command too; they follow their copper.
     stack.via_types = carried_via_types(board, &renames, &removed);
     let layers = copper_defs(&board.layers, &stack, &origins)?;
+    // Read before the layer list is replaced: the copper the tokens name now.
+    let on_board = board_copper_layers(&board.layers);
     let snapshot = StackSnapshot {
         stackup: board.stackup.clone(),
         layers: std::mem::replace(&mut board.layers, layers),
@@ -87,6 +94,7 @@ pub(super) fn set(
             .map(|(a, b)| (b.clone(), a.clone()))
             .collect(),
         sizes: drop_removed_sizes(board, &removed),
+        rings: rings::drop_layers(board, &removed, &on_board),
     };
     rename_layers(board, &renames);
     let total = stack.total_thickness_mm();
@@ -111,6 +119,7 @@ pub(super) fn set_name(
         thickness: board.thickness,
         renames: Vec::new(),
         sizes: Vec::new(),
+        rings: Vec::new(),
     };
     let derived = LayerStack::derived(&board.layers, board.thickness);
     let mut stack = board.stackup.take().unwrap_or_else(|| derived.clone());
@@ -143,6 +152,7 @@ pub(super) fn set_via_types(
         thickness: board.thickness,
         renames: Vec::new(),
         sizes: Vec::new(),
+        rings: Vec::new(),
     };
     let derived = LayerStack::derived(&board.layers, board.thickness);
     let mut stack = board.stackup.take().unwrap_or_else(|| derived.clone());
@@ -199,11 +209,13 @@ pub(super) fn restore(
             .iter()
             .map(|held| current_sizes(board, held))
             .collect(),
+        rings: rings::current_lists(board, &snapshot.rings),
     };
     rename_layers(board, &renames);
     for held in snapshot.sizes {
         put_sizes(board, held);
     }
+    rings::put_lists(board, snapshot.rings);
     board.stackup = snapshot.stackup;
     Ok(applied(inverse))
 }
@@ -576,6 +588,7 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
     }
     for v in &mut board.vias {
         v.layers.iter_mut().for_each(swap);
+        v.removed_rings.iter_mut().for_each(swap);
         if let Some(LayerSizes::Full { layers }) = v.layer_sizes.as_mut() {
             layers.iter_mut().for_each(|l| swap(&mut l.layer));
         }
@@ -596,6 +609,7 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
         }
         for p in &mut fp.pads {
             p.layers.iter_mut().for_each(swap);
+            p.removed_rings.iter_mut().for_each(swap);
             if let Some(LayerSizes::Full { layers }) = p.layer_sizes.as_mut() {
                 layers.iter_mut().for_each(|l| swap(&mut l.layer));
             }
@@ -610,12 +624,16 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
     }
     for p in &mut free.pads {
         p.layers.iter_mut().for_each(swap);
+        p.removed_rings.iter_mut().for_each(swap);
         if let Some(LayerSizes::Full { layers }) = p.layer_sizes.as_mut() {
             layers.iter_mut().for_each(|l| swap(&mut l.layer));
         }
     }
 }
 
+#[cfg(test)]
+#[path = "stack_rings_tests.rs"]
+mod rings_tests;
 #[cfg(test)]
 #[path = "stack_tests.rs"]
 mod tests;

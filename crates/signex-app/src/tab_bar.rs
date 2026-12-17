@@ -8,6 +8,7 @@ use signex_widgets::tab_pill::TabPill;
 use signex_widgets::{Label, text, tooltip};
 
 use crate::app::{Document, DocumentKey, LoadedProject, TabInfo};
+use crate::kit::surface;
 use crate::styles::{self, TypeScale};
 
 pub mod find;
@@ -208,7 +209,7 @@ pub fn view<'a>(
     } = *marks;
     // Tabs sit flush against each other. The active pill's accent line
     // distinguishes it from neighbours; no gap or vertical divider needed.
-    let mut bar = Row::new().spacing(0.0);
+    let mut bar = Row::new();
 
     // The tabs that render in this window, and of those the ones that fit
     // the strip; the rest go behind the "+N" button (mockup row 5). The last shown
@@ -319,10 +320,7 @@ pub fn placeholder<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
     container(iced::widget::Space::new())
         .width(Length::Fill)
         .height(tab_strip_height(tokens))
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(bg)),
-            ..iced::widget::container::Style::default()
-        })
+        .style(surface::fill(Some(bg)))
         .boxed()
 }
 

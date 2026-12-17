@@ -4,7 +4,7 @@
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{Column, Row, container, row, scrollable};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::command_press::CommandPress;
@@ -15,8 +15,10 @@ use super::{
     CM, CommandLogMsg, CommandLogState, LogRow, PanelContext, PanelMsg, SP, TS, message, mono,
     result_glyph, source_pill, text_tooltip, took_text, weighted,
 };
+use crate::kit::metrics::STEP_XS_HALF;
+use crate::kit::{button_faces, frame, inset};
 use crate::styles::{
-    HAIRLINE, LINE_HEIGHT, ti,
+    LINE_HEIGHT, ti,
     tokens::{composite_over, hover_overlay, resolve},
 };
 
@@ -80,7 +82,7 @@ pub(super) fn view<'a>(
 /// One fixed-width (or filling) cell, its content centred vertically.
 fn cell<'a>(content: Element<'a, PanelMsg>, width: Length, right: bool) -> Element<'a, PanelMsg> {
     let c = container(content)
-        .padding([0.0, CELL_PAD])
+        .padding(inset::horizontal(CELL_PAD))
         .width(width)
         .height(Length::Fill)
         .align_y(iced::alignment::Vertical::Center)
@@ -141,20 +143,8 @@ fn header<'a>(ctx: &'a PanelContext, columns: TableColumns) -> Element<'a, Panel
     container(line)
         .height(CM.row)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(chrome)),
-            border: bottom_edge(edge),
-            ..container::Style::default()
-        })
+        .style(frame::bottom_on(chrome, edge))
         .boxed()
-}
-
-/// A 1 px line along the bottom only.
-fn bottom_edge(color: Color) -> Border {
-    Border {
-        bottom: iced::border::Side::default().color(color).width(HAIRLINE),
-        ..Border::default()
-    }
 }
 
 /// The fill of a row: picked, failed or neither.
@@ -254,24 +244,11 @@ fn table_row<'a>(
     let face = button(cells)
         .width(Length::Fill)
         .height(height)
-        .padding(0.0)
+        .padding(iced::Padding::ZERO)
         .on_press(message(CommandLogMsg::RowSelected(row.seq)))
-        .style(move |_: &Theme, status: button::Status| {
-            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            let background = match (fill, hovered) {
-                (Some(fill), _) if picked => fill,
-                (Some(fill), true) => composite_over(hover, fill),
-                (Some(fill), false) => fill,
-                (None, true) => hover,
-                (None, false) => Color::TRANSPARENT,
-            };
-            button::Style {
-                background: Some(Background::Color(background)),
-                text_color,
-                border: bottom_edge(line),
-                ..button::Style::default()
-            }
-        });
+        .style(button_faces::banded_row(
+            fill, picked, hover, line, text_color,
+        ));
     // Ctrl+click (Cmd on macOS) adds the row to the picked rows (#2692).
     CommandPress::new(face.boxed(), message(CommandLogMsg::RowToggled(row.seq))).boxed()
 }
@@ -314,7 +291,7 @@ fn command_cell<'a>(row: &'a LogRow, ink: Color, id_ink: Color) -> Element<'a, P
             .color(id_ink)
             .wrapping(iced::widget::text::Wrapping::None),
     ]
-    .spacing(SP.s + SP.xs / 2.0)
+    .spacing(SP.s + STEP_XS_HALF)
     .align_y(Alignment::Center)
     .boxed()
 }
@@ -362,7 +339,7 @@ fn result_cell<'a>(
             .boxed(),
     };
     let line = row![super::icon(glyph, RESULT_ICON, tint), label]
-        .spacing(SP.xs * 2.0)
+        .spacing(SP.s)
         .align_y(Alignment::Center)
         .boxed();
     match row.outcome.text() {

@@ -11,6 +11,7 @@ use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 use uuid::Uuid;
 
 use crate::param::ParamMap;
+use crate::primitive::literal_splice::{literal_block, placeholder, splice_literal_blocks};
 
 /// Electrical role of a pin: the one canonical type shared with the
 /// schematic. Stored as the token table on [`PinDirection::as_token`].
@@ -1007,7 +1008,7 @@ impl SymbolFile {
                 uuid: sym.uuid,
                 name: sym.name.clone(),
                 anchor: sym.anchor,
-                pins_tsv: format!("{PINS_TSV_PLACEHOLDER_PREFIX}{idx}__"),
+                pins_tsv: placeholder(PINS_TSV_PLACEHOLDER_PREFIX, idx),
                 graphics: sym.graphics.clone(),
                 schematic_params: sym.schematic_params.clone(),
                 designator: sym.designator.clone(),
@@ -1043,13 +1044,18 @@ impl SymbolFile {
         {
             return Err(SymbolFileError::NonFiniteField { field });
         }
-        let mut out = toml::to_string_pretty(&wire).map_err(SymbolFileError::TomlSerialize)?;
-        for (idx, payload) in tsv_payloads.iter().enumerate() {
-            let needle = format!("\"{PINS_TSV_PLACEHOLDER_PREFIX}{idx}__\"");
-            let replacement = format!("'''\n{payload}'''");
-            out = out.replace(&needle, &replacement);
-        }
-        Ok(out)
+        let out = toml::to_string_pretty(&wire).map_err(SymbolFileError::TomlSerialize)?;
+        let payloads: Vec<&str> = tsv_payloads.iter().map(String::as_str).collect();
+        splice_literal_blocks(
+            &out,
+            "pins_tsv",
+            PINS_TSV_PLACEHOLDER_PREFIX,
+            &payloads,
+            literal_block,
+        )
+        .map_err(|misplaced| SymbolFileError::PinsTsvPlacement {
+            symbol_index: misplaced.index,
+        })
     }
 }
 

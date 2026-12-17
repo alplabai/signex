@@ -1,0 +1,54 @@
+format = "snxsch/1.1"
+schematic_id = "e3641000-0000-4000-8000-000000000100"
+version = 1
+generator = "signex"
+generator_version = "0.1.0"
+paper_size = "A4"
+root_sheet_page = "1"
+
+
+[sheets.components]
+content = """
+uuid  ref  library  pos_x  pos_y  rotation  value  mpn
+"""
+
+[sheets.wires]
+content = """
+uuid  start_x  start_y  end_x  end_y  stroke_width
+"""
+
+[sheets.junctions]
+content = """
+uuid  pos_x  pos_y  diameter
+"""
+
+[sheets.labels]
+content = """
+uuid  text  pos_x  pos_y  rotation  kind  shape  font_size  justify  justify_v
+"""
+
+[extras.sheet]
+child_sheets = []
+no_connects = []
+text_notes = []
+buses = []
+bus_entries = []
+drawings = []
+no_erc_directives = []
+
+[extras.sheet.title_block]
+company = "Alp Lab"
+date = "2026-01-01"
+rev = "A"
+title = "ERC placed-image fixture"
+
+[[extras.sheet.images]]
+uuid = "e3641000-0000-4000-8000-000000000001"
+width = 20.0
+height = 10.0
+file = "assets/images/logo.svg"
+hash = "abababababababababababababababababababababababababababababababab"
+
+[extras.sheet.images.position]
+x = 25.4
+y = 25.4

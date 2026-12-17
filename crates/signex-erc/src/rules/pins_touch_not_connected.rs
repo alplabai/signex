@@ -10,7 +10,8 @@
 //!
 //! Not flagged:
 //! - stacked pins of one symbol — a part's own geometry, not a user contact;
-//! - two power ports — same value joins by name, so nothing is missing;
+//! - two power ports with non-blank values — same value joins by name, so
+//!   nothing is missing;
 //!   different values are `PowerPortShort`'s business (one touch, one
 //!   diagnostic);
 //! - a point where a wire, junction, label or no-connect sits — that anchor
@@ -18,17 +19,17 @@
 
 use std::collections::HashMap;
 
-use signex_net::{ConnectedPoints, pt_key};
-use signex_types::schematic::SelectedKind;
+use signex_net::pt_key;
+use signex_types::schematic::{SelectedKind, net_label_name};
 
-use crate::context::{ErcContext, ErcPin, ErcSymbol};
+use crate::context::{ErcContext, ErcPin, ErcSymbol, connection_gate};
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
 /// `designator.pin`, with a placeholder for an unannotated symbol. A power
 /// port is named by its value instead ("GND power port").
 fn pin_label(symbol: &ErcSymbol, pin: &ErcPin) -> String {
-    if symbol.is_power && !symbol.value.is_empty() {
+    if symbol.is_power && net_label_name(&symbol.value).is_some() {
         return format!("{} power port", symbol.value);
     }
     let reference = if symbol.reference.is_empty() {
@@ -40,19 +41,16 @@ fn pin_label(symbol: &ErcSymbol, pin: &ErcPin) -> String {
 }
 
 /// A port-to-port pair is never this rule's business: same value joins by
-/// name, so nothing is missing; different values are `PowerPortShort`'s.
+/// name, so nothing is missing; different values are `PowerPortShort`'s. A
+/// blank-valued port names nothing, so it touches like any pin (#3676).
 fn port_pair(a: &ErcSymbol, b: &ErcSymbol) -> bool {
-    let named_port = |s: &ErcSymbol| s.is_power && !s.value.is_empty();
+    let named_port = |s: &ErcSymbol| s.is_power && net_label_name(&s.value).is_some();
     named_port(a) && named_port(b)
 }
 
 pub(crate) fn pins_touch_not_connected(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     // The shared gate: the same anchors `build_netlist` treats as a connection.
-    let mut anchors = ConnectedPoints::new();
-    anchors.add_anchors(ctx.wires.iter().flat_map(|w| [w.start, w.end]));
-    anchors.add_anchors(ctx.junctions.iter().map(|j| j.position));
-    anchors.add_anchors(ctx.labels.iter().map(|l| l.position));
-    anchors.add_anchors(ctx.no_connects.iter().map(|nc| nc.position));
+    let anchors = connection_gate(&ctx.wires, &ctx.junctions, &ctx.labels, &ctx.no_connects);
 
     let mut by_point: HashMap<(i64, i64), Vec<(&ErcSymbol, &ErcPin)>> = HashMap::new();
     for symbol in &ctx.symbols {

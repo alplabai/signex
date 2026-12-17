@@ -3,6 +3,7 @@
 //! drift apart.
 
 use signex_drc::{DrcRules, ViolationKind, run};
+use signex_i18n::{RenderTranslatable, Translatable};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{
     Footprint, NetDef, Pad, PadNet, PadShape, PadType, PcbBoard, Point, Segment, Via, ViaType,
@@ -63,6 +64,7 @@ fn pad_at(n: u128, x: f64, net: u32) -> Footprint {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -136,6 +138,7 @@ fn board() -> PcbBoard {
             net: 7,
             locked: false,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             via_type: ViaType::Through,
             unknown_columns: Default::default(),
         }],
@@ -170,6 +173,11 @@ fn rules_of(text: &str) -> DrcRules {
         .with_user_rules(&b, &classes(), compiled.rules)
 }
 
+/// `notes` in en-US, as Run DRC says them (#3675).
+fn en_us(notes: &[Translatable]) -> Vec<String> {
+    notes.iter().map(RenderTranslatable::render_en_us).collect()
+}
+
 #[test]
 fn the_documented_examples_compile_and_behave_as_documented() {
     let names: Vec<_> = signex_drc_dsl::compile(examples())
@@ -186,7 +194,7 @@ fn the_documented_examples_compile_and_behave_as_documented() {
     // else lowers a class (`track_pad` is for SIG_* nets only), and every
     // rule's scope matches a net.
     assert_eq!(
-        rules.notes,
+        en_us(&rules.notes),
         ["DRC rule 'pwr_main' lowers net class 'Power' clearance 1 \u{2192} 0.6 mm"]
     );
     assert!(rules.remarks.is_empty(), "{:?}", rules.remarks);
@@ -226,7 +234,7 @@ fn an_unscoped_track_pad_rule_would_lower_power_as_the_page_says() {
     assert_ne!(unscoped, examples(), "the condition is in the example");
     let rules = rules_of(&unscoped);
     assert!(
-        rules.notes.contains(
+        en_us(&rules.notes).contains(
             &"DRC rule 'track_pad' lowers net class 'Power' clearance 1 \u{2192} 0.25 mm"
                 .to_string()
         ),

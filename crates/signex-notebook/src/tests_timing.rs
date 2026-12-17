@@ -249,6 +249,23 @@ fn the_page_theme_recolours() {
     assert!(every_colour(&greyed_theme()).into_iter().all(is_grey));
 }
 
+/// Caner #4 (W2): threshold-low labels its level in small text, which
+/// needs 4.5:1 on the white page and the light preview page. A colour
+/// keeps its pixels in the dark preview, where 4.5:1 on both a light and
+/// a dark paper is out of reach (the best is 4.2:1), so the dark page
+/// keeps the 3:1 every colour holds.
+#[test]
+fn threshold_low_text_reads_on_the_light_pages() {
+    let low = page_theme().threshold_low;
+    let low = [low.r, low.g, low.b];
+    for page in [[255, 255, 255], paper(ThemeId::GraphiteLight)] {
+        let ratio = contrast(low, page);
+        assert!(ratio >= 4.5, "{low:?} on {page:?}: {ratio:.2}");
+    }
+    let dark = contrast(low, paper(ThemeId::GraphiteDark));
+    assert!(dark >= 3.0, "{low:?} on the dark page: {dark:.2}");
+}
+
 #[test]
 fn a_timing_insert_holds_a_template_or_the_skeleton() {
     assert_eq!(
@@ -278,11 +295,13 @@ fn a_fence_is_longer_than_any_backtick_run_in_the_source() {
 
 #[test]
 fn wav_completes_to_a_timing_and_a_register_block() {
+    let outline = outline_of_text(FILE, "= T\n");
     for prefix in ["", "w", "wx", "pyt", "wavedromx"] {
-        assert!(block_completions(prefix, 3).is_empty(), "{prefix:?}");
+        let rows = block_completions(prefix, 3, &outline);
+        assert!(rows.is_empty(), "{prefix:?}");
     }
     for prefix in ["wa", "wav", "wavedrom"] {
-        let rows = block_completions(prefix, 3);
+        let rows = block_completions(prefix, 3, &outline);
         let kinds: Vec<BlockCompletionKind> = rows.iter().map(|r| r.kind).collect();
         assert_eq!(
             kinds,

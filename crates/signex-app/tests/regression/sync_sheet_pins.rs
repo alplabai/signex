@@ -25,6 +25,7 @@ fn empty_sheet() -> SchematicSheet {
         generator_version: String::new(),
         paper_size: "A4".to_string(),
         root_sheet_page: "1".to_string(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         symbols: Vec::new(),
         wires: Vec::new(),
         junctions: Vec::new(),
@@ -48,6 +49,7 @@ fn empty_sheet() -> SchematicSheet {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         font_family: None,
         typst_release: None,
     }
@@ -86,6 +88,7 @@ fn symbol_for(filename: &str, pins: Vec<SheetPin>) -> ChildSheet {
         fields_autoplaced: false,
         pins,
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -363,8 +366,9 @@ fn padded_label_is_cleared_by_erc_and_synced_under_the_trimmed_name() {
 fn hier_pin_messages(app: &Signex) -> Vec<String> {
     // Every sheet's list: a finding about a child's label is filed under the
     // child sheet, where its coordinate lives (#956).
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .values()
         .flatten()
         .filter(|v| v.rule == signex_erc::RuleKind::BadHierSheetPin)

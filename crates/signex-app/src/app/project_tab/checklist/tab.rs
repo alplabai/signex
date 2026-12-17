@@ -6,7 +6,7 @@
 //! and asks who the user is (for Mine and the history), both off the UI
 //! thread.
 
-use iced::widget::container;
+use iced::widget::{container, responsive};
 use iced::{Element, Length, Task, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::text;
@@ -82,20 +82,15 @@ impl Signex {
         Task::batch([self.ask_user_identity(), self.read_checklist_templates(id)])
     }
 
-    /// The project whose Design Checklist tab the main window shows.
-    pub(crate) fn design_checklist_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
-        if !is_main {
-            return None;
-        }
-        let docs = &self.document_state;
-        docs.tabs
-            .get(docs.active_tab)
-            .and_then(|tab| tab.kind.as_design_checklist())
+    /// The Design Checklist tab of `project_id`, laid out for the width it
+    /// gets: the table's columns fit it (#3939).
+    pub(crate) fn view_design_checklist_tab(&self, project_id: ProjectId) -> Element<'_, Message> {
+        responsive(move |size| self.design_checklist_tab_at(project_id, size.width)).boxed()
     }
 
-    /// The Design Checklist tab of `project_id`. A tab whose project is gone
-    /// renders a short note instead.
-    pub(crate) fn view_design_checklist_tab(&self, project_id: ProjectId) -> Element<'_, Message> {
+    /// The tab of `project_id` for a body `width` wide. A tab whose project
+    /// is gone renders a short note instead.
+    fn design_checklist_tab_at(&self, project_id: ProjectId, width: f32) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return container(
@@ -120,6 +115,7 @@ impl Signex {
             choices: &choices,
             i18n: self.ui_state.i18n.as_ref(),
             tokens,
+            width,
         };
         let body = super::view::view(project, state, &seen);
         container(body)

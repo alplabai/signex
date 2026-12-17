@@ -78,7 +78,7 @@ const KINDS: usize = 19;
 fn problem(file: &str, line: u32, kind: ProblemKind) -> ReadProblem {
     ReadProblem {
         at: SourceLine {
-            file: file.to_string(),
+            file: file.into(),
             line,
         },
         kind,

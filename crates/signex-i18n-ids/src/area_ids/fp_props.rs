@@ -77,6 +77,14 @@ define_ids! {
     EDITORS_FP_PROPS_GRID_DISPLAY_DIALOG = "editors-fp-props-grid-display-dialog";
     EDITORS_FP_PROPS_DELETE = "editors-fp-props-delete";
     EDITORS_FP_PROPS_GRID_NONE = "editors-fp-props-grid-none";
+    EDITORS_FP_PROPS_SECTION_GUIDES = "editors-fp-props-section-guides";
+    EDITORS_FP_PROPS_GUIDE_DIRECTION = "editors-fp-props-guide-direction";
+    EDITORS_FP_PROPS_GUIDE_POSITION = "editors-fp-props-guide-position";
+    EDITORS_FP_PROPS_GUIDE_SHOWN_TIP = "editors-fp-props-guide-shown-tip";
+    EDITORS_FP_PROPS_GUIDES_NONE = "editors-fp-props-guides-none";
+    EDITORS_FP_PROPS_GUIDE_ADD = "editors-fp-props-guide-add";
+    EDITORS_FP_PROPS_GUIDE_ADD_TIP = "editors-fp-props-guide-add-tip";
+    EDITORS_FP_PROPS_GUIDE_PLACE_HINT = "editors-fp-props-guide-place-hint";
     EDITORS_FP_PROPS_SECTION_SOLVE = "editors-fp-props-section-solve";
     EDITORS_FP_PROPS_DOF_ZERO = "editors-fp-props-dof-zero";
     EDITORS_FP_PROPS_CONSTRAINTS = "editors-fp-props-constraints";

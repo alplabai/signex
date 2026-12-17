@@ -7,9 +7,9 @@
 //! board of its open documents. Typed text that matches none links to it as
 //! a design object.
 
-use iced::widget::{Column, Row, column, container};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
-use signex_i18n::{MessageId, ids, t};
+use iced::widget::{Column, Row, container};
+use iced::{Alignment, Element, Length, Widget as _};
+use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::project::{ChecklistItem, ChecklistLink};
 use signex_widgets::{text, text_input};
 
@@ -20,10 +20,14 @@ use super::view::{Ctx, result_tone};
 use super::words::{link_words, result_words};
 use super::{ChecklistMsg, message};
 use crate::app::Message;
-use crate::styles::{HAIRLINE, Radii, ti};
+use crate::kit::surface;
+use crate::styles::tokens::muted_text;
+use crate::styles::{Radii, ti};
 
 /// The most picker rows shown at once; the filter box narrows the rest.
 const PICKER_ROWS: usize = 40;
+/// The most gap warnings the card shows whole; a line counts the rest.
+const GAP_LINES: usize = 3;
 
 /// The words of a picker group's heading.
 fn group_words(group: ChoiceGroup) -> MessageId {
@@ -63,6 +67,10 @@ fn card<'a>(ctx: &Ctx, item: &ChecklistItem, link: &ChecklistLink) -> Element<'a
     {
         head = head.push(pill(words, result_tone(result), None, tokens));
     }
+    let mut body: Column<Element<'a, Message>> = Column::new().spacing(SP.s).push(head.boxed());
+    if let Some(gaps) = gap_lines(ctx, item) {
+        body = body.push(gaps);
+    }
     let open = ctx.send(ChecklistMsg::LinkOpenPressed {
         item: item.id.clone(),
     });
@@ -100,20 +108,35 @@ fn card<'a>(ctx: &Ctx, item: &ChecklistItem, link: &ChecklistLink) -> Element<'a
         tokens,
     ));
     let (fill, line) = (ti(tokens.panel_bg), ti(tokens.border));
-    container(column![head, actions].spacing(SP.s))
+    container(body.push(actions.boxed()))
         .width(Length::Fill)
         .padding(SP.m)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
+}
+
+/// Why an incomplete link did not pass, whole and wrapped (#3937): the
+/// first [`GAP_LINES`] warnings about it, then how many more there are;
+/// `None` for any other result.
+fn gap_lines<'a>(ctx: &Ctx, item: &ChecklistItem) -> Option<Element<'a, Message>> {
+    let gaps = ctx.gaps_of(item);
+    if gaps.is_empty() {
+        return None;
+    }
+    let tokens = ctx.tokens;
+    let mut lines: Column<Element<'a, Message>> = Column::new().spacing(SP.xs);
+    for gap in gaps.iter().take(GAP_LINES) {
+        let line = text(UserText::new(gap.to_string()))
+            .size(TS.caption)
+            .color(muted_text(tokens));
+        lines = lines.push(line.boxed());
+    }
+    let more = gaps.len().saturating_sub(GAP_LINES);
+    if more > 0 {
+        let words = t!(ctx.i18n, ids::CHECKLIST_GAPS_MORE, "count" => more);
+        lines = lines.push(note(words, tokens));
+    }
+    Some(lines.boxed())
 }
 
 /// Does `choice` match the picker's filter text `needle` (lower case)?

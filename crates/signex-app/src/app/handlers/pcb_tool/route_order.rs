@@ -14,8 +14,9 @@ use signex_drc::DrcRules;
 use signex_engine::pcb::draw::{self, TrackStyle};
 use signex_engine::pcb::primitive_edit::{ViaEdit, edit_vias};
 use signex_engine::pcb::route::{
-    LegRequest, LoopRemoval, PadAt, PadEnd, RouteDraft, RouteGloss, RouteMode, RoutedLeg,
-    SEARCH_BUDGET, copper_under, end_via, join_pads, pad_end, start_on_copper, via_pad_end,
+    GlossSkip, LegRequest, LoopRemoval, PadAt, PadEnd, RouteDraft, RouteGloss, RouteMode,
+    RoutedLeg, SEARCH_BUDGET, copper_under, end_via, gloss_skip, join_pads, pad_end,
+    start_on_copper, via_pad_end,
 };
 use signex_engine::pcb::{BoardCommand, BoardItem, BoardItemId};
 use signex_i18n::{Arg, Translatable, ids, t};
@@ -61,12 +62,14 @@ pub(crate) struct RouteOrder {
 }
 
 /// What an order landed, or for a dry run would land: the route, the items
-/// of the old runs it took off, and the tracks gloss moved (#3498).
+/// of the old runs it took off, the tracks gloss moved (#3498), and why
+/// a gloss asked for did not run at all (#3547).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RouteLanded {
     pub made: RouteMade,
     pub removed: Vec<BoardItemId>,
     pub glossed: Vec<Uuid>,
+    pub gloss_skipped: Option<GlossSkip>,
 }
 
 /// What an order made, or for a dry run would make.
@@ -111,7 +114,7 @@ impl Signex {
         path: &Path,
         order: &RouteOrder,
     ) -> Result<RouteLanded, Translatable> {
-        let (made, commands, removed, glossed) = {
+        let (made, commands, removed, glossed, gloss_skipped) = {
             let board = self
                 .document_state
                 .pcb_board(path)
@@ -142,6 +145,7 @@ impl Signex {
                 laid: &laid,
                 pinned: first_and_last(&order.points),
             };
+            let gloss_skipped = gloss_skip(board, &made.draft, inputs.efforts, &classes);
             let glossed = match checked_route_gloss(&inputs, &made.draft) {
                 Some(landing) => {
                     let moved = moved_by_gloss(&made.draft, &landing);
@@ -165,13 +169,14 @@ impl Signex {
                 })?;
                 commands.push(join);
             }
-            (made, commands, removed, glossed)
+            (made, commands, removed, glossed, gloss_skipped)
         };
         let revision = self.land_order(path, order.tool, commands, order.dry_run)?;
         Ok(RouteLanded {
             made: RouteMade { revision, ..made },
             removed,
             glossed,
+            gloss_skipped,
         })
     }
 

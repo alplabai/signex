@@ -28,7 +28,7 @@ impl Signex {
         if let Err(refusal) = self.refuse_while_project_moves(&saved.file, "save the snippet to") {
             return (not_written(&saved, refusal.to_string()), Task::none());
         }
-        let waiting = if self.agent.from_view {
+        let waiting = if args.context.from_view {
             None
         } else {
             match AppCommandId::new("save_snippet") {
@@ -90,7 +90,7 @@ impl Signex {
         let answered = match waiting {
             Some(waiting) => {
                 let document = saved.document.clone();
-                self.finish_waiting_command(waiting, &document, |_| outcome)
+                self.finish_completed_command(waiting, &document, |_| outcome)
             }
             None => Task::none(),
         };
@@ -127,6 +127,23 @@ impl Signex {
         ];
         let (outcome, task) = translator::run(self, "save_snippet", &sheet, operands);
         if let CommandOutcome::Disabled { reason } = outcome {
+            let why = reason.render(&self.ui_state.i18n);
+            self.refuse_snippet(&what, &why);
+        }
+        task
+    }
+
+    /// Save as Snippet run again on the reuse listing it waited for (#3756):
+    /// as the person, as `translator::run` runs it, so the name finds its
+    /// file in any extension case; a refusal is said in Messages.
+    pub(super) fn save_selection_on_listing(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Task<Message> {
+        let (outcome, task) = translator::rerun(self, command, args);
+        if let CommandOutcome::Disabled { reason } = outcome {
+            let what = t!(self.ui_state.i18n, command_ids::CMD_MENU_SAVE_SNIPPET).into_string();
             let why = reason.render(&self.ui_state.i18n);
             self.refuse_snippet(&what, &why);
         }
@@ -194,6 +211,7 @@ fn write_snippet_task(
     let file = saved.file.clone();
     Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (write_snippet does file IO itself; census edit rule)
             tokio::task::spawn_blocking(move || store::write_snippet(&file, &text, overwrite))
                 .await
                 .unwrap_or_else(|error| Err(format!("the write did not finish: {error}")))

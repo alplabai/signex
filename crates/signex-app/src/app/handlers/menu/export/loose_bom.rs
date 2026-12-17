@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use signex_output::ExportContext;
 
 use super::{ExportIssues, build_scope};
+use crate::app::sheet_templates::TemplateSet;
 use crate::app::state::DocumentState;
 use crate::app::state::scope::{CaseFold, path_key_with};
 
@@ -27,14 +28,16 @@ pub(super) fn loose_bom_scope(
     let unowned = document_state.unowned_engine_paths();
     let tops = loose_tops(document_state, &unowned, fold);
 
-    let (mut ctx, mut issues) = build_scope(document_state, source)?;
+    // A BOM prints no frame: the cross-reference zones are not read.
+    let templates = TemplateSet::default();
+    let (mut ctx, mut issues) = build_scope(document_state, source, &templates)?;
     let mut sheets = Vec::new();
     for top in &tops {
         let closure = closure_keys(document_state, top, &unowned, fold);
         let (run, run_issues) = if top.as_path() == source {
             (ctx.clone(), None)
         } else {
-            let (run, run_issues) = build_scope(document_state, top)?;
+            let (run, run_issues) = build_scope(document_state, top, &templates)?;
             (run, Some(run_issues))
         };
         sheets.extend(

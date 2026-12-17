@@ -10,7 +10,7 @@ use signex_engine::pcb::BoardItemId;
 use signex_engine::pcb::lock::is_locked;
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use uuid::Uuid;
 
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -56,7 +56,7 @@ fn board() -> PcbBoard {
         locked: false,
         end_cap: Default::default(),
     });
-    board.free.dimensions.push(LinearDimension::new(
+    board.free.dimensions.push(BoardDimension::new(
         DIMENSION,
         Point::new(0.0, 20.0),
         Point::new(10.0, 20.0),

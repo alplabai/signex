@@ -48,6 +48,7 @@ define_ids! {
     NOTICE_ROW_NOT_SAVED = "notice-row-not-saved";
     NOTICE_PROJECT_ADD_LIBRARY_UNAVAILABLE = "notice-project-add-library-unavailable";
     NOTICE_GLOBAL_LIBRARIES_NOT_SAVED = "notice-global-libraries-not-saved";
+    NOTICE_GLOBAL_LIBRARIES_NOT_READ = "notice-global-libraries-not-read";
     NOTICE_GLOBAL_LIBRARIES_STILL_LISTED = "notice-global-libraries-still-listed";
     NOTICE_LIBRARY_CANNOT_OPEN = "notice-library-cannot-open";
     NOTICE_LIBRARY_CANNOT_ADD = "notice-library-cannot-add";
@@ -71,8 +72,6 @@ define_ids! {
     NOTICE_CHILD_SHEET_NO_FOLDER = "notice-child-sheet-no-folder";
     NOTICE_PASTE_READ_ONLY = "notice-paste-read-only";
     NOTICE_EDIT_LEASE_REFUSED = "notice-edit-lease-refused";
-    NOTICE_NOT_EXCLUDED = "notice-not-excluded";
-    NOTICE_NOT_EXCLUDED_UNSAVED = "notice-not-excluded-unsaved";
     NOTICE_EXCLUDE_NOT_A_PAGE = "notice-exclude-not-a-page";
     NOTICE_DELETE_PLACED_ELSEWHERE = "notice-delete-placed-elsewhere";
     NOTICE_DELETE_PLACEMENT_UNKNOWN = "notice-delete-placement-unknown";
@@ -100,6 +99,7 @@ define_ids! {
     NOTICE_SAVE_ALL_LIBRARY_KEPT = "notice-save-all-library-kept";
     NOTICE_SAVE_ALL_FAILED = "notice-save-all-failed";
     NOTICE_SAVE_ALL_QUIT_HELD = "notice-save-all-quit-held";
+    NOTICE_SAVE_ALL_EXCLUDE_KEPT = "notice-save-all-exclude-kept";
     NOTICE_VCS_AUTO_COMMIT_OFF = "notice-vcs-auto-commit-off";
     NOTICE_VCS_PROJECT_CLOSED = "notice-vcs-project-closed";
     NOTICE_IMPORT_RUNNING = "notice-import-running";
@@ -140,6 +140,7 @@ define_ids! {
     NOTICE_EDIT_LOCKED_SKIPPED = "notice-edit-locked-skipped";
     NOTICE_EDIT_READ_ONLY = "notice-edit-read-only";
     NOTICE_EDIT_THIS_SHEET = "notice-edit-this-sheet";
+    NOTICE_EDIT_LIBRARY_DEVICE = "notice-edit-library-device";
     NOTICE_EDIT_ITEM_LOCKED_ONE = "notice-edit-item-locked-one";
     NOTICE_EDIT_ITEM_LOCKED_MANY = "notice-edit-item-locked-many";
     NOTICE_EDIT_COMMAND_EXECUTION_FAILED = "notice-edit-command-execution-failed";

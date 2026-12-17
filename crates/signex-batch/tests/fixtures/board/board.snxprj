@@ -1,0 +1,14 @@
+{
+  "format": "snxprj/1",
+  "name": "board",
+  "dir": "",
+  "schematic_root": "main.snxsch",
+  "pcb_file": "board.snxpcb",
+  "sheets": [
+    { "name": "main", "filename": "main.snxsch" }
+  ],
+  "variant_definitions": [],
+  "active_variant": null,
+  "libraries": [],
+  "enable_git": false
+}

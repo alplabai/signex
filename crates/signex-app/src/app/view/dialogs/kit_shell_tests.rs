@@ -73,6 +73,7 @@ fn open_quit(app: &mut Signex) {
     app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
         dirty_paths: vec![std::path::PathBuf::from("a.snxsch")],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
 }
 

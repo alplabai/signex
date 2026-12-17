@@ -5,13 +5,14 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 use signex_types::check::{
-    CheckReport, Finding, RequirementVerdict, Severity, VerdictStatus, WaivedFinding,
+    BOM_RUN, CheckReport, DRC_RUN, ERC_RUN, Finding, RequirementNote, RequirementReads,
+    RequirementVerdict, Severity, VerdictStatus, WaivedFinding,
 };
 use signex_types::project::{Requirement, RequirementEntry, WAIVER_KEY};
 
 use crate::{
-    Facts, Miss, REQUIREMENTS_CHECK, entry_label, entry_rule, evaluate, finding, rule_set,
-    run_warnings,
+    Facts, Miss, Needs, REQUIREMENTS_CHECK, entry_label, entry_rule, evaluate, finding, rule_set,
+    run_cautions, run_only, run_warnings,
 };
 
 /// What the run has found so far.
@@ -21,8 +22,11 @@ struct Run {
     waived: Vec<WaivedFinding>,
     passed: Vec<String>,
     verdicts: Vec<RequirementVerdict>,
-    /// Turned-off entries and waivers that waive nothing, for `warnings`.
-    notes: Vec<String>,
+    /// Turned-off entries and waivers that waive nothing, for `warnings`,
+    /// each with its requirement's id.
+    notes: Vec<RequirementNote>,
+    /// What each evaluated requirement reads (#3937).
+    reads: Vec<RequirementReads>,
 }
 
 /// The entry being checked.
@@ -58,7 +62,7 @@ impl Entry<'_> {
 
 /// See [`crate::check_report`].
 pub(crate) fn check_report(facts: &Facts) -> CheckReport {
-    let only = facts.only.as_deref().map(str::trim);
+    let only = run_only(facts.only.as_deref());
     let mut run = Run::default();
     let mut seen: HashSet<&str> = HashSet::new();
     if facts.unreadable_list {
@@ -67,6 +71,7 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         let finding = finding(facts, "req::requirements", Severity::Error, "", miss);
         run.findings.push(finding);
     }
+    let mut named = false;
     for (index, entry) in facts.requirements.iter().enumerate() {
         // Readable or not, an entry's id is taken; a later entry with the
         // same id is not checked and its rule never counts as passed.
@@ -75,6 +80,7 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         if only.is_some() && id != only {
             continue;
         }
+        named = true;
         let at = Entry {
             index,
             entry,
@@ -84,13 +90,38 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         };
         run.entry(facts, &at, repeated);
     }
-    let mut warnings = facts.warnings.clone();
-    if facts.requirements.is_empty() && !facts.unreadable_list && only.is_none() {
-        warnings.push("The project lists no requirements".to_string());
+    // A run of one id that no entry has checked nothing: not a pass.
+    if let Some(only) = only
+        && !named
+        && !facts.unreadable_list
+    {
+        let message = format!("No requirement has the id {only}, so none was checked");
+        let miss = Miss::new(message).with("only", json!(only));
+        let finding = finding(facts, "req::requirements", Severity::Error, "only", miss);
+        run.findings.push(finding);
     }
-    warnings.extend(run.notes);
-    warnings.extend(run_warnings("ERC", facts.erc.as_ref()));
-    warnings.extend(run_warnings("DRC", facts.drc.as_ref()));
+    let mut warnings = facts.warnings.clone();
+    // This crate's own notes and the BOM's are the requirements' alone
+    // (#3937): the checklist's ERC and DRC links leave them out.
+    let mut notes: Vec<RequirementNote> = facts
+        .bom_warnings
+        .iter()
+        .map(|warning| RequirementNote::bom(warning.as_str()))
+        .collect();
+    if facts.requirements.is_empty() && !facts.unreadable_list && only.is_none() {
+        notes.push(RequirementNote::own(
+            "The project lists no requirements",
+            None,
+        ));
+    }
+    notes.extend(run.notes);
+    warnings.extend(notes.iter().map(|note| note.text.clone()));
+    warnings.extend(run_warnings(ERC_RUN, facts.erc.as_ref()));
+    warnings.extend(run_warnings(DRC_RUN, facts.drc.as_ref()));
+    // A DRC caution stays a caution here, so it does not make this run
+    // incomplete (#3919).
+    let mut cautions = run_cautions(ERC_RUN, facts.erc.as_ref());
+    cautions.extend(run_cautions(DRC_RUN, facts.drc.as_ref()));
     CheckReport::new(
         REQUIREMENTS_CHECK,
         run.findings,
@@ -98,9 +129,27 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         Vec::new(),
         warnings,
     )
+    .with_cautions(cautions)
+    .with_requirement_notes(notes)
+    .with_requirement_reads(run.reads)
+    .with_made_runs(made_runs(facts))
     .with_passed(run.passed)
     .with_verdicts(run.verdicts)
     .with_rule_set(rule_set(facts))
+}
+
+/// The runs of other checks `facts` hold, finished or not, by the names
+/// their warnings carry, and the BOM when the app built it.
+fn made_runs(facts: &Facts) -> Vec<String> {
+    [
+        (ERC_RUN, facts.erc.is_some()),
+        (DRC_RUN, facts.drc.is_some()),
+        (BOM_RUN, facts.parts.is_some() || facts.bom.is_some()),
+    ]
+    .into_iter()
+    .filter(|(_, made)| *made)
+    .map(|(run, _)| run.to_string())
+    .collect()
 }
 
 impl Run {
@@ -149,8 +198,14 @@ impl Run {
             let mut verdict = at.verdict(VerdictStatus::NotChecked);
             verdict.reason = Some(message.clone());
             self.verdicts.push(verdict);
-            self.notes.push(message);
+            self.notes.push(RequirementNote::own(message, at.id));
             return;
+        }
+        if let Some(id) = at.id {
+            self.reads.push(RequirementReads {
+                id: id.to_string(),
+                runs: Needs::of_kind(&requirement.kind).runs(),
+            });
         }
         self.evaluated(facts, at, requirement);
     }
@@ -189,10 +244,11 @@ impl Run {
             .as_ref()
             .filter(|waiver| waiver.applies());
         if requirement.waiver.is_some() && waiver.is_none() {
-            self.notes.push(format!(
+            let message = format!(
                 "Requirement {}'s waiver gives no reason, so it waives nothing",
                 at.label
-            ));
+            );
+            self.notes.push(RequirementNote::own(message, at.id));
         }
         let waiver = waiver.map(|waiver| waiver_json(at, &waiver.reason));
         let mut verdict = at.verdict(status);

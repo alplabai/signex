@@ -26,6 +26,8 @@ const SHOWN: &str = "1.270";
 enum Leave {
     Enter,
     ClickElsewhere,
+    /// Esc backs out of the field (#3519).
+    Escape,
 }
 
 /// The board's snap grid in the document.
@@ -71,8 +73,25 @@ fn type_into(app: &Signex, field: Rectangle, typed: &str, leave: Leave) -> Vec<P
             ui.point_at(Point::new(2.0, WINDOW.height - 2.0));
             let _ = ui.simulate(iced_test::simulator::click());
         }
+        Leave::Escape => {
+            let _ = ui.tap_key(Key::Named(Named::Escape));
+        }
     }
     ui.into_messages().collect()
+}
+
+/// The keypad's decimal key on a comma layout: it types `,`.
+fn keypad_decimal_comma() -> iced::Event {
+    use iced::keyboard::{self, Location, key};
+    iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Character(",".into()),
+        modified_key: Key::Character(",".into()),
+        physical_key: key::Physical::Code(key::Code::NumpadDecimal),
+        location: Location::Numpad,
+        modifiers: keyboard::Modifiers::default(),
+        text: Some(",".into()),
+        repeat: false,
+    })
 }
 
 fn send_all(app: &mut Signex, messages: Vec<PanelMsg>) {
@@ -132,6 +151,31 @@ fn the_header_field_sets_the_grid_on_enter() {
     assert_applied(&mut app, &path, &messages);
 }
 
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// step field, so `0`, keypad decimal, `25`, Enter sets a 0.25 grid.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_step_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = shown_app(dir.path());
+    let field = step_fields(&app)[0];
+    let ctx = app.document_view.panel_ctx.clone();
+    let settings = iced::Settings::default();
+    let mut ui: Simulator<'_, PanelMsg> =
+        Simulator::with_size(settings, WINDOW, view_properties(&ctx));
+    ui.point_at(field.center());
+    let _ = ui.simulate(iced_test::simulator::click());
+    for _ in 0..SHOWN.len() {
+        let _ = ui.tap_key(Key::Named(Named::Backspace));
+        let _ = ui.tap_key(Key::Named(Named::Delete));
+    }
+    let _ = ui.typewrite("0");
+    let _ = ui.simulate([keypad_decimal_comma()]);
+    let _ = ui.typewrite("25");
+    let _ = ui.tap_key(Key::Named(Named::Enter));
+    let messages: Vec<PanelMsg> = ui.into_messages().collect();
+    assert_applied(&mut app, &path, &messages);
+}
+
 /// The edit Caner lost: a value typed, then a click elsewhere, not Enter.
 #[test]
 fn the_header_field_sets_the_grid_when_left() {
@@ -187,4 +231,44 @@ fn an_extra_grid_step_applies_when_left() {
     assert_eq!(extra(&app).1, 0.3, "the extra grid's step");
     let _ = app.update(Message::Edit(EditMsg::Undo));
     assert_eq!(extra(&app).1, 0.375, "one undo step");
+}
+
+/// #3519: Esc backs out of the header field. The blur that Esc causes
+/// applies nothing: the grid, the dirty flag and the draft are as before.
+#[test]
+fn esc_in_the_header_field_drops_the_typed_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = shown_app(dir.path());
+    assert_eq!(app.document_state.dirty_document_count(), 0);
+    let fields = step_fields(&app);
+    let messages = type_into(&app, fields[0], "0.05", Leave::Escape);
+    send_all(&mut app, messages);
+    assert_eq!(grid(&app, &path), 1.27, "the board's snap grid");
+    assert_eq!(app.ui_state.pcb_board_panel.grid_draft, None);
+    assert_eq!(app.document_state.dirty_document_count(), 0);
+    assert_eq!(step_fields(&app).len(), 1, "the field shows the grid again");
+}
+
+/// #3519: an extra grid's field drops its draft on Esc too.
+#[test]
+fn esc_in_an_extra_grid_field_drops_the_typed_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = shown_app(dir.path());
+    panel(&mut app, PcbBoardMsg::GridAdded);
+    let extra = |app: &Signex| {
+        let board = app.document_state.pcb_board(&path).expect("board");
+        let grid = board.options.grids.first().expect("an extra grid");
+        (grid.uuid, grid.step_mm)
+    };
+    let (id, _) = extra(&app);
+    let step = BoardField::GridStep(id);
+    panel(&mut app, PcbBoardMsg::FieldTyped(step, "0.375".into()));
+    panel(&mut app, PcbBoardMsg::FieldSubmitted(step));
+
+    let fields = fields_showing(&app, "0.375");
+    assert_eq!(fields.len(), 1, "the extra grid's step field: {fields:?}");
+    let messages = type_into(&app, fields[0], "0.3", Leave::Escape);
+    send_all(&mut app, messages);
+    assert_eq!(extra(&app).1, 0.375, "the extra grid's step");
+    assert!(!app.ui_state.pcb_board_panel.drafts.contains_key(&step));
 }

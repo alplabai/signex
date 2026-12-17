@@ -28,6 +28,7 @@ pub(in crate::format) mod kind {
     pub const HARNESS_ENTRY: &str = "harness entry";
     pub const HARNESS_WIRE: &str = "harness wire";
     pub const UNION: &str = "union";
+    pub const TIMING_DIAGRAM: &str = "timing diagram";
     pub const FOOTPRINT: &str = "footprint";
     pub const PAD: &str = "pad";
     pub const TRACK: &str = "track";
@@ -118,6 +119,32 @@ pub enum SheetLoadRepair {
         name: String,
         value: String,
     },
+    /// A timing diagram's `field` held `old`, outside the range a diagram
+    /// takes; it now holds `new` (#3522).
+    TimingValueRepaired {
+        object: RepairedObject,
+        field: &'static str,
+        old: i64,
+        new: i64,
+    },
+    /// A pad given a new uuid off `uuid`, which another pad also held, took
+    /// the one `[extras.pads]` row saved under `uuid` (#3779): the file was
+    /// damaged before this read, and the row may be the other pad's.
+    PadRowShared {
+        object: RepairedObject,
+        uuid: Uuid,
+        /// The footprint the pad is on.
+        owner: Option<String>,
+        /// The pad that kept `uuid`, which read the same row (#3800).
+        kept_by: Option<KeptPad>,
+    },
+}
+
+/// A footprint pad named by its footprint reference and pad number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptPad {
+    pub footprint: String,
+    pub number: String,
 }
 
 impl RepairedObject {
@@ -210,6 +237,41 @@ impl SheetLoadRepair {
             Self::NetParameterInvalid { net, name, value } => format!(
                 "net {net} had parameter {name:?} = {value:?}, a blank, padded or control-character name or a control character in the value; dropped"
             ),
+            Self::TimingValueRepaired {
+                object,
+                field,
+                old,
+                new,
+            } => format!(
+                "{} had {field} {old}, out of range; set to {new}",
+                object.label()
+            ),
+            Self::PadRowShared {
+                object,
+                uuid,
+                owner,
+                kept_by,
+            } => {
+                let on = owner
+                    .as_ref()
+                    .map(|o| format!(" on {} {o}", kind::FOOTPRINT))
+                    .unwrap_or_default();
+                if let Some(KeptPad { footprint, number }) = kept_by {
+                    return format!(
+                        "{}{on} shared uuid {uuid} with {} {number} on {} {footprint}, which kept it, \
+                         so the file was already damaged; the drill shape and extra pad data of \
+                         each may be the other pad's: check both",
+                        object.label(),
+                        kind::PAD,
+                        kind::FOOTPRINT
+                    );
+                }
+                format!(
+                    "{}{on} shared uuid {uuid} with another pad, so the file was already damaged; \
+                     its drill shape and extra pad data may be the other pad's: check them",
+                    object.label()
+                )
+            }
         }
     }
 }

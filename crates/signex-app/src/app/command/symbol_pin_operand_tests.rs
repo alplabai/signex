@@ -150,7 +150,7 @@ fn the_tabs_bulk_edit_and_the_command_leave_the_same_pins() {
         &mut by_tab,
         PinTableMsg::BulkElectricalPicked(Some(PinDirection::Input)),
     );
-    table(&mut by_tab, PinTableMsg::BulkLengthChanged("5,08".into()));
+    table(&mut by_tab, PinTableMsg::BulkLengthChanged("5.08".into()));
     table(&mut by_tab, PinTableMsg::BulkHiddenPicked(Some(true)));
     table(&mut by_tab, PinTableMsg::BulkApplied);
 
@@ -221,6 +221,38 @@ fn a_paste_updates_by_number_through_its_column_map() {
     assert_eq!(pins[2].part_number, 2);
     assert_eq!(pins[2].electrical, PinDirection::Unclassified, "ignored");
     assert_eq!(pins[3].number, "9");
+}
+
+/// #2182: pasted lengths with a comma are not read; the answer counts
+/// them and says why, those pins keep their lengths, and the good length is
+/// applied. A paste without one answers a count of 0 and no reason.
+#[test]
+fn a_paste_answers_how_many_comma_lengths_it_did_not_read() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path(), opamp());
+    let before = pins_of(&app, &path);
+    let answer = answered(edit(
+        &mut app,
+        &path,
+        &[
+            r"paste=1\tA\t3,5\n2\tB\t1,27\n3\tC\t2,5\n9\tD\t5.08",
+            "fields=number,name,length",
+        ],
+    ));
+    assert_eq!(answer["lengths_comma"], 3);
+    assert_eq!(
+        answer["lengths_comma_reason"],
+        "Use '.' as the decimal separator."
+    );
+    let pins = pins_of(&app, &path);
+    for (pin, was) in pins.iter().zip(&before).take(3) {
+        assert_eq!(pin.length, was.length, "{} kept its length", pin.number);
+    }
+    assert!((pins[3].length - 5.08).abs() < 1e-9);
+
+    let answer = answered(edit(&mut app, &path, &[r"paste=9\tE"]));
+    assert_eq!(answer["lengths_comma"], 0);
+    assert_eq!(answer["lengths_comma_reason"], Value::Null);
 }
 
 #[test]

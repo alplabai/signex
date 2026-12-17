@@ -11,11 +11,20 @@ Document Options ▸ Sheet Color, Page Origin and the Page Options Format mode
 | `SchematicSheet.page.color` | `color = "#rrggbbaa"` under `[extras.sheet.page]` | Default: the theme's paper colour, also after a theme switch |
 | `SchematicSheet.page.origin` | `origin = "upper_left"` under `[extras.sheet.page]` | Lower Left |
 | `SchematicSheet.page.format` | `format = "template"` or `"custom"` under `[extras.sheet.page]` | Standard |
+| `SchematicSheet.page_template` | `template = "<id>"` under `[extras.sheet.page]` | No frame template |
 
 The Format mode only chooses which size rows Page Options shows (a named size,
 or typed W / H for Custom); the size itself is the sheet's `paper_size`. A
 build older than #3482 keeps the `format` key as an unknown page key and
 writes it back, showing Standard.
+
+The frame template id (#3510) is kept as written: an id whose template is
+missing is neither dropped nor rewritten on load or save, and a value that is
+not a string, or is empty, reads as no id and is kept raw. No format rung: a
+build older than #3510 keeps `template` as an unknown page key and writes it
+back. `ApplyPageTemplate` sets the id, the Format mode, `paper_size` (size and
+orientation) and `frame` (border and zones) in one undo step; the caller
+resolves the values from the template.
 
 Only values that differ from the default are written, and the table is left
 out when all are at the default, so a sheet that never changed them, and

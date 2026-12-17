@@ -192,6 +192,12 @@ editors-component-column-link = LINK
 # Pin Map Match cell when no footprint is loaded to match against.
 editors-component-no-match = —
 
+# Pin Map Match cell pills: the pin has a pad of its number, is overridden to
+# another pad, or the footprint has no pad $pad for it.
+editors-component-pin-map-pill-by-number = By number
+editors-component-pin-map-pill-override = Override
+editors-component-pin-map-pill-no-pad = No pad '{ $pad }'
+
 ## Symbol editor body and part card.
 
 # Caption in front of the Normal / Alternate body switch.
@@ -489,6 +495,18 @@ editors-fp-props-grid-drag-tip = Drag to change the priority
 editors-fp-props-grid-display-dialog = Display and multiplier…
 editors-fp-props-delete = Delete
 editors-fp-props-grid-none = No grids
+# The Guides section under the Grid Manager (#2727): one read-only row per
+# guide, its direction and position, and a box that shows or hides it.
+editors-fp-props-section-guides = Guides
+editors-fp-props-guide-direction = Direction
+editors-fp-props-guide-position = Position
+editors-fp-props-guide-shown-tip = Shown on the canvas; a hidden guide takes no snap
+editors-fp-props-guides-none = No guides
+# The Guides header's +: a menu of Vertical and Horizontal; a pick arms the
+# next canvas click to place that guide (#2727).
+editors-fp-props-guide-add = +
+editors-fp-props-guide-add-tip = Add guide
+editors-fp-props-guide-place-hint = Place guide: click on the canvas (Esc to cancel)
 editors-fp-props-section-solve = Sketch solve
 # Pill of a fully constrained sketch: no degree of freedom left.
 editors-fp-props-dof-zero = DOF 0
@@ -580,6 +598,24 @@ editors-fp-props-pad-stack-no-paste = { $count ->
         [one] Warning: 1 SMD pad has paste disabled on its copper side and gets no stencil opening: { $pads }
        *[other] Warning: { $count } SMD pads have paste disabled on their copper side and get no stencil opening: { $pads }
     }
+## Component editor parameters and datasheets
+# The Scope column of the parameter grid: a template slot that must be set,
+# one that may be, and a parameter the template does not list.
+editors-component-scope-required = Required
+editors-component-scope-optional = Optional
+editors-component-scope-custom = Custom
+# Beside the Parameters heading. $class is the component's class name.
+editors-component-parameters-no-class = no class
+editors-component-parameters-class = class: { $class }
+editors-component-parameters-class-no-template = class: { $class }, no template
+# Status column of a required parameter with no value.
+editors-component-parameters-missing-value = Missing value
+editors-component-datasheets-intro = The first document is the primary; the schematic opens it.
+# Role badge of a datasheet card: the first document, then every other.
+editors-component-datasheets-primary = Primary
+editors-component-datasheets-document = Document
+editors-component-datasheets-upload-pdf = Upload PDF…
+editors-component-datasheets-no-pdf = No PDF attached yet.
 ## Component editor empty states
 editors-component-alternates-empty = No alternate drawings; the row uses its default symbol only.
 editors-component-datasheets-empty = No datasheet on this component yet.
@@ -832,6 +868,12 @@ editors-component-pin-map-shared-near-pad = Pins { $pins } are all near pad { $p
 editors-component-pin-map-pad-taken = { $count ->
     [one] Pin { $pin } ({ $name }) equals pad { $pad }, but pin { $others } stays on it, so its pad is picked by hand.
    *[other] Pin { $pin } ({ $name }) equals pad { $pad }, but pins { $others } stay on it, so its pad is picked by hand.
+}
+# A suggestion accepted after another pin was put on its pad: it was not
+# set. $others lists the pin numbers on that pad; $count is how many.
+editors-component-pin-map-suggestion-taken = { $count ->
+    [one] Pin { $pin } ({ $name }) was not set to pad { $pad }: pin { $others } is on it now, so its pad is picked by hand.
+   *[other] Pin { $pin } ({ $name }) was not set to pad { $pad }: pins { $others } are on it now, so its pad is picked by hand.
 }
 # How many suggestions wait below. $count is a whole number.
 editors-component-pin-map-suggested-count = { $count ->
@@ -1270,6 +1312,8 @@ editors-sketch-role-component-anchor = Component anchor
 # Bake preview rows of a board sketch.
 editors-sketch-target-mechanical = Mechanical
 editors-sketch-target-component-anchors = Anchors
+# The footprint's 3D body outline, from the BodyTop plane.
+editors-sketch-target-body-outline = 3D body
 # The footprint editor bar's mode switch (mockup row 187): a two-state segment and a
 # 3D toggle beside it.
 editors-mode-footprint = Footprint
@@ -1405,6 +1449,18 @@ editors-pin-table-field-description = Description
 editors-pin-table-field-ignore = Ignore
 # Messages panel: a bulk length that was not written. $value is what was typed.
 editors-pin-table-length-refused = Pin length { $value } was not applied: a pin cannot have that length.
+# Messages panel: a bulk length typed with a comma (#2182); nothing was
+# applied. The sentence after the colon is command_operands.ftl's
+# command-operand-number-comma-decimal, by reference.
+editors-pin-table-length-comma = Pin length not applied: { command-operand-number-comma-decimal }
+# Messages panel, once per paste: how many pasted pin lengths held a comma
+# and were not read (#2182). The sentence after the colon is
+# command-operand-number-comma-decimal, by reference.
+editors-pin-table-paste-lengths-comma =
+    { $count ->
+        [one] { $count } pin length not read
+       *[other] { $count } pin lengths not read
+    }: { command-operand-number-comma-decimal }
 # library-dialog-polish
 # The header of the symbol editor's Place Pin dropdown (mockup row 141): the
 # type picked under it stays for every following pin.
@@ -1416,6 +1472,22 @@ editors-symbol-bar-needs-three = Select three or more items first.
 editors-symbol-bar-rotate-one = Rotate turns one pin or graphic: select just one.
 editors-symbol-bar-drag-is-move = A symbol has no wires to stretch, so Drag is the same as Move.
 editors-symbol-bar-unavailable = Not available in the symbol editor yet.
+# The symbol editor's Snap menu (#3506, mockup row #226): its header, one
+# checked row per snap target, and the caption under the rows.
+editors-symbol-snap-header = Snap targets
+editors-symbol-snap-pin-tips = Pin Tips
+editors-symbol-snap-line-ends = Line Endpoints
+editors-symbol-snap-arc-centres = Arc Centres
+editors-symbol-snap-text-origins = Text Origins
+editors-symbol-snap-session-note = For this session only; a new session starts with all four on.
+# The label beside the ring at a snap point on the symbol canvas. $number
+# and $name are the pin's number and name.
+editors-symbol-snap-tag-pin = Pin tip · pin { $number } { $name }
+# The same for a pin with no name.
+editors-symbol-snap-tag-pin-unnamed = Pin tip · pin { $number }
+editors-symbol-snap-tag-line-end = Line endpoint
+editors-symbol-snap-tag-arc-centre = Arc centre
+editors-symbol-snap-tag-text-origin = Text origin
 # Why edit_symbol_pins (#2817) and the symbol_draw_* commands (#2838) did
 # nothing: the symbol file they name has no open editor.
 editors-symbol-file-not-open = the symbol file is not open

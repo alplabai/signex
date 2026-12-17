@@ -205,11 +205,8 @@ impl Timeline {
     }
 }
 
-/// `cell` quoted when it holds a comma, a quote or a line break.
+/// `cell` quoted when it holds a comma, a quote or a line break, a
+/// spreadsheet formula lead neutralised (`signex_types::csv_cell`).
 fn csv_cell(cell: &str) -> String {
-    if cell.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", cell.replace('"', "\"\""))
-    } else {
-        cell.to_string()
-    }
+    signex_types::csv_cell::encode(cell)
 }

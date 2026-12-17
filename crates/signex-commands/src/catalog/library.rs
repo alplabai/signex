@@ -86,6 +86,15 @@ const FOOTPRINT_ALIGN_PADS: &[Operand] = &[
     optional("vertical", OperandKind::Text),
 ];
 
+/// The sketch drag on a named entity (SS-0b part 4, #3720): the open
+/// footprint `document`, the sketch Point or Line `entity` (its id) and the
+/// offset `by`.
+const FOOTPRINT_SKETCH_MOVE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("entity", OperandKind::Text),
+    required("by", OperandKind::Point),
+];
+
 /// Document Options (mockup row 132): the open `library` (its id or
 /// `.snxlib` path) and the settings to change; one left out keeps its value.
 const LIBRARY_DOCUMENT_OPTIONS: &[Operand] = &[
@@ -191,6 +200,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_ONLY,
         // The browser searches distributors and library servers.
         needs_network: true,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -201,6 +211,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -211,6 +222,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -221,6 +233,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -231,6 +244,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -241,6 +255,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -251,6 +266,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -261,6 +277,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #3132: Tools ▸ Attach STEP Model…, the file dialog of the footprint
@@ -273,6 +290,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -358,6 +376,19 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         operands: FOOTPRINT_ALIGN_PADS,
         ..CommandMetadata::DEFAULT
     },
+    // SS-0b part 4 (#3720): one sketch drag tick on a named Point or Line;
+    // its solve is owed work, admitted again before it counts (ADR-0008 D9).
+    CommandMetadata {
+        id: "footprint_sketch_move",
+        category: "modify",
+        label: command_ids::CMD_FOOTPRINT_SKETCH_MOVE,
+        menu_label: None,
+        group: CommandGroup::ThreeD,
+        enable: Enablement::RequiresDocument(DocumentKind::Footprint),
+        flags: CommandFlags::MUTATES,
+        operands: FOOTPRINT_SKETCH_MOVE,
+        ..CommandMetadata::DEFAULT
+    },
     // #3013: the library dialogs' actions (mockup rows 132-138), each run
     // through the dialog's own messages. See docs/CLI.md, "Library dialogs".
     CommandMetadata {
@@ -369,6 +400,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: LIBRARY_DOCUMENT_OPTIONS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -427,6 +459,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_ADD_ROW,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -438,6 +471,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_SET_ROW,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -449,6 +483,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_REMOVE_ROW,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -460,6 +495,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_SET_STATE,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -471,6 +507,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_SET_PART,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     // Mockup row 220 (#3256): Pad Actions ▸ Renumber Pads…, a tool mode of the
@@ -483,6 +520,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
 ];

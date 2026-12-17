@@ -1,9 +1,15 @@
 //! Off-thread, per-file-ordered document writes (#859).
 //!
-//! "Per file" means per *ledger key* ([`ledger_key`]), not per `PathBuf`, so
-//! two spellings of one file on a case-insensitive volume share one ordering
-//! slot (#1112). The ledger, the in-flight set and the follow-ups are keyed
-//! by it; the `PathBuf` stays the write target.
+//! "Per file" means per *ledger key* ([`order_key`]), not per `PathBuf`, so
+//! two spellings of one file share one ordering slot (#1112, #3651). The
+//! ledger, the in-flight set and the follow-ups are keyed by it; the
+//! `PathBuf` stays the write target.
+//!
+//! The key over-folds, which is the data-loss-safe direction (ADR-0003 D6
+//! exception) only for ordering: two distinct files can share one slot, and
+//! [`DocumentSaveJob::run`] then asks the sink on the worker thread whether a
+//! skipped older snapshot names the same file as the newer write. Only true
+//! (or unknowable) aliases are `Superseded`; distinct files are both written.
 //!
 //! The UI thread serialises the document (a consistent snapshot) and asks
 //! [`DocumentSaves::begin`] for a [`DocumentSaveJob`]; the job performs the
@@ -16,27 +22,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 
-/// The key a write to `path` is ordered under.
-///
-/// Deliberately independent of every project and volume-probe state: the key
-/// of one spelling must never change between two saves, or the older write
-/// could land last under a different key (the project owner and its probed
-/// fold both change while a write is in flight). It therefore ALWAYS folds
-/// case (full Unicode lowercase) and, on Windows, normalises `\\` to `/`.
-/// Over-folding is the data-loss-safe direction (ADR-0003 D6 exception), but
-/// only for ordering: two distinct case-twin files on a case-sensitive volume
-/// share one slot, and [`DocumentSaveJob::run`] then asks the sink on the
-/// worker thread whether a skipped older snapshot names the same file as the
-/// newer write. Only true (or unknowable) aliases are `Superseded`; distinct
-/// files are both written.
-fn ledger_key(path: &Path) -> String {
-    let key = path.to_string_lossy().to_lowercase();
-    if cfg!(windows) {
-        key.replace('\\', "/")
-    } else {
-        key
-    }
-}
+use signex_types::path_key::order_key;
+
+// The integration tests reach `until_waiting` through `__internal_tests`.
+#[cfg(any(test, feature = "__internal_tests"))]
+mod barrier_observer;
 
 /// Whether two paths name one file on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +43,17 @@ pub enum SameFile {
 /// substitute a recorder.
 pub trait DocumentSink: Send + Sync {
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()>;
+
+    /// Write `bytes` as a new file at `path`: anything there, a dangling
+    /// link included, is left as it is and the write fails with
+    /// [`io::ErrorKind::AlreadyExists`] (#3750). The folder must exist. A
+    /// sink that cannot promise that refuses every new file.
+    fn write_new(&self, path: &Path, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("this sink writes no new files: {}", path.display()),
+        ))
+    }
 
     /// Whether `a` and `b` name one file on disk (same device and inode, or
     /// the platform's file index). The ledger asks only when two different
@@ -78,6 +79,10 @@ impl DocumentSink for AtomicFileSink {
         // A document lives in a folder the project already has; a missing one
         // means it moved, and re-creating it would scatter the sheets (#1828).
         signex_types::atomic_io::atomic_write_existing_dir(path, bytes)
+    }
+
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        crate::io_ports::write_new(path, bytes, false)
     }
 }
 
@@ -158,6 +163,8 @@ struct Ledger {
     /// Jobs handed out and not yet finished (or dropped unrun).
     in_flight: Mutex<usize>,
     idle: Condvar,
+    #[cfg(any(test, feature = "__internal_tests"))]
+    observer: barrier_observer::WaitObserver,
     /// Per ledger key: paths whose own-write hashes a read (or a close) made
     /// stale while a job held the slot. The next holder of the slot applies
     /// them, so the update thread never waits on a write.
@@ -189,6 +196,8 @@ pub struct SaveBarrier(Arc<Ledger>);
 impl SaveBarrier {
     pub fn wait(&self) {
         let mut in_flight = relock(&self.0.in_flight);
+        #[cfg(any(test, feature = "__internal_tests"))]
+        let counted = self.0.observer.arrive(*in_flight);
         while *in_flight > 0 {
             in_flight = self
                 .0
@@ -196,6 +205,17 @@ impl SaveBarrier {
                 .wait(in_flight)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
+        #[cfg(any(test, feature = "__internal_tests"))]
+        self.0.observer.leave(counted);
+    }
+}
+
+#[cfg(any(test, feature = "__internal_tests"))]
+impl SaveBarrier {
+    /// Block until `n` callers are blocked in [`Self::wait`]; panics after a
+    /// hang bound instead of deciding a pass.
+    pub fn until_waiting(&self, n: usize) {
+        self.0.observer.until_waiting(&self.0.in_flight, n);
     }
 }
 
@@ -281,6 +301,22 @@ impl DocumentSaveJob {
     /// reached the sink: that one holds more recent content, so this one
     /// reports [`SaveOutcome::Superseded`] and can never clobber it.
     pub fn run(self) -> Result<SaveOutcome, String> {
+        let path = self.path.clone();
+        self.run_landing(false)?
+            .ok_or_else(|| format!("write {}: something is there already", path.display()))
+    }
+
+    /// [`Self::run`] for a document that has no file yet: the snapshot lands
+    /// only where nothing is, a dangling link included, through
+    /// [`DocumentSink::write_new`] (#3750). `Ok(None)` when something is
+    /// at the path; it is left as it is.
+    pub fn run_as_new_file(self) -> Result<Option<SaveOutcome>, String> {
+        self.run_landing(true)
+    }
+
+    /// The write of [`Self::run`]; `new_file` lands it without replacing
+    /// anything, and `Ok(None)` says something was there.
+    fn run_landing(self, new_file: bool) -> Result<Option<SaveOutcome>, String> {
         let slot = Arc::clone(
             relock(&self.ledger.newest_written)
                 .entry(self.key.clone())
@@ -301,7 +337,7 @@ impl DocumentSaveJob {
             .map(|(newest, _)| newest.sequence)
             .max();
         if newest_match.is_some_and(|newest| self.sequence <= newest) {
-            return Ok(SaveOutcome::Superseded);
+            return Ok(Some(SaveOutcome::Superseded));
         }
         if let Some(expected) = self.expected {
             // A sibling write of this process that already landed is not drift.
@@ -318,17 +354,26 @@ impl DocumentSaveJob {
             if drift == Some(super::DiskDrift::Changed)
                 && let Some(own) = self.separate_own_file()
             {
-                return self.own_file_drift(own, expected, &files);
+                return self.own_file_drift(own, expected, &files).map(Some);
             }
             let written_anyway =
                 self.writes_a_missing_file && drift == Some(super::DiskDrift::Missing);
             if let Some(drift) = drift.filter(|_| !written_anyway) {
-                return Ok(SaveOutcome::DiskChanged(drift));
+                return Ok(Some(SaveOutcome::DiskChanged(drift)));
             }
         }
-        self.sink
-            .write(&self.path, &self.bytes)
-            .map_err(|error| format!("write {}: {error}", self.path.display()))?;
+        let landed = if new_file {
+            self.sink.write_new(&self.path, &self.bytes)
+        } else {
+            self.sink.write(&self.path, &self.bytes)
+        };
+        match landed {
+            Ok(()) => {}
+            Err(error) if new_file && error.kind() == io::ErrorKind::AlreadyExists => {
+                return Ok(None);
+            }
+            Err(error) => return Err(format!("write {}: {error}", self.path.display())),
+        }
         let hash = super::ContentHash::of(&self.bytes);
         // Only a confirmed match is this file's record; an Unknown one may
         // belong to another file and must keep its sequence.
@@ -347,7 +392,7 @@ impl DocumentSaveJob {
                 hash: Some(hash),
             }),
         }
-        Ok(SaveOutcome::Written)
+        Ok(Some(SaveOutcome::Written))
     }
 
     /// The sheet's own file, when this path is another spelling of it that
@@ -465,7 +510,7 @@ impl DocumentSaves {
     /// waits for a running job: when one holds the file's slot the request is
     /// queued and the next holder applies it (see [`Ledger::stale_hashes`]).
     pub fn forget_own_write_hashes(&mut self, path: &Path) {
-        let key = ledger_key(path);
+        let key = order_key(path);
         let slot = relock(&self.ledger.newest_written).get(&key).cloned();
         let Some(slot) = slot else {
             return;
@@ -499,7 +544,7 @@ impl DocumentSaves {
         if baseline == hash {
             return true;
         }
-        let key = ledger_key(path);
+        let key = order_key(path);
         let Some(slot) = relock(&self.ledger.newest_written).get(&key).cloned() else {
             return false;
         };
@@ -520,12 +565,12 @@ impl DocumentSaves {
             return Ok(None);
         };
         let slot = relock(&self.ledger.newest_written)
-            .get(&ledger_key(path))
+            .get(&order_key(path))
             .cloned();
         let known = match slot {
             Some(slot) => {
                 let mut files = relock(&slot);
-                apply_stale_hashes(&self.ledger, &ledger_key(path), &mut files);
+                apply_stale_hashes(&self.ledger, &order_key(path), &mut files);
                 known_hashes(baseline, files.iter().filter(|n| n.path == path))
             }
             None => vec![baseline],
@@ -595,11 +640,11 @@ impl DocumentSaves {
     pub fn begin(&mut self, path: PathBuf, bytes: Vec<u8>) -> DocumentSaveJob {
         self.next_sequence += 1;
         self.newest_begun
-            .insert(ledger_key(&path), self.next_sequence);
+            .insert(order_key(&path), self.next_sequence);
         let in_flight = self.begin_work(path.clone());
         DocumentSaveJob {
             sink: Arc::clone(&self.sink),
-            key: ledger_key(&path),
+            key: order_key(&path),
             path,
             bytes: Arc::new(bytes),
             sequence: self.next_sequence,
@@ -615,14 +660,14 @@ impl DocumentSaves {
     /// that write may declare the in-memory document saved: an older one
     /// finishing says nothing about edits made after the newer began.
     pub fn is_newest_begun(&self, path: &Path, sequence: u64) -> bool {
-        self.newest_begun.get(&ledger_key(path)) == Some(&sequence)
+        self.newest_begun.get(&order_key(path)) == Some(&sequence)
     }
 
     /// Register a write the caller performs itself (a library container
     /// save): the quit barrier waits for the returned guard to drop, and
     /// [`Self::is_saving`] holds until [`Self::finish`].
     pub fn begin_work(&mut self, path: PathBuf) -> InFlight {
-        *self.saving.entry(ledger_key(&path)).or_default() += 1;
+        *self.saving.entry(order_key(&path)).or_default() += 1;
         *relock(&self.ledger.in_flight) += 1;
         InFlight(Arc::clone(&self.ledger))
     }
@@ -654,7 +699,7 @@ impl DocumentSaves {
     /// Repeats by the same editor coalesce; `false` when one was already
     /// queued for that editor.
     pub fn queue_follow_up(&mut self, path: PathBuf, generation: u64) -> bool {
-        let asked = self.follow_ups.entry(ledger_key(&path)).or_default();
+        let asked = self.follow_ups.entry(order_key(&path)).or_default();
         match asked.iter_mut().find(|(asking, _)| *asking == path) {
             Some((_, queued)) if *queued == generation => false,
             Some((_, queued)) => {
@@ -671,15 +716,13 @@ impl DocumentSaves {
     /// Take every follow-up queued under `path`'s key: each asking spelling
     /// with the generation of the editor that asked, oldest ask first.
     pub fn take_follow_ups(&mut self, path: &Path) -> Vec<(PathBuf, u64)> {
-        self.follow_ups
-            .remove(&ledger_key(path))
-            .unwrap_or_default()
+        self.follow_ups.remove(&order_key(path)).unwrap_or_default()
     }
 
     /// Drop the follow-up queued by exactly `path` (a synchronous save
     /// covers it); a sibling spelling's follow-up stays queued.
     pub fn discard_follow_up(&mut self, path: &Path) {
-        let key = ledger_key(path);
+        let key = order_key(path);
         if let Some(asked) = self.follow_ups.get_mut(&key) {
             asked.retain(|(asking, _)| asking != path);
             if asked.is_empty() {
@@ -700,7 +743,7 @@ impl DocumentSaves {
 
     /// The completion message for a write to `path` was handled.
     pub fn finish(&mut self, path: &Path) {
-        let key = ledger_key(path);
+        let key = order_key(path);
         if let Some(count) = self.saving.get_mut(&key) {
             *count -= 1;
             if *count == 0 {
@@ -718,14 +761,14 @@ impl DocumentSaves {
     /// Whether a write to `path`, under any spelling of it, has not been
     /// reported back yet.
     pub fn is_saving(&self, path: &Path) -> bool {
-        self.saving.contains_key(&ledger_key(path))
+        self.saving.contains_key(&order_key(path))
     }
 
     /// Remember that `path`'s snapshot was skipped because a newer write to
     /// the same file landed first.
     pub fn defer_superseded(&mut self, path: PathBuf) {
         self.superseded
-            .entry(ledger_key(&path))
+            .entry(order_key(&path))
             .or_default()
             .push(path);
     }
@@ -733,7 +776,7 @@ impl DocumentSaves {
     /// The spellings recorded by [`Self::defer_superseded`] under `path`'s
     /// key, once no write under it is still owed; empty before that.
     pub fn take_superseded(&mut self, path: &Path) -> Vec<PathBuf> {
-        let key = ledger_key(path);
+        let key = order_key(path);
         if self.saving.contains_key(&key) {
             return Vec::new();
         }
@@ -964,16 +1007,18 @@ mod tests {
         let job = saves.begin("a.snxsch".into(), Vec::new());
         let barrier = saves.barrier();
         let (tx, rx) = std::sync::mpsc::channel();
+        let observer = barrier.clone();
         let waiter = std::thread::spawn(move || {
             barrier.wait();
             tx.send(()).unwrap();
         });
-        assert!(
-            rx.recv_timeout(std::time::Duration::from_millis(150))
-                .is_err()
-        );
+        observer.until_waiting(1);
+        assert!(rx.try_recv().is_err(), "the wait ended with a job unrun");
         job.run().unwrap();
-        rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        // Fails a barrier that never opens; never decides a pass.
+        const OPENS: std::time::Duration = std::time::Duration::from_secs(5);
+        rx.recv_timeout(OPENS)
+            .expect("the barrier opens once the job ran");
         waiter.join().unwrap();
     }
 
@@ -1222,5 +1267,121 @@ mod tests {
         assert_eq!(alias, Some(PathBuf::from("new.snxsch")));
         let stale = saves.alias_of(Path::new("link"), Path::new("/real/old.snxsch"), |_| true);
         assert_eq!(stale, None);
+    }
+
+    /// Decision 1 Stage A: a rename moves the baseline, but the own-write
+    /// record stays in the ledger under the old order key.
+    #[test]
+    fn a_rename_moves_the_baseline_but_leaves_the_own_write_record_on_the_old_path() {
+        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let (old, new) = (PathBuf::from("old.snxsch"), PathBuf::from("new.snxsch"));
+        let mine = super::super::ContentHash::of(b"mine");
+        let other = super::super::ContentHash::of(b"other");
+        saves.begin(old.clone(), b"mine".to_vec()).run().unwrap();
+        saves.set_baseline(old.clone(), mine);
+
+        saves.rekey_disk_records(&old, &new, None);
+
+        assert_eq!(saves.baseline(&new), Some(mine));
+        assert_eq!(saves.baseline(&old), None);
+        saves.set_baseline(new.clone(), other);
+        assert!(
+            !saves.knows(&new, mine),
+            "the record did not move to the new path"
+        );
+        saves.set_baseline(old.clone(), other);
+        assert!(
+            saves.knows(&old, mine),
+            "the record is still kept for the old path"
+        );
+    }
+
+    #[test]
+    #[ignore = "decision 1 Stage A: suspected bug, rekey_disk_records leaves the own-write record under the old key; see ADR-0006 port design decision 1 (Stage A)"]
+    fn after_a_rename_a_later_file_at_the_old_name_is_not_accepted_as_an_own_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = (dir.path().join("old.snxsch"), dir.path().join("new.snxsch"));
+        let mut saves = DocumentSaves::default();
+        saves.begin(old.clone(), b"mine".to_vec()).run().unwrap();
+        std::fs::rename(&old, &new).unwrap();
+        saves.rekey_disk_records(&old, &new, None);
+        // Another file appears at the old name holding the same bytes, and a
+        // document there knows a different state of it.
+        std::fs::write(&old, b"mine").unwrap();
+        let base = Some(super::super::ContentHash::of(b"base"));
+
+        let job = saves.begin(old.clone(), b"later".to_vec()).expecting(base);
+
+        assert_eq!(
+            job.run().unwrap(),
+            SaveOutcome::DiskChanged(super::super::DiskDrift::Changed),
+            "the renamed file's own write was accepted for the file now at the old name"
+        );
+    }
+
+    #[test]
+    fn final_sigma_long_s_and_nfd_spellings_share_one_order_slot() {
+        // Each pair is one file to the identity fold (#3651).
+        let pairs = [
+            ("/w/\u{3c3}.snxsch", "/w/\u{3c2}.snxsch"),
+            ("/w/\u{17f}heet.snxsch", "/w/sheet.snxsch"),
+            ("/w/caf\u{e9}.snxsch", "/w/cafe\u{301}.snxsch"),
+        ];
+        for (older_spelling, newer_spelling) in pairs {
+            let recorder = Arc::new(Recorder::default());
+            let mut saves = DocumentSaves::new(recorder.clone());
+            let older = saves.begin(older_spelling.into(), b"old".to_vec());
+            let newer = saves.begin(newer_spelling.into(), b"new".to_vec());
+            assert_eq!(newer.run().unwrap(), SaveOutcome::Written);
+            assert_eq!(
+                older.run().unwrap(),
+                SaveOutcome::Superseded,
+                "the older write to {older_spelling:?} landed over {newer_spelling:?}"
+            );
+            assert_eq!(*relock(&recorder.0), vec![b"new".to_vec()]);
+        }
+    }
+
+    #[test]
+    fn the_order_key_merges_every_pair_any_case_fold_identifies() {
+        use signex_types::path_key::{CaseFold, fold_key};
+
+        // Letters whose case or normal form the identity fold merges, the
+        // Kelvin and Angstrom look-alikes, U+0345 (a combining mark whose
+        // fold is a letter), a separator and a dot; every name up to three.
+        let alphabet: Vec<char> = "aAsS\u{17f}\u{3c3}\u{3c2}\u{3a3}\u{3b9}\u{399}\u{345}\u{1fbe}\
+             \u{1fb3}\u{1fb4}\u{3b1}e\u{e9}\u{c9}\u{301}\u{e5}\u{c5}\u{212b}kK\u{212a}\u{df}\
+             \u{1e9e}iI\u{130}\u{307}\u{1c4}\u{1c5}\u{1c6}\\."
+            .chars()
+            .collect();
+        let mut level = vec![String::new()];
+        let mut names = Vec::new();
+        for _ in 0..3 {
+            level = level
+                .iter()
+                .flat_map(|name| alphabet.iter().map(move |c| format!("{name}{c}")))
+                .collect();
+            names.extend(level.iter().cloned());
+        }
+        let folds = (0..8u8).map(|bits| CaseFold {
+            fold_case: bits & 1 != 0,
+            backslash_is_separator: bits & 2 != 0,
+            normalize_unicode: bits & 4 != 0,
+        });
+        let folds: Vec<CaseFold> = folds.collect();
+        for name in names.iter().filter(|name| *name != "." && *name != "..") {
+            let path = format!("/w/{name}");
+            let key = order_key(Path::new(&path));
+            for &fold in &folds {
+                // Two paths with one identity key under `fold` share the
+                // order key of that identity key.
+                let identity = fold_key(Path::new(&path), fold);
+                assert_eq!(
+                    order_key(Path::new(&identity)),
+                    key,
+                    "{path:?} and {identity:?} are one file under {fold:?}"
+                );
+            }
+        }
     }
 }

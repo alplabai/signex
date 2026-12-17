@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use signex_history::{DEFAULT_UNDO_DEPTH, History};
 use signex_types::pcb::PcbBoard;
 
+use super::board_tools::restore_touched_rings;
 use super::command::{BoardCommand, BoardPatch};
 use super::error::BoardCommandError;
 use crate::UndoGroupId;
@@ -97,10 +98,23 @@ impl BoardEngine {
             return Ok(Vec::new());
         }
         self.check_lease(&commands)?;
-        // #2507: a radial dimension follows its arc or circle in this step.
+        // #2507, #2906: a dimension follows what it measures in this step;
+        // one that follows an object's move needs where it was before.
+        // #3499: a removed via or pad ring that copper of its net now
+        // touches comes back in this step.
+        // #3915: a whole board put back is a state the history held, as it
+        // was; nothing follows it.
+        let whole = (commands.iter()).any(|c| matches!(c, BoardCommand::ReplaceBoard { .. }));
+        let marks = super::dimension_follow::follow_marks(&self.board);
         let (inverses, patches) = apply_all(&mut self.board, commands)
             .and_then(|(inverses, patches)| {
-                super::dimension_refit::refit_after(&mut self.board, inverses, patches)
+                if whole {
+                    return Ok((inverses, patches));
+                }
+                super::dimension_refit::refit_after(&mut self.board, &marks, inverses, patches)
+                    .and_then(|(inverses, patches)| {
+                        restore_touched_rings(&mut self.board, inverses, patches)
+                    })
             })
             .inspect_err(|error| self.note_failure(error))?;
         // A new edit cuts the redo branch, labels and all.
@@ -174,6 +188,12 @@ impl BoardEngine {
             .any(|(at, g)| *g == group && *at <= position)
     }
 
+    /// Whether any step Undo or Redo can still reach carries `group`: the
+    /// group map holds only the steps the history holds.
+    pub fn holds_group(&self, group: UndoGroupId) -> bool {
+        self.groups.values().any(|g| *g == group)
+    }
+
     /// Undo the newest step. `None` when there is nothing to undo. On error
     /// the board and the history are unchanged.
     pub fn undo(&mut self) -> Result<Option<Vec<BoardPatch>>, BoardCommandError> {
@@ -239,6 +259,11 @@ impl BoardEngine {
     /// The history's timeline position (`History::position`).
     pub(super) fn position(&self) -> usize {
         self.history.position()
+    }
+
+    /// The commands of each undo step, oldest first.
+    pub(super) fn undo_steps(&self) -> &[Vec<BoardCommand>] {
+        self.history.undo_steps()
     }
 
     /// How many undo steps are held now.
@@ -315,16 +340,27 @@ fn apply_all(
                 patches.push(applied.patch);
             }
             Err(error) => {
-                for inverse in inverses.into_iter().rev() {
-                    inverse
-                        .apply(board)
-                        .map_err(|e| BoardCommandError::RollbackFailed(e.to_string()))?;
-                }
+                roll_back(board, inverses)?;
                 return Err(error);
             }
         }
     }
     Ok((inverses, patches))
+}
+
+/// Put back what a refused run did: apply its `inverses`, last first. A
+/// refused inverse leaves the board part-edited and reads as
+/// [`BoardCommandError::RollbackFailed`].
+pub(super) fn roll_back(
+    board: &mut PcbBoard,
+    inverses: Vec<BoardCommand>,
+) -> Result<(), BoardCommandError> {
+    for inverse in inverses.into_iter().rev() {
+        inverse
+            .apply(board)
+            .map_err(|e| BoardCommandError::RollbackFailed(e.to_string()))?;
+    }
+    Ok(())
 }
 
 /// The step that undoes a run whose inverses are `inverses`: the same

@@ -1,8 +1,8 @@
 //! The Filter files field of the Projects panel, the filter itself, and the
 //! card shown when it matches no file.
 
-use iced::widget::{column, container, row, svg};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::widget::{column, container, row};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_widgets::tree_view::TreeNode;
 use signex_widgets::{text, text_input};
@@ -11,6 +11,8 @@ use super::super::graphite::hint_tooltip;
 use super::super::{PanelContext, PanelMsg};
 use super::card::icon_button;
 use super::{ProjectsMsg, SP, TS};
+use crate::kit::form::frameless_input;
+use crate::kit::{inset, svg_glyph::svg_ink};
 use crate::styles::tokens::resolve;
 use crate::styles::{self, ChromeMetrics, ti};
 
@@ -55,13 +57,11 @@ pub(super) fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let r = resolve(tokens);
     let (ink, ink4) = (ti(tokens.text), r.ink4);
     let typed = !ctx.projects_view.filter.is_empty();
-    let glyph = svg(crate::icons::icon_chrome_search(ctx.theme_id))
-        .width(SEARCH_GLYPH)
-        .height(SEARCH_GLYPH)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(if typed { ink } else { ink4 }),
-            ..Default::default()
-        });
+    let glyph = svg_ink(
+        crate::icons::icon_chrome_search(ctx.theme_id),
+        SEARCH_GLYPH,
+        if typed { ink } else { ink4 },
+    );
     let input = text_input(
         t!(i18n, ids::PANELS_PROJECTS_FILTER),
         &ctx.projects_view.filter,
@@ -70,13 +70,7 @@ pub(super) fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     .padding(iced::Padding::ZERO)
     .size(TS.body)
     .width(Length::Fill)
-    .style(move |_: &Theme, _| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..ink },
-    });
+    .style(frameless_input(ink4, ink, ink));
     let mut line = row![glyph.boxed(), input.boxed()]
         .spacing(FIELD_GAP)
         .align_y(iced::Alignment::Center);
@@ -97,7 +91,7 @@ pub(super) fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         ));
     }
     container(line)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .height(ChromeMetrics::DEFAULT.field)
         .align_y(iced::alignment::Vertical::Center)
         .width(Length::Fill)

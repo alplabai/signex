@@ -60,7 +60,7 @@ notebook-tab-errors = { $count ->
 notebook-tab-header-line = +++ header (TOML) · { $count ->
     [one] 1 reference
    *[other] { $count } references
-} · managed by Signex +++
+} · managed by { -brand-name } +++
 notebook-tab-go-to-error = Go to error
 notebook-tab-problems = Problems
 notebook-tab-last-good = last good compile { $time }
@@ -117,7 +117,7 @@ notebook-tab-status-saved = Saved
 notebook-tab-status-saved-at = Saved { $time }
 notebook-tab-status-saving = Saving…
 notebook-tab-status-save-failed = Save failed: { $why }
-notebook-tab-status-read-only = Read-only: a newer Signex wrote this notebook
+notebook-tab-status-read-only = Read-only: a newer { -brand-name } wrote this notebook
 notebook-tab-status-cursor = Ln { $line }, Col { $column } · Typst · UTF-8
 notebook-tab-status-none = No notebook
 
@@ -150,7 +150,7 @@ notebook-tab-empty-note = Creates notebook/design.snxnbk on Save; nothing is wri
 notebook-tab-cmd-because = { $why }
 notebook-tab-cmd-project-closed = the project is no longer open
 notebook-tab-cmd-not-open = the project's Design Notebook is not open: open it with Project ▸ Design Notebook
-notebook-tab-cmd-read-only = the notebook is read-only: a newer Signex wrote it
+notebook-tab-cmd-read-only = the notebook is read-only: a newer { -brand-name } wrote it
 notebook-tab-cmd-compile-stopped = the compile did not finish: { $why }
 notebook-tab-cmd-read-stopped = the notebook read stopped: { $why }
 notebook-tab-cmd-files-unreadable = the notebook files could not be read: { $why }
@@ -180,7 +180,7 @@ notebook-tab-cmd-chapter-held = { $file } is a chapter of the notebook open in i
 notebook-tab-cmd-not-found = { $what } is not in the notebook any more
 notebook-tab-cmd-in-chapter = { $what } is in the chapter { $file }: edit it there
 notebook-tab-cmd-bad-target-ext = `path` is a { $ext } file, not { $value }
-notebook-tab-cmd-snx-target = `path` names a Signex document ({ $value }): pick another file
+notebook-tab-cmd-snx-target = `path` names a { -brand-name } document ({ $value }): pick another file
 notebook-tab-cmd-target-exists = { $value } exists: pass overwrite=true to replace it
 # An export's target is a folder, a device or a pipe (#3250).
 notebook-tab-cmd-target-not-file = { $value } is not a regular file, so it is not replaced
@@ -233,6 +233,8 @@ notebook-tab-strip-references = @
 ## Opened from a Notebook badge (#3092, mockup row 197)
 # $part is the designator or net the badge is on; $block counts from 1.
 notebook-tab-from-schematic = Opened from the schematic at { $part }: block { $block } of { $count }
+# The same for a block with an id; $id is the block's id (DEC-001) (#3470).
+notebook-tab-from-schematic-id = Opened from the schematic at { $part }: block { $block } of { $count } ({ $id })
 notebook-tab-next-block = Next block
 notebook-tab-back-to-schematic = Back to schematic
 ## The Annotations entry on the toolbar (#3386, mockup row 165)
@@ -247,6 +249,50 @@ notebook-tab-folded-lines = { $count ->
     [one] 1 line folded
    *[other] { $count } lines folded
 }
+## Timing blocks (#3522, mockup row 230)
+# The Block dropdown's section heads and its Timing diagram ▸ row.
+notebook-tab-block-annotations = Annotation blocks
+notebook-tab-block-computed = Computed
+notebook-tab-block-timing = Timing diagram
+# The completion under `#wav…`: $typed is what was typed after the `#`.
+notebook-tab-completion-head = Blocks "#{ $typed }" · { $count }
+notebook-tab-completion-timing = Timing diagram (WaveJSON) block
+notebook-tab-completion-register = Register diagram (reg) block
+notebook-tab-completion-keys = Enter inserts · ↑↓ choose · Esc closes
+# The right-click menu of a timing figure on the preview page.
+notebook-tab-timing-copy-svg = Copy as SVG
+notebook-tab-timing-save-svg = Save SVG…
+notebook-tab-timing-show-in-source = Show in source
+notebook-tab-timing-save-title = Save the timing diagram as SVG
+notebook-tab-timing-svg-filter = SVG drawing
+notebook-tab-timing-svg-saved = Saved the timing diagram { $label } to { $path }
+notebook-tab-timing-svg-failed = The timing diagram { $label } was not saved to { $path }: { $why }
+notebook-tab-timing-svg-none = The timing block { $label } has no drawing: { $why }
+# A timing block that is not drawn, in the gutter peek and the Problems strip.
+notebook-tab-timing-no-label = Not drawn: give the block a label.
+notebook-tab-timing-label-not-text = Not drawn: the label is not quoted text, as in label: "rd-handshake".
+notebook-tab-timing-duplicate-label = Not drawn: an earlier timing block already has the label { $label }.
+notebook-tab-timing-no-source = Not drawn: the block holds no ```json raw block.
+notebook-tab-timing-not-json = Not drawn: the raw block is { $language }; a timing block holds ```json.
+notebook-tab-timing-unknown-argument = The argument { $argument } is ignored.
+# $message is the WaveJSON reader's own text, as the page prints it.
+notebook-tab-timing-error = JSON error, line { $line }, column { $column }: { $message }
+notebook-tab-timing-warning = Line { $line }, column { $column }: { $message }
+# The status footer, after the compile result.
+notebook-tab-status-timing-errors = { $count ->
+    [one] 1 timing block does not parse
+   *[other] { $count } timing blocks do not parse
+} · line { $line }
+notebook-tab-status-timing-no-label = { $count ->
+    [one] 1 timing block not drawn: no label
+   *[other] { $count } timing blocks not drawn: no label
+} · line { $line }
+notebook-tab-status-with-timing = { $status } · { $timing }
+# notebook_timing_svg refusals.
+notebook-tab-cmd-timing-no-label = `label` names no timing block of the notebook: { $value }
+notebook-tab-cmd-timing-not-drawn = The timing block { $label } does not read: { $why }
+# notebook_insert kind=timing name=<template>: $templates lists the ids.
+notebook-tab-cmd-bad-template = `name` is no timing template: { $value }; one of { $templates }
 ## The design report tab (#2978, mockup row 201): the report Generate made,
 ## unsaved until Save, with Regenerate, its sections, sources and preview.
 notebook-tab-report-title = Design Report
@@ -284,3 +330,20 @@ notebook-tab-report-close-ask = The design report is not saved. Save writes { $p
 notebook-tab-report-close-save = Save
 notebook-tab-report-close-discard = Discard
 notebook-tab-report-close-cancel = Cancel
+
+## Outline attachments (#3469)
+# The Outline group of the #attachment figures, with how many there are.
+notebook-tab-outline-attachments = Attachments · { $count }
+# The Outline's foot under the attachments: the project folder they are
+# copied into ($folder, `notebook/attachments/`, drawn in mono).
+notebook-tab-outline-attachments-folder = Files in { $folder }
+
+## Design report Export PDF (#3469)
+# The tooltip of Export PDF… on the design report tab's toolbar.
+notebook-tab-report-export-pdf-tip = Export the report's pages as a PDF; nothing is written until you pick the file
+# The export failure notice's detail when the report's PDF could not be
+# made; $why is the PDF writer's or the worker's own words.
+notebook-tab-report-export-failed = The PDF was not exported: { $why }
+# The export failure notice's detail when the project was closed while
+# Export PDF…'s save dialog was open.
+notebook-tab-report-export-project-closed = The PDF was not exported because the project was closed.

@@ -62,6 +62,7 @@ pub fn new_via(board: &PcbBoard, id: Uuid, at: Point) -> Via {
         net: net_under(board, at, u32::MAX),
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     }
@@ -336,6 +337,11 @@ pub use super::draw_free::{
     ArcMode, FREE_PAD_HOLE_MM, FREE_PAD_SIZE_MM, RADIAL_PICK_REACH_MM, arc_points,
     arc_points_about, new_arc, new_dimension, new_free_pad, new_free_pad_on, new_kind_dimension,
     new_radial_dimension,
+};
+
+pub use super::draw_dimension_kinds::{
+    AngularRefusal, EDGE_PICK_REACH_MM, LEADER_PICK_REACH_MM, angular_edge, angular_edges,
+    new_angular_dimension, new_circle_dimension, new_listed_dimension, with_leader_object,
 };
 
 /// Whether the polygon encloses any area, in integer nm (exact): false for

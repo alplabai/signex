@@ -20,6 +20,16 @@ pub(super) fn apply_symbol_move(editor: &mut SymEditor, msg: SymbolEditorMsg) {
     {
         return;
     }
+    // A MoveAll tick only moves for a whole-unit or box selection; any
+    // other selection must not open an undo step for nothing.
+    if matches!(msg, SymbolEditorMsg::MoveAll { .. })
+        && !matches!(
+            editor.gui.selected,
+            Some(SymbolSelection::All | SymbolSelection::Multiple { .. })
+        )
+    {
+        return;
+    }
     if !editor.draft.is_moving() {
         editor.gui.drag_corner_radius = None;
     }
@@ -50,6 +60,7 @@ pub(super) fn apply_symbol_move(editor: &mut SymEditor, msg: SymbolEditorMsg) {
                 );
             }
             _ => {
+                // Only `All` reaches here: other selections returned above.
                 let view = editor.view();
                 crate::library::editor::symbol::state::move_all(
                     editor.primitive_mut(),

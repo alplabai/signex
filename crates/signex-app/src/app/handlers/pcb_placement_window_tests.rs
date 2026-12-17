@@ -9,17 +9,16 @@ use pcb_geom::ClickMode;
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
-use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::state::WindowKind;
 use crate::app::{ContextMenuMsg, InputMsg, Message, PcbMsg, Signex, UiMsg};
 use crate::keymap::{AppCommandId, KeyStroke, KeyToken, Modifiers};
 use crate::menu_bar::MenuMessage;
 use crate::pcb_canvas::PcbCanvasMsg;
+use crate::test_gui::Scene;
 
-const U1: Uuid = Uuid::from_u128(0x10);
+pub(super) const U1: Uuid = Uuid::from_u128(0x10);
 
 /// U1 at (10, 10) with two pads; U2, locked, at (30, 10).
-fn board() -> PcbBoard {
+pub(super) fn board() -> PcbBoard {
     let footprint = |id: u128, x: f64, locked: bool| {
         serde_json::json!({
             "uuid": Uuid::from_u128(id), "reference": format!("U{}", id >> 4),
@@ -54,38 +53,12 @@ pub(super) struct Rig {
 
 /// Board A undocked in `window`, board B active in the main window.
 pub(super) fn rig() -> Rig {
-    let dir = tempfile::tempdir().unwrap();
-    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
-    // A fresh process opens the first-run tour, and its rung takes every Esc.
-    app.ui_state.first_run_tour_open = false;
-    assert!(
-        app.escape_overlay_message().is_none(),
-        "nothing else may claim the Escs these tests send"
-    );
-    app.ui_state
-        .keymap_profiles
-        .set_active_profile("signex_standard")
-        .expect("signex_standard profile");
-    app.ui_state.active_keymap = app.ui_state.keymap_profiles.compile_active().into();
-    let a = dir.path().join("a.snxpcb");
-    let b = dir.path().join("b.snxpcb");
-    app.open_pcb_tab(a.clone(), "a".into(), board());
-    app.open_pcb_tab(b.clone(), "b".into(), board());
-    show_in_main(&mut app, &b);
-    let window = iced::window::Id::unique();
-    app.ui_state.main_window_id = Some(iced::window::Id::unique());
-    app.ui_state.windows.insert(
-        window,
-        WindowKind::UndockedTab {
-            path: a.clone(),
-            title: "a".into(),
-        },
-    );
-    app.interaction_state
-        .canvases
-        .insert(window, crate::canvas::CanvasSlot::new());
-    let canvas = app.new_pcb_canvas_for(&a).expect("a PCB canvas");
-    app.interaction_state.pcb_canvases.insert(window, canvas);
+    let mut scene = Scene::new();
+    let a = scene.open_board("a.snxpcb", &board());
+    let b = scene.open_board("b.snxpcb", &board());
+    let window = scene.undock(&a);
+    scene.show_in_main(&b);
+    let (app, dir) = scene.into_parts();
     Rig {
         app,
         a,

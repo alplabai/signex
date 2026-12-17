@@ -31,6 +31,8 @@ impl Signex {
 
     /// The pages of the active sheet's project no open document holds.
     pub(crate) fn closed_project_pages(&self) -> Vec<PathBuf> {
+        #[cfg(test)]
+        CLOSED_PAGE_SCANS.with(|scans| scans.set(scans.get() + 1));
         let docs = &self.document_state;
         let Some(active) = docs.active_path.as_deref() else {
             return Vec::new();
@@ -119,14 +121,32 @@ impl Signex {
         }
     }
 
+    /// With All sheets, the closed pages of the active sheet's project; none
+    /// with Active sheet. A reader or a view build takes them once and
+    /// hands them on (#3736).
+    pub(crate) fn shown_closed_pages(&self) -> Vec<PathBuf> {
+        if self.ui_state.parameter_table.scope != ParameterScope::AllSheets {
+            return Vec::new();
+        }
+        self.closed_project_pages()
+    }
+
     /// The closed sheets read for All sheets that are still closed pages of
     /// the active sheet's project, by path.
     pub(crate) fn listed_closed_sheets(&self) -> Vec<(&Path, &SchematicSheet)> {
+        self.listed_closed_sheets_among(&self.shown_closed_pages())
+    }
+
+    /// [`Self::listed_closed_sheets`] among `pages`, the
+    /// [`Self::shown_closed_pages`] the caller took.
+    pub(crate) fn listed_closed_sheets_among(
+        &self,
+        pages: &[PathBuf],
+    ) -> Vec<(&Path, &SchematicSheet)> {
         let table = &self.ui_state.parameter_table;
         if table.scope != ParameterScope::AllSheets {
             return Vec::new();
         }
-        let pages = self.closed_project_pages();
         let mut listed: Vec<(&Path, &SchematicSheet)> = (table.closed.sheets.iter())
             .filter(|(path, _)| pages.contains(path))
             .map(|(path, sheet)| (path.as_path(), sheet))
@@ -135,9 +155,19 @@ impl Signex {
         listed
     }
 
+    /// The scope notes for the closed pages as they are now.
+    #[cfg(test)]
+    pub(crate) fn parameter_scope_notes(&self) -> Vec<signex_i18n::Localized> {
+        self.parameter_scope_notes_in(&self.shown_closed_pages())
+    }
+
     /// The notes beside the scope switch with All sheets: the closed sheets
     /// being read, the ones listed read-only, and the ones not listed.
-    pub(crate) fn parameter_scope_notes(&self) -> Vec<signex_i18n::Localized> {
+    /// `pages` are the [`Self::shown_closed_pages`] the view build took.
+    pub(crate) fn parameter_scope_notes_in(
+        &self,
+        pages: &[PathBuf],
+    ) -> Vec<signex_i18n::Localized> {
         let i18n = &self.ui_state.i18n;
         let mut notes = Vec::new();
         if self.ui_state.parameter_table.scope != ParameterScope::AllSheets {
@@ -147,11 +177,13 @@ impl Signex {
             notes.push(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_READING));
             return notes;
         }
-        let listed = self.listed_closed_sheets().len();
-        if listed > 0 {
-            notes.push(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_LISTED, "count" => listed));
+        let listed = self.listed_closed_sheets_among(pages);
+        if !listed.is_empty() {
+            notes.push(
+                t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_LISTED, "count" => listed.len()),
+            );
         }
-        let unlisted = self.closed_parameter_sheets();
+        let unlisted = unlisted_closed_pages(pages, &listed);
         if unlisted > 0 {
             notes.push(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_SHEETS, "count" => unlisted));
         }
@@ -190,6 +222,24 @@ impl Signex {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many times this test thread listed the closed project pages.
+    pub(crate) static CLOSED_PAGE_SCANS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
+/// How many of `pages` no read brought in (`listed` holds the ones it
+/// did): the table cannot show them, and the scope bar says so.
+pub(super) fn unlisted_closed_pages(
+    pages: &[PathBuf],
+    listed: &[(&Path, &SchematicSheet)],
+) -> usize {
+    (pages.iter())
+        .filter(|page| !listed.iter().any(|(path, _)| path == page))
+        .count()
+}
+
 /// What one read of the closed sheets brought in.
 #[derive(Debug, Default)]
 pub(super) struct ClosedSheetsReading {
@@ -206,7 +256,7 @@ pub(super) async fn read_on_worker(
     read: fn(&[PathBuf]) -> ClosedSheetsReading,
 ) -> ClosedSheetsReading {
     let held = pages.clone();
-    match tokio::task::spawn_blocking(move || read(&pages)).await {
+    match crate::io_ports::worker::run_job(move || read(&pages)).await {
         Ok(reading) => reading,
         Err(why) => ClosedSheetsReading {
             sheets: Vec::new(),

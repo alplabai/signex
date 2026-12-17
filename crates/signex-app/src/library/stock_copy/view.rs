@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
@@ -277,15 +277,11 @@ fn empty_card<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, LibraryMessa
     .padding([EMPTY_CARD_PAD_Y, EMPTY_CARD_PAD_X])
     .width(Length::Fill)
     // iced draws no dashed border: the strong line stands in for it.
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::framed(
+        None,
+        line,
+        Radii::GRAPHITE.card,
+    ))
     .boxed()
 }
 
@@ -300,7 +296,6 @@ fn library_list<'a>(
         let on = selected == Some(root);
         library_row(root.to_path_buf(), name, on, tokens)
     });
-    let line = ti(tokens.border);
     let inner = list_height(writable.len()) - 2.0 * (LIST_PAD + HAIRLINE);
     container(
         scrollable(column(rows).width(Length::Fill))
@@ -309,15 +304,7 @@ fn library_list<'a>(
     )
     .padding(LIST_PAD)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::list_frame(tokens))
     .boxed()
 }
 
@@ -368,28 +355,14 @@ fn library_row<'a>(
     button(line)
         .height(Length::Fixed(ROW_H))
         .width(Length::Fill)
-        .padding([0.0, ROW_PAD_X])
+        .padding(crate::kit::inset::horizontal(ROW_PAD_X))
         .on_press(pick)
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            let hovered = matches!(
-                status,
-                iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-            );
-            let fill = if selected {
-                Some(picked)
-            } else {
-                hovered.then_some(hover)
-            };
-            iced::widget::button::Style {
-                background: fill.map(Background::Color),
-                text_color: ink,
-                border: Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            }
-        })
+        .style(crate::kit::library_faces::picked_row(
+            selected.then_some(picked),
+            hover,
+            ink,
+            true,
+        ))
         .boxed()
 }
 
@@ -403,28 +376,15 @@ fn radio_mark<'a>(selected: bool, tokens: &ThemeTokens) -> Element<'a, LibraryMe
     let dot = container(Space::new())
         .width(Length::Fixed(RADIO_DOT))
         .height(Length::Fixed(RADIO_DOT))
-        .style(move |_: &Theme| container::Style {
-            background: selected.then_some(Background::Color(accent)),
-            border: Border {
-                radius: (RADIO_DOT / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::rounded_fill(
+            selected.then_some(accent),
+            RADIO_DOT / 2.0,
+        ));
     container(dot)
         .width(Length::Fixed(GLYPH))
         .height(Length::Fixed(GLYPH))
         .center_x(Length::Fixed(GLYPH))
         .center_y(Length::Fixed(GLYPH))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(field)),
-            border: Border {
-                width: HAIRLINE,
-                color: ring,
-                radius: (GLYPH / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(Some(field), ring, GLYPH / 2.0))
         .boxed()
 }

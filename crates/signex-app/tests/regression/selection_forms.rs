@@ -38,6 +38,7 @@ fn sheet_symbol_app() -> (Signex, uuid::Uuid) {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     (app_with(sheet), id)
 }

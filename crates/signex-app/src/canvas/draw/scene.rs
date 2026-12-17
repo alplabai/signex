@@ -69,6 +69,7 @@ impl SchematicCanvas<'_> {
             return super::retained::RetainedLayer {
                 geometry,
                 shift: iced::Vector::ZERO,
+                scale: 1.0,
             };
         }
         if drag_offset.is_none() {
@@ -98,6 +99,7 @@ impl SchematicCanvas<'_> {
         super::retained::RetainedLayer {
             geometry: frame.into_geometry(),
             shift: iced::Vector::ZERO,
+            scale: 1.0,
         }
     }
 
@@ -201,25 +203,32 @@ impl SchematicCanvas<'_> {
         pass: ContentPass,
     ) -> TextPassCounts {
         let mut cache = self.content_scene.borrow_mut();
-        let Some(scene) = cache.scene_for(
-            view.snapshot,
-            view.transform,
-            &self.prefs.canvas_colors,
-            view.bounds,
-            view.focus_set,
-            self.scene_overrides(),
-        ) else {
+        let Some(scene) = cache
+            .scene_for(
+                view.snapshot,
+                view.transform,
+                &self.prefs.canvas_colors,
+                view.bounds,
+                view.focus_set,
+                self.scene_overrides(),
+            )
+            .cloned()
+        else {
             return TextPassCounts::default();
         };
+        let generation = cache.generation();
+        drop(cache);
+        let scene = &*scene;
         let (options, to_screen) =
             crate::schematic_runtime::scene_replay(view.transform, frame_origin);
         // The outline texts have their own layer only where nothing is drawn
         // after them; otherwise the content layer keeps them.
         let split = rotated_text::scene_ends_with_texts(scene);
         match (self.mode, pass) {
-            // The GPU shader beneath draws everything else.
+            // The GPU shaders beneath draw everything else.
             (ContentMode::GpuOverlay, _) => {
-                rotated_text::draw_outline_texts(frame, scene, to_screen, options)
+                let split = self.text_split(scene, generation, view.transform);
+                rotated_text::draw_outline_texts(frame, scene, to_screen, options, split.as_deref())
             }
             #[cfg(test)]
             (ContentMode::Cpu, ContentPass::Full) => {
@@ -234,15 +243,11 @@ impl SchematicCanvas<'_> {
                 draw_scene_pass(frame, scene, to_screen, options, texts)
             }
             (ContentMode::Cpu, ContentPass::OutlineTexts) => {
-                let any = scene
-                    .texts
-                    .iter()
-                    .any(|text| rotated_text::cpu_draws_beside_gpu(text, options));
-                if !split || !any {
+                if !rotated_text::cpu_layer_draws_texts(scene, options) {
                     return TextPassCounts::default();
                 }
                 rotated_text::start_above_atlas_texts(frame);
-                rotated_text::draw_outline_texts(frame, scene, to_screen, options)
+                rotated_text::draw_outline_texts(frame, scene, to_screen, options, None)
             }
         }
     }
@@ -369,7 +374,8 @@ impl SchematicCanvas<'_> {
                                 | SchDrawing::Dimension(_)
                                 | SchDrawing::Table(_)
                                 | SchDrawing::Image(_)
-                                | SchDrawing::Curve(_) => {
+                                | SchDrawing::Curve(_)
+                                | SchDrawing::TimingDiagram(_) => {
                                     let b = crate::schematic_runtime::annotation_aabb(d);
                                     push_pt(b.min_x, b.min_y, 1.0);
                                     push_pt(b.max_x, b.max_y, 1.0);
@@ -419,7 +425,7 @@ impl SchematicCanvas<'_> {
                 let sy0 = p_min.y.min(p_max.y) - margin;
                 let sx1 = p_min.x.max(p_max.x) + margin;
                 let sy1 = p_min.y.max(p_max.y) + margin;
-                let dim = iced::Color::from_rgba(0.05, 0.05, 0.08, 0.55);
+                let dim = self.prefs.canvas_ink.dim_wash;
                 let dim_frame = {
                     let mut f = canvas::Frame::new(renderer, bounds.size());
                     let bw = bounds.width;
@@ -498,17 +504,21 @@ impl SchematicCanvas<'_> {
                     scale: cam.scale,
                     device_px_per_logical_px: self.prefs.device_px_per_logical_px,
                 };
+                // One set of item boxes for every overlay of the frame (#3744).
+                let items = crate::schematic_runtime::ItemBoxes::new(
+                    snapshot,
+                    &self.designators,
+                    self.wire_widths(),
+                );
                 crate::schematic_runtime::selection::draw_selection_overlay(
                     frame,
-                    snapshot,
+                    &items,
                     &self.selected,
                     &transform,
                     &self.prefs.canvas_colors,
                     &self.prefs.graphite,
-                    &self.designators,
-                    self.wire_widths(),
                 );
-                self.draw_selection_extras(frame, snapshot, bounds, &transform);
+                self.draw_selection_extras(frame, &items, bounds, &transform);
             };
             if drag_offset.is_some() {
                 let mut frame = canvas::Frame::new(renderer, bounds.size());
@@ -557,42 +567,37 @@ impl SchematicCanvas<'_> {
 
     /// What the selection layer draws over the halos: the clicked pin, the end
     /// grips of selected wires, the padlocks of locked items, the net-tie
-    /// bridges, the annotation flags and the ERC markers.
+    /// bridges, the annotation flags and the ERC markers, boxed from `items`.
     pub(in crate::canvas) fn draw_selection_extras(
         &self,
         frame: &mut canvas::Frame,
-        snapshot: &crate::schematic_runtime::SchematicRenderSnapshot,
+        items: &crate::schematic_runtime::ItemBoxes<'_>,
         bounds: Rectangle,
         transform: &crate::schematic_runtime::ScreenTransform,
     ) {
+        let snapshot = items.snapshot();
         // Unions first: a hidden union's veil lies under the grips and pads.
         crate::schematic_runtime::unions::draw_unions(
             frame,
-            snapshot,
+            items,
             &self.selected,
             self.prefs.unions,
             transform,
-            &self.designators,
-            self.wire_widths(),
         );
         self.draw_focused_pin(frame, snapshot, bounds);
         self.draw_wire_grips(frame, snapshot, bounds);
         crate::schematic_runtime::lock_indicator::draw_lock_indicators(
             frame,
-            snapshot,
+            items,
             transform,
             &self.prefs.canvas_colors,
-            &self.designators,
-            self.wire_widths(),
         );
         crate::schematic_runtime::net_tie_mark::draw_net_tie_marks(
             frame,
-            snapshot,
+            items,
             transform,
             &self.prefs.canvas_colors,
             self.prefs.graphite.accent,
-            &self.designators,
-            self.wire_widths(),
         );
         crate::schematic_runtime::notebook_badges::draw_notebook_badges(
             frame,

@@ -318,8 +318,8 @@ fn rules(stage: Stage) -> (Signex, Window) {
         &dir.to_string_lossy(),
         &["a_root.snxsch"],
     );
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     // The sheet behind the dialog has a step of its own.
     let path = dir.join("a_root.snxsch");
     app.document_state

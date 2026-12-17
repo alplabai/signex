@@ -54,6 +54,7 @@ fn pad(n: u128, x: f64) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -414,6 +415,7 @@ fn hiding_the_multi_layer_hides_vias_and_through_hole_pads() {
         net: 2,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: signex_types::pcb::ViaType::Through,
         unknown_columns: Default::default(),
     });

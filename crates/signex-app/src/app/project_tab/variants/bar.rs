@@ -17,6 +17,7 @@ use super::super::table::{SP, TS};
 use super::{Manager, VariantManagerMsg};
 use crate::app::Message;
 use crate::choice::Choice;
+use crate::kit::inset;
 use crate::styles::chip_style;
 use crate::styles::tokens::resolve;
 
@@ -154,7 +155,7 @@ fn only_differ<'a>(m: &Manager<'_>) -> Element<'a, Message> {
 /// Read again, shown while the parts are older than the sheets.
 fn read_again<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     button(text(t!(m.i18n, ids::PROJECT_VARIANTS_READ_AGAIN)).size(TS.caption))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .style(crate::styles::ghost_button(m.tokens))
         .on_press(tab_message(ProjectTabMsg::VariantPartsReadRequested {
             project_id: m.project_id,

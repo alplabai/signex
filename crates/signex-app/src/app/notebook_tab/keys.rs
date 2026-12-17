@@ -40,6 +40,25 @@ pub(super) enum TabKey {
     ReferencePrevious,
     ReferenceActivated,
     ReferenceMenu,
+    CompletionUp,
+    CompletionDown,
+    CompletionAccept,
+}
+
+/// The `#wav…` completion's keys (#3522) while it is open: Up and Down move
+/// its highlight, Enter and Tab write the highlighted block. The editor
+/// leaves these keys to it then (`view::editor`); Esc closes it as it
+/// closes the picker.
+pub(super) fn completion_key(key: &Key, modifiers: Modifiers, open: bool) -> Option<TabKey> {
+    if !open || !modifiers.is_empty() {
+        return None;
+    }
+    match key.as_ref() {
+        Key::Named(Named::ArrowUp) => Some(TabKey::CompletionUp),
+        Key::Named(Named::ArrowDown) => Some(TabKey::CompletionDown),
+        Key::Named(Named::Enter | Named::Tab) => Some(TabKey::CompletionAccept),
+        _ => None,
+    }
 }
 
 /// The page's keys (#3212): Tab and Shift+Tab while the page holds the
@@ -99,6 +118,8 @@ pub(super) struct KeySituation {
     pub page_keys: bool,
     /// A reference on the page has the focus.
     pub focused: bool,
+    /// The `#wav…` completion is open (#3522).
+    pub completion: bool,
 }
 
 /// What a key on the tab is routed to.
@@ -112,6 +133,9 @@ pub(super) enum RoutedKey {
 /// then the cells' (the picker and the Block menu take theirs first; Esc
 /// stops a run only when nothing is open to close), then the tab's.
 pub(super) fn route_key(key: &Key, modifiers: Modifiers, at: KeySituation) -> Option<RoutedKey> {
+    if let Some(found) = completion_key(key, modifiers, at.completion) {
+        return Some(RoutedKey::Tab(found));
+    }
     if let Some(found) = find_key(key, modifiers, at.find_open) {
         return Some(RoutedKey::Tab(found));
     }
@@ -193,6 +217,16 @@ impl TabKey {
             },
             TabKey::ReferenceActivated => NotebookMsg::FocusedReferenceActivated { project_id },
             TabKey::ReferenceMenu => NotebookMsg::FocusedReferenceMenuRequested { project_id },
+            TabKey::CompletionUp | TabKey::CompletionDown => {
+                NotebookMsg::Timing(super::TimingMsg::CompletionMoved {
+                    project_id,
+                    down: self == TabKey::CompletionDown,
+                })
+            }
+            TabKey::CompletionAccept => NotebookMsg::Timing(super::TimingMsg::CompletionAccepted {
+                project_id,
+                row: None,
+            }),
         }
     }
 }
@@ -219,6 +253,8 @@ impl Signex {
             picker: tab.picker.is_some(),
             block_menu: tab.block_menu,
             closable: tab.block_menu
+                || tab.timing.completion.is_some()
+                || tab.timing.figure_menu.is_some()
                 || tab.preview.menu.is_some()
                 || tab.find.is_some()
                 || tab.panes.side_open
@@ -235,6 +271,7 @@ impl Signex {
             overlay: self.escape_overlay_message().is_some(),
             page_keys: tab.preview.has_keys && tab.view.shows_preview(),
             focused: tab.preview.focus.is_some(),
+            completion: tab.timing.completion.is_some(),
         };
         let project_id = id;
         Some(match route_key(key, *modifiers, at)? {

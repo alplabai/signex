@@ -50,6 +50,7 @@ fn write_parent(dir: &Path, name: &str, children: &[&str], lib_id: Option<&str>)
                 fields_autoplaced: false,
                 pins: Vec::new(),
                 instances: Vec::new(),
+                library_sheet: None,
             });
     }
     let path = dir.join(name);

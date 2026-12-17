@@ -7,7 +7,7 @@
 //! right-click menu, Ctrl+wheel to zoom.
 
 use iced::widget::{Column, Space, Stack, column, container, image, mouse_area, row, scrollable};
-use iced::{Alignment, Background, Border, ContentFit, Element, Length, Size, Theme, Widget as _};
+use iced::{Alignment, ContentFit, Element, Length, Size, Widget as _};
 use signex_i18n::{ids, t};
 use signex_notebook::{CONTEXT_ACTIONS, DiagnosticSeverity, PagePoint, PageReference};
 use signex_widgets::command_wheel::CommandWheel;
@@ -19,6 +19,8 @@ use super::{Look, SP, TS};
 use crate::app::Message;
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, ShownPage, Zoom};
+use crate::kit::prefs_faces::framed_with_width;
+use crate::kit::tab_faces::tinted_radius;
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
 
@@ -188,6 +190,15 @@ fn page_view<'a>(
     if let Some(menu) = menu {
         layers.push(reference_menu(look, menu, scale));
     }
+    // #3522: a timing figure's Copy as SVG, Save SVG… and Show in source.
+    if let Some(figure) = tab
+        .timing
+        .figure_menu
+        .as_ref()
+        .filter(|figure| figure.at.page == page)
+    {
+        layers.push(super::timing::figure_menu(look, figure, scale));
+    }
     let content = match layers.len() {
         1 => layers.remove(0),
         _ => Stack::with_children(layers).boxed(),
@@ -294,15 +305,12 @@ fn ring_round<'a>(
     let frame = container(Space::new())
         .width(Length::Fixed(rect.width as f32 * scale + gap * 2.0))
         .height(Length::Fixed(rect.height as f32 * scale + gap * 2.0))
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: RING_WIDTH,
-                color: accent,
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(framed_with_width(
+            None,
+            accent,
+            RING_WIDTH,
+            Radii::GRAPHITE.control,
+        ));
     let left = (rect.x as f32 * scale - gap).max(0.0);
     let top = (rect.y as f32 * scale - gap).max(0.0);
     column![
@@ -460,15 +468,7 @@ fn failed_banner<'a>(look: Look<'a>, tab: &NotebookTab) -> Option<Element<'a, No
         container(content.wrap().vertical_spacing(SP.xs))
             .padding([SP.s, SP.m])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                text_color: Some(ink),
-                border: Border {
-                    radius: Radii::GRAPHITE.control.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(tinted_radius(fill, ink, Radii::GRAPHITE.control))
             .boxed(),
     )
 }

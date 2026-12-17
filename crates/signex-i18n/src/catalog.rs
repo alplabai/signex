@@ -6,7 +6,8 @@ pub(crate) const EN_US: &str = "en-US";
 /// that are hardcoded or that overflow.
 pub(crate) const EN_XA: &str = "en-XA";
 
-pub(crate) const EN_US_SOURCES: [&str; 75] = [
+/// A `static`, not a `const`: one array at one address in every build.
+pub(crate) static EN_US_SOURCES: [&str; 84] = [
     include_str!("../locales/en-US/back_annotate.ftl"),
     include_str!("../locales/en-US/compare_board.ftl"),
     include_str!("../locales/en-US/board_query.ftl"),
@@ -16,10 +17,14 @@ pub(crate) const EN_US_SOURCES: [&str; 75] = [
     include_str!("../locales/en-US/board-checks.ftl"),
     include_str!("../locales/en-US/cross_probe.ftl"),
     include_str!("../locales/en-US/drc.ftl"),
+    include_str!("../locales/en-US/drc_dsl.ftl"),
+    include_str!("../locales/en-US/drc_notes.ftl"),
     include_str!("../locales/en-US/drc_rules.ftl"),
+    include_str!("../locales/en-US/rule_source.ftl"),
     include_str!("../locales/en-US/menu.ftl"),
     include_str!("../locales/en-US/commands.ftl"),
     include_str!("../locales/en-US/pcb.ftl"),
+    include_str!("../locales/en-US/pad_shapes.ftl"),
     include_str!("../locales/en-US/pcb-board.ftl"),
     include_str!("../locales/en-US/pcb_component.ftl"),
     include_str!("../locales/en-US/pcb_primitive.ftl"),
@@ -47,6 +52,7 @@ pub(crate) const EN_US_SOURCES: [&str; 75] = [
     include_str!("../locales/en-US/rules.ftl"),
     include_str!("../locales/en-US/dialog_text.ftl"),
     include_str!("../locales/en-US/bom.ftl"),
+    include_str!("../locales/en-US/bom_studio.ftl"),
     include_str!("../locales/en-US/pdf_preview.ftl"),
     include_str!("../locales/en-US/find.ftl"),
     include_str!("../locales/en-US/chrome.ftl"),
@@ -57,6 +63,7 @@ pub(crate) const EN_US_SOURCES: [&str; 75] = [
     include_str!("../locales/en-US/requirements.ftl"),
     include_str!("../locales/en-US/checklist.ftl"),
     include_str!("../locales/en-US/command_needs.ftl"),
+    include_str!("../locales/en-US/command_operands.ftl"),
     include_str!("../locales/en-US/gerber_viewer.ftl"),
     include_str!("../locales/en-US/gerber_measure.ftl"),
     include_str!("../locales/en-US/gerber_compare.ftl"),
@@ -79,18 +86,30 @@ pub(crate) const EN_US_SOURCES: [&str; 75] = [
     include_str!("../locales/en-US/notebook_measurements.ftl"),
     include_str!("../locales/en-US/notebook_cells.ftl"),
     include_str!("../locales/en-US/parameter_io.ftl"),
+    include_str!("../locales/en-US/pin_import.ftl"),
     include_str!("../locales/en-US/render_view.ftl"),
     include_str!("../locales/en-US/images.ftl"),
     include_str!("../locales/en-US/route_page.ftl"),
+    include_str!("../locales/en-US/timing.ftl"),
+    include_str!("../locales/en-US/timing_lanes.ftl"),
 ];
 
 /// Every locale negotiation may pick, in language-code order.
 pub(crate) const AVAILABLE: [&str; 2] = [EN_US, EN_XA];
 
-/// The `.ftl` sources of `tag`; the pseudolocale reads the `en-US` ones.
-pub(crate) fn sources(tag: &str) -> &'static [&'static str] {
+/// The catalog whose sources `tag` reads, `None` for a tag with none. The
+/// pseudolocale reads the `en-US` catalog.
+pub(crate) fn source_catalog(tag: &str) -> Option<&'static str> {
     match tag {
-        EN_US | EN_XA => &EN_US_SOURCES,
+        EN_US | EN_XA => Some(EN_US),
+        _ => None,
+    }
+}
+
+/// The `.ftl` sources of `tag`, through [`source_catalog`].
+pub(crate) fn sources(tag: &str) -> &'static [&'static str] {
+    match source_catalog(tag) {
+        Some(EN_US) => &EN_US_SOURCES,
         _ => &[],
     }
 }

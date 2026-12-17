@@ -271,6 +271,7 @@ fn pages_current_answers_the_copy_entered_through() {
     let (ctx, _) = crate::app::handlers::menu::export::build_export_scope_for_source(
         &app.document_state,
         &child,
+        app.ui_state.sheet_templates.set(),
     )
     .expect("scope");
     let number_of = |placement: u128| {

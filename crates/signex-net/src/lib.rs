@@ -11,6 +11,9 @@
 
 pub mod uf;
 
+mod point_hash;
+pub use point_hash::{PointMap, PointSet};
+
 pub mod board;
 
 mod parts;
@@ -60,6 +63,7 @@ pub use bus_intent::{BusExtra, BusExtraKind, BusIntent, bus_intent, bus_reaches_
 #[cfg(test)]
 mod fixtures;
 mod join_rule;
+pub use build::name_choice::unpadded_or;
 pub use build::{
     ConnectedPoints, EndSpec, ExtraItem, ExtraKind, FloodElements, IntentNet, NameChange,
     NetExtent, PinDetach, PlacementIntent, RunEnd, SegmentIndex, SheetConnectivity,
@@ -78,9 +82,11 @@ mod signature;
 pub use signature::{NetSignature, net_members, net_signatures, net_signatures_at};
 
 mod project;
+/// A project's sheet set and graph inputs, assembled from parsed sheets.
+pub use project::assemble;
 pub use project::{
     ChannelDesignators, EntryBuses, build_project_netlist_indexed_named,
-    build_project_netlist_named, channel_uuid, multi_named_nets_named,
+    build_project_netlist_named, channel_uuid, multi_named_nets_named, naming_for_design,
     project_name_changes_as_written, project_name_changes_named,
 };
 pub use project::{
@@ -122,6 +128,14 @@ pub use harness::{
 
 mod names_in_use;
 pub use names_in_use::sheet_net_names;
+
+mod lane_link;
+#[cfg(test)]
+mod lane_link_tests;
+pub use lane_link::{
+    LaneHow, LaneLink, NetNames, lane_net_scope, lanes_on_net, link_lanes, project_lane_nets,
+    sheet_lane_nets,
+};
 
 #[cfg(test)]
 mod net_tie_tests;

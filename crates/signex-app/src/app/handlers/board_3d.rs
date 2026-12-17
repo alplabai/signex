@@ -34,7 +34,12 @@ impl Signex {
             Board3dMsg::Toggled if self.board_3d_in_view().is_some() => {
                 self.interaction_state.board_3d = None;
             }
-            Board3dMsg::Toggled => return self.enter_board_3d(),
+            Board3dMsg::Toggled => {
+                let entered = self.enter_board_3d();
+                // The 3D view asks what draws the windows if no one has yet:
+                // without shaders it cannot draw its scene (#3711).
+                return Task::batch([entered, self.probe_graphics()]);
+            }
             Board3dMsg::LeaveRequested => {
                 if self.board_3d_in_view().is_some() {
                     self.interaction_state.board_3d = None;
@@ -135,7 +140,7 @@ impl Signex {
     /// before it reaches the tool reset behind the view.
     pub(crate) fn board_3d_popover_escape(&self) -> Option<Message> {
         self.board_3d_in_view()
-            .is_some_and(|session| session.explode_open || session.shot_menu_open)
+            .is_some_and(Board3dSession::is_popover_open)
             .then(|| board_3d_message(Board3dMsg::PopoverDismissed))
     }
 
@@ -165,11 +170,9 @@ impl Signex {
             return Task::none();
         };
         let generation = session.cycle_lighting();
-        // Built inside the future: `sleep` needs the runtime the task runs on.
-        Task::perform(
-            async { tokio::time::sleep(LIGHTING_TOAST).await },
-            move |()| board_3d_message(Board3dMsg::LightingToastExpired(generation)),
-        )
+        Task::perform(crate::io_ports::sleep(LIGHTING_TOAST), move |()| {
+            board_3d_message(Board3dMsg::LightingToastExpired(generation))
+        })
     }
 
     /// A frame was drawn: the flip moves on, and a screenshot waiting for a
@@ -293,7 +296,7 @@ impl Signex {
             .collect();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_models(&sources, &open_libraries))
+                crate::io_ports::worker::run_job(move || read_models(&sources, &open_libraries))
                     .await
                     .unwrap_or_else(|e| Board3dModelsRead {
                         models: Vec::new(),

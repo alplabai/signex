@@ -57,7 +57,7 @@ impl Signex {
         let reply_path = path.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let _done = SetOnDrop(finished);
                     run_job(&path, &enabled, &cancel)
                 })
@@ -105,29 +105,31 @@ impl Signex {
         Task::none()
     }
 
-    /// Quit path: stop the pricing walk and wait (briefly) for its worker, so
-    /// the app never exits between the library write and its commit, which
-    /// would leave `.git/index.lock` behind. A walk that has not started
-    /// writing stops at its next check; one that is writing finishes first.
+    /// Quit path: stop the pricing walk and the BOM Studio refresh, and wait
+    /// (briefly) for their workers, so the app never exits between a library
+    /// write and its commit, which would leave `.git/index.lock` behind. A
+    /// walk that has not started writing stops at its next check; one that is
+    /// writing finishes first.
     pub(crate) fn wait_for_pricing_then(&mut self, next: Task<Message>) -> Task<Message> {
         self.library.cancel_pricing_refresh();
-        let Some(run) = &self.library.pricing_refresh else {
+        let finished = self.library.refresh_finished_flags();
+        if finished.is_empty() {
             return next;
-        };
-        let finished = Arc::clone(&run.finished);
+        }
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                let joined = crate::io_ports::worker::run_job(move || {
                     PricingRefreshRun::wait_finished(&finished, QUIT_WAIT)
                 })
-                .await
-                .unwrap_or(false)
+                .await;
+                crate::app::worker_join::wait_finished("Quit: price refresh wait", joined)
             },
             |finished| {
                 if !finished {
-                    crate::diagnostics::log_warning(
-                        "Quit: the pricing refresh was still saving after 5 s; exiting anyway.",
-                    );
+                    crate::diagnostics::log_warning(format!(
+                        "Quit: a price refresh was still saving after {} s; exiting anyway.",
+                        QUIT_WAIT.as_secs()
+                    ));
                 }
                 Message::noop()
             },

@@ -109,10 +109,15 @@ impl OutputJob {
 /// The job file `text` with `record` added to its history and the rest as it
 /// is, comments and layout kept (#3247). A file whose history this cannot
 /// edit in place is written whole, as [`encode_output_job`] writes it. The
-/// host reads and writes the file (`app::output_job::file`).
+/// host reads and writes the file (`app::output_job::file`). A file whose
+/// newest record is `record` already (a Save of the open draft that carries
+/// it landed first) comes back as it is (#3275).
 pub fn with_run_record(text: &str, mut record: RunRecord) -> Result<String, OutputJobError> {
     record.warning_lines.truncate(MAX_RECORD_WARNINGS);
     let mut job: OutputJob = parse_output_job(text)?;
+    if job.history.first() == Some(&record) {
+        return Ok(text.to_string());
+    }
     job.record_run(record.clone());
     let whole = encode_output_job(&job)?;
     match edited_in_place(text, &record) {

@@ -112,13 +112,6 @@ impl Signex {
         docs.active_tab = docs.active_tab.min(docs.tabs.len().saturating_sub(1));
     }
 
-    /// The symbol whose Pin table tab the main window shows.
-    pub(crate) fn pin_table_tab_in_window(&self, is_main: bool) -> Option<&Path> {
-        let docs = &self.document_state;
-        let tab = docs.tabs.get(docs.active_tab)?;
-        (is_main && tab.kind.is_pin_table()).then_some(tab.path.as_path())
-    }
-
     /// The Pin table of `symbol`. The rows come from the Properties panel's
     /// symbol context, built for the active tab; a pane showing another
     /// symbol's table stays blank until it is focused.

@@ -4,16 +4,16 @@
 
 use signex_engine::pcb::primitive_edit::DimensionStyleEdit as E;
 use signex_i18n::{MessageId, ids};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 
 use super::PrimitiveEdit;
 use crate::panels::pcb_primitive_properties::{DimensionStyleFacts, PrimitiveField as F, shared};
 
 /// What `dimensions` share of their look.
-pub(super) fn style_facts(dimensions: &[&LinearDimension]) -> DimensionStyleFacts {
-    let each = |f: &dyn Fn(&LinearDimension) -> f64| shared(dimensions.iter().map(|d| f(d)));
-    let pick = |f: &dyn Fn(&LinearDimension) -> bool| shared(dimensions.iter().map(|d| f(d)));
-    let words = |f: &dyn Fn(&LinearDimension) -> String| shared(dimensions.iter().map(|d| f(d)));
+pub(super) fn style_facts(dimensions: &[&BoardDimension]) -> DimensionStyleFacts {
+    let each = |f: &dyn Fn(&BoardDimension) -> f64| shared(dimensions.iter().map(|d| f(d)));
+    let pick = |f: &dyn Fn(&BoardDimension) -> bool| shared(dimensions.iter().map(|d| f(d)));
+    let words = |f: &dyn Fn(&BoardDimension) -> String| shared(dimensions.iter().map(|d| f(d)));
     DimensionStyleFacts {
         arrow_style: shared(dimensions.iter().map(|d| d.style.arrow_style)),
         arrow_length: each(&|d| d.style.arrow_length),

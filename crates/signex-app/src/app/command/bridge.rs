@@ -269,23 +269,17 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         // remembers the tool as the Active Bar's wiring default.
         "place_bus" => active_bar(crate::active_bar::ActiveBarAction::DrawBus),
         // An alias of Place Net Label, which is an Active Bar command.
-        "place_local_net_label" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::Action(
-            crate::active_bar::ActiveBarAction::PlaceNetLabel,
-        )),
+        "place_local_net_label" => active_bar(crate::active_bar::ActiveBarAction::PlaceNetLabel),
         "place_no_connect" => Message::Tool(ToolMessage::SelectTool(Tool::NoConnect)),
         // The same Active Bar actions the buttons send, so a key and a click
         // arm the same tool. The Place menu's Power Port row sends GND too.
-        "place_power_symbol" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::Action(
-            crate::active_bar::ActiveBarAction::PlacePowerGND,
-        )),
+        "place_power_symbol" => active_bar(crate::active_bar::ActiveBarAction::PlacePowerGND),
         // The Active Bar's "Port" arms a global label; "Off Sheet
         // Connector" arms a hierarchical one.
-        "place_global_label" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::Action(
-            crate::active_bar::ActiveBarAction::PlacePort,
-        )),
-        "place_hierarchical_label" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::Action(
-            crate::active_bar::ActiveBarAction::PlaceOffSheetConnector,
-        )),
+        "place_global_label" => active_bar(crate::active_bar::ActiveBarAction::PlacePort),
+        "place_hierarchical_label" => {
+            active_bar(crate::active_bar::ActiveBarAction::PlaceOffSheetConnector)
+        }
         // An alias of `place_text_string`.
         "place_text" => active_bar(crate::active_bar::ActiveBarAction::PlaceTextString),
         "place_wire" => active_bar(crate::active_bar::ActiveBarAction::DrawWire),
@@ -356,6 +350,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         // #1295: the Parameter Manager footer's Export… and Import….
         "export_parameters" => crate::app::parameter_io::ParameterIoMsg::ExportRequested.into(),
         "import_parameters" => crate::app::parameter_io::ParameterIoMsg::ImportRequested.into(),
+        // #1303: File > Import > Pin Assignments….
+        "import_pin_assignments" => crate::app::pin_import::PinImportMsg::ImportRequested.into(),
         "redo" => Message::Edit(EditMsg::Redo),
         // #2896: the Gerber Viewer tab, as it holds; a path is the operand
         // handler's.
@@ -398,6 +394,10 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "open_compiled_design" => Message::Overlay(OverlayMsg::OpenPanel(
             crate::panels::PanelKind::CompiledDesign,
         )),
+        // #3335: the palette's and keymap's route to the Annotations panel.
+        "open_annotations_panel" => {
+            Message::Overlay(OverlayMsg::OpenPanel(crate::panels::PanelKind::Annotations))
+        }
         // #2416: View ▸ Selection Filter opens the Active Bar's filter.
         "open_selection_filter" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::ToggleMenu(
             crate::active_bar::ActiveBarMenu::Filter,
@@ -411,9 +411,10 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "open_harness_definitions" => Message::Dock(crate::dock::DockMessage::Panel(
             crate::panels::PanelMsg::Harness(crate::panels::HarnessPanelMsg::DefinitionsOpened),
         )),
-        // `ExportBom` reaches `handle_bom_preview_open`, the BOM dialog;
-        // Tools ▸ Reports ▸ Bill of Materials opens the same one.
-        "report_manager_bom" => Message::Menu(MenuMessage::ExportBom),
+        // Tools ▸ Reports ▸ Bill of Materials opens the BOM Studio tab
+        // (#2793); the template dialog is File ▸ Export ▸ BOM…
+        // (`ExportBom`).
+        "report_manager_bom" => Message::Menu(MenuMessage::OpenBomStudio),
         "reset_schematic_designators" => Message::Annotate(AnnotateMsg::OpenResetConfirm),
         "rotate_clockwise" => Message::Edit(EditMsg::RotateSelectedClockwise),
         "rotate_counterclockwise" => Message::Edit(EditMsg::RotateSelectedCounterclockwise),
@@ -593,6 +594,25 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "place_board_dimension_radial" => {
             board_tool(BoardPlaceTool::Dimension(DimensionKind::Radial))
         }
+        // #2906: the further kinds.
+        "place_board_dimension_diameter" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Diameter))
+        }
+        "place_board_dimension_angular" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Angular))
+        }
+        "place_board_dimension_baseline" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Baseline))
+        }
+        "place_board_dimension_datum" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Datum))
+        }
+        "place_board_dimension_leader" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Leader))
+        }
+        "place_board_dimension_center_mark" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::CenterMark))
+        }
         "cycle_arc_mode" => Message::Pcb(PcbMsg::ArcModeStepped),
         "change_footprint" => Message::Pcb(PcbMsg::FootprintSwap(
             crate::app::FootprintSwapMsg::Requested,
@@ -633,6 +653,9 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "board_shape_from_selection" => board_tools(BoardToolsMsg::BoardShapeRequested),
         "keepout_from_selection" => board_tools(BoardToolsMsg::KeepoutRequested),
         "arrange_in_box" => board_tools(BoardToolsMsg::ArrangeRequested),
+        // #3499: each opens its dialog with a preview.
+        "remove_unused_pad_shapes" => board_tools(BoardToolsMsg::PadShapesRemoveRequested),
+        "restore_pad_shapes" => board_tools(BoardToolsMsg::PadShapesRestoreRequested),
         // #2410: the two pads selected on the board name the pins or gates.
         "swap_pins" => part_swap(signex_engine::pcb::pad_swap::SwapKind::Pins),
         "swap_gates" => part_swap(signex_engine::pcb::pad_swap::SwapKind::Gates),
@@ -741,6 +764,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         // #1283: the snippets dialog, and the selection saved as a snippet.
         "place_snippet" => extras(PlacementExtrasMsg::SnippetRequested),
         "save_snippet" => extras(PlacementExtrasMsg::SnippetSaveRequested),
+        // #3522 W5: the timing skeleton on the cursor.
+        "place_timing_diagram" => Message::from(crate::app::TimingMsg::PlaceRequested),
         // BRIDGE_ARMS_END — `tests::match_block` scans for command-id
         // literals up to this marker and no further. Everything below is
         // fallthrough machinery whose own string literals must not be
@@ -1071,10 +1096,10 @@ mod tests {
             resolve("place_wire_to_bus_entry"),
             Message::Tool(ToolMessage::SelectTool(Tool::BusEntry))
         ));
-        // The BOM command opens the BOM dialog (`ExportBom`).
+        // The BOM command opens the BOM Studio tab (`OpenBomStudio`).
         assert!(matches!(
             resolve("report_manager_bom"),
-            Message::Menu(MenuMessage::ExportBom)
+            Message::Menu(MenuMessage::OpenBomStudio)
         ));
         assert!(matches!(
             resolve("zoom_to_all_objects"),
@@ -1593,6 +1618,20 @@ mod tests {
         ));
     }
 
+    /// #1303 - the command opens the pin import flow.
+    #[test]
+    fn import_pin_assignments_resolves_to_the_pin_import_request() {
+        use crate::app::pin_import::PinImportMsg;
+        let import = AppCommandId::new("import_pin_assignments").unwrap();
+        assert!(is_dispatchable(&import));
+        assert!(matches!(
+            resolve(&import, &CommandArgs::none()),
+            Some(Message::ParameterManager(ParameterManagerMsg::PinImport(
+                PinImportMsg::ImportRequested
+            )))
+        ));
+    }
+
     /// #103 - ids that gained an existing handler resolve; the rest of the
     /// pinned set stays unresolved.
     #[test]
@@ -1759,7 +1798,8 @@ mod tests {
                 "find_similar_objects",
                 &CommandArgs::in_context(InvocationContext {
                     origin: Some((5.0, 20.0)),
-                    project: None
+                    project: None,
+                    from_view: false,
                 })
             ),
             Message::Selection(selection_request::SelectionRequest::FindSimilar(
@@ -1774,7 +1814,8 @@ mod tests {
                 "highlight_net_under_cursor",
                 &CommandArgs::in_context(InvocationContext {
                     origin: Some((5.0, 20.0)),
-                    project: None
+                    project: None,
+                    from_view: false,
                 })
             ),
             Message::Ui(UiMsg::NetNav(NetNavMsg::NetHighlightAtRequested {
@@ -1790,6 +1831,7 @@ mod tests {
             &CommandArgs::in_context(InvocationContext {
                 origin: None,
                 project: Some("p1".to_string()),
+                from_view: false,
             }),
         ) {
             Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(

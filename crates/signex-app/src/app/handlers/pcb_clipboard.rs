@@ -45,8 +45,9 @@ impl Signex {
         })
     }
 
-    /// Cut on a board: copy, then delete the copied items as one step. A
-    /// locked footprint refuses the whole cut before anything is copied.
+    /// Cut on a board: copy, then delete the copied items as one step; an
+    /// item the copy leaves out stays. A locked footprint refuses the whole
+    /// cut before anything is copied.
     /// `None` when the active tab is not a board.
     pub(crate) fn cut_pcb_selection(&mut self) -> Option<Task<Message>> {
         if !self.has_active_pcb() {
@@ -64,6 +65,11 @@ impl Signex {
         let (Some(board), Some(path)) = (self.active_pcb(), self.active_tab_path()) else {
             return Some(Task::none());
         };
+        // Only what the copy carries is deleted: a pour that may follow a
+        // Net Blanket stays on the board (#3549), and Messages says so.
+        let carried = BoardClipboard::carried(board, &items);
+        let kept_pours = items.len() - carried.len();
+        let items = carried;
         let commands = match placement::delete_commands(board, items) {
             Ok(commands) => commands,
             Err(refusal) => {
@@ -86,6 +92,13 @@ impl Signex {
             Ok(_) => {
                 self.interaction_state.pcb_selection.clear_selection();
                 self.refresh_pcb_highlight();
+                if kept_pours > 0 {
+                    crate::diagnostics::log_info(
+                        t!(self.ui_state.i18n, ids::PCB_CUT_KEPT_BLANKET_POURS,
+                            "count" => kept_pours)
+                        .into_string(),
+                    );
+                }
                 Some(board_copy_written())
             }
             Err(error) => {
@@ -167,7 +180,7 @@ impl Signex {
         };
         let Some(load) = self
             .live_carry(CarryKind::Paste)
-            .and_then(|carry| carry.paste)
+            .and_then(|carry| carry.paste.clone())
         else {
             return;
         };
@@ -186,7 +199,7 @@ impl Signex {
     pub(crate) fn pcb_paste_clicked(&mut self, at: Point) -> bool {
         let Some(load) = self
             .live_carry(CarryKind::Paste)
-            .and_then(|carry| carry.paste)
+            .and_then(|carry| carry.paste.clone())
         else {
             return false;
         };
@@ -306,6 +319,14 @@ impl Signex {
                 };
                 self.select_pcb_items(&picked);
                 self.refresh_pcb_highlight();
+                let left_out = copy.unknown_kind_dimensions();
+                if left_out > 0 {
+                    crate::diagnostics::log_warning(
+                        t!(self.ui_state.i18n, ids::PCB_PASTE_UNKNOWN_DIMENSIONS,
+                            "command" => what, "count" => left_out)
+                        .into_string(),
+                    );
+                }
             }
             Err(error) => {
                 crate::diagnostics::log_warning(format!("{what}: {error}; nothing changed"));

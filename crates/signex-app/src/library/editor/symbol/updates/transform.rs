@@ -83,9 +83,11 @@ pub(super) fn apply_symbol_transform(editor: &mut SymEditor, msg: SymbolEditorMs
             let selected = editor.gui.selected.clone();
             if crate::library::editor::symbol::state::selected_is_alignable(&selected) {
                 let snapshot = editor.snapshot();
+                let view = editor.view();
                 let changed = crate::library::editor::symbol::state::align_selected_to_grid(
                     editor.primitive_mut(),
                     &selected,
+                    view,
                     crate::library::editor::symbol::canvas::SNAP_GRID_MM,
                 );
                 if changed {

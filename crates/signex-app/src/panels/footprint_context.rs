@@ -232,11 +232,12 @@ pub struct FootprintEditorPanelContext {
     /// The Properties page picked for this tab, `None` until one is.
     pub props_page: Option<FootprintPropsPage>,
     pub snapping_mode: crate::library::editor::footprint::state::SnappingMode,
-    /// v0.18.20 — Altium-style guide lines visible to the Guide
-    /// Manager UI table. Cloned out of `editor.gui.state.guides` so the
-    /// panel can iterate them without holding a borrow into the
-    /// document state.
-    pub guides: Vec<crate::library::editor::footprint::state::Guide>,
+    /// The guide lines the Guides list shows (#2727), one row each, built
+    /// from `editor.gui.state.guides` so the panel holds no borrow into
+    /// the document state.
+    pub guides: Vec<FootprintGuideRow>,
+    /// The Guides header's + menu is open (#2727).
+    pub guide_menu_open: bool,
     /// v0.18.21 — Altium grid table rows. Cloned out of
     /// `editor.gui.state.grids`; the active row is `active_grid_idx`.
     pub grids: Vec<crate::library::editor::footprint::state::GridDef>,
@@ -445,6 +446,7 @@ pub enum ArrayKindSummary {
     },
     Polar {
         count_expr: String,
+        /// The sweep as the user reads it: Y up on a board (#2727).
         sweep_angle_expr: String,
         center_position_mm: Option<[f64; 2]>,
         mask_expr: String,
@@ -580,6 +582,17 @@ pub enum FootprintModeKind {
     Pads,
     Sketch,
     View3d,
+}
+
+/// One guide as the Guides list shows it — kept in this crate so the
+/// panel doesn't need to import the editor state's `Guide`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FootprintGuideRow {
+    pub is_vertical: bool,
+    /// The position as the user reads it (from the board origin on a board).
+    pub position_mm: f64,
+    /// Drawn and snapped to; the row's box flips it.
+    pub enabled: bool,
 }
 
 /// What the Properties panel shows of the last solve (mockup rows 179 and

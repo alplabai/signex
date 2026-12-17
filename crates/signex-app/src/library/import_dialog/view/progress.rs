@@ -3,7 +3,7 @@
 //! Cancel; or how the import ended when it wrote no library.
 
 use iced::widget::{Column, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Font, Length, Theme, Widget};
+use iced::{Alignment, Element, Font, Length, Widget};
 use signex_i18n::{I18n, Localized, RenderTranslatable, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
@@ -17,7 +17,7 @@ use crate::library::messages::LibraryMessage;
 use crate::library::modal_chrome::{cancel_btn, footer_strip, notice_banner, secondary_btn};
 use crate::library_import::ProgressEvent;
 use crate::library_import::run::SILENCE_LIMIT;
-use crate::styles::{DialogButtonKind, HAIRLINE, PillTone, Radii, dialog_button, ti, tokens};
+use crate::styles::{DialogButtonKind, PillTone, Radii, dialog_button, ti, tokens};
 
 const BAR_H: f32 = 6.0;
 /// The bar is drawn as two fill portions of this many parts.
@@ -114,10 +114,7 @@ fn bar<'a>(percent: u64, tokens: &ThemeTokens) -> Element<'a, LibraryMessage> {
         container(Space::new())
             .width(Length::FillPortion(portion.max(1)))
             .height(Length::Fixed(BAR_H))
-            .style(move |_: &Theme| container::Style {
-                background: color.map(Background::Color),
-                ..container::Style::default()
-            })
+            .style(crate::kit::surface::fill(color))
     };
     let mut line = row![];
     if done > 0 {
@@ -130,14 +127,7 @@ fn bar<'a>(percent: u64, tokens: &ThemeTokens) -> Element<'a, LibraryMessage> {
         .width(Length::Fill)
         .height(Length::Fixed(BAR_H))
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(track)),
-            border: Border {
-                radius: (BAR_H / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(Some(track), BAR_H / 2.0))
         .boxed()
 }
 
@@ -211,15 +201,11 @@ fn phase_list<'a>(
     container(column(rows).spacing(SP.s))
         .padding(SP.m)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            None,
+            line,
+            Radii::GRAPHITE.button,
+        ))
         .boxed()
 }
 

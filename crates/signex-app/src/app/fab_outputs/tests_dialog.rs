@@ -106,10 +106,30 @@ fn the_odb_folder_box_waits_for_odb() {
 fn the_step_vias_box_waits_for_step() {
     let mut app = app_with_dialog(mockup_kinds());
     let _ = send(&mut app, FabOutputsMsg::StepViasToggled);
-    assert!(!shown(&app).step_without_vias, "greyed while STEP is off");
+    assert!(!shown(&app).step_with_vias, "greyed while STEP is off");
     let _ = send(&mut app, FabOutputsMsg::OutputToggled(FabOutput::Step));
     let _ = send(&mut app, FabOutputsMsg::StepViasToggled);
-    assert!(shown(&app).step_without_vias, "live once STEP is ticked");
+    assert!(shown(&app).step_with_vias, "live once STEP is ticked");
+}
+
+/// #2498: the "Include vias" box is unticked by default, so the STEP model
+/// of the job leaves the vias out, and ticking it makes the job cut them.
+#[test]
+fn the_step_vias_box_is_unticked_and_sets_include_vias() {
+    let mut app = app_with_dialog(mockup_kinds());
+    let _ = send(&mut app, FabOutputsMsg::OutputToggled(FabOutput::Step));
+    let board: signex_types::pcb::PcbBoard =
+        serde_json::from_value(serde_json::json!({ "uuid": uuid::Uuid::nil() })).expect("a board");
+    let job_vias = |app: &Signex| {
+        let state = shown(app);
+        let job = app.generate_job(state, state.kinds, board.clone());
+        job.documents.step.expect("a STEP model").includes_vias()
+    };
+    assert!(!shown(&app).step_with_vias, "unticked by default");
+    assert!(!job_vias(&app), "the job leaves the vias out");
+    let _ = send(&mut app, FabOutputsMsg::StepViasToggled);
+    assert!(shown(&app).step_with_vias);
+    assert!(job_vias(&app), "ticked: the job cuts the vias");
 }
 
 #[test]

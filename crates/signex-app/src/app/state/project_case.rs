@@ -27,7 +27,7 @@ pub use crate::app::core::case_probe::CaseProbeOutcome;
 
 /// Probe `dir`'s volume on a blocking worker.
 pub(crate) async fn probe_case_outcome(dir: PathBuf) -> CaseProbeOutcome {
-    match tokio::task::spawn_blocking(move || probe_directory_case(&dir)).await {
+    match crate::io_ports::worker::run_job(move || probe_directory_case(&dir)).await {
         Ok(Ok(Some(ignores_case))) => CaseProbeOutcome::Decided(ignores_case),
         Ok(Ok(None)) => CaseProbeOutcome::Undecided,
         Ok(Err(reason)) => CaseProbeOutcome::StatFailed(reason),
@@ -186,6 +186,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 extensions: Default::default(),
                 lib_symbols: Default::default(),
                 requirements: Default::default(),

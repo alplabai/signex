@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use signex_types::net_class::{NetClass, first_matching_class, glob_matches};
 use signex_types::pcb::PcbBoard;
+use signex_types::schematic::same_net_name;
 use signex_types::violation::Severity;
 
 use pcb_geom::ItemRef;
@@ -55,7 +56,8 @@ impl CopperObject {
     /// The kind of `item`; `None` for a footprint, a drawn area, a string,
     /// a drawing or a dimension, which no object rule names. A copper arc is
     /// measured as a track and a free pad as a pad (#2373); a string or
-    /// drawing on copper (#2883) by the rules that name no object kind.
+    /// drawing on copper (#2883) or a footprint's copper drawing (#2912) by
+    /// the rules that name no object kind.
     pub fn of(item: &ItemRef) -> Option<CopperObject> {
         match item {
             ItemRef::Track(_) | ItemRef::Arc(_) => Some(CopperObject::Track),
@@ -67,6 +69,7 @@ impl CopperObject {
             | ItemRef::Dimension(_)
             | ItemRef::Graphic { .. }
             | ItemRef::FootprintText { .. }
+            | ItemRef::FootprintGraphic { .. }
             | ItemRef::Room(_) => None,
         }
     }
@@ -159,7 +162,9 @@ impl ScopedRule {
         };
         let (nets, sides) = match &rule.nets {
             NetScope::Board => (None, None),
-            NetScope::Net(net) => (Some(collect(&|name: &str| net == name)), None),
+            // By join key, as labels join (#3682): `net == "VCC"` covers a
+            // board net saved as " VCC ".
+            NetScope::Net(net) => (Some(collect(&|name: &str| same_net_name(net, name))), None),
             NetScope::Pattern(glob) => {
                 (Some(collect(&|name: &str| glob_matches(glob, name))), None)
             }

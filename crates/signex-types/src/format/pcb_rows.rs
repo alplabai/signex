@@ -11,6 +11,7 @@
 
 use super::extras::{FootprintExtras, PadExtras};
 use super::pad_mask_cells::{take_mask_cell, with_mask_cell};
+use super::pad_ring_cells::{take_removed_rings_cell, with_removed_rings_cell};
 use super::pad_shape_cells::{
     check_shape, refuse_unreadable_shape, take_shape_cells, with_shape_cells,
 };
@@ -297,8 +298,10 @@ impl SnxTable for PcbViaRow {
 // Enum string codecs
 // ---------------------------------------------------------------------------
 
+// Strict, as the pad shape: an unknown type read as `thru` would drill a
+// hole the file never had.
 crate::token_enum! {
-    fn pad_type_str / parse_pad_type for PadType, fallback Thru {
+    fn pad_type_str / parse_pad_type for PadType, strict {
         Thru => "thru",
         Smd => "smd",
         Connect => "connect",
@@ -339,23 +342,9 @@ fn parse_pad_shape(text: &str, block: &str, row: usize) -> Result<PadShape, Form
     })
 }
 
-pub(in crate::format) fn row_field_error(
-    block: &str,
-    row: usize,
-    field: &str,
-    value: &str,
-    why: &str,
-) -> FormatError {
-    FormatError::TsvFieldParse {
-        block: block.to_string(),
-        row,
-        field: field.to_string(),
-        message: format!("value {value:?}: {why}"),
-    }
-}
-
+// Strict: a buried via read as `through` would connect every layer.
 crate::token_enum! {
-    fn via_type_str / parse_via_type for ViaType, fallback Through {
+    fn via_type_str / parse_via_type for ViaType, strict {
         Through => "through",
         Blind => "blind",
         Micro => "micro",
@@ -682,24 +671,30 @@ pub(in crate::format) fn pad_to_row(
         net_number,
         net_name,
         roundrect_ratio: pad.roundrect_ratio,
-        unknown_columns: with_mask_cell(
-            with_drill_slot_cell(
-                with_thermal_cell(
-                    with_shape_cells(
-                        with_layer_sizes_cell(
-                            with_rotation_cell(
-                                with_net_locked_cell(pad.unknown_columns.clone(), pad.net_locked),
-                                pad.rotation,
+        unknown_columns: with_removed_rings_cell(
+            with_mask_cell(
+                with_drill_slot_cell(
+                    with_thermal_cell(
+                        with_shape_cells(
+                            with_layer_sizes_cell(
+                                with_rotation_cell(
+                                    with_net_locked_cell(
+                                        pad.unknown_columns.clone(),
+                                        pad.net_locked,
+                                    ),
+                                    pad.rotation,
+                                )?,
+                                pad.layer_sizes.as_ref(),
                             )?,
-                            pad.layer_sizes.as_ref(),
+                            pad,
                         )?,
-                        pad,
+                        &pad.thermal,
                     )?,
-                    &pad.thermal,
+                    pad.drill.as_ref(),
                 )?,
-                pad.drill.as_ref(),
+                &pad.mask,
             )?,
-            &pad.mask,
+            &pad.removed_rings,
         )?,
     })
 }
@@ -743,10 +738,18 @@ pub(in crate::format) fn row_to_pad(
     } else {
         None
     };
-    let pad = Pad {
+    let mut pad = Pad {
         uuid: row.uuid,
         number: row.pin,
-        pad_type: parse_pad_type(&row.pad_type),
+        pad_type: parse_pad_type(&row.pad_type).ok_or_else(|| {
+            row_field_error(
+                block,
+                index,
+                "pad_type",
+                &row.pad_type,
+                "not a pad type (thru, smd, connect, np_thru)",
+            )
+        })?,
         shape,
         position: PcbPoint {
             x: nm_to_mm(row.pos_x),
@@ -765,11 +768,13 @@ pub(in crate::format) fn row_to_pad(
         custom_outline,
         net_locked,
         layer_sizes,
+        removed_rings: Vec::new(),
         thermal,
         mask,
         unknown: extras.unknown,
         unknown_columns: row.unknown_columns,
     };
+    pad.removed_rings = take_removed_rings_cell(&mut pad.unknown_columns, block, index)?;
     check_shape(&pad, block, index)?;
     Ok(pad)
 }
@@ -823,21 +828,33 @@ pub(in crate::format) fn via_to_row(v: &Via) -> Result<PcbViaRow, NonFiniteField
         diameter: mm_to_nm(v.diameter, "diameter")?,
         layers: join_layers(&v.layers),
         via_type: via_type_str(v.via_type).to_string(),
-        unknown_columns: with_via_cells(
-            with_layer_sizes_cell(
-                with_locked_cell(v.unknown_columns.clone(), v.locked),
-                v.layer_sizes.as_ref(),
+        unknown_columns: with_removed_rings_cell(
+            with_via_cells(
+                with_layer_sizes_cell(
+                    with_locked_cell(v.unknown_columns.clone(), v.locked),
+                    v.layer_sizes.as_ref(),
+                )?,
+                &v.attributes,
             )?,
-            &v.attributes,
+            &v.removed_rings,
         )?,
     })
 }
 
 fn row_to_via(mut row: PcbViaRow, block: &str, index: usize) -> Result<Via, FormatError> {
+    let via_type = parse_via_type(&row.via_type).ok_or_else(|| {
+        row_field_error(
+            block,
+            index,
+            "via_type",
+            &row.via_type,
+            "not a via type (through, blind, micro)",
+        )
+    })?;
     let locked = take_locked_cell(&mut row.unknown_columns);
     let layer_sizes = take_layer_sizes_cell(&mut row.unknown_columns, block, index)?;
     let attributes = take_via_cells(&mut row.unknown_columns, block, index)?;
-    Ok(Via {
+    let mut via = Via {
         uuid: row.uuid,
         position: PcbPoint {
             x: nm_to_mm(row.pos_x),
@@ -847,12 +864,15 @@ fn row_to_via(mut row: PcbViaRow, block: &str, index: usize) -> Result<Via, Form
         drill: nm_to_mm(row.drill),
         layers: split_layers(&row.layers),
         net: row.net,
-        via_type: parse_via_type(&row.via_type),
+        via_type,
         locked,
         layer_sizes,
+        removed_rings: Vec::new(),
         attributes,
         unknown_columns: row.unknown_columns,
-    })
+    };
+    via.removed_rings = take_removed_rings_cell(&mut via.unknown_columns, block, index)?;
+    Ok(via)
 }
 
 /// The `[tracks]` rows as tracks, refusing a row with an unreadable cell.

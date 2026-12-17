@@ -52,7 +52,7 @@ mod tests;
 // `silk_f_hit_at` below.
 use draw::draw_pads_tool_preview;
 pub(crate) use draw::{
-    BACKDROP_BG, BACKDROP_GRID, BackdropLook, SketchInk, draw_back_layers, draw_backdrop,
+    BACKDROP_BG, BackdropLook, SketchInk, backdrop_grid, draw_back_layers, draw_backdrop,
     draw_courtyard, draw_fab, draw_layer_graphics, draw_origin, draw_pad_bodies, draw_pad_numbers,
     draw_silk, footprint_bake_layers, graphite_look_for,
 };
@@ -334,6 +334,9 @@ pub struct FootprintCanvas<'a> {
     /// The footprint's 3D body, a snap target (#2726); `None` where the
     /// canvas edits no footprint body.
     pub body_3d: Option<crate::library::editor::footprint::snap_objects::BodyBox>,
+    /// The app's grid visibility (View ▸ Toggle Grid, the status bar's Grid
+    /// read-out); hidden, the backdrop paints no grid (#2801).
+    pub grid_visible: bool,
 }
 
 impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {

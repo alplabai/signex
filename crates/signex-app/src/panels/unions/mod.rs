@@ -10,7 +10,7 @@ mod rows;
 mod tests;
 
 use iced::widget::{Column, Row, column, container, svg};
-use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, chip};
@@ -36,14 +36,7 @@ pub(crate) fn segmented_style(tokens: &ThemeTokens) -> SegmentedStyle {
 /// A tinted 14 px icon.
 pub(super) fn icon<'a>(handle: svg::Handle, ink: Color) -> Element<'a, PanelMsg> {
     let side = TS.body + SP.xs;
-    svg(handle)
-        .width(side)
-        .height(side)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    crate::kit::svg_glyph(handle, side, Some(ink))
 }
 
 /// The panel.

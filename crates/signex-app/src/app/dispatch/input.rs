@@ -70,6 +70,7 @@ mod components_table;
 mod grid_properties_preview;
 mod key_repeat;
 mod kit_modal;
+mod modules_panel;
 mod symbol_editor_keys;
 mod text_edit_tab;
 
@@ -185,6 +186,8 @@ enum InputConsumer {
     TextEditTab,
     /// ↑ ↓ ← → and the place key over the Components table (mockup row 52).
     ComponentsTable,
+    /// F2 over the Modules panel renames the picked module (#3666).
+    ModulesPanel,
     /// Ctrl/Alt+1-8 — the digit is data the keymap profile cannot
     /// express, which is why these stay hardcoded.
     SelectionSlots,
@@ -201,7 +204,7 @@ enum InputConsumer {
 /// Order is behaviour. It is ported verbatim from the `if` chain this
 /// module replaced, and it is NOT derived from `PAINT_ORDER` — see the
 /// module docs for the counterexample that rules that out.
-const CLAIM_ORDER: [InputConsumer; 18] = [
+const CLAIM_ORDER: [InputConsumer; 19] = [
     InputConsumer::KeymapRecorder,
     InputConsumer::CommandPalette,
     InputConsumer::RulePreview,
@@ -217,6 +220,7 @@ const CLAIM_ORDER: [InputConsumer; 18] = [
     InputConsumer::ShortcutsSheet,
     InputConsumer::TextEditTab,
     InputConsumer::ComponentsTable,
+    InputConsumer::ModulesPanel,
     InputConsumer::SelectionSlots,
     InputConsumer::SymbolEditorKeys,
     InputConsumer::Keymap,
@@ -429,45 +433,25 @@ impl Signex {
                 // The Differential Pair Classes dialog sits above the tabs.
                 // A full-window surface hides the tabs, so their keys pass
                 // (Esc then leaves the surface).
-                let tabs_shown = !self.surface_hides_documents_from(target);
-                let key = self
-                    .diff_pair_preview_key(event)
-                    .or_else(|| {
-                        tabs_shown
-                            .then(|| self.rules_drawing_key(window, event))
-                            .flatten()
-                    })
-                    .or_else(|| {
-                        tabs_shown
-                            .then(|| self.project_preview_key(window, event))
-                            .flatten()
-                    })
-                    .or_else(|| {
-                        tabs_shown
-                            .then(|| self.gerber_viewer_key(window, event))
-                            .flatten()
-                    })
-                    .or_else(|| {
-                        tabs_shown
-                            .then(|| self.notebook_key(window, event))
-                            .flatten()
-                    })
-                    .or_else(|| {
-                        tabs_shown
-                            .then(|| self.design_report_key(window, event))
-                            .flatten()
-                    })
-                    .or_else(|| {
-                        tabs_shown
-                            .then(|| self.notebook_badge_menu_key(event))
-                            .flatten()
-                    });
-                match (target, key) {
-                    (InputTarget::Main | InputTarget::UndockedTab, Some(message)) => {
-                        Claim::consume(message)
-                    }
-                    _ => Claim::Pass,
+                if !matches!(target, InputTarget::Main | InputTarget::UndockedTab) {
+                    return Claim::Pass;
                 }
+                let tabs_shown = !self.surface_hides_documents_from(target);
+                let tab_key = || {
+                    if !tabs_shown {
+                        return None;
+                    }
+                    self.rules_drawing_key(window, event)
+                        .or_else(|| self.project_preview_key(window, event))
+                        .or_else(|| self.gerber_viewer_key(window, event))
+                        .or_else(|| self.notebook_key(window, event))
+                        .or_else(|| self.design_report_key(window, event))
+                        .or_else(|| self.notebook_badge_menu_key(event))
+                        .or_else(|| self.bom_studio_key(window, event))
+                };
+                self.diff_pair_preview_key(event)
+                    .or_else(tab_key)
+                    .map_or(Claim::Pass, Claim::consume)
             }
             InputConsumer::Escape => Self::claim_escape(window, event),
             InputConsumer::KitModal => self.claim_kit_modal(target, event),
@@ -488,6 +472,9 @@ impl Signex {
             }
             InputConsumer::ComponentsTable => {
                 self.unless_hidden(target, self.claim_components_table(target, event))
+            }
+            InputConsumer::ModulesPanel => {
+                self.unless_hidden(target, self.claim_modules_panel(target, event))
             }
             InputConsumer::SelectionSlots => {
                 self.unless_hidden(target, Self::claim_selection_slots(event))
@@ -1051,6 +1038,9 @@ mod components_row_menu_tests;
 mod components_table_tests;
 
 #[cfg(test)]
+mod modules_panel_tests;
+
+#[cfg(test)]
 mod key_repeat_tests;
 
 #[cfg(test)]
@@ -1136,7 +1126,7 @@ mod tests {
 
     #[test]
     fn claim_order_lists_every_consumer_exactly_once() {
-        for consumer in [
+        let every_consumer = [
             InputConsumer::KeymapRecorder,
             InputConsumer::CommandPalette,
             InputConsumer::RulePreview,
@@ -1152,10 +1142,17 @@ mod tests {
             InputConsumer::ShortcutsSheet,
             InputConsumer::TextEditTab,
             InputConsumer::ComponentsTable,
+            InputConsumer::ModulesPanel,
             InputConsumer::SelectionSlots,
             InputConsumer::SymbolEditorKeys,
             InputConsumer::Keymap,
-        ] {
+        ];
+        assert_eq!(
+            CLAIM_ORDER.len(),
+            every_consumer.len(),
+            "CLAIM_ORDER and the list of consumers must have the same length"
+        );
+        for consumer in every_consumer {
             assert_eq!(
                 CLAIM_ORDER.iter().filter(|c| **c == consumer).count(),
                 1,

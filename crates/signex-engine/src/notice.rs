@@ -41,6 +41,9 @@ pub enum EngineNotice {
     /// or power port gives, which renumbers as the wiring changes; the user
     /// re-attaches it to a named net (#3529).
     NetParameterUnnamed { net: String, name: String },
+    /// A discard removed the drawing an open field edit was typing into, so
+    /// the typed value had nowhere to land.
+    TypedDrawingEditDropped,
 }
 
 #[cfg(test)]

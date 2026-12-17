@@ -31,8 +31,12 @@ const END_RUN_PX: f64 = 2.0;
 
 mod area;
 mod bus_order;
+mod copper_start;
 mod form;
 mod free;
+mod free_dimension_angular;
+mod free_dimension_circle;
+mod free_dimension_listed;
 mod free_form;
 mod graphic;
 mod graphic_copper;
@@ -77,6 +81,10 @@ mod form_tests;
 #[cfg(test)]
 mod frame_text_tests;
 #[cfg(test)]
+mod free_dimension_kinds_tests;
+#[cfg(test)]
+mod free_dimension_pads_tests;
+#[cfg(test)]
 mod free_tests;
 #[cfg(test)]
 mod graphic_copper_tests;
@@ -88,6 +96,8 @@ mod layer_tests;
 mod loop_removal_tests;
 #[cfg(test)]
 mod net_focus_tests;
+#[cfg(test)]
+mod new_board_tests;
 #[cfg(test)]
 mod outline_preview_tests;
 #[cfg(test)]
@@ -106,6 +116,10 @@ mod route_options_tests;
 mod route_order_tests;
 #[cfg(test)]
 mod route_page_tests;
+#[cfg(test)]
+mod route_profile_tests;
+#[cfg(test)]
+mod route_rats_job_tests;
 #[cfg(test)]
 mod route_rats_tests;
 #[cfg(test)]
@@ -170,11 +184,38 @@ impl BoardToolSession {
 }
 
 impl Signex {
+    /// Whether an undocked window other than `window` (`None`: main) shows a
+    /// board.
+    pub(crate) fn board_shown_in_another_window(&self, window: Option<iced::window::Id>) -> bool {
+        self.ui_state
+            .windows
+            .keys()
+            .any(|id| Some(*id) != window && self.undocked_pcb_path(*id).is_some())
+    }
+
+    /// Whether `window` (`None`: main) shows a board, read-only or not.
+    pub(crate) fn window_shows_board(&self, window: Option<iced::window::Id>) -> bool {
+        match window.filter(|id| self.ui_state.main_window_id != Some(*id)) {
+            Some(id) => self.undocked_pcb_path(id).is_some(),
+            None => self.has_active_pcb(),
+        }
+    }
+
     /// Arm `tool` on the board in view, ending a Move, paste or part on the
     /// cursor and a net pick. Nothing without a board in view, or for
     /// Component, which puts a picked part on the cursor instead (#2505).
     pub(crate) fn arm_board_tool(&mut self, tool: BoardPlaceTool) {
         let Some(path) = self.active_tab_path().filter(|_| self.has_active_pcb()) else {
+            // Said, not silent (#3848): in the gate's words when no board
+            // is open anywhere.
+            let i18n = &self.ui_state.i18n;
+            let acting = self.interaction_state.acting_window;
+            let line = if self.board_shown_in_another_window(acting) {
+                t!(i18n, ids::PCB_TOOL_BOARD_IN_OTHER_WINDOW).into_string()
+            } else {
+                t!(i18n, ids::COMMAND_NEEDS_PCB).into_string()
+            };
+            crate::diagnostics::log_warning(line);
             return;
         };
         if tool == BoardPlaceTool::Component {
@@ -193,6 +234,10 @@ impl Signex {
         // A tool takes the clicks Measure would (#2403).
         self.interaction_state.pcb_query.measure = None;
         self.interaction_state.pcb_arrange_box = None;
+        // A copper tool started on a non-copper layer draws on copper (#3981).
+        let note = draws_on_copper(tool)
+            .then(|| self.make_copper_active_for(tool))
+            .flatten();
         self.interaction_state.pcb_tool = Some(BoardToolSession {
             tool,
             path,
@@ -203,7 +248,7 @@ impl Signex {
             route: None,
             router: None,
             paused: None,
-            note: None,
+            note,
         });
         crate::diagnostics::log_info(self.board_tool_hint(tool));
         self.sync_route_ratsnest();
@@ -261,8 +306,9 @@ impl Signex {
 
     /// Esc or a right-click: undo the edits of a pause and go on placing,
     /// else drop the shape being drawn (a route lands on the board as one
-    /// step, or stays drawn once when it no longer fits), or end the tool
-    /// when none is. Whether a tool took it.
+    /// step, or stays drawn once when it no longer fits; a baseline, datum
+    /// or leader dimension with enough clicks is placed, #2906), or end the
+    /// tool when none is. Whether a tool took it.
     pub(crate) fn step_back_board_tool(&mut self) -> bool {
         if self.revert_board_tool_pause() {
             return true;
@@ -272,7 +318,7 @@ impl Signex {
         };
         if session.points.is_empty() {
             self.end_board_tool();
-        } else {
+        } else if !self.finish_listed_dimension() {
             self.end_route_shape();
         }
         self.sync_route_ratsnest();
@@ -334,12 +380,14 @@ impl Signex {
         if let Some(why) = self.router_preview_refusal() {
             return Some(why.to_string());
         }
-        if let Some(note) = &session.note {
-            return Some(note.clone());
-        }
+        // Ahead of a note: a non-copper layer chosen while the tool runs is
+        // refused, whatever the last click said (#3981).
         if draws_on_copper(session.tool) && self.active_copper_layer().is_none() {
             let note = t!(i18n, ids::PCB_TOOL_NEEDS_COPPER, "tool" => name.as_str());
             return Some(note.into_string());
+        }
+        if let Some(note) = &session.note {
+            return Some(note.clone());
         }
         // Mid-route the corner rule is said instead (`corner_status`).
         (!session.is_routing()).then(|| self.board_tool_hint(session.tool))

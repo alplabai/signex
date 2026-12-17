@@ -5,19 +5,33 @@
 //! name `rfd` or `webbrowser` or start a launcher process (rule io-launch of
 //! `scripts/check_io_census.sh`). A headless run takes picker answers from
 //! plain arguments and refuses every launch, reporting why. Delete moves files
-//! to the OS bin through a third port, [`RecycleBin`] (#2652).
+//! to the OS bin through a third port, [`RecycleBin`] (#2652). Pure work
+//! runs off the UI thread through the shell's effect runner, [`worker`]
+//! (#3522). A new file, or a move to a new name, never replaces what is
+//! there ([`new_file`], #3750); a folder path is made level by level,
+//! reporting the levels it made (#3581).
 
+mod capped_read;
 mod clock;
 mod native;
+mod new_file;
 mod picker;
 mod recycle_bin;
+mod saved_project;
+pub(crate) mod worker;
 
+pub(crate) use capped_read::{FileHead, LocalRegularFiles, RegularFileRead, read_capped};
 pub use clock::Clock;
+pub(crate) use clock::sleep;
+pub(crate) use new_file::{
+    create_folders, create_noclobber, move_no_replace, move_to_free_slot, write_new,
+};
 pub(crate) use picker::replace_refusal;
 pub use picker::{FileDialog, HeadlessAnswers, Picker};
 #[cfg(any(test, feature = "__internal_tests"))]
 pub use recycle_bin::FakeBin;
 pub use recycle_bin::{BinRefusal, RecycleBin, bin_name, bin_name_for};
+pub(crate) use saved_project::LocalSavedProject;
 
 use std::path::Path;
 
@@ -29,13 +43,21 @@ pub(crate) async fn ask_two(title: &str, description: &str, yes: &str, no: &str)
     native::ask_two(title, description, yes, no).await
 }
 
+/// Put `text` on the clipboard: the shell's clipboard, a task iced runs
+/// (ADR-0006: dialogs and clipboard are shell-own). The notebook's Copy as
+/// SVG (#3522) goes through it.
+pub(crate) fn copy_text<T: Send + 'static>(text: String) -> iced::Task<T> {
+    iced::clipboard::write(text).discard()
+}
+
 /// The ports `update` hands to the tasks it returns.
 #[derive(Debug, Clone, Default)]
 pub struct IoPorts {
     pub picker: Picker,
     pub opener: Opener,
     pub git: GitCommits,
-    /// The wall clock the runtime reads (`Clock::System` but in a test).
+    /// The wall clock the runtime reads and its timers wait on
+    /// (`Clock::System` but in a test).
     pub clock: Clock,
     /// Where Delete moves files: the OS bin, a fake one in a test build.
     pub bin: RecycleBin,

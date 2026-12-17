@@ -4,7 +4,7 @@
 preferences-agent-connections-label = Allow agent connections
 
 # Help text under that checkbox.
-preferences-agent-connections-help = When on, Signex listens for agents running as you on this computer, through a socket only you can open. An agent names its document and edits it without changing your tab, selection or tool; every request it makes is listed in Messages. Turning this off closes the socket and drops its connections. Off by default.
+preferences-agent-connections-help = When on, { -brand-name } listens for agents running as you on this computer, through a socket only you can open. An agent names its document and edits it without changing your tab, selection or tool; every request it makes is listed in Messages. Turning this off closes the socket and drops its connections. Off by default.
 
 # Label of the Mouse wheel setting (Zoom or Scroll).
 preferences-wheel-mode-label = Mouse wheel
@@ -108,7 +108,7 @@ preferences-appearance-zoom-speed-help = How far one mouse-wheel notch, or a mid
 preferences-appearance-trackpad-pan = Two-finger scroll pans
 preferences-appearance-trackpad-pan-help = When on, a two-finger trackpad scroll pans the schematic, PCB, symbol and footprint canvases instead of zooming them. Pinching and Ctrl/Cmd + scroll still zoom, and a mouse wheel notch still zooms. Off by default.
 preferences-appearance-remember-geometry = Remember window size and position
-preferences-appearance-remember-geometry-help = When on, Signex reopens the main window at the size and position it had when you last closed it. Off by default.
+preferences-appearance-remember-geometry-help = When on, { -brand-name } reopens the main window at the size and position it had when you last closed it. Off by default.
 preferences-appearance-window-buttons = Window buttons
 preferences-appearance-window-buttons-help = Where minimize, maximize and close sit. Automatic follows your system.
 preferences-appearance-restart-note = Takes effect after restart.
@@ -132,7 +132,7 @@ pref-keymap-context-modal = Modal
 pref-keymap-context-text-input = Text Input
 pref-keymap-context-command-palette = Command Palette
 pref-keymap-context-placement = Placement
-pref-keymap-intro = Configure keyboard shortcut profiles. Command names and categories come from Signex command metadata.
+pref-keymap-intro = Configure keyboard shortcut profiles. Command names and categories come from { -brand-name } command metadata.
 # Banner when the saved shortcuts file could not be loaded. { $location } is its path, { $error } the reason.
 pref-keymap-load-error = Your saved keyboard shortcuts could not be loaded from { $location } — { $error }. The built-in profiles are in use for this session and that file has not been changed. Saving from this pane overwrites it, so the original is kept beside it as a .bak file.
 # Stands for the path of the shortcuts file when it is not known.
@@ -229,9 +229,21 @@ pref-keymap-status-saved = Keyboard shortcuts saved.{ $kept }
 pref-keymap-status-saved-kept = { " " }The previous file was kept as { $path }.
 pref-keymap-status-backup-failed = Could not save keyboard shortcuts: the existing file could not be backed up first, so it was left untouched rather than overwritten ({ $error }).
 pref-keymap-status-save-failed = Could not save keyboard shortcuts: { $error }
+# Reload from disk (#3325).
+pref-keymap-status-reloaded = Keyboard shortcuts reloaded from the file on disk.
+pref-keymap-status-reload-failed = Could not reload keyboard shortcuts: { $error }. The edits on this page were kept.
+pref-keymap-status-reload-writing = Could not reload from disk: a save of the keyboard shortcuts is still being written. Try again when it finishes.
+# The button of the not-saved banner, and the question it asks while the
+# page has unsaved edits (Cancel is dialog-button-cancel).
+pref-keymap-reload = Reload from disk
+pref-keymap-reload-confirm = Discard your unsaved shortcut changes and load the file from disk?
+pref-keymap-reload-confirm-yes = Reload
 # Logged to Messages when Signex quit while the shortcuts write still ran;
 # $seconds is how long it waited.
 pref-keymap-quit-not-saved = Keyboard shortcuts were not saved: the write was still running { $seconds } s after quit.
+# Logged to Messages when a quit waited for the shortcuts write and it did
+# not save: Signex stays open and asks (#3325).
+pref-keymap-quit-kept = Exit: the keyboard shortcuts were not saved; { -brand-name } stays open with the edits
 # Value beside the zoom speed slider. $percent is a whole number.
 preferences-appearance-zoom-step-value = { $percent }% per notch
 
@@ -297,6 +309,10 @@ preferences-pcb-dim-others = Dim other nets
 preferences-pcb-dim-others-help = While a net is highlighted, or while you route, drag, move or place copper, the copper of every other net is drawn this much fainter; the nets you are working on stay at full brightness. The schematic uses the same amount for the rest of a sheet after a cross-probe from the Design Notebook. 0% leaves the board or sheet as it is, 100% hides the rest.
 # Beside the slider: the dim amount, 0 to 100.
 preferences-pcb-dim-others-value = { $percent }%
+preferences-pcb-ratsnest-width = Ratsnest width
+preferences-pcb-ratsnest-width-help = How wide the ratsnest lines are drawn on screen, the same at every zoom: 1 px at 100% interface scale by default, from 0.5 to 3 px. The board shows the width as you move the slider.
+# $px is a width in pixels with one decimal, written with "." in every language.
+preferences-pcb-ratsnest-width-value = { $px } px
 
 ## An installed extension's page (#2495). { $extension } is the extension's
 ## name.
@@ -501,8 +517,30 @@ preferences-appearance-pin-selection-short-help = How a click selects a pin on t
 # The two pin selection choices.
 preferences-pin-selection-pin-only = Pin only
 preferences-pin-selection-text-and-pin = Text and pin
+# The Hardware acceleration switch and, under it, one read-only status line.
+preferences-hardware-acceleration-label = Hardware acceleration
+preferences-hardware-acceleration-help = Draw schematic sheets on the graphics card. Applies immediately. Turn it off if sheets draw wrongly.
+# $adapter is the graphics card's name, $backend its graphics API: DirectX 12, Vulkan, Metal.
+preferences-hardware-acceleration-using = Using { $adapter } ({ $backend })
+preferences-hardware-acceleration-no-hardware = Not in use: no compatible graphics card was found.
+# $adapter is the driver's name, such as llvmpipe.
+preferences-hardware-acceleration-software-driver = Not in use: { $adapter } is a software graphics driver.
+# The graphics card draws through OpenGL, chosen by the system or by the user.
+preferences-hardware-acceleration-opengl-only = Not in use: drawing through OpenGL is not supported.
+# The graphics card refused to set up drawing for sheets; it stays so until Signex restarts.
+preferences-hardware-acceleration-pipelines-refused = Not in use: the graphics card could not set up drawing.
+preferences-hardware-acceleration-off = Off
+preferences-hardware-acceleration-checking = Checking the graphics card…
+# The same reasons as said in Messages, where no label stands beside them.
+preferences-hardware-acceleration-message-no-hardware = Hardware acceleration: not in use, no compatible graphics card was found.
+preferences-hardware-acceleration-message-software-driver = Hardware acceleration: not in use, { $adapter } is a software graphics driver.
+preferences-hardware-acceleration-message-opengl-only = Hardware acceleration: not in use, drawing through OpenGL is not supported.
+preferences-hardware-acceleration-message-pipelines-refused = Hardware acceleration: not in use, the graphics card could not set up drawing.
 # The GPU render setting; the Experimental pill stands beside it.
 preferences-appearance-gpu-render-label = GPU Render
+# Said in Messages when GPU Render is on but the PCB draws on the CPU.
+preferences-appearance-gpu-render-message-no-hardware = GPU Render: not in use, no compatible graphics card was found.
+preferences-appearance-gpu-render-message-pipelines-refused = GPU Render: not in use, the graphics card could not set up drawing.
 preferences-appearance-antialiasing-short-help = Smooth the edges of canvas shapes.
 # The two Mouse wheel choices.
 preferences-wheel-mode-zoom = Zoom
@@ -605,24 +643,6 @@ preferences-keymap-no-shortcut = —
 preferences-keymap-no-rows-in-filter = No shortcuts in this context.
 # Recorder popover, while keys are being captured.
 preferences-keymap-recording-live = ● Recording
-## keymap_assign / keymap_clear refusals (#2495). Each ends "nothing was changed".
-# $command is the command id given, $operand the operand it lacks.
-preferences-keymap-cmd-needs = { $command } needs the operand { $operand }; nothing was changed.
-# $command is the id given.
-preferences-keymap-cmd-unknown-command = { $command } is not a command of the catalog or of an installed extension; nothing was changed.
-# $keys is the key sequence given, $error why it does not read.
-preferences-keymap-cmd-bad-keys = { $keys } is not a key sequence ({ $error }); nothing was changed.
-# $context is the context given, $contexts the comma-separated list of the
-# context names a profile file uses (global, pcb, board_3d, …).
-preferences-keymap-cmd-bad-context = { $context } is not a shortcut context ({ $contexts }); nothing was changed.
-# $profile is the profile id given.
-preferences-keymap-cmd-no-profile = No keyboard profile is called { $profile }; nothing was changed.
-preferences-keymap-cmd-built-in = { $profile } is a built-in keyboard profile and stays read-only; copy it to a custom profile first (Create). Nothing was changed.
-# $error is why the file could not be read.
-preferences-keymap-cmd-file-not-loaded = The keyboard shortcuts file could not be loaded ({ $error }), so it is not written over; repair it, or save it from Preferences ▸ Keyboard shortcuts, first. Nothing was changed.
-# $error is the write error.
-preferences-keymap-cmd-not-saved = The keyboard shortcuts file could not be written ({ $error }); nothing was changed.
-preferences-keymap-cmd-page-unsaved = Preferences ▸ Keyboard shortcuts has unsaved changes; save or discard the keyboard changes in Preferences first. Nothing was changed.
 
 ## The lock file beside keyboard_shortcuts.toml (#3340)
 # $path is the lock file, $seconds how long the write waited for it.
@@ -692,7 +712,7 @@ preferences-group-notebook-heading = NOTEBOOK
 preferences-page-notebook = Python cells
 preferences-section-notebook-runtime = Python runtime
 preferences-notebook-runtime = Runtime
-preferences-notebook-runtime-help = Each cell runs in a process of its own, under the sandbox: it reads the project, writes only under notebook/cell-output/ and .signex/cells/, never a Signex document, and cannot start programs, open network connections or load native code.
+preferences-notebook-runtime-help = Each cell runs in a process of its own, under the sandbox: it reads the project, writes only under notebook/cell-output/ and .signex/cells/, never a { -brand-name } document, and cannot start programs, open network connections or load native code.
 preferences-section-notebook-limits = Limits
 preferences-notebook-cell-seconds = Time limit per cell
 preferences-notebook-cell-seconds-help = A cell that runs longer is stopped. Memory is capped at 1 GiB, printed text at 1 MB, and figures at 20 of at most 5 MB each.

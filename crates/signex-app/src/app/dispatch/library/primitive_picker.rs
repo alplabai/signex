@@ -421,7 +421,7 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     adapter
                         .get_symbol(symbol.uuid)
                         .map(|s| s.version)
@@ -572,12 +572,12 @@ impl Signex {
         match kind {
             PrimitiveKind::Symbol => {
                 state.draft.row.bind_default_symbol(primitive_ref);
-                state.gui.symbol = report_read_failure(
+                state.gui.set_symbol(report_read_failure(
                     self.library.set.resolve_symbol(&primitive_ref),
                     ResolvedKind::Symbol,
                     &primitive_ref,
                     "primitive pick",
-                );
+                ));
             }
             PrimitiveKind::Footprint => {
                 state.draft.row.footprint_ref = Some(primitive_ref);

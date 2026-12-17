@@ -81,6 +81,23 @@ fn reload_from_disk_reads_the_file_and_a_save_then_works() {
     assert!(saved.contains("Charger") && saved.contains('x'), "{saved}");
 }
 
+/// #3748 (app-tabs-1-10): Reload from disk parses the file's text once:
+/// the document its check opened is the one that lands.
+#[test]
+fn reload_from_disk_parses_the_file_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = refused_save(dir.path());
+    super::open::TEXTS_OPENED.with(|opened| opened.set(0));
+    choose(&mut app, OverlayMsg::DiskConflictReloadChosen);
+    assert_eq!(super::open::TEXTS_OPENED.with(std::cell::Cell::get), 1);
+    assert!(body(&app, id).contains("Charger"), "{}", body(&app, id));
+    assert!(!is_dirty(&app, id), "clean after the reload");
+    let doc = &app.document_state.notebooks[&id];
+    assert_eq!(doc.disk_text.as_deref(), Some(theirs().as_str()));
+    let unread = signex_notebook::NotebookSources::new(super::open::MAIN_FILE, Vec::new());
+    assert_ne!(doc.sources, unread, "the read's sources land too");
+}
+
 #[test]
 fn overwrite_writes_the_text_as_typed() {
     let dir = tempfile::tempdir().unwrap();

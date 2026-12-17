@@ -67,6 +67,8 @@ fn read_staged_parts(library_file: &Path) -> Result<Vec<PreviewPart>, String> {
             part_number: row.internal_pn.to_string(),
             row_id: RowId(row.row_id),
             table,
+            // Folded by `update` when the read lands.
+            search_keys: Vec::new(),
         })
         .collect();
     parts.sort_by(|a, b| {
@@ -108,7 +110,7 @@ fn read_part_drawing(
 pub(crate) fn discard_staged(staged: StagedLibrary) -> Task<Message> {
     Task::future(async move {
         let shown = staged.dir().display().to_string();
-        let gone = tokio::task::spawn_blocking(move || staged.discard()).await;
+        let gone = crate::io_ports::worker::run_job(move || staged.discard()).await;
         if !matches!(gone, Ok(true)) {
             log::warn!("Library import: the preview {shown} was not removed");
         }
@@ -133,7 +135,7 @@ impl Signex {
         let (dir, file) = (staged.dir().to_path_buf(), staged.library_file.clone());
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_staged_parts(&file))
+                crate::io_ports::worker::run_job(move || read_staged_parts(&file))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
             },
@@ -151,8 +153,12 @@ impl Signex {
         if let Some(d) = self.library.import_dialog.as_deref_mut()
             && d.staged.as_deref().is_some_and(|s| s.dir() == dir)
         {
+            let i18n = &self.ui_state.i18n;
             d.parts = Some(match parts {
-                Ok(parts) => PartsState::Ready(parts),
+                Ok(mut parts) => {
+                    parts.iter_mut().for_each(|p| p.fold_search_keys(i18n));
+                    PartsState::Ready(parts)
+                }
                 Err(why) => PartsState::Failed(why),
             });
         }
@@ -179,7 +185,7 @@ impl Signex {
         });
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_part_drawing(&file, &table, row_id))
+                crate::io_ports::worker::run_job(move || read_part_drawing(&file, &table, row_id))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
             },
@@ -243,7 +249,7 @@ impl Signex {
         }
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     if let Some(staged) = staged
                         && !staged.discard()
                     {

@@ -48,6 +48,8 @@ pub struct PageContent {
     /// Rich notes the page prints as their source because their compile
     /// did not run to its end (#3248).
     pub unfinished_notes: usize,
+    /// Timing diagrams the page prints greyed (#3522).
+    pub broken_timing: Vec<crate::timing::BrokenTiming>,
 }
 
 /// The `/XObject` resource name of a page's picture `index`, e.g. `Im0`.
@@ -184,6 +186,7 @@ impl<'a> PdfSurface<'a> {
             links: Vec::new(),
             images: self.images,
             unfinished_notes: 0,
+            broken_timing: Vec::new(),
         }
     }
 

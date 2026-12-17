@@ -120,7 +120,10 @@ pub fn board_text_copper(text: &BoardText) -> Result<Vec<Shape>, DrawnCopperFaul
 
 /// Polylines written with the pen of text `size_mm` high, as capsules: one
 /// per piece, a lone point a dot.
-fn pen_strokes(strokes: Vec<Vec<PointNm>>, size_mm: f64) -> Result<Vec<Shape>, GeomError> {
+pub(crate) fn pen_strokes(
+    strokes: Vec<Vec<PointNm>>,
+    size_mm: f64,
+) -> Result<Vec<Shape>, GeomError> {
     let radius = (mm_to_nm(text_stroke_width_mm(size_mm), "text.pen")? / 2).abs();
     let mut shapes = Vec::new();
     for points in strokes {

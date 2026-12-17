@@ -42,12 +42,9 @@ pub(crate) use bake_overlay::footprint_bake_layers;
 
 /// The colour of selected sketch geometry, and of what draws as selected
 /// with it: the pad-link profile and the accent of a value on the drawing.
-const SELECTION: iced::Color = iced::Color {
-    r: 1.00,
-    g: 0.45,
-    b: 0.05,
-    a: 1.00,
-};
+fn selection() -> iced::Color {
+    super::graphite::board_ink().selection_orange
+}
 
 // Entry points reached from the sibling `draw::overlays` layer methods
 // via `use super::sketch::{…}`. Re-exported at their original

@@ -183,6 +183,57 @@ fn measure_on_a_board_reads_point_to_point_and_edge_to_edge() {
     assert!(close(edges["distance_mm"].as_f64().unwrap(), 4.4));
 }
 
+fn pointer_moved(app: &mut Signex, x: f64, y: f64) {
+    let _ = app.update(Message::PcbCanvas(PcbCanvasMsg::PointerMoved {
+        at: Point::new(x, y),
+        zoom_pct: 100.0,
+        tolerance_mm: 0.05,
+    }));
+}
+
+/// #3946: the ruler follows the pointer only after the first click; before
+/// it, and with Measure not armed, a move leaves Measure as it was.
+#[test]
+fn a_pointer_move_moves_the_ruler_only_after_the_first_click() {
+    let dir = tempfile::tempdir().unwrap();
+    // A 0.1 mm grid, so a move between its points snaps.
+    let mut gridded = board();
+    gridded.setup = Some(serde_json::from_value(serde_json::json!({"grid_size": 0.1})).unwrap());
+    let (mut app, _path) = app_with(dir.path(), gridded);
+    pointer_moved(&mut app, 5.0, 30.0);
+    assert!(
+        app.interaction_state.pcb_query.measure.is_none(),
+        "not armed"
+    );
+
+    run(&mut app, "measure_distance");
+    let armed = app.interaction_state.pcb_query.measure.clone();
+    pointer_moved(&mut app, 5.0, 30.0);
+    assert_eq!(
+        app.interaction_state.pcb_query.measure, armed,
+        "no first click yet"
+    );
+
+    click(&mut app, 0.0, 30.0);
+    let ruler = |app: &Signex| app.interaction_state.pcb_canvas.highlight().measure;
+    let before = ruler(&app);
+    // Snapping to the grid on (`app_with` turns it off), and a point off
+    // the grid, so the snapped point is not the raw one.
+    app.ui_state.snap_enabled = true;
+    app.ui_state.pcb_snap.to_grids = true;
+    let raw = Point::new(5.07, 30.03);
+    let board = app.active_pcb().expect("the board");
+    let snapped = crate::pcb_canvas::snap_point(board, raw, app.pcb_snap_view());
+    assert_ne!(snapped, raw, "the move has to snap");
+    pointer_moved(&mut app, raw.x, raw.y);
+    let measure = app.interaction_state.pcb_query.measure.as_ref().unwrap();
+    assert_eq!(measure.cursor, Some(snapped), "the ruler's end is snapped");
+    assert!(
+        ruler(&app).is_some() && ruler(&app) != before,
+        "the ruler follows"
+    );
+}
+
 #[test]
 fn measuring_upward_reads_a_positive_dy_from_the_board_origin() {
     let dir = tempfile::tempdir().unwrap();
@@ -700,4 +751,37 @@ fn measuring_one_item_named_twice_is_refused() {
         &[document(&path).as_str(), ids.as_str()],
     );
     assert_eq!(reason, "`ids` names two items, comma separated");
+}
+
+fn drawn_ratsnest_px(app: &Signex) -> Option<f32> {
+    let snapshot = app.interaction_state.pcb_canvas.active_renderer_snapshot();
+    snapshot.map(|snapshot| snapshot.paint.ratsnest_width_px())
+}
+
+/// #3983: the board draws its ratsnest at the Preferences width; a draft
+/// shows at once, Save keeps it and a discard puts the saved width back.
+#[test]
+fn the_ratsnest_width_follows_the_preference_live() {
+    use crate::app::PreferencesMsg;
+    use crate::preferences::PrefMsg;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with(dir.path(), board());
+    app.ui_state.pcb_ratsnest_tenth_px = 10;
+    app.ui_state.preferences_draft_pcb_ratsnest_tenth_px = 10;
+    app.sync_pcb_canvas_from_visible_board();
+    assert_eq!(drawn_ratsnest_px(&app), Some(1.0), "1 px by default");
+
+    let prefs = |msg| Message::Preferences(PreferencesMsg::Inner(msg));
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(prefs(PrefMsg::DraftPcbRatsnestWidth(25)));
+    assert_eq!(drawn_ratsnest_px(&app), Some(2.5), "previewed live");
+    let _ = app.update(prefs(PrefMsg::DiscardAndClose));
+    assert_eq!(drawn_ratsnest_px(&app), Some(1.0), "a discard puts it back");
+
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(prefs(PrefMsg::DraftPcbRatsnestWidth(99)));
+    assert_eq!(drawn_ratsnest_px(&app), Some(3.0), "kept within 3 px");
+    let _ = app.update(prefs(PrefMsg::Save));
+    assert_eq!(app.ui_state.pcb_ratsnest_tenth_px, 30);
+    assert_eq!(drawn_ratsnest_px(&app), Some(3.0));
 }

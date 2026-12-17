@@ -143,6 +143,24 @@ fn same_named_entries_of_one_bundle_are_one_net_named_type_dot_entry() {
     assert_eq!(netlist.nets[0].terminals.len(), 2);
 }
 
+/// #3760: an entry nesting a bundle with no leaves is a leaf itself, for the
+/// net join as for the bundle's leaf list.
+#[test]
+fn an_entry_nesting_a_leafless_bundle_still_joins_by_its_name() {
+    let mut s = two_connectors(&["A"], &["A"]);
+    let at = s.harness.connectors[0].entry_point(0);
+    s.harness
+        .wires
+        .push(harness_wire(at, pt(at.x - 15.0, at.y)));
+    let netlist = build_netlist(&s);
+    assert_eq!(netlist.nets.len(), 1, "{netlist:?}");
+    assert_eq!(netlist.nets[0].name, "T.A");
+    let bundles = harness_bundles(&s);
+    let top = bundles.iter().find(|b| !b.nested).expect("top bundle");
+    let paths: Vec<String> = top.leaves.iter().map(HarnessLeaf::dotted).collect();
+    assert_eq!(paths, ["A", "A"]);
+}
+
 #[test]
 fn entries_of_different_names_stay_apart() {
     let netlist = build_netlist(&two_connectors(&["A"], &["B"]));

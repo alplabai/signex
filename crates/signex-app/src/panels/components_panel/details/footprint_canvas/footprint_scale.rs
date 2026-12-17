@@ -9,7 +9,7 @@ use iced::{Color, Point, Rectangle};
 const BAR_TARGET_FRACTION: f64 = 0.20;
 
 /// Readout text colour: light grey, legible on the editor's fixed backdrop.
-const READOUT_COLOR: Color = Color::from_rgb(0.80, 0.82, 0.85);
+const READOUT_COLOR: Color = crate::kit::surface::CANVAS_READOUT_INK;
 
 /// The 1/2/5 x 10^n mm length closest (in ratio) to `target_mm`; `None`
 /// for a non-finite or non-positive target.

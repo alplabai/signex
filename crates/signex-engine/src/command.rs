@@ -122,6 +122,7 @@ pub enum CommandKind {
     MoveSymbolAbsolute,
     ReorderObjects,
     ReconcileChildSheetPins,
+    ApplyLibrarySheetPorts,
     RenameChildSheetFile,
     ModifyChildSheet,
     SetChildSheetInstances,
@@ -131,6 +132,7 @@ pub enum CommandKind {
     SetSheetColor,
     SetPageOrigin,
     SetPageFormat,
+    ApplyPageTemplate,
     SetTitleBlockField,
     SetSheetVariable,
     SetTextFontFamily,
@@ -223,7 +225,9 @@ pub enum Command {
     /// the centre; symbols, labels and text notes also update their own
     /// orientation. A selection holding a sheet symbol or sheet pin is
     /// refused whole (`EngineError::SelectionTransformUnsupported`) before
-    /// anything is touched; a symbol's ref/value fields travel with their
+    /// anything is touched, and so is a mirror of one holding a timing
+    /// diagram (`EngineError::TimingDiagramMirrorRefused`), which a rotation
+    /// turns in quarter turns; a symbol's ref/value fields travel with their
     /// symbol. Callers pick the centre (see `Engine::selection_centre`) and
     /// choose a pivot that keeps on-grid points on the grid.
     TransformSelection {
@@ -548,6 +552,16 @@ pub enum Command {
         ports: Vec<SheetPort>,
         renames: Option<SymbolEntryRenames>,
     },
+    /// Update from Library on the device sheet symbol `sheet_id` (#3511):
+    /// its entries become `ports`, the library sheet's ports. An entry whose
+    /// port remains keeps its place and id and takes the port's direction, a
+    /// new port gets an entry, and every other entry is dropped, hand-placed
+    /// ones too. Wires are not touched. An unknown `sheet_id` changes
+    /// nothing. One undo step.
+    ApplyLibrarySheetPorts {
+        sheet_id: Uuid,
+        ports: Vec<SheetPort>,
+    },
     /// Re-point every hierarchical child-sheet reference whose `filename`
     /// is `from` at `to` — the follow-up to renaming the referenced
     /// `.snxsch` on disk. Undoable like any other edit.
@@ -606,6 +620,18 @@ pub enum Command {
     /// show; the paper size itself is unchanged.
     SetPageFormat {
         format: signex_types::schematic::PageFormatMode,
+    },
+    /// Apply a frame template choice to the sheet in one undo step (#3510):
+    /// the template id (`None` clears it), the Format mode, the paper size
+    /// and orientation (`paper_size`, as [`Command::SetPaperSize`] takes it)
+    /// and the border and zones (`frame`, clamped as
+    /// [`Command::SetSheetFrame`] does). The caller resolves the values from
+    /// the template; the engine does not read templates.
+    ApplyPageTemplate {
+        template: Option<String>,
+        format: signex_types::schematic::PageFormatMode,
+        paper_size: String,
+        frame: signex_types::schematic::SheetFrameSettings,
     },
     /// Set one title-block field of the sheet (`title`, `rev`, `date`,
     /// `company`, `drawn_by`, …; the Properties panel's Title Block section
@@ -687,6 +713,7 @@ pub enum Command {
         placement: signex_types::schematic::DrawingPlacement,
     },
     /// Place a Blanket, Compile Mask or Differential Pair directive (#2420).
+    /// Refused with `EngineError::IdInUse` when its id is already on the sheet.
     PlaceDirective {
         directive: signex_types::schematic::SchDirective,
     },
@@ -744,7 +771,8 @@ pub enum Command {
     },
     /// Group objects of this sheet under a name and tags (mockup row 158). Refused
     /// with a [`crate::UnionRefusal`] when the name is blank, a member is not
-    /// on the sheet or already in another union, or nothing is left. One
+    /// on the sheet or already in another union, or nothing is left, and
+    /// with `EngineError::IdInUse` when its id is already on the sheet. One
     /// undo step.
     CreateUnion {
         union: signex_types::schematic::SchUnion,
@@ -810,7 +838,8 @@ pub enum AnnotateMode {
 impl Command {
     /// Whether executing this command reads the pre-edit sheet beyond
     /// recording it: the move/turn commands check their rubber-banded result
-    /// against the nets as they were.
+    /// against the nets as they were, and a designator edit finds the old
+    /// designators there to rename the field expressions that name them.
     pub(crate) fn reads_pre_image(&self) -> bool {
         matches!(
             self,
@@ -819,6 +848,10 @@ impl Command {
                 | Self::RotateSelection { .. }
                 | Self::MirrorSelection { .. }
                 | Self::TransformSelection { .. }
+                | Self::UpdateText {
+                    target: TextTarget::SymbolReference(_),
+                    ..
+                }
         )
     }
 
@@ -892,6 +925,7 @@ impl Command {
             Command::MoveSymbolAbsolute { .. } => CommandKind::MoveSymbolAbsolute,
             Command::ReorderObjects { .. } => CommandKind::ReorderObjects,
             Command::ReconcileChildSheetPins { .. } => CommandKind::ReconcileChildSheetPins,
+            Command::ApplyLibrarySheetPorts { .. } => CommandKind::ApplyLibrarySheetPorts,
             Command::RenameChildSheetFile { .. } => CommandKind::RenameChildSheetFile,
             Command::ModifyChildSheet { .. } => CommandKind::ModifyChildSheet,
             Command::SetChildSheetInstances { .. } => CommandKind::SetChildSheetInstances,
@@ -901,6 +935,7 @@ impl Command {
             Command::SetSheetColor { .. } => CommandKind::SetSheetColor,
             Command::SetPageOrigin { .. } => CommandKind::SetPageOrigin,
             Command::SetPageFormat { .. } => CommandKind::SetPageFormat,
+            Command::ApplyPageTemplate { .. } => CommandKind::ApplyPageTemplate,
             Command::SetTitleBlockField { .. } => CommandKind::SetTitleBlockField,
             Command::SetSheetVariable { .. } => CommandKind::SetSheetVariable,
             Command::SetTextFontFamily { .. } => CommandKind::SetTextFontFamily,

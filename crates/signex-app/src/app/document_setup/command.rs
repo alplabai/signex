@@ -149,7 +149,8 @@ pub(crate) fn new_schematic_sheet(app: &mut Signex, args: &CommandArgs) -> Ran {
             .is_some()
     });
     let template = match sheet_template(args, loaded.dir()) {
-        Ok(template) => template,
+        // Its real file, the extension in any case, as listed (#3756).
+        Ok(template) => template.map(|entry| app.reuse_file(ReuseKind::SheetTemplate, &entry)),
         Err(why) => return refused(format!("`new_schematic_sheet`: {why}")),
     };
     let choice = SheetChoice {

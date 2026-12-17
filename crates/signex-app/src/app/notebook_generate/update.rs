@@ -180,7 +180,7 @@ impl Signex {
         let job = self.notebook_generate_job(request.clone(), project);
         Ok(Task::perform(
             async move {
-                match tokio::task::spawn_blocking(move || job::run(job)).await {
+                match crate::io_ports::worker::run_job(move || job::run(job)).await {
                     Ok((ran, outcome)) => (ran, outcome),
                     Err(error) => (Vec::new(), Err(format!("the run did not finish: {error}"))),
                 }
@@ -223,9 +223,17 @@ impl Signex {
             };
             runs.keep_report(scope, numbered);
         }
+        // A report the worker wrote is reported also after the agent session
+        // ended (#3814); a run that wrote nothing only answers.
+        let written = outcome
+            .as_ref()
+            .is_ok_and(|done| done.notebook.summary.written);
         match waiting {
+            Some(waiting) if written => {
+                self.finish_written_command(waiting, &request.project, move |_| answer(outcome))
+            }
             Some(waiting) => {
-                self.finish_waiting_command(waiting, &request.project, move |_| answer(outcome))
+                self.finish_completed_command(waiting, &request.project, move |_| answer(outcome))
             }
             None => self.show_generated(request, outcome, finished_at),
         }

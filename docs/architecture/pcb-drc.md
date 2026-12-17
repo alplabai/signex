@@ -29,7 +29,8 @@ mask (`copper_layers` lists them), a location and the two distances. The
 report is sorted, so a run is the same on every machine.
 
 Copper of no net (`pcb_geom::no_net_copper`, #2515: pads, tracks, arcs and
-vias of net 0, drawings and strings on copper) is measured against every
+vias of net 0, drawings and strings on copper, footprint copper drawings
+that touch no pad of a net) is measured against every
 net's copper for `Clearance` and `Short` (net 0 on its side) and against the
 board edge; two items of no net are never a pair. `Unconnected` reads the
 netted copper only, so copper of no net never closes a link.
@@ -40,13 +41,62 @@ bridge the tie is, an intended short, so they may overlap or sit closer than
 the clearance. A tie's pad against any other copper, a pad of another tie
 included, is checked as every pad is. See `docs/NET_TIES.md`.
 
+### Footprint copper drawings
+
+A footprint's own drawings on a copper layer (an antenna feed, a net tie's
+bridge, a copper logo or text) are copper (#2912; Caner, 2026-11-25).
+`pcb_geom::footprint_drawn_copper` places each in its footprint's frame,
+as the pads are placed (mirrored on the bottom side, where a flip has moved
+it to the other copper layer): its stroke, a solid rectangle, polygon or
+circle also its area, a text the strokes of its glyphs. It is the one
+derivation the check, the pour fill, the router (with via stitching,
+teardrops and gloss) and the Gerber read.
+
+- A drawing that touches one of its own footprint's pads takes that pad's
+  net, so the contact is no short; it is then netted copper, in the
+  ratsnest's list and the copper index. One that touches no pad of a net is
+  copper of no net, measured as above.
+- A drawing that touches pads of two nets takes the net of the first of
+  them in the footprint's pad order. On a net tie that is the bridge: no
+  piece of a tie's own copper, pad or drawing, is ever a pair with another
+  piece of it. On any other part the drawing meets the second pad, and the
+  check reports the short.
+- Contact with another footprint's copper, a track, a via or anything else
+  of another net is checked as for any copper.
+- A finding names the drawing as `ItemRef::FootprintGraphic` (the
+  footprint and the drawing's place in its `graphics`); its id is
+  `<footprint>/graphic/<n>` and its label `footprint drawing <id>`; the
+  id is the drawing's place, so reordering a footprint's drawings changes
+  it (stable ids are follow-up #3674). Selecting it selects its footprint.
+  A waiver fingerprints the footprint's placement, the drawing in its frame
+  and the drawing's net.
+- A drawing that does not convert (a kind this build does not know, missing
+  points, a value the geometry cannot hold) gives no copper and is never
+  left out silently: the report lists it in `DrcReport::skipped_drawings`,
+  which keeps `is_clean()` false, and the check report and Messages warn
+  `DRC: copper drawing <n> of footprint <designator> (<footprint>/graphic/<n>)
+  was left out of the check: <why>`. The Gerber leaves it out too and its
+  export warnings name it the same way (`docs/FABRICATION_OUTPUTS.md`).
+- Keepouts do not test footprint copper drawings yet, as they do not test
+  board drawings on copper (see "Keepouts").
+
+Existing boards whose footprints hold copper drawings may show new findings:
+the drawings were ignored before. A Signex library footprint cannot hold a
+copper drawing yet.
+
 A gap equal to the rule passes; one nm under fails. The comparison is exact
 (`Separation::is_under` compares squared nm) for every pad shape:
 
 | Pad shape | Read as | Effect on the check |
 |---|---|---|
-| Rect, round pad, oval, track, via | itself | exact; the only rounding is the foot of a perpendicular on a diagonal, under 1 nm |
+| Rect, round pad, oval, track, via | itself | integer segment thresholds use the unrounded projection, with a rounded marker |
 | Round-rect | its inset rectangle swollen by the corner radius | exact, the same way |
+
+A positive gap below 1 nm has a reported width of 0 nm. Contact is a
+separate inclusive test using the ceiling of the squared distance. This
+distinction also applies to adjacent pours and solder mask openings.
+When several edges have the same squared floor, an exact contact takes
+precedence over a fractional gap.
 
 Pads read their real, rotated outline from `pcb_geom::pad_shape` (#680), so
 the check measures the copper as drawn. Trapezoid and custom pads are not in
@@ -382,6 +432,8 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
     another platform's libm never lapses a waiver;
   - free pad: as a footprint pad, on the board;
   - zone, string, arc, dimension, drawing: the stored object;
+  - footprint copper drawing (#2912): its footprint's placement, the
+    drawing in the footprint's frame and the net it takes;
   - keepout: its boundary, layers and what it forbids.
 
   Nets are hashed by name, so renumbering the board's nets keeps a waiver.
@@ -417,10 +469,50 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
 ratsnest does (#2215): a pad island joined only through a same-net zone is not
 reported open. A polygon pour joins through its computed fill (#2216), so a
 pad in a pour's hole or inside its clearance from another net is reported
-open. The zones themselves are not checked: a zone is never a `Clearance` or
-`Short` party. A pour's fill keeps its clearance from pads, tracks, vias and
-solid zones by construction, but not from another pour; a solid zone's
-clearance to other nets is not checked yet.
+open.
+
+**Pour clearance is checked (#3616).** Each pour's fill (its pieces after
+the island rules, on its layer, thermal spokes included) is copper of the
+pour's net, and a `Clearance` or `Short` party named by the pour
+(`ItemRef::Zone`, kind Polygons). It is checked against:
+
+- every item of another net on its layer: tracks, arcs, pads and free pads
+  at their size on that layer, vias (a bare barrel where Remove Unused Pad
+  Shapes took the ring off, #3499), and the copper of no net (drawings and
+  strings on copper); a pour of no net against every item;
+- the fill of every other pour of another net on a shared layer.
+
+The gap asked is the one the fill keeps, not the board's copper rules:
+the pour's own clearance, else the setup's pour clearance, else its
+clearance (`Zone::pour_clearance_mm`). Between two pours it is the
+clearance of the pour that fills second (the lower in
+`pcb_geom::pour_fill_order`), the one that keeps clear of the other; a pour
+of no net filling second keeps clear of every pour. Written rules and net
+classes do not change it. Copper of the pour's own net (its pads, and the
+spokes that join them) is never a pair.
+
+A fill touching other copper, or holding it wholly inside, is a `Short`;
+one closer than the gap is a `Clearance`. The fills are indexed by their
+ring edges (`pcb_geom::FillIndex`, an R-tree), so each item looks only at
+the edges near it, and a point-in-fill test answers copper wholly inside.
+
+`run` and `run_with_bodies` fill the pours of the board as it is
+(`pcb_geom::zone_fills`), once per run: the same fills give `Unconnected`
+its ratsnest (`ratsnest_with_fills`). A fill is never stored (the board
+keeps only a pour's outline and settings), so the check never meets a stale
+fill: every run measures the fill the board gives now, the one the canvas,
+Gerber and the other outputs draw. A correctly filled board is clean by
+construction, and a finding there is a fill fault. The unit tests hand the
+crate-internal `pours::pour_violations` fills made by hand to show what such
+a fault reports.
+
+A pour's clearance is always a positive length (`Zone::pour_clearance_mm`
+skips a negative, 0 or NaN value and takes the next in its chain); one
+beyond what the geometry holds (over 1 km) gives the pour no fill
+(`Unfilled::Clearance`, shown in Properties), so the check measures nothing
+for it. Solid zones (Fill, Solid Region) are still no
+`Clearance` or `Short` party; the islands a pour keeps that join nothing are
+not reported.
 
 ## Keepouts
 
@@ -447,9 +539,15 @@ Messages say it (#2300). Each keepout is tested against every item,
 with a bounding-box test first; an index lookup is a follow-up if boards with
 many keepouts make it slow.
 
+Not tested against keepouts yet: copper drawings and strings, both a
+board's own (#2883) and a footprint's own (#2912). A `no_copper` keepout
+does not report a footprint's copper drawing or a copper logo inside it;
+a `no_components` keepout still reports the footprint by its body.
+
 ## Not checked yet
 
-Zone clearance (#2216), clearance between copper and holes
+Keepouts against copper drawings and strings, a board's and a footprint's
+(see "Keepouts" above). Solid zone clearance (pour clearance is checked, #3616), clearance between copper and holes
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a

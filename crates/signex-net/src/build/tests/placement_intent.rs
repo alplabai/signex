@@ -168,6 +168,7 @@ fn with_sheet_pin(sheet: &mut SchematicSheet, at: (f64, f64)) {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
 }
 

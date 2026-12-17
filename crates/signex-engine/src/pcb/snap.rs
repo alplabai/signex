@@ -10,6 +10,7 @@ use signex_types::pcb_layer::PcbLayer;
 use signex_types::pcb_options::{BoardGuide, GuideKind};
 use uuid::Uuid;
 
+pub use super::snap_placed::PlacedParts;
 use super::snap_points::{Points, candidates};
 
 /// One kind of point the pointer can snap to, in the order the Snap Options
@@ -158,11 +159,22 @@ fn distance_sq(a: Point, b: Point) -> f64 {
 
 /// The snap point nearest `at` within the query's radius, if any.
 pub fn object_snap_point(board: &PcbBoard, at: Point, query: &SnapQuery) -> Option<Point> {
+    object_snap_point_in(board, None, at, query)
+}
+
+/// [`object_snap_point`] with `board`'s parts placed beforehand: the same
+/// point, found faster. Parts of another board are not used.
+pub fn object_snap_point_in(
+    board: &PcbBoard,
+    placed: Option<&PlacedParts>,
+    at: Point,
+    query: &SnapQuery,
+) -> Option<Point> {
     if !usable(query.radius_mm) {
         return None;
     }
     let reach = query.radius_mm * query.radius_mm;
-    candidates(board, query, at, Points::All)
+    candidates(board, placed, query, at, Points::All)
         .into_iter()
         .filter(|p| p.x.is_finite() && p.y.is_finite())
         .map(|p| (distance_sq(p, at), p))
@@ -182,11 +194,23 @@ pub fn axis_snap(
     query: &SnapQuery,
     range_mm: f64,
 ) -> (Option<f64>, Option<f64>) {
+    axis_snap_in(board, None, at, query, range_mm)
+}
+
+/// [`axis_snap`] with `board`'s parts placed beforehand, as
+/// [`object_snap_point_in`].
+pub fn axis_snap_in(
+    board: &PcbBoard,
+    placed: Option<&PlacedParts>,
+    at: Point,
+    query: &SnapQuery,
+    range_mm: f64,
+) -> (Option<f64>, Option<f64>) {
     if !usable(query.radius_mm) || !usable(range_mm) {
         return (None, None);
     }
     let reach = range_mm * range_mm;
-    let near: Vec<(f64, Point)> = candidates(board, query, at, Points::Fixed)
+    let near: Vec<(f64, Point)> = candidates(board, placed, query, at, Points::Fixed)
         .into_iter()
         .filter(|p| p.x.is_finite() && p.y.is_finite())
         .map(|p| (distance_sq(p, at), p))

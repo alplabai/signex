@@ -2,14 +2,15 @@
 //! units (`UNITS CUST 1`: millimetres in thousandths). See
 //! `docs/FABRICATION_OUTPUTS.md`, "Test netlist".
 
-use pcb_geom::{PointNm, mm_to_nm, pad_world_rotation_deg};
+use pcb_geom::{GeomError, PointNm, mm_to_nm, pad_world_rotation_deg};
 use signex_types::designator::{DesignatorStandard, stored_reference};
-use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
+use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
 use signex_types::pcb_layer::CopperLayer;
 
 use super::collect::{pad_aperture, pad_openings};
 use super::frame::{FabFrame, div_round, fab_angle_udeg};
 use super::layers::{CopperStack, FabLayer, Face};
+use super::net_names::NetNames;
 
 /// The longest net name a record holds; a longer one gets an alias.
 const NET_FIELD: usize = 14;
@@ -31,6 +32,26 @@ impl Access {
             Access::Bottom => CopperLayer::Bottom,
         }
     }
+}
+
+/// Where a via is probed and its land there, nm: a face whose ring was
+/// removed (#3499) has no land, so it is probed from the other one; with
+/// both removed the plated hole is still probed from either, its size the
+/// drill's.
+fn via_access(via: &Via) -> (Access, Result<i64, GeomError>) {
+    let top = via.ring_removed_on(CopperLayer::Top);
+    let bottom = via.ring_removed_on(CopperLayer::Bottom);
+    let access = match (top, bottom) {
+        (true, false) => Access::Bottom,
+        (false, true) => Access::Top,
+        _ => Access::Both,
+    };
+    let mm = if top && bottom {
+        via.drill
+    } else {
+        via.diameter_on(access.copper())
+    };
+    (access, mm_to_nm(mm, "via.diameter"))
 }
 
 /// One test record before it is laid out.
@@ -62,6 +83,7 @@ pub(crate) fn write_ipc356(
 ) -> String {
     let mut records = Vec::new();
     let frame = FabFrame::of(board);
+    let names = NetNames::of(board);
     // Free pads (#2373) are tested in the board's own frame.
     let free_frame = signex_types::pcb_free::free_pad_frame();
     let free = board.free.pads.iter().map(|pad| (&free_frame, pad));
@@ -70,7 +92,7 @@ pub(crate) fn write_ipc356(
         .iter()
         .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)));
     for (footprint, pad) in owned.chain(free) {
-        match pad_record(board, footprint, pad, frame) {
+        match pad_record(&names, footprint, pad, frame) {
             Some(mut record) => {
                 record.designator = stored_reference(standard, &record.designator).to_owned();
                 records.push(record);
@@ -80,7 +102,7 @@ pub(crate) fn write_ipc356(
     }
     for via in &board.vias {
         let at = PointNm::from_mm(via.position, "via.position");
-        let size = mm_to_nm(via.diameter_on(Access::Both.copper()), "via.diameter");
+        let (access, size) = via_access(via);
         let drill = mm_to_nm(via.drill, "via.drill");
         let (Ok(at), Ok(size), Ok(drill)) = (at, size, drill) else {
             *skipped += 1;
@@ -88,11 +110,11 @@ pub(crate) fn write_ipc356(
         };
         records.push(Record {
             code: "317",
-            net: net_name(board, via.net),
+            net: names.get(via.net).unwrap_or_else(not_connected),
             designator: "VIA".to_string(),
             pin: String::new(),
             hole: Some((drill.abs(), true)),
-            access: Access::Both,
+            access,
             at: frame.point(at),
             size: (size.abs(), size.abs()),
             udeg: 0,
@@ -119,13 +141,9 @@ pub(crate) fn write_ipc356(
     out
 }
 
-fn net_name(board: &PcbBoard, net: u32) -> String {
-    board
-        .nets
-        .iter()
-        .find(|n| n.number == net && net != 0 && !n.name.is_empty())
-        .map(|n| n.name.clone())
-        .unwrap_or_else(|| "N/C".to_string())
+/// The net of a test point on no named net.
+fn not_connected() -> String {
+    "N/C".to_string()
 }
 
 /// Every net name too long for its field, once, in first-use order.
@@ -140,7 +158,7 @@ fn aliases(records: &[Record]) -> Vec<String> {
 }
 
 fn pad_record(
-    board: &PcbBoard,
+    names: &NetNames,
     footprint: &Footprint,
     pad: &Pad,
     frame: FabFrame,
@@ -154,12 +172,7 @@ fn pad_record(
         )),
         _ => None,
     };
-    let net = pad
-        .net
-        .as_ref()
-        .map(|n| n.name.clone())
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| net_name(board, pad.net.as_ref().map_or(0, |n| n.number)));
+    let net = names.pad_net(pad).unwrap_or_else(not_connected);
     let access = match (&hole, pcb_geom::Side::of_layer(&footprint.layer)) {
         (Some(_), _) => Access::Both,
         (None, pcb_geom::Side::Top) => Access::Top,

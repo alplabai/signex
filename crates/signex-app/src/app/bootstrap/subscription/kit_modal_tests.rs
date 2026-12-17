@@ -218,6 +218,7 @@ fn exit_confirm_under_a_dialog_takes_neither_key() {
         app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
             dirty_paths: vec![sheet],
             dirty_rows: Vec::new(),
+            keymap_draft: false,
         });
         assert_eq!(
             debug(app.escape_overlay_message()),

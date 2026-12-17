@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{app_in, call, call_settled, fixture};
+use super::{app_in, call, call_pending, call_settled, fixture, settle_pending};
 use crate::app::Signex;
+use crate::keymap::permission::AgentPermissionMode as Mode;
 
 /// The corpus regulator board: it has an outline, so its PDF and its
 /// fabrication files can be made.
@@ -146,6 +147,128 @@ fn the_pdf_and_the_fabrication_files_are_written_inside_the_project() {
         let path = PathBuf::from(file["path"].as_str().expect("a path"));
         assert!(path.starts_with(&fab) && path.is_file(), "{file}");
     }
+}
+
+/// #3684: the permission mode is met again only by owed work that has not
+/// run. An export Full auto let in writes on a worker; set to Plan while it
+/// writes, its reply still reports the files it wrote, not a refusal.
+#[test]
+fn an_export_written_before_the_mode_became_plan_reports_its_files() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = app_with_board(dir.path());
+    let fab = dir.path().join("fab");
+    let args = json!({"document": text(&board), "path": text(&fab), "kinds": "gerber,drill"});
+    let pending = call_pending(&mut app, "fabrication_outputs", args);
+    let project = dir.path().join("P.snxprj");
+    app.agent
+        .permission
+        .project_modes
+        .insert(project, Mode::Plan);
+
+    let reply = settle_pending(&mut app, pending);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let files = reply["data"]["files"].as_array().expect("files");
+    assert!(!files.is_empty(), "{reply}");
+    for file in files {
+        let path = PathBuf::from(file["path"].as_str().expect("a path"));
+        assert!(path.starts_with(&fab) && path.is_file(), "{file}");
+    }
+}
+
+/// #3700: an export whose worker wrote its files while the agent session
+/// ended (`end`) reports them, with a note that the session ended, and its
+/// Messages line is logged, never a refusal for files on disk.
+fn export_written_after_the_session_ended(end: fn(&mut Signex), why: &str) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = app_with_board(dir.path());
+    let fab = dir.path().join("fab");
+    let args = json!({"document": text(&board), "path": text(&fab), "kinds": "gerber,drill"});
+    let pending = call_pending(&mut app, "fabrication_outputs", args);
+    end(&mut app);
+
+    let reply = settle_pending(&mut app, pending);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert!(reason(&reply).contains("session ended"), "{reply}");
+    assert!(reason(&reply).contains(why), "{reply}");
+    let files = reply["data"]["files"].as_array().expect("files");
+    assert!(!files.is_empty(), "{reply}");
+    for file in files {
+        let path = PathBuf::from(file["path"].as_str().expect("a path"));
+        assert!(path.starts_with(&fab) && path.is_file(), "{file}");
+    }
+    let messages = reply["messages"].as_array().expect("messages");
+    assert!(!messages.is_empty(), "the export's Messages line: {reply}");
+}
+
+#[test]
+fn an_export_written_when_connections_went_off_reports_its_files() {
+    export_written_after_the_session_ended(
+        |app| app.ui_state.agent_connections_enabled = false,
+        "agent connections are off",
+    );
+}
+
+#[test]
+fn an_export_written_when_the_session_token_changed_reports_its_files() {
+    export_written_after_the_session_ended(
+        |app| app.agent.rotate_ids(),
+        "the session token is missing or wrong",
+    );
+}
+
+/// #3814: `export_board_report` and `export_board_pdf` write their file on
+/// a worker too. Written while agent connections went off, the reply is the
+/// real result with a note that the session ended, never a refusal for a
+/// file on disk.
+#[test]
+fn a_board_report_and_pdf_written_when_connections_went_off_report_their_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = app_with_board(dir.path());
+    let csv = dir.path().join("bom.csv");
+    let pdf = dir.path().join("board.pdf");
+    let report_args = json!({"document": text(&board), "kind": "bom", "path": text(&csv)});
+    let pdf_args = json!({"document": text(&board), "path": text(&pdf)});
+    for (id, args, file) in [
+        ("export_board_report", report_args, &csv),
+        ("export_board_pdf", pdf_args, &pdf),
+    ] {
+        app.ui_state.agent_connections_enabled = true;
+        let pending = call_pending(&mut app, id, args);
+        app.ui_state.agent_connections_enabled = false;
+
+        let reply = settle_pending(&mut app, pending);
+
+        assert_eq!(reply["status"], "answered", "{id}: {reply}");
+        assert!(reason(&reply).contains("session ended"), "{id}: {reply}");
+        assert!(
+            reason(&reply).contains("agent connections are off"),
+            "{id}: {reply}"
+        );
+        assert!(file.is_file(), "{id}: the file is on disk");
+    }
+}
+
+/// #3814: a board report whose write was refused (a folder linking out of
+/// the project) wrote nothing, so a closed gate still turns its reply away.
+#[cfg(unix)]
+#[test]
+fn a_board_report_that_was_not_written_is_turned_away_by_a_closed_gate() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let outside = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = app_with_board(dir.path());
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("out")).expect("link");
+    let csv = dir.path().join("out").join("bom.csv");
+    let args = json!({"document": text(&board), "kind": "bom", "path": text(&csv)});
+    let pending = call_pending(&mut app, "export_board_report", args);
+    app.ui_state.agent_connections_enabled = false;
+
+    let reply = settle_pending(&mut app, pending);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    assert!(!reason(&reply).contains("session ended"), "{reply}");
+    assert_eq!(std::fs::read_dir(outside.path()).expect("read").count(), 0);
 }
 
 /// The gate refuses a relative path (the operand is not a path) and one

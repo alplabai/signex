@@ -9,6 +9,7 @@ pub(super) fn empty_snapshot() -> SchematicRenderSnapshot {
         generator: "signex-test".into(),
         generator_version: "0.0.0".into(),
         paper_size: "A4".into(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         root_sheet_page: "1".into(),
         symbols: Vec::new(),
         wires: Vec::new(),
@@ -33,6 +34,7 @@ pub(super) fn empty_snapshot() -> SchematicRenderSnapshot {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         font_family: None,
         typst_release: None,
     }
@@ -143,6 +145,26 @@ fn hit_test_polygon_selects_wire_and_label_by_anchor() {
 
     assert!(hits.contains(&SelectedItem::new(wire_uuid, SelectedKind::Wire)));
     assert!(hits.contains(&SelectedItem::new(label_uuid, SelectedKind::Label)));
+}
+
+/// A lasso reads anchors only, so it lowers no symbol body (#3744).
+#[test]
+fn a_lasso_picks_a_symbol_by_its_anchor_without_lowering_it() {
+    let mut snapshot = empty_snapshot();
+    let inside = field_symbol(None);
+    let mut outside = field_symbol(None);
+    outside.position = Point::new(500.0, 500.0);
+    let (inside_id, outside_id) = (inside.uuid, outside.uuid);
+    snapshot.symbols.extend([inside, outside]);
+    let polygon = vec![(40.0, 40.0), (60.0, 40.0), (60.0, 60.0), (40.0, 60.0)];
+
+    let before = symbol::LOWERINGS.with(std::cell::Cell::get);
+    let hits = hit_test::hit_test_polygon(&snapshot, &polygon);
+    let lowered = symbol::LOWERINGS.with(std::cell::Cell::get) - before;
+
+    assert!(hits.contains(&SelectedItem::new(inside_id, SelectedKind::Symbol)));
+    assert!(!hits.iter().any(|h| h.uuid == outside_id), "{hits:?}");
+    assert_eq!(lowered, 0, "the lasso lowered {lowered} symbol bodies");
 }
 
 fn field_symbol(ref_text: Option<TextProp>) -> Symbol {

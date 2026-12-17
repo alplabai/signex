@@ -17,14 +17,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use signex_net::{best_net_name_of, is_power_flag, pt_key};
-use signex_types::schematic::{LabelType, Point, SelectedKind};
+use signex_net::{best_net_name_of, pt_key};
+use signex_types::schematic::{LabelType, Point, SelectedKind, net_label_name};
 
 use crate::context::ErcContext;
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
-use super::label_conflict_groups;
+use super::{SheetNets, label_conflict_groups};
 
 /// One place a net gets a name from.
 struct NameSource<'a> {
@@ -36,17 +36,20 @@ struct NameSource<'a> {
     kind: SelectedKind,
 }
 
-pub(crate) fn net_multiple_names(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
-    let (mut conn, _) =
-        crate::context::merged_connectivity(&ctx.wires, &ctx.labels, &ctx.junctions, &ctx.symbols);
-    let port_symbols = || {
-        ctx.symbols
-            .iter()
-            .filter(|s| s.is_power && !s.value.is_empty() && !is_power_flag(&s.lib_id))
-    };
+pub(crate) fn net_multiple_names_with(
+    ctx: &ErcContext,
+    nets: &mut SheetNets,
+    out: &mut Vec<Diagnostic>,
+) {
+    let conn = nets.full();
+    let port_symbols = || ctx.symbols.iter().filter(|s| s.names_net());
 
     let mut by_root: HashMap<(i64, i64), Vec<NameSource>> = HashMap::new();
-    for l in ctx.labels.iter().filter(|l| !l.text.is_empty()) {
+    for l in ctx
+        .labels
+        .iter()
+        .filter(|l| net_label_name(&l.text).is_some())
+    {
         by_root
             .entry(conn.root_of(&l.position))
             .or_default()
@@ -74,7 +77,7 @@ pub(crate) fn net_multiple_names(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     }
 
     // Nets `NetLabelConflict` already reports, by the position of any label.
-    let reported: HashSet<(i64, i64)> = label_conflict_groups(ctx)
+    let reported: HashSet<(i64, i64)> = label_conflict_groups(ctx, nets.labelled())
         .iter()
         .flatten()
         .map(|l| pt_key(&l.position))

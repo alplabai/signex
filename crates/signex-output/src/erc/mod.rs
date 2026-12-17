@@ -9,6 +9,7 @@ mod html;
 mod json;
 mod pdf;
 pub mod report;
+pub mod run_facts;
 mod text;
 
 #[cfg(test)]
@@ -92,6 +93,14 @@ impl ErcReportFormat {
 pub struct ErcReportRuleSet {
     pub profile_name: Option<String>,
     pub sha256: String,
+    /// Where the rules came from, for the JSON `rule_set.rule_source`:
+    /// `project`, `built_in_defaults`, `user_default`, `named_profile` or
+    /// `edited_unsaved` (#3625, #3633, #3640). A closed set of names, so a static string. `None`
+    /// writes no key.
+    pub rule_source: Option<&'static str>,
+    /// Why the built-in defaults ran (`signex_erc::rule_source`), for the
+    /// JSON `rule_set.rule_source_note`. `None` writes no key.
+    pub rule_source_note: Option<String>,
 }
 
 impl ErcReportRuleSet {

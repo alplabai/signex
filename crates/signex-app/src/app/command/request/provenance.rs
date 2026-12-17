@@ -1,23 +1,26 @@
-//! Stamping the undo steps a request made with its command, operands and
-//! origin (#3067), so `query_provenance` can say who made each one. Rules:
-//! `docs/PROVENANCE.md`.
+//! Stamping the undo steps a request made with its command, operands, origin
+//! (#3067) and the rule admission let it go on by (ADR-0008 D7), so
+//! `query_provenance` can say who made each one. Rules: `docs/PROVENANCE.md`.
 
 use std::sync::Arc;
 
+use signex_commands::admission::RuleId;
 use signex_engine::{StepOrigin, StepProvenance};
 
 use super::RequestSurface;
 use crate::app::Signex;
+use crate::app::agent::{AgentPeer, peer_of};
 use crate::app::command::CommandArgs;
 use crate::app::core::origin::Origin;
 use crate::keymap::AppCommandId;
-use crate::panels::command_log::{LogSource, SourceKind};
 
-/// The provenance of `command` run with `args` from `origin`.
+/// The provenance of `command` run with `args` from `origin` by the
+/// connection `peer` (whose client name it keeps, #3894), admitted by `rule`.
 pub(crate) fn step_provenance(
     command: &AppCommandId,
     args: &CommandArgs,
-    origin: StepOrigin,
+    (origin, peer): (StepOrigin, &AgentPeer),
+    rule: RuleId,
 ) -> Arc<StepProvenance> {
     Arc::new(StepProvenance {
         command: command.as_str().to_string(),
@@ -27,6 +30,8 @@ pub(crate) fn step_provenance(
             .map(|(name, text)| (name.clone(), text.clone()))
             .collect(),
         origin,
+        client: peer.1.clone(),
+        rule: rule.name(),
     })
 }
 
@@ -79,44 +84,53 @@ impl Signex {
     }
 
     /// [`Self::stamped`] for `command` run under the current origin: the
-    /// second run of a waiting request, whose origin is put back for it.
+    /// second run of a waiting request, whose origin is put back for it. Its
+    /// rule is the one its first run went on by: its row's, for its subject.
     pub(crate) fn stamped_by_origin<R>(
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
         run: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let origin = self.step_origin_of(&self.agent.origin);
-        self.stamped(&step_provenance(command, args, origin), run)
+        let current = self.agent.origin.clone();
+        let origin = self.step_origin_of(&current);
+        let rule = self.row_decision(command, &self.subject_of(&current)).rule;
+        let peer = peer_of(&current);
+        self.stamped(&step_provenance(command, args, (origin, &peer), rule), run)
     }
 
-    /// Where a request from `surface` comes from.
-    pub(crate) fn surface_step_origin(&self, surface: RequestSurface) -> StepOrigin {
+    /// The connection a request from `surface` comes on, as its admission
+    /// lines name it (none for the window; this process for a headless run,
+    /// whose client is the run's name), and where its steps come from.
+    pub(crate) fn request_source(&self, surface: RequestSurface) -> (AgentPeer, StepOrigin) {
         match surface {
-            RequestSurface::Gui { .. } => StepOrigin::Window,
-            RequestSurface::Headless => StepOrigin::Cli,
-            RequestSurface::Agent(_) => self.step_origin_of(&self.agent.origin),
+            RequestSurface::Gui { .. } => ((None, None), StepOrigin::Window),
+            RequestSurface::Headless => ((Some(std::process::id()), None), StepOrigin::Cli),
+            RequestSurface::Agent(_) => {
+                let origin = &self.agent.origin;
+                (peer_of(origin), self.step_origin_of(origin))
+            }
         }
     }
 
     /// Where a command run under `origin` comes from: the person is the
-    /// window; an agent is the CLI when it names itself `signex-cli` (the
-    /// Command Log's rule, [`LogSource::of_agent`]) or is this headless run,
-    /// else the socket.
+    /// window; an agent is whatever [`Self::agent_transport`] says.
     pub(crate) fn step_origin_of(&self, origin: &Origin) -> StepOrigin {
-        let Origin::Agent { pid, client } = origin else {
-            return StepOrigin::Window;
-        };
-        let client = client.clone().or_else(|| self.agent.run_client.clone());
-        if client.is_none() && self.headless_answers().is_some() {
-            return StepOrigin::Cli;
+        match origin {
+            Origin::Person => StepOrigin::Window,
+            Origin::Agent { .. } => self.agent_transport(),
         }
-        match LogSource::of_agent(client, *pid).kind() {
-            SourceKind::Gui => StepOrigin::Window,
-            SourceKind::Cli => StepOrigin::Cli,
-            // `of_agent` names a client, never an extension; the request
-            // still came over the socket.
-            SourceKind::Agent | SourceKind::Extension => StepOrigin::Socket,
+    }
+
+    /// The transport this app's agents reach it by (#3685; ADR-0008 D3): a
+    /// headless run's agent is the run itself (`Cli`; it serves no socket),
+    /// a window's agents are clients of the agent socket (`Socket`). The
+    /// name a client gives itself is a label and decides nothing.
+    pub(crate) fn agent_transport(&self) -> StepOrigin {
+        if self.headless_answers().is_some() {
+            StepOrigin::Cli
+        } else {
+            StepOrigin::Socket
         }
     }
 }

@@ -9,7 +9,7 @@ use signex_types::pcb::{
     BoardGraphic, BoardText, LayerSizes, Pad, PcbBoard, Segment, Via, ViaType,
 };
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_graphic::takes_board_graphics;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::{LayerSizesFault, board_copper_layers, size_storable};
@@ -237,7 +237,7 @@ fn check_text(old: &BoardText, new: &BoardText) -> Result<(), BoardCommandError>
 /// A dimension's line width and text height are positive numbers; a
 /// changed layer is any layer the board names, copper included (Caner,
 /// 2026-11-21).
-fn check_dimension(old: &LinearDimension, new: &LinearDimension) -> Result<(), BoardCommandError> {
+fn check_dimension(old: &BoardDimension, new: &BoardDimension) -> Result<(), BoardCommandError> {
     if new.line_width != old.line_width {
         check_positive(new.line_width, "dimension line width")?;
     }
@@ -255,7 +255,7 @@ fn check_dimension(old: &LinearDimension, new: &LinearDimension) -> Result<(), B
 
 /// A changed look (#2868): text width above zero, every other length not
 /// below zero, the Manual point finite.
-fn check_dimension_style(new: &LinearDimension) -> Result<(), BoardCommandError> {
+fn check_dimension_style(new: &BoardDimension) -> Result<(), BoardCommandError> {
     let s = &new.style;
     check_positive(s.text_width, "dimension text width")?;
     for (value, field) in [
@@ -400,8 +400,13 @@ pub(super) fn replace_pads(
 }
 
 /// A changed size is positive on both axes; a changed hole is positive and
-/// fits inside the pad; a changed net is in the table under its own name.
+/// fits inside the pad; a changed net is in the table under its own name; a
+/// removed ring it newly lists is an inner one (#3499).
 fn check_pad(board: &PcbBoard, old: &Pad, new: &Pad) -> Result<(), BoardCommandError> {
+    let held = &old.removed_rings;
+    if let Some(fault) = signex_types::pcb_pad_rings::outer_pad_fault(&new.removed_rings, held) {
+        return Err(BoardCommandError::RemovedRings(fault));
+    }
     if new.layer_sizes != old.layer_sizes
         && let Some(sizes) = new.layer_sizes.as_ref()
     {

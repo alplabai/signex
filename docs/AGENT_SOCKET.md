@@ -65,11 +65,16 @@ JSON Lines: one request object per line, one reply object per line, in order.
 
 `args` take the forms `signex-cli` sends (a string, a number, a boolean,
 `[x, y]` for a point, the edit list of `apply_edits`, for `apply_edits` the
-object `expect_revisions` of document to revision, and for `revert` the list
-`documents` of strings). The reply is the headless
+object `expect_revisions` of document to revision, for `restore_revisions`
+the objects `revisions` (#3894) and `expect_revisions` (#3931) of document
+to revision, and for `revert` the
+list `documents` of strings). The reply is the headless
 runner's envelope without its `run` and `seq`: `status` is `answered`, `ran`,
 `refused` or `failed`, `reason` and `data` appear when there is one, `messages`
-are the lines the command wrote to the Messages panel, `changed` the documents
+are the lines the command wrote to the Messages panel, its own only: those its
+work and its owed solve logged. Lines the person, another request or a
+background worker logged meanwhile that the request did not cause are not
+included (#3687). `changed` the documents
 whose content or unsaved state differ. `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
 of a command's outcome are `signex_app::headless::{Status, outcome_verdict}`,
@@ -79,7 +84,9 @@ Two optional request fields name the client for the agent journals (#2253,
 `docs/AGENT_JOURNALS.md`): `"client"` (a program name, `signex-cli`) and
 `"grants"` (a list of what it may do: `read`, `edit`, `save`,
 `allow-path:<dir>`). The app records them, never trusts them: its own checks
-apply on top. The client name is also the `client` of the origin. One grant
+apply on top. The client name is also the `client` of the origin, a label
+only: a socket request's undo steps and Command Log row are the socket's
+whatever name it gives, `signex-cli` included (#3685). One grant
 is read as an opt-in (#3065): a command whose catalog row declares the network
 (`needs_network`) is refused unless `grants` names `network-read`, so a
 client that names nothing stays offline. No command on the allowlist reaches
@@ -96,6 +103,61 @@ with `if_revision` and no `document` is refused too. The request goes through
 the same path as every other surface's (`docs/EXTENSION_API.md`, "One request
 path").
 
+**Admission** (ADR-0008 SS-0b, #3720). Every request on this channel is
+stamped as an agent acting for the app's one person; no field of the request
+(`client`, `mode`, `grants`) makes it the person. Admission decides each
+request once, in this order, and a denial wins over everything after it:
+the subject, the command's catalog row, the acting user's ceiling, then the
+permission mode ("Permission modes" below). So a request admission denies
+is refused at once and never waits for the person's answer. Each edit of an
+`apply_edits` list is admitted as a command of its own before any of them
+runs. Admission decides again before work a request left owed runs (its
+reads landed, or the person allowed it); there a mode that now asks lets it
+run, as before. Work that already made its change and still owes more (a
+`footprint_sketch_move`, whose solve is owed) is not let in by an Ask: until
+the person can be asked about it (#3731), it is refused with `owed-work`
+and its change is taken back. A headless run's owed work meets admission
+again too, under the subject its
+run stamps (ADR-0008 D9). Owed work denied there is said in Messages with
+the rule id, and a change it already made is taken back to the document's
+last finished state. A refusal is `refused` with a reason that names the
+rule:
+
+| Rule id | Refused when |
+|---|---|
+| `no-ceiling` | the app holds no ceiling (ADR-0008 D6) |
+| `not-a-member` | the acting user is not a member, or a `Service` call presents another core's handle |
+| `no-project-read` | the acting user's ceiling holds no project read |
+| `default-deny` | no rule allows it: a subject that does not match its surface, or the app's own `Service` asking for a catalog command |
+| `no-catalog-row` | the command has no catalog row (the allowlist refuses such a request first) |
+| `unclassified-row` | the command's row has no capability |
+| `outside-ceiling` | the acting user's ceiling does not hold the row's capability group |
+| `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers, and the No ERC, net parameter, net tie, Net Blanket, Compile Mask and Differential Pair directives); `signex_commands::admission::SESSION_WIDE` lists them |
+| `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
+| `owed-work` | owed work that already made its change (a sketch move whose solve is owed) meets a mode that now asks; its change is taken back (ADR-0008 D9, until park-and-ask, #3731) |
+| `consent-stale` | the request the person allowed changed since it was asked, or a document of its project did ("Consent tickets" below) |
+| `consent-used` | its consent ticket was used already |
+
+A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,
+`session-allowance`, `recorded-answer` or `owed-work`, or waits for the
+person by `mode-asks`. The person's answer itself is refused by
+`person-only` or `not-the-requester`. The core's own `Service` (its policy
+and timer adapters, ADR-0008 D3) may do exactly its rows (apply a policy
+snapshot, write and remove recovery copies, write set-aside copies, renew,
+expire and release leases, settle owed work, and read for the
+external-change poll), each allowed by `service-row`, and no catalog
+command (`default-deny`); no adapter asks for one yet. The golden table
+`app/core/ports/admission/testdata/admission.golden.tsv` pins every
+decision over the facts admission reads.
+A footprint's inline settle that ends with its sketch solve still owed is a
+rejected solve, rolled back with `sketch-unsolved` and a Messages line
+(ADR-0008 D11). The mode is clamped to the ceiling's most trusting mode.
+Every id but `no-ceiling`, `multi-member-not-ready`,
+`effect-exceeds-capability` and `sketch-unsolved` is one this slice chose
+for a rule ADR-0008 D7 names without one. The desktop
+and the CLI start with the full ceiling for their one person, so only the
+mode refuses or asks there, as before.
+
 ## Journals
 
 The app writes the access journal of every open project: a connection
@@ -104,7 +166,9 @@ before its command was looked at: a bad token, a malformed line, a command off
 the allowlist; each with its reason), closed, and the `grants` a client
 reports when it first reports them or changes them. Each request that reaches
 the handler of a command that changes a document (or writes or closes one) is
-a line in the edit journal; read queries are not logged one by one.
+a line in the edit journal. Every admission decision on an agent's request,
+reads included, and every decision that does not allow, is a line in the
+admission journal, with its rule id (ADR-0008 D7).
 The session token is never written. See `docs/AGENT_JOURNALS.md`.
 
 ## Permission modes
@@ -115,7 +179,7 @@ by Caner on 2026-11-27). Four modes:
 | Mode | Edits in a document (in memory, one undo step each) | Writes to disk (save, export, library writes, removals) | Reads and queries |
 |---|---|---|---|
 | Plan | refused | refused | allowed |
-| Manual (the default) | each call asks the person | each call asks | allowed |
+| Manual (the default) | each call asks the person, with "Allow for this session" | each call asks, with "Allow for this session" | allowed |
 | Auto-edit | allowed | asks, with "Allow for this session" | allowed |
 | Full auto | allowed | allowed, inside the project | allowed |
 
@@ -124,8 +188,12 @@ by Caner on 2026-11-27). Four modes:
   the person's `prefs.json` (`agent_permission_modes`, the project file's
   path to the mode name), never in the project, which may be shared through
   git. A project with no entry is Manual. Under it, "Connected agents" lists
-  each connection (its client name, or its pid) with a mode of its own for
-  as long as it lasts; Project follows the project's mode. The name is the
+  each client process (its client name, or its pid) with a mode of its own
+  for as long as one of its connections lasts; Project follows the
+  project's mode. A mode and the session allowances ("Allow for this
+  session") still belong to the client
+  process: every connection of one process shares them, and they end when
+  its last connection closes (a mode per connection is #3607). The name is the
   one the client process gave on its first request (none if it gave none),
   kept until its connections close: a later name, or a request with none,
   stays on the same row and mode (#3301). Nothing an agent sends changes
@@ -142,10 +210,15 @@ by Caner on 2026-11-27). Four modes:
   --mode` run sends its own); the app applies the stricter of it and the
   person's, so a client can only lower its rights. Plan's refusal names the
   mode and is an access event.
-- **Asking.** A request the mode asks about waits with nothing changed. The
-  window shows one line above the status bar, "Agent <client> wants to
-  <command> <document>", with Allow, Allow for this session and Deny, and
-  Messages says the same once. It is never a dialog and never takes the
+- **Asking.** A request the mode asks about waits with nothing changed.
+  Every open window (the main window and each undocked one, since an agent
+  may act on an undocked board) shows the same line above its status bar,
+  "Agent <client> wants to <command> <document>", with Allow, Allow for
+  this session and Deny, and Messages says the same once. An answer in any
+  window answers it, and the line goes from every window. After an answer
+  the next request's buttons are greyed and take no click for 400 ms, so
+  the second click of a double-click on Allow does not answer it (decided
+  by Caner 2026-12-06, #3320). It is never a dialog and never takes the
   person's focus; later requests queue behind it ("+N waiting"). It paints
   above every open dialog (Preferences included), so it can be answered
   while one is up; only a blocking card (an error notice, Print Preview)
@@ -153,12 +226,45 @@ by Caner on 2026-11-27). Four modes:
   no file of its own (a component row) is asked about too. Allow runs
   the request as it would have run at once (one undo step, journaled) after
   the gate is checked again (connections on, the same token, the document
-  still open, its `if_revision`); Allow for this session also lets the
-  connection's next requests of the same class (edit, or write) run unasked
-  until it closes; Deny refuses it ("The person denied ..."). A request
-  nobody answers is refused after 60 s ("No answer from the person within
-  60 s"), and one whose connection closes is refused then; a closed
-  connection's session allowances and its own mode go with it.
+  still open, admission, its `if_revision`); Allow for this session also
+  lets the client process's next requests of the same class (edit, or
+  write) run unasked until its last connection closes; Deny refuses it
+  ("The person denied ..."). A request nobody answers is refused after 60 s
+  ("No answer from the person within 60 s"), and one whose connection closes
+  is refused then; when a process's last connection closes, its session
+  allowances and its own mode go with it.
+- **Work left waiting by a closed connection** (#3701). The listener numbers
+  each connection it accepts, and a request's waiting work (an edit waiting
+  for its reads, a check, owed work) keeps its connection's id. When the
+  connection closes, the work is marked closed: when it lands it is turned
+  away ("the connection that sent it closed"), with nothing changed, and
+  files an export already wrote are reported with that note. It is never
+  read as a headless run's work, and no process that later takes the same
+  pid and client name decides it. The listener sees a connection close only
+  once its pending reply is written, so today this guards against a closed
+  connection's work outliving it rather than a path a client can reach.
+- **Consent tickets** (ADR-0008 D7, #3720). An Ask opens a ticket bound to a
+  hash of the request: its command, its arguments and the revision of every
+  document of its project, open or not: its sheets and board, its project
+  file, its Design Notebook, its export jobs and the block diagrams in its
+  folder. A revision moves on every change of the document's content (an
+  undo, a redo, an edit back to the saved state, a discard, a restore or
+  reload, a project-wide Replace into a closed sheet, a run kept in an
+  export job's history and a read of a file another program wrote included)
+  and never returns to an earlier value; opening, closing or saving a
+  document does not move it. Save As and rename do: the document at the new
+  path is a change. A repair of a repeated document id is not.
+  The core computes the hash and checks the ticket itself. The window's
+  answer is the person's `answer` call: admission records it only from the person,
+  of the request's own acting user, and with a ceiling (`person-only`,
+  `not-the-requester`, `no-ceiling`); otherwise Messages says the answer was
+  not recorded and the request still waits. The request then uses its
+  ticket once: if any document of the project changed while it waited, or
+  the request is not the one asked about, it is refused (`consent-stale`),
+  and a ticket used once is refused again (`consent-used`). So an edit the
+  person makes anywhere in the project while the line is up means the agent
+  must ask again. A session allowance is kept per acting user, connection
+  and class.
 - **Journal.** Each ask, answer, timeout and mode change is a line of the
   project's `agent-access.jsonl`: `event` is `approval_asked`, `approved`,
   `approved_for_session`, `denied`, `approval_timed_out` or `mode`, with the
@@ -244,10 +350,12 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   solid or hatched fill with its width and gap; one undo step each,
   answered with the pours and their fill, [PCB_TOOLS.md](PCB_TOOLS.md),
   "Corners and hatched fill"), and the board
-  Tools edits (#2408, #2409) `stitch_vias`, `add_teardrops`,
-  `remove_teardrops`, `gloss_selected_routes`, `board_shape_from_selection`,
+  Tools edits (#2408, #2409, #3499) `stitch_vias`, `add_teardrops`,
+  `remove_teardrops`, `remove_unused_pad_shapes`, `restore_pad_shapes`,
+  `gloss_selected_routes`, `board_shape_from_selection`,
   `keepout_from_selection` and `arrange_in_box`, each one board undo step
-  answered with the uuids it added, removed and changed
+  answered with the uuids it added, removed and changed (the pad shape
+  tools also with `pad_shapes`, the rings per copper layer)
   ([PCB_TOOLS.md](PCB_TOOLS.md), "Board Tools"), the board rule edits
   `set_teardrop_rule`, `set_pad_teardrop` and `set_pour_properties` (one
   board undo step each, answered with the rule, the pads or the pours as
@@ -323,14 +431,46 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   Schematic Apply for the rows named by id, one board undo step and one
   schematic undo group, answered once its reads land), and
   `project_set_rail` (#2943; one undo step of the project's history,
-  [CLI.md](CLI.md), "Rail budgets"), and
+  [CLI.md](CLI.md), "Rail budgets"), and the schematic layout edits
+  `set_net_drawing_policy`, `set_sheet_rule`, `add_sheet_keepout`,
+  `remove_sheet_keepout`, `create_module`, `rename_module`,
+  `set_module_core`, `add_module_members`, `remove_module_members` and
+  `delete_module` with the queries `get_schematic_layout_rules` and
+  `list_modules` (#3666; each edit one undo step of the project, `dry_run`
+  answers without changing it; [CLI.md](CLI.md), "Schematic layout rules
+  and modules"), and
   the footprint editor's `footprint_move_pads` and `footprint_align_pads`
   (#3013; one undo step of the named footprint, answered with its named
   pads as JSON; [CLI.md](CLI.md), "Footprint pads"), and
+  `footprint_sketch_move` (#3720; a sketch drag tick on the named
+  footprint, answered once its owed solve landed, and taken back when its
+  re-admission denies it; [CLI.md](CLI.md), "Footprint pads"), and
   `apply_library_updates` (#3013; the Library Updates dialog's Update
   Selected Components for the named sheet; [CLI.md](CLI.md), "Library
-  dialogs"). The other library dialog commands take a file path or name no
-  document, so they stay off the channel, as do the library row writes
+  dialogs"). The project-ownership gate (`document_gate`) passes a footprint
+  open in a tab when one open project alone owns it (#3803). Its library is
+  the deepest library, listed by an open project or open in the app, whose
+  folder holds it. In a library exactly one open project lists as
+  project-local, it is that project's. In no library, it is the project's
+  whose folder is the deepest one holding it. Otherwise it belongs to no
+  project and is refused with the reason, in this order: a library an open
+  project lists as shared or global; an open library no open project lists;
+  a library more than one open project lists; a folder that is the folder
+  of more than one open project. The refusal puts the reason before the
+  footprint and the library, so the Messages line keeps it. The owner is
+  the one `DocumentState::project_of` gives, so a footprint of no project
+  is not in the socket's listing and its journal lines go where a request
+  naming no project's go. The gate reads no disk:
+  libraries and folders are matched by how their paths are spelled, so a
+  library reached through a symbolic link is matched by the spelling the
+  tab's path uses, and a library path that is not absolute on this machine
+  (`C:\…` read on macOS) holds no footprint. A library on disk that is
+  neither open nor listed is not seen, and a footprint in it counts as
+  loose (#3835). A footprint that is not open in a tab is not
+  opened for the request. Its project's lease and fence cover its writes and commits
+  (ADR-0008 D11). A headless run reaches them all. The other library dialog commands
+  take a file path or name no document, so they stay off the channel, as do
+  the library row writes
   (#2944; `library_add_row`, `library_set_row`, `library_remove_row`,
   `library_set_state` and `library_set_part`, [CLI.md](CLI.md), "Library
   rows"): they name a library, not a document. The Design Checklist's commands
@@ -347,7 +487,10 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   could replace a template of theirs whatever its grant (#3250, in
   `WRITES_USER_CONFIG`). The Fonts section's `project_remove_font` and
   `project_set_font_license` (#1178; `project_add_font` takes a file path)
-  and the sheet query `query_cross_references` (#1273) are on it too. A test
+  and the sheet query `query_cross_references` (#1273) are on it too, as
+  are the timing lane commands `bind_timing_lane` and
+  `query_timing_diagrams` (#3522; [CLI.md](CLI.md), "Timing lanes and
+  nets"). A test
   pins this set, so a catalog row that joins or leaves it is a visible
   decision.
   The window-layout commands `tile_windows_horizontally`,
@@ -436,6 +579,8 @@ The last three are open to agents by the maintainer's decision (#1924):
   closing would drop their unconfirmed typing. The close route itself refuses
   an agent's close of a sheet with a pending title-block or paper-edge draft,
   naming the draft, so the person's text is never committed or dropped by an agent (#2546).
+  Both refuse the same way for a typed timing source draft on that sheet,
+  pending or refused, in the main window's Properties or a window's (#3578).
   A close that leaves the tab open, because the board's sketch could not be
   applied, is refused with that reason, never reported as run, for every
   caller.
@@ -462,10 +607,12 @@ bottom justified, the default shape width and fill, a wire of the default
 width and the theme's colour. It never reads the person's pre-placement (Tab)
 form, so what the person has set there does not change what an agent places
 (#2326, [DECISIONS.md](DECISIONS.md) 2026-11-24). The person's own clicks
-still place what their form holds. Two inputs still come from the person, as
-declared exceptions: the off-grid check uses their grid size and snap setting
-(the refusal names the grid), and `add_board_graphic` takes their PCB tool
-form for what its operands leave out.
+still place what their form holds. The two inputs that used to come from the
+person no longer do. The off-grid check uses the edited sheet's own grid,
+with snapping and hotspot capture always on, never the person's (#2874,
+[DECISIONS.md](DECISIONS.md) 2026-12-11). `add_board_graphic` takes the
+project's board drawing defaults (line width, text frame text height) for
+what its operands leave out, never the person's PCB tool form (#2876).
 
 A move or turn an agent makes takes its wire handling as an operand, never
 the person's "keep wires" preference: `set_object_position` and
@@ -741,6 +888,30 @@ Recovery: the notice names the entry file. A hold is live only while its run
 holds the lock, so an entry that stays after its run was killed is stale and is
 ignored; if the notice appears with no run alive (it should not), delete the
 entry file it names.
+
+## Library scope
+
+The app holds every open project's libraries, but a request on the channel
+(`agent.serving`) names only the libraries of the project that owns its
+`document` (the project's `libraries` list, matched by id or by path). The
+rows that resolve a library check this before any file of it is read or any
+sheet written: `query_library` (which takes `document`, needed on the
+channel), `place_component` (also inside `apply_edits`), `change_component`,
+`assign_footprint` and `change_footprint`, the BOM alternates, the `resolves`
+of `query_footprint_assignments`, and the library sweeps of `check_drc`,
+`query_part_heights` and the DRC fixes. A library outside the project, and a
+library that does not exist, get one refusal: "library `X` is not a library of
+the document's project". The window and the headless CLI keep every open
+library (#3571).
+
+The reads that take a whole library set use the same scope: `search_parts`
+(which takes `document`, needed on the channel), the prices of `query_bom`,
+the part states and prices of `check_requirements`, the DRC run behind it, the
+library rows Update PCB, Back Annotate and Compare Board read, and
+`apply_library_updates`, which is refused whole when a waiting update is from
+a library outside the project. `variant_bom` answers only the project's own
+lines and no library data. The CLI's attached run also replaces an error
+reason that names a file outside its folders with the generic refusal.
 
 ## Known limits
 

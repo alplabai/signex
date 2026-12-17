@@ -55,15 +55,21 @@ impl Signex {
                 &self.ui_state.i18n,
             ));
         }
-        // A Library Browser or component editor tab names its library or
-        // part (#2262).
-        if let Some(text) = self.library_status(window_id) {
-            return Some(Activity::note(text));
+        // A Library Browser or component editor tab's summary is a segment
+        // of its own (`library_status`, #2262), not an activity.
+        if self.library_status(window_id).is_some() {
+            return None;
         }
-        self.move_status(window_id)
+        // A part or a drag outside the sheet border says so first (#3845).
+        // Pours still being worked out (#3971) say so only when no gesture
+        // or tool has a note.
+        self.off_sheet_status(window_id)
+            .or_else(|| self.move_status(window_id))
             .or_else(|| self.board_drag_status())
             .or_else(|| self.measure_status(window_id))
+            .or_else(|| self.keepout_status(window_id))
             .or_else(|| self.board_tool_status())
+            .or_else(|| self.board_work_status(window_id))
             .or_else(|| self.corner_status())
             .map(Activity::note)
     }

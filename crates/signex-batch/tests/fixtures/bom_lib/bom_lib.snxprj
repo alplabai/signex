@@ -1,0 +1,20 @@
+{
+  "format": "snxprj/1",
+  "name": "bom_lib",
+  "dir": "",
+  "schematic_root": "main.snxsch",
+  "pcb_file": null,
+  "sheets": [
+    { "name": "main", "filename": "main.snxsch" }
+  ],
+  "variant_definitions": [],
+  "active_variant": null,
+  "libraries": [
+    {
+      "path": "libs/Conformance/Conformance.snxlib",
+      "kind": "project_local",
+      "library_id": "01940000-0000-7000-8000-000000000001"
+    }
+  ],
+  "enable_git": false
+}

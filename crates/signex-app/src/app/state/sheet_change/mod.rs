@@ -26,8 +26,8 @@ use signex_engine::DocumentPatch;
 
 use super::DocumentState;
 use crate::app::core::event::{
-    ChangeCause, CoreEvent, DocumentChanged, Notice, NoticeLevel, read_only_refusal,
-    read_only_refusal_message,
+    ChangeCause, CoreEvent, DocumentChanged, Notice, NoticeLevel, library_device_refusal,
+    library_device_refusal_message, read_only_refusal, read_only_refusal_message,
 };
 use crate::app::core::mutation_outcome::MutationOutcome;
 
@@ -153,13 +153,25 @@ impl DocumentState {
         if !document.is_read_only() {
             return None;
         }
-        let token = document.unknown.newer_minor_source.as_deref().unwrap_or("");
-        let reason = read_only_refusal_message(Some(path), token);
+        // A library device sheet says so (#3511); the others name the token.
+        let (reason, line) = match document.unknown.library_device.as_deref() {
+            Some(library) => (
+                library_device_refusal_message(Some(path), library),
+                library_device_refusal(Some(path), library),
+            ),
+            None => {
+                let token = document.unknown.newer_minor_source.as_deref().unwrap_or("");
+                (
+                    read_only_refusal_message(Some(path), token),
+                    read_only_refusal(Some(path), token),
+                )
+            }
+        };
         let instance = engine.instance_id();
         let notice = self
             .read_only_refusal_noted
             .insert(instance)
-            .then(|| Notice::new(NoticeLevel::Warning, read_only_refusal(Some(path), token)));
+            .then(|| Notice::new(NoticeLevel::Warning, line));
         Some(ReadOnlyRefusal { reason, notice })
     }
 

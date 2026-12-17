@@ -116,7 +116,7 @@ impl Signex {
                         .arg("reason", reason.as_str()),
                 },
             };
-            tasks.push(self.finish_waiting_command(query.waiting, &query.document, |_| outcome));
+            tasks.push(self.finish_completed_command(query.waiting, &query.document, |_| outcome));
         }
         Task::batch(tasks)
     }

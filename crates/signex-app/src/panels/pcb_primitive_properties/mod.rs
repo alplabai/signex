@@ -22,6 +22,7 @@
 mod arc;
 mod board_text;
 mod dimension;
+mod dimension_kind;
 mod dimension_style;
 mod drawing;
 mod facts;
@@ -33,6 +34,7 @@ mod net_info;
 mod pad;
 mod pour_shape;
 mod rows;
+mod side_view;
 mod stack_rows;
 mod track;
 mod unstored;
@@ -48,6 +50,7 @@ use signex_engine::pcb::draw::ArcMode;
 use signex_engine::pcb::primitive_edit::DimensionStyleEdit;
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_types::pcb::PadShape;
+use signex_types::pcb_dimension_value::DatumAxis;
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
@@ -59,6 +62,7 @@ pub(crate) use dimension::{is_dimension_length, typed_length_mm};
 #[cfg(test)]
 pub(crate) use drawing::graphic::corner_notes;
 pub use facts::PairFacts;
+pub use facts::SideViewFacts;
 pub use facts::ViaTypeChoice;
 pub use facts::{
     ArcFacts, AreaLayerChoice, DimensionFacts, DimensionStyleFacts, Editability, GraphicFacts,
@@ -71,6 +75,8 @@ pub use linked::{EndChoice, end_choices};
 pub use via::ViaMsg;
 pub(crate) use via_protection::{class_label, class_short};
 pub use zone::PourMsg;
+#[cfg(test)]
+pub(crate) use zone::copper_updating;
 pub(crate) use zone::unfilled_reason;
 
 use super::{PanelContext, PanelMsg, form_look};
@@ -220,6 +226,11 @@ pub enum PcbPrimitiveMsg {
     DimensionStylePicked {
         target: PrimitiveTarget,
         edit: DimensionStyleEdit,
+    },
+    /// A datum dimension's Axis segment was picked (#2906): one undo step.
+    DatumAxisPicked {
+        target: PrimitiveTarget,
+        axis: DatumAxis,
     },
     /// The armed Arc tool's Placement was picked: how the next arc is drawn.
     ArcModePicked(ArcMode),
@@ -574,13 +585,7 @@ fn callout<'a>(
 /// A length or angle as a field shows it: up to four decimals, no trailing
 /// zeros.
 pub fn format_number(value: f64) -> String {
-    let text = format!("{value:.4}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" {
-        "0".to_string()
-    } else {
-        text.to_string()
-    }
+    signex_widgets::length_format::trim_fixed(value, 4)
 }
 
 /// A typed length in mm or angle in degrees: a number, optionally followed

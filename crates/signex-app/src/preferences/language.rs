@@ -4,7 +4,7 @@
 //! restart.
 
 use iced::widget::{Row, column, container, pick_list, row};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{Arg, I18n, LanguagePref, MessageId, ids, menu_ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -13,6 +13,7 @@ use signex_widgets::text;
 use super::setting_row::{self, SettingRow, StatusGlyph};
 use super::{PrefMsg, PrefsView};
 use crate::choice::{Choice, chosen};
+use crate::kit::surface;
 use crate::styles::{self, PillTone, Radii, Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -204,16 +205,7 @@ fn preview<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
     )
     .padding([SP.l - SP.xs, SP.l])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card));
 
     // Its rule is above it, like a setting row's: the page ends without one.
     column![

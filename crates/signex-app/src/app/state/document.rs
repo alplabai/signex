@@ -84,6 +84,18 @@ impl DocumentState {
             })
     }
 
+    /// The board drawing defaults (#2876) of the project that owns `board`;
+    /// the built-in ones for a loose board or a project without PCB defaults.
+    pub(crate) fn board_drawing_defaults_for(
+        &self,
+        board: &std::path::Path,
+    ) -> signex_types::project::BoardDrawingDefaults {
+        self.document_project(board)
+            .and_then(|p| p.data.project_defaults.pcb.as_ref())
+            .map(|pcb| pcb.drawing)
+            .unwrap_or_default()
+    }
+
     /// [`Self::schematic_defaults_for`] the active document, or the sheet an
     /// agent's edit list runs on.
     pub fn active_schematic_defaults(&self) -> signex_types::schematic::SchematicDefaults {
@@ -293,6 +305,38 @@ impl DocumentState {
     pub fn active_engine_mut(&mut self) -> Option<&mut signex_engine::Engine> {
         let path = self.active_path.as_ref()?.clone();
         self.engines.get_mut(&path)
+    }
+
+    /// Keep `copy`, which a Save As to `target` landed, until that save's
+    /// write lands (#3275).
+    pub(crate) fn keep_save_as_landed_copy(
+        &mut self,
+        target: PathBuf,
+        copy: signex_types::image_asset::PendingImageCopy,
+    ) {
+        self.save_as_landed_copies.push((target, copy));
+    }
+
+    /// The copies a Save As to `target` landed, taken off the list.
+    pub(crate) fn take_save_as_landed_copies(
+        &mut self,
+        target: &std::path::Path,
+    ) -> Vec<signex_types::image_asset::PendingImageCopy> {
+        let held = std::mem::take(&mut self.save_as_landed_copies);
+        let (mine, others): (Vec<_>, Vec<_>) = held.into_iter().partition(|(t, _)| t == target);
+        self.save_as_landed_copies = others;
+        mine.into_iter().map(|(_, copy)| copy).collect()
+    }
+
+    /// Set the stored frame of every timing diagram on the sheet open at
+    /// `path` (#3623), outside its history and revision. The stamp the
+    /// canvases take, `None` when no frame moved or no sheet is open there.
+    pub(crate) fn refresh_timing_frames(
+        &mut self,
+        path: &std::path::Path,
+        frame: impl FnMut(&signex_types::schematic::SchTimingDiagram) -> [f64; 2],
+    ) -> Option<u64> {
+        self.engines.get_mut(path)?.refresh_timing_frames(frame)
     }
 
     /// Drop the engine for the active path. Used when closing the

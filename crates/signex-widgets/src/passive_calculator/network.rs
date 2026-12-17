@@ -260,18 +260,31 @@ pub fn format_value(value: f64, kind: ComponentKind) -> String {
     }
 }
 
-pub fn format_number(value: f64) -> String {
-    if value == 0.0 {
-        return "0".to_string();
-    }
+/// Decimals [`format_number`] keeps: fewer as the magnitude grows.
+fn display_decimals(value: f64) -> usize {
     let magnitude = value.abs();
-    let decimals = if magnitude >= 100.0 {
+    if magnitude >= 100.0 {
         1
     } else if magnitude >= 10.0 {
         2
     } else {
         3
-    };
+    }
+}
+
+/// `value` rounded to the decimals [`format_number`] shows, for a number
+/// the locale formats instead.
+pub fn round_for_display(value: f64) -> f64 {
+    let scale = 10_f64.powi(display_decimals(value) as i32);
+    let rounded = (value * scale).round() / scale;
+    if rounded.is_finite() { rounded } else { value }
+}
+
+pub fn format_number(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let decimals = display_decimals(value);
     let formatted = format!("{value:.decimals$}");
     formatted
         .trim_end_matches('0')

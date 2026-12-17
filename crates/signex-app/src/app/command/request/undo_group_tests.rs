@@ -7,7 +7,7 @@ use signex_types::pcb::Point;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::{AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
-use crate::app::agent::tests::app_at_work;
+use crate::app::agent::tests::{app_at_work, end_the_wire};
 use crate::app::command::queries::tests::{WIRE_A, app_with, path, uid};
 use crate::app::handlers::editing_commands::net_color_driver as colours;
 use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
@@ -25,15 +25,14 @@ fn request(name: &str) -> CommandRequest {
 /// ungrouped, and that rule is pinned on its own below.
 fn run_read_as_headless(app: &mut Signex, name: &str) -> RequestOutcome {
     let watch = app.watch_run();
-    let (outcome, _task) = app.run_command_request(GUI, request(name));
+    let (outcome, _task) = app.run_command_request(GUI, app.window_subject(), request(name));
     app.with_landed_group(outcome, watch, RequestSurface::Headless)
 }
 
 fn select_the_wire(app: &mut Signex) {
     app.interaction_state.current_tool = crate::app::Tool::Select;
+    end_the_wire(app);
     let canvas = app.interaction_state.active_canvas_mut();
-    canvas.wire_preview.clear();
-    canvas.drawing_mode = false;
     canvas.selected = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
 }
 
@@ -82,7 +81,8 @@ fn a_per_sheet_undo_and_redo_still_step_a_headless_runs_edit() {
 fn the_window_surface_leaves_a_plain_step_ungrouped() {
     let mut app = app_at_work();
     select_the_wire(&mut app);
-    let (outcome, _task) = app.run_command_request(GUI, request("delete_selection"));
+    let (outcome, _task) =
+        app.run_command_request(GUI, app.window_subject(), request("delete_selection"));
     assert_eq!(outcome, RequestOutcome::ran());
     let engine = &app.document_state.engines[&path("b.snxsch")];
     assert_eq!(engine.next_undo_group(), None);
@@ -100,7 +100,8 @@ fn a_run_that_edits_nothing_reports_no_group() {
 fn a_read_only_query_reports_no_group() {
     let mut app = app_with(&[("a.snxsch", 100)]);
     let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
-    let (outcome, _task) = app.run_command_request(agent, request("list_documents"));
+    let (outcome, _task) =
+        app.run_command_request(agent, app.agent_subject(), request("list_documents"));
     assert!(
         matches!(outcome, RequestOutcome::Answered { .. }),
         "{outcome:?}"
@@ -122,7 +123,9 @@ fn color_net_reports_its_group_and_undo_takes_the_colour_back() {
     let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
     let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
 
-    let (outcome, _task) = app.run_command_request(agent, CommandRequest::new(command, args));
+    let subject = app.agent_subject();
+    let (outcome, _task) =
+        app.run_command_request(agent, subject, CommandRequest::new(command, args));
 
     let group = outcome.undo_group().expect("a colour lands in a group");
     assert!(painted(&app) > before, "the net is painted");
@@ -163,6 +166,42 @@ fn a_board_edit_reports_its_group_and_undo_takes_the_run_back_in_one_step() {
     assert_ne!(board(&app).unwrap(), before);
     assert!(app.step_board_undo_group(group, true));
     assert_eq!(board(&app).unwrap(), before, "one undo took the run back");
+}
+
+/// #3573: a command group's record stays while a history holds the group,
+/// on its redo side too, and goes once none does.
+#[test]
+fn a_command_group_record_goes_once_no_history_holds_it() {
+    let mut app = app_at_work();
+    select_the_wire(&mut app);
+    let b = path("b.snxsch");
+    let outcome = run_read_as_headless(&mut app, "delete_selection");
+    let group = outcome.undo_group().expect("a delete lands in a group");
+    app.handle_undo_requested();
+    assert_eq!(
+        app.document_state.engines[&b].next_redo_group(),
+        Some(group)
+    );
+
+    let now = signex_engine::step_mark();
+    assert_eq!(app.document_state.group_steps_after(now), None);
+    assert!(
+        app.document_state.undo_groups.contains_key(&group),
+        "the redo side still holds the group"
+    );
+
+    // A new edit cuts the redo branch: no history holds the group now.
+    let mut colors = std::collections::HashMap::new();
+    colors.insert(uid(WIRE_A), colours::color(6));
+    let engine = app.document_state.engines.get_mut(&b).unwrap();
+    engine.execute(Command::SetNetColors { colors }).unwrap();
+    assert!(!app.document_state.engines[&b].holds_group(group));
+    let now = signex_engine::step_mark();
+    assert_eq!(app.document_state.group_steps_after(now), None);
+    assert!(
+        !app.document_state.undo_groups.contains_key(&group),
+        "the record outlived every step of its group"
+    );
 }
 
 #[test]

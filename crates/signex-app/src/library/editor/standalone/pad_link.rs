@@ -8,8 +8,8 @@
 
 use crate::library::editor::footprint::state::FootprintContent;
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Space, button as button_widget, container};
-use iced::{Background, Border, Element, Length, Padding, Point, Rectangle, Theme, Widget as _};
+use iced::widget::{Space, container};
+use iced::{Element, Length, Padding, Point, Rectangle, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, theme_ext};
@@ -112,8 +112,8 @@ pub fn back_to_pad_overlay<'a>(
 }
 
 /// The Footprint-mode overlay with the floating "Edit in Sketch ▸" link at
-/// the canvas's bottom left while a selected pad has sketch geometry behind
-/// it (mockup row 192); empty otherwise.
+/// the canvas's bottom left, right of the axes tile, while a selected pad
+/// has sketch geometry behind it (mockup row 192); empty otherwise.
 pub fn edit_in_sketch_overlay<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
@@ -128,8 +128,16 @@ pub fn edit_in_sketch_overlay<'a>(
     };
     let label = t!(i18n, ids::EDITORS_FP_PAD_EDIT_IN_SKETCH);
     let msg = PadLinkMsg::EditInSketchPressed { pad_idx };
+    // Right of the axes tile in the same corner, never over it (#3995).
+    let inset = super::dof_chip::CORNER_INSET;
+    let tile = crate::app::view::footprint_axis_tile_width(i18n);
     container(floating_link(editor, label, msg, tokens))
-        .padding(SP.xl)
+        .padding(Padding {
+            top: 0.0,
+            right: 0.0,
+            bottom: inset,
+            left: inset + tile + SP.m,
+        })
         .width(Length::Fill)
         .height(Length::Fill)
         .align_x(Horizontal::Left)
@@ -156,24 +164,15 @@ fn floating_link<'a>(
             path: editor.path.clone(),
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::PadLink(msg)),
         })
-        .style(move |_: &Theme, status: button_widget::Status| {
-            let fill = match status {
-                button_widget::Status::Hovered => hover,
-                button_widget::Status::Pressed => pressed,
-                _ => rest,
-            };
-            button_widget::Style {
-                background: Some(Background::Color(fill)),
-                text_color: ink,
-                border: Border {
-                    radius: crate::styles::Radii::GRAPHITE.small.into(),
-                    width: 1.0,
-                    color: rim,
-                    ..Border::default()
-                },
-                ..button_widget::Style::default()
-            }
-        });
+        .style(crate::kit::prefs_faces::faded_button(
+            rest,
+            hover,
+            pressed,
+            ink,
+            rim,
+            crate::styles::Radii::GRAPHITE.small,
+            crate::kit::prefs_faces::NEVER_FADED,
+        ));
     link.boxed()
 }
 
@@ -288,6 +287,41 @@ mod tests {
             )),
             "a click sends Edit in Sketch for pad 1: {sent:?}"
         );
+    }
+
+    /// #3995, mockup row 125: the canvas's "Edit in Sketch ▸" sits beside
+    /// the axes tile in the bottom-left corner, never over it, in both
+    /// Graphite themes.
+    #[test]
+    fn edit_in_sketch_stays_clear_of_the_axes_tile() {
+        use super::super::dof_chip::{axis_tile_id, axis_tile_overlay};
+        let i18n = I18n::en_us();
+        let label = t!(i18n, ids::EDITORS_FP_PAD_EDIT_IN_SKETCH).into_string();
+        let window = iced::Size::new(480.0, 360.0);
+        let editor = driven_pad(true);
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(theme);
+            let tile =
+                crate::layout_probe::lay_out_containers(axis_tile_overlay(&tokens, &i18n), window)
+                    .into_iter()
+                    .find(|(id, _)| *id == axis_tile_id())
+                    .map(|(_, bounds)| bounds)
+                    .unwrap_or_else(|| panic!("{theme:?}: no axes tile"));
+            let texts = lay_out_texts(edit_in_sketch_overlay(&editor, &tokens, &i18n), window);
+            let link = button_rect(find(&texts, &label).bounds);
+            assert!(
+                !overlaps(link, tile),
+                "{theme:?}: {link:?} covers the axes tile {tile:?}"
+            );
+            assert!(
+                link.x >= tile.x + tile.width,
+                "{theme:?}: {link:?} is not right of {tile:?}"
+            );
+            assert!(
+                link.y > window.height / 2.0,
+                "{theme:?}: {link:?} left the bottom"
+            );
+        }
     }
 
     fn overlaps(a: Rectangle, b: Rectangle) -> bool {

@@ -228,6 +228,7 @@ impl Signex {
                     row_id: k.row_id,
                 }))
             }
+            ComponentsRowAction::SwapSelectedPart => self.swap_selected_part_with(k.row_id.0),
             ComponentsRowAction::CopyPartNumber => match self.components_row_part_number(&k) {
                 Some(part_number) => iced::clipboard::write(part_number).discard(),
                 None => Task::none(),
@@ -523,7 +524,8 @@ impl Signex {
                 }
             }
             ComponentsMountSource::Global => {
-                match crate::panels::components_panel::global_prefs::add_path(path.clone()) {
+                let fold = self.listed_path_fold(&path);
+                match crate::panels::components_panel::global_prefs::add_path(path.clone(), fold) {
                     Ok(updated) => {
                         self.library.global_libraries = updated;
                     }
@@ -584,7 +586,8 @@ impl Signex {
         // Persist first: the library leaves the Installed list only once
         // it is safely recorded as Global, otherwise a failed write would
         // leave it in neither list and gone from the panel.
-        match crate::panels::components_panel::global_prefs::add_path(path) {
+        let fold = self.listed_path_fold(&path);
+        match crate::panels::components_panel::global_prefs::add_path(path, fold) {
             Ok(updated) => {
                 self.library.installed_libraries.remove(idx);
                 self.library.global_libraries = updated;
@@ -641,7 +644,7 @@ pub(super) fn details_read_task(
     let read_key = key.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 crate::library::details_read::load_details(&read_key, own.as_ref(), &libraries)
                     .map_err(|e| e.to_string())
             })

@@ -65,6 +65,9 @@ bom-column-price-age = Price Age
 # results (#1988).
 bom-computed-differs = Members differ
 bom-column-alternates = Alternates
+# The library state of each line's parts (#1297): Active, NRND, EOL, Draft,
+# In review or Unknown.
+bom-column-lifecycle = Lifecycle
 bom-no-issues-found = No issues found.
 # Issue list heading; $count is how many errors (a whole number).
 bom-issues-errors = Errors ({ $count })
@@ -175,6 +178,3 @@ bom-prices-note = { $count ->
     [one] Prices are the cached distributor prices. { $count } line has no cached price.
    *[other] Prices are the cached distributor prices. { $count } lines have no cached price.
 }
-# Messages line when the Boards quantity kept for the project could not be
-# written; $why is the reason in words.
-bom-boards-not-kept = The Boards quantity was not kept for the project: { $why }

@@ -36,7 +36,8 @@ const FILTER_FIELD_EM: f32 = 20.0;
 const FILTER_FIELD_MIN_EM: f32 = 10.0;
 /// Clock time cells are `HH:MM:SS`.
 const TIME_CHARS: usize = 8;
-/// How Document, Source and Message share the width Class and Time leave.
+/// How Document, Source and Message share the width Class and Time leave
+/// when Document and Source cannot have their measured widths.
 const DOCUMENT_PORTION: u16 = 2;
 const SOURCE_PORTION: u16 = 2;
 const MESSAGE_PORTION: u16 = 4;
@@ -451,18 +452,58 @@ fn cell<'a>(content: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
         .boxed()
 }
 
+/// Face and inks of the Document, Source and Time cells (mockup row 86): the
+/// sheet name in mono at full ink, a missing sheet's dash faint, the source
+/// in muted ink, the time faint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CellLook {
+    pub document_font: iced::Font,
+    pub document_ink: iced::Color,
+    pub none_ink: iced::Color,
+    pub source_ink: iced::Color,
+    pub time_ink: iced::Color,
+}
+
+pub(crate) fn cell_look(tokens: &ThemeTokens) -> CellLook {
+    let r = resolve(tokens);
+    CellLook {
+        document_font: crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT),
+        document_ink: theme_ext::text_primary(tokens),
+        none_ink: r.ink4,
+        source_ink: r.ink3,
+        time_ink: r.ink4,
+    }
+}
+
+/// The table header (mockup row 86): caption-size labels at medium weight
+/// in faint ink on the panel colour, with only the hairline under them.
+pub(crate) fn heading_style(tokens: &ThemeTokens) -> HeaderStyle {
+    HeaderStyle {
+        band: None,
+        rule: true,
+        text_size: TS.caption,
+        ink: resolve(tokens).ink4,
+        upper: false,
+        medium: true,
+        padding: crate::kit::inset::xy(SP.m, SP.xs),
+        height: None,
+        wrap: true,
+        ..HeaderStyle::kit(tokens)
+    }
+}
+
 /// The Document cell: the file name of the sheet the row names, else a dash.
 fn document_text<'a>(
     i18n: &I18n,
     entry: &DiagnosticEntry,
-    ink: iced::Color,
-    none_ink: iced::Color,
+    look: CellLook,
 ) -> Element<'a, PanelMsg> {
     let cell = match entry.document.as_deref() {
-        Some(document) => text(UserText::new(document_name(document))).color(ink),
-        None => text(t!(i18n, ids::PANELS_MESSAGES_NO_VALUE)).color(none_ink),
+        Some(document) => text(UserText::new(document_name(document))).color(look.document_ink),
+        None => text(t!(i18n, ids::PANELS_MESSAGES_NO_VALUE)).color(look.none_ink),
     };
     cell.size(TS.body)
+        .font(look.document_font)
         .wrapping(iced::widget::text::Wrapping::None)
         .boxed()
 }
@@ -600,15 +641,18 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     let rows = shown(&ctx.diagnostics, view, verbose, i18n);
     let r = resolve(tokens);
-    let (ink3, ink4, err_soft) = (r.ink3, r.ink4, r.err_soft);
+    let (ink3, err_soft) = (r.ink3, r.err_soft);
     let ink = theme_ext::text_primary(tokens);
+    let look = cell_look(tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    // Class and Time keep their natural width; Document, Source and Message
-    // share the rest, so the row never runs past the pane's content edge in
-    // a narrow dock. A Document or Source value that does not fit is clipped.
-    let [class_w, _, _, time_w] = column_widths(i18n, &rows);
-    let document_w = Length::FillPortion(DOCUMENT_PORTION);
-    let source_w = Length::FillPortion(SOURCE_PORTION);
+    // Class, Document, Source and Time are as wide as their longest value
+    // and Message takes the rest (mockup row 86). In a dock too narrow for
+    // that, Document, Source and Message share what Class and Time leave,
+    // so the row never runs past the pane's content edge; a Document or
+    // Source value that does not fit is clipped.
+    let [class_w, document_px, source_px, time_w] = column_widths(i18n, &rows);
+    let document_w = Length::FillPortion(DOCUMENT_PORTION).max(document_px);
+    let source_w = Length::FillPortion(SOURCE_PORTION).max(source_px);
     let message_w = Length::FillPortion(MESSAGE_PORTION);
     let columns = [
         TableColumn::measured(t!(i18n, ids::PANELS_MESSAGES_COLUMN_CLASS), class_w),
@@ -617,23 +661,12 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         TableColumn::new(t!(i18n, ids::PANELS_MESSAGES_COLUMN_MESSAGE), message_w),
         TableColumn::measured(t!(i18n, ids::PANELS_MESSAGES_COLUMN_TIME), time_w),
     ];
-    // A sunken band of section-size headings, rows as tall as their content
-    // with cells at the top, a rule after every row. The cells bring their
-    // own padding and clip (`cell`).
-    let heading = HeaderStyle {
-        band: Some(r.sunken),
-        text_size: TS.section,
-        ink: ink3,
-        upper: false,
-        medium: false,
-        padding: crate::kit::inset::xy(SP.m, SP.xs),
-        height: None,
-        wrap: true,
-        ..HeaderStyle::kit(tokens)
-    };
+    // The `heading_style` header, rows as tall as their content with cells
+    // at the top, a rule after every row. The cells bring their own padding
+    // and clip (`cell`).
     let spec = TableSpec::default()
         .content_height()
-        .header(TableHeader::Styled(heading))
+        .header(TableHeader::Styled(heading_style(tokens)))
         .face(RowFace::Plain { radius: 0.0 })
         .cell_padding(iced::Padding::ZERO)
         .align_y(iced::Alignment::Start)
@@ -650,11 +683,11 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .map(|entry| {
             let cells = vec![
                 TableCell::Element(cell(level_pill(tokens, i18n, entry.level))),
-                TableCell::Element(cell(document_text(i18n, entry, ink3, ink4))),
+                TableCell::Element(cell(document_text(i18n, entry, look))),
                 TableCell::Element(cell(
                     text(t!(i18n, MessageSource::of_code(&entry.code).id()))
                         .size(TS.body)
-                        .color(ink3)
+                        .color(look.source_ink)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .boxed(),
                 )),
@@ -663,7 +696,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     text(UserText::new(clock_time(entry.at)))
                         .size(TS.body)
                         .font(mono)
-                        .color(ink3)
+                        .color(look.time_ink)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .boxed(),
                 )),

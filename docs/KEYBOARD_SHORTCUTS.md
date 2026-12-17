@@ -335,72 +335,86 @@ The page (`preferences/keymap/`) reads top to bottom:
   its `ext.` id. On a built-in profile these rows have no Edit: Create
   copies the profile first.
 
-### Key bindings from the CLI (#2495)
+### Writing the shortcuts file
 
-Two catalog commands edit a custom profile without the window, for
-`signex-cli` (which needs `--save` or `--allow save` for them) or a script:
+Shortcuts are set only in Preferences ▸ Keyboard shortcuts, or by Import… of
+a profile file there; `signex-cli` and the headless catalog have no command
+that edits them (#3451). A headless run never reads or writes
+`keyboard_shortcuts.toml`.
 
-- `keymap_assign command=<id> keys=<keys> profile=<id> [context=<context>]`
-  gives the command the key sequence `keys` (profile spelling, `Ctrl+Alt+Q`,
-  `P W`). `context` is a section name of the file (`global`, `schematic`,
-  `pcb`, `board_3d`, …); without it, the one editor the command acts in, else
-  `global`. The command is a catalog id or an installed extension's.
-- `keymap_clear command=<id> profile=<id> [keys=<keys>]` takes that key, or
-  every key, from the command; an extension id that is not installed is
-  accepted, so a kept binding can be cleared.
+A Preferences save reads the file again just before it writes, and writes
+only while the file still holds the set the window read (#3033). Three other
+writes replace the file without that check, each after keeping the old file
+as a backup: the first save over a file that failed to load (#595), the move
+to the Command key and Restore from backup. Every write of the
+file (a Preferences save, the move to the Command key and Restore from
+backup) holds an exclusive lock on `keyboard_shortcuts.toml.lock` beside the
+file from the read to the rename, so no other write lands in between; the OS
+releases it when the writer ends, and the empty sidecar left behind blocks
+nothing. A Preferences save polls for the lock for up to 5 seconds, then is
+refused with a message naming the sidecar (a program that stopped while
+holding it leaves it held; delete the sidecar then); a sidecar that cannot be
+opened or locked is refused the same way, naming its path (#3340). Restore
+from backup does not wait: while another program holds the lock it is
+refused with "another program is saving the keyboard shortcuts; try again".
+On a file system without file locks the write goes ahead with the content
+check alone. Whether the lock is still needed now that only windows write
+the file is a separate decision (#3451).
 
-Both edit the named profile with `KeymapEditorModel` (the active profile is
-not switched), write `keyboard_shortcuts.toml` through `atomic_write`, make
-the change the running keymap of the process that ran them, and answer with
-JSON: `profile`, `command`,
-`keys`, `unchanged`, `file`, and `context` and `conflicts` (assign) or
-`removed` (clear). `conflicts` lists each clash the new key takes part in,
-as the page's State column marks it: its `keys`, `context`, the two
-`commands` and `reserved_by_os`. A key the command already has in that
-context is not added again and is answered `"unchanged": true`, and a clear
-that finds no key writes nothing. They are refused, with nothing written:
+A Signex window that is already open does not see a change another window
+saved: it keeps the keymap it last read until **Reload from disk** on the
+Keyboard shortcuts page loads the file again (below). It does not write over
+the change either. Preferences writes the file only when the Keyboard
+shortcuts page has a change, and refuses that write when the file changed
+since the window last read it. Save stays refused while the page's edits
+start from the set the window read, so it never overwrites the change. The
+page keeps its edits and says that Reload from disk loads the file and drops
+them, and that Export… on each changed profile first, then Import… after the
+reload, keeps them; Messages says the same in short.
 
-- for a built-in profile, which stays read-only (Create copies it first);
-- while the file failed to load (#595);
-- while Preferences ▸ Keyboard shortcuts holds changes of its own or a
-  typed trigger, since Apply would then write the page's copy over the
-  command's edit ("save or discard the keyboard changes in Preferences
-  first");
-- in a window, when the file changed on disk since the window read it
-  (another writer, such as a `signex-cli` run): writing the window's set
-  would lose that writer's edit (#3033).
+After a save that failed or was refused (the file changed on disk, a write
+or a copy aside that failed, no config folder) a warning banner at the top of
+the Keyboard shortcuts page carries the reason and **Reload from disk**
+(#3325). Reload reads `keyboard_shortcuts.toml` in a task
+(`PrefMsg::KeymapReload`), makes it the live set and resets the page to it,
+discarding the page's edits. With unsaved edits on the page it asks first
+("Discard your unsaved shortcut changes and load the file from disk?",
+Reload / Cancel); without, it reloads at once. A read that fails keeps the
+edits and the live set and says why. Reload is refused while a save's write
+runs. The banner goes when a save lands, a reload loads the file, or the page
+is reseeded (Preferences opens, Discard). A save refused over a shortcut that
+does not parse raises no banner.
 
-Run in a window, on a page with no changes of its own, the command's edit
-shows on the page at once, and an open recorder closes, since the rows it
-pointed at may have moved.
+If the Preferences window was destroyed (not Discard & Close) while a save's
+write ran and that write then failed, the next open of Preferences shows the
+page's draft again, marked unsaved, with the banner. The draft is kept in
+memory for that one open only. Quitting Signex first asks: the Exit confirm
+lists it under Preferences (`AppQuitConfirmState::keymap_draft`). Discard All
+drops it, Cancel keeps it; Save All does not write it and is not offered when
+it is all that is unsaved.
 
-In a headless `signex-cli` run, which otherwise works under a throwaway
-config root, these two commands read and write the user's own
-`keyboard_shortcuts.toml` (the one carve-out, `docs/CLI.md`), read fresh for
-each command. The file is read again just before the write, and the write
-goes ahead only while it still holds what the command read; when another
-run changed it in between, the command reads it again and makes its edit
-again (up to three tries), so two runs at once both keep their key (#3033).
-Every write of the file (these commands, a Preferences save, the move to the
-Command key and Restore from backup) holds an exclusive lock on
-`keyboard_shortcuts.toml.lock` beside the file from the read to the rename,
-so no other write lands in between; the OS releases it when the writer ends,
-and the empty sidecar left behind blocks nothing. A headless run and a
-Preferences save poll for the lock for up to 5 seconds, then are refused with
-a message naming the sidecar (a program that stopped while holding it leaves
-it held; delete the sidecar then); a sidecar that cannot be opened or locked
-is refused the same way, naming its path (#3340). A command run in a window, and Restore from backup, do not wait:
-while another program holds the lock they are refused with "another program
-is saving the keyboard shortcuts; try again". On a file system without file
-locks the write goes ahead with the content check alone.
-A Signex window that is already open does not see the change: it keeps the
-keymap it read at start until it is restarted. It does not write over the
-change either. Preferences writes the file only when the Keyboard shortcuts
-page has a change, and refuses that write when the file changed since the
-window read it. The page keeps its edits and says to use Export… on each
-changed profile, restart Signex to load the file, then Import… them; Messages
-says the same in short. Caner confirmed this carve-out on 2026-11-27 (#3036); the
-rows are in `docs/DECISIONS.md` (2026-11-26, `keymap_assign`). Import… and Export… of a profile file stay Preferences actions.
+Quitting while a save's write still runs waits for it, up to the write's own
+lock wait plus 2 seconds (#3340). This wait comes before the rest of the
+quit's teardown (`PreferencesMsg::KeymapWriteSavedAtQuit` /
+`KeymapWriteNotSavedAtQuit`), so a quit that asks has stopped, flushed or
+released nothing. A write that fails, or is still running
+then, keeps the page's edits the same way and opens the Exit confirm instead
+of quitting, with Preferences left open if it was (#3325); the timeout also
+goes to the log. Discard All there quits without waiting for that write again.
+The main window stays usable during the wait, so the quit marks what is
+unsaved as the wait starts (`UiState::quit_wait_unsaved`: each file with its
+revision, each unsaved Component row with its edit count, working copy and
+typed text, and the sketch copy a board has not taken). When the write saves,
+an edit made since (a newly unsaved file, a moved revision, a Component row
+newly unsaved or edited further, a changed board sketch copy) opens the Exit
+confirm again; work unchanged since the mark is not asked about again, so
+Discard All does not loop (#3991). Before that check the resumed quit first
+commits a value still typed in a box and is held while a rename, delete or
+rewrite runs, as any quit is.
+While Preferences is open, a save that lands, Discard & Close or Reload from
+disk clears the kept draft. Once the main window has closed there is nobody to
+ask: a write that fails then is logged and Signex exits.
+
 Import reads the picked file as text (`PrefMsg::KeymapProfileLoaded`) and
 parses it with `import_custom_profile`; Export writes with
 `write_profile_file`. `read_profile_file` is not on the Import path.

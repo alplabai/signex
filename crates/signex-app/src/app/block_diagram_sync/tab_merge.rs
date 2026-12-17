@@ -64,7 +64,7 @@ impl Signex {
         tab.sync.changes.clear();
         tab.sync.focused = None;
         if changed {
-            tab.camera.hold(&editor.diagram);
+            tab.camera.hold_for_merge(&editor.diagram);
             let before = std::mem::replace(&mut editor.diagram, merged.diagram);
             editor.record(before, depth);
             tab.prune(&editor.diagram);

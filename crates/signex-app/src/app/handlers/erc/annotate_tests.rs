@@ -671,7 +671,7 @@ fn annotate_is_refused_while_a_file_in_the_project_folder_moves() {
 
 /// A past ERC result on the root sheet, as after Run ERC.
 fn with_erc_results(app: &mut Signex, dir: &std::path::Path) {
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         dir.join("a_root.snxsch"),
         vec![signex_erc::Violation::new(
             signex_erc::RuleId::builtin(signex_erc::RuleKind::DuplicateRefDesignator),
@@ -681,7 +681,7 @@ fn with_erc_results(app: &mut Signex, dir: &std::path::Path) {
             Point::new(0.0, 0.0),
         )],
     );
-    app.ui_state.erc_epoch = app.document_state.sheet_edit_epoch;
+    app.document_state.erc.epoch = app.document_state.sheet_edit_epoch;
 }
 
 #[test]

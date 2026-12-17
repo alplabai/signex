@@ -12,8 +12,8 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::tests::{click, escape, hover, run};
-use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::{Signex, land_board_work};
 
 fn pad(n: u128, x: f64, y: f64, net: u32) -> serde_json::Value {
     let name = if net == 1 { "A" } else { "B" };
@@ -45,6 +45,7 @@ fn app_with(dir: &Path) -> (Signex, PathBuf) {
     let path = dir.join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board);
     app.sync_pcb_canvas_from_visible_board();
+    land_board_work(&mut app);
     (app, path)
 }
 
@@ -126,11 +127,13 @@ fn a_track_run_keeps_the_line_at_its_end_and_esc_puts_the_lines_back() {
     run(&mut app, "place_board_track");
     click(&mut app, 0.0, 0.0);
     click(&mut app, 3.0, 0.0);
+    land_board_work(&mut app);
     hover(&mut app, 5.0, 1.0);
     let line = route_line(&app).expect("the routed net's line");
     assert_eq!((line.from, line.to), (at(5.0, 1.0), at(10.0, 0.0)));
     escape(&mut app);
     assert!(app.interaction_state.pcb_ratsnest.route_key().is_none());
+    land_board_work(&mut app);
     let lines = board_lines(&app, &path);
     let own = RatLine {
         net: 1,

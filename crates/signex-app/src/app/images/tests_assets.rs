@@ -310,6 +310,45 @@ fn a_pdf_export_says_which_image_file_it_left_out() {
     );
 }
 
+/// #3650: an absent file is the fixed reason "the file is not there" in the
+/// PDF dialog's line, not the OS error text, and the export still goes on.
+#[test]
+fn a_pdf_export_says_an_absent_image_file_is_not_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let bytes = png(40, 20);
+    write(&dir.path().join("assets/images/present.png"), &bytes);
+    let (app, path) = app_in(dir.path(), sheet(&content_hash(&bytes)));
+    let schematic = app
+        .document_state
+        .active_engine()
+        .unwrap()
+        .document()
+        .clone();
+    let ctx = signex_output::ExportContext {
+        sheets: vec![signex_output::SheetSnapshot {
+            path,
+            schematic,
+            sheet_name: "main".into(),
+            sheet_number: 1,
+            sheet_count: 1,
+            placement: Default::default(),
+        }],
+        metadata: Default::default(),
+        netlist: None,
+        netlist_sheets: Vec::new(),
+        current_sheet: None,
+        netlist_placements: Vec::new(),
+    };
+
+    let read = app.export_image_reads(&ctx).read();
+
+    assert_eq!(read.warnings.len(), 1, "{:?}", read.warnings);
+    let line = &read.warnings[0];
+    assert!(line.contains("gone.png"), "{line}");
+    assert!(line.contains("(the file is not there)"), "{line}");
+    assert_eq!(read.images.len(), 1, "the export still has its images");
+}
+
 #[test]
 fn a_blank_picture_in_the_pdf_is_one_warning_naming_the_files() {
     let files = vec![
@@ -322,4 +361,36 @@ fn a_blank_picture_in_the_pdf_is_one_warning_naming_the_files() {
         "{warning}"
     );
     assert_eq!(super::export::blank_images_warning(&[]), None);
+}
+
+/// How many ownership stamps the first asset scan of `sheets` open sheets
+/// with images, all in one folder, computes.
+fn ownership_stamps_of_a_first_scan(sheets: usize) -> usize {
+    use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+    use crate::app::state::ownership_index::OWNERSHIP_STAMPS;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_in(dir.path(), sheet("ab"));
+    for i in 1..sheets {
+        add_sheet_with(
+            &mut app,
+            &dir.path().join(format!("s{i}.snxsch")),
+            sheet("ab"),
+        );
+    }
+    let before = OWNERSHIP_STAMPS.with(std::cell::Cell::get);
+
+    let task = app.request_asset_scan();
+
+    assert!(task.units() > 0, "a root with images is scanned");
+    OWNERSHIP_STAMPS.with(std::cell::Cell::get) - before
+}
+
+#[test]
+fn an_asset_scan_reads_the_ownership_index_a_fixed_number_of_times() {
+    // #3749 (app-tabs-2-3): one read per open sheet made every update
+    // O(sheets²).
+    assert_eq!(
+        ownership_stamps_of_a_first_scan(2),
+        ownership_stamps_of_a_first_scan(12)
+    );
 }

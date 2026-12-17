@@ -167,6 +167,20 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_MUTATES,
         ..CommandMetadata::DEFAULT
     },
+    // #3522, mockup #m231: the timing skeleton on the cursor, anchored at
+    // its top-left corner; one click places it as one undo step, Esc
+    // cancels. With operands it lands at `at`. No default key.
+    CommandMetadata {
+        id: "place_timing_diagram",
+        category: "place",
+        label: command_ids::CMD_PLACE_TIMING_DIAGRAM,
+        menu_label: Some(command_ids::CMD_MENU_PLACE_TIMING_DIAGRAM),
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::PLACE_TIMING_DIAGRAM,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "place_note",
         category: "place",

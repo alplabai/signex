@@ -6,11 +6,14 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Row, column, container, svg};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{raw, text};
 
-use super::{PillTone, Radii, Spacing, TypeScale, chrome_px, pill_colors, ti, tokens};
+use crate::kit::surface::soft;
+use crate::kit::svg_glyph::glyph_ink;
+
+use super::{PillTone, Spacing, TypeScale, chrome_px, pill_colors, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -163,23 +166,13 @@ pub fn dialog_icon_tile<'a, M: 'a>(icon: DialogIcon, tokens: &ThemeTokens) -> El
         svg(GLYPHS[icon.index()].clone())
             .width(Length::Fixed(glyph))
             .height(Length::Fixed(glyph))
-            .style(move |_: &Theme, _| svg::Style {
-                color: Some(ink),
-                ..Default::default()
-            }),
+            .style(glyph_ink(ink)),
     )
     .width(Length::Fixed(DIALOG_ICON_TILE))
     .height(Length::Fixed(DIALOG_ICON_TILE))
     .center_x(Length::Fixed(DIALOG_ICON_TILE))
     .center_y(Length::Fixed(DIALOG_ICON_TILE))
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(soft(fill))
     .boxed()
 }
 
@@ -200,10 +193,7 @@ pub fn tinted_glyph<'a, M: 'a>(handle: svg::Handle, side: f32, ink: iced::Color)
     svg(handle)
         .width(Length::Fixed(side))
         .height(Length::Fixed(side))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(glyph_ink(ink))
         .boxed()
 }
 
@@ -213,6 +203,9 @@ pub const DIALOG_INTRO_EXTRA: f32 = TS.title * super::LINE_HEIGHT + TITLE_GAP;
 
 /// Gap between the title line and the secondary text.
 const TITLE_GAP: f32 = SP.xs + 1.0;
+
+/// Gap between the icon tile and the text block.
+const INTRO_GAP: f32 = SP.m + 2.0;
 
 /// The semibold UI face of a dialog's title line.
 fn title_font() -> iced::Font {
@@ -257,7 +250,7 @@ pub fn dialog_intro_with<'a, M: 'a>(
     if let Some(s) = secondary {
         lines = lines.push(s);
     }
-    let mut line: Row<Element<'a, M>> = Row::new().spacing(SP.m + 2.0).align_y(Alignment::Start);
+    let mut line: Row<Element<'a, M>> = Row::new().spacing(INTRO_GAP).align_y(Alignment::Start);
     line = line.push(dialog_icon_tile(icon, tokens));
     line = line.push(lines.width(Length::Fill).boxed());
     line.width(Length::Fill).boxed()

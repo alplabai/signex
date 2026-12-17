@@ -1,12 +1,12 @@
 //! Graphite parts shared by the dialog bodies: the mono face, the subtitled
-//! header, the call-to-action kind, the changed-designator ink and the
+//! header, the changed-designator ink and the
 //! callout (drawn by `kit::callout`).
 
 use iced::Element;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::Label;
 
-use crate::styles::{DialogButtonKind, DialogIcon, tokens};
+use crate::styles::{DialogIcon, tokens};
 
 /// The chrome mono face for designators and numbers.
 pub(super) fn mono() -> iced::Font {
@@ -28,12 +28,6 @@ pub(super) fn titled_header<'a, M: Clone + 'a>(
         super::header::DIALOG_HEADER_H,
         theme_tokens,
     )
-}
-
-/// The button kind of a dialog's call to action: the theme's primary
-/// (near black on Light, near white on Dark), never the copper accent.
-pub(super) fn call_to_action(_theme_tokens: &ThemeTokens) -> DialogButtonKind {
-    DialogButtonKind::Primary
 }
 
 /// Ink of a proposed designator that changes.

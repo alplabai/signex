@@ -60,6 +60,16 @@ run_case uuid_v7_ids_after_multiline_import fail lib.rs 'use signex_types::objec
 fn f() { IdSource::next_id(&mut UuidV7Ids); }'
 run_case uuid_v7_ids_listed pass derived_ids.rs 'fn v7_stand_in() -> Box<dyn IdSource> { Box::new(UuidV7Ids) }
 fn default() -> Self { Self::new(v7_stand_in()) }' 'derived_ids.rs:v7_stand_in 1'
+# The engine's stand-in source taken by default is minting too (#2681).
+run_case derived_ids_default fail lib.rs 'fn new_with_path() -> Self { Self { derived_ids: derived_ids::DerivedIds::default() } }'
+run_case derived_ids_default_field fail lib.rs 'fn open() -> Self { Self { derived_ids: Default::default() } }'
+run_case derived_ids_from_host pass lib.rs 'fn set_id_source(&mut self, ids: Ids) { self.derived_ids = derived_ids::DerivedIds::new(ids); }'
+# A second caller of the stand-in grows its count.
+run_case stand_in_new_caller fail derived_ids.rs 'fn v7_stand_in() -> Self { Self { ids: Box::new(UuidV7Ids) } }
+fn new_with_path() { DerivedIds::v7_stand_in(); }
+fn open() { DerivedIds::v7_stand_in(); }' 'derived_ids.rs:v7_stand_in 1'
+run_case stand_in_one_caller pass derived_ids.rs 'fn v7_stand_in() -> Self { Self { ids: Box::new(UuidV7Ids) } }
+fn new_with_path() { DerivedIds::v7_stand_in(); }' 'derived_ids.rs:v7_stand_in 1'
 # A `fn` named in a doc comment does not become the enclosing fn of a hit.
 run_case doc_comment_fn fail sheet.rs 'fn listed() { Uuid::now_v7(); }
 fn other() {
@@ -101,6 +111,47 @@ run_case helper_caller_in_test pass transform/autoplace.rs 'fn junction_at() { U
 mod tests {
     fn t() { junction_at(); }
 }' 'transform/autoplace.rs:junction_at'
+
+# run_app_case <name> <expected: fail|pass> <file under app src> <body> [app allowlist]
+# The app half (#3820): app code takes its ids from `app::engine_ids`.
+run_app_case() {
+  local name="$1" expect="$2" file="$3" body="$4" allow="${5:-}" tree status
+  tree="$TMP/app_$name"
+  mkdir -p "$tree/crates/signex-engine/src" "$tree/crates/signex-app/src/$(dirname "$file")" "$tree/scripts"
+  printf '%s\n' 'fn f(ids: &mut dyn IdSource) { ids.next_id(); }' > "$tree/crates/signex-engine/src/lib.rs"
+  printf '%s\n' "$body" > "$tree/crates/signex-app/src/$file"
+  printf '%s\n' "$allow" > "$tree/scripts/app-ids-allowlist.txt"
+  status=0
+  ENGINE_IDS_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
+  if [[ "$expect" == fail && $status -ne 1 ]] || [[ "$expect" == pass && $status -ne 0 ]]; then
+    echo "FAIL  app_$name — expected $expect, gate exit $status"
+    failures=$((failures + 1))
+  else
+    echo "ok    app_$name"
+  fi
+}
+
+run_app_case own_source fail app/handlers/paste/array.rs 'use signex_types::object_id::UuidV7Ids;
+fn array_commands() { copy.place_commands(at, &mut UuidV7Ids); }'
+run_app_case own_source_full_path fail library/place.rs 'fn resolve() { f(&mut signex_types::object_id::UuidV7Ids); }'
+run_app_case own_source_draw fail app/timing/place.rs 'fn new_timing_diagram() { SchTimingDiagram::new(UuidV7Ids.next_id(), at); }'
+run_app_case app_ids pass app/handlers/paste/array.rs 'use crate::app::engine_ids::app_ids;
+fn array_commands() { copy.place_commands(at, &mut app_ids()); }'
+run_app_case import_only pass app/engine_ids.rs 'use signex_types::object_id::{IdSource, UuidV7Ids};'
+run_app_case listed pass app/engine_ids.rs 'fn source() -> Box<dyn IdSource + Send + Sync> {
+    Box::new(UuidV7Ids)
+}' 'app/engine_ids.rs:source'
+run_app_case stale fail app/engine_ids.rs 'fn source() -> Box<dyn IdSource + Send + Sync> {
+    Box::new(SequentialIds::default())
+}' 'app/engine_ids.rs:source'
+run_app_case test_file pass app/handlers/pcb_drc_fix_tests.rs 'fn t() { f(&mut UuidV7Ids); }'
+run_app_case test_folder pass app/handlers/tests/command_log/mod.rs 'fn t() { f(&mut UuidV7Ids); }'
+run_app_case inline_test_mod pass app/pin_junction_repair.rs 'fn repair(ids: &mut dyn IdSource) {}
+#[cfg(test)]
+mod tests {
+    fn t() { repair(&mut UuidV7Ids); }
+}'
+run_app_case comment pass app/engine_ids.rs '// Not `UuidV7Ids` itself: the app source.'
 
 # A tree without the engine crate is an error, never a pass.
 mkdir -p "$TMP/no_engine"

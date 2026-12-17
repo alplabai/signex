@@ -3,7 +3,7 @@
 //! that fails, and `project_set_rail` with `query_rail_budget` through the
 //! real `signex-cli` binary, which writes nothing without a save.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

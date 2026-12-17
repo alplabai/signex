@@ -169,9 +169,13 @@ are variant-free.
 - **Validate** (a profile with `validate`): ERC over the project, DRC over
   its board when the run makes a board output, and the BOM checks of a BOM
   output, run off the UI thread with the checks `check_erc` and `check_drc`
-  run. Errors: `stop` stops the run; `ask` asks the person (Continue anyway
-  or Stop). Warnings: `continue`, `ask` or `stop`. A run nobody is there to
-  ask (a trigger, the CLI, an agent) stops where it would ask.
+  run. Each entry of a check report's `warnings` (what the check could not
+  do, such as a sheet it did not read) is an error of Validate, with its
+  line, and that check is failing (#3887): a check that did not cover the
+  whole design does not pass. Errors: `stop` stops the run; `ask` asks the
+  person (Continue anyway or Stop). Warnings: `continue`, `ask` or `stop`.
+  A run nobody is there to ask (a trigger, the CLI, an agent) stops where
+  it would ask.
 - **Generate**: each output is made off the UI thread in turn, so the flow
   lights node by node. Nothing is written yet. An output that cannot be made
   stops the run.
@@ -218,7 +222,9 @@ are variant-free.
   never blocks, the opened handle judged again), and never past 1 MiB. A run's history record
   and a command's edit of a job file each read, change and write it under
   one lock, so neither loses the other's change. The history record keeps
-  the rest of the file as it is, comments too.
+  the rest of the file as it is, comments too, with the job's tab open or
+  closed. A tab with unsaved edits holds the record until Save writes it
+  with them.
 - **Summary**: the tab shows outputs, files, warnings, errors and time, where
   the files went, Open folder, Copy path and View in Gerber Viewer. A run
   from the window (a person's, or a trigger's) is kept in the job's history;
@@ -229,6 +235,11 @@ are variant-free.
 - The pages print on the first page's paper in the default print palette, so
   two runs on the same project write the same bytes on any machine. A
   netlist with a hole in it stops the run.
+- The pages draw the placed images and print the port cross references, as
+  File ▸ Export ▸ PDF does (#3650). An image file that is missing, leaves the
+  project folder, fails the image checks or holds other content is left out,
+  prints as an empty box and is a warning of the run; the output is still
+  written.
 
 ## The Export Job tab
 
@@ -277,6 +288,58 @@ Auto runs work in the background and never ask; a headless run starts none.
 A job file a save cannot read (a newer format, a value this Signex does not
 know) runs no profile, and Messages says why, once until the reason changes
 (#3247).
+
+## Automation / command line
+
+`signex-batch outjob <project.snxprj> <job.snxout> [--out DIR] [--format
+text|json]` runs a job with no app and no window, for a build pipeline
+([BATCH_CLI.md](BATCH_CLI.md), "outjob"). It is the app's headless Run
+(`run_output_job`): the same plan, the same output code, the same Validate
+decision and the same Package name rules, so a run writes the files the app
+writes for the same project and job.
+
+- **Kinds it writes**: `schematic_pdf`, `schematic_png`, `bom`, `netlist`
+  and the board kinds `gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`
+  and `pick_and_place`, made from the project's saved board by the writer the
+  app's job calls. Validate is ERC, DRC when the run makes a board output
+  (the project's stored rules, else the built-in defaults) and the BOM
+  checks. A DRC rule that measures part bodies reads the 3D models from the
+  libraries the project declares and measures them as the app does; a model
+  that cannot be read is the app's note, and that part's stored height is
+  used (#3663).
+- **Kinds it refuses, by name, before anything is written**: `step` and
+  `assembly_pdf`, which need the app's 3D and print code. A part-listing
+  board output is refused
+  for a variant other than the base one, as in the app; a board output of a
+  project with no board is refused naming the output.
+- **A board saved by a newer Signex** is written from as it reads, and
+  standard error says so.
+- **`clear_folder` is refused** (exit 2): Clear needs the app's list of files
+  earlier runs wrote, which a command line run has no copy of, so it deletes
+  nothing.
+- **Empty or new folder only**: it writes into a folder that does not exist
+  or holds nothing, inside the project folder, and never replaces a file or a
+  zip. The app's Package may fill a folder that has files; this run does not.
+- **No history, no job write**: the job file is only read, and no run record
+  is kept, as for any run the CLI or an agent starts.
+- **Summary**: `--format json` prints the `JobReport` the app answers
+  `run_output_job` with (job, folder, variant, outputs, skipped, warnings,
+  profile, checks, zip). Exit 0 written; 1 a refusal that wrote nothing
+  (a kind it does not write, Validate stopping, an output that cannot be
+  made); 2 a job, project or target that cannot be used, or a write that
+  fails. A write that fails after some files are written leaves the folder
+  partly written: the files are listed on standard error, and `--format json`
+  adds `stopped` (`at` and `reason`) to the report (BATCH_CLI.md, "A write that
+  stops part way").
+- **BOM**: the app job's options: the variant, the parts the project's board
+  leaves out (read from the saved board), and no alternates.
+- **Dates**: the release folder's date and the zip are as in the app, except
+  that the date is UTC (the app reads the host clock); `SOURCE_DATE_EPOCH`
+  pins it.
+
+The app's tests run each case through both and compare the files byte for byte
+(`batch_parity/outjob.rs`, `batch_parity/package.rs`; the refusal table runs
+the batch over a real folder through the file-system adapter).
 
 ## View in Gerber Viewer
 
@@ -339,6 +402,9 @@ printf '%s\n' '{"id":"open_document","args":{"path":"dcdc-buck.snxsch"}}' \
 
 It runs `--headless`: the agent channel of a running Signex takes no file
 path, so a command that names the job by `path` runs without a window.
+
+`signex-batch outjob` runs the job's schematic and board outputs with no app at all and
+prints the same report; see "Automation / command line" above.
 
 A page larger than 4096 pixels a side at the asked resolution is drawn at a
 lower one, and the run says so in its warnings.

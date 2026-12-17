@@ -1,6 +1,7 @@
 //! The compiled design of each project (#1308): what `compile_project` left
-//! in memory, and the compile in flight. Never written to disk. The panel
-//! and channel-tab state that goes with it is UI state
+//! in memory, the compile in flight, and the sheets shown as a channel
+//! view, which edits refuse (#1279, #2737). Never written to disk. The
+//! panel state that goes with it is UI state
 //! (`app::compiled_design::CompiledDesignUi`).
 
 use std::collections::{BTreeSet, HashMap};
@@ -60,4 +61,16 @@ pub struct CompiledDesigns {
     /// Bumped by every compile request; an answer for an older one is
     /// dropped.
     pub generation: u64,
+    /// The channel (1-based index) each sheet file shows; absent is
+    /// Editor. A channel tab is a compiled view (#1279), so every edit path
+    /// refuses a sheet listed here. The GUI fills it as tabs are picked; the
+    /// edit gates read only this (#2737).
+    pub channel_views: HashMap<PathBuf, u32>,
+}
+
+impl CompiledDesigns {
+    /// The channel the sheet at `path` shows, `None` for Editor.
+    pub fn shown_channel(&self, path: &Path) -> Option<u32> {
+        self.channel_views.get(path).copied()
+    }
 }

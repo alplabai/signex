@@ -81,6 +81,7 @@ fn child_with_pins(sheet: &mut SchematicSheet, at: &[Point]) {
             })
             .collect(),
         instances: Vec::new(),
+        library_sheet: None,
     });
 }
 

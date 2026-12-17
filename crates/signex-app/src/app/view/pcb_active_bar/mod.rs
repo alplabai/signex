@@ -29,8 +29,11 @@ use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 
 mod badge;
+mod dimension_icon;
 mod filter;
 mod groups;
+
+use dimension_icon::dimension_icon;
 
 #[cfg(test)]
 mod extension_row_tests;
@@ -403,7 +406,7 @@ fn tool_icon(tool: BoardPlaceTool, tid: ThemeId) -> ActiveBarIcon {
             svg(ic::icon_pcb_copper_area(tid))
         }
         T::TextString => svg(ic::icon_text(tid)),
-        T::Dimension(_) => svg(ic::icon_pcb_dimension(tid)),
+        T::Dimension(kind) => svg(dimension_icon(kind, tid)),
         T::Keepout => svg(ic::icon_pcb_keepout(tid)),
         T::Room => ActiveBarIcon::Glyph("\u{2B1A}"),
         T::Line => svg(ic::icon_shape_line(tid)),

@@ -114,8 +114,10 @@ mod tests {
             key: None,
             harness: Default::default(),
             images: Vec::new(),
+            timing: Default::default(),
             class_conflicts: Vec::new(),
             lone_pairs: Vec::new(),
+            layout: Default::default(),
         }
     }
 

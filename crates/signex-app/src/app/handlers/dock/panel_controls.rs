@@ -113,32 +113,43 @@ impl Signex {
         // So is text typed into a note's Text box.
         self.commit_note_drafts_where(&matches);
         self.commit_zone_drafts_where(&matches);
+        // And a timing diagram's Source draft, one undo step (#3522 W5).
+        self.commit_timing_drafts_where(&matches);
     }
 
     /// Every sheet a draft is pending on: a title-block field, a sheet
     /// variable, typed note text, a zone value or a drawing value still being
     /// typed.
     pub(crate) fn sheets_with_pending_drafts(&self) -> Vec<std::path::PathBuf> {
-        (self.sheets_with_typed_drafts().into_iter())
+        (self.sheets_with_typed_drafts(true).into_iter())
             .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
             .collect()
     }
 
     /// Every sheet a typed draft waits on: a title-block field, a sheet
-    /// variable, note text or a zone value typed without Enter.
-    fn sheets_with_typed_drafts(&self) -> Vec<std::path::PathBuf> {
+    /// variable, note text, a zone value or a timing diagram's source typed
+    /// without Enter. `refused_too` counts a timing source its sheet refused.
+    fn sheets_with_typed_drafts(&self, refused_too: bool) -> Vec<std::path::PathBuf> {
         let drafts = &self.document_view.drafts;
+        let timing = if refused_too {
+            self.timing_draft_sheets()
+        } else {
+            self.writable_timing_draft_sheets()
+        };
         (drafts.title_block_sheets().into_iter())
             .chain(drafts.sheet_variable_sheets())
             .chain(self.typed_note_sheets())
             .chain(self.zone_draft_sheets())
+            .chain(timing)
             .collect()
     }
 
     /// Whether a typed draft waits on an open sheet: unsaved work that
-    /// File ▸ Save All commits and writes (#3222).
+    /// File ▸ Save All commits and writes (#3222). A timing source its sheet
+    /// refused is left out: Save All cannot write it, and the quit asks
+    /// about it instead (#3579).
     pub(crate) fn has_typed_sheet_draft(&self) -> bool {
-        (self.sheets_with_typed_drafts().iter())
+        (self.sheets_with_typed_drafts(false).iter())
             .any(|sheet| self.document_state.engines.contains_key(sheet))
     }
 
@@ -187,7 +198,7 @@ impl Signex {
             return;
         };
         let result = engine.execute(command);
-        Self::report_engine_warnings(engine);
+        Self::report_engine_warnings(engine, &self.ui_state.i18n);
         match result {
             Ok(result) if result.changed => {
                 // Recorded in the sheet's history: undo back to the save
@@ -254,11 +265,8 @@ impl Signex {
             }
             crate::panels::PanelMsg::ClearErc => {
                 // Drop any in-flight run's result too.
-                self.ui_state.erc_run_generation += 1;
-                self.ui_state.erc_running = false;
+                self.document_state.clear_erc_results();
                 self.ui_state.erc_violations.clear();
-                self.ui_state.erc_epoch = self.document_state.sheet_edit_epoch;
-                self.ui_state.erc_violations_by_path.clear();
                 self.ui_state.erc_focus_global_index = None;
                 self.interaction_state
                     .active_canvas_mut()
@@ -348,6 +356,7 @@ impl Signex {
                 self.ui_state.grid_visible = !self.ui_state.grid_visible;
                 self.interaction_state.active_canvas_mut().clear_bg_cache();
                 self.interaction_state.pcb_canvas.clear_bg_cache();
+                self.repaint_footprint_backdrops();
             }
             crate::panels::PanelMsg::ToggleSnap => {
                 self.ui_state.snap_enabled = !self.ui_state.snap_enabled;
@@ -377,6 +386,7 @@ impl Signex {
                                 let context = crate::app::command::InvocationContext {
                                     origin: None,
                                     project: Some(id.to_string()),
+                                    from_view: false,
                                 };
                                 let args = crate::app::command::CommandArgs::in_context(context);
                                 self.dispatch_command(&command, args, None)
@@ -693,6 +703,10 @@ impl Signex {
                 if let Some(edit) = ui.apply(msg.clone(), sheet) {
                     self.apply_sheet_frame_edit(edit);
                 }
+            }
+            crate::panels::PanelMsg::PageTemplate(msg) => {
+                // A pick is one engine edit: `app/sheet_templates/pick.rs`.
+                follow = self.handle_page_template(msg.clone());
             }
             crate::panels::PanelMsg::SetPageFormatMode(mode) => {
                 // Stored in the sheet, so it is saved and undoes (#3482).

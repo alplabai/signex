@@ -196,6 +196,50 @@ if let Some(changed) = message.payload::<ContextChanged>() {
 - **Not read without extensions.** With no extension installed the context
   is never read, so the application does no work for it.
 
+## Reading open documents {#reading-open-documents}
+
+A view that shows a read-only copy of an open document reads it through
+`ViewContext::documents` (#3891), a `DocumentReader`. It is a view's read,
+not a command: it writes no Command Log row, is not attributed to an agent,
+does not need "Allow agent connections" and reads no file.
+
+```rust
+// in a full-window surface's view:
+if let Some(read) = cx.documents.read(self.document) {
+    if let DocumentContent::Sheet(sheet) = read.content {
+        // draw `sheet`, e.g. with `document_viewer::view`, passing `read.revision`
+    }
+}
+```
+
+| Item | What it is |
+|---|---|
+| `DocumentReader::read(id) -> Option<DocumentSnapshot>` | The open document with that `DocumentId`, as it is now. `None` when no open document has the id, or it holds no data to read: a component row, a block diagram, or a board a project names that is not open (the reader does no file IO). |
+| `DocumentReader::revision(id) -> Option<u64>` | The document's revision alone. |
+| `DocumentSnapshot` | `id`, `kind` (`DocumentKind`), `revision` and `content`. |
+| `DocumentSnapshot::revision` | The change counter `read_document` reports: a sheet's or a board's revision, which moves with every committed edit, undo and redo. `None` for the other kinds. A view that keeps something derived from the data (a layout, a cache) builds it again when the revision differs from the one it built from. |
+| `DocumentContent` | The data, borrowed: `Sheet(&SchematicSheet)`, `Board(&PcbBoard)`, `Symbol(&SymbolFile)`, `Footprint(&FootprintFile)` or `Project(&ProjectData)`. `#[non_exhaustive]`. `to_json()` gives the value `read_document` pages through, in the serialisation the domain types carry. |
+
+- **Read-only by construction.** The reader, a snapshot and its content are
+  `Copy` and hold shared borrows only; none has a method that changes
+  anything. An edit goes through a catalog command, as before.
+- **The same data as `read_document`.** One lookup serves both, so a view and
+  an agent reading the same document at the same revision see the same
+  content. `read_document` still pages and narrows; the reader hands the
+  whole document.
+- **Ids.** A document's id comes from the active context
+  (`FocusedDocument::id`, which a full-window view gets as well) or from
+  anything else that names one.
+- **Where it reads.** A full-window surface's view, the title bar item and
+  its popover, a New Project step and a Project Options section read the
+  open documents. A dock panel and a Start-screen section get a reader that
+  reads nothing in this version.
+- **No IO, no wait.** The data is what the application holds in memory; a
+  read never blocks the view.
+- **Cost.** Each `read` and `revision` builds the list of open documents
+  again, so a view reads the few ids it shows, not every document each
+  frame.
+
 ## Extension points
 
 `register` fills one `ExtensionPoints` per extension, kept apart from every
@@ -212,7 +256,7 @@ other extension's. Each point is a field with a file of its own under
 | Message files | `messages: Messages` | GUI adapter, outside `app/core/` | open, see "Messages an extension ships" |
 | Canvas marks | `canvas_marks: CanvasMarks` | GUI adapter, outside `app/core/` | open, see "Canvas marks" |
 | Full-window surfaces | `full_window: FullWindowSurfaces` | GUI adapter, outside `app/core/` | open, see "Full-window surfaces" |
-| Title bar item | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
+| Title bar items | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
 | New Project steps | `new_project: NewProjectSteps` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
 | Project Options sections | `project_options: ProjectOptionsSections` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
 
@@ -229,8 +273,9 @@ in #2495:
 - **Menu and Active Bar rows.** A row runs a command by id through the same
   path as a built-in row, so one command keeps one behaviour on every
   surface. Built-in rows keep their order.
-- **Start-screen sections.** One named slot; with no extension installed the
-  Start screen renders nothing there.
+- **Start-screen sections.** Two named slots on Home, at its top and at its
+  end; with no extension installed, or each section hidden, the Start screen
+  renders nothing there.
 - **Canvas marks.** Marks are view state only: the host keeps them, the
   canvas draws them, no document, history or file ever holds them.
 
@@ -253,6 +298,7 @@ that is the surface's state:
 |---|---|---|
 | `view(&self, cx: ViewContext) -> Element<ExtensionMsg>` | While the surface is on screen. Pure: no IO, no mutation. | none, required |
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each message addressed to the surface's key. | does nothing |
+| `is_hidden(&self, cx: ViewContext) -> bool` | A Start-screen section only, each time the Start screen is drawn (#3890). Pure, like `view`. | `false`, shown |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
 and the active context (`cx.context`, see "The active context"). A message the
@@ -260,6 +306,14 @@ view sends is made with `ExtensionMsg::for_view(owner, key, payload)`; the
 update loop hands it to that surface's `update`. A key the extension did not
 register sends it to the extension's own `update`. A panel and a section of
 one extension share one key space.
+
+Only the host makes a `ViewContext`. A test that draws a view hook itself
+(a whole panel page, say, in an `iced_test::Simulator`) makes one with
+`ViewContext::for_tests(&tokens, &i18n)` under the `__internal_tests`
+feature (#3945): an empty active context, no New Project draft and no open
+documents. Like `RequestSurface::window_for_tests`, it is for tests, not
+part of the extension contract. `crates/signex-app/tests/extension_view_context.rs`
+draws a page this way.
 
 ### Dock panels
 
@@ -317,10 +371,30 @@ added, every menu and dropdown is the built-in one.
 points.start_screen.add("ext.sample.welcome", heading_id, StartScreenSlot::HomeEnd, WelcomeView)?;
 ```
 
-The one slot in version 1, `StartScreenSlot::HomeEnd`, is on the Home page
-below the reference design and the project lists. Each section is drawn under
-its heading, in install order. With no section added the slot adds nothing to
-the page.
+The slot `StartScreenSlot::HomeEnd` is on the Home page below the reference
+design and the project lists. Each section is drawn under its heading, in
+install order. With no section added the slot adds nothing to the page.
+
+#### Hidden sections and the top of Home (#3890)
+
+```rust
+points.start_screen.add("ext.sample.notice", label_id, StartScreenSlot::HomeTop, NoticeRow)?;
+```
+
+A section with nothing to show reports itself hidden: its `is_hidden`
+returns `true` (see "Views: panels and sections"). A hidden section draws
+nothing, neither its heading nor its body nor the spacing around them, so a
+slot whose sections are all hidden leaves the page as it is with no
+extension. The answer is asked each time the Start screen is drawn, so a
+section shows again once its own state says so; its key still receives its
+messages while it is hidden.
+
+`StartScreenSlot::HomeTop` is at the top of Home, above the hero, for a short
+row an extension wants seen first. It takes one row per extension: a second
+`add` to it is refused with `RegisterError::SlotTaken`, naming the first row.
+The row is drawn without its heading (the `title` still names it), one row
+per extension in install order. With no row added, or each one hidden, the
+slot adds nothing to the page.
 
 ### Title bar item
 
@@ -328,10 +402,10 @@ the page.
 points.title_bar.add("ext.sample.status", label_id, StatusItem::default())?;
 ```
 
-An extension adds at most one title bar item (a second is refused with
-`RegisterError::SlotTaken`). The items sit on the right of the title bar,
-after the theme toggle and before the window controls, in install order. The
-item is a `TitleBarView`: `control` draws the inside of a fixed square the
+`add` adds an extension's first title bar item (a second `add` is refused
+with `RegisterError::SlotTaken`). The items sit on the right of the title
+bar, after the theme toggle and before the window controls, in install order.
+Each item is a `TitleBarView`: `control` draws the inside of a fixed square the
 title bar owns (an icon, a short text, a badge), clipped to it so it never
 draws over the built-in chrome; a press on the square opens the item's
 `popover` below it, and a press outside the popover, Esc or a second press
@@ -343,6 +417,24 @@ title bar holds at narrow widths. With no item added the title bar is the
 built-in one (`docs/DECISIONS.md`, 2026-11-26).
 
 The key shares the key space of panels and Start-screen sections.
+
+#### More than one item {#title-bar-items}
+
+```rust
+points.title_bar.add("ext.sample.mode", mode_label, ModeItem::default())?;
+points.title_bar.add_next("ext.sample.action", action_label, ActionItem::default())?;
+```
+
+An extension that needs more than one item, for example a mode indicator and
+an action, adds the first with `add` and each further one with
+`TitleBarItems::add_next` (#3892). Its items are drawn left to right in the
+order it added them, after the items of the extensions installed before it.
+Every item follows the rules above: its own fixed square, its own popover and
+`update`, a key under the owner's prefix that no other item, panel, section,
+mark layer or full-window surface of the extension uses. `add` after any
+item is refused with `RegisterError::SlotTaken`, as before. An extension with
+one item, added with `add`, behaves as it did. `TitleBarItems::keys` lists
+the keys in order; `TitleBarItems::key` is the first.
 
 ### New Project steps and Project Options sections
 
@@ -370,6 +462,50 @@ value lives in the application model, not in the view.
 
 With no step or section added both dialogs are the built-in ones
 (`docs/DECISIONS.md`, 2026-11-26).
+
+#### When a step shows, the draft, and how the flow ended {#new-project-step-hooks}
+
+```rust
+points.new_project.add_shown_when("ext.sample.service", title_id, ServiceStep, {
+    let signed_in = Arc::clone(&signed_in);
+    move |_draft: &NewProjectDraft| signed_in.load(Ordering::Relaxed)
+})?;
+```
+
+- **Visibility hook.** `NewProjectSteps::add_shown_when` adds a step that is
+  shown only while its hook answers `true` for the `NewProjectDraft`. The
+  application asks every hook when the dialog opens, after each message of
+  the dialog (a typed name, a picked folder, a step's new value, Next, Back)
+  and after each `Message::Extension` while the dialog is open, so a hook
+  that reads the extension's own state (shared with the extension, as above)
+  is asked again once the extension's `update` has run. A hidden step is
+  skipped by Next and Back and is not counted in the footer's "page of how
+  many". A step hidden while it is shown gives way to the shown page before
+  it. Its extension's value stays in the draft, and Create writes it as it
+  writes every value. The hook is called inside the update loop: it answers
+  from what it holds, with no IO, and never blocks. A step added with `add`
+  has no hook and is always shown, as before.
+- **The draft.** While a step is drawn, `ViewContext::new_project` is
+  `Some(&NewProjectDraft)`: `name` is the project name as typed, without
+  surrounding spaces, and `folder` is the folder the `.snxprj` goes in
+  (`None` while the name or the location cannot make a project). It is
+  `None` for every other view. The hook receives the same draft.
+- **How the flow ended.** Each extension that added a New Project step
+  receives a `Message::Extension` in its own `update` with a
+  `NewProjectClosed` payload when the dialog closes:
+  `NewProjectClosed::Cancelled` for Cancel, Esc or the dialog's window
+  closed, and `NewProjectClosed::Created { project }` once Create has
+  written the project, with the path of its `.snxprj`. A Create whose
+  writes fail keeps the dialog open and sends nothing. Only the
+  application makes a `NewProjectClosed`; an extension with no step
+  receives none.
+
+```rust
+// in Extension::update:
+if let Some(NewProjectClosed::Created { project }) = message.payload::<NewProjectClosed>() {
+    self.made = Some(project.clone());
+}
+```
 
 ### Project data
 
@@ -538,6 +674,24 @@ key space with the extension's panels and Start-screen sections.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
 
+#### Notices {#full-window-notices}
+
+```rust
+// in the surface's update:
+return Task::done(review.notice_message(entering_id));
+```
+
+A surface shows a short notice ("entering the view", "expanded") through the
+application's own toasts (#3892, `docs/TOASTS.md`).
+`FullWindowSurfaceKind::notice_message(text)` takes a catalog message, the
+extension's own included (`text: impl Into<Translatable>`, so a message with
+arguments too), and posts it as a shell toast: the same card in the same place
+as every shell toast, the same six-second timeout, the same stack of at most
+three. It has no Undo and no link. It is posted whether or not the surface
+is on screen, so a notice sent with `leave_message` still shows; a kind no
+installed extension adds posts nothing and logs a warning, as entering it
+does.
+
 ### Document viewer {#document-viewer}
 
 `signex_app::document_viewer` is a read-only view of a schematic sheet or a
@@ -566,30 +720,57 @@ a document that changes passes its revision.
 ## One request path
 
 Every surface runs a catalog command through one function,
-`Signex::run_command_request(surface, request)` in
+`Signex::run_command_request(surface, subject, request)` in
 `crates/signex-app/src/app/command/request/` (also exported from
 `signex_app::headless`). The application's surfaces and its tests call it. No
 extension hook receives a `&mut Signex`, so an extension cannot, and it is
 not part of the extension contract (ADR-0006 plans one core `execute` for it).
 An extension runs a command by returning `Message::Menu(MenuMessage::Command(id))`
-from `update`, which takes the same path a menu click does.
+from `update`, which takes the same path a menu click does; `Message`,
+`MenuMessage` and `AppCommandId` are all reached through
+`signex_app::extension`.
 
 - **`CommandRequest`**: the command id, its `CommandArgs` and an optional
   `if_revision`.
 - **`RequestSurface`**: `Gui { window }` (menu rows, keys, the palette and
-  context-menu rows, through `dispatch_command`), `Headless` (`signex-cli`,
-  through `dispatch_command_headless`) or `Agent` (the agent socket, once a
-  request has passed the channel's token, allowlist and document checks; only
-  the agent channel can make this one).
+  context-menu rows, through `dispatch_command`; only `signex-app` makes
+  one, and a test outside it uses `RequestSurface::window_for_tests` under the
+  `__internal_tests` feature), `Headless` (`signex-cli`, through
+  `dispatch_command_headless`) or `Agent` (the agent socket, once a request
+  has passed the channel's token, allowlist and document checks; only the
+  agent channel can make this one).
+- **`Subject`** (`signex_commands::admission`): who the request comes from,
+  stamped by the surface's adapter.
 - **`RequestOutcome`**: `Answered(data)`, `Ran`, `Refused { reason, cause }`,
   `Failed(reason)`, or `Waiting { ticket }` for a command that waits for its
   own file reads and answers later. `RefusalCause` says why nothing ran:
-  `NoSuchCommand`, `NotAvailable` or `Revision`.
+  `NoSuchCommand`, `NotAvailable`, `Revision`, or `Denied(rule)` when
+  admission denied it.
 
 Each surface keeps its own checks in front of the function and its own runner
-behind it. What the function adds for all of them is the revision check and
-one reading of the outcome. `headless::outcome_verdict` is that reading as the
-`status`, `reason` and `data` of a reply line.
+behind it. What the function adds for all of them is the subject step of
+admission, the revision check and one reading of the outcome.
+`headless::outcome_verdict` is that reading as the `status`, `reason` and
+`data` of a reply line.
+
+**Admission** (ADR-0008 D3, D6, D7, D13; #3720). The surface's adapter
+stamps the request's subject and passes it in: the window stamps the app's
+one person (`Signex::window_subject`), the agent socket and a headless run an
+agent acting for that person (`Signex::agent_subject`); nothing in the
+request picks it. Before the revision check, a request is refused with
+`RefusalCause::Denied(rule)` and the rule id in its reason when the core
+holds no ceiling (`no-ceiling`), the acting user is not a member
+(`not-a-member`) or has no project read (`no-project-read`), the subject
+does not match its surface (`default-deny`: `Person` only through `Gui`, and
+`Gui` only for `Person`), the command's row has no capability
+(`unclassified-row`), the ceiling does not hold its group
+(`outside-ceiling`), or it is a session-wide command without the ceiling's
+session-wide flag (`session-wide`). A command with no catalog row is refused
+by its runner, as before, with `NoSuchCommand`. No permission mode applies
+here: the agent socket decides its mode in the same admission before it
+calls the function. The desktop, the CLI and the tests boot with
+`unrestricted()`, so none of these refuses there. The rule ids are listed in
+`docs/AGENT_SOCKET.md`, "Admission".
 
 **`if_revision`.** A request with `if_revision = N` runs only while the
 document its `document` operand names is still at revision `N`, the revision
@@ -857,6 +1038,10 @@ host to `Signex::new()` through `with_extensions`; a binary passes the same
   separator and the row, "Say hello". The
   row's `MenuMessage::Command` is what a click sends; `app.update` runs the
   command through `dispatch_command`, and the extension receives `HelloSaid`.
+- *Run the command from the extension.* On its own `HelloAsked` the
+  extension's `update` returns
+  `Task::done(Message::Menu(MenuMessage::Command(id)))`, and the command
+  runs as the menu row's does.
 - *Add a Start-screen section, an Active Bar row and a saved preference.*
   The section registers under `StartScreenSlot::HomeEnd`, and a message for
   its key reaches its own `update`. The Active Bar row (Text group) is
@@ -876,6 +1061,73 @@ host to `Signex::new()` through `with_extensions`; a binary passes the same
   `with_extensions`, then both `dispatch_command_headless` and
   `run_command_request(RequestSurface::Headless, request)` answer `Ran`.
 
+## Card-style actions
+
+An extension panel that shows a card-style action draws it with
+`signex_widgets::cards::card_button(content, face, on_press, metrics)`
+(#3888), the helper every card button of `signex_widgets::cards` is built
+with, so its buttons look like the cards' own and do not drift.
+
+- `face` is the variant, a `ButtonFace` the panel takes from the app's
+  button kit: the `primary` face for the one main action, `secondary` for
+  every other, `danger` for a stop or other destructive action (the three
+  fields of `ButtonFaces`).
+- `metrics` is `CardMetrics::from_text_size(body)`: the button is
+  `CardMetrics::button_height` tall with `CardMetrics::button_pad_h` at
+  each side, and `content` is centred upright in it.
+- `on_press` is the message a press sends, as for any widget in the
+  panel's view.
+
+It is a widget, not an extension point: it registers nothing and does not
+change `API_VERSION`. The tests in `crates/signex-widgets/tests/card_button.rs`
+pin its size and press.
+
+## Graphite kit pieces
+
+An extension draws its lists, notices and choices with the app's own
+Graphite kit (#3903), so it looks like the app and does not copy it. Each
+module mirrors the application path it re-exports from and holds only the
+items below; they are the application's own items, the same look and
+behaviour:
+
+- `signex_app::extension::kit::{callout, card, chip, ghost, icon_button_of,
+  key_cap, preview_frame}`: at the kit's root, as the app names them: a
+  one-line notice, a card, a chip with an optional count, the ghost button
+  face, an icon button, a key cap, and a captioned preview frame.
+- `signex_app::extension::kit::list_box::{list_box, status_pill,
+  tone_pill}`: a list box of rows with dividers, the neutral status pill of
+  a row, and a pill in a `PillTone`.
+- `signex_app::extension::kit::row_button::style`: the face of a selectable
+  row button (`style(tokens, selected)`).
+- `signex_app::extension::kit::callout::callout`: a one-line notice with
+  its `DialogIcon`.
+- The card and the callout are thin wrappers over the shared widgets
+  (#3879): the card is `signex_widgets::cards::card_with` at
+  `CardWidth::Content` with the body ink, the callout is
+  `signex_widgets::callout::callout` with the icon's glyph and tone. A panel
+  that builds on `signex_widgets` directly draws the same card.
+- `signex_app::extension::kit::segmented::{Segment, segmented}`: a
+  segmented control and one of its options.
+- `signex_app::extension::kit::check_pip::{PipMark, check_pip}`: a check
+  pip, and its mark: on, mixed or off.
+- `signex_app::extension::kit::button::{primary, secondary, danger}`: the
+  app's button faces, the ones `card_button` takes (see above).
+- `signex_app::extension::kit::button::{small, small_labelled}`: the small
+  button face, and a small button with a label in a given face.
+- `signex_app::extension::kit::unit_field::unit_field`: a value field with
+  its unit.
+- `signex_app::extension::kit::form_face::checkbox_face`: the face of a
+  form checkbox.
+- `signex_app::extension::styles::{DialogIcon, PillTone}`: a notice's icon
+  and a pill's tone.
+- `signex_app::extension::project_thumbnail::sheet_canvas`: a sheet
+  canvas's colours in a theme (`signex_types::theme::CanvasColors`).
+
+They are widgets and style values, not extension points: they register
+nothing. Adding them does not change `API_VERSION`.
+`crates/signex-app/tests/extension_kit.rs` uses each one through its public
+path.
+
 ## Versioning
 
 `signex_app::extension::API_VERSION` is the version of this API. It goes up by
@@ -886,9 +1138,21 @@ Each version has a section below, and the release's changelog names the
 change.
 
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
-the rest of the API's enums, so a new variant is an addition: a `match` on one of them from another crate needs a `_` arm, and
-one without it does not compile. (The repository has no `compile_fail`
-doctest for this; the attribute is the guard.)
+the enums `signex_app::extension` defines itself (`StartScreenSlot`,
+`RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`, the
+canvas mark enums) and `DocumentContent`, which it re-exports, so a new
+variant is an addition: a `match` on one of them from another crate needs a
+`_` arm, and one without it does not compile. (The repository has no
+`compile_fail` doctest for this; the attribute is the guard.)
+
+The application's own enums the API re-exports or names, the root `Message`,
+`PanelPosition`, `SelectedKind`, `ItemRef`, `ViewedDocument`, `PrefNav`,
+`PanelGroup`, `MenuMessage`, and the kit's `DialogIcon`, `PillTone` and
+`PipMark` (#3903), are not (#3513): the application matches
+them exhaustively across its own crates. The application adds variants to
+them, so an extension that matches one gives the `match` a `_` arm.
+`extension_api_doc::the_versioning_section_says_which_enums_are_exhaustive`
+checks this paragraph against the source.
 
 A new built-in command is a catalog addition and does not raise the version.
 It cannot refuse an installed extension: install compares a command id whole
@@ -953,7 +1217,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   menu model a window draws; and the example extension
   (`crates/signex-app/tests/example_extension.rs`).
 - An extension runs a command by returning
-  `Message::Menu(MenuMessage::Command(id))` from `update`. The request path
+  `Message::Menu(MenuMessage::Command(id))` from `update`, with
+  `MenuMessage` and `AppCommandId` re-exported from `signex_app::extension`
+  (#3513; the example's `HelloAsked` does it). The request path
   (`Signex::run_command_request` and its types) is for the surfaces of the
   application and its tests; it is not part of the extension contract (see
   "One request path").
@@ -982,6 +1248,30 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `ExtensionHost::context`, and `SelectedItem`, `SelectedKind` and `ItemRef`
   re-exported, #3085), and `Message` and `PanelPosition` re-exported from
   `signex_app::extension` (#3086).
+- Added within version 1 (an addition, so the version stays 1): the New
+  Project step visibility hook (`NewProjectSteps::add_shown_when`), the
+  draft in a step's view context (`NewProjectDraft`,
+  `ViewContext::new_project`) and the `NewProjectClosed` message to the
+  steps' extensions (#3889). A step added with `add` behaves as before.
+- Added within version 1 (an addition, so the version stays 1): a
+  Start-screen section can hide itself (`ExtensionView::is_hidden`, with a
+  default that shows it), and the top-of-Home slot
+  (`StartScreenSlot::HomeTop`, one row per extension, refused with
+  `RegisterError::SlotTaken`, #3890). The text `SlotTaken` displays no longer
+  names the title bar, since two slots now refuse with it.
+- Added within version 1 (an addition, so the version stays 1): read-only
+  access to the open documents for a view (`ViewContext::documents`,
+  `DocumentReader` with `read` and `revision`, `DocumentSnapshot`,
+  `DocumentContent`, #3891).
+- Added within version 1 (an addition, so the version stays 1): a
+  full-window surface's notice (`FullWindowSurfaceKind::notice_message`,
+  #3892) and further title bar items per extension
+  (`TitleBarItems::add_next` and `TitleBarItems::keys`, #3892). `add` and
+  `key` behave as before.
+- Added within version 1 (an addition, so the version stays 1): the
+  Graphite kit pieces an extension draws with, under
+  `signex_app::extension::{kit, styles, project_thumbnail}` (#3903; see
+  "Graphite kit pieces").
 
 ## Implementation notes (version 1 defaults)
 
@@ -1018,7 +1308,8 @@ rule.
   tool group's dropdown. A group with one row of its own (Text) gets its
   dropdown once an extension adds a row, so the row is reachable; the
   schematic Active Bar and the context menus take no rows.
-- **Slots.** The Start screen has one slot, at the end of Home.
+- **Slots.** The Start screen has two slots, both on Home: one row per
+  extension at its top, above the hero, and sections at its end (#3890).
 - **Kept keys and workspace layouts.** Applying a workspace layout replaces
   the dock, so the keys the old arrangement kept are not carried over; a
   layout saved while keys were kept keeps them.
@@ -1053,7 +1344,16 @@ rule.
   `signex_app::launch::run_with(Branding::new("Acme EDA", "acme-eda"), extensions)`
   instead of `run`. The product name replaces the `-brand-name` catalog term,
   so the window title, the macOS app menu, dialog titles such as Quit and
-  Exit, About and every message that names the app show it. It also names the
+  Exit, About and the catalog messages that name the app show it
+  (`every_en_us_value_names_the_app_through_the_brand_term` holds the
+  catalog to it). The file family's name ("a { -brand-name } document") and
+  the built-in title block's name ("{ -brand-name } default") take the
+  product name too. Only the `~/Signex/Libraries` folder the code makes
+  stays spelled out, because the code makes that folder under that fixed
+  name; it is the one entry in `UNBRANDED` (DECISIONS, 2026-12-05, #3513).
+  English-only lines written in Rust (some Messages reasons, the agent
+  client's errors, file metadata) are not catalog messages and still say
+  Signex. It also names the
   app in the first log line, About's copied version block and the
   read-only-document warning. The binary name is what `--help`, `--version`
   and the `[name]` prefix of a refused launch show. `run(extensions)` keeps

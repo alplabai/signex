@@ -40,6 +40,7 @@ fn symbol_with(pins: Vec<SheetPin>) -> ChildSheet {
         fields_autoplaced: false,
         pins,
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

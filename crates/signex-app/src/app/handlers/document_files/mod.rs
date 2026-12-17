@@ -26,6 +26,8 @@ mod git_summary_tests;
 mod git_tests;
 mod history;
 mod instance_note;
+#[cfg(test)]
+mod lfs_skipped_tests;
 pub(crate) mod new_project;
 mod open;
 mod open_read;
@@ -52,6 +54,8 @@ mod restore_lease_tests;
 mod restore_library_tests;
 #[cfg(test)]
 mod restore_pending_commit_tests;
+#[cfg(test)]
+mod restore_project_tests;
 mod save;
 mod save_as_target;
 #[cfg(test)]
@@ -77,6 +81,8 @@ mod save_async;
 pub(crate) use save_async::is_pcb_path;
 #[cfg(test)]
 pub(crate) mod save_async_tests;
+#[cfg(test)]
+mod save_extension_tests;
 #[cfg(test)]
 mod save_fold_tests;
 mod spelling;
@@ -188,6 +194,7 @@ fn blank_schematic_sheet() -> signex_types::schematic::SchematicSheet {
         generator_version: env!("CARGO_PKG_VERSION").into(),
         paper_size: "A4".into(),
         root_sheet_page: "1".into(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         symbols: Vec::new(),
         net_parameters: Default::default(),
         wires: Vec::new(),
@@ -212,6 +219,7 @@ fn blank_schematic_sheet() -> signex_types::schematic::SchematicSheet {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         font_family: None,
         typst_release: None,
     }

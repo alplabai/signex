@@ -272,3 +272,24 @@ fn a_width_zero_drawing_draws_at_the_default_stroke() {
     assert_eq!(outline.stroke_width, default);
     assert_eq!(explicit.width, 0.25, "an explicit width keeps its value");
 }
+
+/// #3522 (Q-S6): a timing diagram is never in the content scene, whatever
+/// its place in the drawing list, so nothing of the circuit or the other
+/// drawings can paint over it; the canvas draws it on its own layer above
+/// (`canvas/draw/timing_tests.rs`).
+#[test]
+fn a_timing_diagram_is_not_in_the_content_scene() {
+    let diagram = SchDrawing::TimingDiagram(signex_types::schematic::SchTimingDiagram::new(
+        uuid::Uuid::from_u128(0x3522),
+        Point::new(10.0, 10.0),
+        r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#.to_string(),
+        [40.0, 10.0],
+    ));
+    let scene = scene_of(vec![diagram, line(1.0)]);
+    assert_eq!(
+        scene.drawings.iter().map(kind).collect::<Vec<_>>(),
+        ["line"],
+        "the line alone: {:?}",
+        scene.drawings
+    );
+}

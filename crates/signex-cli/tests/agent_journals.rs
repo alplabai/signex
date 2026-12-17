@@ -4,10 +4,10 @@
 //! side (the running app writes, the CLI never does) is pinned in `attach.rs`
 //! and, for the app's writing, in `signex-app`.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
-use support::{Live, fixture, run_cli, snapshot, temp_root};
+use support::{Live, cli_command, fixture, run_cli, snapshot, temp_root};
 
 /// Open the sheet, read its revision and apply one edit list against it, in
 /// one headless run with `extra` options; the result of the apply, and the
@@ -136,6 +136,43 @@ fn agent_log_names_a_partial_last_line_and_a_newer_version_and_prints_the_rest()
 }
 
 #[test]
+fn a_closed_stdout_still_ends_the_session_journal() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let runtime = tempfile::tempdir().expect("runtime dir");
+    let home = tempfile::tempdir().expect("home dir");
+    let mut child = cli_command(runtime.path(), home.path())
+        .args(["run", fx.project.to_str().unwrap(), "--headless", "--save"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn signex-cli");
+    // Nobody reads the results: the first result line cannot be written.
+    drop(child.stdout.take());
+    let mut stdin = child.stdin.take().expect("stdin");
+    let command = json!({"id": "open_document", "args": {"path": "main.snxsch"}});
+    // The child may already have stopped reading; the run's end is what counts.
+    let _ = writeln!(stdin, "{command}");
+    drop(stdin);
+    let status = child.wait().expect("signex-cli ends");
+
+    assert_ne!(status.code(), Some(0));
+    let access = std::fs::read_to_string(fx.dir.join(".signex/agent-access.jsonl")).unwrap();
+    let events: Vec<String> = access
+        .lines()
+        .map(|line| {
+            let v: Value = serde_json::from_str(line).unwrap();
+            v["event"].as_str().unwrap().to_string()
+        })
+        .collect();
+    assert_eq!(events, ["started", "ended"], "{access}");
+}
+
+#[test]
 fn a_journal_that_cannot_be_written_never_stops_the_command() {
     let (_guard, root) = temp_root();
     let fx = fixture(&root);
@@ -151,4 +188,32 @@ fn a_journal_that_cannot_be_written_never_stops_the_command() {
         std::fs::read_to_string(fx.dir.join(".signex")).unwrap(),
         "in the way"
     );
+}
+
+/// The window says an admission journal's failure once per project; a
+/// headless reply says the failure its own request met, each time (#3809
+/// review). Only the admission journal fails here: the access journal writes.
+#[test]
+fn each_headless_reply_says_the_admission_journal_failure_it_met() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    // A folder where the admission journal's file goes.
+    std::fs::create_dir_all(fx.dir.join(".signex/agent-admission.jsonl")).unwrap();
+
+    let project = fx.project.to_str().unwrap();
+    let mut live = Live::start(&["run", project, "--headless", "--keep-going", "--save"]);
+    let open = live.send(&json!({"id": "open_document", "args": {"path": "main.snxsch"}}));
+    let read = live.send(&json!({"id": "read_document", "args": {"document": "main.snxsch"}}));
+    live.finish();
+
+    for reply in [&open, &read] {
+        assert_eq!(reply["status"], "answered", "{reply}");
+        let said = reply["messages"].to_string();
+        assert!(
+            said.contains("Agent journal:") && said.contains("agent-admission.jsonl"),
+            "{said}"
+        );
+    }
+    let access = std::fs::read_to_string(fx.dir.join(".signex/agent-access.jsonl")).unwrap();
+    assert!(access.contains(r#""event":"started""#), "{access}");
 }

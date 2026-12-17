@@ -60,6 +60,22 @@ pub struct RunReport {
     pub commands: u64,
     /// Lines whose status was not ok.
     pub not_ok: u64,
+    /// Typed timing sources a headless run ended with unwritten (#3579): the
+    /// run exits 1 when there is any.
+    pub unwritten_drafts: u64,
+    /// The lines naming them that `main` prints on standard error: set only
+    /// when the log level hid the app's own warning line, so each is said
+    /// once (`unwritten_lines_to_print`).
+    pub unwritten_lines: Vec<String>,
+}
+
+impl RunReport {
+    /// Whether the run exits 0: every line ok and nothing typed left
+    /// unwritten.
+    #[must_use]
+    pub fn is_ok(&self) -> bool {
+        self.not_ok == 0 && self.unwritten_drafts == 0
+    }
 }
 
 /// Where the commands of a run go.
@@ -133,9 +149,17 @@ pub fn run(
                         .into(),
                 );
             }
+            if options.rules.is_some() {
+                return Err(
+                    "--rules applies to a headless run; a running Signex checks with \
+                            its own rules"
+                        .into(),
+                );
+            }
             // The app writes the access and edit journals; `Attached` names
-            // this program and its rights to it so they are recorded there.
-            let connection = peer.connect()?.with_mode(options.mode);
+            // this program, its rights and the policy's mode to it so they
+            // are recorded there.
+            let connection = peer.connect()?;
             let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
             drive(&mut attached, &options, input, out)
         }
@@ -154,10 +178,6 @@ fn run_headless(
     if let Err(error) = diagnostics::init_logging() {
         eprintln!("[signex-cli] logging was already set up: {error:#}");
     }
-    // The one carve-out (docs/CLI.md, #2495): `keymap_assign` and
-    // `keymap_clear` edit the user's own keyboard_shortcuts.toml. Its path is
-    // taken before the override, and only those two commands read it.
-    let user_shortcuts = signex_app::keymap::user_config_path();
     // A throwaway config root: otherwise the run never reads or writes the
     // user's.
     let config_root = tempfile::Builder::new()
@@ -170,37 +190,83 @@ fn run_headless(
     // Library servers are trusted only by `--trust-origin`: the throwaway
     // root holds those origins and none read from a file or the user's own.
     signex_app::headless::trust_library_origins(&options.trust_origins)?;
+    // #3625: the one profile `--rules` names, read once before the run boots;
+    // a name that does not read refuses the whole run.
+    let rules = options
+        .rules
+        .as_deref()
+        .map(signex_app::headless::read_run_rule_profile)
+        .transpose()?;
 
-    let mut session = Session::start(project, policy, run_id.clone())?;
-    if let Some(path) = user_shortcuts {
-        session.edit_user_shortcuts_at(path);
-    }
+    let mut session = Session::start(project, policy, run_id.clone(), rules.as_ref())?;
     // #2977 (M4 of the 2026-11-27 security review): only a run that holds
     // `run-cells` runs notebook cells, and then only those the person
     // allowed for this project folder in Signex.
     if options.capabilities.contains(&Capability::RunCells) {
         session.allow_cells(signex_app::headless::user_cell_trust_answers());
     }
-    let report = drive(&mut session, options, input, out)?;
-
-    let unsaved = session.finish()?;
-    let saves = options.capabilities.contains(&Capability::Save);
-    let note = if unsaved.is_empty() {
-        "no unsaved changes".to_string()
-    } else {
-        let names: Vec<_> = unsaved.iter().map(|p| p.display().to_string()).collect();
-        let why = if saves {
-            "no save command ran for them".to_string()
-        } else {
-            format!("--save was not given; the run's mode is {}", options.mode)
-        };
-        format!("changes NOT written ({why}): {}", names.join(", "))
+    // The session ends whether or not the drive did: its journals get their
+    // end entry and the unsaved documents are named, then the drive's error
+    // is the run's error.
+    let driven = drive(&mut session, options, input, out);
+    let finished = session.finish();
+    let mut report = match driven {
+        Ok(report) => report,
+        Err(error) => {
+            if let Ok((unsaved, _)) = &finished {
+                diagnostics::log_info(format!(
+                    "[run {run_id}] stopped: {error}; {}",
+                    unsaved_note(unsaved, options)
+                ));
+            }
+            return Err(error);
+        }
     };
+    let (unsaved, unwritten) = finished?;
+    // Each was said at the end, in Messages and on standard error, as every
+    // worded warning is (#3579). A log level that hides warnings hid it, so
+    // `main` prints it then: the reason before the exit 1, once.
+    report.unwritten_drafts = unwritten.len() as u64;
+    report.unwritten_lines =
+        unwritten_lines_to_print(diagnostics::configured_level_label(), unwritten);
     diagnostics::log_info(format!(
-        "[run {run_id}] done: {} command(s), {} not ok; {note}",
-        report.commands, report.not_ok
+        "[run {run_id}] done: {} command(s), {} not ok; {}",
+        report.commands,
+        report.not_ok,
+        unsaved_note(&unsaved, options)
     ));
     Ok(report)
+}
+
+/// The log line's account of the documents left with unsaved changes.
+fn unsaved_note(unsaved: &[PathBuf], options: &RunOptions) -> String {
+    if unsaved.is_empty() {
+        return "no unsaved changes".to_string();
+    }
+    let names: Vec<_> = unsaved.iter().map(|p| p.display().to_string()).collect();
+    let why = if options.capabilities.contains(&Capability::Save) {
+        "no save command ran for them".to_string()
+    } else {
+        format!("--save was not given; the run's mode is {}", options.mode)
+    };
+    format!("changes NOT written ({why}): {}", names.join(", "))
+}
+
+/// Whether the log level `label` (`configured_level_label`) prints a
+/// warning on standard error.
+fn shows_warnings(label: &str) -> bool {
+    !matches!(label, "off" | "error")
+}
+
+/// The unwritten-draft `lines` `main` must print itself at the log level
+/// `label`: all of them when it hides warnings, else none (the app's
+/// warning line already said each).
+fn unwritten_lines_to_print(label: &str, lines: Vec<String>) -> Vec<String> {
+    if shows_warnings(label) {
+        Vec::new()
+    } else {
+        lines
+    }
 }
 
 /// Read the commands (one, or a line each from `input`) and print one result
@@ -214,6 +280,8 @@ fn drive(
     let mut report = RunReport {
         commands: 0,
         not_ok: 0,
+        unwritten_drafts: 0,
+        unwritten_lines: Vec::new(),
     };
     let mut emit_line = |line: &ResultLine| -> Result<(), String> {
         report.commands += 1;
@@ -285,6 +353,39 @@ mod tests {
     use super::*;
     use crate::cli::{Invocation, parse};
     use crate::protocol::{Mode, Status};
+
+    fn report(not_ok: u64, unwritten_drafts: u64) -> RunReport {
+        RunReport {
+            commands: 1,
+            not_ok,
+            unwritten_drafts,
+            unwritten_lines: Vec::new(),
+        }
+    }
+
+    /// #3579: a run that ends with a typed timing source unwritten exits 1
+    /// (`main` maps `is_ok` to the exit code); a clean run exits 0.
+    #[test]
+    fn an_unwritten_timing_draft_fails_the_run() {
+        assert!(report(0, 0).is_ok(), "exit 0");
+        assert!(!report(0, 1).is_ok(), "exit 1: a draft left unwritten");
+        assert!(!report(1, 0).is_ok(), "exit 1: a line not ok");
+    }
+
+    /// #3579: at a level that hides warnings the CLI prints the unwritten
+    /// drafts itself; where the worded warning shows, it does not again.
+    #[test]
+    fn the_unwritten_lines_are_printed_once_at_any_level() {
+        let lines = || vec!["one".to_string(), "two".to_string()];
+        for label in ["off", "error"] {
+            let printed = unwritten_lines_to_print(label, lines());
+            assert_eq!(printed, lines(), "{label}: the CLI prints them");
+        }
+        for label in ["warn", "info", "debug", "trace"] {
+            let printed = unwritten_lines_to_print(label, lines());
+            assert!(printed.is_empty(), "{label}: the warning said them");
+        }
+    }
 
     /// A runner that answers every command with `data`.
     struct Answers(serde_json::Value);

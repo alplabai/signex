@@ -57,11 +57,13 @@ impl SchematicCanvas<'_> {
 
         self.draw_measure_result(&mut frame, bounds);
         self.draw_move_guides(&mut frame, state, bounds);
+        self.draw_drag_off_sheet(&mut frame, state, bounds);
         self.draw_select_rect(&mut frame, state, bounds);
         self.draw_bezier_handles(&mut frame, state, sheet, bounds);
         self.draw_bezier_drag(&mut frame, state, bounds);
         self.draw_image_handles(&mut frame, state, sheet, bounds);
         self.draw_image_drag(&mut frame, state, bounds);
+        self.draw_timing_grips(&mut frame, state, sheet, bounds);
 
         frame.into_geometry()
     }
@@ -126,20 +128,7 @@ impl SchematicCanvas<'_> {
         // +). Same shape, size, and colour everywhere a
         // placement / tool mode is active so the cursor
         // affordance is uniform.
-        let placement_active = self.pending_net_color.is_some()
-            || self.lasso_polygon.is_some()
-            || self.drawing_mode
-            || self.tool_preview.is_some()
-            || self.ghost_label.is_some()
-            || self.ghost_symbol.is_some()
-            || self.prefs.placement.is_some()
-            || self.ghost_text.is_some()
-            || !self.arc_points.is_empty()
-            || !self.polyline_points.is_empty()
-            || self.reorder_picker_armed
-            || self.move_pick.is_some()
-            || self.shape_anchor.is_some();
-        if placement_active {
+        if self.shows_placement_x() {
             let len = 14.0_f32;
             let a = canvas::Path::line(
                 iced::Point::new(cursor_pos.x - len, cursor_pos.y - len),
@@ -154,11 +143,32 @@ impl SchematicCanvas<'_> {
             // yellow paper fill without competing with the
             // theme's accent colours.
             let stroke = canvas::Stroke::default()
-                .with_color(Color::from_rgba(0.55, 0.55, 0.58, 0.9))
+                .with_color(self.prefs.canvas_ink.placement_cross)
                 .with_width(1.5);
             frame.stroke(&a, stroke);
             frame.stroke(&b, stroke);
         }
+    }
+
+    /// Whether the cursor draws the placement X: while a tool is armed
+    /// ([`Self::has_armed_tool`], the rule the OS crosshair follows), also
+    /// between two of its gestures (#3846), and while a pick or a ghost waits
+    /// on the cursor under the Select tool.
+    pub(crate) fn shows_placement_x(&self) -> bool {
+        self.has_armed_tool()
+            || self.pending_net_color.is_some()
+            || self.lasso_polygon.is_some()
+            || self.drawing_mode
+            || self.tool_preview.is_some()
+            || self.ghost_label.is_some()
+            || self.ghost_symbol.is_some()
+            || self.prefs.placement.is_some()
+            || self.ghost_text.is_some()
+            || !self.arc_points.is_empty()
+            || !self.polyline_points.is_empty()
+            || self.reorder_picker_armed
+            || self.move_pick.is_some()
+            || self.shape_anchor.is_some()
     }
 
     /// Net-color "pencil" affordance drawn while a net color is armed.
@@ -176,7 +186,7 @@ impl SchematicCanvas<'_> {
             let body = if c.a == 0 {
                 // Clear-mode sentinel — render a grey pencil so
                 // the user still sees the armed state.
-                Color::from_rgb(0.75, 0.75, 0.75)
+                self.prefs.canvas_ink.pen_clear
             } else {
                 Color::from_rgb8(c.r, c.g, c.b)
             };
@@ -192,7 +202,7 @@ impl SchematicCanvas<'_> {
             frame.stroke(
                 &shaft,
                 canvas::Stroke::default()
-                    .with_color(Color::from_rgba(0.0, 0.0, 0.0, 0.45))
+                    .with_color(self.prefs.canvas_ink.pen_outline)
                     .with_width(1.0),
             );
             // Small triangle at tip to look like a pencil nib
@@ -202,7 +212,7 @@ impl SchematicCanvas<'_> {
                 b.line_to(iced::Point::new(tip.x - 2.0, tip.y + 3.0));
                 b.close();
             });
-            frame.fill(&nib, Color::from_rgb(0.15, 0.15, 0.15));
+            frame.fill(&nib, self.prefs.canvas_ink.pen_nib);
         }
     }
 
@@ -237,11 +247,11 @@ impl SchematicCanvas<'_> {
             // semi-opaque light chip so it reads on any canvas bg.
             let tag = super::hud_tag::layout_within(cursor_pos, label, frame.size());
             let chip = canvas::Path::rectangle(tag.chip.position(), tag.chip.size());
-            frame.fill(&chip, Color::from_rgba(0.0, 0.0, 0.0, 0.65));
+            frame.fill(&chip, self.prefs.canvas_ink.tool_chip_fill);
             frame.fill_text(canvas::Text {
                 content: label.clone(),
                 position: tag.text_origin,
-                color: Color::from_rgba(1.0, 1.0, 1.0, 0.95),
+                color: self.prefs.canvas_ink.chip_text,
                 size: iced::Pixels(super::hud_tag::FONT_SIZE),
                 font: crate::render_config::IOSEVKA,
                 ..canvas::Text::default()

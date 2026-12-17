@@ -3,7 +3,7 @@
 //! openings, courtyards): a sweep along x over their bounds, so the cost
 //! follows what is near each shape, not the square of the count.
 
-use pcb_geom::{Separation, Shape};
+use pcb_geom::{PointNm, RectNm, Separation, Shape};
 
 /// Every pair `(i, j)`, `i < j`, whose bounds come within `reach` nm, for
 /// which `wanted(i, j)` holds. Each pair once.
@@ -44,11 +44,32 @@ pub(crate) fn gap_under(a: &Shape, b: &Shape, limit: i64) -> Option<(i64, pcb_ge
 
 /// Where two overlapping shapes meet, near enough to point at: the middle
 /// of where their bounds meet.
-fn overlap_point(a: &Shape, b: &Shape) -> pcb_geom::PointNm {
-    let (ra, rb) = (a.aabb(), b.aabb());
-    let lo_x = ra.min.x.max(rb.min.x);
-    let lo_y = ra.min.y.max(rb.min.y);
-    let hi_x = ra.max.x.min(rb.max.x);
-    let hi_y = ra.max.y.min(rb.max.y);
-    pcb_geom::PointNm::new(lo_x + (hi_x - lo_x) / 2, lo_y + (hi_y - lo_y) / 2)
+fn overlap_point(a: &Shape, b: &Shape) -> PointNm {
+    overlap_centre(&a.aabb(), &b.aabb())
+}
+
+/// The point halfway from `a` to `b`, in whole nm, rounded toward `a`.
+pub(crate) fn midpoint(a: PointNm, b: PointNm) -> PointNm {
+    PointNm::new(a.x + (b.x - a.x) / 2, a.y + (b.y - a.y) / 2)
+}
+
+/// The middle of where the boxes `a` and `b` meet.
+pub(crate) fn overlap_centre(a: &RectNm, b: &RectNm) -> PointNm {
+    let lo = PointNm::new(a.min.x.max(b.min.x), a.min.y.max(b.min.y));
+    let hi = PointNm::new(a.max.x.min(b.max.x), a.max.y.min(b.max.y));
+    midpoint(lo, hi)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_overlap_centre_is_the_middle_of_where_two_boxes_meet() {
+        let p = PointNm::new;
+        assert_eq!(midpoint(p(0, 0), p(5, -5)), p(2, -2));
+        let a = RectNm::new(p(0, 0), p(10, 10));
+        let b = RectNm::new(p(4, 6), p(20, 20));
+        assert_eq!(overlap_centre(&a, &b), p(7, 8));
+    }
 }

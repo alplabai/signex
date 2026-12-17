@@ -405,6 +405,11 @@ pub fn is_under(path: &InstancePath, sheet: &InstancePath) -> bool {
     path.chain().starts_with(sheet.chain())
 }
 
+/// The prefix of a placed room's name ("Room 1"): a document string, the
+/// same whatever language the author's Signex shows, as Create Rooms from
+/// Sheets' `<sheet>_CH<n>` is (decided by Caner 2026-12-06, #2737).
+pub const PLACED_ROOM_PREFIX: &str = "Room";
+
 /// `Room <n>` with the lowest `n` from 1 no room of `rooms` is named.
 pub fn next_room_name(rooms: &[Room], prefix: &str) -> String {
     (1..)
@@ -416,6 +421,15 @@ pub fn next_room_name(rooms: &[Room], prefix: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2737 (Caner, 2026-12-06): a placed room is named from a fixed
+    /// document prefix, so the name in the file is the same whatever
+    /// language Signex shows.
+    #[test]
+    fn a_placed_room_is_named_from_the_fixed_prefix() {
+        assert_eq!(PLACED_ROOM_PREFIX, "Room");
+        assert_eq!(next_room_name(&[], PLACED_ROOM_PREFIX), "Room 1");
+    }
 
     #[test]
     fn a_rectangle_between_two_corners_is_normalised() {

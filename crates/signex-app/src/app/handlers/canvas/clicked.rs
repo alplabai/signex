@@ -244,7 +244,7 @@ impl Signex {
             }
             Tool::Component if self.interaction_state.pending_power.is_some() => {
                 if let Some((net_name, lib_id)) = self.interaction_state.pending_power.clone() {
-                    self.place_power_at(
+                    self.place_power_from_form(
                         signex_types::schematic::Point::new(wx, wy),
                         &net_name,
                         &lib_id,
@@ -280,8 +280,10 @@ impl Signex {
                 self.annotation_tool_point(tool, signex_types::schematic::Point::new(wx, wy));
             }
             Tool::Sheet => return self.place_sheet_click(wx, wy),
+            Tool::DeviceSheet => self.place_device_sheet_click(wx, wy),
             Tool::SheetEntry => self.place_sheet_entry_click(wx, wy),
             Tool::Measure => self.measure_click(wx, wy),
+            Tool::SheetKeepout => self.keepout_tool_click(wx, wy),
             Tool::BreakWire => self.break_wire_click(wx, wy),
             tool @ (Tool::Blanket | Tool::CompileMask) => {
                 let p = signex_types::schematic::Point::new(wx, wy);

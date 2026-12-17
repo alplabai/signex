@@ -554,6 +554,9 @@ pub enum FootprintEditorMsg {
         footprint_idx: usize,
         purpose: crate::library::editor::footprint::sketch_solve_task::SolvePurpose,
         outcome: std::sync::Arc<crate::library::editor::footprint::sketch_solve_task::SolveOutcome>,
+        /// The Messages lines the solve logged on its worker: the replies of
+        /// the agent moves that owed it carry them (#3687).
+        logged: std::sync::Arc<Vec<crate::diagnostics::DiagnosticEntry>>,
     },
 
     /// #1685 — the redundancy pass of a solve, run off the UI thread.
@@ -707,4 +710,11 @@ pub enum FootprintEditorMsg {
     /// The Renumber Pads tool (mockup row 220): its start, settings, clicks,
     /// Apply and finish. It records its own undo steps.
     Renumber(crate::library::editor::footprint::RenumberMsg),
+    /// A canvas click while the Guides +'s pick is armed (#2727): the guide
+    /// goes through the click, model mm, and the + releases. Guides are
+    /// session-only, so this records no undo step.
+    GuidePlaced {
+        x_mm: f64,
+        y_mm: f64,
+    },
 }

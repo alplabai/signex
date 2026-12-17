@@ -100,11 +100,23 @@ impl Signex {
     }
 
     fn pcb_unfocused_snapshot_for(&self, path: &Path, board: &PcbBoard) -> PcbSnapshot {
+        self.pcb_snapshot_in(path, board, &self.pcb_layer_view(path))
+    }
+
+    /// The snapshot of `board` from its document and project alone (#3513):
+    /// every layer shown, no net in focus, nothing dimmed by Show only
+    /// unrouted, so a render reads the same from every driver (ADR-0006).
+    /// The board's own layer colours and the active variant still apply.
+    pub(crate) fn pcb_document_snapshot_for(&self, path: &Path, board: &PcbBoard) -> PcbSnapshot {
+        self.pcb_snapshot_in(path, board, &PcbLayerView::default())
+    }
+
+    fn pcb_snapshot_in(&self, path: &Path, board: &PcbBoard, view: &PcbLayerView) -> PcbSnapshot {
         // Footprints the active variant leaves out draw in the project's
         // not-fitted style (#3152, #3393).
         let not_fitted = self.board_not_fitted(path, board);
         let style = self.board_not_fitted_style(path);
-        PcbSnapshot::from_board_fitted_in(board, &self.pcb_layer_view(path), &not_fitted, style)
+        PcbSnapshot::from_board_fitted_in(board, view, &not_fitted, style)
             .with_designator_standard(self.document_state.designator_standard_for(path))
     }
 

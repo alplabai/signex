@@ -29,7 +29,7 @@ pub use error::RegisterError;
 pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces};
 pub use menu_rows::{ActiveBarRow, MenuRoot, MenuRow, MenuRows, PcbBarGroup};
 pub use messages::Messages;
-pub use new_project::NewProjectSteps;
+pub use new_project::{NewProjectClosed, NewProjectDraft, NewProjectSteps};
 pub use panels::{ExtensionPanelKind, Panels};
 pub use preferences::{PreferenceTexts, PreferenceValues, Preferences};
 pub use project_options::ProjectOptionsSections;
@@ -61,7 +61,7 @@ pub struct ExtensionPoints {
     pub canvas_marks: CanvasMarks,
     /// Full-window surfaces (#3070).
     pub full_window: FullWindowSurfaces,
-    /// Its one title bar item, before the window controls (#3072).
+    /// Its title bar items, before the window controls (#3072, #3892).
     pub title_bar: TitleBarItems,
     /// Steps in the New Project dialog (#3073).
     pub new_project: NewProjectSteps,
@@ -133,7 +133,7 @@ impl ExtensionPoints {
 
     /// The first addition a point refused, if any. Two checks need the
     /// whole registration and are made here: a panel, a Start-screen
-    /// section, the title bar item, a mark layer and a full-window surface
+    /// section, a title bar item, a mark layer and a full-window surface
     /// share one key space, since a message addressed to a key must reach
     /// one of them, so a key another one already uses is refused; and a menu
     /// or Active Bar row must run a command the extension added, in any
@@ -157,15 +157,16 @@ impl ExtensionPoints {
             .cloned();
         let is_panel = |key: &str| self.panels.find(key).is_some();
         let shared_key = || {
-            let item = self.title_bar.key();
+            let items = || self.title_bar.keys();
             let section = |key: &str| self.start_screen.keys().any(|taken| taken == key);
-            let in_use = |key: &str| is_panel(key) || section(key) || item == Some(key);
+            let item = |key: &str| items().any(|taken| taken == key);
+            let in_use = |key: &str| is_panel(key) || section(key) || item(key);
             let mark_layer = |key: &str| self.canvas_marks.keys().any(|taken| taken == key);
             self.start_screen
                 .keys()
-                .chain(item)
+                .chain(items())
                 .find(|key| is_panel(key))
-                .or_else(|| item.filter(|key| section(key)))
+                .or_else(|| items().find(|key| section(key)))
                 .or_else(|| self.canvas_marks.keys().find(|key| in_use(key)))
                 .or_else(|| {
                     self.full_window

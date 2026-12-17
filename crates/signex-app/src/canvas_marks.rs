@@ -29,6 +29,8 @@ const RADIUS_PX: f32 = 3.0;
 const TINT_ALPHA: f32 = 0.35;
 /// The text size of a badge and a note, from the type scale.
 const TEXT_PX: f32 = crate::styles::TypeScale::DEFAULT.caption;
+/// The width of the library book before a device sheet symbol's link.
+const BOOK_PX: f32 = TEXT_PX;
 
 /// A box in document mm: `[min_x, min_y, max_x, max_y]`.
 pub(crate) type WorldBox = [f64; 4];
@@ -83,6 +85,18 @@ pub(crate) enum MarkKind {
     Tint,
     Badge(String),
     Note(String),
+    /// A line above the object's left edge with the library book before
+    /// it: a device sheet symbol's link (#3511). Extensions do not draw it.
+    Link(String),
+    /// A pill under the object's left edge in the soft ink: a device sheet
+    /// symbol whose library sheet changed (#3511). Extensions do not draw it.
+    Pill(String),
+    /// A dashed box of `w_mm` by `h_mm` from a point anchor, its top-left
+    /// corner, unpadded: a sheet keepout (#3666). Extensions do not draw it.
+    Area {
+        w_mm: f64,
+        h_mm: f64,
+    },
 }
 
 /// A mark ready for a canvas.
@@ -172,6 +186,19 @@ pub(crate) enum ScreenMark {
         fill: Color,
         ink: Color,
     },
+    /// `at` is the object's top-left corner; the line sits above it.
+    Link {
+        at: Point,
+        text: String,
+        ink: Color,
+    },
+    /// `at` is the object's bottom-left corner; the pill hangs below it.
+    Pill {
+        at: Point,
+        text: String,
+        fill: Color,
+        ink: Color,
+    },
 }
 
 /// Place `marks`: an object anchor by `object_box` (`None`: the document
@@ -218,6 +245,29 @@ pub(crate) fn place(
                     fill: ink.note_fill,
                     ink: ink.note_text,
                 },
+                (MarkKind::Link(text), rect) => ScreenMark::Link {
+                    at: rect.map_or(at, |r| r.position()),
+                    text: text.clone(),
+                    ink: strong,
+                },
+                (MarkKind::Pill(text), rect) => ScreenMark::Pill {
+                    at: rect.map_or(at, |r| Point::new(r.x, r.y + r.height)),
+                    text: text.clone(),
+                    fill: soft,
+                    ink: strong,
+                },
+                (MarkKind::Area { w_mm, h_mm }, _) => {
+                    let MarkAnchor::Point { x_mm, y_mm } = mark.anchor else {
+                        return None;
+                    };
+                    let far = to_screen(x_mm + w_mm, y_mm + h_mm);
+                    let corner = Point::new(at.x.min(far.x), at.y.min(far.y));
+                    let size = Size::new((far.x - at.x).abs(), (far.y - at.y).abs());
+                    ScreenMark::DashedOutline {
+                        rect: Rectangle::new(corner, size),
+                        ink: strong,
+                    }
+                }
             })
         })
         .collect()
@@ -225,7 +275,7 @@ pub(crate) fn place(
 
 /// The screen box around `world`, padded: all four corners go through
 /// `to_screen`, since a turned board view turns the box.
-fn screen_rect(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point) -> Rectangle {
+pub(crate) fn screen_rect(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point) -> Rectangle {
     let [x0, y0, x1, y1] = world;
     let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| to_screen(x, y));
     let min_x = corners.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
@@ -304,8 +354,36 @@ pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
                 frame.stroke(&card, line(*edge));
                 frame.fill_text(label(text, top_left, *ink, font));
             }
+            ScreenMark::Link { at, text, ink } => {
+                let top_left = Point::new(at.x, at.y - text_box(text).height);
+                let book = Point::new(top_left.x, top_left.y + PAD_PX / 2.0);
+                draw_book(frame, book, *ink);
+                let after_book = Point::new(top_left.x + BOOK_PX, top_left.y);
+                frame.fill_text(label(text, after_book, *ink, font));
+            }
+            ScreenMark::Pill {
+                at,
+                text,
+                fill,
+                ink,
+            } => {
+                let top_left = Point::new(at.x, at.y + PAD_PX);
+                let pill = Path::rounded_rectangle(top_left, text_box(text), RADIUS_PX.into());
+                frame.fill(&pill, *fill);
+                frame.fill_text(label(text, top_left, *ink, font));
+            }
         }
     }
+}
+
+/// The library book glyph before a link: two pages meeting at the spine,
+/// `BOOK_PX` wide, from `top_left`.
+fn draw_book(frame: &mut Frame, top_left: Point, ink: Color) {
+    let page = Size::new(BOOK_PX / 2.0, TEXT_PX - 1.0);
+    let right = Point::new(top_left.x + page.width, top_left.y);
+    let stroke = Stroke::default().with_color(ink).with_width(1.0);
+    frame.stroke(&Path::rectangle(top_left, page), stroke);
+    frame.stroke(&Path::rectangle(right, page), stroke);
 }
 
 /// The box a one-line text takes, with room around it; the width is

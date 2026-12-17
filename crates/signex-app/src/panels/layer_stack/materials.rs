@@ -257,9 +257,11 @@ fn table<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, P
         let cell = text(title).size(TS.dense).color(muted);
         header = header.push(cell.width(Length::FillPortion(portion)).boxed());
     }
-    let mut lines: Column<Element<'a, PanelMsg>> = Column::new()
-        .spacing(SP.xs)
-        .push(container(header).padding([0.0, SP.s]).boxed());
+    let mut lines: Column<Element<'a, PanelMsg>> = Column::new().spacing(SP.xs).push(
+        container(header)
+            .padding(crate::kit::inset::horizontal(SP.s))
+            .boxed(),
+    );
     let materials = &facts.materials;
     let built_in = (0..materials.built_in.len()).map(|index| MaterialPick {
         source: MaterialSource::BuiltIn,
@@ -432,15 +434,18 @@ fn draft_input<'a>(
         return input.boxed();
     }
     let board = facts.board.clone();
-    input
-        .on_input(move |text| {
-            materials_msg(MaterialsMsg::DraftTyped {
-                board: board.clone(),
-                field,
-                text,
-            })
+    let input = input.on_input(move |text| {
+        materials_msg(MaterialsMsg::DraftTyped {
+            board: board.clone(),
+            field,
+            text,
         })
-        .boxed()
+    });
+    if field == MaterialField::Name {
+        return input.boxed();
+    }
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(input.boxed())
 }
 
 /// Add material, and Remove for a picked entry of the user library.

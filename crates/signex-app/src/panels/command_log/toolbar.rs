@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use iced::widget::{Row, Space, column, container, pick_list, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, ChipStyle, icon_chip};
@@ -16,6 +16,7 @@ use super::{
     CM, CommandLogMsg, CommandLogState, GLYPH_THEME, LogCounts, PanelContext, PanelMsg,
     ResultFilter, SP, SourceKind, TS, layout, message,
 };
+use crate::kit::{inset, surface};
 use crate::panels::TitleAction;
 use crate::styles::{self, HAIRLINE, LINE_HEIGHT, ti, tokens::resolve};
 
@@ -310,17 +311,12 @@ pub(super) fn more_strip<'a>(
     let r = resolve(tokens);
     let (raised, line) = (r.raised, ti(tokens.border));
     let card = container(switch)
-        .padding([SP.xs * 2.0, SP.m + SP.xs])
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(raised)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: styles::Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .padding(inset::xy(SP.m + SP.xs, SP.s))
+        .style(surface::framed(
+            Some(raised),
+            line,
+            styles::Radii::GRAPHITE.card,
+        ));
     container(card)
         .padding(Padding {
             top: 0.0,
@@ -401,9 +397,6 @@ fn vsep<'a>(tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(HAIRLINE)
         .height(CM.field - SP.s)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(line)))
         .boxed()
 }

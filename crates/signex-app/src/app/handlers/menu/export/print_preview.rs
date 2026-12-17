@@ -87,7 +87,7 @@ impl Signex {
         if let Some(rgb) = remembered_colour {
             dialog.watermark.pick_colour(rgb);
         }
-        let mut preview = crate::app::state::PreviewState {
+        let preview = crate::app::state::PreviewState {
             source,
             pages: Vec::new(),
             raster_source: None,
@@ -109,30 +109,18 @@ impl Signex {
             // has moved to by then.
             source_path: self.document_state.active_path.clone(),
             export_status: None,
+            unfinished_notes_said: None,
         };
         // The first render runs in the background like every later one; the
         // modal opens at once with an empty page area.
-        let (generation, latest) = self.document_view.raster_queue.begin();
-        preview.begin_raster(generation);
-        let options = PreviewOptions {
-            pdf: preview.pdf_options.clone(),
-            dpi: initial_quality.preview_dpi(),
-        };
-        // The placed images are read on the job's thread, as the PDF does (#3249).
-        let images = self.export_image_reads(&ctx);
-        let ctx = std::sync::Arc::new(ctx);
-        preview.raster_source = Some(RasterSource::new(
-            generation,
-            std::sync::Arc::clone(&ctx),
-            options.clone(),
-        ));
-        let job = PreviewRasterJob::layout(generation, latest, ctx, options, preview.selected)
-            .reading_images(images);
+        // The job comes from the same builder as every later render, so the
+        // first page carries the options the export does (#3735).
         self.document_view.preview = Some(preview);
+        let raster = self.rerasterize_print_preview();
         // Open Export PDF as its own OS window so the user can drag it off
         // the app's client area — matches the Annotate / ERC modals.
         Task::batch([
-            self.launch_raster(job),
+            raster,
             self.handle_detach_modal(crate::app::state::ModalId::PrintPreview),
         ])
     }
@@ -361,8 +349,9 @@ impl Signex {
 
         // Rasterise the document the preview was opened for, not whichever tab
         // is active now: Export prints `preview.source`, so the two must agree.
+        let templates = self.ui_state.sheet_templates.set().clone();
         let (mut ctx, issues) =
-            match super::build_export_scope_for_source(&self.document_state, &source) {
+            match super::build_export_scope_for_source(&self.document_state, &source, &templates) {
                 Some(scope) => scope,
                 None => {
                     crate::diagnostics::log_warning(format!(
@@ -379,15 +368,7 @@ impl Signex {
         // not open in a tab are styled in the preview as in the export.
         let mut pdf_opts = pdf_opts;
         super::apply_printed_variant(&mut ctx.metadata, &mut pdf_opts.variant);
-        pdf_opts.net_class_styles =
-            super::class_styles::export_class_styles(&self.document_state, &source, &ctx);
-        pdf_opts.schematic_defaults = self.document_state.schematic_defaults_for(&source);
-        pdf_opts.port_cross_refs = issues
-            .sheet_numbering
-            .as_ref()
-            .map(|numbering| numbering.cross_refs().clone())
-            .unwrap_or_default();
-        pdf_opts.draw_not_fitted = self.ui_state.cross_out_not_fitted;
+        self.finish_pdf_options(&mut pdf_opts, &source, &ctx, &issues);
         // Re-seed the picker from the freshly built context. `sheet_files` was
         // captured once at modal open; if the active document changed while the
         // preview was up, the stale list names paths no longer in `ctx` and the
@@ -525,9 +506,11 @@ impl Signex {
         }
     }
 
-    /// The Watermark, PDF Layers and Bookmarks controls (#1298). None of them
-    /// changes the rasterised page: the preview draws the watermark over it.
-    /// The dispatcher routes every `PrintPreviewMsg::PdfOption` here.
+    /// The Watermark, PDF Layers and Bookmarks controls (#1298), and the
+    /// Timing diagrams switch (#3522). Only the switch changes the
+    /// rasterised page (`PdfOptionMsg::redraws_pages`): the preview draws
+    /// the watermark over it. The dispatcher routes every
+    /// `PrintPreviewMsg::PdfOption` here.
     pub(crate) fn handle_print_preview_pdf_option(&mut self, msg: PdfOptionMsg) {
         let Some(preview) = self.document_view.preview.as_mut() else {
             return;
@@ -551,6 +534,7 @@ impl Signex {
             PdfOptionMsg::BookmarkSheetsToggled(on) => options.bookmark_sheets = on,
             PdfOptionMsg::BookmarkPartsToggled(on) => options.bookmark_parts = on,
             PdfOptionMsg::PartBookmarkOrderPicked(order) => options.part_bookmark_order = order,
+            PdfOptionMsg::TimingDiagramsToggled(on) => options.include_timing_diagrams = on,
         }
     }
 

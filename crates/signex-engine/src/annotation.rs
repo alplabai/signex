@@ -88,9 +88,9 @@ impl Engine {
     /// One sheet's turn in a project-wide annotation pass. `next_by_prefix`
     /// and `assigned` (the designator handed to each part so far) are shared
     /// by every sheet of the pass, so numbering and part membership carry over
-    /// from sheet to sheet. Symbols in `scope.locked` are skipped (Altium's
-    /// "Lock" column); see [`ProjectParts`] for how a lock treats the rest of
-    /// its part. A sheet with `scope.placements` is numbered once per
+    /// from sheet to sheet. Symbols in `scope.locked` keep their designator
+    /// and are skipped; see [`ProjectParts`] for how a lock treats the rest
+    /// of its part. A sheet with `scope.placements` is numbered once per
     /// placement (#1835). Returns whether anything changed.
     pub fn annotate_in_project(
         &mut self,

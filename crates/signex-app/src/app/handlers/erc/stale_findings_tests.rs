@@ -39,7 +39,7 @@ fn app_with_two_findings() -> (Signex, PathBuf, SelectedItem) {
     });
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.clone());
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         path.clone(),
         vec![
             finding(Point::new(0.0, 0.0), Some(part)),
@@ -66,7 +66,7 @@ fn deleting_the_flagged_part_drops_its_finding_everywhere_but_keeps_the_rest() {
     assert_eq!((markers[0].x, markers[0].y), (5.0, 5.0));
     assert_eq!(app.ui_state.erc_violations.len(), 1);
     assert_eq!(
-        app.ui_state.erc_violations_by_path[&path].len(),
+        app.document_state.erc.violations_by_path[&path].len(),
         2,
         "cache intact"
     );
@@ -87,7 +87,7 @@ fn an_edit_that_leaves_the_flagged_part_keeps_every_finding() {
     );
 
     assert_eq!(app.interaction_state.active_canvas().erc_markers.len(), 2);
-    assert_eq!(app.ui_state.erc_violations_by_path[&path].len(), 2);
+    assert_eq!(app.document_state.erc.violations_by_path[&path].len(), 2);
 }
 
 // ---- regression probes for the read-time filter ----
@@ -117,7 +117,7 @@ fn delete_then_undo_restores_markers_panel_and_report_and_marks_stale() {
     delete_part(&mut app, part);
     assert_eq!(report_rows(&app), 1);
 
-    app.ui_state.erc_epoch = app.document_state.sheet_edit_epoch;
+    app.document_state.erc.epoch = app.document_state.sheet_edit_epoch;
     undo(&mut app);
 
     assert_eq!(app.interaction_state.active_canvas().erc_markers.len(), 2);
@@ -228,8 +228,9 @@ fn a_wire_that_got_a_new_id_keeps_its_finding_and_the_panel_says_stale() {
         wire.end,
         Some(SelectedItem::new(wire.uuid, SelectedKind::Wire)),
     );
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .get_mut(&path)
         .unwrap()
         .push(dangling);

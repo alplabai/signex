@@ -16,7 +16,10 @@ fn the_default_settings_are_the_dialog_as_drawn() {
     assert_eq!(options.paper, Paper::FromDocument);
     assert_eq!(options.variant, "Base");
     assert!(options.title_block && options.contents && options.bookmarks);
-    assert!(!options.python_source, "Python source stays out of print");
+    assert!(
+        !options.print_block_source,
+        "block source stays out of print"
+    );
     assert_eq!(options.annotations.len(), AnnotationKind::ALL.len());
     assert_eq!(options.stale, StaleRule::Warn);
 }
@@ -86,7 +89,8 @@ fn the_typst_inputs_carry_every_setting() {
     assert_eq!(get("signex-export"), Some("true"));
     assert_eq!(get("signex-contents"), Some("false"));
     assert_eq!(get("signex-title-block"), Some("true"));
-    assert_eq!(get("signex-python-source"), Some("false"));
+    assert_eq!(get("signex-print-block-source"), Some("false"));
+    assert_eq!(get("signex-python-source"), None, "the old input is gone");
     assert_eq!(get("signex-hidden-kinds"), Some("note,issue"));
     assert_eq!(get("signex-paper"), Some("us-letter"));
     assert_eq!(get("signex-stale"), Some("R7\nU3.14"));
@@ -266,4 +270,19 @@ fn the_settings_read_back_from_json_and_fill_in_defaults() {
     let value = serde_json::to_value(&options).expect("json");
     assert_eq!(value["annotations"][0], "note");
     assert!(serde_json::from_str::<ExportOptions>(r#"{"annotations": ["memo"]}"#).is_err());
+}
+
+#[test]
+fn a_saved_python_source_setting_reads_as_print_block_source() {
+    let old: ExportOptions = serde_json::from_str(r#"{"python_source": true}"#).expect("old");
+    assert!(old.print_block_source);
+    let value = serde_json::to_value(&old).expect("json");
+    assert_eq!(value["print_block_source"], true, "written by its new name");
+    assert!(value.get("python_source").is_none());
+    let job = format!(
+        "kind = \"{NOTEBOOK_PDF_OUTPUT_KIND}\"\nenabled = true\nnotebook = \"design.snxnbk\"\n\
+         [options]\npython_source = true\n"
+    );
+    let output = NotebookPdfOutput::from_toml(&job).expect("an Output Job entry");
+    assert!(output.options.print_block_source);
 }

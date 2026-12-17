@@ -13,6 +13,7 @@ mod assign_footprints;
 mod autosave_recovery;
 mod back_annotate;
 mod board_output;
+mod board_pad_shapes;
 mod board_reannotate;
 mod bom;
 pub(in crate::app) use bom::{
@@ -26,6 +27,8 @@ mod compare_board;
 mod confirms;
 mod create_child_sheet;
 mod create_rooms;
+// #3511: the Device Sheet Symbol picker.
+mod device_sheet;
 // #1282: Design ▸ Differential Pair Classes….
 mod diff_pair_classes;
 mod erc;
@@ -44,6 +47,8 @@ pub(crate) mod notebook_generate;
 mod notebook_pdf;
 // #1295: Import Parameters, the preview of a CSV import.
 mod parameter_import;
+// #1303: Import Pin Assignments, the preview of a pin file's import.
+mod pin_import;
 mod preview_frame;
 pub(crate) use preview_frame::preview_frame;
 mod project;

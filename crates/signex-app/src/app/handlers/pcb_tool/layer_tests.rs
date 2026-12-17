@@ -139,19 +139,65 @@ fn a_track_run_from_a_top_pad_on_an_inner_layer_starts_with_a_via() {
     assert_eq!(live(&app, &path), before, "via and legs are one step");
 }
 
+/// #3848 (Caner, 2026-12-16; supersedes the 2026-12-11 refusal): a route
+/// over bare board starts with no net and lands as tracks of no net.
 #[test]
-fn a_route_over_bare_board_on_an_inner_layer_starts_there_with_no_via() {
+fn a_route_over_bare_board_starts_with_no_net_and_lands() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path(), vec![pad(1, 0.0, 0.0, Some((1, "A")))]);
-    make_active(&mut app, inner());
     run(&mut app, "place_board_route");
     click(&mut app, 3.0, 3.0);
-    click(&mut app, 6.0, 3.0);
-    escape(&mut app);
+    assert!(
+        app.own_board_tool()
+            .is_some_and(|s| s.router.is_some() && !s.points.is_empty()),
+        "a route started: {}",
+        status(&app)
+    );
+    click(&mut app, 8.0, 3.0);
+    click(&mut app, 8.0, 3.0);
     let board = board_of(&app, &path);
-    assert!(board.vias.is_empty());
-    assert!(!board.segments.is_empty());
-    assert!(all_on_inner(board, 0), "{:?}", board.segments);
+    assert!(!board.segments.is_empty(), "it landed: {}", status(&app));
+    assert!(board.segments.iter().all(|s| s.net == 0), "of no net");
+}
+
+/// #3848: a route from a pad of no net starts there and lands; the pad is
+/// not an obstacle to the route that leaves it.
+#[test]
+fn a_route_from_a_pad_of_no_net_starts_and_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), vec![pad(1, 0.0, 0.0, None)]);
+    run(&mut app, "place_board_route");
+    click(&mut app, 0.0, 0.0);
+    click(&mut app, 6.0, 0.0);
+    click(&mut app, 6.0, 0.0);
+    let board = board_of(&app, &path);
+    assert!(
+        board
+            .segments
+            .iter()
+            .any(|s| s.start == Point::new(0.0, 0.0)),
+        "a track leaves the pad: {}",
+        status(&app)
+    );
+    assert!(board.segments.iter().all(|s| s.net == 0), "of no net");
+}
+
+/// #3848: a route of no net that lands on a pad of a net takes that net,
+/// for the legs it drew before too. The pad ends the route; its two
+/// straight legs land as one track.
+#[test]
+fn a_route_of_no_net_takes_the_net_it_lands_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), vec![pad(1, 10.0, 0.0, Some((1, "A")))]);
+    run(&mut app, "place_board_route");
+    click(&mut app, 0.0, 0.0);
+    click(&mut app, 5.0, 0.0);
+    click(&mut app, 10.0, 0.0);
+    let board = board_of(&app, &path);
+    let (start, end) = (Point::new(0.0, 0.0), Point::new(10.0, 0.0));
+    let ends = |p: Point| board.segments.iter().any(|s| s.start == p || s.end == p);
+    assert!(ends(start) && ends(end), "it landed: {}", status(&app));
+    assert!(board.segments.iter().all(|s| s.net == 1), "all on net A");
 }
 
 #[test]
@@ -170,6 +216,25 @@ fn a_polygon_pour_lands_on_the_active_inner_layer_closed_near_its_first_corner()
     let zones = &board_of(&app, &path).zones;
     assert_eq!(zones.len(), 1, "closed near its first corner");
     assert_eq!(zones[0].layer, INNER);
+}
+
+/// #3848 (Caner, 2026-12-16): a polygon pour of no net is placed over and
+/// next to pads of no net, as a plain copper area.
+#[test]
+fn a_polygon_pour_of_no_net_lands_over_pads_of_no_net() {
+    let dir = tempfile::tempdir().unwrap();
+    let pads = vec![pad(1, 2.0, 2.0, None), pad(2, 9.0, 2.0, None)];
+    let (mut app, path) = app_with(dir.path(), pads);
+    app.ui_state.pcb_snap.to_grids = false;
+    app.ui_state.pcb_snap.scope = crate::pcb_canvas::SnapScope::Off;
+    run(&mut app, "place_board_polygon_pour");
+    for (x, y) in [(0.0, 0.0), (6.0, 0.0), (6.0, 5.0), (0.0, 5.0), (0.0, 0.0)] {
+        click(&mut app, x, y);
+    }
+    let board = board_of(&app, &path);
+    assert_eq!(board.zones.len(), 1, "placed: {}", status(&app));
+    assert_eq!(board.zones[0].net, 0, "of no net");
+    assert_eq!(pcb_geom::zone_fills(board).unfilled(0), None, "and filled");
 }
 
 /// Was `a_string_on_a_copper_layer_says_why_in_the_status_bar`. Since
@@ -199,19 +264,62 @@ fn a_string_lands_on_copper_and_a_solder_mask_says_why_in_the_status_bar() {
     assert!(why.contains(NEEDS_TEXT_LAYER), "{why}");
 }
 
+/// #3981 (Caner, 2026-12-16): a copper tool started while a non-copper
+/// layer is active makes the copper layer Properties shows active, says so in
+/// the status bar, and draws; once it runs, choosing a non-copper layer is
+/// still refused.
 #[test]
-fn routing_tools_on_a_non_copper_layer_say_why_in_the_status_bar() {
+fn routing_tools_on_a_non_copper_layer_make_copper_active() {
+    use signex_types::pcb_layer::TechnicalLayer;
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, _path) = app_with(dir.path(), Vec::new());
-    make_active(
-        &mut app,
-        PcbLayer::Technical(signex_types::pcb_layer::TechnicalLayer::SilkscreenTop),
-    );
+    let (mut app, path) = app_with(dir.path(), vec![pad(1, 0.0, 0.0, Some((1, "A")))]);
+    let overlay = PcbLayer::Technical(TechnicalLayer::SilkscreenTop);
+    let top = PcbLayer::Copper(CopperLayer::Top);
     for command in ["place_board_route", "place_board_track", "place_board_fill"] {
+        make_active(&mut app, overlay);
         run(&mut app, command);
-        let why = status(&app);
-        assert!(why.contains(NEEDS_COPPER), "{command}: {why}");
+        assert_eq!(app.pcb_layer_view(&path).active(), top, "{command}");
+        let said = status(&app);
+        assert!(
+            said.contains("L1 (Top) is the active layer now"),
+            "{command}: {said}"
+        );
     }
+    // Interactive Routing from the overlay starts a route on a click.
+    make_active(&mut app, overlay);
+    run(&mut app, "place_board_route");
+    click(&mut app, 0.0, 0.0);
+    hover(&mut app, 5.0, 3.0);
+    assert!(has_ghost(&app), "a route started on L1");
+    // While it runs, a non-copper layer is refused as before.
+    make_active(&mut app, overlay);
+    let why = status(&app);
+    assert!(why.contains(NEEDS_COPPER), "{why}");
+}
+
+/// #3981: a via is placed with a non-copper layer active; it spans the stack
+/// and changes no active layer.
+#[test]
+fn a_via_is_placed_with_a_non_copper_layer_active() {
+    use signex_types::pcb_layer::TechnicalLayer;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), Vec::new());
+    let overlay = PcbLayer::Technical(TechnicalLayer::SilkscreenTop);
+    make_active(&mut app, overlay);
+    let vias = |app: &Signex| {
+        app.document_state
+            .pcb_board(&path)
+            .map_or(0, |b| b.vias.len())
+    };
+    let before = vias(&app);
+    run(&mut app, "place_board_via");
+    click(&mut app, 6.0, 6.0);
+    assert_eq!(vias(&app), before + 1, "{}", status(&app));
+    assert_eq!(
+        app.pcb_layer_view(&path).active(),
+        overlay,
+        "no layer change"
+    );
 }
 
 /// U1's pads as the maintainer routed them: A's pad top left, the right

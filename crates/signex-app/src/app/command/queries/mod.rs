@@ -122,6 +122,8 @@ const QUERY_IDS: &[&str] = &[
     "list_annotations",
     // #1116: the project's image assets, read off the UI thread.
     "list_image_assets",
+    // #3522: a sheet's timing diagrams and the net of each lane.
+    "query_timing_diagrams",
     // #2937: every part's footprint (`footprint_assign_operands`).
     "query_footprint_assignments",
     "check_board_against_schematic",
@@ -137,6 +139,9 @@ const QUERY_IDS: &[&str] = &[
     "render_view",
     // #3067: the applied undo steps since a revision and who made them.
     "query_provenance",
+    // #3666: the project's layout rules and modules.
+    "get_schematic_layout_rules",
+    "list_modules",
 ];
 
 /// The queries that run a check (`check_run`): each says nothing in
@@ -238,6 +243,14 @@ impl Signex {
                 };
                 return Some((outcome, Task::none()));
             }
+            // The project's layout rules and modules (#3666).
+            "get_schematic_layout_rules" | "list_modules" => {
+                let outcome = match self.schematic_layout_query(id, args) {
+                    Ok(value) => CommandOutcome::Answered(value),
+                    Err(reason) => CommandOutcome::Disabled { reason },
+                };
+                return Some((outcome, Task::none()));
+            }
             // The Project tab's sections (#1689-#1693) and the project's
             // differential pairs (#2952).
             "project_settings" | "compare_variants" | "variant_bom" | "list_diff_pairs" => {
@@ -306,6 +319,10 @@ impl Signex {
             "search_parts" => self.search_parts_query(args),
             "query_library" => self.query_library(args),
             "query_provenance" => self.query_provenance(args),
+            "query_timing_diagrams" => {
+                super::document_operands::named_sheet(self, args, "`query_timing_diagrams`")
+                    .and_then(|sheet| self.query_timing_diagrams(&sheet))
+            }
             _ => self.read_document(args),
         };
         // The heads of referenced files that were never read are read now,
@@ -352,13 +369,21 @@ pub(crate) mod check_drc_tests;
 #[cfg(test)]
 mod check_erc_tests;
 #[cfg(test)]
+mod check_erc_unread_tests;
+#[cfg(test)]
 mod check_requirements_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
+mod path_keys_tests;
+#[cfg(test)]
 pub(crate) mod power_tree_tests;
 #[cfg(test)]
 mod rail_budget_tests;
+#[cfg(test)]
+mod render_view_board_tests;
+#[cfg(test)]
+mod render_view_ink_tests;
 #[cfg(test)]
 mod render_view_kinds_tests;
 #[cfg(test)]

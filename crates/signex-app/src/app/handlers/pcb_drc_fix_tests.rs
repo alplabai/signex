@@ -17,7 +17,7 @@ use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 
 const BOARD: &str = "board.snxpcb";
-const GND_TRACK: Uuid = Uuid::from_u128(0x2001);
+pub(crate) const GND_TRACK: Uuid = Uuid::from_u128(0x2001);
 const VCC_TRACK: Uuid = Uuid::from_u128(0x2002);
 
 fn track(id: Uuid, net: u32, y: f64, locked: bool) -> Segment {
@@ -35,7 +35,7 @@ fn track(id: Uuid, net: u32, y: f64, locked: bool) -> Segment {
 }
 
 /// GND and VCC 0.1 mm apart on the Standard setup's 0.15 mm clearance.
-fn board(locked: bool) -> PcbBoard {
+pub(crate) fn board(locked: bool) -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
@@ -58,7 +58,7 @@ fn board_app(dir: &tempfile::TempDir, locked: bool) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     // The built-in rules, whatever the shared test prefs hold.
-    app.ui_state.machine_drc_rules = Default::default();
+    app.document_state.machine_rules.drc = Default::default();
     app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
     let path = dir.path().join(BOARD);
     app.open_pcb_tab(path.clone(), BOARD.into(), board(locked));
@@ -304,6 +304,41 @@ fn fix_drc_says_the_rule_text_it_did_not_apply() {
     // count is not vouched for.
     assert_eq!(got["remaining"]["complete"], false, "{got}");
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
+}
+
+/// #3919: a rule scoped to a net the board lacks is a remark, info only: it
+/// is not in the fix answer's warnings, and the run's notes still say it.
+#[test]
+fn fix_drc_leaves_a_remark_out_of_its_warnings() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    app.document_state.projects[0].data.rules = Some(signex_types::project::ProjectRules {
+        drc: signex_types::project::DrcRuleSet {
+            dsl: Some(
+                "rule usb on clearance when net == \"USB_D+\" require clearance >= 0.6mm then error"
+                    .into(),
+            ),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let remark = "DRC rule 'usb': no net of this board is 'USB_D+'; the rule checks nothing";
+    let got = answer(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=clearance", "dry_run=true"],
+    ));
+    let warnings = got["warnings"].as_array().expect("warnings");
+    assert!(!warnings.iter().any(|w| w == remark), "{got}");
+
+    let pcb = app.document_state.pcb_board(&path).expect("open").clone();
+    let (rules, _) = app.board_design_rules(&path, &pcb).expect("rules");
+    let said: Vec<String> = signex_drc::findings::run_notes(&signex_drc::run(&pcb, &rules))
+        .iter()
+        .map(signex_i18n::RenderTranslatable::render_en_us)
+        .collect();
+    assert!(said.iter().any(|note| note == remark), "{said:?}");
 }
 
 /// #2986: a part whose 3D model could not be read was judged on its stored

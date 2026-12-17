@@ -12,10 +12,11 @@ use signex_widgets::text;
 
 use super::super::graphite::TS;
 use super::kit::{
-    Glyph, PX, ROW_GLYPH, caption, card, card_width, detail, footer, glyph, header, list_row,
+    Glyph, ROW_GLYPH, caption, card, card_width, detail, footer, glyph, header, list_row,
     scrolling, small_button, two_line_row, zoom_link,
 };
 use super::{BoardPopoverEvent, BoardPopoverKind, DrcList};
+use crate::kit::bar_faces;
 use crate::panels::DrcRow;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -83,7 +84,7 @@ fn violation_row<'a>(
             .wrapping(iced::widget::text::Wrapping::None),
         detail(broke, tokens),
     ]
-    .spacing(4.0 * PX)
+    .spacing(bar_faces::POP_GAP)
     .align_y(iced::Alignment::Center);
     two_line_row(
         severity_glyph(row_data.severity, tokens),
@@ -97,6 +98,35 @@ fn violation_row<'a>(
     )
 }
 
+/// The notes above the rows: a run in progress; else what the last run left
+/// unchecked, as the DRC panel words it but from popover ids, since the
+/// panel's run-on punctuation does not suit a line of its own; else clean
+/// when it found nothing.
+/// A run that left anything unchecked is never shown clean (#3764).
+fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
+    if list.running {
+        return vec![t!(i18n, ids::BOARD_STATUS_DRC_RUNNING)];
+    }
+    if list.last_run.is_none() {
+        return Vec::new();
+    }
+    let unchecked = list.unchecked;
+    let mut notes = Vec::new();
+    if unchecked.keepouts > 0 {
+        notes.push(t!(i18n, ids::BOARD_STATUS_DRC_KEEPOUTS_SKIPPED, "count" => unchecked.keepouts));
+    }
+    if unchecked.edge {
+        notes.push(t!(i18n, ids::BOARD_STATUS_DRC_EDGE_NOT_CHECKED));
+    }
+    if unchecked.items > 0 {
+        notes.push(t!(i18n, ids::DRC_SKIPPED, "count" => unchecked.items));
+    }
+    if list.rows.is_empty() && unchecked.is_none() {
+        notes.push(t!(i18n, ids::BOARD_STATUS_DRC_CLEAN));
+    }
+    notes
+}
+
 pub(super) fn view<'a>(
     list: &DrcList,
     tokens: &ThemeTokens,
@@ -107,14 +137,7 @@ pub(super) fn view<'a>(
         Some(caption(last_run_text(list, i18n), tokens)),
         tokens,
     )];
-    let note = if list.running {
-        Some(t!(i18n, ids::BOARD_STATUS_DRC_RUNNING))
-    } else if list.last_run.is_some() && list.rows.is_empty() {
-        Some(t!(i18n, ids::BOARD_STATUS_DRC_CLEAN))
-    } else {
-        None
-    };
-    if let Some(note) = note {
+    for note in notes(list, i18n) {
         parts.push(list_row(None, caption(note, tokens), None, None, tokens));
     }
     let rows = list

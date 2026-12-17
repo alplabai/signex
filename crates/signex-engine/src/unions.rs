@@ -24,8 +24,6 @@ pub enum UnionRefusal {
     MemberInAnotherUnion { objects: usize, unions: Vec<String> },
     #[error("no union {0} is on this sheet")]
     NotFound(Uuid),
-    #[error("a union with id {0} is already on this sheet")]
-    IdInUse(Uuid),
     #[error(
         "the union {name} is locked and cannot be {action}; unlock it in the Unions panel first"
     )]
@@ -145,10 +143,15 @@ pub fn normalized_tags(tags: &[String]) -> Vec<String> {
 }
 
 /// Add every member of a locked union to `locked`, under the name a refusal
-/// gives it ("union <name>"), unless the object is locked itself.
-pub(crate) fn insert_locked_members(sheet: &SchematicSheet, locked: &mut HashMap<Uuid, String>) {
+/// gives it ("union <name>"), unless the object is locked itself. Only the
+/// members `wanted` holds for are added.
+pub(crate) fn insert_locked_members(
+    sheet: &SchematicSheet,
+    locked: &mut HashMap<Uuid, String>,
+    wanted: &dyn Fn(Uuid) -> bool,
+) {
     for union in sheet.unions.iter().filter(|u| u.locked) {
-        for id in &union.members {
+        for id in union.members.iter().filter(|id| wanted(**id)) {
             locked
                 .entry(*id)
                 .or_insert_with(|| format!("union {}", union.name));

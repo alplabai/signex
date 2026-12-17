@@ -17,6 +17,7 @@ use super::setting_row::{
 };
 use super::{PrefMsg, PrefsView};
 use crate::app::notebook_cells::{CellsShared, NotebookPrefsMsg, RuntimeState};
+use crate::kit::inset;
 use crate::styles;
 
 const SP: styles::Spacing = styles::Spacing::DEFAULT;
@@ -178,7 +179,7 @@ fn small_button<'a>(
     t: &'a ThemeTokens,
 ) -> Element<'a, PrefMsg> {
     button(text(label).size(TS.caption))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .style(small_button_style(t))
         .on_press(msg(on_press))
         .boxed()

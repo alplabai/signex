@@ -170,7 +170,10 @@ impl Engine {
             return self.merge_collinear_wires(&touching_pairs(&pre.wires));
         };
         let mut merged = false;
-        while let Some((keep, drop, at)) = self.next_merge_near(pre, &dirty) {
+        // A fold changes only wires, so what else sits where stays the same
+        // for the whole call.
+        let occupied: OnceCell<HashSet<Key>> = OnceCell::new();
+        while let Some((keep, drop, at)) = self.next_merge_near(pre, &dirty, &occupied) {
             dirty.insert(self.fold(keep, drop, at));
             merged = true;
         }
@@ -178,7 +181,12 @@ impl Engine {
     }
 
     /// [`Self::next_merge`] among the wires with an end in `dirty`.
-    fn next_merge_near(&self, pre: &PreWires, dirty: &HashSet<Key>) -> Option<(usize, usize, Key)> {
+    fn next_merge_near(
+        &self,
+        pre: &PreWires,
+        dirty: &HashSet<Key>,
+        occupied: &OnceCell<HashSet<Key>>,
+    ) -> Option<(usize, usize, Key)> {
         let wires = &self.document.wires;
         let mut map: HashMap<Key, Vec<usize>> = HashMap::new();
         for (i, wire) in wires.iter().enumerate() {
@@ -195,7 +203,6 @@ impl Engine {
         let mut near: Vec<usize> = map.values().flatten().copied().collect();
         near.sort_unstable();
         near.dedup();
-        let occupied: OnceCell<HashSet<Key>> = OnceCell::new();
         for i in near {
             for at in keys(&wires[i]) {
                 if !dirty.contains(&at) {
@@ -204,7 +211,7 @@ impl Engine {
                 let Some(j) = partner(wires, &map, i, at) else {
                     continue;
                 };
-                if self.foldable(i, j, at, &occupied, |a, b| pre.met(a, b)) {
+                if self.foldable(i, j, at, occupied, |a, b| pre.met(a, b)) {
                     return Some((i, j, at));
                 }
             }
@@ -276,6 +283,8 @@ impl Engine {
     /// Where something other than a wire attaches: junctions, pins, labels,
     /// no-connects, no-ERC directives, bus ends and bus entries.
     fn occupied_points(&self) -> HashSet<Key> {
+        #[cfg(test)]
+        crate::pass_counts::note(crate::pass_counts::Pass::OccupiedPoints);
         let doc = &self.document;
         let mut points = self.connection_points();
         points.extend(doc.junctions.iter().map(|j| pt_key(&j.position)));

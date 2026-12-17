@@ -22,6 +22,8 @@ pub enum PdfLayer {
     NetLabelsAndPorts,
     PowerPorts,
     TitleBlockAndBorder,
+    /// The sheets' timing diagrams (#3522).
+    TimingDiagrams,
     /// The parts not fitted in the printed variant (#2610).
     NotFittedParts,
     Watermark,
@@ -29,13 +31,14 @@ pub enum PdfLayer {
 
 impl PdfLayer {
     /// Every group, in the order the reader lists them (mockup row 168).
-    pub const ALL: [PdfLayer; 8] = [
+    pub const ALL: [PdfLayer; 9] = [
         PdfLayer::WiresAndBuses,
         PdfLayer::SignalHarnesses,
         PdfLayer::Parts,
         PdfLayer::NetLabelsAndPorts,
         PdfLayer::PowerPorts,
         PdfLayer::TitleBlockAndBorder,
+        PdfLayer::TimingDiagrams,
         PdfLayer::NotFittedParts,
         PdfLayer::Watermark,
     ];
@@ -50,6 +53,7 @@ impl PdfLayer {
             PdfLayer::NetLabelsAndPorts => "Net labels and ports",
             PdfLayer::PowerPorts => "Power ports",
             PdfLayer::TitleBlockAndBorder => "Title block and border",
+            PdfLayer::TimingDiagrams => "Timing diagrams",
             PdfLayer::NotFittedParts => "Not-fitted parts",
             PdfLayer::Watermark => "Watermark",
         }
@@ -64,6 +68,7 @@ impl PdfLayer {
             PdfLayer::NetLabelsAndPorts => "net_labels",
             PdfLayer::PowerPorts => "power_ports",
             PdfLayer::TitleBlockAndBorder => "title_block",
+            PdfLayer::TimingDiagrams => "timing_diagrams",
             PdfLayer::NotFittedParts => "not_fitted",
             PdfLayer::Watermark => "watermark",
         }

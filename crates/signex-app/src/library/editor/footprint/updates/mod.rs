@@ -26,6 +26,8 @@ mod layer_graphics;
 mod layer_graphics_tests;
 #[cfg(test)]
 mod no_edit_tests;
+#[cfg(test)]
+mod pad_bridge_tests;
 mod pad_moves;
 #[cfg(test)]
 mod pad_moves_tests;
@@ -44,7 +46,7 @@ pub(crate) use pad_moves::pads_needed;
 pub(crate) use pad_reset::reset_overrides;
 pub(crate) use sketch::pattern_kind::drop_stale_centre_pick;
 pub(crate) use sketch::pattern_kind::kind_picked as pattern_kind_picked;
-pub(crate) use sketch::solved::settle_pending_inline;
+pub(crate) use sketch::solved::{settle_pending_inline, take_back_owed};
 
 use crate::library::editor::footprint::sketch_solve_task;
 use crate::library::messages::FootprintEditorMsg;
@@ -609,6 +611,11 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
             pad_moves::align_pads_on_axes(editor, &pads, horizontal, vertical);
         }
         FootprintEditorMsg::Renumber(msg) => renumber::apply(editor, msg),
+        FootprintEditorMsg::GuidePlaced { x_mm, y_mm } => {
+            if editor.gui.state.place_armed_guide((x_mm, y_mm)) {
+                editor.gui.canvas_cache.clear();
+            }
+        }
     }
 }
 
@@ -807,6 +814,8 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         StepModel(_) => false,
         // Each click and Apply record their own step; the rest is tool state.
         Renumber(_) => false,
+        // Guides are session-only: placing one is no undo step (#2727).
+        GuidePlaced { .. } => false,
         // The Mirror card's own state; its OK is `SketchMirrorApplied`.
         SketchMirrorCard(_) => false,
         // All other variants either add/remove/move geometry,

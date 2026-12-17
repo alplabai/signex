@@ -365,6 +365,28 @@ fn a_user_parameter_box_toggles_its_keep() {
     );
 }
 
+/// #3482: a replaced row's Keep box, which cannot be ticked, says
+/// "replaced" beside it, and hovering it gives the reason.
+#[test]
+fn a_replaced_rows_keep_box_says_why_it_cannot_be_kept() {
+    let i18n = I18n::en_us_ref();
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let state = compared();
+    let card = || view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
+    let replaced = i18n.message_plain(ids::LIBRARY_CHANGE_COMPONENT_REPLACED, &[]);
+    let laid = lay_out_texts(card(), WINDOW);
+    let at = crate::layout_probe::find(&laid, &replaced).bounds.center();
+    let mut capture = crate::layout_probe::Capture::new(card(), WINDOW);
+    let _moved = capture.move_to(at);
+    let shown: Vec<String> = capture
+        .overlay_texts()
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect();
+    let why = i18n.message_plain(ids::LIBRARY_CHANGE_COMPONENT_REPLACED_REASON, &[]);
+    assert!(shown.contains(&why), "{why:?} in {shown:#?}");
+}
+
 #[test]
 fn kept_names_the_net_each_pin_keeps() {
     let shown = texts(&compared_with(on_two_nets));

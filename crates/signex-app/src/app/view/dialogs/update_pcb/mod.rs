@@ -6,7 +6,7 @@
 //! right. State and rules: `app/update_pcb/`.
 
 use iced::widget::{Column, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::UserText;
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -16,7 +16,7 @@ use self::change_rows::StatusGlyph;
 use super::sizes;
 use crate::app::update_pcb::{BoardStatus, Phase, UpdatePcbState};
 use crate::app::{Message, Signex, UpdatePcbMsg};
-use crate::kit::{FooterAction, FooterKind};
+use crate::kit::{FooterAction, FooterKind, surface};
 use crate::styles::{Radii, Spacing, TypeScale, ti, tokens};
 
 pub(super) mod change_rows;
@@ -252,16 +252,7 @@ pub(super) fn list_frame<'a>(
     )
     .height(Length::Fill)
     .clip(true)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(fill), edge, Radii::GRAPHITE.card))
     .boxed()
 }
 

@@ -21,3 +21,11 @@ mod previews;
 mod retained;
 pub(in crate::canvas) use retained::{RetainedBackground, RetainedContent, RetainedLayer};
 mod scene;
+// #3522: timing diagrams, on a layer above the circuit.
+mod timing;
+// #3522 W6: the cross-probe marks on a diagram's lanes.
+mod timing_lanes;
+#[cfg(test)]
+mod timing_tests;
+// #2128: the outline-text layer reused across a zoom inside one bucket.
+mod zoom_reuse;

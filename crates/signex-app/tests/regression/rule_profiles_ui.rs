@@ -318,8 +318,8 @@ fn the_no_project_erc_dialog_writes_user_default_and_not_prefs() {
     let _lib = ProfilesDirGuard::empty();
     let (mut app, _t) = Signex::new();
     assert!(app.document_state.active_document_project().is_none());
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
 
     drive(
         &mut app,
@@ -361,7 +361,7 @@ fn the_no_project_erc_dialog_writes_user_default_and_not_prefs() {
         )),
     );
     assert_eq!(
-        app.ui_state.erc_severity_override[&RuleKind::DanglingWire],
+        app.document_state.machine_rules.severity[&RuleKind::DanglingWire],
         Severity::Info
     );
     assert_eq!(
@@ -377,11 +377,11 @@ fn the_no_project_erc_dialog_writes_user_default_and_not_prefs() {
         erc(ErcMsg::UserDefaultLoaded(Arc::new(Ok(loaded)))),
     );
     assert_eq!(
-        restarted.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        restarted.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Off
     );
     assert_eq!(
-        restarted.ui_state.erc_severity_override[&RuleKind::DanglingWire],
+        restarted.document_state.machine_rules.severity[&RuleKind::DanglingWire],
         Severity::Info
     );
 }
@@ -599,8 +599,8 @@ fn quitting_writes_the_profile_edits_still_queued() {
     let _prefs = PrefsPathGuard::capture();
     let _lib = ProfilesDirGuard::empty();
     let (mut app, _t) = Signex::new();
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
 
     // The first write is handed to a worker that has not finished (its Task is
     // never run here); the next two wait behind it.
@@ -803,7 +803,7 @@ fn the_erc_dialog_keeps_its_own_rule_list_filter() {
     let _prefs = PrefsPathGuard::capture();
     let _lib = ProfilesDirGuard::empty();
     let (mut app, _t) = Signex::new();
-    let machine = app.ui_state.erc_severity_override.clone();
+    let machine = app.document_state.machine_rules.severity.clone();
     drive(&mut app, erc(ErcMsg::RulesChangedOnlyToggled(true)));
     drive(&mut app, erc(ErcMsg::RuleFilterChanged("bus".into())));
     assert!(app.ui_state.erc_rule_list.changed_only);
@@ -811,7 +811,7 @@ fn the_erc_dialog_keeps_its_own_rule_list_filter() {
     let pane_list = &app.ui_state.profile_manager.rule_list;
     assert!(!pane_list.changed_only && pane_list.query.is_empty());
     assert_eq!(
-        app.ui_state.erc_severity_override, machine,
+        app.document_state.machine_rules.severity, machine,
         "filtering edits no rule"
     );
 }

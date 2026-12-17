@@ -15,11 +15,11 @@ use signex_library::SymbolGraphicKind;
 
 use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::document_ids::DocumentKind;
-use crate::app::{Message, Signex};
 use crate::library::editor::symbol::place_shape;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// A refusal with a catalog reason.
 fn refused_with(reason: signex_i18n::Translatable) -> Ran {

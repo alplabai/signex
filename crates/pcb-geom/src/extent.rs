@@ -4,7 +4,9 @@
 use signex_types::pcb::{Footprint, Pad, PcbBoard, Point};
 use uuid::Uuid;
 
-use crate::{ItemRef, PickKind, PointNm, footprint_text, pad_world_center};
+use crate::{
+    ItemRef, PickKind, PointNm, footprint_copper_drawing, footprint_text, pad_world_center,
+};
 
 /// `[min_x, min_y, max_x, max_y]` in board mm over `items`: a footprint's
 /// origin and pads, a pad's centre, a track's ends, a via's centre, an
@@ -86,6 +88,13 @@ fn item_points(board: &PcbBoard, item: ItemRef) -> Vec<Point> {
         ItemRef::Room(id) => {
             for r in board.rooms.iter().filter(|r| r.uuid == id) {
                 points.extend(r.outline.corners());
+            }
+        }
+        ItemRef::FootprintGraphic { footprint, index } => {
+            let drawing = footprint_copper_drawing(board, footprint, index);
+            for shape in drawing.into_iter().flat_map(|d| d.shapes) {
+                let bounds = shape.aabb();
+                points.extend([bounds.min.to_mm(), bounds.max.to_mm()]);
             }
         }
     }

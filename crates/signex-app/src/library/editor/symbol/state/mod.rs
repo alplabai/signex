@@ -211,7 +211,7 @@ pub enum SymbolFilterKind {
 }
 
 impl SymbolFilterKind {
-    pub const ALTIUM_PILLS: &'static [SymbolFilterKind] = &[
+    pub const FILTER_CHIPS: &'static [SymbolFilterKind] = &[
         Self::Pins,
         Self::Drawings,
         Self::Texts,
@@ -261,9 +261,9 @@ impl SymbolSelectionFilter {
         }
     }
 
-    /// How many kinds of [`SymbolFilterKind::ALTIUM_PILLS`] are on.
+    /// How many kinds of [`SymbolFilterKind::FILTER_CHIPS`] are on.
     pub fn on_count(&self) -> usize {
-        SymbolFilterKind::ALTIUM_PILLS
+        SymbolFilterKind::FILTER_CHIPS
             .iter()
             .filter(|kind| self.get(**kind))
             .count()
@@ -362,13 +362,11 @@ pub fn graphic_on_part(g: &signex_library::SymbolGraphic, view: PartView) -> boo
     view.shows(g.part_number, g.body_style)
 }
 
-/// Whether the graphic at `idx` is part of `sel` — single source of
-/// truth for "is this graphic currently selected," shared by the
-/// canvas draw path (selection-colour + resize-handle visibility) and
-/// the hit-test path (scoping `PolygonVertex` handle hit-testing to
-/// the selected polygon only — see `hit_test_graphic_handle`'s doc
-/// comment) so the two can never disagree about which graphic is
-/// selected.
+/// Whether the graphic at `idx` is part of `sel`, for one-off checks
+/// such as the hit-test path (scoping `PolygonVertex` handle hit-testing
+/// to the selected polygon only — see `hit_test_graphic_handle`). The
+/// canvas draw path asks [`SelectionMask`] instead; a test pins the two
+/// to the same answer.
 pub fn graphic_is_selected(sel: &Option<SymbolSelection>, idx: usize) -> bool {
     match sel {
         Some(SymbolSelection::Graphic(i)) => *i == idx,
@@ -380,53 +378,9 @@ pub fn graphic_is_selected(sel: &Option<SymbolSelection>, idx: usize) -> bool {
     }
 }
 
-/// Centroid of a Polygon graphic — the shared anchor definition used
-/// by canvas selection-anchor lookup, rotate-pivot geometry-center,
-/// and whole-shape translate so all three agree on the same point.
-///
-/// Area-weighted (the standard shoelace centroid formula), NOT a
-/// plain vertex mean: a joined polygon can carry far more vertices on
-/// one side than another (e.g. a tessellated arc side contributes ~16
-/// points, a straight side contributes 2), and a vertex mean skews
-/// the "centre" toward whichever side happens to be more densely
-/// subdivided — dragging or rotating the shape then pivots around a
-/// point nowhere near its visual middle. Falls back to the vertex
-/// mean when the polygon's signed area is ~zero (a bowtie or other
-/// degenerate/self-intersecting ring, where the area-weighted formula
-/// divides by ~zero) and for the empty list (should not occur —
-/// placement always commits >= 3 vertices).
-pub fn polygon_centroid(vertices: &[[f64; 2]]) -> [f64; 2] {
-    if vertices.is_empty() {
-        return [0.0, 0.0];
-    }
-    let n = vertices.len();
-    let mut area_x2 = 0.0;
-    let mut cx = 0.0;
-    let mut cy = 0.0;
-    for i in 0..n {
-        let [x0, y0] = vertices[i];
-        let [x1, y1] = vertices[(i + 1) % n];
-        let cross = x0 * y1 - x1 * y0;
-        area_x2 += cross;
-        cx += (x0 + x1) * cross;
-        cy += (y0 + y1) * cross;
-    }
-    if area_x2.abs() < 1e-9 {
-        return polygon_vertex_mean(vertices);
-    }
-    // 6 * signed_area == 6 * (area_x2 / 2) == 3 * area_x2.
-    let area_x6 = area_x2 * 3.0;
-    [cx / area_x6, cy / area_x6]
-}
-
-/// Plain vertex mean — [`polygon_centroid`]'s degenerate-ring fallback.
-fn polygon_vertex_mean(vertices: &[[f64; 2]]) -> [f64; 2] {
-    let n = vertices.len().max(1) as f64;
-    let (sx, sy) = vertices
-        .iter()
-        .fold((0.0, 0.0), |(sx, sy), v| (sx + v[0], sy + v[1]));
-    [sx / n, sy / n]
-}
+/// Centroid of a Polygon graphic — the shared anchor for canvas
+/// selection-anchor lookup, rotate-pivot and whole-shape translate.
+pub use signex_sketch::geom::polygon_centroid;
 
 /// A pin is visible/editable in `view` when it is shared (Part Zero /
 /// body 0) or scoped to that exact unit and body — the interaction-side mirror of
@@ -453,16 +407,9 @@ pub fn join_source_indices(
     view: PartView,
     selected: &Option<SymbolSelection>,
 ) -> Vec<usize> {
-    match selected {
-        Some(SymbolSelection::Graphic(idx)) => vec![*idx],
-        Some(SymbolSelection::Multiple {
-            graphic_indices, ..
-        }) => graphic_indices.clone(),
-        Some(SymbolSelection::All) => (0..sym.graphics.len())
-            .filter(|&idx| graphic_on_part(&sym.graphics[idx], view))
-            .collect(),
-        _ => Vec::new(),
-    }
+    selected_items(sym, selected, view)
+        .map(|(_, graphics)| graphics)
+        .unwrap_or_default()
 }
 
 /// Whether every graphic `indices` names is a `Line` or an `Arc` — the
@@ -608,11 +555,13 @@ fn next_pin_number(sym: &Symbol) -> String {
 
 mod align;
 mod body;
+mod bounds;
 mod context_menu;
 mod curve_grips;
 mod fields;
 mod flip;
 mod hit_test;
+mod in_progress;
 mod movement;
 mod part_view;
 mod pin_rows;
@@ -622,11 +571,14 @@ mod props_ui;
 mod rect_extent;
 mod rotation;
 mod selection_history;
+mod selection_mask;
+mod snap_targets;
 #[cfg(test)]
 mod tests;
 
 pub use align::{SymbolAlign, align_selected, selected_len};
 pub use body::{BodyScope, BodyScopeRow, assign_body, body_assign_targets, body_scope_row};
+pub use bounds::symbol_bbox;
 pub use context_menu::*;
 pub use fields::*;
 pub use flip::{flip_selected_horizontal, move_selected_by, selected_items};
@@ -639,10 +591,12 @@ pub use pin_rows::{
 };
 pub use pin_table_edit::{add_table_pin, apply_bulk, apply_paste, drop_pin_selection, remove_pins};
 pub use pin_table_ui::{
-    PasteDraft, PasteField, PasteMode, PastedRow, PinTableMsg, PinTableUi, parse_mm, paste_preview,
-    read_mapped,
+    PasteDraft, PasteField, PasteMode, PastedRow, PinTableMsg, PinTableUi, comma_lengths, parse_mm,
+    paste_preview, read_mapped,
 };
 pub use props_ui::{PartChip, PartStep, SymbolPropsMsg, SymbolPropsTab, SymbolPropsUi};
 pub use rect_extent::{rect_end_for_extent, rect_extent};
 pub use rotation::*;
 pub use selection_history::{SymbolSelectionHistory, SymbolSelectionRecord};
+pub use selection_mask::SelectionMask;
+pub use snap_targets::{SnapHit, SnapSkip, SymbolSnapKind, SymbolSnapTargets, nearest_snap_target};

@@ -33,6 +33,14 @@ use crate::library::state::EditorAddress;
 /// before it falls back to a count.
 const MAX_NAMES_LISTED: usize = 5;
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many times this thread built
+    /// [`DocumentState::merged_refs`], the input of every reach walk.
+    pub(crate) static MERGED_REFS_BUILDS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
 /// A sheet that exists but could not be read or parsed, so its children are
 /// unknown.
 #[derive(Debug, Clone)]
@@ -154,7 +162,7 @@ pub(crate) struct SheetRefInputs {
 /// path is kept.
 ///
 /// The missing tail has no real spelling to collapse onto, so when its
-/// ancestor sits on a case-insensitive volume the tail is lowercased: `N` and
+/// ancestor sits on a case-insensitive volume the tail is case-folded: `N` and
 /// `n` are then one never-saved file (#771). A case-sensitive volume keeps
 /// the tail verbatim, so two names that differ only by case stay two files.
 fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
@@ -165,8 +173,7 @@ fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
         // never reach CreateFile either (#999): fold the path lexically from
         // here, exactly as when nothing canonicalises.
         if names_windows_device(current) {
-            let folded = PathBuf::from(current.to_string_lossy().to_lowercase());
-            return join_tail(folded, tail, true);
+            return join_tail(fold_text(current.as_os_str()).into(), tail, true);
         }
         if let Ok(real) = std::fs::canonicalize(current) {
             let fold = !tail.is_empty() && volume.ignores_case(&real);
@@ -184,18 +191,23 @@ fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
             // two spellings keeps a sheet open, under-merging could let Discard
             // All drop a sheet another project shares.
             _ => {
-                let folded = PathBuf::from(current.to_string_lossy().to_lowercase());
-                return join_tail(folded, tail, true);
+                return join_tail(fold_text(current.as_os_str()).into(), tail, true);
             }
         }
     }
 }
 
-/// `base` followed by `tail` (collected leaf-first), lowercased when `fold`.
+/// `text` case-folded as the path key folds it on a case-insensitive volume
+/// (`path_key::fold_name`, #3819), so the tail key and the path key agree.
+fn fold_text(text: &std::ffi::OsStr) -> String {
+    signex_types::path_key::fold_name(&text.to_string_lossy(), CaseFold::from_probe(true))
+}
+
+/// `base` followed by `tail` (collected leaf-first), case-folded when `fold`.
 fn join_tail(mut base: PathBuf, tail: Vec<&std::ffi::OsStr>, fold: bool) -> PathBuf {
     for name in tail.into_iter().rev() {
         if fold {
-            base.push(name.to_string_lossy().to_lowercase());
+            base.push(fold_text(name));
         } else {
             base.push(name);
         }
@@ -277,8 +289,9 @@ impl Refusals {
 }
 
 fn push_unique(into: &mut Vec<String>, from: impl IntoIterator<Item = String>) {
+    let mut seen: HashSet<String> = into.iter().cloned().collect();
     for item in from {
-        if !into.contains(&item) {
+        if seen.insert(item.clone()) {
             into.push(item);
         }
     }
@@ -521,6 +534,8 @@ impl DocumentState {
     /// resolve) UNIONED with the open engines' current ones. Engines are
     /// re-read here, so an edit made after the resolve started is seen. No IO.
     pub(crate) fn merged_refs(&self, sheet_refs: &SheetRefs) -> HashMap<PathBuf, Vec<String>> {
+        #[cfg(test)]
+        MERGED_REFS_BUILDS.with(|builds| builds.set(builds.get() + 1));
         let keys = &sheet_refs.keys;
         let engines = self.child_sheet_refs();
         let mut by_key: HashMap<String, (PathBuf, Vec<String>)> = HashMap::new();
@@ -566,6 +581,24 @@ impl DocumentState {
     /// Everything that makes `sheet_refs` stale, none when it is current.
     /// Reported together so the log says what actually changed (#771).
     pub(crate) fn stale_causes(&self, sheet_refs: &SheetRefs) -> Vec<StaleRefs> {
+        self.stale_causes_from(sheet_refs, None)
+    }
+
+    /// [`Self::stale_causes`] over `reach`, the [`Self::reach_sets`] of
+    /// `sheet_refs` the caller already walked, so a gate walks once.
+    pub(crate) fn stale_causes_with(
+        &self,
+        sheet_refs: &SheetRefs,
+        reach: &ReachSets,
+    ) -> Vec<StaleRefs> {
+        self.stale_causes_from(sheet_refs, Some(reach))
+    }
+
+    fn stale_causes_from(
+        &self,
+        sheet_refs: &SheetRefs,
+        reach: Option<&ReachSets>,
+    ) -> Vec<StaleRefs> {
         let open: Vec<ProjectId> = self.projects.iter().map(|p| p.id).collect();
         let mut causes = Vec::new();
         if !sheet_refs.is_current_for(&open) {
@@ -578,12 +611,14 @@ impl DocumentState {
         {
             causes.push(StaleRefs::NewDirtyDocument);
         }
-        if !sheet_refs.truncated
-            && !self
-                .reach_sets(sheet_refs)
-                .all_keys()
-                .all(|key| sheet_refs.walked.contains(key))
-        {
+        let all_walked =
+            |reach: &ReachSets| reach.all_keys().all(|key| sheet_refs.walked.contains(key));
+        let references_changed = !sheet_refs.truncated
+            && !match reach {
+                Some(reach) => all_walked(reach),
+                None => all_walked(&self.reach_sets(sheet_refs)),
+            };
+        if references_changed {
             causes.push(StaleRefs::ReferencesChanged);
         }
         causes
@@ -607,10 +642,28 @@ impl DocumentState {
     ///
     /// A row is `mine` only when its library file is one of the project's own
     /// library entries, no other open project lists the same library, and it
-    /// does not sit inside another open project's directory.
+    /// does not sit inside another open project's directory. The production
+    /// paths share one reach walk through `close_scan_with` (#3745); this
+    /// wrapper serves the tests.
+    #[cfg(test)]
     pub(crate) fn close_scan(
         &self,
         sheet_refs: &SheetRefs,
+        closing: usize,
+        rows: &[EditorAddress],
+        libraries: &[PathBuf],
+        draft_folds: &HashMap<PathBuf, CaseFold>,
+    ) -> CloseScan {
+        let reach = self.reach_sets(sheet_refs);
+        self.close_scan_with(sheet_refs, &reach, closing, rows, libraries, draft_folds)
+    }
+
+    /// [`Self::close_scan`] over `reach`, the [`Self::reach_sets`] of
+    /// `sheet_refs` the caller already walked.
+    pub(crate) fn close_scan_with(
+        &self,
+        sheet_refs: &SheetRefs,
+        reach: &ReachSets,
         closing: usize,
         rows: &[EditorAddress],
         libraries: &[PathBuf],
@@ -620,7 +673,6 @@ impl DocumentState {
             return CloseScan::default();
         };
         let keys = &sheet_refs.keys;
-        let reach = self.reach_sets(sheet_refs);
         let project_file = keys.key(&project.path);
         let mut scan = CloseScan::default();
         let primitives: HashSet<PathBuf> = self.unsaved_drafts().into_iter().collect();
@@ -661,12 +713,20 @@ impl DocumentState {
                 scan.kept.push(path.clone());
             }
         }
+        // Each project's library keys, built once, not per row.
+        let library_keys: Vec<HashSet<String>> = (0..self.projects.len())
+            .map(|i| self.library_keys(i, keys))
+            .collect();
         for row in rows {
             let library = keys.key(&row.library_path);
-            let own = self.library_keys(closing, keys).contains(&library);
-            let listed_elsewhere = (0..self.projects.len())
-                .filter(|i| *i != closing)
-                .any(|i| self.library_keys(i, keys).contains(&library));
+            let own = library_keys
+                .get(closing)
+                .is_some_and(|set| set.contains(&library));
+            let listed_elsewhere = library_keys
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != closing)
+                .any(|(_, set)| set.contains(&library));
             let inside_other = self
                 .projects
                 .iter()
@@ -773,6 +833,7 @@ mod tests {
             generator_version: String::new(),
             paper_size: "A4".to_string(),
             root_sheet_page: "1".to_string(),
+            grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
             symbols: Vec::new(),
             wires: Vec::new(),
             junctions: Vec::new(),
@@ -796,6 +857,7 @@ mod tests {
             drawing_placements: Default::default(),
             frame: Default::default(),
             page: Default::default(),
+            page_template: None,
             unknown: Default::default(),
             font_family: None,
             typst_release: None,
@@ -819,6 +881,7 @@ mod tests {
                 fields_autoplaced: false,
                 pins: Vec::new(),
                 instances: Vec::new(),
+                library_sheet: None,
             })
             .collect();
         let text = signex_types::format::SnxSchematic::new(sheet)
@@ -1038,6 +1101,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 extensions: Default::default(),
                 lib_symbols: Default::default(),
                 requirements: Default::default(),
@@ -1753,5 +1817,39 @@ mod tests {
             Some(&vec!["saved.snxsch".to_string()]),
             "`disk` holds the saved file's references; the engine's merge at use time",
         );
+    }
+
+    /// #3745: merging an untrusted sheet's references is linear, not
+    /// quadratic, and keeps first-seen order.
+    #[test]
+    fn merging_many_references_keeps_order_and_stays_fast() {
+        let mut into = vec!["a".to_string(), "b".to_string()];
+        let many = (0..100_000).map(|n| format!("sheet-{n}.snxsch"));
+        let started = std::time::Instant::now();
+        push_unique(
+            &mut into,
+            ["b".to_string(), "c".to_string()].into_iter().chain(many),
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        assert_eq!(&into[..4], ["a", "b", "c", "sheet-0.snxsch"]);
+        assert_eq!(into.len(), 100_003);
+    }
+
+    /// #3819: on a case-insensitive volume a never-saved tail is folded with
+    /// the path key's fold, so spellings the volume treats as one file get
+    /// one key: a final sigma (`Σ` before `_` lowercases to `ς`, the fold
+    /// gives `σ`) and a long s (`ſ` folds to `s`).
+    #[test]
+    fn a_missing_tail_folds_final_sigma_and_long_s_as_the_path_key_does() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut volume = VolumeCase::new(|_| true);
+        let mut key = |name: &str| real_path(&tmp.path().join("new").join(name), &mut volume);
+
+        assert_eq!(
+            key("\u{39f}\u{394}\u{39f}\u{3a3}_1.snxsch"),
+            key("\u{3bf}\u{3b4}\u{3bf}\u{3c3}_1.snxsch")
+        );
+        assert_eq!(key("\u{17f}heet.snxsch"), key("SHEET.snxsch"));
+        assert_ne!(key("sheet.snxsch"), key("other.snxsch"));
     }
 }

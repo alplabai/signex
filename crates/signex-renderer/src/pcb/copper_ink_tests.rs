@@ -376,3 +376,38 @@ fn an_npth_pad_draws_only_its_opening() {
     assert_eq!(scene.top_polygons[2].fill_color, opening);
     assert_eq!(scene.top_polygons[2].vertices, snapshot.pads[2].outline);
 }
+
+/// #3499: on an active layer whose ring was removed, a via and a
+/// through-hole pad draw only their barrel (the hole), no ring; on another
+/// layer the ring is drawn.
+#[test]
+fn a_removed_ring_draws_only_the_barrel_on_its_layer() {
+    let opening = board_theme().color(ColorSlot::BoardOpening);
+    let mut board = board();
+    board.vias[0].removed_rings = vec!["Inner1Copper".into()];
+    board.footprints[0].pads[2].removed_rings = vec!["Inner1Copper".into()];
+    let mut view = PcbLayerView::default();
+    view.set_active(CopperLayer::Inner(
+        signex_types::pcb_layer::InnerCopper::new(1).expect("inner"),
+    ));
+    let snapshot = PcbSnapshot::from_board_with_view(&board, &view);
+    assert_eq!(snapshot.vias[0].diameter_mm, 0.4, "as wide as the drill");
+    let scene = scene_of(&snapshot);
+    assert_eq!(scene.circles.len(), 1, "the hole alone");
+    assert_eq!(scene.circles[0].color, opening);
+    assert!((scene.circles[0].radius - 0.2).abs() < 1e-6);
+    let tht = snapshot
+        .pads
+        .iter()
+        .find(|p| p.pad_type == PadType::Thru)
+        .expect("the THT pad");
+    for v in &tht.outline {
+        let r = ((v[0] - tht.center[0]).powi(2) + (v[1] - tht.center[1]).powi(2)).sqrt();
+        assert!(r <= 0.5 + 1e-4, "the barrel, not the 0.9 mm pad: {r}");
+    }
+
+    view.set_active(CopperLayer::Top);
+    let top = PcbSnapshot::from_board_with_view(&board, &view);
+    assert_eq!(top.vias[0].diameter_mm, 0.8, "the ring kept on top");
+    assert_eq!(scene_of(&top).circles.len(), 2, "ring and hole");
+}

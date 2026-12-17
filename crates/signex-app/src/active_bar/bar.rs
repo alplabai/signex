@@ -3,7 +3,7 @@
 //! a bus is drawn.
 
 use iced::widget::{Widget, svg};
-use iced::{Background, Border, Element, Length, Theme};
+use iced::{Element, Length};
 use signex_i18n::{I18n, MessageId, ids};
 use signex_types::corner::CornerMode;
 use signex_types::theme::{ThemeId, ThemeTokens};
@@ -14,6 +14,7 @@ use super::{ActiveBarAction, ActiveBarMenu, ActiveBarMsg, action_enabled, glyphs
 use super::{DIRECTIVES_DEFAULT_ACTION, layout};
 use crate::app::Tool;
 use crate::icons as ic;
+use crate::kit::{bar_faces, inset, surface};
 use crate::styles::{self, Radii, Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -89,30 +90,16 @@ fn corner_pill(
                     .align_x(iced::alignment::Horizontal::Center),
             )
             .width(Length::FillPortion(1))
-            .padding([SP.xs, 0.0])
+            .padding(inset::vertical(SP.xs))
             .on_press(corner_cell_message(cell, mode))
-            .style(move |_: &Theme, _| button::Style {
-                background: lit.then_some(Background::Color(raised)),
-                border: Border {
-                    radius: radius.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            })
+            .style(bar_faces::lit_cell(lit.then_some(raised), radius))
             .boxed()
         })
         .collect();
     iced::widget::container(iced::widget::Row::with_children(cells).spacing(PILL_INSET))
         .width(Length::Fixed(layout::draw_mode_pill_width(m)))
         .padding(PILL_INSET)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(Background::Color(sunken)),
-            border: Border {
-                radius: radius.into(),
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(sunken), radius))
         .boxed()
 }
 

@@ -75,6 +75,13 @@ impl LibraryState {
             .then_some(kind)
     }
 
+    /// Whether the mounted library at `root` is the stock mount `update`
+    /// recorded in `stock_library`. Safe in `view`: unlike
+    /// [`Self::is_stock_root`], no path is resolved on disk.
+    pub(crate) fn is_stock_mount(&self, root: &Path) -> bool {
+        self.stock_library.as_deref() == Some(root)
+    }
+
     /// Mounted libraries that accept writes, as `(.snxlib path, name)`.
     pub fn writable_libraries(&self) -> Vec<(&Path, &str)> {
         self.open_libraries
@@ -117,7 +124,7 @@ impl LibraryState {
         self.library_at(root)
             .is_some_and(|lib| lib.root_dir().is_some())
             && !self.is_read_only(root)
-            && !self.is_stock_root(root)
+            && !self.is_stock_mount(root)
             && !self.is_server_library_at(root)
     }
 

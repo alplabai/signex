@@ -93,10 +93,13 @@ group whole_struct 36
 group accessors 8
 
 # what: the open documents, their engines, ids, epochs and caches.
-# evidence: 110 on e72fe7d47, one of them in the `impl DocumentState` block of
-#   app/compiled_design/stale.rs, which is outside app/state/.
+# evidence: 107 on rv2/b01-i3734 (108 on #3775: two Export Job writes in
+#   output_job/document.rs became DocumentState ops, state/output_jobs.rs; the
+#   blocking Exclude save is test-only now, one write fewer). One of the 107 is
+#   in the `impl DocumentState` block of app/compiled_design/stale.rs, outside
+#   app/state/.
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 110
+group documents 107
 field documents document_ids
 field documents engines
 field documents boards
@@ -119,12 +122,13 @@ field documents ownership
 field documents reuse_blocks
 
 # what: the editor drafts: symbol, footprint and component row.
-# evidence: 112 on e72fe7d47: 21 calls of the three counted-method row
-#   accessors below (row_editor_mut 18, close_row_editor 2, open_row_editor 1),
-#   the three `&mut self.document_state.row_drafts` inside them
-#   (app/row_editors.rs), and 88 field writes.
+# evidence: 109 on rv2/b01-i3734 (112 on e72fe7d47: 21 calls of the three
+#   counted-method row accessors below, row_editor_mut 18, close_row_editor 2,
+#   open_row_editor 1, the three `&mut self.document_state.row_drafts` inside
+#   them in app/row_editors.rs, and 88 field writes). The blocking primitive
+#   save and its preview refreshes are test-only now, three writes fewer.
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 112
+group drafts 109
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
@@ -151,6 +155,20 @@ counted-method drafts close_row_editor
 group dirty 0
 field dirty dirty_docs
 
+# what: admission: the membership with each member's ceiling, the
+#   configurator's person and the service check (ADR-0008 D6, D7; #3720),
+#   and the open consent tickets (D7).
+# evidence: 0: `admission` and `consents` are pub(crate), built once in the
+#   DocumentState literal of app/bootstrap/new.rs and changed only inside
+#   app/core/ports/admission/; the tickets' operations
+#   (app/core/ports/admission/tickets.rs) are called only from
+#   app/state/consent.rs.
+# principle: who may act is core state (ADR-0006 "Admission and confine
+#   (N12)": admission lives in the core).
+group admission 0
+field admission admission
+field admission consents
+
 # what: the project histories and undo groups.
 # evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
@@ -164,19 +182,33 @@ field histories next_undo_group
 field histories undo_depth
 
 # what: the agent journal.
-# evidence: 37 on e72fe7d47, mostly app/command/agent_edits/.
+# evidence: 33 on 30d8fe0e024, mostly app/command/agent_edits/ (35 on
+#   0210bd8e81e; the agent-step records go through
+#   DocumentState::record_agent_step since #3895, so the copies in
+#   group_run.rs and single.rs went. 37 on e72fe7d47; run_with_reads runs
+#   through with_gui_reads, which already sets and clears
+#   `agent_edits.reads`, so its two copies of the write went, #3741).
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
-group agent_journal 37
+group agent_journal 33
 field agent_journal agent_edits
 
-# what: the kept ERC check runs.
-# evidence: 3 on e72fe7d47.
-# principle: check results are core state (ADR-0006 slice table, #2199).
+# what: the kept ERC check runs, the ERC run state and results (#2448), the
+#   machine's rule set (#2448) and the board DRC run state (#2449).
+# evidence: 3 on e72fe7d47; `erc`, `machine_rules` and `pcb_drc` add none,
+#   their writers are the `impl DocumentState` methods of
+#   app/state/erc_run.rs, app/state/machine_rules.rs and app/state/pcb_drc.rs.
+# principle: check results and rule profiles are core state (ADR-0006 slice
+#   table, "Checks hold run state only", #2199; option (a) of #2448).
 group check_results 3
 field check_results check_runs
+field check_results erc
+field check_results machine_rules
+field check_results pcb_drc
 
-# what: the loaded projects, their ids and the setup profiles.
-# evidence: 33 on e72fe7d47.
+# what: the loaded projects, their ids and the setup profiles, and the open
+#   libraries' files a footprint's project is read from (#3803).
+# evidence: 33 on e72fe7d47. The open libraries' files are written only by
+#   `DocumentState::replace_open_library_files` (app/state/), so they add none.
 # principle: ADR-0006 slice 4a; the profiles moved in by #3103 (#2412 item 2).
 group projects 33
 field projects projects
@@ -185,6 +217,7 @@ field projects next_project_id
 field projects project_fs
 field projects setup_profiles
 field projects removed_profile_names
+field projects open_library_files
 
 # what: the once-per-open notice ledgers and due flags.
 # evidence: 11 on e72fe7d47.
@@ -199,10 +232,12 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 182 on e72fe7d47, most through the `&mut self` methods of
-#   document_saves, autosave and pending_path_ops.
+# evidence: 178 on rv2/b01-i3734 (181 on rv/b01-i3734, 182 on e72fe7d47;
+#   autosave_pcb.rs calls the shared autosave write task; the blocking Exclude
+#   and primitive saves are test-only now, three writes fewer), most through
+#   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 182
+group owed_work 178
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave
@@ -216,6 +251,7 @@ field owed_work project_folder_renames
 field owed_work project_writes
 field owed_work moved_project_dirs
 field owed_work image_copies
+field owed_work save_as_landed_copies
 field owed_work branch_switch
 field owed_work projects_behind_disk
 field owed_work save_all_probes

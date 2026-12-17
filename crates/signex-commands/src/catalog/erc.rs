@@ -13,6 +13,7 @@ pub(super) const ERC: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::RUNS_HEADLESS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -24,6 +25,7 @@ pub(super) const ERC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::CHECK_ERC,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -34,6 +36,7 @@ pub(super) const ERC: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Live ERC (#1288, Caner 2026-11-25): on by default; this turns the
@@ -47,6 +50,8 @@ pub(super) const ERC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::TOGGLE_LIVE_ERC,
+        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // A dot on every pin end of the sheet that lies inside a wire with none

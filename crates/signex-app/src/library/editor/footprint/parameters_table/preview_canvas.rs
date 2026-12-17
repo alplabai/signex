@@ -10,7 +10,7 @@
 use iced::mouse;
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{column, container, row};
-use iced::{Border, Color, Element, Length, Point, Rectangle, Renderer, Theme, Widget as _};
+use iced::{Color, Element, Length, Point, Rectangle, Renderer, Theme, Widget as _};
 use signex_i18n::{Arg, I18n, Localized, ids, t};
 use signex_sketch::unit::Quantity;
 use signex_types::theme::ThemeTokens;
@@ -86,15 +86,11 @@ fn live_card<'a>(
         .padding(SP.s)
         .width(Length::FillPortion(portion))
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: 1.0,
-                color: border,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            None,
+            border,
+            Radii::GRAPHITE.card,
+        ))
         .boxed()
 }
 

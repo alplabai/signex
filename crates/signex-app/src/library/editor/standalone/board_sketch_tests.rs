@@ -74,7 +74,7 @@ fn sized_canvas_texts(
     let tokens = theme_tokens(theme);
     let i18n = signex_i18n::I18n::en_us();
     lay_out_texts(
-        view_board_sketch(&session.editor, &tokens, &i18n, None, size),
+        view_board_sketch(&session.editor, &tokens, &i18n, None, size, true),
         Size::new(width, 800.0),
     )
     .into_iter()

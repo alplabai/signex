@@ -54,7 +54,7 @@ impl Signex {
             return Task::none();
         };
         let target = target_of(paths);
-        self.finish_waiting_command(waiting, &target, |app| {
+        self.finish_completed_command(waiting, &target, |app| {
             CommandOutcome::Answered(app.gerber_viewer_answer())
         })
     }
@@ -70,7 +70,7 @@ impl Signex {
             return Task::none();
         };
         let target = target_of(paths);
-        self.finish_waiting_command(waiting, &target, |_| CommandOutcome::Disabled { reason })
+        self.finish_completed_command(waiting, &target, |_| CommandOutcome::Disabled { reason })
     }
 
     /// What the Gerber Viewer shows, as `open_gerber_viewer` answers it:
@@ -101,7 +101,7 @@ impl Signex {
             .package
             .not_read
             .iter()
-            .map(|problem| problem.at.file.as_str())
+            .map(|problem| &*problem.at.file)
             .collect();
         let problems: Vec<Value> = open
             .package

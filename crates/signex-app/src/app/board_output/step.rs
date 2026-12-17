@@ -86,14 +86,30 @@ pub(crate) struct StepContext {
     header: StepHeader,
     product: String,
     include_vias: bool,
+    /// Hears the kernel's progress and can stop it (#2498); `None` leaves
+    /// the model unwatched.
+    watch: Option<Box<dyn BuildWatch + Send>>,
 }
 
 impl StepContext {
+    /// The context with `watch` hearing the model's progress and able to
+    /// stop it: Fabrication Outputs' Generate (#2498).
+    pub(crate) fn watched_by(mut self, watch: Box<dyn BuildWatch + Send>) -> Self {
+        self.watch = Some(watch);
+        self
+    }
+
     /// The context with the via drills cut into the board body, or left
-    /// out (#2498).
+    /// out (#2498); left out is the default.
     pub(crate) fn with_vias(mut self, include_vias: bool) -> Self {
         self.include_vias = include_vias;
         self
+    }
+
+    /// Whether the via drills are cut into the board body (for tests).
+    #[cfg(test)]
+    pub(crate) fn includes_vias(&self) -> bool {
+        self.include_vias
     }
 }
 
@@ -159,7 +175,7 @@ impl Signex {
         let board = board.to_path_buf();
         let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
             let progress = out.clone();
-            let worker = tokio::task::spawn_blocking(move || {
+            let worker = crate::io_ports::worker::run_job(move || {
                 let mut watch = StepWatch {
                     cancel,
                     progress,
@@ -221,8 +237,8 @@ impl Signex {
     }
 
     /// What the STEP model of `pcb` is made from besides the board, for a
-    /// file named `file_name` whose product is `product`; the vias are cut
-    /// unless [`StepContext::with_vias`] says otherwise.
+    /// file named `file_name` whose product is `product`; the vias are left
+    /// out unless [`StepContext::with_vias`] says otherwise.
     pub(crate) fn step_context(
         &self,
         pcb: &PcbBoard,
@@ -253,7 +269,8 @@ impl Signex {
                 system: format!("Signex {}", env!("CARGO_PKG_VERSION")),
             },
             product,
-            include_vias: true,
+            include_vias: false,
+            watch: None,
         }
     }
 
@@ -348,7 +365,7 @@ impl BuildWatch for StepWatch {
 
 /// The whole export's percent: the board body is the first half, the
 /// file's faces the second.
-pub(super) fn overall_percent(stage: BuildStage, done: usize, total: usize) -> u8 {
+pub(crate) fn overall_percent(stage: BuildStage, done: usize, total: usize) -> u8 {
     let part = if total == 0 {
         1.0
     } else {
@@ -380,12 +397,18 @@ pub(crate) fn make_step_of(
 }
 
 /// [`make_step_of`], `watch` hearing the kernel's progress and able to stop
-/// it.
+/// it; a watch the context carries ([`StepContext::watched_by`]) hears it
+/// instead.
 fn make_step_watched(
     board: &PcbBoard,
-    context: StepContext,
+    mut context: StepContext,
     watch: &mut dyn BuildWatch,
 ) -> Result<BoardStepBuilt, String> {
+    let mut own = context.watch.take();
+    let watch: &mut dyn BuildWatch = match own.as_mut() {
+        Some(own) => own.as_mut(),
+        None => watch,
+    };
     let read = read_models(&context.sources, &context.open_libraries);
     let models: HashMap<_, _> = read.models.into_iter().collect();
     let step = board_step_watched(

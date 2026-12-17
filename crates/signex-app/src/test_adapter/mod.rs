@@ -116,7 +116,7 @@ impl TestAdapter {
         let disk = TestDisk::new(root.path().to_path_buf());
         let mut app = Box::new(Signex::new().0);
         // Dialogs answer nothing, launches and git commits are refused.
-        app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+        app.configure_headless(Default::default());
         app.ui_state.first_run_tour_open = false;
         app.document_state.document_saves = DocumentSaves::new(disk.clone());
         let limits = DriverLimits {
@@ -244,7 +244,7 @@ fn parse(id: &str, args: &[&str]) -> Result<(AppCommandId, CommandArgs), Outcome
     }
     let parsed = CommandArgs::parse_operands(&command, args).map_err(|error| Outcome::Refused {
         kind: RefusalKind::Operands,
-        reason_en: error.to_string(),
+        reason_en: error.render_en_us(),
     })?;
     Ok((command, parsed))
 }

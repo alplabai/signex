@@ -62,13 +62,17 @@ pub struct DocStamp {
     pub revision: u64,
 }
 
+/// The bit that marks a byte-hash stamp. Revision counters count up from 1
+/// and never reach it, so a hash never equals a revision of the same path.
+const BYTES_STAMP_BIT: u64 = 1 << 63;
+
 impl DocStamp {
     /// The stamp of a document with no revision counter (a symbol or
     /// footprint editor): a hash of the bytes the sidecar would hold, so an
     /// unchanged draft is not rewritten.
     pub fn of_bytes(bytes: &[u8]) -> Self {
         Self {
-            revision: sidecar::bytes_hash(bytes),
+            revision: sidecar::bytes_hash(bytes) | BYTES_STAMP_BIT,
         }
     }
 }
@@ -324,8 +328,13 @@ pub struct AutosaveState {
     /// path the read was issued for, and where the document lives now.
     restoring: HashMap<PathBuf, PathBuf>,
     /// Documents due a fresh copy even if unchanged since their last write:
-    /// a released move may still hold that copy under an older key.
+    /// a released move may still hold that copy under an older key, or the
+    /// document changed without moving its stamp (a new document id).
     due_write: HashSet<PathBuf>,
+    /// Documents whose running write took the content from before such a
+    /// change: the write landing does not settle the fresh copy they owe.
+    #[serde(skip)]
+    outdated_in_flight: HashSet<PathBuf>,
 }
 
 /// The recovery directory under the per-user config root, if the platform
@@ -359,6 +368,18 @@ impl AutosaveState {
             && !self.in_flight.contains_key(path)
             && !self.removing.contains_key(path)
             && (self.due_write.contains(path) || self.written.get(path) != Some(&Some(stamp)))
+    }
+
+    /// The document at `path` changed without its stamp moving (it was
+    /// given a new document id, #3734): a copy written or being written
+    /// holds the old content, so the next tick writes a fresh one.
+    pub fn copy_outdated(&mut self, path: &Path) {
+        if self.in_flight.contains_key(path) {
+            self.outdated_in_flight.insert(path.to_path_buf());
+            self.due_write.insert(path.to_path_buf());
+        } else if self.written.contains_key(path) {
+            self.due_write.insert(path.to_path_buf());
+        }
     }
 
     /// A barrier over every write and removal handed out so far (quit
@@ -501,6 +522,17 @@ impl AutosaveState {
         if let Some(superseded) = self.in_flight.get(path) {
             superseded.store(true, Ordering::SeqCst);
         }
+        // A write that started before a rename into `path` runs under its
+        // old key; it is just as stale.
+        let renamed = self
+            .forwarded
+            .iter()
+            .filter(|(_, new)| new.as_path() == path);
+        for (old, _) in renamed {
+            if let Some(superseded) = self.in_flight.get(old) {
+                superseded.store(true, Ordering::SeqCst);
+            }
+        }
     }
 
     /// A write for `path` starts. The returned flag is shared with the
@@ -514,16 +546,26 @@ impl AutosaveState {
 
     /// A write finished. Returns true when it was superseded by a save.
     pub fn finish(&mut self, path: &Path, stamp: DocStamp, ok: bool) -> bool {
-        let key = self
-            .forwarded
-            .remove(path)
-            .unwrap_or_else(|| path.to_path_buf());
+        let forwarded = self.forwarded.remove(path);
+        let key = forwarded.clone().unwrap_or_else(|| path.to_path_buf());
         let superseded = self
             .in_flight
             .remove(path)
             .is_some_and(|flag| flag.load(Ordering::SeqCst));
+        if superseded && forwarded.is_some() {
+            // The copy at `path` is this write's and stale: its owed move
+            // removes it instead of carrying it to the saved document.
+            for owed in self.moves.iter_mut().filter(|m| m.old == path) {
+                owed.this_run = true;
+            }
+        }
+        let outdated = self.outdated_in_flight.remove(path);
         if ok && !superseded {
-            self.due_write.remove(&key);
+            if outdated {
+                self.due_write.insert(key.clone());
+            } else {
+                self.due_write.remove(&key);
+            }
             self.written.insert(key, Some(stamp));
         }
         superseded
@@ -625,6 +667,9 @@ pub fn subscription(enabled: bool, moves_owed: bool) -> Subscription<AutosaveMsg
         Subscription::none()
     }
 }
+
+#[cfg(test)]
+mod fold_tests;
 
 #[cfg(test)]
 mod tests {
@@ -814,6 +859,20 @@ mod tests {
             "recorded under b"
         );
         assert_eq!(started(&mut state), [(a.into(), b.into())]);
+    }
+
+    #[test]
+    fn a_save_after_a_rename_supersedes_the_write_running_under_the_old_name() {
+        let (a, b) = (Path::new("a"), Path::new("b"));
+        let mut state = AutosaveState::default();
+        let superseded = state.begin(a);
+        state.rekey(a, b);
+        state.saved(b);
+        assert!(superseded.load(Ordering::SeqCst), "the write task drops it");
+        assert!(state.finish(a, DocStamp::of_bytes(b"x"), true));
+        let (start, obsolete) = state.take_moves();
+        assert!(start.is_empty(), "the stale copy is not moved to b");
+        assert_eq!(obsolete, [PathBuf::from(a)]);
     }
 
     #[test]

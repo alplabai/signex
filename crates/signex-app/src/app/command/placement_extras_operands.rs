@@ -9,14 +9,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use iced::Task;
 use serde_json::json;
 
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The `path` operand.
 pub(super) fn path_operand(args: &CommandArgs) -> Result<PathBuf, String> {
@@ -77,7 +76,7 @@ pub(super) fn import_graphics(app: &mut Signex, args: &CommandArgs) -> Ran {
         let graphics = signex_engine::drawings_from_dxf(
             &dxf,
             app.imported_graphics_width_mm(),
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         )
         .map(Arc::new)
         .map_err(|error| format!("{}: {error}", path.display()));

@@ -20,6 +20,7 @@ use super::icons::{Icon, icon};
 use super::{Look, SP, TS};
 use crate::app::gerber_viewer::state::{GerberViewerState, LengthUnit};
 use crate::app::gerber_viewer::{CompareMsg, GerberViewerMsg, MeasureMsg};
+use crate::kit::inset;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -162,7 +163,7 @@ fn measure<'a>(look: Look<'a>, viewer: &GerberViewerState) -> Element<'a, Gerber
     };
     // The ruler, the name and the M key cap (mockup row 193c).
     let cap = container(text(UserText::new(key)).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .style(crate::styles::key_cap(look.tokens));
     let face = row![
         icon(Icon::Ruler, TS.body, ink),

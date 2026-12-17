@@ -6,7 +6,7 @@
 //! editable drawings stay in document tabs, dialogs and the Rules tab.
 
 use iced::widget::{Space, Widget, row};
-use iced::{Background, Border, Color, Element, Length, Theme};
+use iced::{Color, Element, Length};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::property_illustration::inert_illustration;
@@ -18,6 +18,7 @@ use super::kit::{
     PX, caption, card, card_width, check, cycles, footer_row, header, list_row, small_button,
 };
 use super::{BOARD_GRID_PRESETS_MM, BoardPopoverEvent, BoardPopoverKind, GridChoice};
+use crate::kit::bar_faces;
 use crate::styles::tokens::{input_bg, input_border, resolve};
 use crate::styles::{Radii, ti};
 
@@ -94,7 +95,7 @@ pub(super) fn view<'a>(
                 .color(ink)
                 .wrapping(iced::widget::text::Wrapping::None),
         ]
-        .spacing(4.0 * PX)
+        .spacing(bar_faces::POP_GAP)
         .align_y(iced::Alignment::Center);
         if let Some(mil) = whole_mil(mm) {
             body = body.push(caption(
@@ -122,7 +123,7 @@ pub(super) fn view<'a>(
             .size(TS.body)
             .color(ink),
     ]
-    .spacing(8.0 * PX)
+    .spacing(bar_faces::POP_GAP_WIDE)
     .align_y(iced::Alignment::Center);
     parts.push(list_row(None, visible.boxed(), None, None, tokens));
     let snap = row![
@@ -135,7 +136,7 @@ pub(super) fn view<'a>(
             .size(TS.body)
             .color(ink),
     ]
-    .spacing(8.0 * PX)
+    .spacing(bar_faces::POP_GAP_WIDE)
     .align_y(iced::Alignment::Center)
     .width(Length::Fill);
     parts.push(footer_row(
@@ -199,24 +200,18 @@ fn custom_row<'a>(
     .on_submit(BoardPopoverEvent::CustomGridSubmitted)
     .font(mono_font())
     .size(TS.body)
-    .padding([1.0 * PX, 4.0 * PX])
+    .padding(bar_faces::pop_field_pad())
     .width(FIELD_W)
-    .style(move |_: &Theme, status| signex_widgets::text_input::Style {
-        background: Background::Color(field_bg),
-        border: Border {
-            width: 1.0,
-            color: match (refused, status) {
-                (true, _) => err,
-                (false, signex_widgets::text_input::Status::Focused { .. }) => accent,
-                _ => line,
-            },
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
+    .style(bar_faces::focus_edged_input(
+        field_bg,
+        if refused { (err, err) } else { (line, accent) },
+        Radii::GRAPHITE.small,
+        bar_faces::InputInk {
+            placeholder: muted,
+            value: if refused { err } else { ink },
+            selection: Color { a: 0.4, ..accent },
         },
-        placeholder: muted,
-        value: if refused { err } else { ink },
-        selection: Color { a: 0.4, ..accent },
-    });
+    ));
     let body = row![
         text(t!(i18n, ids::BOARD_STATUS_GRID_CUSTOM))
             .size(TS.body)
@@ -228,7 +223,7 @@ fn custom_row<'a>(
             .font(mono_font())
             .color(muted),
     ]
-    .spacing(4.0 * PX)
+    .spacing(bar_faces::POP_GAP)
     .align_y(iced::Alignment::Center);
     list_row(None, body.boxed(), None, None, tokens)
 }

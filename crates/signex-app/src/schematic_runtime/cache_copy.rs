@@ -38,6 +38,9 @@ pub(crate) fn copy_invalidated(
         // A net's parameter list is not drawn on the canvas (Properties reads
         // it from the document), so there is nothing here to refresh (#3482).
         net_parameters: _,
+        // Not drawn: operand placements read the sheet grid from the engine
+        // (#2874).
+        grid_mm: _,
         paper_size,
         font_family,
         typst_release,
@@ -62,6 +65,7 @@ pub(crate) fn copy_invalidated(
         drawing_placements,
         frame,
         page,
+        page_template,
         variables,
     } = src;
 
@@ -129,6 +133,7 @@ pub(crate) fn copy_invalidated(
         dst.root_sheet_page.clone_from(root_sheet_page);
         dst.frame = *frame;
         dst.page = *page;
+        dst.page_template.clone_from(page_template);
         // A sheet-variable edit rides the PAPER patch with the title block.
         dst.variables.clone_from(variables);
     }

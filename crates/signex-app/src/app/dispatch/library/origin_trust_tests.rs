@@ -111,6 +111,31 @@ fn a_second_unconfirmed_origin_asks_again() {
     assert_eq!(card_origin(&app), Some(origin_of(&url_b).unwrap()));
 }
 
+/// A File Changed on Disk card waiting for its re-check holds the card
+/// slot: the trust card does not go up ahead of it, and the library is
+/// reported in Messages as when another card is up (#3776).
+#[test]
+fn a_disk_card_waiting_for_its_recheck_keeps_the_trust_card_back() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let (url, seen) = server();
+    let (file, _) = database_file(dir.path(), &url, "@signex-keychain:team");
+    let (mut app, _boot) = Signex::new();
+    let job = dir.path().join("fab.snxout");
+    app.document_view.hold_slot_for_a_disk_card_recheck(&job);
+    let since = crate::diagnostics::newest_entry_id();
+
+    finish_unconfirmed(&mut app, &file, &url, MountIntent::OpenBrowserTab);
+
+    assert!(
+        app.document_view.error_notice.is_none(),
+        "no card goes up ahead of the re-check"
+    );
+    assert!(app.document_view.disk_card_recheck.is_some());
+    assert!(said_since(since, "is not confirmed yet"), "Messages line");
+    assert_eq!(seen.load(Ordering::SeqCst), 0, "nothing was sent");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn confirm_saves_the_origin_and_mounts_again() {
     let dir = tempfile::tempdir().unwrap();

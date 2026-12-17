@@ -22,6 +22,10 @@ impl Signex {
         self.ui_state.erc_profile_menu_open = false;
         self.ui_state.pending_profile_update = None;
         self.ui_state.save_profile_dialog = None;
+        // The Layout page's draft goes with the dialog, which opens on Rules
+        // next time unless a layout row opens it (#3666).
+        self.ui_state.schematic_layout.page = None;
+        self.ui_state.schematic_layout.erc_page = Default::default();
         self.close_detached_modal(super::super::super::state::ModalId::ErcDialog)
     }
 
@@ -240,6 +244,9 @@ impl Signex {
             }
             ModalId::ParameterImport => {
                 Some(crate::app::parameter_io::ParameterIoMsg::PreviewCancelled.into())
+            }
+            ModalId::PinImport => {
+                Some(crate::app::pin_import::PinImportMsg::PreviewCancelled.into())
             }
             ModalId::Preferences => Some(Message::Preferences(PreferencesMsg::Close)),
             ModalId::PrintPreview => Some(Message::PrintPreview(PrintPreviewMsg::Close)),
@@ -493,6 +500,10 @@ pub(crate) fn modal_size(modal: ModalId) -> iced::Size {
             crate::styles::chrome_px(620.0),
             crate::styles::chrome_px(460.0),
         ),
+        ModalId::PinImport => iced::Size::new(
+            crate::styles::chrome_px(720.0),
+            crate::styles::chrome_px(560.0),
+        ),
         ModalId::Preferences => iced::Size::new(900.0, 620.0),
         // One size for the window and the fallback card (mockup row 21).
         ModalId::NewProject => {
@@ -577,6 +588,7 @@ pub(crate) fn modal_is_fixed(modal: ModalId) -> bool {
         | ModalId::NetColorPalette
         | ModalId::ParameterManager
         | ModalId::ParameterImport
+        | ModalId::PinImport
         | ModalId::Preferences
         | ModalId::FindReplace
         | ModalId::PrintPreview

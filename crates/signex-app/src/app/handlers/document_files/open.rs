@@ -168,9 +168,9 @@ impl Signex {
             .pending_opens
             .remove_untracked(&project_path);
         self.document_state.new_project_writes.remove(&project_path);
-        if self.finish_dialog_create(&project_path, &result) {
+        let Some(closed) = self.finish_dialog_create(&project_path, &result) else {
             return iced::Task::none();
-        }
+        };
         let written = match result {
             Ok(written) => written,
             Err(error) => {
@@ -179,10 +179,10 @@ impl Signex {
             }
         };
         match self.open_new_project(&written) {
-            Ok(task) => task,
+            Ok(task) => iced::Task::batch([closed, task]),
             Err(error) => {
                 self.report_new_project_failure(&format!("{error:#}"));
-                iced::Task::none()
+                closed
             }
         }
     }
@@ -228,7 +228,7 @@ impl Signex {
         };
         iced::Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     crate::sample_project::ensure_extracted(&root)
                         .map(|_| root)
                         .map_err(|error| format!("{error:#}"))
@@ -341,6 +341,8 @@ impl Signex {
             "snxlib" => self.handle_open_library_browser(path),
             // A block diagram opens in its own tab (mockup row 171).
             "snxblk" => self.open_block_diagram_file(path),
+            // A BOM Studio snapshot opens read-only (#2793, mockup row 113).
+            "snxbom" => self.open_bom_snapshot_file(path),
             _ => anyhow::bail!("unsupported file type: .{ext}"),
         };
 
@@ -696,6 +698,7 @@ impl Signex {
             companion_mounts,
             iced::Task::perform(
                 async move {
+                    // ast-grep-ignore: no-raw-blocking-spawn (read_and_parse_schematic does file IO itself; census edit rule)
                     tokio::task::spawn_blocking(move || read_and_parse_schematic(&read_path))
                         .await
                         .unwrap_or_else(|e| Err(format!("spawn_blocking: {e}")))
@@ -775,6 +778,7 @@ impl Signex {
             companion_mounts,
             iced::Task::perform(
                 async move {
+                    // ast-grep-ignore: no-raw-blocking-spawn (read_and_parse_pcb does file IO itself; census edit rule)
                     tokio::task::spawn_blocking(move || read_and_parse_pcb(&read_path))
                         .await
                         .unwrap_or_else(|e| Err(format!("spawn_blocking: {e}")))

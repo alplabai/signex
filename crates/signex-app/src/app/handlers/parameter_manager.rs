@@ -116,9 +116,9 @@ impl Signex {
                 is_focused,
             } => {
                 let cell = ParameterCell {
-                    sheet: Some(sheet),
+                    sheet: Some(sheet.to_path_buf()),
                     symbol: symbol_uuid,
-                    key,
+                    key: key.to_string(),
                 };
                 let editing = &mut self.ui_state.parameter_table.editing;
                 if is_focused {
@@ -130,6 +130,7 @@ impl Signex {
             }
             ParameterManagerMsg::TableScrolled { pane, x, y } => follow_table_scroll(pane, x, y),
             ParameterManagerMsg::Io(msg) => self.dispatch_parameter_io(msg),
+            ParameterManagerMsg::PinImport(msg) => self.dispatch_pin_import(msg),
         }
     }
 
@@ -139,6 +140,12 @@ impl Signex {
     /// one), by path, then the closed sheets of the project read for it, by
     /// path. Empty without an active schematic.
     pub(crate) fn parameter_sheets(&self) -> Vec<PathBuf> {
+        self.parameter_sheets_listing(&self.listed_closed_sheets())
+    }
+
+    /// [`Self::parameter_sheets`] with `listed`, the closed sheets read for
+    /// All sheets the caller took.
+    fn parameter_sheets_listing(&self, listed: &[(&Path, &SchematicSheet)]) -> Vec<PathBuf> {
         let docs = &self.document_state;
         let Some(active) = docs.active_path.clone() else {
             return Vec::new();
@@ -149,28 +156,45 @@ impl Signex {
         if self.ui_state.parameter_table.scope == ParameterScope::ActiveSheet {
             return vec![active];
         }
+        let closed: Vec<PathBuf> = (listed.iter())
+            .map(|(path, _)| path.to_path_buf())
+            .collect();
+        let mut sheets = self.open_project_sheets(&active);
+        sheets.extend(closed);
+        sheets
+    }
+
+    /// `anchor` first, then every other open sheet of its project (for a
+    /// sheet outside any project, every other open sheet outside one), by
+    /// path.
+    pub(crate) fn open_project_sheets(&self, anchor: &Path) -> Vec<PathBuf> {
+        let docs = &self.document_state;
         let project_of = |path: &Path| docs.document_project(path).map(|p| p.id);
-        let owner = project_of(&active);
+        let owner = project_of(anchor);
         let mut others: Vec<PathBuf> = docs
             .engines
             .keys()
-            .filter(|path| **path != active && project_of(path) == owner)
+            .filter(|path| path.as_path() != anchor && project_of(path) == owner)
             .cloned()
             .collect();
         others.sort();
-        let closed: Vec<PathBuf> = (self.listed_closed_sheets().into_iter())
-            .map(|(path, _)| path.to_path_buf())
-            .collect();
-        std::iter::once(active)
+        std::iter::once(anchor.to_path_buf())
             .chain(others)
-            .chain(closed)
             .collect()
     }
 
     /// [`Self::parameter_sheets`] with each sheet's live document, its name
     /// and how its canvas draws designators.
     pub(crate) fn parameter_documents(&self) -> Vec<ParameterSheet<'_>> {
-        self.parameter_documents_of(&self.parameter_sheets())
+        self.parameter_documents_in(&self.shown_closed_pages())
+    }
+
+    /// [`Self::parameter_documents`] for the
+    /// [`Self::shown_closed_pages`] the caller took (#3736).
+    pub(crate) fn parameter_documents_in(&self, pages: &[PathBuf]) -> Vec<ParameterSheet<'_>> {
+        let listed = self.listed_closed_sheets_among(pages);
+        let sheets = self.parameter_sheets_listing(&listed);
+        self.parameter_documents_listing(&sheets, &listed)
     }
 
     /// The sheets of `paths` as the table lists them, named among
@@ -178,8 +202,17 @@ impl Signex {
     /// file name. An open sheet's live document, else the closed copy read
     /// for All sheets; a path with neither is left out.
     pub(crate) fn parameter_documents_of(&self, paths: &[PathBuf]) -> Vec<ParameterSheet<'_>> {
+        self.parameter_documents_listing(paths, &self.listed_closed_sheets())
+    }
+
+    /// [`Self::parameter_documents_of`] with `closed`, the closed sheets
+    /// read for All sheets the caller took.
+    fn parameter_documents_listing<'a>(
+        &'a self,
+        paths: &[PathBuf],
+        closed: &[(&'a Path, &'a SchematicSheet)],
+    ) -> Vec<ParameterSheet<'a>> {
         let docs = &self.document_state;
-        let closed = self.listed_closed_sheets();
         let held: Vec<(&Path, &SchematicSheet, bool)> = (paths.iter())
             .filter_map(|path| match docs.engines.get_key_value(path) {
                 Some((path, engine)) => Some((path.as_path(), engine.document(), false)),
@@ -208,16 +241,13 @@ impl Signex {
     /// With All sheets, how many sheets the active sheet's project lists
     /// that no open document holds and no read of the closed sheets brought
     /// in (not read yet, or unreadable): the table cannot show them, and the
-    /// scope bar says so. 0 with Active sheet. Reads no file.
+    /// scope bar says so. 0 with Active sheet. Reads no file. The scope bar
+    /// counts them from the pages its view build took.
+    #[cfg(test)]
     pub(crate) fn closed_parameter_sheets(&self) -> usize {
-        if self.ui_state.parameter_table.scope != ParameterScope::AllSheets {
-            return 0;
-        }
-        let read = self.listed_closed_sheets();
-        self.closed_project_pages()
-            .iter()
-            .filter(|page| !read.iter().any(|(path, _)| path == page))
-            .count()
+        let pages = self.shown_closed_pages();
+        let listed = self.listed_closed_sheets_among(&pages);
+        super::parameter_closed_sheets::unlisted_closed_pages(&pages, &listed)
     }
 
     /// Write one parameter value now. An empty value empties the parameter,
@@ -398,7 +428,18 @@ impl Signex {
     /// CSV import (`parameter_io`).
     pub(crate) fn apply_parameter_commands(
         &mut self,
+        by_sheet: BTreeMap<PathBuf, Vec<Command>>,
+    ) -> bool {
+        self.apply_sheet_commands(by_sheet, "Parameter Manager", UndoGroupKind::Parameters)
+    }
+
+    /// [`Self::apply_parameter_commands`] for a run that names its own undo
+    /// group: `label` and `kind` are what the group is called (Pin import).
+    pub(crate) fn apply_sheet_commands(
+        &mut self,
         mut by_sheet: BTreeMap<PathBuf, Vec<Command>>,
+        label: &'static str,
+        kind: UndoGroupKind,
     ) -> bool {
         by_sheet.retain(|_, commands| !commands.is_empty());
         // A closed sheet is opened before it is edited: change nothing and
@@ -427,9 +468,9 @@ impl Signex {
         self.end_parameter_edit_runs();
         let loaded = HashMap::new();
         let write = SheetWrite {
-            label: "Parameter Manager",
+            label,
             outcome: "edited",
-            kind: UndoGroupKind::Parameters,
+            kind,
             loaded: &loaded,
         };
         match self.write_sheets_as_group(&write, by_sheet, |_, commands| commands.clone()) {
@@ -761,9 +802,9 @@ mod tests {
         let mut app = app();
         let focus = |n: u128, is_focused: bool| {
             Message::ParameterManager(Pm::CellFocused {
-                sheet: SHEET.into(),
+                sheet: Path::new(SHEET).into(),
                 symbol_uuid: Uuid::from_u128(n),
-                key: "Tolerance".to_string(),
+                key: "Tolerance".into(),
                 is_focused,
             })
         };

@@ -10,7 +10,7 @@ use crate::task_driver::TaskDriver;
 
 fn app_with(recent: &[PathBuf], pinned: &[PathBuf]) -> Signex {
     let (mut app, _task) = Signex::new();
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     app.ui_state.recent_projects = RecentProjects::from_paths(recent.iter().cloned());
     for path in pinned {
         app.ui_state.pinned_projects.pin(path);
@@ -158,6 +158,62 @@ fn a_recent_project_gone_at_start_up_is_marked_until_it_is_located() {
     }));
     assert_eq!(app.ui_state.recent_projects.entries(), [here, moved]);
     assert!(app.ui_state.start_screen.missing_recent.is_empty());
+}
+
+/// #3749 (app-rest-3): a project that moved is spelled once on the update
+/// thread, not once per list it is on.
+#[test]
+fn a_moved_project_is_spelled_once() {
+    use crate::recent_projects::CANONICALISED;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let old = dir.path().join("old.snxprj");
+    std::fs::write(&old, b"{}").expect("file");
+    let mut app = app_with(std::slice::from_ref(&old), &[]);
+    let old = app.ui_state.recent_projects.entries()[0].clone();
+    let new = dir.path().join("new.snxprj");
+    std::fs::write(&new, b"{}").expect("file");
+    let before = CANONICALISED.with(std::cell::Cell::get);
+
+    let _task = app.replace_recent_project(&old, &new);
+
+    assert_eq!(CANONICALISED.with(std::cell::Cell::get) - before, 1);
+    let listed = RecentProjects::spelling_of(&new);
+    assert_eq!(app.ui_state.recent_projects.entries(), [listed]);
+}
+
+/// #3749 (app-rest-3): a project that opened is listed as given with no
+/// disk read on the update thread; the spelling the worker read then takes
+/// its place, and that spelling is no longer marked missing.
+#[test]
+fn an_opened_project_is_spelled_off_the_update_thread() {
+    use crate::app::{FileMsg, Message};
+    use crate::recent_projects::CANONICALISED;
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir(dir.path().join("sub")).expect("sub folder");
+    let given = dir.path().join("sub").join("..").join("opened.snxprj");
+    std::fs::write(&given, b"{}").expect("file");
+    let mut app = app_with(&[], &[]);
+    let before = CANONICALISED.with(std::cell::Cell::get);
+
+    let _task = app.record_recent_project(&given);
+
+    assert_eq!(CANONICALISED.with(std::cell::Cell::get) - before, 0);
+    assert_eq!(
+        app.ui_state.recent_projects.entries(),
+        std::slice::from_ref(&given)
+    );
+    let spelled = RecentProjects::spelling_of(&given);
+    let missing = &mut app.ui_state.start_screen.missing_recent;
+    missing.insert(spelled.clone());
+    let _task = app.update(Message::File(FileMsg::RecentProjectSpelled {
+        given,
+        spelled: Ok(spelled.clone()),
+    }));
+    assert_eq!(
+        app.ui_state.recent_projects.entries(),
+        std::slice::from_ref(&spelled)
+    );
+    assert!(!app.ui_state.start_screen.missing_recent.contains(&spelled));
 }
 
 /// A check answer naming a project no longer on the recent list marks

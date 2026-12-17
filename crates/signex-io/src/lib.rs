@@ -1,0 +1,24 @@
+//! The IO contracts the application core drives (ADR-0006, "Crates of the IO
+//! path"). A leaf crate: no IO, no clock read, no thread, no runtime, so it
+//! builds for wasm32-unknown-unknown. The adapters that do the IO live in the
+//! `signex-io-<env>` crates.
+
+mod content_hash;
+mod document_store;
+mod expect;
+mod extension_id;
+mod reply;
+mod scope;
+mod store_key;
+mod version_token;
+mod write_outcome;
+
+pub use content_hash::ContentHash;
+pub use document_store::{DocumentStore, DocumentWrite, StoreCapabilities};
+pub use expect::Expect;
+pub use extension_id::{EXTENSION_NAME_MAX_LEN, ExtensionId, ExtensionIdError, ExtensionNamespace};
+pub use reply::{Lost, Reply, Unsupported};
+pub use scope::{ActorId, Confine, ConfineError, EffectScope, OriginClass};
+pub use store_key::{StoreKey, StoreKeyError};
+pub use version_token::VersionToken;
+pub use write_outcome::{Failure, WriteOutcome};

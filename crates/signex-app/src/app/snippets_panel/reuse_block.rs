@@ -3,8 +3,9 @@
 //! no block format. Arming the tool opens a picker over the Snippets panel's
 //! listing; the picked snippet goes onto the cursor as a Snippets card's
 //! double click puts it there (`read_snippet_for_cursor`), numbered Keep
-//! unless taken whatever the paste preference (Caner, 2026-12-04), and a
-//! click places it as one undo step. Its net labels keep
+//! unless taken whatever the paste preference (Caner, 2026-12-04) against
+//! the designators of every project sheet (#3552), and a click places it as
+//! one undo step. Its net labels keep
 //! their names, so they join the sheet's nets of the same name. Rules:
 //! `docs/SNIPPETS_AND_TEMPLATES.md`, "The Reuse Block tool".
 
@@ -109,24 +110,29 @@ impl Signex {
     /// click places it as one undo step and Esc drops it.
     fn place_snippet_block(&mut self, file: PathBuf) -> Task<Message> {
         self.ui_state.snippets.picker = None;
+        // Marked before the read starts, so it also reads the designators
+        // of every project sheet for Keep unless taken (#3552).
+        self.ui_state.snippets.reuse_block_read = Some(self.interaction_state.placement_epoch);
         let Some((epoch, task)) = self.read_snippet_for_cursor(file) else {
+            self.ui_state.snippets.reuse_block_read = None;
             return Task::none();
         };
         self.ui_state.snippets.reuse_block_read = Some(epoch);
         task
     }
 
-    /// A design block read for `epoch` landed (and, when still current, is
-    /// on the cursor). When it is the reuse block's read, its session numbers
+    /// A design block read for `epoch` landed; `armed` when it was put on
+    /// the cursor. When it is the reuse block's read, its session numbers
     /// Keep unless taken whatever the Designators on paste preference says
     /// (Caner, 2026-12-04), so placing it again never repeats a designator.
-    /// A plain paste or a Snippets card keeps the preference.
-    pub(crate) fn number_reuse_block(&mut self, epoch: u64) {
+    /// A plain paste or a Snippets card keeps the preference, also one
+    /// armed while a reuse block read that then went stale was running.
+    pub(crate) fn number_reuse_block(&mut self, epoch: u64, armed: bool) {
         if self.ui_state.snippets.reuse_block_read != Some(epoch) {
             return;
         }
         self.ui_state.snippets.reuse_block_read = None;
-        if self.interaction_state.placement_epoch != epoch + 1 {
+        if !armed || self.interaction_state.placement_epoch != epoch + 1 {
             return;
         }
         let Some(session) = self.interaction_state.placement.as_mut() else {

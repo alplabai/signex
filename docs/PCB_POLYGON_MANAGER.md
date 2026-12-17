@@ -42,9 +42,11 @@ and Save and Undo act on the board.
 - **Typed text.** Text typed and not applied is dropped when the board
   changes (an edit, undo, redo), so every cell shows what the board stores;
   a bulk field's text is dropped too when the ticked rows change.
-- **Fills.** No canvas fills the board while its Polygon Manager tab is in
-  view, so the tab fills it for the current revision whenever the panels
-  are rebuilt (a tab switch, a reload, an edit).
+- **Fills.** The board job (#3971) fills the board for its current
+  revision off the UI thread, whether the board or its Polygon Manager tab
+  is in view. Until it lands, a poured row's Area reads "updating…" and the
+  status line says the pours are updating; shelved and not-filled rows keep
+  their dash.
 - **Detail.** The pour picked last: its net, layer, copper, the islands its
   rules removed, and the issues of its fill (why it has none).
 - **Bulk edit.** With two or more rows ticked, one field per typed column

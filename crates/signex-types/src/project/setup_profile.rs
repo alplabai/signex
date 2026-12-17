@@ -116,6 +116,7 @@ impl SetupProfile {
             track_width_mm: track,
             via_diameter_mm: via,
             via_drill_mm: drill,
+            drawing: Default::default(),
         }
     }
 
@@ -457,7 +458,13 @@ impl ProjectSetup {
         if let Some(pcb) = &defaults.pcb {
             setup.profile = SetupProfile::TIERS
                 .into_iter()
-                .find(|p| p.rules_on(pcb.copper_layers) == *pcb)
+                // The board drawing defaults (#2876) are no part of a tier.
+                .find(|p| {
+                    PcbDefaults {
+                        drawing: pcb.drawing,
+                        ..p.rules_on(pcb.copper_layers)
+                    } == *pcb
+                })
                 .unwrap_or(SetupProfile::Custom);
             setup.card_layers[card_slot(setup.profile)] = Some(pcb.copper_layers);
             setup.pcb = pcb.clone();

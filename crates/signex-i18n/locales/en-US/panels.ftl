@@ -84,7 +84,7 @@ panels-components-empty-installed = No session libraries. Click "+ Add Library�
 # Empty Global section.
 panels-components-empty-global = No global libraries. Click "+ Add Library…" or promote an installed library.
 # Empty Stock section: the bundled library is missing.
-panels-components-empty-stock = Stock library not found. Reinstall Signex to restore the bundled parts.
+panels-components-empty-stock = Stock library not found. Reinstall { -brand-name } to restore the bundled parts.
 
 # Section labels of the selected component's details, in capitals.
 panels-components-details-symbol = SYMBOL
@@ -400,7 +400,7 @@ start-libraries-column-library = LIBRARY
 start-libraries-column-scope = SCOPE
 start-libraries-column-components = COMPONENTS
 # Caption under the library that comes with the install.
-start-libraries-stock-caption = ships with Signex · read-only
+start-libraries-stock-caption = ships with { -brand-name } · read-only
 start-libraries-no-match = No libraries match “{ $query }”
 start-libraries-none = No libraries loaded
 start-libraries-none-body = Add a library to use its parts in every project.
@@ -730,7 +730,22 @@ panels-properties-nothing-selected = Nothing selected
 panels-properties-one-object-selected = 1 object selected
 panels-properties-tab-general = General
 panels-properties-tab-parameters = Parameters
-panels-properties-template-defaults = Template: using A-series defaults
+# Page Options ▸ Format ▸ Template (#3510): the sheet's frame template.
+panels-page-template = Template
+panels-page-template-default = Built-in default
+panels-page-template-group-builtin = Built-in
+panels-page-template-group-library = Library templates
+panels-page-template-group-project = Project templates
+# The sheet names a template no open library or project holds; its id is kept.
+panels-page-template-missing = { $id } (missing)
+# Messages, once per id: the sheet names a template nothing holds; the default frame is drawn and the id is kept.
+panels-page-template-not-found = { $file }: frame template '{ $id }' is not in the open libraries or the project; the default frame is drawn
+# Messages: a frame template file that could not be read or parsed.
+panels-page-template-unreadable = Frame template { $file } could not be read: { $error }
+# Messages: a frame template folder that could not be listed.
+panels-page-template-folder-unreadable = Frame templates: { $why }
+# Messages: two frame templates with one id; the first in Project, Library, Built-in order is kept.
+panels-page-template-shadowed = Frame template { $file } is not listed: { $kept } has the same id { $id }
 panels-shape-fill = Fill
 panels-shape-fill-none = None
 panels-shape-fill-outline = Outline
@@ -1206,6 +1221,9 @@ panels-messages-net-parameter-invalid = net { $net } had parameter { $name } = {
 # A parameter kept under a net's number ($net, N$ and digits), which changes
 # as the wiring does; $name is the parameter.
 panels-messages-net-parameter-unnamed = parameter { $name } is kept under net { $net }, which has no name of its own and renumbers as the wiring changes; move it to a net a label or power port names
+# A discarded step had made the drawing whose field was being typed, so the
+# typed value was dropped with it.
+panels-messages-typed-drawing-edit-dropped = the drawing you were editing was removed by the discarded step, so the value you typed was dropped
 # The end of a list cut after its first few entries.
 panels-messages-list-more = { $names } and { $count } more
 
@@ -1607,6 +1625,12 @@ panels-pcb-classes-diff-pair = Diff pair
 # Kind code of an Export Job (.snxout) document, as on its tab and in the
 # unsaved list of the Exit confirm.
 panels-tab-kind-output-job = OUT
+# The BOM Studio page tab (#2793): its kind code, and its page name in the
+# tab title "<project> — BOM".
+panels-tab-kind-bom-studio = BOM
+panels-tab-bom-studio-page = BOM
+# Messages line when BOM Studio is asked for with no project open.
+panels-bom-studio-no-project = BOM Studio: open a project first.
 # The refusals of `set_dock_panel` (#2470), a command for agents and scripts.
 panels-dock-command-unknown-panel = `panel` is one of { $panels }.
 panels-dock-command-unknown-state = `state` is one of open, close, collapse, expand.
@@ -1621,6 +1645,7 @@ panels-components-column-library-ref = Library Ref
 panels-components-column-footprint = Footprint
 panels-components-column-stock = Stock
 panels-components-column-price = Price
+panels-components-column-lifecycle = Lifecycle
 # A min-to-max value in one cell: $low and $high are formatted values.
 panels-components-range = { $low } to { $high }
 # A min-to-max value with only its low end set ($value is that end).
@@ -1778,3 +1803,54 @@ panels-object-list-footer-unlisted =
         [one] { $total } object
        *[other] { $total } objects
     } · { $selected } selected · { $unlisted } not listed
+# schematic-layout-ui
+# #3666, mockup row m234: the Modules panel.
+panels-kind-modules = Modules
+panels-modules-empty-title = No project
+panels-modules-empty-body = Modules belong to a project. Open a sheet of a project to see its modules.
+panels-modules-find = Find a module or part
+panels-modules-new-from-selection = New module from selection
+# The title a new module starts with. $n is a whole number.
+panels-modules-new-title = Module { $n }
+panels-modules-none = No module yet. Select parts on the sheet and press + to make one.
+panels-modules-unreadable = The project's modules could not be read; they are kept as written.
+# $part is the core part's designator.
+panels-modules-core = core { $part }
+panels-modules-no-core = no core
+# $count is a whole number.
+panels-modules-parts =
+    { $count ->
+        [one] { $count } part
+       *[other] { $count } parts
+    }
+# Under a module's title. $core and $count are the two texts above.
+panels-modules-detail = { $core } · { $count }
+# The core among a module's members. $part is its designator.
+panels-modules-core-member = ★ { $part }
+# $count is a whole number.
+panels-modules-unassigned =
+    { $count ->
+        [one] { $count } part in no module
+       *[other] { $count } parts in no module
+    }
+panels-modules-rename = Rename…
+panels-modules-set-core = Set Core from Selection
+panels-modules-make-core = Make Core
+panels-modules-add-selected = Add Selected Parts
+panels-modules-remove-selected = Remove Selected Parts
+panels-modules-select-members = Select Members
+panels-modules-delete = Delete Module
+panels-modules-no-selection = Select parts on the sheet first.
+panels-modules-no-selected-member = None of the selected parts is a member of this module.
+# Messages, when adding a part to a module took it out of another.
+# $part is its designator, $from and $to the modules' titles.
+panels-modules-moved = { $part } moved from module { $from } to module { $to }.
+# #3666, mockup row m235: a layout policy finding's way to its rule.
+panels-erc-edit-drawing-policy = Edit Drawing Policy…
+panels-erc-edit-sheet-rules = Edit Sheet Rules…
+# The status bar while the Draw Keepout tool is on (#3666).
+panels-status-bar-keepout-first = Draw Keepout: click the first corner
+panels-status-bar-keepout-second = Draw Keepout: click the opposite corner
+# The status bar while a part on the cursor or a drag is partly or wholly
+# outside the sheet's inner border (#3845).
+panels-status-bar-outside-sheet = Outside the sheet

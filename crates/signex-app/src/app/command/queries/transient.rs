@@ -98,6 +98,7 @@ impl Signex {
             }
             let engine = read_sheet(&path).and_then(|sheet| {
                 signex_engine::Engine::new_with_path(sheet, Some(path.clone()))
+                    .map(crate::app::engine_ids::with_app_ids)
                     .map_err(|error| error.to_string())
             });
             match engine {

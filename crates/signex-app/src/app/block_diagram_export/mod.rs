@@ -20,7 +20,7 @@ use signex_output::BlockDiagramFormat;
 use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 
 use crate::app::agent::WaitingCommand;
-use crate::app::block_diagram::PowerTreeRun;
+use crate::app::block_diagram::{PowerTreeRun, is_block_diagram_path};
 use crate::app::command::CommandOutcome;
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::handlers::menu::export::uncovered_chars_warning;
@@ -28,7 +28,6 @@ use crate::app::state::ErrorNotice;
 use crate::app::{ExportMsg, Message, Signex};
 
 pub(crate) use command::export_block_diagram;
-use job::is_block_diagram;
 pub use job::{ExportJob, Exported};
 use plan::ExportSettings;
 
@@ -93,7 +92,7 @@ impl Signex {
 
     /// The diagram in view, else the open dialog for one.
     fn request_block_diagram_export(&mut self) -> Task<Message> {
-        if let Some(diagram) = self.active_tab_path().filter(|p| is_block_diagram(p)) {
+        if let Some(diagram) = self.active_tab_path().filter(|p| is_block_diagram_path(p)) {
             return self.ask_block_diagram_file(diagram);
         }
         let i18n = &self.ui_state.i18n;
@@ -229,7 +228,7 @@ impl Signex {
             Ok((_, done)) => command::answered(&job, &done),
             Err(reason) => CommandOutcome::Disabled { reason },
         };
-        self.finish_waiting_command(waiting, &job.diagram, move |_| answer)
+        self.finish_written_command(waiting, &job.diagram, move |_| answer)
     }
 }
 

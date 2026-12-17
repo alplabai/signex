@@ -19,9 +19,8 @@ use crate::app::{Message, Signex};
 use crate::dock::DockMessage;
 use crate::panels::layer_stack::{
     FinishMsg, MaterialDraft, MaterialPick, MaterialSource, MaterialsFacts, MaterialsMsg,
-    StackSubTab, StackUnit, UserLibrary,
+    StackSubTab, StackUnit, UserLibrary, parse_bare_number,
 };
-use crate::panels::pcb_primitive_properties::parse_number;
 use crate::panels::{LayerStackMsg, PanelMsg};
 
 impl Signex {
@@ -78,7 +77,7 @@ impl Signex {
         panel.library = UserLibrary::Reading;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     read_user_materials(&path).map_err(|e| e.to_string())
                 })
                 .await
@@ -107,7 +106,7 @@ impl Signex {
         panel.library_write.running = true;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     write_user_materials(&path, &entries).map_err(|e| e.to_string())
                 })
                 .await
@@ -142,9 +141,7 @@ impl Signex {
             return Task::none();
         }
         let added = draft_material(&panel.material_draft, panel.unit)
-            .map_err(|text| {
-                t!(self.ui_state.i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text).into_string()
-            })
+            .map_err(|text| self.stack_not_a_number(&text))
             .and_then(|entry| add_user_material(entries, entry).map_err(|f| f.to_string()));
         match added {
             Ok(library) => {
@@ -227,12 +224,12 @@ impl Signex {
         let plating_mm = if text.trim().is_empty() {
             None
         } else {
-            let Some(value) = parse_number(text) else {
-                let why = t!(self.ui_state.i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
-                self.refuse_stack_edit(why.into_string());
+            let unit = self.interaction_state.pcb_layer_stack.unit;
+            let Some(mm) = unit.parse_mm(text) else {
+                self.refuse_stack_edit(self.stack_not_a_number(text));
                 return;
             };
-            Some(self.interaction_state.pcb_layer_stack.unit.to_mm(value))
+            Some(mm)
         };
         let Some(mut finish) = self
             .document_state
@@ -246,9 +243,9 @@ impl Signex {
     }
 
     fn submit_over_laminate(&mut self, board: &Path, text: &str) {
-        let Some(value) = parse_number(text) else {
-            let why = t!(self.ui_state.i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
-            self.refuse_stack_edit(why.into_string());
+        let unit = self.interaction_state.pcb_layer_stack.unit;
+        let Some(mm) = unit.parse_mm(text) else {
+            self.refuse_stack_edit(self.stack_not_a_number(text));
             return;
         };
         let Some(mut finish) = self
@@ -258,8 +255,7 @@ impl Signex {
         else {
             return;
         };
-        let unit = self.interaction_state.pcb_layer_stack.unit;
-        finish.mask.over_laminate_mm = unit.to_mm(value);
+        finish.mask.over_laminate_mm = mm;
         self.set_board_finish(board, finish);
     }
 
@@ -294,14 +290,16 @@ fn draft_material(draft: &MaterialDraft, unit: StackUnit) -> Result<Material, St
         if empty_is_zero && text.trim().is_empty() {
             return Ok(0.0);
         }
-        parse_number(text).ok_or_else(|| text.to_string())
+        parse_bare_number(text).ok_or_else(|| text.to_string())
     };
     Ok(Material {
         name: draft.name.trim().to_string(),
         kind: draft.kind,
         dielectric_constant: number(&draft.dielectric_constant, true)?,
         loss_tangent: number(&draft.loss_tangent, true)?,
-        thickness_mm: unit.to_mm(number(&draft.thickness, false)?),
+        thickness_mm: unit
+            .parse_mm(&draft.thickness)
+            .ok_or_else(|| draft.thickness.clone())?,
     })
 }
 

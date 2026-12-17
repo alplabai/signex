@@ -4,11 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
-use signex_output::fab::{FabExtras, FabFileKind, FabNote, FabOptions, check_job, generate};
+use signex_output::fab::{BuildRequest, FabNote, build_files};
 use signex_types::pcb::PcbBoard;
 
 use super::documents::{DocumentsJob, MadeFile, make_documents};
-use super::{BoardNote, FabOutputKinds, FabProblem, fab_options};
+use super::{BoardNote, FabOutputKinds, FabProblem, StopFlag};
 
 /// The extensions of the files Generate writes; a file of the same stem
 /// with one of them, left by an earlier run, is reported as stale.
@@ -48,6 +48,9 @@ pub(crate) struct GenerateJob {
     /// How the Gerber images are written: an Export Job's Gerber output's
     /// settings (#1299), the writer's own from the dialog.
     pub gerber: signex_types::output_job::GerberSettings,
+    /// The dialog's Stop (#2498): once set, nothing is written; `None`
+    /// cannot be stopped.
+    pub stop: Option<StopFlag>,
 }
 
 /// One written file as the `fabrication_outputs` answer lists it (#2470):
@@ -79,7 +82,7 @@ impl FileFacts {
 pub type Listed = (FabWritten, Vec<FileFacts>);
 
 /// Run `job`: make every file first, then write them all; when one cannot
-/// be made, nothing is written.
+/// be made, or Stop was asked for by then (#2498), nothing is written.
 pub(crate) fn run_generate(job: GenerateJob) -> Result<FabWritten, FabProblem> {
     run_generate_listed(job).map(|(written, _)| written)
 }
@@ -110,21 +113,18 @@ pub(crate) struct Made {
 
 /// Make every file of `job`; when one cannot be made, none is.
 pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
-    let board = fab_board(job.board, job.whole_panel)?;
-    let name = check_job(&board, &job.name)
-        .map_err(FabProblem::Refused)?
-        .to_string();
-    let mut made = Vec::new();
-    let notes = if job.kinds.has_fab_files() {
-        let options = FabOptions {
+    let built = build_files(
+        job.board,
+        &BuildRequest {
+            kinds: &job.kinds,
+            name: &job.name,
+            whole_panel: job.whole_panel,
             designator_standard: job.designator_standard,
-            gerber_settings: job.gerber.clone(),
-            ..fab_options(&job.kinds, &name)
-        };
-        fab_files(&board, &options, &mut made)?
-    } else {
-        Vec::new()
-    };
+            gerber: &job.gerber,
+        },
+    )?;
+    let (board, name, notes) = (built.board, built.name, built.notes);
+    let mut made = built.files;
     let mut board_notes = Vec::new();
     made.extend(make_documents(
         &board,
@@ -132,6 +132,12 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
         job.documents,
         &mut board_notes,
     )?);
+    // Stop asked for by now (#2498): nothing is written, so the folder's
+    // older files stay as they were. A STEP model it stopped has already
+    // come back as an error; the dialog reports either as stopped.
+    if job.stop.as_ref().is_some_and(StopFlag::is_set) {
+        return Err(FabProblem::Stopped);
+    }
     Ok(Made {
         name,
         files: made,
@@ -148,42 +154,13 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
 #[cfg(test)]
 pub(crate) fn write_fab_outputs(
     board: &PcbBoard,
-    options: &FabOptions,
+    options: &signex_output::fab::FabOptions,
     folder: &Path,
 ) -> Result<FabWritten, FabProblem> {
     let mut made = Vec::new();
-    let notes = fab_files(board, options, &mut made)?;
+    let notes =
+        signex_output::fab::fab_files(board, options, &mut made).map_err(FabProblem::Refused)?;
     write_made(made, folder, options.name.trim(), notes, Vec::new())
-}
-
-/// The fabrication files of `board` into `made`; their notes.
-fn fab_files(
-    board: &PcbBoard,
-    options: &FabOptions,
-    made: &mut Vec<MadeFile>,
-) -> Result<Vec<FabNote>, FabProblem> {
-    let extras = FabExtras::of_board(board);
-    let set = generate(board, &extras, options).map_err(FabProblem::Refused)?;
-    made.extend(set.files.into_iter().map(|file| MadeFile {
-        kind: kind_id(&file.kind),
-        name: file.name,
-        bytes: file.contents.into_bytes(),
-    }));
-    Ok(set.notes)
-}
-
-/// The answer's word for a fabrication file's kind.
-fn kind_id(kind: &FabFileKind) -> &'static str {
-    match kind {
-        FabFileKind::Gerber { .. } => "gerber",
-        FabFileKind::Drill { .. } => "drill",
-        FabFileKind::DrillTable => "drill_table",
-        FabFileKind::Centroid => "centroid",
-        FabFileKind::TestNetlist => "test_netlist",
-        FabFileKind::Ipc2581 => "ipc2581",
-        FabFileKind::Odb => "odb",
-        FabFileKind::Job => "job",
-    }
 }
 
 /// Write `made` into `folder`, creating it, each file crash-safely, and
@@ -254,16 +231,6 @@ fn file_path(folder: &Path, name: &str) -> Result<PathBuf, FabProblem> {
         }
     }
     Ok(path)
-}
-
-/// The board the files are made from: its whole panel (#2410) when asked
-/// and the board has one, else the board itself.
-fn fab_board(board: PcbBoard, whole_panel: bool) -> Result<PcbBoard, FabProblem> {
-    match board.options.panel {
-        Some(panel) if whole_panel => pcb_geom::panel::panel_board(&board, &panel)
-            .map_err(|e| FabProblem::PanelRefused(e.to_string())),
-        _ => Ok(board),
-    }
 }
 
 /// The `<stem>-*` fabrication files in `folder` that are not in `written`.

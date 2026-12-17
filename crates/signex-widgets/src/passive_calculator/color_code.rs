@@ -93,7 +93,7 @@ impl BandColor {
         }
     }
 
-    pub const fn for_multiplier(exponent: i8) -> Option<Self> {
+    pub const fn for_multiplier(exponent: i16) -> Option<Self> {
         match exponent {
             -3 => Some(Self::Pink),
             -2 => Some(Self::Silver),
@@ -129,6 +129,7 @@ impl BandColor {
     }
 }
 
+/// Color-code result for any supported passive component.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResistorColorCode {
     pub bands: Vec<BandColor>,
@@ -137,10 +138,6 @@ pub struct ResistorColorCode {
     pub tolerance_note: Option<&'static str>,
     pub temperature_coefficient_note: Option<&'static str>,
 }
-
-/// Color-code result for any supported passive component. The legacy
-/// `ResistorColorCode` name remains available for API compatibility.
-pub type ComponentColorCode = ResistorColorCode;
 
 impl ResistorColorCode {
     pub fn for_component(component: PreferredComponent, tolerance: Tolerance) -> Option<Self> {
@@ -265,9 +262,9 @@ impl ResistorColorCode {
 
 fn adjusted_significand(
     mut significand: u16,
-    mut multiplier_exponent: i8,
+    mut multiplier_exponent: i16,
     desired_digits: usize,
-) -> Option<(String, i8)> {
+) -> Option<(String, i16)> {
     let mut digits = significand.to_string();
     while digits.len() < desired_digits {
         significand = significand.checked_mul(10)?;

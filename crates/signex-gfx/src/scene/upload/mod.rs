@@ -9,7 +9,7 @@ use crate::primitive::circle::Circle;
 use crate::primitive::line::LineSegment;
 use crate::primitive::ordered::OrderedItem;
 use crate::primitive::polygon::GpuPolygon;
-use crate::primitive::text::TextItem;
+use crate::primitive::text::{LINE_HEIGHT_EM, TextHAlign, TextItem, TextVAlign};
 use rstar::{AABB, Envelope};
 use std::borrow::Cow;
 
@@ -167,17 +167,58 @@ fn ordered_envelope(item: &OrderedItem) -> Option<AABB<[f32; 2]>> {
     }
 }
 
+/// Widest advance a glyph takes in real faces, in ems; a tab spans 8 spaces.
+const TEXT_ENVELOPE_GLYPH_EM: f32 = 1.5;
+const TEXT_ENVELOPE_TAB_EM: f32 = 8.0;
+
+/// The box `text` can draw in: its widest line by its line count, placed by
+/// its alignment at its position and turned by its rotation about it.
 fn text_envelope(text: &TextItem) -> AABB<[f32; 2]> {
     let safe_size = text.size_mm.max(0.01);
-    let char_count = text.content.chars().count().max(1) as f32;
-    let width = (safe_size * char_count * 0.7).max(safe_size);
-    let height = (safe_size * 1.5).max(safe_size);
-    let half_diag = ((width * width + height * height).sqrt() * 0.5).max(safe_size * 0.5);
-
-    AABB::from_corners(
-        [text.position[0] - half_diag, text.position[1] - half_diag],
-        [text.position[0] + half_diag, text.position[1] + half_diag],
-    )
+    let em = safe_size / signex_types::font::mm_per_em(text.family.as_deref());
+    let (mut lines, mut widest_em, mut line_em) = (1usize, 0.0f32, 0.0f32);
+    let mut chars = text.content.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\r' if chars.peek() == Some(&'\n') => {}
+            '\n' | '\r' => {
+                lines += 1;
+                widest_em = widest_em.max(line_em);
+                line_em = 0.0;
+            }
+            '\t' => line_em += TEXT_ENVELOPE_TAB_EM,
+            _ => line_em += TEXT_ENVELOPE_GLYPH_EM,
+        }
+    }
+    let width = (widest_em.max(line_em) * em).max(safe_size);
+    let height = lines as f32 * LINE_HEIGHT_EM * em;
+    let left = match text.h_align {
+        TextHAlign::Left => 0.0,
+        TextHAlign::Center => -0.5 * width,
+        TextHAlign::Right => -width,
+    };
+    let top = match text.v_align {
+        TextVAlign::Top => 0.0,
+        TextVAlign::Center => -0.5 * height,
+        TextVAlign::Bottom => -height,
+    };
+    let (sin, cos) = if text.rotation.is_finite() {
+        text.rotation.sin_cos()
+    } else {
+        (0.0, 1.0)
+    };
+    let corner = |dx: f32, dy: f32| {
+        [
+            text.position[0] + dx * cos - dy * sin,
+            text.position[1] + dx * sin + dy * cos,
+        ]
+    };
+    AABB::from_points(&[
+        corner(left, top),
+        corner(left + width, top),
+        corner(left, top + height),
+        corner(left + width, top + height),
+    ])
 }
 
 fn cull_items<'a, T: Clone>(

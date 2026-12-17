@@ -418,6 +418,30 @@ fn a_bind_started_after_a_reload_was_asked_is_not_undone_by_it() {
     settle_task(&mut f.app, bind);
 }
 
+/// #3550 (#3549 item 2): binding another symbol or footprint drops the
+/// last Match by name report, whose Accept would store the old pad names.
+#[test]
+fn binding_another_symbol_or_footprint_drops_the_match_by_name_report() {
+    for kind in [
+        signex_library::PrimitiveKind::Symbol,
+        signex_library::PrimitiveKind::Footprint,
+    ] {
+        let mut f = fixture();
+        let library_id = f.preview().draft.row.symbol_ref.library_id;
+        let preview = f.app.row_editor_mut(&f.address).expect("preview");
+        preview.gui.pin_map_state.name_match = Some(signex_library::NameMatch::default());
+        let picked = PrimitiveRef::new(library_id, Uuid::now_v7());
+        let bind = f
+            .app
+            .apply_primitive_pick_to_preview(f.address.clone(), kind, picked);
+        assert!(
+            f.preview().gui.pin_map_state.name_match.is_none(),
+            "{kind:?}"
+        );
+        settle_task(&mut f.app, bind);
+    }
+}
+
 #[test]
 fn a_footprint_canvas_event_after_a_requested_reload_does_not_stop_it() {
     let mut f = fixture();

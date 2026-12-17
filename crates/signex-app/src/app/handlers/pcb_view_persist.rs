@@ -31,10 +31,10 @@ impl Signex {
         let Some(generation) = self.ui_state.pcb_layer_view_sync.observe(current) else {
             return Task::none();
         };
-        // The `async` block keeps the timer lazy: `update` runs outside the
+        // The timer starts at the first poll: `update` runs outside the
         // runtime's context.
         Task::perform(
-            async { tokio::time::sleep(BOARD_VIEWS_SAVE_DEBOUNCE).await },
+            crate::io_ports::sleep(BOARD_VIEWS_SAVE_DEBOUNCE),
             move |()| save_msg(BoardViewSaveMsg::SaveDebounceElapsed(generation)),
         )
     }
@@ -98,7 +98,7 @@ impl Signex {
         let pending = sync.flush().map(write_board_views_task);
         let drained = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || barrier.wait())
+                crate::io_ports::worker::run_job(move || barrier.wait())
                     .await
                     .map_err(|join_error| {
                         format!("waiting for the board view write failed: {join_error}")
@@ -117,7 +117,7 @@ impl Signex {
 fn write_board_views_task(write: BoardViewWrite) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || write.run())
+            crate::io_ports::worker::run_job(move || write.run())
                 .await
                 .map_err(|join_error| format!("the write task failed: {join_error}"))
                 .and_then(|result| result)

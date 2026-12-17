@@ -18,6 +18,8 @@
 //! - [`run_state`] — what the app keeps about a run.
 //! - [`error`] — every refusal, as translatable text.
 
+#[cfg(test)]
+mod attributes_skipped_tests;
 pub mod confine;
 pub mod describe;
 pub mod discovery;
@@ -49,6 +51,8 @@ mod discovery_tests;
 mod output_tests;
 #[cfg(test)]
 mod preview_lock_tests;
+#[cfg(all(test, unix))]
+mod process_tests;
 #[cfg(all(test, unix))]
 pub(crate) mod run_tests;
 #[cfg(all(test, unix))]

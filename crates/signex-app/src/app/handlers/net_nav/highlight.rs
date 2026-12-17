@@ -141,7 +141,7 @@ impl Signex {
 
     /// Draw `net` bright on every sheet it reaches, named `name` and found
     /// again by `anchor` after a rebuild, and say where it is.
-    fn set_net_highlight(
+    pub(super) fn set_net_highlight(
         &mut self,
         project: ProjectId,
         data: &ProjectNetData,
@@ -337,7 +337,8 @@ impl Signex {
     /// the focused sheet, an undocked window its own. A sheet the net does not
     /// reach (or of another project) shows everything dimmed.
     pub(crate) fn sync_net_highlight_to_canvases(&mut self) {
-        let highlight = self.document_view.net_nav.highlight.as_ref();
+        // A hovered timing lane's net shows in its place (#3522).
+        let highlight = super::named::shown_highlight(&self.document_view.net_nav);
         let main_path = self.document_state.active_path.clone();
         let mut per_window: Vec<(iced::window::Id, Option<std::path::PathBuf>)> = Vec::new();
         for id in self.interaction_state.canvases.keys() {

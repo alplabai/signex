@@ -1,0 +1,364 @@
+format = "snxsch/1.1"
+schematic_id = "f1a70000-0000-4000-8000-000000000100"
+version = 1
+generator = "signex"
+generator_version = "0.1.0"
+paper_size = "A4"
+root_sheet_page = "1"
+
+
+[sheets.components]
+content = """
+uuid                                  ref  library               pos_x     pos_y      rotation  value          mpn
+f1a70000-0000-4000-8000-000000000001  J1   Connector:Conn_01x02  45720000  101600000  0         "Header 1x02"  ""
+f1a70000-0000-4000-8000-000000000002  C1   Device:C              63500000  102870000  0         100n           ""
+f1a70000-0000-4000-8000-000000000003  R1   Device:R              88900000  102870000  0         10k            ""
+f1a70000-0000-4000-8000-000000000004  J2   Connector:Conn_01x02  111760000 101600000  0         "Header 1x02"  ""
+"""
+
+[sheets.wires]
+content = """
+uuid                                  start_x   start_y    end_x      end_y      stroke_width
+f1a70000-0000-4000-8000-000000000010  50800000  99060000   63500000   99060000   0
+f1a70000-0000-4000-8000-000000000011  63500000  99060000   88900000   99060000   0
+f1a70000-0000-4000-8000-000000000012  50800000  104140000  50800000   114300000  0
+f1a70000-0000-4000-8000-000000000013  50800000  114300000  63500000   114300000  0
+f1a70000-0000-4000-8000-000000000014  63500000  106680000  63500000   114300000  0
+f1a70000-0000-4000-8000-000000000015  88900000  106680000  97790000   106680000  0
+f1a70000-0000-4000-8000-000000000016  97790000  106680000  97790000   99060000   0
+f1a70000-0000-4000-8000-000000000017  97790000  99060000   106680000  99060000   0
+"""
+
+[sheets.junctions]
+content = """
+uuid                                  pos_x     pos_y     diameter
+f1a70000-0000-4000-8000-000000000020  63500000  99060000  0
+"""
+
+[sheets.labels]
+content = """
+uuid                                  text  pos_x      pos_y      rotation  kind    shape  font_size  justify  justify_v
+f1a70000-0000-4000-8000-000000000030  VIN   50800000   99060000   0         global  ""     1.27       left     bottom
+f1a70000-0000-4000-8000-000000000031  GND   50800000   114300000  0         global  ""     1.27       left     bottom
+f1a70000-0000-4000-8000-000000000032  OUT   106680000  99060000   0         global  ""     1.27       left     bottom
+"""
+
+[extras.symbols.f1a70000-0000-4000-8000-000000000001]
+footprint = "PinHeader_1x02_P2.54mm"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+body_ref = "Connector:Conn_01x02#b6181923"
+
+[extras.symbols.f1a70000-0000-4000-8000-000000000002]
+footprint = "C_0603"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+body_ref = "Device:C#1b683bdf"
+
+[extras.symbols.f1a70000-0000-4000-8000-000000000003]
+footprint = "R_0603"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+body_ref = "Device:R#2e0c0856"
+
+[extras.symbols.f1a70000-0000-4000-8000-000000000004]
+footprint = "PinHeader_1x02_P2.54mm"
+datasheet = ""
+mirror_x = false
+mirror_y = true
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+body_ref = "Connector:Conn_01x02#b6181923"
+
+[extras.sheet]
+child_sheets = []
+no_connects = []
+text_notes = []
+buses = []
+bus_entries = []
+drawings = []
+no_erc_directives = []
+
+[extras.sheet.title_block]
+company = "Alp Lab"
+date = "2026-01-01"
+rev = "A"
+title = "Flat parity fixture"
+
+[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923"]
+id = "Connector:Conn_01x02"
+reference = "J"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Two-position header"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = false
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".graphics.graphic.start]
+x = -2.54
+y = -5.08
+
+[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".graphics.graphic.end]
+x = 2.54
+y = 5.08
+
+[[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 180.0
+length = 2.54
+name = "Pin_1"
+number = "1"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".pins.pin.position]
+x = 5.08
+y = 2.54
+
+[[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 180.0
+length = 2.54
+name = "Pin_2"
+number = "2"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Connector:Conn_01x02#b6181923".pins.pin.position]
+x = 5.08
+y = -2.54
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf"]
+id = "Device:C"
+reference = "C"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Capacitor"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic]
+type = "polyline"
+width = 0.0
+fill = "none"
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic.points]]
+x = -1.905
+y = 0.635
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic.points]]
+x = 1.905
+y = 0.635
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic]
+type = "polyline"
+width = 0.0
+fill = "none"
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic.points]]
+x = -1.905
+y = -0.635
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic.points]]
+x = 1.905
+y = -0.635
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 270.0
+length = 3.175
+name = "~"
+number = "1"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".pins.pin.position]
+x = 0.0
+y = 3.81
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 90.0
+length = 3.175
+name = "~"
+number = "2"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".pins.pin.position]
+x = 0.0
+y = -3.81
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856"]
+id = "Device:R"
+reference = "R"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Resistor"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Device:R#2e0c0856".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".graphics.graphic.start]
+x = -1.016
+y = -2.54
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".graphics.graphic.end]
+x = 1.016
+y = 2.54
+
+[[extras.sheet.lib_symbols."Device:R#2e0c0856".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 270.0
+length = 1.27
+name = "~"
+number = "1"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".pins.pin.position]
+x = 0.0
+y = 3.81
+
+[[extras.sheet.lib_symbols."Device:R#2e0c0856".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 90.0
+length = 1.27
+name = "~"
+number = "2"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".pins.pin.position]
+x = 0.0
+y = -3.81

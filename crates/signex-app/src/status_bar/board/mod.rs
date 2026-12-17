@@ -323,6 +323,24 @@ pub(crate) struct DrcList {
     pub more: usize,
     /// The board's copper by stack place: the rows' layer names (#2569).
     pub copper: signex_types::pcb_copper_order::CopperOrder,
+    /// What the run left unchecked; such a run is never shown clean (#3764).
+    pub unchecked: DrcUnchecked,
+}
+
+/// What a DRC run could not check, counted as the DRC panel counts it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct DrcUnchecked {
+    /// Items, footprint copper drawings among them.
+    pub items: usize,
+    pub keepouts: usize,
+    /// The board-edge clearance check was skipped.
+    pub edge: bool,
+}
+
+impl DrcUnchecked {
+    pub fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// The selected objects.

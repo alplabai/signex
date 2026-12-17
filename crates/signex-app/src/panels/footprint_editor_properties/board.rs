@@ -7,8 +7,10 @@
 use iced::widget::{Column, column, container};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
+use signex_sketch::id::SketchEntityId;
 use signex_types::coord::Unit;
 use signex_types::measure::length_field_text;
+use signex_widgets::numpad_point::numpad_point;
 use signex_widgets::text;
 
 use super::super::{
@@ -192,17 +194,7 @@ pub(super) fn view_board_section<'a>(
     }
     if let Some(hole) = board.hole.as_ref() {
         let rows = column![
-            form_edit_row_placeholder(
-                t!(i18n, ids::BOARD_SKETCH_HOLE_DRILL),
-                t!(
-                    i18n,
-                    ids::BOARD_SKETCH_HOLE_DRILL_PLACEHOLDER,
-                    "diameter" => drill_placeholder_diameter(hole)
-                ),
-                &hole.drill,
-                muted,
-                move |value| PanelMsg::BoardSketch(M::HoleDrillEdited { id, value }),
-            ),
+            drill_row(id, hole, muted, i18n),
             form_check_row(
                 t!(i18n, ids::BOARD_SKETCH_HOLE_PLATED),
                 hole.plated,
@@ -233,6 +225,27 @@ pub(super) fn view_board_section<'a>(
         .width(Length::Fill)
         .boxed(),
     )
+}
+
+/// The mounting hole's Drill row; the keypad's decimal key types `.` in it
+/// on a comma layout too (#2182).
+fn drill_row<'a>(
+    id: SketchEntityId,
+    hole: &'a MountingHoleProps,
+    muted: iced::Color,
+    i18n: &I18n,
+) -> Element<'a, PanelMsg> {
+    numpad_point(form_edit_row_placeholder(
+        t!(i18n, ids::BOARD_SKETCH_HOLE_DRILL),
+        t!(
+            i18n,
+            ids::BOARD_SKETCH_HOLE_DRILL_PLACEHOLDER,
+            "diameter" => drill_placeholder_diameter(hole)
+        ),
+        &hole.drill,
+        muted,
+        move |value| PanelMsg::BoardSketch(BoardSketchAttrMsg::HoleDrillEdited { id, value }),
+    ))
 }
 
 /// The circle's diameter as the Drill placeholder shows it: mm, 2 decimals.
@@ -291,6 +304,27 @@ mod tests {
             .into_string()
             .replace(['\u{2068}', '\u{2069}'], "");
         assert_eq!(label, "Drill");
+    }
+
+    /// #2182: the Drill box takes the keypad's decimal key as `.` on a
+    /// comma layout.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_drill_box() {
+        use crate::keypad_probe::{keypad_decimal_into, last_typed};
+        use crate::panels::{BoardSketchAttrMsg, PanelMsg};
+        let hole = MountingHoleProps {
+            drill: "1".into(),
+            ..MountingHoleProps::default()
+        };
+        let id = signex_sketch::id::SketchEntityId(uuid::Uuid::nil());
+        let i18n = I18n::en_us();
+        let messages =
+            keypad_decimal_into(|| super::drill_row(id, &hole, iced::Color::BLACK, &i18n));
+        let typed = last_typed(messages, |m| match m {
+            PanelMsg::BoardSketch(BoardSketchAttrMsg::HoleDrillEdited { value, .. }) => Some(value),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 
     fn size_in(board: &BoardSketchProps, unit: Unit) -> String {

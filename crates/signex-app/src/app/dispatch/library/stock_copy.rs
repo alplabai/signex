@@ -201,6 +201,8 @@ impl Signex {
             target,
             copy_again,
             new_library_defaults: self.library.new_library_defaults.clone(),
+            global_prefs: crate::panels::components_panel::global_prefs::prefs_path(),
+            library_fold: self.listed_path_fold(&library),
             now: chrono::Utc::now(),
         };
         self.library.stock_copies_in_flight.insert(key.clone());
@@ -214,7 +216,7 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || job.run())
+                crate::io_ports::worker::run_job(move || job.run())
                     .await
                     .unwrap_or(failed)
             },
@@ -234,10 +236,14 @@ impl Signex {
         // Merge rather than replace: the user may have added a global
         // library from the Components panel while the worker ran (#1758).
         match outcome.registered_global {
-            Some(Ok(())) => crate::panels::components_panel::global_prefs::merge_path(
-                &mut self.library.global_libraries,
-                outcome.library.clone(),
-            ),
+            Some(Ok(())) => {
+                let fold = self.listed_path_fold(&outcome.library);
+                crate::panels::components_panel::global_prefs::merge_path(
+                    &mut self.library.global_libraries,
+                    outcome.library.clone(),
+                    fold,
+                );
+            }
             Some(Err(reason)) => {
                 self.report_global_libraries_save_failure("register the new library", &reason)
             }

@@ -5,7 +5,7 @@
 //! the notebook tab and the canvas mount them.
 
 use iced::widget::{Column, Row, container};
-use iced::{Alignment, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_notebook::{
     Badge, BadgeTone, BlockMention, BlockName, CardAction, CardFacts, FixOffer, PickerEntry,
@@ -16,6 +16,7 @@ use signex_widgets::theme_ext::warning_color;
 use signex_widgets::{button, text};
 
 use super::NotebookReferenceMsg;
+use crate::kit::view_faces;
 use crate::panels::annotations::kind_icons::kind_box;
 use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button, ti, tokens::resolve};
 
@@ -148,16 +149,30 @@ fn fact_lines(i18n: &I18n, card: &ReferenceCard) -> Vec<(Localized, String)> {
             (t!(i18n, ids::NOTEBOOK_CARD_PARTS), list(parts)),
             (t!(i18n, ids::NOTEBOOK_CARD_SHEETS), list(sheets)),
         ],
-        CardFacts::Stale { value, .. } => value
-            .iter()
-            .map(|value| {
-                (
-                    t!(i18n, ids::NOTEBOOK_CARD_SAME_PART, "value" => value.as_str()),
-                    String::new(),
+        CardFacts::Stale { id, value, .. } => {
+            // The stored id still finds the part: the same part, by its id.
+            let (Some(id), Some(value)) = (id, value) else {
+                return Vec::new();
+            };
+            let id = short_id(id);
+            let same = if value.is_empty() {
+                t!(i18n, ids::NOTEBOOK_CARD_SAME_PART_ID, "id" => id)
+            } else {
+                t!(
+                    i18n, ids::NOTEBOOK_CARD_SAME_PART_ID_VALUE,
+                    "id" => id, "value" => value.as_str()
                 )
-            })
-            .collect(),
+            };
+            vec![(t!(i18n, ids::NOTEBOOK_CARD_PART), same.into_string())]
+        }
     }
+}
+
+/// A stored part id as a stale card shows it: its first four and last two
+/// hex digits (`6f1c…e2`).
+fn short_id(id: &uuid::Uuid) -> String {
+    let hex = id.simple().to_string();
+    format!("{}…{}", &hex[..4], &hex[hex.len() - 2..])
 }
 
 /// The second line of a card's head: a part's value, a pin's place on its
@@ -204,6 +219,20 @@ pub fn reference_card<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, NotebookReferenceMsg> {
+    reference_card_on_page(card, file, stale, None, i18n, tokens)
+}
+
+/// [`reference_card`] beside the preview, which knows how many uses the
+/// shown page prints: `on_page`. A stale card then says "In this page 2 of
+/// 4 uses" in place of the blocks that use it (#3470, mockup row 196).
+pub fn reference_card_on_page<'a>(
+    card: &'a ReferenceCard,
+    file: &'a str,
+    stale: usize,
+    on_page: Option<usize>,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, NotebookReferenceMsg> {
     let r = resolve(tokens);
     let is_stale = matches!(card.facts, CardFacts::Stale { .. });
     let name_ink = if is_stale {
@@ -239,7 +268,17 @@ pub fn reference_card<'a>(
     for (label, value) in fact_lines(i18n, card) {
         column = column.push(fact(label, value, tokens));
     }
-    if !card.blocks.is_empty() {
+    if let Some(shown) = on_page.filter(|_| is_stale) {
+        let value = t!(
+            i18n, ids::NOTEBOOK_CARD_PAGE_USES,
+            "shown" => shown, "count" => card.uses
+        );
+        column = column.push(fact(
+            t!(i18n, ids::NOTEBOOK_CARD_IN_THIS_PAGE),
+            value.into_string(),
+            tokens,
+        ));
+    } else if !card.blocks.is_empty() {
         let used: Vec<String> = card.blocks.iter().map(|b| block_name(i18n, b)).collect();
         let uses = t!(i18n, ids::NOTEBOOK_CARD_USES, "count" => card.uses).into_string();
         let value = format!("{} ({uses})", used.join(", "));
@@ -335,19 +374,69 @@ pub fn tone_label(i18n: &I18n, tone: BadgeTone) -> Localized {
     }
 }
 
-/// A Notebook badge's hover card: the part or net with the block count,
-/// what the colour says, one line per block (kind, title, status, date);
-/// a click opens the notebook at the first block.
+/// What a list row calls a block before its title: its id (`MEAS-009`),
+/// else its kind in words (#3470, mockup row 197).
+pub fn block_lead(i18n: &I18n, block: &BlockMention) -> String {
+    match &block.id {
+        Some(id) => id.to_string(),
+        None => crate::panels::annotations::kind_label(i18n, block.kind).into_string(),
+    }
+}
+
+/// The words after a block's title on one line, ` · ` between them
+/// (#3470, mockup row 197: "3.332 V · Pass · Up to date"): what it gave,
+/// its status (left out for a measurement with a verdict, which the
+/// verdict says), its owner when `with_owner`, and its date; `None` with
+/// none of them.
+pub fn block_facts(i18n: &I18n, block: &BlockMention, with_owner: bool) -> Option<String> {
+    use crate::panels::annotations::{status_label, verdict_text};
+    let mut facts = Vec::new();
+    let verdict = block.result.as_ref().and_then(|result| result.verdict);
+    if let Some(value) = block
+        .result
+        .as_ref()
+        .and_then(|result| result.value.clone())
+    {
+        facts.push(value);
+    }
+    if let Some(verdict) = verdict {
+        facts.push(verdict_text(i18n, verdict).into_string());
+    }
+    let says_status =
+        !(verdict.is_some() && block.kind == signex_notebook::AnnotationKind::Measurement);
+    if let Some(status) = block.status.filter(|_| says_status) {
+        facts.push(status_label(i18n, status).into_string());
+    }
+    if let Some(owner) = block.owner.as_deref().filter(|_| with_owner) {
+        facts.push(t!(i18n, ids::NOTEBOOK_BLOCK_OWNER, "owner" => owner).into_string());
+    }
+    if let Some(date) = block.date {
+        facts.push(date.to_string());
+    }
+    (!facts.is_empty()).then(|| facts.join(" · "))
+}
+
+/// A Notebook badge's hover card: the part with its value (`C15 · 22 µF`,
+/// `value`) or the net, with the block count, what the colour says, one
+/// line per block (id, title, result, date); a click opens the notebook at
+/// the first block.
 pub fn badge_card<'a>(
     badge: &'a Badge,
+    value: Option<&str>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, NotebookReferenceMsg> {
     let r = resolve(tokens);
-    let title = t!(
-        i18n, ids::NOTEBOOK_BADGE_CARD_TITLE,
-        "name" => badge.target.name(), "count" => badge.count()
-    );
+    let title = match value.filter(|value| !value.is_empty()) {
+        Some(value) => t!(
+            i18n, ids::NOTEBOOK_BADGE_CARD_TITLE_VALUE,
+            "name" => badge.target.name(), "value" => value, "count" => badge.count()
+        ),
+        None => t!(
+            i18n, ids::NOTEBOOK_BADGE_CARD_TITLE,
+            "name" => badge.target.name(), "count" => badge.count()
+        ),
+    };
     let mut column: Column<Element<'a, NotebookReferenceMsg>> = Column::new()
         .spacing(SP.xs)
         .width(Length::Fill)
@@ -370,7 +459,7 @@ pub fn badge_card<'a>(
     let frame = card_frame(column, tokens);
     match badge.blocks.first() {
         Some(first) => button(frame)
-            .padding(0)
+            .padding(Padding::ZERO)
             .style(button::text)
             .on_press(NotebookReferenceMsg::BlockOpened {
                 file: first.file.clone(),
@@ -382,7 +471,8 @@ pub fn badge_card<'a>(
 }
 
 /// One block of a badge card: the kind's icon on its colour box (#3398; a
-/// Hazard's dark glyph and edge on yellow), kind, title, status and date.
+/// Hazard's dark glyph and edge on yellow), the block's id (its kind when
+/// it has none), title, result and date (#3470).
 fn block_line<'a>(
     block: &'a BlockMention,
     i18n: &I18n,
@@ -401,29 +491,21 @@ fn block_line<'a>(
         .align_y(Alignment::Center)
         .push(mark)
         .push(
-            text(crate::panels::annotations::kind_label(i18n, block.kind))
+            text(UserText::new(block_lead(i18n, block)))
                 .size(TS.caption)
                 .color(r.ink3)
                 .boxed(),
         )
         .push(
-            text(UserText::new(block_name(i18n, block)))
+            text(UserText::new(block.title.trim()))
                 .size(TS.caption)
                 .color(ti(tokens.text))
                 .width(Length::Fill)
                 .boxed(),
         );
-    if let Some(status) = block.status {
+    if let Some(fact) = block_facts(i18n, block, false) {
         line = line.push(
-            text(crate::panels::annotations::status_label(i18n, status))
-                .size(TS.caption)
-                .color(r.ink3)
-                .boxed(),
-        );
-    }
-    if let Some(date) = block.date {
-        line = line.push(
-            text(UserText::new(date.to_string()))
+            text(UserText::new(fact))
                 .size(TS.caption)
                 .color(r.ink3)
                 .boxed(),
@@ -507,11 +589,7 @@ pub fn picker_list<'a>(
                 .padding([SP.xs, SP.s])
                 .width(Length::Fill)
                 .on_press(entry.clone())
-                .style(move |_: &Theme, _status| button::Style {
-                    background: chosen.then_some(iced::Background::Color(selection)),
-                    text_color: ink,
-                    ..button::Style::default()
-                })
+                .style(view_faces::fill_ink(chosen.then_some(selection), ink))
                 .boxed(),
         );
     }

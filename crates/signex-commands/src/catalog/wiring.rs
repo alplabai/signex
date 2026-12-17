@@ -196,6 +196,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #3497: the routing page's Display clearance boundaries and Show
@@ -208,6 +209,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -217,6 +219,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2719: the Interactive Routing options on the named board, answered
@@ -230,6 +233,8 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::NONE,
         operands: operands::ROUTE_OPTIONS,
+        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2373: how the Arc tool's clicks make an arc. Changes no board. No
@@ -241,6 +246,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2389: the routing tools of the Route group. Each route is one undo
@@ -329,6 +335,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::NONE,
         operands: super::operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2797: make or change, and remove, a length-matching group; each one
@@ -403,6 +410,30 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::MUTATES,
         operands: super::operands::TEARDROPS,
+        ..CommandMetadata::DEFAULT
+    },
+    // #3499: the rings of vias and through-hole pads on layers where nothing
+    // connects, taken off and put back; one undo step each.
+    CommandMetadata {
+        id: "remove_unused_pad_shapes",
+        category: "pcb",
+        label: command_ids::CMD_REMOVE_UNUSED_PAD_SHAPES,
+        menu_label: Some(command_ids::CMD_MENU_REMOVE_UNUSED_PAD_SHAPES),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::REMOVE_PAD_SHAPES,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "restore_pad_shapes",
+        category: "pcb",
+        label: command_ids::CMD_RESTORE_PAD_SHAPES,
+        menu_label: Some(command_ids::CMD_MENU_RESTORE_PAD_SHAPES),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::RESTORE_PAD_SHAPES,
         ..CommandMetadata::DEFAULT
     },
     // The board's teardrop rule and a pad's own teardrop setting (PCB

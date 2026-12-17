@@ -525,6 +525,51 @@ mod tests {
         }
     }
 
+    /// Mockup row 63 (#2801): with the picker open over a footprint, the
+    /// checked row's mm caption is the value the status bar's Grid read-out
+    /// shows, the finest rung (1 Mil, 0.0254 mm) included.
+    #[test]
+    fn the_checked_rows_mm_value_is_the_status_bars_grid_value() {
+        let (mut app, window) = app_with_footprint_tab();
+        app.ui_state.unit = signex_types::coord::Unit::Mm;
+        app.ui_state.grid_visible = true;
+        let path = std::path::PathBuf::from("part.snxfpt");
+        let i18n = I18n::en_us();
+        let plain = |s: &str| s.replace(['\u{2068}', '\u{2069}'], "");
+        for rung in IMPERIAL {
+            app.document_state
+                .footprint_editors
+                .get_mut(&path)
+                .expect("the footprint is open")
+                .gui
+                .state
+                .snap_options
+                .grid_step_mm = rung.step_mm;
+            let caret = crate::app::StatusBarRequest::GridCaretClicked { window: None };
+            let _ = app.update(Signex::status_bar_message(window, None, caret));
+            let rows = grid_picker_entries(&i18n, app.grid_picker_active_step());
+            let checked: Vec<_> = items(&rows).into_iter().filter(|i| i.checked).collect();
+            assert_eq!(checked.len(), 1, "one active row at {}", rung.step_mm);
+            let caption = checked[0].caption.clone().expect("a mil row has a caption");
+            let bar = crate::layout_probe::lay_out_texts(
+                app.view_status_bar(window),
+                iced::Size::new(1200.0, 40.0),
+            );
+            let grid = bar
+                .iter()
+                .map(|t| plain(t.text.as_str()))
+                .find(|t| t.starts_with("Grid"))
+                .expect("the Grid read-out is drawn");
+            assert_eq!(
+                grid,
+                format!("Grid {}", plain(caption.as_str())),
+                "{}",
+                checked[0].label
+            );
+            let _ = app.update(Message::Ui(UiMsg::GridPickerClose));
+        }
+    }
+
     /// Headless, `open_grid_picker` is refused as window UI: no picker
     /// opens and no line reaches Messages.
     #[test]

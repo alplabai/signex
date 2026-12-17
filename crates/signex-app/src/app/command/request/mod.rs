@@ -2,12 +2,13 @@
 //! menu row, a key or the palette, the agent socket, a headless run, an
 //! extension) runs through [`Signex::run_command_request`] and comes back as
 //! one typed [`RequestOutcome`]. Each surface keeps its own gate in front of
-//! it and its own runner behind it; what they share is the `if_revision`
-//! check and the reading of the outcome. See `docs/EXTENSION_API.md`, "One
-//! request path".
+//! it and its own runner behind it; what they share is the subject step of
+//! admission (ADR-0008 D7), the `if_revision` check and the reading of the
+//! outcome. See `docs/EXTENSION_API.md`, "One request path".
 
 mod outcome;
 mod provenance;
+mod subject;
 #[cfg(test)]
 mod tests;
 mod undo_group;
@@ -15,9 +16,11 @@ mod undo_group;
 mod undo_group_tests;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
+pub(crate) use subject::admission_reason;
 
 use super::queries::is_query;
 use super::{CommandArgs, OperandValue};
@@ -59,7 +62,13 @@ impl CommandRequest {
 pub enum RequestSurface {
     /// A menu row, a key, the palette or a context-menu row, from the window
     /// `window` (`None`: the main one), run as `dispatch_command_reporting`
-    /// runs it.
+    /// runs it. The window is the one person transport (ADR-0008 D3), so
+    /// only this crate makes one:
+    ///
+    /// ```compile_fail
+    /// let _ = signex_app::headless::RequestSurface::Gui { window: None };
+    /// ```
+    #[non_exhaustive]
     Gui { window: Option<iced::window::Id> },
     /// A headless run: [`Signex::dispatch_command_headless`].
     Headless,
@@ -79,13 +88,38 @@ impl AgentGatePassed {
     }
 }
 
+impl RequestSurface {
+    /// The window surface, for a test outside this crate that drives the
+    /// window.
+    #[cfg(feature = "__internal_tests")]
+    pub const fn window_for_tests(window: Option<iced::window::Id>) -> Self {
+        Self::Gui { window }
+    }
+}
+
 impl Signex {
-    /// Run `request` as `surface` runs a command and say what it came to.
-    /// The `if_revision` check comes first: a request whose document moved
-    /// is refused before any runner sees it.
+    /// Run `request` from `surface` for `subject`, which the surface's
+    /// adapter stamped, and say what it came to. The subject step of
+    /// admission, then the `if_revision` check, come first: a request they
+    /// refuse never reaches a runner. The admission lines its decisions
+    /// left start with its task (ADR-0008 D7).
     pub fn run_command_request(
         &mut self,
         surface: RequestSurface,
+        subject: Subject,
+        request: CommandRequest,
+    ) -> (RequestOutcome, Task<Message>) {
+        let (outcome, task) = self.run_admitted_request(surface, &subject, request);
+        // A request run outside `update` starts the board job it owes, as
+        // the end of `update` does (#3971).
+        let follow = [self.start_admission_lines(), self.sync_board_work()];
+        (outcome, Task::batch([task].into_iter().chain(follow)))
+    }
+
+    fn run_admitted_request(
+        &mut self,
+        surface: RequestSurface,
+        subject: &Subject,
         request: CommandRequest,
     ) -> (RequestOutcome, Task<Message>) {
         let CommandRequest {
@@ -93,14 +127,19 @@ impl Signex {
             args,
             if_revision,
         } = request;
+        let (peer, origin) = self.request_source(surface);
+        let rule = match self.request_admission((&command, &args), surface, subject, &peer) {
+            Ok(rule) => rule,
+            Err(refusal) => return (refusal, Task::none()),
+        };
         if let Some(expected) = if_revision
             && let Some(refusal) = self.revision_refusal(&args, expected)
         {
             return (refusal, Task::none());
         }
-        // Every step the request records carries its command (#3067).
-        let origin = self.surface_step_origin(surface);
-        let provenance = step_provenance(&command, &args, origin);
+        // Every step the request records carries its command (#3067) and
+        // the rule admission let it go on by (D7), and its client's name.
+        let provenance = step_provenance(&command, &args, (origin, &peer), rule);
         let watch = self.watch_run();
         let (outcome, task) = self.stamped(&provenance, |app| match surface {
             RequestSurface::Gui { window } => {
@@ -116,6 +155,31 @@ impl Signex {
         (self.with_landed_group(outcome, watch, surface), task)
     }
 
+    /// One tick of a canvas sketch drag, as the window's `command`
+    /// (`footprint_sketch_move`, #3720): admitted as any window request,
+    /// then run through its operand handler as the person's command. The
+    /// drag's ticks join one Command Log row.
+    pub(crate) fn run_window_drag_tick(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Task<Message> {
+        let surface = RequestSurface::Gui { window: None };
+        let person = self.window_subject();
+        let (peer, origin) = self.request_source(surface);
+        let Ok(rule) = self.request_admission((command, args), surface, &person, &peer) else {
+            return Task::none();
+        };
+        let provenance = step_provenance(command, args, (origin, &peer), rule);
+        self.stamped(&provenance, |app| {
+            let person = crate::app::agent::Origin::Person;
+            let (_, task) = app.logged_drag_tick(command, args, |app| {
+                app.with_origin(person, |app| app.run_operands(command, args))
+            });
+            task
+        })
+    }
+
     /// The agent channel's runner: a window-layout command runs as its menu
     /// row does and answers with the layout, a query answers through its
     /// handler, any other command runs its operands and is journaled.
@@ -129,6 +193,7 @@ impl Signex {
             return (RequestOutcome::of(command.as_str(), outcome), task);
         }
         self.settle_person_edit_before_save(command, args);
+        self.settle_person_timing_drafts(command, args);
         self.agent.serving = true;
         let ran = if is_query(command) {
             self.run_query_headless(command, args)
@@ -158,6 +223,22 @@ impl Signex {
             && let Some(path) = entry.path
         {
             self.commit_live_drawing_edit_where(|sheet| sheet == path);
+        }
+    }
+
+    /// The person's typed timing source on the sheet an agent saves or edits
+    /// diagrams on lands first, as its own undo step outside the agent's
+    /// step, so the agent's edit is what the sheet keeps (#3522). Without a
+    /// named document the edit acts on the sheet in view.
+    fn settle_person_timing_drafts(&mut self, command: &AppCommandId, args: &CommandArgs) {
+        if !super::timing_operands::lands_timing_drafts_first(command) {
+            return;
+        }
+        let named = super::document_operands::named(self, args).ok();
+        let target = (named.and_then(|entry| entry.path))
+            .or_else(|| self.document_state.active_path.clone());
+        if let Some(path) = target {
+            self.commit_timing_drafts_where(&|sheet: &std::path::Path| sheet == path);
         }
     }
 

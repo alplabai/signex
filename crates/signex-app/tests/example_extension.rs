@@ -25,7 +25,7 @@ mod extension;
 use std::sync::Arc;
 
 use extension::{
-    GREETING, GreetingChosen, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, WELCOME,
+    GREETING, GreetingChosen, HelloAsked, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, WELCOME,
     WelcomePressed, example_host,
 };
 use signex_app::app::{PcbBarMsg, PcbMsg, Signex};
@@ -166,6 +166,23 @@ fn an_active_bar_row_in_the_text_group_runs_its_command_when_picked() {
     assert_eq!(seen.lock().expect("seen").hellos, 1);
 }
 
+/// #3513: the documented way for an extension to run a command, through
+/// `signex_app::extension` alone: its `update` returns
+/// `Message::Menu(MenuMessage::Command(id))` and the command runs.
+#[test]
+fn the_extension_runs_its_command_by_returning_the_menu_message() {
+    let (app, seen) = app_with_example();
+    let mut app = Box::new(app);
+    let asked = ExtensionMsg::new(owner_of(&app), HelloAsked);
+    TaskDriver::new()
+        .send(&mut app, Message::Extension(asked))
+        .expect("the returned task settled");
+    assert_eq!(seen.lock().expect("seen").hellos, 1);
+    // The re-exports are the application's own types, not copies.
+    let _same: fn(signex_app::extension::AppCommandId) -> MenuMessage =
+        signex_app::extension::MenuMessage::Command;
+}
+
 #[test]
 fn the_preference_page_names_the_setting_by_its_own_label_and_help() {
     let (app, _seen) = app_with_example();
@@ -187,15 +204,20 @@ fn the_preference_page_names_the_setting_by_its_own_label_and_help() {
 #[test]
 fn the_command_runs_from_a_window_through_the_request_path() {
     let (mut app, seen) = app_with_example();
+    // The window surface and the person it stamps are the app's own; a test
+    // drives them through their test constructors.
+    let window = || RequestSurface::window_for_tests(None);
     let request = CommandRequest::new(say_hello(), CommandArgs::none());
-    let (outcome, _task) = app.run_command_request(RequestSurface::Gui { window: None }, request);
+    let person = app.window_subject_for_tests();
+    let (outcome, _task) = app.run_command_request(window(), person, request);
     assert_eq!(outcome, RequestOutcome::ran());
     assert_eq!(seen.lock().expect("seen").hellos, 1);
 
     // An id in the example's namespace that it did not add is no command.
     let missing = AppCommandId::new("ext.example.missing").expect("an extension command id");
     let request = CommandRequest::new(missing, CommandArgs::none());
-    let (outcome, _task) = app.run_command_request(RequestSurface::Gui { window: None }, request);
+    let person = app.window_subject_for_tests();
+    let (outcome, _task) = app.run_command_request(window(), person, request);
     assert!(
         matches!(
             outcome,
@@ -261,10 +283,21 @@ const PROBE_ENV: &str = "SIGNEX_EXAMPLE_EXTENSION_PROBE";
 
 fn run_probe(scenario: &str) {
     let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args(["probe", "--exact", "--nocapture", "--test-threads=1"])
+        .args([
+            "example_extension::probe",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(PROBE_ENV, scenario)
         .output()
         .expect("run the probe");
+    // The child ran its probe: one test, not none (#3969).
+    let ran = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        ran.contains("ok. 1 passed;"),
+        "the probe ran no test:\n{ran}"
+    );
     assert!(
         output.status.success(),
         "scenario {scenario} failed:\n{}\n{}",
@@ -330,7 +363,8 @@ fn headless() {
     driver.settle(&mut app, task).expect("the run settled");
 
     let request = CommandRequest::new(say_hello(), CommandArgs::none());
-    let (outcome, task) = app.run_command_request(RequestSurface::Headless, request);
+    let subject = app.agent_subject();
+    let (outcome, task) = app.run_command_request(RequestSurface::Headless, subject, request);
     assert_eq!(outcome, RequestOutcome::ran());
     driver.settle(&mut app, task).expect("the request settled");
     assert_eq!(seen.lock().expect("seen").hellos, 2);

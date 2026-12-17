@@ -424,18 +424,18 @@ impl LibraryState {
 /// Split out so both call sites — the browser open and the project
 /// auto-mount fan-out — share one mechanism instead of growing two.
 pub async fn prepare_mount_off_thread(path: PathBuf) -> PreparedMountCell {
-    let result = tokio::task::spawn_blocking(move || prepare_mount(&path))
+    let result = crate::io_ports::worker::run_job(move || prepare_mount(&path))
         .await
-        .unwrap_or_else(|e| Err(LibraryError::Backend(format!("spawn_blocking: {e}"))));
+        .unwrap_or_else(|e| Err(LibraryError::Backend(e)));
     PreparedMountCell::new(result)
 }
 
 /// [`prepare_mount_off_thread`] for a read-only mount of a library whose
 /// Git history is missing.
 pub async fn prepare_mount_without_history_off_thread(path: PathBuf) -> PreparedMountCell {
-    let result = tokio::task::spawn_blocking(move || prepare_mount_without_history(&path))
+    let result = crate::io_ports::worker::run_job(move || prepare_mount_without_history(&path))
         .await
-        .unwrap_or_else(|e| Err(LibraryError::Backend(format!("spawn_blocking: {e}"))));
+        .unwrap_or_else(|e| Err(LibraryError::Backend(e)));
     PreparedMountCell::new(result)
 }
 

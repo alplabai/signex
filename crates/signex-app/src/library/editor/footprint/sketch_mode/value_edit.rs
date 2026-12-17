@@ -121,6 +121,16 @@ pub fn bound_parameter<'s>(source: &'s str, sketch: &SketchData) -> Option<&'s s
     (is_name && sketch.parameters.get_raw(body).is_some()).then_some(body)
 }
 
+/// The name a dimension's label shows: its parameter (`pitch`), or the
+/// parameter negated (`-slope`), as a board angle often reads.
+pub fn label_name(source: &str, sketch: &SketchData) -> Option<String> {
+    if let Some(name) = bound_parameter(source, sketch) {
+        return Some(name.to_owned());
+    }
+    let negated = expr_body(source).strip_prefix('-')?;
+    bound_parameter(negated, sketch).map(|name| format!("-{name}"))
+}
+
 /// A length on the drawing: two decimals and the unit ("0.70 mm").
 pub fn format_length(mm: f64, unit: &str) -> String {
     format!("{mm:.2} {unit}")
@@ -137,7 +147,7 @@ pub fn format_angle(degrees: f64, sign: &str) -> String {
 }
 
 /// What a dimension constraint shows on the drawing: the parameter its
-/// target names, if any, and its value with unit. `None` for a constraint
+/// target names, plainly or negated, if any, and its value with unit. `None` for a constraint
 /// that is not a dimension.
 pub fn dimension_label(
     kind: &ConstraintKind,
@@ -147,7 +157,7 @@ pub fn dimension_label(
 ) -> Option<(Option<String>, String)> {
     let target = kind.dim_target()?;
     let name = match target {
-        DimTarget::Expr(source) => bound_parameter(source, sketch).map(str::to_owned),
+        DimTarget::Expr(source) => label_name(source, sketch),
         DimTarget::Literal(_) => None,
     };
     let value = match signex_sketch::solver::residual::resolve_dim(target, params) {
@@ -162,7 +172,8 @@ pub fn dimension_label(
 
 /// The label a dimension shows on the drawing, in the footprint and the
 /// board sketch alike (#3014): `name · value` when its target is exactly one
-/// parameter (`pitch · 0.65 mm`), else its value alone. `None` for a
+/// parameter (`pitch · 0.65 mm`) or its negation (`-slope · -30°`), else its
+/// value alone. `None` for a
 /// constraint that is not a dimension.
 pub fn dimension_label_text(
     kind: &ConstraintKind,
@@ -251,16 +262,19 @@ fn as_count(q: Quantity) -> Option<u32> {
         .then(|| q.value.round().min(f64::from(u32::MAX)) as u32)
 }
 
-/// A pattern step in mm: a length, or a bare number read as mm.
+/// A pattern step in mm: a length in any unit, or a bare number read as mm.
 fn as_length(q: Quantity) -> Option<f64> {
-    matches!(q.unit.family(), UnitFamily::Length | UnitFamily::Count)
-        .then_some(q.value)
-        .filter(|v| v.is_finite())
+    let mm = match q.unit.family() {
+        UnitFamily::Count => Some(q.value),
+        _ => q.as_mm().ok(),
+    };
+    mm.filter(|v| v.is_finite())
 }
 
-/// A sweep in radians.
+/// A sweep in radians, from any angle unit (`90deg` is a quantity of 90
+/// in degrees, not radians).
 fn as_angle(q: Quantity) -> Option<f64> {
-    (q.unit.family() == UnitFamily::Angle && q.value.is_finite()).then_some(q.value)
+    q.as_rad().ok().filter(|v| v.is_finite())
 }
 
 /// Whether `source` is a valid value for `field`.

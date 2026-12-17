@@ -96,3 +96,33 @@ fn without_a_board_or_a_project_the_panel_says_why() {
         "{shown:?}"
     );
 }
+
+fn net_row(name: &str) -> crate::panels::pcb_nets::PcbNetRow {
+    crate::panels::pcb_nets::PcbNetRow {
+        number: 1,
+        name: name.into(),
+        nodes: 3,
+        length_mm: 0.0,
+        unrouted: 0,
+        pads: Vec::new(),
+        layers: Vec::new(),
+        vias: 0,
+    }
+}
+
+/// #3682: a member saved as " VCC " is the board net VCC: the add-net
+/// picker does not offer VCC again, and the member row finds VCC's facts.
+/// Inner spaces still tell names apart.
+#[test]
+fn a_padded_member_is_its_board_net_by_join_key() {
+    let mut class = power();
+    class.nets = vec![" VCC ".into()];
+    let board = vec!["GND".to_string(), "VCC".into(), "V CC".into()];
+    assert_eq!(nets_outside(&board, &class), ["GND", "V CC"]);
+    let rows = [net_row("GND"), net_row("VCC")];
+    assert_eq!(
+        member_facts(&rows, " VCC ").map(|r| r.name.as_str()),
+        Some("VCC")
+    );
+    assert_eq!(member_facts(&rows, "V CC"), None);
+}

@@ -324,8 +324,6 @@ pub(super) const WRITES: &[(&[&str], Surface, Writes)] = &[
         Operand,
         Settings,
     ),
-    // A custom keyboard profile, written to `keyboard_shortcuts.toml` (#2495).
-    (&["keymap_assign", "keymap_clear"], Operand, Settings),
     // A dock panel by its key (#2470): the dock, saved to the prefs as the
     // panel list's open and close are.
     (&["set_dock_panel"], Operand, Settings),
@@ -525,6 +523,8 @@ const MENU_SESSION: &[&str] = &[
     // #3117: the Import Library dialog.
     "import_library",
     "import_parameters",
+    // #1303: a picker and a preview; Apply is the preview's answer.
+    "import_pin_assignments",
     "lasso_select",
     "leave_sheet",
     "length_matching",
@@ -548,6 +548,7 @@ const MENU_SESSION: &[&str] = &[
     "next_sheet",
     "next_signal_layer",
     "number_schematic_sheets",
+    "open_annotations_panel",
     "open_child_sheet",
     "open_command_palette",
     "open_compiled_design",
@@ -612,6 +613,8 @@ const MENU_SESSION: &[&str] = &[
     "place_text",
     "place_text_frame",
     "place_text_string",
+    // #3522 W5: the timing skeleton on the cursor.
+    "place_timing_diagram",
     "place_wire",
     "placement_properties",
     "polygon_manager",
@@ -624,9 +627,12 @@ const MENU_SESSION: &[&str] = &[
     "reannotate_board",
     "refresh_view",
     "remove_last_vertex",
+    // #3499: opens its dialog; OK is the edit.
+    "remove_unused_pad_shapes",
     "repeat_last_item",
     "report_manager_bom",
     "reset_schematic_designators",
+    "restore_pad_shapes",
     "rubber_stamp_copy",
     "run_output_job",
     "save_document_as",
@@ -715,6 +721,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "attach_notebook_file",
     "auto_place",
     "autoplace_fields",
+    // #3522: a timing lane's binding.
+    "bind_timing_lane",
     "block_add",
     "block_group",
     "block_group_set",
@@ -773,6 +781,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "fix_drc_violation",
     "footprint_align_pads",
     "footprint_move_pads",
+    "footprint_sketch_move",
     "force_annotate_all_schematics",
     "generate_block_diagram",
     // #2945: the design report, written into the project with `save`.
@@ -803,6 +812,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     // Mockup row 196: the notebook tab's text, written on Save.
     "notebook_fix_reference",
     "notebook_insert",
+    // #3522: a timing block's SVG, written to `path` when it names one.
+    "notebook_timing_svg",
     "open_document",
     "panelize_board",
     "place_aligned_dimension",
@@ -841,6 +852,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "place_snippet",
     "place_text",
     "place_text_string",
+    // #3522 W5: a timing diagram from its operands, and its Properties.
+    "place_timing_diagram",
     "place_wire",
     "project_add_checklist_item",
     "project_add_font",
@@ -882,11 +895,14 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "remove_board_panel",
     "remove_length_group",
     "remove_teardrops",
+    "remove_unused_pad_shapes",
     "rename_net_class",
     "repair_pin_junctions",
     "repour_all",
     "reset_board_origin",
     "reset_layer_colors",
+    "restore_pad_shapes",
+    "restore_revisions",
     "revert",
     "rules_add",
     "rules_enable",
@@ -946,6 +962,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_text_note_format",
     "set_text_note_frame",
     "set_text_note_size",
+    "set_timing_diagram",
     "set_via_span",
     "stitch_vias",
     "swap_gates",
@@ -966,4 +983,15 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "unwaive_drc_violation",
     "update_pcb_from_schematic",
     "waive_drc_violation",
+    // #3666: the project's layout rules and modules.
+    "set_net_drawing_policy",
+    "set_sheet_rule",
+    "add_sheet_keepout",
+    "remove_sheet_keepout",
+    "create_module",
+    "rename_module",
+    "set_module_core",
+    "add_module_members",
+    "remove_module_members",
+    "delete_module",
 ];

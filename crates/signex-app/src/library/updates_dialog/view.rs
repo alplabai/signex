@@ -5,7 +5,7 @@
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::text::Wrapping;
 use iced::widget::{Row, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Font, Length, Theme, Widget};
+use iced::{Alignment, Element, Font, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::schematic::StampField;
 use signex_types::theme::ThemeTokens;
@@ -19,9 +19,7 @@ use crate::library::modal_chrome::{
 };
 use crate::library::part_sync::Choice;
 use crate::styles::tokens::resolve;
-use crate::styles::{
-    HAIRLINE, PillTone, Radii, Spacing, TypeScale, chrome_px, dialog_body, pill, ti,
-};
+use crate::styles::{PillTone, Spacing, TypeScale, chrome_px, dialog_body, pill, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -191,7 +189,7 @@ fn status_pill<'a>(
     container(text(label).size(TS.caption).wrapping(Wrapping::None))
         .height(Length::Fixed(PILL_H))
         .align_y(Vertical::Center)
-        .padding([0.0, SP.s + SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.s + SP.xs))
         .style(pill(tokens, tone))
         .boxed()
 }
@@ -218,7 +216,7 @@ fn cell<'a>(content: Element<'a, LibraryMessage>, width: Length) -> Element<'a, 
     container(content)
         .width(width)
         .height(Length::Fill)
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .align_y(Vertical::Center)
         .clip(true)
         .boxed()
@@ -260,16 +258,7 @@ fn ruled(
     tokens: &ThemeTokens,
     fill: Option<iced::Color>,
 ) -> impl Fn(&Theme) -> container::Style + 'static {
-    let rule = resolve(tokens).line_soft;
-    move |_| container::Style {
-        background: fill.map(Background::Color),
-        border: Border {
-            color: rule,
-            bottom: iced::border::Side::default().width(HAIRLINE),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::library_faces::ruled_band(fill, None, resolve(tokens).line_soft, true)
 }
 
 /// The bordered table: the heading row, then the rows (each followed by
@@ -293,19 +282,10 @@ fn drift_table<'a>(
         .height(Length::Fit.max(LIST_MAX_H))
         .direction(crate::styles::thin_vertical())
         .style(crate::styles::scrollbar_style(tokens));
-    let edge = ti(tokens.border);
     container(column![heading_row(state, i18n, tokens), list].width(Length::Fill))
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::list_frame(tokens))
         .boxed()
 }
 

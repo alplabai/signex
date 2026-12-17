@@ -21,6 +21,7 @@ fn app_with_sheet(paper: &str) -> Signex {
         generator_version: String::new(),
         paper_size: paper.to_string(),
         root_sheet_page: "1".to_string(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         symbols: Vec::new(),
         wires: Vec::new(),
         junctions: Vec::new(),
@@ -44,6 +45,7 @@ fn app_with_sheet(paper: &str) -> Signex {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         unknown: Default::default(),
         font_family: None,
         typst_release: None,
@@ -592,6 +594,7 @@ fn a_late_result_from_a_closed_preview_cannot_land_on_the_reopened_one() {
             width_px: 1,
             height_px: 1,
             rgba: vec![0, 0, 0, 255],
+            unfinished_notes: 0,
         },
     )];
     let first_generation = preview(&app).raster_generation;
@@ -780,6 +783,7 @@ fn closing_the_project_forgets_its_documents_page_setup() {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),

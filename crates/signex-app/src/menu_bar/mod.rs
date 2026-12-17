@@ -11,10 +11,8 @@ use signex_widgets::text;
 
 use crate::command::catalog::CatalogTextExt;
 use crate::keymap::{AppCommandId, CompiledKeymap};
+use crate::kit::inset;
 use crate::styles;
-
-/// Default type / spacing scales; equal to the old literals at the default size.
-const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 // ─── Messages ─────────────────────────────────────────────────
 
@@ -68,7 +66,11 @@ pub enum MenuMessage {
     CloseProject,
     ExportPdf,
     ExportNetlist,
+    /// File ▸ Export ▸ BOM… — the BOM template dialog (#112).
     ExportBom,
+    /// Tools ▸ Reports ▸ Bill of Materials… — opens the project's BOM Studio
+    /// tab (#2793).
+    OpenBomStudio,
     ExportErcReport,
     /// File ▸ Exit — closes the main window via the same path as the
     /// chrome ✕ button (`Message::Window(WindowMsg::CloseMainWindow)`). Wired through
@@ -121,6 +123,16 @@ pub enum MenuMessage {
     OpenLayersPanel,
     /// View ▸ Unions: show the Unions panel (mockup row 158).
     OpenUnionsPanel,
+    /// View ▸ Modules: show the Modules panel (#3666).
+    OpenModulesPanel,
+    /// View ▸ Show Sheet Keepouts: the dashed keepout overlay (#3666).
+    ToggleSheetKeepouts,
+    /// Design ▸ Schematic Layout Rules…: the ERC dialog on its Layout page.
+    OpenSchematicLayoutRules,
+    /// Design ▸ Schematic Layout Rules ▸ Draw Keepout.
+    DrawSheetKeepout,
+    /// Design ▸ Modules ▸ New Module from Selection.
+    NewModuleFromSelection,
     /// View ▸ Extensions ▸ `<panel>`: show an installed extension's panel
     /// (#2495).
     OpenExtensionPanel(crate::extension::points::ExtensionPanelKind),
@@ -207,6 +219,7 @@ impl MenuMessage {
                 | Self::OpenCommandLogPanel
                 | Self::OpenLayersPanel
                 | Self::OpenUnionsPanel
+                | Self::OpenModulesPanel
                 | Self::OpenExtensionPanel(_)
         )
     }
@@ -229,7 +242,9 @@ impl MenuMessage {
             | Self::AnnotateResetDuplicates
             | Self::ToolsNewPart
             | Self::ToolsRemovePart
-            | Self::ToolsDocumentOptions => true,
+            | Self::ToolsDocumentOptions
+            | Self::DrawSheetKeepout
+            | Self::NewModuleFromSelection => true,
             Self::NoOp
             | Self::Command(_)
             | Self::OpenAbout
@@ -248,6 +263,7 @@ impl MenuMessage {
             | Self::ExportPdf
             | Self::ExportNetlist
             | Self::ExportBom
+            | Self::OpenBomStudio
             | Self::ExportErcReport
             | Self::Exit
             | Self::LibraryOpenLibrary
@@ -268,6 +284,9 @@ impl MenuMessage {
             | Self::OpenCommandLogPanel
             | Self::OpenLayersPanel
             | Self::OpenUnionsPanel
+            | Self::OpenModulesPanel
+            | Self::ToggleSheetKeepouts
+            | Self::OpenSchematicLayoutRules
             | Self::OpenExtensionPanel(_)
             | Self::OpenPassiveCalculator
             | Self::OpenKeyboardShortcuts
@@ -311,6 +330,9 @@ pub struct MenuContext<'a> {
     /// The Notebook badges are shown: View ▸ Notebook Badges shows a check
     /// mark (mockup row 197). On by default, like the badges.
     pub notebook_badges: bool,
+    /// The sheet keepouts are drawn: View ▸ Show Sheet Keepouts shows a
+    /// check mark (#3666). Off by default, like the overlay.
+    pub sheet_keepouts: bool,
     /// What Design ▸ Update PCB Document names: the board a schematic in
     /// view updates, or the project a board imports from (#1312).
     pub(crate) pcb_sync: Option<crate::app::update_pcb::PcbSyncLabel>,
@@ -338,6 +360,7 @@ impl Default for MenuContext<'_> {
             i18n: signex_i18n::I18n::en_us(),
             cross_select: true,
             notebook_badges: true,
+            sheet_keepouts: false,
             pcb_sync: None,
             layouts: Default::default(),
             tile_previews: Default::default(),
@@ -526,7 +549,7 @@ mod shortcut_tests;
 pub fn wrap_plain<'a, M: 'a>(menu: Element<'a, M>, tokens: &ThemeTokens) -> Element<'a, M> {
     iced::advanced::Widget::_boxed(
         container(menu)
-            .padding([0.0, SP.m])
+            .padding(inset::panel_sides())
             .width(Length::Fill)
             .style(styles::toolbar_strip(tokens)),
     )

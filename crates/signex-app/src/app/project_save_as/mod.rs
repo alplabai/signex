@@ -8,6 +8,7 @@
 //! "Save Project As".
 
 mod dropped_keys;
+mod pictures;
 mod plan;
 mod unsaved;
 mod update;
@@ -15,6 +16,8 @@ mod write;
 
 #[cfg(test)]
 mod keys_tests;
+#[cfg(test)]
+mod pictures_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

@@ -17,14 +17,22 @@
 #
 # Test code is skipped: files named `tests.rs`, `*_tests.rs`, `test_support.rs`
 # and every inline `#[cfg(test)] mod <name> { ... }` at column 0, wherever it
-# sits in the file. Comment-only lines are skipped, also when naming the
-# enclosing `fn`.
+# sits in the file. That such a file is test code is checked by
+# scripts/check_test_mod_cfg.sh (#3853). Comment-only lines are skipped, also
+# when naming the enclosing `fn`.
 # Blind spots: a renamed import (`use uuid::Uuid as Id`, `use x::helper as y`,
 # `use ...::UuidV7Ids as V`), another `IdSource` impl that mints,
 # a signex-types constructor not named in `minting_fns`, a random source other
 # than `rand` feeding `Uuid::from_*`, a hit whose enclosing `fn` line is a
 # multi-line signature split before the name, a `fn` named in a trailing
 # comment, and a caller of a caller of a helper (one level is counted).
+#
+# The app half (#3820): app code mints its caller ids from the one source in
+# crates/signex-app/src/app/engine_ids.rs (`app_ids`), so a production use of
+# `UuidV7Ids` outside a `use` item in crates/signex-app/src is a hit unless
+# scripts/app-ids-allowlist.txt lists it as `<path under src>:<enclosing fn>`.
+# That list only shrinks the same way. Test code is skipped as above, and so
+# are files under a `tests/` or `*_tests/` folder.
 #
 # Usage: scripts/check_engine_ids.sh   (ENGINE_IDS_ROOT overrides the tree,
 # for scripts/test_check_engine_ids.sh)
@@ -38,6 +46,8 @@ trap 'rc=$?; if [[ -z "$verdict" ]]; then echo "Engine id gate: FAIL — the gat
 ROOT="${ENGINE_IDS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 SRC="crates/signex-engine/src"
 ALLOWLIST="scripts/engine-ids-allowlist.txt"
+APP_SRC="crates/signex-app/src"
+APP_ALLOWLIST="scripts/app-ids-allowlist.txt"
 
 cd "$ROOT"
 if [[ ! -d "$SRC" ]]; then
@@ -69,8 +79,10 @@ TEST_MOD_AWK='
 # Prints `<fn name>` once per minting call in the production part of `$1`.
 # Minting: a time-based or random `Uuid` constructor, the uuid `Builder`, a
 # `Uuid::from_*` fed by `rand`, the signex-types constructors that mint
-# their own id (`Label::new`, `DocumentId::new`, the sketch ids), and any use
-# of the production source `UuidV7Ids` outside a `use` item.
+# their own id (`Label::new`, `DocumentId::new`, the sketch ids), any use
+# of the production source `UuidV7Ids` outside a `use` item, and a default
+# `DerivedIds` (`DerivedIds::default`, `derived_ids: Default::default()`),
+# which would take that source unseen (#2681).
 minting_fns() {
   awk "$TEST_MOD_AWK"'
     /^[[:space:]]*\/\// { next }
@@ -87,7 +99,9 @@ minting_fns() {
           || $0 ~ /uuid::Builder|Builder::from_(random_bytes|[a-z_]*timestamp)/ \
           || ($0 ~ /Uuid::from_/ && $0 ~ /rand/) \
           || $0 ~ /(^|[^A-Za-z0-9_])(Label|DocumentId|SketchEntityId|ConstraintId|PlaneId|ArrayId)::new[[:space:]]*\(/ \
-          || ($0 ~ /(^|[^A-Za-z0-9_])UuidV7Ids([^A-Za-z0-9_]|$)/ && !is_use)) {
+          || ($0 ~ /(^|[^A-Za-z0-9_])UuidV7Ids([^A-Za-z0-9_]|$)/ && !is_use) \
+          || $0 ~ /(^|[^A-Za-z0-9_])DerivedIds(::default|[[:space:]]+as[[:space:]]+Default)([^A-Za-z0-9_]|$)/ \
+          || $0 ~ /(^|[^A-Za-z0-9_])derived_ids[[:space:]]*:[[:space:]]*Default::default/) {
         print (current == "" ? "<top level>" : current)
       }
     }
@@ -170,6 +184,53 @@ found="$(
 listed="$(allowed | awk '{ print $1 }' | sort -u)"
 drift="$(use_drift)"
 
+# The app half: production files of the app, test files and test folders aside.
+app_list_files() {
+  [[ -d "$APP_SRC" ]] || return 0
+  find "$APP_SRC" -type f -name '*.rs' \
+    -not -name 'tests.rs' \
+    -not -name '*_tests.rs' \
+    -not -name 'test_support.rs' \
+    -not -path '*/tests/*' \
+    -not -path '*_tests/*' \
+    | sort
+}
+
+# Prints `<fn name>` once per use of `UuidV7Ids` outside a `use` item in the
+# production part of `$1`.
+app_source_fns() {
+  awk "$TEST_MOD_AWK"'
+    /^[[:space:]]*\/\// { next }
+    {
+      is_use = in_use || ($0 ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?use[[:space:]]/)
+      if (is_use) in_use = ($0 !~ /;/)
+      if (match($0, /(^|[^A-Za-z0-9_])fn[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
+        name = substr($0, RSTART, RLENGTH)
+        sub(/^.*fn[[:space:]]+/, "", name)
+        current = name
+      }
+      if ($0 ~ /(^|[^A-Za-z0-9_])UuidV7Ids([^A-Za-z0-9_]|$)/ && !is_use) {
+        print (current == "" ? "<top level>" : current)
+      }
+    }
+  ' "$1"
+}
+
+app_found="$(
+  while IFS= read -r f; do
+    while IFS= read -r fn_name; do
+      [[ -n "$fn_name" ]] && echo "${f#"$APP_SRC"/}:$fn_name"
+    done < <(app_source_fns "$f")
+  done < <(app_list_files) | sort -u
+)"
+app_listed="$(
+  if [[ -f "$APP_ALLOWLIST" ]]; then
+    grep -vE '^[[:space:]]*(#|$)' "$APP_ALLOWLIST" | awk '{ print $1 }' | sort -u || true
+  fi
+)"
+app_new="$(comm -23 <(printf '%s\n' "$app_found" | grep -v '^$' || true) <(printf '%s\n' "$app_listed" | grep -v '^$' || true))"
+app_stale="$(comm -13 <(printf '%s\n' "$app_found" | grep -v '^$' || true) <(printf '%s\n' "$app_listed" | grep -v '^$' || true))"
+
 new_sites="$(comm -23 <(printf '%s\n' "$found" | grep -v '^$' || true) <(printf '%s\n' "$listed" | grep -v '^$' || true))"
 stale="$(comm -13 <(printf '%s\n' "$found" | grep -v '^$' || true) <(printf '%s\n' "$listed" | grep -v '^$' || true))"
 
@@ -196,8 +257,18 @@ if [[ -n "$shrunk" ]]; then
   printf '%s\n' "$shrunk" | awk '{ print "  " $0 }'
   status=1
 fi
+if [[ -n "$app_new" ]]; then
+  echo "Engine id gate: FAIL — app code makes its own UuidV7Ids here; take the ids from crate::app::engine_ids::app_ids:"
+  printf '%s\n' "$app_new" | awk '{ print "  " $0 }'
+  status=1
+fi
+if [[ -n "$app_stale" ]]; then
+  echo "Engine id gate: FAIL — these app allowlist entries no longer name UuidV7Ids; delete them from $APP_ALLOWLIST:"
+  printf '%s\n' "$app_stale" | awk '{ print "  " $0 }'
+  status=1
+fi
 if [[ $status -eq 0 ]]; then
-  echo "Engine id gate: OK — engine minting only at the $(printf '%s\n' "$listed" | grep -vc '^$' || true) allowlisted sites."
+  echo "Engine id gate: OK — engine minting only at the $(printf '%s\n' "$listed" | grep -vc '^$' || true) allowlisted sites, app UuidV7Ids only at the $(printf '%s\n' "$app_listed" | grep -vc '^$' || true) allowlisted sites."
 fi
 verdict=done
 exit $status

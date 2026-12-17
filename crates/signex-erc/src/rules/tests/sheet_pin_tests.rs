@@ -156,6 +156,7 @@ fn pin_sheet(extra: impl FnOnce(&mut signex_types::schematic::SchematicSheet)) -
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     };

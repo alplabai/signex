@@ -1,0 +1,24 @@
+format = "snxsht/1"
+id = "acme_a4"
+display_name = "Acme A4"
+
+[page]
+size = "iso_a4"
+orientation = "landscape"
+
+[frame]
+border_margin = 20000000
+show_border = true
+show_zone_markers = true
+horizontal_zones = 8
+vertical_zones = 6
+
+[title_block]
+width = 120000000
+height = 30000000
+
+[title_block.cells]
+content = """
+x  y  w          h         caption  value     font_family  value_size  value_style
+0  0  120000000  10000000  Title    ${TITLE}  Roboto       3500000     bold
+"""

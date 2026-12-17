@@ -24,6 +24,10 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`revert` needs the operands `document` and `group` — \
              Undo is the person's way back",
         ),
+        "restore_revisions" => Some(
+            "`restore_revisions` needs the operands `document` and `revisions` — \
+             Undo is the person's way back",
+        ),
         // #2394: a person picks these on the layer strip under the board.
         "show_layer_set" | "save_layer_set" => Some(
             "this command needs the operands `name` and `document` — \
@@ -97,11 +101,6 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`apply_selection_filter_preset` needs the operand `name` — \
              click the preset in the Filter panel",
         ),
-        // #2495: a person records the key in Preferences.
-        "keymap_assign" | "keymap_clear" => Some(
-            "this command needs the operands `command` and `profile` — \
-             use Preferences ▸ Keyboard shortcuts",
-        ),
         "set_object_position" => Some(
             "`set_object_position` needs the operands `id` and `at` — \
              use the Position row in Properties (a wire's or bus's Start row)",
@@ -145,6 +144,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "the rich text note commands need the operand `id` — \
              double-click the note to edit it in place",
         ),
+        // #3522 W5: a person edits a timing diagram in its Properties.
+        "set_timing_diagram" => Some(
+            "`set_timing_diagram` needs the operand `id` — \
+             select the timing diagram and use Properties",
+        ),
         // #1116: a person edits an image in Properties ▸ Image.
         "set_image" => Some(
             "`set_image` needs the operands `id`, `field` and `value` — \
@@ -157,6 +161,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "show_image_in_folder" => Some(
             "`show_image_in_folder` needs the operand `id` — \
              use Show in folder in Properties ▸ Image",
+        ),
+        // #3522: a person binds a lane in Properties ▸ Lanes and nets.
+        "bind_timing_lane" => Some(
+            "`bind_timing_lane` needs the operands `document`, `uuid` and `lane` — \
+             select the timing diagram and use Lanes and nets in Properties",
         ),
         // #1277: no Properties row yet; a part placed from a Net Tie library
         // symbol is a tie already.
@@ -211,6 +220,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "footprint_move_pads" | "footprint_align_pads" => Some(
             "this command needs the operands `document` and `pad_numbers` — \
              select the pads and use Move Selection By or Align Selection",
+        ),
+        // #3720: a person drags the point or line in the sketch.
+        "footprint_sketch_move" => Some(
+            "`footprint_sketch_move` needs the operands `document`, `entity` and `by` — \
+             drag the point or line in the footprint's sketch",
         ),
         // #3013: a person answers the library dialogs themselves.
         "set_library_document_options" => Some(
@@ -279,6 +293,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`route_options` needs the operand `document` — \
              while routing, Shift+Space steps the corner mode and Tab pauses \
              the route for its width in Properties",
+        ),
+        // #3522: a person right-clicks the timing figure in the preview.
+        "notebook_timing_svg" => Some(
+            "`notebook_timing_svg` needs the operands `document` and `label` — \
+             right-click the timing figure in the notebook preview for Copy as SVG or Save SVG",
         ),
         // Mockup row 199: a person uses the notebook's margin lane.
         "export_notebook_timeline" => Some(
@@ -443,6 +462,20 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "bom_add_alternate" | "bom_remove_alternate" | "bom_set_alternate_order" => Some(
             "the `bom_*` alternate edits need their operands, `document` first — \
              `query_bom` answers each line's `key`",
+        ),
+        // #3666: no panel edits the layout rules or the modules yet.
+        "set_net_drawing_policy"
+        | "set_sheet_rule"
+        | "add_sheet_keepout"
+        | "remove_sheet_keepout"
+        | "create_module"
+        | "rename_module"
+        | "set_module_core"
+        | "add_module_members"
+        | "remove_module_members"
+        | "delete_module" => Some(
+            "the schematic layout edits need their operands, `document` first — \
+             `get_schematic_layout_rules` answers what the project holds",
         ),
         _ => None,
     }

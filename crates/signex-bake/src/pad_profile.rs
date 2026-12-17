@@ -5,10 +5,10 @@
 //! nothing and says where it is open. Rules: `docs/FOOTPRINT_SKETCH.md`,
 //! "Custom pads from profiles".
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use signex_sketch::attr::{CustomPadShape, PadAttr, PadShape};
-use signex_sketch::entity::{Entity, EntityKind};
+use signex_sketch::entity::EntityKind;
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
@@ -17,7 +17,10 @@ use signex_types::pcb::Point;
 use signex_types::pcb_pad_shape::outline_fault;
 
 use crate::open_ends::warn_open_profiles;
-use crate::profile::{TraceError, trace_closed_profile, trace_closed_profile_entities};
+use crate::profile::{
+    ProfileEntities, TraceError, TraceResult, connected_edges, profile_polygon,
+    trace_closed_profile_entities,
+};
 use crate::warning::{BakeWarning, ProfileAttr};
 
 /// How far, in mm, a solved position may be from an exact axis-aligned edge.
@@ -56,6 +59,16 @@ pub fn standard_profile(
     seed: SketchEntityId,
 ) -> Option<StandardProfile> {
     let traced = trace_closed_profile_entities(sketch, seed).ok()?;
+    standard_of(sketch, solve, seed, &traced)
+}
+
+/// [`standard_profile`] of the profile through `seed`, already traced.
+fn standard_of(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    seed: SketchEntityId,
+    traced: &ProfileEntities,
+) -> Option<StandardProfile> {
     if traced.edges.len() != 4 {
         return None;
     }
@@ -68,12 +81,14 @@ pub fn standard_profile(
             sketch,
         )?);
     }
-    let is_line = |id: SketchEntityId| {
-        sketch
-            .entities
-            .iter()
-            .any(|e| e.id == id && matches!(e.kind, EntityKind::Line { .. }))
-    };
+    // One pass over the sketch, not one per edge.
+    let lines: HashSet<SketchEntityId> = sketch
+        .entities
+        .iter()
+        .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+        .map(|e| e.id)
+        .collect();
+    let is_line = |id: SketchEntityId| lines.contains(&id);
     let (min_x, max_x) = extent(corners.iter().map(|c| c.0));
     let (min_y, max_y) = extent(corners.iter().map(|c| c.1));
     let (width, height) = (max_x - min_x, max_y - min_y);
@@ -121,6 +136,54 @@ pub(crate) fn standard_pad(
     standard_profile(sketch, solve, seed)
 }
 
+/// What a profile pad's outline traces to: its polygon (or why it has
+/// none) and the standard shape it bakes as, if any.
+#[derive(Clone, Debug)]
+pub(crate) struct PadProfile {
+    pub traced: TraceResult,
+    pub standard: Option<StandardProfile>,
+}
+
+impl PadProfile {
+    fn of(sketch: &SketchData, solve: &FullSolveOutput, seed: SketchEntityId) -> Self {
+        match trace_closed_profile_entities(sketch, seed) {
+            Ok(entities) => Self {
+                traced: profile_polygon(sketch, solve, &entities),
+                standard: standard_of(sketch, solve, seed, &entities),
+            },
+            Err(error) => Self {
+                traced: Err(error),
+                standard: None,
+            },
+        }
+    }
+}
+
+/// The profiles of one pad bake, traced once per seed edge: every instance
+/// of a pattern shares its source's outline, so it is not traced again for
+/// each one (#3763).
+#[derive(Debug, Default)]
+pub(crate) struct PadProfiles {
+    by_seed: HashMap<SketchEntityId, PadProfile>,
+}
+
+impl PadProfiles {
+    /// The profile pad `attr` traces; `None` when it is no profile pad.
+    pub(crate) fn of(
+        &mut self,
+        attr: &PadAttr,
+        sketch: &SketchData,
+        solve: &FullSolveOutput,
+    ) -> Option<&PadProfile> {
+        let seed = profile_seed(attr)?;
+        Some(
+            self.by_seed
+                .entry(seed)
+                .or_insert_with(|| PadProfile::of(sketch, solve, seed)),
+        )
+    }
+}
+
 fn profile_seed(attr: &PadAttr) -> Option<SketchEntityId> {
     match &attr.shape {
         PadShape::Custom(CustomPadShape::SketchProfile { source }) => source.first().copied(),
@@ -136,21 +199,23 @@ pub fn pad_profile_edges(sketch: &SketchData) -> HashSet<SketchEntityId> {
         .iter()
         .filter_map(|e| e.pad.as_ref())
         .filter_map(profile_seed)
-        .flat_map(|seed| chain_edges(sketch, seed))
+        .flat_map(|seed| connected_edges(sketch, seed))
         .collect()
 }
 
 /// Whether pad `attr` bakes nothing because its profile is open, branches
 /// or crosses itself; pushes the warning that says where (each once). A pad
 /// that is no profile pad, or whose profile is fine, is not refused.
+/// `profile` is the one [`PadProfiles::of`] gave for `attr`.
 pub(crate) fn refuses_profile(
     attr: &PadAttr,
     pad: &str,
+    profile: Option<&PadProfile>,
     sketch: &SketchData,
     solve: &FullSolveOutput,
     warnings: &mut Vec<BakeWarning>,
 ) -> bool {
-    let Some(seed) = profile_seed(attr) else {
+    let (Some(seed), Some(profile)) = (profile_seed(attr), profile) else {
         return false;
     };
     let say = |warnings: &mut Vec<BakeWarning>, warning: BakeWarning| {
@@ -164,7 +229,7 @@ pub(crate) fn refuses_profile(
     } else {
         format!("{pad} {}", attr.name)
     };
-    match trace_closed_profile(sketch, solve, seed) {
+    match &profile.traced {
         Ok(vertices) => {
             let outline: Vec<Point> = vertices
                 .iter()
@@ -178,7 +243,7 @@ pub(crate) fn refuses_profile(
         }
         Err(TraceError::OpenChain) => {
             say(warnings, BakeWarning::CustomProfileOpen { pad });
-            let chain = chain_edges(sketch, seed);
+            let chain = connected_edges(sketch, seed);
             warn_open_profiles(
                 sketch,
                 solve,
@@ -206,37 +271,12 @@ pub(crate) fn refuses_profile(
                 BakeWarning::TraceFailed {
                     entity: seed,
                     attr: ProfileAttr::Pad,
-                    error,
+                    error: error.clone(),
                 },
             );
             true
         }
     }
-}
-
-/// The edges joined end to end with `seed`, open or closed.
-fn chain_edges(sketch: &SketchData, seed: SketchEntityId) -> HashSet<SketchEntityId> {
-    let ends = |e: &Entity| match e.kind {
-        EntityKind::Line { start, end } | EntityKind::Arc { start, end, .. } => Some((start, end)),
-        EntityKind::Point { .. } | EntityKind::Circle { .. } => None,
-    };
-    let mut chain = HashSet::from([seed]);
-    let mut frontier = vec![seed];
-    while let Some(id) = frontier.pop() {
-        let Some((a, b)) = sketch.entities.iter().find(|e| e.id == id).and_then(ends) else {
-            continue;
-        };
-        for other in sketch.entities.iter().filter(|e| !e.bake_skipped()) {
-            let Some((c, d)) = ends(other) else {
-                continue;
-            };
-            let joins = c == a || c == b || d == a || d == b;
-            if joins && chain.insert(other.id) {
-                frontier.push(other.id);
-            }
-        }
-    }
-    chain
 }
 
 fn extent(values: impl Iterator<Item = f64>) -> (f64, f64) {

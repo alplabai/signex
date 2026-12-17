@@ -19,10 +19,11 @@ use crate::app::notebook_measurements::views::timeline::{
     TimelineActions, TimelineView, timeline_panel,
 };
 use crate::app::notebook_references::NotebookReferenceMsg;
-use crate::app::notebook_references::views::reference_card;
+use crate::app::notebook_references::views::reference_card_on_page;
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab};
 use crate::app::{Message, ProjectId};
+use crate::kit::inset;
 
 /// What the lane's timeline and stale cards publish, before the project
 /// is named.
@@ -110,7 +111,9 @@ pub(super) fn card_with_close<'a>(
         project_id: id,
         reference: None,
     });
-    let card = reference_card(card, MAIN_FILE, *stale, look.i18n, look.tokens)
+    // Only a stale card has its uses on the shown page counted.
+    let on_page = tab.card_on_page;
+    let card = reference_card_on_page(card, MAIN_FILE, *stale, on_page, look.i18n, look.tokens)
         .map(move |msg| card_message(id, msg));
     Some(
         Column::new()
@@ -202,7 +205,7 @@ pub(super) fn view<'a>(
 /// never runs into the preview's Next page beside the lane (#3099).
 fn close_button<'a>(look: Look<'a>, close: Message) -> Element<'a, Message> {
     let close = button(text(look.t(ids::NOTEBOOK_TIMELINE_CLOSE)).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(close);
     container(close).align_right(Length::Fill).boxed()

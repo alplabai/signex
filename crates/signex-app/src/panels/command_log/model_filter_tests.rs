@@ -159,6 +159,26 @@ fn a_revert_marks_the_step_it_took_back_undone() {
     assert_eq!(log.row(first).and_then(|r| r.undone_at), None);
 }
 
+/// #3895: a revert with `allow_older` may take back an older step as a new
+/// one, leaving the newest in effect, so it marks no row undone.
+#[test]
+fn a_revert_of_an_older_step_marks_no_row_undone() {
+    let mut log = CommandLog::default();
+    let newest = log
+        .record(LogRow {
+            undoable: true,
+            ..row("place_junction", Some("/p/a.snxsch"))
+        })
+        .expect("logged");
+    let mut operands = serde_json::Map::new();
+    operands.insert("allow_older".to_string(), json!(true));
+    log.record(LogRow {
+        operands,
+        ..row("revert", Some("/p/a.snxsch"))
+    });
+    assert_eq!(log.row(newest).and_then(|r| r.undone_at), None);
+}
+
 /// The result line shows in the row, is searched and is saved.
 #[test]
 fn a_result_line_is_searched_and_saved() {
@@ -175,4 +195,20 @@ fn a_result_line_is_searched_and_saved() {
     let saved: Value =
         serde_json::from_str(log.to_jsonl().lines().next().expect("a line")).expect("JSON");
     assert_eq!(saved["result_line"], "designator=U7  at=1,2");
+}
+
+/// The search text of a row follows an argument recorded after it ran.
+#[test]
+fn a_recorded_argument_is_searched() {
+    let mut log = CommandLog::default();
+    let seq = log.record(row("place_component", None)).expect("logged");
+    log.record(row("rotate", None));
+    log.filters.query = "c0g".into();
+    assert!(shown(&log).is_empty());
+    log.set_recorded(seq, "value", json!("100nF C0G"));
+    assert_eq!(shown(&log), ["place_component"]);
+    log.clear();
+    let again = log.record(row("rotate", None)).expect("logged");
+    assert!(again > seq);
+    assert!(shown(&log).is_empty(), "a cleared row's text is gone");
 }

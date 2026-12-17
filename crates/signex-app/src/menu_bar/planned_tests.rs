@@ -134,7 +134,10 @@ fn working_rows_are_wired() {
         "cmd_item_gated(ctx,cmd(\"place_power_symbol\",\"P\"))",
         "item_if(ctx,menu_ids::MENU_PLACE_TEXT,MenuMessage::PlaceText,",
         "cmd_item_gated_as(ctx,cmd(\"place_no_connect\",\"\"),",
-        "item_if(ctx,menu_ids::MENU_REPORTS_BOM,MenuMessage::ExportBom,",
+        // Tools ▸ Reports ▸ Bill of Materials… opens BOM Studio; the
+        // template dialog stays at File ▸ Export ▸ BOM… (#2793).
+        "item_if(ctx,menu_ids::MENU_REPORTS_BOM,MenuMessage::OpenBomStudio,",
+        "item_if(ctx,menu_ids::MENU_FILE_EXPORT_BOM,MenuMessage::ExportBom,",
     ] {
         assert!(source.contains(call), "the row is not wired as `{call}`");
     }

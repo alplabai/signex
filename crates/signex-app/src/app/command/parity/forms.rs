@@ -195,6 +195,7 @@ pub(super) fn routes_of(command: &AppCommandId) -> Vec<(Form, String)> {
         let menu = CommandArgs::in_context(InvocationContext {
             origin: Some((1.0, 2.0)),
             project: Some("proj:1".into()),
+            from_view: false,
         });
         if let Some(in_menu) = bridge::resolve(command, &menu)
             && format!("{in_menu:?}") != format!("{message:?}")

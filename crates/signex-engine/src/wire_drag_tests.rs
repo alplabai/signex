@@ -333,3 +333,54 @@ fn a_dragged_wire_bends_its_neighbour_as_the_wiring_mode_says() {
     assert!(engine.take_notices().is_empty());
     assert_eq!(net_shape(engine.document()), before, "netlist changed");
 }
+
+/// Whether `a` and `b` (one-pin parts) are on one net of `sheet`.
+fn on_one_net(sheet: &SchematicSheet, a: Uuid, b: Uuid) -> bool {
+    (signex_net::build_netlist(sheet).nets.iter()).any(|net| {
+        let has = |part: Uuid| net.terminals.iter().any(|t| t.symbol == part);
+        has(a) && has(b)
+    })
+}
+
+/// A segment from U1's leg to U2's leg, with a dot mid-span where W runs
+/// down to end inside X with no dot. Dragged down, the carry of the dot would
+/// shrink W and dot X's dotless T, so that one point moves plainly. Its
+/// other points are still carried (#2521): both legs stretch, U1 and U2 stay
+/// joined, and only W is named as left.
+#[test]
+fn a_dragged_wire_still_carries_the_points_it_can() {
+    let mut sheet = test_sheet();
+    let u1 = add_pin(&mut sheet, "U1", (20.0, 10.0));
+    let u2 = add_pin(&mut sheet, "U2", (80.0, 10.0));
+    add_wire(&mut sheet, (20.0, 40.0), (20.0, 10.0));
+    add_wire(&mut sheet, (80.0, 40.0), (80.0, 10.0));
+    let segment = add_wire(&mut sheet, (20.0, 40.0), (80.0, 40.0));
+    add_dot(&mut sheet, (50.0, 40.0), false);
+    add_wire(&mut sheet, (50.0, 40.0), (50.0, 60.0)); // W
+    add_wire(&mut sheet, (40.0, 60.0), (60.0, 60.0)); // X, W's end on its side
+    assert!(on_one_net(&sheet, u1, u2));
+    let mut engine = Engine::new(sheet).unwrap();
+    mv(&mut engine, vec![wire_item(segment)], 0.0, 10.0, true);
+    let segs = segments(&engine);
+    assert!(has(&segs, (20.0, 50.0), (80.0, 50.0)), "{segs:?}");
+    assert!(has(&segs, (20.0, 50.0), (20.0, 10.0)), "{segs:?}");
+    assert!(has(&segs, (80.0, 50.0), (80.0, 10.0)), "{segs:?}");
+    assert!(has(&segs, (50.0, 40.0), (50.0, 60.0)), "W stays: {segs:?}");
+    assert!(
+        on_one_net(engine.document(), u1, u2),
+        "U1 and U2 parted: {segs:?}"
+    );
+    let side = Point::new(50.0, 60.0);
+    let dots = &engine.document().junctions;
+    assert!(
+        !dots.iter().any(|j| j.position == side),
+        "X's dotless T got a dot: {dots:?}"
+    );
+    let left: Vec<Vec<String>> = (engine.take_notices().into_iter())
+        .filter_map(|n| match n {
+            crate::EngineNotice::DraggedWireLeft { held } => Some(held),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(left, vec![vec!["a wire at (50, 40)".to_string()]]);
+}

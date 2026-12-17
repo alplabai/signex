@@ -242,6 +242,22 @@ fn a_file_without_format_units_function_or_end_says_so() {
     assert_eq!(image.objects.len(), 1);
 }
 
+/// #3769: one step and repeat may add 1M objects, and all of them together
+/// may not take the image past `MAX_OBJECTS`.
+#[test]
+fn step_and_repeat_is_capped_in_total() {
+    use super::extended::step_fits;
+    use super::state::MAX_OBJECTS;
+    assert!(step_fits(0, 1_000_000, 1));
+    assert!(!step_fits(0, 1_000_000, 2), "over the per-block cap");
+    assert!(step_fits(MAX_OBJECTS - 1_000_000, 1_000_000, 1));
+    assert!(
+        !step_fits(MAX_OBJECTS - 999_999, 1_000_000, 1),
+        "past the image cap"
+    );
+    assert!(!step_fits(usize::MAX, 2, 1), "no overflow");
+}
+
 #[test]
 fn file_attributes_fill_the_image() {
     let image = read_gerber(

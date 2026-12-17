@@ -5,10 +5,10 @@
 //! opens a name box under the bar.
 
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::project::{DesignChecklist, ItemState, TemplateRef};
-use signex_widgets::{text, text_input};
+use signex_widgets::{FitBar, text, text_input};
 
 use super::super::look::{ButtonKind, Glyph, field_label, text_button, ui_font};
 use super::super::table::{SP, TS, note};
@@ -16,13 +16,17 @@ use super::view::Ctx;
 use super::words::template_words;
 use super::{ChecklistFilter, ChecklistMsg, message};
 use crate::app::Message;
+use crate::kit::surface;
 use crate::styles::tokens::muted_text;
-use crate::styles::{HAIRLINE, Radii, ti};
+use crate::styles::{Radii, ti};
 
 /// Width of the filter box, in `body`-size characters (200 px).
 const SEARCH_EMS: f32 = 16.7;
 /// Width of the template name box (240 px).
 const NAME_W: f32 = TS.body * 20.0;
+/// The least the name and the summary keep beside the buttons on one line
+/// (240 px); short of it the bar stacks (#3939).
+const TITLE_LEAST: f32 = TS.body * 20.0;
 
 /// The bar, and the Save as template name box while it is open.
 pub(super) fn bar<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
@@ -80,8 +84,38 @@ fn chips(ctx: &Ctx, checklist: &DesignChecklist) -> Vec<(ChecklistFilter, Messag
     ]
 }
 
-/// The bar's one line.
+/// The bar: the name and the summary at the left, the chips, the filter
+/// box, Run checks and Add item, then More at the right end, on one line
+/// while they fit at their natural widths (`FitBar`, as the Command Log's
+/// bar). Narrower (#3939), the name and the summary take a line of their
+/// own and the buttons wrap under them, whole.
 fn line<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
+    let field = container(title(ctx, checklist, true)).width(Length::Fill);
+    let (parts, more) = actions(ctx, checklist);
+    let middle: Row<Element<'a, Message>> = Row::with_children(parts)
+        .spacing(SP.m)
+        .align_y(Alignment::Center);
+    let (parts, more_again) = actions(ctx, checklist);
+    let wrapped: Row<Element<'a, Message>> = Row::with_children(parts)
+        .push(more_again)
+        .spacing(SP.m)
+        .align_y(Alignment::Center);
+    let stacked = column![
+        title(ctx, checklist, false),
+        wrapped.wrap().vertical_spacing(SP.s).boxed()
+    ]
+    .spacing(SP.s)
+    .width(Length::Fill);
+    FitBar::new(field.boxed(), middle.boxed(), more, stacked.boxed())
+        .field_width(TITLE_LEAST, f32::INFINITY)
+        .spacing(SP.m)
+        .end_spacing(SP.m)
+        .into()
+}
+
+/// The template's name and the summary. On the shared line (`cut`) they
+/// stay on one line and the summary ends in an ellipsis when squeezed.
+fn title<'a>(ctx: &Ctx, checklist: &DesignChecklist, cut: bool) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let counts = checklist.counts(None);
     let summary = t!(
@@ -91,24 +125,32 @@ fn line<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
         "open" => counts.open,
         "waived" => counts.waived
     );
-    let filter = ctx.state.map(|state| state.filter).unwrap_or_default();
-    let mut line: Row<Element<'a, Message>> = Row::new()
+    let name = text(template_name(ctx, checklist))
+        .size(TS.body)
+        .font(ui_font(iced::font::Weight::Semibold))
+        .color(ti(tokens.text));
+    let summary = text(summary).size(TS.caption).color(muted_text(tokens));
+    let summary = if cut {
+        summary
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End)
+    } else {
+        summary
+    };
+    row![name, summary]
         .spacing(SP.m)
         .align_y(Alignment::Center)
-        .push(
-            text(template_name(ctx, checklist))
-                .size(TS.body)
-                .font(ui_font(iced::font::Weight::Semibold))
-                .color(ti(tokens.text))
-                .boxed(),
-        )
-        .push(
-            text(summary)
-                .size(TS.caption)
-                .color(muted_text(tokens))
-                .boxed(),
-        )
-        .push(Space::new().width(Length::Fill).boxed());
+        .boxed()
+}
+
+/// The chips, the filter box, Run checks and Add item; and More.
+fn actions<'a>(
+    ctx: &Ctx,
+    checklist: &DesignChecklist,
+) -> (Vec<Element<'a, Message>>, Element<'a, Message>) {
+    let (i18n, tokens) = (ctx.i18n, ctx.tokens);
+    let filter = ctx.state.map(|state| state.filter).unwrap_or_default();
+    let mut parts: Vec<Element<'a, Message>> = Vec::new();
     for (chip, words, count) in chips(ctx, checklist) {
         let kind = if chip == filter {
             ButtonKind::Small
@@ -117,7 +159,7 @@ fn line<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
         };
         let press = ctx.send(ChecklistMsg::FilterPicked(chip));
         let words = t!(i18n, words, "count" => count);
-        line = line.push(text_button(None, words, Some(press), kind, tokens));
+        parts.push(text_button(None, words, Some(press), kind, tokens));
     }
     let search = ctx
         .state
@@ -137,30 +179,29 @@ fn line<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
         t!(i18n, ids::CHECKLIST_RUN)
     };
     let run = (!running).then(|| ctx.send(ChecklistMsg::RunPressed));
-    line.push(search.boxed())
-        .push(text_button(
-            Some(Glyph::Play),
-            run_words,
-            run,
-            ButtonKind::Outline,
-            tokens,
-        ))
-        .push(text_button(
-            Some(Glyph::Plus),
-            t!(i18n, ids::CHECKLIST_ADD),
-            Some(ctx.send(ChecklistMsg::AddPressed)),
-            ButtonKind::Primary,
-            tokens,
-        ))
-        .push(text_button(
-            Some(Glyph::ChevronDown),
-            t!(i18n, ids::CHECKLIST_MORE),
-            Some(ctx.send(ChecklistMsg::MoreToggled)),
-            ButtonKind::Outline,
-            tokens,
-        ))
-        .width(Length::Fill)
-        .boxed()
+    parts.push(search.boxed());
+    parts.push(text_button(
+        Some(Glyph::Play),
+        run_words,
+        run,
+        ButtonKind::Outline,
+        tokens,
+    ));
+    parts.push(text_button(
+        Some(Glyph::Plus),
+        t!(i18n, ids::CHECKLIST_ADD),
+        Some(ctx.send(ChecklistMsg::AddPressed)),
+        ButtonKind::Primary,
+        tokens,
+    ));
+    let more = text_button(
+        Some(Glyph::ChevronDown),
+        t!(i18n, ids::CHECKLIST_MORE),
+        Some(ctx.send(ChecklistMsg::MoreToggled)),
+        ButtonKind::Outline,
+        tokens,
+    );
+    (parts, more)
 }
 
 /// The More menu's rows, under the bar at its right. Reset from template
@@ -201,18 +242,11 @@ fn more_menu<'a>(ctx: &Ctx) -> Element<'a, Message> {
     ]
     .spacing(SP.xs);
     let (fill, line) = (ti(tokens.panel_bg), ti(tokens.border));
-    let menu = container(rows)
-        .padding(SP.s)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let menu = container(rows).padding(SP.s).style(surface::framed(
+        Some(fill),
+        line,
+        Radii::GRAPHITE.card,
+    ));
     row![Space::new().width(Length::Fill), menu].boxed()
 }
 

@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
+use signex_i18n::RenderTranslatable;
 use signex_types::format::{SNXPCB_FORMAT_V1_12, SnxPcb};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -314,4 +315,30 @@ fn the_cli_runs_the_three_edits_headless_with_the_same_answers() {
     assert_eq!(held.options.teardrops.width_share, 0.5);
     assert_eq!(held.options.teardrops.pad_override(PAD), Some(false));
     assert_eq!(held.zones[0].priority, 2);
+}
+
+/// #2182: a board rule number typed with a comma is refused with the
+/// reason, `1,000` too; the board is left as it was.
+#[test]
+fn a_comma_in_a_board_rule_number_is_refused_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let before = live(&app, &path);
+    for typed in ["0,5", "1,000"] {
+        let operand = format!("width_share={typed}");
+        let outcome = agent(&mut app, &path, "set_teardrop_rule", &[operand.as_str()]);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{typed}: not refused: {outcome:?}");
+        };
+        let why = format!("operand `width_share` got `{typed}`: Use '.' as the decimal separator.");
+        assert!(reason.render_en_us().contains(&why), "{reason:?}");
+    }
+    assert_eq!(live(&app, &path), before);
+    let rule = answer(agent(
+        &mut app,
+        &path,
+        "set_teardrop_rule",
+        &["width_share=0.5"],
+    ));
+    assert_eq!(rule["teardrop_rule"]["width_share"], json!(0.5));
 }

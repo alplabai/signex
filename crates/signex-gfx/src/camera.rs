@@ -23,6 +23,10 @@ pub struct CameraUniform {
     pub min_stroke_px: f32,
     /// Smallest a circle may render, in **screen pixels**. `0.0` disables it.
     pub min_radius_px: f32,
+    /// Padding to the 16-byte alignment; `_pad[0]` carries the device pixels
+    /// per logical pixel a screen-width line is drawn at (`line.wgsl` reads
+    /// it as `device_px_per_logical_px`, 0 counts as 1). See
+    /// [`Self::with_device_scale`].
     pub _pad: [f32; 3],
 }
 
@@ -40,6 +44,10 @@ impl CameraUniform {
         let top = offset_mm[1];
         let bottom = top + height_mm;
 
+        #[expect(
+            deprecated,
+            reason = "glam::camera's replacement rounds tx/ty differently; kept bit-identical (#3969)"
+        )]
         let proj = glam::Mat4::orthographic_rh_gl(left, right, bottom, top, -1.0, 1.0);
 
         Self {
@@ -111,6 +119,14 @@ impl CameraUniform {
         self
     }
 
+    /// The device pixels per logical pixel of the target, for lines whose
+    /// width is in logical pixels (`LineSegment::STYLE_SCREEN_WIDTH`, #3983).
+    #[must_use]
+    pub fn with_device_scale(mut self, device_px_per_logical_px: f32) -> Self {
+        self._pad[0] = device_px_per_logical_px.max(0.0);
+        self
+    }
+
     /// Build a perspective camera for future 3D views.
     pub fn perspective(
         viewport_px: [f32; 2],
@@ -124,7 +140,11 @@ impl CameraUniform {
             1.0
         };
 
-        let view = glam::Mat4::look_at_rh(eye, target, glam::Vec3::Y);
+        let view = glam::camera::rh::view::look_at_mat4(eye, target, glam::Vec3::Y);
+        #[expect(
+            deprecated,
+            reason = "glam::camera's replacement rounds the focal term differently; kept bit-identical (#3969)"
+        )]
         let proj = glam::Mat4::perspective_rh_gl(fov_rad, aspect, 0.01, 10_000.0);
         let view_proj = proj * view;
 

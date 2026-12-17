@@ -81,6 +81,13 @@ board-status-drc-last-run = last run { $time } · { $edits ->
 board-status-drc-never = not run yet
 board-status-drc-running = Checking the board…
 board-status-drc-clean = No violations
+# Popover lines of their own, without the DRC panel's run-on punctuation.
+board-status-drc-edge-not-checked = Board-edge clearance was not checked
+board-status-drc-keepouts-skipped =
+    { $count ->
+        [one] 1 keepout could not be checked
+       *[other] { $count } keepouts could not be checked
+    }
 # { $count } more violations are in the DRC panel.
 board-status-drc-more = { $count } more in the DRC panel
 # { $objects } how many objects, { $place } where and { $layer } the
@@ -122,3 +129,8 @@ board-status-drag-with-tracks = Dragging with tracks ({ $key }: leave the tracks
 board-status-drag-without-tracks = Moving without tracks ({ $key } pressed: they stay until the drop)
 # A `board_status` run that answered nothing; $why is the reason in words.
 board-status-command-refused = Board status not read: { $why }
+
+## The board job (#3971): the pours and ratsnest worked out in the background
+board-status-updating = Pours and ratsnest updating…
+# { $board } is the board's file, { $reason } why the work stopped.
+board-status-update-failed = The pours and ratsnest of { $board } could not be updated: { $reason }. Repour to try again.

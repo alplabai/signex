@@ -1,11 +1,17 @@
 //! `apply_edits` and `revert` (#2178): an agent edits the shared engine as one
-//! labelled undo step per request, and takes back only its own step. The
-//! design and its limits are in `docs/AGENT_EDITS.md`.
+//! labelled undo step per request, and takes back only its own step;
+//! `restore_revisions` (#3894) puts documents back to a revision as one step.
+//! The design and its limits are in `docs/AGENT_EDITS.md`.
 
 mod apply;
 mod group_run;
 mod joined;
+mod land;
+mod restore;
+mod restore_board;
 mod revert;
+mod revert_older;
+mod revert_several;
 mod single;
 mod wire;
 
@@ -13,9 +19,10 @@ mod wire;
 mod group_run_tests;
 
 pub(super) use apply::{apply_edits, listed_edits};
+pub(super) use restore::restore_revisions;
 pub(super) use revert::revert;
 pub(super) use single::{run_as_one_step, runs_as_one_step};
 pub use wire::{
     EditSpec, MAX_EDITS, edit_list_text, edit_refusal, operand_text, parse_documents,
-    parse_edit_list, parse_expect_revisions,
+    parse_edit_list, parse_expect_revisions, parse_revisions,
 };

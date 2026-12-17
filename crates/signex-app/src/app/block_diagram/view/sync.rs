@@ -6,7 +6,7 @@
 //! the check itself is `block_diagram_sync::check`.
 
 use iced::widget::{Column, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Theme, Widget as _};
 use signex_i18n::{Arg, I18n, Localized, ids, t};
 use signex_types::block_diagram::{BlockDiagram, DiagramChange};
 use signex_widgets::text;
@@ -298,16 +298,7 @@ pub(super) fn change_line(
 fn banner_style(look: Look<'_>) -> impl Fn(&Theme) -> container::Style + 'static {
     let (fill, ink) = pill_colors(look.tokens, PillTone::Warn);
     let edge = iced::Color { a: 0.35, ..ink };
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: crate::styles::Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::surface::framed(Some(fill), edge, crate::styles::Radii::GRAPHITE.button)
 }
 
 fn medium() -> iced::Font {

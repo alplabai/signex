@@ -10,6 +10,8 @@ mod view;
 mod tests;
 
 use super::domain::{ComponentKind, ESeries, SiPrefix, Tolerance};
+use signex_i18n::{I18n, Localized, ids, t};
+
 use super::network::{Network, format_number, format_value};
 use super::rkm_encoder::{RkmEncoder, RkmEncoderMessage};
 use super::solver::{MAX_PARTS, SolveOptions, solve};
@@ -41,6 +43,9 @@ pub enum CalculatorMessage {
 pub enum TargetError {
     /// The target is not a number, `∞` or `inf`.
     NotANumber,
+    /// The target is typed with a comma: `.` is the only decimal separator
+    /// in every language (#2182, Caner 2026-12-14).
+    CommaDecimal,
     /// The target is negative, NaN or negative infinity.
     Negative,
     /// The solver found no network for these settings.
@@ -168,7 +173,10 @@ impl CalculatorControl {
 
     pub fn target_value(&self) -> Result<f64, TargetError> {
         let state = self.active_state();
-        let normalized = state.target_input.trim().replace(',', ".");
+        let normalized = state.target_input.trim();
+        if signex_types::measure::is_comma_decimal(normalized) {
+            return Err(TargetError::CommaDecimal);
+        }
         // Keyword parse (`inf`), not UI text: ASCII lowercase in every language.
         // ast-grep-ignore: no-case-in-view
         let value = match normalized.to_ascii_lowercase().as_str() {
@@ -292,6 +300,8 @@ pub fn is_unbounded_difference(value: f64, target: f64) -> bool {
     value != target && (target == 0.0 || target == f64::INFINITY)
 }
 
+/// The difference and its percentage, both with `.` in every language
+/// (#2182, Caner 2026-12-14).
 pub fn format_difference(value: f64, target: f64) -> String {
     if value == target {
         return "0 (0%)".to_string();
@@ -306,5 +316,16 @@ pub fn format_difference(value: f64, target: f64) -> String {
         "{} ({percentage_sign}{}%)",
         format_number(difference.abs()),
         format_number(percentage),
+    )
+}
+
+/// The off-target pill: `percent` to exactly two decimals, ungrouped, with
+/// `.` in every language (#2182, Caner 2026-12-14).
+pub fn off_target_label(i18n: &I18n, percent: f64) -> Localized {
+    let rounded = (percent * 100.0).round() / 100.0;
+    t!(
+        i18n,
+        ids::PASSIVE_CALCULATOR_OFF_TARGET,
+        "percent" => format!("{rounded:.2}")
     )
 }

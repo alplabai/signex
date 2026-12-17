@@ -8,11 +8,14 @@
 //! history. Every edit is one step of the project's General history and
 //! marks the `.snxprj` dirty; nothing is written until Save. Run checks runs
 //! the checks the items link to off the UI thread; a linked check that
-//! passes shows "Check passes · Mark done" and the owner ticks it. Rules:
+//! passes shows "Check passes · Mark done" and the owner ticks it; one whose
+//! run did not cover the whole design is incomplete, says why and offers no
+//! Mark done, and a run's warnings are counted under the item. Rules:
 //! `docs/DESIGN_CHECKLIST.md`. Catalog commands: `commands`, `templates`,
 //! `transfer` and `links`.
 
 mod bar;
+mod columns;
 mod commands;
 mod detail;
 mod empty;
@@ -33,6 +36,8 @@ mod library_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
+mod narrow_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod transfer_tests;
@@ -51,6 +56,7 @@ pub(crate) use commands::{
     project_add_checklist_item, project_remove_checklist_item, project_run_checklist,
     project_set_checklist_item, project_set_checklist_state, project_start_checklist,
 };
+pub use links::LinkLanded;
 pub(crate) use links::project_open_checklist_link;
 pub use templates::LibraryUse;
 pub(crate) use templates::{
@@ -159,6 +165,9 @@ pub enum ChecklistMsg {
     LinkOpenPressed {
         item: String,
     },
+    /// The read of a document `project_open_checklist_link` opens was
+    /// handled: its command is answered from the install.
+    LinkOpenLanded(Box<LinkLanded>),
     /// "Link a design object or check…": the picker opens or closes.
     LinkPickerToggled {
         item: String,
@@ -335,7 +344,10 @@ impl Signex {
                 Some(read) => self.checklist_import_read(project_id, read, waiting),
                 None => Task::none(),
             },
-            ChecklistMsg::LinkOpenPressed { item } => self.open_checklist_link(project_id, &item).1,
+            ChecklistMsg::LinkOpenPressed { item } => {
+                self.open_checklist_link(project_id, &item).task
+            }
+            ChecklistMsg::LinkOpenLanded(landed) => self.checklist_link_landed(*landed),
             ChecklistMsg::LinkPickerToggled { item } => {
                 let tab = self.checklist_tab(project_id);
                 let open = tab.link_picker.as_deref() == Some(item.as_str());

@@ -3,9 +3,8 @@
 //! every other byte as it was. An edit that would make the rule fail to
 //! compile, or the text fail to parse, is refused with the reason.
 
-use std::fmt;
-
 use signex_drc::NetScope;
+use signex_i18n_ids::{MessageRenderer, Translatable};
 use signex_types::violation::Severity;
 
 use super::{LimitField, RowLimit, RuleDraft, RuleKind, RuleRow, RuleTable, render, table};
@@ -72,8 +71,8 @@ impl RuleField {
     }
 }
 
-/// Why an edit was refused.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Why an edit was refused; [`EditError::render`] says it.
+#[derive(Debug, Clone, PartialEq)]
 pub enum EditError {
     /// The text has a syntax error: no row can be found in it.
     Unparsed,
@@ -86,7 +85,7 @@ pub enum EditError {
         reason: String,
     },
     /// The rewritten rule would not compile; what the compiler said.
-    Invalid(Vec<String>),
+    Invalid(Vec<Translatable>),
     /// A grid cell would not show the written value: rule `by` still
     /// governs it (`None`: `rule` is off).
     Overruled {
@@ -95,36 +94,35 @@ pub enum EditError {
     },
 }
 
-impl fmt::Display for EditError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl EditError {
+    /// The reason in words: what the compiler said is rendered with `i18n`;
+    /// the edit's own words are English.
+    pub fn render<R: MessageRenderer + ?Sized>(&self, i18n: &R) -> String {
         match self {
-            EditError::Unparsed => write!(
-                f,
-                "the rule text has a syntax error; fix it in the text view first"
-            ),
-            EditError::NoSuchRule(name) => write!(f, "no rule is called '{name}'"),
-            EditError::TextOnly(name) => write!(
-                f,
+            EditError::Unparsed => {
+                "the rule text has a syntax error; fix it in the text view first".to_string()
+            }
+            EditError::NoSuchRule(name) => format!("no rule is called '{name}'"),
+            EditError::TextOnly(name) => format!(
                 "rule '{name}' has a condition or limit the table has no column for; \
                  edit it in the text view"
             ),
-            EditError::NameTaken(name) => write!(f, "a rule called '{name}' already exists"),
-            EditError::BadValue { field, reason } => write!(f, "{field}: {reason}"),
-            EditError::Invalid(said) => write!(f, "the rule would not apply: {}", said.join("; ")),
-            EditError::Overruled { rule, by: Some(by) } => write!(
-                f,
+            EditError::NameTaken(name) => format!("a rule called '{name}' already exists"),
+            EditError::BadValue { field, reason } => format!("{field}: {reason}"),
+            EditError::Invalid(said) => {
+                let said: Vec<String> = said.iter().map(|m| m.render(i18n)).collect();
+                format!("the rule would not apply: {}", said.join("; "))
+            }
+            EditError::Overruled { rule, by: Some(by) } => format!(
                 "rule '{by}' is stricter and still governs this cell; change or remove \
                  '{by}' rather than '{rule}'"
             ),
-            EditError::Overruled { rule, by: None } => write!(
-                f,
+            EditError::Overruled { rule, by: None } => format!(
                 "rule '{rule}' is off, so the cell would not show the value; switch it on first"
             ),
         }
     }
 }
-
-impl std::error::Error for EditError {}
 
 impl RuleDraft {
     /// Set `field` from its text, as a table cell or `rules_set` gives it.
@@ -397,7 +395,7 @@ fn no_new_errors(text: &str, name: &str, before: usize) -> Result<(), EditError>
         ));
     }
     let row = find(&after, name)?;
-    let errors: Vec<String> = row
+    let errors: Vec<Translatable> = row
         .problems
         .iter()
         .filter(|d| d.level == Level::Error)

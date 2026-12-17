@@ -7,6 +7,7 @@ use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point};
 
 use super::super::super::state::{EditorPad, NextPadDefaults};
+use super::graphite::board_ink;
 
 /// Segments of each half circle of the outline.
 const HALF_CIRCLE_SEGMENTS: usize = 12;
@@ -98,7 +99,7 @@ pub(super) fn draw_pad_hole(
             .with_color(if is_selected {
                 Color::WHITE
             } else {
-                Color::from_rgba(0.0, 0.0, 0.0, 0.85)
+                board_ink().hole_edge
             }),
     );
 }

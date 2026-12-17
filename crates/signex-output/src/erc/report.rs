@@ -78,6 +78,12 @@ pub struct ErcReport {
 pub struct ReportRuleSet {
     pub profile: Option<String>,
     pub sha256: String,
+    /// Written only when the caller records it, so older reports stay as they were.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule_source: Option<&'static str>,
+    /// Why the built-in defaults ran, written only when recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule_source_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -173,6 +179,8 @@ fn rule_set(r: &ErcReportRuleSet) -> ReportRuleSet {
     ReportRuleSet {
         profile: r.profile_name.clone(),
         sha256: r.sha256.clone(),
+        rule_source: r.rule_source,
+        rule_source_note: r.rule_source_note.clone(),
     }
 }
 

@@ -211,6 +211,17 @@ fn a_trigger_watches_the_files_it_names() {
 }
 
 #[test]
+fn the_revision_is_the_revision_or_rev_parameter_trimmed() {
+    let mut parameters = std::collections::BTreeMap::new();
+    assert_eq!(project_revision(&parameters), "");
+    parameters.insert("Rev".to_string(), " B ".to_string());
+    assert_eq!(project_revision(&parameters), "B");
+    parameters.clear();
+    parameters.insert("REVISION".to_string(), "C".to_string());
+    assert_eq!(project_revision(&parameters), "C");
+}
+
+#[test]
 fn naming_and_release_folders_fill_their_tokens() {
     assert_eq!(
         expand_naming("{project}-{rev}", "dcdc", "B", "Base"),

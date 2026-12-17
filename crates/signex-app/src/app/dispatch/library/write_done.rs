@@ -113,9 +113,15 @@ impl Signex {
         let next = self.release_row_locks_then(next);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || waiter.wait_all_idle(QUIT_WAIT))
-                    .await
-                    .unwrap_or(false)
+                // A panicked wait is logged as a worker failure and counts as
+                // done, so quit goes on.
+                crate::app::worker_join::wait_finished(
+                    "Quit: library write wait",
+                    // ast-grep-ignore: no-raw-blocking-spawn (wait_all_idle reads the clock itself; census edit rule)
+                    tokio::task::spawn_blocking(move || waiter.wait_all_idle(QUIT_WAIT))
+                        .await
+                        .map_err(|error| error.to_string()),
+                )
             },
             |idle| {
                 if !idle {

@@ -10,13 +10,22 @@ repository.workspace = true
 [dependencies]
 pcb-geom = { path = "../pcb-geom" }
 signex-bom = { path = "../signex-bom" }
+# The ERC report's rows and waivers are built from a run's own findings and
+# the shared decisions of `report_facts` (#1304).
+signex-erc = { path = "../signex-erc" }
 # A differential pair drawn as a Tag names its half from the net it sits on
 # (#3397), as the canvas does.
 signex-net = { path = "../signex-net" }
+# The fabrication notes and refusals are reported as message ids with their
+# arguments (`fab::FabMessage`); the app and `signex-batch` each render them.
+signex-i18n-ids = { workspace = true }
 # Rich text notes (#1114): compiled and drawn as vector paths in the SVG and
 # PDF export, the same paths the canvas draws.
 signex-notebook = { path = "../signex-notebook" }
 signex-types = { path = "../signex-types" }
+# Timing diagrams on a sheet (#3522): drawn from their WaveJSON in the
+# sheet's colours, as the canvas draws them (src/timing/).
+signex-wavedrom = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -25,6 +34,9 @@ rust_xlsxwriter = { workspace = true }
 tiny-skia = { workspace = true }
 ttf-parser = { workspace = true }
 uuid = { workspace = true }
+# The zip of a job run's files (`job::zip_files`), built here so the app and
+# `signex-batch` write one archive. Same version and features as signex-app's.
+zip = { version = "9.0", default-features = false, features = ["deflate"] }
 # #1116: placed images in an export. The GIF's first frame is decoded, an
 # image stream is deflated, and an SVG picture becomes vector paths (no text
 # shaping: a picture's text is not drawn).
@@ -39,3 +51,6 @@ path = "examples/qa_harness.rs"
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).
 [lints]
 workspace = true
+
+[package.metadata.signex]
+role = "domain"

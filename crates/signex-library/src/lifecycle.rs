@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+/// What the BOM's Lifecycle column shows for a part with no library state.
+pub const BOM_UNKNOWN: &str = "Unknown";
+
 /// v0.9-library-plan.md §4 lifecycle states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -35,6 +38,20 @@ impl LifecycleState {
             Self::Released => "released",
             Self::Deprecated => "deprecated",
             Self::Obsolete => "obsolete",
+        }
+    }
+
+    /// The word the BOM's Lifecycle column shows (#1297): Released is
+    /// Active, Deprecated NRND, Obsolete EOL; Draft and In review keep their
+    /// names. A part with no state shows [`BOM_UNKNOWN`]. Document words in
+    /// fixed English, like an export's column headers.
+    pub fn bom_word(self) -> &'static str {
+        match self {
+            Self::Released => "Active",
+            Self::Deprecated => "NRND",
+            Self::Obsolete => "EOL",
+            Self::Draft => "Draft",
+            Self::InReview => "In review",
         }
     }
 
@@ -85,6 +102,16 @@ mod tests {
         assert!(LifecycleState::Released.placeable());
         assert!(LifecycleState::Deprecated.placeable());
         assert!(!LifecycleState::Obsolete.placeable());
+    }
+
+    #[test]
+    fn bom_words_are_the_decided_ones() {
+        assert_eq!(LifecycleState::Released.bom_word(), "Active");
+        assert_eq!(LifecycleState::Deprecated.bom_word(), "NRND");
+        assert_eq!(LifecycleState::Obsolete.bom_word(), "EOL");
+        assert_eq!(LifecycleState::Draft.bom_word(), "Draft");
+        assert_eq!(LifecycleState::InReview.bom_word(), "In review");
+        assert_eq!(BOM_UNKNOWN, "Unknown");
     }
 
     #[test]

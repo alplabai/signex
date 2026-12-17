@@ -164,20 +164,34 @@ impl OwnershipIndex {
     }
 
     /// The project whose folder holds `path` at any depth: the deepest folder,
-    /// the earlier project on a tie. Each folder is compared under its
-    /// project's case rule.
+    /// the earlier project on a tie.
     fn holding_folder<'a>(
         &self,
         projects: &'a [LoadedProject],
         path: &Path,
     ) -> Option<&'a LoadedProject> {
-        projects
-            .iter()
-            .zip(&self.listed)
+        let holders = self.deepest_holding_folders(projects, path);
+        holders.into_iter().next()
+    }
+
+    /// Every project whose folder is the deepest one holding `path`, in
+    /// `projects` order: several when they share that folder. Each folder is
+    /// compared under its project's case rule.
+    pub(super) fn deepest_holding_folders<'a>(
+        &self,
+        projects: &'a [LoadedProject],
+        path: &Path,
+    ) -> Vec<&'a LoadedProject> {
+        let holders: Vec<(&LoadedProject, usize)> = (projects.iter().zip(&self.listed))
             .zip(&self.folders)
             .filter(|((_, (fold, _)), folder)| folder_holds(folder, &path_key_with(path, *fold)))
-            .min_by_key(|(_, folder)| std::cmp::Reverse(folder.len()))
-            .map(|((project, _), _)| project)
+            .map(|((project, _), folder)| (project, folder.len()))
+            .collect();
+        let deepest = holders.iter().map(|(_, depth)| *depth).max();
+        (holders.into_iter())
+            .filter(|(_, depth)| Some(*depth) == deepest)
+            .map(|(project, _)| project)
+            .collect()
     }
 }
 
@@ -203,6 +217,35 @@ impl DocumentState {
     /// completions that resolve against the document they started from).
     pub fn document_project(&self, path: &std::path::Path) -> Option<&LoadedProject> {
         self.ownership_index().owner(&self.projects, path)
+    }
+
+    /// The open project the document at `path` belongs to, whatever its
+    /// kind: the project file itself, a document the project lists or
+    /// reaches ([`Self::document_project`]), its Design Notebook, a block
+    /// diagram in its folder (a diagram is not listed in `.snxprj`), or a
+    /// footprint ([`Self::footprint_owner`]). The one answer for a
+    /// document's entry and for the documents a consent ticket hashes
+    /// (ADR-0008 D7, D10), so the two always agree.
+    pub(crate) fn project_of(&self, path: &std::path::Path) -> Option<&LoadedProject> {
+        if let Some(project) = self.projects.iter().find(|p| p.path == path) {
+            return Some(project);
+        }
+        if super::footprint_owner::is_footprint_path(path) {
+            return self.footprint_owner(path).ok().flatten();
+        }
+        if let Some(project) = self.document_project(path) {
+            return Some(project);
+        }
+        if crate::app::block_diagram::is_block_diagram_path(path) {
+            return crate::app::block_diagram::project_holding(self, path);
+        }
+        let notebook = (self.notebooks.iter()).find(|(_, doc)| doc.path == path);
+        match notebook {
+            Some((id, _)) => self.project_by_id(*id),
+            None => {
+                (self.projects.iter()).find(|p| signex_notebook::notebook_path(p.dir()) == path)
+            }
+        }
     }
 
     /// The ownership index for the current projects and engines, rebuilt only
@@ -277,12 +320,21 @@ fn listed_board(project: &LoadedProject) -> Option<&str> {
         .filter(|file| !file.trim().is_empty())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many ownership stamps this thread computed.
+    pub(crate) static OWNERSHIP_STAMPS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
 /// Hash of everything an [`OwnershipIndex`] is built from. Engine order is
 /// random (`HashMap`), so per-engine hashes are summed, not chained.
 pub(crate) fn ownership_stamp(
     projects: &[LoadedProject],
     engines: &HashMap<PathBuf, signex_engine::Engine>,
 ) -> u64 {
+    #[cfg(test)]
+    OWNERSHIP_STAMPS.with(|stamps| stamps.set(stamps.get() + 1));
     let mut h = std::hash::DefaultHasher::new();
     projects.len().hash(&mut h);
     for p in projects {
@@ -357,6 +409,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 lib_symbols: Default::default(),
                 extensions: Default::default(),
                 requirements: Default::default(),
@@ -385,6 +438,7 @@ mod tests {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
         signex_engine::Engine::new(sheet).unwrap()
     }

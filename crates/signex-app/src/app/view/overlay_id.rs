@@ -96,7 +96,9 @@ pub(crate) enum OverlayId {
     PartMenu,
     /// Right-click menu of a Start screen project row (#2305).
     StartRowContextMenu,
-    /// Right-click menu of a board layer tab (#2379).
+    /// The right-click menu of a Modules, Net Classes or ERC panel row (#3666).
+    LayoutRowMenu,
+    ///Right-click menu of a board layer tab (#2379).
     LayerTabContextMenu,
     GridPicker,
     PanelList,
@@ -154,8 +156,12 @@ pub(crate) enum OverlayId {
     SheetNumbering,
     /// Design ▸ Synchronize Sheet Entries and Ports (#1276).
     SheetSync,
+    /// Place ▸ Device Sheet Symbol's picker (#3511).
+    DeviceSheetPicker,
     /// Tools ▸ Re-Annotate Board (#1312).
     BoardReannotate,
+    /// Tools ▸ Remove Unused Pad Shapes and Restore Pad Shapes (#3499).
+    BoardPadShapes,
     /// Design ▸ Rooms ▸ Create Rooms from Sheets (#2457).
     CreateRooms,
     /// File ▸ Fabrication Outputs (#2388).
@@ -222,7 +228,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 101] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 104] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -257,6 +263,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 101] = [
     OverlayId::ComponentsRowContextMenu,
     OverlayId::PartMenu,
     OverlayId::StartRowContextMenu,
+    OverlayId::LayoutRowMenu,
     OverlayId::LayerTabContextMenu,
     OverlayId::GridPicker,
     OverlayId::PanelList,
@@ -295,7 +302,9 @@ pub(crate) const PAINT_ORDER: [OverlayId; 101] = [
     OverlayId::AssignFootprints,
     OverlayId::SheetNumbering,
     OverlayId::SheetSync,
+    OverlayId::DeviceSheetPicker,
     OverlayId::BoardReannotate,
+    OverlayId::BoardPadShapes,
     OverlayId::CreateRooms,
     OverlayId::FabOutputs,
     OverlayId::DiffPairClasses,
@@ -333,24 +342,6 @@ pub(crate) const PAINT_ORDER: [OverlayId; 101] = [
     OverlayId::AgentApproval,
 ];
 
-/// The overlays that can actually reach the screen right now.
-///
-/// A blocking modal owns the stack: `collect_overlays` returns right
-/// after the pre-blocking block, so nothing later paints even when its
-/// state is set. Both the painter and the Esc ladder must agree on that
-/// or Esc dismisses a card the user cannot see — see the module docs.
-///
-/// Callers pass their own `has_blocking_modal` on purpose — the painter's
-/// (`Signex::has_blocking_modal`, `bars.rs`) reads live state, the Esc
-/// ladder's (`OpenOverlays::has_blocking_modal`) reads a snapshot — but
-/// the two must agree term for term. They did not until #547: the ladder
-/// filtered a print preview detached into its own OS window and the
-/// painter did not, so with the preview detached the painter suppressed
-/// the whole stack while nothing painted in its place, and Esc resolved
-/// against overlays that were not on screen. The divergence predated this
-/// module; #535 part 2 wrote it down here rather than fix it, because
-/// unifying it inside a refactor whose whole claim is behaviour-neutrality
-/// would have smuggled a real behaviour change through that claim.
 /// Whether this overlay must stop a mouse wheel from reaching the canvas
 /// underneath it (#562).
 ///
@@ -388,11 +379,14 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
 
         // Their layers are window-sized positioners (a `Fill` column, the zoom
         // pill's `Translate`): a guard there took the wheel over the whole
-        // canvas. The builders guard the bar, pill and dropdown themselves
+        // canvas, and with the cursor everything else in the window (#3951).
+        // The builders guard the bar, pill, card, panel and dropdown themselves
         // (`overlays::scroll_guard`).
         OverlayId::PlacementPaused
         | OverlayId::AgentApproval
         | OverlayId::ShellToasts
+        | OverlayId::FirstRunTour
+        | OverlayId::FloatingPanels
         | OverlayId::SchematicActiveBar
         | OverlayId::FootprintActiveBar
         | OverlayId::SymbolEditorActiveBar
@@ -419,6 +413,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::ComponentsRowContextMenu
         | OverlayId::PartMenu
         | OverlayId::StartRowContextMenu
+        | OverlayId::LayoutRowMenu
         | OverlayId::LayerTabContextMenu
         | OverlayId::GridPicker
         | OverlayId::PanelList
@@ -429,7 +424,6 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::TitleBarPopover
         | OverlayId::PaneMenu
         | OverlayId::DockDragZone
-        | OverlayId::FloatingPanels
         | OverlayId::Preferences
         | OverlayId::FindReplace
         | OverlayId::FindSimilar
@@ -443,7 +437,6 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::KeyboardShortcuts
         | OverlayId::About
         | OverlayId::PassiveCalculator
-        | OverlayId::FirstRunTour
         | OverlayId::AutosaveRecovery
         | OverlayId::RenameDialog
         | OverlayId::RemoveDialog
@@ -458,7 +451,9 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::AssignFootprints
         | OverlayId::SheetNumbering
         | OverlayId::SheetSync
+        | OverlayId::DeviceSheetPicker
         | OverlayId::BoardReannotate
+        | OverlayId::BoardPadShapes
         | OverlayId::CreateRooms
         | OverlayId::FabOutputs
         | OverlayId::DiffPairClasses
@@ -508,6 +503,7 @@ pub(crate) fn has_menu_backdrop(id: OverlayId) -> bool {
             | OverlayId::ComponentsRowContextMenu
             | OverlayId::PartMenu
             | OverlayId::StartRowContextMenu
+            | OverlayId::LayoutRowMenu
             | OverlayId::LayerTabContextMenu
             | OverlayId::GridPicker
             | OverlayId::UnionPopover
@@ -521,14 +517,11 @@ pub(crate) fn has_menu_backdrop(id: OverlayId) -> bool {
 }
 
 /// Whether this overlay, once painted, takes the cursor off the canvas, so
-/// the hover card must not show. Surfaces only: not the paused-placement
-/// banner, the text editor, the dock drop preview or floating panels.
+/// the hover card must not show. Surfaces only: not the text editor or the dock
+/// drop preview, nor what guards only its own card or bar (the paused-placement
+/// banner, the first-start card, floating panels).
 pub(crate) fn covers_canvas_hover(id: OverlayId) -> bool {
-    swallows_scroll(id)
-        && !matches!(
-            id,
-            OverlayId::TextEdit | OverlayId::DockDragZone | OverlayId::FloatingPanels
-        )
+    swallows_scroll(id) && !matches!(id, OverlayId::TextEdit | OverlayId::DockDragZone)
 }
 
 /// Tag the Active Bar and context-menu messages of overlay `layers` painted
@@ -591,6 +584,10 @@ pub(crate) fn scope_pcb_canvas_message(window_id: iced::window::Id, message: Mes
     }
 }
 
+/// The overlays that can reach the screen right now. A blocking modal owns
+/// the stack, so only the pre-blocking ids paint. The painter and the Esc
+/// ladder pass their own `has_blocking_modal` and must agree term for term;
+/// see docs/DETACHED_MODALS.md, "Blocking-modal predicates" (#547).
 pub(crate) fn visible(has_blocking_modal: bool) -> &'static [OverlayId] {
     if has_blocking_modal {
         &PAINT_ORDER[..PRE_BLOCKING]
@@ -625,7 +622,8 @@ impl Signex {
             // Painted by the Length Matching tab in its page.
             OverlayId::LengthGroupDeleteConfirm => {}
             OverlayId::PlacementPaused => layers.extend(self.placement_paused_overlay(window_id)),
-            OverlayId::AgentApproval => layers.extend(self.agent_approval_overlay(window_id)),
+            // Every window paints it (#3320).
+            OverlayId::AgentApproval => layers.extend(self.agent_approval_overlay()),
             OverlayId::SchematicActiveBar => layers.extend(scoped_to_window(
                 self.schematic_active_bar_overlay(window_id),
                 self.overlay_owner(window_id),
@@ -669,7 +667,7 @@ impl Signex {
             OverlayId::TabContextMenu => layers.extend(self.tab_context_menu_overlay(window_id)),
             OverlayId::ProjectTreeContextMenu => layers.extend(scoped_to_window(
                 self.project_tree_context_menu_overlay(window_id),
-                self.overlay_owner(window_id),
+                self.overlay_document(self.overlay_owner(window_id)),
             )),
             OverlayId::ComponentsRowContextMenu => {
                 layers.extend(self.components_row_context_menu_overlay(window_id))
@@ -678,6 +676,10 @@ impl Signex {
             OverlayId::StartRowContextMenu => {
                 layers.extend(self.start_row_context_menu_overlay(window_id))
             }
+            OverlayId::LayoutRowMenu => layers.extend(scoped_to_window(
+                self.layout_row_menu_overlay(window_id),
+                self.overlay_document(self.overlay_owner(window_id)),
+            )),
             OverlayId::LayerTabContextMenu => layers.extend(self.layer_tab_menu_overlay(window_id)),
             OverlayId::GridPicker => layers.extend(self.grid_picker_overlay(window_id)),
             OverlayId::PanelList => layers.extend(self.panel_list_overlay()),
@@ -734,7 +736,9 @@ impl Signex {
             OverlayId::AssignFootprints => layers.extend(self.assign_footprints_overlay()),
             OverlayId::SheetNumbering => layers.extend(self.sheet_numbering_overlay()),
             OverlayId::SheetSync => layers.extend(self.sheet_sync_overlay()),
+            OverlayId::DeviceSheetPicker => layers.extend(self.device_sheet_overlay()),
             OverlayId::BoardReannotate => layers.extend(self.board_reannotate_overlay()),
+            OverlayId::BoardPadShapes => layers.extend(self.board_pad_shapes_overlay()),
             OverlayId::CreateRooms => layers.extend(self.create_rooms_overlay()),
             OverlayId::FabOutputs => layers.extend(self.fab_outputs_overlay()),
             OverlayId::DiffPairClasses => layers.extend(self.diff_pair_classes_overlay()),

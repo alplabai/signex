@@ -18,7 +18,7 @@
 
 use std::collections::HashSet;
 
-use super::{ProjectGraph, SheetKey};
+use super::{SheetKey, StitchGraph};
 
 /// The order to walk `graph.roots` in: every root that reaches another root
 /// precedes it, ties broken by the caller's order.
@@ -33,7 +33,7 @@ use super::{ProjectGraph, SheetKey};
 /// let the referencing page reach it a second time — is the duplication this
 /// module exists to remove, and nothing downstream requires the root to be
 /// occurrence 0.
-pub(super) fn order_roots(graph: &ProjectGraph) -> Vec<SheetKey> {
+pub(super) fn order_roots(graph: &StitchGraph) -> Vec<SheetKey> {
     let mut keys: Vec<SheetKey> = Vec::with_capacity(graph.roots.len());
     for root in graph.roots {
         if !keys.contains(&root.key) {
@@ -80,7 +80,7 @@ pub(super) fn order_roots(graph: &ProjectGraph) -> Vec<SheetKey> {
 /// Every key reachable from `start` through resolved child references,
 /// excluding `start` itself — a key that only reaches itself through a cycle
 /// is not its own referencer.
-fn descendants(graph: &ProjectGraph, start: &SheetKey) -> HashSet<SheetKey> {
+fn descendants(graph: &StitchGraph, start: &SheetKey) -> HashSet<SheetKey> {
     let mut seen: HashSet<SheetKey> = HashSet::from([start.clone()]);
     let mut out: HashSet<SheetKey> = HashSet::new();
     let mut stack: Vec<SheetKey> = vec![start.clone()];

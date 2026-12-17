@@ -4,17 +4,23 @@
 //! network) and lowered to vector paths in mm, which the canvas, the SVG and
 //! the PDF export all draw. A compile is pure: the same [`NoteInput`] gives
 //! the same [`NoteDrawing`], so the caller caches by [`note_key`].
-//! Rules: `docs/architecture/snxsch-note-format.md`, "Drawing".
+//! Rules: `docs/architecture/snxsch-note-format.md`, "Drawing". A sheet
+//! timing diagram's SVG lowers to the same [`NoteDrawing`] ([`svg_drawing`],
+//! #3522).
 
 mod bound;
+mod dash;
 mod draw;
 mod place;
 mod shape;
+mod svg_drawing;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_bound;
+#[cfg(test)]
+mod tests_svg_drawing;
 
 use std::hash::{Hash, Hasher};
 
@@ -24,6 +30,7 @@ use typst_layout::PagedDocument;
 pub use bound::{MAX_RUNNING_NOTE_COMPILES, NOTE_COMPILE_TIME_LIMIT, NoteCompiler};
 pub use place::PlacedNote;
 pub use shape::{NoteDrawing, NoteLink, NotePaint, NotePathOp, NoteShape, NoteShapeKind};
+pub use svg_drawing::{SvgDrawError, TIMING_FONT_FAMILY, svg_drawing};
 
 use crate::compile::{Diagnostic, DiagnosticSeverity};
 use crate::sources::NotebookSources;

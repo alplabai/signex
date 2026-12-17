@@ -56,6 +56,7 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
                 .arg("found", *found)
                 .arg("expected", *expected)
         }
+        WorkerProblem::ForgedReply => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_FORGED_REPLY),
         WorkerProblem::Ended { status, last } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_ENDED)
                 .arg("status", status.clone())
@@ -272,6 +273,8 @@ mod tests {
                 limit: 20,
             },
             WorkerProblem::MemoryCap { mib: 1024 },
+            // Last: the checks below index the list by position.
+            WorkerProblem::ForgedReply,
         ];
         let lines: Vec<Translatable> = runtime
             .iter()

@@ -52,6 +52,8 @@ define_ids! {
     BOARD_STATUS_DRC_NEVER = "board-status-drc-never";
     BOARD_STATUS_DRC_RUNNING = "board-status-drc-running";
     BOARD_STATUS_DRC_CLEAN = "board-status-drc-clean";
+    BOARD_STATUS_DRC_EDGE_NOT_CHECKED = "board-status-drc-edge-not-checked";
+    BOARD_STATUS_DRC_KEEPOUTS_SKIPPED = "board-status-drc-keepouts-skipped";
     BOARD_STATUS_DRC_MORE = "board-status-drc-more";
     BOARD_STATUS_DRC_DETAIL = "board-status-drc-detail";
     BOARD_STATUS_DRC_DETAIL_LAYER = "board-status-drc-detail-layer";
@@ -80,4 +82,6 @@ define_ids! {
     BOARD_STATUS_DRAG_WITH_TRACKS = "board-status-drag-with-tracks";
     BOARD_STATUS_DRAG_WITHOUT_TRACKS = "board-status-drag-without-tracks";
     BOARD_STATUS_COMMAND_REFUSED = "board-status-command-refused";
+    BOARD_STATUS_UPDATING = "board-status-updating";
+    BOARD_STATUS_UPDATE_FAILED = "board-status-update-failed";
 }

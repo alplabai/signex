@@ -129,7 +129,7 @@ mod tests {
         let lib = state.library_at(&stock).expect("mounted");
         let table = active_table(lib, &browser);
         assert!(
-            !before.matches(state.data_version, state.clock, table, &browser),
+            !before.matches(state.data_version, table, &browser),
             "the listing reload must invalidate the cache"
         );
         assert!(!build(&state, &browser).visible_for_test().is_empty());

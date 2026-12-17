@@ -59,6 +59,7 @@ fn symbol(name: &str, x: f64, pins: &[(&str, &str)]) -> ChildSheet {
             })
             .collect(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -135,6 +136,7 @@ fn run_erc(root: SchematicSheet, child: SchematicSheet, active: Active) -> Vec<V
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
@@ -177,8 +179,9 @@ fn run_erc(root: SchematicSheet, child: SchematicSheet, active: Active) -> Vec<V
     app.document_state.active_path = Some(path);
 
     crate::settle_support::settle(&mut app, Message::Erc(ErcMsg::Run));
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .values()
         .flatten()
         .cloned()

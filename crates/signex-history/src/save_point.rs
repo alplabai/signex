@@ -101,6 +101,18 @@ impl SavePoint {
         }
     }
 
+    /// The redo step just ahead of the state `undo_len` steps deep was
+    /// removed: a point on it is forgotten, and a point further along the
+    /// redo branch now lies one step closer.
+    pub fn removed_above(&mut self, undo_len: usize) {
+        let removed = self.depth(undo_len) + 1;
+        match self.saved {
+            Some(saved) if saved == removed => self.forget(),
+            Some(saved) if saved > removed => self.saved = Some(saved - 1),
+            _ => {}
+        }
+    }
+
     /// The oldest undo step was dropped to keep the stack within its cap.
     pub fn evicted_oldest(&mut self) {
         self.evicted += 1;

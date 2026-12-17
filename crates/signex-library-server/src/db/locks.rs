@@ -68,7 +68,10 @@ impl LockPolicy {
     /// Defaults plus `SIGNEX_REQUIRE_LOCKS`.
     pub fn from_env() -> Self {
         Self {
-            require_locks: flag_enabled(std::env::var(REQUIRE_LOCKS_ENV).ok().as_deref()),
+            require_locks: crate::env_flag(
+                REQUIRE_LOCKS_ENV,
+                std::env::var(REQUIRE_LOCKS_ENV).ok().as_deref(),
+            ),
             ..Self::default()
         }
     }
@@ -79,22 +82,6 @@ impl LockPolicy {
         requested
             .unwrap_or(self.default_ttl_secs)
             .clamp(1, self.max_ttl_secs)
-    }
-}
-
-/// `1` / `true` / `yes` (any case) turn the flag on; an unrecognised value is
-/// warned about and counts as off.
-pub(crate) fn flag_enabled(raw: Option<&str>) -> bool {
-    let Some(v) = raw else { return false };
-    match v.trim().to_ascii_lowercase().as_str() {
-        "1" | "true" | "yes" => true,
-        "" | "0" | "false" | "no" => false,
-        other => {
-            tracing::warn!(
-                "{REQUIRE_LOCKS_ENV}=`{other}` not recognised (use 1/true/yes); ignored"
-            );
-            false
-        }
     }
 }
 
@@ -647,10 +634,9 @@ mod tests {
 
     #[test]
     fn require_flag_parses_like_the_other_switches() {
-        assert!(
-            flag_enabled(Some("1")) && flag_enabled(Some(" TRUE ")) && flag_enabled(Some("yes"))
-        );
-        assert!(!flag_enabled(None) && !flag_enabled(Some("0")) && !flag_enabled(Some("on")));
+        let flag = |raw| crate::env_flag(REQUIRE_LOCKS_ENV, raw);
+        assert!(flag(Some("1")) && flag(Some(" TRUE ")) && flag(Some("yes")));
+        assert!(!flag(None) && !flag(Some("0")) && !flag(Some("on")));
     }
 
     #[test]

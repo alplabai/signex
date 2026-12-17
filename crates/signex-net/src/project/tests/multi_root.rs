@@ -517,3 +517,22 @@ fn a_page_referencing_the_project_root_does_not_stitch_the_root_twice() {
         "R_ROOT appears exactly once across the whole netlist"
     );
 }
+
+// 7 ── #3760: a declared page with no sheet behind it is reported, not
+//      skipped in silence.
+#[test]
+fn a_declared_page_missing_from_the_sheets_is_reported() {
+    let mut root = empty_sheet();
+    root.wires.push(wire(pt(0.0, 0.0), pt(10.0, 0.0)));
+    add_lib(&mut root, "R");
+    place(&mut root, "R_ROOT", "R", pt(10.0, 0.0));
+
+    let p = stitch_pages(&root, "root", &HashMap::new(), &["gone.snxsch"]);
+    assert_eq!(
+        p.issues,
+        [StitchIssue::MissingRoot {
+            key: "gone.snxsch".to_string(),
+        }]
+    );
+    assert_eq!(p.netlist.nets.len(), 1, "the root still stitches");
+}

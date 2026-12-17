@@ -26,6 +26,7 @@ mod erc_marker;
 mod ext_marks;
 mod fitted_view;
 mod ghost_split;
+pub(crate) mod glyph_layout;
 mod gpu_drag;
 pub(crate) mod gpu_mount;
 mod gpu_text_layer;
@@ -38,6 +39,7 @@ mod input;
 pub(crate) mod middle_zoom;
 mod move_pick;
 mod net_highlight;
+pub mod off_sheet;
 pub(crate) mod pan_reuse;
 mod pane_camera;
 pub(crate) mod paper;
@@ -47,6 +49,8 @@ mod shape_preview;
 mod shift_selection;
 mod special_strings;
 mod surface;
+// #3522: the scale grip of a selected timing diagram.
+mod timing_grip;
 #[cfg(test)]
 mod tool_click_tests;
 mod value_widths;
@@ -87,6 +91,8 @@ use crate::toolbar::ToolMessage;
 
 #[derive(Debug, Default)]
 pub struct CanvasState {
+    /// The hover place, once a frame (#3946): world x, y and zoom.
+    hover: crate::hover_hold::HoverHold<(f32, f32, f64), Message>,
     /// Is the user currently panning (right-button drag)?
     panning: bool,
     /// Whether actual pan movement occurred (to distinguish click from drag).
@@ -128,6 +134,8 @@ pub struct CanvasState {
     bezier_drag: Option<bezier_grip::BezierDrag>,
     /// Set while a drag holds one handle of a selected image (#1116).
     image_drag: Option<image_grip::ImageDrag>,
+    /// Set while a drag holds a selected timing diagram's scale grip (#3522).
+    timing_drag: Option<timing_grip::TimingScaleDrag>,
     // ─── Double-click detection ───
     /// Timestamp of last left-click (for double-click detection).
     last_click_time: Option<std::time::Instant>,
@@ -186,6 +194,9 @@ pub struct CanvasSlot {
     /// the same way (#2128); apart from `content_surface`, which holds
     /// everything else.
     gpu_text_surface: std::cell::RefCell<draw::RetainedContent>,
+    /// The glyph meshes of a GPU-mounted sheet (#3590); a CPU-drawn one never
+    /// reads it.
+    glyph_mount: std::cell::RefCell<crate::scene_glyph_shader::GlyphMount>,
     /// The sheet background, retained across pans (#2102); it checks its own
     /// inputs, so `bg_cache` clears do not reach it.
     background_surface: std::cell::RefCell<draw::RetainedBackground>,
@@ -355,6 +366,8 @@ pub struct CanvasSlot {
     /// Whether the move drag in flight keeps wires, written by the canvas
     /// after each event for the status bar; `None` outside a drag.
     pub move_behaviour: std::cell::Cell<Option<bool>>,
+    /// The drag in flight takes its selection past the border (#3845).
+    pub move_off_sheet: std::cell::Cell<bool>,
     /// The pointer as the edge pan reads it, written on every event (#2872).
     pub edge_pan: EdgePanLink,
     /// Test-only: draw the content as trunk did, in a frame of the canvas
@@ -394,6 +407,7 @@ impl CanvasSlot {
             content_surface: std::cell::RefCell::new(Default::default()),
             outline_text_surface: std::cell::RefCell::new(Default::default()),
             gpu_text_surface: std::cell::RefCell::new(Default::default()),
+            glyph_mount: std::cell::RefCell::new(Default::default()),
             background_surface: std::cell::RefCell::new(Default::default()),
             overlay_cache: canvas::Cache::default(),
             overlay_cache_camera: std::cell::Cell::new(None),
@@ -450,6 +464,7 @@ impl CanvasSlot {
             measure: None,
             keep_connections_next: false,
             move_behaviour: std::cell::Cell::new(None),
+            move_off_sheet: std::cell::Cell::new(false),
             edge_pan: EdgePanLink::default(),
             #[cfg(test)]
             trunk_content: std::cell::Cell::new(false),
@@ -662,6 +677,9 @@ pub struct CanvasViewPrefs<'a> {
     pub canvas_colors: signex_types::theme::CanvasColors,
     /// Graphite canvas inks (frame, halo, ERC).
     pub graphite: GraphiteCanvasInk,
+    /// The chrome colours of the canvas's own affordances (chips, ghosts,
+    /// previews, drag guides).
+    pub canvas_ink: crate::kit::canvas_ink::CanvasInk,
     pub snap_enabled: bool,
     pub snap_grid_mm: f64,
     /// Wire clicks jump to the nearest pin end, wire end or junction (Shift+E).
@@ -717,6 +735,8 @@ pub struct CanvasViewPrefs<'a> {
     /// Content attached to the cursor, for the window whose document is the
     /// session's target sheet only (`None` everywhere else).
     pub placement: Option<&'a PlacementGhost>,
+    /// The sheet's border, objects and inks for the off-sheet cue (#3845).
+    pub off_sheet: off_sheet::OffSheetView<'a>,
     /// A power port is armed (app-wide `pending_power`). Every window must
     /// treat the Component tool as a placing tool then, not only the one
     /// whose canvas holds the cursor ghost (#1776).
@@ -731,9 +751,18 @@ pub struct CanvasViewPrefs<'a> {
     /// (`UiState::device_px_per_logical_px`): the stroke floor and the
     /// hairline snap work on that grid (#1887).
     pub device_px_per_logical_px: f32,
+    /// The antialiasing preference, for the shaders of a GPU-mounted sheet
+    /// (#3590, #199); iced's own layers take it at startup.
+    pub antialiasing: bool,
+    /// Where the shaders of a GPU-mounted sheet say that the device refused
+    /// their pipelines (#199); `None`: only logged.
+    pub pipeline_check: Option<&'a crate::gpu_check::PipelineCheck>,
     /// The pictures of placed images read so far (#1116); `None` draws
     /// every image as still loading.
     pub image_cache: Option<&'a crate::app::images::ImageCache>,
+    /// The drawn timing diagrams of this canvas's sheet (#3522); `None`
+    /// draws every one as its placeholder.
+    pub timing: Option<crate::app::timing::SheetTimings<'a>>,
 }
 
 impl CanvasViewPrefs<'_> {
@@ -786,6 +815,9 @@ pub struct SchematicCanvas<'a> {
     /// Whether this canvas draws the whole sheet or only what the GPU shader
     /// beneath it cannot (#199).
     mode: ContentMode,
+    /// Who draws the rotated texts of a GPU-mounted sheet's text layer
+    /// (#3590): `Gpu` where the glyph shader is mounted under it.
+    glyph_meshes: signex_gfx::primitive::text::GlyphMeshDrawer,
     /// Extension marks on this sheet (#3068), drawn under the selection.
     marks: Option<crate::canvas_marks::MarkLayer>,
 }
@@ -943,6 +975,7 @@ impl<'a> SchematicCanvas<'a> {
             slot,
             prefs,
             mode: ContentMode::Cpu,
+            glyph_meshes: signex_gfx::primitive::text::GlyphMeshDrawer::Canvas,
             marks: None,
         }
     }
@@ -1201,6 +1234,9 @@ mod tests {
             graphite: GraphiteCanvasInk::from_tokens(&signex_types::theme::theme_tokens(
                 signex_types::theme::ThemeId::GraphiteLight,
             )),
+            canvas_ink: crate::kit::canvas_ink::CanvasInk::for_theme(
+                signex_types::theme::ThemeId::GraphiteLight,
+            ),
             snap_enabled: true,
             snap_grid_mm: 1.27,
             snap_hotspots: false,
@@ -1226,6 +1262,7 @@ mod tests {
             designator_standard: None,
             selection_filters: filters,
             placement: None,
+            off_sheet: Default::default(),
             power_port_pending: false,
             unions: crate::schematic_runtime::unions::UnionView {
                 hidden: &[],
@@ -1236,7 +1273,10 @@ mod tests {
             notebook_badges: Default::default(),
             rich_notes: None,
             device_px_per_logical_px: 1.0,
+            antialiasing: false,
+            pipeline_check: None,
             image_cache: None,
+            timing: None,
         }
     }
 

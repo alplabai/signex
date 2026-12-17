@@ -3,12 +3,11 @@
 //!
 //! A schematic project is a [`ProjectGraph`]: every sheet keyed by an opaque,
 //! caller-resolved [`SheetKey`], plus a per-parent resolution map from each
-//! `ChildSheet.filename` string to the child's key. The app resolves every
-//! reference against its own parent's directory before handing this crate the
-//! graph — this crate never joins paths, normalizes separators, or folds case;
-//! it only compares keys. Which host decisions the caller applies (and where
-//! it stops) is the caller's business, documented at its own key-assembly
-//! step; nothing here depends on them. This module walks the hierarchy from
+//! `ChildSheet.filename` string to the child's key. [`assemble`] resolves
+//! every reference against its own parent's directory and keys the sheets
+//! before the graph reaches the stitcher; the stitcher never joins paths,
+//! normalizes separators, or folds case; it only compares keys. This module
+//! walks the hierarchy from
 //! `graph.roots` and derives one [`Netlist`] for the whole design, on top of
 //! the same per-sheet analysis [`build_netlist`](crate::build_netlist) uses —
 //! so one root with an empty `resolved` map is byte-identical to
@@ -41,17 +40,20 @@ use signex_types::designator::compare_references;
 use signex_types::net::{Net, NetId, Netlist, Terminal};
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::{
-    ChannelOccurrence, InstancePath, Label, LabelType, Point, SchematicSheet, normalize_port_name,
+    ChannelOccurrence, InstancePath, Label, LabelType, Point, SchematicSheet, net_join_key,
+    normalize_port_name,
 };
 use uuid::Uuid;
 
+use crate::build::name_choice::net_name_choice;
 use crate::build::{
-    POWER_PORT_PRIORITY, SegmentIndex, anchor_point, collect_membership, collect_net_labels,
-    collect_terminals_at, dedup_net_names, label_priority, merged_sheet_parent, name_outranks,
-    power_name_carriers, pt_key,
+    MergedSheet, POWER_PORT_PRIORITY, SegmentIndex, anchor_point, collect_membership,
+    collect_net_labels, collect_terminals_at, dedup_net_names, label_priority, merged_sheet,
+    port_carriers, pt_key,
 };
 use crate::uf::{Key, find as uf_find, union as uf_union};
 
+pub mod assemble;
 mod buses;
 mod channels;
 #[cfg(test)]
@@ -64,7 +66,11 @@ mod name_changes;
 mod names;
 mod net_index;
 mod root_order;
+mod saved_naming;
 mod sheet_numbers;
+mod stitch_graph;
+
+use stitch_graph::StitchGraph;
 
 pub use channels::{ChannelDesignators, EntryBuses, channel_uuid};
 pub(crate) use channels::{CompiledOccurrence, compiled_occurrences};
@@ -77,6 +83,7 @@ pub use name_changes::{
 };
 pub use names::{MultiNamedNet, NetNameSource, multi_named_nets_named};
 pub use net_index::{HoverPin, NetAnchor, NetHover, NetIndex, is_auto_name};
+pub use saved_naming::naming_for_design;
 
 pub use designators::instance_entry_designators;
 pub use sheet_numbers::{
@@ -175,6 +182,9 @@ pub enum StitchIssue {
         sheet_name: String,
         filename: String,
     },
+    /// A declared root page whose key is absent from `sheets`; nothing of it
+    /// is in the netlist.
+    MissingRoot { key: String },
     /// A child reference closes a cycle (its resolved key is already on the
     /// DFS path); the edge is not stitched.
     SheetCycle {
@@ -372,24 +382,26 @@ fn stitch_project(graph: &ProjectGraph, want: Want) -> Stitched {
 
 fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Stitched {
     let masked = crate::directives::masked_sheets(graph.sheets);
-    let graph = &masked
-        .as_ref()
-        .map_or(*graph, |sheets| ProjectGraph { sheets, ..*graph });
+    let walked = StitchGraph::new(graph, masked.as_ref());
     let want_names = want == Want::Names;
     let want_members = want == Want::Members;
     let mut issues: Vec<StitchIssue> = Vec::new();
 
+    // A masked copy keeps its sheet's uuid, so the caller's map answers this.
     detect_duplicate_uuids(graph.sheets, &mut issues);
 
-    let (occs, edges) = walk_occurrences(graph, &mut issues);
+    let (occs, edges) = walk_graph(&walked, &mut issues);
 
     detect_shared_references(&occs, naming, &mut issues);
 
     // ---- Level 1: per-occurrence analysis (all unions before any sampling) --
+    // The unions do not depend on the placement: one per sheet, cloned.
+    let mut bases: HashMap<&SheetKey, MergedSheet<'_>> = HashMap::new();
     let analyses: Vec<Analysis> = occs
         .iter()
         .map(|o| {
-            let mut a = analyze(o.sheet, &o.path, want_members);
+            let base = bases.entry(&o.key).or_insert_with(|| sheet_base(o.sheet));
+            let mut a = analyze(o.sheet, &o.path, base, want_members);
             channels::rename_terminals(&mut a, o, naming);
             a
         })
@@ -399,22 +411,27 @@ fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Sti
     let mut l2: HashMap<L2, L2> = HashMap::new();
 
     // Rules 1 & 2: same-name Global/Power labels and power-port carriers join
-    // by bare name project-wide, through one shared name bucket.
+    // by bare name project-wide, through one shared name bucket keyed by
+    // `net_join_key` (#3682).
     let mut name_bucket: HashMap<String, L2> = HashMap::new();
     for (oid, a) in analyses.iter().enumerate() {
         for (root, labels) in &a.net_labels {
             for l in labels {
-                if l.text.is_empty()
-                    || !matches!(l.label_type, LabelType::Global | LabelType::Power)
-                {
+                let Some(key) = net_join_key(&l.text) else {
+                    continue;
+                };
+                if !matches!(l.label_type, LabelType::Global | LabelType::Power) {
                     continue;
                 }
-                bucket_join(&mut l2, &mut name_bucket, &l.text, (oid, *root));
+                bucket_join(&mut l2, &mut name_bucket, key, (oid, *root));
             }
         }
         for (root, values) in &a.power_by_root {
             for (v, ..) in values {
-                bucket_join(&mut l2, &mut name_bucket, v, (oid, *root));
+                let Some(key) = net_join_key(v) else {
+                    continue;
+                };
+                bucket_join(&mut l2, &mut name_bucket, key, (oid, *root));
             }
         }
     }
@@ -588,7 +605,7 @@ fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Sti
             }),
     );
 
-    crate::project_classes::apply_project_classes(graph.sheets, &mut nets);
+    crate::project_classes::apply_project_classes(walked.sheets, &mut nets);
     let reports = names::collect_reports(multi, pinless, &nets);
     Stitched {
         netlist: ProjectNetlist {
@@ -653,36 +670,33 @@ fn assemble_net(
     let qualify = |oid: usize, qualifiable: bool, text: &str| {
         channels::scoped_name(&occs[oid], qualifiable, text, naming)
     };
-    let mut best: Option<(u8, String)> = None;
+    // Each candidate as (priority, shown text, join key), both qualified the
+    // same way, so a padded spelling gives way to its unpadded twin (#3682).
+    let mut candidates: Vec<(u8, String, String)> = Vec::new();
     for &(oid, root) in &members {
         if let Some(labels) = analyses[oid].net_labels.get(&root) {
             for l in labels {
-                if l.text.is_empty() {
+                let Some(key) = net_join_key(&l.text) else {
                     continue;
-                }
+                };
                 let p = label_priority(l.label_type);
                 let q = matches!(l.label_type, LabelType::Hierarchical | LabelType::Net);
-                let full = qualify(oid, q, &l.text);
-                if name_outranks(p, &full, best.as_ref().map(|b| (b.0, b.1.as_str()))) {
-                    best = Some((p, full));
-                }
+                candidates.push((p, qualify(oid, q, &l.text), qualify(oid, q, key)));
             }
         }
         if let Some(values) = analyses[oid].power_by_root.get(&root) {
             for (v, ..) in values {
-                if v.is_empty() {
+                let Some(key) = net_join_key(v) else {
                     continue;
-                }
-                if name_outranks(
-                    POWER_PORT_PRIORITY,
-                    v,
-                    best.as_ref().map(|b| (b.0, b.1.as_str())),
-                ) {
-                    best = Some((POWER_PORT_PRIORITY, v.clone()));
-                }
+                };
+                candidates.push((POWER_PORT_PRIORITY, v.clone(), key.to_string()));
             }
         }
     }
+    let names: Vec<(u8, &str, &str)> = (candidates.iter())
+        .map(|(p, text, key)| (*p, text.as_str(), key.as_str()))
+        .collect();
+    let best = net_name_choice(&names).map(|at| (names[at].0, names[at].1.to_string()));
     // A harness net no label names takes its compiled `<Type>.<Entry>` name
     // (#1280), the smallest when its occurrences differ.
     let name = best.map(|(_, n)| n).or_else(|| {
@@ -717,20 +731,31 @@ fn assemble_net(
     }
 }
 
-/// Level-1 analysis for one sheet: the per-sheet derivation plus sheet-pin
-/// anchoring, sampled into the tables the stitcher reads.
-fn analyze<'a>(sheet: &'a SchematicSheet, path: &InstancePath, want_members: bool) -> Analysis<'a> {
-    let mut parent = merged_sheet_parent(sheet);
-
+/// The placement-independent part of a sheet's level-1 analysis: the
+/// per-sheet derivation plus sheet-pin anchoring, every union done.
+fn sheet_base(sheet: &SchematicSheet) -> MergedSheet<'_> {
+    let mut base = merged_sheet(sheet);
     // Anchor every child-sheet pin to the wire it sits on (endpoint or
     // interior), like a label — before sampling any root.
     let wire_pairs: Vec<(Point, Point)> = sheet.wires.iter().map(|w| (w.start, w.end)).collect();
     let wire_index = SegmentIndex::new(&wire_pairs);
     for cs in &sheet.child_sheets {
         for sp in &cs.pins {
-            anchor_point(&mut parent, pt_key(&sp.position), &wire_index);
+            anchor_point(&mut base.parent, pt_key(&sp.position), &wire_index);
         }
     }
+    base
+}
+
+/// Level-1 analysis for one placement of a sheet: its [`sheet_base`]
+/// sampled into the tables the stitcher reads.
+fn analyze<'a>(
+    sheet: &'a SchematicSheet,
+    path: &InstancePath,
+    base: &MergedSheet<'_>,
+    want_members: bool,
+) -> Analysis<'a> {
+    let mut parent = base.parent.clone();
 
     let mut terminals: HashMap<Key, Vec<Terminal>> = HashMap::new();
     let mut terminal_at: HashMap<Key, Vec<Point>> = HashMap::new();
@@ -742,7 +767,7 @@ fn analyze<'a>(sheet: &'a SchematicSheet, path: &InstancePath, want_members: boo
     let membership = collect_membership(sheet, &mut parent);
 
     let mut power_by_root: HashMap<Key, Vec<(String, Point, Uuid)>> = HashMap::new();
-    for (root, value, tip, id) in power_name_carriers(sheet, &mut parent) {
+    for (root, value, tip, id) in port_carriers(&base.ports, &mut parent) {
         power_by_root
             .entry(root)
             .or_default()
@@ -810,11 +835,20 @@ fn analyze<'a>(sheet: &'a SchematicSheet, path: &InstancePath, want_members: boo
     }
 }
 
+/// [`walk_graph`] over the sheets as the caller handed them, masks not
+/// applied.
+fn walk_occurrences<'a>(
+    graph: &ProjectGraph<'a>,
+    issues: &mut Vec<StitchIssue>,
+) -> (Vec<Occ<'a>>, Vec<(usize, usize, usize)>) {
+    walk_graph(&StitchGraph::new(graph, None), issues)
+}
+
 /// Walk every root top-level, recording the occurrence tree (pre-order,
 /// document order) and its parent→child edges `(parent occ, cs index, child
 /// occ)`. Structural issues (missing children, cycles) go to `issues`.
-fn walk_occurrences<'a>(
-    graph: &ProjectGraph<'a>,
+fn walk_graph<'a>(
+    graph: &StitchGraph<'a>,
     issues: &mut Vec<StitchIssue>,
 ) -> (Vec<Occ<'a>>, Vec<(usize, usize, usize)>) {
     // Every root is walked as its own top-level page (#430). `visited`
@@ -839,6 +873,9 @@ fn walk_occurrences<'a>(
             continue;
         }
         let Some(sheet) = graph.sheets.get(&key) else {
+            issues.push(StitchIssue::MissingRoot {
+                key: key.as_str().to_string(),
+            });
             continue;
         };
         path.clear();
@@ -872,7 +909,7 @@ fn walk_occurrences<'a>(
 /// tell which of its remaining roots are already covered (#430). A repeated
 /// placement (#1279) is walked once per channel.
 fn visit<'a>(
-    graph: &ProjectGraph<'a>,
+    graph: &StitchGraph<'a>,
     occ: Occ<'a>,
     path: &mut Vec<SheetKey>,
     occs: &mut Vec<Occ<'a>>,

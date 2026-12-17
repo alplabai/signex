@@ -37,8 +37,9 @@ pub struct SymbolThumbs {
     /// Read (or being read) before their library was re-read: asked for
     /// again, still drawn from `read` until the fresh copy lands.
     stale: HashSet<PrimitiveRef>,
-    /// Mounted library count the failed reads were made against.
-    mounted: usize,
+    /// The ids of the mounted libraries the failed reads were made against,
+    /// sorted.
+    mounted: Vec<Uuid>,
 }
 
 impl SymbolThumbs {
@@ -47,11 +48,15 @@ impl SymbolThumbs {
         self.read.get(reference)?.as_ref()
     }
 
-    /// Forget failed reads once the mounted library count changed: a symbol
-    /// in a library that has mounted since can now be read.
-    pub fn note_mounted(&mut self, count: usize) {
-        if self.mounted != count {
-            self.mounted = count;
+    /// Forget failed reads once the set of mounted libraries (`mounted`, by
+    /// library id) changed: a symbol in a library that has mounted since can
+    /// now be read, also when another library left in the same step.
+    pub fn note_mounted(&mut self, mounted: impl IntoIterator<Item = Uuid>) {
+        let mut ids: Vec<Uuid> = mounted.into_iter().collect();
+        ids.sort_unstable();
+        ids.dedup();
+        if self.mounted != ids {
+            self.mounted = ids;
             self.read.retain(|_, symbol| symbol.is_some());
         }
     }
@@ -398,13 +403,19 @@ mod tests {
 
     #[test]
     fn a_failed_read_is_retried_only_after_the_mounts_change() {
+        let library = |n: u128| uuid::Uuid::from_u128(n);
         let mut thumbs = SymbolThumbs::default();
-        thumbs.note_mounted(1);
+        thumbs.note_mounted([library(1)]);
         let asked = thumbs.take_missing([reference(1)]);
         thumbs.finish(asked.into_iter().map(|r| (r, None)).collect());
         assert!(thumbs.get(&reference(1)).is_none());
         assert!(thumbs.take_missing([reference(1)]).is_empty());
-        thumbs.note_mounted(2);
+        thumbs.note_mounted([library(1)]);
+        assert!(
+            thumbs.take_missing([reference(1)]).is_empty(),
+            "same mounts"
+        );
+        thumbs.note_mounted([library(1), library(2)]);
         assert_eq!(thumbs.take_missing([reference(1)]), [reference(1)]);
     }
 }

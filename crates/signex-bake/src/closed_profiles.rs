@@ -10,7 +10,7 @@ use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::sketch::SketchData;
 
-use crate::profile::{ProfileEntities, trace_closed_profile_entities};
+use crate::profile::trace_closed_profile_entities;
 
 /// One closed profile: the edge it is reached by and all its edges.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,9 +63,6 @@ fn profile_from(sketch: &SketchData, entity: &Entity) -> Option<ClosedProfile> {
         }),
         EntityKind::Line { .. } | EntityKind::Arc { .. } => {
             let traced = trace_closed_profile_entities(sketch, entity.id).ok()?;
-            if forks_where_it_closes(sketch, &traced) {
-                return None;
-            }
             Some(ClosedProfile {
                 seed: entity.id,
                 edges: traced.edges.iter().map(|edge| edge.id).collect(),
@@ -73,32 +70,6 @@ fn profile_from(sketch: &SketchData, entity: &Entity) -> Option<ClosedProfile> {
         }
         EntityKind::Point { .. } => None,
     }
-}
-
-/// Whether the loop through `seed` closes on a vertex with a third baking
-/// edge. The walk stops there without looking, so the same fork would read
-/// as a loop from one edge and as branching from another.
-pub fn closes_at_a_fork(sketch: &SketchData, seed: SketchEntityId) -> bool {
-    trace_closed_profile_entities(sketch, seed)
-        .is_ok_and(|traced| forks_where_it_closes(sketch, &traced))
-}
-
-fn forks_where_it_closes(sketch: &SketchData, traced: &ProfileEntities) -> bool {
-    let Some(vertex) = traced.edges.first().map(|edge| edge.from) else {
-        return false;
-    };
-    let edges_at_vertex = sketch
-        .entities
-        .iter()
-        .filter(|e| !e.bake_skipped())
-        .filter(|e| match e.kind {
-            EntityKind::Line { start, end } | EntityKind::Arc { start, end, .. } => {
-                start == vertex || end == vertex
-            }
-            EntityKind::Point { .. } | EntityKind::Circle { .. } => false,
-        })
-        .count();
-    edges_at_vertex > 2
 }
 
 /// The pad whose custom shape is traced from `profile`, if any.
@@ -121,6 +92,7 @@ mod tests {
     use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
     use super::*;
+    use crate::profile::TraceError;
 
     /// A closed square, an open chain and a circle.
     fn sketch() -> (SketchData, Vec<SketchEntityId>, SketchEntityId) {
@@ -206,7 +178,10 @@ mod tests {
         let found = closed_profiles(&sketch);
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].edges, vec![circle]);
-        assert!(closes_at_a_fork(&sketch, square[0]));
+        assert_eq!(
+            trace_closed_profile_entities(&sketch, square[0]).map(|_| ()),
+            Err(TraceError::Branching)
+        );
     }
 
     #[test]

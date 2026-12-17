@@ -60,9 +60,29 @@ command-needs-agent-approval-no-document = `{ $command }` needs the person's app
 command-needs-agent-approval-closed = The connection closed before the person answered, so `{ $command }` did not run. Nothing changed.
 # A request whose `mode` field names no permission mode.
 command-needs-agent-bad-mode = `mode` is `{ $mode }`, which is not a permission mode (plan, manual, auto-edit or full-auto).
+# Admission (ADR-0008 D7) denied the request. $rule is the rule id, as the
+# ADR names it (for example no-ceiling); it is not translated.
+command-needs-admission = `{ $command }` is refused by the admission rule `{ $rule }`. Nothing changed.
+# Admission (ADR-0008 D7) denied the person's answer to an agent's request,
+# so it was not recorded and the request still waits. $rule as above.
+command-needs-admission-answer = Your answer to `{ $command }` was not recorded: admission rule `{ $rule }`. The request still waits.
 # `view_rotate` on the agent channel (#2550): the named board must be in a
 # window.
 command-needs-board-view-not-shown = No window shows { $document }; open it in a window first.
 command-needs-board-view-not-a-board = { $document } is not a board; `view_rotate` turns a board view.
 # A full-window view hides the documents an edit would change (#3175).
 command-needs-documents-shown = A full-window view hides the documents; leave it to edit them.
+# A sketch move whose solve was still owed (ADR-0008 D9, #3720). $reason is
+# why admission denied its issuer when it met it again.
+command-needs-owed-move-denied = The move was taken back before its solve landed: { $reason }
+command-needs-owed-move-closed = The footprint closed before the move's solve landed.
+command-needs-owed-move-rejected = The sketch's constraints refused the move, and it was taken back.
+# A footprint sketch whose settle ended with its solve still owed was put
+# back (ADR-0008 D11, #3806). $document is the footprint's path; $rule is
+# the admission rule id (sketch-unsolved), not translated.
+command-needs-sketch-unsolved = Sketch: { $document } ended its settle unsolved and was put back to its last solved state (rule `{ $rule }`)
+# A canvas drag on a footprint sketch whose operands did not parse (#3806).
+# $reason is the operand refusal.
+command-needs-sketch-drag-not-run = Sketch: the drag on { $document } did not run: { $reason }
+# Bring to Front / Send to Back with every selected item already in place.
+command-needs-nothing-to-reorder = The selected items are already in that place; nothing was changed.

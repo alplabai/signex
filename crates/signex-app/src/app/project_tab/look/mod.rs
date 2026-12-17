@@ -12,13 +12,14 @@ pub(in crate::app::project_tab) use glyphs::{Glyph, glyph};
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Column, Row, column, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
 use super::table::{SP, TS};
 use crate::app::Message;
+use crate::kit::{inset, surface, tab_faces};
 use crate::styles::tokens::{Overlay, danger, overlay, resolve};
 use crate::styles::{HAIRLINE, PillTone, Radii, dimmed, pill_colors, ti};
 
@@ -80,14 +81,7 @@ pub(in crate::app::project_tab) fn card<'a>(
             container(line)
                 .width(Length::Fill)
                 .padding([SP.m + SP.xs, SP.l])
-                .style(move |_: &Theme| container::Style {
-                    border: Border {
-                        color: line_soft,
-                        ..Border::default()
-                    }
-                    .bottom(iced::border::Side::default().width(HAIRLINE)),
-                    ..container::Style::default()
-                })
+                .style(tab_faces::rule_below(None, HAIRLINE, Some(line_soft)))
                 .boxed(),
         );
     }
@@ -101,16 +95,7 @@ pub(in crate::app::project_tab) fn card<'a>(
     container(parts)
         .width(Length::Fill)
         .padding(HAIRLINE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
 }
 
@@ -136,7 +121,7 @@ pub(in crate::app::project_tab) fn pill<'a>(
     );
     container(line)
         .height(Length::Fixed(PILL_H))
-        .padding([0.0, SP.s + SP.xs])
+        .padding(inset::horizontal(SP.s + SP.xs))
         .align_y(Vertical::Center)
         .style(crate::styles::pill(tokens, tone))
         .boxed()
@@ -156,17 +141,9 @@ pub(in crate::app::project_tab) fn panel_pill<'a>(
         .wrapping(iced::widget::text::Wrapping::None);
     container(words)
         .height(Length::Fixed(PILL_H))
-        .padding([0.0, SP.s + SP.xs])
+        .padding(inset::horizontal(SP.s + SP.xs))
         .align_y(Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tab_faces::tinted_radius(fill, ink, Radii::GRAPHITE.pill))
         .boxed()
 }
 
@@ -179,10 +156,10 @@ fn status_line<'a>(
     ink: Color,
 ) -> Element<'a, Message> {
     let mut line: Row<Element<'a, Message>> = row![
-        container(glyphs::glyph(g, ICON, ink)).padding([HAIRLINE, 0.0]),
+        container(glyphs::glyph(g, ICON, ink)).padding(inset::vertical(HAIRLINE)),
         container(content).width(Length::Fill),
     ]
-    .spacing(SP.s + SP.xs * 0.5)
+    .spacing(tab_faces::GLYPH_GAP)
     .align_y(Alignment::Start);
     if let Some(action) = action {
         line = line.push(action);
@@ -190,15 +167,7 @@ fn status_line<'a>(
     container(line)
         .width(Length::Fill)
         .padding(LINE_PAD)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tab_faces::tinted_radius(fill, ink, Radii::GRAPHITE.control))
         .boxed()
 }
 
@@ -318,18 +287,7 @@ fn icon_button_style(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let hover = overlay(tokens, Overlay::Hover);
     let pressed = overlay(tokens, Overlay::Pressed);
-    move |_: &Theme, status: button::Status| button::Style {
-        background: match status {
-            button::Status::Hovered => Some(Background::Color(hover)),
-            button::Status::Pressed => Some(Background::Color(pressed)),
-            _ => None,
-        },
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    tab_faces::overlay_button(None, hover, pressed, Radii::GRAPHITE.small)
 }
 
 /// A 24 px icon button with a tooltip; `None` dims it and leaves it inert.
@@ -347,7 +305,7 @@ pub(in crate::app::project_tab) fn icon_button<'a>(
     let pressable = button(face)
         .width(Length::Fixed(ICON_BUTTON))
         .height(Length::Fixed(ICON_BUTTON))
-        .padding(0.0)
+        .padding(iced::Padding::ZERO)
         .style(icon_button_style(tokens))
         .on_press_maybe(on_press)
         .boxed();
@@ -411,7 +369,7 @@ pub(in crate::app::project_tab) fn text_button_inked<'a>(
     });
     let ink = if on_press.is_some() { ink } else { dimmed(ink) };
     let mut face: Row<Element<'a, Message>> = Row::new()
-        .spacing(SP.s + SP.xs * 0.5)
+        .spacing(tab_faces::GLYPH_GAP)
         .align_y(Alignment::Center);
     if let Some(g) = g {
         face = face.push(glyphs::glyph(g, size + SP.xs, ink));
@@ -430,7 +388,7 @@ pub(in crate::app::project_tab) fn text_button_inked<'a>(
             .align_x(Horizontal::Center),
     )
     .height(Length::Fixed(height))
-    .padding([0.0, pad_x])
+    .padding(inset::horizontal(pad_x))
     .on_press_maybe(on_press);
     let styled = match kind {
         ButtonKind::Primary | ButtonKind::PrimaryLarge => {

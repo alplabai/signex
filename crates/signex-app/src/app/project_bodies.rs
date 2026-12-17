@@ -8,9 +8,10 @@
 use std::path::{Component, Path, PathBuf};
 
 use signex_i18n::{ids, t};
-use signex_types::project::{ProjectData, ProjectLibSymbols};
+use signex_types::project::ProjectLibSymbols;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::file_extension::has_extension;
 use crate::app::{ProjectId, Signex};
 
 /// Largest `.snxprj` a sheet's `body_table` makes the reader parse; a real
@@ -35,10 +36,7 @@ pub(crate) fn body_table_path(sheet_path: &Path, pointer: &str) -> Option<PathBu
         }
     }
     let name = name?;
-    let is_project = Path::new(name)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("snxprj"));
-    is_project.then(|| dir.join(name))
+    has_extension(Path::new(name), "snxprj").then(|| dir.join(name))
 }
 
 /// What a sheet at `sheet_path` writes as `body_table` for the project file
@@ -112,12 +110,7 @@ fn other_project_files(named: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| {
-            path.as_path() != named
-                && path
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("snxprj"))
-        })
+        .filter(|path| path.as_path() != named && has_extension(path, "snxprj"))
         .collect();
     found.sort();
     found.truncate(MAX_OTHER_PROJECT_FILES);
@@ -133,15 +126,7 @@ fn read_table(path: &Path) -> Option<ProjectLibSymbols> {
     // A real project file on disk: a legacy marker asks the folder (#2431).
     let on_disk = signex_types::project::files_on_disk(path);
     let data = signex_types::project::parse_project_bytes(path, &bytes, on_disk).ok()?;
-    gives_bodies(&data).then_some(data.lib_symbols)
-}
-
-/// Whether a project's table may give a sheet its bodies. Not an unreadable
-/// table, and not one read from a newer minor: a body keeps no unknown keys,
-/// so what this build read of it is short of the file, and the sheet would
-/// become editable and save that shortened body (#3301).
-fn gives_bodies(data: &ProjectData) -> bool {
-    !data.is_from_newer_minor() && !data.has_unreadable_lib_symbols()
+    data.gives_bodies().then_some(data.lib_symbols)
 }
 
 /// A save of a project sheet that may leave its bodies out of the file.
@@ -162,7 +147,7 @@ impl Signex {
         let (id, project_path) = {
             let project = self.document_state.document_project(path)?;
             let data = &project.data;
-            if data.is_from_newer_minor() || data.has_unreadable_lib_symbols() {
+            if !data.gives_bodies() {
                 return None;
             }
             (project.id, project.path.clone())
@@ -225,7 +210,7 @@ impl Signex {
         }
         self.document_state
             .document_project(path)
-            .filter(|project| gives_bodies(&project.data))
+            .filter(|project| project.data.gives_bodies())
             .is_some_and(|project| project.data.lib_symbols.hydrate(sheet))
     }
 

@@ -29,7 +29,7 @@ fab-outputs-assembly-svg = Assembly drawings (SVG)
 fab-outputs-assembly-svg-detail = A file for each side
 fab-outputs-step = STEP model of the board and its parts
 # Under the STEP row; greyed until STEP is ticked.
-fab-outputs-step-no-vias = Leave the vias out of the model
+fab-outputs-step-include-vias = Include vias
 fab-outputs-destination = Destination
 fab-outputs-name = File name
 fab-outputs-folder = Output folder
@@ -55,6 +55,12 @@ fab-outputs-generate = Generate
 fab-outputs-cancel = Cancel
 fab-outputs-close = Close
 fab-outputs-writing = Writing the files…
+# The footer while the STEP model is made (#2498); its percent.
+fab-outputs-writing-step = Making the STEP model… { $percent }%
+# The footer button that stops a run; the run writes nothing.
+fab-outputs-stop = Stop
+fab-outputs-stopping = Stopping…
+fab-outputs-stopped = Generate was stopped. Nothing was written; the files already in the folder are unchanged.
 fab-outputs-written = { $count ->
     [one] One file written to { $folder }.
    *[other] { $count } files written to { $folder }.
@@ -103,6 +109,17 @@ fab-outputs-note-drawn-copper = { $kind ->
     [string] The copper string
    *[other] The copper drawing
 } { $id } on { $layer } was left out of the copper: { $fault ->
+    [unknown-kind] its kind is not one this build draws.
+    [missing-points] it lacks the points its shape needs.
+    [unrepresentable] { $field } is not a finite length within 1 km of the origin.
+   *[other] { $why }.
+}
+# A footprint's own drawing on copper left out of the copper images whole
+# (#2912): the design rule check sees no copper there either. $designator
+# is the footprint's designator, $index the drawing's place among its
+# drawings from 0, $id the footprint drawing id (<footprint>/graphic/<n>);
+# $fault and its arguments are as for fab-outputs-note-drawn-copper.
+fab-outputs-note-footprint-copper = Copper drawing { $index } of footprint { $designator } ({ $id }) on { $layer } was left out of the copper: { $fault ->
     [unknown-kind] its kind is not one this build draws.
     [missing-points] it lacks the points its shape needs.
     [unrepresentable] { $field } is not a finite length within 1 km of the origin.

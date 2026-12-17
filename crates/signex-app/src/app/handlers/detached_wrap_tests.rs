@@ -265,6 +265,7 @@ fn the_kit_footer_dialogs_keep_their_footer_in_their_window() {
         app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
             dirty_paths: vec!["/p/a.snxsch".into(), "/p/b.snxpcb".into()],
             dirty_rows: Vec::new(),
+            keymap_draft: false,
         });
         let _ = app.sync_detached_modals();
         let id = window_of(&app, ModalId::AppQuitConfirm);

@@ -7,11 +7,16 @@
 //! would pan; the pointer listener runs only while panning is possible.
 
 mod prefs;
+mod sheet_limit;
 mod text_focus;
 mod window_input;
 
 #[cfg(test)]
 mod off_canvas_tests;
+#[cfg(test)]
+mod release_status_tests;
+#[cfg(test)]
+mod sheet_limit_tests;
 #[cfg(test)]
 mod tests;
 
@@ -60,6 +65,7 @@ impl Signex {
         let (dx, dy) = (-x, -y);
         let panned = match surface {
             EdgePanSurface::Sheet => {
+                // The step is already cut at the sheet's pan limit (#3845).
                 let canvas = self.interaction_state.active_canvas_mut();
                 canvas.pan_view(dx, dy);
                 canvas.edge_pan.mark_view_moved();
@@ -112,12 +118,17 @@ impl Signex {
         self.edge_pan_step()
     }
 
-    /// [`Self::edge_pan_motion`] before the text-input pause.
+    /// [`Self::edge_pan_motion`] before the text-input pause. On a sheet the
+    /// step is cut at its pan limit, so at the limit there is none.
     fn edge_pan_step(&self) -> Option<(EdgePanSurface, EdgePointer, (f32, f32))> {
         let surface = self.edge_pan_armed_surface()?;
         let pointer = self.edge_pan_link(surface)?.pointer()?;
         let band = band_px();
         let step = edge_step(pointer, band, self.ui_state.edge_pan.speed.step_px(band))?;
+        let step = match surface {
+            EdgePanSurface::Sheet => self.sheet_limited_step(pointer.size, step)?,
+            EdgePanSurface::Board | EdgePanSurface::Footprint | EdgePanSurface::Symbol => step,
+        };
         Some((surface, pointer, step))
     }
 

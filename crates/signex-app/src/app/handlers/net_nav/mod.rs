@@ -19,6 +19,8 @@ mod hover;
 mod index_job;
 mod inspector;
 mod messages;
+// #3522: a net named by a timing lane, previewed and highlighted.
+mod named;
 mod navigate;
 mod selection_nets;
 mod target;

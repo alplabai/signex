@@ -4,7 +4,24 @@
 //! needs. Every option `run` takes is taken here too. The one command-line
 //! front end of the Design Notebook: `generate` and `export-pdf`.
 
+use signex_app::keymap::permission::AgentPermissionMode;
+
 use super::{RunOptions, parse_run};
+
+/// Whether `passed` names a mode that asks for what it does not run
+/// unasked (`--mode plan` or `--mode manual`): the verb's capability is
+/// then not granted for it, so the run gives the mode's own refusal (or
+/// asks an attached Signex) instead of naming an `--allow` nobody typed
+/// (#3320).
+fn asks_for_its_writes(passed: &[String]) -> bool {
+    passed.windows(2).any(|pair| {
+        pair[0] == "--mode"
+            && matches!(
+                AgentPermissionMode::from_name(&pair[1]),
+                Some(AgentPermissionMode::Plan | AgentPermissionMode::Manual)
+            )
+    })
+}
 
 /// A verb and the catalog command it runs.
 struct Verb {
@@ -44,6 +61,8 @@ const VERBS: &[Verb] = &[
             ("--no-title-block", "title_block", false),
             ("--no-contents", "contents", false),
             ("--no-bookmarks", "bookmarks", false),
+            // Print block source (#3522); --python-source is its old name.
+            ("--print-block-source", "block_source", true),
             ("--python-source", "python_source", true),
         ],
         status_exit: false,
@@ -117,7 +136,9 @@ pub(super) fn parse(mut args: impl Iterator<Item = String>) -> Result<RunOptions
     for operand in fixed.chain(operands) {
         run.extend(["--arg".to_string(), operand]);
     }
-    run.extend(["--allow".to_string(), verb.allow.to_string()]);
+    if !asks_for_its_writes(&passed) {
+        run.extend(["--allow".to_string(), verb.allow.to_string()]);
+    }
     run.extend(passed);
     let mut options = parse_run(run.into_iter())?;
     options.status_exit = verb.status_exit;
@@ -225,6 +246,16 @@ mod tests {
         assert_eq!(options.allow_paths, [std::path::PathBuf::from("/tmp")]);
     }
 
+    /// #3522, Q-N6: --print-block-source is the option's name; the old
+    /// --python-source above is still read.
+    #[test]
+    fn print_block_source_becomes_its_operand() {
+        let options =
+            notebook(&["export-pdf", "p.snxprj", "--print-block-source"]).expect("parses");
+        let (_, operands) = options.single.expect("one command");
+        assert_eq!(operands, ["document=p.snxprj", "block_source=true"]);
+    }
+
     #[test]
     fn a_bad_notebook_line_says_what_is_wrong() {
         for (args, wanted) in [
@@ -313,5 +344,55 @@ mod tests {
             let err = notebook(args).unwrap_err();
             assert!(err.contains(wanted), "{args:?}: {err}");
         }
+    }
+
+    /// #3320: `--mode plan|manual` takes the verb without granting its
+    /// capability, so the run is the mode's own (reads only, refused or
+    /// asked at the command), never an error about an `--allow` nobody
+    /// typed. Auto-edit and full-auto still get the verb's capability.
+    #[test]
+    fn a_mode_that_asks_takes_the_verb_without_its_capability() {
+        for (verb, needed) in [
+            ("export-pdf", Capability::Export),
+            ("generate", Capability::Save),
+        ] {
+            for mode in ["plan", "manual"] {
+                let options = notebook(&[verb, "--project", "p.snxprj", "--mode", mode])
+                    .unwrap_or_else(|e| panic!("{verb} --mode {mode}: {e}"));
+                assert_eq!(options.mode.name(), mode);
+                assert_eq!(
+                    options.capabilities,
+                    BTreeSet::from([Capability::Read]),
+                    "{verb} --mode {mode}"
+                );
+            }
+            for mode in ["auto-edit", "full-auto"] {
+                let options = notebook(&[verb, "--project", "p.snxprj", "--mode", mode])
+                    .unwrap_or_else(|e| panic!("{verb} --mode {mode}: {e}"));
+                assert!(
+                    options.capabilities.contains(&needed),
+                    "{verb} --mode {mode}: {:?}",
+                    options.capabilities
+                );
+            }
+        }
+    }
+
+    /// An `--allow` the person typed with `--mode plan` is still refused,
+    /// naming their own flag.
+    #[test]
+    fn a_typed_allow_with_mode_plan_is_still_refused() {
+        let err = notebook(&[
+            "export-pdf",
+            "--project",
+            "p.snxprj",
+            "--mode",
+            "plan",
+            "--allow",
+            "export",
+        ])
+        .unwrap_err();
+        assert!(err.contains("--mode plan"), "{err}");
+        assert!(err.contains("--allow export"), "{err}");
     }
 }

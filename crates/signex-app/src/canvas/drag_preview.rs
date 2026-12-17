@@ -491,7 +491,8 @@ impl GhostState {
         if fits {
             return;
         }
-        let (kept, held) = match signex_engine::Engine::new(snap.clone()) {
+        let engine = signex_engine::Engine::new(snap.clone());
+        let (kept, held) = match engine.map(crate::app::engine_ids::with_app_ids) {
             Ok(engine) => {
                 let moves = selection.iter().map(|item| (*item, 0.0, 0.0)).collect();
                 let (command, held) = engine.without_locked(signex_engine::Command::MoveEach {
@@ -589,7 +590,8 @@ impl GhostState {
             return;
         }
         self.plain = None;
-        let Ok(mut engine) = signex_engine::Engine::new(snap.clone()) else {
+        let engine = signex_engine::Engine::new(snap.clone());
+        let Ok(mut engine) = engine.map(crate::app::engine_ids::with_app_ids) else {
             return;
         };
         let command = signex_engine::Command::MoveWireEnd {

@@ -329,3 +329,42 @@ fn a_selected_finding_shows_its_actions_in_the_dark_theme() {
         );
     }
 }
+
+/// #3666, mockup row m235: the layout policy findings gather under "Layout
+/// policy" after the other rules, and a selected one offers the way to its
+/// rule: Edit Sheet Rules… opens the Layout page on its sheet's rule.
+#[test]
+fn layout_policy_findings_gather_under_their_group_with_a_way_to_their_rule() {
+    use crate::app::schematic_layout::{
+        LayoutFocus, LayoutRulesMsg, LayoutSection, PanelLayoutMsg,
+    };
+    let mut ctx = context();
+    ctx.erc_ran = true;
+    let mut keepout = entry(
+        5,
+        "Part in a sheet keepout",
+        ErcSeverityLite::Warning,
+        "Part 'J3' lies in keepout 'Logo area'",
+    );
+    keepout.rule_kind = Some(signex_erc::RuleKind::SheetKeepout);
+    let mut all = findings();
+    all.push(keepout);
+    ctx.erc_diagnostics = all;
+    let shown = texts(&ctx);
+    let heading = shown.iter().position(|t| t == "Layout policy");
+    let other = shown.iter().position(|t| t == "Off-grid pin");
+    assert!(heading.is_some() && heading > other, "{shown:?}");
+    ctx.validation.erc.hovered = Some(5);
+    let window = iced::Size::new(300.0, 4000.0);
+    let pressed = messages_on_click(view_erc(&ctx), window, "Edit Sheet Rules…");
+    assert!(
+        pressed.iter().any(|m| matches!(
+            m,
+            PanelMsg::Layout(PanelLayoutMsg::RuleOpened(LayoutRulesMsg::PageOpened {
+                section: LayoutSection::SheetRules,
+                focus: Some(LayoutFocus::Sheet(path)),
+            })) if path.as_path() == std::path::Path::new("power.snxsch")
+        )),
+        "{pressed:?}"
+    );
+}

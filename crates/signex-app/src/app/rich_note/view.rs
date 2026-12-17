@@ -9,7 +9,7 @@ use iced::advanced::text::highlighter;
 use iced::widget::text::LineHeight;
 use iced::widget::text_editor::{Binding, KeyPress};
 use iced::widget::{Column, Space, column, container, row, text_editor};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_notebook::Token;
 use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
@@ -20,11 +20,14 @@ use super::preview::NotePreview;
 use super::{RichNoteEditor, RichNoteMsg, Wrap};
 use crate::app::notebook_tab::highlighter::{NotebookHighlighter, Paint, Paints};
 use crate::app::{Message, Signex};
+use crate::kit::{inset, surface, tab_faces, view_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
+/// The corner of the editor card.
+const EDITOR_RADIUS: f32 = 4.0;
 
 /// The editor's size on screen, in logical pixels.
 pub(super) const EDITOR_WIDTH: f32 = 720.0;
@@ -164,16 +167,7 @@ pub(super) fn editor_card<'a>(
         .padding(SP.m)
         .width(EDITOR_WIDTH)
         .height(EDITOR_HEIGHT)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(raised)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: 4.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(raised), line, EDITOR_RADIUS))
         .boxed()
 }
 
@@ -211,7 +205,7 @@ fn source<'a>(editor: &'a RichNoteEditor, tokens: &ThemeTokens) -> Element<'a, M
         .as_ref()
         .and_then(|p| p.first_error())
         .map(|e| e.line as usize);
-    let mut gutter: Column<Element<'a, Message>> = column![].padding([0.0, SP.s]);
+    let mut gutter: Column<Element<'a, Message>> = column![].padding(inset::horizontal(SP.s));
     for line in 1..=editor.content.line_count().max(1) {
         let ink = if Some(line) == error_line {
             ti(tokens.error)
@@ -234,31 +228,19 @@ fn source<'a>(editor: &'a RichNoteEditor, tokens: &ThemeTokens) -> Element<'a, M
         .size(TS.body)
         .line_height(LineHeight::Relative(LINE_EM))
         .height(Length::Fill)
-        .style(move |_: &Theme, _| text_editor::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder,
-            value,
-            selection,
-        })
+        .style(tab_faces::bare_editor(placeholder, value, selection))
         .highlight_with::<NotebookHighlighter>(
             // A rich note has no find bar, so nothing is painted over the spans.
             Paints::new(editor.highlights.clone(), None),
             move |paint: Paint, _: &Theme| match paint {
                 Paint::Typst(token) => colours.style(token),
                 // Never painted here: there are no find matches.
-                Paint::Found | Paint::Current => highlighter::Style {
-                    color: None,
-                    style: None,
-                },
+                Paint::Found | Paint::Current => view_faces::span_look(None, None),
             },
         );
     let field = r.field;
     container(row![gutter, input].height(Length::Fill))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(field)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(field)))
         .height(Length::Fill)
         .boxed()
 }
@@ -377,9 +359,6 @@ impl Colours {
             Token::Comment => (self.comment, Some(iced::font::Style::Italic)),
             Token::Emphasis => (self.text, Some(iced::font::Style::Italic)),
         };
-        highlighter::Style {
-            color: Some(color),
-            style: font,
-        }
+        view_faces::span_look(Some(color), font)
     }
 }

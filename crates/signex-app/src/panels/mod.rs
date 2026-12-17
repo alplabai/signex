@@ -1,7 +1,7 @@
 //! Panel implementations, built on signex-widgets.
 
 use iced::widget::{Column, Space, container, row, svg};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Background, Color, Element, Length, Theme, Widget};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
@@ -23,6 +23,7 @@ pub(crate) mod pcb_layers;
 mod placed_edit;
 pub mod pre_placement;
 mod scroll;
+pub mod search_needle;
 pub(crate) mod section_header;
 #[cfg(test)]
 pub(crate) mod section_header_tests;
@@ -82,6 +83,7 @@ pub(super) use erc_panel::view_erc;
 pub use erc_panel::{
     ErcChecked, ErcDiagnosticEntry, ErcPanelMsg, ErcPanelView, ErcSeverityLite, ErcWaiverEntry,
 };
+pub(crate) use erc_rows::finding_menu;
 mod erc_waivers;
 mod messages_view;
 pub use messages_row::{MessageSource, MissingFontAction};
@@ -100,6 +102,8 @@ mod footprint_props_page;
 pub use footprint_props_page::FootprintPropsPage;
 mod fp_grid_msg;
 pub use fp_grid_msg::FpGridMsg;
+mod fp_guide_msg;
+pub use fp_guide_msg::FpGuideMsg;
 mod footprint_model;
 pub use footprint_model::{FootprintModelSummary, FpModelMsg};
 mod footprint_renumber;
@@ -147,6 +151,7 @@ mod selection_filter;
 pub use selection_filter::{
     FilterEditor, KindCounts, SchFilterMsg, SelectionFilterFacts, board_counts,
 };
+pub(crate) mod modules;
 pub(crate) mod rotation_steps;
 pub(crate) mod snippets;
 mod symbol_context;
@@ -160,13 +165,16 @@ mod wire_style_rows;
 #[cfg(test)]
 mod contrast_tests;
 #[cfg(test)]
+mod illustration_picture_tests;
+#[cfg(test)]
 mod planned_tests;
 #[cfg(test)]
 mod scroll_margin_tests;
 
 pub use element_properties::{
     AnnotationField, AnnotationPanelMsg, AnnotationPanelState, DIMENSION_OVERRIDE_INPUT,
-    DIMENSION_TEXT_SECTION, DimensionToolForm, ImagePanelField, ImagePanelState,
+    DIMENSION_TEXT_SECTION, DimensionToolForm, ImagePanelField, ImagePanelState, TimingFacts,
+    TimingField, TimingPanelState, TimingReadOnly, TimingSource,
 };
 pub(crate) use element_properties::{
     BODY_ALTERNATE, BODY_ALTERNATE_MISSING, BODY_NORMAL, BODY_NORMAL_CAN_SWITCH, open_part_menu,
@@ -181,6 +189,8 @@ pub use element_properties::{
     OutlineField,
 };
 pub use element_properties::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
+// #3522 W6: Properties ▸ Lanes and nets of a timing diagram.
+pub use element_properties::timing_lanes::{LaneRowView, TimingLanesView, lanes_and_nets};
 use element_properties::{
     view_child_sheet_properties, view_drawing_properties, view_harness_definitions,
     view_selected_element_properties,
@@ -196,7 +206,8 @@ pub use numeric_draft::{
 };
 pub use properties_parameters::{
     BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, NetParametersRow, NetParamsTab,
-    OrphanNetParameters, PaperEdge, PaperEdgeDraft, ParameterRowView, PortNetParams,
+    OrphanNetParameters, PageTemplateFacts, PageTemplateGroup, PageTemplateGroupKind,
+    PageTemplateMsg, PageTemplateRow, PaperEdge, PaperEdgeDraft, ParameterRowView, PortNetParams,
     PortNetParamsMsg, SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource,
     ZoneAxis, ZoneTake, net_of_object, orphan_parameters, shown_title_block_value,
     title_block_source, typed_mm,
@@ -222,8 +233,8 @@ pub use context::{
 pub use erc_waivers::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
 pub use footprint_context::{
     ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, ConstraintNaming,
-    CutoutSummary, FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling,
-    FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
+    CutoutSummary, FootprintEditorPanelContext, FootprintGuideRow, FootprintLibInternalRow,
+    FootprintLibSibling, FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
     FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
     NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PadSketchSource,
     PourSummary, RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
@@ -360,6 +371,9 @@ pub enum PanelKind {
     CompiledDesign,
     /// Named unions of the sheet in view or the project (mockup row 158).
     Unions,
+    /// The project's modules: which parts belong together (#3666, mockup
+    /// row m234).
+    Modules,
     /// Every annotation block of the project's Design Notebook files,
     /// filterable; a reference chip goes to its part or net (mockup row 165).
     Annotations,
@@ -402,6 +416,7 @@ pub const ALL_PANELS: &[PanelKind] = &[
     PanelKind::NetInspector,
     PanelKind::CompiledDesign,
     PanelKind::Unions,
+    PanelKind::Modules,
 ];
 
 impl PanelKind {
@@ -485,6 +500,7 @@ impl PanelKind {
             PanelKind::NetInspector => ids::PANELS_KIND_NET_INSPECTOR,
             PanelKind::CompiledDesign => ids::PANELS_KIND_COMPILED_DESIGN,
             PanelKind::Unions => ids::PANELS_KIND_UNIONS,
+            PanelKind::Modules => ids::PANELS_KIND_MODULES,
             PanelKind::Annotations => ids::PANELS_KIND_ANNOTATIONS,
             PanelKind::Extension(panel) => panel.title(),
         }
@@ -529,6 +545,7 @@ impl PanelKind {
             PanelKind::NetInspector => "Net Inspector",
             PanelKind::CompiledDesign => "Compiled Design",
             PanelKind::Unions => "Unions",
+            PanelKind::Modules => "Modules",
             PanelKind::Annotations => "Annotations",
             // No English name of its own: the layout key names it.
             PanelKind::Extension(panel) => panel.key(),
@@ -611,6 +628,15 @@ pub fn title_actions(kind: PanelKind, ctx: &PanelContext) -> Vec<TitleAction> {
                 on_press: Some(PanelMsg::Annotations(AnnotationsMsg::RefreshRequested)),
             }]
         }
+        PanelKind::Modules if ctx.modules.has_project => vec![TitleAction {
+            icon: crate::icons::icon_plus(tid),
+            tip: t!(ctx.i18n, ids::PANELS_MODULES_NEW_FROM_SELECTION),
+            on_press: Some(PanelMsg::Layout(
+                crate::app::schematic_layout::PanelLayoutMsg::Modules(
+                    crate::app::schematic_layout::ModulesMsg::NewFromSelectionRequested,
+                ),
+            )),
+        }],
         PanelKind::Unions if ctx.unions.has_sheet => vec![TitleAction {
             icon: crate::icons::icon_plus(tid),
             tip: t!(ctx.i18n, ids::UNIONS_PANEL_CREATE),
@@ -690,11 +716,8 @@ pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, P
         // Opens as the Export Job document tab (mockup row 114); never docked.
         PanelKind::OutputJobs => iced::widget::Space::new().boxed(),
         PanelKind::ObjectList => return PanelBody::Own(object_list::view(ctx)),
-        PanelKind::BomStudio => view_stub(
-            ids::PANELS_KIND_BOM_STUDIO,
-            ids::PANELS_STUB_BOM_STUDIO,
-            ctx,
-        ),
+        // Opens as the BOM Studio document tab (#2793); never docked.
+        PanelKind::BomStudio => iced::widget::Space::new().boxed(),
         // The search stays put and the list scrolls (#3141, mockup row 212).
         PanelKind::Snippets => return PanelBody::Own(snippets::view(ctx)),
         // The add field stays put and the list scrolls (#3505, mockup row 225).
@@ -713,6 +736,7 @@ pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, P
         PanelKind::NetInspector => return PanelBody::Own(net_inspector::view(ctx)),
         PanelKind::CompiledDesign => return PanelBody::Own(compiled_design::view(ctx)),
         PanelKind::Unions => return PanelBody::Own(unions::view(ctx)),
+        PanelKind::Modules => return PanelBody::Own(modules::view(ctx)),
         PanelKind::Annotations => return PanelBody::Own(annotations::view(ctx)),
         // The dock and the detached window draw it with the extension's
         // view hook; this arm is only reached by a surface that does not.

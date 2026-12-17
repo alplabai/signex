@@ -41,7 +41,7 @@ impl Signex {
         signex_erc::project_rules::severity_counts(
             stored
                 .as_ref()
-                .unwrap_or(&self.ui_state.erc_severity_override),
+                .unwrap_or(&self.document_state.machine_rules.severity),
         )
     }
 
@@ -92,7 +92,7 @@ impl Signex {
     /// waivers shown match the rules again, when there are results to
     /// refresh.
     pub(crate) fn rerun_erc_after_rules_edit(&mut self, changed: bool) -> Task<Message> {
-        if changed && !self.ui_state.erc_violations_by_path.is_empty() {
+        if changed && !self.document_state.erc.violations_by_path.is_empty() {
             self.handle_run_erc()
         } else {
             Task::none()
@@ -215,6 +215,8 @@ impl Signex {
         let min_slot_of = |state: &RuleState| state.rules.as_ref().and_then(|r| r.min_slot());
         let fab_moved = before.router_tool_diameter != state.router_tool_diameter
             || min_slot_of(&before) != min_slot_of(&state);
+        let layout_of = |state: &RuleState| state.rules.as_ref().and_then(|r| r.layout.clone());
+        let layout_moved = layout_of(&before) != layout_of(&state);
         let ds = &mut self.document_state;
         if record {
             ds.note_project_clean_state(id);
@@ -236,6 +238,11 @@ impl Signex {
         ds.sync_project_history_dirty(id, true);
         if fab_moved {
             self.sync_board_sketch_fab();
+        }
+        // The layout rules decide findings on every sheet (#3666): the next
+        // live check takes each open sheet whole, as a template change does.
+        if layout_moved {
+            self.ui_state.live_erc.recheck_every_sheet();
         }
         self.refresh_panel_ctx();
         Ok(())

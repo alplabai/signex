@@ -209,8 +209,7 @@ impl PlacedCopy {
         for dimension in &board.free.dimensions {
             let mut dimension = dimension.clone();
             dimension.uuid = self.uuid(dimension.uuid);
-            dimension.start = self.at(dimension.start);
-            dimension.end = self.at(dimension.end);
+            dimension.map_points(|p| self.at(p));
             out.free.dimensions.push(dimension);
         }
         if let Some(source) = &board.sketch {
@@ -323,6 +322,7 @@ fn fiducial(index: usize, at: Point, diameter: f64) -> Footprint {
         thermal: Default::default(),
         mask: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };

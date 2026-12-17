@@ -37,6 +37,7 @@ impl SchematicCanvas<'_> {
             | Tool::Arc
             | Tool::Polyline
             | Tool::Sheet
+            | Tool::DeviceSheet
             | Tool::SheetEntry
             | Tool::Measure
             | Tool::BreakWire
@@ -53,7 +54,8 @@ impl SchematicCanvas<'_> {
             | Tool::NetParameters
             | Tool::Ellipse
             | Tool::EllipticalArc
-            | Tool::RoundRectangle => true,
+            | Tool::RoundRectangle
+            | Tool::SheetKeepout => true,
         }
     }
 
@@ -150,6 +152,23 @@ impl SchematicCanvas<'_> {
                 state.select_drag_start = None;
                 return Some(canvas::Action::capture());
             }
+            // A press on a selected timing diagram's grip scales it
+            // (`timing_grip`, #3522).
+            state.timing_drag = None;
+            if !self.drawing_mode
+                && !self.tool_places_on_click()
+                && !state.ctrl_held
+                && let Some(drag) = self.timing_grip_at(cursor_pos, bounds)
+            {
+                state.timing_drag = Some(drag);
+                state.wire_grip = None;
+                state.click_on_selected = false;
+                state.move_origin = None;
+                state.move_dragging = false;
+                state.move_current = None;
+                state.select_drag_start = None;
+                return Some(canvas::Action::capture());
+            }
 
             // A press on a selected wire's end grip arms a drag of that end
             // alone (see `wire_grip`).
@@ -179,19 +198,14 @@ impl SchematicCanvas<'_> {
             // should immediately select-and-drag in one gesture.
             let (on_selected, on_unselected_item) =
                 if !self.drawing_mode && !self.tool_places_on_click() {
-                    if let Some(snapshot) = self.active_snapshot() {
-                        if let Some(hit) = crate::schematic_runtime::hit_test::hit_test_styled(
-                            snapshot,
-                            &self.designators,
-                            wx,
-                            wy,
-                            self.wire_widths(),
-                        ) {
-                            let sel = self.selected.iter().any(|s| s.uuid == hit.uuid);
-                            (sel, !sel)
-                        } else {
-                            (false, false)
-                        }
+                    if let Some(hit) = self.slot.hit_item_at(
+                        wx,
+                        wy,
+                        self.wire_widths(),
+                        self.prefs.wire_class_revision,
+                    ) {
+                        let sel = self.selected.iter().any(|s| s.uuid == hit.uuid);
+                        (sel, !sel)
                     } else {
                         (false, false)
                     }
@@ -282,6 +296,9 @@ impl SchematicCanvas<'_> {
         if let Some(drag) = state.image_drag.take() {
             return Some(drag.dropped());
         }
+        if let Some(drag) = state.timing_drag.take() {
+            return Some(drag.dropped());
+        }
         self.drop_stale_float(state);
         // A click-click move keeps floating through the picking press's
         // release; only the next press drops it.
@@ -311,7 +328,7 @@ impl SchematicCanvas<'_> {
                         },
                     )));
                 }
-                return None;
+                return Some(dropped_in_place());
             }
             if let (Some(origin), Some(current)) = (state.move_origin, state.move_current) {
                 let dx = current.0 - origin.0;
@@ -331,7 +348,7 @@ impl SchematicCanvas<'_> {
                     )));
                 }
             }
-            return None;
+            return Some(dropped_in_place());
         }
 
         // Case 2: Click was on selected item but didn't drag → deferred click
@@ -366,6 +383,8 @@ impl SchematicCanvas<'_> {
                     },
                 )));
             }
+            // Too small to select with: the box drawn so far goes.
+            return Some(canvas::Action::request_redraw());
         } else {
             state.select_drag_start = None;
         }
@@ -382,7 +401,10 @@ impl SchematicCanvas<'_> {
         // Abort a floating move or in-progress drag — matches Altium / Esc.
         // `pan_moved` makes the matching right-release read as a drag, so the
         // press that cancelled does not also open the context menu.
-        if state.bezier_drag.take().is_some() || state.image_drag.take().is_some() {
+        if state.bezier_drag.take().is_some()
+            || state.image_drag.take().is_some()
+            || state.timing_drag.take().is_some()
+        {
             state.pan_moved = true;
             return Some(canvas::Action::capture());
         }
@@ -406,15 +428,7 @@ impl SchematicCanvas<'_> {
             if pos.y < crate::active_bar::bar_zone_height_for(&metrics) {
                 // Calculate which Active Bar button was right-clicked
                 let tool = self.prefs.current_tool;
-                let bar_width = crate::active_bar::bar_width_for(tool, &metrics);
-                // The bar sits where the overlay draws it, in window space;
-                // `bounds.x` is this canvas's window-space left edge.
-                let bar_x =
-                    crate::active_bar::bar_left_in(tool, self.prefs.active_bar_span, &metrics)
-                        - bounds.x;
-                let rel_x = pos.x - bar_x;
-                if rel_x >= 0.0
-                    && rel_x < bar_width
+                if let Some(rel_x) = self.active_bar_x(pos, bounds)
                     && let Some(menu) = crate::active_bar::menu_at(tool, rel_x, &metrics)
                 {
                     // Read as a drag, so this press's release leaves the tool.
@@ -431,6 +445,23 @@ impl SchematicCanvas<'_> {
             state.last_pan_pos = Some(pos);
         }
         Some(canvas::Action::capture())
+    }
+
+    /// `pos` (canvas space) measured from the Active Bar's left edge, when
+    /// `pos` is on the bar's row and within its width.
+    fn active_bar_x(&self, pos: iced::Point, bounds: Rectangle) -> Option<f32> {
+        let metrics = self.prefs.active_bar_size.metrics();
+        if pos.y >= crate::active_bar::bar_zone_height_for(&metrics) {
+            return None;
+        }
+        let tool = self.prefs.current_tool;
+        let bar_width = crate::active_bar::bar_width_for(tool, &metrics);
+        // The bar sits where the overlay draws it, in window space;
+        // `bounds.x` is this canvas's window-space left edge.
+        let bar_x =
+            crate::active_bar::bar_left_in(tool, self.prefs.active_bar_span, &metrics) - bounds.x;
+        let rel_x = pos.x - bar_x;
+        (rel_x >= 0.0 && rel_x < bar_width).then_some(rel_x)
     }
 
     /// `action` for a right press on the canvas while a release is held back:
@@ -458,7 +489,13 @@ impl SchematicCanvas<'_> {
         state.panning = false;
         state.pan_moved = false;
         state.last_pan_pos = None;
-        if self.prefs.swallow_right_release {
+        // The bar took the press; in one event batch its hold is not set
+        // yet when the release gets here, so the bar's area holds it too.
+        let on_bar = cursor
+            .land()
+            .position_in(bounds)
+            .is_some_and(|pos| self.active_bar_x(pos, bounds).is_some());
+        if self.prefs.swallow_right_release || (!did_pan && on_bar) {
             return Some(
                 canvas::Action::publish(Message::ActiveBar(
                     crate::active_bar::ActiveBarMsg::RightReleaseSwallowed,
@@ -467,7 +504,9 @@ impl SchematicCanvas<'_> {
             );
         }
         if !did_pan {
-            if self.drawing_mode {
+            // A release over a layer drawn above the canvas (a flyout) is
+            // not the canvas's: it ends no drawing, as it opens no menu.
+            if self.drawing_mode && cursor.position_in(bounds).is_some() {
                 // Right-click cancels wire drawing (Altium behavior)
                 return Some(canvas::Action::publish(Message::Tool(
                     ToolMessage::CancelDrawing,
@@ -496,6 +535,9 @@ impl SchematicCanvas<'_> {
             return Some(action);
         }
         if let Some(action) = self.update_image_drag(state, bounds, cursor) {
+            return Some(action);
+        }
+        if let Some(action) = self.update_timing_drag(state, bounds, cursor) {
             return Some(action);
         }
         self.drop_stale_float(state);
@@ -580,16 +622,33 @@ impl SchematicCanvas<'_> {
             // Regular hover — update cursor position for status bar
             let world = self.camera().screen_to_world(cursor_pos, bounds);
             let zoom_pct = self.camera().zoom_percent();
-            return Some(canvas::Action::publish(Message::CanvasEvent(
-                CanvasEvent::CursorAt {
-                    x: world.x,
-                    y: world.y,
-                    zoom_pct,
+            // A held button and an armed lasso report every move, from the
+            // move right after its anchoring click on; a hover once a frame
+            // (#3946).
+            let lasso = self.lasso_polygon.is_some();
+            let held = state.hover.is_pressed() || lasso;
+            return Some(
+                match state.hover.moved((world.x, world.y, zoom_pct), held) {
+                    Some((x, y, zoom_pct)) => {
+                        canvas::Action::publish(Message::CanvasEvent(CanvasEvent::CursorAt {
+                            x,
+                            y,
+                            zoom_pct,
+                        }))
+                    }
+                    None => canvas::Action::request_redraw(),
                 },
-            )));
+            );
         }
         None
     }
+}
+
+/// A move or grip drag let go of where it began. Nothing moved, but the
+/// overlay drops its ghost and the status bar, which reads the move's
+/// notice, is drawn again: `CursorMoved` does both (#3968).
+fn dropped_in_place() -> canvas::Action<Message> {
+    canvas::Action::publish(Message::CanvasEvent(CanvasEvent::CursorMoved))
 }
 
 #[cfg(test)]
@@ -624,6 +683,102 @@ mod tests {
     /// Press the left button at world `(20, 11.5)`, 1.5 mm off the wire, with
     /// `styles` as the canvas's net-class styles. Returns whether the press
     /// landed on an item and so armed a drag.
+    /// What a left release makes the canvas do: its message and whether it
+    /// asks for a frame.
+    fn released(view: &SchematicCanvas<'_>, state: &mut CanvasState) -> (Option<Message>, bool) {
+        let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(800.0, 600.0));
+        let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let at = mouse::Cursor::Available(iced::Point::new(400.0, 300.0));
+        let Some(action) = view.dispatch_event(state, &release, bounds, at) else {
+            return (None, false);
+        };
+        let (message, redraw, _) = action.into_inner();
+        (message, redraw != iced::window::RedrawRequest::Wait)
+    }
+
+    /// #3968: a marquee too small to select with still goes from the screen
+    /// on its release; nothing else draws a frame for it.
+    #[test]
+    fn a_marquee_too_small_to_select_is_cleared_with_a_frame() {
+        let slot = slot_with_wire();
+        let (overrides, filters, styles) = Default::default();
+        let view = SchematicCanvas::new(&slot, test_prefs_styled(&overrides, &filters, &styles));
+        let mut state = CanvasState {
+            select_drag_start: Some((10.0, 10.0)),
+            select_drag_end: Some((11.5, 10.5)),
+            ..Default::default()
+        };
+        let (message, asks) = released(&view, &mut state);
+        assert!(message.is_none(), "{message:?}");
+        assert!(asks, "no frame for the marquee drawn so far");
+        assert!(state.select_drag_start.is_none() && state.select_drag_end.is_none());
+    }
+
+    /// #3968: a wire end's grip let go of where it began moves nothing; the
+    /// release still sends a message, which drops the ghost and the notice.
+    #[test]
+    fn a_grip_let_go_of_where_it_began_still_sends_a_message() {
+        let slot = slot_with_wire();
+        let (overrides, filters, styles) = Default::default();
+        let view = SchematicCanvas::new(&slot, test_prefs_styled(&overrides, &filters, &styles));
+        let mut state = CanvasState {
+            wire_grip: Some(crate::canvas::wire_grip::WireGrip {
+                wire: WIRE,
+                start: true,
+            }),
+            move_dragging: true,
+            move_origin: Some((10.0, 10.0)),
+            move_current: Some((10.0, 10.0)),
+            ..Default::default()
+        };
+        let (message, _) = released(&view, &mut state);
+        assert!(
+            matches!(
+                message,
+                Some(Message::CanvasEvent(CanvasEvent::CursorMoved))
+            ),
+            "{message:?}"
+        );
+        assert!(state.held_grip().is_none(), "the grip is let go of");
+    }
+
+    /// #3968: a move let go of where it began moves nothing, yet the status
+    /// bar's drag notice goes: the release sends a message, and after it the
+    /// app shows no notice.
+    #[test]
+    fn a_move_let_go_of_where_it_began_clears_the_status_notice() {
+        let (mut app, _task) = crate::app::Signex::new();
+        let window = iced::window::Id::unique();
+        let message = {
+            let slot = app.interaction_state.canvas_for_window(window);
+            slot.move_behaviour.set(Some(true));
+            assert!(
+                app.status_activity(window).is_some(),
+                "the drag notice shows"
+            );
+            let (overrides, filters, styles) = Default::default();
+            let view = SchematicCanvas::new(slot, test_prefs_styled(&overrides, &filters, &styles));
+            let mut state = CanvasState {
+                move_dragging: true,
+                move_origin: Some((5.0, 5.0)),
+                move_current: Some((5.0, 5.0)),
+                ..Default::default()
+            };
+            let (message, _) = released(&view, &mut state);
+            assert!(!state.move_dragging);
+            message.expect("a message, so the view runs again")
+        };
+        assert!(matches!(
+            message,
+            Message::CanvasEvent(CanvasEvent::CursorMoved)
+        ));
+        let _ = app.update(message);
+        assert!(
+            app.status_activity(window).is_none(),
+            "the drag notice stays"
+        );
+    }
+
     fn press_lands_on_an_item(styles: &crate::schematic_runtime::WireClassStyles) -> bool {
         let slot = slot_with_wire();
         let (ox, oy, scale) = slot.live_camera();
@@ -659,6 +814,29 @@ mod tests {
             press_lands_on_an_item(&wide),
             "the class width widens what a press can grab"
         );
+    }
+
+    /// A press reads the hover hit index, so the first press builds it and
+    /// later ones reuse it instead of testing the whole sheet again.
+    #[test]
+    fn a_press_goes_through_the_cached_hit_index() {
+        let mut slot = slot_with_wire();
+        let sheet = slot.active_snapshot().expect("snapshot").clone();
+        slot.set_render_cache(Some(
+            crate::schematic_runtime::SchematicRenderCache::from_sheet_at(&sheet, 1),
+        ));
+        assert!(slot.hit_cache.borrow().is_none());
+        let (ox, oy, scale) = slot.live_camera();
+        let at = iced::Point::new(20.0 * scale + ox, 10.0 * scale + oy);
+        let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(800.0, 600.0));
+        let styles = crate::schematic_runtime::WireClassStyles::new();
+        let (overrides, filters) = Default::default();
+        let view = SchematicCanvas::new(&slot, test_prefs_styled(&overrides, &filters, &styles));
+        let mut state = CanvasState::default();
+
+        let _ = view.update_left_pressed(&mut state, bounds, mouse::Cursor::Available(at));
+
+        assert!(slot.hit_cache.borrow().is_some());
     }
 
     #[test]

@@ -51,6 +51,9 @@ define_ids! {
     EDITORS_COMPONENT_COLUMN_SKU = "editors-component-column-sku";
     EDITORS_COMPONENT_COLUMN_LINK = "editors-component-column-link";
     EDITORS_COMPONENT_NO_MATCH = "editors-component-no-match";
+    EDITORS_COMPONENT_PIN_MAP_PILL_BY_NUMBER = "editors-component-pin-map-pill-by-number";
+    EDITORS_COMPONENT_PIN_MAP_PILL_OVERRIDE = "editors-component-pin-map-pill-override";
+    EDITORS_COMPONENT_PIN_MAP_PILL_NO_PAD = "editors-component-pin-map-pill-no-pad";
     EDITORS_COMPONENT_COLUMN_WHY = "editors-component-column-why";
     EDITORS_COMPONENT_PIN_MAP_MATCH_BY_NUMBER = "editors-component-pin-map-match-by-number";
     EDITORS_COMPONENT_PIN_MAP_MATCH_BY_NUMBER_TIP = "editors-component-pin-map-match-by-number-tip";
@@ -66,6 +69,7 @@ define_ids! {
     EDITORS_COMPONENT_PIN_MAP_SEVERAL_NEAR_PADS = "editors-component-pin-map-several-near-pads";
     EDITORS_COMPONENT_PIN_MAP_SHARED_NEAR_PAD = "editors-component-pin-map-shared-near-pad";
     EDITORS_COMPONENT_PIN_MAP_PAD_TAKEN = "editors-component-pin-map-pad-taken";
+    EDITORS_COMPONENT_PIN_MAP_SUGGESTION_TAKEN = "editors-component-pin-map-suggestion-taken";
     EDITORS_COMPONENT_PIN_MAP_SUGGESTED_COUNT = "editors-component-pin-map-suggested-count";
     EDITORS_COMPONENT_PIN_MAP_KEPT = "editors-component-pin-map-kept";
     EDITORS_COMPONENT_PIN_MAP_KEPT_PAIR = "editors-component-pin-map-kept-pair";
@@ -82,4 +86,17 @@ define_ids! {
     EDITORS_COMPONENT_PIN_MAP_REPLACE_OVERRIDES = "editors-component-pin-map-replace-overrides";
     EDITORS_COMPONENT_PIN_MAP_REPLACE_OVERRIDES_TIP =
         "editors-component-pin-map-replace-overrides-tip";
+    EDITORS_COMPONENT_SCOPE_REQUIRED = "editors-component-scope-required";
+    EDITORS_COMPONENT_SCOPE_OPTIONAL = "editors-component-scope-optional";
+    EDITORS_COMPONENT_SCOPE_CUSTOM = "editors-component-scope-custom";
+    EDITORS_COMPONENT_PARAMETERS_NO_CLASS = "editors-component-parameters-no-class";
+    EDITORS_COMPONENT_PARAMETERS_CLASS = "editors-component-parameters-class";
+    EDITORS_COMPONENT_PARAMETERS_CLASS_NO_TEMPLATE =
+        "editors-component-parameters-class-no-template";
+    EDITORS_COMPONENT_PARAMETERS_MISSING_VALUE = "editors-component-parameters-missing-value";
+    EDITORS_COMPONENT_DATASHEETS_INTRO = "editors-component-datasheets-intro";
+    EDITORS_COMPONENT_DATASHEETS_PRIMARY = "editors-component-datasheets-primary";
+    EDITORS_COMPONENT_DATASHEETS_DOCUMENT = "editors-component-datasheets-document";
+    EDITORS_COMPONENT_DATASHEETS_UPLOAD_PDF = "editors-component-datasheets-upload-pdf";
+    EDITORS_COMPONENT_DATASHEETS_NO_PDF = "editors-component-datasheets-no-pdf";
 }

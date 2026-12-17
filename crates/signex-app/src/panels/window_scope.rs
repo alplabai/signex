@@ -270,6 +270,7 @@ impl PanelMsg {
             | Self::FpEditorGuideDelete { .. }
             | Self::FpEditorGuideToggle { .. }
             | Self::FpEditorGuideSetPosition { .. }
+            | Self::FpEditorGuide { .. }
             | Self::FpLibrarySelectInternal { .. }
             | Self::FpLibraryAddInternal { .. }
             | Self::FpLibraryDeleteInternal { .. }
@@ -300,6 +301,9 @@ impl PanelMsg {
             | Self::SwitchSymbolChoice { .. }
             | Self::SwitchFootprintChoice { .. }
             | Self::Unions { .. }
+            // The Modules panel acts on the window's selection, and a row
+            // menu opened there is the window's (#3666).
+            | Self::Layout { .. }
             | Self::ObjectList { .. }
             | Self::ToggleSymbolMirrorX { .. }
             | Self::ToggleSymbolMirrorY { .. }
@@ -425,6 +429,7 @@ impl PanelMsg {
             | Self::Harness { .. }
             | Self::Illustration { .. }
             | Self::DocumentOptions { .. }
+            | Self::PageTemplate { .. }
             | Self::Part { .. }
             | Self::SymbolProps { .. }
             | Self::FpProperties { .. }

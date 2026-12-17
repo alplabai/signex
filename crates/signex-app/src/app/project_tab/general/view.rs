@@ -17,6 +17,7 @@ use crate::app::project_tab::table::{SP, TS, section};
 use crate::app::project_tab::{ProjectSection, ProjectTabMsg};
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, ProjectMsg};
+use crate::kit::inset;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
@@ -84,7 +85,7 @@ fn libraries_row<'a>(
             .size(TS.body)
             .color(ti(tokens.accent)),
     )
-    .padding([0.0, SP.xs])
+    .padding(inset::horizontal(SP.xs))
     .style(crate::styles::ghost_button(tokens))
     .on_press(tab_message(ProjectTabMsg::SectionSelected {
         project_id,

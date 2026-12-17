@@ -119,7 +119,12 @@ fn markers_follow_an_edit_only_once_the_user_turned_live_erc_on() {
         ))));
     }
     assert!(app.interaction_state.active_canvas().erc_markers.is_empty());
-    assert!(!app.ui_state.erc_violations_by_path.contains_key(&path));
+    assert!(
+        !app.document_state
+            .erc
+            .violations_by_path
+            .contains_key(&path)
+    );
 
     // Opted in, the next edit is checked and its findings are drawn.
     let _write = app.set_live_erc(true);
@@ -179,7 +184,7 @@ fn a_live_check_marks_only_what_the_edit_touched() {
     draw(&mut app, &new);
     assert!(app.run_live_erc_blocking());
 
-    let cached = &app.ui_state.erc_violations_by_path[&path];
+    let cached = &app.document_state.erc.violations_by_path[&path];
     assert!(!cached.is_empty(), "the new wire's dangling ends are found");
     assert!(
         cached.iter().all(|v| on(&new, v)),
@@ -189,11 +194,14 @@ fn a_live_check_marks_only_what_the_edit_touched() {
     let markers = &app.interaction_state.active_canvas().erc_markers;
     assert_eq!(markers.len(), cached.len());
     assert_eq!(app.build_erc_diagnostic_entries().len(), cached.len());
-    assert!(!app.ui_state.erc_running, "the panel never showed a run");
+    assert!(
+        !app.document_state.erc.running,
+        "the panel never showed a run"
+    );
 
     // Run ERC stays the full check.
     app.run_erc_blocking();
-    let full = &app.ui_state.erc_violations_by_path[&path];
+    let full = &app.document_state.erc.violations_by_path[&path];
     assert!(full.iter().any(|v| on(&old, v)), "{full:?}");
 }
 
@@ -203,14 +211,14 @@ fn an_undo_takes_the_findings_of_the_undone_edit_away() {
     let new = wire(Point::new(100.0, 0.0), Point::new(110.0, 0.0));
     draw(&mut app, &new);
     assert!(app.run_live_erc_blocking());
-    assert!(!app.ui_state.erc_violations_by_path[&path].is_empty());
+    assert!(!app.document_state.erc.violations_by_path[&path].is_empty());
 
     let waiting = app.ui_state.live_erc.pending();
     let _ = app.update(Message::Edit(EditMsg::Undo));
     let after = app.ui_state.live_erc.pending();
     assert!(after.is_some() && after != waiting, "an undo is an edit");
     assert!(app.run_live_erc_blocking());
-    assert!(app.ui_state.erc_violations_by_path[&path].is_empty());
+    assert!(app.document_state.erc.violations_by_path[&path].is_empty());
     assert!(app.interaction_state.active_canvas().erc_markers.is_empty());
 }
 
@@ -218,14 +226,14 @@ fn an_undo_takes_the_findings_of_the_undone_edit_away() {
 fn a_finding_already_shown_on_an_untouched_wire_stays() {
     let (mut app, path, old) = app_with_a_dangling_wire();
     app.run_erc_blocking();
-    let before = app.ui_state.erc_violations_by_path[&path].len();
+    let before = app.document_state.erc.violations_by_path[&path].len();
     assert!(before > 0);
     draw(
         &mut app,
         &wire(Point::new(100.0, 0.0), Point::new(110.0, 0.0)),
     );
     assert!(app.run_live_erc_blocking());
-    let after = &app.ui_state.erc_violations_by_path[&path];
+    let after = &app.document_state.erc.violations_by_path[&path];
     assert_eq!(after.iter().filter(|v| on(&old, v)).count(), before);
     assert!(after.len() > before, "the new wire's findings join them");
 }
@@ -241,7 +249,12 @@ fn a_run_erc_started_meanwhile_drops_the_live_check() {
     let outcome = Ok(super::job::run_live_erc_job(inputs));
     let _ = app.begin_erc_run();
     assert!(!app.apply_live_erc_result(generation, &outcome));
-    assert!(!app.ui_state.erc_violations_by_path.contains_key(&path));
+    assert!(
+        !app.document_state
+            .erc
+            .violations_by_path
+            .contains_key(&path)
+    );
 }
 
 #[test]
@@ -262,14 +275,14 @@ fn a_superseded_wait_starts_nothing_and_a_run_in_flight_waits_again() {
     );
     assert!(!app.ui_state.live_erc.is_running());
 
-    app.ui_state.erc_running = true;
+    app.document_state.erc.running = true;
     let due = Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(token)));
     let _ = app.update(due);
     let again = app.ui_state.live_erc.pending().expect("waits again");
     assert_ne!(again, token);
     assert!(!app.ui_state.live_erc.is_running());
 
-    app.ui_state.erc_running = false;
+    app.document_state.erc.running = false;
     let due = Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(again)));
     let task = app.update(due);
     assert!(app.ui_state.live_erc.is_running(), "the check is out");
@@ -285,7 +298,12 @@ fn a_failed_worker_is_said_once_and_changes_nothing() {
     let generation = app.ui_state.live_erc.begin();
     assert!(!app.apply_live_erc_result(generation, &Err(line.to_string())));
     assert_eq!(crate::diagnostics::logged_count(line), before + 1);
-    assert!(!app.ui_state.erc_violations_by_path.contains_key(&path));
+    assert!(
+        !app.document_state
+            .erc
+            .violations_by_path
+            .contains_key(&path)
+    );
     assert!(!app.ui_state.live_erc.is_running());
 }
 
@@ -302,7 +320,7 @@ fn a_sheet_first_seen_in_its_editing_update_is_checked_whole() {
         Some(None)
     ));
     assert!(app.run_live_erc_blocking());
-    let cached = &app.ui_state.erc_violations_by_path[&path];
+    let cached = &app.document_state.erc.violations_by_path[&path];
     assert!(cached.iter().any(|v| on(&old, v)), "{cached:?}");
 }
 
@@ -337,6 +355,77 @@ fn the_toggle_message_flips_the_preference_and_saves_it() {
     );
 }
 
+/// Land a frame template listing holding `ids` as project templates, as the
+/// listing task's message lands it.
+fn land_templates(app: &mut Signex, ids: &[&str]) {
+    use crate::app::sheet_templates::{
+        FrameListing, FrameRoot, SheetTemplatesMsg, TemplateOrigin, UserTemplate,
+    };
+    let templates = ids
+        .iter()
+        .map(|id| {
+            let mut template = signex_output::template::Template::standard();
+            template.id = signex_output::template::TemplateId::from(*id);
+            UserTemplate {
+                origin: TemplateOrigin::Project,
+                file: PathBuf::from(format!("/w/live/templates/frames/{id}.snxsht")),
+                template,
+            }
+        })
+        .collect();
+    let root = FrameRoot {
+        origin: TemplateOrigin::Project,
+        dir: PathBuf::from("/w/live"),
+    };
+    let generation = app.ui_state.sheet_templates.begin_listing(vec![root]);
+    let listing = std::sync::Arc::new(FrameListing {
+        templates,
+        problems: Vec::new(),
+    });
+    let _ = app.dispatch_sheet_templates_message(SheetTemplatesMsg::Listed {
+        generation,
+        listing,
+    });
+}
+
+/// #3665: a template file edited on disk moves the frame the layout rules
+/// read with no sheet edit, so when its listing lands with another set,
+/// every open sheet is checked whole by the next live check.
+#[test]
+fn a_changed_template_listing_re_checks_every_open_sheet() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    assert!(matches!(
+        app.ui_state.live_erc.baselines.get(&path),
+        Some(Some(_))
+    ));
+    assert!(app.ui_state.live_erc.pending().is_none());
+
+    land_templates(&mut app, &["acme_a4"]);
+
+    assert!(
+        matches!(app.ui_state.live_erc.baselines.get(&path), Some(None)),
+        "the sheet is checked whole"
+    );
+    assert!(app.ui_state.live_erc.pending().is_some(), "a check is owed");
+}
+
+#[test]
+fn the_same_template_listing_again_re_checks_nothing() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    land_templates(&mut app, &["acme_a4"]);
+    assert!(app.run_live_erc_blocking());
+    let owed = app.ui_state.live_erc.pending().unwrap_or_default();
+    let _ = app.ui_state.live_erc.take_elapsed(owed);
+
+    land_templates(&mut app, &["acme_a4"]);
+
+    assert!(matches!(
+        app.ui_state.live_erc.baselines.get(&path),
+        Some(Some(_))
+    ));
+    assert!(app.ui_state.live_erc.pending().is_none());
+}
+
 #[test]
 fn a_finding_on_a_net_another_sheet_renamed_is_rechecked_there() {
     let outcome = super::LiveErcOutcome {
@@ -350,4 +439,51 @@ fn a_finding_on_a_net_another_sheet_renamed_is_rechecked_there() {
     assert!(!scope.whole_sheet);
     assert!(scope.objects.is_empty() && scope.points.is_empty());
     assert!(scope.net_names.contains("VCC"));
+}
+
+/// The project's rules with `default` as the default net drawing policy.
+fn rules_with_default_policy(
+    app: &Signex,
+    default: signex_types::project::NetPolicy,
+) -> signex_types::project::ProjectRules {
+    use signex_types::project::{LayoutRules, PolicyTarget};
+    let mut rules = app.seeded_project_rules();
+    let mut layout = LayoutRules::default();
+    layout.set_net_policy(&PolicyTarget::Default, default);
+    rules.layout = (!layout.is_empty()).then_some(layout);
+    rules
+}
+
+/// #3666: the project's layout rules decide findings on every sheet with
+/// no sheet edit, so changing them (a layout command, the ERC dialog's
+/// Apply, an undo) has every open sheet checked whole by the next live
+/// check, as a template change does (#3665).
+#[test]
+fn a_layout_rule_change_re_checks_every_open_sheet() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    let id = app.document_state.projects[0].id;
+    let rules = rules_with_default_policy(&app, signex_types::project::NetPolicy::Direct);
+    app.replace_rules_of(id, Some(rules), true)
+        .expect("no extension holds the project");
+    assert!(
+        matches!(app.ui_state.live_erc.baselines.get(&path), Some(None)),
+        "the sheet is checked whole"
+    );
+    assert!(app.ui_state.live_erc.pending().is_some(), "a check is owed");
+}
+
+/// #3666: a rule edit that leaves the layout rules as they were moves no
+/// sheet to a whole check.
+#[test]
+fn a_rule_change_outside_the_layout_rules_re_checks_no_sheet_whole() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    let id = app.document_state.projects[0].id;
+    let rules = rules_with_default_policy(&app, signex_types::project::NetPolicy::None);
+    app.replace_rules_of(id, Some(rules), true)
+        .expect("no extension holds the project");
+    assert!(matches!(
+        app.ui_state.live_erc.baselines.get(&path),
+        Some(Some(_))
+    ));
+    assert!(app.ui_state.live_erc.pending().is_none());
 }

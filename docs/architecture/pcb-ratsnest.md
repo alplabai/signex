@@ -67,10 +67,17 @@ crate would be the "kept in step" pair ADR-0005 bans.
 
 ## Cost
 
-The app computes the pour fills and then the lines in
-`sync_pcb_canvas_from_visible_board` (`PcbRatsnest::refresh`), keyed
-by `(tab path, pcb revision)`, so a camera move or a net toggle does not
-recompute; the canvas draws the same fills. `crates/pcb-geom/tests/ratsnest_corpus.rs` times a 10,000-track,
+The pour fills, then the lines, then the connection counts are one board
+job (#3971, `pcb_geom::fills_and_rats`), keyed by `(tab path, pcb
+revision)`, so a camera move or a net toggle does not recompute. The end
+of `update` starts the job the board in view owes (`Signex::sync_board_work`,
+one per board in flight) and runs it on the blocking pool; its
+`PcbMsg::BoardWorkDone` installs the result only if that revision is still
+in view, else keeps only its counts. Until then the canvas draws the
+board's last fills (outlines only for another board's), and the status bar
+says "updating…". A headless run fills inline instead. An edit refills from
+the last installed fills (#3957); a Repour fills its board whole. The canvas
+draws the fills the job installed. `crates/pcb-geom/tests/ratsnest_corpus.rs` times a 10,000-track,
 100-net board and asserts a loose bound (5 s in debug CI); release runs
 print the figure with `--nocapture`.
 

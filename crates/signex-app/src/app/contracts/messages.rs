@@ -127,6 +127,11 @@ pub enum WindowMsg {
     /// tells a real fullscreen window from one still shrinking out of
     /// fullscreen (the event carries no monitor).
     MainWindowMonitorSizeRead(Option<iced::Size>),
+    /// iced said what draws the windows, asked once the main window opened (#199).
+    GraphicsReported(iced::system::Graphics),
+    /// The GPU path's pipelines were built, or the card refused one (#199,
+    /// `crate::gpu_check`).
+    PipelinesChecked(crate::gpu_check::Verdict),
     /// View ▸ Window ▸ Tile Horizontally / Tile Vertically (#2247, #2249): show the
     /// main window's documents in tile panes and arrange the main window
     /// with the undocked document windows.
@@ -285,6 +290,12 @@ pub enum OverlayMsg {
     /// "Save As…" on the same card: write the document to a new file and
     /// leave the changed one as it is (mockup row 11).
     DiskConflictSaveAsChosen,
+    /// "Keep open" on the card of a close holding a refused timing draft
+    /// (#3579): those sheets stay open, the other tabs close.
+    TimingDraftKeepOpenChosen,
+    /// "Discard draft" on that card, or on a quit's: the drafts are dropped
+    /// and the close or quit goes on.
+    TimingDraftDiscardChosen,
     /// "Copy" on the error card: its heading, sentence and system part go to
     /// the clipboard.
     ErrorNoticeCopyPressed,
@@ -537,11 +548,12 @@ pub enum BomPreviewMsg {
     /// (docs/DECISIONS.md, 2026-11-19).
     NotFittedIncludedToggled(bool),
     /// User typed in the General tab's Boards field (#3463); carries the
-    /// text as typed. A whole number of at least 1 sets `BomOptions.boards`.
+    /// text as typed. A whole number of at least 1 sets `BomOptions.boards`
+    /// and the project's Build quantity (#3715).
     BoardsChanged(String),
-    /// The write of the Boards quantity kept for the project finished
-    /// (#3463); the error is what Messages shows.
-    BoardsKept(Result<(), String>),
+    /// User pressed Enter in the Boards field: what was typed since is one
+    /// undo step, and the next typing is another (#3715).
+    BoardsSubmitted,
     /// User typed in the toolbar filter. View-only: it hides lines and never
     /// changes what Export writes.
     FilterChanged(String),

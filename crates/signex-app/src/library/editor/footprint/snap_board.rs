@@ -86,6 +86,25 @@ pub fn board_feature_snap(raw: (f64, f64), state: &FootprintEditorState) -> Opti
     })
 }
 
+/// The node of the board's point grid ([`BoardBackdrop::point_grid`])
+/// nearest `raw` when it is in reach (#2727), as a Grid snap. `None` on a
+/// footprint sketch, with the Grids snap off, without an extra grid for
+/// non-components, or with no node in reach.
+pub fn board_grid_snap(raw: (f64, f64), state: &FootprintEditorState) -> Option<SnapResult> {
+    let grid = state.board_backdrop.as_deref()?.point_grid()?;
+    let opts = &state.snap_options;
+    let usable = grid.step_mm.is_finite() && grid.step_mm > 1e-9;
+    if !(opts.grid && opts.snap_to_grids && usable) {
+        return None;
+    }
+    let node = grid.snap(signex_types::pcb::Point::new(raw.0, raw.1));
+    let in_reach = (node.x - raw.0).hypot(node.y - raw.1) <= reach_mm(state.view_px_per_mm);
+    in_reach.then_some(SnapResult {
+        pos: (node.x, node.y),
+        kind: SnapKind::Grid,
+    })
+}
+
 /// [`POINT_SNAP_RADIUS_PX`] in board mm at `px_per_mm`; a zoom not yet
 /// reported reads as the default one.
 pub fn reach_mm(px_per_mm: f32) -> f64 {

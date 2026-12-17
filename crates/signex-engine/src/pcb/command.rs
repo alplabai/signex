@@ -22,6 +22,7 @@ use super::items::{self, BoardItem, BoardItemId, RemovedItem};
 use super::lock;
 use super::options;
 use super::panel;
+use super::primitive_edit::rings::{self, RingSet};
 use super::replace::{self, FootprintPad, Values};
 use super::rooms;
 use super::setup;
@@ -78,7 +79,8 @@ pub enum BoardCommand {
     /// Remove the named items.
     DeleteItems { items: Vec<BoardItemId> },
     /// Put removed items back at their recorded list indices; the inverse
-    /// of [`BoardCommand::DeleteItems`].
+    /// of [`BoardCommand::DeleteItems`]. Refused when a restored footprint's
+    /// pad uuid is already on the board or among the restored items.
     RestoreItems { items: Vec<RemovedItem> },
     /// Append new items to the end of their lists. Refused when one is
     /// already on the board or named twice, when a position or angle is
@@ -124,7 +126,8 @@ pub enum BoardCommand {
         with: Box<Footprint>,
     },
     /// Put a whole footprint back over the one with its uuid; the inverse of
-    /// [`BoardCommand::ReplaceFootprint`].
+    /// [`BoardCommand::ReplaceFootprint`]. Refused when one of its pad uuids
+    /// is used elsewhere on the board.
     RestoreFootprint { footprint: Box<Footprint> },
     /// Set the designator and value, and the Reference and Value property
     /// texts with them. The inverse is a [`BoardCommand::RestoreFootprintText`].
@@ -233,6 +236,15 @@ pub enum BoardCommand {
     /// gone, or a footprint or free pad. The inverse sets the states it
     /// replaced.
     SetItemsLocked { items: Vec<(BoardItemId, bool)> },
+    /// Set the removed rings of vias and through-hole pads (#3499), each
+    /// item's whole list. Refused for an item gone or named twice, or a list
+    /// the file could not store; locks are not read. The inverse is a
+    /// [`BoardCommand::RestoreRemovedRings`].
+    SetRemovedRings { rings: Vec<RingSet> },
+    /// Put back the removed-ring lists a [`BoardCommand::SetRemovedRings`]
+    /// replaced, unchecked but for the items, so an undo or redo always
+    /// replays; the inverse of that and of itself.
+    RestoreRemovedRings { rings: Vec<RingSet> },
     /// Append board drawings (#2410, a DXF import onto a layer). Refused for
     /// a number that is not finite. The inverse is a
     /// [`BoardCommand::RemoveGraphics`].
@@ -281,6 +293,11 @@ pub enum BoardCommand {
     /// Pack the unlocked member parts outside the room into it, in rows. The
     /// inverse is a [`BoardCommand::PlaceRoom`].
     PullPartsIntoRoom { room: Uuid },
+    /// Put `board` in place of the whole board, keeping the board's own id
+    /// (#3915): `restore_revisions` on a board. Nothing is checked, since
+    /// the board is a state its history held. The inverse is another one
+    /// holding the board it replaced.
+    ReplaceBoard { board: Box<PcbBoard> },
 }
 
 /// What a command changed, for a consumer that redraws or re-derives only
@@ -330,6 +347,9 @@ pub enum BoardPatchKind {
     LayerStackChanged,
     /// The lock of tracks and vias.
     ItemsLockSet,
+    /// The removed rings of vias and pads (#3499). The items are the vias,
+    /// free pads and the footprints of the pads.
+    RingsSet,
     /// Board drawings added or removed. Names no items.
     GraphicsChanged,
     /// The panel (#2410). Names no items.
@@ -337,6 +357,8 @@ pub enum BoardPatchKind {
     /// A room added, removed, edited or placed (#2457). The items are the
     /// footprints moved with it.
     RoomsChanged,
+    /// The whole board (#3915). Names no items.
+    BoardReplaced,
 }
 
 /// The result of applying a command: the command that undoes it and the
@@ -432,6 +454,8 @@ impl BoardCommand {
             Self::SetViaTypes { types } => stack::set_via_types(board, types),
             Self::RestoreLayerStack(snapshot) => stack::restore(board, *snapshot),
             Self::SetItemsLocked { items: locks } => lock::set_locked(board, locks),
+            Self::SetRemovedRings { rings: sets } => rings::set(board, sets),
+            Self::RestoreRemovedRings { rings: sets } => rings::restore(board, sets),
             Self::AddGraphics { graphics } => graphics::add(board, graphics),
             Self::RemoveGraphics { graphics } => graphics::remove(board, graphics),
             Self::SetBoardPanel { panel: new } => panel::set(board, new.map(|p| *p)),
@@ -447,6 +471,7 @@ impl BoardCommand {
             } => rooms::place(board, room, outline, footprints),
             Self::FitRoomToParts { room } => rooms::fit(board, room),
             Self::PullPartsIntoRoom { room } => rooms::pull(board, room),
+            Self::ReplaceBoard { board: new } => Ok(replace_board(board, *new)),
         }
     }
 }
@@ -466,6 +491,21 @@ fn set_outline(board: &mut PcbBoard, outline: Vec<Point>) -> Result<Applied, Boa
             items: Vec::new(),
         },
     })
+}
+
+/// `new` in place of `board`, under the live id, as an undo keeps it (#2172).
+fn replace_board(board: &mut PcbBoard, mut new: PcbBoard) -> Applied {
+    new.uuid = board.uuid;
+    let previous = std::mem::replace(board, new);
+    Applied {
+        inverse: BoardCommand::ReplaceBoard {
+            board: Box::new(previous),
+        },
+        patch: BoardPatch {
+            kind: BoardPatchKind::BoardReplaced,
+            items: Vec::new(),
+        },
+    }
 }
 
 fn set_grid_size(board: &mut PcbBoard, grid_mm: f64) -> Result<Applied, BoardCommandError> {

@@ -139,3 +139,46 @@ fn the_canvas_names_the_selected_kind_and_each_keepout() {
     assert_eq!(words.selected.as_deref(), Some("Missing copper"));
     assert_eq!(words.keepouts, vec!["Keep-Out K1 · Bottom".to_string()]);
 }
+
+/// The hover tips over the tolerance field holding `typed`.
+fn tolerance_tips(app: &mut Signex, typed: &str) -> Vec<String> {
+    use crate::layout_probe::{lay_out_inputs, probe_points};
+    send(app, CompareMsg::ToleranceEdited(typed.into()));
+    let inputs = lay_out_inputs(app.view_gerber_viewer_tab(), TAB);
+    let field = inputs
+        .iter()
+        .find(|input| input.text == typed)
+        .unwrap_or_else(|| panic!("no field holding {typed:?} in {inputs:#?}"))
+        .bounds;
+    probe_points(app.view_gerber_viewer_tab(), TAB, &[field.center()])
+        .into_iter()
+        .flat_map(|probe| probe.tips)
+        .map(|tip| tip.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// #2182 review: the tolerance field's hover tip says why a comma is
+/// refused, in place of its usual tip; a good value keeps the usual one.
+#[test]
+fn a_comma_tolerance_says_why_on_hover() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = compared(dir.path());
+    let reason = "Use '.' as the decimal separator.".to_string();
+    assert!(tolerance_tips(&mut app, "0,05").contains(&reason));
+    assert!(!tolerance_tips(&mut app, "0.05").contains(&reason));
+}
+
+/// #2182 review: text with a comma that is no number (`abc,d`) gets the
+/// field's own refusal, not the comma one: no reason in the tip, no refused
+/// state, and Enter drops it as it drops any text that is not a length.
+#[test]
+fn a_comma_in_text_that_is_no_number_gets_the_plain_refusal() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = compared(dir.path());
+    let reason = "Use '.' as the decimal separator.".to_string();
+    assert!(!tolerance_tips(&mut app, "abc,d").contains(&reason));
+    assert!(!compare(&app).is_tolerance_refused());
+    send(&mut app, CompareMsg::ToleranceSubmitted);
+    assert_eq!(compare(&app).tolerance_edit, None, "dropped");
+    assert_eq!(compare(&app).tolerance_nm, 10_000);
+}

@@ -46,6 +46,7 @@ fn engine_with_sheet_symbol(id: uuid::Uuid, designator: &str) -> Engine {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     Engine::new(sheet).unwrap()
 }

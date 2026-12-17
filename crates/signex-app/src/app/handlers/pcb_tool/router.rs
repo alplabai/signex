@@ -169,6 +169,15 @@ impl Signex {
             }
         };
         let style = end.style;
+        // A route of no net takes the net of the copper a leg lands on, for
+        // its earlier legs too (#3848).
+        let takes_net = session.route.is_some_and(|route| route.net == 0) && style.net != 0;
+        let retagged = takes_net.then(|| {
+            let mut router = router.clone();
+            router.draft.set_net(style.net);
+            router
+        });
+        let router = retagged.as_ref().unwrap_or(router);
         let leg = LegRequest {
             from: anchor,
             to: at,
@@ -207,6 +216,9 @@ impl Signex {
             session.points.push(reached);
             session.route = Some(style);
             if let Some(router) = session.router.as_mut() {
+                if takes_net {
+                    router.draft.set_net(style.net);
+                }
                 for leg in legs {
                     router.gloss.record(&leg, corner.mode);
                     router.draft.add(leg);
@@ -241,19 +253,23 @@ impl Signex {
         else {
             return;
         };
+        // A route starts anywhere: on copper of a net it takes that net,
+        // elsewhere, a pad of no net or bare board included, it has none
+        // until it lands on copper of a net (Caner, 2026-12-16, #3848).
+        let defaults = &self.interaction_state.pcb_tool_defaults;
+        let start = start_on_copper(board, defaults, at, defaults.track_style(board, at, layer));
         let (rules, classes) = match self.board_design_rules(&path, board) {
             Ok(found) => found,
             Err(why) => {
                 let line = t!(self.ui_state.i18n, ids::PCB_ROUTE_NO_RULES, "why" => why);
-                crate::diagnostics::log_warning(line.into_string());
+                self.note_board_tool(line.into_string());
                 return;
             }
         };
         // The Properties form's width and net come first (#2393); a width
         // set there replaces the net class's, and the rules still bound it.
         let defaults = &self.interaction_state.pcb_tool_defaults;
-        let style = defaults.track_style(board, at, layer);
-        let mut style = start_on_copper(board, defaults, at, style);
+        let mut style = start;
         let classes: &[NetClass] = if defaults.track_width_mm.is_some() {
             &[]
         } else {
@@ -349,6 +365,7 @@ impl Signex {
         // Decision 5: a gloss drawn on a board that has moved since is not
         // landed; read before the recheck moves the route's revision.
         let stale = self.gloss_is_stale();
+        let say_dropped = stale && self.stale_gloss_dropped();
         self.recheck_route()?;
         let glossed = if stale { None } else { self.landing_gloss() };
         let Some(session) = self.interaction_state.pcb_tool.as_ref() else {
@@ -386,7 +403,7 @@ impl Signex {
         };
         self.execute_board_commands(&path, commands, Some(step))
             .map_err(|error| error.to_string())?;
-        if stale {
+        if say_dropped {
             self.say_gloss_dropped(&path);
         }
         self.say_loops_removed(&path, removed.len());

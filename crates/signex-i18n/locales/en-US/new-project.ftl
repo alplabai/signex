@@ -104,7 +104,7 @@ dialog-new-project-sch-size = Sheet size
 
 dialog-new-project-sch-title-block = Title block
 
-dialog-new-project-sch-title-block-default = Signex default
+dialog-new-project-sch-title-block-default = { -brand-name } default
 
 dialog-new-project-sch-title-block-none = None
 
@@ -216,7 +216,7 @@ dialog-new-project-err-create-pending = This project is already being created.
 dialog-new-project-quit-held = A new project is still being created, so the app was not closed. Try again once it finishes.
 
 # Project Options, Project setup section: the stored section is not usable.
-dialog-new-project-setup-unreadable = The project's setup defaults are not readable by this version of Signex; they are kept unchanged and not applied. Editing a value here replaces that section when you save.
+dialog-new-project-setup-unreadable = The project's setup defaults are not readable by this version of { -brand-name }; they are kept unchanged and not applied. Editing a value here replaces that section when you save.
 
 # Placeholders of the name and location fields, shown while they are empty.
 dialog-new-project-name-placeholder = Project name
@@ -269,3 +269,13 @@ dialog-save-project-as-not-kept =
 # The primary button once the dialog names the settings the copy cannot keep:
 # it writes the copy without them.
 dialog-save-project-as-save-without = Save copy without them
+
+# A Messages line: a picture a sheet of the copy places was not copied with
+# it (#3660); the copy was written without it. $file is its path in the
+# project; $why is the reason, worded by the image checks.
+dialog-save-project-as-picture-left-out = Save Project As: the picture { $file } is not in the copy: { $why }
+
+# A Messages line: a sheet of the copy could not be read, so the pictures it
+# places are not in the copy (#3660); the sheet itself is copied as it is.
+# $sheet is its path in the project.
+dialog-save-project-as-sheet-not-read = Save Project As: { $sheet } could not be read, so the pictures it places are not in the copy

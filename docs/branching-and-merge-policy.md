@@ -68,8 +68,8 @@ What the aggregated jobs run:
 - `test · workspace` — `cargo test --workspace` (headless GPU tests run on
   lavapipe).
 - `lint · repo gates` — as steps of one job: the path-filter controls,
-  `cargo fmt --all -- --check`, `cargo deny` (`licenses` and `bans` block;
-  `sources` and `advisories` are informational), the architecture guard
+  `cargo fmt --all -- --check`, `cargo deny` (`licenses`, `bans` and
+  `sources` block; `advisories` is informational), the architecture guard
   (`scripts/check_arch_guard.sh`), the god-file ratchet
   (`scripts/check_file_size.sh`), the discarded-Task ratchet
   (`scripts/check_discarded_tasks.sh`), the lint-lockstep gate
@@ -82,8 +82,8 @@ What the aggregated jobs run:
   ([`changelog.d/README.md`](../changelog.d/README.md)).
 
 `test · library-server postgres` and `test · <os>` run on PRs but are not part
-of `ci · required`. Warn-level clippy output and the `cargo deny` `sources` and
-`advisories` steps annotate a PR and do not block it.
+of `ci · required`. Warn-level clippy output and the `cargo deny` `advisories` step
+annotate a PR and do not block it.
 
 **Clippy is half a gate, by design.** It has no status-check context of its
 own; it is a step inside the three `check` jobs. Clippy's deny-by-default

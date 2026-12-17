@@ -4,6 +4,15 @@
 # the other instances of the library symbol on the version they have.
 properties-library-only-this-one = Only this one
 
+# Properties > General of a placed part (#1297): the library row's lifecycle pill
+# and the best cached stock offer, information only.
+properties-part-supply-lifecycle = Lifecycle
+properties-part-supply-stock = Stock
+# $stock is the units the best offer reports, $distributor who reports them.
+properties-part-supply-stock-line = { $stock } · { $distributor }
+# No distributor reports a stock, or the part has no library row.
+properties-part-supply-stock-unknown = —
+
 # Tooltip of the "Only this one" button.
 properties-library-only-this-one-tip = Updates only this part; the others keep their version
 
@@ -581,7 +590,7 @@ properties-parameters-group-title-block = Title block
 properties-parameters-group-sheet-variables = Sheet variables
 properties-parameters-group-built-in = Built-in
 properties-parameters-read-only = read-only
-properties-parameters-read-only-tip = Read-only: set by Signex
+properties-parameters-read-only-tip = Read-only: set by { -brand-name }
 # Pill on a title-block row whose value comes from the project.
 properties-parameters-from-project = project
 properties-parameters-from-project-tip = Inherited from the project; type to override

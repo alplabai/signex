@@ -3,9 +3,10 @@
 //! modeless numeric placement-input overlay.
 
 use crate::library::editor::footprint::state::FootprintContent;
+use iced::Point;
 use iced::widget::canvas::{self, Path, Stroke};
-use iced::{Color, Point};
 
+use super::super::graphite::board_ink;
 use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::state::FootprintEditorState;
 
@@ -51,20 +52,16 @@ fn draw_dim_pill_styled(frame: &mut canvas::Frame, centre: Point, label: &str, f
     // Focused field: bluish plate + bright accent border so the eye
     // lands on the input Tab currently targets. Inactive field: the
     // muted grey plate shared by every passive live-dimension pill.
+    let ink = board_ink();
     let (plate, border, border_w, text) = if focused {
         (
-            Color::from_rgba(0.10, 0.20, 0.34, 0.95),
-            Color::from_rgba(0.40, 0.70, 1.00, 0.95),
+            ink.pill_focus_plate,
+            ink.pill_focus_edge,
             1.3_f32,
-            Color::from_rgba(1.00, 1.00, 1.00, 1.0),
+            ink.pill_focus_text,
         )
     } else {
-        (
-            Color::from_rgba(0.20, 0.22, 0.26, 0.92),
-            Color::from_rgba(0.10, 0.12, 0.15, 1.0),
-            0.8_f32,
-            Color::from_rgba(0.95, 0.95, 0.97, 1.0),
-        )
+        (ink.pill_plate, ink.pill_edge, 0.8_f32, ink.pill_text)
     };
     frame.fill_rectangle(plate_origin, iced::Size::new(body_w, body_h), plate);
     frame.stroke(
@@ -154,9 +151,8 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
             })
     };
 
-    // Ghost colour — accent at low alpha so it reads as preview, not
-    // committed geometry. Dashed stroke for the same reason.
-    let ghost = Color::from_rgba(0.40, 0.70, 1.00, 0.85);
+    // Ghost colour: accent at low alpha, dashed, so it reads as preview.
+    let ghost = board_ink().tool_ghost;
     let stroke = Stroke::default().with_width(1.5).with_color(ghost);
 
     let dashed = |frame: &mut canvas::Frame, p0: Point, p1: Point| {
@@ -507,8 +503,8 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
             draw_dim_pill(frame, label, &format!("r {:.3} mm", r_world));
         }
         ToolPending::ArcStart { center, start } => {
-            // Centre + start placed; cursor will become the end. Draw
-            // a dashed CCW arc from start to cursor angle.
+            // Centre + start placed; a typed sweep or the cursor places
+            // the end. Draw the dashed arc a click commits.
             let Some(c_world) = resolve_point(center) else {
                 return;
             };
@@ -519,13 +515,10 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
             let r_world =
                 ((s_world.0 - c_world.0).powi(2) + (s_world.1 - c_world.1).powi(2)).sqrt();
             let r_screen = (r_world as f32) * cstate.scale;
-            let start_angle = (s_world.1 - c_world.1).atan2(s_world.0 - c_world.0) as f32;
-            let end_angle = (cursor.1 - c_world.1).atan2(cursor.0 - c_world.0) as f32;
-            // CCW sweep — wrap end above start by 2π if needed.
-            let mut delta = end_angle - start_angle;
-            while delta < 0.0 {
-                delta += std::f32::consts::TAU;
-            }
+            let start_rad = (s_world.1 - c_world.1).atan2(s_world.0 - c_world.0);
+            let cursor_rad = (cursor.1 - c_world.1).atan2(cursor.0 - c_world.0);
+            let sweep_rad = state.arc_tool_preview_sweep_rad(start_rad, cursor_rad);
+            let (start_angle, delta) = (start_rad as f32, sweep_rad as f32);
             let segments = 32;
             for i in (0..segments).step_by(2) {
                 let t0 = i as f32 / segments as f32;
@@ -549,9 +542,8 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
             // v0.27 — sweep angle pill (deg). Radius is fixed by
             // the start endpoint so we surface the sweep, which is
             // what changes as the cursor moves.
-            let sweep_deg = (delta.to_degrees().rem_euclid(360.0)) as f64;
             let label = Point::new(cursor_screen.x + 24.0, cursor_screen.y + 24.0);
-            let sweep_deg = state.angle_deg_mirrored(sweep_deg);
+            let sweep_deg = state.angle_deg_mirrored(sweep_rad.to_degrees());
             draw_dim_pill(frame, label, &format!("{:.1} deg", sweep_deg));
         }
         // #467 — Edge Arc, start placed. Cursor previews where `end`
@@ -784,24 +776,19 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
         let body_w = glyph_w * (body.chars().count() as f32) + pad_x * 2.0;
         let body_h = 16.0_f32 + pad_y * 2.0;
         let plate_origin = Point::new(origin.x - pad_x, origin.y - pad_y);
-        // Background plate.
-        frame.fill_rectangle(
-            plate_origin,
-            iced::Size::new(body_w, body_h),
-            Color::from_rgba(0.05, 0.07, 0.10, 0.85),
-        );
-        // Accent border.
+        let ink = board_ink();
+        let size = iced::Size::new(body_w, body_h);
+        frame.fill_rectangle(plate_origin, size, ink.buffer_plate);
         frame.stroke(
-            &Path::rectangle(plate_origin, iced::Size::new(body_w, body_h)),
+            &Path::rectangle(plate_origin, size),
             Stroke::default()
                 .with_width(1.0)
-                .with_color(Color::from_rgba(0.40, 0.70, 1.00, 0.95)),
+                .with_color(ink.pill_focus_edge),
         );
-        // Buffer text.
         frame.fill_text(canvas::Text {
             content: body,
             position: origin,
-            color: Color::from_rgba(0.95, 0.95, 0.97, 1.00),
+            color: ink.pill_text,
             size: iced::Pixels(13.0),
             ..canvas::Text::default()
         });

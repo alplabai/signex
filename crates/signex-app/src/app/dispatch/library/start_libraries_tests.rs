@@ -400,7 +400,7 @@ fn a_second_removal_keeps_the_one_waiting_on_writes() {
     let first = mounted_library(&mut app, dir.path(), "First");
     let second = mounted_library(&mut app, dir.path(), "Second");
     for file in [&first, &second] {
-        global_prefs::add_path(file.clone()).expect("registered");
+        global_prefs::add_path(file.clone(), app.identity_fold_for(file)).expect("registered");
         app.library.global_libraries.push(GlobalLibraryEntry {
             path: file.clone(),
             remote: None,
@@ -436,7 +436,7 @@ fn a_second_removal_keeps_the_one_waiting_on_writes() {
     assert!(app.library.library_at(&first).is_none(), "unmounted");
     assert!(app.ui_state.start_screen.removing_libraries.is_empty());
 
-    let saved = global_prefs::load();
+    let saved = global_prefs::load().expect("the list reads");
     for file in [&first, &second] {
         assert!(
             !saved.iter().any(|e| &e.path == file),

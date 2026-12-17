@@ -1,0 +1,48 @@
+format = "snxsch/1.1"
+schematic_id = "1a700000-0000-4000-8000-000000000200"
+version = 1
+generator = "signex"
+generator_version = "0.1.0"
+paper_size = "A4"
+root_sheet_page = "2"
+
+
+[sheets.components]
+content = """
+uuid  ref  library  pos_x  pos_y  rotation  value  mpn
+"""
+
+[sheets.wires]
+content = """
+uuid                                  start_x    start_y    end_x      end_y      stroke_width
+1a700000-0000-4000-8000-000000000210  5080000    50800000   30480000   50800000   0
+1a700000-0000-4000-8000-000000000211  200660000  165100000  200660000  180340000  0
+"""
+
+[sheets.junctions]
+content = """
+uuid  pos_x  pos_y  diameter
+"""
+
+[sheets.labels]
+content = """
+uuid  text  pos_x  pos_y  rotation  kind  shape  font_size  justify  justify_v
+"""
+
+[extras.sheet]
+child_sheets = []
+no_connects = []
+text_notes = []
+buses = []
+bus_entries = []
+drawings = []
+no_erc_directives = []
+
+[extras.sheet.page]
+template = "iso_a4_landscape"
+
+[extras.sheet.title_block]
+company = "Alp Lab"
+date = "2026-01-01"
+rev = "A"
+title = "ERC layout fixture, built-in template"

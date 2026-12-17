@@ -553,6 +553,20 @@ fn window_reads_are_held_and_agent_edit_results_are_refused() {
         ))),
         DuringCheckout::Hold
     );
+    assert_eq!(
+        during_checkout(&Message::Window(WindowMsg::GraphicsReported(
+            crate::schematic_gpu::tests::fallen_back()
+        ))),
+        DuringCheckout::Hold
+    );
+    // The listener sends a verdict only once: refusing it would leave sheets
+    // on a GPU path that draws nothing (#3724).
+    assert_eq!(
+        during_checkout(&Message::Window(WindowMsg::PipelinesChecked(
+            crate::gpu_check::Verdict::Refused("held".to_owned())
+        ))),
+        DuringCheckout::Hold
+    );
 }
 
 /// An extension's own task result: the lease state the hook answers from.

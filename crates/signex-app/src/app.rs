@@ -21,10 +21,13 @@ pub(crate) mod block_diagram_export;
 pub(crate) mod block_diagram_sync;
 pub use block_diagram_sync::BlockDiagramSyncMsg;
 pub(crate) mod board_output;
+pub(crate) mod board_pad_shapes;
 pub(crate) mod board_panel;
 pub(crate) mod board_reannotate;
 pub(crate) mod board_reuse;
 pub(crate) mod board_tools;
+// #2793: the BOM Studio page tab.
+pub(crate) mod bom_tab;
 mod bootstrap;
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
@@ -42,6 +45,7 @@ mod document_lease;
 pub mod document_read;
 mod documents;
 pub(crate) mod edge_pan;
+pub(crate) mod engine_ids;
 pub(crate) mod engine_notices;
 pub(crate) mod fab_outputs;
 pub(crate) mod full_window;
@@ -91,12 +95,15 @@ pub mod notebook_references;
 // Mockup row 195: the Design Notebook tab.
 pub mod notebook_tab;
 pub use notebook_tab::NotebookMsg;
+// #3845: objects outside the sheet border, as the canvas cues them.
+pub(crate) mod off_sheet;
 pub(crate) mod page_tab;
 pub(crate) mod parameter_io;
 pub mod parent_reference_disk;
 mod parked_sheets;
 pub mod path_op_jobs;
 pub mod path_ops;
+pub(crate) mod pin_import;
 pub(crate) mod pin_junction_repair;
 mod pin_table_tab;
 mod polygon_manager_tab;
@@ -114,16 +121,25 @@ pub(crate) mod reserved_variables;
 pub(crate) mod unnamed_net_parameters;
 // Mockup row 203 (#1114): rich text notes, their compiles and the editor.
 pub mod rich_note;
+// #3522, mockup #m231: timing diagrams on a sheet, drawn in tasks.
+pub mod timing;
+pub use timing::TimingMsg;
 pub(crate) mod rooms;
 mod row_editors;
 mod rules_tab;
 pub(crate) mod sch_tables;
+// #3666: the Layout page of the ERC dialog, the Modules panel, keepouts.
+pub mod schematic_layout;
 pub(crate) mod sheet_numbering;
 pub(crate) mod sheet_repairs;
 pub(crate) mod sheet_swap;
 pub(crate) mod sheet_sync;
+// #3510: the frame templates Page Options picks from.
+pub(crate) mod sheet_templates;
 pub(crate) mod sheet_write;
 pub mod snippets_panel;
+// #3739: the stand-in font texts the canvas marks, worked out in `update`.
+pub(crate) mod stand_in_texts;
 pub(crate) mod symbol_repairs;
 pub mod todo_panel;
 pub mod unions;
@@ -135,6 +151,9 @@ pub use sch_tables::TablesMsg;
 pub(crate) mod design_read;
 pub(crate) mod design_reuse;
 pub(crate) mod designator_scan;
+// #3511: Device Sheet Symbol, the picker and the tool.
+pub(crate) mod device_sheet;
+pub use device_sheet::DeviceSheetMsg;
 #[cfg(test)]
 mod designator_scan_tests;
 pub(crate) mod document_setup;
@@ -142,6 +161,10 @@ pub(crate) mod document_setup;
 mod edit_tail_seam_tests;
 #[cfg(test)]
 mod edit_tail_tests;
+#[cfg(test)]
+mod effect_clock_tests;
+#[cfg(test)]
+pub(in crate::app) mod headless_run_tests;
 pub mod palette_index;
 #[cfg(test)]
 mod palette_index_tests;
@@ -158,9 +181,12 @@ mod selection_request;
 pub(crate) mod sheet_hierarchy;
 mod state;
 pub mod window_geometry;
+pub(crate) mod worker_join;
 pub(crate) use state::library_entry;
+pub(crate) use state::net_nav::ProjectNetData;
 pub(crate) use state::rule_profile_ui;
 pub(crate) use state::scope::{deepest_owner, deepest_owners, path_key_with};
+pub(crate) use state::untrusted_file;
 pub(crate) use state::volume_case::probe_directory_case;
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]
@@ -168,6 +194,9 @@ pub(crate) use state::ModalId;
 // The extension tests (#3034) build a sheet the way the app's own tests do.
 #[cfg(test)]
 pub(crate) use handlers::editing_commands::net_color_driver::add_sheet_with;
+// Tests that read a board's fills land its board job first (#3984).
+#[cfg(test)]
+pub(crate) use handlers::pcb_board_job_tests::land_board_work;
 pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
@@ -218,6 +247,7 @@ pub use board_output::{
     BoardOutputDialog, BoardOutputMsg, BoardOutputState, BoardPrintFlag, BoardPrintState,
     BoardReportsState,
 };
+pub use board_pad_shapes::{PadShapesMsg, PadShapesState};
 pub use board_panel::BoardPanelMsg;
 pub use board_reannotate::{BoardReannotateMsg, BoardReannotateState, ReannotateProblem};
 pub use board_reuse::ReuseBlockMsg;
@@ -281,6 +311,7 @@ pub use output_job::{
 pub use sheet_numbering::{NumberingProblem, SheetNumberingMsg, SheetNumberingState};
 pub use sheet_swap::SheetSwapMsg;
 pub use sheet_sync::{SheetSyncMsg, SheetSyncProblem, SheetSyncState};
+pub use sheet_templates::{SheetTemplates, SheetTemplatesMsg};
 pub use signex_history::History;
 pub(crate) use signex_history::SavePoint;
 #[cfg(test)]
@@ -290,6 +321,7 @@ pub(crate) use state::WindowKind;
 pub use state::net_class_styles::{ResolveFailed, ResolvedStyles};
 pub use state::pcb_edit::{BoardEditError, CheckedStep};
 pub use state::project_case::CaseProbeOutcome;
+pub(crate) use state::project_case::undecided_identity_fold;
 pub use state::{
     CaseFold, DocumentState, DocumentViewState, InteractionState, KeymapRecorderState,
     KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex,
@@ -312,6 +344,8 @@ impl Signex {
         let Some(message) = self.admit_during_checkout(message) else {
             return Task::none();
         };
+        // A timing draft's refusal is said once per message (#3579).
+        self.reset_timing_refusals_said();
         // Messages that complete a save, delete, rename or library write may
         // have changed the disk under an unchanged path set; the probe below
         // then runs now instead of at the next 2 s tick.
@@ -321,10 +355,20 @@ impl Signex {
         let before = self.active_tab_path();
         let popover = self.watch_grid_snap_popover();
         self.ui_state.command_replay.enter_update();
+        // A footprint's owner reads the open libraries (#3803).
+        self.sync_open_library_files();
+        // Owed work meets admission again before the message runs (ADR-0008
+        // D9).
+        self.readmit_owed_solves_before(&message);
         let mut tasks = vec![self.dispatch_update(message)];
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }
+        // A close or quit that waited behind a card asks now, before the
+        // hooks below follow up on what it closed (#3579).
+        tasks.push(self.resume_held_drafts_wait());
+        // A queued File Changed on Disk card reads its file before it shows.
+        tasks.push(self.start_disk_card_recheck());
         // A row view exists exactly when its draft does (#2326 slice 4a).
         self.reconcile_row_views();
         // A row whose tab closed gives up its library-server edit lock (#3425).
@@ -332,6 +376,8 @@ impl Signex {
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();
+        // So is a timing diagram's Source draft, one undo step (#3522 W5).
+        self.settle_timing_drafts();
         // So is a label rename typed in Properties: its net parameters follow.
         self.settle_typed_label_renames();
         // A power port's rename in a project reads its closed sheets first.
@@ -357,6 +403,12 @@ impl Signex {
         // The Snippets panel reads its folders when shown or when the
         // project in view changes (#3141).
         tasks.push(self.sync_snippets_panel());
+        // The frame templates are read again when a project opens or the
+        // open libraries change (#3510).
+        tasks.push(self.sync_sheet_templates());
+        // A device sheet symbol on a sheet that opened is checked against
+        // its library sheet, read off the update thread (#3511).
+        tasks.push(self.sync_device_sheets());
         // The Parameter Manager's closed-sheet copies follow the tabs and
         // the active project.
         tasks.push(self.sync_closed_parameter_sheets());
@@ -364,6 +416,8 @@ impl Signex {
         // Rich text notes show their cached compile; a missing one compiles
         // in a task (#1114, mockup row 203).
         tasks.push(self.sync_rich_notes());
+        // Timing diagrams likewise: a missing drawing is made in a task (#3522).
+        tasks.push(self.sync_timing_diagrams());
         // A board that opened takes its kept view; a changed view is saved
         // soon (#2480).
         tasks.push(self.sync_pcb_layer_views());
@@ -381,6 +435,19 @@ impl Signex {
         // The Rules tab in view re-reads its flags when its rules changed (#2398).
         self.sync_rules_analysis();
         self.sync_undo_depth();
+        // A sheet's or a library draft's step this message made moves its
+        // revision, whichever path made it (ADR-0008 D7), kept with the
+        // owner the libraries this message opened or closed give (#3803).
+        self.sync_open_library_files();
+        self.document_state.track_document_revisions();
+        // A sketch move whose owed solve landed is answered (ADR-0008 D9).
+        self.answer_landed_solves();
+        // The canvas marks read each shown sheet's stand-in font texts,
+        // walked again only when the sheet or the fonts changed (#3739).
+        self.refresh_stand_in_texts();
+        // So is each status bar's notebook segment: walked again only when
+        // its sheet, selection or the notebook read changed (#3470, #3946).
+        self.sync_notebook_status();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.
@@ -421,9 +488,15 @@ impl Signex {
         if let Some(registry) = self.sync_agent_registry() {
             tasks.push(registry);
         }
+        // The admission lines this message's decisions left (ADR-0008 D7).
+        tasks.push(self.start_admission_lines());
+        // The board in view owes its fills and ratsnest: worked out off
+        // this thread, one job per board revision (#3971).
+        tasks.push(self.sync_board_work());
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();
+        self.reset_timing_refusals_said();
         if tasks.len() == 1 {
             return tasks.pop().expect("one task");
         }

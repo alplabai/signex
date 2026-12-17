@@ -3,8 +3,8 @@
 //! one line and their labels never sit at one point. Rules:
 //! `docs/architecture/snxblk-format.md`, "Routing".
 
-use super::{ROUTE_CLEARANCE_MM, SAME_MM, straightened};
-use crate::block_diagram::{BlockDiagram, Connection, Endpoint};
+use super::{LabelSide, ROUTE_CLEARANCE_MM, SAME_MM, straightened};
+use crate::block_diagram::{BlockDiagram, Connection, Endpoint, distance_to_segment};
 use crate::schematic::Point;
 
 /// Where one connection of a group runs: the group's shared route, moved
@@ -64,6 +64,56 @@ impl BlockDiagram {
             offset: (index as f64 - (count - 1.0) / 2.0) * step,
             reversed: link.from.block != first.from.block,
         })
+    }
+
+    /// The side of `route` that `link`'s label, at `label`, is drawn on
+    /// (#3466): the lowest lane of its group on the screen, when it lies
+    /// below the group's shared route, carries the label below, on the side
+    /// away from the other lanes; every other label sits above. Only the
+    /// lanes `drawn` says are drawn count, so a lane whose partners are all
+    /// hidden (Show GND off) keeps its label above.
+    pub(super) fn label_side(
+        &self,
+        link: &Connection,
+        route: &[Point],
+        label: Point,
+        drawn: &dyn Fn(&Connection) -> bool,
+    ) -> LabelSide {
+        let Some(lane) = self.lane_of(link) else {
+            return LabelSide::Above;
+        };
+        let level_run = route.windows(2).find(|w| {
+            let level = (w[0].y - w[1].y).abs() <= SAME_MM && (w[1].x - w[0].x).abs() > SAME_MM;
+            level && distance_to_segment(label, w[0], w[1]) <= SAME_MM
+        });
+        let Some(w) = level_run else {
+            return LabelSide::Above;
+        };
+        // A lane drawn reversed is the shared route reversed: the shared
+        // route runs the other way along this run.
+        let run = if lane.reversed {
+            w[0].x - w[1].x
+        } else {
+            w[1].x - w[0].x
+        };
+        // How far a lane lies below the shared route on the screen: the
+        // left of a run going right (y down) is up.
+        let below = |offset: f64| -run.signum() * offset;
+        let own = below(lane.offset);
+        if own <= SAME_MM {
+            return LabelSide::Above;
+        }
+        let pair = edge_pair(link);
+        let others: Vec<f64> = (self.connections.iter())
+            .filter(|c| c.id != link.id && edge_pair(c) == pair && drawn(c))
+            .filter_map(|c| self.lane_of(c))
+            .map(|l| below(l.offset))
+            .collect();
+        if others.is_empty() || others.iter().any(|o| *o > own) {
+            LabelSide::Above
+        } else {
+            LabelSide::Below
+        }
     }
 }
 

@@ -12,6 +12,9 @@
 #                                  module is mounted only under a test cfg: the
 #                                  `mod <name>;` line in its parent file has
 #                                  `#[cfg(test)]` or `#[cfg(all(test, ..))]`
+#                                  (`test` a bare operand of the `all`, the
+#                                  others may nest: the test-module guard's
+#                                  test cfg, scripts/test-mod-cfg.yml)
 #                                  among the attributes right above it, stacked
 #                                  `#[allow(..)]` lines too (checked).
 #                                  `cfg(any(test, ..))` is NOT test-only, it
@@ -216,39 +219,46 @@ parsed="$(parse_groups "$GROUPS_FILE" < "$GROUPS_FILE")"
 status=0
 fail() { printf 'Outside-write count: FAIL — %s\n' "$*"; status=1; }
 
-# A `test` path: its `mod <name>;` in the parent file has a test cfg right
-# above it.
+# The test cfg is the test-module guard's `test-cfg` util (#3883), read from
+# its rule file so the two guards cannot drift: `cfg(test)`, `cfg(all(..,
+# test, ..))` with `test` a bare operand of the `all` (the others may nest),
+# or `cfg(any(test, feature = "__internal_tests"))`, whose feature only the
+# crate's own dev-dependency turns on.
+TEST_CFG_UTIL="$(awk '/^  test-cfg:$/ { on = 1; print; next }
+  on && /^  [A-Za-z0-9_-]+:/ { exit } on' "$SCRIPTS/test-mod-cfg.yml")"
+if [[ -z "$TEST_CFG_UTIL" ]]; then
+  echo "Outside-write count: FAIL — no test-cfg util in $SCRIPTS/test-mod-cfg.yml."
+  exit 2
+fi
+
+# A `test` path: its `mod <name>;` in the parent file has a test cfg among
+# the attributes right above it.
 test_mounted() {
-  local p="${1%/}" name dir parent
+  local p="${1%/}" name dir parent found
   name="$(basename "$p" .rs)"
   dir="$(dirname "$p")"
   for parent in "$dir.rs" "$dir/mod.rs" "$dir/lib.rs" "$dir/main.rs"; do
     [[ -f "$parent" ]] || continue
-    # The attribute block above `mod` is every `#[..]` (a multi-line one too)
-    # since the last line that is not an attribute, a comment or blank.
-    if tr -d '\r' < "$parent" | awk -v name="$name" '
-      function norm(s) { gsub(/[ \t]/, "", s); return s }
-      function depth_of(s,   t, o, c) {
-        t = s; o = gsub(/\[/, "", t); t = s; c = gsub(/\]/, "", t); return o - c
-      }
-      # Test-only: `cfg(test)`, `cfg(all(.., test, ..))` over plain operands, or
-      # `cfg(any(test, feature = "__internal_tests"))`: that feature is the
-      # own dev-dependency of the crate, so it is on only under test.
-      function test_only(a) {
-        return a == "#[cfg(test)]" || a ~ /^#\[cfg\(all\(([^()]*,)?test(,[^()]*)?\)\)\]$/ \
-          || a ~ /^#\[cfg\(any\((test,feature="__internal_tests"|feature="__internal_tests",test)\)\)\]$/
-      }
-      depth > 0 { attr = attr norm($0); depth += depth_of($0); if (depth <= 0) blk = blk "\n" attr; next }
-      /^[[:space:]]*#\[/ { attr = norm($0); depth = depth_of($0); if (depth <= 0) blk = blk "\n" attr; next }
-      /^[[:space:]]*(\/\/|\/\*|\*)/ || !NF { next }
-      {
-        if ($0 ~ "^[[:space:]]*(pub(\\([^)]*\\))?[[:space:]]+)?mod[[:space:]]+" name "[[:space:]]*;") {
-          n = split(blk, a, "\n")
-          for (i = 1; i <= n; i++) if (test_only(a[i])) found = 1
-        }
-        blk = ""
-      }
-      END { exit !found }'; then
+    if ! found="$(ast-grep scan --json=compact --inline-rules "id: test-mounted
+language: rust
+utils:
+$TEST_CFG_UTIL
+rule:
+  kind: mod_item
+  has: {field: name, regex: '^$name\$'}
+  not: {has: {field: body, kind: declaration_list}}
+  follows:
+    stopBy:
+      not:
+        any:
+          - kind: attribute_item
+          - kind: line_comment
+          - kind: block_comment
+    matches: test-cfg" "$parent")"; then
+      echo "Outside-write count: FAIL — ast-grep could not read $parent."
+      exit 2
+    fi
+    if [[ "$(jq length <<<"$found")" -gt 0 ]]; then
       return 0
     fi
   done
@@ -259,7 +269,7 @@ while IFS=$'\t' read -r kind path; do
   if [[ ! -e "$path" ]]; then
     fail "$GROUPS_FILE names $kind path $path, which does not exist; delete its line."
   elif [[ "$kind" == test ]] && ! test_mounted "$path"; then
-    fail "$GROUPS_FILE names test path $path, but its \`mod\` line in the parent file has no #[cfg(test)] or #[cfg(all(test, ..))] in the attributes above it."
+    fail "$GROUPS_FILE names test path $path, but its \`mod\` line in the parent file has no #[cfg(test)] or #[cfg(all(test, ..))] with test a bare operand of that all (e.g. #[cfg(all(test, not(windows)))]) in the attributes above it."
   fi
 done <<<"$parsed"
 # The paths whose writes are not counted: the core and the test-only modules.

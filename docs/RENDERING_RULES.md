@@ -205,7 +205,9 @@ surface floor (`scene_shader::SchematicSurface`) and the Symbol Editor.
    `UiState::device_px_per_logical_px`) reaches its canvas through
    `CanvasViewPrefs` and `ScreenTransform`, and a window moved to another
    display re-renders with that display's factor. The GPU path floors at one
-   device pixel too. Only a surface with no window uses
+   device pixel too. It snaps only rectilinear outlines, and only when it is
+   antialiased (`docs/architecture/schematic-gpu-mount.md`, "Antialiasing").
+   Only a surface with no window uses
    `UNSCALED_DEVICE_PX_PER_LOGICAL_PX` (one device pixel per logical pixel).
 6. **Output** (PDF, SVG, print) uses mm widths only, with no pixel floor and
    no snap. Output resolves each stored width through the rule of item 1.
@@ -314,7 +316,9 @@ device pixels), at the camera offset of the build. It is reused while:
 - the pan from the build offset is within the clip margin;
 - that pan is a whole number of device pixels (within 1e-3). Hairline
   snapping works on the frame's device pixel grid and only commutes with
-  whole-pixel shifts. A pan off the grid tessellates again, as before.
+  whole-pixel shifts. A pan off the grid tessellates again, as before. This
+  is the rule for atlas (bitmap) text and hairlines. The outline-text layer is
+  exempt (see `sch-rotated-text`): it moves by any offset within the margin.
 
 The move-drag layers do not use it.
 
@@ -371,11 +375,71 @@ nothing is deleted from either render path (Hakan's direction on #2128,
   their own (`outline_text_surface`, layer 2b of `SurfaceLayers`, drawn with
   `text_shift`) right above the content layer, which then draws only atlas
   text. The layer follows the `sch-pan-reuse` rules: built once, reused
-  unchanged on idle frames, moved on whole-pixel pans, rebuilt on a zoom, a
-  display or viewport change, another scene (theme, document, focus) and on
-  `clear_content_cache`. It opens with an empty atlas text, so its outlines
+  unchanged on idle frames, moved on any pan within the clip margin (outline
+  text is vector meshes, so a sub-pixel translation is exact; atlas layers
+  still move by whole device pixels only; `any_shift` in `canvas::pan_reuse`),
+  rebuilt on a pan past the margin, a display or viewport change, a scene
+  whose outline texts differ (theme, focus; see the zoom rule below) and on
+  `clear_content_cache` (a document change). The scene check also runs with
+  the camera at the build camera (#3592): a scene rebuilt without
+  `clear_content_cache` is compared by its outline texts, and the layer is
+  rebuilt if they differ. An idle frame whose scene generation is unchanged
+  skips the comparison. The GPU mount's rotated-text
+  layer (`gpu_text_surface`) follows the same rules. It opens with an empty
+  atlas text, so its outlines
   start a renderer section above the content's atlas texts, as they did when
   both were one frame; the pixels do not change.
+- **Zoom inside one bucket reuses the layer** (Caner, 2026-12-05). A zoom
+  counts as a change of the transform only. While the device scale (px/mm
+  times the display scale) stays in one quarter-octave bucket, the layer is
+  drawn scaled by the zoom ratio and moved, instead of being rebuilt
+  (`canvas/draw/zoom_reuse.rs`, `SurfaceLayers::scaled`). A zoom into another
+  bucket rebuilds the layer, as before.
+  - **The bucket is signex's own ratio cap.** It uses the same quarter-octave
+    step as the fork's glyph mesh cache, but does not follow it. The fork
+    buckets on the stretch of the frame transform
+    (`wgpu/src/geometry/glyph_mesh.rs`, `bucket`). Signex's text frames only
+    rotate, so they are always in the fork's bucket 0. A zoom reaches the fork
+    as a new font size in the `GlyphKey`, so a rebuilt layer after a zoom
+    does not hit the fork's mesh cache.
+  - **Error bound.** A fresh build flattens each outline within the fill
+    tolerance `tol`. The reused layer is that geometry scaled by the zoom
+    ratio k, and k < 2^(1/4) inside a bucket, so its error is within k·tol.
+    A curved edge of a reused layer and of a fresh build at the same camera
+    can differ by about (1 + 2^(1/4))·tol. Straight edges are the same. A pan
+    (k = 1) is exact.
+  - **Unhinted outlines.** Outline glyphs are drawn without hinting
+    (alplabai/iced#157), so a glyph at one size is the glyph at another
+    scaled; stems are slightly softer than hinted ones. Hinting fitted each
+    size to the pixel grid on its own, which a scaled layer cannot match. The
+    zoom pixel test allows the single-pixel flips the 26.6 outline rounding
+    leaves (`zoom_criterion` in `canvas::rotated_text_reuse_tests`): per-pixel
+    2/255, ≤ 0.5% of inked pixels over it (measured 0.22%), ink mass within
+    0.5%, best whole-pixel shift (0, 0); approved by Caner 2026-12-06.
+
+  The layer is reused only when:
+  - the zoomed layer still covers the viewport;
+  - the live scene holds the same outline texts as the build, among the texts
+    that can reach into the area where both clips overlap. A text counts by
+    its extent, not its anchor alone: a disc about the anchor of one em of
+    the narrowest-cap face per character, plus two
+    (`zoom_reuse::text_reach_mm`), so a long text anchored outside that area
+    but drawn inside it is compared too. Each text is compared by its world
+    anchor and a digest of
+    every field of the scene text (`zoom_reuse::TextMark` destructures
+    `TextItem` exhaustively, so a new field does not compile until it is
+    covered). The scene build resolves the theme and focus or not-fitted
+    dimming into the colour, mirroring into rotation and alignment, and a
+    hidden text into its absence. So any of those, a text that changes atlas
+    or outline at the new size, or a text sized in screen pixels rebuilds the
+    layer (`every_change_to_drawn_text_rebuilds_the_layer_after_a_pan_or_a_zoom`);
+  - no oversize text is on the layer, because its drawn part depends on the
+    camera (`oversize_text::reach`;
+    `a_layer_with_oversize_text_rebuilds_after_an_in_bucket_zoom_or_a_rebuilt_scene`).
+
+  The same rule holds for the GPU mount's layer. A pan whose scene was rebuilt
+  goes through the same text comparison (a zoom ratio of 1) instead of
+  rebuilding outright.
 - **When it is not split.** If anything is drawn after the text bucket
   (overlay or ERC marker items; the content scene has none), the content layer
   keeps its outline texts and the text layer is empty. A move-drag draws the
@@ -387,7 +451,22 @@ nothing is deleted from either render path (Hakan's direction on #2128,
 
 `canvas::rotated_text_reuse_tests` counts what each layer lays out
 (`RetainedContent::outline_texts`, `text_runs`) and compares the split layers
-with one frame pixel for pixel.
+with one frame pixel for pixel, and a layer reused across fractional pans or a
+zoom inside one bucket with a fresh build.
+
+### On the GPU mount (#3590)
+
+The CPU canvas above is unchanged. A GPU-mounted sheet draws the rotated texts
+of everything not moving from glyph meshes, and its retained CPU layer
+(`gpu_text_surface`) only the texts the meshes do not take: oversize ones, at
+any angle, and rotated ones a mesh cannot show right (a colour emoji, a
+combining mark). Each text has one drawer, decided once per scene and zoom
+(`scene_glyph_shader::GlyphMount`). The layer's reuse rules stay, over the
+texts it draws, and a newly loaded font drops it, since a font can change a
+text's drawer. Paint order: atlas texts, glyph meshes, CPU texts; so a rotated
+text still draws above an atlas one, and a CPU text above every mesh one.
+Glyphs are antialiased (4x) when the antialiasing preference is on. How it
+works: `docs/architecture/schematic-gpu-mount.md`, "Text".
 
 ## pcb-cpu-content — The CPU board layer (#2321)
 
@@ -420,6 +499,11 @@ A frame reuses the build only while the live viewport, moved back by the
 pan, lies inside what the build holds. The key is the scale, turn, display
 scale, viewport and scene generation (`content::BuiltAt`);
 `clear_content_cache`, a new snapshot and a turn drop the build.
+
+Dashed lines (the ratsnest) are laid for the build's clip rectangle, never
+for the viewport alone: a pan reuses them, so a dash laid only for the view
+would go missing after the first pan (#3949;
+`renderer_scene_canvas::dash_tests`).
 
 **The build is split across threads.** The visible primitives are listed in
 `CPU_PCB_DRAW_ORDER`, cut into up to eight contiguous runs of about equal
@@ -480,7 +564,12 @@ paints them on a canvas layer between the board content and the highlight
 layer on both mounts, so the CPU and GPU mounts draw the same text. The
 layer is retained until the camera or the scene generation changes. A
 mirrored or turned text is drawn under a frame transform, which iced
-tessellates as outlines; an upright one stays a text primitive. During a
+tessellates as outlines; an upright one stays a text primitive. A text past
+the glyph atlas limit (`ATLAS_TEXT_LIMIT_PX`, a 2.56 mm em at 400 px/mm) is
+drawn as outlines too, so it spends the same per-frame bound as sheet text
+(`oversize_text::OversizeBudget`, #2728): the texts in the viewport ahead of
+those in the pan margin, at most `MAX_OVERSIZE_TEXTS_PER_FRAME` of them, each
+cut to the length bound (`pcb_canvas::board_text::drawn_texts`). During a
 drag the carried footprints' texts are painted by the highlight layer with
 the rest of the drag preview.
 
@@ -635,8 +724,9 @@ mesh, `signex_gfx::scene3d::Scene3d`):
 - **Single-layer mode does not reach 3D.** It is an editing aid of the flat
   view; in 3D the copper of every shown layer and the parts of both faces
   stay. Only a layer's eye hides it (`PcbLayerView::is_hidden`). The active
-  layer's per-layer size does not reach 3D either: a via or pad keeps its
-  stored `diameter` or `size`.
+  layer's size does not reach 3D either: each copper layer of a via or pad
+  shows that layer's own per-layer size, else the stored `diameter` or
+  `size`, and a face's mask opening grows from that face's copper.
 - **Copper** follows the layer eyes, so a hidden layer is hidden in 3D too.
   Each layer is the union of its tracks, pads, vias and poured fills, clipped
   to the board and cut by every drill, at its stack height. Copper inside a

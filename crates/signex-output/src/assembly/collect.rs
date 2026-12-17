@@ -92,8 +92,8 @@ fn board_drawings(
     }
 }
 
-/// Each linear dimension on a `wanted` layer: its strokes, its filled
-/// arrowheads and its value.
+/// Each dimension on a `wanted` layer: its strokes, its filled arrowheads
+/// and each text it draws.
 fn dimensions(board: &PcbBoard, wanted: &dyn Fn(&str) -> bool, out: &mut Vec<AssemblyMark>) {
     for dimension in board.free.dimensions.iter().filter(|d| wanted(&d.layer)) {
         let Some(drawing) = dimension.drawing() else {
@@ -113,13 +113,15 @@ fn dimensions(board: &PcbBoard, wanted: &dyn Fn(&str) -> bool, out: &mut Vec<Ass
                 ink: AssemblyInk::Dimension,
             });
         }
-        out.push(AssemblyMark::Text {
-            at: drawing.label_at,
-            rotation_deg: drawing.label_rotation_deg,
-            size_mm: text_size(dimension.text_height),
-            text: dimension.value_text(),
-            ink: AssemblyInk::Dimension,
-        });
+        for label in drawing.labels {
+            out.push(AssemblyMark::Text {
+                at: label.at,
+                rotation_deg: label.rotation_deg,
+                size_mm: text_size(dimension.text_height),
+                text: label.text,
+                ink: AssemblyInk::Dimension,
+            });
+        }
     }
 }
 

@@ -39,8 +39,12 @@ pub fn take_next(prefix: &str, counters: &mut HashMap<String, u32>) -> Option<St
 
 /// `prefix` followed by one more than the highest number any of `references`
 /// carries right after that prefix: what a part placed on a sheet or a board
-/// is numbered (#1381, #2364).
-pub fn next_reference<'a>(prefix: &str, references: impl IntoIterator<Item = &'a str>) -> String {
+/// is numbered (#1381, #2364). `None` when the number would pass `u32::MAX`,
+/// as [`take_next`].
+pub fn next_reference<'a>(
+    prefix: &str,
+    references: impl IntoIterator<Item = &'a str>,
+) -> Option<String> {
     let next = references
         .into_iter()
         .filter_map(|reference| {
@@ -51,8 +55,8 @@ pub fn next_reference<'a>(prefix: &str, references: impl IntoIterator<Item = &'a
         })
         .max()
         .unwrap_or(0)
-        .saturating_add(1);
-    format!("{prefix}{next}")
+        .checked_add(1)?;
+    Some(format!("{prefix}{next}"))
 }
 
 #[cfg(test)]
@@ -61,8 +65,11 @@ mod tests {
 
     #[test]
     fn the_next_reference_follows_the_highest_number_of_its_prefix() {
-        assert_eq!(next_reference("D", ["D1", " D7 ", "DS9", "R12"]), "D8");
-        assert_eq!(next_reference("D", ["R1"]), "D1");
+        assert_eq!(
+            next_reference("D", ["D1", " D7 ", "DS9", "R12"]).as_deref(),
+            Some("D8")
+        );
+        assert_eq!(next_reference("D", ["R1"]).as_deref(), Some("D1"));
     }
 
     #[test]
@@ -91,8 +98,11 @@ mod tests {
         assert_eq!(take_next("Q", &mut counters).as_deref(), Some("Q10"));
         assert_eq!(take_next("RAA", &mut counters).as_deref(), Some("RAA2"));
         assert_eq!(take_next("RAC", &mut counters).as_deref(), Some("RAC5"));
-        assert_eq!(next_reference("QAC", ["Q9", "QAC2"]), "QAC3");
-        assert_eq!(next_reference("Q", ["Q9", "QAC12"]), "Q10");
+        assert_eq!(
+            next_reference("QAC", ["Q9", "QAC2"]).as_deref(),
+            Some("QAC3")
+        );
+        assert_eq!(next_reference("Q", ["Q9", "QAC12"]).as_deref(), Some("Q10"));
     }
 
     #[test]
@@ -102,6 +112,17 @@ mod tests {
         assert_eq!(take_next("R", &mut a).as_deref(), Some("R6"));
         assert_eq!(take_next("C", &mut a).as_deref(), Some("C10"));
         assert_eq!(take_next("U", &mut a).as_deref(), Some("U2"));
+    }
+
+    /// #3755: past `u32::MAX` there is no next number; repeating the
+    /// highest would hand out a designator already in use.
+    #[test]
+    fn the_next_reference_past_the_limit_is_none() {
+        assert_eq!(next_reference("R", ["R4294967295"]), None);
+        assert_eq!(
+            next_reference("R", ["R4294967294"]).as_deref(),
+            Some("R4294967295")
+        );
     }
 
     #[test]

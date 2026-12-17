@@ -3,7 +3,7 @@
 //! binary: each answers with JSON, the alternates reach the project file
 //! only through a save, and a swapped part reaches the sheet the same way.
 
-mod support;
+use crate::support;
 
 use serde_json::json;
 use support::{jsonl, pins_fixture, run_cli, temp_root};

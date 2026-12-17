@@ -24,8 +24,8 @@ fn count_of(app: &Signex, severity: Severity) -> usize {
 fn the_open_erc_dialog_counts_its_rules_per_severity() {
     let (mut app, _t) = Signex::new();
     assert!(app.document_state.active_document_project().is_none());
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     let _ = app.update(Message::Erc(ErcMsg::OpenDialog));
     assert!(app.ui_state.erc_dialog_open);
 
@@ -52,8 +52,9 @@ fn the_open_erc_dialog_counts_its_rules_per_severity() {
         .collect();
     assert_eq!(demoted.len(), 2, "two rules default to Error");
     for rule in &demoted {
-        app.ui_state
-            .erc_severity_override
+        app.document_state
+            .machine_rules
+            .severity
             .insert(*rule, Severity::Off);
     }
     assert_eq!(

@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use iced::{Element, Task, Widget as _};
 use signex_app::extension::points::{MenuRoot, PcbBarGroup, StartScreenSlot};
 use signex_app::extension::{
-    CommandFlags, CommandMetadata, Extension, ExtensionHost, ExtensionId, ExtensionMsg,
-    ExtensionPoints, ExtensionView, Message, MessageId, PanelPosition, PreferenceSaved,
-    PreferenceValues, ViewContext,
+    AppCommandId, CommandFlags, CommandMetadata, Extension, ExtensionHost, ExtensionId,
+    ExtensionMsg, ExtensionPoints, ExtensionView, MenuMessage, Message, MessageId, PanelPosition,
+    PreferenceSaved, PreferenceValues, ViewContext,
 };
 use signex_i18n::t;
 use signex_widgets::{button, text};
@@ -67,6 +67,11 @@ pub struct NotesPressed;
 /// The Start-screen section's own message: its button was pressed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WelcomePressed;
+
+/// The extension's own message: run the say-hello command, as its menu row
+/// does (`Message::Menu(MenuMessage::Command(id))`, #3513).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HelloAsked;
 
 /// The extension's own message: save this word as the greeting.
 #[derive(Debug, Clone, PartialEq)]
@@ -191,6 +196,12 @@ impl Extension for Example {
     }
 
     fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
+        if message.payload::<HelloAsked>().is_some() {
+            return match AppCommandId::new(SAY_HELLO) {
+                Ok(id) => Task::done(Message::Menu(MenuMessage::Command(id))),
+                Err(_) => Task::none(),
+            };
+        }
         let mut seen = self.seen.lock().expect("seen");
         if message.payload::<HelloSaid>().is_some() {
             seen.hellos += 1;

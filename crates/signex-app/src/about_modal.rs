@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use iced::font::Weight;
 use iced::widget::{Space, column, container, row, svg};
-use iced::{Alignment, Background, Border, Element, Font, Length, Padding, Theme, Widget};
+use iced::{Alignment, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, raw, text};
@@ -16,6 +16,7 @@ use signex_widgets::{button, raw, text};
 use crate::about::{ExternalLink, LICENSE_NAME, VERSION, os_text};
 use crate::app::view::dialogs::modal_title_header;
 use crate::app::{Message, OverlayMsg};
+use crate::kit::surface::framed;
 use crate::styles::{self, DialogButtonKind, Radii, TypeScale, chrome_px, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -39,6 +40,15 @@ const WIDE_GAP: f32 = px(14.0);
 /// Gap between the version block's lines.
 const LINE_GAP: f32 = px(3.0);
 const LINK_GLYPH: f32 = px(12.0);
+/// Gap between a link's label and its glyph.
+const LINK_GAP: f32 = px(5.0);
+/// Padding of the version block.
+const BLOCK_PAD: Padding = Padding {
+    top: px(10.0),
+    right: px(12.0),
+    bottom: px(10.0),
+    left: px(12.0),
+};
 
 /// The Signex mark, as in the menu bar and the dialog title bar.
 static MARK: LazyLock<svg::Handle> = LazyLock::new(|| {
@@ -163,7 +173,7 @@ fn version_block<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> 
         // raw: the version number, not language.
         text(raw(VERSION)).size(TS.body).font(mono).color(ink),
         button(licence)
-            .padding(0)
+            .padding(Padding::ZERO)
             .on_press(Message::Overlay(OverlayMsg::OpenLink(
                 ExternalLink::License
             )))
@@ -180,18 +190,9 @@ fn version_block<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> 
     .spacing(LINE_GAP);
     let (panel, line) = (ti(tokens.panel_bg), ti(tokens.border));
     container(row![keys, values].spacing(WIDE_GAP))
-        .padding([px(10.0), px(12.0)])
+        .padding(BLOCK_PAD)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(panel)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(framed(Some(panel), line, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -212,10 +213,10 @@ fn external_link<'a>(
                 accent
             ),
         ]
-        .spacing(px(5.0))
+        .spacing(LINK_GAP)
         .align_y(Alignment::Center),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .on_press(Message::Overlay(OverlayMsg::OpenLink(link)))
     .style(styles::ghost_button(tokens))
     .boxed()

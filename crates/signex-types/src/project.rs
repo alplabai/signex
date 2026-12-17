@@ -14,6 +14,9 @@ use crate::format_version::FormatVersionError;
 mod annotate_undo;
 mod annotation;
 mod bom_alternates;
+mod bom_settings;
+#[cfg(test)]
+mod bom_settings_tests;
 mod checklist;
 #[cfg(test)]
 mod checklist_library_tests;
@@ -28,6 +31,10 @@ mod fab_tier;
 mod fonts;
 #[cfg(test)]
 mod fonts_tests;
+mod layout;
+mod layout_edit;
+mod layout_modules;
+mod layout_rules;
 mod lib_symbols;
 mod min_slot;
 mod not_fitted_style;
@@ -37,6 +44,7 @@ mod order;
 mod profile_override;
 mod rails;
 mod requirements;
+mod retarget;
 mod router_tool;
 mod rule_file;
 mod rule_profile;
@@ -66,8 +74,13 @@ mod variants_tests;
 pub use annotate_undo::AnnotateUndo;
 pub use annotation::{AnnotationSettings, AnnotationState};
 pub use bom_alternates::{
-    BomAlternateProblem, BomLineAlternates, MAX_BOM_KEY_CHARS, MPN_LINE_PREFIX, bom_line_key,
-    bom_mpn_key, bom_row_key,
+    BOM_LINE_OVERAGE_KEY, BomAlternateProblem, BomFixedCell, BomLineAlternates, BomPickRule,
+    BomVariantPick, MAX_BOM_KEY_CHARS, MAX_BOM_OVERAGE, MPN_LINE_PREFIX, REFS_LINE_PREFIX,
+    bom_line_key, bom_mpn_key, bom_overage_line_key, bom_row_key,
+};
+pub use bom_settings::{
+    BOM_BUILD_QUANTITY_KEY, BOM_OVERAGE_KEY, BomSettingsRaw, DEFAULT_BOM_BUILD_QUANTITY,
+    DEFAULT_BOM_OVERAGE,
 };
 pub use checklist::{
     CHECKLIST_KEY, CHECKLIST_TEMPLATES, CSV_COLUMNS, ChecklistField, ChecklistItem, ChecklistLink,
@@ -88,6 +101,13 @@ pub use fonts::{
     ProjectFontFile, ProjectFontProblem, is_project_font_asset_path, project_font_asset_path,
     project_font_extension,
 };
+pub use layout::{LayoutProblem, Module, ProjectLayout};
+pub use layout_edit::{LayoutEditProblem, PolicyTarget};
+pub use layout_modules::{MovedPart, member_list};
+pub use layout_rules::{
+    Keepout, LayoutRuleProblem, LayoutRules, NetPolicies, NetPolicy, RULES_SCHEMA_V3, SheetRule,
+    SheetRuleScope,
+};
 pub use lib_symbols::{HoistCollision, ProjectLibSymbols, written_body_refs};
 pub use not_fitted_style::StoredNotFittedStyle;
 pub use order::ListMove;
@@ -101,6 +121,7 @@ pub use requirements::{
     REQUIREMENTS_KEY, Requirement, RequirementEntry, RequirementField, RequirementKind,
     RequirementProblem, RequirementWaiver, WAIVER_KEY,
 };
+pub use retarget::{SavedProjectFile, retarget_library_entry_with};
 pub use rule_file::{MAX_RULE_FILE_BYTES, RuleFileError, RuleTemplate};
 pub use rule_profile::{
     FabProfileInfo, RULE_PROFILE_EXTENSION, RULE_PROFILE_SCHEMA_V1, RULE_PROFILE_SCHEMA_V2,
@@ -108,7 +129,7 @@ pub use rule_profile::{
 };
 pub use rules::{
     DrcRuleSet, ErcRules, NamedRuleSet, ProjectRules, RULES_SCHEMA_V1, RULES_SCHEMA_V2,
-    RuleProfileRef, RuleSetUse, rule_set_sha256,
+    RuleProfileRef, RuleSetUse, rule_set_sha256, rules_sha256,
 };
 pub use schematic_defaults::{
     MAX_BUS_WIDTH_MM, MAX_DEFAULT_WIDTH_MM, MIN_TEXT_SIZE_PT, SchematicDefaultField,
@@ -119,8 +140,8 @@ pub use schematic_design::{
     SchematicDesignSettings,
 };
 pub use setup::{
-    COPPER_LAYERS, DEFAULT_DESIGNATORS, NEW_BOARD_GRID_MM, PcbDefaults, PcbField, PcbValueError,
-    ProjectDefaults, SHEET_SIZES, SheetDefaults, copper_layers,
+    BoardDrawingDefaults, COPPER_LAYERS, DEFAULT_DESIGNATORS, NEW_BOARD_GRID_MM, PcbDefaults,
+    PcbField, PcbValueError, ProjectDefaults, SHEET_SIZES, SheetDefaults, copper_layers,
 };
 pub use setup_profile::{
     FabTemplate, LAYER_STEP, MIN_STEPPED_LAYERS, ProjectSetup, ResolvedSetup, SetupProfile,
@@ -128,9 +149,10 @@ pub use setup_profile::{
 };
 pub use tasks::{MAX_TASK_CHARS, ProjectTask, TASKS_KEY, TaskProblem, TaskTarget};
 pub use token::{
-    SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL, SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
-    SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_TASKS, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1,
-    SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
+    SNXPRJ_FORMAT_BOM_PICKS, SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
+    SNXPRJ_FORMAT_PIN_INSIDE_MARKS, SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_TASKS,
+    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
+    snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
 pub use user_profile::{
@@ -406,6 +428,10 @@ pub struct ProjectData {
     /// `docs/architecture/snxprj-format.md`, "Library symbol bodies".
     #[serde(default, skip_serializing_if = "ProjectLibSymbols::is_empty")]
     pub lib_symbols: ProjectLibSymbols,
+    /// Modules (#3666). Top level, skipped when empty; an older build keeps
+    /// it in `unknown`. No format token changes. See [`ProjectLayout`].
+    #[serde(default, skip_serializing_if = "ProjectLayout::is_absent")]
+    pub layout: Option<ProjectLayout>,
     /// Keys written by a newer build that this one does not know; kept so a
     /// save does not drop them (#788).
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
@@ -466,6 +492,12 @@ mod description_tests;
 #[cfg(test)]
 mod document_id_tests;
 #[cfg(test)]
+mod layout_edit_tests;
+#[cfg(test)]
+mod layout_rules_tests;
+#[cfg(test)]
+mod layout_tests;
+#[cfg(test)]
 mod legacy_listing_tests;
 #[cfg(test)]
 mod net_class_tests;
@@ -476,6 +508,8 @@ mod requirement_waiver_tests;
 #[cfg(test)]
 mod requirements_tests;
 #[cfg(test)]
+mod retarget_tests;
+#[cfg(test)]
 mod schematic_defaults_tests;
 #[cfg(test)]
 mod schematic_design_tests;
@@ -483,259 +517,7 @@ mod schematic_design_tests;
 mod unknown_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// `.snxprj` files written before the `libraries` field landed
-    /// must round-trip cleanly with an empty list. Backwards-compat
-    /// is the load-bearing constraint here — we cannot break
-    /// existing project files.
-    #[test]
-    fn project_data_loads_without_libraries_field() {
-        let json = r#"{
-            "name": "test",
-            "dir": "/tmp/test",
-            "schematic_root": null,
-            "pcb_file": null
-        }"#;
-        let parsed: ProjectData = serde_json::from_str(json).expect("parse");
-        assert_eq!(parsed.name, "test");
-        assert!(parsed.libraries.is_empty());
-    }
-
-    // ── Persistence robustness (issue #104) ──────────────────────────
-
-    /// True if `dir` contains a leftover atomic-write temp sibling
-    /// (`*.tmp`). `atomic_write` picks a unique per-writer name (#416),
-    /// so tests must scan for any match instead of a fixed name.
-    fn has_stray_tmp(dir: &Path) -> bool {
-        std::fs::read_dir(dir)
-            .unwrap()
-            .filter_map(Result::ok)
-            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "tmp"))
-    }
-
-    /// Net classes (#1042) and project rules (#1085) are sibling top-level
-    /// keys: a file carrying both, plus a key from a newer build, must keep
-    /// all three through a load and save.
-    #[test]
-    fn net_classes_rules_and_unknown_keys_all_round_trip() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Both.snxprj");
-        let data: ProjectData = serde_json::from_str(
-            r##"{"name":"Both","dir":"","schematic_root":null,"pcb_file":null,
-                "net_classes":[{"name":"Power","nets":["GND"]}],
-                "rules":{"schema":1,"erc":{"severity":{"pin_type_conflict":"error"}}},
-                "future_key":{"a":1}}"##,
-        )
-        .unwrap();
-        assert_eq!(data.net_classes.len(), 1);
-        assert!(data.rules.is_some());
-        write_project(&path, &data).unwrap();
-        let back = parse_project(&path).unwrap();
-        assert_eq!(back.net_classes, data.net_classes);
-        assert!(back.rules.is_some());
-        let raw: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert!(raw.get("net_classes").is_some());
-        assert!(raw.get("rules").is_some());
-        assert_eq!(raw["future_key"]["a"], 1);
-    }
-
-    #[test]
-    fn write_project_round_trips_atomically_leaving_no_tmp() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Proj.snxprj");
-        let data: ProjectData = serde_json::from_str(
-            r#"{"name":"Proj","dir":"","schematic_root":"Proj.snxsch","pcb_file":null}"#,
-        )
-        .unwrap();
-        write_project(&path, &data).unwrap();
-        // The atomic writer must not leave its temp file behind.
-        assert!(!has_stray_tmp(dir.path()));
-        let back = parse_project(&path).unwrap();
-        assert_eq!(back.schematic_root.as_deref(), Some("Proj.snxsch"));
-    }
-
-    #[test]
-    fn parse_project_errors_on_corrupt_json_instead_of_degrading() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Bad.snxprj");
-        // Starts with '{' (meant to be JSON) but is truncated — must NOT
-        // silently fall back to the directory probe (which would drop
-        // libraries/variants and let the next save overwrite the file).
-        std::fs::write(&path, b"{ \"name\": \"Bad\", \"libraries\": [ ").unwrap();
-        let err = parse_project(&path).unwrap_err();
-        assert!(matches!(err, ProjectError::Corrupt { .. }), "got {err:?}");
-    }
-
-    #[test]
-    fn parse_project_probes_directory_for_non_json_marker() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Legacy.snxprj");
-        // Empty (non-JSON) legacy marker → directory-driven probe still
-        // recovers the schematic from disk layout.
-        std::fs::write(&path, b"").unwrap();
-        std::fs::write(dir.path().join("Legacy.snxsch"), b"sch").unwrap();
-        let data = parse_project(&path).unwrap();
-        assert_eq!(data.schematic_root.as_deref(), Some("Legacy.snxsch"));
-    }
-
-    #[test]
-    fn parse_project_errors_on_conflict_marker_text() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Merge.snxprj");
-        std::fs::write(
-            &path,
-            "<<<<<<< HEAD
-{ \"name\": \"A\" }
-=======
-{}
->>>>>>> x
-",
-        )
-        .unwrap();
-        assert!(matches!(
-            parse_project(&path),
-            Err(ProjectError::Corrupt { .. })
-        ));
-    }
-
-    #[test]
-    fn parse_project_reads_bom_prefixed_json() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Bom.snxprj");
-        std::fs::write(
-            &path,
-            "\u{feff}{ \"name\": \"Bom\", \"dir\": \"\", \"schematic_root\": \"X.snxsch\", \"pcb_file\": null }",
-        )
-        .unwrap();
-        let data = parse_project(&path).unwrap();
-        assert_eq!(data.schematic_root.as_deref(), Some("X.snxsch"));
-    }
-
-    #[test]
-    fn parse_project_errors_on_non_utf8() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("Bin.snxprj");
-        std::fs::write(&path, [0xffu8, 0xfe, b'{']).unwrap();
-        let err = parse_project(&path).unwrap_err();
-        assert!(matches!(err, ProjectError::Corrupt { .. }), "got {err:?}");
-    }
-
-    #[test]
-    fn library_entry_round_trips_through_serde() {
-        let entry = LibraryEntry {
-            path: PathBuf::from("MyLib.snxlib"),
-            kind: LibraryEntryKind::ProjectLocal,
-            library_id: Some(Uuid::nil()),
-            unknown: Default::default(),
-        };
-        let json = serde_json::to_string(&entry).expect("serialize");
-        let back: LibraryEntry = serde_json::from_str(&json).expect("deserialize");
-        assert_eq!(entry, back);
-    }
-
-    #[test]
-    fn library_entry_loads_without_library_id_field() {
-        // Older snapshots may omit `library_id` when the library has
-        // never been mounted. `#[serde(default)]` on the field must
-        // keep that path working.
-        let json = r#"{
-            "path": "lib/Power.snxlib",
-            "kind": "shared"
-        }"#;
-        let parsed: LibraryEntry = serde_json::from_str(json).expect("parse");
-        assert_eq!(parsed.path, PathBuf::from("lib/Power.snxlib"));
-        assert_eq!(parsed.kind, LibraryEntryKind::Shared);
-        assert!(parsed.library_id.is_none());
-    }
-
-    #[test]
-    fn resolve_library_path_joins_project_local() {
-        let project = ProjectData {
-            document_id: None,
-            description: None,
-            name: "p".into(),
-            dir: "/projects/foo".into(),
-            schematic_root: None,
-            pcb_file: None,
-            sheets: vec![],
-            variant_definitions: vec![],
-            active_variant: None,
-            variant_settings: Default::default(),
-            libraries: vec![],
-            enable_git: false,
-            net_classes: Vec::new(),
-            rules: None,
-            annotation: None,
-            schematic_defaults: Default::default(),
-            project_defaults: Default::default(),
-            agent_journal: Default::default(),
-            schematic_design: Default::default(),
-            fab_outputs: None,
-            router_tool_diameter: None,
-            bom_alternates: Vec::new(),
-            extensions: Default::default(),
-            lib_symbols: Default::default(),
-            requirements: Default::default(),
-            parameters: Default::default(),
-            unknown: Default::default(),
-        };
-        let local = LibraryEntry {
-            path: PathBuf::from("foo-lib.snxlib"),
-            kind: LibraryEntryKind::ProjectLocal,
-            library_id: None,
-            unknown: Default::default(),
-        };
-        assert_eq!(
-            project.resolve_library_path(&local),
-            PathBuf::from("/projects/foo").join("foo-lib.snxlib")
-        );
-    }
-
-    #[test]
-    fn resolve_library_path_keeps_absolute_for_shared() {
-        let project = ProjectData {
-            document_id: None,
-            description: None,
-            name: "p".into(),
-            dir: "/projects/foo".into(),
-            schematic_root: None,
-            pcb_file: None,
-            sheets: vec![],
-            variant_definitions: vec![],
-            active_variant: None,
-            variant_settings: Default::default(),
-            libraries: vec![],
-            enable_git: false,
-            net_classes: Vec::new(),
-            rules: None,
-            annotation: None,
-            schematic_defaults: Default::default(),
-            project_defaults: Default::default(),
-            agent_journal: Default::default(),
-            schematic_design: Default::default(),
-            fab_outputs: None,
-            router_tool_diameter: None,
-            bom_alternates: Vec::new(),
-            extensions: Default::default(),
-            lib_symbols: Default::default(),
-            requirements: Default::default(),
-            parameters: Default::default(),
-            unknown: Default::default(),
-        };
-        let shared = LibraryEntry {
-            path: PathBuf::from("/var/signex/Power.snxlib"),
-            kind: LibraryEntryKind::Shared,
-            library_id: None,
-            unknown: Default::default(),
-        };
-        assert_eq!(
-            project.resolve_library_path(&shared),
-            PathBuf::from("/var/signex/Power.snxlib")
-        );
-    }
-}
+mod tests;
 
 // ---------------------------------------------------------------------------
 // Project-file parser
@@ -915,7 +697,9 @@ pub fn parse_project_bytes(
         let bodies = value
             .as_object_mut()
             .and_then(|map| map.remove(lib_symbols::LIB_SYMBOLS_KEY));
+        let modules = layout::remove_layout(&mut value);
         let mut data = serde_json::from_value::<ProjectData>(value).map_err(corrupt)?;
+        layout::take_layout(&mut data, modules);
         if let Some(raw) = kept {
             extensions::take_extension_data(&mut data, trimmed, raw);
         }
@@ -1010,6 +794,7 @@ pub fn parse_project_bytes(
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Vec::new(),
@@ -1062,6 +847,7 @@ pub fn encode_project(data: &ProjectData) -> Result<Vec<u8>, serde_json::Error> 
     if let Some(rules) = &data.rules {
         stamped.insert(RULES_KEY.into(), rules.to_written_value()?);
     }
+    layout::stamp_layout(&mut stamped, data)?;
     // Same for the annotation settings: an explicit choice replaces an
     // unreadable section kept from a newer build.
     if let Some(annotation) = &data.annotation {
@@ -1131,7 +917,9 @@ pub enum LibraryRetarget {
 /// entries for one library move together in a single atomic write.
 ///
 /// A relative entry stays relative. The file is parsed first, so a corrupt
-/// project is reported and never overwritten.
+/// project is reported and never overwritten. This write replaces a linked
+/// project file with a regular one; the app goes through
+/// [`retarget_library_entry_with`], whose port keeps the link (#3829).
 pub fn retarget_library_entry(
     project_file: &Path,
     old_library: &Path,
@@ -1141,26 +929,9 @@ pub fn retarget_library_entry(
         return Ok(LibraryRetarget::NoProjectFile);
     }
     let mut data = parse_project(project_file)?;
-    let mut patched = false;
-    let mut other_kind = false;
-    for i in 0..data.libraries.len() {
-        if data.resolve_library_path(&data.libraries[i]) != old_library {
-            continue;
-        }
-        if data.libraries[i].kind == LibraryEntryKind::ProjectLocal {
-            let entry = &mut data.libraries[i];
-            entry.path = entry.path.with_file_name(new_file_name);
-            patched = true;
-        } else {
-            other_kind = true;
-        }
-    }
-    if !patched {
-        return Ok(if other_kind {
-            LibraryRetarget::ListedAsDifferentKind
-        } else {
-            LibraryRetarget::NotListed
-        });
+    let outcome = retarget::retarget_entries(&mut data, old_library, new_file_name);
+    if outcome != LibraryRetarget::Patched {
+        return Ok(outcome);
     }
     write_project(project_file, &data)?;
     Ok(LibraryRetarget::Patched)

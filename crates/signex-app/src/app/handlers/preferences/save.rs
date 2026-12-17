@@ -18,6 +18,7 @@ impl Signex {
         self.ui_state.ui_font_name = self.ui_state.preferences_draft_font.clone();
         self.ui_state.grid_style = self.ui_state.preferences_draft_grid_style;
         self.ui_state.pcb_gpu_render = self.ui_state.preferences_draft_pcb_gpu_render;
+        self.ui_state.schematic_gpu.saved = self.ui_state.schematic_gpu.draft;
         self.ui_state.antialiasing = self.ui_state.preferences_draft_antialiasing;
         self.ui_state.annotate_undo = self.ui_state.preferences_draft_annotate_undo;
         self.ui_state.move_keeps_wires = self.ui_state.preferences_draft_move_keeps_wires;
@@ -37,6 +38,8 @@ impl Signex {
         self.ui_state.pcb_dim_others_percent =
             self.ui_state.preferences_draft_pcb_dim_others_percent;
         self.sync_board_net_focus();
+        // #3983: the board already shows the draft width.
+        self.ui_state.pcb_ratsnest_tenth_px = self.ui_state.preferences_draft_pcb_ratsnest_tenth_px;
         // #3217: so does a cross-probe from the notebook on the sheet.
         self.sync_probe_focus();
         self.ui_state.trackpad_pan = self.ui_state.preferences_draft_trackpad_pan;

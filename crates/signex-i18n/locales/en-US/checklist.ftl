@@ -39,6 +39,13 @@ checklist-result-fails = { $count } { $count ->
        *[other] findings
     }
 checklist-result-not-run = not run
+checklist-result-incomplete = incomplete
+checklist-incomplete-because = The check did not cover the whole design: { $reason }
+checklist-gaps-more = and { $count } more
+checklist-check-warnings = { $count } { $count ->
+        [one] warning
+       *[other] warnings
+    }
 checklist-check-passes = Check passes
 checklist-mark-done = Mark done
 checklist-link-erc = ERC run
@@ -63,7 +70,7 @@ checklist-empty-title = No checklist for this project yet
 checklist-empty-help = A checklist holds the review items to close before release, grouped by stage, each with an owner and a link to what proves it.
 checklist-start = Start from template
 checklist-empty-note = Nothing is written until you save the project.
-checklist-unreadable = This project's design checklist was written by a newer version of Signex. It is kept as written and cannot be edited here.
+checklist-unreadable = This project's design checklist was written by a newer version of { -brand-name }. It is kept as written and cannot be edited here.
 checklist-no-match = No item matches the filter.
 checklist-new-item = New item
 checklist-problem-unreadable = The design checklist cannot be read by this version, so it cannot be edited.
@@ -196,6 +203,7 @@ checklist-refusal-nothing-to-import = { $project } has no design checklist
 checklist-refusal-import-failed = the project could not be read: { $reason }
 checklist-refusal-no-link = item `{ $id }` links to nothing
 checklist-refusal-project-closed = the project was closed
+checklist-refusal-link-not-opened = { $path } was not opened
 checklist-refusal-command = the command could not wait for its files: { $reason }
 checklist-operand-template = release_review, prototype_build, blank or user:<name>
 checklist-operand-stage = schematic, layout or fabrication

@@ -241,20 +241,26 @@ impl crate::app::Signex {
     /// extensions' `.ftl` files join the message catalog, and their commands
     /// the keymap's names.
     pub fn with_extensions(mut self, extensions: ExtensionHost) -> Self {
+        self.install_extensions(extensions);
+        self
+    }
+
+    /// [`Self::with_extensions`] on the app in place, for the window's boxed
+    /// boot (#3797).
+    pub fn install_extensions(&mut self, extensions: ExtensionHost) {
         self.extensions = extensions;
         let host = &self.extensions;
         self.document_view
             .dock
             .adopt_extension_panels(|key| host.panel(key));
         if self.extensions.is_empty() {
-            return self;
+            return;
         }
         self.ui_state.extension_commands = self.extensions.command_names();
         if !self.extensions.message_files().is_empty() {
             self.relocalize_for_extensions();
         }
         self.ui_state.refresh_shortcut_sections();
-        self
     }
 
     /// The installed extensions.

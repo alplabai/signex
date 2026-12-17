@@ -44,12 +44,26 @@ of each history, `app::command::request::provenance` (stamping) and
   no run, so its edit can merge into the step their typing opened before the
   request. That step keeps no command: it answers `"command": null` with the
   origin `window`, so the edit is never credited to a CLI or socket client.
-- **Origin.** A window request is `window`. A headless run is `cli`. An
-  agent socket request is `cli` when its client names itself `signex-cli`
-  (the Command Log's rule, `LogSource::of_agent`) and `socket` otherwise.
+- **Origin.** It comes from the transport, never from what the request says
+  (#3685, ADR-0008 D3). A window request is `window`. A headless run is
+  `cli`. An agent socket request is `socket`, whatever `client` name it
+  gives, `signex-cli` included: the name is a label in the journals. The
+  Command Log classes its rows the same way (`Signex::agent_transport`).
+- **Client** (#3894). A step a socket request made also names the client:
+  the name the connection gave itself (`"client": "review-bot"`), so steps
+  of two socket clients, or of a client and the person, can be told apart.
+  It is a label, as in the journals; the origin above is what decides. The
+  window, a headless run and a client that gave no name answer
+  `"client": null`.
 - **A step no request made** (a canvas drag, a typed field, a panel edit)
   has no command; the answer gives `"command": null` and the origin
   `window`.
+- **The rule that admitted it** (ADR-0008 D7). A step a request made names
+  the rule the one request path admitted the request by (`ceiling-holds` on
+  the desktop and the CLI). The person's Allow is not journaled, so this is
+  where it is kept; a step with no command answers `"rule": null`. A socket
+  request's gate, which meets the permission mode, is a line of the
+  admission journal (`docs/AGENT_JOURNALS.md`).
 - **What a step holds.** The operands are kept as the request gave them, so
   a long `apply_edits` payload is held by the steps it made, up to the undo
   depth; the steps of one request share one copy.
@@ -67,6 +81,36 @@ one to pass as `since` next time:
 - a project answers the newest revision any of its three histories left it
   at.
 
+`restore_revisions`'s `expect_revisions` (#3931) reads a library document as
+moved after a revision when a step it holds is newer, or when it changed
+later without a step (opened again, a history restarted or reloaded, the
+versions a library save bumps, #3935). See AGENT_EDITS.md, "Restoring
+revisions".
+
+## Restoring a revision
+
+`restore_revisions` (#3894, [AGENT_EDITS.md](AGENT_EDITS.md), "Restoring
+revisions") puts a document back to the state it held at a revision. The
+revisions are the ones this query answers, for a sheet and for a symbol file,
+a footprint file, a block diagram and a component row alike, since every one
+of their steps carries the revision it left (`signex_engine::revision_point`):
+
+- The state at revision R is the one the newest applied step at or below R
+  left. When no applied step is newer than R the document is still in it,
+  and nothing is put back. When every applied step is newer, it is the state
+  before the oldest kept step, so the `revision` read before a set of
+  changes puts all of them back.
+- When the undo depth has dropped older steps, a revision older than every
+  kept step is refused: the state it names is gone. A block diagram keeps no
+  count of dropped steps, so there a full undo stack refuses it too.
+- A state the history no longer holds cannot be named: a step undone and then
+  replaced by a new edit is gone, and a revision taken while it was applied
+  names the state the newest step still applied left.
+- A board follows the same rule (#3915): the state is made by running the
+  undo steps of the newer applied steps, newest first, on a copy
+  (`BoardEngine::board_at_revision`), and put back as one
+  `BoardCommand::ReplaceBoard` step (AGENT_EDITS.md, "Restoring revisions").
+
 ## What the query lists
 
 - The applied steps (the undo stack), oldest first. With `since` only the
@@ -83,7 +127,8 @@ one to pass as `since` next time:
   `zone`, `text`, `arc`, `free_pad`, `dimension` and `drawing` by uuid, each
   added, changed or removed once; a board setting no item stands for is one
   changed `board` object (`outline`, `sketch`, `grid`, `options`,
-  `layer_stack`, `drawings`, `panel`, `nets`, `rooms`).
+  `layer_stack`, `drawings`, `panel`, `nets`, `rooms`, and `contents` for
+  a whole board put back by `restore_revisions`, #3915).
 - For a board in sketch mode, `sketch_steps` lists every applied step of
   the sketch's working copy (`since` does not apply: the copy's steps are
   dated from the revision source, not the board's). When the session ends

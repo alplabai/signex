@@ -12,6 +12,7 @@
 use iced::Color;
 use signex_types::theme::{ThemeId, theme_tokens};
 
+use super::super::graphite::board_ink;
 use crate::render_config::to_iced;
 
 /// Colours of the sketch overlay.
@@ -49,15 +50,6 @@ pub(crate) struct SketchInk {
     pub parameter: Color,
 }
 
-/// `0xRRGGBB` as an opaque colour.
-const fn hex(rgb: u32) -> Color {
-    Color::from_rgb(
-        ((rgb >> 16) & 0xFF) as f32 / 255.0,
-        ((rgb >> 8) & 0xFF) as f32 / 255.0,
-        (rgb & 0xFF) as f32 / 255.0,
-    )
-}
-
 impl SketchInk {
     /// The mockup palette on the board ground (graphite mockups, the
     /// shared sketcher block's `C` palette). The pills take the Graphite
@@ -65,23 +57,24 @@ impl SketchInk {
     /// constraint-state hues and the label ink are the mockup's own.
     pub(crate) fn board() -> Self {
         let chrome = theme_tokens(ThemeId::GraphiteDark);
+        let ink = board_ink();
         let token =
             |slot: Option<signex_types::theme::Color>, fallback| to_iced(&slot.unwrap_or(fallback));
         Self {
-            under: hex(0xA9C2FF),
-            full: hex(0x7FD1A0),
-            over: hex(0xF2A093),
-            unsolved: hex(0x8B8D93),
-            construction: hex(0x8B8D93),
-            centerline: hex(0xC9A13B),
-            selection: hex(0xE0865C),
-            dof_arrow: hex(0x1A99E6),
-            label: hex(0xCFD1D6),
+            under: ink.sketch_under,
+            full: ink.sketch_full,
+            over: ink.sketch_over,
+            unsolved: ink.sketch_grey,
+            construction: ink.sketch_grey,
+            centerline: ink.sketch_centerline,
+            selection: ink.sketch_selection,
+            dof_arrow: ink.sketch_dof_arrow,
+            label: ink.sketch_label,
             pill: token(chrome.extended.raised, chrome.panel_bg),
             pill_border: token(chrome.extended.line_strong, chrome.border),
-            dimension: hex(0x7C7F86),
-            reference: hex(0xC9A0FF),
-            parameter: hex(0xA9C2FF),
+            dimension: ink.sketch_dimension,
+            reference: ink.sketch_reference,
+            parameter: ink.sketch_under,
         }
     }
 }
@@ -90,6 +83,15 @@ impl SketchInk {
 mod tests {
     use super::super::super::graphite::board_look;
     use super::*;
+
+    /// `0xRRGGBB` as an opaque colour.
+    const fn hex(rgb: u32) -> Color {
+        Color::from_rgb(
+            ((rgb >> 16) & 0xFF) as f32 / 255.0,
+            ((rgb >> 8) & 0xFF) as f32 / 255.0,
+            (rgb & 0xFF) as f32 / 255.0,
+        )
+    }
 
     /// Perceived brightness of `c`, 0 (black) to 1 (white).
     fn luminance(c: Color) -> f32 {

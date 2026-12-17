@@ -338,6 +338,25 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
         "PlaceBoardDimensionVertical",
     ),
     ("place_board_dimension_radial", "PlaceBoardDimensionRadial"),
+    // #2906: the further dimension kinds, fixture names only.
+    (
+        "place_board_dimension_diameter",
+        "PlaceBoardDimensionDiameter",
+    ),
+    (
+        "place_board_dimension_angular",
+        "PlaceBoardDimensionAngular",
+    ),
+    (
+        "place_board_dimension_baseline",
+        "PlaceBoardDimensionBaseline",
+    ),
+    ("place_board_dimension_datum", "PlaceBoardDimensionDatum"),
+    ("place_board_dimension_leader", "PlaceBoardDimensionLeader"),
+    (
+        "place_board_dimension_center_mark",
+        "PlaceBoardDimensionCenterMark",
+    ),
     // #2424: Place ▸ Graphics on a board, fixture names only.
     ("place_board_line", "PlaceBoardLine"),
     ("place_board_graphic_arc", "PlaceBoardGraphicArc"),
@@ -357,6 +376,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("save_project_as", "SaveProjectAs"),
     // #3117: File ▸ Import ▸ Library…, fixture name only.
     ("import_library", "ImportLibrary"),
+    // #1303: File ▸ Import ▸ Pin Assignments…, fixture name only.
+    ("import_pin_assignments", "ImportPinAssignments"),
     ("print", "Print"),
     ("undo", "Undo"),
     ("redo", "Redo"),
@@ -492,6 +513,9 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("stitch_vias", "StitchVias"),
     ("add_teardrops", "AddTeardrops"),
     ("remove_teardrops", "RemoveTeardrops"),
+    // #3499: fixture names only.
+    ("remove_unused_pad_shapes", "RemoveUnusedPadShapes"),
+    ("restore_pad_shapes", "RestorePadShapes"),
     ("gloss_selected_routes", "GlossSelectedRoutes"),
     ("board_shape_from_selection", "BoardShapeFromSelection"),
     ("keepout_from_selection", "KeepoutFromSelection"),
@@ -503,10 +527,13 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #2415: the sheet's Place tools, fixture names only.
     ("place_bus_entry", "PlaceBusEntry"),
     ("place_text_frame", "PlaceTextFrame"),
+    // #3522 W5: fixture name only.
+    ("place_timing_diagram", "PlaceTimingDiagram"),
     ("place_note", "PlaceNote"),
     ("place_port", "PlacePort"),
     ("place_off_sheet_connector", "PlaceOffSheetConnector"),
     ("place_sheet_symbol", "PlaceSheetSymbol"),
+    ("place_device_sheet_symbol", "PlaceDeviceSheetSymbol"),
     ("place_no_erc", "PlaceNoErc"),
     ("draw_arc", "DrawArc"),
     ("draw_full_circle", "DrawFullCircle"),

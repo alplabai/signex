@@ -23,6 +23,10 @@ use crate::schematic_runtime::{ScreenTransform, build_schematic_scene, draw_buil
 /// that is only there to be aimed.
 pub const MAX_GHOST_SCENE_ITEMS: usize = 60;
 
+/// Width of a ghost's outline in screen px: the box ghost's stroke, and the
+/// off-sheet outline of a ghost or a dragged object (#3845).
+pub(in crate::canvas) const GHOST_OUTLINE_PX: f32 = 2.0;
+
 /// Half-extent (px) of the cull rectangle the ghost scene is built in. A
 /// fragment is a part or a pasted selection: far inside this at any zoom.
 const GHOST_BUILD_HALF_EXTENT_PX: f32 = 1.0e6;
@@ -64,6 +68,9 @@ pub struct PlacementGhost {
     /// `Some` when the payload is too large to draw item by item: the box
     /// drawn in its place, in fragment coordinates.
     bounding_box: Option<signex_types::schematic::Aabb>,
+    /// The fragment's objects the sheet-border test checks (#3845), in
+    /// fragment coordinates.
+    border_objects: Vec<signex_output::erc_layout::BorderObject>,
     /// What the scene was built for and the scene; `None` scene = draws
     /// nothing. Filled during `draw` like `canvas::Cache`: a render cache,
     /// not model state.
@@ -81,7 +88,39 @@ impl PlacementGhost {
         Self {
             fragment: payload.fragment().clone(),
             bounding_box,
+            border_objects: signex_output::erc_layout::border_objects(payload.fragment()),
             built: RefCell::new(None),
+        }
+    }
+
+    /// Whether any of the ghost, its origin at `anchor` (world mm), lies
+    /// outside `border`, by ERC's `object_outside_border` test (#3845).
+    #[must_use]
+    pub fn is_outside(&self, border: &signex_types::schematic::Aabb, anchor: (f64, f64)) -> bool {
+        self.border_objects
+            .iter()
+            .any(|object| object.shifted(anchor.0, anchor.1).is_outside(border))
+    }
+
+    /// Stroke the ghost's outline in `ink`, its origin at `anchor`: its box
+    /// when it is drawn as one, else the box of each object the border test
+    /// checks (#3845).
+    pub fn draw_outline(
+        &self,
+        frame: &mut canvas::Frame,
+        camera: &ScreenTransform,
+        anchor: (f64, f64),
+        ink: iced::Color,
+    ) {
+        let at = Self::transform_at(camera, anchor);
+        let to_screen = |x: f64, y: f64| at.world_to_screen((x, y));
+        match &self.bounding_box {
+            Some(b) => super::off_sheet::stroke_box(frame, b, to_screen, ink),
+            None => {
+                for object in &self.border_objects {
+                    super::off_sheet::stroke_box(frame, &object.bounds, to_screen, ink);
+                }
+            }
         }
     }
 
@@ -129,7 +168,7 @@ impl PlacementGhost {
                 &outline,
                 canvas::Stroke::default()
                     .with_color(crate::render_config::to_iced(&colors.cursor))
-                    .with_width(2.0),
+                    .with_width(GHOST_OUTLINE_PX),
             );
             return;
         }

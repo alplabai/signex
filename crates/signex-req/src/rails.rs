@@ -376,8 +376,7 @@ fn rail_evidence(budget: &RailBudget) -> Value {
 
 /// `value` in A as a person reads it: up to four decimals, no trailing zeros.
 fn amps(value: f64) -> String {
-    let text = format!("{value:.4}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
+    crate::trim_fixed(value, 4)
 }
 
 #[cfg(test)]

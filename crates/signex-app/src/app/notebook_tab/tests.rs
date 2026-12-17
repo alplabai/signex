@@ -533,3 +533,87 @@ fn an_agents_compile_leaves_out_a_held_chapter_whose_link_is_gone() {
     let person = compile(&mut app);
     assert!(person.to_string().contains("Outside secret"), "{person}");
 }
+
+/// A notebook in project `dir` that includes `chapters/k.snxnbk`; the
+/// chapter's path, for the test to make.
+fn notebook_including_a_chapter(dir: &Path) -> PathBuf {
+    let path = notebook_file(dir);
+    std::fs::create_dir_all(path.parent().unwrap().join("chapters")).unwrap();
+    let text = format!("{NOTEBOOK}\n#include \"chapters/k.snxnbk\"\n");
+    std::fs::write(&path, text).unwrap();
+    path.parent().unwrap().join("chapters/k.snxnbk")
+}
+
+/// Why the confined read of `dir`'s notebook (an agent's
+/// `notebook_compile`) left out `chapters/k.snxnbk`. The read runs on a
+/// thread of its own, so a read that hangs fails the test.
+fn confined_chapter_refusal(dir: &Path) -> String {
+    let folder = notebook_file(dir).parent().unwrap().to_path_buf();
+    let project = dir.to_path_buf();
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _gone = answer.send(super::open::read_notebook(&folder, Some(&project)));
+    });
+    let read = answered
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the read returns, not hangs")
+        .expect("the notebook reads");
+    let refused = read.problems.iter().find(|p| p.path == "chapters/k.snxnbk");
+    match refused.map(|p| &p.kind) {
+        Some(signex_notebook::LoadProblemKind::Unreadable { reason }) => reason.clone(),
+        _ => panic!("the chapter is not refused: {:?}", read.problems),
+    }
+}
+
+/// An agent's `notebook_compile` of the project in `dir`, its tab closed.
+fn agents_notebook_compile(dir: &Path) -> Value {
+    let (mut app, _id) = app_in(dir);
+    app.agent.serving = true;
+    let sheet = dir.join("top.snxsch");
+    answered(
+        "notebook_compile",
+        run_on(&mut app, &sheet, "notebook_compile", &[]),
+    )
+}
+
+/// #3080: an agent's `notebook_compile` does not read a chapter that is a
+/// FIFO (the read would block for good, and the command line would never
+/// exit): the chapter is refused and the compile answers. Pins existing
+/// behaviour.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test makes a FIFO with mkfifo"
+)]
+#[cfg(unix)]
+#[test]
+fn an_agents_notebook_compile_does_not_read_a_fifo_chapter() {
+    let dir = tempfile::tempdir().unwrap();
+    let chapter = notebook_including_a_chapter(dir.path());
+    let made = std::process::Command::new("mkfifo")
+        .arg(&chapter)
+        .status()
+        .expect("mkfifo runs");
+    assert!(made.success());
+    let why = confined_chapter_refusal(dir.path());
+    assert!(why.contains("not a regular file"), "{why}");
+    let agent = agents_notebook_compile(dir.path());
+    assert_eq!(agent["exists"], true, "{agent}");
+    assert_eq!(agent["compiled"], false, "the include finds no chapter");
+}
+
+/// #3080: an agent's `notebook_compile` does not read a chapter larger than
+/// the headless cap (one linked to `/dev/zero` would run the process out of
+/// memory): the chapter is refused and the compile answers. Pins existing
+/// behaviour.
+#[test]
+fn an_agents_notebook_compile_does_not_read_an_oversized_chapter() {
+    let dir = tempfile::tempdir().unwrap();
+    let chapter = notebook_including_a_chapter(dir.path());
+    let file = std::fs::File::create(&chapter).unwrap();
+    file.set_len(crate::headless::MAX_FILE_BYTES + 1).unwrap();
+    let why = confined_chapter_refusal(dir.path());
+    assert!(why.contains("larger than"), "{why}");
+    let agent = agents_notebook_compile(dir.path());
+    assert_eq!(agent["exists"], true, "{agent}");
+    assert_eq!(agent["compiled"], false, "the include finds no chapter");
+}

@@ -1,5 +1,5 @@
 use signex_types::corner::CornerMode;
-use signex_types::pcb::{PadType, Point};
+use signex_types::pcb::{DrillDef, PadType, Point};
 
 use super::*;
 use crate::tool_fixture::{clearance, empty_board, pad_part, track, via};
@@ -251,6 +251,121 @@ fn an_npth_hole_blocks_a_chord_on_both_sides() {
     below.footprints.push(hole);
     assert!(gloss_with(&below, &both(), clearance, &strict(0)).is_empty());
     assert!(!gloss(&below, &both(), clearance).is_empty());
+}
+
+/// #3547 item 1: a mounting hole placed as a free pad (unplated, no copper
+/// layer) under the chord blocks it in strict gloss, on either side, as a
+/// footprint's hole does; the board tool still cuts.
+#[test]
+fn a_free_pad_npth_hole_blocks_a_chord_on_both_sides() {
+    for layer in ["TopCopper", "BottomCopper"] {
+        let mut holed = board();
+        for track in &mut holed.segments {
+            track.layer = layer.into();
+        }
+        let mut hole = pad_part(90, (0.0, 0.0), 0.8, 0).pads[0].clone();
+        hole.position = Point::new(2.5, 2.5);
+        hole.pad_type = PadType::NpThru;
+        hole.layers.clear();
+        holed.free.pads.push(hole);
+        assert!(
+            gloss_with(&holed, &both(), clearance, &strict(0)).is_empty(),
+            "{layer}"
+        );
+        // The board tool's own mode pins on the frame's side because
+        // pad_layers gives a copper-less pad its frame side (copper.rs:304);
+        // far side only, as the footprint-hole test.
+        if layer == "BottomCopper" {
+            assert!(!gloss(&holed, &both(), clearance).is_empty(), "{layer}");
+        }
+    }
+}
+
+/// #3573 (#3547 nit 9): a bare unplated pad smaller than its drill blocks
+/// as wide as its drill, as the DRC measures the hole. The 0.2 mm pad sits
+/// 0.71 mm off the chord: clear by its size and by a 0.2 mm drill, blocked
+/// by a 2 mm drill.
+#[test]
+fn an_npth_pad_smaller_than_its_drill_blocks_as_its_drill() {
+    for (drill, blocked) in [(0.2, false), (2.0, true)] {
+        let mut holed = board();
+        let mut hole = pad_part(60, (3.0, 2.0), 0.2, 0);
+        hole.pads[0].pad_type = PadType::NpThru;
+        hole.pads[0].layers.clear();
+        hole.pads[0].drill = Some(DrillDef {
+            diameter: drill,
+            shape: String::new(),
+            slot: None,
+        });
+        holed.footprints.push(hole);
+        let glossed = gloss_with(&holed, &both(), clearance, &strict(0));
+        assert_eq!(glossed.is_empty(), blocked, "drill {drill}");
+    }
+}
+
+/// #3580 item 14: a drill slot that is faulty (shorter than its drill) or
+/// not a number still blocks, as the disc of its drill.
+#[test]
+fn an_npth_pad_with_a_faulty_slot_blocks_as_its_drill_disc() {
+    use signex_types::pcb_drill_slot::DrillSlot;
+    for slot in [
+        DrillSlot {
+            length: 1.0,
+            rotation: 0.0,
+        },
+        DrillSlot {
+            length: f64::NAN,
+            rotation: 0.0,
+        },
+    ] {
+        let mut holed = board();
+        let mut hole = pad_part(60, (3.0, 2.0), 0.2, 0);
+        hole.pads[0].pad_type = PadType::NpThru;
+        hole.pads[0].layers.clear();
+        hole.pads[0].drill = Some(DrillDef {
+            diameter: 2.0,
+            shape: String::new(),
+            slot: Some(slot),
+        });
+        holed.footprints.push(hole);
+        assert!(
+            gloss_with(&holed, &both(), clearance, &strict(0)).is_empty(),
+            "slot {slot:?}"
+        );
+    }
+}
+
+/// #3547 item 6: a free pad of no net at the corner pins it by itself. The
+/// pad is no copper of the route's net, so nothing else refuses the cut:
+/// with no free pad the corner is cut.
+#[test]
+fn a_free_pad_of_no_net_at_the_corner_pins_it() {
+    let mut on_pad = board();
+    let mut pad = pad_part(40, (0.0, 0.0), 0.6, 0).pads[0].clone();
+    pad.position = Point::new(5.0, 0.0);
+    on_pad.free.pads.push(pad);
+    assert!(gloss(&on_pad, &both(), clearance).is_empty());
+    assert_eq!(gloss(&board(), &both(), clearance).removed, [id(2)]);
+}
+
+/// #3547 item 6: the end of a copper arc of no net at the corner makes it a
+/// three-way meeting: no cut. The arc is no copper of the route's net and
+/// lies clear of the chord, so only the end count refuses it.
+#[test]
+fn an_arc_end_of_no_net_at_the_corner_pins_it() {
+    let mut on_arc = board();
+    on_arc.free.arcs.push(signex_types::pcb_arc::TrackArc {
+        uuid: id(50),
+        start: Point::new(5.0, 0.0),
+        mid: Point::new(6.0, -1.0),
+        end: Point::new(7.0, 0.0),
+        width: 0.25,
+        layer: "TopCopper".into(),
+        net: 0,
+        locked: false,
+        end_cap: Default::default(),
+    });
+    assert!(gloss(&on_arc, &both(), clearance).is_empty());
 }
 
 /// #3498 review: a route's start in free space is a bend like any other:

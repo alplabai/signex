@@ -10,18 +10,20 @@ use std::path::Path;
 use super::rotate::rotate_if_over;
 use super::safe_fs::SignexDir;
 
-/// The lock both journals of a project share. It is a sibling, never the
+/// The lock every journal of a project shares. It is a sibling, never the
 /// journal itself: rotation renames the journal, which would orphan a lock on
 /// the old file. The managed `.gitignore` block always lists it.
 pub const LOCK_FILE: &str = "agent-journal.lock";
 
-/// One of a project's two journals.
+/// One of a project's journals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Journal {
     /// `agent-edits.jsonl`: the document-changing agent commands.
     Edits,
     /// `agent-access.jsonl`: connections and their capabilities.
     Access,
+    /// `agent-admission.jsonl`: admission's decisions (ADR-0008 D7).
+    Admission,
 }
 
 impl Journal {
@@ -29,6 +31,7 @@ impl Journal {
         match self {
             Self::Edits => "agent-edits.jsonl",
             Self::Access => "agent-access.jsonl",
+            Self::Admission => "agent-admission.jsonl",
         }
     }
 }

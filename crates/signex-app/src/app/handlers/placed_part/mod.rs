@@ -13,6 +13,7 @@ mod change_session;
 mod datasheet;
 mod edit_symbol;
 mod pin_mapping;
+mod swap;
 
 pub(crate) use change_component::replacement_of;
 

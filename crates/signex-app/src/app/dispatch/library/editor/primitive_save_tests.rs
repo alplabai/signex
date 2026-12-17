@@ -175,24 +175,28 @@ fn an_edit_during_the_write_keeps_the_draft_dirty() {
     );
 }
 
+/// Fails a barrier that never opens; never decides a pass.
+const BARRIER_OPENS: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[test]
 fn quit_waits_for_a_running_container_write() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_dirty_symbol(dir.path());
     let task = app.save_primitive_tab_at(&path).expect("save starts");
     let barrier = app.document_state.document_saves.barrier();
+    let observer = barrier.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {
         barrier.wait();
         tx.send(()).expect("send");
     });
+    observer.until_waiting(1);
     assert!(
-        rx.recv_timeout(std::time::Duration::from_millis(200))
-            .is_err(),
+        rx.try_recv().is_err(),
         "the barrier holds while the write has not run"
     );
     let _ = outputs(task);
-    rx.recv_timeout(std::time::Duration::from_secs(5))
+    rx.recv_timeout(BARRIER_OPENS)
         .expect("the barrier opens once the write finished");
     waiter.join().expect("waiter");
     assert!(path.exists());
@@ -543,6 +547,22 @@ fn a_blocking_save_settles_the_draft_without_a_task() {
             .is_document_dirty(&app.document_state.tabs[0].path)
     );
     assert!(!app.document_state.document_saves.is_saving(&path));
+}
+
+#[test]
+fn a_blocking_save_writes_once_the_barrier_has_drained_a_started_save() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_dirty_symbol(dir.path());
+    // An async save was started and its write has ended (the barrier is
+    // clear), but its completion message is not handled yet, so the path
+    // still reads as saving. Project-close Save All lands here.
+    let running = app.document_state.document_saves.begin_work(path.clone());
+    drop(running);
+    assert!(app.document_state.document_saves.is_saving(&path));
+
+    app.save_primitive_tab_blocking(&path).expect("save");
+
+    assert!(path.exists(), "the blocking save writes last, not refused");
 }
 
 /// The flows that save blocking (Exclude prompt, project-close Save All)

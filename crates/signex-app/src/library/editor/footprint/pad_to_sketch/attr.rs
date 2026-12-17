@@ -98,13 +98,7 @@ pub(super) fn map_kind(k: LibPadKind) -> SkPadKind {
 }
 
 pub(super) fn map_side(pad: &EditorPad) -> PadSide {
-    use crate::library::editor::footprint::layers::FpLayer;
-    let primary = pad.primary_layer();
-    match primary {
-        FpLayer::FCu | FpLayer::FFab | FpLayer::FSilks => PadSide::Top,
-        FpLayer::BCu | FpLayer::BFab | FpLayer::BSilks => PadSide::Bottom,
-        _ => PadSide::All,
-    }
+    pad.pad_side().into()
 }
 
 #[cfg(test)]

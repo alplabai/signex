@@ -136,6 +136,58 @@ fn a_blanket_pour_is_not_carried_so_a_paste_cannot_copy_its_link() {
     assert_eq!(links, 1, "one pour follows the blanket");
 }
 
+/// [`board`] with a GND pour (id 40) that follows a Net Blanket by a link
+/// written in a form this build cannot read, as a later build may write
+/// it: read back through the board file, the link is kept unread.
+fn board_with_an_unread_blanket_link() -> PcbBoard {
+    use signex_types::format::SnxPcb;
+    let mut source = board();
+    let mut pour: signex_types::pcb::Zone = serde_json::from_value(serde_json::json!({
+        "uuid": id(40), "net": 1, "net_name": "GND", "layer": "TopCopper",
+        "outline": [{"x": 0.0, "y": 0.0}, {"x": 5.0, "y": 0.0}, {"x": 5.0, "y": 5.0}],
+        "fill_type": "pour"
+    }))
+    .unwrap();
+    let link = signex_types::zone_blanket::BlanketPourLink::new(InstancePath::default(), id(41));
+    pour.blanket = Some(link.clone());
+    source.zones.push(pour);
+    let text = SnxPcb::new(source)
+        .write_string()
+        .expect("the board writes");
+    let text = text.replace(&link.to_string(), "a-link-a-later-build-reads");
+    let board = SnxPcb::parse(&text).expect("the board opens").board;
+    assert!(!board.zones[0].is_blanket_pour(), "the link is not read");
+    board
+}
+
+/// #3549 item 5: a pour whose blanket link only a later build reads is not
+/// carried either, so a paste cannot make a second pour that build sees
+/// following one blanket; a Cut leaves it, as it deletes what it copies.
+#[test]
+fn a_pour_with_an_unread_blanket_link_is_not_carried() {
+    let source = board_with_an_unread_blanket_link();
+    let items = [BoardItemId::Zone(id(40)), BoardItemId::Segment(id(20))];
+    let copy = BoardClipboard::copy(&source, &items, 1.0)
+        .unwrap()
+        .expect("the track is carried");
+    assert_eq!(copy.len(), 1, "the pour is left out");
+    assert_eq!(
+        BoardClipboard::carried(&source, &items),
+        [BoardItemId::Segment(id(20))]
+    );
+}
+
+/// A plain pour is carried and cut as any other item.
+#[test]
+fn a_plain_pour_is_carried() {
+    let mut source = board_with_an_unread_blanket_link();
+    source.zones[0].unknown.remove("blanket");
+    let items = [BoardItemId::Zone(id(40)), BoardItemId::Segment(id(20))];
+    assert_eq!(BoardClipboard::carried(&source, &items), items);
+    let copy = BoardClipboard::copy(&source, &items, 1.0).unwrap().unwrap();
+    assert_eq!(copy.len(), 2);
+}
+
 #[test]
 fn a_paste_lands_at_the_point_with_new_ids_and_is_one_undo_step() {
     let source = board();

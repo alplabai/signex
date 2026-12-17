@@ -9,7 +9,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::{Command, SheetSyncDirection, SheetSyncPreview};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
@@ -21,9 +20,9 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::project_sheets::resolve_child_reference_quiet;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
-use crate::app::{Message, Signex, UndoGroupKind};
+use crate::app::{Signex, UndoGroupKind};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `create_sheet_symbol_from_sheet path=<.snxsch> [at=x,y] [allow_merge=..]
 /// [document=..]`.
@@ -186,7 +185,7 @@ impl Signex {
             &reference,
             &name,
             at,
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         );
         let placed = SymbolFromSheet {
             id: symbol.uuid,
@@ -216,6 +215,13 @@ impl Signex {
     ) -> Result<CommandOutcome, String> {
         let direction = direction_operand(args)?;
         let symbol = self.sheet_symbol_by_key(&text(args, "symbol")?)?.clone();
+        // Its child is a library sheet, which a sync never writes (#3511).
+        if symbol.library_sheet.is_some() {
+            return Err(format!(
+                "sheet symbol `{}` is a device sheet symbol: its ports come from its library sheet",
+                symbol.name
+            ));
+        }
         let sheet = self
             .document_state
             .edit_path()
@@ -325,7 +331,7 @@ impl Signex {
                 document,
                 symbol,
                 preview,
-                &mut signex_types::object_id::UuidV7Ids,
+                &mut crate::app::engine_ids::app_ids(),
             )
         })
         .map(|_| ())
@@ -358,7 +364,7 @@ impl Signex {
             engine.document(),
             symbol,
             preview,
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         );
         // An error leaves the child's transaction failed: the step rolls back.
         engine

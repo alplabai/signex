@@ -4,11 +4,12 @@
 //! title-block layout (width, field positions, fonts) — only the page
 //! size and orientation differ.
 //!
-//! When users want to customise, they clone a built-in via the future
-//! `.snxsht` parser (`format.rs`).
+//! A built-in written with `emit_template` (`format.rs`) is a `.snxsht` file
+//! a user can start a template of their own from.
 
 use super::{FontStyle, Frame, Template, TemplateId, TitleBlock, TitleBlockCell};
 use crate::pdf::PageSize;
+use signex_types::format::{SheetTemplateUnknown, UnknownColumns};
 use signex_types::schematic::SheetOrientation;
 
 /// Every built-in template's IDs, in display order.
@@ -31,6 +32,7 @@ pub fn load_builtin(id: &TemplateId) -> Option<Template> {
             orientation,
             frame: Frame::default(),
             title_block: standard_title_block(),
+            unknown: SheetTemplateUnknown::default(),
         })
 }
 
@@ -183,6 +185,7 @@ pub fn standard_title_block() -> TitleBlock {
             font_family: "Roboto".into(),
             value_size_mm: 2.5,
             value_style: FontStyle::Normal,
+            unknown_columns: UnknownColumns::default(),
         }
     }
     TitleBlock {

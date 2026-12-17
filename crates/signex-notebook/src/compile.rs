@@ -14,6 +14,7 @@ use typst_layout::PagedDocument;
 
 use crate::cell::PageCells;
 use crate::date::IsoDate;
+use crate::overdue::OverdueCompile;
 use crate::sources::NotebookSources;
 use crate::timing::{PageTimings, draw_timings, timing_blocks};
 use crate::world::NotebookWorld;
@@ -150,43 +151,79 @@ pub fn compile_with_inputs(
     options: &CompileOptions,
     inputs: &[(String, String)],
 ) -> Compilation {
-    compile_within(sources, options, inputs, COMPILE_TIME_LIMIT)
+    compile_with_inputs_watched(sources, options, inputs).0
+}
+
+/// [`compile_with_inputs`], and the thread of a compile stopped at its
+/// limit, which still runs: the preview starts no other compile of the
+/// notebook until it ends (#3080).
+pub fn compile_with_inputs_watched(
+    sources: &NotebookSources,
+    options: &CompileOptions,
+    inputs: &[(String, String)],
+) -> (Compilation, Option<OverdueCompile>) {
+    compile_within_watched(sources, options, inputs, compile_time_limit())
+}
+
+/// The limit [`compile_with_inputs`] runs with: [`COMPILE_TIME_LIMIT`]. A
+/// test may set a shorter one on its own thread, so the wiring is pinned
+/// without waiting the full limit (#3080).
+pub(crate) fn compile_time_limit() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(limit) = TEST_TIME_LIMIT.with(std::cell::Cell::get) {
+        return limit;
+    }
+    COMPILE_TIME_LIMIT
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The limit a test sets for [`compile_with_inputs`] on its thread.
+    pub(crate) static TEST_TIME_LIMIT: std::cell::Cell<Option<std::time::Duration>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// What a notebook compile that panicked reports, at once rather than as
-/// a compile stopped at its limit (#3080).
-pub(crate) const PANICKED_NOTEBOOK: &str = "the notebook compiler failed with an internal error";
+/// a compile stopped at its limit (#3080). The app logs a compile whose
+/// error is this one.
+pub const PANICKED_NOTEBOOK: &str = "the notebook compiler failed with an internal error";
 
 /// [`compile_with_inputs`] with its time limit. The compile runs on a
 /// thread of its own; one still running at `limit` is reported as an
 /// error and left behind, since Typst cannot be interrupted: the caller
 /// answers, the process can exit, and the thread ends with its loop.
+/// Production goes through [`compile_within_watched`]; tests call this.
+#[cfg(test)]
 pub fn compile_within(
     sources: &NotebookSources,
     options: &CompileOptions,
     inputs: &[(String, String)],
     limit: std::time::Duration,
 ) -> Compilation {
+    compile_within_watched(sources, options, inputs, limit).0
+}
+
+/// `compile_within`, and the thread of a compile stopped at `limit`.
+/// No `Slots` here: a notebook compile is never refused as busy.
+fn compile_within_watched(
+    sources: &NotebookSources,
+    options: &CompileOptions,
+    inputs: &[(String, String)],
+    limit: std::time::Duration,
+) -> (Compilation, Option<OverdueCompile>) {
     use crate::bounded::{Bounded, run_bounded};
     let (sources_c, options_c, inputs_c) = (sources.clone(), options.clone(), inputs.to_vec());
+    let (overdue, thread_end) = OverdueCompile::watch();
     let run = run_bounded("notebook-compile", limit, None, move || {
+        let _thread_end = thread_end;
         compile_now(&sources_c, &options_c, &inputs_c)
     });
-    match run {
+    let left_behind = matches!(run, Bounded::Stopped);
+    let compilation = match run {
         Bounded::Done(compilation) => compilation,
         // Without slots a run is never refused as busy.
         Bounded::NoThread | Bounded::Busy => compile_now(sources, options, inputs),
-        Bounded::Panicked => Compilation {
-            notebook: None,
-            diagnostics: vec![Diagnostic {
-                severity: DiagnosticSeverity::Error,
-                file: String::new(),
-                line: 0,
-                column: 0,
-                message: PANICKED_NOTEBOOK.to_string(),
-                hints: Vec::new(),
-            }],
-        },
+        Bounded::Panicked(detail) => panicked(&detail),
         Bounded::Stopped => Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {
@@ -201,6 +238,23 @@ pub fn compile_within(
                 hints: vec!["a loop that never ends, or one too long, is the usual cause".into()],
             }],
         },
+    };
+    (compilation, left_behind.then_some(overdue))
+}
+
+/// What a compile that panicked with `detail` answers: the error, and the
+/// panic's own text as its hint (#3080).
+pub(crate) fn panicked(detail: &str) -> Compilation {
+    Compilation {
+        notebook: None,
+        diagnostics: vec![Diagnostic {
+            severity: DiagnosticSeverity::Error,
+            file: String::new(),
+            line: 0,
+            column: 0,
+            message: PANICKED_NOTEBOOK.to_string(),
+            hints: vec![crate::bounded::panic_hint(detail)],
+        }],
     }
 }
 

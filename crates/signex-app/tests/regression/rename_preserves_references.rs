@@ -31,6 +31,7 @@ fn sheet(children: &[&str]) -> SchematicSheet {
                 fields_autoplaced: false,
                 pins: Vec::new(),
                 instances: Vec::new(),
+                library_sheet: None,
             })
             .collect(),
         ..Default::default()
@@ -99,6 +100,7 @@ pub(crate) fn fixture() -> Fixture {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),

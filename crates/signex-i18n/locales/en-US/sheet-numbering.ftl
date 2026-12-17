@@ -53,7 +53,7 @@ dialog-sheet-numbering-err-stale = Nothing was changed: the sheets changed while
 dialog-sheet-numbering-err-busy = Nothing was changed: { $path } is being saved or moved. Try again once it finishes.
 
 # Apply was refused: $path was written by a newer Signex and opens read-only.
-dialog-sheet-numbering-err-read-only = Nothing was changed: { $path } is read-only (written by a newer Signex).
+dialog-sheet-numbering-err-read-only = Nothing was changed: { $path } is read-only (written by a newer { -brand-name }).
 
 # Apply stopped: the closed sheet $path could not be loaded; every sheet was put back.
 dialog-sheet-numbering-err-not-loaded = Nothing was changed: { $path } could not be loaded.
@@ -77,7 +77,7 @@ dialog-sheet-numbering-why-root-unreadable = the root sheet { $path } could not 
 dialog-sheet-numbering-why-read-failed = the sheets could not be read: { $why }
 dialog-sheet-numbering-why-stale = the sheets changed while the dialog was open; close it and open it again
 dialog-sheet-numbering-why-busy = { $path } is being saved or moved
-dialog-sheet-numbering-why-read-only = { $path } is read-only (written by a newer Signex)
+dialog-sheet-numbering-why-read-only = { $path } is read-only (written by a newer { -brand-name })
 dialog-sheet-numbering-why-not-loaded = { $path } could not be loaded
 dialog-sheet-numbering-why-not-changed = { $path } could not be changed
 dialog-sheet-numbering-why-disk-changed = { $path } changed on disk after the dialog read it; open the dialog again

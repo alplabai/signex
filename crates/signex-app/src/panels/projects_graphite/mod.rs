@@ -320,7 +320,6 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         top = top.push(card::project_card(project, ctx));
     }
     top = top.push(filter::filter_field(ctx));
-    let edge = iced::border::Side::default().width(1.0);
     let header = container(top)
         .padding(iced::Padding {
             top: 10.0,
@@ -329,17 +328,7 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             left: 10.0,
         })
         .width(Length::Fill)
-        .style(move |_: &Theme| {
-            let mut border = Border {
-                color: line,
-                ..Border::default()
-            };
-            border.bottom = edge;
-            container::Style {
-                border,
-                ..container::Style::default()
-            }
-        });
+        .style(crate::kit::frame::bottom(line));
 
     let needle = i18n.fold_for_search(ctx.projects_view.filter.trim());
     let mut roots = regroup(&ctx.project_tree, &ctx.projects_view);
@@ -355,7 +344,8 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         let (rows, root) = under_card(super::graphite::decorate_tree(&roots));
         let mut tree = TreeView::new(&rows, tokens)
             .text_size(TS.body)
-            .style(super::graphite::tree_style(tokens));
+            .style(super::graphite::tree_style(tokens))
+            .empty_label(signex_i18n::t!(i18n, ids::PANELS_TREE_EMPTY));
         let selected = ctx
             .project_tree_selected
             .as_deref()

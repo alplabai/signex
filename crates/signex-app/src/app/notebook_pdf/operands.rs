@@ -53,11 +53,16 @@ pub(super) fn export_options(args: &CommandArgs) -> Result<ExportOptions, Transl
     if let Some(kinds) = text(args, "annotations") {
         options.annotations = annotation_kinds(kinds)?;
     }
+    // `python_source` is the old name of `block_source` (#3522, Q-N6), still
+    // read; the new name wins when both are given.
+    if let Some(on) = flag(args, "python_source") {
+        options.print_block_source = on;
+    }
     let flags: [(&str, &mut bool); 4] = [
         ("title_block", &mut options.title_block),
         ("contents", &mut options.contents),
         ("bookmarks", &mut options.bookmarks),
-        ("python_source", &mut options.python_source),
+        ("block_source", &mut options.print_block_source),
     ];
     for (name, slot) in flags {
         if let Some(on) = flag(args, name) {
@@ -168,6 +173,7 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         options,
         generation: None,
         waiting: Some(waiting),
+        timings: app.notebook_timing_cache(id),
     };
     (
         CommandOutcome::Deferred { ticket },

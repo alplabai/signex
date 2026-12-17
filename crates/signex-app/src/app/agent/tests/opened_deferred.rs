@@ -95,7 +95,7 @@ fn a_pick_after_the_read_keeps_the_persons_undo_in_order_across_an_edit_in_fligh
     assert_eq!(refused["status"], "refused", "{refused}");
     assert_eq!(
         refused["reason"],
-        "the document changed while its project and files were read; retry. Nothing was applied"
+        "the document changed while its project and files were read; nothing was applied"
     );
     assert!(nets(&app).is_empty());
     let person = snapshot(&app);

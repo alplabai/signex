@@ -209,7 +209,7 @@ fn a_drc_pick_on_a_hidden_layer_selects_nothing_and_delete_deletes_nothing() {
     send(&mut app, Message::Pcb(PcbMsg::DrcRequested));
     drop(serial);
     let violations = app
-        .interaction_state
+        .document_state
         .pcb_drc
         .done_for(&path)
         .map(|d| d.report.violations.len());
@@ -286,6 +286,7 @@ fn linked() -> Linked {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -363,6 +364,7 @@ fn add_project(app: &mut Signex, dir: &Path) {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),

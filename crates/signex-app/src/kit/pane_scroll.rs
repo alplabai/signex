@@ -1,12 +1,10 @@
 //! The vertical scroller of every pane: the thin Graphite scrollbar
 //! (mockup `::-webkit-scrollbar`: a pill thumb in `line-strong`, `ink4` on
 //! hover, no rail) beside the content, never over it (#3473, #3480). Every
-//! pane body starts the panel's side inset in from the left and ends, at the
-//! right, in the same inset plus the room of the bar ([`PANE_SCROLL_ROOM`]),
-//! shown or not (K0 on top of LP3's room): the bar floats inside that room,
-//! so the content never reflows when it appears. iced's embedded bar
-//! reserves its width only while the content overflows, which is what moved
-//! the content.
+//! pane body starts the panel's side inset in from the left and ends the
+//! same inset in from the right; while it overflows, the bar takes its room
+//! ([`PANE_SCROLL_ROOM`]) beside that inset as an embedded gutter, so a body
+//! that fits has equal side insets (Caner, 2026-12-11, #3844).
 
 use iced::widget::scrollable::Direction;
 use iced::widget::{Scrollable, container, scrollable};
@@ -17,9 +15,9 @@ pub use super::metrics::PANE_SCROLL_ROOM;
 use super::metrics::{PANE_SCROLL_GUTTER, PANEL_SIDE_INSET};
 use crate::styles::{scrollbar_style, thin_scrollbar};
 
-/// `content` in a full-size vertical scroller with the floating thin bar,
-/// padded by the side inset at the left and by the inset and the bar's room
-/// at the right.
+/// `content` in a full-size vertical scroller with the thin bar, padded by
+/// the side inset on both sides; while it overflows the bar takes
+/// [`PANE_SCROLL_ROOM`] at the right.
 pub fn pane_scroll<'a, M: 'a>(
     tokens: &ThemeTokens,
     content: impl Into<Element<'a, M>>,
@@ -37,12 +35,14 @@ pub fn pane_scroll_styled<'a, M: 'a>(
         .width(Length::Fill)
         .padding(Padding {
             left: PANEL_SIDE_INSET,
-            right: PANEL_SIDE_INSET + PANE_SCROLL_ROOM,
+            right: PANEL_SIDE_INSET,
             ..Padding::ZERO
         })
         .boxed();
+    // iced's embedded gutter is the bar, its margins and the spacing.
+    let gap = PANE_SCROLL_ROOM - crate::styles::ChromeMetrics::DEFAULT.scrollbar_width();
     scrollable(content)
-        .direction(Direction::Vertical(thin_scrollbar()))
+        .direction(Direction::Vertical(thin_scrollbar().spacing(gap)))
         .style(style)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -202,9 +202,10 @@ mod tests {
     }
 
     /// Content taller than the window (the bar shows) and content shorter
-    /// (it does not) start one side inset in from the left and end at the
-    /// same place: the window less the side inset and the bar's room. A plain
-    /// scrollable is the control case.
+    /// (it does not) start one side inset in from the left. The tall one ends
+    /// the side inset and the bar's room before the right edge; the short one
+    /// ends the side inset before it, so its side insets match (#3844). A
+    /// plain scrollable is the control case.
     #[test]
     fn content_stays_clear_of_the_scrollbar() {
         let short = || -> Element<'static, ()> {
@@ -214,24 +215,21 @@ mod tests {
             let t = theme_tokens(id);
             let plain = row_width(scrollable(body()).width(Length::Fill).boxed());
             assert!(plain > 390.0, "{id:?} control case: {plain}");
-            let end = WINDOW.width - PANEL_SIDE_INSET - PANE_SCROLL_ROOM;
             let tall = row_box(pane_scroll(&t, body()).boxed());
             let low = row_box(pane_scroll(&t, short()).boxed());
-            for (name, b) in [("tall", tall), ("short", low)] {
+            for (name, b, room) in [("tall", tall, PANE_SCROLL_ROOM), ("short", low, 0.0)] {
                 assert!(
-                    b.x >= PANEL_SIDE_INSET - 0.5,
+                    (b.x - PANEL_SIDE_INSET).abs() < 0.5,
                     "{id:?}: {name} starts at {}",
                     b.x
                 );
+                let end = WINDOW.width - PANEL_SIDE_INSET - room;
                 assert!(
-                    b.x + b.width <= end + 0.5,
-                    "{id:?}: {name} content under the bar, {b:?}"
+                    (b.x + b.width - end).abs() < 0.5,
+                    "{id:?}: {name} ends at {}, not {end}: {b:?}",
+                    b.x + b.width
                 );
             }
-            assert!(
-                (tall.width - low.width).abs() < 0.5,
-                "{id:?}: reflow {tall:?} vs {low:?}"
-            );
         }
     }
 
@@ -254,8 +252,8 @@ mod tests {
             .expect("the content")
     }
 
-    /// The content width of a `pane_w` pane: the pane less the side inset
-    /// on both sides (K0) and the bar's room (#3473).
+    /// The content width of a `pane_w` pane that scrolls: the pane less the
+    /// side inset on both sides (K0) and the bar's room (#3473).
     fn inner(pane_w: f32) -> f32 {
         pane_w - 2.0 * PANEL_SIDE_INSET - PANE_SCROLL_ROOM
     }
@@ -269,14 +267,21 @@ mod tests {
         assert!((w - inner(300.0)).abs() < 0.5, "{w}");
     }
 
-    /// Content that fits keeps the same gutter, so it neither runs under
-    /// the bar nor shifts once the pane starts to scroll.
+    /// #3844: content that fits keeps no room for a bar that is not there:
+    /// it is the pane less the side inset on both sides, the bar's room
+    /// wider than content that scrolls.
     #[test]
-    fn fitting_content_keeps_the_same_gutter() {
+    fn fitting_content_has_equal_side_insets() {
         let fits = content_width(300.0, 600.0, 120.0);
         let scrolls = content_width(300.0, 120.0, 600.0);
-        assert!((fits - inner(300.0)).abs() < 0.5, "{fits}");
-        assert!((fits - scrolls).abs() < 0.5, "{fits} vs {scrolls}");
+        assert!(
+            (fits - (300.0 - 2.0 * PANEL_SIDE_INSET)).abs() < 0.5,
+            "{fits}"
+        );
+        assert!(
+            (fits - scrolls - PANE_SCROLL_ROOM).abs() < 0.5,
+            "{fits} vs {scrolls}"
+        );
     }
 
     /// The room is the thin scrollbar's full width plus the gap.

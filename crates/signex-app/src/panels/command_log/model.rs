@@ -16,7 +16,7 @@ use signex_types::schematic::SelectedItem;
 /// The most rows the log keeps; the oldest goes first.
 pub const MAX_ROWS: usize = 5000;
 
-/// The client name the CLI gives on the agent socket (`docs/CLI.md`).
+/// The client name a CLI row (a headless run's) shows (`docs/CLI.md`).
 pub const CLI_CLIENT: &str = "signex-cli";
 
 /// The argument a GUI row shows a finished operation's input under: its
@@ -93,13 +93,11 @@ impl LogSource {
         Some(Self::Extension { name })
     }
 
-    /// The source of an agent request from `client` (process `pid`): the CLI
-    /// names itself `signex-cli`, every other client is an agent.
+    /// The source of a request from the agent socket's client `client`
+    /// (process `pid`): an agent, whatever name it gives itself, `signex-cli`
+    /// included (#3685). The name is a label; only a headless run is the CLI.
     pub fn of_agent(client: Option<String>, pid: Option<u32>) -> Self {
-        match client {
-            Some(name) if name == CLI_CLIENT => Self::Cli { pid },
-            client => Self::Agent { client, pid },
-        }
+        Self::Agent { client, pid }
     }
 
     pub fn kind(&self) -> SourceKind {
@@ -329,7 +327,7 @@ impl LogRow {
     }
 
     /// The text of the source filter's query: label, id and arguments.
-    fn haystack(&self) -> String {
+    fn haystack(&self) -> Arc<str> {
         // A search key, never shown, so no language case rules apply.
         // ast-grep-ignore: no-case-in-view
         format!(
@@ -340,6 +338,7 @@ impl LogRow {
             self.result_line.as_deref().unwrap_or_default()
         )
         .to_lowercase()
+        .into()
     }
 
     /// One JSON Lines record of the saved log.
@@ -405,8 +404,19 @@ pub enum JumpTarget {
     Point((f64, f64)),
 }
 
-/// `[x, y]` of two numbers, or the `x,y` text a CLI operand gives.
+/// Whether a `revert` row gave `allow_older=true` (#3895).
+fn allows_older(row: &LogRow) -> bool {
+    match row.operands.get("allow_older") {
+        Some(Value::Bool(on)) => *on,
+        Some(Value::String(text)) => text == "true",
+        _ => false,
+    }
+}
+
+/// `[x, y]` of two numbers, or the `x,y` text a CLI operand gives; `None`
+/// for a coordinate that is not a finite number.
 fn point_of(value: &Value) -> Option<(f64, f64)> {
+    use signex_types::numeric::parse_finite_f64;
     match value {
         Value::Array(items) => match items.as_slice() {
             [x, y] => Some((x.as_f64()?, y.as_f64()?)),
@@ -414,7 +424,7 @@ fn point_of(value: &Value) -> Option<(f64, f64)> {
         },
         Value::String(text) => {
             let (x, y) = text.split_once(',')?;
-            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+            Some((parse_finite_f64(x).ok()?, parse_finite_f64(y).ok()?))
         }
         _ => None,
     }
@@ -546,9 +556,15 @@ impl LogCounts {
 }
 
 /// The session's log.
+///
+/// The panel gets a copy after every change (#3734). The row list and the
+/// maps by row number sit behind an `Arc` each, so a copy shares them, and a
+/// change that touches no row (a filter keystroke, a pick, a flash) copies
+/// none of them. A row change copies the pointer list once, because the
+/// panel still holds the previous one.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CommandLog {
-    rows: VecDeque<Arc<LogRow>>,
+    rows: Arc<VecDeque<Arc<LogRow>>>,
     next_seq: u64,
     /// While paused nothing is recorded.
     pub paused: bool,
@@ -561,7 +577,11 @@ pub struct CommandLog {
     /// or cancelled (#3290): its result line is written when the part lands.
     placing: Option<u64>,
     /// What each row that acted on a selection acted on, by its number.
-    targets: BTreeMap<u64, Arc<RecordedTargets>>,
+    targets: Arc<BTreeMap<u64, Arc<RecordedTargets>>>,
+    /// Each row's lowercased search text by its number, built when the row
+    /// or its searched text changes, not on every filter pass. Shared like
+    /// the rows, so the panel's copy of the log copies no text.
+    haystacks: Arc<BTreeMap<u64, Arc<str>>>,
 }
 
 impl CommandLog {
@@ -590,6 +610,9 @@ impl CommandLog {
         row.undone_at = None;
         if !row.outcome.is_failed() {
             match row.command.as_str() {
+                // With `allow_older` a revert may land a new step instead of
+                // taking back the newest (#3895): no row is marked.
+                "revert" if allows_older(&row) => {}
                 // An agent's `revert` takes back the newest step of its
                 // document, as an undo does (#2692).
                 "undo" | "revert" => self.mark_undone(row.document.as_ref(), row.at),
@@ -597,19 +620,37 @@ impl CommandLog {
                 _ => {}
             }
         }
-        self.rows.push_back(Arc::new(row));
-        while self.rows.len() > MAX_ROWS {
-            if let Some(gone) = self.rows.pop_front() {
-                self.targets.remove(&gone.seq);
+        let haystacks = Arc::make_mut(&mut self.haystacks);
+        haystacks.insert(row.seq, row.haystack());
+        let rows = Arc::make_mut(&mut self.rows);
+        rows.push_back(Arc::new(row));
+        while rows.len() > MAX_ROWS {
+            if let Some(gone) = rows.pop_front() {
+                if self.targets.contains_key(&gone.seq) {
+                    Arc::make_mut(&mut self.targets).remove(&gone.seq);
+                }
+                haystacks.remove(&gone.seq);
             }
         }
         Some(self.next_seq)
     }
 
+    /// The row at `at` in the list, to change: the list and that row are
+    /// copied only if the panel's copy still shares them.
+    fn row_at_mut(&mut self, at: usize) -> Option<&mut LogRow> {
+        Arc::make_mut(&mut self.rows).get_mut(at).map(Arc::make_mut)
+    }
+
+    /// Row `seq`, to change. A number not in the log copies nothing.
+    fn row_mut(&mut self, seq: u64) -> Option<&mut LogRow> {
+        let at = self.rows.iter().position(|row| row.seq == seq)?;
+        self.row_at_mut(at)
+    }
+
     /// Keep what row `seq` acted on, for Replay.
     pub fn keep_targets(&mut self, seq: u64, targets: RecordedTargets) {
         if self.row(seq).is_some() {
-            self.targets.insert(seq, Arc::new(targets));
+            Arc::make_mut(&mut self.targets).insert(seq, Arc::new(targets));
         }
     }
 
@@ -623,12 +664,13 @@ impl CommandLog {
         let Some(document) = document else {
             return;
         };
-        if let Some(row) = self.rows.iter_mut().rev().find(|row| {
+        let newest = self.rows.iter().rposition(|row| {
             row.can_be_undone()
                 && row.undone_at.is_none()
                 && row.document.as_ref() == Some(document)
-        }) {
-            Arc::make_mut(row).undone_at = Some(at);
+        });
+        if let Some(row) = newest.and_then(|index| self.row_at_mut(index)) {
+            row.undone_at = Some(at);
         }
     }
 
@@ -639,39 +681,45 @@ impl CommandLog {
         };
         let latest = self
             .rows
-            .iter_mut()
-            .filter(|row| row.undone_at.is_some() && row.document.as_ref() == Some(document))
-            .max_by_key(|row| (row.undone_at, row.seq));
-        if let Some(row) = latest {
-            Arc::make_mut(row).undone_at = None;
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.undone_at.is_some() && row.document.as_ref() == Some(document))
+            .max_by_key(|(_, row)| (row.undone_at, row.seq))
+            .map(|(index, _)| index);
+        if let Some(row) = latest.and_then(|index| self.row_at_mut(index)) {
+            row.undone_at = None;
         }
     }
 
     /// Show `value` under the recorded argument `name` of row `seq`.
     pub fn set_recorded(&mut self, seq: u64, name: &str, value: Value) {
-        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).operands.insert(name.to_string(), value);
+        if let Some(row) = self.row_mut(seq) {
+            row.operands.insert(name.to_string(), value);
+            let text = row.haystack();
+            Arc::make_mut(&mut self.haystacks).insert(seq, text);
         }
     }
 
     /// Row `seq` acted on `document`.
     pub fn set_document(&mut self, seq: u64, document: Option<PathBuf>) {
-        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).document = document;
+        if let Some(row) = self.row_mut(seq) {
+            row.document = document;
         }
     }
 
     /// Change the outcome of row `seq` (an agent request answered late).
     pub fn settle(&mut self, seq: u64, outcome: LogOutcome) {
-        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).outcome = outcome;
+        if let Some(row) = self.row_mut(seq) {
+            row.outcome = outcome;
         }
     }
 
     /// Show `line` under the command of row `seq`.
     pub fn set_result_line(&mut self, seq: u64, line: String) {
-        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).result_line = Some(line);
+        if let Some(row) = self.row_mut(seq) {
+            row.result_line = Some(line);
+            let text = row.haystack();
+            Arc::make_mut(&mut self.haystacks).insert(seq, text);
         }
     }
 
@@ -724,10 +772,11 @@ impl CommandLog {
 
     /// Empty the log. Numbering goes on.
     pub fn clear(&mut self) {
-        self.rows.clear();
+        self.rows = Arc::default();
         self.placing = None;
         self.awaiting.clear();
-        self.targets.clear();
+        self.targets = Arc::default();
+        self.haystacks = Arc::default();
     }
 
     /// Whether the view-command switch leaves `row` in.
@@ -754,7 +803,13 @@ impl CommandLog {
                     .as_ref()
                     .is_none_or(|document| row.document.as_ref() == Some(document))
             })
-            .filter(|row| query.is_empty() || row.haystack().contains(&query))
+            .filter(|row| {
+                query.is_empty()
+                    || self
+                        .haystacks
+                        .get(&row.seq)
+                        .is_some_and(|text| text.contains(&query))
+            })
             .collect()
     }
 
@@ -876,11 +931,70 @@ mod tests {
         assert_eq!(log.rows().last().map(|r| r.seq), Some(MAX_ROWS as u64 + 3));
     }
 
+    /// The panel gets a copy of the log after every change (#3734): the copy
+    /// shares each row and its search text instead of copying them.
     #[test]
-    fn a_cli_client_is_the_cli_and_any_other_an_agent() {
+    fn a_copy_of_the_log_shares_every_row_and_its_search_text() {
+        let mut log = CommandLog::default();
+        let seq = log.record(gui("place_wire")).expect("recorded");
+        log.set_result_line(seq, "1 wire".into());
+        let copy = log.clone();
+        let shared_row = log
+            .rows
+            .iter()
+            .zip(copy.rows.iter())
+            .all(|(a, b)| Arc::ptr_eq(a, b));
+        assert!(shared_row, "the rows are shared");
+        assert!(
+            Arc::ptr_eq(&log.haystacks[&seq], &copy.haystacks[&seq]),
+            "the search text is shared, not copied"
+        );
+    }
+
+    /// #3734 — a copy of the log copies neither the row list nor the maps by
+    /// row number, and a change that touches no row (a filter keystroke)
+    /// keeps them shared. A row change copies only the list it changes.
+    #[test]
+    fn a_change_that_touches_no_row_keeps_the_copys_lists_shared() {
+        let mut log = CommandLog::default();
+        for command in ["place_wire", "rotate", "move"] {
+            let seq = log.record(gui(command)).expect("recorded");
+            log.keep_targets(seq, RecordedTargets::Sheet(Vec::new()));
+        }
+        let copy = log.clone();
+        log.filters.query = "wire".into();
+        log.toggle_source(SourceKind::Cli);
+        log.set_result_line(999, "no such row".into());
+        assert!(Arc::ptr_eq(&log.rows, &copy.rows), "row list shared");
+        assert!(Arc::ptr_eq(&log.targets, &copy.targets), "targets shared");
+        assert!(
+            Arc::ptr_eq(&log.haystacks, &copy.haystacks),
+            "search texts shared"
+        );
+
+        let first = log.rows().next().map(|row| row.seq).expect("a row");
+        log.set_result_line(first, "1 wire".into());
+        assert!(!Arc::ptr_eq(&log.rows, &copy.rows), "the list is copied");
+        assert!(
+            Arc::ptr_eq(&log.targets, &copy.targets),
+            "targets untouched"
+        );
+        assert_eq!(copy.row(first).and_then(|r| r.result_line.clone()), None);
+        assert_eq!(
+            log.row(first).and_then(|r| r.result_line.as_deref()),
+            Some("1 wire")
+        );
+    }
+
+    #[test]
+    fn a_socket_client_is_an_agent_whatever_name_it_gives() {
+        // #3685: the name is the client's own word, never its class.
         assert_eq!(
             LogSource::of_agent(Some("signex-cli".into()), Some(7)),
-            LogSource::Cli { pid: Some(7) }
+            LogSource::Agent {
+                client: Some("signex-cli".into()),
+                pid: Some(7)
+            }
         );
         assert_eq!(
             LogSource::of_agent(Some("bringup-script".into()), None).kind(),
@@ -905,10 +1019,7 @@ mod tests {
         ));
         log.record(LogRow {
             outcome: LogOutcome::Failed("E_LOCKED: U3 is locked".into()),
-            ..row(
-                "move_component",
-                LogSource::of_agent(Some(CLI_CLIENT.into()), None),
-            )
+            ..row("move_component", LogSource::Cli { pid: None })
         });
         assert_eq!(ids(&log), ["place_wire", "set_param", "move_component"]);
 
@@ -948,10 +1059,7 @@ mod tests {
         let mut log = CommandLog::default();
         log.record(undoable("place_wire"));
         log.record(row("list_documents", LogSource::of_agent(None, None)));
-        log.record(row(
-            "check_erc",
-            LogSource::of_agent(Some(CLI_CLIENT.into()), None),
-        ));
+        log.record(row("check_erc", LogSource::Cli { pid: None }));
         log.record(LogRow {
             outcome: LogOutcome::Failed("No schematic is open".into()),
             ..gui("place_bus")
@@ -1127,6 +1235,15 @@ mod tests {
             Some(JumpTarget::Point((1.5, 2.0)))
         );
         assert_eq!(jump(json!({"path": "/x"})), None);
+    }
+
+    /// A NaN centre would break the camera until the next fit.
+    #[test]
+    fn jump_refuses_a_point_that_is_not_finite() {
+        let jump = |args: Value| with_args(gui("x"), args).jump_target();
+        for at in ["NaN, 2", "1, inf", "-infinity,0", "1e999, 1"] {
+            assert_eq!(jump(json!({ "at": at })), None, "{at}");
+        }
     }
 
     #[test]

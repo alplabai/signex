@@ -58,6 +58,10 @@ fn edit(
         Ok(id) => id,
         Err(reason) => return refused(reason),
     };
+    // A held project is a refusal, not an edit that changed nothing (#3743).
+    if let Some(reason) = app.refuse_if_project_leased(id, crate::extension::EditKind::Edit) {
+        return refused(reason);
+    }
     if let ProjectSectionCommand::SetVersionControl { on } = command
         && let Some(reason) = app.version_control_refusal(id, on)
     {

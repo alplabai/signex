@@ -1,5 +1,10 @@
 # Renames and deletes off the UI thread (#859)
 
+This page describes today's code. The decided end state (one write ledger,
+path operations as composite effects, `SaveBarrier` removed) and the
+walkthroughs of the four path operations are in
+[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1).
+
 ## Registry (`app/path_ops.rs`)
 
 Filesystem moves and deletes that run off the UI thread (#859).
@@ -177,7 +182,8 @@ unsaved parked sheet's undo groups with it.
 
 **Undo until you save** (Caner, 2026-11-22). One undo restores every sheet of a
 run while each is still in memory. A clean save of a tabless sheet releases its
-engine, including the blocking save of Exclude from Project. A later undo or redo of the group is then refused whole, before any sheet
+engine, including the Save of the Exclude from Project prompt, which writes
+through Save All (#3734). A later undo or redo of the group is then refused whole, before any sheet
 moves, with one Messages line naming the sheets; the same holds for a sheet
 reopened since (a fresh history) or trimmed past the undo depth. A sheet with an
 open tab keeps its engine through the save, so it keeps its undo. If only the

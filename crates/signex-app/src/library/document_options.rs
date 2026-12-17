@@ -15,7 +15,7 @@
 //! `LibraryState::document_options.is_some()`.
 
 use iced::widget::{Space, column, container, pick_list, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
@@ -172,18 +172,8 @@ fn sheet_color<'a>(
     let selected = crate::choice::chosen(&choices, &picked);
     let fill = picked.to_color();
     let edge = resolve(tokens).line_strong;
-    let swatch = container(Space::new().width(SWATCH).height(SWATCH)).style(move |_: &Theme| {
-        container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: (SWATCH / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        }
-    });
+    let swatch = container(Space::new().width(SWATCH).height(SWATCH))
+        .style(crate::kit::surface::framed(Some(fill), edge, SWATCH / 2.0));
     let picker = pick_list(selected, choices, |c: &Choice<SheetColor>| c.label.clone())
         .graphite()
         .on_select(|c: Choice<SheetColor>| LibraryMessage::DocumentOptionsSetSheetColor(c.value))
@@ -236,8 +226,8 @@ fn grid_switch<'a>(
             .size(TS.body)
             .color(theme_ext::text_primary(tokens)),
     )
-    .padding(0)
-    .style(|_: &Theme, _| signex_widgets::button::Style::default())
+    .padding(iced::Padding::ZERO)
+    .style(crate::kit::button::bare)
     .on_press(LibraryMessage::DocumentOptionsToggleGrid);
     row![
         toggle_switch(

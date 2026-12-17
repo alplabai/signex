@@ -17,7 +17,7 @@ use super::JobDocMsg;
 use super::operands::{check_job_file, job_refusal, path_operand, text_operand};
 use super::tab::edit::{fresh_output_name, kind_base_name};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::output_job::file::{edit_output_job, read_output_job, write_output_job};
+use crate::app::output_job::file::{create_output_job, edit_output_job, read_output_job};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -133,7 +133,7 @@ impl Signex {
             Ok(answer) => CommandOutcome::Answered(answer),
             Err(why) => job_refusal(&job, why),
         };
-        self.finish_waiting_command(waiting, &job, move |_| outcome)
+        self.finish_completed_command(waiting, &job, move |_| outcome)
     }
 
     /// `read_output_job`'s answer for a held job: its content and its run.
@@ -189,10 +189,11 @@ pub(crate) fn new_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = job.clone();
     let task = Task::perform(
         crate::app::path_op_jobs::run_blocking(move || {
-            if path.exists() {
+            let created =
+                create_output_job(&path, &OutputJob::default()).map_err(|e| e.to_string())?;
+            if !created {
                 return Err(format!("{} exists already", path.display()));
             }
-            write_output_job(&path, &OutputJob::default()).map_err(|e| e.to_string())?;
             Ok(json!({"job": path.display().to_string(), "created": true}))
         }),
         move |result| {

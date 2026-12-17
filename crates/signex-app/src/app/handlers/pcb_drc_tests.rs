@@ -1,6 +1,7 @@
 //! #2307 step 2a - which rule layers a DRC run takes its severities from.
 
 use signex_drc::{DrcSeverities, ViolationKind};
+use signex_i18n::RenderTranslatable;
 use signex_types::project::{DrcRuleSet, ProjectRules};
 use signex_types::violation::Severity;
 
@@ -20,7 +21,7 @@ fn project_without_rules() -> Signex {
         sheet_with_net("R1", "NET_A", &[]),
     );
     app.document_state.active_path = Some(top);
-    app.ui_state.machine_drc_rules = set("builtin::clearance", "warning");
+    app.document_state.machine_rules.drc = set("builtin::clearance", "warning");
     app
 }
 
@@ -31,7 +32,7 @@ fn clearance(app: &Signex) -> Option<Severity> {
         .document_state
         .active_document_project()
         .and_then(|p| p.data.rules.as_ref());
-    drc_severities(rules, &app.ui_state.machine_drc_rules).of(ViolationKind::Clearance)
+    drc_severities(rules, &app.document_state.machine_rules.drc).of(ViolationKind::Clearance)
 }
 
 fn stores_rules(app: &Signex) -> bool {
@@ -57,7 +58,7 @@ fn storing_erc_rules_in_the_project_keeps_the_drc_severities() {
 #[test]
 fn storing_erc_rules_without_machine_drc_rules_writes_no_drc_key() {
     let mut app = project_without_rules();
-    app.ui_state.machine_drc_rules = DrcRuleSet::default();
+    app.document_state.machine_rules.drc = DrcRuleSet::default();
     let _ = app.handle_store_erc_rules_in_project();
     let rules = app
         .document_state
@@ -162,7 +163,11 @@ fn a_run_says_the_text_messages_then_the_classes_a_rule_lowers() {
     let (report, _) = super::pcb_drc::run_check(&board, &[hv.clone()], &layers).unwrap();
     // A syntax error drops the whole text: nothing is lowered.
     assert_eq!(report.rules.notes.len(), 1, "{:?}", report.rules.notes);
-    assert!(report.rules.notes[0].starts_with("DRC DSL (profile): "));
+    assert!(
+        report.rules.notes[0]
+            .render_en_us()
+            .starts_with("DRC DSL (profile): ")
+    );
 
     let layers = super::pcb_drc::Layers {
         profile: Some(DrcRuleSet {
@@ -177,10 +182,79 @@ fn a_run_says_the_text_messages_then_the_classes_a_rule_lowers() {
     };
     let (report, _) = super::pcb_drc::run_check(&board, &[hv], &layers).unwrap();
     assert_eq!(
-        report.rules.notes,
+        report
+            .rules
+            .notes
+            .iter()
+            .map(RenderTranslatable::render_en_us)
+            .collect::<Vec<_>>(),
         [
             "DRC DSL (profile): line 2, column 34: rule 'z': a limit of 0 checks nothing for this rule's scope",
             "DRC rule 'base' lowers net class 'HV' clearance 0.5 \u{2192} 0.15 mm",
         ]
+    );
+}
+
+/// #3764: the summary line says a skipped board-edge check in the
+/// catalog's words, not in text written into the code.
+#[test]
+fn the_summary_says_an_unchecked_board_edge_from_the_catalog() {
+    let report = signex_drc::DrcReport {
+        rules: signex_drc::DrcRules::new(200_000),
+        violations: Vec::new(),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
+    };
+    let tail = signex_drc::notes::summary_edge_not_checked().render_en_us();
+    let summary = super::pcb_drc::summary_line(&report);
+    assert!(summary.ends_with(&tail), "{summary}");
+    assert_eq!(summary.matches(&tail).count(), 1, "{summary}");
+}
+
+/// #3736 (app-handlers-3-9): a finished run's report is moved into the
+/// state, not copied. Its violation list keeps the buffer it landed with; a
+/// copy of an empty list would hold none.
+#[test]
+fn a_landed_report_is_kept_without_a_copy() {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use crate::app::state::DrcInput;
+    use crate::app::{Message, PcbMsg};
+
+    let (mut app, _boot) = Signex::new();
+    let path = std::env::temp_dir().join("signex-drc-landed.snxpcb");
+    let generation = app.document_state.begin_pcb_drc(DrcInput {
+        path: path.clone(),
+        revision: 0,
+        net_classes: Vec::new(),
+    });
+    let report = signex_drc::DrcReport {
+        rules: signex_drc::DrcRules::new(200_000),
+        violations: Vec::with_capacity(8),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: None,
+    };
+    let landed = report.violations.as_ptr();
+
+    let _ = app.update(Message::Pcb(PcbMsg::DrcFinished {
+        generation,
+        loose: false,
+        result: Arc::new(Ok((report, BTreeMap::new()))),
+    }));
+
+    let done = app
+        .document_state
+        .pcb_drc
+        .done_for(&path)
+        .expect("the run landed");
+    assert_eq!(
+        done.report.violations.as_ptr(),
+        landed,
+        "the report was copied on its way into the state"
     );
 }

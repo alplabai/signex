@@ -48,14 +48,19 @@ pub mod document_tabs;
 mod document_tabs_tests;
 mod document_tiling;
 pub mod drawing_order;
+pub(crate) mod dxf_text;
 pub mod editing_commands;
 pub mod erc;
 pub mod find_replace;
 pub mod find_similar;
+#[cfg(test)]
+mod footprint_canvas_click;
 mod footprint_layer_notice;
 #[cfg(test)]
 mod footprint_select_all_tests;
 pub(crate) mod grid_snap_popover;
+#[cfg(feature = "input-bench")]
+mod input_bench;
 mod intro_wrap;
 pub(in crate::app) mod keymap_mod_prompt;
 pub(crate) mod length_matching;
@@ -78,10 +83,23 @@ mod pane_views_tests;
 mod parameter_closed_sheets;
 pub mod parameter_manager;
 pub mod paste;
+mod pcb_board_job;
+#[cfg(test)]
+mod pcb_board_job_drop_tests;
+#[cfg(test)]
+mod pcb_board_job_failure_tests;
+#[cfg(test)]
+mod pcb_board_job_panel_tests;
+#[cfg(test)]
+mod pcb_board_job_tab_tests;
+#[cfg(test)]
+pub(crate) mod pcb_board_job_tests;
 pub mod pcb_drc;
 pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
 pub(crate) mod pcb_drc_fix;
+#[cfg(test)]
+mod pcb_drc_note_parity_tests;
 mod pcb_drc_results;
 #[cfg(test)]
 mod pcb_drc_results_tests;
@@ -107,10 +125,14 @@ mod pcb_board_panel;
 mod pcb_board_store_tests;
 mod pcb_clipboard;
 #[cfg(test)]
+mod pcb_clipboard_footprint_layer_tests;
+#[cfg(test)]
 mod pcb_clipboard_kinds_tests;
 #[cfg(test)]
 mod pcb_clipboard_tests;
 pub(crate) mod pcb_component;
+#[cfg(test)]
+mod pcb_drag_first_step_tests;
 #[cfg(test)]
 mod pcb_drc_tests;
 mod pcb_edit;
@@ -126,6 +148,7 @@ mod pcb_item_move_tests;
 pub(crate) mod pcb_layer_stack;
 pub(crate) mod pcb_layer_strip;
 mod pcb_layers_panel;
+mod pcb_move_refusal;
 mod pcb_net_focus;
 #[cfg(test)]
 mod pcb_net_focus_tests;
@@ -183,6 +206,13 @@ mod requirements_check;
 pub(crate) use requirements_check::REQUIREMENTS_CHECK;
 pub(crate) use requirements_check::board_path as project_board_path;
 pub(crate) use requirements_check::bom::{BomInputs, project_boms};
+#[cfg(test)]
+mod pipeline_check_tests;
+mod schematic_gpu;
+#[cfg(test)]
+mod schematic_gpu_tests;
+#[cfg(test)]
+mod selection_hit_tests;
 pub mod selection_transform;
 pub mod selection_workflow;
 pub mod window_controls;

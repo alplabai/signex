@@ -56,6 +56,7 @@ impl Signex {
         Task::perform(
             async move {
                 let written = target.clone();
+                // ast-grep-ignore: no-raw-blocking-spawn (save_stored_report does file IO itself; census edit rule)
                 let saved = tokio::task::spawn_blocking(move || save_stored_report(&dir, &written))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()));
@@ -103,9 +104,11 @@ impl Signex {
         let opener = self.ui_state.io.opener;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || opener.view(&md).map_err(|e| e.to_string()))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
+                crate::io_ports::worker::run_job(move || {
+                    opener.view(&md).map_err(|e| e.to_string())
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
             },
             |opened| dialog_message(ImportDialogMsg::ReportOpened(opened)),
         )
@@ -153,7 +156,7 @@ impl Signex {
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         Task::perform(
             async move {
-                let read = tokio::task::spawn_blocking(move || read_stored_report(&dir))
+                let read = crate::io_ports::worker::run_job(move || read_stored_report(&dir))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()));
                 (file, read)

@@ -157,6 +157,7 @@ fn sheet_entry_findings(child_labels: &[(&str, LabelType)]) -> Vec<Violation> {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
     let mut child = sheet(child_labels);
     child

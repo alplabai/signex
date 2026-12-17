@@ -1,23 +1,14 @@
 //! End to end (#3111): `signex-cli library check` and its exit codes.
 
-#![allow(
-    clippy::disallowed_methods,
-    reason = "the tests run the signex-cli binary as a child process"
-)]
+use crate::support;
 
 use std::path::Path;
-use std::process::Command;
 
 fn check(args: &[&str]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
-        .arg("library")
-        .args(args)
-        .output()
-        .expect("run signex-cli");
-    (
-        out.status.code().expect("exit code"),
-        String::from_utf8(out.stdout).expect("utf-8 stdout"),
-    )
+    let mut full = vec!["library"];
+    full.extend_from_slice(args);
+    let out = support::run_cli(&full, "");
+    (out.code.expect("exit code"), out.stdout)
 }
 
 fn repo(rel: &str) -> String {

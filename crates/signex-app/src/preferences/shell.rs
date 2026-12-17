@@ -8,16 +8,18 @@
 //! defaults, on the pages [`PrefNav::restores_defaults`] names (#2627).
 
 use super::graphite_fields::{
-    extension_nav_matches, group_messages, nav_matches, nav_search, page_name,
+    extension_nav_matches, group_messages, hardware_acceleration_matches, nav_matches, nav_search,
+    page_name,
 };
 use super::setting_row::{hairline, medium};
 use super::{PrefMsg, PrefNav, PrefsView, SP, TS, build_content, build_prefs_file_banner};
 use crate::app::view::dialogs::{PREFERENCES_HEADER_H, graphite_header_closing};
+use crate::kit::{inset, note_face, surface};
 use crate::styles::{
     self, DialogButtonKind, PillTone, Radii, chrome_px, dialog_button, ti, tokens,
 };
 use iced::widget::{Column, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, tooltip};
@@ -96,10 +98,14 @@ fn graphite_nav<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
         .preference_pages()
         .filter(|page| extension_nav_matches(i18n, page.name, query))
         .map(|page| PrefNav::Extension(page.index));
+    let gpu_offered = v.schematic_gpu.is_offered();
     let items: Vec<PrefNav> = PrefNav::ALL
         .iter()
         .copied()
-        .filter(|&n| nav_matches(i18n, n, query))
+        .filter(|&n| {
+            nav_matches(i18n, n, query)
+                || (gpu_offered && hardware_acceleration_matches(i18n, n, query))
+        })
         .chain(extension_pages)
         .collect();
     for item in items {
@@ -135,10 +141,7 @@ fn graphite_nav<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
     )
     .width(Length::Fixed(GRAPHITE_NAV_W))
     .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(bg)),
-        ..container::Style::default()
-    })
+    .style(surface::fill(Some(bg)))
     .boxed()
 }
 
@@ -176,30 +179,22 @@ fn nav_row<'a>(
     }
     button(
         container(line)
-            .padding([0.0, SP.m])
+            .padding(inset::horizontal(SP.m))
             .height(Length::Fill)
             .align_y(iced::alignment::Vertical::Center)
             .width(Length::Fill),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .height(Length::Fixed(NAV_ROW_H))
     .on_press(PrefMsg::Nav(item))
-    .style(move |_: &Theme, status: button::Status| button::Style {
-        background: if active {
-            Some(Background::Color(selected))
-        } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-            Some(Background::Color(hover))
-        } else {
-            None
-        },
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    })
+    .style(note_face::selectable_row(
+        active,
+        selected,
+        hover,
+        ink,
+        iced::border::rounded(Radii::GRAPHITE.control),
+    ))
     .boxed()
 }
 
@@ -215,14 +210,7 @@ fn dirty_dot<'a>(t: &ThemeTokens, i18n: &I18n, on_selected: bool) -> Element<'a,
     let dot = container(Space::new())
         .width(Length::Fixed(DIRTY_DOT))
         .height(Length::Fixed(DIRTY_DOT))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(accent)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(Some(accent), Radii::GRAPHITE.pill));
     tooltip(
         dot,
         container(text(t!(i18n, ids::PREFERENCES_UNSAVED)).size(TS.caption))
@@ -302,7 +290,7 @@ fn graphite_footer<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
             .boxed(),
         FooterNote::Unsaved => {
             container(text(t!(v.i18n, ids::PREFERENCES_UNSAVED)).size(TS.caption))
-                .padding([0.0, SP.m])
+                .padding(inset::horizontal(SP.m))
                 .height(Length::Fixed(FOOTER_PILL_H))
                 .align_y(iced::alignment::Vertical::Center)
                 .style(styles::pill(t, PillTone::Warn))
@@ -371,10 +359,7 @@ fn graphite_footer<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
     )
     .padding([SP.m, SP.l])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(chrome)),
-        ..container::Style::default()
-    })
+    .style(surface::fill(Some(chrome)))
     .boxed()
 }
 

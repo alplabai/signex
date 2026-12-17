@@ -63,7 +63,7 @@ async fn download_and_install(
     let client = reqwest::Client::new();
     let archive = fetch(&client, pin.url, pin.bytes.saturating_add(pin.bytes / 10)).await?;
     let signature = fetch(&client, pin.signature_url, SIGNATURE_BYTES).await?;
-    tokio::task::spawn_blocking(move || {
+    crate::io_ports::worker::run_job(move || {
         install_from_archive(&archive, &signature, pin, &data_dir)
             .map(|runtime| RuntimeState::Ready(Arc::new(runtime)))
             .map_err(|error| error.to_string())

@@ -42,7 +42,6 @@ pub(super) fn beside<'a>(
 ) -> Element<'a, LibraryMessage> {
     let Some(mark) = mark else { return cell };
     iced::widget::Row::new()
-        .spacing(0)
         .width(Length::Fill)
         .align_y(iced::Alignment::Center)
         .push(cell)

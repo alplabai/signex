@@ -1,0 +1,199 @@
+//! A timing figure on the preview page (#3522, mockup row 230 state 8): a
+//! click moves the cursor to its block; a right-click opens its menu, Copy
+//! as SVG, Save SVG… and Show in source. The SVG is drawn from the text as
+//! typed, in the print theme on a transparent background (Q-N8); a block
+//! whose source does not read has none and Messages says why.
+
+use std::path::PathBuf;
+
+use iced::Task;
+use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
+use signex_notebook::PagePoint;
+use signex_notebook::timing::timing_blocks;
+
+use super::command::{svg_of, write_svg};
+use super::{FigureMenu, TimingMsg};
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+
+fn out(msg: TimingMsg) -> Message {
+    Message::from(crate::app::notebook_tab::NotebookMsg::Timing(msg))
+}
+
+impl Signex {
+    /// A right-click on the timing figure `label`: its menu opens at `at`.
+    pub(in crate::app::notebook_tab) fn open_timing_figure_menu(
+        &mut self,
+        id: ProjectId,
+        label: String,
+        at: PagePoint,
+    ) {
+        if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
+            tab.preview.menu = None;
+            tab.timing.figure_menu = Some(FigureMenu { label, at });
+        }
+    }
+
+    /// The label of the open figure menu, which closes.
+    fn take_figure_label(&mut self, id: ProjectId) -> Option<String> {
+        let tab = self.ui_state.notebook_tabs.get_mut(&id)?;
+        tab.timing.figure_menu.take().map(|menu| menu.label)
+    }
+
+    /// Copy as SVG: drawn off the update thread, then put on the clipboard.
+    pub(super) fn timing_svg_copied(&mut self, id: ProjectId) -> Task<Message> {
+        let Some(label) = self.take_figure_label(id) else {
+            return Task::none();
+        };
+        let Some((doc, _)) = self.notebook_parts(id) else {
+            return Task::none();
+        };
+        let sources = doc.compile_sources();
+        Task::perform(
+            async move {
+                let svg = svg_of(&sources, &label);
+                (label, svg)
+            },
+            move |(label, svg)| {
+                out(TimingMsg::SvgDrawn {
+                    project_id: id,
+                    label,
+                    svg: std::sync::Arc::new(svg),
+                })
+            },
+        )
+    }
+
+    /// The SVG for Copy as SVG was drawn: onto the clipboard, or Messages
+    /// says why there is none.
+    pub(super) fn timing_svg_drawn(
+        &mut self,
+        label: &str,
+        svg: &Result<String, Translatable>,
+    ) -> Task<Message> {
+        match svg {
+            Ok(svg) => crate::io_ports::copy_text(svg.clone()),
+            Err(why) => {
+                let why = why.localized(&self.ui_state.i18n).into_string();
+                crate::diagnostics::log_info(
+                    t!(
+                        self.ui_state.i18n, ids::NOTEBOOK_TAB_TIMING_SVG_NONE,
+                        "label" => label, "why" => why
+                    )
+                    .into_string(),
+                );
+                Task::none()
+            }
+        }
+    }
+
+    /// Save SVG…: the save dialog, in the project folder, named after the
+    /// block.
+    pub(super) fn timing_svg_save_picked(&mut self, id: ProjectId) -> Task<Message> {
+        let Some(label) = self.take_figure_label(id) else {
+            return Task::none();
+        };
+        let folder = self
+            .document_state
+            .project_by_id(id)
+            .map(|project| project.dir().to_path_buf())
+            .unwrap_or_default();
+        let i18n = &self.ui_state.i18n;
+        let dialog = self
+            .ui_state
+            .io
+            .picker
+            .dialog()
+            .title_in(i18n, ids::NOTEBOOK_TAB_TIMING_SAVE_TITLE)
+            .filter_in(i18n, ids::NOTEBOOK_TAB_TIMING_SVG_FILTER, &["svg"])
+            .set_directory(folder)
+            .set_file_name(format!("{label}.svg"));
+        Task::perform(dialog.save_file(), move |path| {
+            out(TimingMsg::SvgPathPicked {
+                project_id: id,
+                label: label.clone(),
+                path,
+            })
+        })
+    }
+
+    /// The save dialog closed: draw the block and write it there, off the
+    /// update thread, through the atomic write; Messages says how it went.
+    /// The person picked the file, so it may replace one; never a Signex
+    /// document or a reserved place.
+    pub(super) fn timing_svg_path_picked(
+        &mut self,
+        id: ProjectId,
+        label: String,
+        path: Option<PathBuf>,
+    ) -> Task<Message> {
+        let Some(path) = path else {
+            return Task::none();
+        };
+        let Some(project) = self.document_state.project_by_id(id) else {
+            return Task::none();
+        };
+        let folder = project.dir().to_path_buf();
+        let i18n = self.ui_state.i18n.clone();
+        let path = match crate::app::notebook_project::export_path(&folder, &path, "svg") {
+            Ok(path) => path,
+            Err(why) => {
+                crate::diagnostics::log_info(why.localized(&i18n).into_string());
+                return Task::none();
+            }
+        };
+        let Some((doc, _)) = self.notebook_parts(id) else {
+            return Task::none();
+        };
+        let sources = doc.compile_sources();
+        Task::perform(
+            async move {
+                let shown = path.display().to_string();
+                let written = svg_of(&sources, &label)
+                    .map_err(|why| why.localized(&i18n).into_string())
+                    .and_then(|svg| write_svg(None, &path, &svg));
+                match written {
+                    Ok(()) => t!(
+                        i18n, ids::NOTEBOOK_TAB_TIMING_SVG_SAVED,
+                        "label" => label, "path" => shown
+                    ),
+                    Err(why) => t!(
+                        i18n, ids::NOTEBOOK_TAB_TIMING_SVG_FAILED,
+                        "label" => label, "path" => shown, "why" => why
+                    ),
+                }
+                .into_string()
+            },
+            |line| {
+                crate::diagnostics::log_info(line);
+                Message::noop()
+            },
+        )
+    }
+
+    /// Show in source, or a click on the figure: the cursor moves to the
+    /// `#wavedrom` line of the block `label` in the notebook file.
+    pub(in crate::app::notebook_tab) fn timing_block_shown(
+        &mut self,
+        id: ProjectId,
+        label: &str,
+    ) -> Task<Message> {
+        if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
+            tab.timing.figure_menu = None;
+        }
+        let Some((doc, _)) = self.notebook_parts(id) else {
+            return Task::none();
+        };
+        let (blocks, _) = timing_blocks(&doc.compile_sources());
+        let main = crate::app::notebook_tab::open::MAIN_FILE;
+        let Some(line) = blocks
+            .iter()
+            .find(|block| block.label == label && block.file == main)
+            .map(|block| block.line)
+        else {
+            return Task::none();
+        };
+        self.notebook_line_picked(id, line);
+        self.notebook_follow_cursor(id)
+    }
+}

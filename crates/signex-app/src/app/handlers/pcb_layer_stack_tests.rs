@@ -1123,5 +1123,44 @@ fn the_mask_thickness_over_laminate_applies_on_enter_in_the_tab_unit() {
     assert_eq!(facts(&app).finish.draft, None);
 }
 
+/// #3736 (app-handlers-3-5): a keystroke in a cell or the stackup name
+/// patches its draft into the facts shown instead of rebuilding them, a
+/// board scan per copper layer; the facts read as a rebuild would.
+#[test]
+fn a_keystroke_patches_the_draft_without_rebuilding_the_facts() {
+    use super::FACTS_BUILDS;
+    let builds = || FACTS_BUILDS.with(|builds| builds.get());
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), true);
+    let row = row_of(&facts(&app), StackLayerKind::Dielectric, 0);
+    let typed = |text: &str| LayerStackMsg::FieldTyped {
+        board: path.clone(),
+        row,
+        field: StackField::Thickness,
+        text: text.into(),
+    };
+    // The first event makes the manager's state this board's.
+    send(&mut app, typed("0"));
+
+    let before = builds();
+    send(&mut app, typed("0.5"));
+    type_stackup_name(&mut app, &path, "Fab A");
+    assert_eq!(builds() - before, 0, "a keystroke rebuilt the facts");
+
+    let shown = facts(&app);
+    assert_eq!(
+        shown
+            .drafts
+            .get(&(row, StackField::Thickness))
+            .map(String::as_str),
+        Some("0.5")
+    );
+    assert_eq!(shown.name_draft.as_deref(), Some("Fab A"));
+    assert_eq!(Some(shown), app.layer_stack_facts(), "as a rebuild reads");
+}
+
 #[path = "pcb_layer_stack_plating_tests.rs"]
 mod plating;
+
+#[path = "pcb_layer_stack_units_tests.rs"]
+mod units;

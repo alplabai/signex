@@ -44,6 +44,12 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("summary", OperandKind::Text),
     ("group", OperandKind::Text),
     ("documents", OperandKind::Text),
+    // #3895: `revert` takes back an older step nothing later depends on.
+    ("allow_older", OperandKind::Bool),
+    // #3894: `restore_revisions`, document to revision, and its consent to
+    // put back a document with unsaved changes.
+    ("revisions", OperandKind::Text),
+    ("allow_dirty", OperandKind::Bool),
     ("location", OperandKind::Path),
     ("make_folder", OperandKind::Bool),
     ("profile", OperandKind::Text),
@@ -177,6 +183,7 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("annotations", OperandKind::Text),
     ("contents", OperandKind::Bool),
     ("bookmarks", OperandKind::Bool),
+    ("block_source", OperandKind::Bool),
     ("python_source", OperandKind::Bool),
     // #2495: a key binding: the command id it runs, its key sequence and
     // the shortcut context it applies in.
@@ -393,6 +400,24 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     // board route commands.
     ("gloss_route", OperandKind::Text),
     ("gloss_pushed", OperandKind::Text),
+    // #3522: a lane of a sheet timing diagram, by its index from 0.
+    ("lane", OperandKind::Text),
+    // #3499: Remove Unused Pad Shapes takes a via's outer rings too.
+    ("include_outer", OperandKind::Bool),
+    // #3666: a net drawing policy, the sheets a sheet rule applies to, its
+    // least spacing, a keepout's place and size in mm, and a module's title
+    // and core part.
+    ("policy", OperandKind::Text),
+    ("applies", OperandKind::Text),
+    ("min_spacing", OperandKind::Text),
+    ("x", OperandKind::Text),
+    ("y", OperandKind::Text),
+    ("w", OperandKind::Text),
+    ("h", OperandKind::Text),
+    ("title", OperandKind::Text),
+    ("core", OperandKind::Text),
+    // #3720: a sketch entity by its id (`footprint_sketch_move`).
+    ("entity", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

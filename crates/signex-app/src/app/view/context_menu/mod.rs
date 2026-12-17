@@ -11,12 +11,19 @@ mod backdrop;
 mod board_menu;
 mod board_part_rows;
 mod components_row;
+mod device_sheet_rows;
 mod dock_tab;
 mod grid_picker;
 mod grid_preview;
 mod items;
 mod layer_set;
 mod layer_tab;
+mod layout_row_menu;
+mod layout_rows;
+#[cfg(test)]
+mod layout_rows_tests;
+// The ERC dialog's Layout page names the policies the same way (#3666).
+pub(in crate::app::view) use layout_rows::policy_label;
 mod menus;
 mod part_menu;
 mod placement;

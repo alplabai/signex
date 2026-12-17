@@ -39,7 +39,7 @@ impl Signex {
             .unwrap_or_default();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     use crate::fonts::project_fonts;
                     // The scan (if it has not landed) runs here, not in
                     // `update`: a project font may not take an installed name.
@@ -64,13 +64,7 @@ impl Signex {
                         crate::fonts::measure::add_font(Arc::new(file.bytes.to_vec()));
                         // Remembered for the process: a reopened project, or
                         // another one carrying the file, does not load it again.
-                        project_fonts::note_loaded(
-                            &file.path,
-                            project_fonts::LoadedContent {
-                                bytes: file.bytes.len() as u64,
-                                families: file.families.clone(),
-                            },
-                        );
+                        project_fonts::note_loaded(&file.path, file.loaded_content());
                     }
                     read
                 })

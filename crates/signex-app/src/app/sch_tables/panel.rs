@@ -31,6 +31,10 @@ impl Signex {
         if let AnnotationPanelMsg::Image(msg) = msg {
             return self.handle_image_panel(msg);
         }
+        // So has Properties ▸ Timing Diagram (#3522 W5).
+        if let AnnotationPanelMsg::Timing(msg) = msg {
+            return self.handle_timing_panel(msg);
+        }
         if self.is_dimension_tool_form_shown() {
             return self.handle_dimension_tool_panel(msg);
         }
@@ -73,7 +77,7 @@ impl Signex {
                 return self.dispatch_tables(TablesMsg::CsvExportRequested(id));
             }
             // Routed above.
-            AnnotationPanelMsg::Image(_) => {}
+            AnnotationPanelMsg::Image(_) | AnnotationPanelMsg::Timing(_) => {}
         }
         Task::none()
     }
@@ -91,6 +95,7 @@ impl Signex {
         let is_tool_paused_elsewhere = self.is_pause_of_another(None);
         let is_placement_form_idle = self.is_placement_form_idle_for(ctx.pre_placement.as_ref());
         let image = self.image_panel_state();
+        let timing_lanes = self.timing_lanes_view();
         let Some(engine) = self.document_state.active_engine() else {
             return AnnotationPanelState {
                 draft,
@@ -113,7 +118,11 @@ impl Signex {
             dimension_tool,
             is_tool_paused_elsewhere,
             is_placement_form_idle,
+            timing_lanes,
             image,
+            // Moved in by the refresh (`take_timing_panel_state`), so the
+            // Source field keeps its cursor.
+            timing: crate::panels::TimingPanelState::default(),
         }
     }
 }

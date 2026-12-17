@@ -27,25 +27,34 @@ impl Signex {
             let projects = self.all_document_entries().into_iter();
             entries.extend(projects.filter(|e| matches!(e.key, Some(DocumentKey::Project(_)))));
         }
+        let named = self.entry_named(entries, target);
         match target {
-            DocumentTarget::Id(id) => entries
-                .into_iter()
-                .find(|entry| entry.id == Some(*id))
-                .ok_or_else(|| format!("no document has the id {id}")),
+            DocumentTarget::Id(id) => named.ok_or_else(|| format!("no document has the id {id}")),
+            DocumentTarget::Path(text) => named
+                // A block diagram is not listed in its project: one in a
+                // project's folder is named by path, opened on demand.
+                .or_else(|| self.unopened_block_diagram(Path::new(text)))
+                .ok_or_else(|| format!("not an open or referenced document: {text}")),
+        }
+    }
+
+    /// The entry among `entries` that `target` names: by its id, or by its
+    /// path under the path's identity rule.
+    pub(crate) fn entry_named(
+        &self,
+        entries: Vec<DocumentEntry>,
+        target: &DocumentTarget,
+    ) -> Option<DocumentEntry> {
+        match target {
+            DocumentTarget::Id(id) => entries.into_iter().find(|entry| entry.id == Some(*id)),
             DocumentTarget::Path(text) => {
                 let given = Path::new(text);
                 let key = path_key_with(given, self.identity_fold_for(given));
-                entries
-                    .into_iter()
-                    .find(|entry| {
-                        entry.path.as_deref().is_some_and(|path| {
-                            path_key_with(path, self.identity_fold_for(path)) == key
-                        })
+                entries.into_iter().find(|entry| {
+                    (entry.path.as_deref()).is_some_and(|path| {
+                        path_key_with(path, self.identity_fold_for(path)) == key
                     })
-                    // A block diagram is not listed in its project: one in
-                    // a project's folder is named by path, opened on demand.
-                    .or_else(|| self.unopened_block_diagram(given))
-                    .ok_or_else(|| format!("not an open or referenced document: {text}"))
+                })
             }
         }
     }

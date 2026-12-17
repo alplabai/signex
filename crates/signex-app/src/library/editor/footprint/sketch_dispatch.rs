@@ -244,15 +244,51 @@ pub fn apply_sketch_role(
 
 /// `_with_warnings` companion to [`apply_sketch_role`] — captures the
 /// solver error into `state.solve_warnings` instead of propagating.
+/// Returns whether the role edit stands: `false` only when a named
+/// conflict reverted the sketch. Any other solve failure is reported but
+/// keeps the edit, so the caller must still treat the document as changed.
 pub fn apply_sketch_role_with_warnings(
     state: &mut FootprintEditorState,
     content: &mut FootprintContent,
     footprint: &mut Footprint,
     id: SketchEntityId,
     role: RoleTag,
-) {
-    if let Err(e) = apply_sketch_role(state, content, footprint, id, role) {
-        report_solve_failure(state, &e);
+) -> bool {
+    match apply_sketch_role(state, content, footprint, id, role) {
+        Ok(()) => true,
+        Err(e) => {
+            report_solve_failure(state, &e);
+            !was_reverted(&e)
+        }
+    }
+}
+
+/// The next free numeric pad designator: one past the highest numbered
+/// pad attr, not counting `except`'s own.
+pub(crate) fn next_pad_number(sketch: &SketchData, except: Option<SketchEntityId>) -> u32 {
+    sketch
+        .entities
+        .iter()
+        .filter(|e| Some(e.id) != except)
+        .filter_map(|e| e.pad.as_ref())
+        .filter_map(|attr| attr.number.parse::<u32>().ok())
+        .max()
+        .unwrap_or(0)
+        + 1
+}
+
+/// A pour on `layer` with the role's defaults.
+fn pour_on(layer: signex_types::pcb_layer::CopperLayer) -> signex_sketch::attr::PourAttr {
+    signex_sketch::attr::PourAttr {
+        layer: signex_types::pcb_layer::PcbLayer::Copper(layer),
+        net: None,
+        fill_type: Default::default(),
+        thermal_relief: signex_sketch::attr::ThermalRelief::default(),
+        clearance_expr: None,
+        min_thickness_expr: None,
+        priority: 0,
+        corners: Default::default(),
+        corner_size: 0.0,
     }
 }
 
@@ -263,7 +299,7 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
     use signex_sketch::attr::{
         BoardCutoutAttr, CourtyardAttr, KeepoutAttr, KeepoutKinds, MaskExcludeAttr,
         MaskOpeningAttr, PadAttr, PadKind, PadShape, PadSide, PasteApertureAttr,
-        PasteAperturePattern, PourAttr, SilkAttr, ThermalRelief,
+        PasteAperturePattern, SilkAttr,
     };
     use signex_sketch::entity::EntityKind;
     use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
@@ -276,15 +312,7 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
     // Snapshot the next pad designator before we mutate; counts every
     // pad attr OTHER than the target entity's, so re-assigning Pad to
     // an already-Pad entity yields the same number we just cleared.
-    let next_pad_num = sketch
-        .entities
-        .iter()
-        .filter(|e| e.id != id)
-        .filter_map(|e| e.pad.as_ref())
-        .filter_map(|attr| attr.number.parse::<u32>().ok())
-        .max()
-        .unwrap_or(0)
-        + 1;
+    let next_pad_num = next_pad_number(sketch, Some(id));
 
     let entity = match sketch.entities.iter_mut().find(|e| e.id == id) {
         Some(e) => e,
@@ -393,32 +421,8 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
                 layer: PcbLayer::Technical(TechnicalLayer::SolderMaskBottom),
             });
         }
-        RoleTag::PourTop => {
-            entity.pour = Some(PourAttr {
-                layer: PcbLayer::Copper(CopperLayer::Top),
-                net: None,
-                fill_type: Default::default(),
-                thermal_relief: ThermalRelief::default(),
-                clearance_expr: None,
-                min_thickness_expr: None,
-                priority: 0,
-                corners: Default::default(),
-                corner_size: 0.0,
-            });
-        }
-        RoleTag::PourBottom => {
-            entity.pour = Some(PourAttr {
-                layer: PcbLayer::Copper(CopperLayer::Bottom),
-                net: None,
-                fill_type: Default::default(),
-                thermal_relief: ThermalRelief::default(),
-                clearance_expr: None,
-                min_thickness_expr: None,
-                priority: 0,
-                corners: Default::default(),
-                corner_size: 0.0,
-            });
-        }
+        RoleTag::PourTop => entity.pour = Some(pour_on(CopperLayer::Top)),
+        RoleTag::PourBottom => entity.pour = Some(pour_on(CopperLayer::Bottom)),
         RoleTag::PasteApertureTop => {
             entity.paste_aperture = Some(PasteApertureAttr {
                 layer: PcbLayer::Technical(TechnicalLayer::PasteTop),
@@ -448,19 +452,7 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
             });
             entity.board_slot = Some(Default::default());
         }
-        RoleTag::BoardPour => {
-            entity.pour = Some(PourAttr {
-                layer: PcbLayer::Copper(CopperLayer::Top),
-                net: None,
-                fill_type: Default::default(),
-                thermal_relief: ThermalRelief::default(),
-                clearance_expr: None,
-                min_thickness_expr: None,
-                priority: 0,
-                corners: Default::default(),
-                corner_size: 0.0,
-            });
-        }
+        RoleTag::BoardPour => entity.pour = Some(pour_on(CopperLayer::Top)),
         RoleTag::MechanicalLayer => entity.mechanical = Some(Default::default()),
         RoleTag::ComponentAnchor => entity.component_anchor = Some(Default::default()),
     }

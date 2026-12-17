@@ -109,6 +109,11 @@ pub struct Running {
     stderr_done: Arc<AtomicBool>,
     /// Where the converter's group id is published while it is unreaped.
     published: Option<ProcessGroup>,
+    /// The exit [`Self::try_wait`] saw, left unreaped so the converter's pid
+    /// keeps holding its group id for the group kills after it; reaped on
+    /// drop.
+    #[cfg(unix)]
+    exit_seen: Option<ExitStatus>,
     /// The job the converter and what it starts run in; dropping the last
     /// handle kills them. `None` when the system refused one.
     #[cfg(windows)]
@@ -186,6 +191,8 @@ impl Running {
             stderr,
             stderr_done,
             published: None,
+            #[cfg(unix)]
+            exit_seen: None,
             #[cfg(windows)]
             job,
         })
@@ -228,14 +235,29 @@ impl Running {
         }
     }
 
-    /// The exit status once the converter has ended; seeing it reaps the
-    /// converter, so the published group id is cleared first thing.
+    /// The exit status once the converter has ended; the published group id
+    /// is cleared first thing. On Unix the converter is not reaped yet (see
+    /// [`Self::exit_unreaped`]); elsewhere seeing the exit reaps it.
     pub fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
+        #[cfg(unix)]
+        let status = self.exit_unreaped();
+        #[cfg(not(unix))]
         let status = self.child.try_wait();
         if matches!(status, Ok(Some(_))) {
             self.unpublish();
         }
         status
+    }
+
+    /// The converter's exit, seen without reaping it: until the run drops
+    /// it, its pid holds the group id, so a later [`Self::kill_group`] can
+    /// never signal a group the system has handed out again.
+    #[cfg(unix)]
+    fn exit_unreaped(&mut self) -> std::io::Result<Option<ExitStatus>> {
+        if self.exit_seen.is_none() {
+            self.exit_seen = peek_exit(self.child.id())?;
+        }
+        Ok(self.exit_seen)
     }
 
     /// After the converter exited: hand over the lines still in its pipe for
@@ -292,14 +314,56 @@ impl Running {
     }
 
     /// Kill whatever is left in the converter's process group (its Job
-    /// object on Windows). After the converter exited and was reaped the
-    /// group id cannot be reused while a member lives, so this only reaches
+    /// object on Windows). On Unix the converter is reaped only when the run
+    /// drops it, so its pid still holds the group id and this only reaches
     /// what it started.
     pub fn kill_group(&self) {
         #[cfg(unix)]
         kill_group_id(self.child.id());
         #[cfg(windows)]
         self.job.iter().for_each(|job| job.terminate());
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Running {
+    /// Reap an exit [`Running::try_wait`] saw: no group kill follows now.
+    fn drop(&mut self) {
+        if self.exit_seen.is_some()
+            && let Err(e) = self.child.wait()
+        {
+            log::debug!("library import: reap: {e}");
+        }
+    }
+}
+
+/// The exit of child `pid` if it has ended, left unreaped (`WNOWAIT`).
+#[cfg(unix)]
+fn peek_exit(pid: u32) -> std::io::Result<Option<ExitStatus>> {
+    use std::os::unix::process::ExitStatusExt as _;
+    // SAFETY: a zeroed siginfo_t is a valid buffer for waitid to fill.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let options = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+    // SAFETY: waitid only writes `info`; WNOWAIT leaves the child unreaped.
+    if unsafe { libc::waitid(libc::P_PID, pid, &mut info, options) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: waitid filled the SIGCHLD fields, or left `info` zeroed when
+    // the child has not exited.
+    let (exited, code) = unsafe { (info.si_pid(), info.si_status()) };
+    if exited == 0 {
+        return Ok(None);
+    }
+    Ok(Some(ExitStatus::from_raw(wait_status(info.si_code, code))))
+}
+
+/// The `waitpid` status word for a `waitid` `si_code` and `si_status`.
+#[cfg(unix)]
+fn wait_status(si_code: libc::c_int, si_status: libc::c_int) -> libc::c_int {
+    match si_code {
+        libc::CLD_KILLED => si_status & 0x7f,
+        libc::CLD_DUMPED => (si_status & 0x7f) | 0x80,
+        _ => (si_status & 0xff) << 8,
     }
 }
 

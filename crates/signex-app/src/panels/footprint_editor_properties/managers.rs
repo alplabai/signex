@@ -5,6 +5,7 @@
 //! Delete; the base grid, always last, has Properties only. A caption says
 //! the order is the priority, top highest. As the board Grid Manager does.
 
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, container, mouse_area, row};
 use iced::{Element, Length, Widget as _};
 use iced_aw::Wrap;
@@ -29,7 +30,13 @@ const SWATCH_RADIUS: f32 = 2.0;
 /// in captions.
 const HANDLE_EM: f32 = 1.2;
 const CHECK_EM: f32 = 2.0;
-const STEP_EM: f32 = 6.0;
+const STEP_EM: f32 = 5.0;
+/// Width of the Display column, in captions, and of the ⋯ column, in
+/// bodies: fixed, so Name takes the rest and every line's columns line up.
+const DISPLAY_EM: f32 = 5.0;
+const MORE_EM: f32 = 2.0;
+/// The id of the Grid Manager table's frame, for layout probes.
+pub(super) const FRAME_ID: &str = "fp.grid_manager.frame";
 
 fn display_label(display: GridDisplay) -> signex_i18n::MessageId {
     match display {
@@ -44,7 +51,7 @@ fn msg(m: FpGridMsg) -> PanelMsg {
 }
 
 /// `content` with the tooltip `tip` beside it.
-fn tipped<'a>(content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
+pub(super) fn tipped<'a>(content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
     let tip = container(text(tip).size(TS.caption))
         .padding([SP.xs, SP.s])
         .style(form_look::value_tip);
@@ -54,30 +61,50 @@ fn tipped<'a>(content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, Pan
 }
 
 /// The cells of one table line.
-struct Cells<'a> {
-    handle: Element<'a, PanelMsg>,
-    check: Element<'a, PanelMsg>,
-    swatch: Element<'a, PanelMsg>,
-    name: Element<'a, PanelMsg>,
-    step: Element<'a, PanelMsg>,
-    display: Element<'a, PanelMsg>,
-    more: Element<'a, PanelMsg>,
+pub(super) struct Cells<'a> {
+    pub handle: Element<'a, PanelMsg>,
+    pub check: Element<'a, PanelMsg>,
+    pub swatch: Element<'a, PanelMsg>,
+    pub name: Element<'a, PanelMsg>,
+    pub step: Element<'a, PanelMsg>,
+    pub display: Element<'a, PanelMsg>,
+    pub more: Element<'a, PanelMsg>,
+}
+
+impl<'a> Cells<'a> {
+    /// A line with every cell empty.
+    pub(super) fn empty() -> Self {
+        Self {
+            handle: Space::new().boxed(),
+            check: Space::new().boxed(),
+            swatch: Space::new().boxed(),
+            name: Space::new().boxed(),
+            step: Space::new().boxed(),
+            display: Space::new().boxed(),
+            more: Space::new().boxed(),
+        }
+    }
 }
 
 /// One table line: the handle, the active column, the swatch, then Name,
-/// Step and Display, then the ⋯ cell.
-fn table_row(cells: Cells<'_>) -> Element<'_, PanelMsg> {
+/// Step and Display, then the ⋯ cell. The Guides list (#2727) draws its rows
+/// with it too.
+pub(super) fn table_row(cells: Cells<'_>) -> Element<'_, PanelMsg> {
     container(
         row![
             container(cells.handle).width(Length::Fixed(TS.caption * HANDLE_EM)),
             container(cells.check).width(Length::Fixed(TS.caption * CHECK_EM)),
             container(cells.swatch).width(Length::Fixed(TS.body)),
-            container(cells.name).width(Length::Fill),
+            container(cells.name).width(Length::Fill).clip(true),
             container(cells.step)
                 .width(Length::Fixed(TS.caption * STEP_EM))
                 .align_x(iced::alignment::Horizontal::Right),
-            container(cells.display).width(Length::Fill),
-            container(cells.more).width(Length::Shrink),
+            container(cells.display)
+                .width(Length::Fixed(TS.caption * DISPLAY_EM))
+                .clip(true),
+            container(cells.more)
+                .width(Length::Fixed(TS.body * MORE_EM))
+                .align_x(iced::alignment::Horizontal::Right),
         ]
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
@@ -176,8 +203,7 @@ fn field_text(cx: Ctx<'_, '_>, field: &str, idx: usize, mm: f64) -> String {
 }
 
 fn trim_mm(mm: f64) -> String {
-    let text = format!("{mm:.3}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
+    signex_widgets::length_format::trim_fixed(mm, 3)
 }
 
 /// A labelled input for one of a row's typed fields.
@@ -268,9 +294,12 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
         .spacing(iced::Pixels::ZERO)
         .style(form_look::checkbox_style)
         .boxed();
+    // One line, cut with an ellipsis (mockup row 236); Properties shows it whole.
     let name = text(UserText::new(grid.name.as_str()))
         .size(TS.body)
         .color(ink)
+        .wrapping(Wrapping::None)
+        .ellipsis(Ellipsis::End)
         .boxed();
     let step = format!("{:.3}", grid.step_mm);
     let step = if is_active {
@@ -330,6 +359,25 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
     zone.boxed()
 }
 
+/// `table` in a hairline frame with small rounded corners, inset from the
+/// section's sides (mockup row 236's compact table).
+fn framed_table<'a>(table: Element<'a, PanelMsg>, cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
+    let edge = resolve(cx.tokens).line_soft;
+    let frame = container(table)
+        .id(iced::widget::Id::new(FRAME_ID))
+        .width(Length::Fill)
+        .clip(true)
+        .style(crate::kit::surface::framed(
+            None,
+            edge,
+            crate::styles::Radii::GRAPHITE.small,
+        ));
+    container(frame)
+        .padding([SP.xs, SP.m])
+        .width(Length::Fill)
+        .boxed()
+}
+
 /// The Grid Manager section.
 pub(super) fn view_grid_manager<'a>(
     mut col: Column<Element<'a, PanelMsg>>,
@@ -351,27 +399,39 @@ pub(super) fn view_grid_manager<'a>(
     if fp.grids.is_empty() {
         return col.push(caption(t!(i18n, ids::EDITORS_FP_PROPS_GRID_NONE), tokens));
     }
+    // Upper-case heads, as a kit table's (mockup row 236).
     let head = |id: signex_i18n::MessageId| {
-        text(t!(i18n, id))
+        text(crate::kit::table_header::upper(t!(i18n, id)))
             .size(TS.caption)
             .color(resolve(tokens).ink4)
+            .wrapping(Wrapping::None)
             .boxed()
     };
-    col = col.push(table_row(Cells {
-        handle: Space::new().boxed(),
-        check: Space::new().boxed(),
-        swatch: Space::new().boxed(),
+    let mut table = Column::new().width(Length::Fill).push(table_row(Cells {
         name: head(ids::EDITORS_FP_PROPS_GRID_NAME),
         step: head(ids::EDITORS_FP_PROPS_GRID_STEP),
         display: head(ids::EDITORS_FP_PROPS_GRID_DISPLAY),
-        more: Space::new().boxed(),
+        ..Cells::empty()
     }));
-    col = col.push(rule(tokens));
+    table = table.push(rule(tokens));
     for (idx, grid) in fp.grids.iter().enumerate() {
-        col = col.push(grid_row(cx, idx, grid));
+        table = table.push(grid_row(cx, idx, grid));
     }
+    col = col.push(framed_table(table.boxed(), cx));
     col.push(caption(
         t!(i18n, ids::EDITORS_FP_PROPS_GRID_PRIORITY),
         tokens,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trim_mm;
+
+    #[test]
+    fn a_grid_length_drops_trailing_zeros_and_a_bare_minus() {
+        assert_eq!(trim_mm(1.27), "1.27");
+        assert_eq!(trim_mm(2.0), "2");
+        assert_eq!(trim_mm(-0.0001), "0");
+    }
 }

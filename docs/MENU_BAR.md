@@ -115,9 +115,8 @@ Force Annotate All Schematics (Shift+Alt+A), Back Annotate Schematics... (see
 
 **Tools ▸ Reports** (outputs of the open schematic, all greyed without one):
 
-- Bill of Materials... (the one BOM dialog). File ▸ Export ▸ Export BOM…
-  opens the same dialog. This row keeps its name until BOM Studio (mockup
-  row 113) takes the Reports row.
+- Bill of Materials... opens the project's BOM Studio tab (#2793). The BOM
+  template dialog is File ▸ Export ▸ Export BOM….
 - Netlist (.NET)...
 - ERC Report...
 
@@ -169,7 +168,12 @@ for the file and imports it as one undo step (#2410, see
 after the project import row and is always enabled: it opens the Import
 Library dialog, which turns a library made in another tool into a native
 library through an installed library converter (mockup row 211, #3117; see
-[LIBRARY_CONVERTER_CONTRACT.md](LIBRARY_CONVERTER_CONTRACT.md)). **File ▸
+[LIBRARY_CONVERTER_CONTRACT.md](LIBRARY_CONVERTER_CONTRACT.md)). Pin
+Assignments… (`import_pin_assignments`, also in the command palette; no
+default key) follows Library…, greyed without a schematic in view: it asks
+for an `.ioc`, XDC or pin,net CSV file and opens a preview of the net labels
+it would place, applied as one undo step (#1303, see
+[PIN_IMPORT.md](PIN_IMPORT.md)). **File ▸
 Export** has PDF…, Export BOM… (the BOM export dialog, named by its result,
 greyed without a schematic; mockup row 112, Caner 2026-11-20), STEP 3D
 Model… and Design Notebook PDF… (see
@@ -535,6 +539,26 @@ not read-only is in view and belongs to an open project (`Needs::PcbInProject`).
 No keymap preset binds it. Rooms, the dialog and its plan:
 [PCB_ROOMS.md](PCB_ROOMS.md#create-rooms-from-sheets).
 
+## Design ▸ Schematic Layout Rules, Design ▸ Modules {#design-schematic-layout}
+
+Added for #3666 (mockup rows m232-m234), after Rules…. None has a command
+id or a key; each row sends the message its canvas or panel row sends.
+
+- **Schematic Layout Rules…** (`OpenSchematicLayoutRules`) opens the
+  Electrical Rules Check dialog on its Layout page, at Net drawing policies.
+  Greyed without an open project. Tools ▸ Electrical Rules Check still opens
+  the dialog on Rules and pin matrix.
+- **Schematic Layout Rules ▸ Draw Keepout** (`DrawSheetKeepout`) arms the
+  keepout tool on the sheet in view: two clicks draw a rectangle that becomes
+  a keepout of the sheet's template rule (else its size rule), in mm from the
+  frame's inner border, one undo step. Greyed with no schematic.
+- **Modules ▸ New Module from Selection** (`NewModuleFromSelection`) makes a
+  module of the selected parts, the part with the most pins as core, and
+  opens its title for typing in the Modules panel. Greyed with no schematic;
+  with no part selected it says so in Messages.
+
+The dialog page, the tool and the panel: [ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
+
 ## File ▸ Library {#file-library}
 
 File ▸ Library carries only "Open Library..." (libraries outside the active
@@ -678,14 +702,23 @@ three has a default key).
 
 Place on a sheet lists every schematic placement tool the Active Bar has
 (#2415). The top rows are the wiring, part and text tools: Wire, Bus, Bus
-Entry, Net Label, Component, Power Port, Junction, Text, Text Frame, Note, No
-Connect and Sheet Entry. Design Block... (`place_design_block`) and Import
+Entry, Net Label, Component, Power Port, Junction, Text, Text Frame, Timing
+Diagram, Note, No Connect and Sheet Entry. Timing Diagram
+(`place_timing_diagram`, #3522) puts the timing skeleton on the cursor; it
+is no Active Bar tool, and the canvas right-click Place flyout lists it after
+Text Frame too. Design Block... (`place_design_block`) and Import
 Graphics... (`import_graphics`) follow (#1667): each asks for a file and puts
 its content on the cursor. Three submenus follow, grouped like the bar's
 buttons (`menu_bar/model/sheet_place.rs`):
 
 - **Ports & Connectors**: Port, Off Sheet Connector; Sheet Symbol, Device
   Sheet Symbol, Reuse Block; Signal Harness, Harness Connector, Harness Entry.
+  Device Sheet Symbol (`place_device_sheet_symbol`) went live with #3511: it
+  opens the picker of the device sheets of the open libraries (the
+  `.snxsch` files in each library's `devices/` folder), and Place puts the
+  picked sheet's symbol on the cursor; each click places one as one undo
+  step, with an entry per port of the library sheet and no child sheet
+  dialog (`DECISIONS.md`, 2026-12-04).
 - **Directives**: Net Parameters, Generic No ERC, Differential Pair, Net
   Blanket, Compile Mask (#1489: Net Parameters was the planned Parameter Set
   row; the commands keep their ids `place_parameter_set` and
@@ -922,6 +955,38 @@ panel rows do. Always available.
   hides, renames, adds or removes members and breaks a union. Rules:
   `docs/SCHEMATIC_UNIONS.md`.
 
+## View ▸ Modules, View ▸ Show Sheet Keepouts {#view-modules}
+
+Added for #3666 (mockup rows m233, m234). **Modules** opens (or reveals) the
+Modules panel (`PanelKind::Modules`), docked on the right after Unions and
+listed in the status bar's Panels list; the row sends `OpenModulesPanel`,
+like the other panel rows, and is always available. **Show Sheet Keepouts**
+(`ToggleSheetKeepouts`, after Notebook Badges) switches the dashed overlay of
+the keepouts of the rule each sheet is checked with. It is a view setting of
+the session: off at launch, never saved, not an undo step. Neither row has a
+command id or a key. The panel: [ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
+
+Show Sheet Keepouts carries a check mark while the overlay is on
+(`MenuContext::sheet_keepouts`, and `MenuInputs::with_sheet_keepouts` for the
+native bar), as Notebook Badges does, and like it is greyed with no sheet in
+view.
+
+Panel row menus (#3666): a module of the Modules panel, a class of the Net
+Classes panel and a finding of the ERC panel open a right-click menu
+(`OverlayId::LayoutRowMenu`, painted after the Start screen row menu, closed
+by a press outside it or Esc). A module's holds Rename…, Set Core from
+Selection, Add Selected Parts, Remove Selected Parts, Select Members and
+Delete Module; a class's holds Drawing Policy ▸ Direct, Label, Power, Port,
+Use default; a finding's holds Show and whichever of Add No-Connect, Waive
+net, Waive, Edit Drawing Policy… and Edit Sheet Rules… its row offers. Each
+row sends its button's message. F2 over the Modules panel renames the picked
+module.
+
+Like the Components and Projects menus, the row menu belongs to the window
+whose panel opened it (`RowMenu::window`, #1910): opened from a panel of an
+undocked window it paints there only, its picks act on that window's sheet,
+and the window's close or reattach drops it.
+
 ## View ▸ Compiled Design {#view-compiled-design}
 
 Runs `open_compiled_design` (#1308), which opens (or reveals) the Compiled
@@ -966,15 +1031,24 @@ also in the status bar's Panels list. See
 
 ## Tools: board edits {#tools-board-edits}
 
-Seven rows under Net Inspector (#2408, #2409) edit the board in view, each
-as one undo step: Via Stitching (`stitch_vias`), Add Teardrops
-(`add_teardrops`), Remove Teardrops (`remove_teardrops`), Gloss Selected
-Routes (`gloss_selected_routes`), Board Shape from Selection
-(`board_shape_from_selection`), Keepout from Selection
-(`keepout_from_selection`) and Arrange in Box (`arrange_in_box`).
+Nine rows under Net Inspector (#2408, #2409, #3499) edit the board in view,
+each as one undo step: Via Stitching (`stitch_vias`), Add Teardrops
+(`add_teardrops`), Remove Teardrops (`remove_teardrops`), Remove Unused
+Pad Shapes… (`remove_unused_pad_shapes`), Restore Pad Shapes…
+(`restore_pad_shapes`), Gloss Selected Routes (`gloss_selected_routes`),
+Board Shape from Selection (`board_shape_from_selection`), Keepout from
+Selection (`keepout_from_selection`) and Arrange in Box (`arrange_in_box`).
 
 - Via Stitching and the two teardrop rows are live with a board open; with
   nothing selected they act on every pour or every net.
+- The two pad shape rows are live with a board open and open a dialog: the
+  scope (whole board, the selection, or chosen nets), the items (vias,
+  through-hole pads or both), Include outer layers (vias) for Remove or a
+  layer pick for Restore, and a table of the via and pad rings per copper
+  layer the run would change. Nothing changes until OK, one undo step.
+  Remove Unused Pad Shapes… is also on the board's right-click menu with
+  vias or components selected. See [PCB_TOOLS.md](PCB_TOOLS.md), "Remove
+  Unused Pad Shapes and Restore Pad Shapes".
 - Gloss, Board Shape and Keepout need something selected on the board in
   view; Arrange in Box needs unlocked components selected. Otherwise the
   rows are greyed with the reason.
@@ -1218,7 +1292,8 @@ The Place submenu groups its rows under Wiring, Ports and power, Parts and
 sheets, and Directives and text. Its power rows show the short port name in
 the power colour, with the full name as the tooltip. The planned tools of
 `active_bar::PLANNED_TOOLS` it would list are gathered in one greyed "N planned
-tools…" row whose tooltip names them.
+tools…" row whose tooltip names them. Since Device Sheet Symbol went live
+(#3511) it lists none, so the row and its separator are not shown.
 
 Part Actions holds Open Datasheet, Edit Symbol and Change Component, then
 Autoplace Fields and Copy Attributes (#1667), live with one placed part
@@ -1234,6 +1309,17 @@ Number Schematic Sheets (#1276). When the symbol's file is missing, Open Child
 Sheet is disabled with the reason, a double-click or the harness panel's Go to
 logs the same reason and opens nothing, and Create Sheet From Sheet Symbol makes
 the file (#2847).
+
+With a device sheet symbol selected (#3511, mockup row 230 state 3), Sheet
+Actions starts with Update from Library and Open Device Sheet instead of Open
+Child Sheet. Update from Library gives the symbol its library sheet's ports as
+one undo step; it is greyed, with the reason in its tooltip, while the library
+is closed, its sheet is unread or unreadable, or nothing differs. Open Device
+Sheet (also a double-click, Enter or Open Sheet in Properties) opens the
+library sheet read-only from its library. Create Sheet From Sheet Symbol, Sync
+Sheet Pins and Synchronize Sheet Entries and Ports... are greyed with the
+reason "A device sheet's ports come from its library sheet". Properties shows
+the same Update from Library in the symbol's Library sheet section.
 
 In variant: <name> (mockup row 62) names the project's active variant, Base
 when none is, and shows only when the project defines a variant. Its flyout is
@@ -1259,6 +1345,19 @@ union picked in the Unions panel), Remove Selection from Union
 (`remove_from_union`) and Break Union (`break_union`), the last two live when
 the selection holds a member of a union. See
 [SCHEMATIC_UNIONS.md](SCHEMATIC_UNIONS.md).
+
+On a sheet of a project (#3666, mockup rows m232-m234) three more submenus
+show, none of them with a command id. **Sheet Rules** (the empty-spot menu,
+after Sheet Actions) holds Draw Keepout and Edit Sheet Rules…, which opens
+the ERC dialog's Layout page on the rule the sheet is checked with.
+**Module** (after Unions, with parts selected) holds Add to <module> for
+each module of the project, Remove from Module (live while a selected part
+is in one) and New Module from Selection. **Drawing Policy** (after Assign
+Net Class, when the selection is on a net: the project's net index, else a
+selected label) holds Direct, Label, Power, Port, Use net class (the net's
+row goes), Use default (the net's row takes the default policy) and Edit
+Drawing Policy…, which opens the Layout page on the net's row. Each pick is
+one undo step of the project.
 
 Paste Special (`smart_paste`, mockup row 155) opens the Smart Paste dialog in a window:
 one copy at an offset or an array of copies, the designators Next free or
@@ -1293,7 +1392,8 @@ line in Messages, when that sheet was closed meanwhile. Both commands also run
 from operands; see [CLI.md](CLI.md#bottom-up-hierarchy).
 
 Design ▸ Synchronize Sheet Entries and Ports... (`sync_sheet_entries`) opens a
-dialog for the selected sheet symbol. Choose the side that wins: **Sheet to
+dialog for the selected sheet symbol; on a device sheet symbol it opens nothing
+and says why in Messages, and its apply refuses one (#3511). Choose the side that wins: **Sheet to
 sheet symbol** changes the symbol's entries, **Sheet symbol to sheet** changes
 the sheet's hierarchical ports. The dialog draws the written side after Apply
 or as it is now (After / Before, with an expand button) and lists each entry
@@ -1328,22 +1428,16 @@ what each will do:
 Every other menu row runs a command (#2247). The only greyed tool rows are the
 planned tools of Place on a sheet and on a board, each with its reason.
 
-Place on a sheet has one planned command (#2415; Bezier, Elliptical Arc,
+Place on a sheet has no planned command left (#2415; Bezier, Elliptical Arc,
 Ellipse and Round Rectangle left the list with #1267, Parameter Set with
-#1489, Graphic... with #1116 and Reuse Block... with #3512, see
-`docs/SNIPPETS_AND_TEMPLATES.md`, "The Reuse Block tool"), greyed with the
-planned tooltip in every state until its tool is built
-(`menu_bar/model/sheet_place.rs`, `active_bar::PLANNED_TOOLS`). The three
-harness rows went live with the harness tools (#1280, see
-`docs/SIGNAL_HARNESSES.md`):
-
-| Submenu | Row | Command |
-|---|---|---|
-| Ports & Connectors | Device Sheet Symbol | `place_device_sheet_symbol` |
-
-It is the row of a planned Active Bar tool. It is not a
-`stub()` row: it names its catalog command and goes live when that tool is
-built, with no menu change.
+#1489, Graphic... with #1116, Device Sheet Symbol with #3511 and Reuse
+Block... with #3512, see `docs/SNIPPETS_AND_TEMPLATES.md`, "The Reuse Block
+tool"). `active_bar::PLANNED_TOOLS` is empty; a planned Active Bar tool added
+to it later gets a row in `menu_bar/model/sheet_place.rs` that names its
+catalog command, greyed with the planned tooltip in every state until its tool
+is built. It is not a `stub()` row, so it goes live with no menu change. The
+three harness rows went live with the harness tools (#1280, see
+`docs/SIGNAL_HARNESSES.md`).
 
 ## Save and Save As {#file-save}
 
@@ -1512,6 +1606,19 @@ rows too, greyed until the 3D view is shown: 3D Angled, 3D Bottom, 3D Left,
 3D Right (`view_board_3d_angled`, `_bottom`, `_left`, `_right`) and 3D
 Lighting (`cycle_board_3d_lighting`); the palette has them as well. View ▸ Fit All frames the 3D view too. See `docs/RENDERING_RULES.md`,
 "board-3d".
+
+## Menus in a detached panel window {#detached-panel-menus}
+
+A panel detached into its own window paints the menus opened in it, as an
+undocked document window does (#3693): the Projects menu (a right-click on a
+row or the card, or the + Add New), the Components row menu, the row menus of
+the Modules, Net Classes and ERC panels, and the placed part's ⋯ menu in
+Properties. The menu records that window, so only that
+window paints it, at its own pointer; the main window does not. A pick acts on
+the document the panel follows, the main window's (a detached Properties that
+follows an undocked window's paused tool acts on that window's). The menu
+closes when the window closes or the panel docks back, and on Esc typed in that
+window. The panel's title-bar ⋯ menu is still not drawn in a detached window.
 
 ## Native macOS menu {#native-macos-menu}
 

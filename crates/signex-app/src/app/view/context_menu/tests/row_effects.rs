@@ -685,6 +685,7 @@ fn loaded_project(app: &mut Signex, file: &str, owns_sheet: bool) -> usize {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             lib_symbols: Default::default(),
             extensions: Default::default(),
             requirements: Default::default(),
@@ -841,6 +842,7 @@ fn sheet_symbol(n: u128, filename: &str) -> signex_types::schematic::ChildSheet 
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

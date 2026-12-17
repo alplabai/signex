@@ -55,13 +55,15 @@ impl DocumentState {
         let clean = at_cursor
             && !self.dirty_docs.external.contains(&path)
             && !self.document_saves.is_saving(&path);
+        // The revision and the epoch track the content changing, not the
+        // dirty mark: a step that lands back on the saved project still
+        // changed it, and still outdates ERC results.
+        self.note_document_changed(&path);
         if clean {
             self.dirty_docs.paths.remove(&path);
         } else {
             self.dirty_docs.paths.insert(path);
         }
-        // The epoch tracks the content changing, not the dirty mark: a step
-        // that lands back on the saved rules still outdates ERC results.
         if affects_erc {
             self.note_project_edit();
         }

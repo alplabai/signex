@@ -240,7 +240,9 @@ fn write_command_file(app: &mut Signex, args: &CommandArgs, file: CommandFile) -
 
 impl Signex {
     /// A board export command's file was written, or not: the export's
-    /// Messages lines, then the command answered or refused.
+    /// Messages lines, then the command answered or refused. A written file
+    /// is reported also after the agent session ended (#3814); a write that
+    /// failed wrote nothing and meets the gate as before.
     pub(super) fn finish_command_export(&mut self, written: CommandWritten) -> Task<Message> {
         let CommandWritten {
             waiting,
@@ -259,12 +261,16 @@ impl Signex {
             warnings,
             preview_source: None,
         });
-        let answered = self.finish_waiting_command(waiting, &board, move |_| match result {
-            Ok(()) => CommandOutcome::Answered(answer),
-            Err(why) => CommandOutcome::Disabled {
-                reason: because(why),
-            },
-        });
+        let answered = match result {
+            Ok(()) => self
+                .finish_written_command(waiting, &board, move |_| CommandOutcome::Answered(answer)),
+            Err(why) => {
+                let reason = because(why);
+                self.finish_completed_command(waiting, &board, move |_| CommandOutcome::Disabled {
+                    reason,
+                })
+            }
+        };
         Task::batch([logged, answered])
     }
 }
@@ -369,8 +375,8 @@ pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
 
 /// `export_board_step document=<board> path=<file> [schema=ap214|ap242]
 /// [vias=true|false]`: the board and its parts as a STEP model, made and
-/// written off the UI thread, the via drills left out with `vias=false`
-/// (#2498); the answer says what is written where. Refused while another
+/// written off the UI thread, the via drills cut only with `vias=true`
+/// (#2498; `vias=false`, the default, leaves them out); the answer says what is written where. Refused while another
 /// STEP export runs.
 pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
@@ -395,7 +401,7 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
             signex_i18n::Translatable::new(signex_i18n::ids::BOARD_STEP_RUNNING).render_en_us(),
         );
     }
-    let include_vias = flag(args, "vias").unwrap_or(true);
+    let include_vias = flag(args, "vias").unwrap_or(false);
     let answer = json!({
         "document": board.display().to_string(),
         "path": path.display().to_string(),

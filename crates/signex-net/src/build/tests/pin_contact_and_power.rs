@@ -204,3 +204,36 @@ fn name_carrying_tips_leave_out_a_contact_only_pin_of_a_named_port() {
     let gnd_port = sheet.symbols[0].uuid;
     assert_eq!(name_carrying_ports(&sheet), vec![(gnd_port, "GND")]);
 }
+
+/// #3760: the one-pass derivation of the union-find and the naming ports
+/// agrees with the two separate passes, contact-only port tips included.
+#[test]
+fn the_merged_sheet_matches_the_parent_and_carriers_derived_apart() {
+    let mut sheet = empty_sheet();
+    add_one_pin(&mut sheet, "LOAD", PinDirection::PowerInput);
+    add_one_pin(&mut sheet, "P", PinDirection::PowerInput);
+    sheet.wires.push(wire(pt(0.0, 0.0), pt(10.0, 0.0)));
+    sheet.wires.push(wire(pt(0.0, 20.0), pt(10.0, 20.0)));
+    place(&mut sheet, "U1", "LOAD", pt(0.0, 0.0));
+    place_power(&mut sheet, "#PWR1", "P", "GND", pt(10.0, 0.0));
+    place(&mut sheet, "U2", "LOAD", pt(0.0, 20.0));
+    place_power(&mut sheet, "#PWR2", "P", "GND", pt(10.0, 20.0));
+    place_power(&mut sheet, "#PWR3", "P", "GND", pt(50.0, 50.0));
+    place_power(&mut sheet, "#PWR4", "P", "VCC", pt(50.0, 50.0));
+
+    let MergedSheet { mut parent, ports } = merged_sheet(&sheet);
+    let mut apart = merged_sheet_parent(&sheet);
+    let roots = |parent: &mut HashMap<Key, Key>| {
+        let mut keys: Vec<Key> = parent.keys().copied().collect();
+        keys.sort_unstable();
+        keys.into_iter()
+            .map(|k| (k, uf_find(parent, k)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(roots(&mut parent), roots(&mut apart));
+    assert_eq!(ports.len(), 2, "the touching GND and VCC tips name nothing");
+    assert_eq!(
+        port_carriers(&ports, &mut parent),
+        power_name_carriers(&sheet, &mut apart)
+    );
+}

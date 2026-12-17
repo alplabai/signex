@@ -12,10 +12,11 @@ use crate::pan_zoom_bench::{
 };
 
 impl Signex {
-    /// [`Signex::boot`] with the bench's board open and the bench armed.
-    pub fn boot_pan_zoom_bench(config: BenchConfig) -> (Self, Task<Message>) {
-        let (mut app, task) = Self::boot(vec![config.board.clone()]);
-        app.pan_zoom_bench = Some(PanZoomBench::new(config));
+    /// [`Signex::boot`] with the bench's board open and the bench armed,
+    /// boxed like the window's own boot (#3797).
+    pub fn boot_pan_zoom_bench(config: BenchConfig) -> (Box<Self>, Task<Message>) {
+        let (mut app, task) = Self::boot_boxed(vec![config.board.clone()]);
+        app.benches.pan_zoom = Some(PanZoomBench::new(config));
         (app, task)
     }
 
@@ -23,7 +24,8 @@ impl Signex {
     /// otherwise. Each handled message redraws, so the frames keep coming.
     pub(crate) fn pan_zoom_bench_subscription(&self) -> Subscription<Message> {
         if !self
-            .pan_zoom_bench
+            .benches
+            .pan_zoom
             .as_ref()
             .is_some_and(PanZoomBench::wants_frames)
         {
@@ -46,7 +48,7 @@ impl Signex {
                 let viewport = self.interaction_state.pcb_canvas.viewport_size();
                 let board_ready =
                     self.has_active_pcb() && viewport.width > 0.0 && viewport.height > 0.0;
-                let Some(bench) = self.pan_zoom_bench.as_mut() else {
+                let Some(bench) = self.benches.pan_zoom.as_mut() else {
                     return Task::none();
                 };
                 match bench.on_frame(at, board_ready) {
@@ -59,7 +61,11 @@ impl Signex {
                     FrameAction::Finish(report) => {
                         let config = bench.config.clone();
                         let canvas = &self.interaction_state.pcb_canvas;
-                        let mount = if canvas.gpu_render { "gpu" } else { "cpu" };
+                        let mount = if self.pcb_on_gpu(canvas) {
+                            "gpu"
+                        } else {
+                            "cpu"
+                        };
                         let view = (
                             viewport.width.round() as u32,
                             viewport.height.round() as u32,
@@ -110,7 +116,7 @@ fn write_report_task(
 ) -> Task<Message> {
     Task::future(async move {
         let result =
-            tokio::task::spawn_blocking(move || write_report(&config, &report, mount, view))
+            crate::io_ports::worker::run_job(move || write_report(&config, &report, mount, view))
                 .await
                 .unwrap_or_else(|join| Err(format!("report writer stopped: {join}")));
         Message::PanZoomBench(BenchMsg::ReportWritten(result))
@@ -147,14 +153,14 @@ fn write_report(
     Ok(line)
 }
 
-fn write_file(path: &std::path::Path, text: &str) -> Result<(), String> {
+pub(super) fn write_file(path: &std::path::Path, text: &str) -> Result<(), String> {
     signex_types::atomic_io::atomic_write(path, text.as_bytes())
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The adapter the `GPU-ADAPTER-SELECTED` diagnostic named, if the log still
 /// holds it.
-fn selected_adapter() -> String {
+pub(super) fn selected_adapter() -> String {
     crate::diagnostics::recent_entries()
         .iter()
         .rev()

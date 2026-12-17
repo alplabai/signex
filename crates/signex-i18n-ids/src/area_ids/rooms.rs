@@ -7,7 +7,6 @@ define_ids! {
     ROOMS_TOOL = "rooms-tool";
     ROOMS_BAR_TOOLTIP = "rooms-bar-tooltip";
     ROOMS_TOOL_HINT = "rooms-tool-hint";
-    ROOMS_DEFAULT_NAME = "rooms-default-name";
     ROOMS_UNDO_PLACE = "rooms-undo-place";
     ROOMS_UNDO_EDIT = "rooms-undo-edit";
     ROOMS_UNDO_MOVE = "rooms-undo-move";

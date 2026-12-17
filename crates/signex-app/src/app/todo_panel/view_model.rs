@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use signex_types::project::TaskTarget;
 
-use super::link::document_name;
+use super::link::{document_name, is_project_board};
 use crate::app::Signex;
 use crate::app::state::ProjectId;
 
@@ -82,7 +82,7 @@ pub(crate) struct TodoKey {
     revisions: Vec<(PathBuf, u64)>,
     link: Option<TaskTarget>,
     draft: String,
-    editing: Option<(u64, String)>,
+    editing: Option<super::TodoEdit>,
     hovered: Option<u64>,
     folded: Vec<TodoGroup>,
 }
@@ -134,19 +134,19 @@ impl Signex {
             return view;
         };
         view.status = TodoStatus::Ready;
-        let board = project.data.pcb_file.as_deref().map(str::trim);
         for task in tasks {
             let link = task.target.as_ref().map(|target| TodoLink {
                 object: target.label.clone(),
                 document: document_name(&target.document),
-                on_board: board == Some(target.document.as_str()),
+                on_board: is_project_board(project, &target.document),
                 is_gone: self.is_todo_target_gone(project, target),
             });
+            // Another project's open edit never shows on this list (#3551).
             let editing = state
                 .editing
                 .as_ref()
-                .filter(|(id, _)| *id == task.id)
-                .map(|(_, text)| text.clone());
+                .filter(|edit| edit.project == project.id && edit.id == task.id)
+                .map(|edit| edit.text.clone());
             let row = TodoRow {
                 id: task.id,
                 text: task.text,

@@ -11,12 +11,14 @@ mod view;
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]
+mod notice_tests;
+#[cfg(test)]
 mod route_tests;
 #[cfg(test)]
 mod tests;
 
 use iced::Task;
-use signex_i18n::{ids, t};
+use signex_i18n::{Translatable, ids, t};
 
 use crate::app::command::enablement::edits_documents;
 use crate::app::command::{CommandOutcome, steps_the_erc_rule_history};
@@ -43,6 +45,12 @@ pub enum FullWindowMsg {
     /// Esc, the command, the header's Leave or
     /// [`FullWindowSurfaceKind::leave_message`]: put the workspace back.
     LeaveRequested,
+    /// [`FullWindowSurfaceKind::notice_message`]: show a short notice of the
+    /// surface as a shell toast (#3892).
+    NoticeRequested {
+        surface: FullWindowSurfaceKind,
+        text: Translatable,
+    },
 }
 
 impl Signex {
@@ -50,6 +58,9 @@ impl Signex {
         match msg {
             FullWindowMsg::EnterRequested(kind) => self.enter_full_window(kind),
             FullWindowMsg::LeaveRequested => self.leave_full_window(),
+            FullWindowMsg::NoticeRequested { surface, text } => {
+                self.post_full_window_notice(surface, text)
+            }
         }
     }
 
@@ -138,12 +149,7 @@ impl Signex {
     /// Show `kind`. A surface already on screen is replaced, and the
     /// workspace kept when it came up stays the one leaving puts back.
     fn enter_full_window(&mut self, kind: FullWindowSurfaceKind) -> Task<Message> {
-        if self.extensions.full_window_surface(kind.key()) != Some(kind) {
-            let line = t!(
-                self.ui_state.i18n,
-                ids::WORKSPACE_LAYOUTS_FULL_WINDOW_UNKNOWN
-            );
-            log_warning(line.into_string());
+        if !self.is_installed_surface(kind) {
             return self.finish_update();
         }
         if let Some(active) = self.ui_state.full_window.as_mut() {
@@ -166,5 +172,33 @@ impl Signex {
             return self.finish_update();
         };
         self.restore_workspace_snapshot(&active.restore)
+    }
+
+    /// Show `text` as a shell toast for `kind`: the look, the timeout and
+    /// the dismissal of every shell toast. Posted whether or not the surface
+    /// is on screen, so a notice sent as it leaves still shows.
+    fn post_full_window_notice(
+        &mut self,
+        kind: FullWindowSurfaceKind,
+        text: Translatable,
+    ) -> Task<Message> {
+        if !self.is_installed_surface(kind) {
+            return Task::none();
+        }
+        self.show_notice_toast(text)
+    }
+
+    /// Whether `kind` is a surface an installed extension added; logs a
+    /// warning when it is not.
+    fn is_installed_surface(&self, kind: FullWindowSurfaceKind) -> bool {
+        if self.extensions.full_window_surface(kind.key()) == Some(kind) {
+            return true;
+        }
+        let line = t!(
+            self.ui_state.i18n,
+            ids::WORKSPACE_LAYOUTS_FULL_WINDOW_UNKNOWN
+        );
+        log_warning(line.into_string());
+        false
     }
 }

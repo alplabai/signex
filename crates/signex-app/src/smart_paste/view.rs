@@ -6,8 +6,7 @@
 
 use iced::widget::{Column, Space, canvas, column, container, row, scrollable};
 use iced::{
-    Alignment, Background, Border, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme,
-    Widget as _, mouse,
+    Alignment, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Widget as _, mouse,
 };
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -15,6 +14,7 @@ use signex_widgets::{SegmentedStyle, button, radio, segmented, text, text_input}
 
 use super::plan::{DesignatorChoice, NetAfter, NetChoice, PlaceMode, snapped};
 use super::state::{PreviewShape, SmartPasteMsg, SmartPasteState};
+use crate::kit::{inset, surface};
 use crate::styles::{
     DialogButtonKind, Radii, Spacing, TypeScale, chrome_px, dialog_button, dialog_footer_split, ti,
     tokens,
@@ -117,7 +117,7 @@ fn header<'a>(
             .size(TS.heading)
             .color(tokens::muted_text(theme_tokens)),
     )
-    .padding([0.0, SP.s])
+    .padding(inset::horizontal(SP.s))
     .on_press(SmartPasteMsg::Cancelled)
     .style(crate::styles::ghost_button(theme_tokens));
     container(
@@ -134,7 +134,7 @@ fn header<'a>(
         .spacing(SP.l)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.l])
+    .padding(inset::horizontal(SP.l))
     .height(Length::Fixed(HEAD_H))
     .align_y(iced::alignment::Vertical::Center)
     .width(Length::Fill)
@@ -203,7 +203,7 @@ fn after_table<'a>(
     let taken = state.taken_names();
     let cell = |content: Element<'a, SmartPasteMsg>, w: Length| {
         container(content)
-            .padding([0.0, SP.s])
+            .padding(inset::horizontal(SP.s))
             .width(w)
             .height(Length::Fixed(chrome_px(26.0 * 11.0 / 12.0)))
             .align_y(iced::alignment::Vertical::Center)
@@ -268,15 +268,7 @@ fn after_table<'a>(
     let line = r.line_soft;
     container(table)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                color: line,
-                width: 1.0,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(None, line, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -373,6 +365,15 @@ fn left<'a>(
     ]
     .spacing(SP.m)
     .padding([SP.l, SP.xl]);
+    // An offset or step typed with a comma greys Paste out; say why (#2182).
+    if matches!(state.input(), Err(super::plan::InputProblem::CommaDecimal)) {
+        body = body.push(
+            text(t!(i18n, ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL))
+                .size(TS.caption)
+                .color(ti(theme_tokens.error))
+                .boxed(),
+        );
+    }
     let taken = state.taken_names();
     if !taken.is_empty() {
         body = body.push(
@@ -728,10 +729,7 @@ fn rule<'a>(theme_tokens: &ThemeTokens) -> Element<'a, SmartPasteMsg> {
     container(Space::new())
         .width(Length::Fill)
         .height(1.0)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(colour)))
         .boxed()
 }
 
@@ -740,10 +738,7 @@ fn vrule<'a>(theme_tokens: &ThemeTokens) -> Element<'a, SmartPasteMsg> {
     container(Space::new())
         .width(1.0)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(colour)))
         .boxed()
 }
 
@@ -843,5 +838,29 @@ mod tests {
         assert_eq!(preview.transform(&drag, size), (3.5, Point::new(7.0, 9.0)));
         let idle = DragState::default();
         assert_eq!(preview.transform(&idle, size), preview.fit(size));
+    }
+
+    /// The dialog's texts with `offset_x` typed in Offset X.
+    fn texts_with_offset_x(offset_x: &str) -> Vec<String> {
+        let mut state = SmartPasteState::new(std::path::PathBuf::from("a.snxsch"), 10.0);
+        state.offset_x = offset_x.into();
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let element = view(&state, (880.0, 600.0), &tokens, I18n::en_us_ref());
+        crate::layout_probe::lay_out_texts(element, Size::new(880.0, 600.0))
+            .into_iter()
+            .map(|text| text.text)
+            .collect()
+    }
+
+    /// #2182 review: an offset typed with a comma greys Paste out and the
+    /// dialog says why under its inputs; `1.27` reads and says nothing.
+    #[test]
+    fn a_comma_offset_says_why_paste_is_off() {
+        let reason = "Use '.' as the decimal separator.".to_string();
+        let mut state = SmartPasteState::new(std::path::PathBuf::from("a.snxsch"), 10.0);
+        state.offset_x = "1,27".into();
+        assert!(!state.can_paste());
+        assert!(texts_with_offset_x("1,27").contains(&reason));
+        assert!(!texts_with_offset_x("1.27").contains(&reason));
     }
 }

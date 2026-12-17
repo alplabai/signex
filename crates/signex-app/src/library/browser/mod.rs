@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use iced::widget::{Column, Space, column, container, mouse_area, row, scrollable};
-use iced::{Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_library::{ComponentRow, LifecycleState, RowId};
 use signex_types::theme::{CanvasColors, ThemeTokens};
@@ -51,12 +51,15 @@ mod sidebar;
 mod sidebar_tests;
 mod size_sensor;
 mod sort;
+mod status;
 pub(crate) mod tiles;
 mod toolbar;
 mod tree;
 mod uncommitted;
 mod view_cache;
 mod window;
+
+pub(crate) use status::browser_status;
 
 use empty_state::view_empty_state;
 use grid::view_grid;
@@ -152,22 +155,19 @@ pub(crate) fn view_at<'a>(
     let lib = match library_state.library_at(library_path) {
         Some(lib) => lib,
         None => {
-            return container(
-                column![
-                    text(t!(
-                        i18n,
-                        ids::LIBRARY_BROWSER_NOT_MOUNTED,
-                        "path" => library_path.display().to_string()
-                    ))
-                    .size(TS.title)
-                    .color(text_c),
-                    Space::new().height(SP.s),
-                    text(t!(i18n, ids::LIBRARY_BROWSER_REOPEN_HINT))
-                        .size(TS.body)
-                        .color(muted),
-                ]
-                .spacing(0),
-            )
+            return container(column![
+                text(t!(
+                    i18n,
+                    ids::LIBRARY_BROWSER_NOT_MOUNTED,
+                    "path" => library_path.display().to_string()
+                ))
+                .size(TS.title)
+                .color(text_c),
+                Space::new().height(SP.s),
+                text(t!(i18n, ids::LIBRARY_BROWSER_REOPEN_HINT))
+                    .size(TS.body)
+                    .color(muted),
+            ])
             .padding(SP.xl)
             .center(Length::Fill)
             .style(crate::styles::modal_card(tokens))
@@ -237,15 +237,11 @@ pub(crate) fn view_at<'a>(
     // cache `update` keeps current; a miss (a path that skipped the sync)
     // recomputes for this frame only.
     let rebuilt;
-    let cache = match browser.view_cache.as_ref().filter(|c| {
-        c.matches_in(
-            i18n,
-            library_state.data_version,
-            library_state.clock,
-            active_table,
-            browser,
-        )
-    }) {
+    let cache = match browser
+        .view_cache
+        .as_ref()
+        .filter(|c| c.matches_in(i18n, library_state.data_version, active_table, browser))
+    {
         Some(cache) => cache,
         None => {
             rebuilt = BrowserViewCache::build_in(
@@ -327,15 +323,13 @@ pub(crate) fn view_at<'a>(
     };
     let toolbar = toolbar::view_toolbar(range_bar, &count, chooser, row_style, tokens, i18n);
     let grid_area = column![toolbar, grid]
-        .spacing(0)
         .width(Length::Fill)
         .height(Length::Fill);
 
     // The Row needs explicit `Length::Fill` width: a Fill child inside a
     // Shrink Row collapses the Row to the child's intrinsic minimum, and
     // the grid then renders empty.
-    let mut body: iced::widget::Row<Element<'a, LibraryMessage>> =
-        row![sidebar, grid_area.boxed()].spacing(0);
+    let mut body: iced::widget::Row<Element<'a, LibraryMessage>> = row![sidebar, grid_area.boxed()];
     if show_rail {
         body = body.push(rails::preview_rail(
             library_path,

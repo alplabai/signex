@@ -64,6 +64,7 @@ fn export_running(
         trust: Trust::Trusted,
         now: "2026-11-26T09:00",
         cache,
+        timings: None,
     };
     match export_pdf_running_cells(&notebook(), options, IDENT, live, cells) {
         Ok(done) => done,
@@ -105,10 +106,10 @@ fn the_source_prints_only_when_the_export_asks_for_it() {
     let runner = runner();
     let mut cache = CellCache::default();
     let hidden = ExportOptions::default();
-    assert!(!hidden.python_source);
+    assert!(!hidden.print_block_source);
     let (without, _) = export_running(&runner, &mut cache, &hidden);
     let shown = ExportOptions {
-        python_source: true,
+        print_block_source: true,
         ..ExportOptions::default()
     };
     let (with, _) = export_running(&runner, &mut cache, &shown);

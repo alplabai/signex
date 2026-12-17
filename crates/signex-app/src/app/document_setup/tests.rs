@@ -54,6 +54,7 @@ fn fixture(defaults: ProjectDefaults) -> Fixture {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         lib_symbols: Default::default(),
         extensions: Default::default(),
         requirements: Default::default(),
@@ -328,6 +329,38 @@ fn headless_new_schematic_from_a_sheet_template_takes_its_frame() {
         matches!(&outcome, CommandOutcome::Disabled { reason } if signex_i18n::RenderTranslatable::render_en_us(reason).contains("name the template")),
         "{outcome:?}"
     );
+}
+
+/// #3756: `template=` finds the sheet template whatever the case of its
+/// extension, `power.SNXSCH` for `power`, as `list_templates` lists it.
+#[test]
+fn headless_new_schematic_finds_a_template_in_any_extension_case() {
+    use signex_types::reuse::ReuseKind;
+    let mut f = fixture(ProjectDefaults::default());
+    let frame = signex_types::schematic::SchematicSheet {
+        uuid: uuid::Uuid::now_v7(),
+        version: 1,
+        paper_size: "A1".to_string(),
+        ..Default::default()
+    };
+    let text = signex_types::format::SnxSchematic::new(frame)
+        .write_string()
+        .expect("encodes");
+    let folder = ReuseKind::SheetTemplate.folder(&f.dir);
+    std::fs::create_dir_all(&folder).expect("folder");
+    std::fs::write(folder.join("power.SNXSCH"), text).expect("the template");
+
+    let outcome = run(
+        &mut f.app,
+        "new_schematic_sheet",
+        &["name=Power", "template=power"],
+    );
+    assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
+    let text = std::fs::read_to_string(f.dir.join("Power.snxsch")).expect("the sheet");
+    let sheet = signex_types::format::SnxSchematic::parse(&text)
+        .expect("a sheet")
+        .sheet;
+    assert_eq!(sheet.paper_size, "A1");
 }
 
 /// #2470: `document` names the project the board joins and `name` its file;

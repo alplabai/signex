@@ -468,7 +468,7 @@ impl Signex {
         let fold = self.fold_for_path(&job.old_dir);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let journalled = recovery.as_deref().map(|recovery| {
                         journal_closed_copies(recovery, &run.old_dir, &run.new_dir, &open, fold)
                     });
@@ -484,7 +484,7 @@ impl Signex {
                     Ok(())
                 })
                 .await
-                .unwrap_or_else(|e| Err(format!("spawn_blocking: {e}")))
+                .unwrap_or_else(Err)
             },
             move |result| {
                 Message::Project(ProjectMsg::ProjectFolderRenamed {

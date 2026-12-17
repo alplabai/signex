@@ -919,6 +919,7 @@ fn every_ladder_field_claims_escape() {
         sheet_numbering_open,
         sheet_sync_open,
         board_reannotate_open,
+        board_pad_shapes_open,
         create_rooms_open,
         fab_outputs_open,
         diff_pair_classes_open,
@@ -1030,6 +1031,7 @@ fn every_ladder_field_claims_escape() {
         ("sheet_numbering_open", |o| o.sheet_numbering_open = true),
         ("sheet_sync_open", |o| o.sheet_sync_open = true),
         ("board_reannotate_open", |o| o.board_reannotate_open = true),
+        ("board_pad_shapes_open", |o| o.board_pad_shapes_open = true),
         ("create_rooms_open", |o| o.create_rooms_open = true),
         ("fab_outputs_open", |o| o.fab_outputs_open = true),
         ("diff_pair_classes_open", |o| {

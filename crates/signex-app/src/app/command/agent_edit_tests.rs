@@ -8,9 +8,10 @@ use signex_i18n::RenderTranslatable;
 use signex_types::schematic::{Point, SelectedItem, SelectedKind};
 
 use super::interaction_snapshot_tests::interaction_snapshot;
-use super::queries::tests::{WIRE_A, app_with, path, uid};
+use super::queries::tests::{WIRE_A, app_with, app_with_grid, path, uid};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
+use crate::app::agent::tests::{end_the_wire, start_the_wire};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::keymap::AppCommandId;
 
@@ -134,13 +135,13 @@ fn state(app: &Signex, file: &str) -> (u64, usize, bool, String) {
 /// Two clean sheets, `b` the active tab, with the person at work on it: a
 /// wire selected, the wire tool, a wire in progress, a move armed.
 fn app_at_work() -> Signex {
-    let mut app = app_with(&[("a.snxsch", A), ("b.snxsch", B)]);
+    // The whole-mm points the tests place on are on the sheets' grid (#2874).
+    let mut app = app_with_grid(&[("a.snxsch", A), ("b.snxsch", B)], 1.0);
     app.ui_state.snap_enabled = false;
     fixture::activate(&mut app, &path("b.snxsch"));
+    start_the_wire(&mut app, Point::new(1.0, 2.0));
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.selected = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
-    canvas.wire_preview = vec![Point::new(1.0, 2.0)];
-    canvas.drawing_mode = true;
     app.interaction_state.current_tool = crate::app::Tool::Wire;
     app.ui_state.move_pick = Some(crate::canvas::MovePick::Selection);
     app.interaction_state.canvas.move_pick = Some(crate::canvas::MovePick::Selection);
@@ -148,15 +149,33 @@ fn app_at_work() -> Signex {
 }
 
 /// [`app_at_work`] with nothing in the middle: a wire selected and the wire
-/// tool, no drawing and no move armed.
+/// tool, the wire ended and no move armed.
 fn app_idle() -> Signex {
     let mut app = app_at_work();
+    end_the_wire(&mut app);
     let canvas = app.interaction_state.active_canvas_mut();
-    canvas.wire_preview.clear();
-    canvas.drawing_mode = false;
     canvas.move_pick = None;
     app.ui_state.move_pick = None;
     app
+}
+
+/// #3822: the fixtures' person is as real input leaves them. The wire in
+/// progress is the one a first click begins; the idle person has none.
+#[test]
+fn the_fixtures_wire_is_the_one_a_first_click_begins() {
+    let app = app_at_work();
+    let state = &app.interaction_state;
+    assert!(state.wire_drawing, "a wire is begun");
+    assert_eq!(state.wire_window, state.acting_window, "in the main window");
+    assert_eq!(state.wire_points, state.active_canvas().wire_preview);
+    assert_eq!(state.wire_points.len(), 1, "the first click's point");
+
+    let app = app_idle();
+    let state = &app.interaction_state;
+    assert!(!state.wire_drawing, "no wire is begun");
+    assert!(state.wire_points.is_empty());
+    assert!(state.active_canvas().wire_preview.is_empty());
+    assert!(!state.active_canvas().drawing_mode);
 }
 
 /// A sheet holding R1 at `x`, 10: pins 1 and 2 at x - 3.81 and x + 3.81.
@@ -998,6 +1017,8 @@ fn a_rolled_back_edit_is_never_left_on_the_persons_canvas() {
 #[test]
 fn a_wire_edit_snaps_to_the_target_sheets_hotspots() {
     let mut app = app_idle();
+    // A 2.5 mm grid captures 1.25 mm round a hotspot (#2874).
+    fixture::set_sheet_grid(&mut app, &path("a.snxsch"), 2.5);
     assert!(app.ui_state.snap_hotspots);
     assert!(matches!(
         apply(
@@ -1305,7 +1326,7 @@ fn a_rolled_back_list_shows_no_handler_line_and_a_landed_one_does() {
     };
     // One sheet per case: the log is shared with the tests running beside.
     for (file, lands) in [("held-2178-a.snxsch", false), ("held-2178-b.snxsch", true)] {
-        let mut app = app_with(&[(file, 150)]);
+        let mut app = app_with_grid(&[(file, 150)], 1.0);
         app.ui_state.snap_enabled = false;
         applied(
             &mut app,

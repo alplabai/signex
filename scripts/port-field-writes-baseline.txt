@@ -1,0 +1,6 @@
+# Writes to one field of the IO ports under crates/ (`$X.io.clock = ..`,
+# `.bin`, `.opener`), counted by scripts/check_port_field_writes.sh (ADR-0006
+# N12, epic #2326, decision of 2026-12-12). All of them are in tests. It may
+# only fall: PR4 and PR6 of the IoPorts split take it to 0. Lower it in the
+# change that removes a write, never raise it.
+21

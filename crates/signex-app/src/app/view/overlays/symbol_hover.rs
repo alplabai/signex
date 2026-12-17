@@ -61,6 +61,10 @@ impl Signex {
         if let Some(card) = self.view_font_hover_card(window_id) {
             return Some(card);
         }
+        // #3522: a hovered timing lane says which net it stands for.
+        if let Some(card) = self.view_timing_probe_card(window_id) {
+            return Some(card);
+        }
         let interaction = &self.interaction_state;
         let uuid = interaction.hover_symbol_uuid?;
         let started = interaction.hover_started_at?;
@@ -177,17 +181,12 @@ pub(super) fn hover_card<'a>(
     iced::widget::container(content)
         .padding([HOVER_CARD_PAD_Y, HOVER_CARD_PAD_X])
         .width(Length::Fixed(width))
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(raised)),
-            border: iced::Border {
-                color: border_c,
-                width: 1.0,
-                radius: crate::styles::Radii::GRAPHITE.card.into(),
-                ..iced::Border::default()
-            },
+        .style(crate::kit::note_face::raised_box(
+            raised,
+            border_c,
+            crate::styles::Radii::GRAPHITE.card,
             shadow,
-            ..iced::widget::container::Style::default()
-        })
+        ))
         .boxed()
 }
 

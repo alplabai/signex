@@ -132,7 +132,7 @@ impl StaleRule {
 
 /// Every setting of a notebook PDF export. The default is the dialog as it
 /// opens (mockup row 202): every page, the document's paper, variant Base,
-/// title block, contents and bookmarks in, Python source out, every
+/// title block, contents and bookmarks in, block source out, every
 /// annotation kind, and a stale reference warns.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -147,8 +147,11 @@ pub struct ExportOptions {
     pub contents: bool,
     /// PDF bookmarks for the sections, figures and tables.
     pub bookmarks: bool,
-    /// The source of Python cells; their results and plots always print.
-    pub python_source: bool,
+    /// Print block source: the source of Python cells and timing blocks;
+    /// their results and drawings always print (Q-N6). A setting saved as
+    /// `python_source` reads into it.
+    #[serde(alias = "python_source")]
+    pub print_block_source: bool,
     /// The annotation kinds printed; a kind left out prints nothing.
     pub annotations: BTreeSet<AnnotationKind>,
     pub stale: StaleRule,
@@ -163,7 +166,7 @@ impl Default for ExportOptions {
             title_block: true,
             contents: true,
             bookmarks: true,
-            python_source: false,
+            print_block_source: false,
             annotations: AnnotationKind::ALL.into_iter().collect(),
             stale: StaleRule::Warn,
         }
@@ -187,7 +190,10 @@ impl ExportOptions {
             ("signex-title-block".to_string(), flag(self.title_block)),
             ("signex-contents".to_string(), flag(self.contents)),
             ("signex-bookmarks".to_string(), flag(self.bookmarks)),
-            ("signex-python-source".to_string(), flag(self.python_source)),
+            (
+                "signex-print-block-source".to_string(),
+                flag(self.print_block_source),
+            ),
             ("signex-hidden-kinds".to_string(), hidden.join(",")),
             ("signex-variant".to_string(), self.variant.clone()),
             ("signex-stale".to_string(), stale.join("\n")),

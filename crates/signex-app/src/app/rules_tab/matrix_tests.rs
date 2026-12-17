@@ -637,6 +637,7 @@ fn the_preset_commands_diff_and_apply_tiers_and_profiles() {
             ..DrcRuleSet::default()
         },
         fab: None,
+        layout: None,
         unknown: Default::default(),
     };
     let manager = &mut app.ui_state.profile_manager;

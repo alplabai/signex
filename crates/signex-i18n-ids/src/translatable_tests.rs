@@ -92,6 +92,29 @@ fn an_unrendered_nested_message_reads_as_its_id() {
     );
 }
 
+/// Records where the argument list it was handed lives.
+struct ArgsAt(std::cell::Cell<usize>);
+
+impl MessageRenderer for ArgsAt {
+    fn message_plain(&self, _: MessageId, args: &[(&str, Arg)]) -> String {
+        self.0.set(args.as_ptr() as usize);
+        String::new()
+    }
+}
+
+/// Arguments with no nested message reach the renderer as they are held,
+/// not as a copy made for every render.
+#[test]
+fn plain_arguments_reach_the_renderer_uncopied() {
+    let text = Translatable::new(OUTER).arg("n", 3_u32).arg("name", "R1");
+    let Inner::Catalog { args, .. } = &text.0 else {
+        panic!("a catalog message");
+    };
+    let renderer = ArgsAt(std::cell::Cell::new(0));
+    text.render(&renderer);
+    assert_eq!(renderer.0.get(), args.as_ptr() as usize);
+}
+
 /// #2326 M2: legacy English renders as written in every language, has no
 /// id, and an argument does not change it.
 #[test]

@@ -6,6 +6,7 @@ use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point};
 
 use super::super::{FootprintCanvas, FootprintCanvasState};
+use super::graphite::board_ink;
 use super::layers::{
     LayerGraphicsView, LayerInput, draw_courtyard, draw_layer_graphics, draw_pads, draw_silk,
 };
@@ -89,6 +90,7 @@ impl FootprintCanvas<'_> {
         if sketch.pad_overrides.is_empty() || cstate.scale < 12.0 {
             return;
         }
+        let ink = board_ink();
         for at in override_dot_places(sketch, solve) {
             let Some(pad) = self.content.pads.iter().find(|p| {
                 (p.position_mm.0 - at.0).abs() < 1e-6 && (p.position_mm.1 - at.1).abs() < 1e-6
@@ -101,12 +103,12 @@ impl FootprintCanvas<'_> {
             let (_, _, x1, y1) = pad.rotated_aabb_mm();
             let corner = cstate.world_to_screen((x1, y1));
             let dot = Path::circle(Point::new(corner.x + 3.0, corner.y - 3.0), 3.5);
-            frame.fill(&dot, Color::from_rgb8(0xEC, 0xEA, 0xE5));
+            frame.fill(&dot, ink.pad_marker_fill);
             frame.stroke(
                 &dot,
                 Stroke::default()
                     .with_width(1.0)
-                    .with_color(Color::from_rgb8(0x11, 0x12, 0x14)),
+                    .with_color(ink.pad_marker_edge),
             );
         }
     }
@@ -158,6 +160,7 @@ impl FootprintCanvas<'_> {
                 });
 
             if !array_source_counts.is_empty() && cstate.scale >= 12.0 {
+                let ink = board_ink();
                 for pad in self.content.pads.iter() {
                     let Some(entity_id) = pad.sketch_entity_id else {
                         continue;
@@ -179,12 +182,12 @@ impl FootprintCanvas<'_> {
                     let badge_rect =
                         Path::rectangle(Point::new(bx, by), iced::Size::new(badge_w, badge_h));
                     // Altium-orange accent fill.
-                    frame.fill(&badge_rect, Color::from_rgba(0.96, 0.62, 0.18, 0.95));
+                    frame.fill(&badge_rect, ink.replica_badge_fill);
                     frame.stroke(
                         &badge_rect,
                         Stroke::default()
                             .with_width(0.8)
-                            .with_color(Color::from_rgba(0.0, 0.0, 0.0, 0.6)),
+                            .with_color(ink.replica_badge_edge),
                     );
                     frame.fill_text(canvas::Text {
                         content: format!("+{replica_count}"),

@@ -1,0 +1,47 @@
+format = "snxout/1"
+folder = "out"
+default_profile = "Release"
+
+[[outputs]]
+name = "Gerber"
+kind = "gerber"
+file = "board-gerber"
+
+[[outputs]]
+name = "Drill"
+kind = "nc_drill"
+file = "board-drill"
+
+[[outputs]]
+name = "Test Points"
+kind = "test_points"
+file = "board-testpoints"
+
+[[outputs]]
+name = "IPC-2581"
+kind = "ipc2581"
+file = "board-ipc2581"
+
+[[outputs]]
+name = "ODB"
+kind = "odb"
+file = "board-odb"
+
+[[outputs]]
+name = "Pick and Place"
+kind = "pick_and_place"
+file = "board-centroid"
+
+[[outputs]]
+name = "BOM"
+kind = "bom"
+
+[[profiles]]
+name = "Release"
+outputs = ["Gerber", "Drill", "Test Points", "IPC-2581", "ODB", "Pick and Place", "BOM"]
+validate = true
+on_errors = "stop"
+on_warnings = "continue"
+zip = true
+group_folders = true
+release_folder = true

@@ -178,19 +178,23 @@ jobs:
             arch: arm64
             arch_suffix: aarch64
 
-          # One universal (arm64 + x86_64) binary built on a single
-          # Apple Silicon runner: both slices are cross-built by the Xcode
-          # toolchain and joined with `lipo`. Rosetta 2 only translates
-          # x86_64 -> arm64, so an arm64-only build cannot run on an Intel
-          # Mac; a second macos-13 row is avoided because that queue is
-          # deprecated and takes 30+ minutes to pick up a job.
-          # `target` is a label here (job/artifact name); `rust_targets`
-          # is what rustup installs and cargo builds.
-          - target: universal-apple-darwin
-            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+          # macOS ships one universal (arm64 + x86_64) binary. Each slice
+          # builds in its own leg, side by side, and the `universal-macos`
+          # job joins them with `lipo`. One leg building both slices in turn
+          # took over 4 hours. Both legs run on an Apple Silicon runner; the
+          # x86_64 slice is cross-built by the Xcode toolchain. Rosetta 2
+          # only translates x86_64 -> arm64, so an arm64-only build cannot
+          # run on an Intel Mac; a macos-13 row is avoided because that queue
+          # is deprecated and takes 30+ minutes to pick up a job.
+          - target: aarch64-apple-darwin
             os: macos-15
-            arch: universal
-            arch_suffix: universal
+            arch: arm64
+            arch_suffix: aarch64
+
+          - target: x86_64-apple-darwin
+            os: macos-15
+            arch: x64
+            arch_suffix: x86_64
 
           # Pinned (not macos-latest, which stalled on v0.6.2) for stable
           # capacity. macos-14 was retired: v26.11.0-rc.1's build was refused
@@ -214,12 +218,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
-          targets: ${{ matrix.rust_targets || matrix.target }}
+          targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-          # Both macOS slices live under target/<triple>/; cache each.
           cache-targets: true
 
       - name: Install Linux dependencies
@@ -234,11 +237,47 @@ jobs:
           sudo apt-get install -y \
             libxkbcommon-dev libwayland-dev libvulkan-dev \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            desktop-file-utils fakeroot
+            desktop-file-utils fakeroot time
 
-      - name: Build release binary
-        if: runner.os != 'macOS'
+      # The build comes close to the 16 GB of these runners (#3943). macOS
+      # adds swap by itself. A build has worked without more, so a release
+      # goes on without it; a dry run stops, to be noticed before a tag.
+      - name: More memory (Linux)
+        id: memory_linux
+        if: runner.os == 'Linux'
+        continue-on-error: ${{ needs.version.outputs.dry_run != 'true' }}
+        run: bash scripts/release_memory.sh
+      - name: More memory (Windows)
+        id: memory_windows
+        if: runner.os == 'Windows'
+        continue-on-error: ${{ needs.version.outputs.dry_run != 'true' }}
+        shell: pwsh
+        run: ./scripts/release_memory.ps1
+
+      - name: Building without more memory
+        if: steps.memory_linux.outcome == 'failure' || steps.memory_windows.outcome == 'failure'
+        shell: bash
+        run: echo "::warning::no more memory was added; the build may run out of it (#3943)"
+
+      - name: Build release binary (Windows)
+        if: runner.os == 'Windows'
         run: cargo build --release --target ${{ matrix.target }} -p signex-app
+      # `time` says the biggest process, also of a build that fails.
+      - name: Build release binary (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          /usr/bin/time -f 'biggest process: %M KB' \
+            cargo build --release --target ${{ matrix.target }} -p signex-app
+
+      - name: Memory used (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        continue-on-error: true
+        run: bash scripts/release_memory.sh show
+      - name: Memory used (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/release_memory.ps1 -Show
 
       # Every Linux artifact ships this one binary; fail before packaging
       # if it imports a glibc symbol newer than the supported floor (#1688).
@@ -246,26 +285,17 @@ jobs:
         if: runner.os == 'Linux'
         run: bash scripts/check_glibc_ceiling.sh "target/${{ matrix.target }}/release/signex"
 
-      # ─── macOS: two slices -> one universal binary ────────────────
-      - name: Build macOS slices and lipo into a universal binary
+      # ─── macOS: one slice per leg; `universal-macos` joins them ───
+      - name: Build macOS slice
         if: runner.os == 'macOS'
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           # Floor matches LSMinimumSystemVersion in installer/macos/Info.plist
           # so the cc-built C/C++ deps (wgpu/iced) and the x86_64 slice
           # target the same minimum macOS.
           export MACOSX_DEPLOYMENT_TARGET=11.0
-          for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release --target "$t" -p signex-app
-          done
-          mkdir -p target/universal-apple-darwin/release
-          lipo -create -output target/universal-apple-darwin/release/signex \
-            target/aarch64-apple-darwin/release/signex \
-            target/x86_64-apple-darwin/release/signex
-          archs="$(lipo -archs target/universal-apple-darwin/release/signex)"
-          echo "universal binary archs: $archs"
-          for a in x86_64 arm64; do
-            [[ " $archs " == *" $a "* ]] || { echo "::error::missing $a slice in universal binary"; exit 1; }
-          done
+          cargo build --release --target "$TARGET" -p signex-app
 
       # ─── Windows / macOS: hand the unsigned binary to package-* ───
       - name: Upload unsigned binary
@@ -515,10 +545,49 @@ jobs:
             signex-windows-*-${{ needs.version.outputs.version }}.zip
           if-no-files-found: error
 
+  # Joins the two macOS slices from `build` into one universal binary. Like
+  # the package jobs it runs no cargo and holds no signing material.
+  universal-macos:
+    name: Universal binary (macOS)
+    needs: [build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: unsigned-aarch64-apple-darwin
+          path: slices/aarch64
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: unsigned-x86_64-apple-darwin
+          path: slices/x86_64
+
+      - name: Join the slices with lipo
+        shell: bash
+        run: |
+          mkdir -p universal
+          lipo -create -output universal/signex \
+            slices/aarch64/signex slices/x86_64/signex
+          chmod +x universal/signex
+          archs="$(lipo -archs universal/signex)"
+          echo "universal binary archs: $archs"
+          for a in x86_64 arm64; do
+            [[ " $archs " == *" $a "* ]] || { echo "::error::missing $a slice in universal binary"; exit 1; }
+          done
+
+      - name: Upload the universal binary
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: unsigned-universal-apple-darwin
+          path: universal/signex
+          if-no-files-found: error
+
   package-macos:
     name: Package + sign (macOS)
-    needs: [version, build]
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.build.result == 'success' }}
+    needs: [version, build, universal-macos]
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.build.result == 'success' && needs.universal-macos.result == 'success' }}
     runs-on: macos-15
     permissions:
       contents: read

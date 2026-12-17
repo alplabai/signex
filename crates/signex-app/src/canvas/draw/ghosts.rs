@@ -41,6 +41,10 @@ impl SchematicCanvas<'_> {
                 &ghost_transform,
                 &self.prefs.canvas_colors,
             );
+            // #3845: any of its body outside the sheet border.
+            self.draw_ghost_off_sheet(frame, bounds, || {
+                super::super::off_sheet::power_port_ghost_objects(&preview)
+            });
         }
     }
 
@@ -54,7 +58,7 @@ impl SchematicCanvas<'_> {
         crate::schematic_runtime::power_port_preview_snapshot(
             preview,
             transform,
-            Color::from_rgba(0.3, 0.8, 1.0, 0.7),
+            self.prefs.canvas_ink.ghost,
             &self.prefs.schematic_defaults,
         )
     }
@@ -88,6 +92,16 @@ impl SchematicCanvas<'_> {
             device_px_per_logical_px: self.prefs.device_px_per_logical_px,
         };
         ghost.draw(frame, &camera, anchor, &self.prefs.canvas_colors);
+        // #3845: any of it outside the sheet border outlines it in warning.
+        let view = &self.prefs.off_sheet;
+        if let Some(border) = view.border
+            && let Some(ink) = super::super::off_sheet::ghost_outline_ink(
+                ghost.is_outside(&border, anchor),
+                &view.ink,
+            )
+        {
+            ghost.draw_outline(frame, &camera, anchor, ink);
+        }
     }
 
     /// Ghost text-note preview following the cursor.
@@ -120,7 +134,7 @@ impl SchematicCanvas<'_> {
                 scale: cam.scale,
                 device_px_per_logical_px: self.prefs.device_px_per_logical_px,
             };
-            let ghost_color = Color::from_rgba(0.3, 0.8, 1.0, 0.7);
+            let ghost_color = self.prefs.canvas_ink.ghost;
             crate::schematic_runtime::text::draw_text_note_preview(
                 &mut *frame,
                 &preview,
@@ -169,7 +183,7 @@ impl SchematicCanvas<'_> {
         frame.stroke(
             &canvas::Path::line(from, to),
             canvas::Stroke::default()
-                .with_color(Color::from_rgba(0.3, 0.8, 1.0, 0.7))
+                .with_color(self.prefs.canvas_ink.ghost)
                 .with_width(width),
         );
     }
@@ -242,8 +256,8 @@ impl SchematicCanvas<'_> {
                 scale: cam.scale,
                 device_px_per_logical_px: self.prefs.device_px_per_logical_px,
             };
-            let ghost_color = Color::from_rgba(0.3, 0.8, 1.0, 0.7);
-            let ghost_fill = Color::from_rgba(0.3, 0.8, 1.0, 0.15);
+            let ghost_color = self.prefs.canvas_ink.ghost;
+            let ghost_fill = self.prefs.canvas_ink.ghost_fill;
             crate::schematic_runtime::label::draw_label_preview(
                 &mut *frame,
                 &preview_label,
@@ -254,6 +268,13 @@ impl SchematicCanvas<'_> {
                 self.active_snapshot()
                     .and_then(|sheet| sheet.font_family.as_deref()),
             );
+            // #3845: any of its text box outside the sheet border.
+            self.draw_ghost_off_sheet(frame, bounds, || {
+                let face = self
+                    .active_snapshot()
+                    .and_then(|s| s.font_family.as_deref());
+                super::super::off_sheet::label_ghost_objects(&preview_label, face)
+            });
         }
     }
 }

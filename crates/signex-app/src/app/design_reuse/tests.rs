@@ -10,7 +10,7 @@ use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind,
 use uuid::Uuid;
 
 use super::{ListAnswer, listing_answer};
-use crate::app::command::{CommandArgs, CommandOutcome, translator};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, translator};
 use crate::app::handlers::document_files::new_project::{
     NewProjectLayout, NewProjectPlan, RuleSeed, write_new_project_files_with,
 };
@@ -171,6 +171,374 @@ fn a_snippet_of_a_taken_name_is_replaced_only_with_overwrite() {
     ));
     assert_eq!(again["items"], 1);
     assert_ne!(std::fs::read(&file).expect("replaced"), first);
+}
+
+/// Snippet `ldo` saved in `app`'s project and renamed on disk to
+/// `snippets/ldo.SNXSCH`; that path.
+fn upper_case_ldo(app: &mut Signex, dir: &Path) -> PathBuf {
+    answered(run(app, "save_snippet", &["name=ldo".into(), ids()]));
+    let folder = dir.join("snippets");
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(folder.join("ldo.snxsch"), &real).expect("renamed");
+    real
+}
+
+/// The files of `dir`'s snippet folder, by name.
+fn snippet_files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir.join("snippets"))
+        .expect("listed")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// #3756: with `ldo.SNXSCH` there, saving snippet `ldo` works on that file
+/// (refused without `overwrite`, replaced with it) and never makes a second
+/// file `ldo.snxsch`.
+#[test]
+fn a_snippet_save_finds_the_file_in_any_extension_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let first = std::fs::read(&real).expect("first write");
+
+    let why = refusal(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), format!("ids={WIRE}")],
+    ));
+    assert!(why.contains("overwrite=true"), "{why}");
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+    assert_eq!(std::fs::read(&real).expect("kept"), first);
+
+    answered(run(
+        &mut app,
+        "save_snippet",
+        &[
+            "name=ldo".into(),
+            format!("ids={WIRE}"),
+            "overwrite=true".into(),
+        ],
+    ));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+    assert_ne!(std::fs::read(&real).expect("replaced"), first);
+}
+
+/// #3756: an overwrite of `ldo.SNXSCH` names that file, the one written, in
+/// the answer and in Messages, never the `ldo.snxsch` asked for.
+#[test]
+fn a_snippet_overwrite_names_the_file_it_wrote() {
+    // Before the save: an Info line logged with no logger installed is lost.
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+
+    let saved = answered(run(
+        &mut app,
+        "save_snippet",
+        &[
+            "name=ldo".into(),
+            format!("ids={WIRE}"),
+            "overwrite=true".into(),
+        ],
+    ));
+    assert_eq!(saved["file"], json!(real));
+    assert!(crate::diagnostics::said_whole(&real, ": 1 objects"));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
+/// #3756: `place_snippet name=ldo` places the snippet in
+/// `snippets/ldo.SNXSCH`, read through its real file.
+#[test]
+fn a_snippet_with_an_upper_case_extension_is_placed_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    upper_case_ldo(&mut app, dir.path());
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(parts_on_sheet(&app), 2);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
+/// #3780: with `snippets/ldo.SNXSCH` open in a tab with edits not saved,
+/// `place_snippet name=ldo` places the tab's content, not the file on disk:
+/// the read plan and the placement look the open sheet up by the file the
+/// listing found, not by the entry path `ldo.snxsch`.
+#[test]
+fn a_snippet_open_in_a_tab_is_placed_from_the_tab_not_the_disk() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let on_disk = std::fs::read(&real).expect("on disk");
+    let mut edited = sheet();
+    edited.wires.push(Wire {
+        uuid: Uuid::from_u128(0x53),
+        start: Point::new(38.1, 25.4),
+        end: Point::new(38.1, 38.1),
+        ..Default::default()
+    });
+    add_sheet_with(&mut app, &real, edited);
+    add_sheet_with(&mut app, &dir.path().join("main.snxsch"), sheet());
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(
+        placed["placed"], 3,
+        "the tab's three objects, not the file's two"
+    );
+    assert_eq!(placed["file"], json!(real));
+    assert_eq!(std::fs::read(&real).expect("kept"), on_disk);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
+/// #3756: a snippet file made outside the app after the last listing is
+/// still found by name: the command lists the folders again first, so the
+/// listing it looks the name up in is never stale.
+#[test]
+fn a_snippet_made_outside_since_the_last_listing_is_placed_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    answered(run(&mut app, "save_snippet", &["name=ldo".into(), ids()]));
+    let folder = dir.path().join("snippets");
+    let kept = dir.path().join("ldo.kept");
+    std::fs::rename(folder.join("ldo.snxsch"), &kept).expect("moved out");
+    let listed = answered(run(&mut app, "list_snippets", &[]));
+    let snippets = listed["snippets"].as_array().expect("a list");
+    assert!(
+        !snippets
+            .iter()
+            .any(|s| s["name"] == "ldo" && s["scope"] == "project"),
+        "{listed}"
+    );
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(&kept, &real).expect("made outside the app");
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(placed["file"], json!(real));
+    assert_eq!(parts_on_sheet(&app), 2);
+}
+
+/// Snippet `R7` (the name Save as Snippet gives the part and the wire)
+/// saved in `app`'s project and renamed on disk to `snippets/R7.SNXSCH`;
+/// that path.
+fn upper_case_r7(app: &mut Signex, dir: &Path) -> PathBuf {
+    answered(run(app, "save_snippet", &["name=R7".into(), ids()]));
+    let folder = dir.join("snippets");
+    let real = folder.join("R7.SNXSCH");
+    std::fs::rename(folder.join("R7.snxsch"), &real).expect("renamed");
+    real
+}
+
+/// Save as Snippet on the part and the wire, as the menu runs it, settled.
+fn save_selection_from_menu(app: &mut Signex) {
+    app.interaction_state.active_canvas_mut().selected = vec![
+        SelectedItem::new(PART, SelectedKind::Symbol),
+        SelectedItem::new(WIRE, SelectedKind::Wire),
+    ];
+    let task = app.update(Message::Edit(EditMsg::Extras(
+        PlacementExtrasMsg::SnippetSaveRequested,
+    )));
+    settle(app, task);
+}
+
+/// #3756: with `R7.SNXSCH` there, Save as Snippet on R7 is refused as a
+/// taken name, as it is for `R7.snxsch`, and makes no second file. The
+/// Snippets panel was never shown, so the Model holds no listing: the save
+/// lists the folders first.
+#[test]
+fn save_as_snippet_finds_the_file_in_any_extension_case_with_no_listing_shown() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_r7(&mut app, dir.path());
+    let first = std::fs::read(&real).expect("first write");
+    assert!(app.ui_state.snippets.listing.is_none());
+
+    save_selection_from_menu(&mut app);
+    assert_eq!(snippet_files(dir.path()), ["R7.SNXSCH"]);
+    assert_eq!(std::fs::read(&real).expect("kept"), first);
+    assert!(crate::diagnostics::said_whole(&real, "overwrite=true"));
+}
+
+/// #3756: a Snippets panel listing read before `R7.SNXSCH` was made outside
+/// the app does not decide Save as Snippet's file: the save lists the
+/// folders again first, and makes no second file.
+#[test]
+fn save_as_snippet_lists_again_over_a_stale_panel_listing() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_r7(&mut app, dir.path());
+    let first = std::fs::read(&real).expect("first write");
+    let stale = crate::app::snippets_panel::SnippetListing::default();
+    app.ui_state.snippets.listing = Some(std::sync::Arc::new(stale));
+
+    save_selection_from_menu(&mut app);
+    assert_eq!(snippet_files(dir.path()), ["R7.SNXSCH"]);
+    assert_eq!(std::fs::read(&real).expect("kept"), first);
+    assert!(crate::diagnostics::said_whole(&real, "overwrite=true"));
+}
+
+/// #3778: the person's save over `ldo.SNXSCH` (Save as Snippet's operands
+/// with `overwrite`) lists the folders first, so it answers nothing before
+/// the name is looked up; run again on the listing it answers with the file
+/// it writes, and Messages names that file, never the `ldo.snxsch` asked for.
+#[test]
+fn a_snippet_save_from_the_view_names_the_file_it_wrote() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let operands = vec![
+        ("name", OperandValue::Text("ldo".to_string())),
+        ("ids", OperandValue::Targets(vec![WIRE])),
+        ("overwrite", OperandValue::Bool(true)),
+    ];
+
+    let main = dir.path().join("main.snxsch");
+    let (outcome, task) = translator::run(&mut app, "save_snippet", &main, operands);
+    assert!(
+        matches!(outcome, CommandOutcome::Deferred { .. }),
+        "{outcome:?}"
+    );
+    settle(&mut app, task);
+    assert!(crate::diagnostics::said_whole(&real, ": 1 objects"));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+
+    let listing = ReuseListing {
+        entries: vec![ReuseEntry {
+            name: "ldo".to_string(),
+            kind: ReuseKind::Snippet,
+            scope: ReuseScope::Project,
+            file: real.clone(),
+        }],
+        ..ReuseListing::default()
+    };
+    let previous = app
+        .document_state
+        .swap_reuse_listing(Some(std::sync::Arc::new(listing)));
+    let id = AppCommandId::new("save_snippet").expect("a catalog id");
+    let ids = format!("ids={WIRE}");
+    let args = CommandArgs::parse_operands(&id, &["name=ldo", ids.as_str(), "overwrite=true"])
+        .expect("operands");
+    let (outcome, task) = translator::rerun(&mut app, &id, &args);
+    app.document_state.swap_reuse_listing(previous);
+    assert_eq!(answered(outcome)["file"], json!(real));
+    settle(&mut app, task);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
+const OTHER_PART: Uuid = Uuid::from_u128(0x61);
+const OTHER_WIRE: Uuid = Uuid::from_u128(0x62);
+
+/// `app` with a second project in `other`, listing `b.snxsch`, open but not
+/// in view (the sheet of `app_in` is back in view); that sheet's path.
+fn other_project_not_in_view(app: &mut Signex, dir: &Path, other: &Path) -> PathBuf {
+    let mut project = app_workspace(&other.to_string_lossy(), &["b.snxsch"])
+        .document_state
+        .projects
+        .remove(0);
+    project.id = app.document_state.mint_project_id();
+    project.path = other.join("ProjectB.snxprj");
+    project.data.name = "ProjectB".to_string();
+    app.document_state.projects.push(project);
+    let mut b = sheet();
+    b.symbols[0].uuid = OTHER_PART;
+    b.wires[0].uuid = OTHER_WIRE;
+    let sheet_b = other.join("b.snxsch");
+    add_sheet_with(app, &sheet_b, b);
+    add_sheet_with(app, &dir.join("main.snxsch"), sheet());
+    sheet_b
+}
+
+/// #3756: `save_snippet document=..` on a sheet of a project not in view
+/// finds that project's `ldo.SNXSCH`: the listing reads the folder the
+/// command names, not only the ones in view.
+#[test]
+fn a_snippet_save_on_a_project_not_in_view_finds_the_file_in_any_extension_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let other = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let sheet_b = other_project_not_in_view(&mut app, dir.path(), other.path());
+    let document = format!("document={}", sheet_b.display());
+    let ids = format!("ids={OTHER_PART},{OTHER_WIRE}");
+    answered(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document.clone(), ids.clone()],
+    ));
+    let folder = other.path().join("snippets");
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(folder.join("ldo.snxsch"), &real).expect("renamed");
+
+    let why = refusal(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document.clone(), ids.clone()],
+    ));
+    assert!(why.contains("overwrite=true"), "{why}");
+    assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
+
+    let saved = answered(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document, ids, "overwrite=true".into()],
+    ));
+    assert_eq!(saved["file"], json!(real));
+    assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
+}
+
+/// #3756: `place_snippet document=..` on a sheet of a project not in view
+/// places that project's `ldo.SNXSCH` on that sheet: the listing reads the
+/// folder the command names, not only the ones in view.
+#[test]
+fn a_snippet_place_on_a_project_not_in_view_finds_the_file_in_any_extension_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let other = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let sheet_b = other_project_not_in_view(&mut app, dir.path(), other.path());
+    let document = format!("document={}", sheet_b.display());
+    let ids = format!("ids={OTHER_PART},{OTHER_WIRE}");
+    answered(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document.clone(), ids],
+    ));
+    let folder = other.path().join("snippets");
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(folder.join("ldo.snxsch"), &real).expect("renamed");
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), document, "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(placed["file"], json!(real));
+    let on_b = app.document_state.engines.get(&sheet_b).expect("sheet b");
+    assert_eq!(on_b.document().symbols.len(), 2);
+    assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
 }
 
 #[test]
@@ -460,4 +828,203 @@ fn a_new_project_from_a_template_takes_its_sheets_and_board() {
     let other = tmp.path().join("Other.snxprj");
     assert!(write_new_project_files_with(&other, &seed, &plan).is_err());
     assert!(!tmp.path().join("Other").exists(), "nothing is made");
+}
+
+/// #3519: a project named after one of the template's other sheets, in any
+/// case, is refused with the reason, not a bare "already exists"; nothing
+/// is made.
+#[test]
+fn a_project_named_after_a_template_sheet_is_refused_with_the_reason() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let template = tmp.path().join("buck");
+    std::fs::create_dir_all(&template).expect("template folder");
+    let file = template.join("buck.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(&file, b"", |_| false).expect("blank");
+    data.schematic_root = Some("power.snxsch".to_string());
+    data.sheets = ["power.snxsch", "feedback.snxsch"]
+        .into_iter()
+        .map(|name| serde_json::from_value(json!({"name": name, "filename": name})).expect("entry"))
+        .collect();
+    signex_types::project::write_project(&file, &data).expect("template project");
+    for name in ["power.snxsch", "feedback.snxsch"] {
+        let text = signex_types::format::SnxSchematic::new(sheet())
+            .write_string()
+            .expect("encodes");
+        std::fs::write(template.join(name), text).expect("template sheet");
+    }
+    let seed = RuleSeed {
+        dir: Some(tmp.path().join("no-library-yet")),
+        ..RuleSeed::default()
+    };
+    let plan = NewProjectPlan {
+        layout: NewProjectLayout::NamedFolder,
+        setup: None,
+        template: Some(template.clone()),
+        extension_data: Default::default(),
+    };
+    for name in ["feedback", "Feedback"] {
+        let chosen = tmp.path().join(format!("{name}.snxprj"));
+        let refused = write_new_project_files_with(&chosen, &seed, &plan)
+            .expect_err("the sheet names clash")
+            .to_string();
+        assert!(refused.contains("`feedback.snxsch`"), "{name}: {refused}");
+        assert!(refused.contains("another name"), "{name}: {refused}");
+        assert!(!tmp.path().join(name).exists(), "{name}: nothing is made");
+        // The reason is the catalog's message (#3575 item 16).
+        let said = en_us(
+            signex_i18n::ids::SETUP_TEMPLATE_SHEET_NAMED_AS_ROOT,
+            &[("sheet", "feedback.snxsch"), ("project", name)],
+        );
+        assert!(refused.contains(&said), "{name}: {refused}");
+    }
+}
+
+/// `id` with `args` in the catalog's en-US words.
+fn en_us(id: signex_i18n::MessageId, args: &[(&str, &str)]) -> String {
+    let args: Vec<(&str, signex_i18n::Arg)> = args
+        .iter()
+        .map(|(key, value)| (*key, signex_i18n::Arg::from(*value)))
+        .collect();
+    signex_i18n::I18n::en_us().message_plain(id, &args)
+}
+
+/// #3575 item 16: a template's refusals are catalog messages, in the
+/// words they had: a listed name outside the folder and a missing folder.
+#[test]
+fn a_templates_refusals_are_catalog_messages() {
+    let folder = Path::new("tpl");
+    let outside = super::store::inside(folder, "../x.snxsch").expect_err("outside");
+    let said = en_us(
+        signex_i18n::ids::SETUP_TEMPLATE_NOT_INSIDE,
+        &[("folder", "tpl"), ("name", "../x.snxsch")],
+    );
+    assert_eq!(outside, said);
+    assert_eq!(
+        outside,
+        "tpl: `../x.snxsch` is not a file inside the template"
+    );
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let gone = tmp.path().join("gone");
+    let missing = super::read_project_template(&gone).expect_err("no folder");
+    let shown = gone.display().to_string();
+    let said = en_us(
+        signex_i18n::ids::SETUP_TEMPLATE_NO_PROJECT,
+        &[("path", shown.as_str())],
+    );
+    assert_eq!(missing, said);
+    assert_eq!(missing, format!("there is no project template at {shown}"));
+}
+
+/// #3580: a New Project from a template into an empty folder the user made
+/// that fails after a sheet in a subfolder is written leaves no subfolder
+/// behind, so the retry in that folder is not refused as "not empty".
+#[test]
+fn a_failed_template_project_in_the_users_empty_folder_leaves_no_subfolder() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let template = tmp.path().join("buck");
+    std::fs::create_dir_all(template.join("sheets").join("power")).expect("template folders");
+    let file = template.join("buck.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(&file, b"", |_| false).expect("blank");
+    data.schematic_root = Some("power.snxsch".to_string());
+    // The subfolder sheet listed twice: the second copy finds the first
+    // and the creation fails partway.
+    let nested = "sheets/power/Power.snxsch";
+    data.sheets = ["power.snxsch", nested, nested]
+        .into_iter()
+        .map(|name| serde_json::from_value(json!({"name": name, "filename": name})).expect("entry"))
+        .collect();
+    signex_types::project::write_project(&file, &data).expect("template project");
+    for name in ["power.snxsch", nested] {
+        let text = signex_types::format::SnxSchematic::new(sheet())
+            .write_string()
+            .expect("encodes");
+        std::fs::write(template.join(name), text).expect("template sheet");
+    }
+    let folder = tmp.path().join("Demo");
+    std::fs::create_dir(&folder).expect("the user's empty folder");
+    let seed = RuleSeed {
+        dir: Some(tmp.path().join("no-library-yet")),
+        ..RuleSeed::default()
+    };
+    let mut plan = NewProjectPlan {
+        layout: NewProjectLayout::NamedFolder,
+        setup: None,
+        template: Some(template.clone()),
+        extension_data: Default::default(),
+    };
+    let chosen = tmp.path().join("Demo.snxprj");
+
+    let failed = write_new_project_files_with(&chosen, &seed, &plan);
+
+    assert!(failed.is_err(), "the second copy is refused");
+    assert!(folder.is_dir(), "the user's folder stays");
+    let left: Vec<_> = std::fs::read_dir(&folder)
+        .expect("reads")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert!(left.is_empty(), "nothing is left behind: {left:?}");
+    plan.template = None;
+    let written = write_new_project_files_with(&chosen, &seed, &plan).expect("the retry");
+    assert_eq!(written, folder.join("Demo.snxprj"));
+}
+
+/// #3581: with Create folder off, an empty subfolder the user made earlier
+/// survives a failed New Project from a template whose sheet went into it;
+/// only the folder the creation made below it is taken back.
+#[test]
+fn a_failed_template_project_keeps_the_users_empty_subfolder() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let template = tmp.path().join("buck");
+    std::fs::create_dir_all(template.join("sheets").join("power")).expect("template folders");
+    let file = template.join("buck.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(&file, b"", |_| false).expect("blank");
+    data.schematic_root = Some("power.snxsch".to_string());
+    // The subfolder sheet listed twice: the second copy finds the first
+    // and the creation fails partway.
+    let nested = "sheets/power/Power.snxsch";
+    data.sheets = ["power.snxsch", nested, nested]
+        .into_iter()
+        .map(|name| serde_json::from_value(json!({"name": name, "filename": name})).expect("entry"))
+        .collect();
+    signex_types::project::write_project(&file, &data).expect("template project");
+    for name in ["power.snxsch", nested] {
+        let text = signex_types::format::SnxSchematic::new(sheet())
+            .write_string()
+            .expect("encodes");
+        std::fs::write(template.join(name), text).expect("template sheet");
+    }
+    let folder = tmp.path().join("Demo");
+    let theirs = folder.join("sheets");
+    std::fs::create_dir_all(&theirs).expect("the user's empty subfolder");
+    let seed = RuleSeed {
+        dir: Some(tmp.path().join("no-library-yet")),
+        ..RuleSeed::default()
+    };
+    let plan = NewProjectPlan {
+        layout: NewProjectLayout::InPlace,
+        setup: None,
+        template: Some(template.clone()),
+        extension_data: Default::default(),
+    };
+    let chosen = folder.join("Demo.snxprj");
+
+    let failed = write_new_project_files_with(&chosen, &seed, &plan);
+
+    assert!(failed.is_err(), "the second copy is refused");
+    let left: Vec<_> = std::fs::read_dir(&folder)
+        .expect("reads")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(
+        left,
+        [std::ffi::OsString::from("sheets")],
+        "only the user's subfolder is left"
+    );
+    assert!(theirs.is_dir(), "the user's empty subfolder stays");
+    let inside = std::fs::read_dir(&theirs).expect("reads").count();
+    assert_eq!(inside, 0, "the folder the creation made in it is gone");
 }

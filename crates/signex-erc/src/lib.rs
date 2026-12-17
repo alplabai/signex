@@ -33,16 +33,31 @@ mod group;
 mod harness_snapshot;
 mod hierarchy;
 mod images;
+pub mod layout;
+#[cfg(test)]
+mod layout_fixtures;
 pub mod live;
+pub mod missing_images;
 mod net_finding;
+mod net_policy;
 mod overrides;
 pub mod pin_matrix;
+#[cfg(test)]
+mod policy_fixtures;
 mod project_class_conflicts;
 mod project_names;
 pub mod project_rules;
+pub mod project_run;
 mod project_units;
+pub mod report_facts;
 pub mod rule;
+pub mod rule_source;
+#[cfg(test)]
+mod rule_source_tests;
 mod rules;
+mod timing;
+#[cfg(test)]
+mod timing_tests;
 pub mod waivers;
 
 pub use context::ErcContext;
@@ -50,15 +65,19 @@ pub use diagnostic::{Diagnostic, LocationSpace};
 pub use group::RuleGroup;
 pub use hierarchy::HierarchyMemo;
 pub use images::ErcImage;
+pub use layout::{BorderObject, LayoutText, SheetLayout};
 pub use net_finding::{NetFinding, NetFindingPin};
+pub use net_policy::project_net_policies;
 pub use overrides::apply_overrides;
 pub use pin_matrix::{ErcConfig, PinAxis, PinMatrix};
 pub use project_class_conflicts::{ProjectClassFindings, project_net_class_conflicts_named};
 pub use project_names::{
     ProjectNetNames, project_net_multiple_names, project_net_multiple_names_named,
 };
+pub use project_run::{ProjectErcInput, ProjectErcReport, run_project};
 pub use project_units::project_units_not_placed;
 pub use rule::{AnalysisScope, Applicability, RuleDefinition, RuleId, RuleTarget};
+pub use timing::{ErcTiming, ErcTimingDiagram, ErcTimingLane};
 
 /// What kind of violation this is. Stable identifier that maps to a severity
 /// in the user's configuration. Ordered by the Altium ERC matrix conventions.
@@ -174,6 +193,41 @@ pub enum RuleKind {
     /// An image on the sheet names a file that is gone, refused or holds
     /// other content than the image placed (#1116).
     ImageFileMissing,
+    /// A named lane of a timing diagram stands for no net: none matches,
+    /// or several match ignoring case and none is bound (#3522).
+    TimingLaneUnmatched,
+    /// A timing lane's binding was made when the lane had another name; it
+    /// is kept, not moved (#3522).
+    TimingLaneBindingStale,
+    /// Two symbol bodies overlap as drawn (#3665).
+    PartOverlap,
+    /// A label's or a part field's text overlaps a symbol body or another
+    /// label's or part field's text, as drawn (#3665).
+    TextOverlap,
+    /// A symbol body, a wire or a label lies outside the frame's inner
+    /// border, even partly (#3665).
+    ObjectOutsideBorder,
+    /// A symbol body, a wire, a label or a part field's text overlaps the
+    /// title block (#3665).
+    TitleBlockCollision,
+    /// A label whose text is empty or only whitespace (#3665).
+    UnnamedLabel,
+    /// A net whose policy is Direct is drawn on one sheet as more than one
+    /// wire tree, joined only by name (#3666).
+    NetPolicyDirect,
+    /// A pin of a net whose policy is Label has no label of the net on its
+    /// own wire tree (#3666).
+    NetPolicyLabel,
+    /// A pin of a net whose policy is Power is reached by a wire or a label,
+    /// not by a power port on its own wire tree (#3666).
+    NetPolicyPower,
+    /// A net whose policy is Port reaches a sheet by a global name, not
+    /// through a sheet port (#3666).
+    NetPolicyPort,
+    /// Two part bodies closer than the sheet rule's least spacing (#3666).
+    SheetMinSpacing,
+    /// A symbol body in a keepout of the sheet rule (#3666).
+    SheetKeepout,
 }
 
 impl RuleKind {
@@ -220,6 +274,19 @@ impl RuleKind {
             RuleKind::NetClassConflict => "Net class conflict",
             RuleKind::DiffPairPartnerMissing => "Differential pair partner missing",
             RuleKind::ImageFileMissing => "Image file missing",
+            RuleKind::TimingLaneUnmatched => "Timing lane matches no net",
+            RuleKind::TimingLaneBindingStale => "Timing lane binding is stale",
+            RuleKind::PartOverlap => "Parts overlap",
+            RuleKind::TextOverlap => "Text overlaps",
+            RuleKind::ObjectOutsideBorder => "Object outside the sheet border",
+            RuleKind::TitleBlockCollision => "Object over the title block",
+            RuleKind::UnnamedLabel => "Label without a name",
+            RuleKind::NetPolicyDirect => "Net not drawn as one wire tree",
+            RuleKind::NetPolicyLabel => "Pin without its net label",
+            RuleKind::NetPolicyPower => "Pin not on a power port",
+            RuleKind::NetPolicyPort => "Net crosses sheets without a sheet port",
+            RuleKind::SheetMinSpacing => "Parts closer than the sheet spacing",
+            RuleKind::SheetKeepout => "Part in a sheet keepout",
         }
     }
 
@@ -243,7 +310,7 @@ impl RuleKind {
     }
 
     /// Every built-in rule, in the order the ERC dialog lists them.
-    pub const ALL: [RuleKind; 40] = [
+    pub const ALL: [RuleKind; 53] = [
         RuleKind::UnusedPin,
         RuleKind::DuplicateRefDesignator,
         RuleKind::HierPortDisconnected,
@@ -284,13 +351,27 @@ impl RuleKind {
         RuleKind::NetClassConflict,
         RuleKind::DiffPairPartnerMissing,
         RuleKind::ImageFileMissing,
+        RuleKind::TimingLaneUnmatched,
+        RuleKind::TimingLaneBindingStale,
+        RuleKind::PartOverlap,
+        RuleKind::TextOverlap,
+        RuleKind::ObjectOutsideBorder,
+        RuleKind::TitleBlockCollision,
+        RuleKind::UnnamedLabel,
+        RuleKind::NetPolicyDirect,
+        RuleKind::NetPolicyLabel,
+        RuleKind::NetPolicyPower,
+        RuleKind::NetPolicyPort,
+        RuleKind::SheetMinSpacing,
+        RuleKind::SheetKeepout,
     ];
 
     /// The one source of truth for a rule's severity: [`Diagnostic::new`]
     /// stamps it on every diagnostic and the ERC dialog highlights it.
     /// `BadHierSheetPin` is the sole rule that grades individual findings
     /// below this level. Users override per rule via
-    /// `ui_state.erc_severity_override`; see [`apply_overrides`]. The
+    /// the app's machine rule set (`MachineRules::severity`); see
+    /// [`apply_overrides`]. The
     /// completeness rules (#1286) default low so existing projects are not
     /// flooded: see `docs/ERC_RULES.md`, "Completeness rules".
     pub fn default_severity(self) -> Severity {
@@ -327,8 +408,24 @@ impl RuleKind {
             | RuleKind::HarnessTypeConflict
             | RuleKind::NetClassConflict
             | RuleKind::DiffPairPartnerMissing
-            | RuleKind::ImageFileMissing => Severity::Warning,
+            | RuleKind::ImageFileMissing
+            // The layout rules (#3665) warn, so no existing project starts
+            // failing a CI gate on `--fail-on error`.
+            | RuleKind::PartOverlap
+            | RuleKind::TextOverlap
+            | RuleKind::ObjectOutsideBorder
+            | RuleKind::TitleBlockCollision
+            | RuleKind::UnnamedLabel
+            // The layout policy rules (#3666) warn too, and check nothing
+            // until the project sets a policy or a sheet rule.
+            | RuleKind::NetPolicyDirect
+            | RuleKind::NetPolicyLabel
+            | RuleKind::NetPolicyPower
+            | RuleKind::NetPolicyPort
+            | RuleKind::SheetMinSpacing
+            | RuleKind::SheetKeepout => Severity::Warning,
             RuleKind::NetMultipleNames => Severity::Info,
+            RuleKind::TimingLaneUnmatched | RuleKind::TimingLaneBindingStale => Severity::Info,
             RuleKind::MissingPowerFlag | RuleKind::SymbolOutsideSheet => Severity::Info,
             RuleKind::PartWithoutFootprint | RuleKind::PartWithoutValue | RuleKind::OffGrid => {
                 Severity::Info

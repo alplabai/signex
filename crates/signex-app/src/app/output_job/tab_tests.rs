@@ -2,7 +2,8 @@
 //! Export Jobs opens the project's job (or a new one) as a document tab
 //! titled `fab.snxout — Export Job`; an edit marks it unsaved and Save
 //! writes it; the profile popover's actions; Run from a tab with unsaved
-//! edits saves first; a closed dirty tab keeps its draft for Save All.
+//! edits saves first; a closed dirty tab keeps its draft for Save All, and
+//! a discard drops it.
 
 use std::path::Path;
 
@@ -290,6 +291,36 @@ fn a_closed_dirty_tab_keeps_its_draft_for_save_all() {
         !app.document_state.output_jobs.contains_key(&job),
         "a clean draft goes"
     );
+}
+
+/// Discarding a parked draft drops it: reopening the job reads the file,
+/// so the discarded edits never come back to be saved (#3796).
+#[test]
+fn a_discarded_parked_draft_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    open(&mut app, &job);
+    send(
+        &mut app,
+        JobTabMsg::OutputEnabledToggled {
+            job: job.clone(),
+            name: "PDF".into(),
+        },
+    );
+    let idx = app.document_state.active_tab;
+    let task = app.close_tab_parking_dirty(idx);
+    settle(&mut app, task);
+    assert!(app.document_state.output_jobs.contains_key(&job), "parked");
+    let task = app.discard_document_draft(&job);
+    settle(&mut app, task);
+    assert!(!app.document_state.is_document_dirty(&job));
+    assert!(
+        !app.document_state.output_jobs.contains_key(&job),
+        "the discarded draft is dropped"
+    );
+    open(&mut app, &job);
+    assert_eq!(draft(&app, &job), &read_output_job(&job).unwrap());
 }
 
 /// The pages switch on the tab; a node of the flow and a history row are

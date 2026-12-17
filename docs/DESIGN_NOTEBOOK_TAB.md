@@ -64,12 +64,19 @@ here (#3186, mockup row 60b).
 
 - Outline: the sections, numbered as the report numbers them (`2.1`), then
   figures and tables (each numbered on its own), then the annotation blocks
-  with their ids. It is read from the source, so it is there while the
-  notebook does not compile; chapters show where they are included. A row
+  with their ids, then "Attachments · N": each `#attachment` figure by its
+  number (counted with the figures, as it prints) and caption, or its file
+  when it has no caption (#3469, mockup row 199). It is read from the
+  source, so it is there while the notebook does not compile; chapters
+  show where they are included. A row
   in the notebook file moves the cursor to its line. A reading written
   inside a Measurement block is a row of that block and is not listed.
   Each row shows, at its right, the page it prints on in the last good
   compile (from the page map), greyed while the newest compile failed.
+  With an attachment listed, the panel ends in a foot on a rule, "Files
+  in `notebook/attachments/`" (the folder in mono), under the scrolling
+  list. It is plain text: the mockup draws no action on it, and the tab
+  has no reveal-folder action to wire it to.
 - Pages: a thumbnail of each page of the last good compile; a press shows
   that page in the preview.
 - References: each part, pin and net the notebook names, once, grouped
@@ -156,6 +163,14 @@ is today's date in the preview. The preview compiles with the preview style
 of references (`docs/NOTEBOOK_PDF.md`, "What the export passes to the
 page"): the stale names come from the References report.
 
+A compile still running after 60 s is reported as stopped, but Typst cannot
+be interrupted, so its thread runs on until its loop ends. While that thread
+runs the tab starts no other compile: an edit meanwhile is owed, as while a
+compile runs, and the owed compile starts when the thread ends. So a looping
+notebook holds one core per tab, not one more per edit (#3080). Stopping the
+loop itself (a compile in a child process that can be killed) is not done;
+an agent's `notebook_compile` is not held this way.
+
 ## Preview zoom and the page map
 
 The preview's readout shows the zoom as a percentage of the printed size
@@ -232,6 +247,42 @@ of the design the project's last notebook read built (mockup row 196),
 filtered as you type; `U3.` lists the pins of U3. A part row reads its
 value, footprint and sheet (`R7 100 kΩ 1 % · 0402 · power`). The count
 and the keys are under the list. The read starts when the tab opens.
+
+## Timing blocks
+
+#3522, mockup row 230. The block, its drawing and the page are
+`signex_notebook::timing` (`docs/WAVEFORMS.md`, "In the notebook"); the
+tab's side is `notebook_tab/timing/`.
+
+- **Block ▾** has two sections, Annotation blocks and Computed. Computed
+  holds Python cell and Timing diagram ▸, whose cascade (`kit::menu`) lists
+  `signex_wavedrom::templates()` in the crate's order, one head per
+  `TemplateGroup`, names from `timing.ftl` by template id. A row inserts
+  `Insertion::Timing { template }`; the insert closes both menus.
+- **Completion.** `#` and two or more letters of `wavedrom` open a card
+  under the line (`signex_notebook::block_completions`) with the timing
+  and the register skeleton. ↑↓ move, Enter or Tab writes the highlighted
+  row over what was typed as one edit, Esc closes it; the editor leaves
+  those keys to the card while it is open. Any cursor move closes it.
+  Nothing completes inside the WaveJSON (Q-N5).
+- **Drawing and cache.** Each compile draws the blocks with the tab's
+  `TimingCache`, moved into the job and returned with the outcome, so only
+  a changed source is drawn again and a broken block keeps its last good
+  drawing greyed (Q-N7). The PDF export gets the same cache.
+- **Problems.** A source that does not read is a red gutter dot, a wavy
+  underline at its column (`kit::squiggle`) and a peek with the reader's
+  text; a block with no label (Caner #3), a duplicate label, a raw block
+  that is not `json` and an ignored argument are amber. They are their own
+  list in the Problems strip, never Typst diagnostics: the compile has not
+  failed. The footer adds "1 timing block does not parse · line 217" and
+  "1 timing block not drawn: no label · line 212".
+- **Figure menu.** A right-click on a timing figure in the preview
+  (`PageHit::Timing`) opens Copy as SVG, Save SVG… and Show in source; a
+  click moves the cursor to the block. The SVG is drawn from the text as
+  typed in the print theme on a transparent background (Q-N8). Copy goes
+  through the clipboard port, Save through the save dialog and the atomic
+  write; a block whose source does not read has no SVG and Messages says
+  why.
 
 ## Margin lane
 
@@ -320,9 +371,9 @@ the project). JSON shapes:
   path), `exists`, `unsaved`, `compiled`, `compile_ms`, `pages` (number and
   size in points), `problems` (`severity`, `file`, `line`, `column`,
   `message`, `hints`), `errors`, `warnings`, `outline` (`sections`,
-  `figures`, `blocks`), `references` and `blocks` (counts per kind:
-  `notes`, `calculations`, `measurements`, `issues`, `decisions`, `bugs`,
-  `hazards`, `warnings`, then `open_issues`, the open Issue, Bug and
+  `figures`, `blocks`, `attachments`), `references` and `blocks` (counts
+  per kind: `notes`, `calculations`, `measurements`, `issues`, `decisions`,
+  `bugs`, `hazards`, `warnings`, then `open_issues`, the open Issue, Bug and
   Warning blocks, and `open_hazards`). With
   no notebook file: `{"notebook": "...", "exists": false}`. A headless or
   agent compile reads and compiles only files inside the project, through
@@ -335,10 +386,18 @@ the project). JSON shapes:
   device name (`con.snxnbk`) leaves the notebook folder and is not read.
 - `notebook_insert {document, kind, name?, line?}` writes what an insert
   button writes into the open tab: `kind` is `calculation`, `measurement`,
-  `figure`, `note`, `issue`, `decision`, `bug`, `hazard` or `warning`, or
-  `component`, `pin` or `net`
+  `figure`, `note`, `issue`, `decision`, `bug`, `hazard`, `warning` or
+  `timing` (with `name` a template id, `axi4_read`, or the skeleton
+  without), or `component`, `pin` or `net`
   with `name` (`R7`, `U3.12`, `+3V3`). `line` (from 1, in the file) moves
   the cursor there first. Answers `inserted`, `id` and `line`.
+- `notebook_timing_svg {document, label, path?}` (#3522) draws the timing
+  block `label` as SVG in the print theme on a transparent background.
+  Without `path` it answers `label` and `svg`; with it, it writes the file
+  (relative to the project folder, an `.svg`, replacing one that is there,
+  as Save SVG… does) and answers `label`, `path` and `bytes`. Refused when
+  no block has the label or its source does not read. A `reports` row: the
+  export capability.
 - `notebook_view {document, view?, panel?, next_problem?}` picks the view
   (`source`, `split`, `preview`) and the side panel (`outline`, `pages`,
   `references`), and with `next_problem=true` moves the cursor to the next

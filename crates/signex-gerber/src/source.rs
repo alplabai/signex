@@ -2,6 +2,7 @@
 //! are, and the one entry point that reads any of them.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::excellon::read_excellon;
 use crate::gerber::read_gerber;
@@ -9,10 +10,11 @@ use crate::image::Image;
 use crate::job::{JobFile, read_job};
 use crate::problem::{ProblemKind, ReadProblem};
 
-/// A file name as the caller gave it, and a 1-based line in it.
+/// A file name as the caller gave it, and a 1-based line in it. Every
+/// object and problem of one file shares one copy of the name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SourceLine {
-    pub file: String,
+    pub file: Arc<str>,
     pub line: u32,
 }
 
@@ -102,7 +104,7 @@ pub fn read_file(file: &str, bytes: &[u8]) -> ReadFile {
         Err(line) => {
             let problem = ReadProblem {
                 at: SourceLine {
-                    file: file.to_string(),
+                    file: file.into(),
                     line,
                 },
                 kind: ProblemKind::NotText,
@@ -150,14 +152,14 @@ fn as_text(bytes: &[u8]) -> Result<&str, u32> {
 
 /// A file's name and lines, for problems that quote their line.
 pub(crate) struct Source<'a> {
-    file: &'a str,
+    file: Arc<str>,
     lines: Vec<&'a str>,
 }
 
 impl<'a> Source<'a> {
-    pub(crate) fn new(file: &'a str, text: &'a str) -> Self {
+    pub(crate) fn new(file: &str, text: &'a str) -> Self {
         Source {
-            file,
+            file: file.into(),
             lines: text.lines().collect(),
         }
     }
@@ -169,7 +171,7 @@ impl<'a> Source<'a> {
 
     pub(crate) fn at(&self, line: u32) -> SourceLine {
         SourceLine {
-            file: self.file.to_string(),
+            file: Arc::clone(&self.file),
             line,
         }
     }

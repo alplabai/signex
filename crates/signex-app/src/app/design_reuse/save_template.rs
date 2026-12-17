@@ -110,14 +110,17 @@ pub(crate) fn copy_project(file: &Path, into: &Path) -> Result<(), String> {
         .collect();
     names.extend(data.sheets.iter().map(|sheet| sheet.filename.clone()));
     names.extend(data.pcb_file.iter().cloned());
-    let mut made: Vec<PathBuf> = Vec::new();
+    // The files written and every folder a sheet goes in, so a failure takes
+    // back the ones made.
+    let mut made = super::Made::default();
     let copied = names.iter().try_for_each(|name| {
         let source = super::store::inside(from, name)?;
         let target = super::store::inside(into, name)?;
         let bytes =
             std::fs::read(&source).map_err(|error| format!("{}: {error}", source.display()))?;
         if let Some(dir) = target.parent() {
-            std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+            made.make_folder(dir)
+                .map_err(|error| format!("{}: {error}", dir.display()))?;
         }
         create_noclobber(&target, |out| out.write_all(&bytes))
             .map_err(|error| format!("{}: {error}", target.display()))?;
@@ -131,11 +134,11 @@ pub(crate) fn copy_project(file: &Path, into: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Remove the files a failed copy `made` and then its folder `into`; the
-/// folder is left when anything else is in it. Best effort, each failure
-/// said.
-fn take_back(made: &[PathBuf], into: &Path) {
-    for path in made {
+/// Remove the files a failed copy `made`, then the subfolders it made inside
+/// its folder `into`, deepest first, and `into` itself; a folder is left when
+/// anything else is in it. Best effort, each failure said.
+fn take_back(made: &super::Made, into: &Path) {
+    for path in made.files() {
         if let Err(error) = std::fs::remove_file(path) {
             crate::diagnostics::log_warning(format!(
                 "Save as template: could not remove {} after a failure: {error}",
@@ -143,11 +146,15 @@ fn take_back(made: &[PathBuf], into: &Path) {
             ));
         }
     }
-    if let Err(error) = std::fs::remove_dir(into) {
-        crate::diagnostics::log_warning(format!(
-            "Save as template: could not remove {} after a failure: {error}",
-            into.display()
-        ));
+    // `into` is new, so every folder inside it is this copy's (#3519).
+    let subfolders = made.subfolders_within(into);
+    for into in subfolders.iter().map(PathBuf::as_path).chain([into]) {
+        if let Err(error) = std::fs::remove_dir(into) {
+            crate::diagnostics::log_warning(format!(
+                "Save as template: could not remove {} after a failure: {error}",
+                into.display()
+            ));
+        }
     }
 }
 
@@ -176,7 +183,21 @@ impl Signex {
         msg: TemplatePickerMsg,
     ) -> Task<Message> {
         match msg {
-            TemplatePickerMsg::SaveCurrentRequested => self.save_current_as_template(owner),
+            // The folders are read again first, so the save sees a template
+            // made outside the app since the picker listed them (#3756).
+            TemplatePickerMsg::SaveCurrentRequested => self.relist_templates(owner, true),
+            // A read landed: the save waiting for its own read runs once
+            // every read up to that one landed.
+            TemplatePickerMsg::Read(read) => {
+                let Some(picker) = self.template_picker_mut(owner) else {
+                    return Task::none();
+                };
+                picker.apply(TemplatePickerMsg::Read(read));
+                if picker.take_save_ready() {
+                    return self.save_current_as_template(owner);
+                }
+                Task::none()
+            }
             TemplatePickerMsg::Saved(result) => {
                 let i18n = &self.ui_state.i18n;
                 match result {
@@ -187,7 +208,7 @@ impl Signex {
                         t!(i18n, ids::SETUP_TEMPLATE_SAVE_FAILED, "why" => why).into_string(),
                     ),
                 }
-                self.relist_templates(owner)
+                self.relist_templates(owner, false)
             }
             other => {
                 if let Some(picker) = self.template_picker_mut(owner) {
@@ -198,15 +219,21 @@ impl Signex {
         }
     }
 
-    /// Read `owner`'s template folders again.
-    fn relist_templates(&mut self, owner: PickerOwner) -> Task<Message> {
+    /// Read `owner`'s template folders again; `then_save` runs Save current
+    /// as template… once this read has landed (#3756).
+    fn relist_templates(&mut self, owner: PickerOwner, then_save: bool) -> Task<Message> {
         let project = match owner {
             PickerOwner::NewProject => None,
             PickerOwner::DocumentSetup => self.ui_state.document_setup.as_ref().map(|s| s.project),
         };
-        let Some(target) = self.template_picker_mut(owner).map(|picker| picker.target) else {
+        let Some(picker) = self.template_picker_mut(owner) else {
             return Task::none();
         };
+        let target = picker.target;
+        let read = picker.read_started();
+        if then_save {
+            picker.save_after_read(read);
+        }
         let roots = self.template_roots(target, project);
         list_templates_task(roots, target, owner.wrap())
     }
@@ -258,8 +285,9 @@ impl Signex {
     }
 
     /// The sheet in view when it belongs to the New Schematic from template
-    /// dialog's project: its path, the template file it is saved as and the
-    /// template's name.
+    /// dialog's project: its path, the template file it is saved as (the
+    /// one of that name the picker lists, its extension in any case, #3756)
+    /// and the template's name.
     fn sheet_to_save_as_template(&self) -> Option<(PathBuf, PathBuf, String)> {
         let docs = &self.document_state;
         let state = self.ui_state.document_setup.as_ref()?;
@@ -273,7 +301,11 @@ impl Signex {
         }
         let stem = tab.path.file_stem()?.to_str()?;
         let name = super::checked_name(stem, "sheet template").ok()?;
-        let file = ReuseKind::SheetTemplate.entry_path(project.dir(), &name);
+        let entry = ReuseKind::SheetTemplate.entry_path(project.dir(), &name);
+        let file = match state.templates.as_ref().and_then(|t| t.listing.as_deref()) {
+            Some(listing) => listing.file_of(ReuseKind::SheetTemplate, &entry),
+            None => entry,
+        };
         Some((tab.path.clone(), file, name))
     }
 

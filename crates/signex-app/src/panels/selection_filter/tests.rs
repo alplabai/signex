@@ -221,6 +221,7 @@ fn board_with_vias(n: u128) -> PcbBoard {
         net: 0,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     };

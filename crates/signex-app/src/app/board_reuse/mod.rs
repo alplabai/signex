@@ -441,7 +441,7 @@ impl Signex {
         ];
         let (outcome, task) = translator::run(self, "place_board_reuse_block", &board, operands);
         // Answered: `place_reuse_block` says it. Deferred cannot come: the
-        // handler reads nothing for the menu (`agent.from_view`).
+        // handler reads nothing for the menu (`InvocationContext::from_view`).
         if let CommandOutcome::Disabled { reason } = outcome {
             let why = reason.render(&self.ui_state.i18n);
             self.refuse_reuse(command_ids::CMD_MENU_PLACE_BOARD_REUSE_BLOCK, &why);
@@ -526,6 +526,7 @@ pub(crate) fn read_blocks_task(folder: PathBuf, rerun: Option<Box<ReuseRerun>>) 
     let dir = folder.clone();
     Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (read_blocks does file IO itself; census edit rule)
             tokio::task::spawn_blocking(move || store::read_blocks(&dir))
                 .await
                 .unwrap_or_else(|error| BlocksOnDisk {
@@ -549,7 +550,7 @@ fn write_block_task((saved, text): store::BlockWrite) -> Task<Message> {
     let file = saved.file.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || store::write_block(&file, &text))
+            crate::io_ports::worker::run_job(move || store::write_block(&file, &text))
                 .await
                 .unwrap_or_else(|error| Err(format!("the write did not finish: {error}")))
         },

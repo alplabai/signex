@@ -1080,6 +1080,29 @@ fn renaming_a_sheet_symbol_mid_flight_refuses_the_replace() {
 }
 
 #[test]
+fn the_sheet_symbol_warning_has_no_runs_of_spaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, top, _child) = placed_twice_on_disk(&dir);
+    let (generation, prep, _second) = prepared_single_instance_replace(&mut app, &top);
+
+    app.document_state
+        .engines
+        .get_mut(&top)
+        .unwrap()
+        .execute(signex_engine::Command::ModifyChildSheet {
+            sheet_id: uuid::Uuid::from_u128(PLACEMENT_A),
+            name: Some("Renamed".into()),
+            filename: None,
+        })
+        .unwrap();
+    deliver(&mut app, generation, prep);
+
+    assert!(logged(
+        "while the sheets were being read, so the designators' instances may differ. Nothing was changed"
+    ));
+}
+
+#[test]
 fn an_unchanged_hierarchy_still_applies_the_replace() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, top, child) = placed_twice_on_disk(&dir);
@@ -1166,7 +1189,7 @@ fn project_replace_skips_a_locked_label_and_replaces_the_rest() {
 fn project_replace_leaves_the_erc_results_stale() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, top, _child) = placed_twice_on_disk(&dir);
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         top,
         vec![signex_erc::Violation::new(
             signex_erc::RuleId::builtin(signex_erc::RuleKind::UnusedPin),
@@ -1176,7 +1199,7 @@ fn project_replace_leaves_the_erc_results_stale() {
             signex_types::schematic::Point::new(0.0, 0.0),
         )],
     );
-    app.ui_state.erc_epoch = app.document_state.sheet_edit_epoch;
+    app.document_state.erc.epoch = app.document_state.sheet_edit_epoch;
     assert!(!app.erc_results_stale());
     replace_in_project(&mut app, "net", "X");
     assert!(app.erc_results_stale());
@@ -1200,7 +1223,7 @@ fn with_saved_cached_child() -> (Signex, tempfile::TempDir, PathBuf, PathBuf) {
 #[test]
 fn a_replace_on_a_non_active_sheet_marks_the_erc_results_stale() {
     let (mut app, _dir, top, child) = with_saved_cached_child();
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         top,
         vec![signex_erc::Violation::new(
             signex_erc::RuleId::builtin(signex_erc::RuleKind::UnusedPin),
@@ -1210,7 +1233,7 @@ fn a_replace_on_a_non_active_sheet_marks_the_erc_results_stale() {
             signex_types::schematic::Point::new(0.0, 0.0),
         )],
     );
-    app.ui_state.erc_epoch = app.document_state.sheet_edit_epoch;
+    app.document_state.erc.epoch = app.document_state.sheet_edit_epoch;
     assert!(!app.erc_results_stale());
     replace_in_project(&mut app, "child", "Y");
     assert_eq!(first_label(&app, &child), "Y_NET");

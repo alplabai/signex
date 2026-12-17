@@ -45,17 +45,25 @@ pub(crate) fn update_pcb_from_schematic(app: &mut Signex, args: &CommandArgs) ->
         Ok(project) => project,
         Err(why) => return refused(why),
     };
-    // The person's dialog, or a run still waiting for its list.
-    if app.ui_state.update_pcb.is_some() {
+    // A run still waiting for its list. The person's dialog does not refuse
+    // a run (#3688, ADR-0006: no UI state decides a core command); the two
+    // keep apart states (`headless::UpdatePcbSlot`).
+    if app.is_update_pcb_run() {
         return refused(ids::UPDATE_PCB_BUSY);
     }
     let command = match AppCommandId::new(COMMAND) {
         Ok(command) => command,
         Err(why) => return refused(did_not_run(why)),
     };
+    let libraries = app.project_library_ids(app.document_state.project_by_id(project));
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = match app.open_update_pcb_run(project, UpdatePcbJob { waiting, dry_run }) {
+    let job = UpdatePcbJob {
+        waiting,
+        dry_run,
+        libraries,
+    };
+    let task = match app.open_update_pcb_run(project, job) {
         Ok(task) => task,
         Err(why) => return refused(why),
     };

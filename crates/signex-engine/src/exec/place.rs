@@ -163,8 +163,8 @@ impl Engine {
 
     /// One notice for the connected pins the guard had to leave as a plain
     /// move, not a line per pin (the host words a count and the first few).
-    /// Without `notice`
-    /// (a drag preview) the pins are listed and no notice is written.
+    /// Without `notice` (a drag preview) the pins are listed and no notice is
+    /// written.
     pub(super) fn warn_plain_pins(
         &mut self,
         guard: &crate::Guard,
@@ -353,11 +353,7 @@ impl Engine {
     ) -> Result<CommandResult, EngineError> {
         match cmd {
             Command::DeleteSelection { items } => {
-                let mut changed = false;
-
-                for item in &items {
-                    changed |= self.remove_selected_item(item);
-                }
+                let changed = self.remove_selected_items(&items);
 
                 if !changed {
                     return Ok(CommandResult::unchanged());

@@ -119,8 +119,9 @@ fn the_form_shows_every_setting_as_drawn() {
         "Contents",
         "PDF bookmarks",
         "sections, figures and tables",
-        "Python cell source",
-        "results and plots always print",
+        // One option for Python cells and timing blocks (#3522, Q-N6).
+        "Print block source",
+        "results and drawings always print",
         "Note",
         "Decision",
         "Warn",
@@ -211,10 +212,10 @@ fn a_click_sends_its_setting() {
     assert!(sent(&clicks(&dialog, "Fail the export"), |m| {
         matches!(m, NotebookPdfMsg::StaleRulePicked(StaleRule::Fail))
     }));
-    assert!(sent(&clicks(&dialog, "Python cell source"), |m| {
+    assert!(sent(&clicks(&dialog, "Print block source"), |m| {
         matches!(
             m,
-            NotebookPdfMsg::IncludeToggled(crate::app::notebook_pdf::IncludeFlag::PythonSource)
+            NotebookPdfMsg::IncludeToggled(crate::app::notebook_pdf::IncludeFlag::BlockSource)
         )
     }));
     assert!(sent(&clicks(&dialog, "Browse…"), |m| {
@@ -261,9 +262,37 @@ fn done(same_as_last: Option<bool>) -> ExportDone {
             sha256: format!("3f9c{}a41e", "0".repeat(56)),
             title: TitleBlock::default(),
             warnings: Vec::new(),
+            broken_timing_blocks: Vec::new(),
         },
         same_as_last,
     }
+}
+
+/// #3522, Q-N7: a timing block whose source does not read printed greyed,
+/// and the done card lists it under the checksum.
+#[test]
+fn the_done_card_lists_a_timing_block_that_printed_greyed() {
+    let i18n = I18n::en_us();
+    let mut broken = done(None);
+    broken
+        .summary
+        .broken_timing_blocks
+        .push(signex_notebook::export::BrokenTimingBlock {
+            label: "rd-handshake".into(),
+            line: 217,
+            message: "unexpected '\"', expected ',' or '}'".into(),
+        });
+    let lines: Vec<String> = fact_lines(&broken, &i18n)
+        .iter()
+        .map(|l| plain(l))
+        .collect();
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_eq!(
+        lines[3],
+        "Timing block rd-handshake (line 217) printed greyed: \
+         unexpected '\"', expected ',' or '}'"
+    );
+    assert_eq!(fact_lines(&done(None), &i18n).len(), 3, "none: no line");
 }
 
 #[test]

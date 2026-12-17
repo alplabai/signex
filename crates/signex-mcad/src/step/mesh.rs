@@ -17,12 +17,24 @@ use crate::tessellate::{cross3, dot3, sub, unit};
 /// Points closer than this are welded into one vertex, mm.
 const WELD_MM: f64 = 1e-6;
 
+/// The largest coordinate magnitude a mesh may carry, mm. Beyond it the
+/// weld grid saturates and every point shares one cell.
+const MAX_COORD_MM: f64 = 1e9;
+
 /// Writes `mesh` and returns its `SHELL_BASED_SURFACE_MODEL`, or `None`
 /// when no triangle of it has an area.
 pub(crate) fn write_mesh(data: &mut Data, mesh: &StepMesh) -> Result<Option<Ref>, McadError> {
-    if !mesh.positions.iter().flatten().all(|x| x.is_finite()) {
+    if !mesh
+        .positions
+        .iter()
+        .flatten()
+        .all(|x| x.is_finite() && x.abs() <= MAX_COORD_MM)
+    {
         return Err(McadError::StepExport {
-            reason: format!("body {} has a point that is not a number", mesh.name),
+            reason: format!(
+                "body {} has a point that is not a number or lies beyond {MAX_COORD_MM} mm",
+                mesh.name
+            ),
         });
     }
     let (points, welded) = weld(&mesh.positions);
@@ -197,14 +209,35 @@ impl MeshWriter<'_> {
 /// The distinct points of `positions` (within [`WELD_MM`]) and, per
 /// position, the index of its distinct point.
 fn weld(positions: &[[f64; 3]]) -> (Vec<[f64; 3]>, Vec<usize>) {
-    let mut points = Vec::new();
-    let mut index: HashMap<[i64; 3], usize> = HashMap::new();
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    // Cells as wide as the weld distance: a point can only weld with one in
+    // its own or a next cell.
+    let mut cells: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
     let welded = positions
         .iter()
         .map(|p| {
-            let key = p.map(|x| (x / WELD_MM).round() as i64);
-            *index.entry(key).or_insert_with(|| {
+            let cell = p.map(|x| (x / WELD_MM).floor() as i64);
+            let mut found: Option<usize> = None;
+            for dx in -1..=1_i64 {
+                for dy in -1..=1_i64 {
+                    for dz in -1..=1_i64 {
+                        let key = [
+                            cell[0].saturating_add(dx),
+                            cell[1].saturating_add(dy),
+                            cell[2].saturating_add(dz),
+                        ];
+                        for &i in cells.get(&key).into_iter().flatten() {
+                            let close = (0..3).all(|k| (points[i][k] - p[k]).abs() <= WELD_MM);
+                            if close && found.is_none_or(|f| i < f) {
+                                found = Some(i);
+                            }
+                        }
+                    }
+                }
+            }
+            found.unwrap_or_else(|| {
                 points.push(*p);
+                cells.entry(cell).or_default().push(points.len() - 1);
                 points.len() - 1
             })
         })
@@ -234,6 +267,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// #3769: two points closer than `WELD_MM` weld even when they fall on
+    /// either side of a grid cell boundary.
+    #[test]
+    fn points_across_a_cell_boundary_still_weld() {
+        let at = |x: f64| [x * WELD_MM, 0.0, 0.0];
+        let (a, b, far, c, d) = (at(0.49), at(0.51), at(10.0), at(20.99), at(21.01));
+        let (points, welded) = weld(&[a, b, far, a, c, d]);
+        assert_eq!(welded, [0, 0, 1, 0, 2, 2]);
+        assert_eq!(points, [a, far, c]);
+    }
+
+    fn one_triangle_at(x: f64) -> StepMesh {
+        StepMesh {
+            name: "m".into(),
+            positions: vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x, 1.0, 0.0]],
+            triangles: vec![[0, 1, 2]],
+        }
+    }
+
+    /// #3769: a coordinate beyond `MAX_COORD_MM` is refused before any
+    /// point is welded.
+    #[test]
+    fn a_coordinate_beyond_the_bound_is_refused() {
+        let mut data = Data::default();
+        let result = write_mesh(&mut data, &one_triangle_at(1e13));
+        assert!(matches!(result, Err(McadError::StepExport { .. })));
+        assert!(data.text().is_empty());
+    }
+
+    #[test]
+    fn a_coordinate_within_the_bound_still_welds() {
+        let mut data = Data::default();
+        let result = write_mesh(&mut data, &one_triangle_at(9e8));
+        assert!(matches!(result, Ok(Some(_))));
+    }
+
+    #[test]
+    fn a_coordinate_that_is_not_a_number_is_refused() {
+        let mut data = Data::default();
+        let result = write_mesh(&mut data, &one_triangle_at(f64::NAN));
+        assert!(matches!(result, Err(McadError::StepExport { .. })));
     }
 
     #[test]

@@ -51,7 +51,7 @@ pub(super) fn view<'a>(
             .padding(SP.s)
             .style(crate::styles::context_menu(tokens)),
     )
-    .padding([SP.xs, 10.0])
+    .padding(crate::kit::inset::xy(super::super::look::EDGE, SP.xs))
     .width(Length::Fill)
     .boxed()
 }
@@ -77,7 +77,7 @@ fn title_line<'a>(
     }
     line.push(
         button(text(t!(i18n, ids::PANELS_COMPONENTS_POPOVER_CLOSE)).size(HINT_TEXT_SIZE))
-            .padding([1.0, 6.0])
+            .padding(crate::kit::inset::compact_button())
             .on_press(msg(ComponentsTableMsg::PopoverDismissed))
             .style(crate::panels::form_look::ghost_button)
             .boxed(),
@@ -154,7 +154,7 @@ fn header_menu<'a>(
         HeaderAction::OpenColumns,
     ));
     let mut col: Column<Element<'a, LibraryMessage>> =
-        column![title_line(caption(column, i18n), None, tokens, i18n)].spacing(0);
+        column![title_line(caption(column, i18n), None, tokens, i18n)];
     for (label, action) in entries {
         col = col.push(menu_entry(label, pick(action), tokens));
     }
@@ -168,7 +168,7 @@ fn group_menu<'a>(
 ) -> Element<'a, LibraryMessage> {
     let title = i18n.message_plain(ids::PANELS_COMPONENTS_GROUP_BY_TITLE, &[]);
     let mut col: Column<Element<'a, LibraryMessage>> =
-        column![title_line(title, None, tokens, i18n)].spacing(0);
+        column![title_line(title, None, tokens, i18n)];
     for column in group_choices(&table.cache.setup) {
         let label = caption(&column, i18n);
         col = col.push(menu_entry(
@@ -272,7 +272,7 @@ fn columns_picker<'a>(
     );
     let mut reset =
         button(text(t!(i18n, ids::PANELS_COMPONENTS_RESET_DEFAULT)).size(HINT_TEXT_SIZE))
-            .padding([2.0, 6.0])
+            .padding(crate::kit::inset::compact_button_tall())
             .style(crate::panels::form_look::ghost_button);
     if !is_default {
         reset = reset.on_press(msg(ComponentsTableMsg::ResetPressed));
@@ -311,7 +311,7 @@ fn picker_row<'a>(
     };
     let mover = |later: bool, glyph: &'static str| {
         let mut b = button(text(user_text(glyph)).size(HINT_TEXT_SIZE))
-            .padding([0.0, 4.0])
+            .padding(crate::kit::inset::stepper())
             .style(crate::panels::form_look::ghost_button);
         if !locked {
             b = b.on_press(msg(ComponentsTableMsg::ColumnMoved {
@@ -462,7 +462,7 @@ fn filter_popover<'a>(
     col.push(
         row![
             button(text(t!(i18n, ids::PANELS_COMPONENTS_CLEAR_FILTERS)).size(HINT_TEXT_SIZE))
-                .padding([2.0, 6.0])
+                .padding(crate::kit::inset::compact_button_tall())
                 .on_press(msg(ComponentsTableMsg::FiltersCleared))
                 .style(crate::panels::form_look::ghost_button),
             iced::widget::Space::new().width(Length::Fill),
@@ -535,7 +535,7 @@ fn range_row<'a>(
                         on: c.on,
                     })
                 })
-                .padding([3, 6])
+                .padding(crate::kit::inset::value_box())
                 .boxed(),
         );
     }
@@ -550,13 +550,13 @@ fn range_row<'a>(
             .on_select(move |op: RangeOp| {
                 range(RangeFilterMsg::OperatorPicked { key: k.clone(), op })
             })
-            .padding([3, 6])
+            .padding(crate::kit::inset::value_box())
             .boxed(),
         );
     }
     head = head.push(
         button(text(t!(i18n, ids::LIBRARY_RANGE_FILTER_REMOVE)).size(HINT_TEXT_SIZE))
-            .padding([1.0, 6.0])
+            .padding(crate::kit::inset::compact_button())
             .on_press(range(RangeFilterMsg::Cleared {
                 key: key.to_owned(),
             }))

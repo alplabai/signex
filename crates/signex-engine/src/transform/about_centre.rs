@@ -47,6 +47,16 @@ impl SelectionTransform {
         .rem_euclid(360.0)
     }
 
+    /// Clockwise quarter turns on screen, for a timing diagram; a mirror has
+    /// none (it is refused before anything moves).
+    fn quarter_turns(self) -> u8 {
+        match self {
+            Self::RotateClockwise => 1,
+            Self::RotateCounterclockwise => 3,
+            Self::Mirror(_) => 0,
+        }
+    }
+
     /// Counter-clockwise-on-screen delta for a symbol's stored rotation.
     fn symbol_delta(self) -> f64 {
         match self {
@@ -119,6 +129,18 @@ fn is_flag(label: &signex_types::schematic::Label) -> bool {
 /// own matches nothing here and is skipped).
 fn supported(kind: SelectedKind) -> bool {
     !matches!(kind, SelectedKind::ChildSheet | SelectedKind::SheetPin)
+}
+
+/// Whether `items` select a timing diagram of `doc`: a mirror refuses it, as
+/// its text would read backwards (Q-S6).
+fn selects_timing_diagram(doc: &SchematicSheet, items: &[SelectedItem]) -> bool {
+    items.iter().any(|i| {
+        i.kind == SelectedKind::Drawing
+            && doc
+                .drawings
+                .iter()
+                .any(|d| d.uuid() == i.uuid && matches!(d, SchDrawing::TimingDiagram(_)))
+    })
 }
 
 fn directive_points(d: &signex_types::schematic::SchDirective) -> Vec<Point> {
@@ -272,6 +294,9 @@ impl Engine {
                 .to_string(),
             });
         }
+        if transform.is_mirror() && selects_timing_diagram(&self.document, items) {
+            return Err(EngineError::TimingDiagramMirrorRefused);
+        }
 
         let present: Vec<&SelectedItem> = items
             .iter()
@@ -413,6 +438,9 @@ impl Engine {
                 SchDrawing::Table(t) => t.map_points(|p| transform.point(centre, p)),
                 SchDrawing::Image(i) => i.map_points(|p| transform.point(centre, p)),
                 SchDrawing::Curve(c) => c.map_points(|p| transform.point(centre, p)),
+                SchDrawing::TimingDiagram(t) => {
+                    t.turn(transform.quarter_turns(), |p| transform.point(centre, p))
+                }
             }
         }
         for d in doc

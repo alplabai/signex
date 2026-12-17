@@ -7,7 +7,7 @@
 //! pick is normally dropped before the click, after the edit that made it
 //! stale (`pattern_kind::drop_stale_centre_pick`, #3246).
 
-use signex_bake::array::{KindTarget, PatternKind, kind_switch_refusal};
+use signex_bake::array::{KindTarget, POLAR_FULL_TURN, PatternKind, kind_switch_refusal};
 use signex_sketch::array::ArrayKind;
 use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::SketchEntityId;
@@ -16,6 +16,7 @@ use crate::app::FootprintDocument;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
 use crate::library::editor::footprint::state::ToolPending;
+use crate::library::editor::footprint::state::sketch_overlay::PatternField;
 
 use super::super::pattern_kind;
 
@@ -60,7 +61,17 @@ pub(super) fn try_answer(
         if picked.is_none() {
             editor.draft.content.switch_minted_centres.insert(centre);
         }
-        pattern_kind::switch_kind(editor, array_id, KindTarget::Polar { centre });
+        // A full turn reads 360deg: on a board sketch it is stored
+        // mirrored, as the Circular Pattern tool stores it (#2727).
+        let full_turn = editor
+            .gui
+            .state
+            .stored_pattern_expr(PatternField::Sweep, POLAR_FULL_TURN);
+        let target = KindTarget::Polar {
+            centre,
+            full_turn: &full_turn,
+        };
+        pattern_kind::switch_kind(editor, array_id, target);
         return true;
     }
     if let Some(sketch) = editor.primitive_mut().sketch.as_mut()

@@ -42,6 +42,7 @@ fn a_dry_run_on_the_channel_is_answered_with_the_change_list() {
     assert_eq!(reply["changed"], json!([]), "a dry run changes nothing");
     assert_eq!(app.document_state.active_tab, active, "the tab stays");
     assert!(app.ui_state.update_pcb.is_none(), "no dialog is left open");
+    assert!(app.agent.update_pcb_run.is_none(), "the run ended");
     assert!(app.agent.waiting.is_empty(), "answered on the socket");
 }
 
@@ -61,6 +62,7 @@ fn update_pcb_on_the_channel_needs_its_document() {
     let reason = reply["reason"].as_str().unwrap_or_default();
     assert!(reason.contains("explicit `document`"), "{reply}");
     assert!(app.ui_state.update_pcb.is_none());
+    assert!(app.agent.update_pcb_run.is_none(), "no run is left waiting");
 }
 
 /// #2984: a run on a project whose board is closed opens it behind the

@@ -242,14 +242,7 @@ impl LibraryState {
         revision: Option<u64>,
     ) {
         row.server_revision = revision;
-        self.touch_data();
-        let cached = self
-            .library_at_mut(root)
-            .and_then(|lib| lib.tables.get_mut(table))
-            .and_then(|rows| rows.iter_mut().find(|r| r.row_id == row.row_id));
-        if let Some(slot) = cached {
-            *slot = row;
-        }
+        self.replace_cached_row(root, table, row);
     }
 
     /// Show the row a write stored, ahead of the re-read: the cached row is

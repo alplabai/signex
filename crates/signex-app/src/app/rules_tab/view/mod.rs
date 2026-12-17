@@ -210,7 +210,9 @@ impl Signex {
     /// The project whose Rules tab the main window shows. Undocking a page
     /// tab is refused today (`handle_undock_tab`, #1202), so only the main
     /// window draws one; its drawing keys already follow the window that
-    /// shows it (`rules_drawing_key`), should that change.
+    /// shows it (`rules_drawing_key`), should that change. The view draws
+    /// it through `view_tab_body`; this names it for tests.
+    #[cfg(test)]
     pub(crate) fn rules_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
         if !is_main {
             return None;
@@ -295,7 +297,7 @@ impl Signex {
         src: String,
         origin: RulesOrigin,
     ) -> Frame<'a> {
-        let drc = &self.interaction_state.pcb_drc;
+        let drc = &self.document_state.pcb_drc;
         let board = self.rules_board(id);
         let running = board
             .as_ref()
@@ -365,7 +367,7 @@ fn notes<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         ));
     }
     if let Some(first) = frame.table.syntax.first() {
-        let error = first.render(&frame.src);
+        let error = first.render(&frame.src).render(i18n);
         lines = lines.push(
             text(t!(i18n, ids::RULES_SYNTAX_ERROR, "error" => error))
                 .size(TS.body)

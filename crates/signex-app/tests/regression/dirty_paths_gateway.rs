@@ -259,6 +259,7 @@ fn app_with_parked_sheet(
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
     let root = signex_engine::Engine::new(root_sheet).expect("engine");
 

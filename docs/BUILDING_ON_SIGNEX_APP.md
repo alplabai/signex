@@ -2,9 +2,11 @@
 
 A binary of your own that depends on `signex-app` (see
 [EXTENSION_API.md](EXTENSION_API.md)) is a separate executable, so it carries
-its own Windows resources. `signex.exe` gets its Explorer and taskbar icon and
-its per-monitor v2 DPI setting from two files in this repository, which
-`crates/signex-app/build.rs` embeds through `winres`:
+its own Windows resources: signex-app links its own to `signex.exe` only, so
+your binary starts with none (#3928). `signex.exe` gets its Explorer and
+taskbar icon and its per-monitor v2 DPI setting from two files in this
+repository, which `crates/signex-app/build.rs` embeds: `winres` writes the
+resource file and `embed-resource` links it to that one binary.
 
 | File | What it is |
 |---|---|
@@ -79,12 +81,50 @@ fn main() {
 
 `winres` needs the Windows resource compiler (`rc.exe`, or `windres` on a GNU
 toolchain) when it builds for Windows; a build for another target skips the
-whole step.
+whole step. `compile()` links the resource as a link library, which reaches
+every executable that links your package's library target too; if your
+package has one, link it to your binary only, as signex-app's `build.rs` does.
 
 If the binary is built from a vendored or unpacked copy that has no
 `installer/` folder, copy the two files into your own repository instead and
 point `windows` at that folder; they are plain files under the repository's
 Apache-2.0 licence.
+
+## Packages
+
+The scripts under `installer/` can package your binary under its own name, so
+it installs beside Signex instead of over it. With nothing set they build
+Signex.
+
+The Linux and macOS scripts read the environment; `installer/product.sh` lists
+every variable:
+
+```sh
+PRODUCT_NAME="My Board Tool" PRODUCT_BIN=my-board PRODUCT_ID=com.example.my-board \
+  installer/linux/build-deb.sh target/release/my-board 1.2.3 amd64
+```
+
+The Windows script takes the same as defines, listed at its top. `ProductId` is
+a GUID of your own and `ProductProgId` the prefix of your file type ids:
+
+```
+ISCC.exe /DVersion=1.2.3 /DArch=x64 /DBinary=C:\build\my-board.exe ^
+  "/DProductName=My Board Tool" /DProductBin=my-board ^
+  /DProductId=<your GUID> /DProductProgId=MyBoard installer\windows\signex.iss
+```
+
+- The binary name and the identifiers go together: the scripts refuse a new
+  binary name with Signex's identifier, and Signex's binary name with a new
+  identifier.
+- The Debian package lives in `/opt/<binary name>` with a link in `/usr/bin`,
+  because two packages may not hold the same file and the app looks for its
+  stock library next to itself.
+- Each package registers the `.snx*` file types. On Windows the one installed
+  last opens them; removing it leaves the types without a program until the
+  other is installed again. On Linux and macOS the system and the person
+  choose.
+- Signex's licence and notices ship with every package. Add your own with
+  `PRODUCT_LICENSE_DIR`, or `ProductLicenses` on Windows.
 
 ## Using signex-cli's confinement and attached runner
 
@@ -95,7 +135,7 @@ the same items, with the client name `"signex-cli"`.
 
 | Item | What it does |
 |---|---|
-| `signex_cli::Attached::new(connection, client, policy, run_id, project)` | A run attached to a running Signex (`agent_client::lookup`, then `GuiPeer::connect`). `client` is your program's name: it rides on every request and the app records it in its access journal with the run's rights. `execute(seq, &request)` checks the command against the policy, sends it and returns the scrubbed answer as a `ResultLine`; `reject(seq, reason)` reports a line that is not a command. The connection's mode is yours to set (`Connection::with_mode`). |
+| `signex_cli::Attached::new(connection, client, policy, run_id, project)` | A run attached to a running Signex (`agent_client::lookup`, then `GuiPeer::connect`). `client` is your program's name: it rides on every request and the app records it in its access journal with the run's rights. `execute(seq, &request)` checks the command against the policy, sends it and returns the scrubbed answer as a `ResultLine`; `reject(seq, reason)` reports a line that is not a command. The connection sends the policy's mode (`Policy::mode`), set here over any `Connection::with_mode` (#3513): a Manual policy is given Edit and Save on an attached run because the app asks its person, so the app must be told the run is Manual. |
 | `signex_cli::policy::{Policy, Approved}` | The run's capabilities, permission mode and extra folders; `authorize` and `authorize_attached` turn a `Request` into an `Approved` command or a refusal. |
 | `signex_cli::protocol::{Request, ResultLine, Status, Mode}` | The command and the result line, as `docs/CLI.md` describes them. |
 | `signex_cli::folder_and_roots(project)` | The project's folder and the roots a run may name paths in (the folder alone; nothing the project file lists widens it). |
@@ -105,7 +145,7 @@ the same items, with the client name `"signex-cli"`.
 | `signex_cli::scrub_command(meta, data, inside)` | An answer without what names a file `inside` refuses, judged by the keys the command's catalog row declares (`CommandMetadata::path_keys`). `scrub_data` does the same for an answer whose command is not known, using every row's keys; `scrub_changed` filters a `changed` list. |
 
 ```rust
-let connection = peer.connect()?.with_mode(mode);
+let connection = peer.connect()?; // sends `policy.mode`, see above
 let mut run = signex_cli::Attached::new(connection, "my-tool", policy, run_id, &project)?;
 let line = run.execute(1, &request); // one ResultLine, confined to the project folder
 ```

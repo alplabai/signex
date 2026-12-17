@@ -14,7 +14,7 @@ mod identity;
 mod layout_tests;
 
 use iced::widget::{Space, column, container, row, scrollable};
-use iced::{Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_library::ParameterTemplate;
 use signex_types::theme::ThemeTokens;
@@ -183,10 +183,7 @@ pub fn view<'a>(
     let separator = container(Space::new())
         .width(crate::styles::HAIRLINE)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(iced::Background::Color(line)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(Some(line)));
     // The Internal PN conflict is the error banner pinned to the foot of
     // the Parameters column, under the scrolling parameters (mockup row 130).
     let mut right_column = column![

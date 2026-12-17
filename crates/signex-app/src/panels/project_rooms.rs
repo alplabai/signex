@@ -92,7 +92,10 @@ fn room_node(i18n: &I18n, room: &RoomRow) -> TreeNode {
         .with_key(format!("{ROOM_KEY_PREFIX}{}", room.id))
         .with_meta(area_label(i18n, room.area_mm2));
     match room.colour {
-        Some([r, g, b]) => node.with_swatch(Color::from_rgb8(r, g, b)),
+        Some(rgb) => {
+            let swatch: Color = crate::kit::swatch::opaque(rgb);
+            node.with_swatch(swatch)
+        }
         None => node,
     }
 }

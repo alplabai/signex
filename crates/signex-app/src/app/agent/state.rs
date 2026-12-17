@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use super::files;
+use super::journal::queue::{JournalQueue, Lane};
 use super::listener::ListenerConfig;
 use super::registry::Owner;
 use super::token::{Token, boot_id};
@@ -36,14 +37,13 @@ pub(crate) struct AgentState {
     /// True while an agent request runs, so the code under it can tell an
     /// agent's call from a click.
     pub(crate) serving: bool,
-    /// True while a GUI translator runs a person's command
-    /// (`command::translator`): its operands come from what is in view, so
-    /// a handler does not read again what the view already holds.
-    pub(crate) from_view: bool,
     /// The run of `update_pcb_from_schematic` from operands waiting for its
-    /// change list, with its caller's ticket (#2470, #2987). The dialog's
-    /// state drives the read; the job is not part of it.
-    pub(crate) update_pcb_job: Option<crate::app::update_pcb::UpdatePcbJob>,
+    /// change list, with its caller's ticket (#2470, #2987): its state and
+    /// its call, apart from the person's dialog (#3032).
+    pub(crate) update_pcb_run: Option<Box<crate::app::update_pcb::UpdatePcbRun>>,
+    /// The last Update PCB read-job number given out. One counter for the
+    /// dialog and the runs, so a late result never matches another's read.
+    update_pcb_reads: u64,
     /// Who the command running now comes from; the person outside
     /// [`Signex::with_origin`].
     pub(crate) origin: super::Origin,
@@ -56,7 +56,10 @@ pub(crate) struct AgentState {
     /// handler; a refusal before that is an access event.
     pub(super) reached_handler: bool,
     /// The journal lines waiting to be written, by project folder.
-    pub(crate) journal: super::journal::queue::JournalQueue,
+    pub(crate) journal: JournalQueue,
+    /// The admission journal's lines (ADR-0008 D7), on a queue of their own
+    /// that shares `journal`'s gate, so the quit path waits for both.
+    pub(crate) admission_journal: JournalQueue,
     /// What each client process last said it may do on each project, so a
     /// change is recorded once and not at every request.
     pub(super) grants_seen: std::collections::BTreeMap<(Option<u32>, PathBuf), SeenGrants>,
@@ -86,6 +89,11 @@ pub(crate) struct AgentState {
     pub(super) lock_failed: std::collections::BTreeSet<PathBuf>,
     /// Of those, the ones already said in Messages, so it is said once.
     pub(super) lock_warned: std::collections::BTreeSet<PathBuf>,
+    /// The open projects whose path did not resolve, with when it was last
+    /// tried by the app's clock: tried again at an update once the registry
+    /// retry time has passed, so no timer runs for them and no update asks
+    /// every time.
+    pub(super) unresolved: std::collections::BTreeMap<PathBuf, chrono::DateTime<chrono::Local>>,
     /// The boot ids whose files this app may have made, for the quit path.
     pub(super) touched: Vec<String>,
     /// The last registry write failed or left a project to another instance;
@@ -100,6 +108,9 @@ pub(crate) struct AgentState {
     pub(crate) deferred: Option<super::deferred::DeferredRequest>,
     /// The replies of requests waiting for their reads, by ticket.
     pub(super) waiting: std::collections::HashMap<u64, super::deferred::WaitingReply>,
+    /// The sketch moves whose solve is still owed, admitted again at every
+    /// update until it lands (ADR-0008 D9).
+    pub(super) owed_solves: Vec<super::owed_solve::OwedSolve>,
     /// The notebook read a waiting reference command runs again on: the
     /// project it read and the read, `None` when it failed. Set only for
     /// the length of that run (#3022, `notebook_references`).
@@ -107,12 +118,31 @@ pub(crate) struct AgentState {
         crate::app::ProjectId,
         Option<Arc<crate::panels::annotations::NotebookScan>>,
     )>,
+    /// When an agent's edit list landed the person's typed drafts, in the
+    /// request running now: those steps are the person's, so the request's
+    /// undo group is looked for only after this mark (#3615). Taken when
+    /// the request's group is read.
+    pub(crate) drafts_landed: Option<signex_engine::StepMark>,
     /// The person's permission modes, the session allowances and the
     /// requests waiting for the person's answer (#2274).
     pub(crate) permission: super::permission::PermissionState,
 }
 
 impl AgentState {
+    /// A new Update PCB read-job number, unique across the dialog and runs.
+    pub(crate) fn next_update_pcb_job(&mut self) -> u64 {
+        self.update_pcb_reads += 1;
+        self.update_pcb_reads
+    }
+
+    /// The journal queue a drain of `lane` came from.
+    pub(crate) fn queue_of(&mut self, lane: Lane) -> &mut JournalQueue {
+        match lane {
+            Lane::Records => &mut self.journal,
+            Lane::Admission => &mut self.admission_journal,
+        }
+    }
+
     pub(crate) fn new() -> Self {
         let ids = boot_id().zip(Token::generate());
         let (runtime_dir, test_dir) = if cfg!(test) {
@@ -121,6 +151,8 @@ impl AgentState {
         } else {
             (files::runtime_dir(), None)
         };
+        let journal = JournalQueue::default();
+        let admission_journal = journal.sharing_gate();
         Self {
             ids,
             runtime_dir,
@@ -129,13 +161,14 @@ impl AgentState {
             endpoint: None,
             registered: None,
             serving: false,
-            from_view: false,
-            update_pcb_job: None,
+            update_pcb_run: None,
+            update_pcb_reads: 0,
             origin: super::Origin::Person,
             journals_on: false,
             run_client: None,
             reached_handler: false,
-            journal: super::journal::queue::JournalQueue::default(),
+            journal,
+            admission_journal,
             grants_seen: std::collections::BTreeMap::new(),
             connections: std::collections::BTreeMap::new(),
             session: uuid::Uuid::now_v7().to_string(),
@@ -145,13 +178,16 @@ impl AgentState {
             project_locks: std::collections::BTreeMap::new(),
             lock_failed: std::collections::BTreeSet::new(),
             lock_warned: std::collections::BTreeSet::new(),
+            unresolved: std::collections::BTreeMap::new(),
             touched: Vec::new(),
             registry_retry: false,
             registry_in_flight: false,
             restarts: 0,
             deferred: None,
             waiting: std::collections::HashMap::new(),
+            owed_solves: Vec::new(),
             notebook_read: None,
+            drafts_landed: None,
             permission: super::permission::PermissionState::default(),
         }
     }

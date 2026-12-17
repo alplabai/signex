@@ -143,7 +143,7 @@ fn a_build_before_1_7_opens_tasks_read_only() {
     assert!(!SNXPRJ_VERSION.is_newer_minor(SNXPRJ_FORMAT_TASKS));
     assert!(SNXPRJ_VERSION.refuse_save(SNXPRJ_FORMAT_TASKS).is_ok());
     assert!(!snxprj_opens_read_only(SNXPRJ_FORMAT_TASKS));
-    assert!(snxprj_opens_read_only("snxprj/1.8"));
+    assert!(snxprj_opens_read_only("snxprj/1.99"));
 }
 
 /// Read as a newer minor (what a 1.6 build does with a 1.7 file), the list
@@ -152,7 +152,7 @@ fn a_build_before_1_7_opens_tasks_read_only() {
 fn a_newer_minor_keeps_the_list_as_written() {
     let dir = tempfile::tempdir().unwrap();
     let mut body = bare();
-    body["format"] = json!("snxprj/1.8");
+    body["format"] = json!("snxprj/1.99");
     body[TASKS_KEY] = json!([{"id": 1, "text": "Kept", "priority": 2}]);
     let path = write_raw(dir.path(), &body);
     let data = parse_project(&path).unwrap();
@@ -216,6 +216,48 @@ fn edits_are_checked_and_ids_follow_the_highest() {
     assert_eq!(data.set_task_done(7, true), unknown);
     assert_eq!(data.delete_task(7), unknown);
     assert_eq!(data.project_tasks().unwrap().len(), 2, "nothing changed");
+}
+
+/// A project whose stored list is `tasks`, as a merge can leave it.
+fn with_stored_tasks(tasks: Value) -> ProjectData {
+    let mut data = fresh();
+    data.restore_tasks_value(Some(tasks));
+    data
+}
+
+/// #3549 item 7: a merged `.snxprj` repeating an id gives each task its own
+/// id, so an edit or a delete touches one task only.
+#[test]
+fn a_repeated_id_names_one_task_only() {
+    let mut data = with_stored_tasks(json!([
+        {"id": 3, "text": "A"},
+        {"id": 3, "text": "B"},
+        {"id": 4, "text": "C"}
+    ]));
+    let ids: Vec<u64> = data.project_tasks().unwrap().iter().map(|t| t.id).collect();
+    assert_eq!(ids, [3, 5, 4], "the repeat takes a free id, in list order");
+    data.set_task_text(5, "B, edited").unwrap();
+    data.delete_task(3).unwrap();
+    let left: Vec<(u64, String)> = data
+        .project_tasks()
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.id, t.text))
+        .collect();
+    assert_eq!(left, [(5, "B, edited".to_string()), (4, "C".to_string())]);
+}
+
+/// #3549 item 7: an id at `u64::MAX` does not overflow the next id.
+#[test]
+fn an_id_at_the_top_of_the_range_does_not_overflow() {
+    let mut data = with_stored_tasks(json!([
+        {"id": u64::MAX, "text": "A"},
+        {"id": 1, "text": "B"},
+        {"id": u64::MAX, "text": "C"}
+    ]));
+    let ids: Vec<u64> = data.project_tasks().unwrap().iter().map(|t| t.id).collect();
+    assert_eq!(ids, [u64::MAX, 1, 2]);
+    assert_eq!(data.add_task("D", None), Ok(3), "the lowest free id");
 }
 
 #[test]

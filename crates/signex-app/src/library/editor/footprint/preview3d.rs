@@ -12,12 +12,17 @@
 use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Theme, Widget, mouse};
 use signex_library::{BodyShape, Footprint};
+use signex_types::theme::ThemeId;
 
+use crate::kit::canvas_ink::CanvasInk;
 use crate::library::messages::LibraryMessage;
 
 /// Render the procedural 3D preview as an iced canvas widget.
 pub fn view<'a>(fp: &'a Footprint) -> Element<'a, LibraryMessage> {
-    let program = Preview3D { fp };
+    let program = Preview3D {
+        fp,
+        ink: CanvasInk::for_theme(ThemeId::GraphiteLight),
+    };
     iced::widget::Canvas::new(program)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -26,6 +31,7 @@ pub fn view<'a>(fp: &'a Footprint) -> Element<'a, LibraryMessage> {
 
 struct Preview3D<'a> {
     fp: &'a Footprint,
+    ink: CanvasInk,
 }
 
 impl<'a> canvas::Program<LibraryMessage> for Preview3D<'a> {
@@ -43,11 +49,7 @@ impl<'a> canvas::Program<LibraryMessage> for Preview3D<'a> {
 
         // Background — tone darker than the 2D editor so the eye can
         // tell the panes apart.
-        frame.fill_rectangle(
-            Point::ORIGIN,
-            bounds.size(),
-            Color::from_rgb(0.06, 0.07, 0.08),
-        );
+        frame.fill_rectangle(Point::ORIGIN, bounds.size(), self.ink.model_view_backdrop);
 
         // Compute world-space bbox covering pads + body + courtyard.
         let bbox = compute_bbox(self.fp);
@@ -232,7 +234,7 @@ impl<'a> canvas::Program<LibraryMessage> for Preview3D<'a> {
             content: "3D preview (iso)".to_string(),
             position: Point::new(8.0, 8.0),
             size: 10.0.into(),
-            color: Color::from_rgba(0.85, 0.88, 0.92, 0.55),
+            color: self.ink.model_view_label,
             ..canvas::Text::default()
         });
 

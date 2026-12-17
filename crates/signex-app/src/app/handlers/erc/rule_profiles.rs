@@ -14,10 +14,10 @@ use signex_drc::{DrcRuleChange, adopt_profile_drc, diff_drc_against_profile};
 use signex_erc::project_rules::profile::{
     RuleChange, adopt_profile, diff_against_profile, has_drifted, profile_ref,
 };
-use signex_types::project::{RuleProfileRef, rule_set_sha256};
+use signex_types::project::RuleProfileRef;
 
-use super::super::super::state::PendingProfileUpdate;
 use super::super::super::state::rule_profile_ui::SaveProfileDialog;
+use super::super::super::state::{PendingProfileUpdate, layout_differs};
 use super::super::super::*;
 use crate::rule_profiles::{self, ProfileMigration, ResolvedProfile, SaveOutcome};
 
@@ -30,7 +30,7 @@ pub(crate) fn blocking<T: Send + 'static>(
 ) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(work)
+            crate::io_ports::worker::run_job(work)
                 .await
                 .map_err(|e| format!("profile worker failed: {e}"))
         },
@@ -122,39 +122,11 @@ impl Signex {
         &self,
         project: Option<&crate::app::state::LoadedProject>,
     ) -> signex_output::ErcReportRuleSet {
-        let stored = project.and_then(|p| p.data.rules.as_ref());
-        match stored {
-            Some(rules) => {
-                let sha256 = rules.erc.sha256_hex();
-                let rule_set = rule_set_sha256(&rules.erc, &rules.drc);
-                let profile_name = rules
-                    .profile
-                    .as_ref()
-                    .filter(|r| !r.name.is_empty())
-                    .map(|r| {
-                        // The record names where the rules came from; only a
-                        // matching rule-set hash (ERC and DRC) says they
-                        // still are that profile.
-                        if r.sha256.is_empty() || r.sha256 == rule_set {
-                            r.name.clone()
-                        } else {
-                            format!("{} (modified)", r.name)
-                        }
-                    });
-                signex_output::ErcReportRuleSet {
-                    profile_name,
-                    sha256,
-                }
-            }
-            None => signex_output::ErcReportRuleSet {
-                profile_name: None,
-                sha256: signex_erc::project_rules::seed_from_overrides(
-                    &self.ui_state.erc_severity_override,
-                    &self.ui_state.pin_matrix_overrides,
-                )
-                .sha256_hex(),
-            },
-        }
+        signex_output::erc::run_facts::rule_set(
+            project.and_then(|p| p.data.rules.as_ref()),
+            &self.document_state.machine_rules.severity,
+            &self.document_state.machine_rules.pin_matrix,
+        )
     }
 
     // ---- Save as profile -------------------------------------------------
@@ -399,9 +371,12 @@ impl Signex {
         };
         let changes = diff_against_profile(&rules.erc, &profile.erc);
         let drc_changes = diff_drc_against_profile(&rules.drc, &profile.drc);
+        // The layout rules are adopted with the rest (#3666).
+        let layout_changed = layout_differs(rules.layout.as_ref(), profile.layout.as_ref());
         let recorded = rules.profile.as_ref().map(|r| r.sha256.as_str());
         if changes.is_empty()
             && drc_changes.is_empty()
+            && !layout_changed
             && recorded == Some(profile.content_sha256().as_str())
         {
             crate::diagnostics::log_info(format!(
@@ -416,6 +391,7 @@ impl Signex {
             source,
             changes,
             drc_changes,
+            layout_changed,
         }));
         self.refresh_panel_ctx();
         Task::none()
@@ -484,8 +460,10 @@ impl Signex {
         };
         // Belt and braces: whatever changed the rules, Apply never writes a
         // result the user was not shown.
+        let layout_moved = layout_differs(rules.layout.as_ref(), pending.profile.layout.as_ref());
         if diff_against_profile(&rules.erc, &pending.profile.erc) != pending.changes
             || diff_drc_against_profile(&rules.drc, &pending.profile.drc) != pending.drc_changes
+            || layout_moved != pending.layout_changed
         {
             crate::diagnostics::log_warning(format!(
                 "Update from profile \"{}\" was not applied: the project's rules changed after \
@@ -496,6 +474,9 @@ impl Signex {
         }
         rules.erc = adopt_profile(&rules.erc, &pending.profile.erc);
         rules.drc = adopt_profile_drc(&rules.drc, &pending.profile.drc);
+        // The profile's layout rules, so the project matches its hash and no
+        // longer reads "(modified)" (#3666).
+        rules.layout = pending.profile.layout.clone().filter(|l| !l.is_empty());
         // Apply refreshes the content hash; it does not reclassify where the
         // project's rules came from, so a recorded source (a hand-written
         // `"file"`, say) is kept. Only a record without one takes the
@@ -524,7 +505,14 @@ impl Signex {
         }
         let erc = pending.changes.iter().map(RuleChange::describe);
         let drc = pending.drc_changes.iter().map(DrcRuleChange::describe);
-        let lines = erc.chain(drc).collect();
+        let layout = pending.layout_changed.then(|| {
+            let line = signex_i18n::t!(
+                self.ui_state.i18n,
+                signex_i18n::ids::DIALOG_ERC_PROFILE_LAYOUT
+            );
+            line.into_string()
+        });
+        let lines = erc.chain(drc).chain(layout).collect();
         Some((pending.profile.name.clone(), lines))
     }
 
@@ -658,7 +646,7 @@ impl Signex {
             Ok(_) => {}
             Err(why) => {
                 crate::diagnostics::log_warning(why);
-                self.ui_state.machine_rules_locked = Some(why.clone());
+                self.document_state.lock_machine_rules(why.clone());
             }
         }
         Self::load_user_default_task()

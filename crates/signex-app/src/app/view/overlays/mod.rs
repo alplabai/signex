@@ -28,9 +28,9 @@ mod modals;
 mod net_hover;
 mod notebook_origin;
 mod orientation;
-pub(crate) use orientation::footprint_axis_tile;
 #[cfg(test)]
 pub(crate) use orientation::tile_glyph_insets;
+pub(crate) use orientation::{footprint_axis_tile, footprint_axis_tile_width};
 mod palette;
 #[cfg(test)]
 mod palette_scrim_tests;
@@ -45,6 +45,8 @@ mod save_failed_file_tests;
 mod save_project_as_offer_tests;
 mod symbol_hover;
 mod text_edit;
+// #3522 W6: the probe line of a hovered timing lane.
+mod timing_probe;
 mod toasts;
 mod variant_part_edit;
 #[cfg(test)]
@@ -52,6 +54,8 @@ mod window_gate_tests;
 mod zoom_pill;
 #[cfg(test)]
 pub(super) use zoom_pill::pill_origin as zoom_pill_origin;
+#[cfg(test)]
+mod modal_fill_tests;
 #[cfg(test)]
 mod zoom_pill_bounds_tests;
 #[cfg(test)]
@@ -175,10 +179,7 @@ impl Signex {
             container(iced::widget::Space::new())
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .style(move |_: &iced::Theme| container::Style {
-                    background: Some(iced::Background::Color(scrim)),
-                    ..container::Style::default()
-                }),
+                .style(crate::kit::surface::fill(Some(scrim))),
         )
         .on_press(on_press)
         .boxed()
@@ -421,9 +422,13 @@ impl Signex {
                 let fp = &document.dock.floating[i];
                 out.push(
                     signex_widgets::Translate::new(
-                        panel_widget
-                            .map(move |msg| self.scope_dock_message(window_id, Message::Dock(msg)))
-                            .boxed(),
+                        scroll_guard(
+                            panel_widget
+                                .map(move |msg| {
+                                    self.scope_dock_message(window_id, Message::Dock(msg))
+                                })
+                                .boxed(),
+                        ),
                         (fp.x, fp.y),
                     )
                     .boxed(),

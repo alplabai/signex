@@ -49,7 +49,7 @@ pub(super) fn read_job(
     let reading = job.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 read_output_job(&reading).map_err(|e| e.to_string())
             })
             .await
@@ -65,15 +65,6 @@ pub(super) fn read_job(
             })))
         },
     )
-}
-
-/// The revision a project names in its parameters (`Revision` or `Rev`).
-fn project_rev(parameters: &std::collections::BTreeMap<String, String>) -> String {
-    parameters
-        .iter()
-        .find(|(key, _)| key.eq_ignore_ascii_case("revision") || key.eq_ignore_ascii_case("rev"))
-        .map(|(_, value)| value.trim().to_string())
-        .unwrap_or_default()
 }
 
 impl Signex {
@@ -110,7 +101,7 @@ impl Signex {
         Ok(JobScope {
             project_dir: project.dir().to_path_buf(),
             stem,
-            rev: project_rev(&project.data.parameters),
+            rev: signex_types::output_job::project_revision(&project.data.parameters),
             source,
         })
     }

@@ -53,6 +53,9 @@ pub struct PreviewPage {
     pub height_px: u32,
     /// RGBA bytes (width_px × height_px × 4 bytes per pixel).
     pub rgba: Vec<u8>,
+    /// Rich notes the page prints as their source because their compile
+    /// was stopped or found no free slot, for the caller to warn (#3275).
+    pub unfinished_notes: usize,
 }
 
 /// What a previewed page is, known without rasterising it: enough to lay out
@@ -150,6 +153,7 @@ mod tests {
             width_px: 100,
             height_px: 200,
             rgba: vec![255; 100 * 200 * 4], // White page
+            unfinished_notes: 0,
         };
 
         assert_eq!(page.page_number, 1);
@@ -237,6 +241,74 @@ mod tests {
             .map(|page| (page.page_number, page.sheet_count))
             .collect();
         assert_eq!(pages, [(1, 5), (4, 5)]);
+    }
+
+    /// Notes that took every slot of `compiler` and still run: each ends
+    /// when its sender is dropped.
+    fn hold_every_slot(
+        compiler: &signex_notebook::note::NoteCompiler,
+    ) -> Vec<std::sync::mpsc::Sender<()>> {
+        let quick = compiler.with_limit(std::time::Duration::from_millis(50));
+        (0..compiler.max_running())
+            .map(|_| {
+                let (release, wait) = std::sync::mpsc::channel::<()>();
+                let _stopped = quick.compile_with(move || {
+                    let _released = wait.recv();
+                    signex_notebook::note::NoteCompilation {
+                        drawing: None,
+                        diagnostics: Vec::new(),
+                        unfinished: None,
+                    }
+                });
+                release
+            })
+            .collect()
+    }
+
+    /// #3275: a previewed page counts the rich notes it prints as their
+    /// source for want of a compile slot, as the PDF export does, so the
+    /// preview can warn; once the slots free the count is zero.
+    #[test]
+    fn a_previewed_page_counts_its_unfinished_notes() {
+        use signex_types::schematic::{
+            HAlign, Point, RichNoteLayout, TextNote, TextNoteFormat, VAlign,
+        };
+        let compiler =
+            signex_notebook::note::NoteCompiler::new(std::time::Duration::from_secs(60), 1);
+        let mut ctx = crate::pdf::tests::sample_ctx(1);
+        ctx.sheets[0].schematic.text_notes.push(TextNote {
+            uuid: uuid::Uuid::from_u128(3275),
+            text: "*Notes*".into(),
+            position: Point::new(10.0, 10.0),
+            rotation: 0.0,
+            font_size: 1.27,
+            font_family: None,
+            justify_h: HAlign::Left,
+            justify_v: VAlign::Top,
+            locked: false,
+            format: TextNoteFormat::Typst,
+            rich: RichNoteLayout::default(),
+        });
+        let opts = PreviewOptions {
+            pdf: PdfOptions {
+                note_compiler: compiler.clone(),
+                ..Default::default()
+            },
+            dpi: 10.0,
+        };
+        let releases = hold_every_slot(&compiler);
+        let pages = PreviewRasterizer.rasterize_pages(&ctx, &opts, &[0]);
+        let counts: Vec<usize> = pages.iter().map(|(_, p)| p.unfinished_notes).collect();
+        assert_eq!(counts, [1], "the busy note is counted");
+        drop(releases);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while compiler.running() != 0 && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        assert_eq!(compiler.running(), 0);
+        let pages = PreviewRasterizer.rasterize_pages(&ctx, &opts, &[0]);
+        let counts: Vec<usize> = pages.iter().map(|(_, p)| p.unfinished_notes).collect();
+        assert_eq!(counts, [0], "a drawn note is not counted");
     }
 
     #[test]

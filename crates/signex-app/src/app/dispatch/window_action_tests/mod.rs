@@ -760,6 +760,7 @@ fn child_sheet(id: uuid::Uuid) -> signex_types::schematic::ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -830,3 +831,6 @@ mod menu_hit;
 
 #[path = "dock_menus.rs"]
 mod dock_menus;
+
+#[path = "layout_row_menu.rs"]
+mod layout_row_menu;

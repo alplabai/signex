@@ -290,3 +290,51 @@ fn a_grouped_step_names_its_group_on_the_undo_and_then_the_redo_side() {
         "a new edit cuts the grouped redo"
     );
 }
+
+fn move_ghost() -> BoardCommand {
+    BoardCommand::MoveFootprint {
+        footprint: Uuid::from_u128(0xdead),
+        to: Point { x: 1.0, y: 1.0 },
+    }
+}
+
+/// #3754 engine-2-7: a follow-up that is refused puts back the run it
+/// follows through the shared rollback, inverses last first. Two moves of
+/// one footprint tell the order apart: first first would leave it at 1.0.
+#[test]
+fn a_refused_follow_up_puts_back_what_the_run_did_last_first() {
+    let mut b = board();
+    let before = snapshot(&b);
+    let first = move_to(1.0).apply(&mut b).unwrap();
+    let second = move_to(2.0).apply(&mut b).unwrap();
+    let result = super::dimension_refit::follow_up(
+        &mut b,
+        vec![first.inverse, second.inverse],
+        vec![first.patch, second.patch],
+        move_ghost(),
+    );
+    assert_eq!(
+        result,
+        Err(BoardCommandError::FootprintNotFound(Uuid::from_u128(
+            0xdead
+        )))
+    );
+    assert_eq!(
+        snapshot(&b),
+        before,
+        "the board is as it was before the run"
+    );
+}
+
+/// #3754 engine-2-7: an inverse the follow-up's rollback cannot apply
+/// reads as `RollbackFailed`, not as the follow-up's own refusal.
+#[test]
+fn a_follow_up_whose_rollback_is_refused_reads_as_rollback_failed() {
+    let mut b = board();
+    let result =
+        super::dimension_refit::follow_up(&mut b, vec![move_ghost()], Vec::new(), move_ghost());
+    assert!(
+        matches!(result, Err(BoardCommandError::RollbackFailed(_))),
+        "{result:?}"
+    );
+}

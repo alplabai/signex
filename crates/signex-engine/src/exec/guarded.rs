@@ -30,8 +30,8 @@ pub(super) struct Contacts {
     pub(super) tips: Vec<crate::PinTip>,
     /// Points the dragged wires carry, for the carry pass.
     pub(super) wires: Vec<crate::WirePoint>,
-    /// Points of a dragged wire that cannot be carried whole: plain from the
-    /// start, and named when they held something.
+    /// Points of a dragged wire that cannot be carried: plain from the start,
+    /// and named when they held something.
     pub(super) bailed: Vec<crate::WirePoint>,
     /// How the wires the rounds follow or carry bend (the drag's wiring mode,
     /// #1669): the seed of every round's Policy, never changed by the guard.
@@ -58,7 +58,7 @@ struct Reference<'r> {
     /// of a wire there must not dot them (#107: no connection).
     bare: &'r HashSet<signex_net::uf::Key>,
     /// Every pin tip, where the move put it (the rounds do not move parts).
-    pin_tips: &'r HashSet<signex_net::uf::Key>,
+    pin_tips: &'r signex_net::PointSet<signex_net::uf::Key>,
 }
 
 #[cfg(test)]
@@ -78,11 +78,12 @@ thread_local! {
 pub(crate) struct Record {
     /// Old keys of the contacts the rounds left plain (the guard's policy).
     pub(crate) plain: HashSet<signex_net::uf::Key>,
-    /// Old keys of the points of a wire that could not be carried whole: plain
+    /// Old keys of the points of a wire that could not be carried: plain
     /// from the start, apart from the policy, so a pin that rode on such a
-    /// wire and sits on one of these keys is judged on its own.
+    /// point and sits on one of these keys is judged on its own.
     pub(crate) bailed: HashSet<signex_net::uf::Key>,
-    /// The wires those points are on: they moved plainly, carrying nothing.
+    /// The wires those points are on that carry no other point: they moved
+    /// plainly, carrying nothing.
     pub(crate) bailed_wires: Vec<Uuid>,
     /// Every carried point, `(old, new)`, bailed ones included.
     pub(crate) wires: Vec<(Point, Point)>,
@@ -136,10 +137,11 @@ pub(crate) fn take_record() -> Option<Record> {
 
 impl Engine {
     /// The contacts of a move with "keep wires", read with the move applied:
-    /// the points the dragged wires carry (a wire that cannot be carried
-    /// whole bails at every point), and the moved pins that do not ride on a
-    /// carried wire. Which wires bail is judged with the bends of `wiring`,
-    /// the drag's mode, as the rounds will carry them.
+    /// the points the dragged wires carry (a point that cannot be carried
+    /// bails alone, its wire's other points still carried, #2521), and the
+    /// moved pins that do not ride on a carried point. Which points bail is
+    /// judged with the bends of `wiring`, the drag's mode, as the rounds will
+    /// carry them.
     pub(super) fn contacts_of(
         &self,
         owners: Ownership,
@@ -152,11 +154,14 @@ impl Engine {
             wiring,
             ..crate::Policy::default()
         };
-        let bailing = crate::bailing_wires(&self.document, &points, items, &policy);
+        let bailing = crate::bailing_points(&self.document, &points, items, &policy);
         let (bailed, live): (Vec<_>, Vec<_>) =
-            (points.into_iter()).partition(|point| bailing.contains(&point.wire()));
+            (points.into_iter()).partition(|point| bailing.contains(&point.old_key()));
+        let bailed_at: Vec<(Uuid, signex_net::uf::Key)> = (bailed.iter())
+            .map(|point| (point.wire(), point.old_key()))
+            .collect();
         Contacts {
-            tips: owners.pin_tips(&bailing),
+            tips: owners.pin_tips(&bailed_at),
             wires: live,
             bailed,
             wiring,
@@ -196,12 +201,12 @@ impl Engine {
         fold(self);
         let plain = std::mem::take(&mut self.document);
         let plain_dots = crate::transform::new_pin_dots(&moved, &plain);
-        let dotted: HashSet<signex_net::uf::Key> = (plain.junctions.iter())
+        let dotted: signex_net::PointSet<signex_net::uf::Key> = (plain.junctions.iter())
             .map(|j| signex_net::pt_key(&j.position))
             .collect();
         let mut bare = crate::transform::bare_t_keys(&moved);
         bare.retain(|k| !dotted.contains(k));
-        let pin_tips: HashSet<signex_net::uf::Key> =
+        let pin_tips: signex_net::PointSet<signex_net::uf::Key> =
             crate::transform::pin_owners(&moved).into_keys().collect();
         let reference = Reference {
             moved: &moved,
@@ -409,7 +414,13 @@ impl Engine {
                     .filter(|&i| policy.plain.contains(&contacts.tips[i].old_key()))
                     .collect();
                 let preview = self.preset_sheet.is_some();
-                if let Some(i) = self.joined_through_wire_end(&plain_held, &left_out, &tips_now) {
+                let joined = self.joined_through_wire_end(
+                    (&plain_held, &contacts.tips),
+                    (before, at.plain),
+                    &left_out,
+                    &tips_now,
+                );
+                if let Some(i) = joined {
                     self.refuse_move(before, &contacts.tips[i], !preview);
                     return DocumentPatch::NONE;
                 }
@@ -432,8 +443,13 @@ impl Engine {
                     let bailed = (contacts.bailed.iter())
                         .map(crate::WirePoint::old_key)
                         .collect();
-                    let mut bailed_wires: Vec<Uuid> =
-                        contacts.bailed.iter().map(crate::WirePoint::wire).collect();
+                    // A wire still carrying a live point is no bailed wire.
+                    let carrying: HashSet<Uuid> =
+                        contacts.wires.iter().map(crate::WirePoint::wire).collect();
+                    let mut bailed_wires: Vec<Uuid> = (contacts.bailed.iter())
+                        .map(crate::WirePoint::wire)
+                        .filter(|wire| !carrying.contains(wire))
+                        .collect();
                     bailed_wires.sort_unstable();
                     bailed_wires.dedup();
                     let wires = (contacts.wires.iter().chain(&contacts.bailed))
@@ -613,22 +629,45 @@ impl Engine {
     /// The first of `plain_held` (indices into the tips: pins the guard would
     /// hold, left plain) whose new tip lies on a wire end of the sheet in
     /// hand, joining it to that wire, where no plain dot was left out
-    /// (#3198). A plain pin's own wire stays behind, so the end is another's.
+    /// (#3198), and whose net in the plain move holds a terminal, label or
+    /// sheet pin it was not on before (#3617: a wire end of a net the pin is
+    /// already on joins it to nothing). `held` is the plain-held indices with
+    /// the tips they index; `sheets` the sheet before the move and the plain
+    /// move. The nets are derived only when a pin lies on a wire end.
     fn joined_through_wire_end(
         &self,
-        plain_held: &[usize],
+        held: (&[usize], &[crate::PinTip]),
+        sheets: (&SchematicSheet, &SchematicSheet),
         left_out: &HashSet<signex_net::uf::Key>,
         tips_now: &[Option<Point>],
     ) -> Option<usize> {
         use signex_net::pt_key;
-        plain_held.iter().copied().find(|&i| {
-            tips_now[i].is_some_and(|p| {
-                let k = pt_key(&p);
-                !left_out.contains(&k)
-                    && (self.document.wires.iter())
-                        .any(|w| pt_key(&w.start) == k || pt_key(&w.end) == k)
+        let (plain_held, tips) = held;
+        let (before, plain) = sheets;
+        let on_end: Vec<usize> = (plain_held.iter().copied())
+            .filter(|&i| {
+                tips_now[i].is_some_and(|p| {
+                    let k = pt_key(&p);
+                    !left_out.contains(&k)
+                        && (self.document.wires.iter())
+                            .any(|w| pt_key(&w.start) == k || pt_key(&w.end) == k)
+                })
             })
-        })
+            .collect();
+        if on_end.is_empty() {
+            return None;
+        }
+        let was: std::sync::Arc<Vec<signex_net::NetSignature>> = match &self.preset_before {
+            Some(nets) => nets.clone(),
+            None => crate::before_nets(before),
+        };
+        let now = match self.preset_base.as_deref() {
+            Some(base) => base.derive_at(plain, &[]).0,
+            None => signex_net::net_signatures(plain),
+        };
+        on_end
+            .into_iter()
+            .find(|&i| brings_something_new(&was, &now, tips[i].ident()))
     }
 
     /// Refuse the move: put the sheet back as it was before it (`before`)
@@ -674,6 +713,36 @@ impl Engine {
         let notice = crate::transform::left_bare_notice(before, at.plain, &self.document, &pins);
         self.notices.extend(notice);
     }
+}
+
+/// Whether the net of `ident` in `now` (the plain move) holds a terminal,
+/// label or sheet pin, other than `ident`, that its net in `was` (before the
+/// move) did not. A pin on no net in `now` counts as joining, as it did.
+fn brings_something_new(
+    was: &[signex_net::NetSignature],
+    now: &[signex_net::NetSignature],
+    ident: &crate::PinIdent,
+) -> bool {
+    let on = |net: &signex_net::NetSignature| match ident {
+        crate::PinIdent::Terminal(s, p) => net.terminals.contains(&(*s, p.clone())),
+        crate::PinIdent::SheetPin(u) => net.sheet_pins.contains(u),
+    };
+    let Some(then) = now.iter().find(|net| on(net)) else {
+        return true;
+    };
+    let nothing = signex_net::NetSignature {
+        terminals: Default::default(),
+        labels: Default::default(),
+        sheet_pins: Default::default(),
+        name: String::new(),
+    };
+    let old = was.iter().find(|net| on(net)).unwrap_or(&nothing);
+    let other_pin = |s: &Uuid, p: &String| *ident != crate::PinIdent::Terminal(*s, p.clone());
+    (then.terminals.iter())
+        .any(|(s, p)| other_pin(s, p) && !old.terminals.contains(&(*s, p.clone())))
+        || (then.sheet_pins.iter())
+            .any(|u| *ident != crate::PinIdent::SheetPin(*u) && !old.sheet_pins.contains(u))
+        || then.labels.iter().any(|l| !old.labels.contains(l))
 }
 
 /// The places of the plain move's pin dots left out for the pins the guard

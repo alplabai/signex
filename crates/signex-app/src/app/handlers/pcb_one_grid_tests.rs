@@ -14,7 +14,7 @@ use crate::app::command::CommandArgs;
 use crate::app::{EditMsg, Message, Signex, StatusBarRequest, UiMsg, WindowMsg};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
-use crate::panels::{PanelMsg, PcbBoardMsg};
+use crate::panels::{BoardField, PanelMsg, PcbBoardMsg};
 use crate::pcb_canvas::snap_point;
 use crate::status_bar::{BoardCounter, BoardPopoverEvent, BoardPopoverModel};
 use crate::tab_bar::TabMessage;
@@ -221,6 +221,43 @@ fn a_step_typed_on_one_board_never_lands_on_another() {
 
     rig.select(1);
     assert_eq!(rig.board_grid(), 0.5, "A keeps its grid");
+}
+
+/// #3519: an extra grid's field typed on one board never lands on another,
+/// not even on a copy of the board that holds a grid of the same id.
+#[test]
+fn an_extra_grid_field_typed_on_one_board_never_lands_on_another() {
+    let mut rig = rig();
+    let b = PathBuf::from("/w/b.snxpcb");
+    rig.panel(PcbBoardMsg::GridAdded);
+    let grid = {
+        let a = rig.app.document_state.pcb_board(&rig.a).expect("A");
+        a.options.grids.first().expect("an extra grid").clone()
+    };
+    let copied = rig.app.edit_pcb_board_options_at(&b, |o| {
+        o.grids.push(grid.clone());
+        true
+    });
+    assert!(copied, "B holds the same grid");
+    let step = BoardField::GridStep(grid.uuid);
+    rig.panel(PcbBoardMsg::FieldTyped(step, "0.375".into()));
+    rig.select(2);
+    let shown = rig.app.document_view.panel_ctx.pcb_board.as_ref();
+    let shown = shown.expect("board B's summary");
+    assert!(shown.view.drafts.is_empty(), "B's fields show B's values");
+    let engine = |app: &Signex| app.document_state.board_engine(&b).expect("B").revision();
+    let before = engine(&rig.app);
+
+    // The field is left on B: the blur sends Submitted.
+    rig.panel(PcbBoardMsg::FieldSubmitted(step));
+    let board_b = rig.app.document_state.pcb_board(&b).expect("B");
+    assert_eq!(board_b.options.grids[0].step_mm, grid.step_mm, "B's grid");
+    assert_eq!(engine(&rig.app), before, "B took no edit and no undo step");
+    assert!(rig.app.ui_state.pcb_board_panel.drafts.is_empty());
+
+    rig.select(1);
+    let board_a = rig.app.document_state.pcb_board(&rig.a).expect("A");
+    assert_eq!(board_a.options.grids[0].step_mm, grid.step_mm, "A's grid");
 }
 
 /// A step the board already has is no edit, so no undo step.

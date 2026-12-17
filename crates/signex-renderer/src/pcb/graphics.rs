@@ -18,7 +18,7 @@ use signex_types::pcb::{
     BoardGraphic, BoardText, Footprint, FpGraphic, PCB_DEFAULT_GRAPHIC_WIDTH_MM,
     PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard,
 };
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::GLYPH_ADVANCE;
 use signex_types::pcb_end_cap::{EndCap, stroke_pieces};
 use signex_types::pcb_graphic::BoardGraphicKind;
@@ -236,23 +236,26 @@ fn free_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out: &mut Drawin
             dimmed,
             flat_ends: false,
         }));
-        out.texts.push(FootprintTextInput {
-            content: dimension.value_text(),
-            position: point_to_xy(drawing.label_at),
-            rotation_deg: drawing.label_rotation_deg as f32,
-            size_mm: text_size_mm(dimension.text_height),
-            mirrored: false,
-            layer,
-            justify: HAlign::Center,
-            designator: false,
-            face: dimension_face(dimension),
-        });
+        // #2906: a baseline or datum draws a value per point, a centre
+        // mark none.
+        out.texts
+            .extend(drawing.labels.into_iter().map(|label| FootprintTextInput {
+                content: label.text,
+                position: point_to_xy(label.at),
+                rotation_deg: label.rotation_deg as f32,
+                size_mm: text_size_mm(dimension.text_height),
+                mirrored: false,
+                layer,
+                justify: HAlign::Center,
+                designator: false,
+                face: dimension_face(dimension),
+            }));
     }
 }
 
 /// The glyphs of a dimension's value: its font, weight, slant, and its
 /// text width over the plain glyph width at its height.
-fn dimension_face(dimension: &LinearDimension) -> TextFace {
+fn dimension_face(dimension: &BoardDimension) -> TextFace {
     let style = &dimension.style;
     let plain = dimension.text_height * GLYPH_ADVANCE;
     let stretch = style.text_width / plain;
@@ -490,3 +493,7 @@ mod tests;
 #[cfg(test)]
 #[path = "dimension_render_tests.rs"]
 mod dimension_render_tests;
+
+#[cfg(test)]
+#[path = "dimension_kind_render_tests.rs"]
+mod dimension_kind_render_tests;

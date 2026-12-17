@@ -211,7 +211,13 @@ pub fn orphan_parameters(sheet: &SchematicSheet) -> Vec<OrphanNetParameters> {
     sheet
         .net_parameters
         .iter()
-        .filter(|(net, rows)| !rows.is_empty() && !nets.iter().any(|n| &n.name == *net))
+        .filter(|(net, rows)| {
+            // A list saved under VCC is on the net shown as " VCC " (#3682).
+            !rows.is_empty()
+                && !nets
+                    .iter()
+                    .any(|n| signex_types::schematic::same_net_name(&n.name, net))
+        })
         .map(|(net, rows)| OrphanNetParameters {
             net: net.clone(),
             rows: rows.clone(),

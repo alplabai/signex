@@ -27,6 +27,7 @@ fn pad(n: u128, x: f64, y: f64, net: u32, layer: &str) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -82,6 +83,7 @@ fn via(n: u128, at: (f64, f64), net: u32) -> Via {
         net,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     }
@@ -775,6 +777,99 @@ fn a_zone_with_no_area_beside_a_real_zone_meets_it_only_by_touching() {
     };
     assert!(ratsnest(&two_flat(0.0)).is_empty());
     assert_eq!(ratsnest(&two_flat(0.000_001)), apart());
+}
+
+/// #3764: one pad-to-net lookup, a pad without a net being net 0.
+#[test]
+fn a_pad_names_its_net_number_and_no_net_is_zero() {
+    let mut p = pad(1, 0.0, 0.0, 7, "TopCopper");
+    assert_eq!(p.net_number(), 7);
+    p.net = None;
+    assert_eq!(p.net_number(), 0);
+}
+
+fn kruskal_total_weight(groups: &[Vec<PointNm>]) -> i128 {
+    let mut edges = Vec::new();
+    for i in 0..groups.len() {
+        for j in i + 1..groups.len() {
+            if let Some(weight) = groups[i]
+                .iter()
+                .flat_map(|&a| groups[j].iter().map(move |&b| a.distance_sq(b)))
+                .min()
+            {
+                edges.push(Edge { a: i, b: j, weight });
+            }
+        }
+    }
+    spanning_forest(groups.len(), &edges)
+        .into_iter()
+        .map(|e| e.weight)
+        .sum()
+}
+
+fn assert_joins_all_islands_with_min_weight(groups: &[Vec<PointNm>]) {
+    let lines = join_islands(groups);
+    assert_eq!(lines.len(), groups.len() - 1);
+    // Determinism: a second call gives the exact same edges.
+    assert_eq!(lines, join_islands(groups));
+
+    let total: i128 = lines.iter().map(|&(a, b)| a.distance_sq(b)).sum();
+    assert_eq!(total, kruskal_total_weight(groups));
+
+    // Verify the edges connect all islands into a single component.
+    let mut uf = UnionFind::new(groups.len());
+    for &(a, b) in &lines {
+        let mut joined = false;
+        for (i, gi) in groups.iter().enumerate() {
+            if !gi.contains(&a) {
+                continue;
+            }
+            for (j, gj) in groups.iter().enumerate() {
+                if i != j && gj.contains(&b) && uf.find(i) != uf.find(j) {
+                    uf.union(i, j);
+                    joined = true;
+                    break;
+                }
+            }
+            if joined {
+                break;
+            }
+        }
+        assert!(joined, "edge ({a:?}, {b:?}) did not merge two islands");
+    }
+    let root = uf.find(0);
+    assert!((1..groups.len()).all(|i| uf.find(i) == root));
+}
+
+#[test]
+fn rtree_join_islands_matches_kruskal_for_many_islands_with_ties() {
+    // 36 islands (> 24 threshold): a regular 6x6 grid with multi-pad islands
+    // and equal-distance ties.
+    let mut groups = Vec::new();
+    for y in 0..6i64 {
+        for x in 0..6i64 {
+            let base = at(x * 10, y * 10);
+            if (x + y) % 3 == 0 {
+                groups.push(vec![base, at(x * 10 + 2, y * 10), at(x * 10, y * 10 + 2)]);
+            } else {
+                groups.push(vec![base]);
+            }
+        }
+    }
+    assert!(groups.len() > 24);
+    assert_joins_all_islands_with_min_weight(&groups);
+}
+
+#[test]
+fn rtree_join_islands_matches_kruskal_for_few_large_islands() {
+    // 4 islands (<= 24) with 30 pads each -> 5,400 cross-island pairs (> 1024).
+    let make =
+        |x0: i64, y0: i64| -> Vec<PointNm> { (0..30).map(|i| at(x0 + i, y0 + (i % 3))).collect() };
+    let groups = vec![make(0, 0), make(50, 0), make(0, 40), make(50, 40)];
+    assert!(groups.len() <= 24);
+    assert!(cross_island_pairs(&groups) > 1024);
+    assert!(cross_island_pairs(&groups) <= EXACT_PAIR_LIMIT);
+    assert_joins_all_islands_with_min_weight(&groups);
 }
 
 #[path = "ratsnest_fill_tests.rs"]

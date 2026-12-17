@@ -80,8 +80,8 @@ impl Signex {
         self.document_state
             .document_saves
             .record_failure(draft.clone(), reason);
-        // One card at a time, as for sheets.
-        if self.document_view.error_notice.is_none() {
+        // One card at a time, as for sheets, never ahead of a re-check.
+        if self.document_view.card_slot_free() {
             self.document_view.error_notice = Some(
                 crate::app::state::ErrorNotice::primitive_changed(draft, &conflict.names()),
             );

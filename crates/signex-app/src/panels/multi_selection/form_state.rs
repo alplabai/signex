@@ -114,6 +114,8 @@ pub enum SelectionFormMsg {
     SheetFileBrowseClicked(uuid::Uuid),
     /// The file dialog closed; `None` when it was cancelled.
     SheetFileBrowsed(uuid::Uuid, Option<std::path::PathBuf>),
+    /// Update from Library on a device sheet symbol was pressed (#3511).
+    DeviceSheetUpdateClicked(uuid::Uuid),
 }
 
 impl SelectionForm {
@@ -131,7 +133,8 @@ impl SelectionForm {
             }
             SelectionFormMsg::IllustrationHovered(hover) => self.hover.update(hover.clone()),
             SelectionFormMsg::SheetFileBrowseClicked(_)
-            | SelectionFormMsg::SheetFileBrowsed(..) => return false,
+            | SelectionFormMsg::SheetFileBrowsed(..)
+            | SelectionFormMsg::DeviceSheetUpdateClicked(_) => return false,
         }
         true
     }

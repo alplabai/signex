@@ -114,7 +114,6 @@ pub(crate) fn view<'a>(
             _ => None,
         };
         let mut page = column![header, tabs]
-            .spacing(0)
             .width(Length::Fill)
             .height(Length::Fill);
         if let Some(banner) = banner {
@@ -140,6 +139,37 @@ fn missing_required_in(
         .iter()
         .filter(|v| matches!(v, TemplateViolation::MissingRequired { .. }))
         .count()
+}
+
+/// The counts of a component editor's checks; `None` for a check that has
+/// not run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct CheckCounts {
+    pub errors: Option<usize>,
+    pub warnings: Option<usize>,
+}
+
+/// What the editor's own checks find, for the status bar (#2262): errors are
+/// the Parameters tab's missing required slots (when the library is open to
+/// look its template up) plus the values typed that did not parse; warnings
+/// are the pins the Pin Map leaves without a pad, once the symbol is read.
+pub(crate) fn check_counts(
+    state: RowEditor<'_>,
+    library_state: &LibraryState,
+    library_path: &std::path::Path,
+) -> CheckCounts {
+    let missing = params::library_id_of(library_path, library_state).map(|library_id| {
+        missing_required_in(
+            &library_state.template_registry,
+            library_id,
+            state.draft.row.class.as_str(),
+            &state.draft.row.parameters,
+        )
+    });
+    CheckCounts {
+        errors: Some(missing.unwrap_or(0) + state.gui.params_error.len()),
+        warnings: preview::pin_map_counts(state).map(|(mapped, total)| total - mapped),
+    }
 }
 
 /// The missing-required count the Parameters tab shows; `None` draws no
@@ -215,9 +245,8 @@ fn view_tabs<'a>(
     let accent = crate::styles::ti(tokens.accent);
     let order = PreviewTab::GRAPHITE_ORDER;
     let last = order.len().saturating_sub(1);
-    let mut row_widget: iced::widget::Row<Element<'_, LibraryMessage>> = iced::widget::Row::new()
-        .spacing(0)
-        .align_y(iced::Alignment::End);
+    let mut row_widget: iced::widget::Row<Element<'_, LibraryMessage>> =
+        iced::widget::Row::new().align_y(iced::Alignment::End);
     for (i, tab) in order.iter().enumerate() {
         let is_active = *tab == state.gui.active_tab;
         let (fill, text_c) = if is_active {

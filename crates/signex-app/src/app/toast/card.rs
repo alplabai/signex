@@ -4,16 +4,17 @@
 
 use iced::widget::tooltip::Position;
 use iced::widget::{Row, container};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::Localized;
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text, tooltip};
 
 use crate::app::Message;
+use crate::kit::view_faces;
 use crate::styles::tokens::resolve;
 use crate::styles::{
-    DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_glyph,
-    floating_shadow, ti, tinted_glyph,
+    DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_button_width,
+    dialog_glyph, floating_shadow, ti, tinted_glyph,
 };
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -60,6 +61,8 @@ pub(crate) struct ToastCard {
     action: Option<ToastAction>,
     dismiss: Option<ToastDismiss>,
     width: Option<Length>,
+    /// The card's most width, when its text wraps to fit ([`Self::wrapped_at`]).
+    wrap_at: Option<f32>,
     link_below: bool,
 }
 
@@ -73,6 +76,7 @@ impl ToastCard {
             action: None,
             dismiss: None,
             width: None,
+            wrap_at: None,
             link_below: false,
         }
     }
@@ -104,6 +108,18 @@ impl ToastCard {
         self
     }
 
+    /// As wide as its content, at most `max`: past it the text wraps and the
+    /// link and buttons after it stay on the card at their own width (#3847).
+    /// The row lays the text out first, so the text is held to what `max`
+    /// leaves beside the rest ([`room_beside_done_text`]); else a long text
+    /// would take the whole row and crush the link and the buttons.
+    #[must_use]
+    pub fn wrapped_at(mut self, max: f32) -> Self {
+        self.width = Some(Length::Shrink.max(max));
+        self.wrap_at = Some(max);
+        self
+    }
+
     /// The card's width; with `Fill` the text takes the space left.
     #[must_use]
     pub fn width(mut self, width: Length) -> Self {
@@ -115,6 +131,29 @@ impl ToastCard {
         let tone = self.tone;
         let ink = ink_of(tone, tokens);
         let fills = self.width == Some(Length::Fill);
+        let wrap = self.wrap_at.map(|max| {
+            let link = self
+                .link
+                .as_ref()
+                .filter(|_| !self.link_below)
+                .map(|link| plain(&link.label));
+            let action = self.action.as_ref().map(|action| plain(&action.label));
+            let beside =
+                room_beside_done_text(link.as_deref(), action.as_deref(), self.dismiss.is_some());
+            let room = (max - beside).max(0.0);
+            // A text that wraps takes all its room, so its lines break at
+            // the room's edge; a shorter one keeps its own width.
+            let one_line = crate::dock::measure::text_width_in(
+                &plain(&self.text),
+                text_size_of(tone),
+                signex_widgets::ui_font::regular(),
+            );
+            if one_line > room {
+                Length::Fixed(room)
+            } else {
+                Length::Shrink
+            }
+        });
         let spacing = match tone {
             ToastTone::Done => SP.m,
             ToastTone::Inverse => SP.m + SP.xs,
@@ -127,7 +166,9 @@ impl ToastCard {
             line = line.push(glyph);
         }
         let said = text(self.text).size(text_size_of(tone)).color(ink);
-        let said = if fills {
+        let said = if let Some(width) = wrap {
+            said.width(width).boxed()
+        } else if fills {
             said.width(Length::Fill).boxed()
         } else {
             said.boxed()
@@ -164,6 +205,41 @@ fn ink_of(tone: ToastTone, tokens: &ThemeTokens) -> Color {
         ToastTone::Inverse => resolve(tokens).primary_ink,
         ToastTone::Error => ti(tokens.error),
     }
+}
+
+/// How many em of caption text a done toast keeps beside its link before it
+/// is too narrow to read (#3847).
+pub(super) const NARROWEST_TEXT_EM: f32 = 12.0;
+
+/// The narrowest a done toast with the link `link_label` is worth drawing:
+/// [`NARROWEST_TEXT_EM`] of text and the room beside it, the Undo button
+/// `undo_label` included when it shows one (#3847).
+pub fn narrowest_done_toast(link_label: &str, undo_label: Option<&str>) -> f32 {
+    room_beside_done_text(Some(link_label), undo_label, false) + NARROWEST_TEXT_EM * TS.caption
+}
+
+/// What a done toast's row takes beside its text: the padding, the check,
+/// the link `link_label`, the Undo button `undo_label`, the close glyph, and
+/// a gap before each of them but the first (#3847).
+fn room_beside_done_text(link_label: Option<&str>, undo_label: Option<&str>, dismiss: bool) -> f32 {
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let mut parts = vec![TS.body];
+    if let Some(label) = link_label {
+        parts.push(crate::dock::measure::text_width_in(label, TS.body, mono));
+    }
+    if let Some(label) = undo_label {
+        parts.push(dialog_button_width(label));
+    }
+    if dismiss {
+        parts.push(TS.body);
+    }
+    let padding = SP.m + SP.s;
+    padding + parts.iter().sum::<f32>() + SP.m * parts.len() as f32
+}
+
+/// A label as it is drawn, without its isolation marks.
+fn plain(label: &Localized) -> String {
+    label.to_string().replace(['\u{2068}', '\u{2069}'], "")
 }
 
 /// A done toast speaks in captions (mockup row 208), the others in body
@@ -209,13 +285,9 @@ fn action_button<'a>(
             .font(semibold())
             .color(ink),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .on_press_maybe(action.on_press)
-    .style(move |_: &Theme, _| iced::widget::button::Style {
-        background: None,
-        text_color: ink,
-        ..iced::widget::button::Style::default()
-    })
+    .style(view_faces::fill_ink(None, ink))
     .boxed()
 }
 
@@ -223,9 +295,9 @@ fn action_button<'a>(
 fn link_button<'a>(link: ToastLink, ink: Color, tokens: &ThemeTokens) -> Element<'a, Message> {
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let target = button(text(link.label).size(TS.body).font(mono).color(ink))
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(link.on_press)
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
+        .style(crate::kit::button::bare);
     with_tip(target.boxed(), link.tip, tokens)
 }
 
@@ -241,9 +313,9 @@ fn close_button<'a>(
         ink,
     );
     let close = button(glyph)
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(dismiss.on_press)
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
+        .style(crate::kit::button::bare);
     with_tip(close.boxed(), dismiss.tip, tokens)
 }
 
@@ -287,10 +359,7 @@ fn on_surface<'a>(
                     bottom: SP.s,
                     left: SP.m,
                 })
-                .style(move |theme: &Theme| container::Style {
-                    shadow,
-                    ..surface(theme)
-                })
+                .style(view_faces::shadowed(surface, shadow))
                 .boxed()
         }
         ToastTone::Inverse | ToastTone::Error => {
@@ -304,16 +373,7 @@ fn on_surface<'a>(
             let ink = ink_of(tone, tokens);
             content
                 .padding(padding)
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(fill)),
-                    text_color: Some(ink),
-                    border: Border {
-                        radius: radius.into(),
-                        ..Border::default()
-                    },
-                    shadow,
-                    ..container::Style::default()
-                })
+                .style(view_faces::ground_ink(fill, ink, radius, shadow))
                 .boxed()
         }
     }

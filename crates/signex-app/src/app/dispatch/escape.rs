@@ -44,12 +44,19 @@ impl Signex {
         if self.close_measurement_menu_in(window) {
             return Task::none();
         }
+        // These edits live in the main window's panels. Only the main and
+        // undocked-tab windows paint them; an Esc typed in a detached modal
+        // belongs to that modal (#547) and must keep the typed text.
+        let in_workspace = matches!(
+            self.input_target(window),
+            InputTarget::Main | InputTarget::UndockedTab
+        );
         // Esc in a drawing's number box puts the old value back (#2768).
-        if self.restore_drawing_field() {
+        if in_workspace && self.restore_drawing_field() {
             return self.finish_update();
         }
         // Esc in an Object List cell puts its text back (#2953).
-        if self.cancel_object_list_cell_edit() {
+        if in_workspace && self.cancel_object_list_cell_edit() {
             return self.finish_update();
         }
         // Esc in an edited To-Do task puts its text back (#3505).
@@ -62,7 +69,7 @@ impl Signex {
             return Task::none();
         }
         // Esc mid-drag drops the panel where it floats and clears the preview.
-        if self.cancel_floating_drag() {
+        if in_workspace && self.cancel_floating_drag() {
             return Task::none();
         }
         // An open Components panel table popover takes Esc before anything
@@ -120,9 +127,9 @@ impl Signex {
             // the inline Component Preview tab has no Esc, so giving only
             // the detached form a dismissal is the asymmetry
             // `detached_modal_escape_message` argues against.
-            // The one exception: the part ⋯ menu a detached Properties
-            // window shows is that window's to close (#3251).
-            InputTarget::DetachedPanel => match self.part_menu_escape_in(window) {
+            // The one exception: a menu the detached panel's window paints
+            // is that window's to close (#3251, #3693).
+            InputTarget::DetachedPanel => match self.detached_panel_menu_escape(window) {
                 Some(dismiss) => self.update(dismiss),
                 None => Task::none(),
             },
@@ -137,11 +144,11 @@ impl Signex {
             // could only ever fire `FootprintToolEscape` at an editor
             // living in another window.
             InputTarget::UndockedTab => {
-                if let Some(dismiss) = self.dock_tab_menu_escape() {
-                    return self.update(dismiss);
-                }
+                // First the layout row menu this window paints (#3705).
                 if let Some(dismiss) = self
-                    .components_row_menu_escape()
+                    .layout_row_menu_escape_in(window)
+                    .or_else(|| self.dock_tab_menu_escape())
+                    .or_else(|| self.components_row_menu_escape())
                     .or_else(|| self.layer_tab_menu_escape())
                     .or_else(|| self.active_bar_menu_escape())
                 {
@@ -157,7 +164,7 @@ impl Signex {
                         target,
                     ));
                 }
-                if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message() {
+                if let Some(overlay_msg) = self.undocked_tab_escape_overlay_message(window) {
                     return self.update(overlay_msg);
                 }
                 // A board window clears its own selection, drag and Move,
@@ -190,6 +197,7 @@ impl Signex {
                     .or_else(|| self.layer_tab_menu_escape())
                     .or_else(|| self.active_bar_menu_escape())
                     .or_else(|| self.board_3d_popover_escape())
+                    .or_else(|| self.layout_row_menu_escape())
                 {
                     return self.update(dismiss);
                 }
@@ -263,6 +271,8 @@ impl Signex {
             .map(|msg| Message::Dock(crate::dock::DockMessage::Panel(msg)))
             .or_else(|| self.naming_menu_escape())
             .or_else(|| self.part_menu_escape())
+            .or_else(|| self.timing_template_escape())
+            .or_else(|| self.page_template_escape())
     }
 
     /// Stop a floating-panel drag in flight, leaving the panel floating.
@@ -319,7 +329,7 @@ impl Signex {
     }
 
     /// Esc closes an open Components panel row menu.
-    fn components_row_menu_escape(&self) -> Option<Message> {
+    pub(super) fn components_row_menu_escape(&self) -> Option<Message> {
         self.library
             .components_panel
             .row_menu
@@ -753,6 +763,26 @@ mod tests {
         assert!(
             !app.ui_state.windows.contains_key(&prefs_window),
             "closing the modal must take its OS window with it"
+        );
+    }
+
+    /// Esc in a detached modal closes the modal; the main window's dock
+    /// drag preview is none of its business.
+    #[test]
+    fn esc_in_a_detached_modal_leaves_the_main_windows_drag_alone() {
+        let mut app = quiet_app();
+        app.ui_state.preferences_open = true;
+        let prefs_window = detach(&mut app, ModalId::Preferences);
+        app.document_view.dock.drop_preview = Some(crate::dock::PanelPosition::Left);
+
+        let _task = app.update(Message::Input(InputMsg::EscapePressed {
+            window: Some(prefs_window),
+        }));
+
+        assert!(!app.ui_state.preferences_open, "the modal must close");
+        assert!(
+            app.document_view.dock.drop_preview.is_some(),
+            "a detached modal's Esc must not cancel a main-window drag"
         );
     }
 

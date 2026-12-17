@@ -7,6 +7,8 @@
 //! task writes `snxprj/1.7` ([`super::SNXPRJ_FORMAT_TASKS`]). Rules:
 //! `docs/FORMAT_VERSIONS.md` and `docs/architecture/snxprj-format.md`.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -45,7 +47,8 @@ pub struct TaskTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectTask {
     /// Unique within the list, one above the highest in use when the task
-    /// was added; an edit names the task by it.
+    /// was added; an edit names the task by it. A repeated id is replaced
+    /// when the list is read ([`ProjectData::project_tasks`]).
     pub id: u64,
     pub text: String,
     #[serde(default, skip_serializing_if = "is_false")]
@@ -105,14 +108,45 @@ fn task_text(text: &str) -> Result<String, TaskProblem> {
     Ok(text.to_string())
 }
 
-impl ProjectData {
-    /// The project's tasks in list order; empty when it has none. Refused
-    /// when the stored value cannot be read by this build.
-    pub fn project_tasks(&self) -> Result<Vec<ProjectTask>, TaskProblem> {
-        match self.unknown.get(TASKS_KEY) {
-            None => Ok(Vec::new()),
-            Some(raw) => serde_json::from_value(raw.clone()).map_err(|_| TaskProblem::Unreadable),
+/// The id a new task takes when `used` are in use: one above the highest,
+/// or, when that would pass `u64::MAX`, the lowest id from 1 not in use.
+fn next_task_id(used: &BTreeSet<u64>) -> u64 {
+    match used.last() {
+        None => 1,
+        Some(&max) => max
+            .checked_add(1)
+            .unwrap_or_else(|| (1..).find(|id| !used.contains(id)).unwrap_or(0)),
+    }
+}
+
+/// Give every task after the first that repeats an id a free one, in list
+/// order, so each row names one task (a merged `.snxprj` can repeat ids).
+/// The same list always gets the same ids.
+fn renumber_repeated_ids(tasks: &mut [ProjectTask]) {
+    let mut used: BTreeSet<u64> = tasks.iter().map(|task| task.id).collect();
+    let mut seen = BTreeSet::new();
+    for task in tasks {
+        if !seen.insert(task.id) {
+            task.id = next_task_id(&used);
+            used.insert(task.id);
+            seen.insert(task.id);
         }
+    }
+}
+
+impl ProjectData {
+    /// The project's tasks in list order; empty when it has none. A task
+    /// that repeats an earlier task's id is given a free one, so an edit
+    /// names one task. Refused when the stored value cannot be read by this
+    /// build.
+    pub fn project_tasks(&self) -> Result<Vec<ProjectTask>, TaskProblem> {
+        let Some(raw) = self.unknown.get(TASKS_KEY) else {
+            return Ok(Vec::new());
+        };
+        let mut tasks: Vec<ProjectTask> =
+            serde_json::from_value(raw.clone()).map_err(|_| TaskProblem::Unreadable)?;
+        renumber_repeated_ids(&mut tasks);
+        Ok(tasks)
     }
 
     /// The project stores a To-Do list, readable or not: it is written as
@@ -140,7 +174,7 @@ impl ProjectData {
     pub fn add_task(&mut self, text: &str, target: Option<TaskTarget>) -> Result<u64, TaskProblem> {
         let text = task_text(text)?;
         let mut tasks = self.project_tasks()?;
-        let id = tasks.iter().map(|task| task.id).max().unwrap_or(0) + 1;
+        let id = next_task_id(&tasks.iter().map(|task| task.id).collect());
         tasks.push(ProjectTask {
             id,
             text,

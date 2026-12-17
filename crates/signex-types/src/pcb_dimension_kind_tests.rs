@@ -11,8 +11,8 @@ fn close(a: Point, b: Point) -> bool {
     (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9
 }
 
-fn kind(kind: DimensionKind, start: Point, end: Point, offset: f64) -> LinearDimension {
-    let mut d = LinearDimension::new(Uuid::from_u128(1), start, end, offset);
+fn kind(kind: DimensionKind, start: Point, end: Point, offset: f64) -> BoardDimension {
+    let mut d = BoardDimension::new(Uuid::from_u128(1), start, end, offset);
     d.kind = kind;
     d.text_height = 1.0;
     d
@@ -130,7 +130,7 @@ fn a_circles_edge_and_the_point_toward_a_click() {
 
 #[test]
 fn a_radial_dimension_is_put_back_on_its_circle_keeping_its_direction() {
-    let d = LinearDimension::radial(Uuid::from_u128(2), &circle(), p(20.0, 30.0));
+    let d = BoardDimension::radial(Uuid::from_u128(2), &circle(), p(20.0, 30.0));
     assert!(close(d.start, p(20.0, 20.0)) && close(d.end, p(20.0, 25.0)));
     assert_eq!(
         (d.kind, d.measures),
@@ -147,6 +147,6 @@ fn a_radial_dimension_is_put_back_on_its_circle_keeping_its_direction() {
     assert!(close(refit.start, p(10.0, 20.0)));
     assert!(close(refit.end, p(10.0, 26.0)), "{:?}", refit.end);
     assert_eq!(refit.value_text(), "R6.00mm");
-    let aligned = LinearDimension::new(Uuid::from_u128(3), p(0.0, 0.0), p(1.0, 0.0), 0.0);
+    let aligned = BoardDimension::new(Uuid::from_u128(3), p(0.0, 0.0), p(1.0, 0.0), 0.0);
     assert!(aligned.refit_to(&moved).is_none(), "only radial follows");
 }

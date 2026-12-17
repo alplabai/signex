@@ -4,10 +4,11 @@
 //! instead of stretching across the window.
 
 use iced::widget::{Widget, container};
-use iced::{Element, Length, Size, Theme};
+use iced::{Element, Length, Size};
 
 use crate::app::state::ModalId;
 use crate::app::{Message, Signex};
+use crate::kit::surface;
 use crate::styles::{ti, tokens::resolve};
 
 impl Signex {
@@ -26,20 +27,14 @@ impl Signex {
         let scrim = resolve(tokens).scrim;
         let dimmed = container(sized)
             .center(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(scrim.into()),
-                ..container::Style::default()
-            });
+            .style(surface::fill(Some(scrim)));
         // The scrim dims the window's own surface, as an in-window modal's
         // dims the app.
         let paper = ti(tokens.paper);
         container(dimmed)
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(paper.into()),
-                ..container::Style::default()
-            })
+            .style(surface::fill(Some(paper)))
             .boxed()
     }
 

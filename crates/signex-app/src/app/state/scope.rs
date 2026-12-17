@@ -39,7 +39,7 @@ pub(crate) use super::CaseFold;
 /// against a tab opened as `top.snxsch` would otherwise report the sheet as
 /// loose and degrade a project export to a single page.
 pub(crate) fn path_key_with(path: &Path, fold: CaseFold) -> String {
-    super::path_key::fold_key(path, fold)
+    signex_types::path_key::fold_key(path, fold)
 }
 
 /// `child path → parent path` over every loaded sheet, built from the parents'
@@ -132,7 +132,9 @@ pub(crate) fn project_owning_sheet_with<'a>(
 /// is deepest, so a library nested in another's folder owns its own drafts.
 /// Several libraries in one folder all own what sits there; one library listed
 /// under two spellings counts once (by [`path_key_with`]). The Close Library
-/// prompts list the draft for every owner.
+/// prompts list the draft for every owner. A library path whose folder is
+/// empty (a Windows path read on macOS or Linux, a bare file name) names no
+/// folder and owns nothing (#3834).
 pub(crate) fn owning_libraries<'a>(
     path: &Path,
     libraries: &'a [PathBuf],
@@ -140,9 +142,10 @@ pub(crate) fn owning_libraries<'a>(
 ) -> Vec<&'a PathBuf> {
     let mut owners = deepest_owners(
         path,
-        libraries
-            .iter()
-            .filter_map(|lib| Some((lib, lib.parent()?))),
+        libraries.iter().filter_map(|lib| {
+            let folder = lib.parent()?;
+            (!folder.as_os_str().is_empty()).then_some((lib, folder))
+        }),
         fold,
     );
     let mut seen = std::collections::HashSet::new();
@@ -458,6 +461,33 @@ mod tests {
     }
 
     #[test]
+    fn a_library_path_with_no_folder_owns_no_draft() {
+        // A bare file name names no folder; its parent is "" (#3834).
+        let libs = vec![PathBuf::from("common.snxlib")];
+        let draft = Path::new("/tmp/loose/f.snxfpt");
+        assert!(owning_libraries(draft, &libs, CaseFold::PRESERVE).is_empty());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_windows_library_path_owns_no_draft_on_this_host() {
+        // A .snxprj saved on Windows, opened on macOS or Linux (#3834).
+        let libs = vec![PathBuf::from("C:\\Libs\\common.snxlib")];
+        let draft = Path::new("/tmp/loose/f.snxfpt");
+        assert!(owning_libraries(draft, &libs, CaseFold::PRESERVE).is_empty());
+    }
+
+    #[test]
+    fn a_library_in_a_folder_still_owns_its_drafts_beside_one_with_none() {
+        let libs = vec![PathBuf::from("common.snxlib"), PathBuf::from("/d/a.snxlib")];
+        let draft = Path::new("/d/symbols/s.snxsym");
+        assert_eq!(
+            owning_libraries(draft, &libs, CaseFold::PRESERVE),
+            vec![&libs[1]]
+        );
+    }
+
+    #[test]
     fn two_libraries_in_one_folder_both_own_a_draft_but_neither_claims_it_alone() {
         let libs = vec![PathBuf::from("/w/a.snxlib"), PathBuf::from("/w/b.snxlib")];
         let draft = Path::new("/w/symbols/s.snxsym");
@@ -518,6 +548,7 @@ mod tests {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 lib_symbols: Default::default(),
                 extensions: Default::default(),
                 requirements: Default::default(),
@@ -901,15 +932,6 @@ mod tests {
         let draft = PathBuf::from(native("/w/A/N/draft.snxsch"));
         assert!(!reach.reached_by(0, &draft));
         assert!(!reach.reached_by_other(0, &draft));
-    }
-
-    #[test]
-    fn normalize_clamped_stops_at_the_root_but_keeps_a_relative_head() {
-        assert_eq!(
-            normalize_clamped(Path::new(&native("/../../x"))),
-            PathBuf::from(native("/x"))
-        );
-        assert_eq!(normalize_clamped(Path::new("../x")), PathBuf::from("../x"));
     }
 
     #[test]

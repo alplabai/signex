@@ -7,16 +7,18 @@
 //! Pinned here: the document queries (`list_documents`, `document_info`,
 //! `read_document`, `resolve`, `find_items`, `query_pins`), `project_settings`
 //! and the project-level Rules reads (`rules_list`, `rules_get`,
-//! `rules_matrix_get`, `rules_preset_diff`). Not pinned here: the board
-//! queries (`measure_board`, `query_board_nets`, `find_similar_items`,
-//! `board_panel`) and the Rules reads that need a board (`rules_effective`,
-//! `rules_explain`, `rules_conflicts`), which need a PCB fixture; the checks
+//! `rules_matrix_get`, `rules_preset_diff`); on a project whose board is
+//! open, the board queries (`measure_board`, `query_board_nets`,
+//! `find_similar_items`, `board_panel`) and the Rules reads that need a
+//! board (`rules_effective`, `rules_explain`, `rules_conflicts`). The checks
 //! (`check_erc`, `check_drc`, `check_requirements`) have their own modules
 //! beside this one. A palette, key or menu call of any query is refused.
 
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
+use signex_types::pcb::{NetDef, PcbBoard, Point as BoardPoint, Segment};
 use signex_types::project::{DrcRuleSet, ProjectRules};
+use uuid::Uuid;
 
 use super::{SHEET_A, app_at_work, app_in, call, snapshot};
 use crate::app::Signex;
@@ -167,6 +169,160 @@ fn asked() -> Vec<(&'static str, Value)> {
             json!({"document": doc("a.snxsch"), "designator": "U3"}),
         ),
     ]
+}
+
+/// The names of the rules a `rules_list` answer lists, in order.
+fn rule_names(listed: &Value) -> Vec<&str> {
+    let rules = listed["rules"].as_array().expect("a list of rules");
+    rules
+        .iter()
+        .map(|r| r["name"].as_str().expect("a name"))
+        .collect()
+}
+
+/// #2865: what the Rules rows answer, not only that the surfaces agree: a
+/// filter or a parse broken alike on every surface still fails here.
+#[test]
+fn the_rules_rows_answer_the_rules_the_project_stores() {
+    let mut app = app_asked();
+    let sheet = doc("a.snxsch");
+    let listed = by_socket(&mut app, "rules_list", &json!({"document": sheet})).expect("listed");
+    assert_eq!(listed["syntax_errors"], json!([]), "{listed}");
+    assert_eq!(rule_names(&listed), ["sig_a", "sig_b"], "{listed}");
+
+    let args = json!({"document": sheet, "enabled": true});
+    let enabled = by_socket(&mut app, "rules_list", &args).expect("listed");
+    assert_eq!(rule_names(&enabled), ["sig_a", "sig_b"], "both are on");
+    let args = json!({"document": sheet, "enabled": false});
+    let disabled = by_socket(&mut app, "rules_list", &args).expect("listed");
+    assert!(rule_names(&disabled).is_empty(), "none is off: {disabled}");
+}
+
+/// The GND track of [`board`]; the SIG track is the next id.
+const TRACK_GND: u128 = 0x2001;
+
+fn track(id: u128, net: u32, y: f64) -> Segment {
+    Segment {
+        uuid: Uuid::from_u128(id),
+        start: BoardPoint::new(0.0, y),
+        end: BoardPoint::new(10.0, y),
+        width: 0.25,
+        layer: "TopCopper".into(),
+        net,
+        unknown_columns: Default::default(),
+        attributes: Default::default(),
+        locked: false,
+    }
+}
+
+/// GND and SIG 0.35 mm apart centre to centre (a 0.1 mm gap) on a 2-layer
+/// board, so [`RULES`] apply to SIG and a DRC finds the gap.
+fn board() -> PcbBoard {
+    let mut board = signex_types::project::SetupProfile::Custom
+        .pcb(2)
+        .new_board();
+    board.nets = [(1, "GND"), (2, "SIG")]
+        .into_iter()
+        .map(|(number, name)| NetDef {
+            number,
+            name: name.into(),
+        })
+        .collect();
+    board.segments = vec![track(TRACK_GND, 1, 0.0), track(TRACK_GND + 1, 2, 0.35)];
+    board
+}
+
+/// [`app_asked`] with the project's board open and checked once, and the
+/// index of the DRC finding of `sig_b`.
+fn app_with_board() -> (Signex, usize) {
+    let mut app = app_asked();
+    let board_path = path("board.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    app.open_pcb_tab(board_path.clone(), "board.snxpcb".into(), board());
+    let task = app.handle_pcb_drc_requested();
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("the run lands");
+    let done = app.document_state.pcb_drc.done_for(&board_path);
+    let report = &done.expect("the board was checked").report;
+    let finding = report
+        .violations
+        .iter()
+        .position(|v| v.rule.as_deref() == Some("user::sig_b"))
+        .expect("SIG's 0.1 mm gap breaks sig_b");
+    (app, finding)
+}
+
+/// The board queries and the Rules reads that need a board, on
+/// [`app_with_board`]; `finding` is the DRC finding `rules_explain` reads.
+fn asked_of_the_board(finding: usize) -> Vec<(&'static str, Value)> {
+    let board = || doc("board.snxpcb");
+    let sheet = || doc("a.snxsch");
+    let seed = Uuid::from_u128(TRACK_GND).to_string();
+    vec![
+        (
+            "measure_board",
+            json!({"document": board(), "start": "0,0", "end": "3,4"}),
+        ),
+        ("query_board_nets", json!({"document": board()})),
+        (
+            "find_similar_items",
+            json!({"document": board(), "id": seed}),
+        ),
+        ("board_panel", json!({"document": board()})),
+        (
+            "rules_effective",
+            json!({"document": sheet(), "net": "SIG"}),
+        ),
+        ("rules_conflicts", json!({"document": sheet()})),
+        (
+            "rules_explain",
+            json!({"document": sheet(), "violation": finding.to_string()}),
+        ),
+    ]
+}
+
+/// #2865 item 3: the board queries and the board-needing Rules reads,
+/// pinned before slice 6 moves their handlers: every surface answers alike,
+/// and each answer is what the board holds.
+#[test]
+fn every_surface_gets_the_same_answer_to_each_board_query() {
+    let (mut app, finding) = app_with_board();
+    let mut answers = std::collections::BTreeMap::new();
+    for (id, args) in asked_of_the_board(finding) {
+        let socket = by_socket(&mut app, id, &args);
+        let cli = said(by_cli(&mut app, id, &args));
+        let port = said(by_port(&mut app, id, &args));
+        assert_eq!(socket, cli, "{id} {args}: socket and CLI");
+        assert_eq!(cli, port, "{id} {args}: CLI and the person port");
+        let answer = socket.unwrap_or_else(|reason| panic!("{id} {args}: refused: {reason}"));
+        answers.insert(id, answer);
+    }
+
+    let measured = &answers["measure_board"];
+    let distance = measured["distance_mm"].as_f64().expect("a distance");
+    assert!((distance - 5.0).abs() < 1e-9, "{measured}");
+    let nets = answers["query_board_nets"]["nets"]
+        .as_array()
+        .expect("nets");
+    let names: Vec<&str> = nets.iter().filter_map(|n| n["name"].as_str()).collect();
+    assert_eq!(names, ["GND", "SIG"]);
+    let similar = &answers["find_similar_items"];
+    assert_eq!(similar["count"], 2, "both tracks: {similar}");
+    assert_eq!(answers["board_panel"]["panel"], Value::Null);
+    let effective = &answers["rules_effective"];
+    assert_eq!(effective["source"]["rule"], "sig_b", "{effective}");
+    assert_eq!(effective["value_mm"], 0.4, "{effective}");
+    let flags = answers["rules_conflicts"]["flags"]
+        .as_array()
+        .expect("flags");
+    assert!(
+        flags
+            .iter()
+            .any(|f| f["rule"] == "sig_a" && f["flag"] == "shadowed"),
+        "{flags:?}"
+    );
+    assert_eq!(answers["rules_explain"]["rule"], "user::sig_b");
 }
 
 #[test]

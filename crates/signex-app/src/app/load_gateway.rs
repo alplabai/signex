@@ -147,6 +147,7 @@ impl Signex {
             self.interaction_state.editing_text = None;
         }
         signex_engine::Engine::new_with_path(sheet, Some(path.to_path_buf()))
+            .map(super::engine_ids::with_app_ids)
     }
 
     /// Make `result` the engine of the active tab at `p`; a failure reaches
@@ -158,7 +159,10 @@ impl Signex {
         p: PathBuf,
         result: Result<signex_engine::Engine, signex_engine::EngineError>,
     ) -> bool {
-        logged_active_install(self.document_state.install_active(p, result))
+        logged_active_install(
+            &self.ui_state.i18n,
+            self.document_state.install_active(p, result),
+        )
     }
 
     /// The engine at `path` holds what was just read from disk: its history
@@ -183,6 +187,20 @@ impl Signex {
         self.document_state
             .first_tab_board_engine(path)
             .map(|engine| engine.board())
+    }
+
+    /// Whether `window_id` shows a sheet canvas, the view's first canvas
+    /// choice: the active schematic in the main window, and in an undocked
+    /// window a tab whose path still has a live engine (a window already
+    /// dropped from the windows map, mid-close, falls back to the main
+    /// window's answer).
+    pub(crate) fn window_shows_sheet(&self, window_id: iced::window::Id) -> bool {
+        if self.ui_state.main_window_id == Some(window_id) {
+            return self.has_active_schematic();
+        }
+        self.document_state
+            .engine_for_window(window_id, &self.ui_state)
+            .is_some()
     }
 
     /// A PCB canvas for an undocked window showing the PCB tab at `path`,
@@ -243,9 +261,14 @@ impl Signex {
         self.park_active_schematic_session();
         let scan_path = path.clone();
         let previous_path = self.document_state.active_path.clone();
+        let opened = !self.document_state.holds_document(&path);
         self.document_state.register_schematic_tab(path, title);
 
         let installed = self.apply_loaded_schematic(Some(sheet), true, true, true);
+        // Over a held engine this is a reload, a change (ADR-0008 D7).
+        if opened {
+            self.document_state.note_document_opened(&scan_path);
+        }
         // The selection belongs to the sheet it was picked in, as on a tab
         // switch (#102).
         if previous_path != self.document_state.active_path {
@@ -335,6 +358,9 @@ impl Signex {
         {
             return;
         }
+        // A board just opened may warn about its oversize text again, as a
+        // sheet does (#2728).
+        crate::oversize_text::rearm_warning();
         // An earlier run's recovery copy of this board (#1185): hold
         // autosave back and let `update` start the check, as for a sheet.
         self.document_state.autosave.begin_check(&path);
@@ -533,6 +559,7 @@ impl Signex {
                 // its bodies from the open project that owns it (#2212).
                 self.hydrate_from_owning_project(&mut schematic);
                 logged_active_install(
+                    &self.ui_state.i18n,
                     self.document_state
                         .sync_engine_from_schematic(Some(schematic)),
                 )
@@ -636,10 +663,11 @@ fn warn_if_read_only(product_name: &str, path: &std::path::Path, newer_minor_sou
     }
 }
 
-/// An install at the active tab with its notices sent to Messages; returns
-/// whether it went in. The test seam `install_active_engine` shares it.
-fn logged_active_install(install: super::state::SheetInstall) -> bool {
-    super::projector::log_notices(&install.notices);
+/// An install at the active tab with its notices sent to Messages in
+/// `i18n`'s language; returns whether it went in. The test seam
+/// `install_active_engine` shares it.
+fn logged_active_install(i18n: &signex_i18n::I18n, install: super::state::SheetInstall) -> bool {
+    super::projector::log_notices(i18n, &install.notices);
     install.installed
 }
 

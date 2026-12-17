@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use super::plan::{
     DesignatorChoice, InputProblem, MAX_COPIES, NetAfter, NetChoice, PasteInput, PlaceMode,
-    after_paste, parse_mm, pattern_separates, taken_names,
+    after_paste, distance_mm, parse_mm, pattern_separates, taken_names,
 };
 
 /// The dialog's size (mockup: 880 x 600).
@@ -120,9 +120,7 @@ impl SmartPasteState {
                 (copies, &self.step_x, &self.step_y)
             }
         };
-        let (Some(dx), Some(dy)) = (parse_mm(x), parse_mm(y)) else {
-            return Err(InputProblem::Distance);
-        };
+        let (dx, dy) = (distance_mm(x)?, distance_mm(y)?);
         let rewrite = match self.nets {
             NetChoice::Keep => None,
             NetChoice::Rewrite => {

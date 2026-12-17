@@ -41,9 +41,12 @@ fn charger() -> SchematicSheet {
     }
 }
 
+/// An empty sheet on a 1 mm grid, which the whole-mm points placed on it sit
+/// on (#2874).
 fn empty() -> SchematicSheet {
     SchematicSheet {
         uuid: Uuid::now_v7(),
+        grid_mm: 1.0,
         ..Default::default()
     }
 }
@@ -277,7 +280,7 @@ fn a_reader_that_panicked_is_said_in_messages_and_refused_without_a_retry() {
         args: CommandArgs::parse_operands(&id, &["at=30,30"]).unwrap(),
         target: top.clone(),
         revisions: app.watched_revisions(&top),
-        origin: crate::app::agent::Origin::default(),
+        origin: crate::app::agent::Origin::Person,
         serving: false,
         reads: std::sync::Arc::new(super::edit_reads::landed(joined)),
     };

@@ -25,6 +25,7 @@ File/---	separator	-	-	-	-	-	-
 File/Import	submenu	Import	-	-	-	-	-
 File/Import/Altium Project...	item	Altium Project...	-	-	ImportAltium	11111111	always
 File/Import/Library…	item	Library…	-	-	ImportLibrary	11111111	always
+File/Import/Pin Assignments…	item	Pin Assignments…	-	-	ImportPinAssignments	01000000	cmd:import_pin_assignments
 File/Import/DXF to Current Layer…	item	DXF to Current Layer…	-	-	ImportDxf	01100000	cmd:import_dxf
 File/Import/DXF as Board Outline…	item	DXF as Board Outline…	-	-	ImportDxfOutline	01100000	cmd:import_dxf_outline
 File/Export	submenu	Export	-	-	-	-	-
@@ -80,6 +81,7 @@ View/Toggle Grid	item	Toggle Grid	toggle_visible_grid	Shift+Ctrl+G	ToggleGrid	11
 View/Cycle Grid Size	item	Cycle Grid Size	-	-	CycleGrid	11111111	cmd:next_grid
 View/AutoFocus (dim unselected)	item	AutoFocus (dim unselected)	toggle_auto_focus	F9	ToggleAutoFocus	11111111	cmd:toggle_auto_focus
 View/Notebook Badges	item	Notebook Badges	toggle_notebook_badges	B	ToggleNotebookBadges	01000000	cmd:toggle_notebook_badges
+View/Show Sheet Keepouts	item	Show Sheet Keepouts	-	-	ToggleSheetKeepouts	01000000	sch
 View/---	separator	-	-	-	-	-	-
 View/Toggle Ratsnest	item	Toggle Ratsnest	-	-	ToggleRatsnest	01100000	cmd:toggle_ratsnest
 View/Toggle Origin Marker	item	Toggle Origin Marker	-	-	ToggleOriginMarker	01100000	cmd:toggle_origin_marker
@@ -112,6 +114,7 @@ View/Messages	item	Messages	-	-	OpenMessagesPanel	11111111	always
 View/Command Log	item	Command Log	-	-	OpenCommandLogPanel	11111111	always
 View/Layers	item	Layers	-	-	OpenLayersPanel	11111111	always
 View/Unions	item	Unions	-	-	OpenUnionsPanel	11111111	always
+View/Modules	item	Modules	-	-	OpenModulesPanel	11111111	always
 View/Net Inspector	item	Net Inspector	-	-	OpenNetInspector	11111111	cmd:open_net_inspector
 View/Compiled Design	item	Compiled Design	-	-	OpenCompiledDesign	11111111	cmd:open_compiled_design
 View/Selection Filter	item	Selection Filter	-	-	OpenSelectionFilter	01000000	cmd:open_selection_filter
@@ -163,6 +166,7 @@ Place/Junction	item	Junction	place_junction	J	PlaceJunction	01-00000	cmd:place_j
 Place/---	separator	-	-	-	-	-	-
 Place/Text	item	Text	-	-	PlaceText	01-00000	sch
 Place/Text Frame	item	Text Frame	-	-	PlaceTextFrame	01-00000	cmd:place_text_frame
+Place/Timing Diagram	item	Timing Diagram	-	-	PlaceTimingDiagram	01-00000	cmd:place_timing_diagram
 Place/Note	item	Note	-	-	PlaceNote	01-00000	cmd:place_note
 Place/No Connect	item	No Connect	-	-	PlaceNoConnect	01-00000	cmd:place_no_connect
 Place/Sheet Entry	item	Sheet Entry	-	-	PlaceSheetEntry	01-00000	cmd:place_sheet_entry
@@ -175,7 +179,7 @@ Place/Ports & Connectors/Port	item	Port	-	-	PlacePort	01-00000	cmd:place_port
 Place/Ports & Connectors/Off Sheet Connector	item	Off Sheet Connector	-	-	PlaceOffSheetConnector	01-00000	cmd:place_off_sheet_connector
 Place/Ports & Connectors/---	separator	-	-	-	-	-	-
 Place/Ports & Connectors/Sheet Symbol	item	Sheet Symbol	-	-	PlaceSheetSymbol	01-00000	cmd:place_sheet_symbol
-Place/Ports & Connectors/Device Sheet Symbol	stub	Device Sheet Symbol	-	-	-	00-00000	never
+Place/Ports & Connectors/Device Sheet Symbol	item	Device Sheet Symbol	-	-	PlaceDeviceSheetSymbol	01-00000	cmd:place_device_sheet_symbol
 Place/Ports & Connectors/Reuse Block…	item	Reuse Block…	-	-	PlaceReuseBlock	01-00000	cmd:place_reuse_block
 Place/Ports & Connectors/---	separator	-	-	-	-	-	-
 Place/Ports & Connectors/Signal Harness	item	Signal Harness	-	-	PlaceSignalHarness	01-00000	cmd:place_signal_harness
@@ -216,6 +220,11 @@ Design/Parameter Manager…	item	Parameter Manager…	-	-	OpenParameterManager	0
 Design/Net Classes	item	Net Classes	-	-	OpenNetClasses	01100000	cmd:open_net_classes
 Design/Differential Pair Classes…	item	Differential Pair Classes…	-	-	OpenDiffPairClasses	01001001	cmd:open_diff_pair_classes
 Design/Rules…	item	Rules…	-	-	OpenRules	01001001	cmd:open_rules
+Design/Schematic Layout Rules…	item	Schematic Layout Rules…	-	-	OpenSchematicLayoutRules	01001001	project
+Design/Schematic Layout Rules	submenu	Schematic Layout Rules	-	-	-	-	-
+Design/Schematic Layout Rules/Draw Keepout	item	Draw Keepout	-	-	DrawSheetKeepout	01000000	sch
+Design/Modules	submenu	Modules	-	-	-	-	-
+Design/Modules/New Module from Selection	item	New Module from Selection	-	-	NewModuleFromSelection	01000000	sch
 Design/---	separator	-	-	-	-	-	-
 Design/Create Sheet Symbol From Sheet…	item	Create Sheet Symbol From Sheet…	-	-	CreateSheetSymbolFromSheet	01000000	cmd:create_sheet_symbol_from_sheet
 Design/Synchronize Sheet Entries and Ports…	item	Synchronize Sheet Entries and Ports…	-	-	SyncSheetEntries	01000000	cmd:sync_sheet_entries
@@ -231,7 +240,7 @@ Tools/Annotation/---	separator	-	-	-	-	-	-
 Tools/Annotation/Back Annotate Schematics…	item	Back Annotate Schematics…	-	-	BackAnnotate	01000000	cmd:back_annotate_schematics
 Tools/Annotation/Number Schematic Sheets…	item	Number Schematic Sheets…	-	-	NumberSchematicSheets	01001000	cmd:number_schematic_sheets
 Tools/Reports	submenu	Reports	-	-	-	-	-
-Tools/Reports/Bill of Materials…	item	Bill of Materials…	-	-	ExportBom	01000000	sch
+Tools/Reports/Bill of Materials…	item	Bill of Materials…	-	-	OpenBomStudio	01000000	sch
 Tools/Reports/Netlist (.NET)…	item	Netlist (.NET)…	-	-	ExportNetlist	01000000	sch
 Tools/Reports/ERC Report…	item	ERC Report…	-	-	ExportErcReport	01000000	sch
 Tools/Reports/---	separator	-	-	-	-	-	-
@@ -260,6 +269,8 @@ Tools/---	separator	-	-	-	-	-	-
 Tools/Via Stitching	item	Via Stitching	-	-	StitchVias	01100000	cmd:stitch_vias
 Tools/Add Teardrops	item	Add Teardrops	-	-	AddTeardrops	01100000	cmd:add_teardrops
 Tools/Remove Teardrops	item	Remove Teardrops	-	-	RemoveTeardrops	01100000	cmd:remove_teardrops
+Tools/Remove Unused Pad Shapes…	item	Remove Unused Pad Shapes…	-	-	RemoveUnusedPadShapes	01100000	cmd:remove_unused_pad_shapes
+Tools/Restore Pad Shapes…	item	Restore Pad Shapes…	-	-	RestorePadShapes	01100000	cmd:restore_pad_shapes
 Tools/Gloss Selected Routes	item	Gloss Selected Routes	-	-	GlossSelectedRoutes	00100000	cmd:gloss_selected_routes
 Tools/Board Shape from Selection	item	Board Shape from Selection	-	-	BoardShapeFromSelection	00100000	cmd:board_shape_from_selection
 Tools/Keepout from Selection	item	Keepout from Selection	-	-	KeepoutFromSelection	00100000	cmd:keepout_from_selection

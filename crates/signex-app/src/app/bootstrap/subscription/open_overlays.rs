@@ -66,6 +66,7 @@ impl Signex {
             sheet_numbering_open: self.ui_state.sheet_numbering.is_some(),
             sheet_sync_open: self.ui_state.sheet_sync.is_some(),
             board_reannotate_open: self.ui_state.board_reannotate.is_some(),
+            board_pad_shapes_open: self.ui_state.pad_shapes.is_some(),
             create_rooms_open: self.ui_state.rooms.create.is_some(),
             fab_outputs_open: self.ui_state.fab_outputs.is_some(),
             diff_pair_classes_open: self.ui_state.diff_pair_classes.is_some(),
@@ -187,17 +188,10 @@ impl Signex {
                 .popover
                 .as_ref()
                 .is_some_and(|p| self.status_board_target(p.window).is_some()),
-            // A menu shown in a detached Properties window is that window's
-            // Esc, never this ladder's (#3251).
-            part_menu: self
-                .part_menu_site()
-                .filter(|site| {
-                    !matches!(
-                        self.ui_state.windows.get(&site.window),
-                        Some(crate::app::state::WindowKind::DetachedPanel(_))
-                    )
-                })
-                .map(|site| self.part_menu_dismissed(site.owner)),
+            // The main window's menu only: one shown in a detached Properties
+            // or an undocked document window is that window's Esc (#3251,
+            // #3275).
+            part_menu: self.part_menu_escape_in(self.ui_state.main_window_id),
             // Painted only while its pane is drawn.
             pane_menu_open: self
                 .ui_state
@@ -216,13 +210,18 @@ impl Signex {
     /// overlay that paints it. A migrated modal adds the keys of its own
     /// spec here (`ModalSpec::keys`) while it is open, so the Esc ladder and
     /// the Enter claim read the same spec the modal is drawn from. Built on
-    /// the kit so far: Create Rooms from Sheets, Create Sheet, Close Project
-    /// and the Exit confirm. The order here means nothing: the frontmost is
-    /// the one `PAINT_ORDER` paints last (`OpenOverlays::kit_modal_in_front`).
+    /// the kit so far: the Device Sheet Symbol picker, Create Rooms from
+    /// Sheets, Create Sheet, Close Project and the Exit confirm. The order
+    /// here means nothing: the frontmost is the one `PAINT_ORDER` paints last
+    /// (`OpenOverlays::kit_modal_in_front`).
     pub(super) fn kit_modals_by_overlay(
         &self,
     ) -> Vec<(OverlayId, crate::kit::modal::ModalKeys<crate::app::Message>)> {
         [
+            (
+                OverlayId::DeviceSheetPicker,
+                self.device_sheet_picker_keys(),
+            ),
             (OverlayId::CreateRooms, self.create_rooms_keys()),
             (
                 OverlayId::CreateChildSheetConfirm,

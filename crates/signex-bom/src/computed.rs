@@ -26,7 +26,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use signex_types::bom_expression::{Unbraced, unbrace};
-use signex_types::variables::{Binding, ExprError, Layered, Resolver, TextTable, display_text};
+use signex_types::variables::{Binding, CompiledText, ExprError, Layered, Resolver, TextTable};
 
 use crate::{BomComponent, BomRow, BomTable};
 
@@ -111,20 +111,47 @@ pub fn apply_computed_columns(
     columns: &[ComputedColumn],
 ) {
     let none = MemberVariables::default();
+    // Parsed once per column, the line's names once per row and each part's
+    // fields once per part: only the evaluation runs per cell.
+    let compiled: Vec<(&ComputedColumn, Result<CompiledColumn, String>)> = columns
+        .iter()
+        .map(|column| (column, CompiledColumn::of(column.expression())))
+        .collect();
     for (row, parts) in table.rows.iter_mut().zip(members) {
-        for column in columns {
-            let results = parts.iter().filter_map(|&index| {
+        let line = line_names(row);
+        let line = TextTable(&line);
+        let parts_fields: Vec<(&str, BTreeMap<String, String>, &MemberVariables)> = parts
+            .iter()
+            .filter_map(|&index| {
                 let component = components.get(index)?;
                 let vars = variables.get(index).unwrap_or(&none);
-                Some((
-                    component.reference.as_str(),
-                    evaluate(row, component, vars, column.expression()),
-                ))
+                Some((component.reference.as_str(), part_fields(component), vars))
+            })
+            .collect();
+        for (column, expression) in &compiled {
+            let results = parts_fields.iter().map(|(reference, fields, vars)| {
+                (*reference, evaluate(&line, fields, vars, expression))
             });
             if let Some(cell) = group_cell(results, parts.len() > 1) {
                 row.computed.insert(column.name.clone(), cell);
             }
         }
+    }
+}
+
+/// A column's expression with its braced fields unbraced and its source
+/// parsed, done once for every cell of the column.
+struct CompiledColumn {
+    unbraced: Unbraced,
+    text: CompiledText,
+}
+
+impl CompiledColumn {
+    fn of(expression: &str) -> Result<Self, String> {
+        let unbraced = unbrace(expression)?;
+        let text = CompiledText::of(&unbraced.source)
+            .map_err(|error| unbraced.explain(&error.to_string()))?;
+        Ok(Self { unbraced, text })
     }
 }
 
@@ -159,24 +186,25 @@ fn group_cell<'a>(
     })
 }
 
-/// `expression` evaluated for one part of `row`, shown with its unit.
+/// `expression` evaluated for one part of a line, shown with its unit:
+/// `line` reads the line's own columns, `fields` the part's.
 fn evaluate(
-    row: &BomRow,
-    component: &BomComponent,
+    line: &dyn Resolver,
+    fields: &BTreeMap<String, String>,
     variables: &MemberVariables,
-    expression: &str,
+    expression: &Result<CompiledColumn, String>,
 ) -> Result<String, String> {
-    let line = line_names(row);
-    let fields = part_fields(component);
-    let (line, fields) = (TextTable(&line), TextTable(&fields));
+    let expression = expression.as_ref().map_err(String::clone)?;
+    let fields = TextTable(fields);
     let (sheet, project) = (TextTable(&variables.sheet), TextTable(&variables.project));
-    let scope = Layered::new(vec![&line as &dyn Resolver, &fields, &sheet, &project]);
-    let unbraced = unbrace(expression)?;
+    let scope = Layered::new(vec![line, &fields, &sheet, &project]);
+    let unbraced = &expression.unbraced;
     let scope = BracedFields {
-        unbraced: &unbraced,
+        unbraced,
         scope: &scope,
     };
-    display_text(&unbraced.source, &scope).map_err(|error| unbraced.explain(&error.to_string()))
+    let shown = expression.text.display(&scope);
+    shown.map_err(|error| unbraced.explain(&error.to_string()))
 }
 
 /// `scope` read with each braced-field stand-in of `unbraced` as its field.

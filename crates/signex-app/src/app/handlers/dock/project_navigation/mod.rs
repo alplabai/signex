@@ -59,6 +59,8 @@ use remove_library_usage::report_library_leftovers;
 mod rename;
 mod rename_apply;
 mod rename_library;
+#[cfg(all(test, unix))]
+mod rename_library_link_tests;
 mod save_all;
 #[cfg(test)]
 mod save_all_case_variant_tests;
@@ -186,6 +188,13 @@ impl Signex {
         if crate::app::output_job::opens_by_name(&label) {
             return match self.tree_path_to_file_path(path) {
                 Some(file) => self.open_output_job_tab(file),
+                None => Task::none(),
+            };
+        }
+        // mockup row 113: a `.snxbom` row opens the snapshot, read-only.
+        if crate::app::bom_tab::opens_by_name(&label) {
+            return match self.tree_path_to_file_path(path) {
+                Some(file) => self.open_bom_snapshot_file(file),
                 None => Task::none(),
             };
         }
@@ -323,6 +332,10 @@ impl Signex {
                 // items we haven't touched yet. Collects close tasks
                 // into a single batch so orphan-window close commands
                 // from every tab fire concurrently.
+                let all: Vec<usize> = (0..self.document_state.tabs.len()).collect();
+                if self.ask_before_closing_tabs(&all, true) {
+                    return Task::none();
+                }
                 self.cancel_in_flight_reads();
                 let mut tasks = Vec::new();
                 for idx in (0..self.document_state.tabs.len()).rev() {
@@ -468,6 +481,7 @@ fn tree_row_opens(node: &signex_widgets::tree_view::TreeNode) -> bool {
             | TreeIcon::SnxBlockDiagram
     ) || crate::app::gerber_viewer::opens_by_name(&node.label)
         || crate::app::output_job::opens_by_name(&node.label)
+        || crate::app::bom_tab::opens_by_name(&node.label)
         || crate::app::notebook_project::is_notebook_row(&node.label)
 }
 

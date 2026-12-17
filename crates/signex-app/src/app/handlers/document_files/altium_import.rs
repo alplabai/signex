@@ -47,7 +47,7 @@ impl Signex {
         });
         iced::Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     altium_import::run(&binary, &input, &out_dir, altium_import::TIMEOUT, &cancel)
                 })
                 .await

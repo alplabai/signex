@@ -252,6 +252,59 @@ fn an_agent_saves_a_block_by_designators_and_a_bad_name_is_refused() {
     );
 }
 
+/// #3792: a command run again after the blocks were read that waits once
+/// more answers its caller with the outcome of that second wait, not
+/// `Deferred`. Here the read that lands is of another folder, so the
+/// project's blocks are still not read when the save runs again: it reads
+/// them and waits for them.
+#[test]
+fn an_agent_save_that_waits_again_after_the_read_answers_with_the_final_outcome() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let command = AppCommandId::new("save_board_reuse_block").expect("a catalog id");
+    let args = CommandArgs::parse_operands(&command, &[&document, "name=amp", "ids=U1,R1"])
+        .expect("operands parse");
+
+    let (outcome, task) = app.run_operands(&command, &args);
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("not deferred: {outcome:?}");
+    };
+    let landed = crate::task_driver::TaskDriver::new()
+        .outputs(task)
+        .expect("the read lands");
+    let elsewhere = dir.path().join("elsewhere");
+    let mut next = Vec::new();
+    for message in landed {
+        let message = match message {
+            Message::Pcb(crate::app::PcbMsg::ReuseBlock(ReuseBlockMsg::Read {
+                read,
+                rerun,
+                ..
+            })) => Message::Pcb(crate::app::PcbMsg::ReuseBlock(ReuseBlockMsg::Read {
+                folder: elsewhere.clone(),
+                read,
+                rerun,
+            })),
+            message => message,
+        };
+        next.push(app.update(message));
+    }
+    let (outcome, _) = app.settle_deferred(ticket, iced::Task::batch(next));
+
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not the final outcome: {outcome:?}");
+    };
+    assert_eq!(answer["name"], "amp");
+    assert_eq!(answer["footprints"], 2);
+    let file = dir.path().join("reuse-blocks").join("amp.snxpcb");
+    assert!(
+        file.is_file(),
+        "the block file is written: {}",
+        file.display()
+    );
+}
+
 #[test]
 fn place_without_operands_says_what_it_needs() {
     let dir = tempfile::tempdir().unwrap();
@@ -790,8 +843,9 @@ fn a_menu_place_of_a_kept_block_while_a_read_is_owed_places_it_at_once() {
     assert!(app.document_state.agent_edits.finished.is_empty());
 }
 
-/// A menu run ends `from_view`: an agent's Place after it, while the
-/// project's blocks are owed a read, still reads them first (`Deferred`).
+/// A menu run's `from_view` is in its own arguments, not the Model: an
+/// agent's Place after it, while the project's blocks are owed a read,
+/// still reads them first (`Deferred`).
 #[test]
 fn an_agent_place_after_a_menu_place_still_reads_the_blocks_first() {
     let dir = tempfile::tempdir().unwrap();
@@ -799,7 +853,6 @@ fn an_agent_place_after_a_menu_place_still_reads_the_blocks_first() {
     save_channel_a(&mut app);
     place_on_u2(&mut app, "R1-U1");
     assert!(translator::ran("place_board_reuse_block"));
-    assert!(!app.agent.from_view, "the translator restores it");
 
     let failed = super::BlocksOnDisk {
         error: Some("the read did not finish".into()),
@@ -818,6 +871,39 @@ fn an_agent_place_after_a_menu_place_still_reads_the_blocks_first() {
         matches!(outcome, CommandOutcome::Deferred { .. }),
         "{outcome:?}"
     );
+}
+
+/// #2717: a menu run says so in its own arguments
+/// (`InvocationContext::from_view`), not in the Model, so a run of those
+/// arguments (a deferred re-run clones them) is still the menu's: it places
+/// a kept block at once while the project's blocks are owed a read.
+#[test]
+fn a_place_with_the_menus_context_places_a_kept_block_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    save_channel_a(&mut app);
+    let failed = super::BlocksOnDisk {
+        error: Some("the read did not finish".into()),
+        ..Default::default()
+    };
+    let blocks = &mut app.document_state.reuse_blocks;
+    blocks.land(dir.path(), &failed);
+    blocks.retry_failed_read(dir.path());
+    let command = AppCommandId::new("place_board_reuse_block").unwrap();
+    let document = format!("document={}", board.display());
+    let mut args =
+        CommandArgs::parse_operands(&command, &[&document, "name=R1-U1", "designator=U2"])
+            .expect("operands parse");
+    args.context.from_view = true;
+
+    let (outcome, _) = app.run_operands(&command, &args);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(at(&app, &board, R2), (54.0, 50.0));
+    assert!(app.document_state.agent_edits.finished.is_empty());
 }
 
 /// #3491: a reuse block that could not be written says why, and that it

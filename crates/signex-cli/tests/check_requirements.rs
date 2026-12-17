@@ -3,7 +3,7 @@
 //! report, named by the project file or by one of its documents, compares a
 //! later run with an earlier one and writes nothing.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

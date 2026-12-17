@@ -167,7 +167,7 @@ impl Signex {
         let turn = root.map(|root| self.library.writes.read_turn(&root));
         Ok(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     if let Some(turn) = turn {
                         turn.wait();
                     }

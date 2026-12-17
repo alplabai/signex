@@ -9,7 +9,6 @@ use std::collections::HashSet;
 
 use signex_types::pcb::{BoardGraphic, BoardText, PcbBoard, Zone};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
 
 use super::command::{Applied, BoardCommand, BoardPatch, BoardPatchKind};
 use super::error::BoardCommandError;
@@ -138,11 +137,10 @@ pub(super) fn check_unlock_only(
         }
         BoardItem::Dimension(new) => {
             let old = &board.free.dimensions[index];
-            old.locked
-                && (LinearDimension {
-                    locked: true,
-                    ..new.clone()
-                }) != *old
+            // Not a struct update: the dimension's `kind` is private.
+            let mut kept = new.clone();
+            kept.locked = true;
+            old.locked && kept != *old
         }
         BoardItem::Graphic(new) => {
             let old = &board.graphics[index];

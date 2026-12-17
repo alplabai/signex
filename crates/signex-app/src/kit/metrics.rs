@@ -21,7 +21,8 @@ pub const BUTTON_SMALL_PAD_X: f32 = 8.0;
 /// Width of a button border.
 pub const BUTTON_BORDER: f32 = 1.0;
 
-/// `.card` padding, top and bottom.
+/// `.card` padding, top and bottom (the card itself is the shared
+/// `signex_widgets::cards` card).
 pub const CARD_PAD_Y: f32 = 12.0;
 /// `.card` padding, left and right.
 pub const CARD_PAD_X: f32 = 14.0;
@@ -199,7 +200,8 @@ pub const TABLE_CHEVRON_GAP: f32 = 4.0;
 pub const LIST_TOOLBAR_GAP: f32 = 3.0;
 /// `.empty` padding, top and bottom.
 pub const EMPTY_PAD_Y: f32 = 24.0;
-/// `.empty` padding, left and right.
+/// `.empty` padding, left and right (the empty state itself is the shared
+/// `signex_widgets::cards` one).
 pub const EMPTY_PAD_X: f32 = 14.0;
 /// `.empty .big` margin under the title.
 pub const EMPTY_TITLE_GAP: f32 = 4.0;
@@ -279,5 +281,37 @@ pub const ROUTE_TOP_VIEW_W: f32 = 264.0;
 pub const ROUTE_TOP_VIEW_H: f32 = 120.0;
 pub const ROUTE_TOP_VIEW_EM: f32 = 12.0;
 pub const VIA_SECTION_VIEW_W: f32 = 264.0;
+/// The side view's scale: this many view units are this many captions.
+/// Its height follows its text bands and rows (`section_geometry`).
 pub const VIA_SECTION_VIEW_H: f32 = 120.0;
 pub const VIA_SECTION_VIEW_EM: f32 = 12.0;
+/// The narrowest fit of a property drawing in a dock, in px per view unit
+/// (the drawing 0.9 of its view box wide): its text, which keeps its px
+/// size, is then largest against the drawing, so text bands with no known
+/// width are sized for it.
+pub const NARROWEST_DRAWING_FIT: f32 = 0.9;
+
+/// The Components panel's list: the small buttons and menu items of its
+/// popovers and tool line, and the gaps inside its lines.
+pub const COMPACT_BUTTON_PAD_X: f32 = 6.0;
+pub const COMPACT_BUTTON_PAD_Y: f32 = 1.0;
+pub const COMPACT_BUTTON_TALL_PAD_Y: f32 = 2.0;
+pub const STEPPER_PAD_X: f32 = 4.0;
+pub const MENU_ITEM_PAD_X: f32 = 10.0;
+pub const MENU_ITEM_PAD_Y: f32 = 5.0;
+pub const MENU_CARD_PAD: f32 = 4.0;
+pub const OUTLINE_ACTION_PAD_X: f32 = 8.0;
+pub const OUTLINE_ACTION_PAD_Y: f32 = 3.0;
+pub const DETAIL_CARD_PAD: f32 = 10.0;
+pub const LIST_CELL_PAD_X: f32 = 6.0;
+pub const LIST_INLINE_GAP: f32 = 4.0;
+pub const LIST_LINE_GAP: f32 = 6.0;
+pub const LIST_TITLE_GAP: f32 = 8.0;
+
+/// A menu and its submenu (mockup row 62's `.menu`, row 230's cascade):
+/// the height of a row and of a section head, the card's padding, and the
+/// gap between a row and its submenu card.
+pub const MENU_ROW_HEIGHT: f32 = 26.0;
+pub const MENU_HEAD_HEIGHT: f32 = 23.0;
+pub const MENU_PAD: f32 = 4.0;
+pub const MENU_CASCADE_GAP: f32 = 2.0;

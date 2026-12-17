@@ -3,7 +3,7 @@
 The design rule check (Run DRC) checks a board against its rules. Without any
 rule text it checks what it always has: the board setup clearance (or 0.2 mm
 when the board sets none), raised by net-class clearances, plus shorts,
-unconnected links and keepouts. Rule text adds scoped rules on top. How the
+unconnected links, keepouts and pour clearance. Rule text adds scoped rules on top. How the
 check works and how rules are resolved: [`architecture/pcb-drc.md`](architecture/pcb-drc.md).
 
 ## Where rules live
@@ -131,7 +131,7 @@ keepouts alone.
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
 | Board outline clearance | `on edge require clearance >= …` | each copper item against the board outline, at its closest point; copper of no net included (#2515) |
 | Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side |
-| Keepout | always | the board sketch's keepouts |
+| Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
 | Unrouted net | always | the links the ratsnest still shows |
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
 
@@ -144,6 +144,20 @@ box of the part's courtyard drawings; a part without any is not checked. The
 board outline is the saved outline; cutouts inside the board are not edges
 yet, and copper wholly outside the outline is not reported.
 
+What a run could not read is listed, never dropped (#3764). When a board
+outline point does not convert (not a finite length within 1 km of the
+origin), the board outline clearance check is skipped rather than run
+against an outline that joins the point's neighbours: Messages and
+`check_drc` warn `DRC: board-edge clearance was not checked, a board
+outline point could not be read: <why>`, the summary line ends with
+`; board-edge clearance not checked`, and the DRC panel shows "Board-edge
+clearance was not checked; see Messages" in place of "No violations.". A
+pad, free pad or via whose per-layer copper does not convert, and, when a
+hole rule is set, a via or pad whose drill or slot does not convert, is
+listed among the items not checked (`DRC: <item> could not be checked:
+<why>`), and the panel counts it as an item that could not be checked.
+Each keeps the run from being clean.
+
 Copper of no net (#2515): pads, free pads, tracks, copper arcs and vias of
 net 0, and drawings and strings on copper (#2883), listed by
 `pcb_geom::no_net_copper`. The clearance and short checks measure it
@@ -152,8 +166,10 @@ the edge; two items of no net are never a pair. It never makes a
 connection: the ratsnest and the unrouted check read netted copper only, so
 a track of no net across two pads of one net shorts to each and leaves
 them unrouted. An unplated pad of no net is copper only on the copper
-layers it lists, as the Gerber flashes it. A part's drawings on a copper
-layer are not copper (see `docs/PCB_TOOLS.md`, "Copper of no net").
+layers it lists, as the Gerber flashes it. A part's own drawings on a
+copper layer are copper (#2912): one that touches one of the part's pads is
+copper of that pad's net, one that touches none copper of no net (see
+`docs/architecture/pcb-drc.md`, "Footprint copper drawings").
 
 The DRC panel lists the base rules before the first run. A finding of each
 kind is a row of the DRC panel and a `check_drc` finding filed under its
@@ -183,6 +199,18 @@ copper, naming the part (for a part's own pocket) and the copper. Inner
 layers a deep pocket reaches are not checked yet, and two board sketch
 cutouts are not checked against each other (a board sketch cutout has no
 item to name). A board without pockets gets the report it got before.
+
+**Pour clearance** (#3616) is always checked and needs no rule text: a
+pour's fill against every other net's copper on its layer (tracks, arcs,
+pads, vias and their bare barrels, drawings and strings on copper) and
+against the fills of other nets' pours. It reports under Clearance and
+Short, naming the pour, and asks the gap the fill keeps: the pour's own
+clearance, else the board's pour clearance (Pour – Any), else its clearance;
+between two pours, that of the pour that fills second. Clearance rule text
+and net classes do not change it. A fill is never stored: Run DRC fills the
+pours of the board as it is, so a fill cannot be stale, and a finding here
+is a fault in the fill itself. How it is measured:
+[`architecture/pcb-drc.md`](architecture/pcb-drc.md#zones).
 
 ## Component height and 3D body clearance
 

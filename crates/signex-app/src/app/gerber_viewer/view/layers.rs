@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, container, mouse_area, row, scrollable, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_gerber::{CopperSide, DrillKind, FileFunction, NameSource, PackageLayer, Side};
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::{button, text};
@@ -17,6 +17,8 @@ use signex_widgets::{button, text};
 use super::{Look, SP, TS};
 use crate::app::gerber_viewer::state::{OpenPackage, SWATCHES};
 use crate::app::gerber_viewer::{GerberViewerMsg, compare};
+use crate::kit::svg_glyph::svg_ink;
+use crate::kit::{surface, tab_faces};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, ti};
@@ -108,7 +110,7 @@ fn layer_row<'a>(
     .spacing(SP.xs)
     .align_y(Alignment::Center);
     let name = button(names)
-        .padding(0)
+        .padding(Padding::ZERO)
         .width(Length::Fill)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(GerberViewerMsg::LayerPicked(layer));
@@ -123,10 +125,7 @@ fn layer_row<'a>(
     let row = container(line)
         .padding([SP.xs, SP.xs])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            ..Default::default()
-        });
+        .style(surface::fill(fill));
     mouse_area(row)
         .on_enter(GerberViewerMsg::RowEntered(place))
         .boxed()
@@ -138,14 +137,7 @@ fn below() -> iced::widget::tooltip::Position {
 
 /// A 14 px icon in `ink` (an `svg` tinted through its style).
 fn tinted<'a>(handle: svg::Handle, side: f32, ink: Color) -> Element<'a, GerberViewerMsg> {
-    svg(handle)
-        .width(side)
-        .height(side)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    svg_ink(handle, side, ink).boxed()
 }
 
 /// The visibility toggle (mockup `.gv-lr` eye): an eye while the layer
@@ -162,7 +154,7 @@ pub(super) fn eye_toggle<'a>(
         ink,
     );
     button(icon)
-        .padding(0)
+        .padding(Padding::ZERO)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(GerberViewerMsg::LayerVisibilityToggled(layer))
         .boxed()
@@ -183,7 +175,7 @@ fn swatch<'a>(look: Look<'a>, open: &OpenPackage, layer: usize) -> Element<'a, G
     let [r, g, b] = open.looks[layer].colour;
     let face = chip(
         look,
-        Color::from_rgb8(r, g, b),
+        crate::kit::swatch::opaque([r, g, b]),
         GerberViewerMsg::SwatchPressed(layer),
     );
     hint_tooltip(
@@ -201,7 +193,7 @@ fn swatches<'a>(look: Look<'a>, layer: usize) -> Element<'a, GerberViewerMsg> {
         let [r, g, b] = colour;
         line = line.push(chip(
             look,
-            Color::from_rgb8(r, g, b),
+            crate::kit::swatch::opaque([r, g, b]),
             GerberViewerMsg::ColourPicked { layer, colour },
         ));
     }
@@ -217,17 +209,8 @@ fn chip<'a>(
     let side = TS.body * SWATCH_EMS;
     let line = ti(look.tokens.border);
     button(Space::new().width(side).height(side))
-        .padding(0)
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                color: line,
-                width: crate::styles::HAIRLINE,
-                radius: (side / 4.0).into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        })
+        .padding(Padding::ZERO)
+        .style(tab_faces::swatch_button(colour, line, side / 4.0))
         .on_press(on_press)
         .boxed()
 }

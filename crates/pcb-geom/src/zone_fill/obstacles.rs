@@ -1,8 +1,12 @@
 //! What a pour's fill keeps clear of (#2216): other nets' copper on its
 //! layer grown by the clearance (drawings and strings on copper, of no net,
-//! included: #2883), keepouts and pour cutouts (#2871), and the fills of
+//! included: #2883; footprints' copper drawings, of their pad's net:
+//! #2912), keepouts and pour cutouts (#2871), and the fills of
 //! other nets' pours filled before it, and the pockets that cut into its
 //! layer (#3206).
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_free::free_pad_frame;
@@ -11,6 +15,7 @@ use signex_types::pcb_layer::PcbLayer;
 use super::{ZoneFill, ring_nm, zone_area};
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
+use crate::footprint_copper::footprint_drawn_copper;
 use crate::free::arc_shapes;
 use crate::index::track_shape;
 use crate::pocket_copper::pocket_copper;
@@ -31,6 +36,19 @@ pub(super) struct Obstacles<'a> {
     pub reach: RectNm,
     /// The fills of the pours filled before this one (a higher priority).
     pub earlier: &'a [ZoneFill],
+    /// Earlier fills already grown in this fill run.
+    pub grown: &'a GrownFills,
+}
+
+/// Earlier fills grown whole by a distance, kept for one fill run (#3946):
+/// every pour on a layer grows the fills before it, so a big plane's fill
+/// was grown again for each later pour that it reaches. Only a fill taken
+/// whole is kept (that is where the reuse is), so the key, the fill and
+/// the distance, is the offset's whole input and a kept result is the one
+/// the offset would give again. A fill taken in part is grown each time.
+#[derive(Default)]
+pub(super) struct GrownFills {
+    done: RefCell<BTreeMap<(usize, i64), Vec<Polygon>>>,
 }
 
 impl Obstacles<'_> {
@@ -53,19 +71,29 @@ impl Obstacles<'_> {
     /// offset's rounded corners fall inside the true arc by at most the
     /// chord sag, so the offset adds it back.
     fn grown_areas(&self, areas: &[Polygon], out: &mut Vec<Polygon>) {
-        let near: Vec<Polygon> = areas
-            .iter()
-            .filter(|area| {
-                area.bounds()
-                    .is_some_and(|b| b.inflate(self.clearance).intersects(&self.reach))
-            })
-            .cloned()
+        let near: Vec<Polygon> = (self.near(areas).into_iter())
+            .map(|i| areas[i].clone())
             .collect();
         if near.is_empty() {
             return;
         }
-        let by = self.clearance + chord_sag(self.clearance) + 2;
-        out.extend(offset(&near, by));
+        out.extend(offset(&near, self.grown_by()));
+    }
+
+    /// The indices of `areas` that can reach the fill once grown.
+    fn near(&self, areas: &[Polygon]) -> Vec<usize> {
+        (areas.iter().enumerate())
+            .filter(|(_, area)| {
+                area.bounds()
+                    .is_some_and(|b| b.inflate(self.clearance).intersects(&self.reach))
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// How far an area grows: the clearance and the chord sag.
+    fn grown_by(&self) -> i64 {
+        self.clearance + chord_sag(self.clearance) + 2
     }
 
     pub(super) fn collect(&self) -> Vec<Polygon> {
@@ -80,7 +108,7 @@ impl Obstacles<'_> {
             .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)))
             .chain(self.board.free.pads.iter().map(|pad| (&frame, pad)));
         for (footprint, pad) in pads {
-            if self.clears(pad.net.as_ref().map_or(0, |n| n.number)) {
+            if self.clears(pad.net_number()) {
                 let pieces = pad_pieces(footprint, pad).unwrap_or_default();
                 out.extend(pieces_on(pieces, self.layers).filter_map(|s| self.grown(s)));
             }
@@ -97,8 +125,11 @@ impl Obstacles<'_> {
                 out.extend(shapes.into_iter().filter_map(|s| self.grown(s)));
             }
         }
-        // Drawings and strings on copper (#2883): copper of no net.
-        for drawn in drawn_copper(self.board) {
+        // Drawings and strings on copper (#2883): copper of no net. A
+        // footprint's copper drawing (#2912) has the net of the own pad it
+        // touches, and a pour of that net runs over it.
+        let footprints = footprint_drawn_copper(self.board);
+        for drawn in drawn_copper(self.board).into_iter().chain(footprints) {
             if drawn.layers & self.layers != 0 && self.clears(drawn.net) {
                 out.extend(self.grown(drawn.shape));
             }
@@ -167,12 +198,26 @@ impl Obstacles<'_> {
 
     /// The fills of other nets' pours on the layer that filled before this
     /// one, grown by this pour's clearance (pour-to-pour clearance). A pour
-    /// of the same net may overlap them.
+    /// of the same net may overlap them. A fill grown before by the same
+    /// distance, from the same pieces, is taken from `grown`.
     fn earlier_fills(&self, out: &mut Vec<Polygon>) {
+        let by = self.grown_by();
         for fill in self.earlier {
-            if fill.layers & self.layers != 0 && self.clears(fill.net) {
-                self.grown_areas(&fill.pieces, out);
+            if fill.layers & self.layers == 0 || !self.clears(fill.net) {
+                continue;
             }
+            let near = self.near(&fill.pieces);
+            if near.is_empty() {
+                continue;
+            }
+            if near.len() < fill.pieces.len() {
+                let pieces: Vec<Polygon> = near.iter().map(|&i| fill.pieces[i].clone()).collect();
+                out.extend(offset(&pieces, by));
+                continue;
+            }
+            let mut done = self.grown.done.borrow_mut();
+            let grown = (done.entry((fill.index, by))).or_insert_with(|| offset(&fill.pieces, by));
+            out.extend(grown.iter().cloned());
         }
     }
 

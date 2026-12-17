@@ -15,6 +15,12 @@ use signex_types::schematic::{
 const FALLBACK_HALF_W_MM: f64 = 4.0;
 const FALLBACK_HALF_H_MM: f64 = 2.8;
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many placed symbols this thread lowered.
+    pub(crate) static LOWERINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// World primitives of `symbol` and the box enclosing them. A symbol whose
 /// library entry is missing or draws nothing gets no primitives and the
 /// fallback box.
@@ -45,6 +51,8 @@ pub(super) fn symbol_geometry_of(
     family: Option<&str>,
     defaults: &SchematicDefaults,
 ) -> (Vec<SymbolPrimitive>, Aabb) {
+    #[cfg(test)]
+    LOWERINGS.with(|n| n.set(n.get() + 1));
     let primitives = lower_placed_symbol(lib, symbol, defaults);
     match primitives_bounds_in(&primitives, family) {
         Some(bbox) => (primitives, bbox),

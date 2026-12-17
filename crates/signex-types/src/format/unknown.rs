@@ -116,6 +116,10 @@ pub struct SheetUnknown {
     /// relative to the sheet's folder (`body_table` in the manifest).
     #[serde(skip)]
     pub body_table: Option<String>,
+    /// The library a device sheet was opened from by Open Device Sheet
+    /// (#3511): the sheet is read-only while it is set. Never written.
+    #[serde(skip)]
+    pub library_device: Option<String>,
     /// Entries of `[extras.sheet.note_formats]` whose value this build does
     /// not know, by note uuid (#1114). The note reads as plain and the entry
     /// is written back while the note exists and stays plain.
@@ -261,6 +265,16 @@ mod tests {
         let again: WithTable = toml::from_str(&out).unwrap();
         assert_eq!(again.unknown, p.unknown);
         assert_eq!(again.unknown.len(), 2);
+    }
+
+    // A carried datetime with an all-zero fraction is written without it, as
+    // today's files have it. toml 1.x would write `.0`, a file-format change (#3969).
+    #[test]
+    fn unknown_datetime_with_zero_fraction_is_written_without_it() {
+        let src = "known = \"x\"\nstamp = 1979-05-27T07:32:00.000Z\n";
+        let p: Probe = toml::from_str(src).unwrap();
+        let out = toml::to_string_pretty(&p).unwrap();
+        assert!(out.contains("stamp = 1979-05-27T07:32:00Z"), "{out}");
     }
 
     #[test]

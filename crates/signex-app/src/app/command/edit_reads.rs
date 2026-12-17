@@ -23,6 +23,7 @@ use iced::Task;
 use signex_library::PrimitiveRef;
 use signex_types::image_asset::{ImageReadError, PickedImage};
 use signex_types::pcb::Footprint;
+use signex_types::reuse::ReuseKind;
 use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
@@ -40,7 +41,7 @@ use crate::keymap::AppCommandId;
 use crate::library::messages::ResolvedPlacement;
 use crate::library::place::resolve_library_footprint;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// One edit of a call and the sheet it acts on.
 type ListedEdit = (AppCommandId, CommandArgs, PathBuf);
@@ -57,6 +58,9 @@ pub struct EditReads {
     pub(crate) parts: HashMap<PartKey, Result<ResolvedPlacement, String>>,
     /// Child sheet files by path: `None` when there is no file.
     pub(crate) children: HashMap<PathBuf, Result<Option<SchematicSheet>, String>>,
+    /// The file each snippet named by its entry path was read from, as the
+    /// reuse listing held it (#3756).
+    pub(crate) snippet_files: HashMap<PathBuf, PathBuf>,
     /// Whether a path leaves its project folder through a link.
     pub(crate) escapes: HashMap<PathBuf, bool>,
     /// Text files an edit imports (`import_graphics`, #1667), by path.
@@ -76,7 +80,7 @@ pub struct EditReads {
 }
 
 /// The reads as they landed: a reader that panicked leaves none and says so.
-pub(super) fn landed(result: Result<EditReads, tokio::task::JoinError>) -> EditReads {
+pub(super) fn landed(result: Result<EditReads, impl std::fmt::Display>) -> EditReads {
     result.unwrap_or_else(|error| EditReads {
         failed: Some(error.to_string()),
         ..EditReads::default()
@@ -113,6 +117,8 @@ struct ReadPlan {
     parts: Vec<PartKey>,
     open_libraries: Vec<(Uuid, PathBuf)>,
     children: Vec<PathBuf>,
+    /// `(entry path, real file)` of each snippet named (#3756).
+    snippet_files: Vec<(PathBuf, PathBuf)>,
     /// `(project folder, path)` to check for a link out of the folder.
     links: Vec<(PathBuf, PathBuf)>,
     texts: Vec<PathBuf>,
@@ -199,6 +205,7 @@ impl ReadPlan {
             subtree,
             parts,
             children,
+            snippet_files: self.snippet_files.into_iter().collect(),
             escapes,
             texts,
             images,
@@ -293,13 +300,8 @@ impl Signex {
             .as_ref()
             .and_then(|r| r.project.as_ref())
         {
-            let mut set = read.clone();
-            for (path, kept) in &mut set.sheets {
-                if let Some(engine) = docs.engines.get(path) {
-                    *kept = engine.document().clone();
-                }
-            }
-            return Ok(set);
+            return Ok(read
+                .with_live_sheets(|path| docs.engines.get(path).map(|engine| engine.document())));
         }
         let fold = crate::app::state::project_case::fold_of(Some(project));
         let (pages, root) = (
@@ -338,6 +340,17 @@ impl Signex {
         match reads.and_then(|r| r.children.get(path)) {
             Some(read) => read.clone(),
             None => Err(NOT_READ.to_string()),
+        }
+    }
+
+    /// The file the snippet at `entry` (its entry path) is placed from
+    /// (#3756): as the edit's reads found it, else as the reuse listing in
+    /// the Model holds it.
+    pub(super) fn prefetched_snippet_file(&self, entry: &Path) -> PathBuf {
+        let reads = self.document_state.agent_edits.reads.as_ref();
+        match reads.and_then(|r| r.snippet_files.get(entry)) {
+            Some(real) => real.clone(),
+            None => self.reuse_file(ReuseKind::Snippet, entry),
         }
     }
 
@@ -520,7 +533,7 @@ impl Signex {
             reads: Arc::new(EditReads::default()),
         };
         let task = Task::perform(
-            async move { landed(tokio::task::spawn_blocking(move || plan.read()).await) },
+            async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) },
             move |reads| {
                 let loaded = ReadsLoaded {
                     reads: Arc::new(reads),
@@ -588,17 +601,20 @@ impl Signex {
             }
             // #1283: a snippet's file, placed as a design block is.
             "place_snippet" => {
-                if let Ok((_, _, file)) = super::reuse_operands::snippet_file(self, args, target)
-                    && !self.document_state.engines.contains_key(&file)
-                {
-                    plan.children.push(file);
+                if let Ok((_, _, file)) = super::reuse_operands::snippet_file(self, args, target) {
+                    // Its real file, the extension in any case (#3756).
+                    let real = self.reuse_file(ReuseKind::Snippet, &file);
+                    if !self.document_state.engines.contains_key(&real) {
+                        plan.children.push(real.clone());
+                    }
+                    plan.snippet_files.push((file, real));
                 }
             }
             // #2937: the library footprint a swap or an assignment names.
             "change_footprint" | "assign_footprint" => {
                 if let Ok(address) = self.footprint_operand(args) {
                     plan.footprints.push(address);
-                    plan.open_libraries = self.open_library_roots();
+                    plan.open_libraries = self.scoped_open_library_roots(args);
                 }
             }
             _ => {}
@@ -633,7 +649,8 @@ impl Signex {
         self.plan_symbol_sheet_read(&file.to_string_lossy(), &mut plan);
         self.plan_project_read(target, &mut plan);
         let revisions = self.watched_revisions(target);
-        let read = async move { landed(tokio::task::spawn_blocking(move || plan.read()).await) };
+        let read =
+            async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) };
         (revisions, read)
     }
 
@@ -670,19 +687,16 @@ impl Signex {
     fn plan_part_read(&self, args: &CommandArgs, plan: &mut ReadPlan) {
         let named = text(args, "library").ok().zip(text(args, "part").ok());
         let Some((library, part)) = named else { return };
-        let Ok(found) = self.open_library_named(&library) else {
+        // Out of the agent's scope the row is not prefetched: nothing of
+        // another project's library is read (#3571).
+        let Ok(found) = self.open_library_scoped(&library, args) else {
             return;
         };
         let Ok((table, row)) = super::part_operands::library_row(found, &part) else {
             return;
         };
         plan.parts.push((found.root.clone(), table, row));
-        plan.open_libraries = self
-            .library
-            .open_libraries
-            .iter()
-            .map(|lib| (lib.library_id, lib.root.clone()))
-            .collect();
+        plan.open_libraries = self.scoped_open_library_roots(args);
     }
 
     /// The closed child file a `sync_sheet_pins` reads.
@@ -763,31 +777,16 @@ impl Signex {
                 "Reading the files `{}` needs failed: {why}",
                 loaded.command.as_str()
             ));
-            return (
-                CommandOutcome::disabled(format!(
-                    "reading the files this edit needs failed ({why}); nothing was applied"
-                )),
-                Task::none(),
-            );
         }
-        // A revision that moved, or a project sheet opened or closed.
-        if self.watched_revisions(&loaded.target) != loaded.revisions {
-            return (
-                CommandOutcome::disabled(
-                    "the document changed while its project and files were read; retry. Nothing was applied",
-                ),
-                Task::none(),
-            );
-        }
-        self.document_state.agent_edits.reads = Some(loaded.reads);
-        let ran = self.with_origin(loaded.origin, |app| {
-            let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
-            let ran = app.run_operands(&loaded.command, &loaded.args);
-            app.agent.serving = serving;
-            ran
+        let placed = self.with_gui_reads(&loaded.target, &loaded.revisions, loaded.reads, |app| {
+            Ok(app.with_origin(loaded.origin, |app| {
+                let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
+                let ran = app.run_operands(&loaded.command, &loaded.args);
+                app.agent.serving = serving;
+                ran
+            }))
         });
-        self.document_state.agent_edits.reads = None;
-        ran
+        placed.unwrap_or_else(|why| (CommandOutcome::disabled(why), Task::none()))
     }
 
     /// A deferred edit run to its end: `task` is driven here (a headless run
@@ -798,6 +797,12 @@ impl Signex {
                 CommandOutcome::disabled(format!("the edit did not finish: {error}")),
                 Task::none(),
             );
+        }
+        // A command run again after its read that waited once more left its
+        // outcome on the next ticket (#3756, #3792).
+        let mut ticket = ticket;
+        while let Some(next) = self.document_state.take_moved_edit(ticket) {
+            ticket = next;
         }
         let outcome = self
             .take_finished_edit(ticket)

@@ -3,13 +3,9 @@
 //! The writer prints every number to four decimals, so the bytes are the
 //! contract. Regenerate with `SIGNEX_BLESS_LIBRARY_RENDER=1`.
 
-#![allow(
-    clippy::disallowed_methods,
-    reason = "the tests run the signex-cli binary as a child process"
-)]
+use crate::support;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const BLESS_VAR: &str = "SIGNEX_BLESS_LIBRARY_RENDER";
 
@@ -25,16 +21,16 @@ fn golden(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// `signex-cli library render <args>` with an empty `HOME` and config.
+fn run_render(args: &[&str]) -> support::Output {
+    let mut full = vec!["library", "render"];
+    full.extend_from_slice(args);
+    support::run_cli(&full, "")
+}
+
 fn render(args: &[&str]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
-        .args(["library", "render"])
-        .args(args)
-        .output()
-        .expect("run signex-cli");
-    (
-        out.status.code().expect("exit code"),
-        String::from_utf8(out.stdout).expect("utf-8"),
-    )
+    let out = run_render(args);
+    (out.code.expect("exit code"), out.stdout)
 }
 
 fn written(out: &Path) -> Vec<String> {
@@ -167,4 +163,42 @@ fn an_unknown_selector_fails_and_a_bad_flag_is_a_usage_error() {
     );
     let (code, _) = render(&["lib", "--bogus"]);
     assert_eq!(code, 2);
+}
+
+fn render_stderr(args: &[&str]) -> (i32, String) {
+    let out = run_render(args);
+    (out.code.expect("exit code"), out.stderr)
+}
+
+#[test]
+fn a_missing_library_folder_fails_instead_of_rendering_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("nope");
+    let out = dir.path().join("out");
+    let (code, stderr) =
+        render_stderr(&[missing.to_str().unwrap(), "--out", out.to_str().unwrap()]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("nope"), "{stderr}");
+}
+
+#[test]
+fn a_folder_without_primitive_folders_renders_nothing_and_succeeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir(&lib).unwrap();
+    let out = dir.path().join("out");
+    let (code, stderr) = render_stderr(&[lib.to_str().unwrap(), "--out", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{stderr}");
+}
+
+#[test]
+fn a_primitive_folder_that_cannot_be_listed_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir(&lib).unwrap();
+    std::fs::write(lib.join("symbols"), b"a file, not a folder").unwrap();
+    let out = dir.path().join("out");
+    let (code, stderr) = render_stderr(&[lib.to_str().unwrap(), "--out", out.to_str().unwrap()]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("symbols"), "{stderr}");
 }

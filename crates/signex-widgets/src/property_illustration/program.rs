@@ -9,6 +9,8 @@ use super::draw::Painter;
 use super::geometry::Fit;
 use super::hover::{IllustrationHover, IllustrationMsg};
 use super::illustration::Illustration;
+use super::label_room::LabelRoom;
+use super::memo::{DrawInputs, Memo};
 use super::metrics::Metrics;
 use super::palette::Palette;
 
@@ -22,8 +24,11 @@ struct IllustrationProgram {
 }
 
 impl IllustrationProgram {
+    /// The fit into `bounds`, which [`LabelRoom`] may have grown past the
+    /// drawing's own height.
     fn fit(&self, bounds: Rectangle) -> Fit {
-        Fit::new(self.illustration.view_size(), bounds.size())
+        let base = self.metrics.height(self.illustration.height_in_em());
+        Fit::grown(self.illustration.view_size(), bounds.size(), base)
     }
 }
 
@@ -41,6 +46,14 @@ impl canvas::Program<IllustrationMsg> for IllustrationProgram {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
+        self.paint(&mut frame, bounds);
+        vec![frame.into_geometry()]
+    }
+}
+
+impl IllustrationProgram {
+    /// The drawing into `frame`, `bounds` in size.
+    fn paint(&self, frame: &mut canvas::Frame, bounds: Rectangle) {
         let painter = Painter {
             fit: self.fit(bounds),
             metrics: self.metrics,
@@ -53,14 +66,40 @@ impl canvas::Program<IllustrationMsg> for IllustrationProgram {
             bounds.size(),
         );
         for (part, shift) in self.illustration.visible_parts().zip(shifts) {
-            painter.part(
-                &mut frame,
-                part,
-                self.hover.is_part_highlighted(part),
-                shift,
-            );
+            painter.part(frame, part, self.hover.is_part_highlighted(part), shift);
         }
-        vec![frame.into_geometry()]
+    }
+}
+
+/// [`IllustrationProgram`] that keeps its drawing, and the height
+/// [`LabelRoom`] works out, from one frame to the next while nothing it
+/// shows changes (#3946).
+struct Kept(IllustrationProgram);
+
+impl canvas::Program<IllustrationMsg> for Kept {
+    type State = Memo;
+
+    fn draw(
+        &self,
+        state: &Memo,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let program = &self.0;
+        // The font is the one the app launched with; it does not change.
+        let _ = state.keep_if_same(DrawInputs {
+            illustration: &program.illustration,
+            hover: &program.hover,
+            palette: program.palette,
+            metrics: program.metrics,
+            size: bounds.size(),
+        });
+        let drawing = state.cache.draw(renderer, bounds.size(), |frame| {
+            program.paint(frame, bounds)
+        });
+        vec![drawing]
     }
 }
 
@@ -83,22 +122,19 @@ impl<Message> canvas::Program<Message> for InertProgram {
     }
 }
 
-/// The program of `illustration` and the height it is drawn at.
+/// The program of `illustration`.
 fn program_of(
     illustration: Illustration,
     hover: &IllustrationHover,
     tokens: &ThemeTokens,
     text_size: f32,
-) -> (IllustrationProgram, f32) {
-    let metrics = Metrics::new(text_size);
-    let height = metrics.height(illustration.height_in_em());
-    let program = IllustrationProgram {
+) -> IllustrationProgram {
+    IllustrationProgram {
         illustration,
         hover: hover.clone(),
         palette: Palette::from_tokens(tokens),
-        metrics,
-    };
-    (program, height)
+        metrics: Metrics::new(text_size),
+    }
 }
 
 /// A property illustration that no field row links to and that never
@@ -110,20 +146,23 @@ pub fn inert_illustration<'a, Message: 'a>(
     tokens: &ThemeTokens,
     text_size: f32,
 ) -> Element<'a, Message> {
-    let (program, height) = program_of(
-        illustration,
+    let program = program_of(
+        illustration.clone(),
         &IllustrationHover::default(),
         tokens,
         text_size,
     );
-    Canvas::new(InertProgram(program))
+    let metrics = program.metrics;
+    let canvas: Element<'a, Message> = Canvas::new(InertProgram(program))
         .width(Length::Fill)
-        .height(Length::Fixed(height))
-        .boxed()
+        .height(Length::Fill)
+        .boxed();
+    LabelRoom::new(canvas, illustration, metrics).into()
 }
 
 /// A property illustration on a transparent ground, full panel width and
-/// `illustration.height_in_em()` captions tall.
+/// `illustration.height_in_em()` captions tall, grown taller while a label
+/// has no free spot at that width (#3346).
 ///
 /// `text_size` is the caption step of the type scale; every stroke, arrow,
 /// dash and label size is derived from it. Map the returned messages into
@@ -137,11 +176,13 @@ pub fn property_illustration<'a>(
     tokens: &ThemeTokens,
     text_size: f32,
 ) -> Element<'a, IllustrationMsg> {
-    let (program, height) = program_of(illustration, hover, tokens, text_size);
-    Canvas::new(program)
+    let program = program_of(illustration.clone(), hover, tokens, text_size);
+    let metrics = program.metrics;
+    let canvas: Element<'a, IllustrationMsg> = Canvas::new(Kept(program))
         .width(Length::Fill)
-        .height(Length::Fixed(height))
-        .boxed()
+        .height(Length::Fill)
+        .boxed();
+    LabelRoom::new(canvas, illustration, metrics).into()
 }
 
 #[cfg(test)]

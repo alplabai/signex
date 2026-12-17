@@ -3,8 +3,8 @@
 //! the right segment behind a hairline divider, and only the outer corners
 //! are rounded. Without a picker the field keeps all four corners.
 
-use iced::widget::{Space, container, row, text_input as text_input_mod};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::widget::{Space, container, row};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{Localized, UserText};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, text_input, theme_ext};
@@ -66,27 +66,19 @@ pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
     }
     let Some(picker) = picker else {
         return input
-            .style(move |theme: &Theme, status| {
-                let mut style = text_input_style(theme, status);
-                style.border.radius = RADIUS.into();
-                if is_refused {
-                    style.border.color = error;
-                    style.border.width = 1.0;
-                }
-                style
-            })
+            .style(crate::kit::library_faces::refusable_input(
+                text_input_style,
+                RADIUS,
+                is_refused.then_some(error),
+            ))
             .boxed();
     };
     // The outer frame draws the shared border; the input shows its own only
     // as the focus ring, on its rounded side.
-    let input = input.style(|theme: &Theme, status| {
-        let mut style = text_input_style(theme, status);
-        style.border.radius = iced::border::left(RADIUS);
-        if !matches!(status, text_input_mod::Status::Focused { .. }) {
-            style.border.width = 0.0;
-        }
-        style
-    });
+    let input = input.style(crate::kit::library_faces::joined_input(
+        text_input_style,
+        RADIUS,
+    ));
     let line = if is_refused {
         error
     } else {
@@ -100,16 +92,7 @@ pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
         .align_y(iced::Alignment::Center);
     container(joined)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(field)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(Some(field), line, RADIUS))
         .boxed()
 }
 
@@ -135,9 +118,6 @@ fn segment_divider<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
     container(Space::new())
         .width(HAIRLINE)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(line)))
         .boxed()
 }

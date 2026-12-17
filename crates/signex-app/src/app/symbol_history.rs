@@ -9,9 +9,11 @@
 //! `Arc` of every symbol that equals its counterpart in a neighbouring
 //! step, so an edit costs one cloned symbol, not a clone of the file.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use signex_library::{Symbol, SymbolFile};
+use uuid::Uuid;
 
 use super::SavePoint;
 use super::SymbolDraft;
@@ -105,6 +107,7 @@ impl SymbolDraft {
     /// are still owed): the flag after an Undo or Redo (#1854).
     fn sync_dirty_to_history(&mut self) {
         self.set_dirty(self.history.is_dirty() || !self.cascade_owed.is_empty());
+        self.note_change();
     }
 
     /// Record `snap` as an undo step: clears redo, evicts the oldest step
@@ -120,6 +123,42 @@ impl SymbolDraft {
         self.history_generation += 1;
     }
 
+    /// A save bumped `versions`, by symbol uuid (#832): the file and every
+    /// state an undo or redo can restore take them, so no step brings back
+    /// a version the library has moved past, and the revision moves
+    /// (#3935). Steps that shared a symbol still share its rebased copy.
+    pub(crate) fn take_saved_versions(&mut self, versions: &HashMap<Uuid, String>) {
+        if versions.is_empty() {
+            return;
+        }
+        apply_symbol_versions(&mut self.file, versions);
+        // (old copy, rebased copy): the old one is held so its address
+        // cannot be reused while the loop runs.
+        let mut rebased: Vec<(Arc<Symbol>, Arc<Symbol>)> = Vec::new();
+        for step in self.history.states_mut() {
+            for shared in &mut step.symbols {
+                let Some(version) = versions.get(&shared.uuid) else {
+                    continue;
+                };
+                if shared.version == *version {
+                    continue;
+                }
+                let found = (rebased.iter())
+                    .find(|(old, _)| Arc::ptr_eq(old, shared))
+                    .map(|(_, copy)| Arc::clone(copy));
+                let copy = found.unwrap_or_else(|| {
+                    let mut symbol = (**shared).clone();
+                    symbol.version.clone_from(version);
+                    let copy = Arc::new(symbol);
+                    rebased.push((Arc::clone(shared), Arc::clone(&copy)));
+                    copy
+                });
+                *shared = copy;
+            }
+        }
+        self.note_change();
+    }
+
     /// Apply one Undo (`back`) or Redo step to the content. Returns the
     /// symbol index active before it, or `None` when there is no step.
     fn step(&mut self, back: bool) -> Option<usize> {
@@ -133,6 +172,18 @@ impl SymbolDraft {
         self.restore(snap);
         self.sync_dirty_to_history();
         Some(previous_idx)
+    }
+}
+
+/// Carry the versions a save bumped, by symbol uuid, into `file`.
+pub(in crate::app) fn apply_symbol_versions(
+    file: &mut SymbolFile,
+    versions: &HashMap<Uuid, String>,
+) {
+    for symbol in &mut file.symbols {
+        if let Some(version) = versions.get(&symbol.uuid) {
+            symbol.version.clone_from(version);
+        }
     }
 }
 
@@ -232,6 +283,15 @@ impl SymbolDocument {
             .gui
             .selection_history
             .stepped(back, current, before, after);
+        self.settle_unit_after_step(previous_idx);
+        self.gui.selected = shown.and_then(|record| record.resolve(self.primitive()));
+        true
+    }
+
+    /// After a step that showed `previous_idx`: the same symbol keeps its
+    /// unit, clamped to the units it has; another symbol resets the unit and
+    /// viewport as a symbol switch does.
+    fn settle_unit_after_step(&mut self, previous_idx: usize) {
         if self.draft.active_idx == previous_idx {
             let max = crate::library::editor::symbol::state::max_part_number(self.primitive());
             self.draft.active_part = self.draft.active_part.clamp(1, max);
@@ -239,8 +299,32 @@ impl SymbolDocument {
         } else {
             self.reset_view_for_symbol_switch();
         }
-        self.gui.selected = shown.and_then(|record| record.resolve(self.primitive()));
-        true
+    }
+
+    /// Put the file back to the state it held at `revision` (#3894), as one
+    /// undo step. `Ok(false)` when it still holds it. See
+    /// `docs/PROVENANCE.md`, "Restoring a revision".
+    pub(crate) fn restore_revision(
+        &mut self,
+        revision: u64,
+    ) -> Result<bool, signex_engine::RevisionDropped> {
+        let history = &self.draft.history;
+        let trimmed = history.position() > history.undo_len();
+        let steps = history.undo_steps();
+        let target = match signex_engine::revision_point_of(steps, trimmed, revision)? {
+            signex_engine::RevisionPoint::Now => return Ok(false),
+            signex_engine::RevisionPoint::Before(at) => steps[at].clone(),
+        };
+        self.draft.end_move_run();
+        let snap = self.snapshot();
+        let previous_idx = self.draft.active_idx;
+        self.draft.restore(target);
+        // The step keeps the selection made on the state before it.
+        self.commit_history(snap);
+        self.gui.selected = None;
+        self.draft.sync_dirty_to_history();
+        self.settle_unit_after_step(previous_idx);
+        Ok(true)
     }
 }
 

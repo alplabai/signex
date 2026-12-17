@@ -160,19 +160,19 @@ impl Signex {
     }
 
     /// Make `request` on the part `symbol` of the sheet at `path`, as one
-    /// undo step of that sheet. A refusal changes nothing.
+    /// undo step of that sheet. A refusal changes nothing. `from_view`: the
+    /// person's own Part Actions rows run it (`InvocationContext::from_view`).
     pub(crate) fn swap_on_sheet_at(
         &mut self,
         path: &Path,
         symbol: Uuid,
         request: &SheetSwapRequest,
+        from_view: bool,
     ) -> Result<SheetSwapReport, String> {
         if let Some(reason) = self.refuse_if_read_only_at(path) {
             return Err(reason);
         }
-        if !self.agent.from_view
-            && let Some(reason) = self.person_busy_on(path)
-        {
+        if !from_view && let Some(reason) = self.person_busy_on(path) {
             return Err(reason.to_string());
         }
         let doc = self

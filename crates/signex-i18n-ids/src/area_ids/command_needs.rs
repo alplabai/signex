@@ -56,7 +56,15 @@ define_ids! {
     COMMAND_NEEDS_AGENT_APPROVAL_NO_DOCUMENT = "command-needs-agent-approval-no-document";
     COMMAND_NEEDS_AGENT_APPROVAL_CLOSED = "command-needs-agent-approval-closed";
     COMMAND_NEEDS_AGENT_BAD_MODE = "command-needs-agent-bad-mode";
+    COMMAND_NEEDS_ADMISSION = "command-needs-admission";
+    COMMAND_NEEDS_ADMISSION_ANSWER = "command-needs-admission-answer";
     COMMAND_NEEDS_BOARD_VIEW_NOT_SHOWN = "command-needs-board-view-not-shown";
     COMMAND_NEEDS_BOARD_VIEW_NOT_A_BOARD = "command-needs-board-view-not-a-board";
     COMMAND_NEEDS_DOCUMENTS_SHOWN = "command-needs-documents-shown";
+    COMMAND_NEEDS_OWED_MOVE_DENIED = "command-needs-owed-move-denied";
+    COMMAND_NEEDS_OWED_MOVE_CLOSED = "command-needs-owed-move-closed";
+    COMMAND_NEEDS_OWED_MOVE_REJECTED = "command-needs-owed-move-rejected";
+    COMMAND_NEEDS_SKETCH_UNSOLVED = "command-needs-sketch-unsolved";
+    COMMAND_NEEDS_SKETCH_DRAG_NOT_RUN = "command-needs-sketch-drag-not-run";
+    COMMAND_NEEDS_NOTHING_TO_REORDER = "command-needs-nothing-to-reorder";
 }

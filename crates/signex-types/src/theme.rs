@@ -42,23 +42,9 @@ impl Color {
         Self { r, g, b, a }
     }
 
-    /// Parse "#RRGGBB" or "#RRGGBBAA" hex string.
-    pub fn from_hex(hex: &str) -> Self {
-        let hex = hex.trim_start_matches('#');
-        let r = u8::from_str_radix(&hex[0..2], 16).unwrap_or(0);
-        let g = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0);
-        let b = u8::from_str_radix(&hex[4..6], 16).unwrap_or(0);
-        let a = if hex.len() >= 8 {
-            u8::from_str_radix(&hex[6..8], 16).unwrap_or(255)
-        } else {
-            255
-        };
-        Self { r, g, b, a }
-    }
-
     /// Parse exactly `#RRGGBB` or `#RRGGBBAA`; `None` for anything else.
-    /// Unlike [`Color::from_hex`] it never indexes past a short string and
-    /// never reads a bad digit as zero, so it is safe on file input.
+    /// It never indexes past a short string and never reads a bad digit as
+    /// zero, so it is safe on file input.
     pub fn parse_hex(hex: &str) -> Option<Self> {
         let digits = hex.strip_prefix('#')?;
         if !matches!(digits.len(), 6 | 8) || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -375,16 +361,16 @@ pub struct CanvasColors {
     /// palette of both themes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board_edge: Option<Color>,
-    /// PCB keepout regions (magenta, as the Altium Keep-Out layer); `None`
-    /// uses the DRC warning colour.
+    /// PCB keepout regions (magenta, the usual keep-out layer colour);
+    /// `None` uses the DRC warning colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keepout: Option<Color>,
     /// The PCB layer colours the Layers panel and layer strip list; `None`
     /// uses the board palette's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board_layers: Option<BoardLayerColors>,
-    /// The PCB board area inside the outline (the Altium Board Area
-    /// colour); `None` uses the canvas background.
+    /// The PCB board area inside the outline; `None` uses the canvas
+    /// background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board_area: Option<Color>,
     /// The PCB fine grid lines; `None` uses the canvas grid colour.
@@ -426,7 +412,7 @@ pub struct BoardLayerColors {
     pub paste: Color,
     /// Fab, Assembly, Courtyard and the other technical layers.
     pub technical: TechnicalLayerColors,
-    /// Through-hole pads and vias (the Altium Multi-Layer).
+    /// Through-hole pads and vias (the multi-layer, on every copper layer).
     #[serde(default = "graphite_multi_layer")]
     pub multi_layer: Color,
 }
@@ -719,7 +705,7 @@ const GRAPHITE_DARK_CANVAS: CanvasColors = CanvasColors {
     board_edge: s(0xE0, 0x00, 0xE0),
     keepout: s(0xFF, 0x80, 0xE0),
     board_layers: Some(GRAPHITE_BOARD_LAYERS),
-    // Altium default Board Area (black), to be checked by Caner.
+    // Black board area, to be checked by Caner.
     board_area: s(0x00, 0x00, 0x00),
     // Drawn on the board area only: quiet, but readable at full opacity.
     board_grid: s(0x2C, 0x2F, 0x36),
@@ -732,7 +718,7 @@ const GRAPHITE_DARK_CANVAS: CanvasColors = CanvasColors {
     harness_soft: s(0x26, 0x1F, 0x36),
 };
 
-/// Red top and blue bottom copper, as Altium lists them.
+/// Red top and blue bottom copper, the common board-layer convention.
 const GRAPHITE_BOARD_LAYERS: BoardLayerColors = BoardLayerColors {
     top_copper: c(0xD0, 0x40, 0x40),
     bottom_copper: c(0x38, 0x6C, 0xD0),
@@ -749,7 +735,7 @@ const GRAPHITE_BOARD_LAYERS: BoardLayerColors = BoardLayerColors {
     solder_mask: c(0x40, 0x9C, 0x58),
     paste: c(0xA8, 0xA8, 0xB8),
     technical: GRAPHITE_TECHNICAL_LAYERS,
-    // Altium default Multi-Layer (silver), to be checked by Caner.
+    // Silver multi-layer, to be checked by Caner.
     multi_layer: c(0xC0, 0xC0, 0xC0),
 };
 
@@ -903,11 +889,11 @@ mod tests {
     fn the_graphite_selection_is_green_not_the_copper_accent() {
         assert_eq!(
             canvas_colors(ThemeId::GraphiteLight).selection,
-            Color::from_hex("#1F9D55")
+            Color::parse_hex("#1F9D55").expect("a hex colour")
         );
         assert_eq!(
             canvas_colors(ThemeId::GraphiteDark).selection,
-            Color::from_hex("#4ADE80")
+            Color::parse_hex("#4ADE80").expect("a hex colour")
         );
         for &id in ThemeId::BUILTINS {
             let s = canvas_colors(id).selection;
@@ -1035,17 +1021,18 @@ mod tests {
     #[test]
     fn graphite_tokens_match_the_spec_hex() {
         let light = theme_tokens(ThemeId::GraphiteLight);
-        assert_eq!(light.accent, Color::from_hex("#C2552D"));
-        assert_eq!(light.panel_bg, Color::from_hex("#FFFFFF"));
-        assert_eq!(light.extended.selected, Some(Color::from_hex("#E9E6DF")));
+        let hex = |s: &str| Color::parse_hex(s).expect("a hex colour");
+        assert_eq!(light.accent, hex("#C2552D"));
+        assert_eq!(light.panel_bg, hex("#FFFFFF"));
+        assert_eq!(light.extended.selected, Some(hex("#E9E6DF")));
         assert_eq!(light.extended.chip_neutral, light.extended.sunken);
         let light_canvas = canvas_colors(ThemeId::GraphiteLight);
-        assert_eq!(light_canvas.grid, Color::from_hex("#E2DFD8"));
+        assert_eq!(light_canvas.grid, hex("#E2DFD8"));
         let dark = theme_tokens(ThemeId::GraphiteDark);
-        assert_eq!(dark.bg, Color::from_hex("#111214"));
-        assert_eq!(dark.extended.primary_ink, Some(Color::from_hex("#111214")));
+        assert_eq!(dark.bg, hex("#111214"));
+        assert_eq!(dark.extended.primary_ink, Some(hex("#111214")));
         let dark_canvas = canvas_colors(ThemeId::GraphiteDark);
-        assert_eq!(dark_canvas.wire, Color::from_hex("#C9CBD1"));
+        assert_eq!(dark_canvas.wire, hex("#C9CBD1"));
     }
 
     #[test]

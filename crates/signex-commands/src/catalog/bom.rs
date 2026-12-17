@@ -46,6 +46,7 @@ pub const SEARCH_PARTS: &[Operand] = &[
     optional("quantity", OperandKind::Text),
     optional("refresh", OperandKind::Bool),
     optional("limit", OperandKind::Text),
+    optional("document", OperandKind::Document),
 ];
 /// `change_component` from operands (#1297, #2954): the placed part `id` on
 /// the sheet `document` swapped for a library row (`library` and `part`);
@@ -106,6 +107,7 @@ pub(super) const BOM: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: QUERY_BOM,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -119,6 +121,7 @@ pub(super) const BOM: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: SEARCH_PARTS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
 ];

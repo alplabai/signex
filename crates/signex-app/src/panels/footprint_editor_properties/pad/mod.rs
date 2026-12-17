@@ -9,6 +9,8 @@
 mod choices;
 mod driven_by;
 mod field;
+#[cfg(test)]
+mod field_tests;
 mod form;
 mod header;
 mod illustration;

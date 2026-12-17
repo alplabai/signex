@@ -5,6 +5,10 @@
 //! from. A project template is a project folder whose settings and first
 //! sheet's frame a new project starts from. Each is kept in a project folder
 //! or in the user's library folder. Rules: `docs/SNIPPETS_AND_TEMPLATES.md`.
+//! A device sheet (#3511) is a `.snxsch` in the `devices/` folder of a
+//! library, placed as a device sheet symbol; only libraries keep them.
+//! A frame template (`.snxsht`, #3510) is listed here too, apart from the
+//! circuit templates: `docs/SHEET_TEMPLATES.md`.
 //!
 //! The listing functions read the disk: run them off the update thread.
 
@@ -57,10 +61,19 @@ pub enum ReuseKind {
     Snippet,
     SheetTemplate,
     ProjectTemplate,
+    /// A library device schematic (#3511): `devices/*.snxsch`, not the
+    /// folders under it.
+    DeviceSheet,
+    /// A `.snxsht` page frame and title block (#3510), not a circuit:
+    /// `docs/SHEET_TEMPLATES.md`.
+    FrameTemplate,
 }
 
 /// The extension of a snippet or sheet template file.
 pub const SHEET_EXTENSION: &str = "snxsch";
+
+/// The extension of a frame template file.
+pub const FRAME_EXTENSION: &str = "snxsht";
 
 impl ReuseKind {
     /// The folder of this kind under a project or library folder.
@@ -69,32 +82,79 @@ impl ReuseKind {
             Self::Snippet => root.join("snippets"),
             Self::SheetTemplate => root.join("templates").join("sheets"),
             Self::ProjectTemplate => root.join("templates").join("projects"),
+            Self::DeviceSheet => root.join("devices"),
+            Self::FrameTemplate => root.join("templates").join("frames"),
+        }
+    }
+
+    /// The extension of this kind's files; `None` for a project template,
+    /// which is a folder.
+    pub const fn file_extension(self) -> Option<&'static str> {
+        match self {
+            Self::Snippet | Self::SheetTemplate | Self::DeviceSheet => Some(SHEET_EXTENSION),
+            Self::FrameTemplate => Some(FRAME_EXTENSION),
+            Self::ProjectTemplate => None,
         }
     }
 
     /// The file (a project template: the folder) of entry `name` under
     /// `root`. `name` is one [`checked_name`] returned.
     pub fn entry_path(self, root: &Path, name: &str) -> PathBuf {
-        match self {
-            Self::ProjectTemplate => self.folder(root).join(name),
-            Self::Snippet | Self::SheetTemplate => {
-                self.folder(root).join(format!("{name}.{SHEET_EXTENSION}"))
-            }
+        match self.file_extension() {
+            None => self.folder(root).join(name),
+            Some(extension) => self.folder(root).join(format!("{name}.{extension}")),
         }
     }
 
-    /// A project template lives in the library only: a project folder holds
-    /// one project.
-    pub const fn kept_in(self, scope: ReuseScope) -> bool {
-        !matches!((self, scope), (Self::ProjectTemplate, ReuseScope::Project))
+    /// Of the files `listed` (as [`list`] lists them), those that may be the
+    /// real file of the entry at `entry` (an [`Self::entry_path`]): in its
+    /// folder, with its name and this kind's extension in any case, the
+    /// exact spelling first. Empty for a project template. Pure.
+    pub fn entry_candidates(
+        self,
+        entry: &Path,
+        listed: impl IntoIterator<Item = PathBuf>,
+    ) -> Vec<PathBuf> {
+        let (Some(wanted), Some(stem)) = (
+            self.file_extension(),
+            entry.file_stem().and_then(|s| s.to_str()),
+        ) else {
+            return Vec::new();
+        };
+        let mut found: Vec<PathBuf> = listed
+            .into_iter()
+            .filter(|path| {
+                path.parent() == entry.parent()
+                    && path.file_stem().and_then(|s| s.to_str()) == Some(stem)
+                    && path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case(wanted))
+            })
+            .collect();
+        found.sort_by_key(|path| (path.as_path() != entry, path.clone()));
+        found
     }
 
-    /// The token of a template kind, as `list_templates` names it.
+    /// A project template lives in the library only: a project folder holds
+    /// one project. So does a device sheet.
+    pub const fn kept_in(self, scope: ReuseScope) -> bool {
+        !matches!(
+            (self, scope),
+            (
+                Self::ProjectTemplate | Self::DeviceSheet,
+                ReuseScope::Project
+            )
+        )
+    }
+
+    /// The token of a template kind, as `list_templates` names it. A frame
+    /// template is no circuit template and is not listed there.
     pub const fn template_token(self) -> Option<&'static str> {
         match self {
             Self::SheetTemplate => Some("sheet"),
             Self::ProjectTemplate => Some("project"),
-            Self::Snippet => None,
+            Self::Snippet | Self::DeviceSheet | Self::FrameTemplate => None,
         }
     }
 }
@@ -122,6 +182,18 @@ impl ReuseListing {
     /// The entries of `kind`.
     pub fn of_kind(&self, kind: ReuseKind) -> impl Iterator<Item = &ReuseEntry> {
         self.entries.iter().filter(move |entry| entry.kind == kind)
+    }
+
+    /// The real file of the `kind` entry at `entry` (an
+    /// [`ReuseKind::entry_path`]) as this listing holds it
+    /// ([`ReuseKind::entry_candidates`]); `entry` itself when it lists none,
+    /// so a new entry is written there. Pure.
+    pub fn file_of(&self, kind: ReuseKind, entry: &Path) -> PathBuf {
+        let listed = self.of_kind(kind).map(|listed| listed.file.clone());
+        kind.entry_candidates(entry, listed)
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| entry.to_path_buf())
     }
 }
 
@@ -184,11 +256,16 @@ fn entry_name(kind: ReuseKind, path: &Path) -> Option<String> {
             }
             path.file_name()?.to_str()?
         }
-        ReuseKind::Snippet | ReuseKind::SheetTemplate => {
+        ReuseKind::Snippet
+        | ReuseKind::SheetTemplate
+        | ReuseKind::DeviceSheet
+        | ReuseKind::FrameTemplate => {
+            // Any case: `ReuseListing::file_of` finds the entry by name.
+            let wanted = kind.file_extension()?;
             let is_sheet = path
                 .extension()
                 .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case(SHEET_EXTENSION));
+                .is_some_and(|e| e.eq_ignore_ascii_case(wanted));
             if !is_sheet || !path.is_file() {
                 return None;
             }

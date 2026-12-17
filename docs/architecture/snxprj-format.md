@@ -123,8 +123,8 @@ byte-identical to before.
 the `snxprj/1` token: the key is optional with a default, a file without it
 loads as `None` and is written back without a `rules` key, and an older build
 that sees the key keeps it in its unknown-key bag. The section has its own
-`schema` number (1, or 2 while it holds a `min_slot`), independent of the
-file token.
+`schema` number (1; 2 while it holds a `min_slot`; 3 while it holds layout
+rules), independent of the file token.
 
 ```json
 "rules": {
@@ -203,8 +203,53 @@ file token.
   ```json
   "rules": { "schema": 2, "min_slot": 0.8 }
   ```
+- `layout` (#3666) holds the net drawing policies and the sheet rules, typed
+  as `LayoutRules`. While it holds anything the section is written at
+  `schema` 3 (`ProjectRules::written_schema`), whatever else it holds;
+  removing the last policy and sheet rule writes 2 or 1 again, so a section
+  without it re-saves byte-identical. A build that reads up to schema 2
+  keeps a schema 3 section verbatim and unapplied.
+  - `net_policies`: `default` for every net, then `classes` (net class name)
+    and `nets` (net name) override it; a net's own entry wins over its
+    class's (`LayoutRules::policy_for`). A policy is `none` (not checked,
+    the default), `direct` (wires), `label` (net labels), `power` (power
+    ports) or `port` (sheet ports). There are rows for nets and net classes
+    only, not for bus members. A `none` default and empty maps are not
+    written.
+  - `sheet`: rules for kinds of sheet. `applies` is `{"template": "<name>"}`,
+    `{"size": "<size>"}` or `"other"`; a sheet takes its template's rule, else
+    its size's, else the `other` rule, the first of each kind
+    (`LayoutRules::sheet_rule_for`). `min_spacing_mm` is the least gap
+    between two part bodies, in mm. Each keepout is an area no part may cover:
+    `x`, `y`, `w`, `h` in mm from the top-left corner of the frame's inner
+    border, y down, and a `name`.
+  - On load every coordinate must be a finite number and every `w`, `h` and
+    `min_spacing_mm` above 0; a value that is not makes the whole section
+    unreadable as below (`LayoutRules::check` names the field, e.g.
+    `rules.layout.sheet[0].keepouts[1].w`).
+  ```json
+  "rules": {
+    "layout": {
+      "net_policies": {
+        "classes": { "Power": "power" },
+        "default": "label",
+        "nets": { "SDA": "direct", "USB_DP": "port" }
+      },
+      "sheet": [
+        {
+          "applies": { "template": "acme_a4" },
+          "keepouts": [ { "h": 20.0, "name": "Legend", "w": 60.0, "x": 0.0, "y": 0.0 } ],
+          "min_spacing_mm": 2.54
+        },
+        { "applies": { "size": "A4" }, "min_spacing_mm": 5.08 },
+        { "applies": "other" }
+      ]
+    },
+    "schema": 3
+  }
+  ```
 - A section this build cannot interpret never stops the project from opening
-  (#1180). A `schema` above 2, or a value whose shape changed (a severity that
+  (#1180). A `schema` above 3, or a value whose shape changed (a severity that
   is an object, say), makes the whole section opaque: it is kept verbatim in
   the project's unknown-key bag, written back untouched, and not applied; ERC
   uses the machine preferences and says so once per open. A later build may
@@ -221,6 +266,37 @@ file token.
   the same meaning as an absent one and is dropped on re-save. A section
   that already held a `drc` object before #2307 re-saves with equal values,
   but `drc` may move among the section's keys.
+
+## Modules (`layout`, #3666)
+
+`ProjectData.layout` is an optional top-level `layout` object holding the
+project's modules: which parts belong together on the sheet. Ownership only;
+it says nothing about where the parts are drawn. It is added without bumping
+the `snxprj/1` token: a build without the field keeps the key in its
+unknown-key bag and writes it back, and a project with no modules writes no
+`layout` key. It is not part of `rules`, so it is not in the rule-set hash or
+a rule profile.
+
+```json
+"layout": {
+  "modules": [
+    { "core": "U1", "id": "psu", "members": ["U1", "C1", "C2"], "title": "Power supply" },
+    { "id": "io", "members": ["J1"], "title": "Connectors" }
+  ]
+}
+```
+
+- `id` names the module and is unique in the project. `title` is free text,
+  `core` is the designator of the part the others serve, and `members` are
+  the designators of the module's parts. `title`, `core` and `members` are
+  omitted when empty; keys this build does not know stay in each object's
+  unknown-key bag.
+- A part belongs to at most one module, and `core` is one of `members`. A
+  module set that breaks either rule, or holds two modules with one id, does
+  not stop the project from opening: the whole `layout` value is kept
+  verbatim, written back untouched and not applied (`ProjectLayout::check`
+  names the designator and both module ids). Modules set in the session
+  replace a kept value on save.
 
 ## Annotation settings (#1232)
 
@@ -276,7 +352,7 @@ without bumping the `snxprj/1` token. It is deliberately not a child of
   ```
 
   `sheet_prefixes` maps a sheet file's project key (its path from the project
-  folder, `project_sheets::sheet_key_with` under the project's `CaseFold`) to
+  folder, `signex_net::assemble::sheet_key_with` under the project's `CaseFold`) to
   its prefix: ASCII letters and digits, starting with a letter, at most 8,
   stored upper-case without the `_`. A sheet outside the project folder gets
   no prefix, so no absolute path is written; a renamed or moved sheet's
@@ -717,17 +793,56 @@ only while the project has a task and then as `snxprj/1.7`
 - `id` is a whole number, one above the highest in use when the task was
   added: no clock or random source is read, so the same edits write the same
   file. `done` is written only when true, `target` and its `label` only when
-  set.
+  set. When the highest id is `u64::MAX`, a new task takes the lowest free id
+  from 1. A list that repeats an id (a merged file can) is read with every
+  repeat after the first given a free id in list order, the same ids on
+  every read, so an edit or a delete touches one task; the next edit writes
+  those ids (#3549).
 - `target.document` is the sheet or board, relative to the project folder
   with `/` separators; `target.object` is the object's uuid there, which a
   move or a rename never changes. A target whose document is open and no
   longer holds the object, or that the project no longer lists, shows as
-  gone; the task stays.
+  gone; the task stays. The document is matched against the project's sheet
+  list, root sheet and board by path key under the project's volume rules
+  (`./` and `a/..` resolved, case folded where the volume ignores it), not
+  by raw text (#3549).
 - Like `design_checklist`, the list stays in the unknown-key bag and is read
   and written through `ProjectData::project_tasks` and the task edits, so
   keys a newer build wrote on a task or its target are kept through every
   edit. A value this build cannot read is kept as written, still writes
   `snxprj/1.7`, and refuses every edit (`project::tasks_tests`).
+
+## BOM Studio settings (`bom_overage`, `bom_build_quantity`, #3715)
+
+BOM Studio's Build quantity and overages are saved with the project, so a
+teammate opening it builds the same BOM (DECISIONS 2026-12-09; `signex-batch`
+reads neither). No new token: a
+project that keeps any of them is `snxprj/1.8`, as for BOM pick rules:
+
+```json
+"bom_build_quantity": 250,
+"bom_overage": 350,
+"bom_alternates": [
+  {"line": "mpn:GRM21BR71E106KA73L", "overage": 500},
+  {"line": "refs:R1,R2", "overage": 1000}
+]
+```
+
+- `bom_overage` is the project's overage in hundredths of a percent (0 to
+  10000; 200, 2 %, is the default) and `bom_build_quantity` the boards in
+  the build (at least 1; 1 is the default). Each is written only when not
+  the default. Like `board_text_font`, both stay in the unknown-key bag and
+  are read and written through `ProjectData::bom_overage`,
+  `bom_build_quantity` and their setters: a value this build cannot read
+  reads as the default, is kept byte for byte, and refuses the edit.
+- A line's own overage is the `overage` of its `bom_alternates` entry,
+  written only while set, the same in every variant. A line with no library
+  row and no MPN is keyed `refs:<designators>`; such an entry keeps only an
+  overage, and alternates and picks under it are refused
+  (`project::bom_settings_tests`).
+- A development build before #3715 kept the three in `prefs.json`. No
+  released build did, so they are not moved: those keys are ignored, and the
+  values are set again in the project (Caner, 2026-12-09).
 
 ## Known gaps (open questions)
 

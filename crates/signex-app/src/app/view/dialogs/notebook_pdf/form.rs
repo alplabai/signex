@@ -45,9 +45,9 @@ fn include_label(flag: IncludeFlag) -> (MessageId, Option<MessageId>) {
             ids::NOTEBOOK_PDF_BOOKMARKS,
             Some(ids::NOTEBOOK_PDF_BOOKMARKS_DETAIL),
         ),
-        IncludeFlag::PythonSource => (
-            ids::NOTEBOOK_PDF_PYTHON_SOURCE,
-            Some(ids::NOTEBOOK_PDF_PYTHON_SOURCE_DETAIL),
+        IncludeFlag::BlockSource => (
+            ids::NOTEBOOK_PDF_BLOCK_SOURCE,
+            Some(ids::NOTEBOOK_PDF_BLOCK_SOURCE_DETAIL),
         ),
     }
 }

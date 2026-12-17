@@ -33,7 +33,7 @@ impl Signex {
     /// The diagram `args` names when it is in a project's folder but not
     /// open, for a caller other than the person's own surfaces.
     fn diagram_to_open(&self, args: &CommandArgs) -> Option<PathBuf> {
-        if self.agent.from_view {
+        if args.context.from_view {
             return None;
         }
         let Some(OperandValue::Document(target)) = args.operand("document") else {
@@ -87,7 +87,7 @@ impl Signex {
             Ok(file) => file,
             Err(failure) => {
                 let reason = unread(&path, &failure, &self.ui_state.i18n);
-                return self.finish_waiting_command(waiting, &path, move |_| {
+                return self.finish_completed_command(waiting, &path, move |_| {
                     CommandOutcome::Disabled { reason }
                 });
             }
@@ -96,7 +96,7 @@ impl Signex {
         self.refresh_panel_ctx();
         if waiting.command.as_str() == "query_block_diagram" {
             let args = waiting.args.clone();
-            return self.finish_waiting_command(waiting, &path, move |app| {
+            return self.finish_completed_command(waiting, &path, move |app| {
                 app.query_block_diagram_outcome(&args)
             });
         }

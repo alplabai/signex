@@ -253,6 +253,7 @@ mod drag_track_end {
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         }
     }
 
@@ -402,11 +403,96 @@ mod drag_track_end {
             bounds,
             iced::mouse::Cursor::Unavailable,
         );
+        let (message, redraw, status) = released
+            .expect("the release asks for the frame that clears its highlight")
+            .into_inner();
         assert!(
-            released.is_none(),
-            "a sketch-point release publishes nothing"
+            message.is_none() && redraw == iced::window::RedrawRequest::NextFrame,
+            "a sketch-point release publishes nothing, and asks for the frame that clears its highlight"
+        );
+        assert_eq!(
+            status,
+            iced::event::Status::Ignored,
+            "the release is not captured"
         );
         assert!(cstate.drag.is_none(), "the release clears the drag state");
+    }
+
+    /// A drag held on pad `pad_idx` (`usize::MAX`: the empty canvas).
+    fn held_drag(pad_idx: usize, moved: bool) -> super::super::DragState {
+        super::super::DragState {
+            pad_idx,
+            sketch_point: None,
+            sketch_line: None,
+            grab_offset_mm: (1.0, 1.0),
+            last_world: (1.0, 1.0),
+            press_screen: Point::ORIGIN,
+            moved,
+            with_selection: false,
+            press_modifiers: Default::default(),
+        }
+    }
+
+    /// The left release of the drag in `cstate` with no pointer over the
+    /// canvas: no message, not captured, and exactly the next frame (#3968).
+    fn assert_release_only_redraws(fpc: &FootprintCanvas<'_>, cstate: &mut FootprintCanvasState) {
+        let bounds = iced::Rectangle::new(Point::ORIGIN, iced::Size::new(800.0, 600.0));
+        let released = fpc.on_button_released(
+            cstate,
+            &iced::mouse::Button::Left,
+            bounds,
+            iced::mouse::Cursor::Unavailable,
+        );
+        let (message, redraw, status) = released.expect("a frame is asked for").into_inner();
+        assert!(message.is_none(), "{message:?}");
+        assert_eq!(redraw, iced::window::RedrawRequest::NextFrame);
+        assert_eq!(status, iced::event::Status::Ignored);
+        assert!(cstate.drag.is_none(), "the release ends the drag");
+    }
+
+    #[test]
+    fn a_round_pad_resize_release_asks_for_its_frame() {
+        let (sketch, ..) = line_sketch();
+        let state = state_with_tool(SketchTool::Select);
+        let (cache, content) = (canvas::Cache::new(), FootprintContent::empty());
+        let fpc = make_canvas(&state, &content, &sketch, &cache);
+        let mut cstate = FootprintCanvasState {
+            drag: Some(held_drag(0, true)),
+            round_resize_drag: Some(0),
+            ..Default::default()
+        };
+        assert_release_only_redraws(&fpc, &mut cstate);
+        assert!(cstate.round_resize_drag.is_none());
+    }
+
+    #[test]
+    fn a_moved_pad_drag_release_asks_for_its_frame() {
+        let (sketch, ..) = line_sketch();
+        let mut state = state_with_tool(SketchTool::Select);
+        state.mode = EditorMode::Normal;
+        let (cache, content) = (canvas::Cache::new(), FootprintContent::empty());
+        let fpc = make_canvas(&state, &content, &sketch, &cache);
+        let mut cstate = FootprintCanvasState {
+            drag: Some(held_drag(0, true)),
+            ..Default::default()
+        };
+        assert_release_only_redraws(&fpc, &mut cstate);
+    }
+
+    #[test]
+    fn a_collapsed_text_frame_release_asks_for_its_frame() {
+        let (sketch, ..) = line_sketch();
+        let mut state = state_with_tool(SketchTool::Select);
+        state.mode = EditorMode::Normal;
+        state.pads_tool = crate::library::editor::footprint::state::PadsTool::PlaceTextFrame;
+        let (cache, content) = (canvas::Cache::new(), FootprintContent::empty());
+        let fpc = make_canvas(&state, &content, &sketch, &cache);
+        // The release lands where the press did: a frame of no size.
+        let mut cstate = FootprintCanvasState {
+            drag: Some(held_drag(usize::MAX, true)),
+            ..Default::default()
+        };
+        assert_release_only_redraws(&fpc, &mut cstate);
     }
 
     #[test]
@@ -551,6 +637,7 @@ mod wheel_zoom {
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let mut cstate = FootprintCanvasState::default();
         let before = cstate.scale;
@@ -595,6 +682,7 @@ mod wheel_zoom {
             wheel_mode: crate::canvas::WheelMode::Scroll,
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let mut cstate = FootprintCanvasState::default();
         if shift {
@@ -697,6 +785,7 @@ mod initial_fit {
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let mut cstate = FootprintCanvasState::default();
         let event = Event::Window(window::Event::RedrawRequested(std::time::Instant::now()));
@@ -747,6 +836,7 @@ mod initial_fit {
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let mut cstate = FootprintCanvasState::default();
         let message = fpc

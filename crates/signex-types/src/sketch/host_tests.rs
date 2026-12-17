@@ -85,6 +85,7 @@ fn the_bake_targets_of_each_host() {
             K::Keepouts,
             K::Cutouts,
             K::VScores,
+            K::BodyOutline,
         ]
     );
 }

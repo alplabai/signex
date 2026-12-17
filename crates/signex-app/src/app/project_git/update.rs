@@ -51,7 +51,11 @@ impl Signex {
                 Task::none()
             }
             M::AuthorSubmitted { project_id } => self.write_project_author(project_id),
-            M::AuthorWritten { project_id, result } => self.finish_author_write(project_id, result),
+            M::AuthorWritten {
+                project_id,
+                written,
+                result,
+            } => self.finish_author_write(project_id, written, result),
         }
     }
 
@@ -168,10 +172,10 @@ impl Signex {
         };
         let root = project.dir().to_path_buf();
         let repo = self.ui_state.project_git.repo_mut(project_id);
-        let Some(typed) = repo.author_draft.clone() else {
+        let Some(draft) = repo.author_draft.clone() else {
             return Task::none();
         };
-        let typed = typed.trim().to_string();
+        let typed = draft.trim().to_string();
         let author = if typed.is_empty() {
             None
         } else {
@@ -189,13 +193,22 @@ impl Signex {
                 let pair = author.as_ref().map(|(n, e)| (n.as_str(), e.as_str()));
                 write_author(&root, pair).map_err(|e| e.to_string())
             }),
-            move |result| Message::from(ProjectGitMsg::AuthorWritten { project_id, result }),
+            move |result| {
+                Message::from(ProjectGitMsg::AuthorWritten {
+                    project_id,
+                    written: draft,
+                    result,
+                })
+            },
         )
     }
 
+    /// The write landed. The draft is cleared only when it still is the text
+    /// that was written: what was typed meanwhile stays (#3743).
     fn finish_author_write(
         &mut self,
         project_id: ProjectId,
+        written: String,
         result: Result<(), String>,
     ) -> Task<Message> {
         if self.document_state.project_by_id(project_id).is_none() {
@@ -205,7 +218,9 @@ impl Signex {
         let repo = self.ui_state.project_git.repo_mut(project_id);
         match result {
             Ok(()) => {
-                repo.author_draft = None;
+                if repo.author_draft.as_deref() == Some(written.as_str()) {
+                    repo.author_draft = None;
+                }
                 repo.author_problem = None;
                 self.read_project_repo(project_id)
             }

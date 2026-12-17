@@ -94,11 +94,12 @@ pub enum ParameterManagerMsg {
     ColumnHeaderHovered { key: String, is_hovered: bool },
     /// The cell `key` of `symbol_uuid` on `sheet` took (`is_focused`) or
     /// lost the focus. A loss names its cell, so it never clears the cell
-    /// just focused.
+    /// just focused. Every cell holds two of these ready, so the sheet and
+    /// the key are shared copies, one per row and one per column.
     CellFocused {
-        sheet: std::path::PathBuf,
+        sheet: std::sync::Arc<std::path::Path>,
         symbol_uuid: uuid::Uuid,
-        key: String,
+        key: std::sync::Arc<str>,
         is_focused: bool,
     },
     /// One pane of the table scrolled to `x`, `y`; the others follow, so the
@@ -111,6 +112,10 @@ pub enum ParameterManagerMsg {
     /// The table's CSV export and import (#1295), routed to
     /// `app::parameter_io`.
     Io(crate::app::parameter_io::ParameterIoMsg),
+    /// Import Pin Assignments (#1303), routed to `app::pin_import`. It sits
+    /// here beside the CSV import: both read a file into a preview that
+    /// applies as one undo step across the project's sheets.
+    PinImport(crate::app::pin_import::PinImportMsg),
     /// The closed project sheets All sheets lists were read from disk, under
     /// read `generation`; `unread` names each sheet that could not be read,
     /// with why.
@@ -327,6 +332,9 @@ pub enum ErcMsg {
     /// A row of the "Profile" menu was chosen. The menu closes and the row's
     /// action runs as its own message ([`ErcProfileAction::message`]).
     ProfileMenuRowChosen(ErcProfileAction),
+    /// The Layout page, the canvas policy and keepout rows, and View ▸ Show
+    /// Sheet Keepouts (#3666).
+    Layout(crate::app::schematic_layout::LayoutRulesMsg),
 }
 
 /// The rows of the ERC dialog's "Profile" menu (#2413). Each runs the
@@ -374,6 +382,13 @@ pub enum PreferencesMsg {
     Nav(crate::preferences::PrefNav),
     /// Forward an inner Preferences message to the pane handler.
     Inner(crate::preferences::PrefMsg),
+    /// A quit waited for the keyboard shortcuts write a Preferences Save
+    /// started, and it failed or was still running at the limit (#3325):
+    /// the page's edits are kept and the Exit confirm asks.
+    KeymapWriteNotSavedAtQuit,
+    /// A quit waited for the keyboard shortcuts write before its teardown,
+    /// and the write saved (#3325): the quit goes on.
+    KeymapWriteSavedAtQuit,
 }
 
 /// Enable Version Control modal message family (ADR-0001 D3).
@@ -590,6 +605,8 @@ pub enum ExportMsg {
     },
     /// An Export Job run or a PNG export (#1299).
     OutputJob(crate::app::OutputJobMsg),
+    /// The BOM Studio tab (#2793), routed to `dispatch_bom_studio_message`.
+    BomStudio(crate::app::bom_tab::BomStudioMsg),
     /// A block diagram's SVG or PDF export (#2796).
     BlockDiagram(crate::app::BlockDiagramExportMsg),
     /// Export Design Notebook PDF (mockup row 202), routed to
@@ -742,6 +759,9 @@ pub enum EditMsg {
     /// Bottom-up hierarchy (#1276): a sheet symbol from a sheet, and the
     /// sheet entry sync with its preview.
     SheetSync(crate::app::SheetSyncMsg),
+    /// Device Sheet Symbol (#3511): the picker of the open libraries'
+    /// device sheets.
+    DeviceSheet(crate::app::DeviceSheetMsg),
     /// A power rail rename's sheet reads finished (mockup row 45).
     RailRename(crate::app::RailRenameMsg),
     /// Schematic tables (#1300): contents sheet, CSV, cell edits.
@@ -749,9 +769,13 @@ pub enum EditMsg {
     /// Images as project assets (#1116): Place ▸ Graphic…, the picture
     /// reads and the copy into the project on save.
     Images(crate::app::ImagesMsg),
+    /// Timing diagrams on a sheet (#3522): drawings landed, the scale grip.
+    Timing(crate::app::TimingMsg),
     /// Named unions (mockup row 158): the canvas menu rows, the keymap and the Create
     /// Union popover.
     Unions(crate::app::unions::UnionsMsg),
+    /// The Modules panel and the canvas Module menu (#3666).
+    Modules(crate::app::schematic_layout::ModulesMsg),
     /// A Smart Paste dialog event (mockup row 155).
     SmartPasteDialog(crate::smart_paste::SmartPasteMsg),
 }

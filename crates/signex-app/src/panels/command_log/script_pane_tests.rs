@@ -208,3 +208,25 @@ fn clear_turns_the_document_filter_off() {
     assert_eq!(app.ui_state.command_log.log.filters.document, None);
     assert!(app.ui_state.command_log.log.documents().is_empty());
 }
+
+/// The view filters the log once: the picked rows come out of the rows it
+/// already lists, oldest first, and a picked row the filters hide stays out.
+#[test]
+fn the_picked_rows_come_from_the_listed_rows() {
+    let mut state = super::CommandLogState::default();
+    for command in ["rotate", "place_junction", "rotate"] {
+        state.log.record(agent_row(command, json!({})));
+    }
+    state.pick_row(1);
+    state.toggle_row(3);
+    state.toggle_row(2);
+    state.log.filters.query = "rot".into();
+    let visible = state.log.visible();
+    let picked = state.picked_among(&visible);
+    assert_eq!(picked.iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 3]);
+    assert!(
+        picked
+            .iter()
+            .all(|p| visible.iter().any(|v| std::ptr::eq(*p, *v)))
+    );
+}

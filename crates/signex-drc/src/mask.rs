@@ -10,13 +10,13 @@
 use std::collections::HashMap;
 
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_layer::BoardSide;
+use signex_types::pcb_layer::{BoardSide, CopperLayer};
 use signex_types::pcb_pad_mask::MaskKind;
 use signex_types::pcb_route_attrs::ViaMaskSide;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, layer_mask, mm_to_nm, pad_layers, pad_world_center, track_shape,
-    via_layers, via_shape,
+    ItemRef, PointNm, Shape, layer_bit, layer_mask, mm_to_nm, pad_layers, pad_world_center,
+    track_shape, via_layers, via_removed_layers, via_shape,
 };
 
 use crate::limits::Object;
@@ -48,11 +48,12 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
             continue;
         }
         let gap = shapes[i].separation(&shapes[j]);
-        let width = gap.distance_nm();
-        if width <= 0 || !gap.is_under(*limit) {
+        if !gap.is_under(*limit) {
             continue;
         }
-        let width = width.min(limit - 1);
+        // Overlap was excluded above. A positive strip below 1 nm is
+        // still a sliver even though its reported width rounds down to 0.
+        let width = gap.distance_nm();
         let (a, b) = (&openings[i], &openings[j]);
         let mut items = vec![a.owner, b.owner];
         items.sort_unstable();
@@ -88,17 +89,25 @@ pub(crate) fn openings(board: &PcbBoard) -> Vec<Piece> {
         let Ok(Shape::Disc { center, radius }) = via_shape(via) else {
             continue;
         };
+        let removed = via_removed_layers(via);
         let sides = [
-            (via.attributes.top, BoardSide::Top),
-            (via.attributes.bottom, BoardSide::Bottom),
+            (via.attributes.top, BoardSide::Top, CopperLayer::Top),
+            (
+                via.attributes.bottom,
+                BoardSide::Bottom,
+                CopperLayer::Bottom,
+            ),
         ];
-        for (mask, side) in sides {
+        for (mask, side, copper) in sides {
             if mask.tented {
                 continue;
             }
             let grow = manual_nm(mask.expansion.manual_mm()).unwrap_or(0);
             let drill = mm_to_nm(via.drill, "via drill").unwrap_or(0) / 2;
-            let base = if via.attributes.from_hole_edge {
+            // A side whose ring was removed (#3499) opens round the bare
+            // barrel: from the hole's edge.
+            let bare = removed & (1 << layer_bit(copper)) != 0;
+            let base = if via.attributes.from_hole_edge || bare {
                 drill
             } else {
                 radius
@@ -253,7 +262,7 @@ fn pad_expansions(
                     footprint: footprint.uuid,
                     pad: pad.uuid,
                 },
-                net: pad.net.as_ref().map_or(0, |n| n.number),
+                net: pad.net_number(),
                 layers: pad_layers(footprint, pad),
                 at,
             };

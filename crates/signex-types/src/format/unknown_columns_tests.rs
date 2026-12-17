@@ -88,6 +88,7 @@ fn two_row_board() -> PcbBoard {
             net: 1,
             locked: false,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             via_type: ViaType::Through,
         });
     }

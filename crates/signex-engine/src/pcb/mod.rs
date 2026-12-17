@@ -19,10 +19,17 @@ mod command;
 pub mod component;
 pub mod component_edit;
 pub mod designators;
+pub mod dimension_edges;
+pub mod dimension_follow;
 pub mod dimension_refit;
+#[cfg(test)]
+mod dimension_refit_kinds_tests;
+#[cfg(test)]
+mod dimension_refit_pads_tests;
 #[cfg(test)]
 mod dimension_refit_tests;
 pub mod draw;
+mod draw_dimension_kinds;
 mod draw_free;
 #[cfg(test)]
 mod draw_free_tests;
@@ -61,12 +68,15 @@ mod setup;
 pub mod similar;
 pub mod snap;
 mod snap_curves;
+mod snap_placed;
 mod snap_points;
 mod stack;
 pub mod stack_edit;
 pub mod via_type_store;
 pub mod via_types;
 
+#[cfg(test)]
+mod board_revision_tests;
 #[cfg(test)]
 mod board_sketch_tests;
 #[cfg(test)]
@@ -79,6 +89,10 @@ mod footprint_cutouts_tests;
 mod grid_tests;
 #[cfg(test)]
 mod pad_shape_tests;
+#[cfg(test)]
+mod pad_uuid_restore_tests;
+#[cfg(test)]
+mod perf_next6_tests;
 #[cfg(test)]
 mod replace_tests;
 #[cfg(test)]
@@ -96,6 +110,7 @@ pub use error::BoardCommandError;
 pub use footprint::FootprintFace;
 pub use footprint_content::FootprintText;
 pub use items::{BoardItem, BoardItemId, RemovedItem};
+pub use provenance::BoardAtRevisionError;
 pub use replace::FootprintPad;
 pub use replay_guard::BoardReplayGuard;
 pub use stack::{ItemLayerSizes, StackSnapshot, items_on_layer};

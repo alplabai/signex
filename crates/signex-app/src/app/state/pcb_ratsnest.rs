@@ -4,15 +4,20 @@
 //! through the fills, and the canvas draws the same fills.
 //!
 //! The lines and fills come from `pcb-geom`; drawing them is
-//! `signex-renderer`'s.
+//! `signex-renderer`'s. They are worked out off the update loop by the
+//! board job (#3971, `pcb_board_job`); [`PcbRatsnest::refresh`] is the
+//! same work run inline.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use pcb_geom::{ConnectionCounts, PointNm, RatLine, RouteRats, ZoneFills};
 use signex_renderer::pcb::PcbSnapshot;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
+
+use super::pcb_board_job::{BoardJob, BoardJobs, BoardWorked};
 
 /// A board and the revision of it the lines were computed for.
 pub(crate) type RatsnestKey = (PathBuf, u64);
@@ -28,41 +33,79 @@ pub(crate) struct RouteRatsKey {
 
 #[derive(Debug, Default)]
 pub struct PcbRatsnest {
-    key: Option<RatsnestKey>,
+    pub(super) key: Option<RatsnestKey>,
     lines: Vec<RatLine>,
     /// The routed net's pads split by the route's start (Caner,
     /// 2026-11-21): the board leaves out the lines from the start's copper
     /// while the route is drawn, and the route draws one from its end.
     route: Option<(RouteRatsKey, RouteRats)>,
     /// The pour fills of the board the lines were computed for.
-    fills: ZoneFills,
+    pub(super) fills: Arc<ZoneFills>,
+    /// That board: the next refresh refills from it only the pours its
+    /// changes can reach (#3957).
+    pub(super) board: Option<Arc<PcbBoard>>,
+    /// The board the fills and lines are of, at whatever revision; kept
+    /// past [`Self::invalidate`], so a Repour draws the old copper until
+    /// the new lands.
+    held: Option<PathBuf>,
     /// Hidden net numbers per board: a net number means nothing off its board.
     hidden_nets: BTreeMap<PathBuf, BTreeSet<u32>>,
     /// The status bar's Routed and Unrouted counts (#2460) of every board
     /// the lines were computed for, with that board's revision: a board
     /// shown in its own window keeps its counts while another is in view.
-    counts: BTreeMap<PathBuf, (u64, ConnectionCounts)>,
+    pub(super) counts: BTreeMap<PathBuf, (u64, ConnectionCounts)>,
     /// Per board, the pockets Messages was already told take the copper
     /// of every layer (#3206), so it is told once per pocket.
     told_pockets: BTreeMap<PathBuf, BTreeSet<Uuid>>,
+    /// The board jobs in flight (#3971).
+    pub(super) jobs: BoardJobs,
 }
 
 impl PcbRatsnest {
     /// Recompute the pour fills and the lines unless `key` is the board they
     /// were computed for. A `None` key (a board with no revision) always
-    /// recomputes. The one place a board's fills are refreshed, and with
-    /// them the board's connection counts.
+    /// recomputes. The board job's work, run inline: where the job does
+    /// not run (`BoardJobs::inline`) and for a board with no revision.
     pub(crate) fn refresh(&mut self, key: Option<RatsnestKey>, board: &PcbBoard) {
         if key.is_some() && key == self.key {
             return;
         }
-        self.fills = pcb_geom::zone_fills(board);
-        self.lines = pcb_geom::ratsnest_with_fills(board, &self.fills);
+        let base = match &key {
+            Some((path, _)) => self.refill_base_for(path),
+            None => self.refill_base(),
+        };
+        let job = BoardJob::new(board.clone(), base);
+        self.install(key, job.run());
+    }
+
+    /// The board and fills a job refills from: the last installed.
+    pub(super) fn refill_base(&self) -> Option<(Arc<PcbBoard>, Arc<ZoneFills>)> {
+        let board = self.board.as_ref()?;
+        Some((Arc::clone(board), Arc::clone(&self.fills)))
+    }
+
+    /// Hold `worked` as the fills, lines and board of `key`, with its
+    /// counts when `key` names a revision.
+    pub(super) fn install(&mut self, key: Option<RatsnestKey>, worked: BoardWorked) {
         if let Some((path, revision)) = &key {
-            let counts = pcb_geom::connection_counts(board, &self.lines);
-            self.counts.insert(path.clone(), (*revision, counts));
+            self.counts.insert(path.clone(), (*revision, worked.counts));
         }
+        self.held = key.as_ref().map(|(path, _)| path.clone());
+        self.fills = worked.fills;
+        self.board = Some(worked.board);
+        self.lines = worked.lines;
         self.key = key;
+    }
+
+    /// The fills held, if they are of the board at `path` (at any
+    /// revision); never another board's.
+    pub(crate) fn fills_of(&self, path: &Path) -> Option<&ZoneFills> {
+        self.holds(path).then_some(&*self.fills)
+    }
+
+    /// Whether the fills and lines held are of the board at `path`.
+    pub(crate) fn holds(&self, path: &Path) -> bool {
+        self.held.as_deref() == Some(path)
     }
 
     /// The connection counts of the board at `path`, if they were computed
@@ -100,13 +143,22 @@ impl PcbRatsnest {
     /// The pour fills held, if they are those of `key` (that board at that
     /// revision); `None` before they are computed for it.
     pub(crate) fn fills_for(&self, key: &RatsnestKey) -> Option<&ZoneFills> {
-        (self.key.as_ref() == Some(key)).then_some(&self.fills)
+        (self.key.as_ref() == Some(key)).then_some(&*self.fills)
     }
 
     /// Forget which board revision the lines and fills are of, so the next
-    /// refresh computes them again (Repour, #2216).
-    pub(crate) fn invalidate(&mut self) {
-        self.key = None;
+    /// refresh computes them again (Repour of the board at `path`, #2216).
+    /// That board's failed job is tried again; its job in flight lands
+    /// unused, and the next one, started once it landed, fills whole.
+    /// The fills held for another board stay, its refill base too; the
+    /// Repoured board's next fill is whole all the same, never refilled
+    /// from that other board.
+    pub(crate) fn invalidate(&mut self, path: &Path) {
+        if self.holds(path) {
+            self.key = None;
+            self.board = None;
+        }
+        self.jobs.void(path);
     }
 
     /// How many nets of `board` have their ratsnest hidden.
@@ -167,11 +219,15 @@ impl PcbRatsnest {
 
     /// Split the routed net's pads for the route `key` describes on `board`
     /// (the board that key names). Reads the fills held when they are this
-    /// revision's.
+    /// revision's; no split while the board job of that revision failed.
     pub(crate) fn set_route(&mut self, key: RouteRatsKey, board: &PcbBoard) {
         let fresh;
         let fills = match self.fills_for(&key.board) {
             Some(fills) => fills,
+            None if self.job_failed(&key.board) => {
+                self.route = None;
+                return;
+            }
             None => {
                 fresh = pcb_geom::zone_fills(board);
                 &fresh
@@ -229,6 +285,7 @@ mod tests {
             custom_outline: Vec::new(),
             rotation: 0.0,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             net_locked: false,
             thermal: Default::default(),
             mask: Default::default(),

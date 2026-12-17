@@ -2,7 +2,7 @@
 //! operands through the real `signex-cli` binary, with the default `edit`
 //! capability, answer with JSON and write no file.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use support::{fixture, jsonl, run_cli, snapshot, temp_root};

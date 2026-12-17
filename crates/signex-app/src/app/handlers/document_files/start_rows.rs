@@ -29,7 +29,7 @@ impl Signex {
         iced::Task::perform(
             async move {
                 let shown = path.clone();
-                let result = tokio::task::spawn_blocking(move || {
+                let result = crate::io_ports::worker::run_job(move || {
                     opener.reveal(&shown).map_err(|error| error.to_string())
                 })
                 .await
@@ -100,6 +100,7 @@ impl Signex {
                     return StartScreenMsg::ProjectLocated { old, located: None };
                 };
                 let checked = picked.clone();
+                // ast-grep-ignore: no-raw-blocking-spawn (located_project does file IO itself; census edit rule)
                 match tokio::task::spawn_blocking(move || located_project(checked)).await {
                     Ok(located) => StartScreenMsg::ProjectLocated {
                         old,

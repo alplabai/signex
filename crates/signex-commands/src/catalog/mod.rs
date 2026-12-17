@@ -42,9 +42,13 @@ mod properties;
 mod query;
 mod reuse;
 mod route_operands;
+// #3666: the project's layout rules and modules.
+mod schematic_layout;
 mod search;
 mod selection;
 mod start_screen;
+// #3522: a timing lane bound to a net, and a sheet's timing diagrams.
+mod timing_lanes;
 mod tool;
 mod transform;
 mod variant_operands;
@@ -269,10 +273,11 @@ pub struct CommandMetadata {
     /// behind its enablement gate (#2470, #2987). Defaults to `false`.
     pub picks_own_project: bool,
     /// The capability group the command needs when its flags and category do
-    /// not already say: a file write (`save`), an export outside the
+    /// not already say: a read, a file write (`save`), an export outside the
     /// `reports` category, a `reports` row that only reads, running
     /// notebook cells. `None`: [`crate::capability::capability_of`] derives
-    /// it from `mutates_doc`, the category and `needs_network` (#2959).
+    /// it from `mutates_doc`, the category and `needs_network` (#2959), and
+    /// a built-in row none of them classes is unclassified (ADR-0008 D7).
     pub capability: Option<crate::capability::Capability>,
     /// The answer keys that hold file paths or name documents, so a front end
     /// that shows the answer outside the project folder (the CLI's scrub)
@@ -364,6 +369,7 @@ const TABLES: &[&[CommandMetadata]] = &[
     wiring::WIRING,
     drawing::DRAWING,
     images::IMAGES,
+    timing_lanes::TIMING_LANES,
     tool::TOOL,
     hierarchy::HIERARCHY,
     annotate::ANNOTATE,
@@ -384,6 +390,7 @@ const TABLES: &[&[CommandMetadata]] = &[
     notebook::NOTEBOOK,
     bom::BOM,
     start_screen::START_SCREEN,
+    schematic_layout::SCHEMATIC_LAYOUT,
 ];
 
 /// Flattened iterator over every command's metadata, across all groups, in
@@ -505,6 +512,7 @@ const GLOBAL_COMMANDS: &[&str] = &[
     "open_library_browser",
     "open_net_inspector",
     "open_compiled_design",
+    "open_annotations_panel",
     "show_current_command_hotkeys",
     "show_current_command_shortcuts",
     "toggle_floating_panels",
@@ -632,6 +640,18 @@ mod tests {
                 required_contexts(&command),
                 Some(&[ShortcutContext::Schematic, ShortcutContext::Pcb][..]),
                 "{id}"
+            );
+        }
+    }
+
+    /// #3451: shortcuts are edited only in the desktop Preferences; the
+    /// headless catalog carries no key-editing command.
+    #[test]
+    fn the_catalog_has_no_keymap_editing_commands() {
+        for id in ["keymap_assign", "keymap_clear"] {
+            assert!(
+                metadata_for_str(id).is_none(),
+                "{id} is still in the catalog"
             );
         }
     }
@@ -787,6 +807,8 @@ mod tests {
             ("notebook.rs", include_str!("notebook.rs")),
             ("bom.rs", include_str!("bom.rs")),
             ("start_screen.rs", include_str!("start_screen.rs")),
+            ("timing_lanes.rs", include_str!("timing_lanes.rs")),
+            ("schematic_layout.rs", include_str!("schematic_layout.rs")),
         ];
 
         let mut missing: Vec<String> = Vec::new();

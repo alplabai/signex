@@ -249,15 +249,11 @@ fn framed<'a>(rows: Column<Element<'a, Message>>, tokens: &ThemeTokens) -> Eleme
             .height(Length::Fixed(LIST_H)),
     )
     .width(Length::Fill)
-    .style(move |_: &iced::Theme| container::Style {
-        border: iced::Border {
-            width: 1.0,
-            color: edge,
-            radius: crate::styles::Radii::GRAPHITE.button.into(),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::framed(
+        None,
+        edge,
+        crate::styles::Radii::GRAPHITE.button,
+    ))
     .boxed()
 }
 

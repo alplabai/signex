@@ -289,10 +289,10 @@ fn eval_div_length_by_length_with_unit_conversion() {
 
 #[test]
 fn eval_mod_length_by_length() {
-    // 7mm mod 3mm → 1 (Dimensionless)
+    // 7mm mod 3mm → 1mm: the remainder keeps the dividend's unit
     let e = bin(BinOp::Mod, lit_mm(7.0), lit_mm(3.0));
     let q = eval(&e, &EvalContext::default()).unwrap();
-    assert_eq!(q.unit, Unit::Dimensionless);
+    assert_eq!(q.unit, Unit::Mm);
     assert!((q.value - 1.0).abs() < EPS);
 }
 

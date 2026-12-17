@@ -31,13 +31,24 @@ pub fn move_selected(sym: &mut Symbol, sel: Option<SymbolSelection>, x: f64, y: 
 /// units' items stay put. Field positions follow the policy documented
 /// on [`move_multiple`]. The caller computes the delta and snaps it.
 pub fn move_all(sym: &mut Symbol, view: PartView, dx: f64, dy: f64) {
-    let pins: Vec<usize> = (0..sym.pins.len())
-        .filter(|&i| pin_on_part(&sym.pins[i], view))
-        .collect();
-    let graphics: Vec<usize> = (0..sym.graphics.len())
-        .filter(|&i| graphic_on_part(&sym.graphics[i], view))
-        .collect();
-    move_multiple(sym, &pins, &graphics, dx, dy);
+    if let Some((pins, graphics)) = selected_items(sym, &Some(SymbolSelection::All), view) {
+        move_multiple(sym, &pins, &graphics, dx, dy);
+    }
+}
+
+/// Whether `indices` names every one of `len` items. Checks the count
+/// first so the common partial selection costs nothing.
+fn covers_every_index(len: usize, indices: &[usize]) -> bool {
+    if indices.len() < len {
+        return false;
+    }
+    let mut seen = vec![false; len];
+    for &i in indices {
+        if let Some(slot) = seen.get_mut(i) {
+            *slot = true;
+        }
+    }
+    seen.into_iter().all(|hit| hit)
 }
 
 /// Shift only the specified pins and graphics by `(dx, dy)` mm.
@@ -68,8 +79,8 @@ pub fn move_multiple(
 ) {
     let has_body = !sym.pins.is_empty() || !sym.graphics.is_empty();
     let covers_symbol = has_body
-        && (0..sym.pins.len()).all(|i| pin_indices.contains(&i))
-        && (0..sym.graphics.len()).all(|i| graphic_indices.contains(&i));
+        && covers_every_index(sym.pins.len(), pin_indices)
+        && covers_every_index(sym.graphics.len(), graphic_indices);
     for &i in pin_indices {
         if let Some(pin) = sym.pins.get_mut(i) {
             pin.position[0] += dx;
@@ -104,63 +115,30 @@ pub fn move_multiple(
 pub fn align_selected_to_grid(
     sym: &mut Symbol,
     sel: &Option<SymbolSelection>,
+    view: PartView,
     step_mm: f64,
 ) -> bool {
     let step = step_mm.max(1e-6);
-    match sel {
-        Some(SymbolSelection::Pin(idx)) => match sym.pins.get_mut(*idx) {
-            Some(pin) => {
-                let before = pin.position;
-                snap_pin_to_grid(pin, step);
-                pin.position != before
-            }
-            None => false,
-        },
-        Some(SymbolSelection::Graphic(idx)) => match sym.graphics.get_mut(*idx) {
-            Some(g) => {
-                let before = g.kind.clone();
-                snap_graphic_to_grid(&mut g.kind, step);
-                g.kind != before
-            }
-            None => false,
-        },
-        Some(SymbolSelection::Multiple {
-            pin_indices,
-            graphic_indices,
-        }) => {
-            let mut changed = false;
-            for &i in pin_indices {
-                if let Some(pin) = sym.pins.get_mut(i) {
-                    let before = pin.position;
-                    snap_pin_to_grid(pin, step);
-                    changed |= pin.position != before;
-                }
-            }
-            for &i in graphic_indices {
-                if let Some(g) = sym.graphics.get_mut(i) {
-                    let before = g.kind.clone();
-                    snap_graphic_to_grid(&mut g.kind, step);
-                    changed |= g.kind != before;
-                }
-            }
-            changed
+    // `All` names the active unit's items only, as everywhere else.
+    let Some((pins, graphics)) = selected_items(sym, sel, view) else {
+        return false;
+    };
+    let mut changed = false;
+    for &i in &pins {
+        if let Some(pin) = sym.pins.get_mut(i) {
+            let before = pin.position;
+            snap_pin_to_grid(pin, step);
+            changed |= pin.position != before;
         }
-        Some(SymbolSelection::All) => {
-            let mut changed = false;
-            for pin in sym.pins.iter_mut() {
-                let before = pin.position;
-                snap_pin_to_grid(pin, step);
-                changed |= pin.position != before;
-            }
-            for g in sym.graphics.iter_mut() {
-                let before = g.kind.clone();
-                snap_graphic_to_grid(&mut g.kind, step);
-                changed |= g.kind != before;
-            }
-            changed
-        }
-        Some(SymbolSelection::Field(_)) | None => false,
     }
+    for &i in &graphics {
+        if let Some(g) = sym.graphics.get_mut(i) {
+            let before = g.kind.clone();
+            snap_graphic_to_grid(&mut g.kind, step);
+            changed |= g.kind != before;
+        }
+    }
+    changed
 }
 
 fn snap_pin_to_grid(pin: &mut SymbolPin, step: f64) {
@@ -516,6 +494,32 @@ mod tests {
         assert_eq!(s.pins[0].position, [2.54, 0.0]);
         assert_eq!(s.pins[1].position, [40.0, 0.0]);
         assert_eq!(s.designator_pos, Some([0.0, 7.62]));
+    }
+
+    #[test]
+    fn align_with_select_all_snaps_only_the_active_unit() {
+        let mut s = two_unit_symbol();
+        s.pins[0].position = [0.3, 0.0];
+        s.pins[1].position = [40.3, 0.0];
+
+        let changed = align_selected_to_grid(
+            &mut s,
+            &Some(SymbolSelection::All),
+            PartView::normal(2),
+            1.27,
+        );
+
+        assert!(changed);
+        assert_eq!(s.pins[0].position, [0.3, 0.0], "hidden unit 1 untouched");
+        assert_ne!(s.pins[1].position, [40.3, 0.0], "active unit 2 snapped");
+    }
+
+    #[test]
+    fn covers_every_index_needs_each_one_named() {
+        assert!(covers_every_index(3, &[2, 0, 1]));
+        assert!(!covers_every_index(3, &[0, 0, 1]), "right count, a gap");
+        assert!(!covers_every_index(3, &[0, 1]));
+        assert!(covers_every_index(0, &[]));
     }
 
     #[test]

@@ -24,7 +24,7 @@ use signex_types::schematic::SheetOrientation;
 use thiserror::Error;
 
 use crate::expression::{ExpressionTables, build_expression_tables, sheet_cell_value};
-use crate::template::TemplateId;
+use crate::template::Template;
 use crate::{ExportContext, Exporter, SubstitutionContext};
 
 pub mod block_diagram;
@@ -40,6 +40,7 @@ pub(crate) mod layout;
 mod links;
 pub(crate) mod optional_content;
 mod page;
+mod page_list;
 mod page_setup;
 pub mod palette;
 mod subset;
@@ -50,6 +51,7 @@ pub(crate) mod variant_tag;
 mod watermark;
 
 pub use optional_content::{PdfLayer, PdfLayerVisibility};
+pub use page_list::{parse_page_list, parse_page_range};
 pub use page_setup::{
     MAX_PAGE_EDGE_MM, MAX_SCALE_PERCENT, MIN_CUSTOM_EDGE_MM, MIN_PRINTABLE_MM, MarginEdge,
     MarginUpdate, PageSetupError, PageSizeKind, PdfScaleMode, parse_custom_edge_mm, parse_mm,
@@ -70,6 +72,10 @@ use surface::{PdfSurface, write_alpha_states};
 /// 1 mm in PDF points (1 pt = 1/72 inch).
 const MM_TO_PT: f64 = 72.0 / 25.4;
 
+/// The DPI the Export PDF dialog's Medium quality writes to
+/// [`PdfOptions::dpi`], and the headless batch export's fixed value.
+pub const MEDIUM_QUALITY_DPI: f32 = 300.0;
+
 pub struct PdfExporter;
 
 #[derive(Debug, Clone)]
@@ -78,7 +84,11 @@ pub struct PdfOptions {
     pub orientation: SheetOrientation,
     pub colour_mode: ColourMode,
     pub page_range: PageRange,
-    pub sheet_template: Option<TemplateId>,
+    /// The frame template each page draws its frame and title block with,
+    /// by [`crate::SheetSnapshot::path`] (#3510); a page not listed draws
+    /// [`Template::standard`]. The app fills it from each sheet's
+    /// `page_template`.
+    pub sheet_templates: std::collections::HashMap<std::path::PathBuf, Template>,
     pub margins: Margins,
     pub scale: PdfScale,
     pub include_title_block: bool,
@@ -97,8 +107,8 @@ pub struct PdfOptions {
     /// preview/export modal can pin this to a specific variant
     /// without mutating the project's active variant.
     pub variant: Option<String>,
-    /// Use Altium-style "physical structure" expansion: logical
-    /// sheets expand to physical sheets named after the variant.
+    /// Use "physical structure" expansion: logical sheets expand to
+    /// physical sheets named after the variant.
     /// Today it controls the title block's `${VARIANT}` token and
     /// the bookmark sheet titles; full per-instance sheet rewriting
     /// lands once signex-types models per-variant component data.
@@ -147,6 +157,13 @@ pub struct PdfOptions {
     pub include_diff_pairs: bool,
     pub include_notes: bool,
     pub include_collapsed_notes: bool,
+    /// The sheets' timing diagrams (#3522), as vector with their text as
+    /// outlines. On by default.
+    pub include_timing_diagrams: bool,
+    /// The last source of each timing diagram that drew (#3522): a diagram
+    /// whose source no longer reads prints from it, greyed. The app passes
+    /// what its canvas last drew; empty prints such a diagram's empty frame.
+    pub timing_last_good: crate::timing::TimingLastGood,
     /// Bookmark target zoom level for component / net jumps inside the
     /// PDF reader. Range 0.0 (Far) → 1.0 (Close).
     pub bookmark_zoom: f32,
@@ -234,6 +251,9 @@ pub struct PdfOutput {
     /// Rich notes printed as their source because their compile was stopped
     /// at its limit or found no free slot (#3248); the caller should warn.
     pub unfinished_notes: usize,
+    /// Timing diagrams whose source did not draw, printed greyed (#3522),
+    /// in page order; the export summary lists them.
+    pub broken_timing_diagrams: Vec<crate::timing::BrokenTiming>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -293,7 +313,7 @@ impl Default for PdfOptions {
             orientation: SheetOrientation::Landscape,
             colour_mode: ColourMode::Colour,
             page_range: PageRange::All,
-            sheet_template: None,
+            sheet_templates: std::collections::HashMap::new(),
             margins: Margins {
                 top_mm: 10.0,
                 right_mm: 10.0,
@@ -320,6 +340,8 @@ impl Default for PdfOptions {
             include_diff_pairs: false,
             include_notes: true,
             include_collapsed_notes: false,
+            include_timing_diagrams: true,
+            timing_last_good: Default::default(),
             bookmark_zoom: 0.5,
             generate_nets_info: true,
             bookmark_pins: true,
@@ -562,11 +584,15 @@ impl Exporter for PdfExporter {
             blank_images: image_objects.blanks(),
             table_links: row_links,
             unfinished_notes: contents.iter().map(|page| page.unfinished_notes).sum(),
+            broken_timing_diagrams: (contents.iter())
+                .flat_map(|page| page.broken_timing.iter().cloned())
+                .collect(),
         })
     }
 }
 
 mod content;
+pub(crate) use content::drawn_text_width_pt;
 #[cfg(test)]
 mod cross_ref_tests;
 #[cfg(test)]

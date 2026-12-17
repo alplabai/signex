@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use super::TabInfo;
 
 mod agent_edits;
+mod benches;
 mod board_3d;
 mod board_net_classes;
 mod board_project;
@@ -13,34 +14,48 @@ mod bom_preview;
 mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
+mod channel_views;
+mod confine;
+mod consent;
+#[cfg(test)]
+mod consent_tests;
 pub(crate) mod cross_select;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
 mod document;
 mod document_load;
+pub(crate) mod document_memos;
 mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
+mod erc_run;
 mod error_notice;
 #[cfg(test)]
 mod error_notice_tests;
+mod exclude_saves;
 mod fast_grids;
+mod footprint_owner;
+mod history_restore;
 mod interaction;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
 pub(crate) mod library_entry;
 mod link_policy;
+mod machine_rules;
 pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
 mod omitted_page;
+mod output_jobs;
+mod owed_sketch;
 pub(crate) mod ownership_index;
 mod pane_canvases;
 mod parameter_table;
-mod path_key;
 mod pcb_board;
+mod pcb_board_job;
+mod pcb_board_job_slot;
 mod pcb_drc;
 pub(crate) mod pcb_edit;
 pub(crate) mod pcb_query;
@@ -58,12 +73,16 @@ pub(crate) mod project_case;
 mod project_extension_data;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
+mod project_modules;
 mod project_task;
+mod quit_wait_unsaved;
 mod reference_policy;
+mod revisions;
 mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
 pub(crate) mod scope;
+mod setup_profile_names;
 pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
@@ -79,10 +98,11 @@ mod window_scales;
 mod window_sizes;
 mod window_tab;
 
-pub use crate::app::core::case_fold::CaseFold;
+pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::JoinedSheet;
+pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
@@ -98,14 +118,19 @@ pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResize
 pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
+pub use exclude_saves::ExcludeSaves;
+pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
-pub use keymap_writing::{KeymapWriting, WriteEnded};
+pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
-pub(crate) use pcb_drc::{DrcDone, DrcInput};
+#[cfg(test)]
+pub(crate) use pcb_board_job::tests::poured_board;
+pub(crate) use pcb_board_job::{BoardWorked, Landed};
+pub(crate) use pcb_board_job_slot::JobTicket;
 pub(crate) use pcb_ratsnest::{PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,
@@ -123,9 +148,11 @@ pub use placement::{
     LastPlacement, PasteCounters, PlacementKind, PlacementSession, SheetPlacementPause,
 };
 pub use preview::{PdfQuality, PreviewState};
-pub use profile_update::PendingProfileUpdate;
+pub use profile_update::{PendingProfileUpdate, layout_differs};
+pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
+pub use signex_types::path_key::CaseFold;
 pub use tab_placements::{TabPlacements, default_placement};
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
 
@@ -146,11 +173,14 @@ pub struct Signex {
     /// The local agent listener's runtime state (#1924); inert while the
     /// "Allow agent connections" preference is off.
     pub(crate) agent: crate::app::agent::AgentState,
-    /// The pan/zoom frame bench (#2472); `None` unless the process was
-    /// started with `SIGNEX_BENCH_PAN_ZOOM` set.
-    pub(crate) pan_zoom_bench: Option<crate::pan_zoom_bench::PanZoomBench>,
+    /// The bench the process was started for, if any.
+    pub(crate) benches: Benches,
     /// The extensions the binary installed (#2495); none in Community.
     pub(crate) extensions: crate::extension::ExtensionHost,
+    /// The configurator's one person (ADR-0008 D17): the acting user this
+    /// app's own transports stamp on their requests. Adapter state; the core
+    /// only sees the subjects stamped with it.
+    pub(crate) configured_person: signex_io::ActorId,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
@@ -211,12 +241,15 @@ pub struct NetColorCustomState {
     pub hex: Option<String>,
 }
 
+/// The custom net colour a fresh picker opens on.
+pub(crate) const NET_COLOR_SEED: iced::Color = iced::Color::from_rgb(0.40, 0.40, 0.93);
+
 impl Default for NetColorCustomState {
     fn default() -> Self {
         Self {
             show: false,
-            draft: iced::Color::from_rgb(0.40, 0.40, 0.93),
-            draft_at_open: iced::Color::from_rgb(0.40, 0.40, 0.93),
+            draft: NET_COLOR_SEED,
+            draft_at_open: NET_COLOR_SEED,
             net: None,
             sheet: None,
             hex: None,
@@ -290,6 +323,9 @@ pub enum ModalId {
     /// Import Parameters (#1295): the changes a CSV file makes, to apply.
     /// Like the Parameter Manager it only ever opens as its own window.
     ParameterImport,
+    /// Import Pin Assignments (#1303): the pins a file names, to label.
+    /// Like Import Parameters it only ever opens as its own window.
+    PinImport,
     // Reserved for future draggable modals — wired in when each dialog's
     // header gets a drag hook.
     Preferences,
@@ -414,6 +450,11 @@ pub struct PdfExportRequest {
 }
 
 pub struct DocumentState {
+    /// Who may act, and the subject step of admission (ADR-0008 D6, D7).
+    pub(crate) admission: crate::app::core::ports::admission::Admission,
+    /// The open consent tickets (ADR-0008 D7): only this state's ticket
+    /// operations (`state/consent.rs`) call them.
+    pub(crate) consents: crate::app::core::ports::admission::ConsentTickets,
     /// Document ids a document cannot say itself: project files not loaded,
     /// and the order documents were first seen in (#2172).
     pub document_ids: crate::app::core::document_ids::DocumentIds,
@@ -447,6 +488,12 @@ pub struct DocumentState {
     /// Cached sheet-path -> owning-project index, rebuilt when its inputs
     /// change (#1470); see `state/ownership_index.rs`.
     pub(crate) ownership: std::cell::RefCell<Option<ownership_index::OwnershipIndex>>,
+    /// The `.snxlib` files of the libraries open in the app, a footprint's
+    /// owner reads (#3803, `state/footprint_owner.rs`). Handed over by the
+    /// shell at the start of each update and each headless command, and
+    /// before the end-of-update revision tracker
+    /// (`Signex::sync_open_library_files`).
+    pub(crate) open_library_files: Vec<PathBuf>,
     /// Projects already told (once per open) that an ERC run fell back to this
     /// machine's preferences because they store no rule set (#1085).
     pub erc_fallback_noted: std::collections::HashSet<ProjectId>,
@@ -565,6 +612,15 @@ pub struct DocumentState {
     pub agent_edits: AgentEdits,
     /// The last runs of `check_erc`, for a later run's baseline (#2199).
     pub(crate) check_runs: crate::app::core::check_runs::CheckRuns,
+    /// The schematic ERC run in flight and the newest results (#2448);
+    /// written through `state/erc_run.rs`.
+    pub erc: crate::app::core::checks::erc::ErcRun,
+    /// The machine's rule set from the `User Default` profile (#1608,
+    /// #2448); written through `state/machine_rules.rs`.
+    pub machine_rules: crate::app::core::checks::machine_rules::MachineRules,
+    /// The board DRC run in flight and the last report (#2222); written
+    /// through `state/pcb_drc.rs`.
+    pub pcb_drc: crate::app::core::checks::drc::PcbDrc,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,
@@ -678,6 +734,9 @@ pub struct DocumentState {
     /// Picked image files waiting to be copied into their project, each when
     /// the sheet that places it is saved (#1116).
     pub image_copies: Vec<signex_types::image_asset::PendingImageCopy>,
+    /// The copies a Save As landed, by its target, until its write lands:
+    /// owed again there when the project no longer lists the target (#3275).
+    pub save_as_landed_copies: Vec<(PathBuf, signex_types::image_asset::PendingImageCopy)>,
 }
 
 /// A project folder a rename moved from `old` to `new`.

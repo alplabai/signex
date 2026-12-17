@@ -10,7 +10,8 @@ use signex_i18n::{MessageId, ids, t};
 
 use super::UpdatePcbMsg;
 use super::design::{self, DesignRequest};
-use super::state::{Phase, UpdatePcbJob, UpdatePcbState, file_name};
+use super::headless::{UpdatePcbRead, UpdatePcbSlot};
+use super::state::{Phase, UpdatePcbCore, UpdatePcbJob, UpdatePcbRun, UpdatePcbState, file_name};
 use crate::app::design_read::LibraryRows;
 use crate::app::project_sheets::{plan_project_sheets_for, project_root_sheet_path};
 use crate::app::state::{ErrorNotice, ProjectId};
@@ -31,8 +32,8 @@ impl Signex {
                 if let Some(state) = self.ui_state.update_pcb.as_mut()
                     && state.job == job
                 {
-                    state.list = Some(Arc::unwrap_or_clone(list));
-                    state.phase = Phase::Ready;
+                    state.core.list = Some(Arc::unwrap_or_clone(list));
+                    state.core.phase = Phase::Ready;
                 }
                 Task::none()
             }
@@ -88,19 +89,12 @@ impl Signex {
                 part,
                 footprint,
             } => self.set_update_pcb_footprint(&sheet, part, footprint),
-            M::RefreshRequested => {
-                let previous = self
-                    .ui_state
-                    .update_pcb
-                    .as_ref()
-                    .and_then(|s| s.list.clone());
-                self.start_update_pcb_read(previous)
-            }
+            M::RefreshRequested => self.refresh_update_pcb(),
             M::ValidateRequested => {
                 self.validate_update_pcb();
                 Task::none()
             }
-            M::ExecuteRequested => self.execute_update_pcb(),
+            M::ExecuteRequested => self.execute_update_pcb(UpdatePcbSlot::Dialog),
             M::ReportRequested => self.pick_update_pcb_report(),
             M::ReportPathPicked(path) => self.write_update_pcb_report(path),
             M::ReportWritten(result) => {
@@ -190,26 +184,38 @@ impl Signex {
         if apply && board.is_none() {
             return Err(ids::UPDATE_PCB_NO_BOARD);
         }
-        let state = UpdatePcbState::new(project, name, board.clone(), apply);
-        self.agent.update_pcb_job = run;
-        self.ui_state.update_pcb = Some(Box::new(state));
+        // A run keeps its state with the agent's deferred work; only a
+        // person's dialog is UI state (#3032).
+        let slot = match run {
+            Some(call) => {
+                let core = UpdatePcbCore::new(project, name, board.clone(), apply);
+                self.agent.update_pcb_run = Some(Box::new(UpdatePcbRun { core, call }));
+                UpdatePcbSlot::Run
+            }
+            None => {
+                let state = UpdatePcbState::new(project, name, board.clone(), apply);
+                self.ui_state.update_pcb = Some(Box::new(state));
+                UpdatePcbSlot::Dialog
+            }
+        };
         match board {
-            Some(board) => Ok(self.begin_update_pcb_board(&board)),
+            Some(board) => Ok(self.begin_update_pcb_board(slot, &board)),
             None => Ok(Task::none()),
         }
     }
 
-    /// The board is open: read the design. Else open it; the pass after the
-    /// update starts the read once it is ([`Self::sync_update_pcb`]).
-    fn begin_update_pcb_board(&mut self, board: &Path) -> Task<Message> {
+    /// The board is open: read the design for `slot`. Else open it; the pass
+    /// after the update starts the read once it is
+    /// ([`Self::sync_update_pcb`]).
+    fn begin_update_pcb_board(&mut self, slot: UpdatePcbSlot, board: &Path) -> Task<Message> {
         if self.document_state.board_engine(board).is_some() {
-            return self.start_update_pcb_read(None);
+            return self.read_update_pcb_first(slot);
         }
         if self.is_board_opening(board) {
             return Task::none();
         }
         // A run from operands opens it behind the person's tab (#2984).
-        let opened = if self.is_update_pcb_run() {
+        let opened = if slot == UpdatePcbSlot::Run {
             self.open_board_behind(board.to_path_buf())
         } else {
             self.open_path_reported(board.to_path_buf())
@@ -217,7 +223,7 @@ impl Signex {
         match opened {
             Ok(task) => task,
             Err(_) => {
-                self.fail_update_pcb_board_missing(board);
+                self.fail_update_pcb_board_missing(slot, board);
                 Task::none()
             }
         }
@@ -230,7 +236,7 @@ impl Signex {
 
     /// The board did not open: Messages says so in en-US, the dialog in the
     /// UI language.
-    fn fail_update_pcb_board_missing(&mut self, board: &Path) {
+    fn fail_update_pcb_board_missing(&mut self, slot: UpdatePcbSlot, board: &Path) {
         let logged = signex_i18n::I18n::en_us().message_plain(
             ids::UPDATE_PCB_BOARD_MISSING,
             &[("board", file_name(board).into())],
@@ -238,40 +244,50 @@ impl Signex {
         let shown =
             t!(self.ui_state.i18n, ids::UPDATE_PCB_BOARD_MISSING, "board" => file_name(board))
                 .into_string();
-        self.fail_update_pcb_as(&logged, shown);
+        self.fail_update_pcb_as(slot, &logged, shown);
     }
 
-    /// The pass after every update: a board the dialog waits for has opened
-    /// (start the read) or its open failed (say so). A run from operands
-    /// that failed is answered then (`headless.rs`).
+    /// The pass after every update: a board the dialog or a run waits for
+    /// has opened (start the read) or its open failed (say so). A run from
+    /// operands that failed is answered then (`headless.rs`).
     pub(crate) fn sync_update_pcb(&mut self) -> Task<Message> {
-        let opened = self.sync_update_pcb_board();
+        let run = self.sync_update_pcb_board(UpdatePcbSlot::Run);
+        let opened = Task::batch([run, self.sync_update_pcb_board(UpdatePcbSlot::Dialog)]);
         Task::batch([opened, self.answer_failed_update_pcb_run()])
     }
 
-    fn sync_update_pcb_board(&mut self) -> Task<Message> {
-        let Some(state) = self.ui_state.update_pcb.as_ref() else {
+    fn sync_update_pcb_board(&mut self, slot: UpdatePcbSlot) -> Task<Message> {
+        let Some(state) = self.update_pcb_core(slot) else {
             return Task::none();
         };
         let (Phase::Opening, Some(board)) = (&state.phase, state.board.clone()) else {
             return Task::none();
         };
         if self.document_state.board_engine(&board).is_some() {
-            return self.start_update_pcb_read(None);
+            return self.read_update_pcb_first(slot);
         }
         if !self.is_board_opening(&board) {
-            self.fail_update_pcb_board_missing(&board);
+            self.fail_update_pcb_board_missing(slot, &board);
         }
         Task::none()
     }
 
-    /// Read the design and diff the board on the worker. `previous` is the
-    /// list a Refresh replaces; the new one keeps its ticks.
-    pub(super) fn start_update_pcb_read(
-        &mut self,
-        previous: Option<EcoChangeList>,
-    ) -> Task<Message> {
-        let Some(state) = self.ui_state.update_pcb.as_ref() else {
+    /// The first read of `slot`, once its board is open: no list to keep
+    /// ticks from.
+    fn read_update_pcb_first(&mut self, slot: UpdatePcbSlot) -> Task<Message> {
+        let previous = UpdatePcbRead { slot, list: None };
+        self.start_update_pcb_read(previous)
+    }
+
+    /// Read the design and diff the board on the worker for `read.slot`.
+    /// `read.list` is the list a Refresh replaces; the new one keeps its
+    /// ticks.
+    pub(super) fn start_update_pcb_read(&mut self, read: UpdatePcbRead) -> Task<Message> {
+        let UpdatePcbRead {
+            slot,
+            list: previous,
+        } = read;
+        let Some(state) = self.update_pcb_core(slot) else {
             return Task::none();
         };
         let (Some(board_path), project_id) = (state.board.clone(), state.project) else {
@@ -288,17 +304,23 @@ impl Signex {
             let logged =
                 signex_i18n::I18n::en_us().message_plain(ids::UPDATE_PCB_NO_SCHEMATIC, &[]);
             let shown = self.update_pcb_text(ids::UPDATE_PCB_NO_SCHEMATIC);
-            self.fail_update_pcb_as(&logged, shown);
+            self.fail_update_pcb_as(slot, &logged, shown);
             return Task::none();
         };
         let project_dir = project.dir().to_path_buf();
+        // A run from operands reads the scope its request fixed: this pass
+        // can come after the board opened, outside the request (#3580).
+        let scope = match (slot, &self.agent.update_pcb_run) {
+            (UpdatePcbSlot::Run, Some(run)) => run.call.libraries.clone(),
+            _ => self.project_library_ids(Some(project)),
+        };
         let request = DesignRequest {
             naming: crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data),
             plan: plan_project_sheets_for(&self.document_state, &root),
             project_dir,
             board,
             revision,
-            libraries: self.library_rows(),
+            libraries: self.library_rows_in(scope.as_ref()),
             open_revisions: self
                 .document_state
                 .engines
@@ -307,15 +329,20 @@ impl Signex {
                 .collect(),
             previous,
         };
-        let Some(state) = self.ui_state.update_pcb.as_mut() else {
+        let job = self.agent.next_update_pcb_job();
+        let Some(state) = self.update_pcb_core_mut(slot) else {
             return Task::none();
         };
-        let job = state.next_job();
+        state.job = job;
         state.phase = Phase::Computing;
-        state.validation = None;
+        if slot == UpdatePcbSlot::Dialog
+            && let Some(dialog) = self.ui_state.update_pcb.as_mut()
+        {
+            dialog.validation = None;
+        }
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || design::compute(request))
+                crate::io_ports::worker::run_job(move || design::compute(request))
                     .await
                     .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
             },
@@ -328,12 +355,18 @@ impl Signex {
         job: u64,
         result: Result<Arc<super::Computed>, String>,
     ) -> Task<Message> {
-        let Some(state) = self.ui_state.update_pcb.as_mut() else {
+        // The run and the dialog can both wait for a read: the job number
+        // says whose it is.
+        let Some(slot) = self.update_pcb_slot_of(job) else {
             return Task::none();
         };
-        if state.job != job {
+        let Some(state) = super::headless::slot_core_mut(
+            slot,
+            &mut self.agent.update_pcb_run,
+            &mut self.ui_state.update_pcb,
+        ) else {
             return Task::none();
-        }
+        };
         match result {
             Ok(computed) => {
                 for (library, why) in &computed.snapshot.library_errors {
@@ -363,10 +396,10 @@ impl Signex {
                 state.list = Some(computed.list.clone());
                 state.phase = Phase::Ready;
                 if state.apply {
-                    return self.finish_update_pcb_list();
+                    return self.finish_update_pcb_list(slot);
                 }
             }
-            Err(why) => self.fail_update_pcb(why),
+            Err(why) => self.fail_update_pcb(slot, why),
         }
         Task::none()
     }
@@ -377,24 +410,31 @@ impl Signex {
         &mut self,
         change: impl FnOnce(&mut EcoChangeList) -> bool,
     ) -> Task<Message> {
-        let Some(state) = self.ui_state.update_pcb.as_mut() else {
+        let Some(dialog) = self.ui_state.update_pcb.as_mut() else {
             return Task::none();
         };
+        // The core and the dialog's own fields, borrowed apart.
+        let UpdatePcbState {
+            core: state,
+            validation,
+            ..
+        } = &mut **dialog;
         let Some(list) = state.list.as_mut() else {
             return Task::none();
         };
-        state.validation = None;
+        *validation = None;
         if !change(list) {
             return Task::none();
         }
         let (Some(snapshot), Some(list)) = (state.snapshot.clone(), state.list.clone()) else {
             return Task::none();
         };
-        let job = state.next_job();
+        let job = self.agent.next_update_pcb_job();
+        state.job = job;
         state.phase = Phase::Computing;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let mut list = list;
                     refresh_nets(&mut list, &snapshot.input());
                     list
@@ -418,23 +458,22 @@ impl Signex {
 
     /// The read failed: Messages and the dialog say why; a headless run
     /// ends here, and a run from operands is answered why (in en-US).
-    pub(super) fn fail_update_pcb(&mut self, why: String) {
+    pub(super) fn fail_update_pcb(&mut self, slot: UpdatePcbSlot, why: String) {
         let logged = why.clone();
-        self.fail_update_pcb_as(&logged, why);
+        self.fail_update_pcb_as(slot, &logged, why);
     }
 
     /// [`Self::fail_update_pcb`] when Messages (en-US) and the dialog (UI
     /// language) word the reason differently.
-    fn fail_update_pcb_as(&mut self, logged: &str, why: String) {
-        if self.ui_state.update_pcb.is_none() {
+    fn fail_update_pcb_as(&mut self, slot: UpdatePcbSlot, logged: &str, why: String) {
+        if self.update_pcb_core(slot).is_none() {
             return;
         }
         self.log_update_pcb_refused(logged);
-        let from_operands = self.is_update_pcb_run();
-        let Some(state) = self.ui_state.update_pcb.as_mut() else {
+        let Some(state) = self.update_pcb_core_mut(slot) else {
             return;
         };
-        if from_operands {
+        if slot == UpdatePcbSlot::Run {
             state.phase = Phase::Failed(logged.to_string());
         } else if state.apply {
             self.ui_state.update_pcb = None;
@@ -464,11 +503,25 @@ impl Signex {
     }
 
     /// Every open library's rows, snapshotted on the update thread for the
-    /// design read of Update PCB and Back Annotate.
-    pub(crate) fn library_rows(&self) -> Vec<LibraryRows> {
+    /// design read of Update PCB and Back Annotate. On the agent channel only
+    /// the libraries `project` lists (#3571).
+    pub(crate) fn library_rows(
+        &self,
+        project: &crate::app::state::LoadedProject,
+    ) -> Vec<LibraryRows> {
+        self.library_rows_in(self.project_library_ids(Some(project)).as_ref())
+    }
+
+    /// [`Self::library_rows`] of the libraries in `scope` (`None`: every
+    /// open one).
+    pub(crate) fn library_rows_in(
+        &self,
+        scope: Option<&std::collections::HashSet<uuid::Uuid>>,
+    ) -> Vec<LibraryRows> {
         self.library
             .open_libraries
             .iter()
+            .filter(|lib| scope.is_none_or(|ids| ids.contains(&lib.library_id)))
             .map(|lib| LibraryRows {
                 id: lib.library_id,
                 root: lib.root.clone(),

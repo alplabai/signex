@@ -86,3 +86,40 @@ fn save_does_not_replace_a_file_changed_on_disk() {
         .unwrap_or_default();
     assert!(why.contains("changed on disk"), "{why}");
 }
+
+/// A file changed on disk to bytes that are not UTF-8 is still a change:
+/// Save does not replace it (#3748).
+#[test]
+fn save_does_not_replace_a_file_changed_to_bytes_that_are_not_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);
+    let path = notebook_file(dir.path());
+    let theirs = [0xff_u8, 0xfe, 0x00, 0x80];
+    std::fs::write(&path, theirs).unwrap();
+    send(&mut app, typed('x', id));
+    send(&mut app, NotebookMsg::SavePressed { project_id: id });
+    assert_eq!(std::fs::read(&path).unwrap(), theirs);
+    assert!(is_dirty(&app, id), "still unsaved");
+    assert!(app.document_state.notebooks[&id].save_error.is_some());
+}
+
+/// A notebook path that is no longer a regular file (here a folder) is
+/// refused before any write, and says why (#3748).
+#[test]
+fn save_refuses_a_path_that_is_no_longer_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);
+    let path = notebook_file(dir.path());
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    std::fs::write(path.join("kept.txt"), "kept").unwrap();
+    send(&mut app, typed('x', id));
+    send(&mut app, NotebookMsg::SavePressed { project_id: id });
+    assert!(path.join("kept.txt").is_file(), "the folder is untouched");
+    assert!(is_dirty(&app, id), "still unsaved");
+    let why = app.document_state.notebooks[&id]
+        .save_error
+        .clone()
+        .unwrap_or_default();
+    assert!(why.contains("could not be checked"), "{why}");
+}

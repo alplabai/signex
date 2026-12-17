@@ -5,7 +5,7 @@
 //! notice with Install Python runtime…
 
 use iced::widget::{Row, container};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_cell_runtime::RuntimeProblem;
 use signex_i18n::{I18n, Localized, MessageId, RenderTranslatable as _, ids, t};
 use signex_notebook::cell::{CellSummary, TrustQuestion};
@@ -256,14 +256,10 @@ fn strip<'a>(
     container(content)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::tab_faces::tinted_radius(
+            fill,
+            ink,
+            Radii::GRAPHITE.control,
+        ))
         .boxed()
 }

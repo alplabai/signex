@@ -116,7 +116,7 @@ pub(super) fn is_polar(sketch: &SketchData, array_id: ArrayId) -> bool {
 pub(crate) fn switch_kind(
     editor: &mut FootprintDocument,
     array_id: ArrayId,
-    target: KindTarget,
+    target: KindTarget<'_>,
 ) -> bool {
     let minted_centre = polar_centre(editor, array_id)
         .filter(|c| editor.draft.content.switch_minted_centres.contains(c));

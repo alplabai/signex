@@ -78,8 +78,9 @@ struct Effects {
     has_exited: bool,
     /// System quit requests the app answered with a cancel.
     cancelled_quits: u64,
-    /// Window actions that got no answer (see [`TaskDriver::dropped_window_actions`]).
-    dropped_windows: u64,
+    /// The variant name of each window action that got no answer, in order
+    /// (see [`TaskDriver::dropped_window_action_names`]).
+    dropped_windows: Vec<&'static str>,
 }
 
 /// One headless session: one tokio runtime and one clipboard.
@@ -107,13 +108,15 @@ impl TaskDriver {
         }
     }
 
-    /// How much work one call may do.
-    pub fn limits(&self) -> DriverLimits {
+    /// How much work one call may do. Test-only: not part of the API (#3546).
+    #[cfg(test)]
+    pub(crate) fn limits(&self) -> DriverLimits {
         self.limits
     }
 
-    /// Change how much work later calls may do.
-    pub fn set_limits(&mut self, limits: DriverLimits) {
+    /// Change how much work later calls may do. Test-only (#3546).
+    #[cfg(test)]
+    pub(crate) fn set_limits(&mut self, limits: DriverLimits) {
         self.limits = limits;
     }
 
@@ -134,7 +137,14 @@ impl TaskDriver {
     /// made. A caller that must not report such a command as done compares
     /// it before and after.
     pub fn dropped_window_actions(&self) -> u64 {
-        self.effects.dropped_windows
+        self.effects.dropped_windows.len() as u64
+    }
+
+    /// The `iced` window-action variant name (`"GainFocus"`, `"Move"`, ...)
+    /// of each action [`Self::dropped_window_actions`] counts, in the order
+    /// they were dropped (#3416).
+    pub fn dropped_window_action_names(&self) -> &[&'static str] {
+        &self.effects.dropped_windows
     }
 
     /// The text on the in-memory clipboard, if it holds text.
@@ -209,6 +219,12 @@ impl TaskDriver {
         };
         let limit = self.limits.max_duration;
         let remaining = deadline.saturating_duration_since(Instant::now());
+        // `tokio::time::timeout` polls the task before its deadline, so a
+        // spent budget would still let work that finishes inside the timer's
+        // first tick (about 15 ms on Windows) through.
+        if remaining.is_zero() {
+            return Err(DriveError::TimedOut(limit));
+        }
         let effects = &mut self.effects;
         self.runtime.block_on(async {
             let run = async {
@@ -307,12 +323,63 @@ impl Effects {
             Win::GetScaleFactor(_, channel) => {
                 channel.send(HEADLESS_SCALE_FACTOR).ignore(UNANSWERED)
             }
-            _ => {
-                self.dropped_windows += 1;
+            other => {
+                self.dropped_windows.push(window_action_name(&other));
                 dropped("window");
             }
         }
         None
+    }
+}
+
+/// The variant name of a window action. Exhaustive, so a new iced variant
+/// must be named here before it builds.
+fn window_action_name(action: &iced_runtime::window::Action) -> &'static str {
+    use iced_runtime::window::Action as Win;
+    match action {
+        Win::Open(..) => "Open",
+        Win::Close(..) => "Close",
+        Win::GetOldest(..) => "GetOldest",
+        Win::GetLatest(..) => "GetLatest",
+        Win::Drag(..) => "Drag",
+        Win::DragResize(..) => "DragResize",
+        Win::Resize(..) => "Resize",
+        Win::GetSize(..) => "GetSize",
+        Win::GetMaximized(..) => "GetMaximized",
+        Win::Maximize(..) => "Maximize",
+        Win::GetMinimized(..) => "GetMinimized",
+        Win::Minimize(..) => "Minimize",
+        Win::GetPosition(..) => "GetPosition",
+        Win::GetScaleFactor(..) => "GetScaleFactor",
+        Win::Move(..) => "Move",
+        Win::SetMode(..) => "SetMode",
+        Win::GetMode(..) => "GetMode",
+        Win::ToggleMaximize(..) => "ToggleMaximize",
+        Win::ToggleDecorations(..) => "ToggleDecorations",
+        Win::RequestUserAttention(..) => "RequestUserAttention",
+        Win::GainFocus(..) => "GainFocus",
+        Win::SetEnabled(..) => "SetEnabled",
+        Win::SetTitleColors { .. } => "SetTitleColors",
+        Win::SetLevel(..) => "SetLevel",
+        Win::ShowSystemMenu(..) => "ShowSystemMenu",
+        Win::SetCursorGrab(..) => "SetCursorGrab",
+        Win::SetCursorGrabReleaseOnEscape(..) => "SetCursorGrabReleaseOnEscape",
+        Win::GetRawId(..) => "GetRawId",
+        Win::SetIcon(..) => "SetIcon",
+        Win::Run(..) => "Run",
+        Win::Screenshot(..) => "Screenshot",
+        Win::EnableMousePassthrough(..) => "EnableMousePassthrough",
+        Win::DisableMousePassthrough(..) => "DisableMousePassthrough",
+        Win::SetMinSize(..) => "SetMinSize",
+        Win::SetMaxSize(..) => "SetMaxSize",
+        Win::SetResizable(..) => "SetResizable",
+        Win::SetResizeIncrements(..) => "SetResizeIncrements",
+        Win::GetMonitor(..) => "GetMonitor",
+        Win::SetAllowAutomaticTabbing(..) => "SetAllowAutomaticTabbing",
+        Win::RedrawAll => "RedrawAll",
+        Win::RelayoutAll => "RelayoutAll",
+        Win::CreateCursor { .. } => "CreateCursor",
+        Win::ListMonitors(..) => "ListMonitors",
     }
 }
 
@@ -417,6 +484,28 @@ mod tests {
         assert_eq!(driver.dropped_window_actions(), 2);
     }
 
+    /// A dropped window action is named, so a caller can tell an expected
+    /// drop from one a step depends on (#3416).
+    #[test]
+    fn a_dropped_window_action_is_named_by_its_variant() {
+        let mut driver = TaskDriver::new();
+        let id = iced::window::Id::unique();
+        let size = iced::window::size(id).then(|_| Task::done(noop()));
+        assert_eq!(driver.outputs(size).expect("size").len(), 1);
+        let focus = iced::window::gain_focus::<Message>(id);
+        assert!(driver.outputs(focus).expect("focus").is_empty());
+        let place = iced::window::move_to::<Message>(id, iced::Point::ORIGIN.into());
+        assert!(driver.outputs(place).expect("move").is_empty());
+        let position = iced::window::position(id).then(|_| Task::done(noop()));
+        assert!(driver.outputs(position).expect("position").is_empty());
+        assert_eq!(
+            driver.dropped_window_action_names(),
+            ["GainFocus", "Move", "GetPosition"],
+            "the answered size query is not named; each dropped one is, in order"
+        );
+        assert_eq!(driver.dropped_window_actions(), 3);
+    }
+
     #[test]
     fn a_clipboard_write_is_read_back() {
         let mut driver = TaskDriver::new();
@@ -516,5 +605,19 @@ mod tests {
             |()| noop(),
         );
         assert!(matches!(driver.outputs(slow), Err(DriveError::TimedOut(l)) if l == limit));
+    }
+
+    #[test]
+    fn a_spent_time_budget_stops_even_a_task_that_is_already_done() {
+        let (mut app, _boot) = Signex::new();
+        let mut driver = TaskDriver::with_limits(DriverLimits {
+            max_duration: Duration::ZERO,
+            ..DriverLimits::default()
+        });
+        let ready = Task::done(noop());
+        assert_eq!(
+            driver.settle(&mut app, ready),
+            Err(DriveError::TimedOut(Duration::ZERO))
+        );
     }
 }

@@ -63,11 +63,7 @@ pub(in crate::format) fn write(
         }
         value_text(value, field)
             .map(Some)
-            .map_err(|e| FormatError::NonFiniteField {
-                block: TABLE.to_string(),
-                row: 0,
-                field: e.0.to_string(),
-            })
+            .map_err(|e| super::non_finite_error(TABLE, 0, e))
     };
     Ok(Some(MaskExpansionRaw {
         solder: text(rule.solder, "solder")?,

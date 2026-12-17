@@ -23,7 +23,7 @@ fn window_size(app: &Signex, id: iced::window::Id, modal: ModalId) -> iced::Size
 }
 
 /// Put `modal` in its open state, the way its open site does.
-fn open(app: &mut Signex, modal: ModalId) {
+pub(crate) fn open(app: &mut Signex, modal: ModalId) {
     let ui = &mut app.ui_state;
     match modal {
         ModalId::NewProject => {
@@ -134,6 +134,7 @@ fn open(app: &mut Signex, modal: ModalId) {
             app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
                 dirty_paths: vec!["/p/a.snxsch".into()],
                 dirty_rows: Vec::new(),
+                keymap_draft: false,
             })
         }
         ModalId::LibraryPicker => app.library.picker = Some(Default::default()),
@@ -231,7 +232,7 @@ fn open(app: &mut Signex, modal: ModalId) {
 
 /// Every followed dialog the fixtures can open (the netlist prompt needs a
 /// whole export context and has its own test).
-fn testable() -> impl Iterator<Item = ModalId> {
+pub(crate) fn testable() -> impl Iterator<Item = ModalId> {
     FOLLOWED
         .into_iter()
         .filter(|m| *m != ModalId::NetlistIncompletePrompt)
@@ -710,6 +711,7 @@ fn quit_with_rows(rows: usize) -> (Signex, iced::window::Id) {
             .map(|i| format!("/p/sheet{i}.snxsch").into())
             .collect(),
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     let _ = app.sync_detached_modals();
     let id = window_of(&app, ModalId::AppQuitConfirm).expect("window");

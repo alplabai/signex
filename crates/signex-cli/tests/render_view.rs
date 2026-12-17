@@ -3,7 +3,7 @@
 //! writes nothing, in the project or the runtime folder; `--allow
 //! network-read` is a named group the help lists and a run accepts.
 
-mod support;
+use crate::support;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;

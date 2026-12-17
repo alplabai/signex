@@ -12,7 +12,7 @@ use iced::Task;
 use pcb_geom::{Side, nm_to_mm};
 use serde_json::{Value, json};
 use signex_drc::{BodyModels, part_body};
-use signex_i18n::{Translatable, ids};
+use signex_i18n::{RenderTranslatable, Translatable, ids};
 
 use super::document_operands::named;
 use super::operand_handlers::refused;
@@ -23,7 +23,7 @@ use crate::app::document_ids::DocumentKind;
 use crate::app::{Message, PcbMsg, Signex};
 use crate::keymap::AppCommandId;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The models of a board's parts, read for a waiting `query_part_heights`.
 #[derive(Debug, Clone, PartialEq)]
@@ -71,10 +71,18 @@ pub(crate) fn query_part_heights(app: &mut Signex, args: &CommandArgs) -> Ran {
     let ticket = waiting.ticket;
     let task = Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 crate::app::handlers::pcb_drc_bodies::body_models(&board, &libraries)
             })
             .await
+            .map(|(models, unread)| {
+                // A query's answer: en-US, as Run DRC's Messages say it.
+                let unread: Vec<String> = unread
+                    .iter()
+                    .map(RenderTranslatable::render_en_us)
+                    .collect();
+                (models, unread)
+            })
             .unwrap_or_else(|e| {
                 (
                     BodyModels::new(),
@@ -105,7 +113,7 @@ impl Signex {
             waiting,
         } = read;
         let target = board.clone();
-        self.finish_waiting_command(waiting, &target, |app| {
+        self.finish_completed_command(waiting, &target, |app| {
             match app.document_state.pcb_board(&board) {
                 Some(pcb) => {
                     CommandOutcome::Answered(part_heights_json(&board, pcb, &models, &unread))

@@ -136,6 +136,27 @@ fn family_partition() {
     assert_eq!(Unit::Dimensionless.family(), UnitFamily::Count);
 }
 
+/// One table of factors: each unit's own, and every conversion reads it.
+#[test]
+fn each_unit_names_its_factor_to_the_base_unit() {
+    assert_eq!(Unit::Mm.base_factor(), 1.0);
+    assert_eq!(Unit::Mil.base_factor(), 0.0254);
+    assert_eq!(Unit::In.base_factor(), 25.4);
+    assert_eq!(Unit::Um.base_factor(), 0.001);
+    assert_eq!(Unit::Rad.base_factor(), 1.0);
+    assert!((Unit::Deg.base_factor() - 1f64.to_radians()).abs() < 1e-15);
+    assert_eq!(Unit::Dimensionless.base_factor(), 1.0);
+    for unit in [Unit::Mil, Unit::In, Unit::Um] {
+        let q = Quantity { value: 3.0, unit };
+        assert!((q.as_mm().unwrap() - 3.0 * unit.base_factor()).abs() < EPS);
+    }
+    let deg = Quantity {
+        value: 90.0,
+        unit: Unit::Deg,
+    };
+    assert!((deg.as_rad().unwrap() - std::f64::consts::FRAC_PI_2).abs() < EPS);
+}
+
 #[test]
 fn as_count_only_dimensionless() {
     let q = parse_quantity("16").unwrap();

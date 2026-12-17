@@ -4,6 +4,11 @@ use std::sync::{Mutex, OnceLock};
 
 use anyhow::Result;
 use log::{Level, LevelFilter, Log, Metadata, Record, debug, error, info, warn};
+use signex_i18n::RenderTranslatable;
+
+mod capture;
+
+pub use capture::Capture;
 
 pub(crate) const MAX_DIAGNOSTIC_ENTRIES: usize = 200;
 
@@ -110,6 +115,13 @@ pub fn log_debug(message: impl AsRef<str>) {
 
 pub fn log_info(message: impl AsRef<str>) {
     info!("{}", message.as_ref());
+}
+
+/// An Info line for the log alone: technical detail Messages does not show.
+pub fn log_outside_messages(message: impl AsRef<str>) {
+    if configured_level() >= LevelFilter::Info {
+        eprintln!("[INFO] {}", message.as_ref());
+    }
 }
 
 pub fn log_warning(message: impl AsRef<str>) {
@@ -242,7 +254,7 @@ pub fn log_part_warning(message: impl AsRef<str>, document: &std::path::Path, sy
 /// Tell the user which locked objects an edit passed over.
 pub fn log_locked_skips(skipped: &[String]) {
     if let Some(line) = crate::app::core::event::locked_skips(skipped) {
-        log_warning(line.render(&signex_i18n::I18n::en_us()));
+        log_warning(line.render_en_us());
     }
 }
 
@@ -527,7 +539,7 @@ fn push_to_ring(
     if entries.len() == MAX_DIAGNOSTIC_ENTRIES {
         entries.pop_front();
     }
-    entries.push_back(DiagnosticEntry {
+    let entry = DiagnosticEntry {
         id: next_id.fetch_add(1, Ordering::Relaxed),
         level,
         code,
@@ -536,7 +548,10 @@ fn push_to_ring(
         link: target.link,
         document: target.document,
         object: target.object,
-    });
+    };
+    // The lines a request caused (#3687): only this thread's.
+    capture::record(&entry);
+    entries.push_back(entry);
 }
 
 fn resolve_configured_level() -> LevelFilter {
@@ -675,7 +690,7 @@ fn extract_bracket_items(rendered: &str) -> Vec<String> {
     let Some(start) = rendered.find('[') else {
         return Vec::new();
     };
-    let Some(end) = rendered.rfind(']') else {
+    let Some(end) = rendered.rfind(']').filter(|&end| end > start) else {
         return Vec::new();
     };
 
@@ -698,9 +713,18 @@ fn join_preview(items: &[String], max_items: usize) -> String {
 
 #[cfg(test)]
 mod compact_message_tests {
-    use super::compact_message;
+    use super::{compact_message, summarize_graphics_record};
 
     const LIMIT: usize = 160;
+
+    /// A "]" before the first "[" lists nothing instead of panicking in the
+    /// logger (#3749).
+    #[test]
+    fn a_closing_bracket_before_the_opening_one_lists_nothing() {
+        let (_, line) = summarize_graphics_record("Available formats: ] then [")
+            .expect("a surface formats line");
+        assert_eq!(line, "Surface formats available: ");
+    }
 
     #[test]
     fn short_message_is_unchanged() {

@@ -172,6 +172,7 @@ pub(super) fn menu_context_in(app: &Signex, window: Option<iced::window::Id>) ->
         i18n: std::sync::Arc::clone(&app.ui_state.i18n),
         cross_select: app.interaction_state.cross_select.enabled,
         notebook_badges: !app.ui_state.annotations.badges_hidden,
+        sheet_keepouts: app.ui_state.schematic_layout.keepouts_shown,
         pcb_sync: app.pcb_sync_label(window),
         layouts: app.layouts_menu(),
         tile_previews: app.tile_previews(),
@@ -290,6 +291,9 @@ pub(super) struct Probe {
     pub board_sketch: bool,
     /// Tools ▸ Re-Annotate Board opens its dialog (#1312).
     pub board_reannotate: bool,
+    /// Tools ▸ Remove Unused Pad Shapes… or Restore Pad Shapes… opens its
+    /// dialog (#3499).
+    pub pad_shapes: bool,
     /// File ▸ Fabrication Outputs opens its dialog (#2388).
     pub fab_outputs: bool,
     /// Back Annotate opens its dialog (#1312).
@@ -313,6 +317,8 @@ pub(super) struct Probe {
     pub save_layout: bool,
     pub manage_layouts: bool,
     pub layout_active: Option<String>,
+    /// View ▸ Show Sheet Keepouts switches the keepout overlay (#3666).
+    pub sheet_keepouts: bool,
 }
 
 pub(super) fn probe(app: &Signex) -> Probe {
@@ -388,6 +394,7 @@ pub(super) fn probe(app: &Signex) -> Probe {
         update_pcb: app.ui_state.update_pcb.is_some(),
         board_sketch: app.interaction_state.board_sketch.is_some(),
         board_reannotate: app.ui_state.board_reannotate.is_some(),
+        pad_shapes: app.ui_state.pad_shapes.is_some(),
         fab_outputs: app.ui_state.fab_outputs.is_some(),
         back_annotate: app.ui_state.back_annotate.is_some(),
         board_output: app.ui_state.board_output.dialog.is_some(),
@@ -405,6 +412,7 @@ pub(super) fn probe(app: &Signex) -> Probe {
             .layouts
             .active()
             .map(|id| id.key().to_string()),
+        sheet_keepouts: app.ui_state.schematic_layout.keepouts_shown,
     }
 }
 
@@ -499,6 +507,7 @@ pub(super) fn open_project(app: &mut Signex, file: &str) -> usize {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),

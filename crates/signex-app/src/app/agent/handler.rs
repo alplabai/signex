@@ -7,9 +7,9 @@
 use iced::{Subscription, Task};
 use serde_json::Value;
 
-use super::journal::AccessEntry;
 use super::journal::record::rights_within;
-use super::reply::{Status, changed_between, messages_since};
+use super::journal::{AccessEntry, Lane};
+use super::reply::{RequestMessages, Status, changed_between};
 use super::wire::{self, Request};
 use super::{AgentCall, AgentMsg, Input, allow, listener, registry};
 use crate::app::command::{
@@ -84,6 +84,10 @@ impl Signex {
                 self.handle_approval_answered(ticket, answer)
             }
             AgentMsg::ApprovalTimedOut { ticket } => self.handle_approval_timed_out(ticket),
+            AgentMsg::AnswerGuardEnded { guard } => {
+                self.handle_answer_guard_ended(guard);
+                Task::none()
+            }
             AgentMsg::PeerRefused { pid, reason } => {
                 let reason = printable(&reason);
                 crate::diagnostics::log_warning(format!(
@@ -113,7 +117,8 @@ impl Signex {
                     AccessEntry::new(ts, "accepted", "socket").with_peer(pid, None)
                 })
             }
-            AgentMsg::ConnectionClosed { pid } => {
+            AgentMsg::ConnectionClosed { pid, connection } => {
+                self.close_agent_connection(&connection);
                 // Only the projects that saw it open, and are still open (one
                 // closed meanwhile has nowhere to write it), get the line.
                 let opened_with = self
@@ -142,11 +147,27 @@ impl Signex {
                     AccessEntry::new(ts, "closed", "socket").with_peer(pid, None)
                 })
             }
-            AgentMsg::JournalDrained { project, failures } => {
+            AgentMsg::JournalDrained {
+                project,
+                lane,
+                mut failures,
+            } => {
+                // The admission journal writes at every agent request, so the
+                // window says its failure once per project until it writes
+                // again (#3809 review); a headless run's reply says what its
+                // own request met. The edit and access journals say each one.
+                if lane == Lane::Admission {
+                    failures.dedup();
+                    let queue = &mut self.agent.admission_journal;
+                    let newly = queue.newly_failing(&project, !failures.is_empty());
+                    if !newly && self.headless_answers().is_none() {
+                        failures.clear();
+                    }
+                }
                 for failure in failures {
                     crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
                 }
-                self.agent.journal.drained(&project)
+                self.agent.queue_of(lane).drained(&project)
             }
             AgentMsg::ListenerStarted { boot_id, endpoint } => {
                 // A start that lands after the setting went off, or from a
@@ -190,9 +211,7 @@ impl Signex {
                     "Agent connections: stopped: {reason}; trying again in {} s",
                     delay.as_secs()
                 ));
-                // The sleep is made inside the task: `update` runs outside a
-                // runtime.
-                Task::perform(async move { tokio::time::sleep(delay).await }, move |()| {
+                Task::perform(crate::io_ports::sleep(delay), move |()| {
                     Message::Agent(AgentMsg::RestartListener {
                         boot_id: boot_id.clone(),
                     })
@@ -236,6 +255,7 @@ impl Signex {
                 }
                 // The locks that could not be made are tried again with it.
                 self.agent.lock_failed.clear();
+                self.agent.unresolved.clear();
                 self.agent.registered = None;
                 self.sync_agent_registry().unwrap_or_else(Task::none)
             }
@@ -305,10 +325,17 @@ impl Signex {
         projects.sort();
         // A project that got open some way that did not claim it (the open
         // handler does) is claimed now; a claim that failed is not tried again
-        // here before the retry tick.
+        // here before the retry tick, nor a path that did not resolve before
+        // the retry time has passed (a clock set back makes it due).
+        let now = self.ui_state.io.clock.now();
         for project in &projects {
             if self.agent.project_locks.contains_key(project)
                 || self.agent.lock_failed.contains(project)
+                || self.agent.unresolved.get(project).is_some_and(|tried| {
+                    (now - *tried)
+                        .to_std()
+                        .is_ok_and(|waited| waited < REGISTRY_RETRY)
+                })
             {
                 continue;
             }
@@ -346,6 +373,9 @@ impl Signex {
         self.agent
             .lock_warned
             .retain(|path| projects.contains(path));
+        self.agent
+            .unresolved
+            .retain(|path, _| projects.contains(path));
         if self.agent.registered.as_ref() == Some(&projects) {
             return None;
         }
@@ -357,7 +387,7 @@ impl Signex {
         let boot_id = owner.boot_id.clone();
         Some(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     registry::sync_in_order(&dir, &owner, &projects, seq, &lock)
                 })
                 .await
@@ -406,7 +436,7 @@ impl Signex {
         let lock = self.agent.registry_lock.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     for id in &ids {
                         listener::cleanup(&dir, id, &lock, true);
                     }
@@ -439,12 +469,20 @@ impl Signex {
         if !self.agent.lists_projects || self.agent.project_locks.contains_key(project) {
             return Ok(());
         }
-        let (Ok(dir), Ok(canonical)) = (
+        let (Ok(dir), canonical) = (
             self.agent.runtime_dir().cloned(),
             std::fs::canonicalize(project),
         ) else {
             return Ok(());
         };
+        // Not asked again at every update: see `sync_agent_registry`.
+        let Ok(canonical) = canonical else {
+            self.agent
+                .unresolved
+                .insert(project.to_path_buf(), self.ui_state.io.clock.now());
+            return Ok(());
+        };
+        self.agent.unresolved.remove(project);
         // The lock here first, then a look at the user's other runtime folders
         // for a headless run holding the project (another environment): a run
         // that locks its own folder meanwhile is then seen by one of the two.
@@ -482,22 +520,21 @@ impl Signex {
     fn handle_agent_request(&mut self, call: AgentCall) -> Task<Message> {
         // One Command Log row per request, whatever it runs inside (#2458).
         let ticket = self.command_log_enter();
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let origin = super::Origin::agent(call.pid);
         self.agent.reached_handler = false;
-        let (id, verdict, task) = self.with_origin(origin, |app| app.agent_verdict(&call.input));
+        // The peer as the request named itself, for a re-check of its mode.
+        let (id, verdict, task, peer, read) = self.with_origin(origin, |app| {
+            let (id, verdict, task, read) = app.agent_verdict(&call.input);
+            (id, verdict, task, app.agent_peer(), read)
+        });
         let (status, reason, _) = &verdict;
         let (status, reason) = (*status, reason.clone());
         // A request turned away before its command was looked at is an access
         // event; one the command's own handler refused is in the edit journal.
         let turned_away = if status == Status::Refused && !self.agent.reached_handler {
-            let named = match &call.input {
-                Input::Line(line) => wire::parse_request(line)
-                    .ok()
-                    .and_then(|request| self.project_named_by(&request.operands)),
-                _ => None,
-            };
+            let named = read.and_then(|request| self.project_named_by(&request.operands));
             self.journal_turned_away(call.pid, reason.as_deref(), named)
         } else {
             Task::none()
@@ -519,14 +556,26 @@ impl Signex {
             let waiting = super::deferred::WaitingReply {
                 id,
                 pid: call.pid,
+                peer,
+                // The socket's stamp; its owed work meets admission again
+                // under it (ADR-0008 D3, D9).
+                subject: self.agent_subject(),
                 reply: call.reply,
                 token: self.agent.token().map(|t| t.as_str().to_string()),
                 if_revision: deferred.if_revision,
+                closed: false,
             };
             self.agent.waiting.insert(deferred.ticket, waiting);
             return Task::batch([task, turned_away]);
         }
-        self.answer_agent(id.as_deref(), call.pid, mark, &before, verdict, &call.reply);
+        self.answer_agent(
+            id.as_deref(),
+            call.pid,
+            caught,
+            &before,
+            verdict,
+            &call.reply,
+        );
         Task::batch([task, turned_away])
     }
 
@@ -557,7 +606,7 @@ impl Signex {
         &mut self,
         id: Option<&str>,
         pid: Option<u32>,
-        mark: Option<u64>,
+        caught: RequestMessages,
         before: &super::ChangeSnapshot,
         verdict: Verdict,
         reply: &super::AgentReply,
@@ -565,7 +614,7 @@ impl Signex {
         if let Some(id) = id {
             self.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref(), verdict.2.as_ref());
         }
-        self.answer_agent(id, pid, mark, before, verdict, reply);
+        self.answer_agent(id, pid, caught, before, verdict, reply);
     }
 
     /// Log one request and answer it on its connection with what it did.
@@ -573,14 +622,14 @@ impl Signex {
         &self,
         id: Option<&str>,
         pid: Option<u32>,
-        mark: Option<u64>,
+        caught: RequestMessages,
         before: &super::ChangeSnapshot,
         (status, reason, data): Verdict,
         reply: &super::AgentReply,
     ) {
         let changed = changed_between(before, &self.change_snapshot());
         // What the command logged, before this request's own line.
-        let messages = messages_since(mark);
+        let messages = caught.finish();
         let named = id.map_or_else(
             || "(no command)".to_string(),
             |id| format!("`{}`", printable(id)),
@@ -610,8 +659,13 @@ impl Signex {
     }
 
     /// Read, check and run one request. The id is returned only once the
-    /// token proved the request is from a client that holds it.
-    fn agent_verdict(&mut self, input: &Input) -> (Option<String>, Verdict, Task<Message>) {
+    /// token proved the request is from a client that holds it. The request
+    /// as read comes back too, so a refusal's journal entry does not read
+    /// the line again.
+    fn agent_verdict(
+        &mut self,
+        input: &Input,
+    ) -> (Option<String>, Verdict, Task<Message>, Option<Request>) {
         let line = match input {
             Input::Line(line) => line,
             Input::Oversized => {
@@ -619,30 +673,30 @@ impl Signex {
                     "the request is larger than {} bytes",
                     wire::MAX_REQUEST_BYTES
                 );
-                return (None, refused(why), Task::none());
+                return (None, refused(why), Task::none(), None);
             }
             Input::NotUtf8 => {
-                return (None, refused("the request is not UTF-8 text"), Task::none());
+                let why = refused("the request is not UTF-8 text");
+                return (None, why, Task::none(), None);
             }
         };
+        let read = wire::parse_request(line);
         // A connection that outlived the setting is not served.
         if !self.ui_state.agent_connections_enabled || self.agent.endpoint.is_none() {
-            return (None, refused("agent connections are off"), Task::none());
+            let off = refused("agent connections are off");
+            return (None, off, Task::none(), read.ok());
         }
-        let request = match wire::parse_request(line) {
+        let request = match read {
             Ok(request) => request,
-            Err(why) => return (None, refused(why), Task::none()),
+            Err(why) => return (None, refused(why), Task::none(), None),
         };
         if !self
             .agent
             .token()
             .is_some_and(|token| token.matches(&request.token))
         {
-            return (
-                None,
-                refused("the session token is missing or wrong"),
-                Task::none(),
-            );
+            let why = refused("the session token is missing or wrong");
+            return (None, why, Task::none(), Some(request));
         }
         let id = request.id.clone();
         // The app is modal while a branch switch's checkout runs (#3076):
@@ -650,11 +704,12 @@ impl Signex {
         if let Some(branch) = self.checkout_branch() {
             let why =
                 format!("a branch switch is running (to {branch}); try again once it has finished");
-            return (Some(id), refused(why), Task::none());
+            return (Some(id), refused(why), Task::none(), Some(request));
         }
         let identity = self.note_agent_identity(&request);
-        let (verdict, task) = self.run_agent_command(request);
-        (Some(id), verdict, Task::batch([task, identity]))
+        let (verdict, task) = self.run_agent_command(&request);
+        let task = Task::batch([task, identity]);
+        (Some(id), verdict, task, Some(request))
     }
 
     /// The client's name goes on the origin of this request, the one its
@@ -695,7 +750,7 @@ impl Signex {
         })
     }
 
-    fn run_agent_command(&mut self, request: Request) -> (Verdict, Task<Message>) {
+    fn run_agent_command(&mut self, request: &Request) -> (Verdict, Task<Message>) {
         let none = Task::none;
         let Ok(command) = AppCommandId::new(request.id.as_str()) else {
             return (refused("not a command id"), none());
@@ -716,7 +771,7 @@ impl Signex {
         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
         let args = match CommandArgs::parse_operands(&command, &refs) {
             Ok(args) => args,
-            Err(error) => return (refused(error.to_string()), none()),
+            Err(error) => return (refused(error.render_en_us()), none()),
         };
         // The window layout names no document (#2249), but for `view_rotate`,
         // which names the board whose view turns (#2550): the request path
@@ -738,7 +793,8 @@ impl Signex {
             self.agent.reached_handler = true;
         }
         let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
-        match self.run_command_request(surface, request) {
+        let subject = self.agent_subject();
+        match self.run_command_request(surface, subject, request) {
             (RequestOutcome::Waiting { ticket }, task) => {
                 self.agent.deferred = Some(super::deferred::DeferredRequest {
                     ticket,
@@ -809,13 +865,45 @@ mod command_log_tests {
         assert_eq!(row.outcome, LogOutcome::Ok(None));
     }
 
+    /// #3685: a socket client that calls itself `signex-cli` is still a
+    /// socket client; its name is only the row's label.
     #[test]
-    fn the_cli_client_is_logged_as_the_cli() {
+    fn a_socket_client_naming_itself_the_cli_is_logged_as_an_agent() {
         let mut app = app_at_work();
         let line = request(&app, "list_documents", json!({}), Some("signex-cli"));
         let _reply = ask_raw_as(&mut app, 4243, Input::Line(line));
         let row = rows(&app).pop().expect("a row");
-        assert_eq!(row.source, LogSource::Cli { pid: Some(4243) });
+        assert_eq!(
+            row.source,
+            LogSource::Agent {
+                client: Some("signex-cli".to_string()),
+                pid: Some(4243)
+            }
+        );
+    }
+
+    /// #3685: a headless run's agent rows are the CLI's, whatever name the
+    /// run goes under; a window's are agents, whatever name the client gives.
+    #[test]
+    fn an_agent_row_is_classed_by_its_transport() {
+        let mut app = app_at_work();
+        let named = |name: &str| Some(name.to_string());
+        assert_eq!(
+            app.agent_log_source(named("signex-cli"), Some(7)),
+            LogSource::Agent {
+                client: named("signex-cli"),
+                pid: Some(7)
+            }
+        );
+        app.configure_headless(Default::default());
+        assert_eq!(
+            app.agent_log_source(named("bot"), Some(8)),
+            LogSource::Cli { pid: Some(8) }
+        );
+        assert_eq!(
+            app.agent_log_source(None, Some(9)),
+            LogSource::Cli { pid: Some(9) }
+        );
     }
 
     #[test]

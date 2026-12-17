@@ -161,18 +161,39 @@ impl Signex {
         path: &Path,
         bytes: Result<Vec<u8>, String>,
     ) -> Option<Task<Message>> {
-        let bytes = match bytes {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                let reason = format!("could not encode {} for autosave: {error}", path.display());
-                self.report_autosave_failure(&reason);
-                return None;
-            }
-        };
+        let bytes = self.autosave_encoded(path, bytes)?;
         let stamp = DocStamp::of_bytes(&bytes);
         if !self.document_state.autosave.needs_write(path, stamp) {
             return None;
         }
+        self.autosave_write_task(dir, path, stamp, bytes)
+    }
+
+    /// The encoded bytes of `path`'s recovery copy; an encode failure is
+    /// reported and gives `None`.
+    pub(super) fn autosave_encoded(
+        &mut self,
+        path: &Path,
+        bytes: Result<Vec<u8>, String>,
+    ) -> Option<Vec<u8>> {
+        match bytes {
+            Ok(bytes) => Some(bytes),
+            Err(error) => {
+                let reason = format!("could not encode {} for autosave: {error}", path.display());
+                self.report_autosave_failure(&reason);
+                None
+            }
+        }
+    }
+
+    /// Write `bytes`, taken at `stamp`, as the recovery copy of `path`.
+    pub(super) fn autosave_write_task(
+        &mut self,
+        dir: &Path,
+        path: &Path,
+        stamp: DocStamp,
+        bytes: Vec<u8>,
+    ) -> Option<Task<Message>> {
         let superseded = self.document_state.autosave.begin(path);
         let guard = self.document_state.autosave.track_job();
         Some(write_task(
@@ -262,7 +283,7 @@ impl Signex {
         let barrier = self.document_state.autosave.barrier();
         let wait = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     if !barrier.wait_timeout(QUIT_WAIT_LIMIT) {
                         crate::diagnostics::log_error(
                             "Autosave cleanup did not finish before exit",
@@ -508,7 +529,7 @@ pub(super) fn write_task(
     let target = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 sidecar::write(&dir, &target, &bytes)?;
                 // Superseded while writing (saved, closed, or a discarding
@@ -544,7 +565,7 @@ fn move_task(dir: PathBuf, owed: SidecarMove, guard: InFlight) -> Task<Message> 
     let sidecar = owed.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 let moved = sidecar::rename_landing(&dir, &owed.old, &owed.new);
                 // A save or a discarding quit arrived while this ran: the copy
@@ -583,7 +604,7 @@ fn clear_journal_task(
     Task::perform(
         async move {
             // A failed join leaves the entry; the next start retries it.
-            if let Err(e) = tokio::task::spawn_blocking(move || {
+            if let Err(e) = crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 crate::autosave::pending_move::clear_if(&dir, &old, &targets);
             })
@@ -600,7 +621,7 @@ fn remove_task(dir: PathBuf, path: PathBuf, guard: InFlight) -> Task<Message> {
     let target = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 sidecar::remove(&dir, &path)
             })

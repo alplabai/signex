@@ -4,7 +4,7 @@
 //! the page, and the status footer. Pure: reads the tab and emits messages.
 
 use iced::widget::{Column, Row, column, container, image, row, scrollable};
-use iced::{Alignment, Background, Border, ContentFit, Element, Length, Theme, Widget as _};
+use iced::{Alignment, ContentFit, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_notebook::generate::generated_path;
 use signex_types::theme::ThemeTokens;
@@ -14,6 +14,7 @@ use signex_widgets::{button, text};
 use super::{CloseAnswer, ReportTab, ReportTabMsg};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::kit::pane_scroll::pane_scroll_embedded;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::{Radii, Spacing, TypeScale, ti};
 
@@ -109,7 +110,26 @@ fn toolbar<'a>(look: Look<'a>, tab: &'a ReportTab) -> Toolbar<'a, Message> {
         look.tokens,
         iced::widget::tooltip::Position::Bottom,
     );
-    Toolbar::new().push(regenerate).push_end(save)
+    // Export PDF… (Caner 2026-12-17): the compiled report's pages; it
+    // waits for a compile.
+    let export = button(text(look.t(ids::NOTEBOOK_TAB_EXPORT_PDF)).size(TS.dense))
+        .padding([SP.xs, SP.m])
+        .style(crate::styles::ghost_button(look.tokens))
+        .on_press_maybe(
+            tab.compiled
+                .is_some()
+                .then(|| Message::from(ReportTabMsg::ExportPdfPressed { project_id: id })),
+        );
+    let export = hint_tooltip(
+        export.boxed(),
+        look.t(ids::NOTEBOOK_REPORT_EXPORT_PDF_TIP),
+        look.tokens,
+        iced::widget::tooltip::Position::Bottom,
+    );
+    Toolbar::new()
+        .push(regenerate)
+        .push_end(export)
+        .push_end(save)
 }
 
 fn footer<'a>(look: Look<'a>, tab: &ReportTab) -> Footer<'a> {
@@ -213,15 +233,11 @@ fn bar<'a>(look: Look<'a>, content: Element<'a, ReportTabMsg>) -> Element<'a, Re
     container(content)
         .padding([SP.xs, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::tab_faces::tinted_radius(
+            fill,
+            ink,
+            Radii::GRAPHITE.control,
+        ))
         .boxed()
 }
 
@@ -229,6 +245,7 @@ fn bar<'a>(look: Look<'a>, content: Element<'a, ReportTabMsg>) -> Element<'a, Re
 fn side<'a>(look: Look<'a>, tab: &'a ReportTab) -> Element<'a, ReportTabMsg> {
     let id = look.id;
     let quiet = ti(look.tokens.text_secondary);
+    let ink = ti(look.tokens.text);
     let heading = |id: MessageId| text(look.t(id)).size(TS.caption).color(quiet).boxed();
     let mut list: Column<Element<'a, ReportTabMsg>> =
         column![heading(ids::NOTEBOOK_REPORT_SECTIONS)].spacing(SP.xs);
@@ -273,12 +290,10 @@ fn side<'a>(look: Look<'a>, tab: &'a ReportTab) -> Element<'a, ReportTabMsg> {
             "section" => source.section,
             "from" => source.from.as_str()
         );
-        list = list.push(text(line).size(TS.dense).boxed());
+        list = list.push(text(line).size(TS.dense).color(ink).boxed());
     }
-    scrollable(list.padding(SP.s))
-        .style(crate::styles::scrollbar_style(look.tokens))
-        .height(Length::Fill)
-        .boxed()
+    // In its own gutter: the page column stays clear of the scrollbar.
+    pane_scroll_embedded(look.tokens, list.padding(SP.s).boxed()).boxed()
 }
 
 /// The page step over the page, or what is being drawn.
@@ -310,6 +325,7 @@ fn preview<'a>(look: Look<'a>, tab: &'a ReportTab) -> Element<'a, ReportTabMsg> 
         step(ids::NOTEBOOK_REPORT_PAGE_PREVIOUS, previous),
         text(t!(look.i18n, ids::NOTEBOOK_REPORT_PAGE, "page" => page + 1, "count" => count))
             .size(TS.dense)
+            .color(ti(look.tokens.text))
             .boxed(),
         step(ids::NOTEBOOK_REPORT_PAGE_NEXT, next),
     ]

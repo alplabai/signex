@@ -197,16 +197,14 @@ impl DiffPairClassesState {
             .map(|(_, text)| text.as_str())
     }
 
-    /// The problem OK would meet: a blank name or one used twice.
+    /// The problem OK would meet: a blank name or one used twice, by the
+    /// rule the engine refuses by (`check_class_names`, #2737).
     pub fn problem(&self) -> Option<PairClassProblem> {
-        if self.classes.iter().any(|c| c.name.trim().is_empty()) {
-            return Some(PairClassProblem::BlankName);
+        use signex_types::diff_pair_class::{DiffPairClassProblem, check_class_names};
+        match check_class_names(&self.classes).err()? {
+            DiffPairClassProblem::BlankName => Some(PairClassProblem::BlankName),
+            DiffPairClassProblem::DuplicateName(_) => Some(PairClassProblem::DuplicateName),
         }
-        let mut names: Vec<&str> = self.classes.iter().map(|c| c.name.trim()).collect();
-        names.sort_unstable();
-        let before = names.len();
-        names.dedup();
-        (names.len() != before).then_some(PairClassProblem::DuplicateName)
     }
 
     /// The classes OK writes: names trimmed.

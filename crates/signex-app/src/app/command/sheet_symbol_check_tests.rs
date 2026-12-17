@@ -23,11 +23,15 @@ fn save(dir: &Path, name: &str, sheet: SchematicSheet) {
         .expect("write sheet");
 }
 
+/// A grid both the whole-mm and the 1.27 mm points placed sit on (#2874).
+const GRID_MM: f64 = 0.01;
+
 fn sheet(wires: Vec<Wire>, labels: Vec<Label>) -> SchematicSheet {
     SchematicSheet {
         uuid: Uuid::now_v7(),
         wires,
         labels,
+        grid_mm: GRID_MM,
         ..Default::default()
     }
 }
@@ -280,6 +284,7 @@ fn incomplete_project(dir: &Path) {
                 filename: "new.snxsch".into(),
                 ..pending
             }],
+            grid_mm: GRID_MM,
             ..Default::default()
         },
     );
@@ -303,6 +308,46 @@ fn a_sheet_symbol_whose_file_brings_no_names_is_placed_in_a_project_with_a_missi
         matches!(outcome, CommandOutcome::Answered(_)),
         "{outcome:?}"
     );
+}
+
+/// A blank Global label or a blank power port names no net (#3692), so a file
+/// whose only carrier is one brings no names: placed without `allow_merge`.
+#[test]
+fn a_sheet_symbol_whose_file_has_only_a_blank_carrier_is_placed_in_a_project_with_a_missing_sheet()
+{
+    let blank_port = signex_types::schematic::Symbol {
+        uuid: Uuid::now_v7(),
+        lib_id: "power:VCC".into(),
+        reference: "#PWR01".into(),
+        value: "  ".into(),
+        is_power: true,
+        position: Point::new(10.0, 0.0),
+        unit: 1,
+        ..Default::default()
+    };
+    let mut port_only = sheet(vec![wire((0.0, 0.0), (10.0, 0.0))], Vec::new());
+    port_only.symbols.push(blank_port);
+    let label_only = sheet(
+        vec![wire((0.0, 0.0), (10.0, 0.0))],
+        vec![global("  ", (0.0, 0.0))],
+    );
+    for (file, content) in [
+        ("blank_label.snxsch", label_only),
+        ("blank_port.snxsch", port_only),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        incomplete_project(d);
+        save(d, file, content);
+        let mut app = project(d);
+        let named = format!("file={file}");
+        let operands = ["start=50,50", "end=70,70", "name=B", &named];
+        let outcome = run(&mut app, "place_sheet_symbol", &operands);
+        assert!(
+            matches!(outcome, CommandOutcome::Answered(_)),
+            "{file}: {outcome:?}"
+        );
+    }
 }
 
 #[test]

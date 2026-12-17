@@ -51,16 +51,38 @@ pub(crate) fn engine_notices(engine: &mut Engine) -> Vec<Notice> {
     pins.into_iter().chain(typed).map(Notice::engine).collect()
 }
 
+/// The sheet a refusal names: its file name, or "This sheet".
+fn sheet_name_arg(path: Option<&Path>) -> Arg {
+    match path.and_then(|p| p.file_name()) {
+        Some(name) => Arg::from(name.to_string_lossy().into_owned()),
+        None => Arg::from(Translatable::new(ids::NOTICE_EDIT_THIS_SHEET)),
+    }
+}
+
 /// The Messages line for an edit refused on a read-only sheet (#1402): file
 /// name only, the reason and the way out.
 pub(crate) fn read_only_refusal(path: Option<&Path>, format_token: &str) -> Translatable {
-    let name = match path.and_then(|p| p.file_name()) {
-        Some(name) => Arg::from(name.to_string_lossy().into_owned()),
-        None => Arg::from(Translatable::new(ids::NOTICE_EDIT_THIS_SHEET)),
-    };
     Translatable::new(ids::NOTICE_EDIT_READ_ONLY)
-        .arg("name", name)
+        .arg("name", sheet_name_arg(path))
         .arg("format", format_token)
+}
+
+/// The Messages line for an edit refused on a library device sheet opened
+/// read-only from a device sheet symbol (#3511).
+pub(crate) fn library_device_refusal(path: Option<&Path>, library: &str) -> Translatable {
+    Translatable::new(ids::NOTICE_EDIT_LIBRARY_DEVICE)
+        .arg("name", sheet_name_arg(path))
+        .arg("library", library)
+}
+
+/// [`library_device_refusal`] in en-US, the refusal reason an edit returns.
+pub(crate) fn library_device_refusal_message(path: Option<&Path>, library: &str) -> String {
+    let name = path
+        .and_then(|p| p.file_name())
+        .map_or_else(|| "This sheet".into(), |n| n.to_string_lossy());
+    format!(
+        "Not changed: {name} is read-only, a library device sheet of {library}. Edit it in the library."
+    )
 }
 
 /// [`read_only_refusal`] in en-US, the refusal reason an edit returns (the

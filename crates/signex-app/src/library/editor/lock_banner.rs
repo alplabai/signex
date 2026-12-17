@@ -3,14 +3,14 @@
 //! opens read-only with it ([`crate::library::edit_locks::Block::Refused`]).
 
 use iced::widget::{container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
 use crate::library::lock_glyph::lock_glyph;
 use crate::library::messages::LibraryMessage;
-use crate::styles::{PillTone, Radii, Spacing, TypeScale, pill_colors};
+use crate::styles::{PillTone, Spacing, TypeScale, pill_colors};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -36,13 +36,6 @@ pub(super) fn view<'a>(
     container(line)
         .padding([SP.s, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::soft(fill))
         .boxed()
 }

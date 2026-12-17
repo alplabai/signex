@@ -269,9 +269,25 @@ fn the_operands_set_the_export_settings() {
     assert_eq!(parsed.paper, signex_notebook::export::Paper::Letter);
     assert_eq!(parsed.variant, "Lite");
     assert_eq!(parsed.annotations.len(), 2);
-    assert!(!parsed.title_block && parsed.python_source);
+    assert!(!parsed.title_block && parsed.print_block_source);
     let none = export_options(&args(&["annotations=none"], &project)).expect("settings");
     assert!(none.annotations.is_empty());
+}
+
+/// #3522, Q-N6: `block_source` is the operand of Print block source;
+/// `python_source`, its old name, is still read, and the new name wins.
+#[test]
+fn block_source_is_read_and_python_source_is_its_old_name() {
+    let project = std::env::temp_dir().join("ProjectA.snxprj");
+    let read = |operands: &[&str]| {
+        export_options(&args(operands, &project))
+            .expect("settings")
+            .print_block_source
+    };
+    assert!(read(&["block_source=true"]));
+    assert!(read(&["python_source=true"]));
+    assert!(!read(&["python_source=true", "block_source=false"]));
+    assert!(!read(&[]), "off unless asked for");
 }
 
 /// #3080 review: an agent's export writes its default file only inside the
@@ -295,4 +311,79 @@ fn an_agents_default_export_is_not_written_through_a_link_out() {
     app.agent.serving = false;
     let value = answer(app.run_operands_settled(&id, &args(&[], &sheet)).0);
     assert!(value["path"].as_str().is_some(), "{value}");
+}
+
+/// #3080: an agent's export reads the design's sheets only inside the
+/// project. With a page linked out the design is not read whole, so
+/// `stale=fail` refuses the export; a person's export reads the page and
+/// refuses it for the stale R7 instead. The command names the project's
+/// sheet, as an agent does.
+#[cfg(unix)]
+#[test]
+fn an_agents_stale_check_does_not_read_a_page_linked_out() {
+    let dir = tempfile::tempdir().unwrap();
+    // Writes the sheet and the notebook; the app below lists the page too.
+    let _one_page = project_with_u1(&dir, R7_AND_U1);
+    let outside = tempfile::tempdir().unwrap();
+    let page = SnxSchematic::new(SchematicSheet::default())
+        .write_string()
+        .expect("encode");
+    std::fs::write(outside.path().join("child.snxsch"), page).unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("child.snxsch"),
+        dir.path().join("child.snxsch"),
+    )
+    .unwrap();
+    let mut app = app_workspace(
+        &dir.path().to_string_lossy(),
+        &["top.snxsch", "child.snxsch"],
+    );
+    let id = AppCommandId::new("export_notebook_pdf").expect("a catalog id");
+    let sheet = dir.path().join("top.snxsch");
+    let out = dir.path().join("out.pdf");
+    let path = format!("path={}", out.display());
+    let operands = [path.as_str(), "stale=fail"];
+    let person = refusal(app.run_operands_settled(&id, &args(&operands, &sheet)).0);
+    assert!(person.contains("R7"), "{person}");
+    app.agent.serving = true;
+    let agent = refusal(app.run_operands_settled(&id, &args(&operands, &sheet)).0);
+    assert!(agent.contains("could not be read whole"), "{agent}");
+    assert!(!out.exists(), "nothing written");
+}
+
+/// #3080: the export reads the project's cell results only from a regular
+/// file: a FIFO at `.signex/notebook-cells.json` (whose read would wait for
+/// a writer for good, so `signex-cli notebook export-pdf` would never exit)
+/// is not read, and the export answers. The run is on a thread of its own,
+/// so a read that hangs fails the test. Pins existing behaviour.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test makes a FIFO with mkfifo"
+)]
+#[cfg(unix)]
+#[test]
+fn an_agents_export_does_not_read_a_fifo_cell_cache() {
+    let (sent, received) = std::sync::mpsc::channel();
+    // ast-grep-ignore: no-raw-spawn (test only: the export runs apart, so a hang fails the test)
+    std::thread::spawn(move || {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = project_with_u1(&dir, R7_AND_U1);
+        let cache = dir.path().join(signex_notebook::cell::CELL_CACHE_PATH);
+        std::fs::create_dir_all(cache.parent().expect("a folder")).unwrap();
+        let made = std::process::Command::new("mkfifo")
+            .arg(&cache)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+        let id = AppCommandId::new("export_notebook_pdf").expect("a catalog id");
+        let sheet = dir.path().join("top.snxsch");
+        app.agent.serving = true;
+        let outcome = app.run_operands_settled(&id, &args(&[], &sheet)).0;
+        let _gone = sent.send(format!("{outcome:?}"));
+    });
+    // Under the 120 s the command driver waits, so a hang is caught here.
+    let outcome = received
+        .recv_timeout(std::time::Duration::from_secs(90))
+        .expect("the export answers, not hangs");
+    assert!(outcome.starts_with("Answered"), "{outcome}");
 }

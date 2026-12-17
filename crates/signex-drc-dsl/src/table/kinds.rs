@@ -349,16 +349,12 @@ impl LimitField {
             .find(|f| f.kind() == kind && f.word() == word && f.bound() == bound)
     }
 
-    /// The field words a `kind` rule takes, for a message: `width`,
-    /// `diameter, drill or pad_gap`.
-    pub(crate) fn words_of(kind: RuleKind) -> String {
-        let mut words: Vec<&str> = kind.fields().iter().map(|f| f.word()).collect();
+    /// The field words a `kind` rule takes, each once, for a message
+    /// (`messages::or_list` writes `diameter, drill or pad_gap`).
+    pub(crate) fn words_of(kind: RuleKind) -> Vec<&'static str> {
+        let mut words: Vec<&'static str> = kind.fields().iter().map(|f| f.word()).collect();
         words.dedup();
-        match words.split_last() {
-            Some((last, [])) => (*last).to_string(),
-            Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
-            None => String::new(),
-        }
+        words
     }
 }
 

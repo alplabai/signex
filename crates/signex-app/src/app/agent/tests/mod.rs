@@ -2,41 +2,63 @@
 //! sheets open, `b` the active tab with the person at work on it, and the
 //! listener reported as up; a request is run as `Signex::update` runs it.
 
+mod admission;
+mod admission_journal;
+mod admission_journal_sites;
+mod at_work;
 mod channel_forms;
+mod channel_view;
 mod channel_writers;
 mod check_drc;
 mod check_erc;
 mod check_requirements;
 #[cfg(unix)]
 mod client;
+mod closed_connection;
 mod command_log_script;
+mod consent;
 mod deferred;
+mod extension_read;
+mod footprint_gate;
+mod footprint_project;
 #[cfg(unix)]
 mod hold;
 mod journal;
 mod layout_plan;
 mod lease;
+mod library_scope;
+mod library_scope_alternates;
+mod library_scope_reads;
+mod library_scope_updates;
 #[cfg(unix)]
 mod live;
 mod live_drawing_edit;
+#[cfg(unix)]
+mod live_library_scope;
 mod net_class_membership;
 mod opened;
 mod opened_deferred;
 mod origin;
 mod owed_repaint;
+mod owed_sketch;
+mod owed_work;
 mod permission;
 mod placed_move;
 #[cfg(unix)]
 mod presence;
 mod provenance;
 mod query_surfaces;
+mod readmission;
 mod refusals;
+mod reply_messages;
 mod request_path;
 mod round_trip;
 mod sheet_entry_sync;
+mod timing_draft_close;
 mod update_pcb;
 mod view_rotate;
 mod window_layout;
+mod written_reports;
 
 use serde_json::{Value, json};
 use signex_types::document_id::DocumentId;
@@ -71,13 +93,42 @@ pub(in crate::app) fn app_at_work() -> Signex {
     app_in(path("a.snxsch").parent().unwrap())
 }
 
+/// The person ends the fixture's wire as popping its only vertex ends it
+/// (`pop_pending_vertex`): nothing is drawn on `b`, the tool stays armed.
+pub(in crate::app) fn end_the_wire(app: &mut Signex) {
+    let state = &mut app.interaction_state;
+    state.wire_drawing = false;
+    state.wire_points.clear();
+    let canvas = state.active_canvas_mut();
+    canvas.wire_preview.clear();
+    canvas.drawing_mode = false;
+}
+
+/// The person begins a wire at `start` as its first click does
+/// (`start_wire_drawing`, #3399, #3822).
+pub(in crate::app) fn start_the_wire(app: &mut Signex, start: Point) {
+    let start_style = app.wire_style_at(start);
+    let state = &mut app.interaction_state;
+    state.wire_drawing = true;
+    state.wire_window = state.acting_window;
+    state.wire_points = vec![start];
+    state.wire_start_style = start_style;
+    let canvas = state.active_canvas_mut();
+    canvas.wire_preview = vec![start];
+    canvas.drawing_mode = true;
+}
+
 /// [`app_at_work`] with the project's folder `dir`: a test that writes files
 /// gives it a folder of its own.
 pub(super) fn app_in(dir: &std::path::Path) -> Signex {
     let _ = crate::diagnostics::init_logging();
     let (mut app, _task) = Signex::new();
     for (name, id) in [("a.snxsch", SHEET_A), ("b.snxsch", SHEET_B)] {
-        fixture::add_sheet_with(&mut app, &dir.join(name), sheet(id));
+        // A grid both the whole-mm points and the 1.27 mm points the tests
+        // place on sit on (#2874).
+        let mut sheet = sheet(id);
+        sheet.grid_mm = 0.01;
+        fixture::add_sheet_with(&mut app, &dir.join(name), sheet);
         app.document_state.mark_document_clean(&dir.join(name));
     }
     let id = app.document_state.mint_project_id();
@@ -108,6 +159,7 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
@@ -123,10 +175,9 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
     // As the window the person works in: it lists its open projects.
     app.agent.lists_projects = true;
     fixture::activate(&mut app, &dir.join("b.snxsch"));
+    start_the_wire(&mut app, Point::new(1.0, 2.0));
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.selected = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
-    canvas.wire_preview = vec![Point::new(1.0, 2.0)];
-    canvas.drawing_mode = true;
     app.interaction_state.current_tool = crate::app::Tool::Wire;
     let _ = app.update(Message::CommandPalette(
         crate::app::CommandPaletteMsg::QueryChanged("wire".into()),
@@ -152,6 +203,12 @@ pub(super) fn line(app: &Signex, id: &str, args: Value) -> String {
 /// Run `input` as a request from process 4242 and read the reply.
 pub(super) fn ask_raw(app: &mut Signex, input: Input) -> Value {
     ask_with_task(app, input).0
+}
+
+/// Connection `number` of a test listener; [`AgentReply::channel`]'s is
+/// none of them (#3701).
+pub(super) fn connection(number: u64) -> super::ConnectionId {
+    super::ConnectionId::new("test", number)
 }
 
 /// Run `input` as a request from process `pid`. A test that counts log lines

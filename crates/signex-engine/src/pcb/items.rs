@@ -6,7 +6,7 @@ use signex_types::pcb::{
     BoardGraphic, BoardText, Footprint, Pad, PcbBoard, Point, Segment, Via, Zone,
 };
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use uuid::Uuid;
 
 use super::command::{Applied, BoardCommand, BoardPatch, BoardPatchKind};
@@ -39,7 +39,7 @@ pub enum BoardItem {
     Text(BoardText),
     Arc(TrackArc),
     FreePad(Pad),
-    Dimension(LinearDimension),
+    Dimension(BoardDimension),
     Graphic(BoardGraphic),
 }
 
@@ -279,6 +279,17 @@ pub(super) fn add(
         }
     }
     items.iter().try_for_each(check_finite)?;
+    // A new pad loses inner rings only (#3499).
+    let added_pads = items.iter().flat_map(|item| match item {
+        BoardItem::Footprint(fp) => fp.pads.as_slice(),
+        BoardItem::FreePad(pad) => std::slice::from_ref(pad),
+        _ => &[],
+    });
+    for pad in added_pads {
+        if let Some(fault) = signex_types::pcb_pad_rings::outer_pad_fault(&pad.removed_rings, &[]) {
+            return Err(BoardCommandError::RemovedRings(fault));
+        }
+    }
     check_item_uuids(board, &ids)?;
     let new_pads = items.iter().flat_map(|item| match item {
         BoardItem::Footprint(fp) => fp.pads.as_slice(),
@@ -367,7 +378,10 @@ pub(super) fn check_finite(item: &BoardItem) -> Result<(), BoardCommandError> {
             (finite(fp.position), fp.rotation.is_finite())
         }
         BoardItem::Segment(s) => (finite(s.start) && finite(s.end), true),
-        BoardItem::Via(v) => (finite(v.position), true),
+        BoardItem::Via(v) => {
+            check_ring_list(&v.removed_rings)?;
+            (finite(v.position), true)
+        }
         BoardItem::Zone(z) => (z.outline.iter().all(|p| finite(*p)), true),
         BoardItem::Text(t) => (finite(t.position), t.rotation.is_finite()),
         BoardItem::Arc(a) => (finite(a.start) && finite(a.mid) && finite(a.end), true),
@@ -375,10 +389,18 @@ pub(super) fn check_finite(item: &BoardItem) -> Result<(), BoardCommandError> {
             check_pads_finite(std::slice::from_ref(p))?;
             (true, true)
         }
-        BoardItem::Dimension(d) => (
-            finite(d.start) && finite(d.end) && d.offset.is_finite(),
-            true,
-        ),
+        BoardItem::Dimension(d) => {
+            if let Some(kind) = &d.unknown_kind {
+                return Err(BoardCommandError::UnknownDimensionKind {
+                    dimension: d.uuid,
+                    kind: kind.clone(),
+                });
+            }
+            (
+                finite(d.start) && finite(d.end) && d.offset.is_finite(),
+                true,
+            )
+        }
         BoardItem::Graphic(g) => {
             let points = [g.start, g.end, g.center].into_iter().flatten();
             let placed = points.chain(g.points.iter().copied()).all(finite);
@@ -405,9 +427,20 @@ pub(super) fn check_finite(item: &BoardItem) -> Result<(), BoardCommandError> {
     Ok(())
 }
 
-/// A footprint's pads must sit at a number and turn by one.
+/// A removed-ring list (#3499) must be one the board file can store, or
+/// every later save would be refused: copper layer tokens, each once.
+fn check_ring_list(rings: &[String]) -> Result<(), BoardCommandError> {
+    match signex_types::pcb_pad_rings::removed_rings_fault(rings) {
+        Some(fault) => Err(BoardCommandError::RemovedRings(fault)),
+        None => Ok(()),
+    }
+}
+
+/// A footprint's pads must sit at a number and turn by one, and hold a
+/// removed-ring list the file can store.
 pub(super) fn check_pads_finite(pads: &[Pad]) -> Result<(), BoardCommandError> {
     for pad in pads {
+        check_ring_list(&pad.removed_rings)?;
         if !pad.position.x.is_finite() || !pad.position.y.is_finite() {
             return Err(BoardCommandError::NonFinite {
                 field: "pad position",
@@ -429,6 +462,13 @@ pub(super) fn restore(
     let ids: Vec<BoardItemId> = removed.iter().map(|r| r.item.id()).collect();
     removed.sort_by_key(|r| (r.item.id().split().0, r.index));
     check_restorable(board, &removed, &ids)?;
+    // A restored footprint's pads take ids as an added one's do (#3779).
+    let pads = removed.iter().flat_map(|r| match &r.item {
+        BoardItem::Footprint(fp) => fp.pads.as_slice(),
+        _ => &[],
+    });
+    let restored: Vec<Uuid> = ids.iter().map(|id| id.split().1).collect();
+    check_pad_uuids(board, pads, None, &restored)?;
     // Front to back: each item lands at its index once the earlier ones of
     // its list are back, which is the list it was removed from.
     for r in removed {

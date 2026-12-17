@@ -3,7 +3,7 @@
 
 use iced::widget::tooltip::Position;
 use iced::widget::{container, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget, mouse};
+use iced::{Alignment, Element, Length, Padding, Widget, mouse};
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_widgets::chevron::chevron;
 use signex_widgets::{ToggleSwitchStyle, button, text, toggle_switch};
@@ -12,7 +12,9 @@ use super::super::rows::{eye, not_yet};
 use super::super::{LayersPanelMsg, PcbLayersPanel, SP, TS};
 use super::LINE_H;
 use crate::app::PcbViewMsg;
-use crate::panels::form_look::{self, segment_cell};
+use crate::kit::layer_faces::dimmed_segment;
+use crate::kit::{inset, surface};
+use crate::panels::form_look;
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::tokens::{accent_fill, on_accent, resolve};
@@ -46,17 +48,8 @@ pub(super) fn configuration<'a>(
     let dropdown = container(value)
         .width(Length::Fill)
         .center_y(ChromeMetrics::DEFAULT.row)
-        .padding([0.0, SP.s])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(field)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .padding(inset::horizontal(SP.s))
+        .style(surface::framed(Some(field), line, Radii::GRAPHITE.control))
         .boxed();
     let caption = text(t!(i18n, ids::PCB_VIEW_PRESET))
         .size(TS.caption)
@@ -205,22 +198,12 @@ fn cell<'a>(
         .align_x(iced::alignment::Horizontal::Center)
         .center_y(Length::Fill);
     let cell = button(centred)
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .height(CELL_H)
         .on_press_maybe(msg)
-        .style(
-            move |theme: &iced::Theme, status: iced::widget::button::Status| {
-                let hovered = matches!(status, iced::widget::button::Status::Hovered);
-                let style = segment_cell(theme, on, hovered);
-                // Mockup row 103: the whole cell fades to the disabled
-                // opacity, its label keeps its ink.
-                if greyed {
-                    crate::styles::dimmed_button(style)
-                } else {
-                    style
-                }
-            },
-        )
+        // Mockup row 103: the whole cell fades to the disabled opacity when
+        // greyed, its label keeps its ink.
+        .style(dimmed_segment(on, greyed))
         .boxed();
     if greyed {
         not_yet(cell, panel, ctx)

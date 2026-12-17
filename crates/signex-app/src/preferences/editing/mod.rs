@@ -15,11 +15,12 @@ use super::setting_row::{SettingRow, help_text, page, page_heading, section_head
 use super::{PrefMsg, PrefsView};
 use crate::app::edge_pan::EdgePanSpeed;
 use crate::choice::{Choice, chosen};
+use crate::kit::surface;
 use crate::paste_prefs::PasteDesignators;
 use crate::styles::{self, ti};
 use iced::alignment::Horizontal;
 use iced::widget::{Space, container, pick_list, row};
-use iced::{Alignment, Background, Border, Element, Font, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Font, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::text;
@@ -183,16 +184,11 @@ fn increment_step_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     )
     .center_y(Length::Fixed(STEPPER_H))
     .clip(true)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(iced::Color::TRANSPARENT)),
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: styles::Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(surface::framed(
+        Some(iced::Color::TRANSPARENT),
+        edge,
+        styles::Radii::GRAPHITE.control,
+    ));
     let control = row![Space::new().width(Length::Fill), stepper].align_y(Alignment::Center);
     described(
         v,

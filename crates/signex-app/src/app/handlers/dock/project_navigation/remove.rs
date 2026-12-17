@@ -458,6 +458,14 @@ impl Signex {
             return iced::Task::none();
         }
 
+        // Typed timing sources land first, so the prompt below sees them; a
+        // refused one asks, the dialog waiting (#3579).
+        if let Some(target) = (self.ui_state.remove_dialog.as_ref()).map(|d| d.target_path.clone())
+            && self.ask_before_removing(&target, choice)
+        {
+            return iced::Task::none();
+        }
+
         // Excluding a document (or a library / folder holding documents) with
         // unsaved edits asks first (#738): the modal stays open and moves to
         // its Save / Discard / Cancel stage.

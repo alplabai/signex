@@ -13,7 +13,11 @@ define_ids! {
     LIBRARY_BROWSER_SHOWN_SORTED = "library-browser-shown-sorted";
     LIBRARY_STATUS_SUMMARY = "library-status-summary";
     LIBRARY_STATUS_SELECTED = "library-status-selected";
+    LIBRARY_STATUS_FILTERED = "library-status-filtered";
     LIBRARY_STATUS_COMPONENT = "library-status-component";
+    LIBRARY_STATUS_CHECKS = "library-status-checks";
+    LIBRARY_STATUS_ERRORS = "library-status-errors";
+    LIBRARY_STATUS_WARNINGS = "library-status-warnings";
     LIBRARY_BROWSER_FILTER_ACTIVE = "library-browser-filter-active";
     LIBRARY_BROWSER_FILTER_PREFERRED = "library-browser-filter-preferred";
     LIBRARY_BROWSER_FILTER_DEPRECATED = "library-browser-filter-deprecated";

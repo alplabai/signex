@@ -23,9 +23,9 @@ mod library_tab;
 mod modals;
 mod net_color;
 mod overlays;
-pub(crate) use overlays::footprint_axis_tile;
 #[cfg(test)]
 pub(crate) use overlays::tile_glyph_insets;
+pub(crate) use overlays::{footprint_axis_tile, footprint_axis_tile_width};
 pub(crate) mod pane_chrome;
 #[cfg(test)]
 mod pane_chrome_tests;
@@ -35,6 +35,7 @@ pub(in crate::app) mod pcb_strip;
 mod pdf_preview;
 mod print_preview;
 mod status;
+mod tab_body;
 mod tiled_panes;
 mod variant_tag;
 
@@ -80,8 +81,10 @@ impl Signex {
                 // only difference between main and undocked is the OS
                 // window id they render into.
                 super::state::WindowKind::UndockedTab { .. } => self.view_main_for(window_id),
-                super::state::WindowKind::DetachedPanel(kind) => self
-                    .with_part_menu(window_id, self.view_detached_panel_window(window_id, *kind)),
+                super::state::WindowKind::DetachedPanel(kind) => self.with_detached_panel_menus(
+                    window_id,
+                    self.view_detached_panel_window(window_id, *kind),
+                ),
                 // Detached Component Preview window — render the same
                 // editor surface as the inline tab. The editor state
                 // is keyed by `EditorAddress(library_path, table,
@@ -160,7 +163,10 @@ impl Signex {
                 .size(TS.body)
                 .color(text_c)
         ])
-        .padding([SP.s, 10.0])
+        .padding(crate::kit::inset::xy(
+            crate::kit::view_faces::TAB_TIP_PAD_X,
+            SP.s,
+        ))
         .boxed();
         let pill = TabPill::new(inner, pill_style).boxed();
         // Anchor near the cursor (right + below) so the pointer
@@ -186,6 +192,7 @@ impl Signex {
             i18n: std::sync::Arc::clone(&ui.i18n),
             cross_select: interaction.cross_select.enabled,
             notebook_badges: !ui.annotations.badges_hidden,
+            sheet_keepouts: ui.schematic_layout.keepouts_shown,
             pcb_sync: self.pcb_sync_label(Some(window_id)),
             layouts: self.layouts_menu(),
             tile_previews: self.tile_previews(),
@@ -336,23 +343,16 @@ impl Signex {
         // A document page tab stays on the main strip while its owner is
         // undocked, so it can be the strip's only tab.
         let shows_page = is_main_window && document.tabs.iter().any(|t| t.kind.is_document_page());
+        // "Really dragging": Some only once the cursor is past the 6 px
+        // threshold from the press origin, so a click-to-switch does not
+        // flip the cursor to Grabbing or flash the drag ghost.
+        let dragging = ui.tab_dragging.and_then(|(idx, ox, oy)| {
+            let (mx, my) = interaction.last_mouse_pos;
+            let dx = mx - ox;
+            let dy = my - oy;
+            (dx * dx + dy * dy > TAB_DRAG_THRESHOLD_PX * TAB_DRAG_THRESHOLD_PX).then_some(idx)
+        });
         if shows_tabs && !document.tabs.is_empty() && (!visible_paths.is_empty() || shows_page) {
-            // Resolve "really dragging" — Some only after the
-            // cursor has travelled past a 6 px threshold from
-            // the press origin. Without this, every click-to-
-            // switch armed the drag state and flipped the
-            // cursor to Grabbing instantaneously, plus flashed
-            // the drag ghost.
-            let dragging = ui.tab_dragging.and_then(|(idx, ox, oy)| {
-                let (mx, my) = interaction.last_mouse_pos;
-                let dx = mx - ox;
-                let dy = my - oy;
-                if dx * dx + dy * dy > TAB_DRAG_THRESHOLD_PX * TAB_DRAG_THRESHOLD_PX {
-                    Some(idx)
-                } else {
-                    None
-                }
-            });
             let dirty_paths = tab_bar::dirty_tab_paths(self, &document.tabs);
             let read_only_paths = tab_bar::read_only_tab_paths(&document.tabs, &document.engines);
             main = main.push(
@@ -407,19 +407,9 @@ impl Signex {
         if is_main_window && let Some(target) = self.pane_drop_overlay() {
             overlays.push(target);
         }
-        // Tab drag ghost: only renders once the cursor has travelled past
-        // the same 6 px threshold the cursor gating uses
-        // (`tab_bar::view`). Mirrors that gate here so press-without-move
-        // keeps the ghost off.
-        if let Some((tab_idx, ox, oy)) = ui.tab_dragging
-            && let Some(tab) = document.tabs.get(tab_idx)
-        {
-            let (mx, my) = interaction.last_mouse_pos;
-            let dx = mx - ox;
-            let dy = my - oy;
-            if dx * dx + dy * dy > TAB_DRAG_THRESHOLD_PX * TAB_DRAG_THRESHOLD_PX {
-                overlays.push(self.view_tab_drag_ghost(&tab.title));
-            }
+        // Tab drag ghost: only once past the drag threshold (`dragging`).
+        if let Some(tab) = dragging.and_then(|idx| document.tabs.get(idx)) {
+            overlays.push(self.view_tab_drag_ghost(&tab.title));
         }
         if !overlays.is_empty() {
             let mut stack = iced::widget::Stack::new().push(main);
@@ -459,13 +449,8 @@ impl Signex {
         .height(Length::Fill)
         .center_x(Length::Fill)
         .center_y(Length::Fill)
-        // A light dim, so a locked window reads as locked at a glance.
-        .style(|_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(iced::Color::from_rgba(
-                0.0, 0.0, 0.0, 0.22,
-            ))),
-            ..Default::default()
-        });
+        // The modal scrim, so a locked window reads as locked at a glance.
+        .style(crate::kit::modal::scrim_style(tokens));
         iced::widget::opaque(
             iced::widget::mouse_area(hint)
                 .on_press(Message::Window(WindowMsg::LockedWindowClicked)),
@@ -476,44 +461,15 @@ impl Signex {
 
     fn view_center(&self, window_id: iced::window::Id) -> Element<'_, Message> {
         let is_main = self.ui_state.main_window_id == Some(window_id);
-        if self.gerber_viewer_tab_in_window(is_main) {
-            return self.view_gerber_viewer_tab();
-        }
-        if let Some(job) = self.output_job_tab_in_window(is_main) {
-            return self.view_output_job_tab(job);
-        }
-        if let Some(path) = self.block_diagram_tab_in_window(is_main) {
-            return self.view_block_diagram_tab(path);
-        }
-        if let Some(project_id) = self.project_tab_in_window(is_main) {
-            return self.view_project_tab(project_id);
-        }
-        if let Some(project_id) = self.rules_tab_in_window(is_main) {
-            return self.view_rules_tab(project_id);
-        }
-        if let Some(project_id) = self.notebook_tab_in_window(is_main) {
-            return self.view_notebook_tab(project_id);
-        }
-        if let Some(project_id) = self.design_report_tab_in_window(is_main) {
-            return self.view_design_report_tab(project_id);
-        }
-        if let Some(project_id) = self.variant_manager_tab_in_window(is_main) {
-            return self.view_variant_manager_tab(project_id);
-        }
-        if let Some(project_id) = self.design_checklist_tab_in_window(is_main) {
-            return self.view_design_checklist_tab(project_id);
-        }
-        if self.layer_stack_tab_in_window(is_main) {
-            return self.view_layer_stack_tab();
-        }
-        if self.polygon_manager_tab_in_window(is_main) {
-            return self.view_polygon_manager_tab();
-        }
-        if self.length_matching_tab_in_window(is_main) {
-            return self.view_length_matching_tab();
-        }
-        if let Some(symbol) = self.pin_table_tab_in_window(is_main) {
-            return self.view_pin_table_tab(symbol);
+        // The page tabs (Gerber Viewer, Export Job, the project pages, ...)
+        // show in the main window only, through the one dispatch the tiled
+        // panes share (#3739).
+        let docs = &self.document_state;
+        if is_main
+            && let Some(tab) = docs.tabs.get(docs.active_tab)
+            && let Some(body) = self.view_tab_body(tab)
+        {
+            return body;
         }
 
         // Component Preview, symbol / footprint editor and Library Browser
@@ -526,18 +482,8 @@ impl Signex {
             return view;
         }
 
-        let has_schematic = if is_main {
-            self.has_active_schematic()
-        } else {
-            // An undocked tab window renders if its path still has a
-            // live engine in the HashMap. Falls back to the main
-            // predicate when the window has already been dropped from
-            // the windows map (mid-close frame).
-            self.document_state
-                .engine_for_window(window_id, &self.ui_state)
-                .is_some()
-        };
-        if has_schematic {
+        // The canvas choice; `window_shows_sheet` is the one query for it.
+        if self.window_shows_sheet(window_id) {
             // Canvas events from non-main windows need to carry the
             // window_id through to the dispatch layer so the right
             // per-window canvas receives the mutation. Keyboard
@@ -552,7 +498,7 @@ impl Signex {
                 ..self.canvas_view_prefs(window_id)
             };
             let marks = self.sheet_mark_layer(window_id);
-            let base: Element<'_, Message> = if crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED {
+            let base: Element<'_, Message> = if self.schematic_on_gpu() {
                 crate::canvas::gpu_mount::view(slot, prefs, marks)
             } else {
                 crate::canvas::SchematicSurface::new(
@@ -566,23 +512,24 @@ impl Signex {
                 base.map(move |msg| overlay_id::scope_canvas_message(window_id, msg))
                     .boxed()
             };
-            // A sheet from a newer Signex is read-only: say so on the canvas
-            // (#1402), in the main and in undocked windows alike.
-            let read_only = self
+            // A read-only sheet says so on the canvas (#1402), in the main and
+            // in undocked windows alike; a library device sheet names its
+            // library (#3511).
+            let shown = self
                 .document_state
                 .engine_for_window(window_id, &self.ui_state)
-                .is_some_and(|engine| engine.document().is_read_only());
+                .map(|engine| engine.document());
             // Always a four-layer stack, so the widget tree keeps its shape
             // when a tab switch changes the read-only state. The top layer
             // marks the parts the active variant changes (mockup rows 208, 209).
-            let badge: Element<'_, Message> = if read_only {
-                overlays::read_only_badge::read_only_badge(
+            let badge: Element<'_, Message> = match shown.filter(|sheet| sheet.is_read_only()) {
+                Some(sheet) => overlays::read_only_badge::read_only_badge(
                     &self.document_view.panel_ctx.tokens,
                     &self.ui_state.i18n,
                     self.ui_state.active_bar_size,
-                )
-            } else {
-                iced::widget::Space::new().boxed()
+                    sheet.unknown.library_device.as_deref(),
+                ),
+                None => iced::widget::Space::new().boxed(),
             };
             // A cross-probe from the notebook names where it came from (#3092).
             let probe = self
@@ -593,7 +540,14 @@ impl Signex {
             // The active variant's corner tag, when it is not Base (#3152).
             let tag = self.variant_corner_tag(window_id);
             // The probe strip stays on top so its Back to notebook takes the click.
-            self.with_channel_strip(is_main, stack![base, badge, marks, tag, probe].boxed())
+            let mut layers = stack![base, badge, marks, tag, probe];
+            // Last, so the layers above keep their state when it goes (#199).
+            // In every window: a sheet may first appear in an undocked one.
+            if self.ui_state.schematic_gpu.needs_preflight() {
+                let check = self.ui_state.schematic_gpu.pipeline_check();
+                layers = layers.push(crate::gpu_check::preflight(check));
+            }
+            self.with_channel_strip(is_main, layers.boxed())
         } else if let Some(sketch) = self.board_sketch_view(window_id) {
             // The board in sketch mode: the sketch over the board (#2234).
             sketch
@@ -624,10 +578,12 @@ impl Signex {
                 let undocked = self.undocked_pcb_path(window_id);
                 let path = undocked.clone().or_else(|| self.active_tab_path())?;
                 let view = self.pcb_layer_view(&path);
+                let used = self.used_layers_for(&path, board, &view);
                 pcb_strip::layer_strip(
                     pcb_strip::StripBoard {
                         board,
                         view: &view,
+                        used: used.as_deref(),
                         window: undocked.map(|_| window_id),
                         prefs: &self.ui_state.layer_strip,
                         set_menu_open: self
@@ -654,11 +610,13 @@ impl Signex {
             ))
             .width(Length::Fill)
             .height(Length::Fill);
-            // Footprint texts above the board on both mounts (#2368).
-            let texts = canvas(pcb_canvas.text_layer())
-                .width(Length::Fill)
-                .height(Length::Fill);
-            if pcb_canvas.gpu_render {
+            // Footprint texts above the board on both mounts (#2368), kept
+            // across a pan (#3946).
+            let texts = crate::pcb_canvas::BoardTextLayer::new(
+                pcb_canvas,
+                self.ui_state.device_px_per_logical_px(window_id),
+            );
+            if self.pcb_on_gpu(pcb_canvas) {
                 // Stack the GPU shader ABOVE the CPU canvas: the canvas paints
                 // the opaque background + grid and owns pan/zoom/cursor/fit;
                 // the shader draws the board content on top, compositing over
@@ -678,7 +636,8 @@ impl Signex {
                 >::new(
                     scene, Some(generation), [offset_x, offset_y], scale
                 )
-                .with_rotation(pcb_canvas.view_rotation()))
+                .with_rotation(pcb_canvas.view_rotation())
+                .checked_by(self.ui_state.schematic_gpu.pipeline_check()))
                 .width(Length::Fill)
                 .height(Length::Fill);
                 // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
@@ -808,6 +767,8 @@ mod active_bar_dismiss_tests;
 #[cfg(test)]
 mod active_bar_span_tests;
 #[cfg(test)]
+mod board_hover_tests;
+#[cfg(test)]
 mod canvas_marks_tests;
 #[cfg(test)]
 mod canvas_wheel_tests;
@@ -824,8 +785,12 @@ mod hover_through_tests;
 #[cfg(test)]
 mod menu_dismiss_tests;
 #[cfg(test)]
+mod overlay_cover_tests;
+#[cfg(test)]
 mod overlay_paint_tests;
 #[cfg(test)]
 mod panel_chrome_tests;
+#[cfg(test)]
+mod sheet_hover_tests;
 #[cfg(test)]
 mod start_nav_tests;

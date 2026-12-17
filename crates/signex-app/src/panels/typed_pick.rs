@@ -3,12 +3,14 @@
 //! press on the chevron opens the list at the field's full width.
 
 use iced::widget::{Space, row, stack};
-use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{Label, text, text_input};
 
 use super::PanelMsg;
-use super::form_look::{self, FormLook};
+// The form field look on a clear fill: the pick list under it is the
+// field. Its edge shows only while focused or refusing.
+use crate::kit::small_panel::clear_over_field as over_field_style;
 use crate::styles::{Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -56,10 +58,7 @@ impl<'a> TypedPick<'a> {
             over = over.push(
                 text(unit)
                     .size(TS.caption)
-                    .style(|theme: &Theme| iced::widget::text::Style {
-                        color: Some(FormLook::of(theme).ink3),
-                        ..Default::default()
-                    })
+                    .style(crate::kit::form::ink3)
                     .boxed(),
             );
         }
@@ -68,25 +67,10 @@ impl<'a> TypedPick<'a> {
     }
 }
 
-/// The form field look on a clear fill: the pick list under it is the
-/// field. Its edge shows only while focused or refusing.
-fn over_field_style(
-    error: Option<Color>,
-) -> impl Fn(&Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style {
-    move |theme, status| {
-        let mut style = form_look::refusable_input_style(error)(theme, status);
-        style.background = Background::Color(Color::TRANSPARENT);
-        let is_focused = matches!(status, iced::widget::text_input::Status::Focused { .. });
-        if error.is_none() && !is_focused {
-            style.border.color = Color::TRANSPARENT;
-        }
-        style
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced::Theme;
     use signex_i18n::UserText;
 
     fn control<'a>() -> Element<'a, PanelMsg> {

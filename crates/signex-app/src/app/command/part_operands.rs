@@ -12,10 +12,9 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use iced::Task;
+use crate::app::engine_ids::app_ids;
 use serde_json::{Value, json};
 use signex_engine::MirrorAxis;
-use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::{Point, Symbol, pin_tips};
 use uuid::Uuid;
 
@@ -23,14 +22,14 @@ use super::placement_operands::{run_edit, text};
 use super::queries::pin_id;
 use super::wire_runs::describe;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::library_place::part_payload;
 use crate::app::project_sheets::{ProjectSheetSet, lexically_normalize};
 use crate::app::state::scope::path_key_with;
-use crate::app::{Message, Signex};
 use crate::library::messages::ResolvedPlacement;
 use crate::library::state::OpenLibrary;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// How many touched items a connection refusal names.
 const NAMED_CONTACTS: usize = 3;
@@ -300,7 +299,7 @@ impl Signex {
             .edit_path()
             .map(Path::to_path_buf)
             .ok_or("no schematic is open")?;
-        let library = self.open_library_named(&text(args, "library")?)?;
+        let library = self.open_library_scoped(&text(args, "library")?, args)?;
         let (table, row_id) = library_row(library, &text(args, "part")?)?;
         let resolved = self.prefetched_part(&(library.root.clone(), table, row_id))?;
         let unit = unit_of(args, &resolved)?;
@@ -319,7 +318,7 @@ impl Signex {
             payload = payload.with_rotation(*degrees).map_err(|e| e.to_string())?;
         }
         let commands = payload
-            .place_commands(at, &mut UuidV7Ids)
+            .place_commands(at, &mut app_ids())
             .map_err(|e| e.to_string())?;
         self.refuse_contacts(&commands, "part")?;
         let placed: HashSet<Uuid> = self.place_part_at(&payload, at)?;

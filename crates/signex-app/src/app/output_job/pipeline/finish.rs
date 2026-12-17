@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
-use signex_types::output_job::{RunRecord, RunResult, RunTrigger};
+use signex_types::output_job::{AT_PACKAGE, RunRecord, RunResult, RunTrigger, stopped_text};
 
 use super::package::{Packaged, write_package};
 use super::{JobRun, NodeState, RunMsg, RunStage, Stopped};
@@ -130,7 +130,7 @@ impl Signex {
             Err(reason) => {
                 job.package = NodeState::Failed;
                 job.stopped = Some(Stopped {
-                    at: "package".to_string(),
+                    at: AT_PACKAGE.to_string(),
                     reason,
                 });
             }
@@ -153,7 +153,7 @@ impl Signex {
         let written: Vec<String> = job.report.outputs.iter().map(|o| o.name.clone()).collect();
         let result: Result<JobReport, String> = match &job.stopped {
             None => Ok(job.report.clone()),
-            Some(stopped) => Err(format!("stopped at {}: {}", stopped.at, stopped.reason)),
+            Some(stopped) => Err(stopped_text(&stopped.at, &stopped.reason)),
         };
         self.end_project_write(&job_path);
         self.note_job_outputs_written(&job_path, &written);
@@ -200,27 +200,46 @@ impl Signex {
         let Some(waiting) = waiting else {
             return Task::none();
         };
-        let outcome = match result {
-            Ok(report) => CommandOutcome::Answered(
-                serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
-            ),
-            Err(reason) => super::super::operands::job_refusal(&job, reason),
-        };
-        self.finish_waiting_command(waiting, &job, move |_| outcome)
+        // Only a run that wrote its files reports them past a closed agent
+        // gate (#3700); a run that wrote nothing, unstarted ones included,
+        // is still turned away there.
+        match result {
+            Ok(report) => {
+                let outcome = CommandOutcome::Answered(
+                    serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
+                );
+                self.finish_written_command(waiting, &job, move |_| outcome)
+            }
+            Err(reason) => {
+                let outcome = super::super::operands::job_refusal(&job, reason);
+                self.finish_completed_command(waiting, &job, move |_| outcome)
+            }
+        }
     }
 
-    /// Keep `record` in the history of `job`: in its open draft, written at
-    /// once when the draft is clean; else read, added to and written back
-    /// off the UI thread.
+    /// Keep `record` in the history of `job`: in its open draft, and in the
+    /// file, read, added to and written back off the UI thread with its
+    /// comments kept (#3275). A draft with unsaved edits holds the record
+    /// until Save writes both. While a save of the draft runs, the save
+    /// after it writes the record: the file is written by one save at a
+    /// time, so neither write reads as an outside change to the other.
     fn record_job_run(&mut self, job: &Path, record: RunRecord) -> Task<Message> {
-        let clean = !self.document_state.is_document_dirty(job);
+        // The job's run history is part of the document (ADR-0008 D7).
+        self.document_state.note_document_changed(job);
+        let dirty = self.document_state.is_document_dirty(job);
         if let Some(draft) = self.document_state.output_jobs.get_mut(job) {
-            draft.record_run(record);
-            return match clean {
-                true => self.write_output_job_draft(job, None),
-                false => Task::none(),
-            };
+            draft.record_run(record.clone());
+            if dirty {
+                return Task::none();
+            }
+            if let Some(slot) = self.output_jobs_mut().saves.get_mut(job)
+                && slot.in_flight
+            {
+                slot.again = true;
+                return Task::none();
+            }
         }
+        self.output_jobs_mut().begin_recording(job);
         let path = job.to_path_buf();
         let reported = job.to_path_buf();
         let lock = self.output_jobs().file_lock.clone();
@@ -231,7 +250,9 @@ impl Signex {
             move |result| {
                 Message::from(RunMsg::Recorded {
                     job: reported,
-                    result: result.and_then(|written| written),
+                    result: result
+                        .and_then(|written| written)
+                        .map(|write| (write.before, write.after)),
                 })
             },
         )

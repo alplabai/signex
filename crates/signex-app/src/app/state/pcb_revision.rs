@@ -64,5 +64,7 @@ impl DocumentState {
         };
         let revision = self.stamp_pcb_revision(&path);
         self.set_tab_board_engine(tab_idx, make(revision));
+        // A restore or a dropped board replaced the content (ADR-0008 D7).
+        self.note_document_changed(&path);
     }
 }

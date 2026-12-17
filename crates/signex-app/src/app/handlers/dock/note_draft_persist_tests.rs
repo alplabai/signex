@@ -252,7 +252,7 @@ fn an_export_while_typing_a_note_reads_the_typed_text() {
 /// A project in a temp directory, its sheet (the note on it) open and
 /// active with "!" typed into the note's box, and the Remove dialog open
 /// on that sheet.
-fn remove_dialog_on_typed_note() -> (Signex, PathBuf, tempfile::TempDir) {
+fn remove_dialog_on_typed_note() -> (Signex, PathBuf, tempfile::TempDir, Arc<Recorder>) {
     use crate::app::RemoveDialogState;
     use crate::app::handlers::menu::export::tests as fx;
     let dir = tempfile::tempdir().expect("tempdir");
@@ -271,7 +271,7 @@ fn remove_dialog_on_typed_note() -> (Signex, PathBuf, tempfile::TempDir) {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(sheet.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder);
+    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
     type_into_note(&mut app, '!');
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: sheet.clone(),
@@ -283,14 +283,14 @@ fn remove_dialog_on_typed_note() -> (Signex, PathBuf, tempfile::TempDir) {
         is_directory_package: false,
         choice: None,
     });
-    (app, sheet, dir)
+    (app, sheet, dir, recorder)
 }
 
 /// Exclude from Project on a sheet whose only change is a typed note asks
 /// first; the sheet stays open and the text is still in the box.
 #[test]
 fn exclude_on_a_sheet_with_only_a_typed_note_asks_first() {
-    let (mut app, sheet, _dir) = remove_dialog_on_typed_note();
+    let (mut app, sheet, _dir, _recorder) = remove_dialog_on_typed_note();
     let _ = app.handle_remove_confirm(crate::app::RemoveChoice::ExcludeFromProject);
     let dialog = app.ui_state.remove_dialog.as_ref().expect("dialog stays");
     assert!(dialog.unsaved_prompt, "the typed note is an unsaved edit");
@@ -306,12 +306,15 @@ fn exclude_on_a_sheet_with_only_a_typed_note_asks_first() {
 #[test]
 fn save_on_the_exclude_prompt_writes_the_typed_note() {
     use crate::app::{ExcludeDirtyChoice, RemoveChoice, RemoveMsg};
-    let (mut app, sheet, _dir) = remove_dialog_on_typed_note();
+    let (mut app, _sheet, _dir, recorder) = remove_dialog_on_typed_note();
     let _ = app.handle_remove_confirm(RemoveChoice::ExcludeFromProject);
     let save = Message::Remove(RemoveMsg::ExcludeDirty(ExcludeDirtyChoice::Save));
     let task = app.update(save);
-    settle(&mut app, task);
-    let on_disk = std::fs::read_to_string(&sheet).expect("the sheet was written");
+    // The Save runs as a Save All (#3734): its write goes through the
+    // document sink, so the bytes are read from the recorder.
+    crate::app::path_ops::settle_task(&mut app, task);
+    let written = recorder.0.lock().unwrap().last().cloned();
+    let on_disk = written.expect("the sheet was written");
     let saved = signex_types::format::SnxSchematic::parse(&on_disk)
         .expect("parses")
         .sheet;
@@ -325,7 +328,7 @@ fn save_on_the_exclude_prompt_writes_the_typed_note() {
 #[test]
 fn discard_on_the_exclude_prompt_drops_the_typed_note() {
     use crate::app::{ExcludeDirtyChoice, RemoveChoice, RemoveMsg};
-    let (mut app, sheet, _dir) = remove_dialog_on_typed_note();
+    let (mut app, sheet, _dir, _recorder) = remove_dialog_on_typed_note();
     let on_file = signex_types::format::SnxSchematic::new(sheet_with_note())
         .write_string()
         .expect("encodes");

@@ -12,8 +12,12 @@ use serde_json::{Map, Value};
 
 pub use crate::violation::Severity;
 
+mod requirement_scope;
+mod run_name;
 mod verdict;
 
+pub use requirement_scope::{RequirementNote, RequirementReads};
+pub use run_name::{BOM_RUN, DRC_RUN, ERC_RUN, run_warning, warning_run};
 pub use verdict::{RequirementVerdict, VerdictStatus};
 
 /// One finding of a check.
@@ -68,6 +72,37 @@ pub struct CheckReport {
     pub lapsed: Vec<Value>,
     /// What the check could not do completely (a sheet it could not read).
     pub warnings: Vec<String>,
+    /// Whether the run skipped a part of the design (a sheet not read, a
+    /// rules file not loaded): true exactly when `warnings` has an entry
+    /// that is not one of `cautions` (#3919), so a script need not parse
+    /// `warnings` (#3887).
+    #[serde(default)]
+    pub incomplete: bool,
+    /// The entries of `warnings` that warn about the rules the run used (a
+    /// DRC rule that lowers a clearance, or one below the fab floor), not
+    /// about a part it skipped: Validate lists them as warnings, not errors
+    /// (#3919). Not serialised, so the JSON keeps its fields: a report read
+    /// back from JSON has none, and every warning counts as an error again
+    /// (the safe side).
+    #[serde(skip)]
+    pub cautions: Vec<String>,
+    /// The entries of `warnings` that only the requirements read, each with
+    /// the requirement it is about: the requirement checks' own notes and
+    /// what the BOM could not prepare (#3937). The Design Checklist's ERC
+    /// and DRC links leave them out; they still make the report
+    /// `incomplete`. Not in the JSON, like `cautions`.
+    #[serde(skip)]
+    pub requirement_notes: Vec<RequirementNote>,
+    /// What each requirement the report checked reads: its runs and the
+    /// BOM (#3937). Not in the JSON.
+    #[serde(skip)]
+    pub requirement_reads: Vec<RequirementReads>,
+    /// The runs this report made of other checks ([`ERC_RUN`],
+    /// [`DRC_RUN`]) and whether it built the BOM ([`BOM_RUN`]), for the
+    /// requirement checks: a one-item Run check replaces the warnings of
+    /// exactly these (#3937). Not in the JSON.
+    #[serde(skip)]
+    pub made_runs: Vec<String>,
     /// The rules the run used, as the check names them (for ERC: where the
     /// rule set came from, its profile and its hash).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,7 +145,12 @@ impl CheckReport {
             findings,
             waived,
             lapsed,
+            incomplete: !warnings.is_empty(),
             warnings,
+            cautions: Vec::new(),
+            requirement_notes: Vec::new(),
+            requirement_reads: Vec::new(),
+            made_runs: Vec::new(),
             rule_set: None,
             passed: Vec::new(),
             verdicts: Vec::new(),
@@ -121,6 +161,101 @@ impl CheckReport {
     /// This report listing the rules it checked that raised no finding.
     pub fn with_passed(self, passed: Vec<String>) -> Self {
         Self { passed, ..self }
+    }
+
+    /// This report marking `notes`, entries of its `warnings`, as the
+    /// requirements' own ([`Self::requirement_notes`]).
+    pub fn with_requirement_notes(self, notes: Vec<RequirementNote>) -> Self {
+        Self {
+            requirement_notes: notes,
+            ..self
+        }
+    }
+
+    /// This report saying what each requirement it checked reads
+    /// ([`Self::requirement_reads`]).
+    pub fn with_requirement_reads(self, reads: Vec<RequirementReads>) -> Self {
+        Self {
+            requirement_reads: reads,
+            ..self
+        }
+    }
+
+    /// Does requirement `id` read `run` ([`ERC_RUN`], [`DRC_RUN`],
+    /// [`BOM_RUN`])? True when the report does not say what it reads, the
+    /// safe side.
+    pub fn requirement_reads_run(&self, id: &str, run: &str) -> bool {
+        self.requirement_reads
+            .iter()
+            .find(|reads| reads.id == id)
+            .is_none_or(|reads| reads.runs.iter().any(|read| read == run))
+    }
+
+    /// The requirement note that is `warning`, if it is one.
+    pub fn requirement_note(&self, warning: &str) -> Option<&RequirementNote> {
+        self.requirement_notes
+            .iter()
+            .find(|note| note.text == warning)
+    }
+
+    /// This report naming the runs of other checks it made
+    /// ([`Self::made_runs`]).
+    pub fn with_made_runs(self, runs: Vec<String>) -> Self {
+        Self {
+            made_runs: runs,
+            ..self
+        }
+    }
+
+    /// This report marking `cautions`, entries of its `warnings`, as
+    /// warnings about the rules chosen; it is `incomplete` only when another
+    /// entry is left.
+    pub fn with_cautions(self, cautions: Vec<String>) -> Self {
+        let report = Self { cautions, ..self };
+        Self {
+            incomplete: report.skipped_part_count() > 0,
+            ..report
+        }
+    }
+
+    /// How many entries of `warnings` say the run skipped a part: those
+    /// not matched by an entry of `cautions`, each caution matching one
+    /// equal warning. Validate counts each as an error.
+    pub fn skipped_part_count(&self) -> usize {
+        self.skipped_parts()
+            .iter()
+            .filter(|&&skipped| skipped)
+            .count()
+    }
+
+    /// One flag per entry of `warnings`, in order: true when it says the
+    /// run skipped a part, false for a caution. Each caution matches the
+    /// first equal warning not matched yet.
+    pub fn skipped_parts(&self) -> Vec<bool> {
+        let mut cautions: Vec<&String> = self.cautions.iter().collect();
+        self.warnings
+            .iter()
+            .map(
+                |warning| match cautions.iter().position(|caution| *caution == warning) {
+                    Some(at) => {
+                        cautions.swap_remove(at);
+                        false
+                    }
+                    None => true,
+                },
+            )
+            .collect()
+    }
+
+    /// The entries of `warnings` that say the run skipped a part, in order
+    /// ([`Self::skipped_parts`] true).
+    pub fn skipped_warnings(&self) -> Vec<&str> {
+        self.warnings
+            .iter()
+            .zip(self.skipped_parts())
+            .filter(|(_, skipped)| *skipped)
+            .map(|(warning, _)| warning.as_str())
+            .collect()
     }
 
     /// This report with one verdict per requirement.

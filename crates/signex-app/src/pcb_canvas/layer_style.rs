@@ -152,6 +152,16 @@ pub fn layer_colour(layer: PcbLayer, _tokens: &ThemeTokens) -> Color {
     board_layer_colour(layer)
 }
 
+/// The solder mask colour of the top and the bottom face, as the side views
+/// draw them (#3635).
+pub fn solder_mask_colours(tokens: &ThemeTokens) -> (Color, Color) {
+    let colour = |t| layer_colour(PcbLayer::Technical(t), tokens);
+    (
+        colour(TechnicalLayer::SolderMaskTop),
+        colour(TechnicalLayer::SolderMaskBottom),
+    )
+}
+
 // The palette colour of a layer and of the Multi-Layer row: the board palette
 // types' lookup, which is `signex_types::theme::BoardLayerPalette` (#2562).
 pub use signex_widgets::board_palette::{board_layer_colour, multi_layer_colour};

@@ -8,8 +8,8 @@ use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 fn app() -> Signex {
     let dir = std::env::temp_dir().join(format!("signex-prj-sp-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app.open_project_tab(0);
     app
 }
@@ -295,7 +295,7 @@ fn a_rules_edit_back_to_the_saved_rules_still_outdates_erc_results() {
     let saved = app.document_state.projects[0].data.rules.clone();
     for _ in 0..8 {
         // "ERC ran" on the matrix as it is before this cycle.
-        app.ui_state.erc_epoch = app.document_state.sheet_edit_epoch;
+        app.document_state.erc.epoch = app.document_state.sheet_edit_epoch;
         let _ = app.handle_pin_matrix_cell_cycled(0, 1);
         if app.document_state.projects[0].data.rules == saved {
             break;
@@ -304,7 +304,7 @@ fn a_rules_edit_back_to_the_saved_rules_still_outdates_erc_results() {
     assert_eq!(app.document_state.projects[0].data.rules, saved);
     assert!(!dirty(&app), "back at the saved rules");
     assert_ne!(
-        app.document_state.sheet_edit_epoch, app.ui_state.erc_epoch,
+        app.document_state.sheet_edit_epoch, app.document_state.erc.epoch,
         "the rules changed since ERC ran; its results are stale"
     );
 }

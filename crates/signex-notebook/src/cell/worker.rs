@@ -67,6 +67,10 @@ pub enum WorkerProblem {
     MemoryCap { mib: u64 },
     #[error("the Python worker speaks protocol {found}, this Signex {expected}")]
     OtherProtocol { found: u32, expected: u32 },
+    /// The reply names a reason only the app makes, so the cell wrote the
+    /// reply itself.
+    #[error("the reply did not come from the Python worker; the cell wrote it itself")]
+    ForgedReply,
     /// It ended with no answer, and no limit explains why.
     #[error("the Python worker stopped ({status}) {last}")]
     Ended { status: String, last: String },

@@ -7,26 +7,9 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
-
-/// Fingerprint of the exact bytes of a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ContentHash([u8; 32]);
-
-impl ContentHash {
-    pub fn of(bytes: &[u8]) -> Self {
-        Self(Sha256::digest(bytes).into())
-    }
-
-    /// The digest as a sheet read carries it across the crate boundary.
-    pub fn to_raw(self) -> [u8; 32] {
-        self.0
-    }
-
-    pub fn from_raw(raw: [u8; 32]) -> Self {
-        Self(raw)
-    }
-}
+/// The fingerprint lives in the IO contracts (ADR-0006, IO-1); this path
+/// stays for its callers.
+pub use signex_io::ContentHash;
 
 /// What one read of a document's file learned: its fingerprint, and the file
 /// it really is once symlinks are followed (#1827).
@@ -103,23 +86,45 @@ impl DiskDrift {
     }
 }
 
+/// How a file is compared with the fingerprints it was known to hold
+/// (#3749). Production is [`DiskFile`]; a test may answer for a file the
+/// host cannot make.
+trait DriftProbe {
+    /// Whether `path` still holds one of the `known` fingerprints: a file
+    /// with other bytes is `Changed`, a missing one `Missing`, or
+    /// `FolderMissing` when its folder is gone too.
+    fn drift_from(&self, path: &Path, known: &[ContentHash]) -> io::Result<Option<DiskDrift>>;
+}
+
+/// The file on disk.
+struct DiskFile;
+
+impl DriftProbe for DiskFile {
+    fn drift_from(&self, path: &Path, known: &[ContentHash]) -> io::Result<Option<DiskDrift>> {
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                Ok((!known.contains(&ContentHash::of(&bytes))).then_some(DiskDrift::Changed))
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Some(
+                if path
+                    .parent()
+                    .is_some_and(|dir| !dir.as_os_str().is_empty() && !dir.is_dir())
+                {
+                    DiskDrift::FolderMissing
+                } else {
+                    DiskDrift::Missing
+                },
+            )),
+            Err(e) => Err(e),
+        }
+    }
+}
+
 /// Whether `path` still holds one of the `known` fingerprints. A blocking
 /// read: call it from a worker, never from `update`.
 pub fn drift_from(path: &Path, known: &[ContentHash]) -> io::Result<Option<DiskDrift>> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok((!known.contains(&ContentHash::of(&bytes))).then_some(DiskDrift::Changed)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Some(
-            if path
-                .parent()
-                .is_some_and(|dir| !dir.as_os_str().is_empty() && !dir.is_dir())
-            {
-                DiskDrift::FolderMissing
-            } else {
-                DiskDrift::Missing
-            },
-        )),
-        Err(e) => Err(e),
-    }
+    let file: &dyn DriftProbe = &DiskFile;
+    file.drift_from(path, known)
 }
 
 #[cfg(test)]

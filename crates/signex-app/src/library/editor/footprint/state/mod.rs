@@ -35,6 +35,8 @@ pub mod draw_layer;
 mod grid_manager;
 #[cfg(test)]
 mod grid_manager_tests;
+mod guide_add;
+mod in_progress;
 pub mod mode;
 pub mod pad;
 pub mod pad_link;
@@ -43,6 +45,7 @@ mod pad_scope_values;
 mod pad_source;
 pub mod pad_thermal;
 pub mod placement;
+mod polar_sweep;
 pub mod properties_view;
 pub mod selection;
 pub mod selection_filter;
@@ -62,6 +65,7 @@ pub use context_menu::{
     FootprintContextTarget, PadClipboardOp, PatternInstance,
 };
 pub use grid_manager::GridManagerView;
+pub use guide_add::GuideAdd;
 pub use mode::{EditorMode, FpActiveBarMenu, PadStackTab};
 pub use pad::{
     AlignOp, CourtyardRect, DEFAULT_THROUGH_HOLE_DRILL_MM, EditorPad, NextPadDefaults,
@@ -259,6 +263,8 @@ pub struct FootprintEditorState {
     pub draw_layer: signex_types::pcb_layer::PcbLayer,
     /// v0.18.20 — Altium-style guide lines.
     pub guides: Vec<Guide>,
+    /// The Guides header's + menu and the guide it armed (#2727).
+    pub guide_add: GuideAdd,
     /// v0.18.21 — Altium-style grid table.
     pub grids: Vec<GridDef>,
     /// v0.18.21 — index into `grids` of the active row.
@@ -313,6 +319,8 @@ pub struct FootprintEditorState {
     /// under the sketch. Which host the editor serves is read through
     /// `sketch_host()` (#2518), never from this field directly.
     pub board_backdrop: Option<std::sync::Arc<BoardBackdrop>>,
+    /// A board's Properties sweep field as last typed (#2727).
+    pub typed_sweep: Option<polar_sweep::TypedSweep>,
     /// The field or callout under the pointer in the Properties panel
     /// illustration. View state: it never dirties the tab.
     pub properties_hover: signex_widgets::property_illustration::IllustrationHover,
@@ -448,6 +456,7 @@ impl FootprintEditorState {
             hidden_layer_ids: Vec::new(),
             draw_layer: draw_layer::DEFAULT_DRAW_LAYER,
             guides: Vec::new(),
+            guide_add: GuideAdd::default(),
             grids: vec![GridDef::from_snap_options(&SnapOptions::default())],
             active_grid_idx: 0,
             grid_view: GridManagerView::default(),
@@ -467,6 +476,7 @@ impl FootprintEditorState {
             zoom_request: ZoomRequest::default(),
             edge_pan: Default::default(),
             board_backdrop: None,
+            typed_sweep: None,
             properties_hover: Default::default(),
             sketch_exit: Default::default(),
             parameters_table: None,

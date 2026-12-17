@@ -7,18 +7,18 @@ use std::path::PathBuf;
 use iced::Task;
 use signex_engine::{DocumentPatch, Engine};
 
+use crate::app::Signex;
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::OperandHandler;
-use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
-use super::group_run::{commit_all, rollback_all};
+use super::group_run::{commit_all, record_served_step, rollback_all};
 use super::joined::{joined_paths, roll_back_joined, settle_joined, take_joined};
 use super::wire::step_refusal;
 
 use super::super::{CommandArgs, CommandOutcome};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::super::Ran;
 
 /// Is `command` one an agent's run turns into a labelled undo step? Exactly
 /// the commands that may be an edit of `apply_edits`, plus those a list does
@@ -105,7 +105,7 @@ pub(crate) fn run_as_one_step(
     };
     for (sheet, _) in &landed {
         if let Some(engine) = app.document_state.engines.get_mut(sheet) {
-            Signex::report_engine_warnings(engine);
+            Signex::report_engine_warnings(engine, &app.ui_state.i18n);
         }
     }
     let changed: Vec<PathBuf> = (landed.iter())
@@ -118,9 +118,7 @@ pub(crate) fn run_as_one_step(
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let label = format!("Agent: {} on {name}", command.as_str());
-        app.document_state
-            .agent_edits
-            .record_step(group, label.clone(), &app.agent.origin);
+        record_served_step(app, group, label.clone());
         for sheet in &changed {
             // The refresh owed is the command's own sheet's; a joined one
             // is refreshed whole.

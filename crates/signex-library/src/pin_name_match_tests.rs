@@ -345,3 +345,91 @@ fn a_pin_without_a_name_is_left_alone() {
     assert!(outcome.exact.is_empty() && outcome.suggestions.is_empty());
     assert_eq!(outcome.left, pins(&["1", "2"]));
 }
+
+/// #3550: pins 1 GND and 2 SH, pads 1 and SHIELD. The run suggests 2 →
+/// SHIELD; once pin 1 is typed onto SHIELD, taking that suggestion is
+/// refused and reported, never handed out.
+#[test]
+fn a_suggestion_whose_pad_was_taken_since_the_run_is_not_handed_out() {
+    let numbers = ["1", "2"];
+    let mut run = match_pins_by_name(&[("1", "GND"), ("2", "SH")], &["1", "SHIELD"], &[], false);
+    assert_eq!(run.suggestions.len(), 1, "{run:?}");
+    let typed = [PinPadOverride::new("1", "SHIELD")];
+    assert_eq!(run.take_suggestion("2", &numbers, &typed), None);
+    assert!(run.suggestions.is_empty(), "the suggestion is spent");
+    assert_eq!(
+        run.ambiguous.last(),
+        Some(&AmbiguousName {
+            name: "SH".into(),
+            pins: pins(&["2", "1"]),
+            pads: vec!["SHIELD".into()],
+            why: Ambiguity::SuggestionTaken,
+        })
+    );
+}
+
+/// #3550: a pin whose typed override was removed is back on the pad of its
+/// own number, so a suggestion of that pad for another pin is refused.
+#[test]
+fn a_pin_back_on_its_own_number_takes_that_pad() {
+    let mut run = NameMatch {
+        suggestions: vec![PinPadSuggestion {
+            pin: "2".into(),
+            name: "P1".into(),
+            pad: "1".into(),
+            why: NearMatch::LeadingZero,
+        }],
+        ..NameMatch::default()
+    };
+    assert_eq!(run.take_suggestion("2", &["1", "2"], &[]), None);
+    assert_eq!(run.ambiguous[0].why, Ambiguity::SuggestionTaken);
+}
+
+#[test]
+fn a_suggestion_whose_pad_is_still_free_is_handed_out() {
+    let mut run = match_pins_by_name(&[("1", "GND"), ("2", "SH")], &["1", "SHIELD"], &[], false);
+    let taken = run.take_suggestion("2", &["1", "2"], &[]);
+    assert_eq!(taken.map(|s| s.pad), Some("SHIELD".to_string()));
+    assert!(run.suggestions.is_empty() && run.ambiguous.is_empty());
+    assert_eq!(run.take_suggestion("2", &["1", "2"], &[]), None, "once");
+}
+
+/// Each pin and pad name is turned into a key once per run, not once per
+/// pin it is compared with (#3757).
+#[test]
+fn each_name_is_keyed_once_per_run() {
+    let mut owned_pins: Vec<(String, String)> = Vec::new();
+    let mut owned_pads: Vec<String> = Vec::new();
+    for i in 0..60 {
+        let (pin_name, pad) = if i % 2 == 0 {
+            (format!("SIG{i}"), format!("SIG{i}"))
+        } else {
+            (format!("VBUS{i}"), format!("V_BUS{i}"))
+        };
+        owned_pins.push(((i + 1).to_string(), pin_name));
+        owned_pads.push(pad);
+    }
+    owned_pins.push(("61".into(), "GND".into()));
+    owned_pins.push(("62".into(), "GND".into()));
+    owned_pads.push("GND".into());
+    let pins: Vec<(&str, &str)> = owned_pins
+        .iter()
+        .map(|(number, name)| (number.as_str(), name.as_str()))
+        .collect();
+    let pads: Vec<&str> = owned_pads.iter().map(String::as_str).collect();
+
+    let before = name_key_calls();
+    let outcome = match_pins_by_name(&pins, &pads, &[], false);
+    let calls = name_key_calls() - before;
+
+    assert_eq!(outcome.exact.len(), 30);
+    assert_eq!(outcome.suggestions.len(), 30);
+    assert_eq!(outcome.ambiguous.len(), 1);
+    assert_eq!(outcome.ambiguous[0].why, Ambiguity::SharedPinName);
+    assert!(
+        calls <= pins.len() + pads.len(),
+        "{calls} keys for {} pins and {} pads",
+        pins.len(),
+        pads.len()
+    );
+}

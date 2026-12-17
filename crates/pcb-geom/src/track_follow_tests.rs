@@ -24,6 +24,7 @@ fn pad(n: u128, x: f64, net: u32) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -150,6 +151,7 @@ fn through_via(n: u128, x: f64, net: u32) -> signex_types::pcb::Via {
         net,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: signex_types::pcb::ViaType::Through,
         unknown_columns: Default::default(),
     }
@@ -465,4 +467,84 @@ fn the_stretch_takes_the_routers_45_degree_rule() {
     assert_eq!(kept.end, Point::new(3.0, 3.0));
     let leg = leg.map(|l| (l.start, l.end));
     assert_eq!(leg, Some((Point::new(3.0, 3.0), Point::new(5.0, 3.0))));
+}
+
+/// #2725: a copper arc ending on a moved pad follows it, by the rule a
+/// track's end does; a locked arc stays.
+#[test]
+fn a_copper_arc_end_on_a_same_net_pad_follows_the_footprint() {
+    let mut board = board(Vec::new());
+    let mut locked = arc(3, (9.0, 0.0), (5.0, 0.0), 1, "TopCopper");
+    locked.locked = true;
+    board.free.arcs = vec![
+        // Starts on pad 1 (9, 0).
+        arc(1, (9.0, 0.0), (5.0, 0.0), 1, "TopCopper"),
+        // On pad 2 (11, 0) but another net.
+        arc(2, (11.0, 0.0), (15.0, 0.0), 1, "TopCopper"),
+        locked,
+        // On pad 1 but on a layer the pad does not reach.
+        arc(4, (9.0, 0.0), (5.0, 0.0), 1, "BottomCopper"),
+    ];
+    assert_eq!(
+        arcs_on_pads(&board, &carried()),
+        [ArcEnds {
+            arc: id(401),
+            index: 0,
+            start: true,
+            end: false,
+        }]
+    );
+    assert!(arcs_on_pads(&board, &[id(999)].into()).is_empty());
+    // From the pad to a via at (5, 0) moved with it: both ends follow.
+    board.vias.push(through_via(300, 5.0, 1));
+    let both = arcs_on_moved(&board, &carried(), &[id(300)].into());
+    assert_eq!(
+        both[0],
+        ArcEnds {
+            arc: id(401),
+            index: 0,
+            start: true,
+            end: true,
+        }
+    );
+}
+
+/// #2725: an arc already collapsed on load (its middle on its end) still
+/// follows a moved end; the move does not make it any worse.
+#[test]
+fn an_arc_collapsed_on_load_still_follows() {
+    let mut before = arc(1, (2.0, 0.0), (6.0, 0.0), 1, "TopCopper");
+    before.mid = before.end;
+    let moved = start_follows(&before).checked_follow(&before, Point::new(0.0, 1.0));
+    assert_eq!(moved.map(|a| a.start), Ok(Point::new(2.0, 1.0)));
+}
+
+/// #2725: a very flat arc shrunk until its three nanometre points lie on
+/// one line would reload as a straight chord: refused. One flat on load
+/// is let through.
+#[test]
+fn an_arc_shrunk_onto_one_nanometre_line_is_refused() {
+    let mut before = arc(1, (0.0, 0.0), (10.0, 0.0), 1, "TopCopper");
+    // A 10 nm bulge over a 10 mm chord.
+    before.mid = Point::new(5.0, 10.0e-6);
+    let ends = start_follows(&before);
+    let shrink = Point::new(9.999, 0.0);
+    assert_eq!(
+        ends.checked_follow(&before, shrink),
+        Err(ArcFollowFault::Flattens)
+    );
+    let mut flat = before.clone();
+    flat.mid = Point::new(5.0, 0.0);
+    assert!(ends.checked_follow(&flat, shrink).is_ok());
+}
+
+/// #2725: a moved point past the nanometre range is its own fault, not a
+/// collapse.
+#[test]
+fn an_arc_moved_out_of_range_says_so() {
+    let before = arc(1, (2.0, 0.0), (6.0, 0.0), 1, "TopCopper");
+    assert_eq!(
+        start_follows(&before).checked_follow(&before, Point::new(2.0e6, 0.0)),
+        Err(ArcFollowFault::OutOfRange)
+    );
 }

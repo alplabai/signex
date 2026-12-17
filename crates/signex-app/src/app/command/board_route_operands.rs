@@ -22,11 +22,11 @@ use uuid::Uuid;
 use super::operand_handlers::refused;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::pcb_tool::{RouteLanded, RouteMade, RouteOrder, ViaOrder, tool_refusal};
 use crate::app::pcb_tools::BoardPlaceTool;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn disabled(reason: Translatable) -> Ran {
     (CommandOutcome::Disabled { reason }, Task::none())
@@ -77,6 +77,7 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         made,
         removed,
         glossed,
+        gloss_skipped,
     } = match app.run_route_order(&path, &order) {
         Ok(landed) => landed,
         Err(why) => return disabled(why),
@@ -90,6 +91,9 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
     let ids = |uuids: &[Uuid]| uuids.iter().map(Uuid::to_string).collect::<Vec<_>>();
     answer["glossed"] = json!(ids(&glossed));
     answer["glossed_away"] = json!(ids(&made.draft.glossed_away));
+    if let Some(skip) = gloss_skipped {
+        answer["gloss_skipped"] = json!(skip);
+    }
     (CommandOutcome::Answered(answer), Task::none())
 }
 

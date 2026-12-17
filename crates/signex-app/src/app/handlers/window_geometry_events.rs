@@ -127,7 +127,7 @@ fn read_window(id: iced::window::Id) -> Task<Message> {
 
 fn settle_timer(id: iced::window::Id) -> Task<Message> {
     Task::future(async move {
-        tokio::time::sleep(SETTLE).await;
+        crate::io_ports::sleep(SETTLE).await;
         Message::Window(WindowMsg::WindowGeometrySettled(id))
     })
 }
@@ -315,7 +315,7 @@ impl Signex {
         self.ui_state.window_geometry.writing = true;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     window_geometry::save(&record)
                         .map(|()| record)
                         .map_err(|err| err.to_string())

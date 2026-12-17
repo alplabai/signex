@@ -154,4 +154,18 @@ impl LiveErc {
             self.baselines.clear();
         }
     }
+
+    /// The frame templates changed with no sheet edit (#3665): every open
+    /// sheet is checked whole by a new check after the wait, and a check
+    /// still out, read on the old templates, is dropped.
+    pub(crate) fn recheck_every_sheet(&mut self) {
+        if !self.is_active() {
+            return;
+        }
+        for baseline in self.baselines.values_mut() {
+            *baseline = None;
+        }
+        self.supersede();
+        self.rearm();
+    }
 }

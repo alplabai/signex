@@ -4,7 +4,6 @@
 
 pub(crate) mod block_diagram_editor;
 pub(crate) mod block_diagram_export_vocab;
-pub(crate) mod case_fold;
 pub(crate) mod case_probe;
 pub(crate) mod check_runs;
 pub(crate) mod checks;
@@ -24,6 +23,7 @@ pub(crate) mod mutation_outcome;
 pub(crate) mod origin;
 pub(crate) mod parked_boards;
 pub(crate) mod pending_library;
+pub(crate) mod ports;
 pub(crate) mod power_tree_read;
 pub(crate) mod project_id;
 pub(crate) mod rail_rename;

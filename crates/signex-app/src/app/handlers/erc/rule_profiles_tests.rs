@@ -13,8 +13,8 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 fn workspace(tag: &str) -> crate::app::Signex {
     let dir = std::env::temp_dir().join(format!("signex-prof-{tag}-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
@@ -198,8 +198,9 @@ fn storing_the_untouched_defaults_records_the_shipped_profile() {
 
     let mut custom = workspace("seedref-custom");
     custom
-        .ui_state
-        .erc_severity_override
+        .document_state
+        .machine_rules
+        .severity
         .insert(RuleKind::DanglingWire, Severity::Off);
     let _ = custom.handle_store_erc_rules_in_project();
     assert!(rules(&custom).unwrap().profile.is_none());
@@ -210,8 +211,9 @@ fn the_report_header_carries_the_profile_name_and_rule_set_hash() {
     let mut app = workspace("report");
     let _ = app.handle_store_erc_rules_in_project();
     app.run_erc_blocking();
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .insert(std::path::PathBuf::from("a_root.snxsch"), Vec::new());
     let stored = rules(&app).unwrap();
 
@@ -245,7 +247,7 @@ fn an_old_project_stays_without_rules_and_clean_through_every_profile_path() {
     assert!(rules(&app).is_none());
     assert!(!is_dirty(&app));
     assert!(app.ui_state.pending_profile_update.is_none());
-    let report_set = app.ui_state.erc_run_rule_set.clone().expect("identity");
+    let report_set = app.document_state.erc.rule_set.clone().expect("identity");
     assert_eq!(report_set.profile_name, None);
 }
 
@@ -449,8 +451,9 @@ fn a_drift_check_that_failed_is_logged() {
 fn a_project_without_a_profile_exports_the_plain_csv() {
     let mut app = workspace("csv-plain");
     app.run_erc_blocking();
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .insert(std::path::PathBuf::from("a_root.snxsch"), Vec::new());
     let opts = app.erc_report_options(ErcReportFormat::Csv);
     assert!(
@@ -481,14 +484,15 @@ fn the_report_rule_set_follows_the_rows_not_the_run_start() {
     let mut app = edited_project("hdr");
     let (first, inputs) = app.begin_erc_run();
     assert!(
-        app.ui_state.erc_run_rule_set.is_none(),
+        app.document_state.erc.rule_set.is_none(),
         "starting a run names no set before rows exist"
     );
     let outcome = Ok(crate::app::handlers::erc::erc_job::run_erc_job(inputs));
     assert!(app.apply_erc_run_result(first, &outcome));
     let produced = app
-        .ui_state
-        .erc_run_rule_set
+        .document_state
+        .erc
+        .rule_set
         .clone()
         .expect("set after success");
 
@@ -497,10 +501,10 @@ fn the_report_rule_set_follows_the_rows_not_the_run_start() {
 
     // A run in flight under the new rules must not rename the old rows.
     let (second, _) = app.begin_erc_run();
-    assert_eq!(app.ui_state.erc_run_rule_set, Some(produced.clone()));
+    assert_eq!(app.document_state.erc.rule_set, Some(produced.clone()));
     // ...nor does a failed run.
     assert!(!app.apply_erc_run_result(second, &Err("worker died".into())));
-    assert_eq!(app.ui_state.erc_run_rule_set, Some(produced));
+    assert_eq!(app.document_state.erc.rule_set, Some(produced));
 }
 
 /// #1503 - Apply keeps a hand-written `source: "file"` instead of rewriting
@@ -523,4 +527,55 @@ fn apply_keeps_the_recorded_profile_source() {
     let recorded = rules(&app).unwrap().profile.unwrap();
     assert_eq!(recorded.source, "file");
     assert_eq!(recorded.sha256, company_profile().content_sha256());
+}
+
+/// #3666: Update from profile lists and adopts the profile's layout rules
+/// with the rest, so the project matches the profile's hash and its report
+/// header names the profile, not "(modified)".
+#[test]
+fn update_adopts_the_profile_s_layout_rules() {
+    use signex_types::project::{LayoutRules, NetPolicy, PolicyTarget};
+    let mut app = edited_project("layout");
+    let id = app.document_state.projects[0].id;
+    let mut layout = LayoutRules::default();
+    layout.set_net_policy(&PolicyTarget::Default, NetPolicy::Power);
+    let mut profile = company_profile();
+    profile.layout = Some(layout.clone());
+    let _ = app.handle_profile_loaded_for_update(id, &found(profile.clone()));
+    let (_, lines) = app.pending_profile_update_lines().expect("diff shown");
+    assert!(
+        lines.iter().any(|line| line.starts_with("Layout rules")),
+        "{lines:?}"
+    );
+    let _ = app.handle_profile_update_confirmed();
+    assert_eq!(rules(&app).unwrap().layout, Some(layout));
+    assert_eq!(
+        app.current_rule_set_identity().profile_name.as_deref(),
+        Some("Company")
+    );
+    assert!(app.undo_project_rules(), "one undo step");
+    assert_eq!(rules(&app).unwrap().layout, None);
+}
+
+/// #3666: a profile whose only difference is its layout rules is still
+/// shown, not taken for a match.
+#[test]
+fn layout_rules_alone_are_a_difference_to_show() {
+    use signex_types::project::{LayoutRules, NetPolicy, PolicyTarget};
+    let mut app = workspace("layout-only");
+    let _ = app.handle_store_erc_rules_in_project();
+    let mut profile = builtin_profile();
+    let id = app.document_state.projects[0].id;
+    // The project records the profile as it would read with its layout.
+    let mut layout = LayoutRules::default();
+    layout.set_net_policy(&PolicyTarget::Default, NetPolicy::Label);
+    profile.layout = Some(layout);
+    app.document_state.projects[0]
+        .data
+        .rules
+        .as_mut()
+        .unwrap()
+        .profile = Some(profile_ref(&profile, "builtin"));
+    let _ = app.handle_profile_loaded_for_update(id, &found(profile));
+    assert!(app.ui_state.pending_profile_update.is_some());
 }

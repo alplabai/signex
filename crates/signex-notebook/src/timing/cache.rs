@@ -181,6 +181,7 @@ fn add(drawing: &mut TimingDrawing, block: &TimingBlock, drawn: &Drawn) {
         error: error
             .as_ref()
             .map(|e| format!("line {}, column {}: {}", e.line, e.column, e.kind)),
+        error_line: error.as_ref().map(|e| e.line),
         facts: drawn.facts.clone(),
     };
     drawing.page.blocks.insert(block.label.clone(), page);

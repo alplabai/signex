@@ -81,6 +81,12 @@ pub enum EngineError {
         "rotate / mirror refused, the selection holds {what}, which cannot be rotated or mirrored yet; deselect it and try again"
     )]
     SelectionTransformUnsupported { what: String },
+    /// A timing diagram is never mirrored: its text would read backwards
+    /// (#3522, Q-S6).
+    #[error(
+        "mirror refused, the selection holds a timing diagram, whose text would read backwards; deselect it or rotate instead"
+    )]
+    TimingDiagramMirrorRefused,
     #[error("the selection holds a coordinate that is not a finite number; it was not copied")]
     NonFiniteCoordinate,
     #[error("a wire width must be a finite number of at least 0 mm, got {0}")]
@@ -93,6 +99,10 @@ pub enum EngineError {
     BreakWireBlocked,
     #[error("an object with id {0} is already in the sheet; the new object needs a fresh id")]
     IdInUse(uuid::Uuid),
+    /// A `ReplaceDocument` whose sheet repeats a symbol or junction uuid,
+    /// refused as its save would be (#3755).
+    #[error("{0}")]
+    RepeatedObjectUuid(#[source] signex_types::format::FormatError),
     #[error("{}", locked_message(references, action))]
     ItemLocked {
         references: Vec<String>,

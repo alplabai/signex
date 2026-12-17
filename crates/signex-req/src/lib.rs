@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_bom::{BomTable, PriceBook};
-use signex_types::check::{CheckReport, Finding, Severity};
+use signex_types::check::{BOM_RUN, CheckReport, DRC_RUN, ERC_RUN, Finding, Severity, run_warning};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{RailSpec, Requirement, RequirementEntry, RequirementKind};
@@ -59,27 +59,58 @@ impl Needs {
     /// when it names one.
     pub fn of_run(entries: &[RequirementEntry], only: Option<&str>) -> Self {
         let mut needs = Self::default();
-        let only = only.map(str::trim);
+        let only = run_only(only);
         let enabled = entries
             .iter()
             .filter(|entry| only.is_none() || entry.id().map(str::trim) == only)
             .filter_map(RequirementEntry::requirement)
             .filter(|requirement| requirement.enabled);
         for requirement in enabled {
-            match requirement.kind {
-                RequirementKind::ErcClean { .. } => needs.erc = true,
-                RequirementKind::DrcClean { .. } => needs.drc = true,
-                RequirementKind::BoardSize { .. }
-                | RequirementKind::NetClass { .. }
-                | RequirementKind::LayerCount { .. } => needs.board = true,
-                // A rail's loads and sources are parameters of the parts.
-                RequirementKind::PartsState { .. } | RequirementKind::RailBudget { .. } => {
-                    needs.parts = true
-                }
-                RequirementKind::BomCost { .. } => needs.bom = true,
-            }
+            let one = Self::of_kind(&requirement.kind);
+            needs.erc |= one.erc;
+            needs.drc |= one.drc;
+            needs.board |= one.board;
+            needs.parts |= one.parts;
+            needs.bom |= one.bom;
         }
         needs
+    }
+
+    /// What one requirement of `kind` needs. The Design Checklist reads it
+    /// too, through [`Self::runs`]: a requirement link counts the warnings
+    /// and cautions of only the runs its kind needs (#3937). Keep the match
+    /// without a `_` arm, so a new kind decides both here. Per kind:
+    /// `docs/DESIGN_CHECKLIST.md`, "When the run did not cover the whole
+    /// design".
+    pub fn of_kind(kind: &RequirementKind) -> Self {
+        let mut needs = Self::default();
+        match kind {
+            RequirementKind::ErcClean { .. } => needs.erc = true,
+            RequirementKind::DrcClean { .. } => needs.drc = true,
+            RequirementKind::BoardSize { .. }
+            | RequirementKind::NetClass { .. }
+            | RequirementKind::LayerCount { .. } => needs.board = true,
+            // A rail's loads and sources are parameters of the parts.
+            RequirementKind::PartsState { .. } | RequirementKind::RailBudget { .. } => {
+                needs.parts = true
+            }
+            RequirementKind::BomCost { .. } => needs.bom = true,
+        }
+        needs
+    }
+
+    /// The runs and the BOM these needs read, by the names a requirement
+    /// report gives them (`ERC_RUN`, `DRC_RUN`, `BOM_RUN`).
+    pub fn runs(self) -> Vec<String> {
+        [
+            (ERC_RUN, self.erc),
+            (DRC_RUN, self.drc),
+            (BOM_RUN, self.parts || self.bom),
+        ]
+        .into_iter()
+        .filter(|(_, read)| *read)
+        .map(|(run, _)| run.to_string())
+        .collect()
     }
 }
 
@@ -153,8 +184,12 @@ pub struct Facts {
     pub prices: PriceBook,
     /// The project's rails by net name (#2943), or why they cannot be read.
     pub rails: Result<BTreeMap<String, RailSpec>, String>,
-    /// What the app could not prepare completely, said in the report.
+    /// What the app could not prepare completely, said in the report; the
+    /// Design Checklist counts it for every link.
     pub warnings: Vec<String>,
+    /// What the BOM could not prepare completely, said in the report after
+    /// `warnings`; only the requirements read it (#3937).
+    pub bom_warnings: Vec<String>,
     /// The one requirement to check, by id (#3066); `None`: every one.
     pub only: Option<String>,
 }
@@ -216,7 +251,7 @@ impl Miss {
 /// not met (rule `req::<id>`, the requirement's own severity), the measured
 /// shortfalls of a waived requirement in `waived`, the requirements met in
 /// `passed` and one verdict per entry (pass, fail or not checked, #3066),
-/// in list order.
+/// in list order. A `facts.only` that no entry has is an error finding.
 pub fn check_report(facts: &Facts) -> CheckReport {
     run::check_report(facts)
 }
@@ -371,13 +406,27 @@ fn key(project: &str, rule: &str, subject: &str) -> String {
     hex
 }
 
-/// What a check run this one used said it could not do, named by the run.
+/// What a check run this one used said it could not do, named by the run
+/// (`signex_types::check::run_warning`, which the checklist reads back).
 pub(crate) fn run_warnings(name: &str, run: Option<&Result<CheckReport, String>>) -> Vec<String> {
     match run {
         Some(Ok(report)) => report
             .warnings
             .iter()
-            .map(|warning| format!("{name}: {warning}"))
+            .map(|warning| run_warning(name, warning))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The [`run_warnings`] that are cautions of that run (warnings about the
+/// rules it chose, not a part it skipped, #3919), named the same way.
+pub(crate) fn run_cautions(name: &str, run: Option<&Result<CheckReport, String>>) -> Vec<String> {
+    match run {
+        Some(Ok(report)) => report
+            .cautions
+            .iter()
+            .map(|caution| run_warning(name, caution))
             .collect(),
         _ => Vec::new(),
     }
@@ -394,17 +443,39 @@ pub(crate) fn rule_set(facts: &Facts) -> Value {
         "requirements": facts.requirements.len(),
         "sha256": digest,
     });
-    if let Some(only) = &facts.only {
-        set["only"] = json!(only.trim());
+    if let Some(only) = run_only(facts.only.as_deref()) {
+        set["only"] = json!(only);
     }
     set
+}
+
+/// The id a run of one requirement names, trimmed; an all-blank `only`
+/// names none, so the run checks the whole list.
+pub(crate) fn run_only(only: Option<&str>) -> Option<&str> {
+    only.map(str::trim).filter(|id| !id.is_empty())
 }
 
 /// `value` in mm as a person reads it: up to three decimals, no trailing
 /// zeros.
 pub(crate) fn mm(value: f64) -> String {
-    let text = format!("{value:.3}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
+    trim_fixed(value, 3)
+}
+
+/// `value` rounded to `decimals` decimals, trailing zeros dropped; a value
+/// that rounds to zero reads `0`, never `-0`. The app's panels share
+/// `signex_widgets::length_format::trim_fixed`, a crate this one does not
+/// depend on.
+pub(crate) fn trim_fixed(value: f64, decimals: usize) -> String {
+    let fixed = format!("{value:.decimals$}");
+    let trimmed = if fixed.contains('.') {
+        fixed.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        fixed.as_str()
+    };
+    match trimmed {
+        "-0" | "" => "0".to_owned(),
+        other => other.to_owned(),
+    }
 }
 
 #[cfg(test)]

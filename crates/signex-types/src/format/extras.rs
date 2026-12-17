@@ -418,6 +418,9 @@ pub(in crate::format) struct SheetExtras {
     /// Placed images (#1116), omitted when there are none (`image_rows`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(in crate::format) images: Vec<super::image_rows::ImageRow>,
+    /// Placed timing diagrams (#3522, `snxsch/1.12`; `timing_rows`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(in crate::format) timing_diagrams: Vec<super::timing_rows::TimingRow>,
     /// Keys this build does not recognise (`[extras.sheet]`).
     #[serde(flatten)]
     pub(in crate::format) unknown: UnknownFields,
@@ -452,6 +455,7 @@ impl SheetExtras {
             && self.harness_entry_types.is_empty()
             && self.unions.is_empty()
             && self.images.is_empty()
+            && self.timing_diagrams.is_empty()
             && self.unknown.is_empty()
     }
 
@@ -543,17 +547,19 @@ impl SheetExtras {
                 settings: s.frame,
                 unknown: s.unknown.frame.clone(),
             },
-            page: PageExtras::of(s.page, &s.unknown.page),
+            page: PageExtras::of(s.page, s.page_template.clone(), &s.unknown.page),
             variables: s.variables.clone(),
             harness_connectors: s.harness.connectors.clone(),
             harness_wires: s.harness.wires.clone(),
             harness_entry_types: super::refinement_extras::entry_types_for_write(s),
             unions: s.unions.clone(),
             images: super::image_rows::rows_of(s),
+            timing_diagrams: super::timing_rows::rows_of(s),
             unknown: {
                 // A kept non-table `page` gives way to a real page table.
                 let mut extras = s.unknown.extras.clone();
-                if !s.page.is_default() || !s.unknown.page.is_empty() {
+                let page_set = !s.page.is_default() || s.page_template.is_some();
+                if page_set || !s.unknown.page.is_empty() {
                     extras.remove("page");
                 }
                 super::typst_release_extras::encode(s, &mut extras);

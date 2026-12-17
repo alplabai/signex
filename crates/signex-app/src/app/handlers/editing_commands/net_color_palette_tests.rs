@@ -47,6 +47,17 @@ fn app_with_nets(nets: &[&str]) -> (Signex, PathBuf) {
     (app, path)
 }
 
+/// One derivation gives both the filtered rows and the unfiltered net count.
+#[test]
+fn the_palette_list_counts_every_net_and_filters_its_rows() {
+    let sheet = sheet_with_nets(&["A", "B", "C"]);
+    let list = super::net_color_palette::palette_list(&sheet, "b");
+    assert_eq!(list.total, palette_net_names(&sheet).len());
+    assert_eq!(list.total, 4);
+    assert_eq!(list.rows, palette_rows(&sheet, "b"));
+    assert_eq!(list.rows.len(), 1);
+}
+
 #[test]
 fn coloured_nets_are_listed_first_then_by_name() {
     let mut sheet = sheet_with_nets(&["A", "B", "C"]);

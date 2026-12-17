@@ -79,8 +79,12 @@ impl Signex {
 
     /// The pointer moved: after the first click the ruler follows it.
     pub(crate) fn board_measure_followed(&mut self, at: Point) {
-        let waiting = self.own_board_measure().is_some_and(|m| m.first.is_some());
-        let Some(at) = self.measure_point(at).filter(|_| waiting) else {
+        // Snap only while the ruler follows: a snap reads the whole board,
+        // and the pointer moves often (#3946).
+        if !self.own_board_measure().is_some_and(|m| m.first.is_some()) {
+            return;
+        }
+        let Some(at) = self.measure_point(at) else {
             return;
         };
         if let Some(measure) = self.own_board_measure_mut()

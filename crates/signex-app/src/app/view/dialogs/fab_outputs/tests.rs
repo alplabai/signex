@@ -11,7 +11,7 @@ use signex_output::fab::FabNote;
 
 use super::kit;
 use crate::app::fab_outputs::{
-    FabOutputKinds, FabOutputsMsg, FabOutputsState, FabWritten, NoteSeverity,
+    FabOutputKinds, FabOutputsMsg, FabOutputsState, FabWritten, NoteSeverity, StopFlag,
 };
 use crate::app::{Message, PcbMsg, Signex};
 use crate::layout_probe::{
@@ -213,4 +213,50 @@ fn after_a_run_the_footer_offers_generate_again_and_close_over_the_notes() {
     assert!(!has(&shown, &cancel), "Close, not Cancel, after a run");
     let selected = t!(i18n, ids::FAB_OUTPUTS_SELECTED, "count" => 5usize).into_string();
     assert!(!has(&shown, &selected), "the footer gives the time instead");
+}
+
+/// Whether a click on `label` sends Stop.
+fn stop_clicked(app: &Signex, label: &str) -> bool {
+    let laid = lay_out_texts(app.view_fab_outputs_dialog(), WINDOW);
+    let at = find(&laid, label).bounds.center();
+    messages_on_click_at(app.view_fab_outputs_dialog(), WINDOW, None, at)
+        .iter()
+        .any(|m| {
+            matches!(
+                m,
+                Message::Pcb(PcbMsg::FabOutputs(FabOutputsMsg::StopRequested))
+            )
+        })
+}
+
+/// #2498: while a run makes its STEP model, the footer shows how far it is
+/// and Stop in Cancel's place; once Stop is asked for it says so and Stop
+/// is greyed.
+#[test]
+fn a_running_generate_shows_the_step_percent_and_stop() {
+    let mut app = app_with(mockup_kinds());
+    let i18n = app.ui_state.i18n.clone();
+    let stop = StopFlag::default();
+    if let Some(state) = app.ui_state.fab_outputs.as_mut() {
+        state.writing = Some(3);
+        state.stop = Some(stop.clone());
+        state.step_percent = Some(42);
+    }
+    let shown = texts(&app);
+    let percent = t!(i18n, ids::FAB_OUTPUTS_WRITING_STEP, "percent" => 42usize).into_string();
+    assert!(has(&shown, &percent), "{shown:?}");
+    let cancel = t!(i18n, ids::FAB_OUTPUTS_CANCEL).into_string();
+    assert!(!has(&shown, &cancel), "Stop, not Cancel, while a run goes");
+    let label = t!(i18n, ids::FAB_OUTPUTS_STOP).into_string();
+    assert!(
+        stop_clicked(&app, &label),
+        "Stop is live while the run goes"
+    );
+
+    let _ = app.update(Message::from(FabOutputsMsg::StopRequested));
+    assert!(stop.is_set(), "Stop reaches the run");
+    let shown = texts(&app);
+    let stopping = t!(i18n, ids::FAB_OUTPUTS_STOPPING).into_string();
+    assert!(has(&shown, &stopping), "{shown:?}");
+    assert!(!stop_clicked(&app, &label), "greyed once asked");
 }

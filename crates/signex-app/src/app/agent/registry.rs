@@ -99,10 +99,14 @@ pub(super) fn sync(dir: &Path, owner: &Owner, projects: &[PathBuf]) -> Result<()
     files::prepare_dir(&registry)?;
     let mut wanted = BTreeSet::new();
     let mut problems = Vec::new();
+    // A project that did not resolve is still open: its entry cannot be named,
+    // so no entry of this run is removed this time.
+    let mut unresolved = false;
     for project in projects {
         let canonical = match std::fs::canonicalize(project) {
             Ok(canonical) => canonical,
             Err(error) => {
+                unresolved = true;
                 problems.push(format!("{}: {error}", project.display()));
                 continue;
             }
@@ -151,7 +155,9 @@ pub(super) fn sync(dir: &Path, owner: &Owner, projects: &[PathBuf]) -> Result<()
             Err(why) => problems.push(why),
         }
     }
-    problems.extend(remove_own_except(&registry, owner, &wanted));
+    if !unresolved {
+        problems.extend(remove_own_except(&registry, owner, &wanted));
+    }
     if problems.is_empty() {
         Ok(())
     } else {

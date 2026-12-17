@@ -221,6 +221,7 @@ fn app_placing(dir: &std::path::Path, reference: &str) -> Signex {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     let mut app = app_with_sheet_at(dir.join("top.snxsch"), sheet);
     select(&mut app, &[("R1", 1)], true);
@@ -278,7 +279,7 @@ fn a_placed_missing_sheet_does_not_stop_a_paste_that_keeps_its_nets() {
 #[test]
 fn a_headless_smart_paste_rewrites_no_net_so_an_unread_sheet_does_not_stop_it() {
     let mut app = app_with_copy();
-    app.ui_state.io = signex_app::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     let before = label_texts(&app).len();
     let _ = app.update(Message::Edit(EditMsg::SmartPaste));
     with_an_unread_sheet(&mut app);

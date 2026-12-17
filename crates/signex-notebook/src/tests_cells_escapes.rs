@@ -549,7 +549,7 @@ fn a_cache_edited_on_disk_is_dropped_not_printed() {
             ran_at: "2026-11-28T10:00".into(),
         },
     );
-    let written = cache.to_bytes();
+    let written = cache.to_bytes().unwrap();
     let helpers = helpers_hash(&[]);
     let record = CacheRecord::of(&written, &helpers);
     let kept = trusted_cache(Some(&written), Some(&record), &helpers);

@@ -355,7 +355,9 @@ impl Signex {
         board: &Path,
         answer: Result<Value, String>,
     ) -> Task<Message> {
-        self.finish_waiting_command(waiting, board, move |_| match answer {
+        // Only an answer (a report, a dry run) or a refusal: nothing is left
+        // to change.
+        self.finish_completed_command(waiting, board, move |_| match answer {
             Ok(value) => CommandOutcome::Answered(value),
             Err(why) => command_refused(why),
         })

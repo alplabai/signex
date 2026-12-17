@@ -1,0 +1,25 @@
+{
+  "format": "snxprj/1",
+  "name": "board_models",
+  "dir": "",
+  "schematic_root": "main.snxsch",
+  "pcb_file": "board.snxpcb",
+  "sheets": [
+    { "name": "main", "filename": "main.snxsch" }
+  ],
+  "variant_definitions": [],
+  "active_variant": null,
+  "rules": {
+    "drc": {
+      "dsl": "rule tall on component require height <= 5mm then error"
+    }
+  },
+  "libraries": [
+    {
+      "path": "libs/Bodies/Bodies.snxlib",
+      "kind": "project_local",
+      "library_id": "01940000-0000-7000-8000-000000000b01"
+    }
+  ],
+  "enable_git": false
+}

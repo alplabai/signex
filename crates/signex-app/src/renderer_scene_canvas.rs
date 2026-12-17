@@ -1,6 +1,6 @@
 use crate::polygon_path::polygon_path_and_fill;
 use iced::widget::canvas;
-use iced::{Color, Point};
+use iced::{Color, Point, Rectangle};
 use signex_gfx::primitive::arc::Arc;
 use signex_gfx::primitive::circle::Circle;
 use signex_gfx::primitive::line::LineSegment;
@@ -174,11 +174,7 @@ impl SceneDrawOptions {
     /// How `text` draws at this scale and display (the one rule the GPU
     /// glyph pipeline reads as well).
     pub(crate) fn text_raster(self, text: &TextItem) -> TextRaster {
-        let dpr = self.device_px_per_logical_px;
-        signex_gfx::primitive::text::text_raster(
-            self.text_px(text.size_mm, text.family.as_deref()) * dpr,
-            ATLAS_TEXT_LIMIT_PX * dpr,
-        )
+        rotated_text::text_route(text, self).raster()
     }
 
     #[cfg(test)]
@@ -200,38 +196,104 @@ pub(crate) fn color_from_rgba(rgba: [f32; 4]) -> Color {
     Color::from_rgba(rgba[0], rgba[1], rgba[2], rgba[3])
 }
 
+/// A dashed line from `p0` to `p1`, the dashes laid from `p0`.
+///
+/// All dashes go into one path, stroked once: a stroke per dash cost a
+/// tessellator pass each. With `visible` (the frame's clip, in the same
+/// pixels as the points), only the dashes that can show in it are laid: a
+/// ratsnest line of a zoomed-in board runs far past the view, and its dashes
+/// outside were tessellated and then clipped away. The dashes kept start on
+/// the same pattern positions as before, so what shows is unchanged.
 pub(crate) fn draw_dashed_line<R: iced::advanced::graphics::geometry::Renderer>(
     frame: &mut canvas::Frame<R>,
     p0: Point,
     p1: Point,
     width: f32,
     color: Color,
-    (dash, gap): (f32, f32),
+    pattern: (f32, f32),
+    visible: Option<Rectangle>,
 ) {
+    let path = canvas::Path::new(|builder| {
+        for (start, end) in dash_segments(p0, p1, pattern, width, visible) {
+            builder.move_to(start);
+            builder.line_to(end);
+        }
+    });
+    frame.stroke(
+        &path,
+        canvas::Stroke::default()
+            .with_width(width)
+            .with_color(color),
+    );
+}
+
+/// The dashes of a dashed line from `p0` to `p1`, as `(start, end)` points.
+/// With `visible`, only the dashes whose stroke of `width` can reach it.
+fn dash_segments(
+    p0: Point,
+    p1: Point,
+    (dash, gap): (f32, f32),
+    width: f32,
+    visible: Option<Rectangle>,
+) -> Vec<(Point, Point)> {
     let dx = p1.x - p0.x;
     let dy = p1.y - p0.y;
     let length = (dx * dx + dy * dy).sqrt();
-    if length <= 0.0001 {
-        return;
+    let period = dash + gap;
+    if length <= 0.0001 || dash <= 0.0 || period <= 0.0 {
+        return Vec::new();
     }
+    let (from, to) = match visible {
+        // A dash's stroke reaches half its width (and the pixel's
+        // antialiasing) to either side, so the view grows by that much.
+        Some(view) => match segment_span_in(p0, p1, length, view.expand(width * 0.5 + 1.0)) {
+            Some(span) => span,
+            None => return Vec::new(),
+        },
+        None => (0.0, length),
+    };
 
     let ux = dx / length;
     let uy = dy / length;
-    let mut dist = 0.0;
-
-    while dist < length {
+    // The first dash that ends past `from`, on the pattern laid from `p0`.
+    let mut dist = ((from - dash) / period).ceil().max(0.0) * period;
+    let mut dashes = Vec::new();
+    while dist < length && dist <= to {
         let seg_end = (dist + dash).min(length);
-        let sp = Point::new(p0.x + ux * dist, p0.y + uy * dist);
-        let ep = Point::new(p0.x + ux * seg_end, p0.y + uy * seg_end);
-        let path = canvas::Path::line(sp, ep);
-        frame.stroke(
-            &path,
-            canvas::Stroke::default()
-                .with_width(width)
-                .with_color(color),
-        );
-        dist += dash + gap;
+        dashes.push((
+            Point::new(p0.x + ux * dist, p0.y + uy * dist),
+            Point::new(p0.x + ux * seg_end, p0.y + uy * seg_end),
+        ));
+        dist += period;
     }
+    dashes
+}
+
+/// The distances along `p0`→`p1` (of `length`) between which the segment
+/// is inside `rect`, or `None` when it misses it (Liang–Barsky).
+fn segment_span_in(p0: Point, p1: Point, length: f32, rect: Rectangle) -> Option<(f32, f32)> {
+    let (dx, dy) = (p1.x - p0.x, p1.y - p0.y);
+    let (mut t0, mut t1) = (0.0_f32, 1.0_f32);
+    for (p, q) in [
+        (-dx, p0.x - rect.x),
+        (dx, rect.x + rect.width - p0.x),
+        (-dy, p0.y - rect.y),
+        (dy, rect.y + rect.height - p0.y),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+        } else {
+            let t = q / p;
+            if p < 0.0 {
+                t0 = t0.max(t);
+            } else {
+                t1 = t1.min(t);
+            }
+        }
+    }
+    (t0 <= t1).then_some((t0 * length, t1 * length))
 }
 
 /// Replay the ordered drawings one item at a time, so list order is the paint
@@ -277,7 +339,7 @@ fn draw_line_bucket<F>(
         let color = color_from_rgba(line.color);
 
         if let Some(pattern) = line.pattern_px() {
-            draw_dashed_line(frame, p0, p1, width, color, pattern);
+            draw_dashed_line(frame, p0, p1, width, color, pattern, None);
         } else if line.is_flat_ended() {
             // A Square or Flat track end (#2575): cut at the points.
             let path = canvas::Path::line(p0, p1);
@@ -313,12 +375,12 @@ where
 {
     let p0 = world_to_screen(line.p0);
     let p1 = world_to_screen(line.p1);
-    crate::scene_line_snap::snap_hairline(
-        p0,
-        p1,
-        options.stroke_px(line.width),
-        options.device_px_per_logical_px,
-    )
+    let width = if line.is_screen_width() {
+        line.width
+    } else {
+        options.stroke_px(line.width)
+    };
+    crate::scene_line_snap::snap_hairline(p0, p1, width, options.device_px_per_logical_px)
 }
 
 fn draw_circle_bucket<F>(
@@ -850,6 +912,9 @@ mod canvas_font_tests {
 
 #[cfg(test)]
 mod rotated_text_tests;
+
+#[cfg(test)]
+mod dash_tests;
 
 #[cfg(test)]
 mod min_stroke_tests {

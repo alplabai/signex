@@ -36,6 +36,35 @@ pub(crate) fn empty() -> ErcContext {
         class_conflicts: Vec::new(),
         lone_pairs: Vec::new(),
         images: Vec::new(),
+        timing: Default::default(),
+        layout: Default::default(),
+    }
+}
+
+/// A diagram with one lane, `lane`, that matches no net, bound when
+/// `bound_as` names the lane's old name; the bound net, D2, is the sheet's.
+fn timing_lane(lane: &str, bound_as: Option<&str>) -> crate::timing::ErcTiming {
+    let bindings = bound_as
+        .map(|old| signex_types::schematic::LaneBinding {
+            lane: 0,
+            lane_name: old.into(),
+            net: "D2".into(),
+            unknown: Default::default(),
+        })
+        .into_iter()
+        .collect();
+    crate::timing::ErcTiming {
+        diagrams: vec![crate::timing::ErcTimingDiagram {
+            uuid: Uuid::now_v7(),
+            name: "spi-read".into(),
+            lanes: vec![crate::timing::ErcTimingLane {
+                index: 0,
+                name: lane.into(),
+                at: pt(10.0, 10.0),
+            }],
+            bindings,
+        }],
+        sheet_nets: vec!["D2".into()],
     }
 }
 
@@ -316,8 +345,29 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
             centre: pt(10.0, 10.0),
             missing: true,
         }),
+        RuleKind::TimingLaneUnmatched => c.timing = timing_lane("WP_N", None),
+        RuleKind::TimingLaneBindingStale => c.timing = timing_lane("DQ2", Some("DATA2")),
+        RuleKind::PartOverlap
+        | RuleKind::TextOverlap
+        | RuleKind::ObjectOutsideBorder
+        | RuleKind::TitleBlockCollision
+        | RuleKind::UnnamedLabel => return crate::layout_fixtures::context_for(kind),
+        // These need a sheet rule in the config or a project to run over;
+        // their seeded failures are in `policy_fixtures`.
+        RuleKind::NetPolicyDirect
+        | RuleKind::NetPolicyLabel
+        | RuleKind::NetPolicyPower
+        | RuleKind::NetPolicyPort
+        | RuleKind::SheetMinSpacing
+        | RuleKind::SheetKeepout => {}
     }
     c
+}
+
+/// Whether `kind` is a layout policy rule (#3666), seeded by
+/// `policy_fixtures` rather than by [`context_for`].
+fn is_layout_policy(kind: RuleKind) -> bool {
+    kind.group() == crate::RuleGroup::LayoutPolicy
 }
 
 /// A Net Parameters directive at `at` setting `class`.
@@ -549,6 +599,7 @@ fn harness_context(kind: RuleKind) -> ErcContext {
             fields_autoplaced: false,
             pins: vec![pin],
             instances: Vec::new(),
+            library_sheet: None,
         });
     sheet.harness.connectors.push(a);
     // The child's port SPI_BUS runs to a connector expecting CS_ADC.
@@ -616,6 +667,9 @@ pub(crate) fn net_of(symbols: &[ErcSymbol]) -> ErcNet {
 
 /// Every violation of `kind` that the fixture for `kind` produces.
 pub(crate) fn violations_for(kind: RuleKind) -> Vec<Violation> {
+    if is_layout_policy(kind) {
+        return crate::policy_fixtures::violations_for(kind);
+    }
     engine::run_all(&context_for(kind))
         .into_iter()
         .map(Violation::from)

@@ -31,7 +31,9 @@ partial last line, a line of a newer version) goes to standard error. See
 `docs/AGENT_JOURNALS.md`.
 
 `<project>` is a `.snxprj` (or a loose `.snxsch`). The exit code is `0` when
-every command was ok, `1` when a command was refused or failed, `2` for a
+every command was ok, `1` when a command was refused or failed or a headless
+run ended with a typed timing source its sheet refused (each is named on
+standard error and in the end-of-run Messages, #3579), `2` for a
 usage error, a project that cannot be opened or a run that cannot be placed
 (`--attach` or `--headless` below, an unsafe token file), and `2` for an
 internal error (the run's thread could not start, or the run panicked; the
@@ -53,6 +55,16 @@ Signex".
 | `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable) |
 | `--trust-origin <origin>` | trust the library server `scheme://host[:port]` for a library on a server (repeatable, headless runs only; an attached run is refused it). See "Libraries on a server" |
 | `--max-line-bytes`, `--max-commands`, `--max-file-bytes` | tighten or raise the input limits |
+
+## Batch output for CI
+
+`signex-cli` runs catalog commands (the runner). To get a report or an export
+out of a project in a build pipeline (the ERC report, the BOM, the schematic
+PDF, the netlist), use the separate `signex-batch` program instead: it takes no
+command ids, reads no machine preferences and has the exit codes 0 (clean),
+1 (findings or a refused export) and 2 (usage or an unreadable project). It
+also runs the schematic and board outputs of an Export Job (`signex-batch outjob`). See
+[BATCH_CLI.md](BATCH_CLI.md).
 
 ## Library tools
 
@@ -315,8 +327,14 @@ a project whose sheet hierarchy is not read yet, is refused with the reason.
 intent").
 
 `apply_edits` takes a list of edit commands as its `edits` argument and
-applies them to one sheet as one undo step, and `revert` takes that step back;
-both answer in `data`. See [AGENT_EDITS.md](AGENT_EDITS.md).
+applies them to one sheet as one undo step, and `revert` takes that step back
+(an older one too with `allow_older=true`, #3895);
+`restore_revisions` puts the documents of its `revisions` object (document to
+revision) back to those revisions as one undo step, refusing a document with
+unsaved changes unless `allow_dirty=true` (#3894), and refusing the call when a
+document moved past the revision its `expect_revisions` object gives for it
+(#3931). All three answer in `data`.
+See [AGENT_EDITS.md](AGENT_EDITS.md).
 
 ```
 {"run": "<uuid>", "seq": 2, "mode": "headless", "id": "color_net", "status": "ran",
@@ -370,6 +388,13 @@ not put the placements on the agent channel: they stay reachable through
 through a running Signex"), a placement without `document` is refused there,
 as every command that takes one is, so it never acts on the person's active tab.
 
+A coordinate a placement takes must be on the grid of that sheet: the
+`grid_mm` key of its `.snxsch` header, 1.27 mm when the file has none
+(#2874). Snapping and the electrical grid are always on for it, so a wire
+point within the capture radius of a pin end, wire end or junction lands on
+that point. A coordinate the snap would move is refused, naming where it
+would land. The person's own grid, Snap and Shift+E settings play no part.
+
 ## Pin references
 
 A point operand (`at`, `start`, `end`) also takes `<designator>.<pin>`, split at
@@ -406,6 +431,50 @@ placed on the sheet; a pin shared by every unit of a part that has several
 units placed (it has several tips, which are named); a project whose sheet
 hierarchy is not read yet or is being re-read ("ask again"). `query_pins`
 refuses only a hierarchy that is not read yet.
+
+## Decimal numbers {#decimal-numbers}
+
+The maintainers decided (2026-11-08; #2053, #2063): "engineering values use
+`.` as the decimal separator in every UI locale, for input and display; `,`
+is never a decimal separator. Points stay `x,y`, and sketch expressions keep
+`,` as a separator." So an angle, a turn, a length or a rule number typed
+with a comma (`1,27`, and `1,000` too) is refused with "Use '.' as the
+decimal separator.", never read as another number (#2182); an operand's
+refusal names it: ``operand `margin` got `1,27`: Use '.' as the decimal
+separator.`` The same words refuse such a number in the window's fields.
+Points (`at=1,27` is x 1, y 27), lists and CSV files keep splitting on `,`.
+The rule lives in one helper, `signex_types::measure::parse_engineering_number`.
+
+In the window, the numeric keypad's decimal key types `.` in a numeric
+field even on a layout that gives it `,` (Turkish, German)
+(`signex_widgets::numpad_point`, #2182). The fields it covers are listed in
+the 2026-12-17 #2182 row of DECISIONS.md.
+
+## Points {#points}
+
+A point operand (`at`, `start`, `end`, ...) takes one point in mm in any of
+these forms (Hakan, 2026-11-08; #2182). A displacement pair (`delta` of a
+board edit or a smart paste, `by` of a replayed sketch drag) still takes
+`x,y` only:
+
+| Form | Example |
+|---|---|
+| `x,y` (canonical) | `at=5.08,10.16` |
+| `(x,y)` | `at=(5.08,10.16)` |
+| `[x,y]` | `at=[5.08,10.16]`, the shape of the JSON Lines CLI's `[x, y]` array |
+| `[x y]` | `at=[5.08 10.16]`, space-separated |
+
+Spaces around the separator and inside the brackets are allowed
+(`( 5.08 , 10.16 )`). The Command Log and the journals keep a bracketed
+point as `x,y`. Mismatched brackets, a missing or extra coordinate and a
+mixed form (`[1, 2 3]`, `(1 2)`) are refused naming the accepted forms.
+`;` is kept for a list of points (`0,0; 10.16,0`, `[0 0; 10.16 0]`), so a
+one-point operand refuses it. `[1,5 2,5]` is refused with the decimal
+reason above. The one reader is `signex_types::typed_point::split_typed_point`.
+
+In a shell, quote the bracket and space forms: `[...]` is a glob pattern in
+zsh and a space splits the argument (`at="[5.08 10.16]"`). The JSON Lines
+CLI takes a real array.
 
 ## Wire intent
 
@@ -711,7 +780,8 @@ whether the file is open or closed. A file that does not exist yet brings no
 nets. In a project that cannot be read completely (a sheet missing or
 unreadable), the names on the other sheets are unknown: a file whose sheets
 carry a global label or a power port is refused unless `allow_merge=true`,
-and one that carries neither is placed. A sheet symbol on a loose sheet (no
+and one that carries neither is placed. A label or power port whose text is
+empty or only whitespace names no net, so it does not count (#3692). A sheet symbol on a loose sheet (no
 project) is not judged for names. A `file` that is a page of the project, or
 that a sheet symbol on another sheet of it already places, is refused unless
 `allow_merge=true`: placing it here changes its nets (its local names become
@@ -938,10 +1008,11 @@ compile_rich_note id=<uuid>
   address, or a document or picture under the project folder (by extension:
   `pdf`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`, `txt`,
   `md`, `csv`); anything else, a program or a shortcut included, is refused.
-  It answers `{"id", "target", "opens": "web"|"file"}`; the launch task then
-  refuses a symbolic link, a path that resolves outside the project folder, a
-  folder, a file marked executable and a PDF or picture whose first bytes are
-  another type, in Messages. A headless run launches nothing.
+  It answers `{"id", "target", "opens": "web"|"file"}` once the launch ran
+  (#3275). A symbolic link, a path that resolves outside the project folder,
+  a folder, a file marked executable, a PDF or picture whose first bytes are
+  another type, or a launch that failed is refused with why, and said in
+  Messages too. A headless run launches nothing, so it is refused.
 - `compile_rich_note` and every other note compile stop after 20 s and report
   the stop as the note's error. At most two note compiles run at once; while
   both slots are held by stopped compiles, `compile_rich_note` answers
@@ -1067,6 +1138,27 @@ footprint_align_pads document=<footprint> pad_numbers=<numbers> [horizontal=left
 - `undo document=<footprint>` is not available for a footprint yet; Undo in
   the footprint editor steps the edit back.
 
+`footprint_sketch_move` is one sketch drag tick on a named entity (#3720):
+it moves the sketch Point `entity` (its id), or the Line by both its ends,
+by `by` (dx, dy) mm on the open footprint `document` names, as dragging it
+in the sketch does.
+
+```text
+footprint_sketch_move document=<footprint> entity=<id> by=dx,dy
+```
+
+- The move applies at once and owes its solve, which runs after it. An
+  agent's request and a headless run are answered once the solve landed.
+- Until then the move is owed work: it meets admission again under its
+  issuer (ADR-0008 D9). Denied, the footprint's owed moves are taken back to
+  the last solved sketch, Messages names the rule, and the request is
+  refused. The whole owed batch goes back, another issuer's moves in it
+  included. A move the sketch's constraints refuse is taken back and
+  refused too.
+- On a footprint an extension holds (#3076) it is refused and moves
+  nothing.
+- An edit list refuses it: its solve cannot be waited on inside a list.
+
 These footprint editor actions stay in the window, each for its reason:
 
 - Rectangular Pattern… arms the sketch's pattern tool, which takes its
@@ -1097,7 +1189,9 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
 - `set_library_document_options` is Document Options' Apply (row 132). A
   setting left out keeps its value. The settings live in memory for the
   session, as the dialog's do; it needs the `read` capability. The answer
-  is the library's settings after it.
+  is the library's settings after it. While a branch switch or a library
+  rename or delete runs, it is refused in that operation's words and nothing
+  is applied (#3250).
 - `apply_library_updates` is Library Updates' Update Selected Components
   (row 135) for the updates waiting for the sheet. `designators` ticks the
   parts named (a part ticks the parts that share its embedded symbol, as
@@ -1252,12 +1346,22 @@ edit_symbol_pins document=<.snxsym> [symbol=<name>] paste=<rows> [fields=..] [mo
   `symbol`. A row naming a number no pin has, or one two pins share, a
   field or value that cannot be read, or a length a pin cannot have refuses
   the whole command and nothing is written. A pasted length a pin cannot
-  have keeps the pin's length, as in the tab, and is counted.
+  have keeps the pin's length, as in the tab, and is counted. A pasted
+  length with a comma (`2,54`) is not read (#2182, "Decimal numbers"): the
+  pin keeps its length, a new pin gets the default 2.54 mm, and the answer
+  counts them in `lengths_comma` with the reason in `lengths_comma_reason`
+  (`null` when there are none); the tab says the same once in Messages.
+  In the tab's bulk edit, a length with a comma refuses the whole Apply
+  (no pin changes, the typed fields stay) while a length a pin cannot have
+  only skips the length: the comma is a typing slip the person fixes in
+  place, and applying the other fields without it would leave the pins
+  half edited.
 - The edit is one undo step on the symbol file (`undo document=<.snxsym>`
   takes it back); the same values again change nothing and make no step.
   The answer is `{"document", "symbol", "changed", "dry_run", "updated",
-  "added", "removed", "replaced", "lengths_refused", "duplicate_numbers",
-  "pins"}`, each pin with the fields above. With `dry_run=true` the answer
+  "added", "removed", "replaced", "lengths_refused", "lengths_comma",
+  "lengths_comma_reason", "duplicate_numbers", "pins"}`, each pin with the
+  fields above. With `dry_run=true` the answer
   is what the edit would leave, and the symbol is not changed.
 - In a window without operands it says what it needs and does nothing; a
   person uses the Pin table tab.
@@ -1336,6 +1440,67 @@ run launches nothing. `list_image_assets` is a query: it scans the project's
 answers each file's facts, use count and whether it is missing. Without
 operands, `set_image`, `relink_image` and `show_image_in_folder` say which
 Properties row runs them.
+
+## Timing lanes and nets
+
+```text
+bind_timing_lane document=<sheet> id=<diagram> lane=<index> [net=<net>]
+query_timing_diagrams document=<sheet>
+```
+
+`bind_timing_lane` (#3522) binds lane `lane` of the timing diagram `id`
+(its index from 0, spacers counted) to `net`, a net or a bus member such as
+`D3`, as a pick in Properties ▸ Lanes and nets does, one undo step. The
+binding records the lane's name now, so binding a stale lane again (or
+Keep for <new name>) makes it current. Without `net`, or with an empty one,
+the binding is removed and the lane links by name again. A lane the
+diagram does not have, a source that does not read, a locked diagram, and
+a `net` no sheet of the design names ("NOPE is not a net of this design;
+nothing was bound", #3575) are refused with the reason. The app reads the
+open sheets only, so that last refusal comes only while every sheet of the
+project is open; with one closed, a `net` no open sheet names is bound. It
+answers `{"changed", "bindings": [{"lane", "lane_name", "net"}]}`.
+
+`query_timing_diagrams` is a query: `closed_project_sheets`, how many
+sheets of the project are not open, and per diagram of the open sheet its
+`id`, `name` (the name, else the head text, else "Timing diagram N"),
+`kind` (`signal` or `register`, none when the source does not read),
+`position`, `rotation`, `scale_percent`, `size_mm`, `locked`, `error`,
+`warnings`, its `bindings`, and each named lane `{index, name, net, how,
+candidates, stale_as, not_checked}`. `how` is `bound`, `exact`,
+`case_folded`, `ambiguous` (then `candidates` lists the nets that match
+ignoring case and `net` is null) or `none` (a lane bound to a net the design
+no longer has is `none` too, its `net` null and the net still in
+`bindings`); `stale_as` is the name a binding was made under when the lane
+has been renamed since. While a sheet of the project is closed, a lane bound
+to a net no open sheet names stays `bound` and `not_checked` says why ("Not
+checked: 1 project sheet is closed"); otherwise it is null. The rule is in
+[architecture/snxsch-timing-diagram.md](architecture/snxsch-timing-diagram.md),
+"Lanes and nets". Without operands `bind_timing_lane` says which Properties
+section runs it.
+
+## Timing diagrams
+
+```text
+place_timing_diagram at=x,y [template=<id> | source=<WaveJSON>] [scale=<percent>] [name=..] [document=..]
+set_timing_diagram id=<diagram> [source=<WaveJSON> | template=<id>] [scale=<percent>] [rotation=0|90|180|270] [name=..] [document=..]
+```
+
+`place_timing_diagram` (#3522) places a timing diagram with its top-left
+corner on `at`, refused off the grid as any placement. Without `template` or
+`source` it holds the timing skeleton (one lane `clk`); `template` is an id
+of the crate's 18 templates (`spi_transaction`, `uart_byte`, …; a wrong id
+is refused with the list). `scale` is 10 to 1000 percent. One undo step.
+`set_timing_diagram` sets what Properties ▸ Timing Diagram sets, as one undo
+step; a locked diagram or a read-only sheet refuses it with the reason. Both
+store the size the source draws at, so the selection box matches the
+drawing, and both answer `{"id", "changed", "name", "position", "rotation",
+"scale", "size", "lanes"}`, with `"error"` (line, column and message) when
+the source does not read: such a source is placed or set all the same, as
+the text is the caller's. Without operands, in a window,
+`place_timing_diagram` puts the skeleton on the cursor; `set_timing_diagram`
+says which Properties row runs it. Rules in
+[architecture/snxsch-timing-diagram.md](architecture/snxsch-timing-diagram.md).
 
 ## Dimensions
 
@@ -1454,7 +1619,9 @@ https://github.com/alplabai/signex/issues/2199#issuecomment-6798772157) runs
 ERC when an agent asks for it, not after every edit. It checks the project of
 the named sheet (a loose sheet on its own, with the sheets its sheet symbols
 place) the way Run ERC does: the same rules, the project's stored rule set or
-else this machine's, the pin matrix, the project's `erc.dsl`, its waivers and
+else (in a headless run) the built-in defaults or the profile the run names
+with `--rules`,
+the pin matrix, the project's `erc.dsl`, its waivers and
 the project-wide passes. Open sheets are checked as they are in memory, unsaved
 edits included; closed ones are read from disk off the UI thread, and the
 answer comes when the run lands. It is read-only: the check itself writes
@@ -1489,7 +1656,9 @@ too):
  "lapsed": [{"kind": "finding", "rule_id": "...", "objects": ["..."], "...": "..."}],
  "warnings": ["ERC: sheet /abs/x.snxsch could not be read (<error>)",
    "ERC: sheet /abs/../y.snxsch is not read: /abs/../y.snxsch is outside the project folder (or a link out of it); a headless run does not read it"],
- "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>"},
+ "incomplete": true,
+ "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
+   "rule_source": "project"},
  "baseline": {"run": 1, "new": ["<key>"], "gone": ["<key>"]}}
 ```
 
@@ -1517,23 +1686,56 @@ too):
 - `warnings`: what Run ERC would say as a warning or error in Messages, in
   its words, said nowhere else: an unreadable sheet, an `erc.dsl` that does
   not compile, a broken hierarchy, a child sheet reference that leaves its
-  folder (each once), a stored rule set this build cannot read (this
-  machine's rules are used) and a rule entry it does not recognise. Run ERC's
+  folder (each once), a stored rule set this build cannot read (the warning
+  names the rules used instead, in the words Run ERC uses too: the profile
+  the run names with `--rules`, the window's `User Default`, or the built-in
+  defaults) and a rule entry it does not recognise. Run ERC's
   info lines (the totals, "no saved rule set") are not repeated; `rule_set`
   says which rules ran. Run ERC's rule-profile drift check ("Cannot check
   this project's rule profile for changes: ...") is not part of `check_erc`.
+- `incomplete` (every check, #3887): `true` when the run skipped a part of
+  the design (a sheet it did not read, a rules file it did not load), which
+  is when `warnings` has an entry other than a DRC caution; `false` for a run
+  that covered it all. A DRC caution (a rule that lowers a clearance or asks
+  below the fab floor, #3919) is listed in `warnings` but does not make the
+  run incomplete. A script reads this instead of parsing `warnings`.
+  Validate counts each entry of `warnings` as an error of its check, except
+  a caution, which it counts as a warning.
 - `rule_set` (a field every check may fill, its content the check's own):
   for ERC, `source` (`project`: the project's stored rule set; `machine`:
   this machine's ERC rules, used when the project has none or one this build
-  cannot read), `profile` (the profile it was saved from, or `null`) and
-  `sha256` (the rule set's hash, as the ERC report prints it).
+  cannot read), `profile` (the profile it was saved from, or `null`),
+  `sha256` (the rule set's hash, as the ERC report prints it), `rule_source`,
+  `rule_profile` when a named profile ran, and `rule_source_note` when the
+  built-in defaults ran (why), unsaved edits ran, or a named profile was not
+  used.
+- `rule_source` (#3600, ERC and DRC): `project` (the project's stored rule
+  set), `user_default` (the person's `User Default` profile), `named_profile`
+  (another profile of theirs), `edited_unsaved` (over the agent channel: the
+  window's rules as edited this session, with no `User Default` file holding
+  them yet, #3640) or `built_in_defaults`. `source` stays `machine` for every
+  rule set that is not the project's.
+- Without `--rules` a headless run checks a project that stores no rules
+  with the built-in defaults, and `rule_source_note` says no profile was
+  named. It reads no profile of the person's, so the same command gives the
+  same result on every machine (#3625, decided by Hakan 2026-12-06 after
+  ADR-0006 N11; this reverts #3600, which read `User Default` by default).
+  Over the agent channel the check runs in the person's Signex and uses the
+  window's own rules (its `User Default`), as Run ERC does.
+- With `--rules` the run's checks use the profile it names (see "Rule
+  profiles" below): `rule_source` is `user_default` or `named_profile`,
+  `rule_profile` and `profile` name it, and `sha256` is the hash of its rules
+  (its `drc` section for DRC). The project's stored rules come first: such a
+  project is checked with them, `rule_source` is `project`, and
+  `rule_source_note` says the named profile was not used.
 - For a sheet of a project, in a headless run or for an agent, the check
   reads from disk only what a query may read (`docs/AGENT_SOCKET.md`,
   "Security"): a page, the root, a child sheet or `erc.dsl` outside the
   project folder (or a link out of it), not a regular file (a FIFO) or over
   the size cap is not read, and a warning names it. Open sheets are read
-  from memory. A loose sheet is not limited this way (see the known limits),
-  and neither is Run ERC.
+  from memory. A loose sheet (in no project) is held to its own folder the
+  same way, and a loose board's `check_drc` too (#3886). Run ERC is not
+  limited this way.
 - `run`: this run's number. The app keeps the last 8 runs' keys in memory
   (`KEPT_CHECK_RUNS`). With `baseline=<run>` the answer also has `baseline`:
   `new` lists the keys of this run that run did not have, `gone` the keys only
@@ -1554,13 +1756,43 @@ Known limits:
   `schematic_root` the netlist root is the named sheet, so two runs made with
   different `document=` sheets can differ in root-dependent findings, which
   then show as `new` and `gone`. Compare runs made with the same `document=`.
-- A loose sheet (in no project) checked in a headless run is not confined:
-  there is no project folder to confine it to, so the files its sheet symbols
-  refer to are read as Run ERC reads them (a reference leaving the sheet's
-  folder is still refused). The agent channel cannot reach a loose sheet.
 - A file can change between the check that allows it and its read (a link
   put in its place). The headless queries have the same gap; using it needs
   write access to the project folder.
+
+### Rule profiles
+
+```text
+signex-cli run <project> --rules user_default|<profile name>
+```
+
+A run names the rule profile its checks use with `--rules` (#3625, decided
+by Hakan 2026-12-07, ADR-0006 N11: a run is seeded only with what its flags
+give). The profile is one of the person's rule-profile library
+(`rule-profiles/*.snxrules` in their config root, the ones Preferences ▸
+Rule Profiles shows) or the shipped one: `user_default` (or `User Default`)
+for their `User Default` profile, else a profile's name, compared as
+written. It is a name, never a file path. The run reads it once, read-only,
+before it boots, and every `check_erc` and `check_drc` of a project that
+stores no rules uses it (see `rule_source` above). Naming the shipped
+profile (`Signex Default`) runs the built-in rules, reported as
+`named_profile`.
+
+```bash
+signex-cli run demo.snxprj --rules user_default check_erc --arg document=main.snxsch
+```
+
+- A name no profile has, a path, the shipped profile's name in another case
+  (`list_library` leaves such a file out) or a profile file that cannot be
+  read refuses the whole run before any command: no result line, a non-zero
+  exit, and the reason on stderr, which lists the names there are
+  (`user_default` and each profile's name in quotes). It never falls back
+  to other rules.
+- `--rules` is refused when the run works through a running Signex
+  (`--attach`, or a Signex that has the project open), as `--trust-origin`
+  is: the window checks with its own rules.
+- The CLI never writes, renames or deletes a profile; creating one from the
+  CLI is #3629, and listing the profiles waits for it too.
 
 ### `toggle_live_erc`
 
@@ -1574,9 +1806,8 @@ checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, off by default since #3493) on or off: `enabled` sets it, and without it
 the command flips it, as its palette row does. It needs no capability beyond
 `read`; a headless run writes the preference under its own config root,
-never the user's (the one exception is the keyboard profile file that
-`keymap_assign` and `keymap_clear` write, see "No code execution, no
-network" below). It names no document, so the agent channel refuses it: a
+never the user's (see "No code execution, no network" below). It names no
+document, so the agent channel refuses it: a
 person's preference is theirs. The answer is the preference after the call
 and whether the call changed it:
 
@@ -1608,7 +1839,10 @@ https://github.com/alplabai/signex/issues/2199#issuecomment-6817821301 and
 https://github.com/alplabai/signex/issues/2199#issuecomment-6818011610) runs
 DRC on the one `.snxpcb` named, with Run DRC's checks and its choice of rule
 layers (the project's `rules.drc` when the project stores a rule set, else
-this machine's User Default layer, the rule text compiled for the run). The
+this machine's layer: in a headless run the built-in defaults or the `drc`
+section of the profile the run names with `--rules`, in a window its User
+Default; the
+rule text compiled for the run). The
 project is the board's own: the one that lists it as its `pcb_file`. A board
 in no open project is checked with its own setup rules and this machine's
 layer, and `warnings` says so. Run DRC takes the same project, whichever
@@ -1638,6 +1872,7 @@ The answer is a check report (above), `"check": "drc"`:
    "key": "<32 hex>"}],
  "waived": [], "lapsed": [],
  "warnings": ["DRC: No clearance rule set on this board; checked with 0.2 mm. Set it in Board Setup."],
+ "incomplete": true,
  "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
    "clearance_nm": 200000, "from_default": true}}
 ```
@@ -1670,12 +1905,18 @@ The answer is a check report (above), `"check": "drc"`:
 - `warnings`: a board in no open project (checked with its own setup rules
   and this machine's DRC rules, no net classes), then what Run DRC says about
   its rules in Messages, in its words: unrecognised severity entries, the
-  rule text's notes and remarks, rule text or rules not applied, a clearance
-  taken from the default; then one line per keepout and per item the run
-  could not check (#2300).
+  rule text's notes, rule text or rules not applied, a clearance taken from
+  the default; then one line per keepout and per item the run could not
+  check (#2300). A remark (a rule scoped to a net the board lacks, or to a
+  net class with no net on this board) is info and not here (#3919); a
+  rule for a net class that does not exist is. A note that a rule lowers a clearance or
+  asks below the fab floor is here, and Validate counts it as a warning,
+  not an error.
 - `rule_set`: `source` (`project` or `machine`), `profile` (as for ERC),
-  `sha256` (the hash of the `drc` section the run used), `clearance_nm` and
-  `from_default` (no clearance set in Board Setup).
+  `sha256` (the hash of the `drc` section the run used), `clearance_nm`,
+  `from_default` (no clearance set in Board Setup), and `rule_source`,
+  `rule_profile` and `rule_source_note` (as for ERC; the profile layer is
+  the `drc` section of the profile `--rules` names, else the built-in one).
 - `waived` and `lapsed` come from the board's own waivers, the ones the DRC
   panel and Run DRC read (`[board_options] drc_waivers` in the `.snxpcb`,
   #2307). A waived finding is in `waived` with its waiver, not in
@@ -1781,6 +2022,8 @@ The answer:
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
   error), written rules not applied, and each 3D model it could not read.
+  A remark (a rule scoped to a net the board lacks, or to a net class with
+  no net on this board) is not here; Run DRC says it as info (#3919).
 
 Known limits:
 
@@ -2167,6 +2410,83 @@ Known limits:
   not checked.
 - A rail has one source; parallel sources are a finding, not summed.
 
+## Schematic layout rules and modules
+
+```text
+get_schematic_layout_rules document=<project, or one of its documents>
+set_net_drawing_policy document=<..> target=<net:NAME|class:NAME|default> policy=<none|direct|label|power|port> [dry_run=true]
+set_sheet_rule document=<..> applies=<template:ID|size:PAPER|other> min_spacing=<mm|none> [dry_run=true]
+add_sheet_keepout document=<..> applies=<..> name=<name> x=<mm> y=<mm> w=<mm> h=<mm> [dry_run=true]
+remove_sheet_keepout document=<..> applies=<..> name=<name> [dry_run=true]
+list_modules document=<..>
+create_module document=<..> title=<title> members=<refdes,..> [core=<refdes>] [dry_run=true]
+rename_module document=<..> id=<module> title=<title> [dry_run=true]
+set_module_core document=<..> id=<module> core=<refdes|none> [dry_run=true]
+add_module_members document=<..> id=<module> members=<refdes,..> [dry_run=true]
+remove_module_members document=<..> id=<module> members=<refdes,..> [dry_run=true]
+delete_module document=<..> id=<module> [dry_run=true]
+```
+
+The project's layout rules (#3666) are the `layout` block of its `rules`
+section: how each net is drawn (a policy for every net, overridden by a net
+class's and then by the net's own) and, per kind of sheet, the least gap
+between two part bodies and the keepout areas no part may cover. Its modules
+are the top-level `layout` key: groups of parts, each with an optional core
+part the others serve. The stored shapes are in
+`docs/architecture/snxprj-format.md`.
+
+- `get_schematic_layout_rules` answers `{"net_policies": {"default",
+  "classes", "nets"}, "sheet": [{"applies", "min_spacing_mm", "keepouts":
+  [{"name", "x", "y", "w", "h"}]}], "modules": [{"id", "title", "core",
+  "members"}], "unreadable": {"rules": bool, "modules": bool}}`.
+  `list_modules` answers `{"modules", "unreadable"}`. Both change nothing
+  and need only `read`.
+- `set_net_drawing_policy` sets the policy of a net, a net class or the
+  default. `none` on a net or a class takes its row out, so it follows the
+  level above again; the default may be `none` (not checked). It answers
+  `{"changed", "dry_run", "net_policies", "not_found_in_open_sheets"}`.
+- `set_sheet_rule` sets the least part spacing of the sheets `applies`
+  names: those drawn on a sheet template, those of a paper size, or every
+  other sheet. `none` clears it; a rule left with no spacing and no keepout
+  is dropped. `add_sheet_keepout` adds a keepout, in mm from the top-left
+  corner of the frame's inner border, y down: `x` and `y` finite, `w` and
+  `h` above 0, its `name` unique in the rule. `remove_sheet_keepout` takes
+  one out by name. Each answers `{"changed", "dry_run", "sheet"}`.
+- `create_module` makes a module of `members` (designators, comma
+  separated), with `core` one of them.
+  Its id is made from the title: lower-case letters and digits with `_`
+  between words (`Power supply` is `power_supply`), `_2`, `_3`, ... when
+  taken, `module` when the title has no letter or digit. A rename keeps the
+  id. A part belongs to one module: one named by `create_module` or
+  `add_module_members` that is in another module moves, and that module's
+  core is cleared when it was the core. `remove_module_members` takes out
+  members (each must be one); taking out the core clears it.
+  `set_module_core` takes a member, or `none`. Each answers `{"changed",
+  "dry_run", "module", "moved": [{"part", "from", "was_core"}],
+  "modules"}`, and `create_module` and `add_module_members` add
+  `"not_found_in_open_sheets"`; `delete_module` answers the module as it
+  was.
+
+Every edit is one undo step of the project: a rule edit on the rule history
+the Rules tab and the ERC dialog share (a project that stores no rules has
+this machine's stored first, in the same step), a module edit on the
+Project tab's history. It marks the project unsaved and writes nothing until
+it is saved, and needs the `edit` capability. `dry_run=true` answers what the
+edit would leave, the same answer with `"dry_run": true`, and changes
+nothing. A refused edit changes nothing and says why: a bad `target`,
+`policy`, `applies` or number, an unknown module, a core that is not a
+member, a keepout name used twice in a rule or one that is not there, or a
+rule set or module list this build could not read.
+
+Known limits (Caner 2026-12-08):
+
+- Nets, net classes and parts are looked up in memory only: the project's
+  open sheets, its net classes and the project net index the app last
+  built, if any. No sheet file is read. A name not found there is taken all
+  the same and listed in `not_found_in_open_sheets` (a dry run lists it
+  too); ERC flags a policy row or a module member that names nothing.
+- No Project tab section edits these values yet.
+
 ## Board queries
 
 Three queries read one open board (#2403), through the same domain code as
@@ -2348,8 +2668,11 @@ signex-cli notebook export-pdf --project buck-3v3.snxprj [--out <file>] [--overw
     [--notebook generated/design-report] [--pages all|current|3-7]
     [--paper document|a4|letter] [--variant <name>] [--annotations <kinds>]
     [--stale warn|fail] [--no-title-block] [--no-contents] [--no-bookmarks]
-    [--python-source] [--json] [run options]
+    [--print-block-source] [--json] [run options]
 ```
+
+`--print-block-source` prints the source of Python cells and timing blocks
+above what they print (#3522); `--python-source`, its old name, still works.
 
 `export-pdf` is `run <project> export_notebook_pdf --arg document=<project>
 --arg ... --allow export`: it writes the notebook as a PDF file (the default
@@ -2360,6 +2683,21 @@ file. A stale reference under `--stale fail` refuses the export (exit code 1).
 The file is a `.pdf`, never a Signex document, and a file that is there (the
 default one included) is replaced only with `--overwrite`.
 The settings and the answer are in [NOTEBOOK_PDF.md](NOTEBOOK_PDF.md).
+
+```
+signex-cli run <project> notebook_timing_svg --arg document=<project> \
+    --arg label=<block> [--arg path=<file.svg>] --allow export
+```
+
+`notebook_timing_svg` (#3522) draws the notebook's timing block `label` as
+SVG, in the print theme on a transparent background. Without `path` the
+answer holds the SVG text (`label`, `svg`); with it the file is written
+(relative to the project folder, a `.svg`; a file there is replaced) and
+the answer holds `label`, `path` and `bytes`. A label
+no block has, or a block whose WaveJSON does not read, is refused with the
+reason. `notebook_insert --arg kind=timing --arg name=<template>` inserts a
+template into the open notebook tab. See
+[DESIGN_NOTEBOOK_TAB.md](DESIGN_NOTEBOOK_TAB.md), "Commands".
 
 ### Part heights
 
@@ -2438,9 +2776,10 @@ update_pcb_from_schematic [document=<project, one of its sheets or its board>] a
   the list was read. The rules the schematic's Net Parameters directives ask
   for are applied with it, as Execute does. The person's tab does not move.
 - Without either the command is refused, a bare headless run included (it
-  opens no dialog). It is refused too while the Update
-  PCB dialog is open, or while another run waits for its list; the dialog
-  does not open over a run that waits.
+  opens no dialog). It is refused too while another run waits for its
+  list; the dialog does not open over a run that waits. An open Update PCB
+  dialog does not refuse it (#3688): the run reads its own list, and an
+  apply leaves the dialog's list stale until Refresh.
 - The project's board is opened when it is not; a project with no board is
   refused (make one with `new_pcb_document`).
 - It needs `edit` (`apply=true` changes the board). The answer comes once
@@ -2630,13 +2969,22 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   the corner rule) or `strong` (any angle), off unless given, on every
   call: the person's efforts are never read. Interactive Routing and Quick
   Route take them; `place_board_track` refuses them with the reason; the
-  pair and Multi-Route forms do not take them. The glossed route is checked
+  pair and Multi-Route forms do not take them. A route of one net of a
+  differential pair (#3547) is not glossed at all, whatever both efforts
+  say: neither its own tracks nor the tracks it pushes. `glossed` and
+  `glossed_away` answer empty and the answer adds `"gloss_skipped":
+  "pair"`, which says why. The field is left out when the gloss ran
+  (whatever it cut) or was not asked for. A pushed track of a pair's net
+  or of a length group's member is never glossed; that only narrows the
+  gloss, so it adds no `gloss_skipped`.
+  The glossed route is checked
   in full as it lands and lands unglossed when any check fails. Rules:
   `docs/PCB_TOOLS.md`, "Interactive Routing", Gloss while routing.
 
 A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
 "nets", "tracks", "vias", "pushed", "joined_pads", "removed", "glossed",
-"glossed_away"}`: the nets by name
+"glossed_away"}`, plus `"gloss_skipped"` when an asked gloss could not
+run at all (see Gloss above): the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
 "diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
@@ -2706,7 +3054,7 @@ locked`) and nothing changes.
 ```text
 set_footprint_position document=<board> id=<uuid> at=x,y
 set_footprint_position document=<board> ids=<uuid>,<uuid> points=x,y;x,y
-set_footprint_rotation document=<board> id=<uuid> degrees=<degrees>
+set_footprint_rotation document=<board> id=<uuid> degrees=<degrees> [snap=true|false]
 set_footprint_side document=<board> id=<uuid> side=top|bottom
 ```
 
@@ -2726,7 +3074,11 @@ set_footprint_side document=<board> id=<uuid> side=top|bottom
   commands that take right angles only keep `rotation`. `degrees` is
   read as the Rotation row reads it and stored in 0..360 (`-90` reads back as
   `270`); its pads, courtyard and silkscreen turn with it, and DRC checks the
-  part turned.
+  part turned. `snap=true` rounds the angle to the board angle step (Board
+  Properties ▸ Grid Manager ▸ Angle step, #3672) as the Rotation row does:
+  the nearest multiple; after the angle is taken into 0..360, a tie goes
+  to the larger multiple (`359` on a 15° step is `0`). With the step Off, `snap=true` keeps the angle
+  exact; without `snap`, or with `snap=false`, it is always exact.
 - `set_footprint_side` flips each footprint onto that side about its origin,
   as the Component view's Layer row does.
 
@@ -3250,8 +3602,12 @@ the agent gate.
 ## Library rows
 
 ```text
-query_library library=<id or path> [part=<row id or part number>] [text=<text>]
+query_library library=<id or path> [part=<row id or part number>] [text=<text>] [document=<sheet or project>]
 ```
+
+On the agent channel `document` is needed and names the project whose libraries
+may be read; a library outside it is refused as a library that does not exist
+(#3571, [AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 
 `query_library` (#2944) answers the rows of one open library as the app
 holds them: no file is read and no library server is reached. `library`
@@ -3261,7 +3617,11 @@ Without `part` or `text` every row is listed, table by table in name order;
 part number (internal or manufacturer), and `text` to the rows whose part
 numbers, manufacturer, class or description hold it (case folded). A
 library that is not open, or a part it does not have, is refused with the
-reason. It is a query on the agent channel and needs only `read`.
+reason. It is a query on the agent channel and needs only `read`. The
+answer's `library` object is a declared path key of the row (#3568): an
+attached run gets the answer only when the library's `path` lies inside its
+own project folders, as for a document, and never one of another open
+project's libraries.
 
 ```json
 {
@@ -3403,11 +3763,18 @@ canvases build from the document, replayed as SVG and rasterised, so a
 sheet's wires, symbol bodies, pins, reference and value text, text notes, net,
 global and hierarchical labels, power ports and junction dots are drawn, and
 a board's copper tracks, pads, vias and pours (the computed copper, with the
-clearance cut) in the colours of the theme. Text is set in the bundled
-faces, so the image does not depend on the fonts of the machine. It is the
-canvas base layers; what the window adds over them is left out: selection,
-DRC and ERC markers, the ratsnest, the grid, and the board's outline stroke
-and footprint text, which the window draws on canvas layers of their own.
+clearance cut) in the board canvas colours, with the board area, its outline
+stroke, its cutouts and mounting holes drawn open, keepouts, and the
+silkscreen, fab and board drawings and not-fitted crosses over the copper
+(#3513). Text is set in the bundled faces, so the image does not depend on
+the fonts of the machine. A board is drawn from the document alone, whatever
+the window shows of it: every layer and kind of object shown, seen from
+the top, with top copper as the active layer, no layer highlighted, no
+single-layer mode, no net in focus, nothing dimmed by Show only unrouted and
+none of the transparencies set in the window; its own layer colours and the
+project's active variant apply (#3513). What the window adds for editing is left out:
+selection, DRC and ERC markers, the ratsnest, the grid, and board and
+footprint text, which the window draws on a canvas layer of its own.
 The PNG is encoded in memory and the answer carries it
 as base64 text in `png_base64`, with `media_type` `image/png` and the
 image's `width` and `height`; no file is written, so nothing is left behind
@@ -3445,8 +3812,11 @@ document, oldest first: a sheet, a board, a symbol or footprint file, a
 block diagram (#3174), a component row, or a project (its General, rule and
 net-class histories as one timeline). For each step: the history it is
 on, the catalog command that made it, the operands it ran with, where it
-came from (`window`, `cli` or `socket`) and the objects it added, changed
-and removed. With `since` only the steps applied after that revision are
+came from (`window`, `cli` or `socket`), the name the socket client gave
+itself (`client`, #3894; `null` for the window, a headless run and a client
+that gave none), the admission rule the request
+was allowed by (ADR-0008 D7; `null` for a step no request made) and the
+objects it added, changed and removed. With `since` only the steps applied after that revision are
 listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
 with its command when it is redone. A board in sketch mode also answers
 `sketch_steps`, the steps of the sketch's working copy. A document that is
@@ -3460,11 +3830,13 @@ not loaded is refused. It reads the histories only. The rules are in
   "since": 0,
   "steps": [
     { "history": "sheet", "revision": 790, "command": "delete_selection",
-      "operands": {}, "origin": "window", "added": [], "changed": [],
+      "operands": {}, "origin": "window", "client": null,
+      "rule": "ceiling-holds", "added": [], "changed": [],
       "removed": [ { "kind": "wire", "id": "<uuid>" } ] },
     { "history": "sheet", "revision": 812, "command": "apply_edits",
       "operands": { "document": "/work/demo/a.snxsch", "edits": "[...]" },
-      "origin": "cli", "added": [ { "kind": "junction", "id": "<uuid>" } ],
+      "origin": "socket", "client": "review-bot", "rule": "ceiling-holds",
+      "added": [ { "kind": "junction", "id": "<uuid>" } ],
       "changed": [], "removed": [] }
   ]
 }
@@ -3767,11 +4139,22 @@ in the middle of continues.
   project it has open, so the CLI filters each answer before it prints it:
   a document whose `path` lies outside the folders this run may use (the
   project folder and `--allow-path`) is dropped, and so is an element whose
-  `document` is outside. Only the keys that name documents are judged (the
-  answer's `document`, `element` and `project`, and the lists `documents`,
-  `sheets`, `elements` and `not_loaded`); the rest of an answer, such as a
-  `read_document`'s instances and libraries, comes back whole, because a `path`
-  inside it is not a file. `count` is recomputed.
+  `document` is outside. Only the keys the command's catalog row declares
+  in `path_keys` are judged (#2959): an object under `document`, `element`
+  or `project` that is outside refuses the whole answer, and a list under
+  `documents`, `sheets`, `elements` or `not_loaded` keeps what is inside.
+  Every query whose answer names a document as an object declares it, among
+  them `render_view` and `query_provenance` (#3516). A test runs every query
+  on one fixture and fails for an answer with an undeclared top-level
+  document or element object; the queries that fixture cannot answer (they
+  need a board, a library, a notebook or files on disk) are listed in the
+  test with why, and a new query is checked unless it is added to that
+  list. A `render_view` with no
+  `document` draws the person's active tab, and when that is another
+  project's the answer is refused ("names files outside the folders this
+  run may use"). The rest of an answer, such as a `read_document`'s
+  instances and libraries, comes back whole, because a `path` inside it is
+  not a file. `count` is recomputed.
   `resolve` of an id outside answers `{"found": false, "what": "unknown"}`,
   the same as for an id that does not exist. `changed` keeps only files
   inside. The app's log lines (`messages`) are shown for no command, queries
@@ -4010,22 +4393,22 @@ is enforced before the app sees a command.
   document with unsaved changes closes its tab and parks the edits in memory,
   as in the GUI; the end-of-run log lists the sheet as unsaved.
 - **No code execution, no network.** The run uses a throwaway config root,
-  never the user's, with one carve-out (#2495, confirmed by Caner on
-  2026-11-27, #3036): `keymap_assign` and `keymap_clear` read and write
-  the user's own `keyboard_shortcuts.toml`, the file the app loads its
-  keyboard profiles from, through `atomic_write`. They need the `save`
-  capability, refuse a built-in profile and refuse a file that does not
-  load; and the agent socket still refuses both (they name no document).
-  They write only over a file that still holds what they read, under an
-  exclusive lock on the `keyboard_shortcuts.toml.lock` sidecar from the read
-  to the rename, and read it again when another run changed it in between,
-  so runs at once keep each other's keys (#3033). A Signex window already open does not pick the
-  change up until it is restarted, and does not write its older keymap over
-  it. See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
-  read-only one (#2977): a run that holds `run-cells` reads the Python-cell
-  answers kept in the user's `prefs.json`, so its export runs only the
-  cells the person allowed for that project folder. Nothing else in the run
-  reads the user's config.
+  never the user's, and writes nothing in the user's config. A run never
+  reads or writes the user's keyboard shortcuts: they are set only in
+  Preferences ▸ Keyboard shortcuts (#3451). Two read-only carve-outs: a run
+  that holds `run-cells` reads the Python-cell answers kept in the user's
+  `prefs.json`, so its export runs only the cells the person allowed for
+  that project folder (#2977). The second is used only on explicit request
+  (#3625, decided by Hakan 2026-12-06 and 2026-12-07, replacing #3600's
+  read at start): a headless run given
+  `--rules user_default` or `--rules <name>` reads that one profile from the
+  user's rule-profile library (`rule-profiles/`) once, before it boots (on a
+  refusal it also lists the library's profile names). A run that names no
+  profile reads none, so its checks give the same result on every machine
+  (ADR-0006 N11). No command of the run writes, renames or deletes a
+  profile, and `--rules` takes a profile name only, never a path, so no file
+  outside the library is read as rules. Nothing else in the run reads the
+  user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports. Every `library` command is `gui_only` but a
   reviewed few: `query_library` reads only the rows the app already holds,

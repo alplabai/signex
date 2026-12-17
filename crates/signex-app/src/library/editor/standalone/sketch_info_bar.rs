@@ -6,7 +6,7 @@
 //! control height, like the mode segments.
 
 use iced::widget::{container, row};
-use iced::{Alignment, Border, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_sketch::plane::PlaneKind;
 use signex_sketch::unit::Quantity;
@@ -112,7 +112,7 @@ fn bar_button<'a>(
         .wrapping(iced::widget::text::Wrapping::None)
         .align_y(iced::alignment::Vertical::Center);
     button(face)
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .height(Length::Fixed(EDITOR_BAR_CONTROL_HEIGHT))
         .on_press(msg)
         .style(style)
@@ -141,16 +141,11 @@ pub fn board_bar<'a>(
     let line = theme_ext::border_color(tokens);
     container(caption_and_parameters(editor, tokens, i18n))
         .padding([SP.xs, SP.m])
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(fill.into()),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(fill),
+            line,
+            Radii::GRAPHITE.card,
+        ))
         .boxed()
 }
 

@@ -63,7 +63,7 @@ pub fn pin(
     p
 }
 
-/// Hide the pin name text (two-terminal parts draw only the number).
+/// Hide the pin name text (connectors and transistors draw only the number).
 pub fn name_hidden(mut p: SymbolPin) -> SymbolPin {
     p.name_visible = false;
     p
@@ -75,7 +75,8 @@ pub fn with_length(mut p: SymbolPin, length: f64) -> SymbolPin {
     p
 }
 
-/// Hide both the number and the name text.
+/// Hide both the number and the name text (two-terminal parts and power
+/// ports, #1961).
 pub fn labels_hidden(mut p: SymbolPin) -> SymbolPin {
     p.name_visible = false;
     p.designator_visible = false;
@@ -173,6 +174,9 @@ pub struct RenderedSymbol {
     pub pin_count: usize,
     pub designator: String,
     pub text: String,
+    /// Set by `write_library`: the file on disk did not already hold this
+    /// text, so it was written.
+    pub written: bool,
 }
 
 /// Every stock symbol, family by family.
@@ -208,6 +212,7 @@ pub fn render_all() -> Result<Vec<RenderedSymbol>, Box<dyn Error>> {
             pin_count,
             designator,
             text: file.to_toml_string()?,
+            written: false,
         });
     }
     Ok(out)

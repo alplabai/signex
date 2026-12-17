@@ -85,6 +85,7 @@ fn facts(half: bool) -> RoutePageFacts {
             style_name: "Thru 1:2".into(),
             depth_mm: 0.15,
             stack_mm: 1.6,
+            protection: Some(Default::default()),
         },
         modes: RouteMode::ALL
             .into_iter()
@@ -115,6 +116,77 @@ fn facts(half: bool) -> RoutePageFacts {
         }],
         folded: Vec::new(),
     }
+}
+
+/// #3618: the side view draws the via style's protection per face: a
+/// style tented on top closes the top mask over the via and opens the
+/// bottom one round the ring.
+#[test]
+fn the_side_view_draws_the_styles_tenting_per_face() {
+    use signex_types::pcb_via_protection::ViaProtection;
+    use signex_widgets::property_illustration::Primitive;
+    let ctx = context(ThemeId::GraphiteLight);
+    let mut f = facts(false);
+    f.section.protection = Some(ViaProtection {
+        tented_top: true,
+        ..ViaProtection::default()
+    });
+    let spec = super::preview::side_spec(&ctx, &f);
+    assert_eq!(spec.protection.map(|p| p.protection.tented_top), Some(true));
+    let g = crate::kit::section_geometry(&spec);
+    let (vx, first, last) = (g.via_x[0], g.rows_y[0], g.rows_y[1]);
+    let masks: Vec<(f32, f32, f32)> = crate::kit::route_drawing::via_section_illustration(&spec)
+        .visible_parts()
+        .filter_map(|p| match &p.primitive {
+            Primitive::Line { from, to } if from.y == to.y && (from.y < first || from.y > last) => {
+                Some((from.y, from.x, to.x))
+            }
+            _ => None,
+        })
+        .collect();
+    let crosses = |top: bool| {
+        masks
+            .iter()
+            .any(|&(y, a, b)| (y < first) == top && a < vx && b > vx)
+    };
+    assert!(crosses(true), "the top is tented: {masks:?}");
+    assert!(!crosses(false), "the bottom opens: {masks:?}");
+    assert!(masks.iter().any(|m| m.0 > last), "the bottom mask is drawn");
+}
+
+/// #3635: the routing page's side view draws the bottom face's mask in
+/// Solder Mask Bottom's colour and the top's in Solder Mask Top's.
+#[test]
+fn the_side_view_masks_each_face_in_its_layers_colour() {
+    use crate::pcb_canvas::layer_style::layer_colour;
+    use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+    use signex_types::pcb_via_protection::ViaProtection;
+    use signex_widgets::property_illustration::{Paint, Primitive};
+    let ctx = context(ThemeId::GraphiteLight);
+    let mut f = facts(false);
+    f.section.protection = Some(ViaProtection::default());
+    let spec = super::preview::side_spec(&ctx, &f);
+    let g = crate::kit::section_geometry(&spec);
+    let (first, last) = (g.rows_y[0], *g.rows_y.last().expect("rows"));
+    let face_paints = |top: bool| -> Vec<Paint> {
+        crate::kit::route_drawing::via_section_illustration(&spec)
+            .visible_parts()
+            .filter_map(|p| match &p.primitive {
+                Primitive::Line { from, to } if from.y == to.y => {
+                    let beyond = if top { from.y < first } else { from.y > last };
+                    beyond.then_some(p.style.stroke?.paint)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let colour = |t| Paint::Document(layer_colour(PcbLayer::Technical(t), &ctx.tokens));
+    let (top, bottom) = (face_paints(true), face_paints(false));
+    assert!(!top.is_empty() && !bottom.is_empty(), "{top:?} {bottom:?}");
+    let top_colour = colour(TechnicalLayer::SolderMaskTop);
+    let bottom_colour = colour(TechnicalLayer::SolderMaskBottom);
+    assert!(top.iter().all(|p| *p == top_colour), "{top:?}");
+    assert!(bottom.iter().all(|p| *p == bottom_colour), "{bottom:?}");
 }
 
 /// The header names the page, the net and the layer; the sections follow
@@ -300,6 +372,31 @@ fn the_gloss_rows_pick_an_effort_and_grey_for_a_pair() {
             messages_on_click(view(&ctx, &f), DOCK, "Weak").is_empty(),
             "{theme:?}"
         );
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let reason = laid.iter().any(|l| l.text.contains("not glossed"));
+        assert!(reason, "{theme:?}: the pair reason");
+    }
+}
+
+/// #3547 item 5: under the single route tool on one net of a pair, both
+/// gloss rows take no press and the reason shows, in both themes; on a
+/// net of no pair they take it.
+#[test]
+fn the_gloss_rows_grey_for_one_net_of_a_pair() {
+    let picks = |sent: &[PanelMsg]| {
+        sent.iter()
+            .any(|m| matches!(m, PanelMsg::RoutePage(RoutePageMsg::GlossPicked { .. })))
+    };
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let ctx = context(theme);
+        let plain = facts(false);
+        assert!(picks(&messages_on_click(view(&ctx, &plain), DOCK, "Weak")));
+        let f = facts(true);
+        assert!(!f.is_pair_tool);
+        for effort in ["Weak", "Strong"] {
+            let sent = messages_on_click(view(&ctx, &f), DOCK, effort);
+            assert!(!picks(&sent), "{theme:?} {effort}: {sent:?}");
+        }
         let laid = lay_out_texts(view(&ctx, &f), DOCK);
         let reason = laid.iter().any(|l| l.text.contains("not glossed"));
         assert!(reason, "{theme:?}: the pair reason");

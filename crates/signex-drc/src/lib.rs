@@ -3,7 +3,7 @@
 //! the limits of written rules (#2307, #2435): track width, via size,
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
-//! copper (#3201).
+//! copper (#3201). Pour fills are copper of their net (#3616).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
@@ -11,6 +11,7 @@ pub mod bodies;
 mod check;
 mod checklist;
 mod courtyard;
+mod drawings;
 mod edge;
 mod explain;
 mod fab_floor;
@@ -23,7 +24,9 @@ mod limit_kind;
 mod limits;
 mod mask;
 mod near;
+pub mod notes;
 mod pockets;
+mod pours;
 mod profile;
 pub mod rooms;
 mod rule_notes;
@@ -41,6 +44,7 @@ use signex_types::violation::Severity;
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
 pub use check::{run, run_with_bodies};
 pub use checklist::RuleResult;
+pub use drawings::{SkippedDrawing, skipped_drawing_warning};
 pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
 pub use fab_floor::{FAB_RULE_PREFIX, is_fab_rule};
 pub use flags::{FlaggedRule, RuleFlag};
@@ -152,7 +156,7 @@ pub struct Violation {
 }
 
 /// The result of one run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DrcReport {
     /// The rules the run used, so the report says what it checked against.
     pub rules: DrcRules,
@@ -162,6 +166,12 @@ pub struct DrcReport {
     pub skipped: Vec<Rejected>,
     /// Keepouts left unchecked because their boundary did not convert.
     pub skipped_keepouts: Vec<SkippedKeepout>,
+    /// Footprint drawings on copper left unchecked because they give no
+    /// copper (#2912); the Gerber leaves them out too.
+    pub skipped_drawings: Vec<SkippedDrawing>,
+    /// Why the board-edge clearance was not checked: an outline point that
+    /// did not convert (#3764). `None` when it was checked or not asked for.
+    pub edge_unchecked: Option<GeomError>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -178,7 +188,11 @@ impl DrcReport {
     }
 
     pub fn is_clean(&self) -> bool {
-        self.violations.is_empty() && self.skipped.is_empty() && self.skipped_keepouts.is_empty()
+        self.violations.is_empty()
+            && self.skipped.is_empty()
+            && self.skipped_keepouts.is_empty()
+            && self.skipped_drawings.is_empty()
+            && self.edge_unchecked.is_none()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
@@ -204,13 +218,25 @@ mod explain_tests;
 #[cfg(test)]
 mod findings_tests;
 #[cfg(test)]
+mod footprint_copper_tests;
+#[cfg(test)]
 mod keepout_tests;
 #[cfg(test)]
 mod net_tie_tests;
 #[cfg(test)]
 mod no_net_copper_tests;
 #[cfg(test)]
+mod note_level_tests;
+#[cfg(test)]
+mod notes_tests;
+#[cfg(test)]
+mod per_layer_pairs_tests;
+#[cfg(test)]
+mod pours_tests;
+#[cfg(test)]
 mod profile_tests;
+#[cfg(test)]
+mod removed_rings_tests;
 #[cfg(test)]
 mod severity_tests;
 #[cfg(test)]

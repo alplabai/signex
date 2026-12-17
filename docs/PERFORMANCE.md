@@ -11,6 +11,129 @@ Other benches, all run from `cargo test`:
 - Schematic render bench: `docs/architecture/schematic-render-bench.md`.
 - Router soak and bench: "Router soak and bench" at the end of this page.
 
+## From the mouse to the screen (#3946)
+
+The other benches time a frame. This one times the wait a person feels: from
+a mouse event until the frame that shows it has been handed to the screen. It
+has two forms, and both print one table to the terminal. The table names no
+file, folder, project or person, so it can be pasted into an issue.
+
+### Recording a person
+
+Works on every system and moves nothing by itself:
+
+```sh
+SIGNEX_BENCH_RECORD=60 cargo run --release -p signex-app --features input-bench
+```
+
+On Windows, in PowerShell: `$env:SIGNEX_BENCH_RECORD = 60`, then the `cargo`
+line. Open a project and use the mouse as usual. The recording starts three
+seconds after the window opens, and the terminal says so. After 60 seconds it
+prints the table, and the app runs on. It keeps times and kinds of events only:
+no keys, no text, no positions.
+
+The time starts when the event arrives in the window. How long the event
+waited in the system's queue before that isn't in it.
+
+### Playing a script
+
+Linux (X11) and Windows. It moves the real pointer, so it is only in a build
+with the `input-bench` feature; a release build has none of it and refuses the
+variables. Leave the mouse alone for about a minute:
+
+```sh
+cargo build --release -p signex-app --features input-bench
+SIGNEX_BENCH_INPUT=sample target/release/signex
+```
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `SIGNEX_BENCH_INPUT` | `sample` for the sheet that comes with the app, or a `.snxsch`, `.snxpcb`, `.snxfpt`, `.snxsym` or `.snxlib` file. A library is copied with its folder. | unset: off |
+| `SIGNEX_BENCH_VIEW` | `3d`: a board is measured in its 3D view, with a left drag that turns it. | unset: flat |
+| `SIGNEX_BENCH_SELECTED` | `1`: the moves over the window run with the part selected, so the Properties panel shows it. | unset: nothing selected |
+| `SIGNEX_BENCH_ALSO` | A second document, opened before the first: the two tabs are switched between. | unset: one document |
+| `SIGNEX_BENCH_EDGE_PAN` | `off`: the canvas does not pan at its edge (the preference, set in the bench's own settings). | unset: on, as for a new user |
+| `SIGNEX_BENCH_RECORD` | Seconds to record a person, 1 to 3600. Goes before the script. | unset: off |
+| `SIGNEX_BENCH_OUT` | A file for the table, with every single time in a `.csv` beside it. | the terminal only |
+
+- In the footprint and symbol editors, the library and the 3D view the app tells
+  the bench no place and no zoom, so its checks compare the picture of the
+  canvas there, and a click on the canvas is measured in place of a selection.
+  The library has no zoom, so it has no wheel row. A copy of the stock library
+  that comes with the app does not open (the app uses its own); point it at
+  another library.
+- It works on a copy in a temporary folder, with settings of its own in there,
+  and the folder goes at the end. Your settings, recent files and documents are
+  neither read nor changed.
+- It points at its own window only. It stops, lets go of the button and quits
+  when that window is no longer in front (on X11 it has lost the focus or,
+  without a window manager, the pointer) or somebody moves the mouse.
+- The time starts when the event is sent, so a wait in the system's queue is
+  in it.
+- After the script the app switches its theme ten times by itself, and the
+  row `theme switch (by the app)` times each switch from its handling to its
+  first frame. No input is sent for it.
+
+### Every scenario at once on Windows
+
+`scripts/input_bench.ps1` runs them all: the sheet and the board, each also
+with a part selected, a larger board, the sheet and the board in two tabs, the
+sheet with the edge pan off, a footprint, a symbol, a library and the board in
+3D.
+From the repository root in PowerShell:
+
+```powershell
+.\scripts\input_bench.ps1 -Board <board.snxpcb> -LargeBoard <larger.snxpcb>
+```
+
+- The script names no board of its own: the board scenarios run on the
+  `-Board` given, the larger board's on `-LargeBoard`, and each is left out
+  without its board.
+
+- It builds a release `signex.exe` with the bench into `target\input-bench`,
+  so a `signex.exe` of yours is left as it is. The first run is a full release
+  build into that fresh folder: several GB and some minutes. It writes each table and its
+  CSV into a new
+  `input-bench-<date>` folder, with `summary.txt` holding all the tables.
+- Close other programs and plug the laptop in first. Then do not touch the
+  mouse or the keyboard until it says it is done, about 12 minutes: the bench
+  moves the real mouse, and a move of yours stops the scenario that runs.
+- A scenario without a table is named at the end; its `.log` says why.
+
+### What it checks first
+
+Before it measures, the script does each of its actions once and looks whether
+it did something: X/Y changed, the part is selected, the zoom changed, and the
+button, the menu, the panel and the dragged part look different. After each
+one it has the app draw everything anew and compares the screen with what was
+there before: both have to be the same, pixel by pixel. If one of these fails,
+the run stops with the reason and gives no table.
+
+With `SIGNEX_BENCH_OUT=run.txt` each action leaves a picture of the window
+beside the table (`run.01-move-on-the-canvas.png`, ...). When the screen was
+out of date, the picture drawn anew is there too (`....anew.png`).
+
+The settings are those of a second day: the card of the first start is closed.
+
+### Reading the table
+
+- **n** and **no change:** how many events a frame followed, and how many
+  changed nothing on the screen.
+- **median, p95, longest:** milliseconds until the first frame that has the
+  event. **over 33 ms:** how many took longer than two frames at 60 Hz.
+- **at rest:** until the last frame the event caused.
+- **views, layouts, draws each:** how often the widgets were built, laid out
+  and drawn per event. These don't depend on the computer. An event that
+  changes nothing should cause none.
+- **update … present:** milliseconds of work in each part until that first
+  frame. Work on a frame that was already under way counts too, so a move that
+  comes while one is being made has two frames in it. `present` is the
+  graphics, and is left out when no graphics processor is named.
+- The head names the build, the system, the drawing path of the document
+  (`gpu-mount` or `canvas`) and the graphics adapter.
+
+A debug build is many times slower than a release build.
+
 ## Pan/zoom bench in the real app (#2472)
 
 The PCB plan's exit criterion is 60 fps pan and zoom on the 10,000-track
@@ -86,7 +209,8 @@ PAN-ZOOM-BENCH frames=1199 seconds=20.00 p50_ms=16.67 p95_ms=16.67 p99_ms=16.68 
   the time they took.
 - `budget_60fps` is `ok` when p95 is at most 16.67 ms.
 - `mount` is the board mount Preferences selects (`cpu`: GPU render off,
-  the default; `gpu`: on). `msaa` is the anti-aliasing preference. Change
+  the default; `gpu`: on), or `cpu` where Signex draws with its software
+  renderer. `msaa` is the anti-aliasing preference. Change
   either in Preferences, quit, and run again to measure the other.
 - `view` is the board view's size in logical pixels.
 - `adapter` is the `GPU-ADAPTER-SELECTED` diagnostic: adapter name and
@@ -304,3 +428,52 @@ or a threshold was missed. Attach `routing-stress.json` and
 one failure; `--no-bench` skips the bench. Per PR, the cheap mode is
 `soak_short`: 150 actions with the fixed seed `0x2482` on the fixed
 boards, with every `cargo test`.
+
+## Hostile-operand walk timings (#3534, #3546)
+
+`test_adapter::hostile_tests::every_id_survives_junk_in_each_operand` gives
+each call under test 5 s (`DELIVER_LIMIT`) and the fixture's setup the
+adapter's 30 s. A Windows run once failed in setup; whether that was a
+runner stall or a real slow open is not settled. The walk prints every step
+that takes 1 s or more:
+
+- `SLOW setup open_document` / `SLOW setup open_from_tree` /
+  `SLOW setup save_board_reuse_block`: one fixture open or the reuse
+  fixture's block save, its handler and its delivery together.
+- `SLOW handler <id>`: the synchronous part of a call. It runs before the
+  5 s limit starts, so it is never counted as a hang.
+- `SLOW delivery <id>`: the background work of a call, under the 5 s limit.
+
+Every run also ends with one `hostile slowest <step> <what>: <time>` line
+per step (`setup`, `handler`, `delivery`), whatever the times were. A run
+with no `SLOW` line still shows its margin: the slowest setup step against
+5 s says whether setup alone could have tripped the old shared limit, and
+the slowest delivery against 5 s says how close the calls under test come
+to a hang.
+
+What the limit covers: one `TaskDriver::settle`, wall clock. The `update`
+calls it feeds messages through run on the test thread between task polls
+and cannot be interrupted, so a slow `update` uses up the limit and the next
+poll that waits fails. Each fixture builds a new multi-thread tokio runtime;
+document reads go through `spawn_blocking`, so a new fixture's first read
+also starts a blocking-pool thread.
+
+To settle it on Windows, run the walk alone with its output:
+
+```text
+cargo test -p signex-app --lib test_adapter::hostile_tests::every_id_survives_junk_in_each_operand -- --exact --nocapture
+```
+
+Read the result this way:
+
+- No `SLOW` lines, the walk passes, and every `hostile slowest` line is
+  well under 1 s: the earlier failure was a stall outside this test's
+  control.
+- `SLOW setup` lines spread across the run: opens are slow on that machine,
+  a real slowdown that the 30 s setup limit hides. Look into the open path
+  (file reads, scanning of new temp files) before raising any limit.
+- One cluster of `SLOW` lines of any kind at the same moment: a machine
+  stall. A cluster that reaches a call under test is the flake the issue
+  describes, with the 5 s limit unchanged.
+- `SLOW delivery` for the same ids on every run: that call is slow on that
+  machine, and a hang waiting to happen.

@@ -2,7 +2,7 @@
 //! State, Manufacturer and MPN, Description, Datasheet and Tags.
 
 use iced::widget::{Column, column, container, pick_list, row};
-use iced::{Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_library::{ComponentClass, DatasheetRef, LifecycleState};
 use signex_types::theme::ThemeTokens;
@@ -127,13 +127,10 @@ pub(super) fn view<'a>(
             move |s| send(BrowserEditMsg::SetInternalPn(s))
         },
     )
-    .style(move |theme: &Theme, status| {
-        let mut style = text_input_style(theme, status);
-        if conflicting {
-            style.border.color = error;
-        }
-        style
-    });
+    .style(crate::kit::form::outlined_input(
+        conflicting.then_some(error),
+        text_input_style,
+    ));
     let pn_cell = labelled(
         t!(i18n, ids::LIBRARY_EDIT_ROW_INTERNAL_PN),
         pn_input.boxed(),
@@ -264,7 +261,7 @@ pub(super) fn view<'a>(
             .size(TS.label)
             .color(theme_ext::text_secondary(tokens)),
         )
-        .padding([SP.s + SP.xs, 0.0])
+        .padding(crate::kit::inset::vertical(SP.s + SP.xs))
         .boxed(),
     };
     let datasheet = labelled(

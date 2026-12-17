@@ -476,3 +476,23 @@ fn a_finite_body_coordinate_still_saves() {
         .unwrap();
     assert_eq!(written_body_refs(&encode_project(&data).unwrap()), [key]);
 }
+
+/// #3301: a table gives bodies unless it is unreadable or from a newer minor.
+#[test]
+fn a_table_gives_bodies_unless_unreadable_or_from_a_newer_minor() {
+    let dir = tempfile::tempdir().unwrap();
+    let read = |raw: &Value| parse_project(&write_raw(dir.path(), raw)).unwrap();
+
+    assert!(read(&bare()).gives_bodies());
+
+    let mut unreadable = bare();
+    unreadable["format"] = json!(SNXPRJ_FORMAT_LIB_SYMBOLS);
+    unreadable["lib_symbols"] = json!("not a table");
+    assert!(!read(&unreadable).gives_bodies());
+
+    let mut newer = bare();
+    newer["format"] = json!("snxprj/1.99");
+    let data = read(&newer);
+    assert!(data.is_from_newer_minor());
+    assert!(!data.gives_bodies());
+}

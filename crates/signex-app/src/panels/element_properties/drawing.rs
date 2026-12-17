@@ -38,15 +38,12 @@ struct Rows<'a> {
 
 impl Rows<'_> {
     fn get(&self, key: &str) -> String {
-        self.info
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default()
+        super::rows::info_row(self.info, key)
     }
 
+    /// Silent on a non-finite value: the view reads the rows every redraw.
     fn number(&self, key: &str) -> f64 {
-        crate::numeric_field::parse_field_f64(&self.get(key)).unwrap_or(0.0)
+        signex_types::numeric::parse_finite_f64(&self.get(key)).unwrap_or(0.0)
     }
 
     fn pair(&self, key: &str) -> (f64, f64) {
@@ -55,7 +52,7 @@ impl Rows<'_> {
         let mut next = || {
             parts
                 .next()
-                .and_then(crate::numeric_field::parse_field_f64)
+                .and_then(|part| signex_types::numeric::parse_finite_f64(part).ok())
                 .unwrap_or(0.0)
         };
         let x = next();
@@ -171,9 +168,9 @@ fn field_box<'a>(
     .on_submit(PanelMsg::DrawingFieldLeft(field))
     .on_blur(PanelMsg::DrawingFieldLeft(field))
     .style(form_look::refusable_input_style(refused_ink(field, ctx)));
-    iced::widget::stack![input, field_tags(axis, Some(unit))]
-        .width(Length::Fill)
-        .boxed()
+    let field = iced::widget::stack![input, field_tags(axis, Some(unit))].width(Length::Fill);
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(field.boxed())
 }
 
 /// A label | field row of one drawing field.
@@ -535,7 +532,7 @@ fn current_color(drawing: Option<&SchDrawing>) -> Option<StrokeColor> {
         SchDrawing::Bezier(b) => b.stroke_color,
         SchDrawing::Dimension(d) => d.stroke_color,
         SchDrawing::Curve(c) => c.stroke_color,
-        SchDrawing::Table(_) | SchDrawing::Image(_) => None,
+        SchDrawing::Table(_) | SchDrawing::Image(_) | SchDrawing::TimingDiagram(_) => None,
     })
 }
 
@@ -633,6 +630,47 @@ fn fill_row<'a>(current: FillType, muted: Color, i18n: &I18n) -> Element<'a, Pan
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rows are read in the view, so a non-finite value must read as 0
+    /// without a Messages line on every redraw.
+    #[test]
+    fn a_non_finite_row_reads_as_zero_and_logs_nothing() {
+        let info = [
+            ("Width".to_string(), "InFiNiTy".to_string()),
+            ("Position".to_string(), "iNf, 2".to_string()),
+        ];
+        let before =
+            crate::diagnostics::logged_count("InFiNiTy") + crate::diagnostics::logged_count("iNf");
+        let rows = Rows { info: &info };
+        assert_eq!(rows.number("Width"), 0.0);
+        assert_eq!(rows.pair("Position"), (0.0, 2.0));
+        let after =
+            crate::diagnostics::logged_count("InFiNiTy") + crate::diagnostics::logged_count("iNf");
+        assert_eq!(after, before);
+    }
+
+    /// #2182: a drawing field takes the keypad's decimal key as `.` on a
+    /// comma layout.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_a_drawing_field() {
+        use crate::keypad_probe::{keypad_decimal_into, last_typed};
+        let (app, _boot) = crate::app::Signex::new();
+        let ctx = app.document_view.panel_ctx.clone();
+        let messages = keypad_decimal_into(|| {
+            field_box(
+                &ctx,
+                None,
+                DrawingFieldId::LineWidth,
+                1.0,
+                ids::PROPERTIES_UNIT_MM,
+            )
+        });
+        let typed = last_typed(messages, |m| match m {
+            PanelMsg::DrawingFieldTyping(_, text) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+    }
 
     fn texts(kind: &str, info: &[(&str, &str)]) -> Vec<String> {
         let (app, _boot) = crate::app::Signex::new();

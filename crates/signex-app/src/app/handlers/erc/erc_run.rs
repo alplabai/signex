@@ -7,10 +7,6 @@ use super::super::super::*;
 type RuleOverrides = std::collections::HashMap<signex_erc::RuleKind, signex_erc::Severity>;
 type PinMatrixOverrides = std::collections::HashMap<(u8, u8), signex_erc::Severity>;
 
-/// Said when a project's stored rule set cannot be read and this machine's
-/// rules are used instead (#1180).
-pub(super) const UNREADABLE_RULES_NOTE: &str = "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and this machine's ERC rules (the User Default profile) are used.";
-
 /// Said for a project rule entry this build does not know.
 pub(super) fn unrecognised_rule_note(entry: impl std::fmt::Display) -> String {
     format!("Project ERC rules: ignoring unrecognised entry ({entry})")
@@ -45,8 +41,9 @@ impl Signex {
                 && self.note_erc_fallback(id)
             {
                 if unreadable {
-                    // Kept for re-save, never applied (#1180).
-                    crate::diagnostics::log_warning(UNREADABLE_RULES_NOTE);
+                    // Kept for re-save, never applied (#1180); the note names
+                    // the rules that run instead, as `check_erc` says (#3625).
+                    crate::diagnostics::log_warning(self.unreadable_rules_note());
                 } else {
                     crate::diagnostics::log_info(
                         "This project has no saved rule set; using this machine's ERC rules (the User Default profile).",
@@ -94,7 +91,7 @@ impl Signex {
         let drift = self.check_profile_drift_task();
         let run = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || super::erc_job::run_erc_job(inputs))
+                crate::io_ports::worker::run_job(move || super::erc_job::run_erc_job(inputs))
                     .await
                     .map_err(|e| format!("ERC worker failed: {e}"))
             },
@@ -116,6 +113,16 @@ impl Signex {
         self.apply_erc_run_result(generation, &outcome);
     }
 
+    /// The open tab sheets Run ERC would read now - tests only (#2448).
+    #[cfg(test)]
+    pub(crate) fn erc_run_sheets(
+        &self,
+    ) -> std::collections::HashMap<std::path::PathBuf, signex_types::schematic::SchematicSheet>
+    {
+        let inputs = self.erc_run_inputs(self.active_erc_rule_settings());
+        super::erc_job::open_tab_sheets(&inputs)
+    }
+
     /// Capture the run's inputs from live state (memory only, no IO), claim a
     /// new generation and flag the run as in flight.
     pub(super) fn begin_erc_run(&mut self) -> (u64, super::erc_job::ErcRunInputs) {
@@ -125,34 +132,37 @@ impl Signex {
         // This run reads the sheets as they are now; an edit from here on
         // leaves its results stale. The cached results keep their own epoch
         // until this run's are applied.
-        self.ui_state.erc_run_epoch = self.document_state.sheet_edit_epoch;
-        self.ui_state.erc_run_generation += 1;
-        self.ui_state.erc_running = true;
+        let generation = self.document_state.begin_erc_run();
         // This run replaces every finding: a live check still out is dropped.
         self.ui_state.live_erc.supersede();
         self.refresh_panel_ctx();
-        (self.ui_state.erc_run_generation, inputs)
+        (generation, inputs)
     }
 
     /// What an ERC run reads, from live state (memory only, no IO), with the
-    /// rule settings `rules`; Run ERC and a live check share it.
+    /// rule settings `rules`; Run ERC and a live check share it. Every sheet
+    /// comes from its engine, never from a canvas render snapshot (#2448).
     pub(super) fn erc_run_inputs(
         &self,
         (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
     ) -> super::erc_job::ErcRunInputs {
         let rule_set = self.current_rule_set_identity();
         let ds = &self.document_state;
+        // `replace_engine_at`'s Err arm and an install failing after
+        // `register_schematic_tab` leave a tab without an engine; this relies
+        // on engine construction being infallible (`load_seam_tests.rs`).
+        debug_assert!(
+            (ds.tabs.iter())
+                .filter(|t| matches!(t.kind, crate::app::TabKind::Schematic))
+                .all(|t| ds.engines.contains_key(&t.path)),
+            "every schematic tab has an engine, so ERC reads every open sheet"
+        );
         let tab_paths = ds
             .tabs
             .iter()
             .filter(|t| ds.engines.contains_key(&t.path))
             .map(|t| t.path.clone())
             .collect();
-        let active = ds
-            .tabs
-            .get(ds.active_tab)
-            .zip(self.active_render_snapshot())
-            .map(|(tab, snapshot)| (tab.path.clone(), snapshot.clone()));
         let pages = crate::app::project_sheets::declared_pages(ds);
         let root = ds
             .active_path
@@ -161,18 +171,15 @@ impl Signex {
         super::erc_job::ErcRunInputs {
             open: crate::app::project_sheets::open_sheets_snapshot(ds),
             tab_paths,
-            active,
             pages,
             root,
             project_dir: ds.active_document_project().map(|p| p.dir().to_path_buf()),
             overrides,
             rule_set,
-            config: signex_erc::ErcConfig::with_pin_matrix_overrides(&pin_matrix_overrides)
-                .with_harness_definitions(
-                    ds.active_document_project()
-                        .map(|p| p.data.schematic_design.harness_definitions.as_slice())
-                        .unwrap_or_default(),
-                ),
+            config: signex_erc::project_rules::config_for(
+                ds.active_document_project().map(|p| &p.data),
+                &pin_matrix_overrides,
+            ),
             net_waivers: ds
                 .active_document_project()
                 .and_then(|p| p.data.rules.as_ref())
@@ -189,6 +196,7 @@ impl Signex {
                 .unwrap_or_default(),
             fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
             images: self.erc_images(),
+            templates: self.ui_state.sheet_templates.set().clone(),
         }
     }
 
@@ -215,10 +223,9 @@ impl Signex {
         generation: u64,
         result: &Result<crate::app::core::checks::erc::ErcRunOutcome, String>,
     ) -> bool {
-        if generation != self.ui_state.erc_run_generation {
+        if !self.document_state.end_erc_run(generation) {
             return false;
         }
-        self.ui_state.erc_running = false;
         let outcome = match result {
             Ok(outcome) => outcome,
             Err(why) => {
@@ -227,9 +234,6 @@ impl Signex {
                 return false;
             }
         };
-        // The rows now in the cache were produced under this rule set; only a
-        // successful, current run may name it in the report header.
-        self.ui_state.erc_run_rule_set = Some(outcome.rule_set.clone());
         let [sheets, symbols, nets] = outcome.checked;
         self.ui_state.validation_panels.erc_checked = Some(crate::panels::ErcChecked {
             sheets,
@@ -237,7 +241,6 @@ impl Signex {
             nets,
             at: chrono::Utc::now(),
         });
-        self.ui_state.erc_epoch = self.ui_state.erc_run_epoch;
         for warning in &outcome.warnings {
             crate::diagnostics::log_warning(warning);
         }
@@ -252,11 +255,9 @@ impl Signex {
             .tabs
             .get(self.document_state.active_tab)
             .map(|t| t.path.clone());
-        self.ui_state.erc_violations_by_path = outcome.by_path.clone();
-        self.ui_state.erc_waived_hidden = outcome.waived_hidden.clone();
-        self.ui_state.erc_waived_findings = outcome.waived_findings.clone();
-        self.ui_state.erc_lapsed_waivers = outcome.lapsed_waivers.clone();
-        self.ui_state.erc_page_frames = outcome.page_frames.clone();
+        // The rows now kept were produced under the run's rule set, and the
+        // results date from the epoch the run read.
+        self.document_state.keep_erc_outcome(outcome);
         // A new run renumbers its findings: no row stays selected.
         self.ui_state.erc_focus_global_index = None;
         self.refresh_active_erc_from_cache(active_path.as_ref());
@@ -274,7 +275,7 @@ impl Signex {
     ) {
         let violations: Vec<signex_erc::Violation> = active_path
             .and_then(|p| {
-                let cached = self.ui_state.erc_violations_by_path.get(p)?;
+                let cached = self.document_state.erc.violations_by_path.get(p)?;
                 let present = self.findings_present_in(p, cached);
                 Some(
                     cached
@@ -322,27 +323,20 @@ impl Signex {
     /// sheet it is in, when the point is that sheet's own (#2034). An open
     /// sheet reads its live settings; a closed one the frame its run read.
     fn erc_shown_y(&self, path: &std::path::Path, v: &signex_erc::Violation) -> f64 {
-        let y = v.location.y;
-        let own = matches!(
-            v.location_space,
-            signex_erc::LocationSpace::ThisSheet | signex_erc::LocationSpace::Net
-        );
-        if !own {
-            return y;
-        }
-        if let Some(engine) = self.document_state.engines.get(path) {
-            return engine.document().page_y(y);
-        }
-        self.ui_state
-            .erc_page_frames
-            .get(path)
-            .map_or(y, |(origin, height)| origin.map_y(y, *height))
+        signex_erc::report_facts::shown_y(v, |y| {
+            if let Some(engine) = self.document_state.engines.get(path) {
+                return Some(engine.document().page_y(y));
+            }
+            let (origin, height) = self.document_state.erc.page_frames.get(path)?;
+            Some(origin.map_y(y, *height))
+        })
     }
 
     pub(crate) fn build_erc_diagnostic_entries(&self) -> Vec<crate::panels::ErcDiagnosticEntry> {
         let mut paths: Vec<_> = self
-            .ui_state
-            .erc_violations_by_path
+            .document_state
+            .erc
+            .violations_by_path
             .keys()
             .cloned()
             .collect();
@@ -353,11 +347,8 @@ impl Signex {
         // naming the same finding while an edit hides the rows before it.
         let mut cache_index = 0;
         for path in paths {
-            let sheet_name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| path.display().to_string());
-            if let Some(list) = self.ui_state.erc_violations_by_path.get(&path) {
+            let sheet_name = signex_erc::report_facts::sheet_label(&path);
+            if let Some(list) = self.document_state.erc.violations_by_path.get(&path) {
                 let present = self.findings_present_in(&path, list);
                 for (v, present) in list.iter().zip(present) {
                     let global_index = cache_index;
@@ -369,13 +360,7 @@ impl Signex {
                         global_index,
                         sheet_name: sheet_name.clone(),
                         sheet_path: path.clone(),
-                        severity: match v.severity {
-                            signex_erc::Severity::Error => crate::panels::ErcSeverityLite::Error,
-                            signex_erc::Severity::Warning => {
-                                crate::panels::ErcSeverityLite::Warning
-                            }
-                            _ => crate::panels::ErcSeverityLite::Info,
-                        },
+                        severity: crate::panels::ErcSeverityLite::of_severity(v.severity),
                         rule_label: v.display_name(),
                         rule_kind: v.builtin_kind(),
                         message: v.message.clone(),
@@ -383,10 +368,7 @@ impl Signex {
                         world_y: v.location.y,
                         shown_y: self.erc_shown_y(&path, v),
                         select: v.primary,
-                        locatable: matches!(
-                            v.location_space,
-                            signex_erc::LocationSpace::ThisSheet | signex_erc::LocationSpace::Net
-                        ),
+                        locatable: signex_erc::report_facts::is_sheet_space(v),
                         net: v.net.clone(),
                         rule_id: v.rule_id.to_string(),
                         waiver_key: v.waiver_key.clone(),

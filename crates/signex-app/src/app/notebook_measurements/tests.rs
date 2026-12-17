@@ -34,7 +34,7 @@ pub(super) fn part(reference: &str, value: &str) -> Symbol {
 
 /// A project whose one sheet holds L1 = 4.7 µH and C15 = 22 µF, with the
 /// notebook and its chapter written.
-pub(super) fn project(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+pub(crate) fn project(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     let mut sheet = SchematicSheet::default();
     sheet.symbols.push(part("L1", "4.7 µH"));
     sheet.symbols.push(part("C15", "22 µF"));

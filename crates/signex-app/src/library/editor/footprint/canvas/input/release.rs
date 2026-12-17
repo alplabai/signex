@@ -147,7 +147,8 @@ impl FootprintCanvas<'_> {
                     }),
                 }));
             }
-            return None;
+            // A collapsed frame: the preview drawn so far goes (#3968).
+            return Some(canvas::Action::request_redraw());
         }
         // v0.26-I / v0.27 — empty-canvas drag with motion armed a
         // rubber-band on press; commit it now.
@@ -612,6 +613,7 @@ mod tests {
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let mut cstate = FootprintCanvasState::with_view(20.0, Point::new(400.0, 300.0));
         let bounds = Rectangle::new(Point::new(5.0, 7.0), Size::new(800.0, 600.0));

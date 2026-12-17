@@ -40,7 +40,7 @@ impl PdfQuality {
     pub fn export_dpi(self) -> f32 {
         match self {
             PdfQuality::Draft72 => 72.0,
-            PdfQuality::Medium300 => 300.0,
+            PdfQuality::Medium300 => signex_output::pdf::MEDIUM_QUALITY_DPI,
             PdfQuality::High600 => 600.0,
         }
     }
@@ -131,6 +131,10 @@ pub struct PreviewState {
     /// Outcome of the last PDF export started from this window, shown in its
     /// footer: where the file went, or why it was not written (#1766).
     pub export_status: Option<String>,
+    /// The layout generation whose drawn pages already said in Messages
+    /// that rich notes show as their source: once per layout, not per
+    /// lazily drawn page (#3275).
+    pub unfinished_notes_said: Option<u64>,
 }
 
 impl PreviewState {

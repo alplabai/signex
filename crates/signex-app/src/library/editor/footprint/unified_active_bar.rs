@@ -260,11 +260,16 @@ pub fn dropdown_overlay<'a>(
     // stale menu key from a mode switch. Draw nothing rather than
     // park a panel over an unrelated button.
     let trigger_x = placed.trigger_x?;
-    let abs_x = span
-        .covering(&placed)
-        .panel_x(trigger_x, width_hint.unwrap_or(size.px(220.0)));
-
-    let panel_anchor = signex_widgets::Translate::new(panel, (abs_x, top_padding_px as f32));
+    let span = span.covering(&placed);
+    let top = f32::from(top_padding_px);
+    let panel_anchor = match width_hint {
+        Some(width) => {
+            signex_widgets::Translate::new(panel, (span.panel_x(trigger_x, width), top)).boxed()
+        }
+        // The Filter card is sized by its content: placed by its laid-out
+        // width (#3328).
+        None => crate::kit::bar_dropdown::bar_dropdown(panel, span, trigger_x, top).boxed(),
+    };
 
     // Dimmed as every menu dims the window behind it (mockup rows 53, 61).
     let backstop = mouse_area(crate::app::view::menu_scrim_fill()).on_press(

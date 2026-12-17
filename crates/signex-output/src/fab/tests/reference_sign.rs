@@ -53,7 +53,7 @@ fn the_fabrication_files_print_the_signed_designator() {
 
     let set = generated_under_full_codes(&board);
     let centroid = file(&set, "fab-centroid.csv").expect("centroid");
-    assert!(centroid.contains("\n-R1,10k,R_0603,"), "{centroid}");
+    assert!(centroid.contains("\n\"'-R1\",10k,R_0603,"), "{centroid}");
     let xml = file(&set, "fab-ipc2581.xml").expect("IPC-2581");
     assert!(xml.contains("refDes=\"-R1\""), "{xml}");
     let components: Vec<&str> = set

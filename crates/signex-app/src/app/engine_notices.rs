@@ -63,6 +63,9 @@ pub(crate) fn notice_line(i18n: &I18n, notice: &EngineNotice) -> String {
                 ("value", Arg::from(format!("{value:?}"))),
             ],
         ),
+        EngineNotice::TypedDrawingEditDropped => {
+            i18n.message_plain(ids::PANELS_MESSAGES_TYPED_DRAWING_EDIT_DROPPED, &[])
+        }
         EngineNotice::NetParameterUnnamed { net, name } => i18n.message_plain(
             ids::PANELS_MESSAGES_NET_PARAMETER_UNNAMED,
             &[

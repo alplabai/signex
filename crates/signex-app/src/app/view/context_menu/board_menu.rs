@@ -148,6 +148,10 @@ pub(in crate::app::view::context_menu) fn board_canvas_menu(
             v.push(gated_row("gloss_selected_routes", true));
             v.push(gated_row("add_teardrops", true));
         }
+        // #3499: the dialog opens on the selected vias and footprint pads.
+        if board.routes || footprints {
+            v.push(gated_row("remove_unused_pad_shapes", true));
+        }
         v.push(gated_row("board_shape_from_selection", true));
         v.push(gated_row("keepout_from_selection", true));
         if footprints {

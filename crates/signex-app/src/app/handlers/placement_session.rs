@@ -13,9 +13,9 @@
 
 use std::path::Path;
 
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use signex_engine::{MirrorAxis, PlacementPayload};
-use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::Point;
 
 use crate::app::state::{PlacementKind, PlacementSession};
@@ -92,14 +92,21 @@ impl Signex {
         }
     }
 
-    /// The ghost the window showing `window_id` draws: the session's, when
-    /// that window shows the session's target sheet.
+    /// The ghost the window showing `window_id` draws: the session's, or the
+    /// device sheet symbol's on the cursor (#3511), when that window shows
+    /// the sheet it was armed for.
     pub fn placement_ghost_for_window(
         &self,
         window_id: iced::window::Id,
     ) -> Option<&PlacementGhost> {
         use crate::app::state::WindowKind;
-        let session = self.interaction_state.placement.as_ref()?;
+        let (target, ghost) = match self.interaction_state.placement.as_ref() {
+            Some(session) => (&session.target_sheet, &session.ghost),
+            None => {
+                let placing = self.ui_state.device_sheet.placing.as_deref()?;
+                (&placing.target, &placing.ghost)
+            }
+        };
         let shown = if self.ui_state.main_window_id == Some(window_id) {
             self.document_state.active_path.as_deref()?
         } else {
@@ -108,7 +115,7 @@ impl Signex {
                 _ => return None,
             }
         };
-        (shown == session.target_sheet).then_some(&session.ghost)
+        (shown == target.as_path()).then_some(ghost)
     }
 
     /// What the Tab form starts from: the part's value, the designator the
@@ -226,6 +233,7 @@ impl Signex {
                 .map_symbols(|s| s.reference = reference.clone()),
             None => self.numbered_paste(session),
         };
+        let payload = self.in_form_font(payload, session.kind.is_paste());
         let placed = match self.place_part_at(&payload, Point::new(x, y)) {
             Ok(placed) => placed,
             Err(detail) => {
@@ -248,6 +256,29 @@ impl Signex {
         Task::none()
     }
 
+    /// `payload` with each part's designator and value in the font the Tab
+    /// form picked, as a label click does (#3482). Pasted content, and a
+    /// part copied with its own fonts while the form is still on the sheet's
+    /// default, keep their fonts.
+    fn in_form_font(&self, payload: PlacementPayload, is_paste: bool) -> PlacementPayload {
+        let form = self.document_view.panel_ctx.pre_placement.as_ref();
+        let Some(pp) = form.filter(|_| !is_paste) else {
+            return payload;
+        };
+        let family = self.document_state.placed_font_family_from_form(&pp.font);
+        if family == self.document_state.placed_font_family() {
+            return payload;
+        }
+        payload.map_symbols(|s| {
+            for text in [s.ref_text.as_mut(), s.val_text.as_mut()]
+                .into_iter()
+                .flatten()
+            {
+                text.font_family = family.clone();
+            }
+        })
+    }
+
     /// Commit `payload` with its origin at `at` on the sheet an edit acts on,
     /// as ONE undo step: the commit a click and `place_component` from
     /// operands share (#2199). Returns the placed symbols' uuids, or why
@@ -258,7 +289,7 @@ impl Signex {
         at: Point,
     ) -> Result<std::collections::HashSet<uuid::Uuid>, String> {
         let commands = payload
-            .place_commands(at, &mut UuidV7Ids)
+            .place_commands(at, &mut app_ids())
             .map_err(|error| format!("It could not be placed: {error}"))?;
         let placed_ids: std::collections::HashSet<uuid::Uuid> = commands
             .iter()

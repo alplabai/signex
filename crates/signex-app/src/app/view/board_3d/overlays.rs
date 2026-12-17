@@ -23,8 +23,8 @@ use super::toolbar::{explode_percent, swatch};
 use super::{Look, M, TS, card_style, event, lighting_name, preset_name, shadow};
 use crate::app::state::Board3dSession;
 use crate::app::{Board3dMsg, Message};
+use crate::kit::view_faces::BOARD_3D_CAPTION;
 use crate::styles::Radii;
-use crate::styles::board_palette::BOARD_3D_CAPTION;
 
 /// Designators a status pill lists before it says how many more.
 const LISTED: usize = 4;
@@ -294,6 +294,29 @@ fn ringed<'a>(swatch: Element<'a, Message>, look: &Look) -> Element<'a, Message>
             },
             ..container::Style::default()
         })
+        .boxed()
+}
+
+/// In place of the scene where the windows' renderer cannot draw it
+/// (#3711): a card in the middle of the view saying it needs a graphics
+/// card.
+pub(super) fn needs_graphics_card<'a>(i18n: &I18n, look: &Look) -> Element<'a, Message> {
+    let card = container(
+        text(t!(i18n, ids::PCB_3D_NEEDS_GRAPHICS_CARD))
+            .size(TS.body)
+            .color(look.text),
+    )
+    .padding(Padding::from([M.toast_pad_v, M.toast_pad_h]))
+    .style(card_style(
+        look,
+        Radii::GRAPHITE.button,
+        shadow(look, M.toast_shadow),
+    ));
+    container(card)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
         .boxed()
 }
 

@@ -23,6 +23,9 @@ use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{Label, button, text};
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Arc;
 
 use super::*;
 use crate::app::{LayerSetMenuMsg, LayerTabMenuMsg, PcbMsg, PcbViewMsg, ViewRotationMsg};
@@ -84,12 +87,24 @@ fn tab_name(
 /// in the panel's order, that is not hidden. A layer set lists its own
 /// layers alone (#2394); with Used On the panel and the strip list only the
 /// layers the board uses (#2363).
+#[cfg(test)]
 pub(crate) fn strip_layers(board: &PcbBoard, view: &PcbLayerView) -> Vec<PcbLayer> {
     let used = view.used_only().then(|| used_layers(board));
+    strip_layers_with(board, view, used.as_ref())
+}
+
+/// The strip's layers (see `strip_layers`) with the layers the board uses
+/// already read: `used` is `Some` exactly while the view has Used On on
+/// ([`Signex::used_layers_for`]).
+pub(crate) fn strip_layers_with(
+    board: &PcbBoard,
+    view: &PcbLayerView,
+    used: Option<&HashSet<PcbLayer>>,
+) -> Vec<PcbLayer> {
     panel_order_layers(&board.layers)
         .into_iter()
         .filter(|&layer| !view.is_hidden(layer) && view.lists_in_strip(layer))
-        .filter(|layer| used.as_ref().is_none_or(|used| used.contains(layer)))
+        .filter(|layer| used.is_none_or(|used| used.contains(layer)))
         .collect()
 }
 
@@ -117,12 +132,36 @@ impl Signex {
     pub(crate) fn shows_pcb_layer_strip(&self) -> bool {
         self.ui_state.layer_switcher == crate::layer_strip_prefs::LayerSwitcher::Strip
     }
+
+    /// The layers `board`, the board at `path`, uses while `view` has Used
+    /// On on; `None` while it is off. Read once per board revision and
+    /// shared by the strip, the Layers panel and the Layer dropdown (#3740).
+    pub(crate) fn used_layers_for(
+        &self,
+        path: &Path,
+        board: &PcbBoard,
+        view: &PcbLayerView,
+    ) -> Option<Arc<HashSet<PcbLayer>>> {
+        if !view.used_only() {
+            return None;
+        }
+        let docs = &self.document_state;
+        Some(match docs.board_engine(path) {
+            // Only the engine's own board is named by its revision.
+            Some(engine) if std::ptr::eq(engine.board(), board) => {
+                (self.ui_state.document_memos).used_layers(path, engine.revision(), board)
+            }
+            _ => Arc::new(used_layers(board)),
+        })
+    }
 }
 
 /// The board the strip belongs to and how its view stands.
 pub(super) struct StripBoard<'b> {
     pub board: &'b PcbBoard,
     pub view: &'b PcbLayerView,
+    /// The layers the board uses, while the view has Used On on.
+    pub used: Option<&'b HashSet<PcbLayer>>,
     /// The undocked window the strip is drawn in; `None` for the main
     /// window. A tab click acts on that window's board.
     pub window: Option<iced::window::Id>,
@@ -170,6 +209,7 @@ pub(super) fn layer_strip<'a>(
     let StripBoard {
         board,
         view,
+        used,
         window,
         prefs,
         set_menu_open,
@@ -182,7 +222,7 @@ pub(super) fn layer_strip<'a>(
     let copper = board.copper_order();
     let paint = view.paint_of(board);
     let mut tabs: Row<Element<'a, Message>> = Row::new().height(Length::Fill);
-    for layer in strip_layers(board, view) {
+    for layer in strip_layers_with(board, view, used) {
         let messages = TabMessages {
             press: Some(picked(window, layer)),
             menu: Some(menu_opened(window, layer)),
@@ -324,7 +364,7 @@ fn rotate_button<'a>(
     let icon = iced::widget::svg(crate::icons::icon_dd_rotate_cw(theme))
         .width(TS.body)
         .height(TS.body);
-    let face = button(container(icon).center_y(Length::Fill))
+    let face = button(crate::kit::button::centred(icon))
         .padding(crate::kit::button::size(true).padding)
         .height(Length::Fill)
         .style(crate::kit::button::ghost(tokens))
@@ -434,3 +474,7 @@ mod tests;
 #[cfg(test)]
 #[path = "pcb_strip_look_tests.rs"]
 mod look_tests;
+
+#[cfg(test)]
+#[path = "pcb_strip_used_tests.rs"]
+mod used_tests;

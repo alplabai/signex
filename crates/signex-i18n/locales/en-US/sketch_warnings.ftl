@@ -61,6 +61,14 @@ sketch-warning-body-offset-failed = BodyTop plane offset_z_expr `{ $expr }` fail
 sketch-warning-body-profile-open = Body3D extrude: profile on BodyTop plane is not closed (open chain); keeping prior outline
 sketch-warning-body-profile-branches = Body3D extrude: profile on BodyTop plane branches at a vertex; keeping prior outline
 sketch-warning-body-trace-failed = Body3D extrude: trace failed ({ $error }); keeping prior outline
+sketch-warning-body-profile-extra = Body3D extrude: { $count ->
+    [one] 1 more closed profile on the BodyTop plane is ignored
+   *[other] { $count } more closed profiles on the BodyTop plane are ignored
+}; only the first sets the outline
+sketch-warning-body-open-chain-ignored = Body3D extrude: an open chain on the BodyTop plane is ignored; only a closed profile sets the outline
+sketch-warning-body-branching-chain-ignored = Body3D extrude: a chain on the BodyTop plane branches at a vertex and is ignored; only a closed profile sets the outline
+# A chain on the BodyTop plane that does not trace; $error is the trace's reason.
+sketch-warning-body-chain-ignored = Body3D extrude: a chain on the BodyTop plane did not trace ({ $error }) and is ignored
 
 ## Pads. $pad is the pad's designator.
 
@@ -156,6 +164,7 @@ sketch-warning-kind-board-outline = board outline
 sketch-warning-kind-mounting-holes = mounting holes
 sketch-warning-kind-mechanical = mechanical layer
 sketch-warning-kind-component-anchors = component anchors
+sketch-warning-kind-body-outline = 3D body outline
 
 ## A failed solve or edit: $error is the solver's own message.
 

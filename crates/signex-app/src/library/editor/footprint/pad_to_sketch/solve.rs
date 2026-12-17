@@ -9,21 +9,16 @@
 
 use std::collections::HashMap;
 
+use signex_sketch::entity::EntityKind;
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::sketch::SketchData;
 
-use super::super::state::FootprintContent;
-use super::helpers::set_point_xy;
-
-/// Where one chamfered corner's two anchor Points have to end up: the
-/// `shape_params` sidecar keys they are filed under, paired with the
-/// pad-frame positions the resolved chamfer length puts them at.
-type ChamferAnchorTargets = (&'static str, &'static str, (f64, f64), (f64, f64));
-
-/// World-mm targets for one round-rect corner Arc's three Point
-/// references, in the order the `EntityKind::Arc` stores them —
-/// `(centre, start, end)`.
-type ArcPointTargets = ((f64, f64), (f64, f64), (f64, f64));
+use super::super::state::{EditorPad, FootprintContent};
+use super::anchors::{
+    CHAMFER_ANCHOR_KEYS, chamfer_anchor_positions, oval_positions, round_rect_anchor_positions,
+    round_rect_centre_positions,
+};
+use super::helpers::{EntityIndex, entity_index, set_point_xy_indexed};
 
 /// v0.24 Phase 3 (Track A4) — RoundRect: re-derive the
 /// `EditorPad.stack.corner_radius_pct` value from the live
@@ -108,6 +103,7 @@ pub fn mirror_solve_to_chamfer_anchors(
     sketch: &mut SketchData,
     resolved: &HashMap<String, f64>,
 ) {
+    let index = entity_index(sketch);
     for pad in content.pads.iter() {
         let Some(parameter_name) = pad.shape_params.get("chamfer_len") else {
             continue;
@@ -121,45 +117,29 @@ pub fn mirror_solve_to_chamfer_anchors(
             );
             continue;
         };
-        let bbox = pad.bbox_mm();
-        let (xmin, ymin, xmax, ymax) = bbox;
         let (w, h) = pad.size_mm;
         let r = chamfer_len_mm.max(0.0).min(w.min(h) / 2.0);
-
-        let corners: [ChamferAnchorTargets; 4] = [
-            (
-                "chamfer_ne_anchor1",
-                "chamfer_ne_anchor2",
-                (xmax - r, ymin),
-                (xmax, ymin + r),
-            ),
-            (
-                "chamfer_se_anchor1",
-                "chamfer_se_anchor2",
-                (xmax, ymax - r),
-                (xmax - r, ymax),
-            ),
-            (
-                "chamfer_sw_anchor1",
-                "chamfer_sw_anchor2",
-                (xmin + r, ymax),
-                (xmin, ymax - r),
-            ),
-            (
-                "chamfer_nw_anchor1",
-                "chamfer_nw_anchor2",
-                (xmin, ymin + r),
-                (xmin + r, ymin),
-            ),
-        ];
 
         // Derived in the pad frame off `bbox_mm`; every anchor goes back
         // out through the pad's rotation before it is written, or a
         // solver run silently un-rotates geometry that `mint` placed
         // turned.
-        for (key1, key2, pos1, pos2) in corners {
-            move_anchor_via_sidecar(pad, sketch, key1, pad.local_to_world_mm(pos1.0, pos1.1));
-            move_anchor_via_sidecar(pad, sketch, key2, pad.local_to_world_mm(pos2.0, pos2.1));
+        let positions = chamfer_anchor_positions(pad.bbox_mm(), r);
+        for ((key1, key2), [pos1, pos2]) in CHAMFER_ANCHOR_KEYS.into_iter().zip(positions) {
+            move_anchor_via_sidecar(
+                pad,
+                sketch,
+                &index,
+                key1,
+                pad.local_to_world_mm(pos1.0, pos1.1),
+            );
+            move_anchor_via_sidecar(
+                pad,
+                sketch,
+                &index,
+                key2,
+                pad.local_to_world_mm(pos2.0, pos2.1),
+            );
         }
     }
 }
@@ -172,6 +152,7 @@ pub fn mirror_solve_to_round_rect_geometry(
     sketch: &mut SketchData,
     resolved: &HashMap<String, f64>,
 ) {
+    let index = entity_index(sketch);
     for pad in content.pads.iter() {
         let Some(shared_param) = pad.shape_params.get("corner_r") else {
             continue;
@@ -186,7 +167,6 @@ pub fn mirror_solve_to_round_rect_geometry(
             continue;
         };
         let bbox = pad.bbox_mm();
-        let (xmin, ymin, xmax, ymax) = bbox;
         let (w, h) = pad.size_mm;
         let half_min = w.min(h) / 2.0;
 
@@ -198,22 +178,6 @@ pub fn mirror_solve_to_round_rect_geometry(
         ];
         let per_corner_keys: [&str; 4] =
             ["corner_r_ne", "corner_r_se", "corner_r_sw", "corner_r_nw"];
-
-        // Per-corner expected positions for the Arc's three Point refs
-        // given a resolved radius `r`. Order matches mint's arc_keys.
-        // Pad-frame positions, taken back out through `rotation_deg` —
-        // `mint` places these turned, so re-deriving them axis-aligned
-        // here would un-rotate the arcs on the next solve.
-        let positions = |r: f64| -> [ArcPointTargets; 4] {
-            let w = |p: (f64, f64)| pad.local_to_world_mm(p.0, p.1);
-            [
-                ((xmax - r, ymin + r), (xmax - r, ymin), (xmax, ymin + r)), // NE
-                ((xmax - r, ymax - r), (xmax, ymax - r), (xmax - r, ymax)), // SE
-                ((xmin + r, ymax - r), (xmin + r, ymax), (xmin, ymax - r)), // SW
-                ((xmin + r, ymin + r), (xmin, ymin + r), (xmin + r, ymin)), // NW
-            ]
-            .map(|(c, s, e)| (w(c), w(s), w(e)))
-        };
 
         for (idx, (arc_key, per_corner_key)) in
             arc_keys.iter().zip(per_corner_keys.iter()).enumerate()
@@ -232,23 +196,29 @@ pub fn mirror_solve_to_round_rect_geometry(
 
             // Read the Arc's three Point references — they didn't move,
             // only their target coordinates change.
-            let (centre_id, start_id, end_id) = match sketch
-                .entities
-                .iter()
-                .find(|e| e.id == arc_id)
-                .map(|e| &e.kind)
-            {
-                Some(signex_sketch::entity::EntityKind::Arc {
-                    center, start, end, ..
-                }) => (*center, *start, *end),
-                _ => continue,
+            let Some(&arc_at) = index.get(&arc_id) else {
+                continue;
+            };
+            let EntityKind::Arc {
+                center, start, end, ..
+            } = sketch.entities[arc_at].kind
+            else {
+                continue;
             };
 
-            let pos_table = positions(r);
-            let (centre_pos, start_pos, end_pos) = pos_table[idx];
-            set_point_xy(sketch, centre_id, centre_pos.0, centre_pos.1);
-            set_point_xy(sketch, start_id, start_pos.0, start_pos.1);
-            set_point_xy(sketch, end_id, end_pos.0, end_pos.1);
+            // Pad-frame positions, taken back out through `rotation_deg` —
+            // `mint` places these turned, so re-deriving them axis-aligned
+            // here would un-rotate the arcs on the next solve.
+            let anchors = round_rect_anchor_positions(bbox, r);
+            let centres = round_rect_centre_positions(bbox, r);
+            for (point, local) in [
+                (center, centres[idx]),
+                (start, anchors[2 * idx]),
+                (end, anchors[2 * idx + 1]),
+            ] {
+                let (x, y) = pad.local_to_world_mm(local.0, local.1);
+                set_point_xy_indexed(sketch, &index, point, x, y);
+            }
         }
     }
 }
@@ -260,6 +230,7 @@ pub fn mirror_solve_to_oval_geometry(
     sketch: &mut SketchData,
     resolved: &HashMap<String, f64>,
 ) {
+    let index = entity_index(sketch);
     for pad in content.pads.iter() {
         let Some(width_param) = pad.shape_params.get("width") else {
             continue;
@@ -274,53 +245,19 @@ pub fn mirror_solve_to_oval_geometry(
             continue;
         };
 
-        let (cx, cy) = pad.position_mm;
-        let (w, h) = pad.size_mm;
-        let xmin = cx - w / 2.0;
-        let xmax = cx + w / 2.0;
-        let ymin = cy - h / 2.0;
-        let ymax = cy + h / 2.0;
         let wide = width_mm >= height_mm;
-        let long_axis = width_mm.max(height_mm);
-        let short_axis = width_mm.min(height_mm);
-        let inset = (long_axis - short_axis) / 2.0;
+        let inset = (width_mm.max(height_mm) - width_mm.min(height_mm)) / 2.0;
 
         // Pad-frame → world on every derived point; see the chamfer /
         // round-rect mirrors above.
-        let anchor_positions: [(f64, f64); 4] = if wide {
-            [
-                (xmin + inset, ymin),
-                (xmax - inset, ymin),
-                (xmax - inset, ymax),
-                (xmin + inset, ymax),
-            ]
-        } else {
-            [
-                (xmax, ymin + inset),
-                (xmax, ymax - inset),
-                (xmin, ymax - inset),
-                (xmin, ymin + inset),
-            ]
+        let (anchors, centres) = oval_positions(pad.bbox_mm(), wide, inset);
+        for (idx, (x, y)) in anchors.into_iter().enumerate() {
+            let target = pad.local_to_world_mm(x, y);
+            move_anchor_via_sidecar(pad, sketch, &index, &format!("oval_anchor_{idx}"), target);
         }
-        .map(|(x, y)| pad.local_to_world_mm(x, y));
-        let centre_positions: [(f64, f64); 2] = if wide {
-            [
-                (xmin + inset, (ymin + ymax) / 2.0),
-                (xmax - inset, (ymin + ymax) / 2.0),
-            ]
-        } else {
-            [
-                ((xmin + xmax) / 2.0, ymin + inset),
-                ((xmin + xmax) / 2.0, ymax - inset),
-            ]
-        }
-        .map(|(x, y)| pad.local_to_world_mm(x, y));
-
-        for (idx, target) in anchor_positions.iter().enumerate() {
-            move_anchor_via_sidecar(pad, sketch, &format!("oval_anchor_{idx}"), *target);
-        }
-        for (idx, target) in centre_positions.iter().enumerate() {
-            move_anchor_via_sidecar(pad, sketch, &format!("oval_centre_{idx}"), *target);
+        for (idx, (x, y)) in centres.into_iter().enumerate() {
+            let target = pad.local_to_world_mm(x, y);
+            move_anchor_via_sidecar(pad, sketch, &index, &format!("oval_centre_{idx}"), target);
         }
     }
 }
@@ -328,21 +265,21 @@ pub fn mirror_solve_to_oval_geometry(
 /// Resolve a `pad.shape_params[key]` UUID-slug sidecar into a
 /// `SketchEntityId`. Returns `None` when the key is absent or its
 /// value isn't a valid UUID.
-fn sidecar_to_id(pad: &super::super::state::EditorPad, key: &str) -> Option<SketchEntityId> {
-    let slug = pad.shape_params.get(key)?;
-    uuid::Uuid::parse_str(slug).ok().map(SketchEntityId)
+fn sidecar_to_id(pad: &EditorPad, key: &str) -> Option<SketchEntityId> {
+    super::sidecar_id(pad.shape_params.get(key)?)
 }
 
 /// Look up an anchor by sidecar key and reposition the matching
 /// Point. Silently no-ops when the sidecar key is absent / unparseable
 /// or the entity isn't a Point.
 fn move_anchor_via_sidecar(
-    pad: &super::super::state::EditorPad,
+    pad: &EditorPad,
     sketch: &mut SketchData,
+    index: &EntityIndex,
     key: &str,
     target: (f64, f64),
 ) {
     if let Some(id) = sidecar_to_id(pad, key) {
-        set_point_xy(sketch, id, target.0, target.1);
+        set_point_xy_indexed(sketch, index, id, target.0, target.1);
     }
 }

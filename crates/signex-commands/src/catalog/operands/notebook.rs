@@ -21,7 +21,20 @@ pub const NOTEBOOK_PDF_EXPORT: &[Operand] = &[
     optional("title_block", OperandKind::Bool),
     optional("contents", OperandKind::Bool),
     optional("bookmarks", OperandKind::Bool),
+    // Print block source (#3522, Q-N6): the source of Python cells and
+    // timing blocks; `python_source` is its old name, still read.
+    optional("block_source", OperandKind::Bool),
     optional("python_source", OperandKind::Bool),
+];
+/// `notebook_timing_svg` (#3522, mockup row 230): the timing block of the
+/// named project's notebook by its `label`, as SVG in the print theme on a
+/// transparent background; written to `path` (relative to the project
+/// folder, an `.svg`; a file there is replaced) or, without it, given back
+/// in the answer.
+pub const NOTEBOOK_TIMING_SVG: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("label", OperandKind::Text),
+    optional("path", OperandKind::Path),
 ];
 /// `list_annotations` (mockup row 198): the annotation blocks of the
 /// project the named document is (or belongs to), narrowed to one typed

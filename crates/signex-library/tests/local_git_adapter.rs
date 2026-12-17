@@ -1657,3 +1657,67 @@ fn a_symbol_link_to_a_device_is_not_read() {
         "the device link was read as a symbol container"
     );
 }
+
+/// Takes read access from `path`; `None` when the process can still read it
+/// (running as root), where the unreadable cases cannot be built.
+#[cfg(unix)]
+fn make_unreadable(path: &Path) -> Option<std::fs::Permissions> {
+    use std::os::unix::fs::PermissionsExt;
+    let before = std::fs::metadata(path).unwrap().permissions();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let still_readable = std::fs::read(path).is_ok() || std::fs::read_dir(path).is_ok();
+    if still_readable {
+        std::fs::set_permissions(path, before).unwrap();
+        return None;
+    }
+    Some(before)
+}
+
+/// One footprint file that cannot be read is left out of the listing and
+/// never fails it (#3757).
+#[cfg(unix)]
+#[test]
+fn an_unreadable_footprint_file_does_not_fail_the_listing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (file, adapter) = init_adapter(&dir, "Unreadable", false);
+    adapter
+        .save_footprint(fixture_footprint("SOIC-8"), "add")
+        .unwrap();
+    let bad = file
+        .parent()
+        .unwrap()
+        .join("footprints")
+        .join(format!("{}.snxfpt", Uuid::now_v7()));
+    std::fs::write(&bad, b"x").unwrap();
+    let Some(before) = make_unreadable(&bad) else {
+        return;
+    };
+
+    let listed = adapter.list_footprints();
+
+    std::fs::set_permissions(&bad, before).unwrap();
+    let fps = listed.unwrap();
+    assert_eq!(fps.len(), 1);
+    assert_eq!(fps[0].name, "SOIC-8");
+}
+
+/// A folder that cannot be listed is an error, never an empty listing
+/// (#3757).
+#[cfg(unix)]
+#[test]
+fn an_unlistable_footprint_folder_fails_the_listing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (file, adapter) = init_adapter(&dir, "Unlistable", false);
+    adapter
+        .save_footprint(fixture_footprint("SOIC-8"), "add")
+        .unwrap();
+    let folder = file.parent().unwrap().join("footprints");
+    let Some(before) = make_unreadable(&folder) else {
+        return;
+    };
+
+    let listed = adapter.list_footprints();
+
+    std::fs::set_permissions(&folder, before).unwrap();
+    assert!(listed.is_err(), "{listed:?}");
+}

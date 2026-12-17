@@ -1,6 +1,7 @@
 //! The shell's toasts (#3350): what an edit did and its Undo, which takes
 //! back that one step while it is still the newest of its history, or a link
-//! to where it can be changed (#3475). Each times out after
+//! to where it can be changed (#3475), or a full-window surface's notice
+//! alone (#3892). Each times out after
 //! [`TOAST_DURATION`]; a newer toast stacks below the older ones, at most
 //! [`MAX_SHELL_TOASTS`]. The view is `view::overlays::toasts`.
 
@@ -35,7 +36,8 @@ pub enum ToastOpens {
     ProjectRules(ProjectId),
 }
 
-/// One toast of the shell: its Undo, or its link, or both.
+/// One toast of the shell: its Undo, or its link, or both, or neither (a
+/// notice).
 #[derive(Debug, Clone)]
 pub struct ShellToast {
     pub id: u64,
@@ -65,6 +67,11 @@ impl Toasts {
     /// Show `text` with a link to what `opens` names, as [`Self::push`].
     pub(crate) fn push_link(&mut self, text: Translatable, opens: ToastOpens) -> u64 {
         self.push_toast(text, None, Some(opens))
+    }
+
+    /// Show `text` alone, with no Undo and no link, as [`Self::push`].
+    pub(crate) fn push_notice(&mut self, text: Translatable) -> u64 {
+        self.push_toast(text, None, None)
     }
 
     fn push_toast(
@@ -111,10 +118,7 @@ impl Signex {
     /// from the history they step (a sheet's Ctrl+Z steps the sheet).
     pub(crate) fn show_undo_toast(&mut self, text: Translatable, undo: ToastUndo) -> Task<Message> {
         let id = self.ui_state.toasts.push(text, undo);
-        expire_after(
-            TOAST_DURATION,
-            Message::Ui(UiMsg::Toast(ToastMsg::Expired(id))),
-        )
+        time_out(id)
     }
 
     /// Show a toast saying `text` whose link opens what `opens` names, and
@@ -125,10 +129,14 @@ impl Signex {
         opens: ToastOpens,
     ) -> Task<Message> {
         let id = self.ui_state.toasts.push_link(text, opens);
-        expire_after(
-            TOAST_DURATION,
-            Message::Ui(UiMsg::Toast(ToastMsg::Expired(id))),
-        )
+        time_out(id)
+    }
+
+    /// Show a toast saying `text` alone (a full-window surface's notice,
+    /// #3892), and time it out.
+    pub(crate) fn show_notice_toast(&mut self, text: Translatable) -> Task<Message> {
+        let id = self.ui_state.toasts.push_notice(text);
+        time_out(id)
     }
 
     pub(crate) fn dispatch_toast_message(&mut self, msg: ToastMsg) -> Task<Message> {
@@ -195,6 +203,14 @@ impl Signex {
             }
         }
     }
+}
+
+/// The shell toast `id`'s timeout, one for every kind of toast.
+fn time_out(id: u64) -> Task<Message> {
+    expire_after(
+        TOAST_DURATION,
+        Message::Ui(UiMsg::Toast(ToastMsg::Expired(id))),
+    )
 }
 
 /// The message a pressed link sends: what `opens` names, as its own entry

@@ -4,7 +4,7 @@
 //! exactly one new block, writes nothing until `apply=true`, and keeps the
 //! existing positions.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 
@@ -27,6 +27,7 @@ fn symbol(name: &str, file: &str, x: f64) -> ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

@@ -52,8 +52,9 @@ fn a_child_label_finding_draws_no_marker_on_the_parent_canvas() {
 
     let top = dir.join("top.snxsch");
     let parent_hit = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .get(&top)
         .is_some_and(|v| {
             v.iter()
@@ -79,13 +80,18 @@ fn a_child_label_finding_is_filed_and_targeted_on_the_child_sheet() {
     app.run_erc_blocking();
 
     let child = dir.join("child.snxsch");
-    let filed = app.ui_state.erc_violations_by_path.get(&child).map(|v| {
-        v.iter()
-            .filter(|v| v.builtin_kind() == Some(signex_erc::RuleKind::BadHierSheetPin))
-            .filter(|v| at_child_coordinate(v.location.x, v.location.y))
-            .map(|v| v.location_space)
-            .collect::<Vec<_>>()
-    });
+    let filed = app
+        .document_state
+        .erc
+        .violations_by_path
+        .get(&child)
+        .map(|v| {
+            v.iter()
+                .filter(|v| v.builtin_kind() == Some(signex_erc::RuleKind::BadHierSheetPin))
+                .filter(|v| at_child_coordinate(v.location.x, v.location.y))
+                .map(|v| v.location_space)
+                .collect::<Vec<_>>()
+        });
     let entries = app.build_erc_diagnostic_entries();
     std::fs::remove_dir_all(&dir).ok();
     assert_eq!(filed, Some(vec![signex_erc::LocationSpace::ThisSheet]));
@@ -114,8 +120,9 @@ fn a_child_finding_whose_sheet_was_not_checked_is_reported_but_not_panned_to() {
     );
     v.location_space = LocationSpace::ChildSheet;
     v.child_sheet = Some("gone.snxsch".to_string());
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .insert(top.clone(), vec![v]);
 
     app.refresh_active_erc_from_cache(Some(&top));
@@ -160,8 +167,9 @@ fn a_clash_between_two_descendant_sheets_is_reported_once_per_run() {
     app.run_erc_blocking();
 
     let mut owners: Vec<String> = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .iter()
         .flat_map(|(path, list)| {
             list.iter()
@@ -217,8 +225,9 @@ fn identical_clashes_in_copied_channel_directories_are_each_reported() {
     app.run_erc_blocking();
 
     let count: usize = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .values()
         .flatten()
         .filter(|v| v.builtin_kind() == Some(signex_erc::RuleKind::DuplicateRefDesignator))
@@ -281,7 +290,7 @@ fn quick_fix_refuses_when_the_target_sheet_fails_to_open() {
     );
     app.document_state.active_path = Some(top.clone());
     let missing = dir.join("missing.snxsch");
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         missing,
         vec![signex_erc::Violation::new(
             signex_erc::RuleId::builtin(signex_erc::RuleKind::UnusedPin),
@@ -335,8 +344,9 @@ mod net_level {
     fn a_net_finding_draws_one_net_marker_at_its_pin_and_is_locatable() {
         let top = PathBuf::from("/w/top.snxsch");
         let (mut app, _task) = Signex::new();
-        app.ui_state
-            .erc_violations_by_path
+        app.document_state
+            .erc
+            .violations_by_path
             .insert(top.clone(), vec![net_violation(Point::new(3.0, 4.0))]);
         app.refresh_active_erc_from_cache(Some(&top));
 
@@ -366,7 +376,10 @@ mod net_level {
         v.net.as_mut().expect("net").pins[0].symbol =
             app.active_render_snapshot().expect("sheet is open").symbols[0].uuid;
         let symbol = v.net.as_ref().expect("net").pins[0].symbol;
-        app.ui_state.erc_violations_by_path.insert(top, vec![v]);
+        app.document_state
+            .erc
+            .violations_by_path
+            .insert(top, vec![v]);
         let _ = app.handle_focus_erc_diagnostic_index(0);
         std::fs::remove_dir_all(&dir).ok();
 

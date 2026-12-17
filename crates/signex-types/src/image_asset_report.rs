@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use crate::image_asset::ImageFacts;
+use crate::schematic::{SchDrawing, SchematicSheet};
 
 /// A file the scan looked at, with what its checks said.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +70,26 @@ impl AssetReport {
     pub fn is_missing(&self, file: &str) -> bool {
         self.entry(file).is_some_and(|e| e.missing)
     }
+}
+
+/// Every placed image of `sheets`.
+pub fn image_uses<'a>(
+    sheets: impl IntoIterator<Item = (&'a PathBuf, &'a SchematicSheet)>,
+) -> Vec<ImageUse> {
+    let mut uses = Vec::new();
+    for (path, sheet) in sheets {
+        for drawing in &sheet.drawings {
+            if let SchDrawing::Image(image) = drawing {
+                uses.push(ImageUse {
+                    sheet: path.clone(),
+                    image: image.uuid,
+                    file: image.file.clone(),
+                    hash: image.hash.clone(),
+                });
+            }
+        }
+    }
+    uses
 }
 
 /// The report of `scanned` files used by `uses`; `pending` are the

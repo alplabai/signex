@@ -19,12 +19,15 @@ pub enum PlacementExtrasMsg {
     /// The design block dialog answered; `None` when it was cancelled.
     DesignBlockPicked(Option<PathBuf>),
     /// A design block file was read off the UI thread for the sheet
-    /// `target`, asked for at `epoch`.
+    /// `target`, asked for at `epoch`; with `seed`, the designators every
+    /// sheet of the project uses, read with it when the numbering counts
+    /// them (#3552).
     DesignBlockRead {
         path: PathBuf,
         target: PathBuf,
         epoch: u64,
         sheet: Result<Arc<SchematicSheet>, String>,
+        seed: Option<Arc<crate::app::handlers::paste::PasteSeed>>,
     },
     /// Ask for the DXF file to import.
     ImportGraphicsRequested,
@@ -51,10 +54,12 @@ pub enum PlacementExtrasMsg {
         waiting: Option<crate::app::agent::WaitingCommand>,
     },
     /// The folders `list_snippets` or `list_templates` reads were listed off
-    /// the UI thread.
+    /// the UI thread; `rerun_as` is how the waiting command came (a by-name
+    /// command runs again as it came, #3756).
     ReuseListed {
         waiting: crate::app::agent::WaitingCommand,
         answer: crate::app::design_reuse::ListAnswer,
+        rerun_as: crate::app::design_reuse::RerunAs,
         listing: Arc<signex_types::reuse::ReuseListing>,
     },
     /// The Active Bar's Reuse Block picker (#3512): a reuse block is a

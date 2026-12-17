@@ -20,7 +20,7 @@ use std::time::SystemTime;
 
 use super::empty_dir::{FolderId, empty_folder, folder_id_at, is_link};
 use super::error::ImportError;
-use super::output::ClaimedOutput;
+use super::output::{ClaimedOutput, CreatedFolderRemoval};
 use super::place::{
     HeldDir, copy_across, copy_tree, remove_source, rename_entry, rename_no_replace, sync_dir,
 };
@@ -315,12 +315,16 @@ impl StagedLibrary {
     }
 
     /// Where the split staging folder is kept: renamed to
-    /// `.<name>.signex-split-<id>`, else marked with [`SPLIT_MARKER`].
+    /// `.<name>.signex-split-<id>`, else marked with [`SPLIT_MARKER`]. The
+    /// mark replaced is the last one, which the staging name added; the
+    /// library's own name may hold the mark too.
     fn keep_split(&self) -> PathBuf {
-        let renamed = self.dir().file_name().and_then(|n| n.to_str()).map(|n| {
-            self.dir()
-                .with_file_name(n.replacen(STAGING_MARK, SPLIT_MARK, 1))
-        });
+        let renamed = self
+            .dir()
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.rsplit_once(STAGING_MARK))
+            .map(|(name, id)| self.dir().with_file_name(format!("{name}{SPLIT_MARK}{id}")));
         if let Some(renamed) = renamed
             && rename_no_replace(self.dir(), &renamed).is_ok()
         {
@@ -478,7 +482,7 @@ pub fn stale_cutoff(started: SystemTime) -> SystemTime {
 }
 
 /// Remove the staging folders a crash left (#3171): in each of `roots`,
-/// the folders whose name holds [`STAGING_MARK`] and that were last changed
+/// the folders whose name ends in [`STAGING_MARK`] and an id, last changed
 /// before `started` (callers pass [`stale_cutoff`] of this session's start),
 /// so no preview of this session is touched. A folder whose lock a running
 /// process holds is left alone, however old (#3234). A link, a file, a
@@ -507,20 +511,32 @@ pub(super) fn sweep_stale_with(
         };
         for entry in entries.flatten() {
             let name = entry.file_name();
-            let Some(name) = name
-                .to_str()
-                .filter(|n| n.starts_with('.') && n.contains(STAGING_MARK))
-            else {
+            let Some(name) = name.to_str() else {
                 continue;
             };
-            if let Some(folder) = name.strip_suffix(LOCK_SUFFIX) {
+            let lock_of = name
+                .strip_suffix(LOCK_SUFFIX)
+                .filter(|folder| is_staging_name(folder));
+            if let Some(folder) = lock_of {
                 remove_orphan_lock(&root.join(folder), &entry.path(), started, owner);
+            } else if !is_staging_name(name) {
+                continue;
             } else if is_stale(&entry.path(), started) && sweep_one(&entry.path(), owner) {
                 removed += 1;
             }
         }
     }
     removed
+}
+
+/// A staging folder's name, `.<name>.signex-preview-<id>`: the id after
+/// the last [`STAGING_MARK`]. A split library's kept folder, renamed at
+/// that mark, is not one even when the library's own name holds the mark.
+fn is_staging_name(name: &str) -> bool {
+    name.starts_with('.')
+        && name
+            .rsplit_once(STAGING_MARK)
+            .is_some_and(|(_, id)| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// Remove the stale preview `path` unless its owner is still running, or

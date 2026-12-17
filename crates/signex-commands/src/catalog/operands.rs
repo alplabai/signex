@@ -8,6 +8,8 @@ mod notebook;
 pub use notebook::*;
 mod rich_note;
 pub use rich_note::*;
+mod timing_place;
+pub use timing_place::*;
 
 /// The shape of one operand's value, as written in text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -576,8 +578,8 @@ pub const ASSEMBLY_DRAWING: &[Operand] = &[
     optional("monochrome", OperandKind::Bool),
 ];
 /// A board written as a STEP model (#2488): which board and the file;
-/// `schema` is `ap214` (the default) or `ap242`; `vias=false` leaves the
-/// via drills out of the board body (#2498).
+/// `schema` is `ap214` (the default) or `ap242`; the via drills are left
+/// out of the board body unless `vias=true` (#2498).
 pub const BOARD_STEP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("path", OperandKind::Path),
@@ -795,24 +797,6 @@ pub const SELECTION_FILTER_KINDS: &[Operand] = &[required("kinds", OperandKind::
 /// `apply_selection_filter_preset` (#2417): a saved preset, by its name.
 pub const SELECTION_FILTER_PRESET: &[Operand] = &[required("name", OperandKind::Text)];
 
-/// `keymap_assign` (#2495): give the command `command` (a catalog or an
-/// installed extension id) the key sequence `keys` in the custom keyboard
-/// profile `profile`; `context` is where it applies, by default the one
-/// editor the command acts in, else `global`.
-pub const KEYMAP_ASSIGN: &[Operand] = &[
-    required("command", OperandKind::Text),
-    required("keys", OperandKind::Text),
-    required("profile", OperandKind::Text),
-    optional("context", OperandKind::Text),
-];
-/// `keymap_clear` (#2495): take the key sequence `keys`, or every key, from
-/// `command` in the custom keyboard profile `profile`.
-pub const KEYMAP_CLEAR: &[Operand] = &[
-    required("command", OperandKind::Text),
-    required("profile", OperandKind::Text),
-    optional("keys", OperandKind::Text),
-];
-
 /// One finding of the named board's last DRC run, by its waiver key `id`
 /// (#2399).
 pub const DRC_VIOLATION: &[Operand] = &[
@@ -888,11 +872,27 @@ pub const APPLY_EDITS: &[Operand] = &[
     optional("expect_revisions", OperandKind::Text),
 ];
 /// `revert` (#2178): take back the agent step `group` of the named document,
-/// while it is that document's newest step.
+/// while it is that document's newest step. With `allow_older` (#3895) an
+/// older step no later step depends on is taken back as a new step. `group`
+/// may be a JSON list (#3918): with `allow_older`, those groups are taken
+/// back together as one new step.
 pub const REVERT: &[Operand] = &[
     required("document", OperandKind::Document),
     required("group", OperandKind::Text),
     optional("documents", OperandKind::Text),
+    optional("allow_older", OperandKind::Bool),
+];
+/// `restore_revisions` (#3894): put the documents of `revisions` (a JSON
+/// object, document to revision) back to those revisions as one undo step;
+/// `document` is one of them. A document with unsaved changes needs
+/// `allow_dirty`. `expect_revisions` (#3931, keyed like `revisions`) holds
+/// the revision the caller last saw of any of them; one that moved since
+/// refuses the call.
+pub const RESTORE_REVISIONS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("revisions", OperandKind::Text),
+    optional("allow_dirty", OperandKind::Bool),
+    optional("expect_revisions", OperandKind::Text),
 ];
 
 // The `rules_*` commands (#2398): `document` is the project or any of its
@@ -1180,11 +1180,13 @@ pub const SET_PAD_THERMAL_RELIEF: &[Operand] = &[
 
 mod block_diagram;
 mod board;
+mod pad_shapes;
 mod pcb_sync;
 mod project;
 mod rooms;
 pub use block_diagram::{GENERATE_BLOCK_DIAGRAM, REGENERATE_BLOCK_DIAGRAM};
 pub use board::*;
+pub use pad_shapes::{REMOVE_PAD_SHAPES, RESTORE_PAD_SHAPES};
 pub use pcb_sync::*;
 pub use project::PROJECT_SET_RAIL;
 pub use rooms::{ARRANGE_ROOM, AUTO_PLACE, CREATE_ROOMS, PLACE_ROOM};

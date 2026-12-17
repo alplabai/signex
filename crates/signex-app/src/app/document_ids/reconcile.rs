@@ -127,6 +127,8 @@ impl Signex {
                     engine.reassign_document_id(id.as_uuid());
                     old
                 });
+                // The id moves no revision: the recovery copy is rewritten.
+                docs.autosave.copy_outdated(path);
                 // Net waivers name their sheet by id: they move with it.
                 if let Some(old) = old.filter(|old| !old.is_nil()) {
                     let owner = self.waiver_owner_of(path);
@@ -146,6 +148,8 @@ impl Signex {
                 if let Some(engine) = docs.parked_pcb_boards.get_mut(path) {
                     engine.reassign_document_id(id.as_uuid());
                 }
+                // The id moves no revision: the recovery copy is rewritten.
+                docs.autosave.copy_outdated(path);
             }
             DocumentKey::Symbol(path) => {
                 if let Some(editor) = docs.symbol_editors.get_mut(path) {

@@ -7,14 +7,12 @@
 //! libraries. Which are chosen is decided here, on the update thread; the
 //! worker reads only what it is handed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use signex_drc::{BodyModel, BodyModels};
+use signex_drc::BodyModels;
 use signex_i18n::{Translatable, ids};
-use signex_library::footprint_model::{
-    FootprintModel, LibraryRoot, ModelsRead, read_footprint_models,
-};
+use signex_library::footprint_model::{self, LibraryRoot, ModelsRead, read_footprint_models};
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -46,27 +44,27 @@ impl Signex {
         project_dir: Option<&Path>,
         board: &Path,
     ) -> Result<DrcLibraries, Translatable> {
-        let dir = project_dir.or_else(|| board.parent());
-        let confine = dir.and_then(|dir| self.read_confinement(dir));
+        let confine = self.document_read_confinement(project_dir, board);
         let Some(roots) = libraries_operand(args) else {
-            let session = self.session_library_roots();
+            // On the agent channel only the document's project's libraries
+            // are read (#3571); a person or a headless run reads all open.
+            let session = DrcLibraries::open(
+                self.scoped_open_library_roots(args)
+                    .into_iter()
+                    .map(|(id, file)| LibraryRoot::known(id, file))
+                    .collect(),
+            );
             let Some(_) = confine else {
                 return Ok(session);
             };
-            // An open library's files stay in its own folder; one whose
-            // file no longer resolves is not read at all (fail closed).
-            let mut confined = DrcLibraries::confined();
-            for root in session.roots.into_iter().filter_map(confined_open) {
-                confined.push(root.0, root.1);
-            }
-            return Ok(confined);
+            return Ok(session.kept_to_their_folders());
         };
         let Some(confine) = confine else {
             return Ok(DrcLibraries::open(roots));
         };
         // Resolved once, here: the worker opens exactly the file checked.
         let open: Vec<PathBuf> = self
-            .open_library_roots()
+            .scoped_open_library_roots(args)
             .iter()
             .filter_map(|(_, file)| std::fs::canonicalize(file).ok())
             .collect();
@@ -95,6 +93,20 @@ impl Signex {
             confined.push(LibraryRoot::at(file), allowed);
         }
         Ok(confined)
+    }
+
+    /// The open libraries whose id is in `ids`, as roots to read (#3571).
+    pub(crate) fn session_library_roots_of(
+        &self,
+        ids: &std::collections::HashSet<Uuid>,
+    ) -> DrcLibraries {
+        DrcLibraries::open(
+            self.open_library_roots()
+                .into_iter()
+                .filter(|(id, _)| ids.contains(id))
+                .map(|(id, file)| LibraryRoot::known(id, file))
+                .collect(),
+        )
     }
 
     /// The session's open libraries, the roots a run from the GUI reads.
@@ -140,6 +152,24 @@ impl DrcLibraries {
             folders.insert(root.file.clone(), folder);
         }
         self.roots.push(root);
+    }
+
+    /// These libraries for a confined run: an open library's files stay in
+    /// its own folder, and one whose file no longer resolves is not read at
+    /// all (fail closed). Libraries already confined are kept as they are.
+    /// Blocking IO: each library file is resolved.
+    pub(crate) fn kept_to_their_folders(self) -> Self {
+        if self.folders.is_some() {
+            return self;
+        }
+        // The loop line keeps its text from before it moved here: it is an
+        // IO line (docs/architecture/io-census.md, the edit rule).
+        let session = self;
+        let mut confined = DrcLibraries::confined();
+        for root in session.roots.into_iter().filter_map(confined_open) {
+            confined.push(root.0, root.1);
+        }
+        confined
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -193,93 +223,18 @@ fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> {
     )
 }
 
-/// The models of `board`'s parts from `libraries`, and a line per model
-/// that could not be read (that part's stored height is used). Nothing is
-/// read when no library is given. Blocking IO.
-pub(crate) fn body_models(board: &PcbBoard, libraries: &DrcLibraries) -> (BodyModels, Vec<String>) {
+/// The models of `board`'s parts from `libraries`, and a catalog note per
+/// model that could not be read (that part's stored height is used). Nothing
+/// is read when no library is given. Blocking IO. Built by
+/// `footprint_model::body_models`, as `signex-batch` builds its own (#3663).
+pub(crate) fn body_models(
+    board: &PcbBoard,
+    libraries: &DrcLibraries,
+) -> (BodyModels, Vec<Translatable>) {
     if libraries.is_empty() {
         return (BodyModels::new(), Vec::new());
     }
-    let mut seen = HashSet::new();
-    let sources: Vec<FootprintSourceRef> = board
-        .footprints
-        .iter()
-        .filter_map(|f| f.library_ref.clone())
-        .filter(|source| seen.insert(source.clone()))
-        .collect();
+    let sources = footprint_model::board_model_sources(board);
     let read = libraries.read(&sources);
-    let models = read
-        .models
-        .iter()
-        .map(|(source, model)| (source.clone(), body_model(model)))
-        .collect();
-    let unread = read
-        .failures
-        .iter()
-        .map(|(source, why)| {
-            format!(
-                "DRC: the 3D model of {source} could not be read ({why}); its stored height is used"
-            )
-        })
-        .collect();
-    (models, unread)
-}
-
-/// A model as the 3D view reads it, as DRC measures it.
-fn body_model(model: &FootprintModel) -> BodyModel {
-    match model {
-        FootprintModel::Model(attached) => BodyModel::Points(
-            attached
-                .meshes
-                .iter()
-                .flat_map(|mesh| mesh.positions.iter())
-                .map(|&p| attached.point_on_footprint(p))
-                .collect(),
-        ),
-        FootprintModel::Body(body) => BodyModel::Extrusion {
-            outline: body.outline.clone(),
-            offset_z_mm: body.offset_z_mm,
-            height_mm: body.height_mm,
-        },
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use signex_library::footprint_model::{AttachedModel, BodyExtrusion, ModelMesh};
-
-    use super::*;
-
-    /// An attached model is measured where the 3D view draws it: its
-    /// offset applied and its y turned to point down the board.
-    #[test]
-    fn a_model_is_measured_where_the_3d_view_draws_it() {
-        let model = FootprintModel::Model(AttachedModel {
-            meshes: vec![ModelMesh {
-                positions: vec![[1.0, 2.0, 3.0]],
-                triangles: Vec::new(),
-                color: [1.0; 4],
-            }],
-            offset_mm: [0.5, 0.5, 1.0],
-            rotation_deg: [0.0; 3],
-        });
-        assert_eq!(
-            body_model(&model),
-            BodyModel::Points(vec![[1.5, -2.5, 4.0]])
-        );
-        let body = FootprintModel::Body(BodyExtrusion {
-            outline: None,
-            height_mm: 2.0,
-            offset_z_mm: 0.25,
-            colors: None,
-        });
-        assert_eq!(
-            body_model(&body),
-            BodyModel::Extrusion {
-                outline: None,
-                offset_z_mm: 0.25,
-                height_mm: 2.0,
-            }
-        );
-    }
+    footprint_model::body_models(&read)
 }

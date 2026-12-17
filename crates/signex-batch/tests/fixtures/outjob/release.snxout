@@ -1,0 +1,30 @@
+format = "snxout/1"
+folder = "out"
+default_profile = "Release"
+
+[[outputs]]
+name = "Schematic PDF"
+kind = "schematic_pdf"
+
+[[outputs]]
+name = "Schematic PNG"
+kind = "schematic_png"
+dpi = 36
+
+[[outputs]]
+name = "BOM"
+kind = "bom"
+
+[[outputs]]
+name = "Netlist"
+kind = "netlist"
+
+[[profiles]]
+name = "Release"
+outputs = ["Schematic PDF", "Schematic PNG", "BOM", "Netlist"]
+validate = true
+on_errors = "stop"
+on_warnings = "continue"
+zip = true
+group_folders = true
+release_folder = true

@@ -161,8 +161,9 @@ fn run_flow(tag: &str, work: &Path) -> Outputs {
 
     // Add ERC Waiver: the first finding that can be waived.
     let (waived_sheet, key, message) = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .iter()
         .find_map(|(path, found)| {
             found.iter().find_map(|v| {

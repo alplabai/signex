@@ -71,6 +71,7 @@ pub fn child_sheet_from_corners(
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     })
 }
 

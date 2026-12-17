@@ -122,7 +122,7 @@ fn list<'a>(library: &'a LibraryState, ctx: &'a PanelContext) -> Element<'a, Doc
     let filtering = !library.panel_search.trim().is_empty();
     let rows = &library.library_panel.rows;
     let look = RowLook::of(library.library_panel.row_style, frame::thumb_look(ctx));
-    let mut col: Column<Element<'a, DockMessage>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, DockMessage>> = Column::new().width(Length::Fill);
     let mut shown = 0;
     for lib in &library.open_libraries {
         if filtering && rows.visible_count(&lib.root) == 0 {
@@ -143,7 +143,7 @@ fn list<'a>(library: &'a LibraryState, ctx: &'a PanelContext) -> Element<'a, Doc
         ));
     }
     container(col)
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .width(Length::Fill)
         .boxed()
 }
@@ -187,7 +187,7 @@ fn library_row<'a>(
         .spacing(SP.s)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .height(frame::ROW_H)
     .width(Length::Fill)
     .on_press(lib_msg(PickerMsg::PanelLibraryToggled(lib.root.clone())))
@@ -228,7 +228,7 @@ fn tables<'a>(
     {
         matched.entry(table).or_default().push(index);
     }
-    let mut col: Column<Element<'a, DockMessage>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, DockMessage>> = Column::new().width(Length::Fill);
     let tables = lib.panel_tables();
     if tables.is_empty() {
         col = col.push(frame::list_note(

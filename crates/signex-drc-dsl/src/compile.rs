@@ -2,6 +2,7 @@
 //! the rule; a warning keeps it parsed but says what is not applied.
 
 use signex_drc::{CopperObject, Limit, LimitKind, NetScope, UserRule};
+use signex_i18n_ids::Translatable;
 use signex_types::format::parse_pcb_layer;
 use signex_types::violation::Severity;
 
@@ -9,7 +10,7 @@ use pcb_geom::{layer_bit, mm_to_nm};
 
 use crate::ast::*;
 use crate::table::{LimitField, RuleKind};
-use crate::{Diagnostic, Level};
+use crate::{Diagnostic, Level, messages};
 
 /// Copper layer masks for `layer == outer` / `layer == inner`.
 const OUTER: u32 = 1 | 1 << 31;
@@ -76,7 +77,7 @@ struct Checker<'a> {
 }
 
 impl Checker<'_> {
-    fn say(&mut self, level: Level, span: &Span, message: String) {
+    fn say(&mut self, level: Level, span: &Span, message: Translatable) {
         self.found.push(Diagnostic {
             level,
             rule: Some(self.rule.to_string()),
@@ -85,7 +86,7 @@ impl Checker<'_> {
         });
     }
 
-    fn error(&mut self, span: &Span, message: String) {
+    fn error(&mut self, span: &Span, message: Translatable) {
         self.say(Level::Error, span, message);
     }
 
@@ -93,7 +94,7 @@ impl Checker<'_> {
         let target = RuleKind::from_keyword(&word.text);
         if target.is_none() {
             let known: Vec<&str> = RuleKind::ALL.iter().map(|k| k.keyword()).collect();
-            let msg = format!("unknown target '{}' ({})", word.text, or_list(&known));
+            let msg = messages::unknown_target(&word.text, &known);
             self.error(&word.span, msg);
         }
         target
@@ -101,7 +102,7 @@ impl Checker<'_> {
 
     fn pair(&mut self, objects: &[Word; 2], target: Option<RuleKind>) -> Option<Pair> {
         if target.is_some_and(|t| t != RuleKind::Clearance) {
-            let msg = "'between' is for a clearance rule only".to_string();
+            let msg = messages::between_clearance_only();
             self.error(&objects[0].span, msg);
             return None;
         }
@@ -116,14 +117,11 @@ impl Checker<'_> {
                     unmeasured = true;
                     // Hole to hole and copper to the board edge have their
                     // own targets: `on hole require spacing`, `on edge`.
-                    let msg = format!(
-                        "clearance to '{}' is not checked yet; the rule is not applied",
-                        object.text
-                    );
+                    let msg = messages::object_not_checked(&object.text);
                     self.say(Level::Warning, &object.span, msg);
                 }
                 other => {
-                    let msg = format!("unknown object '{other}' (track, pad, via, hole or edge)");
+                    let msg = messages::unknown_object(other);
                     self.error(&object.span, msg);
                 }
             }
@@ -145,10 +143,7 @@ impl Checker<'_> {
                     || !matches!(c.value.text.as_str(), "TopCopper" | "BottomCopper")
             };
             if let Some(cond) = conds.iter().find(not_a_side) {
-                let msg = format!(
-                    "a {} rule takes only a 'layer' condition (TopCopper or BottomCopper)",
-                    kind.keyword()
-                );
+                let msg = messages::side_only(kind.keyword());
                 self.error(&cond.subject.span, msg);
                 return (NetScope::Board, None);
             }
@@ -156,10 +151,7 @@ impl Checker<'_> {
         if let Some(kind) = target.filter(|k| !k.is_scoped() && !k.takes_side())
             && let Some(cond) = conds.first()
         {
-            let msg = format!(
-                "a {} rule is board-wide and takes no 'when' condition",
-                kind.keyword()
-            );
+            let msg = messages::board_wide(kind.keyword());
             self.error(&cond.subject.span, msg);
             return (NetScope::Board, None);
         }
@@ -175,7 +167,7 @@ impl Checker<'_> {
                 ("class", CondOp::Is) => NetScope::Class(value),
                 ("other_class", CondOp::Is) => {
                     if other.is_some() {
-                        let msg = "a rule takes one other_class condition".to_string();
+                        let msg = messages::one_other_class();
                         self.error(&cond.subject.span, msg);
                     }
                     other = Some(cond);
@@ -183,31 +175,30 @@ impl Checker<'_> {
                 }
                 ("layer", CondOp::Is) => {
                     if layers.is_some() {
-                        let msg = "a rule takes one layer condition".to_string();
+                        let msg = messages::one_layer();
                         self.error(&cond.subject.span, msg);
                     }
                     layers = self.layer(&cond.value).or(layers);
                     continue;
                 }
                 ("class" | "other_class" | "layer", CondOp::Matches) => {
-                    let msg = format!("'{subject}' takes '==', not 'matches'");
+                    let msg = messages::is_not_matches(subject);
                     self.error(&cond.subject.span, msg);
                     continue;
                 }
                 ("region", _) => {
-                    let msg = "a region scope is not supported yet".to_string();
+                    let msg = messages::no_region();
                     self.error(&cond.subject.span, msg);
                     continue;
                 }
                 (other, _) => {
-                    let msg =
-                        format!("unknown condition '{other}' (net, class, other_class or layer)");
+                    let msg = messages::unknown_condition(other);
                     self.error(&cond.subject.span, msg);
                     continue;
                 }
             };
             if nets.is_some() {
-                let msg = "a rule takes one net, class or net pattern condition".to_string();
+                let msg = messages::one_net_scope();
                 self.error(&cond.subject.span, msg);
             }
             nets = Some(scope);
@@ -219,7 +210,7 @@ impl Checker<'_> {
         // `class == "A" and other_class == "B"`: a clearance between the
         // nets of two classes (#2398).
         if target.is_some_and(|t| t != RuleKind::Clearance) {
-            let msg = "'other_class' is for a clearance rule only".to_string();
+            let msg = messages::other_class_clearance_only();
             self.error(&other.subject.span, msg);
             return (nets, layers);
         }
@@ -228,7 +219,7 @@ impl Checker<'_> {
                 (NetScope::ClassPair(class, other.value.text.clone()), layers)
             }
             nets => {
-                let msg = "'other_class' needs a 'class' condition".to_string();
+                let msg = messages::other_class_needs_class();
                 self.error(&other.subject.span, msg);
                 (nets, layers)
             }
@@ -243,10 +234,7 @@ impl Checker<'_> {
         }
         let copper = parse_pcb_layer(&value.text).and_then(|l| l.copper());
         if copper.is_none() {
-            let msg = format!(
-                "'{}' is not a copper layer (inner, outer, or a name such as TopCopper)",
-                value.text
-            );
+            let msg = messages::not_copper(&value.text);
             self.error(&value.span, msg);
         }
         copper.map(|layer| 1 << layer_bit(layer))
@@ -269,21 +257,16 @@ impl Checker<'_> {
                     Bound::AtMost => Bound::AtLeast,
                 };
                 let msg = match LimitField::of(target, word, other) {
-                    Some(f) if f.bound() == Bound::AtLeast => {
-                        format!("'{word}' takes only '>=' (a minimum)")
-                    }
-                    Some(_) => format!("'{word}' takes only '<=' (a maximum)"),
-                    None => format!(
-                        "unknown field '{word}' for this target ({})",
-                        LimitField::words_of(target)
-                    ),
+                    Some(f) if f.bound() == Bound::AtLeast => messages::minimum_only(word),
+                    Some(_) => messages::maximum_only(word),
+                    None => messages::unknown_field(word, &LimitField::words_of(target)),
                 };
                 self.error(&ast.field.span, msg);
                 continue;
             };
             let limit = Limit::of(field.limit_kind(), nm);
             if out.iter().any(|l| l.kind() == limit.kind()) {
-                let msg = format!("'{}' is limited twice the same way", ast.field.text);
+                let msg = messages::limited_twice(&ast.field.text);
                 self.error(&ast.field.span, msg);
                 continue;
             }
@@ -305,7 +288,7 @@ impl Checker<'_> {
                 max.bound == Bound::AtMost && max.field.text == min.field.text && *max_nm < min_nm
             });
             if let Some(&(max, _)) = above {
-                let msg = format!("{} is above {}", written(min), written(max));
+                let msg = messages::min_above_max(&written(min), &written(max));
                 self.error(&min.field.span, msg);
             }
         }
@@ -321,17 +304,13 @@ impl Checker<'_> {
         let kind = limit.kind();
         if nm == 0 && !kind.zero_still_checks() {
             let msg = match kind {
-                LimitKind::MaxTrackWidth => {
-                    Some("a maximum of 0 reports every track in this rule's scope")
-                }
-                LimitKind::MaxHoleSize => {
-                    Some("a maximum of 0 reports every hole in this rule's scope")
-                }
+                LimitKind::MaxTrackWidth => Some(messages::max_track_zero()),
+                LimitKind::MaxHoleSize => Some(messages::max_hole_zero()),
                 _ if kind.is_maximum() => None,
-                _ => Some("a limit of 0 checks nothing for this rule's scope"),
+                _ => Some(messages::zero_checks_nothing()),
             };
             if let Some(msg) = msg {
-                self.say(Level::Warning, &ast.number.span, msg.to_string());
+                self.say(Level::Warning, &ast.number.span, msg);
             }
         }
         if !matches!(limit, Limit::MinClearance(_)) || nm <= CLEARANCE_WARN_NM {
@@ -339,11 +318,11 @@ impl Checker<'_> {
         }
         let mm = pcb_geom::nm_to_mm(nm);
         if nm > CLEARANCE_MAX_NM {
-            let msg = format!("a clearance of {mm} mm is over 100 mm; check the unit");
+            let msg = messages::clearance_over_max(mm);
             self.error(&ast.number.span, msg);
             return false;
         }
-        let msg = format!("a clearance of {mm} mm is over 10 mm; check the unit");
+        let msg = messages::clearance_over_warn(mm);
         self.say(Level::Warning, &ast.number.span, msg);
         true
     }
@@ -351,12 +330,12 @@ impl Checker<'_> {
     /// The limit's length in nm.
     fn length(&mut self, ast: &LimitAst) -> Option<i64> {
         let Some(unit) = &ast.unit else {
-            let msg = format!("'{}' needs a unit (mm, mil, um or nm)", ast.number.text);
+            let msg = messages::needs_unit(&ast.number.text);
             self.error(&ast.number.span, msg);
             return None;
         };
         let Some(mm_per_unit) = mm_per_unit(&unit.text) else {
-            let msg = format!("unknown unit '{}' (mm, mil, um or nm)", unit.text);
+            let msg = messages::unknown_unit(&unit.text);
             self.error(&unit.span, msg);
             return None;
         };
@@ -364,7 +343,8 @@ impl Checker<'_> {
         match mm_to_nm(value * mm_per_unit, "rule limit") {
             Ok(nm) => Some(nm),
             Err(e) => {
-                self.error(&ast.number.span, format!("not a usable length: {e}"));
+                let msg = messages::not_a_length(&e.to_string());
+                self.error(&ast.number.span, msg);
                 None
             }
         }
@@ -403,13 +383,4 @@ fn written(ast: &LimitAst) -> String {
     };
     let unit = ast.unit.as_ref().map_or("", |u| u.text.as_str());
     format!("{} {op} {}{unit}", ast.field.text, ast.number.text)
-}
-
-/// `a, b or c`.
-fn or_list(words: &[&str]) -> String {
-    match words.split_last() {
-        Some((last, [])) => (*last).to_string(),
-        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
-        None => String::new(),
-    }
 }

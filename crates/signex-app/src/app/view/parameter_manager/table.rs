@@ -9,6 +9,7 @@
 //! tables look alike.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use iced::alignment::Vertical;
 use iced::widget::scrollable::{self, Scroll, Scrollbar, Source};
@@ -25,7 +26,6 @@ use crate::app::contracts::ParameterTablePane;
 use crate::app::handlers::parameter_manager::{
     BODY_SCROLL_ID, HEADER_SCROLL_ID, REFERENCE_SCROLL_ID,
 };
-use crate::app::state::ParameterCell;
 use crate::app::{Message, ParameterManagerMsg, Signex};
 use crate::styles::{self, TypeScale};
 
@@ -363,50 +363,43 @@ fn param_header<'a>(
     .boxed()
 }
 
-/// One editable parameter cell, with the changed mark on its left.
+/// One editable parameter cell, with the changed mark on its left. `sheet`
+/// is the row's shared copy and `key` the column's: the cell's messages
+/// hold those, and copy them out only when an edit is typed.
 fn param_cell<'a>(
     app: &'a Signex,
-    sheet: &Path,
+    sheet: &Arc<Path>,
     sym: &'a Symbol,
-    key: &str,
+    key: &Arc<str>,
     width: f32,
     style: GridStyle,
     on_selected: bool,
 ) -> Element<'a, Message> {
     let m = style.metrics();
-    let shown: &str = sym.fields.get(key).map_or("", String::as_str);
-    let cell = ParameterCell {
-        sheet: Some(sheet.to_path_buf()),
-        symbol: sym.uuid,
-        key: key.to_string(),
-    };
+    let shown: &str = sym.fields.get(&**key).map_or("", String::as_str);
     let table = &app.ui_state.parameter_table;
-    let is_changed = table
-        .session
-        .original(&cell)
-        .is_some_and(|before| before.as_deref() != sym.fields.get(key).map(String::as_str));
-    let is_open = table.editing.as_ref() == Some(&cell);
+    let is_changed = (table.session.original_at(sheet, sym.uuid, key))
+        .is_some_and(|before| before.as_deref() != sym.fields.get(&**key).map(String::as_str));
+    let is_open = (table.editing.as_ref()).is_some_and(|cell| cell.is_at(sheet, sym.uuid, key));
     let symbol_uuid = sym.uuid;
-    let sheet = sheet.to_path_buf();
-    let (focus_sheet, focus_key) = (sheet.clone(), key.to_string());
-    let focus = move |is_focused| {
+    let focus = |is_focused| {
         Message::ParameterManager(ParameterManagerMsg::CellFocused {
-            sheet: focus_sheet.clone(),
+            sheet: Arc::clone(sheet),
             symbol_uuid,
-            key: focus_key.clone(),
+            key: Arc::clone(key),
             is_focused,
         })
     };
-    let edit_key = key.to_string();
+    let (edit_sheet, edit_key) = (Arc::clone(sheet), Arc::clone(key));
     let input = text_input(
         t!(app.ui_state.i18n, ids::DIALOG_PARAMETER_MANAGER_NOT_SET),
         shown,
     )
     .on_input(move |value| {
         Message::ParameterManager(ParameterManagerMsg::Edit {
-            sheet: sheet.clone(),
+            sheet: edit_sheet.to_path_buf(),
             symbol_uuid,
-            key: edit_key.clone(),
+            key: edit_key.to_string(),
             value,
         })
     })
@@ -489,8 +482,8 @@ fn sheet_column_width(size: f32, pad: f32, chars: usize) -> f32 {
 /// `show_sheet` adds a Sheet column after Reference (All sheets).
 pub(super) fn view<'a>(
     app: &'a Signex,
-    rows: &[PartRow<'a>],
-    keys: Vec<String>,
+    rows: &[PartRow<'a, '_>],
+    keys: &[String],
     width: f32,
     show_sheet: bool,
 ) -> Element<'a, Message> {
@@ -522,7 +515,7 @@ pub(super) fn view<'a>(
         .collect();
     let sheet_title = t!(i18n, ids::DIALOG_PARAMETER_MANAGER_COLUMN_SHEET).to_string();
     let sheet_width = if show_sheet {
-        let chars = longest(&sheet_title, rows.iter().map(|row| row.sheet_name.as_str()));
+        let chars = longest(&sheet_title, rows.iter().map(|row| &*row.sheet_name));
         sheet_column_width(TS.body, m.pad, chars)
     } else {
         0.0
@@ -566,6 +559,8 @@ pub(super) fn view<'a>(
     let body_width =
         sheet_width + widths.value + widths.footprint + widths.params.iter().sum::<f32>();
     let table = &app.ui_state.parameter_table;
+    // One shared copy of each column's key, for its cells' messages.
+    let shared_keys: Vec<Arc<str>> = keys.iter().map(|key| Arc::from(key.as_str())).collect();
     for part in rows {
         let sym = part.symbol;
         let is_editing = table.is_editing_row(part.sheet, sym.uuid);
@@ -612,11 +607,12 @@ pub(super) fn view<'a>(
             mono(),
             m,
         ));
-        for (key, w) in keys.iter().zip(&widths.params) {
+        for (key, w) in shared_keys.iter().zip(&widths.params) {
             let cell = if part.is_closed {
                 closed_param_cell(app, part.sheet, part.symbol, key, *w, row_style)
             } else {
-                param_cell(app, part.sheet, part.symbol, key, *w, style, is_editing)
+                let sheet = &part.sheet_path;
+                param_cell(app, sheet, part.symbol, key, *w, style, is_editing)
             };
             cells.push(cell);
         }

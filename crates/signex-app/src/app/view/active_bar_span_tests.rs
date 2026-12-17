@@ -15,7 +15,7 @@ use super::*;
 use crate::active_bar::{ActiveBarMenu, ActiveBarMsg, BarSpan};
 use crate::app::{SymbolDocument, TabInfo, TabKind};
 use crate::dock::{DOCK_HANDLE, DockMessage, PanelPosition};
-use crate::layout_probe::{lay_out_texts, messages_for_events};
+use crate::layout_probe::{LaidOutText, lay_out_texts, messages_for_events};
 use crate::library::editor::symbol::SymActiveBarMenu;
 use crate::library::messages::{LibraryMessage, PrimitiveEdit, SymbolEditorMsg, SymbolToolMsg};
 
@@ -476,6 +476,81 @@ fn the_symbol_bars_last_control_takes_a_press_in_a_narrow_window() {
     let (left, width, _) = symbol_bar(&app, main);
     assert_whole_in_window(left, width, app.active_bar_span(main), NARROW);
     assert_place_pin_takes_a_press(&app, main, NARROW);
+}
+
+/// The symbol editor with its Filter card open: the card's texts laid out
+/// in `window`, and the window x of the Filter button.
+fn symbol_filter_card(window: Size) -> (Signex, iced::window::Id, Vec<LaidOutText>, f32) {
+    let (mut app, main) = symbol_app(window, Docks::Open);
+    app.document_state
+        .symbol_editors
+        .get_mut(&PathBuf::from(SYMBOL))
+        .expect("the editor")
+        .gui
+        .active_bar_menu = Some(SymActiveBarMenu::Filter);
+    let filter = symbol_items(&app)
+        .iter()
+        .position(|item| {
+            matches!(
+                item,
+                ActiveBarItem::Button(button) if matches!(
+                    &button.on_right_press,
+                    Some(LibraryMessage::PrimitiveEditorEvent {
+                        msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ToggleActiveBarMenu(
+                            SymActiveBarMenu::Filter
+                        )),
+                        ..
+                    })
+                )
+            )
+        })
+        .expect("the Filter trigger");
+    let (_, _, slots) = symbol_bar(&app, main);
+    let trigger = slots[filter];
+    let texts = {
+        let mut layers = app.symbol_editor_active_bar_overlay(main);
+        assert_eq!(layers.len(), 2, "the bar and its open dropdown");
+        lay_out_texts(layers.remove(1), window)
+    };
+    assert!(!texts.is_empty(), "the Filter card has rows");
+    (app, main, texts, trigger)
+}
+
+/// #3328: the Filter card, sized by its content, is placed by its laid-out
+/// width: under its button and ending on the canvas.
+#[test]
+fn the_symbol_filter_card_ends_on_the_canvas_under_its_button() {
+    let (app, main, texts, trigger) = symbol_filter_card(WINDOW);
+    let span = app.active_bar_span(main);
+    let right = span.x + span.width - crate::active_bar::PANEL_EDGE_MARGIN;
+    for text in &texts {
+        assert!(
+            text.bounds.x >= trigger,
+            "{:?} at {:?} is left of the trigger at {trigger}",
+            text.text,
+            text.bounds
+        );
+        assert!(
+            text.bounds.x + text.bounds.width <= right,
+            "{:?} at {:?} runs past the canvas edge {right}",
+            text.text,
+            text.bounds
+        );
+    }
+}
+
+/// #3328: in a window too narrow for the bar beside the docks, the Filter
+/// card stays inside the window.
+#[test]
+fn the_symbol_filter_card_stays_in_a_narrow_window() {
+    let (_app, _main, texts, _trigger) = symbol_filter_card(NARROW);
+    for text in &texts {
+        assert!(text.bounds.x >= 0.0, "{text:?} off the left edge");
+        assert!(
+            text.bounds.x + text.bounds.width <= NARROW.width,
+            "{text:?} off the right edge"
+        );
+    }
 }
 
 /// The Shapes dropdown opens under its own button, not centred in the

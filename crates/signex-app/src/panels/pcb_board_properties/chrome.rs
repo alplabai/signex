@@ -13,6 +13,7 @@ use signex_widgets::property_illustration::{FieldId, IllustrationHover, Illustra
 use signex_widgets::{Label, button, checkbox, text, text_input};
 
 use super::super::form_look;
+use super::super::search_needle::SearchNeedle;
 use super::super::section_header::{SectionHeader, section_header};
 use super::super::{PROPERTY_LABEL_COLUMN, PanelContext, PanelMsg};
 use super::PcbBoardMsg;
@@ -81,7 +82,7 @@ pub(super) struct Form<'a> {
     pub ctx: &'a PanelContext,
     pub i18n: &'a I18n,
     /// The search text folded for matching; empty keeps every row.
-    needle: String,
+    needle: SearchNeedle,
     /// The field the pointer is over, in a row or on the illustration.
     hover: &'a IllustrationHover,
 }
@@ -92,7 +93,7 @@ impl<'a> Form<'a> {
         Self {
             ctx,
             i18n,
-            needle: i18n.fold_for_search(search.trim()),
+            needle: SearchNeedle::new(i18n, search),
             hover,
         }
     }
@@ -122,7 +123,7 @@ impl<'a> Form<'a> {
     }
 
     pub fn matches(&self, label: &str) -> bool {
-        self.needle.is_empty() || self.i18n.fold_for_search(label).contains(&self.needle)
+        self.needle.finds(self.i18n, label)
     }
 
     /// Whether a search is typed: sections then open on their matches.
@@ -512,14 +513,17 @@ impl<'a> Form<'a> {
 
     /// [`Self::input`] that also applies what was typed when the field
     /// loses focus (#3477): a click elsewhere or Tab is not a lost edit.
+    /// Esc sends `escaped` ahead of the blur, so the draft is dropped
+    /// before the blur could apply it (#3519).
     pub fn input_applied_on_leave(
         &self,
         placeholder: Localized,
         value: String,
         typed: impl Fn(String) -> PanelMsg + 'a,
         submitted: PanelMsg,
+        escaped: PanelMsg,
     ) -> Element<'a, PanelMsg> {
-        text_input(placeholder, value)
+        let input = text_input(placeholder, value)
             .size(TS.body)
             .padding([SP.xs, SP.s])
             .on_input(typed)
@@ -527,7 +531,10 @@ impl<'a> Form<'a> {
             .on_blur(submitted)
             .style(form_look::text_input_style)
             .width(Length::Fill)
-            .boxed()
+            .boxed();
+        signex_widgets::focused_escape::FocusedEscape::new(input, escaped)
+            .ahead_of_blur()
+            .into()
     }
 
     /// A text field that sends what is typed and Enter.

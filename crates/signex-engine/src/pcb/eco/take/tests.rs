@@ -415,6 +415,32 @@ fn added_parts_stack_down_the_right_edge_clear_of_everything() {
     }
 }
 
+/// #3909: many parts placed on one sheet resume where the last search for
+/// the same pad count stopped instead of testing every taken spot again
+/// from the top; the spots are the same as a search from the top each time.
+#[test]
+fn the_edge_placer_tests_each_taken_spot_once() {
+    const PARTS: usize = 150;
+    let sheet = sheet();
+    let mut resumed = place::EdgePlacer::new(&sheet);
+    let mut from_top = place::EdgePlacer::new(&sheet);
+    for _ in 0..PARTS {
+        from_top.forget_resume();
+        assert_eq!(resumed.place(2), from_top.place(2));
+    }
+    // About eight spots a part: the one taken last, six rows under its
+    // fields, then the free one; a column change adds a few.
+    assert!(resumed.probes <= 10 * PARTS, "{} spots", resumed.probes);
+    assert!(from_top.probes > 10 * PARTS, "{} spots", from_top.probes);
+
+    let mut resumed = place::EdgePlacer::new(&sheet);
+    let mut from_top = place::EdgePlacer::new(&sheet);
+    for pads in [2, 6, 2, 1, 6, 2, 9, 2].into_iter().cycle().take(PARTS) {
+        from_top.forget_resume();
+        assert_eq!(resumed.place(pads), from_top.place(pads), "{pads} pads");
+    }
+}
+
 #[test]
 fn a_board_part_with_a_designator_the_schematic_has_is_blocked() {
     let mut board = the_board(None);
@@ -465,6 +491,103 @@ fn a_pin_moves_to_the_board_net_with_its_own_wire_run() {
     assert!(
         edited.labels.iter().any(|l| l.uuid == u(SCL)),
         "others stay"
+    );
+}
+
+/// R1 alone on the board, pad 1 on the board net `VCC`.
+fn vcc_board() -> PcbBoard {
+    let mut r1 = board_fp(0xa1, "R1", "10k", &[R1], &r0603(), (10.0, 10.0));
+    r1.pads[0].net = Some(PadNet {
+        number: 2,
+        name: "VCC".into(),
+    });
+    board(vec![r1])
+}
+
+/// #3682, the required case: an in-sync design (board net `VCC`, the
+/// schematic's `VCC` label on R1's pin) plus one padded `" VCC "` label on
+/// the same net. Everything the take reads is derived from the netlist, as
+/// Update Schematic derives it; nothing is taken.
+#[test]
+fn an_in_sync_design_with_one_padded_label_takes_nothing() {
+    let mut sheet = sheet();
+    sheet.labels[0].text = "VCC".into();
+    sheet.labels.push(Label {
+        uuid: u(0x52),
+        ..Label::new(" VCC ", Point::new(36.83, 50.8), LabelType::Net)
+    });
+    let netlist = signex_net::build_netlist(&sheet);
+    let mut pin_nets = HashMap::new();
+    for net in &netlist.nets {
+        for t in &net.terminals {
+            pin_nets.insert((root(), t.symbol, t.pin.clone()), net.name.clone());
+        }
+    }
+    let net_of_wire = |wire| (netlist.nets.iter()).find(|n| n.wires.contains(&wire));
+    let label_nets: HashMap<_, String> = (sheet.labels.iter())
+        .filter_map(|l| {
+            let net = net_of_wire(signex_net::wire_at_point(&sheet, &l.position)?)?;
+            Some((l.uuid, net.name.clone()))
+        })
+        .collect();
+    let net_names: HashSet<String> = netlist.nets.iter().map(|n| n.name.clone()).collect();
+    assert!(
+        net_names.contains("VCC"),
+        "the net shows VCC: {net_names:?}"
+    );
+    let board = vcc_board();
+    let sheets = [TakeSheet {
+        placement: root(),
+        sheet: &sheet,
+        shared: false,
+        label_nets,
+    }];
+    let list = diff_takes(&TakeInput {
+        board: &board,
+        parts: &parts(),
+        sheets: &sheets,
+        net_names: &net_names,
+        pin_nets: &pin_nets,
+    });
+    // `diff_takes` lists a removal for each part it is handed, so R1's row
+    // is the fixture's; no pad, label or added-part row is taken.
+    assert!(
+        list.rows.iter().all(TakeRow::removes_part),
+        "{:?}",
+        list.rows
+    );
+}
+
+/// #3682: a net whose labels are all padded shows `" VCC "`; the board
+/// keeps `VCC`. That is the same net, so nothing is taken: no pin move, no
+/// new label, no detach.
+#[test]
+fn a_padded_spelling_of_the_board_net_takes_nothing() {
+    let mut sheet = sheet();
+    sheet.labels[0].text = " VCC".into();
+    sheet.labels[1].text = " VCC ".into();
+    let board = vcc_board();
+    let sheets = [TakeSheet {
+        placement: root(),
+        sheet: &sheet,
+        shared: false,
+        label_nets: HashMap::from([(u(SDA), " VCC ".into()), (u(SCL), " VCC ".into())]),
+    }];
+    let net_names: HashSet<String> = [" VCC ".into()].into();
+    let pin_nets = HashMap::from([((root(), u(R1), "1".to_string()), " VCC ".to_string())]);
+    let list = diff_takes(&TakeInput {
+        board: &board,
+        parts: &parts(),
+        sheets: &sheets,
+        net_names: &net_names,
+        pin_nets: &pin_nets,
+    });
+    // `diff_takes` lists a removal for each part it is handed, so R1's row
+    // is the fixture's; no pad, label or added-part row is taken.
+    assert!(
+        list.rows.iter().all(TakeRow::removes_part),
+        "{:?}",
+        list.rows
     );
 }
 

@@ -7,10 +7,10 @@
 //! reference picker under the cursor's line while it is open (#3100, Q32),
 //! else the peek of the first error under its line (#3101, Q31).
 
-use iced::advanced::text::{self as core_text, highlighter};
+use iced::advanced::text as core_text;
 use iced::widget::text::LineHeight;
 use iced::widget::{Column, Space, Stack, column, container, row, scrollable, text_editor};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{ids, t};
 use signex_notebook::{Diagnostic, DiagnosticSeverity, Token};
 use signex_widgets::{button, text};
@@ -20,8 +20,12 @@ use crate::app::notebook_tab::fold::clipboard_binding;
 use crate::app::notebook_tab::highlighter::{NotebookHighlighter, Paint, Paints};
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, NotebookText};
+use crate::kit::inset;
+use crate::kit::surface::{framed, rounded_fill};
+use crate::kit::tab_faces::{bare_editor, tinted_radius};
+use crate::kit::view_faces::span_look;
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, Radii, ti};
+use crate::styles::{Radii, ti};
 
 /// Line height of the code and its gutter, in em of the text size.
 const LINE_EM: f32 = 1.3;
@@ -67,13 +71,26 @@ pub(in crate::app::notebook_tab) fn marks(
     tab: &NotebookTab,
 ) -> Vec<(usize, Mark)> {
     let mut marks: Vec<(usize, Mark)> = Vec::new();
-    for problem in main_problems(tab) {
-        let Some(line) = doc.body_line(problem.line) else {
-            continue;
-        };
+    let typst = main_problems(tab).map(|problem| {
         let mark = match problem.severity {
             DiagnosticSeverity::Error => Mark::Error,
             DiagnosticSeverity::Warning => Mark::Warning,
+        };
+        (problem.line, mark)
+    });
+    // #3522: a timing block that does not read is red; one not drawn, an
+    // ignored argument or a reader warning is amber (Caner #3).
+    let timing = super::timing::main_notes(tab).map(|note| {
+        let mark = if note.is_error() {
+            Mark::Error
+        } else {
+            Mark::Warning
+        };
+        (note.line, mark)
+    });
+    for (file_line, mark) in typst.chain(timing) {
+        let Some(line) = doc.body_line(file_line) else {
+            continue;
         };
         match marks.iter_mut().find(|(held, _)| *held == line) {
             Some((_, held)) if *held == Mark::Warning => *held = mark,
@@ -173,7 +190,25 @@ fn anchored<'a>(look: Look<'a>, tab: &'a NotebookTab, text: &NotebookText) -> Op
             room: super::picker::CARD_LINES,
         });
     }
-    let (line, card) = peek(look, tab)?;
+    if let Some(open) = &tab.timing.completion {
+        let column = text
+            .content
+            .line(open.line)
+            .and_then(|typed| {
+                typed
+                    .text
+                    .get(..open.start)
+                    .map(|before| before.chars().count())
+            })
+            .unwrap_or(0);
+        return Some(Anchored {
+            card: super::timing::completion_card(look, open),
+            line: text.folds.shown_line(open.line),
+            left: SP.m + column.min(PICKER_MAX_COLUMN) as f32 * TS.body * MONO_ADVANCE_EM,
+            room: super::timing::COMPLETION_LINES,
+        });
+    }
+    let (line, card) = peek(look, tab).or_else(|| timing_peek(look, tab))?;
     Some(Anchored {
         card,
         line: text.folds.shown_line(line),
@@ -211,6 +246,8 @@ fn code<'a>(
     // (#2977): no line break then. Outside a cell Shift+Enter types one
     // (Caner, 2026-11-28).
     let in_cell = tab.cursor_in_cell(look.doc);
+    // #3522: while the `#wav…` completion is open its keys are its own.
+    let completing = tab.timing.completion.is_some();
     let shown = folds.editor(&text.content);
     let folding = folds.is_folding();
     let editor = text_editor(shown)
@@ -220,6 +257,12 @@ fn code<'a>(
         })
         .key_binding(move |press| {
             if crate::app::notebook_cells::keys::editor_skips(&press.key, press.modifiers, in_cell)
+                || crate::app::notebook_tab::keys::completion_key(
+                    &press.key,
+                    press.modifiers,
+                    completing,
+                )
+                .is_some()
             {
                 return None;
             }
@@ -229,19 +272,16 @@ fn code<'a>(
         .font(mono())
         .size(TS.body)
         .line_height(LineHeight::Relative(LINE_EM))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .wrapping(core_text::Wrapping::None)
         .height(Length::Shrink)
-        .style(move |_: &Theme, _| text_editor::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder,
-            value,
-            selection,
-        })
+        .style(bare_editor(placeholder, value, selection))
         .highlight_with::<NotebookHighlighter>(
             Paints::new(text.highlights.clone(), tab.find.as_ref()).shown(folds.shown_lines()),
-            move |paint: Paint, _: &Theme| colours.style(paint),
+            move |paint: Paint, _: &Theme| {
+                let (color, font) = colours.span(paint);
+                span_look(Some(color), font)
+            },
         );
     let lines = shown.line_count().max(1);
     // The block a badge or Open in notebook landed on, for two seconds.
@@ -256,7 +296,8 @@ fn code<'a>(
             .is_some_and(|(first, last)| (first..=last).contains(&line))
     };
     let mut wash: Column<Element<'a, NotebookMsg>> = Column::new();
-    let mut gutter: Column<Element<'a, NotebookMsg>> = Column::new().padding([0.0, SP.s]);
+    let mut gutter: Column<Element<'a, NotebookMsg>> =
+        Column::new().padding(inset::horizontal(SP.s));
     for line in 0..lines {
         let body_line = folds.text_line(line);
         let mark = super::fold::worst(&marks, line);
@@ -304,6 +345,9 @@ fn code<'a>(
         .push(base)
         .push_under(wash.boxed())
         .width(Length::Fill);
+    if let Some(marks) = squiggles(look, tab, text, line_px) {
+        code = code.push(marks);
+    }
     if let Some(card) = anchored {
         let at = Padding {
             top: (card.line + 1) as f32 * line_px,
@@ -319,7 +363,7 @@ fn code<'a>(
                 .boxed(),
         );
     }
-    let mut rows: Column<Element<'a, NotebookMsg>> = Column::new().padding([SP.s, 0.0]);
+    let mut rows: Column<Element<'a, NotebookMsg>> = Column::new().padding(inset::vertical(SP.s));
     if look.doc.header_lines > 0 {
         rows = rows.push(header_row(look, tab, line_px));
     }
@@ -337,16 +381,7 @@ fn code<'a>(
             .height(Length::Fill),
     )
     .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(field)),
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(framed(Some(field), line, Radii::GRAPHITE.control))
     .boxed()
 }
 
@@ -367,14 +402,7 @@ fn gutter_row<'a>(
     let mark = container(Space::new())
         .width(dot)
         .height(dot)
-        .style(move |_: &Theme| container::Style {
-            background: colour.map(Background::Color),
-            border: Border {
-                radius: (dot / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(rounded_fill(colour, dot / 2.0));
     let ink = colour.unwrap_or(r.ink4);
     row![
         mark.boxed(),
@@ -413,7 +441,7 @@ fn header_row<'a>(look: Look<'a>, _tab: &NotebookTab, line_px: f32) -> Element<'
             .boxed(),
     ]
     .spacing(SP.m)
-    .padding([0.0, SP.s])
+    .padding(inset::horizontal(SP.s))
     .height(line_px)
     .align_y(Alignment::Center)
     .boxed()
@@ -445,17 +473,44 @@ fn peek<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<(usize, Element<'a, 
     let card = container(row![lines.width(Length::Fill).boxed(), go.boxed()].spacing(SP.s))
         .padding([SP.s, SP.m])
         .width(Length::Fill.max(TS.body * PEEK_EMS))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tinted_radius(fill, ink, Radii::GRAPHITE.control))
         .boxed();
     Some((line, card))
+}
+
+/// The peek of the first timing note of the notebook file (#3522), a
+/// source that does not read before a block that is not drawn, with the
+/// 0-based body line it is drawn under.
+fn timing_peek<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+) -> Option<(usize, Element<'a, NotebookMsg>)> {
+    let note = super::timing::main_notes(tab)
+        .find(|note| note.is_error())
+        .or_else(|| super::timing::main_notes(tab).next())?;
+    let line = look.doc.body_line(note.line)?;
+    Some((line, super::timing::note_peek(look, note)))
+}
+
+/// The wavy underline under the column of each timing block that does not
+/// read (#3522), over the code; `None` when there is none.
+fn squiggles<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    text: &NotebookText,
+    line_px: f32,
+) -> Option<Element<'a, NotebookMsg>> {
+    let advance = TS.body * MONO_ADVANCE_EM;
+    let marks: Vec<Element<'a, NotebookMsg>> = super::timing::main_notes(tab)
+        .filter(|note| note.is_error())
+        .filter_map(|note| {
+            let line = text.folds.shown_line(look.doc.body_line(note.line)?);
+            let top = (line + 1) as f32 * line_px;
+            let left = SP.m + note.column.saturating_sub(1) as f32 * advance;
+            Some(super::timing::squiggle_at(look, top, left, advance))
+        })
+        .collect();
+    (!marks.is_empty()).then(|| Stack::with_children(marks).boxed())
 }
 
 /// The Problems strip: every problem of the newest compile with its
@@ -482,7 +537,14 @@ fn problems<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg
         title = title.push(text(at).size(TS.caption).color(r.ink3).boxed());
     }
     let mut strip: Column<Element<'a, NotebookMsg>> = column![title.boxed()].spacing(SP.xs);
-    if all.is_empty() {
+    // #3522: the timing blocks' problems follow the compile's own.
+    let rows: Vec<Element<'a, NotebookMsg>> = all
+        .iter()
+        .map(|problem| problem_row(look, problem))
+        .chain(super::timing::all_notes(tab).map(|note| super::timing::note_row(look, note)))
+        .collect();
+    let count = rows.len();
+    if count == 0 {
         strip = strip.push(
             text(look.t(ids::NOTEBOOK_TAB_NO_PROBLEMS))
                 .size(TS.caption)
@@ -490,12 +552,11 @@ fn problems<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg
                 .boxed(),
         );
     }
-    for problem in all.iter().take(PROBLEM_ROWS) {
-        strip = strip.push(problem_row(look, problem));
+    for line in rows.into_iter().take(PROBLEM_ROWS) {
+        strip = strip.push(line);
     }
-    if all.len() > PROBLEM_ROWS {
-        let more =
-            t!(look.i18n, ids::NOTEBOOK_TAB_PROBLEMS_MORE, "count" => all.len() - PROBLEM_ROWS);
+    if count > PROBLEM_ROWS {
+        let more = t!(look.i18n, ids::NOTEBOOK_TAB_PROBLEMS_MORE, "count" => count - PROBLEM_ROWS);
         strip = strip.push(text(more).size(TS.caption).color(r.ink3).boxed());
     }
     strip.boxed()
@@ -520,7 +581,7 @@ fn problem_row<'a>(look: Look<'a>, problem: &Diagnostic) -> Element<'a, Notebook
     .spacing(SP.s);
     let in_main = problem.file == MAIN_FILE && problem.line > 0;
     button(face)
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .width(Length::Fill)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press_maybe(in_main.then_some(NotebookMsg::LinePicked {
@@ -565,13 +626,14 @@ impl Colours {
         }
     }
 
-    fn style(self, paint: Paint) -> highlighter::Style {
+    /// A paint's colour and font style.
+    fn span(self, paint: Paint) -> (Color, Option<iced::font::Style>) {
         let token = match paint {
             Paint::Typst(token) => token,
-            Paint::Found => return plain(self.found),
-            Paint::Current => return plain(self.current),
+            Paint::Found => return (self.found, None),
+            Paint::Current => return (self.current, None),
         };
-        let (color, font) = match token {
+        match token {
             Token::Heading => (self.heading, None),
             Token::Function => (self.function, None),
             Token::Reference => (self.reference, None),
@@ -582,18 +644,7 @@ impl Colours {
             Token::Comment => (self.comment, Some(iced::font::Style::Italic)),
             Token::Keyword => (self.keyword, None),
             Token::Emphasis => (self.heading, Some(iced::font::Style::Italic)),
-        };
-        highlighter::Style {
-            color: Some(color),
-            style: font,
         }
-    }
-}
-
-fn plain(color: Color) -> highlighter::Style {
-    highlighter::Style {
-        color: Some(color),
-        style: None,
     }
 }
 

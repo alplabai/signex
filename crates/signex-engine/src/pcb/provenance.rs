@@ -5,9 +5,12 @@
 
 use std::sync::Arc;
 
-use super::{BoardEngine, BoardItemId, BoardPatch, BoardPatchKind};
+use signex_types::pcb::PcbBoard;
+
+use super::{BoardCommandError, BoardEngine, BoardItemId, BoardPatch, BoardPatchKind};
 use crate::provenance::{
-    AppliedStep, ObjectChanges, ObjectRef, StepMark, StepProvenance, StepStamp,
+    AppliedStep, ObjectChanges, ObjectRef, RevisionDropped, RevisionPoint, StepMark,
+    StepProvenance, StepStamp, revision_point,
 };
 
 /// One board step's stamp and the objects it added, changed and removed.
@@ -82,6 +85,47 @@ impl BoardEngine {
             })
             .collect()
     }
+
+    /// The board as it was at `revision` (#3915): `None` when it still is
+    /// (no applied step is newer), else the state the newest applied step at
+    /// or below `revision` left, made by running the undo steps of the newer
+    /// ones, newest first, on a copy. Reads the history only; the rule is
+    /// `docs/PROVENANCE.md`, "Restoring a revision".
+    pub fn board_at_revision(
+        &self,
+        revision: u64,
+    ) -> Result<Option<PcbBoard>, BoardAtRevisionError> {
+        let steps = self.undo_steps();
+        let position = self.position();
+        let oldest = position.saturating_sub(steps.len());
+        let applied = (oldest + 1..position + 1)
+            .map(|at| (self.stamps.get(&at)).map_or(0, |step| step.stamp.applied_at()));
+        let at = match revision_point(applied, oldest > 0, revision) {
+            Ok(RevisionPoint::Now) => return Ok(None),
+            Ok(RevisionPoint::Before(at)) => at,
+            Err(RevisionDropped) => return Err(BoardAtRevisionError::Dropped),
+        };
+        let mut board = self.board().clone();
+        for step in steps[at..].iter().rev() {
+            for command in step.iter().cloned() {
+                command
+                    .apply(&mut board)
+                    .map_err(BoardAtRevisionError::Replay)?;
+            }
+        }
+        Ok(Some(board))
+    }
+}
+
+/// Why [`BoardEngine::board_at_revision`] has no board to give.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum BoardAtRevisionError {
+    /// The revision is older than every step the undo depth kept.
+    #[error("the revision is older than the undo steps the board keeps")]
+    Dropped,
+    /// An undo step did not run on the copy.
+    #[error("an undo step did not run: {0}")]
+    Replay(BoardCommandError),
 }
 
 /// The objects a step's patches name: an item added, restored or deleted, an
@@ -106,7 +150,8 @@ fn board_changes(patches: &[BoardPatch]) -> ObjectChanges {
             | BoardPatchKind::FootprintLockSet
             | BoardPatchKind::FootprintPropertySet
             | BoardPatchKind::FootprintComponentSet
-            | BoardPatchKind::ItemsLockSet => changes.changed.extend(items),
+            | BoardPatchKind::ItemsLockSet
+            | BoardPatchKind::RingsSet => changes.changed.extend(items),
             BoardPatchKind::OutlineReplaced => setting(&mut changes, "outline"),
             BoardPatchKind::BoardSketchReplaced => setting(&mut changes, "sketch"),
             BoardPatchKind::GridChanged => setting(&mut changes, "grid"),
@@ -115,6 +160,7 @@ fn board_changes(patches: &[BoardPatch]) -> ObjectChanges {
             BoardPatchKind::LayerStackChanged => setting(&mut changes, "layer_stack"),
             BoardPatchKind::GraphicsChanged => setting(&mut changes, "drawings"),
             BoardPatchKind::PanelChanged => setting(&mut changes, "panel"),
+            BoardPatchKind::BoardReplaced => setting(&mut changes, "contents"),
             BoardPatchKind::NetsChanged => {
                 setting(&mut changes, "nets");
                 changes.changed.extend(items);

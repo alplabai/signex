@@ -2,7 +2,7 @@
 //! binary writes the board's files into a folder of the project, answers
 //! with each file's kind and SHA-256, and needs the `export` capability.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

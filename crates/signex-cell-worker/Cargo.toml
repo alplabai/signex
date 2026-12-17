@@ -29,3 +29,8 @@ libc = "0.2"
 
 [profile.release]
 strip = "symbols"
+
+# Outside the root workspace, so no gate reads it: a process entry point
+# (its own main, confinement and runtime wiring), nothing depends on it.
+[package.metadata.signex]
+role = "app"

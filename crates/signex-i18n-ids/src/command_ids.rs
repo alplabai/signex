@@ -102,8 +102,6 @@ define_ids! {
         CMD_OPEN_PREFERENCES = "cmd-open-preferences";
         CMD_MENU_OPEN_PREFERENCES = "cmd-menu-open-preferences";
         CMD_OPEN_SCHEMATIC_PREFERENCES = "cmd-open-schematic-preferences";
-        CMD_KEYMAP_ASSIGN = "cmd-keymap-assign";
-        CMD_KEYMAP_CLEAR = "cmd-keymap-clear";
         CMD_PASTE = "cmd-paste";
         CMD_PASTE_ARRAY = "cmd-paste-array";
         CMD_PASTE_SPECIAL = "cmd-paste-special";
@@ -126,6 +124,7 @@ define_ids! {
         CMD_REPORT_MANAGER_BOM = "cmd-report-manager-bom";
         CMD_RESET_LOCAL_COORDINATES = "cmd-reset-local-coordinates";
         CMD_RESOLVE = "cmd-resolve";
+        CMD_RESTORE_REVISIONS = "cmd-restore-revisions";
         CMD_REVERT = "cmd-revert";
         CMD_ROTATE_CLOCKWISE = "cmd-rotate-clockwise";
         CMD_MENU_ROTATE_CLOCKWISE = "cmd-menu-rotate-clockwise";
@@ -141,6 +140,8 @@ define_ids! {
         CMD_MENU_SAVE_PROJECT_AS = "cmd-menu-save-project-as";
         CMD_IMPORT_LIBRARY = "cmd-import-library";
         CMD_MENU_IMPORT_LIBRARY = "cmd-menu-import-library";
+        CMD_IMPORT_PIN_ASSIGNMENTS = "cmd-import-pin-assignments";
+        CMD_MENU_IMPORT_PIN_ASSIGNMENTS = "cmd-menu-import-pin-assignments";
         CMD_SELECT_ALL = "cmd-select-all";
         CMD_MENU_SELECT_ALL = "cmd-menu-select-all";
         CMD_SELECT_EXPAND_CONNECTION = "cmd-select-expand-connection";
@@ -203,6 +204,7 @@ define_ids! {
         CMD_TOGGLE_PROPERTIES_PANEL = "cmd-toggle-properties-panel";
         CMD_TOGGLE_SCHEMATIC_FILTER_PANEL = "cmd-toggle-schematic-filter-panel";
         CMD_TOGGLE_SCHEMATIC_LIST_PANEL = "cmd-toggle-schematic-list-panel";
+        CMD_OPEN_ANNOTATIONS_PANEL = "cmd-open-annotations-panel";
         CMD_TOGGLE_SEARCH_PANEL = "cmd-toggle-search-panel";
         CMD_TOGGLE_SELECTION = "cmd-toggle-selection";
         CMD_MENU_TOGGLE_SELECTION = "cmd-menu-toggle-selection";
@@ -472,6 +474,10 @@ define_ids! {
         CMD_MENU_PLACE_TEXT_STRING = "cmd-menu-place-text-string";
         CMD_PLACE_TEXT_FRAME = "cmd-place-text-frame";
         CMD_MENU_PLACE_TEXT_FRAME = "cmd-menu-place-text-frame";
+        // #3522: a timing diagram on the sheet, and its source and place.
+        CMD_PLACE_TIMING_DIAGRAM = "cmd-place-timing-diagram";
+        CMD_MENU_PLACE_TIMING_DIAGRAM = "cmd-menu-place-timing-diagram";
+        CMD_SET_TIMING_DIAGRAM = "cmd-set-timing-diagram";
         CMD_PLACE_NOTE = "cmd-place-note";
         CMD_MENU_PLACE_NOTE = "cmd-menu-place-note";
         CMD_DRAW_ARC = "cmd-draw-arc";
@@ -524,6 +530,8 @@ define_ids! {
         CMD_RELINK_IMAGE = "cmd-relink-image";
         CMD_SHOW_IMAGE_IN_FOLDER = "cmd-show-image-in-folder";
         CMD_LIST_IMAGE_ASSETS = "cmd-list-image-assets";
+        CMD_BIND_TIMING_LANE = "cmd-bind-timing-lane";
+        CMD_QUERY_TIMING_DIAGRAMS = "cmd-query-timing-diagrams";
         CMD_SHOW_PROJECT_IN_FOLDER = "cmd-show-project-in-folder";
         CMD_COPY_PROJECT_PATH = "cmd-copy-project-path";
         CMD_REMOVE_RECENT_PROJECT = "cmd-remove-recent-project";
@@ -681,6 +689,10 @@ define_ids! {
         CMD_MENU_ADD_TEARDROPS = "cmd-menu-add-teardrops";
         CMD_REMOVE_TEARDROPS = "cmd-remove-teardrops";
         CMD_MENU_REMOVE_TEARDROPS = "cmd-menu-remove-teardrops";
+        CMD_REMOVE_UNUSED_PAD_SHAPES = "cmd-remove-unused-pad-shapes";
+        CMD_MENU_REMOVE_UNUSED_PAD_SHAPES = "cmd-menu-remove-unused-pad-shapes";
+        CMD_RESTORE_PAD_SHAPES = "cmd-restore-pad-shapes";
+        CMD_MENU_RESTORE_PAD_SHAPES = "cmd-menu-restore-pad-shapes";
         CMD_SET_TEARDROP_RULE = "cmd-set-teardrop-rule";
         CMD_SET_PAD_TEARDROP = "cmd-set-pad-teardrop";
         CMD_SET_POUR_PROPERTIES = "cmd-set-pour-properties";
@@ -712,6 +724,18 @@ define_ids! {
         CMD_MENU_PLACE_BOARD_DIMENSION_VERTICAL = "cmd-menu-place-board-dimension-vertical";
         CMD_PLACE_BOARD_DIMENSION_RADIAL = "cmd-place-board-dimension-radial";
         CMD_MENU_PLACE_BOARD_DIMENSION_RADIAL = "cmd-menu-place-board-dimension-radial";
+        CMD_PLACE_BOARD_DIMENSION_DIAMETER = "cmd-place-board-dimension-diameter";
+        CMD_MENU_PLACE_BOARD_DIMENSION_DIAMETER = "cmd-menu-place-board-dimension-diameter";
+        CMD_PLACE_BOARD_DIMENSION_ANGULAR = "cmd-place-board-dimension-angular";
+        CMD_MENU_PLACE_BOARD_DIMENSION_ANGULAR = "cmd-menu-place-board-dimension-angular";
+        CMD_PLACE_BOARD_DIMENSION_BASELINE = "cmd-place-board-dimension-baseline";
+        CMD_MENU_PLACE_BOARD_DIMENSION_BASELINE = "cmd-menu-place-board-dimension-baseline";
+        CMD_PLACE_BOARD_DIMENSION_DATUM = "cmd-place-board-dimension-datum";
+        CMD_MENU_PLACE_BOARD_DIMENSION_DATUM = "cmd-menu-place-board-dimension-datum";
+        CMD_PLACE_BOARD_DIMENSION_LEADER = "cmd-place-board-dimension-leader";
+        CMD_MENU_PLACE_BOARD_DIMENSION_LEADER = "cmd-menu-place-board-dimension-leader";
+        CMD_PLACE_BOARD_DIMENSION_CENTER_MARK = "cmd-place-board-dimension-center-mark";
+        CMD_MENU_PLACE_BOARD_DIMENSION_CENTER_MARK = "cmd-menu-place-board-dimension-center-mark";
         CMD_CYCLE_ARC_MODE = "cmd-cycle-arc-mode";
         CMD_PLACE_BOARD_LINE = "cmd-place-board-line";
         CMD_MENU_PLACE_BOARD_LINE = "cmd-menu-place-board-line";
@@ -832,6 +856,7 @@ define_ids! {
         CMD_EDIT_SYMBOL_PINS = "cmd-edit-symbol-pins";
         CMD_FOOTPRINT_MOVE_PADS = "cmd-footprint-move-pads";
         CMD_FOOTPRINT_ALIGN_PADS = "cmd-footprint-align-pads";
+        CMD_FOOTPRINT_SKETCH_MOVE = "cmd-footprint-sketch-move";
         CMD_SET_LIBRARY_DOCUMENT_OPTIONS = "cmd-set-library-document-options";
         CMD_APPLY_LIBRARY_UPDATES = "cmd-apply-library-updates";
         CMD_COPY_STOCK_TO_LIBRARY = "cmd-copy-stock-to-library";
@@ -974,5 +999,20 @@ define_ids! {
         CMD_EXPORT_NOTEBOOK_TIMELINE = "cmd-export-notebook-timeline";
         CMD_MARK_NOTEBOOK_ATTACHMENT_VALID = "cmd-mark-notebook-attachment-valid";
         CMD_ATTACH_NOTEBOOK_FILE = "cmd-attach-notebook-file";
+        // notebook timing blocks (#3522)
+        CMD_NOTEBOOK_TIMING_SVG = "cmd-notebook-timing-svg";
+        // schematic layout rules and modules (#3666)
+        CMD_GET_SCHEMATIC_LAYOUT_RULES = "cmd-get-schematic-layout-rules";
+        CMD_SET_NET_DRAWING_POLICY = "cmd-set-net-drawing-policy";
+        CMD_SET_SHEET_RULE = "cmd-set-sheet-rule";
+        CMD_ADD_SHEET_KEEPOUT = "cmd-add-sheet-keepout";
+        CMD_REMOVE_SHEET_KEEPOUT = "cmd-remove-sheet-keepout";
+        CMD_LIST_MODULES = "cmd-list-modules";
+        CMD_CREATE_MODULE = "cmd-create-module";
+        CMD_RENAME_MODULE = "cmd-rename-module";
+        CMD_SET_MODULE_CORE = "cmd-set-module-core";
+        CMD_ADD_MODULE_MEMBERS = "cmd-add-module-members";
+        CMD_REMOVE_MODULE_MEMBERS = "cmd-remove-module-members";
+        CMD_DELETE_MODULE = "cmd-delete-module";
     }
 }

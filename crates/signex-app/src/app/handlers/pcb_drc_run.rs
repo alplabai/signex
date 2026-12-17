@@ -22,7 +22,7 @@ impl Signex {
     /// The last finished run for the board at `path`; `None` before any
     /// run, or when the last run was of another board.
     pub(crate) fn drc_run_for(&self, path: &Path) -> Option<DrcRun<'_>> {
-        let done = self.interaction_state.pcb_drc.done_for(path)?;
+        let done = self.document_state.pcb_drc.done_for(path)?;
         let revision = self.board_revision(path);
         Some(DrcRun {
             done,

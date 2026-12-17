@@ -163,7 +163,10 @@ pub(super) fn all_keys(
 /// for any reason but being absent counts as a variant (the safe side).
 pub(super) fn has_case_variant(document: &Path) -> bool {
     use std::path::Component;
-    let lower = |s: &std::ffi::OsStr| s.to_string_lossy().to_lowercase();
+    // The fold of the merging key forms (#3819), not `str::to_lowercase`.
+    let lower = |s: &std::ffi::OsStr| {
+        signex_types::path_key::fold_name(&s.to_string_lossy(), CaseFold::from_probe(true))
+    };
     // Every existing spelling of the prefix walked so far, and whether one of
     // them is the document's own spelling.
     let mut spellings: Vec<PathBuf> = vec![PathBuf::new()];

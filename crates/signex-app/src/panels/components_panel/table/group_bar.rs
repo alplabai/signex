@@ -5,7 +5,7 @@
 //! close every group.
 
 use iced::widget::{Row, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Padding, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -17,6 +17,9 @@ use super::view::user_text;
 use crate::library::messages::{ComponentsTableMsg, LibraryMessage};
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
+
+/// Corner radius of a group chip.
+const CHIP_RADIUS: f32 = 9.0;
 
 fn msg(m: ComponentsTableMsg) -> LibraryMessage {
     LibraryMessage::ComponentsTable(m)
@@ -51,30 +54,25 @@ pub(super) fn view<'a>(
             );
         }
         let arrow = if key.descending { "↓" } else { "↑" };
-        let flat = move |_: &Theme, _: button::Status| button::Style {
-            background: None,
-            text_color: ink,
-            ..button::Style::default()
-        };
         let chip = row![
             text(user_text(caption(&key.column, i18n)))
                 .size(HINT_TEXT_SIZE)
                 .color(ink)
                 .wrapping(iced::widget::text::Wrapping::None),
             button(text(user_text(arrow)).size(HINT_TEXT_SIZE).color(ink))
-                .padding(0)
-                .style(flat)
+                .padding(Padding::ZERO)
+                .style(crate::kit::button::flat_ink(ink))
                 .on_press(msg(ComponentsTableMsg::GroupFlipped(level))),
             button(
                 text(t!(i18n, ids::LIBRARY_RANGE_FILTER_REMOVE))
                     .size(HINT_TEXT_SIZE)
                     .color(ink)
             )
-            .padding(0)
-            .style(flat)
+            .padding(Padding::ZERO)
+            .style(crate::kit::button::flat_ink(ink))
             .on_press(msg(ComponentsTableMsg::GroupRemoved(level))),
         ]
-        .spacing(4)
+        .spacing(crate::kit::metrics::LIST_INLINE_GAP)
         .align_y(Alignment::Center);
         // The chip the dragged one would land on is outlined in the text
         // colour (neutral).
@@ -82,17 +80,13 @@ pub(super) fn view<'a>(
             if o == level && from != level);
         let outline = ti(tokens.text);
         let chip = container(chip)
-            .padding([1.0, 6.0])
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    radius: 9.0.into(),
-                    width: if is_target { 1.0 } else { 0.0 },
-                    color: outline,
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            });
+            .padding(crate::kit::inset::compact_button())
+            .style(crate::kit::surface::outlined_when(
+                fill,
+                outline,
+                is_target,
+                CHIP_RADIUS,
+            ));
         // A press on the chip's body (its buttons keep theirs) starts a
         // drag; releasing over another chip moves the level there.
         let mut chip = iced::widget::mouse_area(chip)
@@ -127,7 +121,7 @@ pub(super) fn view<'a>(
     }
     // The group row is a chrome strip (mockup `.gbar`).
     container(line)
-        .padding([SP.xs, 10.0])
+        .padding(crate::kit::inset::xy(super::super::look::EDGE, SP.xs))
         .width(Length::Fill)
         .style(crate::styles::toolbar_strip(tokens))
         .boxed()
@@ -140,7 +134,7 @@ fn bar_button<'a>(
 ) -> Element<'a, LibraryMessage> {
     let ink = ti(tokens.text);
     button(text(label).size(HINT_TEXT_SIZE).color(ink))
-        .padding([1.0, 6.0])
+        .padding(crate::kit::inset::compact_button())
         .on_press(msg(pressed))
         .style(crate::panels::form_look::ghost_button)
         .boxed()

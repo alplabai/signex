@@ -11,6 +11,8 @@
 use crate::pcb_layer::{PcbLayer, TechnicalLayer};
 
 use crate::sketch::data::SketchData;
+use crate::sketch::entity::EntityKind;
+use crate::sketch::plane::PlaneKind;
 
 /// One bakeable footprint or board field. Keepouts, cutouts and V-scores
 /// are shared by both; the outline and mounting holes are board-only.
@@ -40,6 +42,10 @@ pub enum BakedKind {
     Mechanical,
     /// Placed components moved to a sketch point.
     ComponentAnchors,
+    /// The footprint's 3D body outline, from a closed profile on the
+    /// BodyTop plane. Cleared only when recorded: the courtyard mint sets
+    /// the same field.
+    BodyOutline,
 }
 
 impl BakedKind {
@@ -63,6 +69,7 @@ impl BakedKind {
             Self::BoardPours => "board_pours",
             Self::Mechanical => "mechanical",
             Self::ComponentAnchors => "component_anchors",
+            Self::BodyOutline => "body_outline",
         }
     }
 
@@ -85,6 +92,7 @@ impl BakedKind {
             Self::BoardPours => "pours",
             Self::Mechanical => "mechanical layer",
             Self::ComponentAnchors => "component anchors",
+            Self::BodyOutline => "3D body outline",
         }
     }
 }
@@ -113,6 +121,14 @@ impl SketchData {
             BakedKind::BoardPours => e.pour.is_some(),
             BakedKind::Mechanical => e.mechanical.is_some(),
             BakedKind::ComponentAnchors => e.component_anchor.is_some(),
+            BakedKind::BodyOutline => {
+                !e.bake_skipped()
+                    && matches!(e.kind, EntityKind::Line { .. } | EntityKind::Arc { .. })
+                    && self
+                        .planes
+                        .iter()
+                        .any(|p| p.id == e.plane && matches!(p.kind, PlaneKind::BodyTop { .. }))
+            }
         })
     }
 

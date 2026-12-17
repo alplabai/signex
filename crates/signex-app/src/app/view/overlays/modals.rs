@@ -152,30 +152,14 @@ impl Signex {
         {
             return Vec::new();
         }
-        let built;
-        let sections = match &ui.shortcut_sections {
-            Some(cached) => cached.as_slice(),
-            None => {
-                built = crate::keyboard_shortcuts_modal::build_sections_with(
-                    &ui.i18n,
-                    &ui.keymap_profiles,
-                    &ui.extension_commands,
-                );
-                built.as_slice()
-            }
-        };
-        let facts = crate::keyboard_shortcuts_modal::SheetFacts::read(
-            &ui.keymap_profiles,
-            &ui.active_keymap,
-            &ui.i18n,
-        );
+        let (sections, facts) = self.shortcut_sheet_inputs();
         let tokens = &self.document_view.panel_ctx.tokens;
         Self::dismiss_and_centre_dialog(
             Message::Overlay(OverlayMsg::CloseKeyboardShortcuts),
             crate::keyboard_shortcuts_modal::view(
                 &ui.i18n,
                 tokens,
-                sections,
+                &sections,
                 &ui.shortcut_sheet,
                 &facts,
             ),
@@ -186,30 +170,39 @@ impl Signex {
     /// The shortcuts sheet as the content of its own OS window.
     pub(in crate::app::view) fn view_keyboard_shortcuts_window(&self) -> Element<'_, Message> {
         let ui = &self.ui_state;
-        let built;
+        let (sections, facts) = self.shortcut_sheet_inputs();
+        crate::keyboard_shortcuts_modal::window_view(
+            &ui.i18n,
+            &self.document_view.panel_ctx.tokens,
+            &sections,
+            &ui.shortcut_sheet,
+            &facts,
+        )
+    }
+
+    /// What the shortcuts sheet draws: the cached sections (built on the spot
+    /// when the cache is empty) and the sheet's header facts.
+    fn shortcut_sheet_inputs(
+        &self,
+    ) -> (
+        std::borrow::Cow<'_, [crate::keyboard_shortcuts_modal::ShortcutSection]>,
+        crate::keyboard_shortcuts_modal::SheetFacts,
+    ) {
+        let ui = &self.ui_state;
         let sections = match &ui.shortcut_sections {
-            Some(cached) => cached.as_slice(),
-            None => {
-                built = crate::keyboard_shortcuts_modal::build_sections_with(
-                    &ui.i18n,
-                    &ui.keymap_profiles,
-                    &ui.extension_commands,
-                );
-                built.as_slice()
-            }
+            Some(cached) => std::borrow::Cow::Borrowed(cached.as_slice()),
+            None => std::borrow::Cow::Owned(crate::keyboard_shortcuts_modal::build_sections_with(
+                &ui.i18n,
+                &ui.keymap_profiles,
+                &ui.extension_commands,
+            )),
         };
         let facts = crate::keyboard_shortcuts_modal::SheetFacts::read(
             &ui.keymap_profiles,
             &ui.active_keymap,
             &ui.i18n,
         );
-        crate::keyboard_shortcuts_modal::window_view(
-            &ui.i18n,
-            &self.document_view.panel_ctx.tokens,
-            sections,
-            &ui.shortcut_sheet,
-            &facts,
-        )
+        (sections, facts)
     }
 
     /// Help ▸ About Signex dialog.
@@ -251,11 +244,17 @@ impl Signex {
         let ui = &self.ui_state;
         let facts =
             crate::first_run_tour::TourFacts::read(ui.wheel_mode, &ui.active_keymap, &ui.i18n);
-        Some(crate::first_run_tour::view(
-            &ui.i18n,
-            &self.document_view.panel_ctx.tokens,
-            &facts,
-        ))
+        let tokens = &self.document_view.panel_ctx.tokens;
+        let card = crate::first_run_tour::view(&ui.i18n, tokens, &facts);
+        Some(
+            iced::widget::container(super::scroll_guard(card))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .padding(crate::first_run_tour::MARGIN)
+                .align_x(iced::alignment::Horizontal::Right)
+                .align_y(iced::alignment::Vertical::Bottom)
+                .boxed(),
+        )
     }
 
     /// The recovery-copy prompt (#1164); shows the first queued offer.
@@ -376,11 +375,28 @@ impl Signex {
             .then(|| self.view_sheet_sync_dialog())
     }
 
+    /// Device Sheet Symbol's picker (#3511).
+    pub(in crate::app::view) fn device_sheet_overlay(&self) -> Option<Element<'_, Message>> {
+        self.ui_state
+            .device_sheet
+            .picker
+            .is_some()
+            .then(|| self.view_device_sheet_picker())
+    }
+
     pub(in crate::app::view) fn board_reannotate_overlay(&self) -> Option<Element<'_, Message>> {
         self.ui_state
             .board_reannotate
             .is_some()
             .then(|| self.view_board_reannotate_dialog())
+    }
+
+    /// Remove Unused Pad Shapes or Restore Pad Shapes (#3499), while open.
+    pub(in crate::app::view) fn board_pad_shapes_overlay(&self) -> Option<Element<'_, Message>> {
+        self.ui_state
+            .pad_shapes
+            .is_some()
+            .then(|| self.view_board_pad_shapes_dialog())
     }
 
     /// Design ▸ Differential Pair Classes… (#1282), while open.
@@ -534,6 +550,21 @@ impl Signex {
         }
     }
 
+    /// Whether the card of `modal` fills a window of its own.
+    pub(in crate::app::view) fn dialog_fills_window(
+        &self,
+        modal: crate::app::state::ModalId,
+        owner: Option<&std::path::Path>,
+    ) -> bool {
+        use crate::app::state::ModalId;
+        // A per-browser dialog is detached per browser: another browser's
+        // window does not make this browser's in-window card a window card.
+        match modal {
+            ModalId::LibraryEditRow | ModalId::LibraryDeleteConfirm => owner.is_some(),
+            _ => owner.is_some() || self.modal_detached(modal),
+        }
+    }
+
     /// The card of a library dialog, shared by the in-window overlay (on a
     /// scrim) and the dialog's own window (centred, no scrim). `owner` names the
     /// browser for the two per-browser dialogs; `None` there means the first
@@ -547,7 +578,7 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let lib = &self.library;
         // In a dialog's own window the card fills the window.
-        let windowed = owner.is_some() || self.modal_detached(modal);
+        let windowed = self.dialog_fills_window(modal, owner);
         let card: Element<'_, Message> = match modal {
             ModalId::LibraryPicker => crate::library::picker::view(
                 lib.picker.as_ref()?,

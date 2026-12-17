@@ -38,7 +38,7 @@ pub const PILL_PAD_X: f32 = SP.xs * 3.0;
 
 /// The mono face of kind codes, counts and paths.
 pub fn mono() -> Font {
-    crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
+    signex_widgets::ui_font::mono()
 }
 
 /// A kind code as a key cap: sunken fill, hairline border, mono.
@@ -84,6 +84,16 @@ pub fn kind_tile<'a, M: 'a>(tokens: &ThemeTokens, code: impl Into<Label<'a>>) ->
 
 /// The neutral status pill that marks the newer of two versions.
 pub fn status_pill<'a, M: 'a>(tokens: &ThemeTokens, label: impl Into<Label<'a>>) -> Element<'a, M> {
+    tone_pill(tokens, PillTone::Neutral, label)
+}
+
+/// A status pill in `tone` (mockup v16 `.pill.info`, `.pill.warn`): a
+/// field's state beside it, as a timing lane's "choose" or "stale".
+pub fn tone_pill<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    tone: PillTone,
+    label: impl Into<Label<'a>>,
+) -> Element<'a, M> {
     container(
         text(label)
             .size(TS.caption)
@@ -92,7 +102,7 @@ pub fn status_pill<'a, M: 'a>(tokens: &ThemeTokens, label: impl Into<Label<'a>>)
     .padding(inset::horizontal(PILL_PAD_X))
     .height(Length::Fixed(PILL_HEIGHT))
     .align_y(iced::alignment::Vertical::Center)
-    .style(pill(tokens, PillTone::Neutral))
+    .style(pill(tokens, tone))
     .boxed()
 }
 
@@ -242,5 +252,11 @@ mod tests {
                 "{id:?} {tile:?}"
             );
         }
+    }
+
+    /// The kit's mono is the shared chrome mono (#3864).
+    #[test]
+    fn chrome_mono_is_the_shared_bundled_face() {
+        assert_eq!(mono(), signex_widgets::ui_font::mono());
     }
 }

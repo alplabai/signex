@@ -5,6 +5,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+# The end-to-end tests are a few test binaries, not one per file: each binary
+# linked the whole app again (#3969). The [[test]] list is at the end.
+autotests = false
 
 [lib]
 name = "signex_app"
@@ -19,6 +22,7 @@ signex-types = { workspace = true }
 signex-engine = { workspace = true }
 signex-history = { workspace = true }
 signex-commands = { workspace = true }
+signex-io = { workspace = true }
 signex-renderer = { workspace = true }
 signex-gfx = { workspace = true }
 iced = { workspace = true }
@@ -26,8 +30,8 @@ iced_aw = { workspace = true }
 # Runs the "unfocus" widget operation when a confirm dialog locks a window;
 # tests also drive an `iced::Task` to completion with it (dock_layout_persist).
 iced_runtime = "0.15.0-dev"
-num-traits = "0.2"
-unicode-normalization = "0.1"
+# What the event loop does and when, for the input bench (`src/input_bench/`).
+iced_debug = { version = "0.15.0-dev", optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
@@ -44,6 +48,9 @@ signex-drc = { workspace = true }
 signex-drc-dsl = { workspace = true }
 signex-req = { workspace = true }
 signex-notebook = { workspace = true }
+# The timing templates of the notebook's Block ▸ Timing diagram cascade
+# (#3522): their ids, groups and titles.
+signex-wavedrom = { workspace = true }
 # The notebook's Python cells (#2977): each runs in a worker process of the
 # installed runtime; the runtime installs from its pinned, signed download.
 signex-cell-runtime = { workspace = true }
@@ -93,7 +100,7 @@ resvg = { version = "0.48", default-features = false, features = ["text"] }
 # (iced) but we use the multi-thread runtime explicitly for the OAuth
 # exchange + Mouser test flow on a worker thread.
 webbrowser = "1"
-dirs = "5"
+dirs = "6"
 toml = { workspace = true }
 tokio = { workspace = true }
 # `fonts::production_temp_fallback_path()`'s no-config-dir fallback
@@ -110,6 +117,15 @@ getrandom = "0.4"
 zip = { version = "9.0", default-features = false, features = ["deflate"] }
 
 [features]
+# The input bench (#3946, docs/PERFORMANCE.md): it moves the real pointer, so
+# a build for people has none of it. `cargo build --features input-bench`.
+input-bench = [
+    "dep:iced_debug",
+    "dep:x11rb",
+    # ClientToScreen and the screen's picture; SendInput is in
+    # Input_KeyboardAndMouse, which the window chrome needs anyway.
+    "windows-sys/Win32_Graphics_Gdi",
+]
 # Test-only, not a public feature (#2956): enabling it outside this
 # workspace's own tests is unsupported, and it may change or go without
 # notice. The leading `__` marks it internal.
@@ -132,8 +148,20 @@ __internal_tests = []
 
 [dev-dependencies]
 signex-app = { path = ".", features = ["__internal_tests"] }
+# The batch CLI's library entry, so a test can run one project through it and
+# through the export handlers (`export/tests/batch_parity`, #1304). Dev-only:
+# scripts/check_arch_guard.sh exempts dev-dependencies, and signex-batch never
+# depends on signex-app.
+signex-batch = { path = "../signex-batch" }
+# The file-system adapter `signex-batch`'s `main.rs` fills its port from, so the
+# parity test runs the batch over a real folder (`batch_parity/package.rs`).
+# Dev-only: dev-dependencies need no line in scripts/io-census/adapter-users.txt.
+signex-io-fs.workspace = true
 wiremock = "0.6"
 signex-i18n = { workspace = true, features = ["test-support"] }
+# Counts and refuses the textures of the antialiased layers
+# (`canvas::gpu_mount_tests::fills::shared_target`, #199).
+signex-gfx = { workspace = true, features = ["test-support"] }
 # The base-rule boards (#2474) for the check_drc and Run DRC tests.
 signex-drc-dsl = { workspace = true, features = ["test-support"] }
 signex-library = { workspace = true, features = ["test-identity", "test-support"] }
@@ -155,6 +183,9 @@ futures = "0.3"
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"
+# Links the resource winres writes to the `signex` binary only, not to every
+# executable that links signex-app (build.rs, #3928). MIT.
+embed-resource = "3"
 
 [target.'cfg(unix)'.dependencies]
 # O_NONBLOCK for opening an untrusted sheet file (`app/state/sheet_read.rs`):
@@ -166,6 +197,11 @@ winres = "0.1"
 # empties an adopted folder through its own descriptor (`openat`,
 # `unlinkat`, `fdopendir`; `library_import/empty_dir.rs`).
 libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The input bench moves the pointer (`src/input_bench/inject.rs`). Already in
+# the graph through winit, at this version.
+x11rb = { version = "0.13", default-features = false, features = ["xtest"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # DwmSetWindowAttribute for DWMWA_WINDOW_CORNER_PREFERENCE — used by
@@ -226,3 +262,74 @@ unused_must_use = "deny"
 # edits dropping their `CommandResult` — the undo half of that is #583/#584,
 # the dirty half is #585. Deny keeps them from coming back.
 let_underscore_must_use = "deny"
+
+[package.metadata.signex]
+role = "app"
+
+# The end-to-end test binaries (#3969). The files that write the per-process
+# prefs file, read the process-wide diagnostics ring or switch the config
+# root stay binaries of their own; see the first line of each file.
+
+[[test]]
+name = "app"
+path = "tests/app.rs"
+
+[[test]]
+name = "screens"
+path = "tests/screens.rs"
+
+[[test]]
+name = "probes"
+path = "tests/probes.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+
+[[test]]
+name = "headless_quit_failure"
+path = "tests/headless_quit_failure.rs"
+
+[[test]]
+name = "language_persistence"
+path = "tests/language_persistence.rs"
+
+[[test]]
+name = "recent_projects_tests"
+path = "tests/recent_projects_tests.rs"
+
+[[test]]
+name = "rule_profiles_first_launch"
+path = "tests/rule_profiles_first_launch.rs"
+
+[[test]]
+name = "test_prefs_root"
+path = "tests/test_prefs_root.rs"
+
+[[test]]
+name = "regression"
+path = "tests/regression.rs"
+
+[[test]]
+name = "distributor_settings_mouser_flow"
+path = "tests/distributor_settings_mouser_flow.rs"
+
+[[test]]
+name = "footprint_async_sketch_solve"
+path = "tests/footprint_async_sketch_solve.rs"
+
+[[test]]
+name = "footprint_non_finite_fields"
+path = "tests/footprint_non_finite_fields.rs"
+
+[[test]]
+name = "library_external_poll"
+path = "tests/library_external_poll.rs"
+
+[[test]]
+name = "library_rename"
+path = "tests/library_rename.rs"
+
+[[test]]
+name = "locale_invariance"
+path = "tests/locale_invariance.rs"

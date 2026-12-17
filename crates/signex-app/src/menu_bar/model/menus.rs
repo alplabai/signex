@@ -3,8 +3,8 @@
 
 use super::items::{
     cmd, cmd_item, cmd_item_gated, cmd_item_gated_as, cmd_toggle, cmd_toggle_gated, header, item,
-    item_if, item_if_command, item_named, panel_item, submenu, unavailable, with_icon,
-    with_preview,
+    item_if, item_if_command, item_named, item_toggle_if, panel_item, submenu, unavailable,
+    with_icon, with_preview,
 };
 use super::{MenuEntry, MenuIcon, MenuMessage};
 use crate::app::command::enablement::{new_part_menu_enabled, remove_part_menu_enabled};
@@ -60,6 +60,9 @@ pub(super) fn file(ctx: &MenuContext) -> Vec<MenuEntry> {
                 // #3117: a library made in another tool, through the
                 // Import Library dialog.
                 cmd_item(ctx, cmd("import_library", "")),
+                // #1303: MCU/FPGA pin assignments as net labels; greyed
+                // without a schematic in view.
+                cmd_item_gated(ctx, cmd("import_pin_assignments", "")),
                 // #2410: a DXF drawing onto the board in view; greyed
                 // without one.
                 cmd_item_gated(ctx, cmd("import_dxf", "")),
@@ -131,8 +134,8 @@ fn export(ctx: &MenuContext) -> Vec<MenuEntry> {
             MenuMessage::ExportPdf,
             enabled(ctx, "print"),
         ),
-        // The BOM export dialog, the one Tools ▸ Reports ▸ Bill of Materials… opens,
-        // named by its result (mockup row 112).
+        // The BOM template dialog (#112), named by its result (mockup row
+        // 112); Tools ▸ Reports ▸ Bill of Materials… opens BOM Studio.
         item_if(
             ctx,
             menu_ids::MENU_FILE_EXPORT_BOM,
@@ -269,6 +272,15 @@ fn view_built_in(ctx: &MenuContext) -> Vec<MenuEntry> {
         // Mockup row 197: the sheet's Notebook badges, on by default; greyed
         // with no sheet in view.
         cmd_toggle_gated(ctx, cmd("toggle_notebook_badges", "B"), ctx.notebook_badges),
+        // #3666: the dashed sheet keepouts, off at launch, for this session;
+        // greyed with no sheet in view, as Notebook Badges is.
+        item_toggle_if(
+            ctx,
+            menu_ids::MENU_VIEW_SHOW_SHEET_KEEPOUTS,
+            MenuMessage::ToggleSheetKeepouts,
+            ctx.commands.has_schematic,
+            ctx.sheet_keepouts,
+        ),
         SEP,
         // The board view: greyed unless a PCB is open.
         cmd_item_gated(ctx, cmd("toggle_ratsnest", "")),
@@ -364,6 +376,13 @@ fn view_built_in(ctx: &MenuContext) -> Vec<MenuEntry> {
             PanelKind::Unions,
             MenuMessage::OpenUnionsPanel,
         ),
+        // #3666, mockup row m234: the project's modules.
+        panel_item(
+            ctx,
+            ids::PANELS_KIND_MODULES,
+            PanelKind::Modules,
+            MenuMessage::OpenModulesPanel,
+        ),
         // #2416: the Net Inspector panel (docs/MENU_BAR.md#view-net-inspector),
         // and the Active Bar's selection filter of the sheet in view.
         cmd_item_gated(ctx, cmd("open_net_inspector", "")),
@@ -433,6 +452,8 @@ fn sheet_place(ctx: &MenuContext) -> Vec<MenuEntry> {
             ctx.commands.has_schematic,
         ),
         cmd_item_gated(ctx, cmd("place_text_frame", "")),
+        // #3522 W5, mockup #m231: one row, the timing skeleton on the cursor.
+        cmd_item_gated(ctx, cmd("place_timing_diagram", "")),
         cmd_item_gated(ctx, cmd("place_note", "")),
         // Runs `place_no_connect`, so the row shows its key (#2416); the
         // command has no menu text of its own.
@@ -478,6 +499,33 @@ pub(super) fn design(ctx: &MenuContext) -> Vec<MenuEntry> {
         // #2398: the project's design rules as a document tab; greyed with
         // no project open.
         cmd_item_gated(ctx, cmd("open_rules", "")),
+        // #3666: the ERC dialog's Layout page, its keepout tool, modules.
+        item_if(
+            ctx,
+            menu_ids::MENU_DESIGN_SCHEMATIC_LAYOUT_RULES,
+            MenuMessage::OpenSchematicLayoutRules,
+            ctx.commands.has_open_project,
+        ),
+        submenu(
+            ctx,
+            menu_ids::MENU_DESIGN_SCHEMATIC_LAYOUT,
+            vec![item_if(
+                ctx,
+                menu_ids::MENU_DESIGN_DRAW_KEEPOUT,
+                MenuMessage::DrawSheetKeepout,
+                ctx.commands.has_schematic,
+            )],
+        ),
+        submenu(
+            ctx,
+            menu_ids::MENU_DESIGN_MODULES,
+            vec![item_if(
+                ctx,
+                menu_ids::MENU_DESIGN_NEW_MODULE,
+                MenuMessage::NewModuleFromSelection,
+                ctx.commands.has_schematic,
+            )],
+        ),
         SEP,
         // #1276: bottom-up hierarchy; greyed with no sheet in view.
         cmd_item_gated(ctx, cmd("create_sheet_symbol_from_sheet", "")),
@@ -575,14 +623,15 @@ pub(super) fn project(ctx: &MenuContext) -> Vec<MenuEntry> {
 }
 
 /// Tools ▸ Reports: every output of the open schematic, then the board's
-/// reports. The BOM row is the one working BOM dialog (#1251).
+/// reports. The BOM row opens the BOM Studio tab (#2793); the BOM template
+/// dialog is File ▸ Export ▸ BOM….
 fn reports(ctx: &MenuContext) -> Vec<MenuEntry> {
     let has_schematic = ctx.commands.has_schematic;
     vec![
         item_if(
             ctx,
             menu_ids::MENU_REPORTS_BOM,
-            MenuMessage::ExportBom,
+            MenuMessage::OpenBomStudio,
             has_schematic,
         ),
         item_if(
@@ -684,6 +733,9 @@ pub(super) fn tools(ctx: &MenuContext) -> Vec<MenuEntry> {
         cmd_item_gated(ctx, cmd("stitch_vias", "")),
         cmd_item_gated(ctx, cmd("add_teardrops", "")),
         cmd_item_gated(ctx, cmd("remove_teardrops", "")),
+        // #3499: each opens its dialog with a preview.
+        cmd_item_gated(ctx, cmd("remove_unused_pad_shapes", "")),
+        cmd_item_gated(ctx, cmd("restore_pad_shapes", "")),
         cmd_item_gated(ctx, cmd("gloss_selected_routes", "")),
         cmd_item_gated(ctx, cmd("board_shape_from_selection", "")),
         cmd_item_gated(ctx, cmd("keepout_from_selection", "")),

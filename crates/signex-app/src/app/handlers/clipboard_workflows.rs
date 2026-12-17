@@ -1,6 +1,6 @@
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use signex_i18n::RenderTranslatable;
-use signex_types::object_id::UuidV7Ids;
 
 use super::super::*;
 
@@ -48,6 +48,9 @@ impl Signex {
     /// untouched (#341 — sheet clipboard support itself stays out of
     /// scope; Cut just can't silently eat what Copy drops).
     pub(crate) fn handle_selection_cut_requested(&mut self) -> Task<Message> {
+        // A typed timing source lands first, so the copy carries it and the
+        // undo of the cut brings it back (#3522).
+        self.commit_active_timing_drafts();
         let selected = self.interaction_state.active_canvas().selected.clone();
         let (carriable, mut kept) = signex_engine::partition_cuttable(&selected);
         // Delete skips locked symbols; Cut must too, or Copy would overwrite
@@ -140,7 +143,7 @@ impl Signex {
             return CopyOutcome::Failed;
         }
         let grid = crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm);
-        match engine.copy_selection(selected, grid, &mut UuidV7Ids) {
+        match engine.copy_selection(selected, grid, &mut app_ids()) {
             Ok(Some(copied)) => {
                 self.interaction_state.clipboard = Some(copied);
                 self.interaction_state.pcb_clipboard = None;
@@ -189,7 +192,7 @@ impl Signex {
         };
         let payload = self.paste_numbering(&target).apply(&payload);
         let at = signex_types::schematic::Point::new(origin.x + offset_x, origin.y + offset_y);
-        match payload.place_commands(at, &mut UuidV7Ids) {
+        match payload.place_commands(at, &mut app_ids()) {
             Ok(commands) if !commands.is_empty() => {
                 self.apply_engine_commands(commands, true, true);
             }

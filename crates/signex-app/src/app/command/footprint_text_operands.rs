@@ -14,17 +14,15 @@ use signex_types::schematic::HAlign;
 use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 use crate::panels::pcb_primitive_properties::parse_number;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The fields `set_footprint_text` takes, in the order its error lists them.
 const FIELDS: [&str; 5] = ["x", "y", "rotation", "height", "justify"];
 
-fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
-}
+use super::operand_handlers::refused;
 
 fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {

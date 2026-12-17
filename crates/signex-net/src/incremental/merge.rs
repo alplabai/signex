@@ -2,18 +2,20 @@
 //!
 //! The rules are the netlist's (`merge_named_labels` and `merge_power_ports`):
 //! same-text `Net` / `Global` / `Power` labels join, and `Global` / `Power`
-//! labels join the power ports of the same value, and same-path signal harness
-//! entries join (`join_entry_nets`). The name of a net is the best of its
+//! labels join the power ports of the same value (text and value compared by
+//! `net_join_key`, #3682), and same-path signal harness entries join
+//! (`join_entry_nets`). The name of a net is the best of its
 //! labels and port values; a net with no label takes the value of the first
 //! port in sheet order.
 
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 
-use signex_types::schematic::{LabelType, SchematicSheet};
+use signex_types::schematic::{LabelType, SchematicSheet, net_join_key};
 use uuid::Uuid;
 
 use super::level1::Cluster;
+use crate::PointMap;
 use crate::build::best_net_name_of;
 use crate::signature::NetSignature;
 use crate::uf::Key;
@@ -69,10 +71,15 @@ fn first_port<'a>(
         }
         at
     });
-    ports
+    let first = ports
         .iter()
         .min_by_key(|(symbol, value)| (order.get(symbol).copied().unwrap_or(usize::MAX), *value))
-        .map(|(_, value)| *value)
+        .map(|(_, value)| *value)?;
+    // An unpadded twin of the first value shows instead (#3682).
+    Some(crate::build::name_choice::unpadded_or(
+        first,
+        ports.iter().map(|(_, value)| *value),
+    ))
 }
 
 /// What joins clusters into one net.
@@ -92,22 +99,22 @@ pub(super) enum GroupKey {
 pub(super) fn name_groups(cluster: &Cluster) -> Vec<GroupKey> {
     let mut groups = Vec::new();
     for label in &cluster.labels {
-        if label.text.is_empty() {
+        let Some(key) = net_join_key(&label.text) else {
             continue;
-        }
+        };
         if matches!(
             label.kind,
             LabelType::Global | LabelType::Power | LabelType::Net
         ) {
-            groups.push(GroupKey::Label(label.text.clone()));
+            groups.push(GroupKey::Label(key.to_string()));
         }
         if matches!(label.kind, LabelType::Global | LabelType::Power) {
-            groups.push(GroupKey::Power(label.text.clone()));
+            groups.push(GroupKey::Power(key.to_string()));
         }
     }
     for (_, value) in &cluster.ports {
-        if !value.is_empty() {
-            groups.push(GroupKey::Power(value.clone()));
+        if let Some(key) = net_join_key(value) {
+            groups.push(GroupKey::Power(key.to_string()));
         }
     }
     groups.extend(cluster.harness.iter().copied().map(GroupKey::Harness));
@@ -140,8 +147,9 @@ fn join_by_name(clusters: &[(Key, &Cluster)]) -> Vec<usize> {
 fn accumulate<'a>(
     clusters: &[(Key, &'a Cluster)],
     uf: &mut [usize],
-) -> (HashMap<usize, Acc<'a>>, Vec<usize>) {
-    let mut classes: HashMap<usize, Acc<'a>> = HashMap::new();
+) -> (PointMap<usize, Acc<'a>>, Vec<usize>) {
+    let mut classes: PointMap<usize, Acc<'a>> =
+        PointMap::with_capacity_and_hasher(clusters.len(), Default::default());
     let mut class_of: Vec<usize> = Vec::with_capacity(clusters.len());
     for (at, (root, cluster)) in clusters.iter().enumerate() {
         let class = root_of(uf, at);
@@ -162,7 +170,7 @@ fn accumulate<'a>(
 
 /// The signature of every class that is a net, with its class, sorted.
 fn signatures(
-    classes: HashMap<usize, Acc<'_>>,
+    classes: PointMap<usize, Acc<'_>>,
     sheet: &SchematicSheet,
 ) -> Vec<(NetSignature, usize)> {
     let order: OnceCell<HashMap<Uuid, usize>> = OnceCell::new();
@@ -196,12 +204,12 @@ fn signatures(
 pub(super) fn merge(clusters: &[(Key, &Cluster)], sheet: &SchematicSheet) -> Merged {
     let mut uf = join_by_name(clusters);
     let (classes, class_of) = accumulate(clusters, &mut uf);
-    let ids: HashMap<usize, Key> = classes
+    let ids: PointMap<usize, Key> = classes
         .iter()
         .map(|(class, acc)| (*class, acc.id.unwrap_or_default()))
         .collect();
     let nets = signatures(classes, sheet);
-    let position: HashMap<usize, usize> = nets
+    let position: PointMap<usize, usize> = nets
         .iter()
         .enumerate()
         .map(|(at, (_, class))| (*class, at))

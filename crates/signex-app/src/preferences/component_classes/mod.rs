@@ -9,16 +9,15 @@ mod table;
 pub(crate) use rules::saved_classes;
 
 use iced::widget::{Space, container, mouse_area, row};
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
 use super::setting_row;
 use super::{PrefMsg, PrefNav, PrefsView};
-use crate::styles::{
-    DialogButtonKind, Radii, Spacing, TypeScale, dialog_button, ti, tokens::resolve,
-};
+use crate::kit::{InlineConfirm, inline_confirm};
+use crate::styles::{Spacing, TypeScale, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -165,10 +164,12 @@ fn toolbar<'a>(
     // `.btn.sm`: 22 px high, content width, like the mockup's toolbar.
     let small = crate::kit::button::size(true);
     let action = |label: MessageId, msg: ClassesViewMsg, ghost: bool| {
-        let look = button(text(t!(i18n, label)).size(TS.caption))
-            .height(small.height)
-            .padding(small.padding)
-            .on_press(classes_msg(msg));
+        let look = button(crate::kit::button::centred(
+            text(t!(i18n, label)).size(TS.caption),
+        ))
+        .height(small.height)
+        .padding(small.padding)
+        .on_press(classes_msg(msg));
         if ghost {
             look.style(crate::kit::button::ghost(tokens))
         } else {
@@ -213,51 +214,25 @@ fn toolbar<'a>(
 
 /// The inline confirmation Reset to Defaults… asks before replacing the list.
 fn reset_confirmation<'a>(count: usize, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
-    let (fill, line) = (resolve(tokens).warn_soft, ti(tokens.warning));
     let question = t!(
         i18n,
         ids::PREFERENCES_CLASSES_RESET_CONFIRM,
         "count" => count,
         "defaults" => crate::fonts::DEFAULT_COMPONENT_CLASSES.len()
     );
-    container(
-        row![
-            text(question).size(TS.body).width(Length::Fill),
-            dialog_button(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                DialogButtonKind::Secondary,
-                Some(classes_msg(ClassesViewMsg::ResetCancelled)),
-                tokens,
-            ),
-            dialog_button(
-                t!(i18n, ids::PREFERENCES_CLASSES_RESET_CONFIRM_YES),
-                DialogButtonKind::Danger,
-                Some(classes_msg(ClassesViewMsg::ResetConfirmed)),
-                tokens,
-            ),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
-    )
-    .padding([SP.m, SP.l])
-    .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
-    .boxed()
+    let spec = InlineConfirm {
+        question: question.into(),
+        confirm: t!(i18n, ids::PREFERENCES_CLASSES_RESET_CONFIRM_YES).into(),
+        on_cancel: classes_msg(ClassesViewMsg::ResetCancelled),
+        on_confirm: classes_msg(ClassesViewMsg::ResetConfirmed),
+    };
+    inline_confirm(spec, tokens, i18n)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout_probe::{find, lay_out_texts, root_size};
+    use crate::layout_probe::{find, frame_around, lay_out_frames, lay_out_texts, root_size};
     use signex_types::theme::{ThemeId, theme_tokens};
 
     /// Mockup row 150: the toolbar is a 26 px filter beside 22 px small
@@ -287,11 +262,20 @@ mod tests {
                 &t!(i18n, ids::PREFERENCES_CLASSES_ADD).into_string(),
             );
             let button_h = crate::kit::metrics::BUTTON_SMALL_HEIGHT;
+            let frames = lay_out_frames(bar(), window);
             for label in [reset, add] {
-                // The label fills its button, so its height is the button's.
+                // The label is centred in a small button and fits within it
+                // (#3844: the label box is one line tall, not the button's).
+                let button = frame_around(&frames, label.bounds);
                 assert!(
-                    (label.bounds.height - button_h).abs() < 0.5,
-                    "{id:?}: {label:?}"
+                    (button.height - button_h).abs() < 0.5,
+                    "{id:?}: {button:?} around {label:?}"
+                );
+                assert!(
+                    (label.bounds.center_y() - button.center_y()).abs() <= 1.0
+                        && label.bounds.y >= button.y
+                        && label.bounds.y + label.bounds.height <= button.y + button.height,
+                    "{id:?}: {label:?} is not centred in {button:?}"
                 );
                 // Centred in the 26 px band, so a 22 px button fits in it.
                 let mid = SP.m + tall / 2.0;

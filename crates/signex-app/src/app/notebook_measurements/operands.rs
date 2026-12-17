@@ -112,6 +112,20 @@ pub(crate) fn export_notebook_timeline(app: &mut Signex, args: &CommandArgs) -> 
     start_by_id(app, id, args, ask)
 }
 
+/// `notebook_timing_svg document=<project> label=<block> [path=<file.svg>]`
+/// (#3522): the timing block's SVG in the answer, or written to `path`.
+pub(crate) fn notebook_timing_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let id = "notebook_timing_svg";
+    let ask = match text(args, "label") {
+        Some(label) => Ok(Ask::TimingSvg {
+            label: label.to_string(),
+            path: path(args, id).ok(),
+        }),
+        None => Err(needs_operand(id, "label")),
+    };
+    start_by_id(app, id, args, ask)
+}
+
 /// `mark_notebook_attachment_valid document=<project> (file=<attachment> |
 /// id=<MEAS-..>)`: Mark still valid.
 pub(crate) fn mark_notebook_attachment_valid(app: &mut Signex, args: &CommandArgs) -> Ran {
@@ -176,6 +190,7 @@ fn start(
     let ticket = waiting.ticket;
     let task = Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (job::run does file IO itself; census edit rule)
             tokio::task::spawn_blocking(move || run(job))
                 .await
                 .map_err(|e| {
@@ -215,6 +230,14 @@ impl Signex {
         if let Ask::ExportTimeline { path, .. } = &mut ask {
             *path = export_target(project.dir(), path, "csv", overwrite(args))?;
         }
+        // #3522: a timing block's SVG replaces the file `path` names; it is
+        // still an `.svg`, never a Signex document or a reserved place.
+        if let Ask::TimingSvg {
+            path: Some(path), ..
+        } = &mut ask
+        {
+            *path = crate::app::notebook_project::export_path(project.dir(), path, "svg")?;
+        }
         let job = Job {
             ask,
             project_dir: project.dir().to_path_buf(),
@@ -251,6 +274,12 @@ impl Signex {
             project_id,
             answer,
         } = read;
+        // The tab edit is made before the answer, as it always was, so the
+        // mode is met again before it (#3703).
+        let edits_tab = matches!(answer.as_ref(), Ok(done) if done.tab_edit.is_some());
+        if edits_tab && let Some(turned_away) = self.turn_away_owed_change(&waiting, &project) {
+            return turned_away;
+        }
         let mut edited = Task::none();
         let outcome = match answer.as_ref() {
             Ok(done) => match &done.tab_edit {
@@ -267,7 +296,7 @@ impl Signex {
                 reason: reason.clone(),
             },
         };
-        let answered = self.finish_waiting_command(waiting, &project, |_| outcome);
+        let answered = self.finish_completed_command(waiting, &project, |_| outcome);
         Task::batch([edited, answered])
     }
 }

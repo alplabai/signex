@@ -53,6 +53,13 @@ fn begin_all(app: &mut Signex, sheets: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
+/// Record `group` as the agent's step labelled `label`, made under the
+/// origin the call is served for: `revert` can take it back, and Messages
+/// names it.
+pub(super) fn record_served_step(app: &mut Signex, group: UndoGroupId, label: String) {
+    (app.document_state).record_agent_step(group, label, &app.agent.origin);
+}
+
 pub(super) fn rollback_all(app: &mut Signex, sheets: &[PathBuf]) {
     for path in sheets {
         if let Some(engine) = app.document_state.engines.get_mut(path) {
@@ -164,7 +171,10 @@ fn undo_landed(app: &mut Signex, landed: &[(PathBuf, bool)], group: UndoGroupId)
         let Some(engine) = app.document_state.engines.get_mut(path) else {
             continue;
         };
-        if let Err(error) = engine.discard_undo_group_top(group) {
+        let discarded = engine.discard_undo_group_top(group);
+        // A discard can leave a notice (typed drawing edit dropped).
+        Signex::report_engine_warnings(engine, &app.ui_state.i18n);
+        if let Err(error) = discarded {
             let error = anyhow::Error::new(error);
             crate::diagnostics::log_error(
                 &format!(
@@ -250,7 +260,7 @@ fn finish(
     // The notices the edits raised were held until now: they are real.
     for (path, _) in landed {
         if let Some(engine) = app.document_state.engines.get_mut(path) {
-            Signex::report_engine_warnings(engine);
+            Signex::report_engine_warnings(engine, &app.ui_state.i18n);
         }
     }
     let changed: Vec<PathBuf> = landed
@@ -275,9 +285,7 @@ fn finish(
     let mut answer = if changed.is_empty() {
         json!({"changed": false, "revision": revision, "group": null, "edits": count, "results": ran.results})
     } else {
-        app.document_state
-            .agent_edits
-            .record_step(group, label.clone(), &app.agent.origin);
+        record_served_step(app, group, label.clone());
         for path in &changed {
             let owed = ran.owed.get(path).copied().unwrap_or_default();
             let patch = if owed == DocumentPatch::NONE {

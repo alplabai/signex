@@ -7,16 +7,16 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use serde_json::json;
 use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::rooms::{
     PlanShape, RoomOptions, SheetMembers, arrange_room, plan_rooms_from_sheets,
 };
-use signex_i18n::{Translatable, ids, t};
+use signex_i18n::{Translatable, ids};
 use signex_types::format::mm_as_stored_nm;
-use signex_types::object_id::UuidV7Ids;
-use signex_types::pcb::room::{next_room_name, palette_colour};
+use signex_types::pcb::room::{PLACED_ROOM_PREFIX, next_room_name, palette_colour};
 use signex_types::pcb::{PcbBoard, Point, Room, RoomLayer, RoomOutline, RoomSource};
 use signex_types::schematic::InstancePath;
 use uuid::Uuid;
@@ -176,7 +176,8 @@ pub(crate) fn place_room_by_operands(app: &mut Signex, args: &CommandArgs) -> Ra
         Ok(path) => path,
         Err(why) => return refused_why(why),
     };
-    let prefix = t!(app.ui_state.i18n, ids::ROOMS_DEFAULT_NAME).into_string();
+    // A fixed document prefix, not the UI language's (#2737).
+    let prefix = String::from(PLACED_ROOM_PREFIX);
     let Some(board) = app.document_state.pcb_board(&path) else {
         return refused_why("the board is not open");
     };
@@ -300,9 +301,11 @@ fn read_sheets_for(
 ) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || super::update::sheet_members(plan, &project_dir))
-                .await
-                .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
+            crate::io_ports::worker::run_job(move || {
+                super::update::sheet_members(plan, &project_dir)
+            })
+            .await
+            .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
         },
         move |result| {
             Message::from(CreateRoomsMsg::SheetsReadFor {
@@ -350,7 +353,7 @@ impl Signex {
         };
         let not_open = || Translatable::new(ids::ROOMS_REFUSED).arg("why", "the board is not open");
         let board = self.document_state.pcb_board(path).ok_or_else(not_open)?;
-        let mut plan = plan_rooms_from_sheets(board, &sheets, &request.options, &mut UuidV7Ids);
+        let mut plan = plan_rooms_from_sheets(board, &sheets, &request.options, &mut app_ids());
         if let Some(only) = &request.only {
             plan.retain_rooms(|name| only.iter().any(|n| n == name));
         }

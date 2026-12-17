@@ -8,7 +8,10 @@
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use signex_library::primitive::{Footprint, SimKind, SimModel, Symbol};
+use signex_library::primitive::{
+    Footprint, PRIMITIVE_SCHEMA, PRIMITIVE_SCHEMA_HEADER, PRIMITIVE_SCHEMA_REFUSED_CODE, SimKind,
+    SimModel, Symbol,
+};
 use signex_library_server::db::{AppState, PrimitiveSummary};
 use signex_library_server::router_with_state;
 use signex_sketch::SketchData;
@@ -82,6 +85,7 @@ async fn post_then_get_symbol_round_trip() {
                 .uri("/symbols")
                 .header("content-type", "application/json")
                 .header("authorization", bearer_header())
+                .header(PRIMITIVE_SCHEMA_HEADER, PRIMITIVE_SCHEMA.to_string())
                 .body(Body::from(serde_json::to_vec(&body).unwrap()))
                 .unwrap(),
         )
@@ -145,6 +149,7 @@ async fn list_symbols_filters_by_library_id() {
                     .uri("/symbols")
                     .header("content-type", "application/json")
                     .header("authorization", bearer_header())
+                    .header(PRIMITIVE_SCHEMA_HEADER, PRIMITIVE_SCHEMA.to_string())
                     .body(Body::from(serde_json::to_vec(&body).unwrap()))
                     .unwrap(),
             )
@@ -193,6 +198,7 @@ async fn post_then_get_footprint_round_trip() {
                 .uri("/footprints")
                 .header("content-type", "application/json")
                 .header("authorization", bearer_header())
+                .header(PRIMITIVE_SCHEMA_HEADER, PRIMITIVE_SCHEMA.to_string())
                 .body(Body::from(serde_json::to_vec(&body).unwrap()))
                 .unwrap(),
         )
@@ -309,6 +315,7 @@ async fn post_then_get_sim_round_trip() {
                 .uri("/sims")
                 .header("content-type", "application/json")
                 .header("authorization", bearer_header())
+                .header(PRIMITIVE_SCHEMA_HEADER, PRIMITIVE_SCHEMA.to_string())
                 .body(Body::from(serde_json::to_vec(&body).unwrap()))
                 .unwrap(),
         )
@@ -440,6 +447,19 @@ async fn send(
     if_match: Option<&str>,
     body: Option<&serde_json::Value>,
 ) -> axum::response::Response {
+    let schema = PRIMITIVE_SCHEMA.to_string();
+    send_at_schema(app, method, uri, if_match, Some(&schema), body).await
+}
+
+/// [`send`] with `schema` as the primitive-schema header, or none.
+async fn send_at_schema(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    if_match: Option<&str>,
+    schema: Option<&str>,
+    body: Option<&serde_json::Value>,
+) -> axum::response::Response {
     let mut req = Request::builder()
         .method(method)
         .uri(uri)
@@ -447,6 +467,9 @@ async fn send(
         .header("authorization", bearer_header());
     if let Some(v) = if_match {
         req = req.header("if-match", v);
+    }
+    if let Some(v) = schema {
+        req = req.header(PRIMITIVE_SCHEMA_HEADER, v);
     }
     let body = body.map_or_else(Body::empty, |b| Body::from(serde_json::to_vec(b).unwrap()));
     app.clone().oneshot(req.body(body).unwrap()).await.unwrap()
@@ -553,4 +576,44 @@ async fn put_needs_the_current_revision_for(kind: Kind) {
     assert_eq!(r.status(), StatusCode::NOT_FOUND, "{kind:?}");
     let error = json_of(r).await["error"].as_str().unwrap().to_string();
     assert!(error.starts_with(kind.noun()), "{kind:?}: {error}");
+}
+
+/// A build older than the primitive schema would drop the fields a newer
+/// build stored, so its POST and PUT are refused before anything is
+/// written; `/version` names the level the server needs.
+#[tokio::test]
+async fn primitive_writes_from_an_older_build_are_refused() {
+    for kind in Kind::ALL {
+        let app = router_with_state(fresh_state().await);
+        let (lib, uuid) = (Uuid::now_v7(), Uuid::now_v7());
+        let coll = kind.collection();
+        let body = kind.body(lib, uuid, "V1");
+        let too_low = (PRIMITIVE_SCHEMA - 1).to_string();
+        let writes = [
+            ("POST", format!("/{coll}"), None),
+            ("PUT", format!("/{coll}/{uuid}"), Some("\"1\"")),
+        ];
+        for schema in [None, Some(too_low.as_str()), Some("new")] {
+            for (method, uri, if_match) in &writes {
+                let r = send_at_schema(&app, method, uri, *if_match, schema, Some(&body)).await;
+                let label = format!("{kind:?} {method} {schema:?}");
+                assert_eq!(r.status(), StatusCode::BAD_REQUEST, "{label}");
+                let reply = json_of(r).await;
+                assert_eq!(reply["code"], PRIMITIVE_SCHEMA_REFUSED_CODE, "{label}");
+            }
+        }
+        let stored = format!("/{coll}/{uuid}?library_id={lib}");
+        let r = send(&app, "GET", &stored, None, None).await;
+        assert_eq!(
+            r.status(),
+            StatusCode::NOT_FOUND,
+            "{kind:?}: nothing written"
+        );
+
+        let r = send(&app, "POST", &format!("/{coll}"), None, Some(&body)).await;
+        assert_eq!(r.status(), StatusCode::CREATED, "{kind:?}");
+    }
+    let app = router_with_state(fresh_state().await);
+    let version = json_of(send(&app, "GET", "/version", None, None).await).await;
+    assert_eq!(version["primitive_schema"], PRIMITIVE_SCHEMA);
 }

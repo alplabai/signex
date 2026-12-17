@@ -22,3 +22,6 @@ signex-3d-model-importer.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.signex]
+role = "domain"

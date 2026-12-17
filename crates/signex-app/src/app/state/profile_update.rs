@@ -18,4 +18,21 @@ pub struct PendingProfileUpdate {
     pub changes: Vec<RuleChange>,
     /// The same for the `drc` section (#2307 step 2b).
     pub drc_changes: Vec<signex_drc::DrcRuleChange>,
+    /// The profile's layout rules differ from the project's (#3666): applying
+    /// takes the profile's.
+    pub layout_changed: bool,
+}
+
+/// Whether `project` and `profile` hold different layout rules; a block that
+/// holds nothing is the same as none.
+pub fn layout_differs(
+    project: Option<&signex_types::project::LayoutRules>,
+    profile: Option<&signex_types::project::LayoutRules>,
+) -> bool {
+    fn held(
+        rules: Option<&signex_types::project::LayoutRules>,
+    ) -> Option<&signex_types::project::LayoutRules> {
+        rules.filter(|rules| !rules.is_empty())
+    }
+    held(project) != held(profile)
 }

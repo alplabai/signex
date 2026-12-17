@@ -31,6 +31,12 @@ impl Signex {
         }
     }
 
+    /// The en-US catalog with this launch's product name and extension
+    /// messages, for text that leaves the screen (`I18n::off_screen`).
+    pub(crate) fn off_screen_i18n(&self) -> I18n {
+        self.i18n_for(&LanguagePref::Locale("en-US".to_owned()))
+    }
+
     /// Rebuild the catalog in force with the installed extensions' messages,
     /// and what was rendered from it at boot (the keymap's labels, the panel
     /// context). Called by `with_extensions` when an extension ships

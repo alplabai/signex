@@ -19,6 +19,7 @@ use crate::styles::tokens::resolve;
 
 mod face;
 mod header;
+mod pinned;
 mod render;
 mod row;
 mod spec;
@@ -28,8 +29,14 @@ mod tests;
 mod tests_faces;
 #[cfg(test)]
 mod tests_options;
+#[cfg(test)]
+mod tests_pinned;
 
 pub use face::{ROW_EDGE_ID, face_style};
+pub use pinned::{
+    PINNED_LEFT_EDGE_ID, PINNED_RIGHT_EDGE_ID, PINNED_SHADOW_WIDTH, PinnedSection, PinnedTable,
+    pinned_table,
+};
 pub use render::{row_chevron, row_chevron_with};
 pub use row::{RowWrap, TableCell, TableColumn, TableEmpty, TableRow};
 pub use spec::{ChevronSpec, HeaderStyle, RowFace, RowHeight, RowRules, TableHeader, TableSpec};

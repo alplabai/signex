@@ -19,7 +19,18 @@ impl Signex {
                 loose,
                 result,
             } => {
-                self.handle_pcb_drc_finished(generation, loose, &result);
+                self.handle_pcb_drc_finished(generation, loose, result);
+                Task::none()
+            }
+            PcbMsg::BoardWorkDone {
+                key,
+                job,
+                result,
+                ticket,
+            } => {
+                self.handle_board_work_done(key, job, result);
+                // Landed: the job no longer needs its slot held.
+                drop(ticket);
                 Task::none()
             }
             PcbMsg::DrcViolationPicked(index) => {
@@ -49,6 +60,7 @@ impl Signex {
             PcbMsg::Board3d(event) => self.handle_board_3d(event),
             PcbMsg::Sketch(event) => self.handle_board_sketch(event),
             PcbMsg::Reannotate(msg) => self.dispatch_board_reannotate_message(msg),
+            PcbMsg::PadShapes(msg) => self.dispatch_pad_shapes_message(msg),
             PcbMsg::FabOutputs(msg) => self.dispatch_fab_outputs_message(msg),
             PcbMsg::Panel(msg) => self.dispatch_board_panel_message(msg),
             PcbMsg::BackAnnotate(msg) => self.dispatch_back_annotate_message(msg),

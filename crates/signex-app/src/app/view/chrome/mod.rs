@@ -14,15 +14,21 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 mod buttons;
 mod graphite;
+#[cfg(test)]
+mod hardware_acceleration_tests;
 mod items;
 #[cfg(test)]
 mod items_tests;
 #[cfg(test)]
 mod keymap_page_tests;
 #[cfg(test)]
+mod keymap_reload_banner_tests;
+#[cfg(test)]
 mod preferences_graphite_tests;
 #[cfg(test)]
 mod preferences_text_tests;
+#[cfg(test)]
+mod search_field_look_tests;
 mod unsaved_pill;
 
 pub(in crate::app::view) use graphite::SearchSlot;
@@ -115,6 +121,7 @@ impl Signex {
             draft_font: &ui.preferences_draft_font,
             draft_grid_style: ui.preferences_draft_grid_style,
             draft_pcb_gpu_render: ui.preferences_draft_pcb_gpu_render,
+            schematic_gpu: &ui.schematic_gpu,
             draft_antialiasing: ui.preferences_draft_antialiasing,
             draft_annotate_undo: ui.preferences_draft_annotate_undo,
             draft_move_keeps_wires: ui.preferences_draft_move_keeps_wires,
@@ -123,6 +130,7 @@ impl Signex {
             draft_symbol_body_fill: ui.preferences_draft_symbol_body_fill,
             draft_pcb_defaults: &ui.preferences_pcb_defaults,
             draft_pcb_dim_others_percent: ui.preferences_draft_pcb_dim_others_percent,
+            draft_pcb_ratsnest_tenth_px: ui.preferences_draft_pcb_ratsnest_tenth_px,
             body_fill_palette_open: ui.preferences_body_fill_palette_open,
             body_fill_picker_open: ui.preferences_body_fill_picker_open,
             draft_cross_out_not_fitted: ui.preferences_draft_cross_out_not_fitted,
@@ -154,6 +162,8 @@ impl Signex {
             dirty_pages: &ui.preferences_pages.dirty_pages,
             pages_view: &ui.preferences_pages.pages_view,
             keymap_view: &ui.preferences_pages.keymap_view,
+            keymap_reload: &ui.preferences_pages.keymap_reload,
+            keymap_not_saved: ui.preferences_pages.keymap_not_saved.as_ref(),
             classes_view: &ui.preferences_pages.classes_view,
             draft_symbol_grid_size_mm: ui.preferences_draft_symbol_grid_size_mm,
             draft_fast_grids: &ui.preferences_draft_fast_grids,
@@ -202,6 +212,7 @@ impl Signex {
             ModalId::NetColorPalette => self.view_net_color_palette_body(),
             ModalId::ParameterManager => self.view_parameter_manager_body(),
             ModalId::ParameterImport => self.view_parameter_import_body(),
+            ModalId::PinImport => self.view_pin_import_body(),
             ModalId::PrintPreview => self.view_print_preview_body(),
             ModalId::BomPreview => self.view_bom_preview_body(),
             ModalId::Preferences => self.view_preferences_body(),

@@ -58,6 +58,16 @@ Decided by Caner on 2026-11-25 (`docs/DECISIONS.md`).
   (`BoardCommand::AddItems`) with the next designator of its prefix on the
   board, and the part stays on the cursor for the next copy. Esc, a
   right-click, a tab switch or a newer pick ends it.
+- **Rotation.** A placed footprint's Rotation row in the Component view
+  takes any angle and stores it in 0..360. While the board's Angle step is
+  on (Board Properties ▸ Grid Manager, Off, 1°, 5°, 15°, 30°, 45° or 90°,
+  #3672), a typed angle lands on the nearest multiple of it; after the angle
+  is taken into 0..360, a tie goes to the larger multiple (37° on a 15° step
+  is 30°, 359° is 0°); with the step
+  Off it is exact. `set_footprint_rotation` rounds the same way only with
+  `snap=true`. Space / Shift+Space, the Active Bar's Rotate and the part on
+  the cursor stay quarter turns, which every step divides. See
+  `docs/PCB_BOARD_OPTIONS.md`, "Which grid snaps what".
 - **Schematic link.** The placed footprint has no schematic part
   (`Footprint::schematic_link` is none) and keeps its library link
   (`library_ref`). The next Update PCB lists it as kept unlinked
@@ -85,20 +95,66 @@ Diameter and Drill are greyed with a "from type" tag until Override is on.
 A via whose diameter or drill already differs from its type shows Override
 on, its own values in bold with a reset arrow each; a reset arrow puts one
 back, and Override off puts both back in one undo step. A small
-illustration shows the via on the chosen layer and a cross-section of L1
-(Top) to Ln (Bottom); Protection names its IPC-4761 type on a chip in its
-header and keeps Tented Top and Bottom editable per via. The closed Via
+illustration shows the via on the chosen layer, headed by its drill pair
+and protection type, and the side view below it draws L1 (Top) to Ln
+(Bottom) (see "Placed via and pad side view"); Protection names its
+IPC-4761 type on a chip in its header and keeps Tented Top and Bottom
+editable per via. The closed Via
 Type field shows the type's span glyph (the copper layers, with a bar over
 the ones it spans), its name and diameter / drill; Position, Diameter,
 Drill and Finished Hole read in mm. A microvia type lists Stacked / Staggered
 greyed under "Not stored yet". The form of the via about to be placed keeps
 Diameter and Drill editable.
 
+### Placed via and pad side view {#side-view}
+
+Via Stack, and a plated through-hole pad's Pad Stack, draw the side view on
+the board's stack (#3618, mockup row 96b): the copper rows named by their
+place, L1 to Ln (#2569), the dielectric between them as the stack sets it,
+and the drilled span. It is the routing page's side view
+(`kit::via_section`, #3497), fed by a placed item: a ring that Tools ▸
+Remove Unused Pad Shapes took off (#3499) is a bare row, with no pad, the
+plated barrel running through, the row name kept and a muted "ring
+removed" caption. Only the effective rings count (`Via::effective_rings`,
+`Pad::effective_rings`): a stale token, for a layer the via does not span
+or the stack does not have, or an outer layer of a pad, draws no bare row.
+A blind or buried via draws the rows of its span only. Each outer face
+carries the via's protection as the panel's earlier cross-section drew it
+(`kit::SectionProtection`): the solder mask, closed over a tented face and
+opened round the ring (or the hole's edge) by the face's expansion, or by a
+nominal opening while the rule decides; a faint closed mask on a face the
+via does not reach; the fill through the hole (a conductive fill in the
+copper colour), a plug on its side, and a copper cap on each reached face
+of a filled, capped via. A through-hole pad's mask opens on both faces by
+the expansion it is made with: a length, or a percentage of the pad's size
+across (#3635); a via's expansion is a length or the rule. Each face's mask
+is drawn in its own layer's colour, Solder Mask Top or Solder Mask Bottom
+(#3635). A via or a through-hole pad sized per layer draws each copper row
+at that layer's size; in Top-Middle-Bottom every inner row takes the Middle
+size (#3635). The routing page's side view draws the via style's protection
+the same way. Under the drawing
+a caption counts and names the removed rings ("1 ring removed (L2).
+Restore it with Tools ▸ Restore Pad Shapes.") or, for a via that does not
+drill every row, names the rows outside its span ("L3 and L4 are outside
+the span."). The view is read-only (Caner, 2026-12-06): Tools ▸ Restore
+Pad Shapes puts a ring back. A selection of several vias or pads shows it
+only when they agree on everything it draws: kind, span, removed rings,
+protection and each face's mask expansion (a via's opening from the hole
+edge too; a pad's solder mask expansion). Otherwise it is left out
+entirely and the fields show their mixed values (mockup row 96b). A pad's top view then stands
+alone, as the side view is drawn by the kit; a surface pad keeps its own
+small side view. The facts are built in
+`app/handlers/pcb_primitive/side_view.rs`, the view in
+`panels/pcb_primitive_properties/side_view.rs`.
+
 ## Track
 
 `place_board_track` (default profile: `P T` on a board). A run is drawn on
-the active copper layer; with a non-copper layer active the tool says so and
-draws nothing.
+the active copper layer. A copper tool (Track, the routing tools, Fill, Solid
+Region and the pour tools) started while a non-copper layer is active makes
+the copper layer Properties shows active, Top unless it is hidden, and the
+status bar names it (#3981, Caner 2026-12-16). Choosing a non-copper layer
+while the tool runs is refused: the tool says so and draws nothing.
 
 Board tools draw on the active layer (maintainer 2026-11-18). While one is
 armed the status bar says how to use it, that Tab paused it, that it needs
@@ -234,10 +290,14 @@ form, corner rule and mode. Operands and answer: `docs/CLI.md`, "Routing a
 board".
 
 - **Start.** The first click starts the route on the net of the copper under
-  it (a pad or a track end), or no net over bare board, which then takes the
-  net of the copper its next point lands on. Copper that does not reach the
-  active layer (a surface pad on Top with an inner layer active) gives the
-  route its net and a via there with the first leg, as for a Track run
+  it (a pad or a track end). Anywhere else, on a pad of no net or over bare
+  board, it starts a route of no net; the first leg that lands on copper of
+  a net gives the route that net, its earlier legs included. A route of no
+  net lands as tracks of no net, and the pad of no net it starts or ends on
+  is no obstacle to it (Caner, 2026-12-16, #3848; was: such a click started
+  nothing). Copper that does not reach the active layer
+  (a surface pad on Top with an inner layer active) gives the route its net
+  and a via there with the first leg, as for a Track run
   (`signex_engine::pcb::route::copper_under`). Quick Route starts the same
   way.
 - **Ratsnest.** While a route or Track run of a net is drawn, that net's
@@ -425,32 +485,48 @@ board".
   or copper arc ending where the joined track ends (an arc is read by the
   chord to its middle point, not its tangent there; a pad, free pad or via
   there joins on copper and is no bend; the route's own start or end in
-  free space is a bend like any other); Strong cuts at any angle (the page
+  free space is a bend like any other); a pushed track's own rule is read
+  from its run before the push: the loosest direction any track of that
+  run took (an axis: 90°; an exact diagonal: 45°; else any angle), 90°
+  when the run cannot be read (#3547). Strong cuts at any angle (the page
   warns that it ignores the corner rule). Interactive Routing and Quick
-  Route gloss; Track never does; Differential Pair Routing and Multi-Route
-  not yet (their rows are greyed with the reason), and a route of one net
-  of a differential pair is not glossed either, even by Interactive
-  Routing.
-  - The route drawn and extended stays unglossed: after each click a
-    glossed copy is checked and drawn, kept with the board revision it was
-    made on, dropped only by the next click or the end of the route. When
+  Route gloss; Track never does; Differential Pair Routing not yet (its
+  rows are greyed with the reason; Multi-Route has no routing page and
+  does not gloss either), and a route of one net of a differential pair
+  is not glossed either, even by Interactive Routing: neither its own
+  tracks nor those it pushes, and both rows are greyed with the reason
+  (#3547). The engine keeps the pair and length-group limits itself
+  (`route::gloss_limits`), whoever asks.
+  - The route drawn and extended stays unglossed: after each click, and
+    when an effort is picked mid-route, a glossed copy is checked and
+    drawn, kept with the board revision it was made on, dropped only by
+    the next click, an effort picked or the end of the route, so the gloss
+    drawn is the one that lands (#3547). When
     the route lands its gloss is made again and checked in full, and the
     glossed route lands in the route's undo step, with loop removal judged
     on it and the merged tracks and old runs taken off in one removal.
     When the board changed under a drawn gloss, the route lands unglossed
-    and Messages says so. Quick Route and the operand forms have no drawn
-    copy: they are glossed as they land.
+    and Messages says so; an effort picked after that change does not
+    lift it, only the next click does. Messages says so only when a
+    glossed copy was drawn or the effort is now Off: when the gloss cut
+    nothing, the route lands as drawn and no line is written. Quick Route
+    and the operand forms have no drawn copy: they are glossed as they
+    land.
   - A gloss lands only when: the glossed route fits the rules as a leg
     must; every item of the route's net, the pushed nets and the nets of
     the pours near a moved track keeps its island, both ways (no item
     comes loose, no two islands join; pours joined by their fill made
-    again, and no fill piece left touching nothing); no joined track
+    again, and no fill piece left touching nothing, judged piece by
+    piece: a lone piece after must overlap only pieces that were lone
+    before, of its net and layer, so a lone piece split in two passes:
+    it is no new floating copper); no joined track
     touches copper of its net that neither merged track touched; each
     joined track keeps the board-edge clearance its own net and layer ask,
     as the design rule check measures it (the widest any rule sets when its
     layer cannot be read), from the outline and through cutouts (touching
     counts with no rule written); an unplated hole listing no copper layer
-    blocks every layer; and no pushed net, nor any pushed chain of it, ends
+    blocks every layer, a footprint's or a free pad (a mounting hole
+    placed on its own); and no pushed net, nor any pushed chain of it, ends
     shorter than before the route (a tuned net keeps its length; a length
     that cannot be read fails). Else the route lands unglossed. Solid
     regions and fills of another net are held only to the gap between the
@@ -660,8 +736,9 @@ done; the router keeps the class's pair gap on new routes.
 `place_board_fill` (`P F`) and `place_board_region` (`P R`). Both add solid
 copper on the active copper layer, stored as a zone (`fill_type = "solid"`)
 on the net set in Properties (Tab), else the net of the copper under its
-first corner on copper, or no net. With a non-copper layer active the tool
-says so and draws nothing.
+first corner on copper, or no net. Started on a non-copper layer, the tool
+makes copper active first, as Track does (#3981); a non-copper layer chosen
+while it runs is refused.
 
 - **Fill:** the first click is one corner, the second the opposite corner of
   the rectangle.
@@ -712,8 +789,9 @@ net says so in the status bar and Messages. A pour with no fill (on no
 copper layer, an outline or clearance the geometry cannot hold) says why in
 Messages when placed and in the Copper card of its Properties
 (`pcb_geom::Unfilled`; a shelved pour is not one of these, an unfilled one
-is). With a
-non-copper layer active the tool says so and draws nothing. It is
+is). Started on a
+non-copper layer, the tool makes copper active first, as Track does (#3981);
+a non-copper layer chosen while it runs is refused. It is
 stored as a zone with `fill_type = "pour"` and `clearance = 0`, which follows
 the board's clearance (`Zone::pour_clearance_mm`: the zone's own clearance
 when above 0, else `PcbSetup::clearance`, else 0.2 mm).
@@ -796,9 +874,11 @@ geometry cannot hold, is not drawn: the pour is listed as not filled
 (`Unfilled::Hatch`) and Properties says why.
 
 Every reader of the fill (the canvas, Gerber and the fabrication outputs,
-the PDF, the 3D view, the ratsnest, via stitching and the Copper card) takes
-the copper from `pcb_geom::zone_fills`, so each shows the same corners and
-hatch. The design rule check reads no pour copper either way.
+the PDF, the 3D view, the ratsnest, via stitching, the Copper card and the
+design rule check) takes the copper from `pcb_geom::zone_fills`, so each
+shows the same corners and hatch. The design rule check measures the fill
+against other nets' copper and other pours at the pour's clearance (#3616,
+`docs/architecture/pcb-drc.md`, "Zones").
 
 The keys (`corners`, `corner_size`, `fill_mode`, `hatch_width`,
 `hatch_gap`) are written only when they differ from Sharp, 0, Solid, 0 and
@@ -861,7 +941,7 @@ A shelved pour (`Zone::shelved`, #2523) keeps its outline and every setting
 but holds no copper: `pcb_geom::zone_fills` gives it no fill, so it clears no
 other pour, and the canvas, the fabrication and PDF outputs, the ratsnest
 and via stitching read no copper for it, since each takes a pour's copper
-from the fills. The design rule check reads no pour copper either way. The
+from the fills; the design rule check checks no copper for it either. The
 canvas draws a shelved pour's outline dashed. The flag is the zone key
 `shelved = true`, written only when on, so a board with no shelved pour
 saves as before. A board with one writes `snxpcb/1.9` (#2738, DECISIONS
@@ -913,7 +993,9 @@ The Copper card shows the copper the fill holds (area and pieces, read from
 the fills the app holds), or "shelved · no copper". Its buttons:
 
 - **Repour** fills the board again and reports the pours the panel shows,
-  as Repour Selected does; greyed while the pour is shelved.
+  as Repour Selected does; greyed while the pour is shelved. The fill runs
+  as the board job (#3971), so the report is said in Messages when the job
+  lands; while it runs the status bar says the pours are updating.
 - **Unfill** (#2506) sets `unfilled` on the selected pours, one undo step;
   greyed while the pour is shelved, once it is unfilled and on a board that
   cannot be edited.
@@ -997,6 +1079,44 @@ draws each piece as copper and strokes the outline, on the GPU and the CPU
 paths alike. A pour shown before its fill is computed (a preview on the
 cursor) is drawn as its outline alone.
 
+#### Refill after a move
+
+A drag step, a drop and an undo fill again only the pours the change can
+reach (#3957): `pcb_geom::zone_fills_after` takes the fills of the board
+before and keeps every other pour's fill. The result is the same as
+`zone_fills` of the new board. `crates/signex-engine/tests/routing/zone_refill_corpus.rs`
+pins it per PR on every footprint of the fixed routing boards and on three
+parts of `tokay-lite-rev3-2` (skipped, with a note, when that file is a Git
+LFS pointer); its `#[ignore]`d release test samples eight seeded parts of
+every routing corpus board, each moved as a drop and as a drag.
+
+What one pour's fill reads: its own zone and the board's clearance rule;
+the pads, free pads, tracks, free arcs, vias, and drawings and strings on
+copper near it; the other zones (keepouts, cutouts, solid copper); the
+board sketch's keepouts; the pockets and through cutouts (the board
+sketch's and the placed parts'), the stack and the thickness; the board
+outline; the pads of its net, for thermal relief; and the fills of the
+pours before it in the fill order.
+
+`changes` compares the two boards item by item (footprints, free pads,
+tracks, free arcs, vias, drawings, strings, by id). Anything else that
+differs fills every pour: the outline, any zone, the sketch, the stack,
+the rules, a changed part with a cutout or pocket, a repeated id, or
+unchanged items in another order. Otherwise `zones_affected_by` takes:
+
+- (a) every pour whose outline box, grown by its clearance, meets the box
+  of the changed copper, at its old or its new place, grown by the same
+  clearance, on a layer they share;
+- (b) every pour of a net a changed pad has: its relief ring reaches out by
+  the air gap, which may be wider than the clearance;
+- (c) every pour after one already taken, in fill order, that clears its
+  fill: another net, a shared layer, and the earlier outline box grown by
+  the later pour's clearance meets the later one's reach. One pass in fill
+  order closes the set.
+
+A pour the geometry cannot place is always taken. Unchanged items keep
+their board order, so a kept pour's inputs are the same, in the same order.
+
 ## String
 
 `place_board_string` (no default key). Each click places a string
@@ -1071,7 +1191,7 @@ the active layer, whichever layer it is, copper included (Caner,
 Dimensions layer"). A dimension on copper is a drawing only: the copper
 list, ratsnest, design rule check and the Gerber, drill and IPC-356 outputs
 do not read dimensions on any layer, so it is drawn by the board renderer
-but never fabricated. The model is `signex_types::pcb_dimension::LinearDimension`, kept in
+but never fabricated. The model is `signex_types::pcb_dimension::BoardDimension`, kept in
 `PcbBoard::free.dimensions`: two extension lines, the dimension line, an
 arrow at each end and the value (`value_text`, to `precision` decimals, at
 most 6), drawn by the board renderer and picked by its strokes and the box
@@ -1085,10 +1205,16 @@ Line Width, Text Height, Precision and Layer (every board layer,
 copper included; a caption under the row says a dimension on copper is a
 drawing only).
 Precision is a 0 to 6 segmented control, so a precision outside that range
-cannot be entered from the panel. Each edit is one undo step. There is no
-Type row: a dimension keeps the kind it was placed with. Angular,
-diameter, leader, datum, baseline and centre-mark dimensions have no model
-yet and are not offered (#2906).
+cannot be entered from the panel. Each edit is one undo step. A read-only
+Type row above Start names the kind (Mixed for kinds that differ): a
+dimension keeps the kind it was placed with (#2906). A placed leader shows
+its Note, a text field that commits on Enter as a string's Text does (an
+empty note clears it); a placed datum shows its Axis, an X or Y segmented
+control. The illustration draws a diameter, leader or centre mark as the
+radial leader and an angular, baseline or datum dimension as the aligned
+one. Angular, diameter, leader, datum, baseline and centre-mark dimensions
+(#2906) have their model, their `snxpcb/1.20` keys, their drawing and their
+tools (below).
 
 ### Dimension kinds {#dimension-kinds}
 
@@ -1108,13 +1234,62 @@ last. Each kind takes the dimension look settings below.
   each other add nothing and say so.
 - **Radial** (`place_board_dimension_radial`): one click on or within 1 mm
   of the edge of an arc or circle (`draw::RADIAL_PICK_REACH_MM`): a free
-  arc, copper or not, or a board drawing that is an arc or a full circle;
-  the nearest edge wins. The dimension is a leader from the centre toward
-  the click with one arrow on the circle and no extension lines; the value
+  arc, copper or not, a board drawing that is an arc or a full circle, or
+  a round pad or round drill hole (#3611, see "Dimensions on pads and
+  holes" below); the nearest edge wins. The dimension is a leader from the
+  centre toward the click with one arrow on the circle and no extension
+  lines; the value
   reads `R` before the radius (after any prefix). A click on no arc or
   circle adds nothing and says so. Start is the centre and End the leader's
   point on the circle. The Dimension panel's illustration draws it as the
   leader, with no extension lines and no Offset callout.
+
+The #2906 kinds follow in the menu order Diameter, Angular, Baseline,
+Datum, Leader, Center Mark (`DimensionKind::ALL`), each its own command
+(`place_board_dimension_diameter`, `_angular`, `_baseline`, `_datum`,
+`_leader`, `_center_mark`, no default keys). Their file keys are
+`snxpcb/1.20` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)) and they draw
+through `signex_types::pcb_dimension_drawing*`. What each measures
+(`signex_types::pcb_dimension_value`, `BoardDimension::value`) and draws:
+
+- **Diameter**: twice the distance from Start (the centre) to End (a point
+  on the circle); the value reads `⌀` before the number (after any prefix).
+  It draws a line across the circle through the centre with an arrow on
+  each rim point, the value placed as an aligned one's (Inline breaks the
+  line).
+- **Angular**: the angle in degrees, 0 to 180, at `vertex` between the
+  directions to Start and End; `measures` and `measures_2` name the two
+  edges. The value reads the number and `°`, with no length unit. It draws
+  an arc about the vertex, the shorter way round, of radius Offset (the
+  placing click's distance from the vertex; the nearer of Start and End
+  while Offset is 0), an arrow at each end, an extension line along each
+  direction from its point to past the arc, and the value on the arc's
+  middle: Above outside the arc, Inline on it (the arc does not break),
+  Manual at the Text Point from it.
+- **Baseline**: one distance per point from the base at Start, measured
+  along Start to End: End's first, then each of `points`. It draws one
+  dimension line per point, the first Offset off the base line and each
+  further one two text heights further out, one extension line up the base
+  and one from each point (drawn at the extension width), and each value
+  over its line.
+- **Datum**: the signed X or Y offset (`axis`, X when unset) of each of
+  `points` from `origin` (Start when unset). It draws a tick one text
+  height long across the axis at the origin and at each point, on the
+  side Offset says, each with its offset running past the tick's end; the
+  origin reads 0. The text position does not move these values.
+- **Leader**: no value; it shows its `text`, its leader through the
+  `points` elbows. It draws an arrow at Start, the line through the elbows
+  to End and the text level beside End, on the side the last piece runs
+  toward (Manual: the Text Point from End, in board axes); no text while
+  it has none.
+- **Center Mark**: no value; a cross on the centre, `mark_size` long (a
+  fifth of the radius when unset), never past the rim, with no text.
+
+An arc is drawn as straight strokes of at most 5°
+(`pcb_dimension_drawing::ARC_STEP_DEG`), so the canvas, the assembly
+drawing and the PDF plot it as they plot every other stroke. A baseline or
+datum draws one text per value (`DimensionDrawing::labels`), and each is
+picked by its own box.
 
 In mils the Value card reads the length each kind measures (across, up or
 down, or the radius after `R`); a selection of different kinds shows the
@@ -1130,6 +1305,94 @@ the arc or circle moves the dimension and its value with it, and undo takes
 both back. While the arc or circle is dragged, the drag preview draws the
 dimension following it. A radial dimension moved on its own goes back onto
 its circle; one whose arc or circle is deleted stays where it is.
+
+#### Dimensions on pads and holes {#dimension-pads}
+
+Radial, Diameter and Center Mark also measure a pad (#3611), on a part or
+a free pad (`dimension_refit::board_circles`):
+
+- **What offers a circle.** A pad's rim when its copper is drawn as a disc
+  (`pcb_geom::pad_shape`: a round pad, or an oval as wide as it is long),
+  radius half its size; its drill hole when the hole is round
+  (`pcb_geom::pad_hole_shape`), radius half the drill. A rectangle, a
+  round-rect, a trapezoid, a custom pad and an oval longer than it is wide
+  offer no rim; a slot (an exact slotted drill, or an older `oval` drill in
+  an oval pad) offers no hole. A click there adds nothing, and the note
+  names arcs, circles, round pads and round holes. Vias are not measured.
+- **Which wins.** Inside a round through pad the rim and the hole compete:
+  the nearer edge wins, and on a tie the drill hole wins, the finished hole
+  (#2587). The tie rule holds between any hole and any other circle
+  (`dimension_refit::circle_near`). To confirm by Caner (DECISIONS
+  2026-12-06).
+- **What `measures` names.** The rim by the pad's uuid; the hole by an id
+  derived from the pad's uuid (`dimension_refit::pad_hole_id`), never
+  stored on the pad. Pad uuids are unique on a board (one id space with
+  every board item, checked on every add and repaired on load), so the
+  pair needs no footprint id and the `.snxpcb` row is the one it was: no
+  format change. To confirm by Caner (DECISIONS 2026-12-06).
+- **Following.** The refit above finds the pad wherever it now is: a part
+  moved, turned or flipped, a free pad moved or resized, each in the
+  edit's own undo step; a locked dimension stays. A part swapped for
+  another footprint, or given another library footprint by Update PCB,
+  gets new pad ids (`eco::remint_pads_and_cutouts`), so its dimensions
+  stay where they are, as for a deleted circle. Pasted
+  with its part or free pad, a dimension measures the pasted pad's rim or
+  hole.
+
+#### Placing the #2906 kinds {#dimension-kinds-placing}
+
+Each placement is one undo step and starts from the dimension settings
+(#2868: the project's, else Preferences ▸ PCB Defaults), then the values
+set in the tool's form. The clicks
+(`app/handlers/pcb_tool/free_dimension_*.rs`, built by
+`signex_engine::pcb::draw_dimension_kinds`):
+
+- **Diameter** and **Center Mark**: one click on or within 1 mm of an arc
+  or circle (a round pad or round hole included), as Radial. Start is the centre, End the point on the circle
+  toward the click. A click on none adds nothing and says so.
+- **Angular**: a click on the first straight edge, one on the second, then
+  one for the arc. An edge is a track or a drawn line (a board-edge line is
+  a drawn line on the board-edge layer) within 1 mm of the click
+  (`draw::EDGE_PICK_REACH_MM`); the nearest wins. A click on nothing
+  straight (an arc, a pad, bare board), or a second edge that is the first
+  or parallel to it, is not kept and says why. The vertex is where the
+  edges' lines cross; the arc's click sets the radius (its distance from
+  the vertex, kept in `offset`) and which of the four angles is measured
+  (the one holding the click). Start and End lie on the edges at that
+  radius.
+- **Baseline**: the base, then each measured point; Esc, a right-click or
+  a double-click places it once it has the base and one point. With the
+  base alone Esc drops it.
+- **Datum**: the origin, then each feature; Esc, a right-click or a
+  double-click places it once it has one feature not on the origin. The
+  axis is X; Tab pauses placing for the form (#2393), so there is no key
+  to switch it while placing: Y is set in Properties afterwards. End is
+  the feature farthest from the origin.
+- **Leader**: the tip, then each elbow, then where the text goes, finished
+  by a double-click there (or Esc or a right-click after it). The tip
+  points at the object under it, within 0.5 mm
+  (`draw::LEADER_PICK_REACH_MM`): a track, via, part (through its pad or
+  body), string, free arc or pad, drawing or area; on bare board it points
+  at nothing. The note starts empty and is written in Properties. There is
+  no Enter key for it: Enter is not routed to the board tools.
+
+What follows what, in the edit's own undo step (`dimension_refit`,
+`dimension_edges`, `dimension_follow`); a locked dimension follows nothing,
+and so does a kind this build does not know:
+
+- **Diameter** and **Center Mark** follow their circle as Radial does.
+- **Angular** follows its two edges (`measures`, `measures_2`): the vertex
+  goes back where they cross, each arm keeping its length and its side of
+  the vertex; edges that turn parallel leave it where it is.
+- **Leader**: its tip moves by as much as its object's anchor moved (a
+  track's start, a part's or pad's position, a drawing's start), so a turn
+  of the object is not followed. The elbows and the text stay. A leader
+  moved by the same edit is left where the edit put it.
+- **Baseline** and **Datum**: their points are free points and follow
+  nothing; there is no per-point attachment in this batch. One that names
+  an object in `measures` (no tool sets it) moves whole with that object.
+
+The drag preview draws each of them following, as the drop leaves them.
 
 The lengths (Start, End, Offset, Line Width, Text Height) and the Value
 card follow the board's Units, mm or mils (Caner, 2026-11-24, mockup row
@@ -1223,14 +1486,18 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   walks round it); via stitching, teardrops and gloss keep clear of it too.
   The one exception is a pad of no net a leg ends on or starts from: it
   joins the route's net (Caner, 2026-11-18), so the router routes onto it
-  as that net's copper (`route::ends::with_joined_ends`).
+  as that net's copper (`route::ends::with_joined_ends`). A route of no net
+  joins it the same way under a number of its own, in the routing world
+  only (`route::ends::world_net`, #3848).
   The Gerber writes drawings and strings on the copper image as `Conductor`
   with no net (was `NonConductor`). Copper of no net joins no net: the
   ratsnest, the unrouted check and a new track's net (`net_at`) do not read
   it, so a track of no net across two pads of one net is a short to each
   and leaves them unrouted. A footprint's own drawings on a copper layer
-  are written on the copper image as `NonConductor`, and the check and the
-  router do not read them.
+  are copper too (#2912): of the net of the first of its pads each touches,
+  else of no net; the check, the pour fill, the router and the Gerber
+  (`Conductor`) read them (`docs/architecture/pcb-drc.md`, "Footprint
+  copper drawings").
 - **Line.** The first click starts a run; each later click adds a line from
   the run's end, any angle. A click on the run's end, Esc or a right-click
   ends the run.
@@ -1282,7 +1549,9 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   circle's centre `at`; optional `layer` and `text`) and `set_board_graphic`
   (`document`, `id`, `field`, `value`) take points and X/Y from the board
   origin with Y up, are one undo step each and answer with the drawing as
-  JSON.
+  JSON. An added drawing's line width and a text frame's text height are
+  the project's board drawing defaults (`project_defaults.pcb.drawing`,
+  [PROJECT_SETUP.md](PROJECT_SETUP.md)), not the tool form (#2876).
 
 ## Pad
 
@@ -1354,7 +1623,9 @@ older board reads and re-saves byte-identical; an older reader skips the
 keys (and drops them if it saves).
 The kind (#2507) follows the same rule: `kind` (`horizontal`, `vertical`,
 `radial`) is written only for a kind other than aligned, and a radial row
-also writes `measures`, the uuid of its arc or circle; a row without
+also writes `measures`, the uuid of its arc or circle (of a pad, or the
+id derived for its drill hole, #3611, see "Dimensions on pads and
+holes"); a row without
 `kind` reads as aligned.
 `signex_types::format::board_uses_dimension_style` says whether a save
 writes any of these keys; only such a board (or one with a pour cutout or
@@ -1404,7 +1675,7 @@ group (#2392), from the table in `crates/signex-app/src/app/pcb_bar_groups.rs`:
 | Via / Pad | Via, Pad |
 | Copper areas | Polygon Pour, Pour Cutout, Slice Pour, Solid Region, Fill, Keepout, Repour Selected, Repour All, Unfill Selected |
 | Copper drawing | Track, Arc |
-| Dimensions | Aligned, Linear Horizontal, Linear Vertical, Radial (#2507) |
+| Dimensions | Aligned, Linear Horizontal, Linear Vertical, Radial (#2507), Diameter, Angular, Baseline, Datum, Leader, Center Mark (#2906) |
 | Text | String |
 | Graphics | Line, Arc, Full Circle, Rectangle, Text Frame |
 
@@ -1579,11 +1850,26 @@ arcs, free pads and dimensions (#3508). The rows, keys and menus are in
   not copied: the fill is worked out from the board after every edit
   (`pcb_geom::zone_fills`), so the pasted pour is filled where it lands,
   as a moved pour is. A pour that follows a Net Blanket is not carried:
-  Update PCB keeps one pour per blanket (#2664).
+  Update PCB keeps one pour per blanket (#2664). Neither is a pour whose
+  blanket link only a later build reads (it is kept as a foreign key), as
+  that build would see two pours following one blanket (#3549). Cut leaves
+  a pour it did not carry on the board: it deletes what it copied, and the
+  Messages panel says how many Net Blanket pours stayed and why
+  (`pcb-cut-kept-blanket-pours`, #3575).
+- **Missing layers.** A paste or duplicate is refused whole when the copy
+  holds an item (an area, string, drawing, free arc, free pad, dimension,
+  track or via) on a copper layer the board does not have; the Messages
+  panel names the command and the layer (`pcb-paste-layer-missing`). Only
+  copper is checked, as the Layer Stack adds and removes copper only.
+  Footprints are checked too: a footprint's own layer, each copper layer
+  its pads name and its copper drawings' layers (#3549). A pad is checked
+  on the layers it names, so a through-hole part on the top and bottom
+  copper (or the library's all-copper form) pastes onto a two-layer board.
 - **Free pads** keep their number, as the Pad tool gives every pad the same
   number until it is changed.
 - **Radial dimensions** follow the arc or circle they measure. Pasted with
-  it, a radial dimension measures the pasted copy; pasted without it, it
+  it, a radial dimension measures the pasted copy (a pad's rim or hole
+  with the pasted part or free pad, #3611); pasted without it, it
   measures nothing and stays where it was pasted.
 - **One undo step.** A paste is one `AddItems`; Cut is a copy and one
   delete, so a cut and a paste move the objects in two steps.
@@ -1908,6 +2194,15 @@ as on a sheet (#2403). The numbers and matches come from the domain crates
   pads and areas in the selection; Highlight draws its copper bright until
   it is run again for that net or Esc is pressed. Neither changes the
   board. A name the board does not have is refused.
+- **Ratsnest width** (#3983, DECISIONS 2026-12-16): the ratsnest is drawn a
+  fixed width on screen, the same at every zoom: Preferences ▸ PCB ▸
+  Display ▸ Ratsnest width, 0.5 to 3 px in tenths, default 1 px
+  (`pcb_ratsnest_tenth_px` in `prefs.json`). The width is in logical pixels,
+  so a display scale above 100 % widens it in device pixels. The board shows
+  a new width as the slider moves; Save keeps it and a discard puts the
+  saved one back. Its lines carry `LineSegment::STYLE_SCREEN_WIDTH`, which
+  the canvas, the scene replay and `line.wgsl` honour; a picture of the
+  board (`render_view`) draws them 0.12 mm per pixel, as wide as before.
 - **Dim other nets** (#2514, DECISIONS 2026-11-25): the board keeps some
   nets bright and draws the tracks, arcs, vias, pads and zones of every
   other net, net-less copper included, dimmer by Preferences ▸ PCB ▸
@@ -1935,7 +2230,7 @@ Agents and the CLI read the same answers with `measure_board`,
 
 ## Board Tools
 
-Seven Tools rows edit the board in view (#2408, #2409); the menu side is in
+Nine Tools rows edit the board in view (#2408, #2409, #3499); the menu side is in
 `MENU_BAR.md`, "Tools: board edits". Each builds its edit in
 `signex_engine::pcb::board_tools` from geometry in `pcb_geom` (integer nm)
 and runs it as one board undo step. The same command with operands acts on
@@ -2126,6 +2421,35 @@ edge, by their bounds as placed (turned and mirrored). Components that are
 not selected are not avoided, even inside the box. A box too small is refused
 and nothing moves. Esc drops the box. With operands `ids` names the
 components and `start` and `end` the box.
+
+### Remove Unused Pad Shapes and Restore Pad Shapes
+
+A via or a plated through-hole pad has a ring on every copper layer it
+spans (#3499). `remove_unused_pad_shapes` takes the ring off the inner
+layers where nothing of its net connects: no track, arc, pad or via of the
+net touches it there, and no zone of the net covers it (its outline, filled
+or not). The plated barrel and its clearance stay. Include outer layers
+(vias) also takes a via's top and bottom rings; a pad keeps its outer rings.
+Locked vias and the pads of locked footprints are left and counted.
+`restore_pad_shapes` puts removed rings back, on every layer or on the
+layers picked. The removed layers are stored per via or pad, so nothing is
+lost, and a later connection of the net on a removed layer brings that ring
+back in the same undo step.
+
+From Tools (or the palette, or the board's right-click menu) each opens a
+dialog on the board in view (`app/board_pad_shapes/`): the scope (the whole
+board, the vias, pads and footprints selected when it opened, or the nets
+ticked in its list, the selection's nets ticked first), the items (vias,
+through-hole pads or both), Include outer layers (vias) for Remove or the
+layer pick for Restore, and a preview table of the via and pad rings per
+copper layer the run would change
+(`board_tools::unused_pad_shapes_preview`; Restore's from the edit it would
+build). Nothing changes until OK, which runs the whole run as one undo step
+and says per layer in Messages how many rings it changed. A board edited
+while the dialog is open gets a new preview before OK runs. With operands
+`ids`, `nets` (names, comma separated) and `kinds` (`vias`, `pads`, `both`)
+set the scope, `include_outer` the outer layers and `layers` (copper layer
+tokens) Restore's layers.
 
 ## Pin and gate swap
 

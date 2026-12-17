@@ -3,7 +3,7 @@
 //! it, and Re-measure…, Mark still valid and Show change.
 
 use iced::widget::{Column, Row, container};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_notebook::report::AttachmentState;
 use signex_types::theme::ThemeTokens;
@@ -128,15 +128,7 @@ pub(crate) fn stale_card<'a, M: Clone + 'a>(
         container(card)
             .padding(PAD)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    color: warn,
-                    width: 1.0,
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(crate::kit::surface::framed(Some(fill), warn, 0.0))
             .boxed(),
     )
 }

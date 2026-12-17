@@ -75,6 +75,15 @@ impl RulesHistory {
         Some(restored)
     }
 
+    /// Take back the newest step, made from `current`, as if it never
+    /// happened: no redo brings it back. Returns the state to restore.
+    pub fn take_back(&mut self, current: RuleState) -> Option<RuleState> {
+        let restored = self.undo(current)?;
+        self.steps.discard_top();
+        self.redo_marks.pop();
+        Some(restored)
+    }
+
     /// Step forward from `current`; returns the state to restore.
     pub fn redo(&mut self, current: RuleState) -> Option<RuleState> {
         let restored = self.step(current, false)?;
@@ -195,6 +204,41 @@ mod order_tests {
         assert!(history.steps_before_general(false, 1), "then the rule step");
         history.redo(state()).expect("a step");
         assert!(!history.steps_before_general(false, 1), "none left");
+    }
+
+    fn state_with_tool(diameter: f64) -> RuleState {
+        RuleState {
+            rules: None,
+            router_tool_diameter: Some(diameter),
+        }
+    }
+
+    /// Two steps, the newest taken back: the older one stays undoable at
+    /// its own mark, nothing is left to redo, and no redo mark lingers.
+    #[test]
+    fn take_back_drops_the_newest_step_and_its_mark() {
+        let mut history = RulesHistory::default();
+        history.record_at(state_with_tool(1.0), 2);
+        history.record_at(state_with_tool(2.0), 4);
+
+        let restored = history.take_back(state_with_tool(3.0));
+
+        assert_eq!(restored, Some(state_with_tool(2.0)), "the newest before");
+        assert!(history.can_undo(), "the older step stays");
+        assert!(!history.can_redo(), "the taken-back step cannot be redone");
+        assert_eq!(history.undo_len(), 1);
+        assert!(history.steps_before_general(true, 2), "older step's mark");
+        assert!(!history.steps_before_general(true, 3), "newest mark gone");
+        assert!(
+            !history.steps_before_general(false, usize::MAX),
+            "no redo mark left"
+        );
+        assert_eq!(
+            history.undo(state_with_tool(2.0)),
+            Some(state_with_tool(1.0))
+        );
+        assert!(!history.steps_before_general(true, 0), "marks now empty");
+        assert!(history.steps_before_general(false, 2), "its redo mark");
     }
 
     #[test]

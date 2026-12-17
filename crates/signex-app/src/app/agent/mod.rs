@@ -12,13 +12,16 @@
 
 mod allow;
 pub mod client;
+mod consent;
 mod deferred;
 mod document_gate;
 mod files;
+mod footprint_gate;
 mod handler;
 pub mod journal;
 mod listener;
 mod origin;
+mod owed_solve;
 mod permission;
 mod registry;
 mod reply;
@@ -43,11 +46,12 @@ pub(crate) use crate::app::core::origin::Origin;
 pub(in crate::app) use allow::is_window_layout;
 pub use allow::{is_agent_window_command, names_document_on_channel};
 pub use deferred::QueryAnswered;
-pub(crate) use deferred::WaitingCommand;
+pub(crate) use deferred::{OwedWork, WaitingCommand};
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
-pub(crate) use permission::{agent_peer_label, mode_label};
+pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
-    ChangeSnapshot, MessageLine, Status, changed_between, messages_since, outcome_verdict,
+    ChangeSnapshot, MessageLine, RequestMessages, Status, changed_between, messages_since,
+    outcome_verdict,
 };
 pub(crate) use state::AgentState;
 // A rendered view must fit one reply line (#3075).
@@ -99,17 +103,25 @@ pub enum AgentMsg {
     /// A client connected and passed the peer check (#2253).
     ConnectionOpened { pid: Option<u32> },
     /// A connection ended: the client left, idled out or was dropped.
-    ConnectionClosed { pid: Option<u32> },
+    ConnectionClosed {
+        pid: Option<u32>,
+        connection: ConnectionId,
+    },
     /// The person answered the request waiting on `ticket` for their
     /// approval (#2274), on the approval line.
     ApprovalAnswered { ticket: u64, answer: ApprovalAnswer },
     /// The request waiting on `ticket` for the person's approval waited
     /// `permission::APPROVAL_TIMEOUT` with no answer.
     ApprovalTimedOut { ticket: u64 },
-    /// The task that appended a project's queued journal lines is done;
-    /// `failures` is what could not be written, to be said in Messages.
+    /// The answer guard `guard` ran `permission::ANSWER_GUARD`: the waiting
+    /// request's answers take clicks again (#3320).
+    AnswerGuardEnded { guard: u64 },
+    /// The task that appended a project's queued journal lines, from the
+    /// queue of `lane`, is done; `failures` is what could not be written, to
+    /// be said in Messages.
     JournalDrained {
         project: std::path::PathBuf,
+        lane: journal::Lane,
         failures: Vec<String>,
     },
 }
@@ -142,20 +154,56 @@ impl fmt::Debug for AgentCall {
     }
 }
 
+/// One connection of the agent socket (#3701): the listener that accepted it
+/// (its boot id) and its number there. A request's waiting work is keyed on
+/// it, never on the client's process and name, which a new process can take.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ConnectionId {
+    listener: Arc<str>,
+    number: u64,
+}
+
+impl ConnectionId {
+    pub(crate) fn new(listener: &str, number: u64) -> Self {
+        Self {
+            listener: listener.into(),
+            number,
+        }
+    }
+}
+
 /// Where the answer to one request goes: back to its connection. A `Message`
 /// is `Clone`, so the sender sits behind a lock and is used once.
 #[derive(Clone)]
-pub struct AgentReply(Arc<Mutex<Option<oneshot::Sender<String>>>>);
+pub struct AgentReply {
+    sender: Arc<Mutex<Option<oneshot::Sender<String>>>>,
+    connection: ConnectionId,
+}
 
 impl AgentReply {
-    pub(crate) fn channel() -> (Self, oneshot::Receiver<String>) {
+    /// A reply back to `connection`.
+    pub(crate) fn channel_on(connection: ConnectionId) -> (Self, oneshot::Receiver<String>) {
         let (sender, receiver) = oneshot::channel();
-        (Self(Arc::new(Mutex::new(Some(sender)))), receiver)
+        let sender = Arc::new(Mutex::new(Some(sender)));
+        (Self { sender, connection }, receiver)
+    }
+
+    /// A reply on a connection no test closes.
+    #[cfg(test)]
+    pub(crate) fn channel() -> (Self, oneshot::Receiver<String>) {
+        Self::channel_on(ConnectionId::new("", 0))
+    }
+
+    /// The connection the request came on.
+    pub(crate) fn connection(&self) -> &ConnectionId {
+        &self.connection
     }
 
     /// Answer with `line`. The first answer is sent; a second is dropped.
     pub(crate) fn send(&self, line: String) {
-        let sender = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let sender = (self.sender.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         if let Some(sender) = sender {
             // The connection may have closed meanwhile; there is nobody to tell.
             sender.send(line).ok();

@@ -23,11 +23,13 @@ pub fn run_all(ctx: &ErcContext) -> Vec<Diagnostic> {
 /// Run every built-in rule against `ctx` and return all diagnostics.
 pub fn run_all_with_config(ctx: &ErcContext, config: &ErcConfig) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    // The sheet's nets, built once and read by every net rule below.
+    let mut nets = rules::SheetNets::new(ctx);
     rules::unused_pin(ctx, &mut out);
     rules::duplicate_ref_designator(ctx, &mut out);
     rules::hier_port_disconnected(ctx, &mut out);
     rules::dangling_wire(ctx, &mut out);
-    rules::net_label_conflict(ctx, &mut out);
+    rules::net_label_conflict_with(ctx, &mut nets, &mut out);
     rules::orphan_label(ctx, &mut out);
     let bus = rules::bus_analysis(ctx);
     rules::bus_bit_width_mismatch(ctx, &bus, &mut out);
@@ -36,8 +38,8 @@ pub fn run_all_with_config(ctx: &ErcContext, config: &ErcConfig) -> Vec<Diagnost
     rules::bus_port_width_mismatch(ctx, &mut out);
     rules::global_bus_width_mismatch(ctx, &mut out);
     rules::bad_hier_sheet_pin(ctx, &mut out);
-    rules::missing_power_flag(ctx, &mut out);
-    rules::power_port_short(ctx, &mut out);
+    rules::missing_power_flag_with(ctx, &mut nets, &mut out);
+    rules::power_port_short_with(ctx, &mut nets, &mut out);
     rules::symbol_outside_sheet(ctx, &mut out);
     rules::ambiguous_label_anchor(ctx, &mut out);
     rules::pin_type_conflict(ctx, &config.pin_matrix, &mut out);
@@ -46,24 +48,32 @@ pub fn run_all_with_config(ctx: &ErcContext, config: &ErcConfig) -> Vec<Diagnost
     rules::bus_member_not_in_bus(ctx, &bus, &mut out);
     rules::bus_unnamed(ctx, &bus, &mut out);
     rules::bus_label_on_wire(ctx, &bus, &mut out);
-    rules::net_multiple_names(ctx, &mut out);
+    rules::net_multiple_names_with(ctx, &mut nets, &mut out);
     rules::local_label_name_on_other_sheets(ctx, &mut out);
     rules::part_without_footprint(ctx, &mut out);
     rules::part_without_value(ctx, &mut out);
     rules::part_without_mpn(ctx, &mut out);
     rules::part_without_library_body(ctx, &mut out);
     rules::unannotated_designator(ctx, &mut out);
-    rules::net_completeness(ctx, &mut out);
+    rules::net_completeness_with(ctx, &mut nets, &mut out);
     rules::units_not_placed(ctx, &mut out);
     rules::off_grid(ctx, &mut out);
     rules::sheet_pin_unconnected(ctx, &mut out);
-    rules::sheet_pin_direction_conflict(ctx, &mut out);
+    rules::sheet_pin_direction_conflict_with(ctx, &nets, &mut out);
     rules::repeat_entry_needs_bus(ctx, &mut out);
     rules::harness_entry_mismatch(ctx, &config.harness_definitions, &mut out);
     rules::harness_type_conflict(ctx, &mut out);
     crate::images::image_file_missing(ctx, &config.missing_images, &mut out);
+    crate::timing::timing_lanes(ctx, &config.project_net_names, &mut out);
     rules::net_class_conflict(ctx, &mut out);
     rules::diff_pair_partner_missing(ctx, &mut out);
+    rules::part_overlap(ctx, &mut out);
+    rules::text_overlap(ctx, &mut out);
+    rules::object_outside_border(ctx, &mut out);
+    rules::title_block_collision(ctx, &mut out);
+    rules::unnamed_label(ctx, &mut out);
+    rules::sheet_min_spacing(ctx, config.sheet_rule.as_ref(), &mut out);
+    rules::sheet_keepout(ctx, config.sheet_rule.as_ref(), &mut out);
     drop_suppressed(ctx, &mut out);
     out
 }

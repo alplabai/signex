@@ -265,6 +265,47 @@ fn a_correction_supersedes_and_the_csv_lists_the_timeline() {
 }
 
 #[test]
+fn the_timeline_csv_neutralises_spreadsheet_formulas_but_keeps_signed_values() {
+    let entry = crate::measurement::TimelineEntry {
+        id: None,
+        row: 1,
+        in_block: false,
+        file: "notes.snxnbk".into(),
+        line: 1,
+        quantity: "=HYPERLINK(\"x\")".into(),
+        timestamp: None,
+        value: None,
+        value_text: "+3.3V".into(),
+        unit: "@SUM(A1)".into(),
+        verdict: None,
+        error: None,
+        rev: "+cmd".into(),
+        board: "\tx".into(),
+        conditions: "-5V".into(),
+        operator: "+3.3V".into(),
+        changes: Vec::new(),
+        superseded_by: None,
+    };
+    let line = crate::measurement::Timeline {
+        reference: net("A"),
+        quantity: String::new(),
+        unit: String::new(),
+        limit: None,
+        computed: None,
+        entries: vec![entry],
+        readings: 1,
+        fails: 0,
+        stale: 0,
+    };
+    let csv = line.to_csv();
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(
+        lines[1],
+        ",1,,\"'=HYPERLINK(\"\"x\"\")\",+3.3V,\"'@SUM(A1)\",,,\"'+cmd\",\"'\tx\",-5V,+3.3V,false,notes.snxnbk,1"
+    );
+}
+
+#[test]
 fn a_saved_reading_may_not_change_but_may_move() {
     let saved = readings(EARLIER).0;
     let moved = readings(&format!("\n\n{EARLIER}")).0;

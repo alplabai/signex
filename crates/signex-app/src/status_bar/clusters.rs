@@ -4,19 +4,20 @@
 //! [`segments`] says what the bar holds in which order; [`view`] draws it.
 
 use iced::widget::{Row, Widget, container, mouse_area, row, space, svg};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
 
-use super::Readout;
 use super::graphite::{
     BAR_GAP, BAR_PADDING, CLUSTER_GAP, PANELS_ICON, SP, TS, UNIT_COLUMN, X_COLUMN, Y_COLUMN,
     cursor_texts, footprint_grid_readout, grid_text, layer_label, layer_pill, mono_button,
     mono_message, mono_text, no_cursor_texts, panels_button, rule, selection_pill, snap_label,
     snap_pill, view_angle, zoom_text,
 };
+use super::{NotebookReadout, Readout};
 use crate::app::StatusBarRequest;
+use crate::kit::{bar_faces, svg_glyph};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, ti};
 
@@ -44,6 +45,9 @@ pub(super) enum Segment {
     Import,
     /// The running board STEP export's percent (#2498), a click cancels it.
     StepExport,
+    /// On a sheet, the notebook blocks about the selected part and the
+    /// sheet's badge summary (#3470, mockup row 197).
+    Notebook,
     /// The free room between the left and the right side, when no hint
     /// takes it.
     Spacer,
@@ -61,6 +65,8 @@ pub(super) enum Segment {
     LibraryMissing,
     /// "N missing assets": image files the sheet's project cannot show.
     AssetsMissing,
+    /// A Library Browser or component editor tab's state summary (#2262).
+    Library,
     Zoom,
     Panels,
 }
@@ -71,11 +77,17 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     if r.surface.no_document {
         return no_document_segments(r);
     }
+    if r.surface.library.is_some() {
+        return library_segments(r);
+    }
     let mut out = vec![S::Cursor, S::Rule, S::GridSnap, S::Rule];
     if r.surface.active_layer.is_some() {
         out.push(S::LayerPill);
     }
     out.push(S::Tool);
+    if r.surface.notebook.is_some() {
+        out.push(S::Notebook);
+    }
     if r.pending_git_commits > 0 {
         out.push(S::Saving);
     }
@@ -119,6 +131,29 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
 fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
     use Segment as S;
     let mut out = vec![S::Cursor];
+    if r.pending_git_commits > 0 {
+        out.push(S::Saving);
+    }
+    if r.board_import.is_some() {
+        out.push(S::Import);
+    }
+    if r.step_export.is_some() {
+        out.push(S::StepExport);
+    }
+    out.push(S::Spacer);
+    if r.surface.missing_libraries > 0 {
+        out.push(S::LibraryMissing);
+    }
+    out.push(S::Panels);
+    out
+}
+
+/// The bar of a Library Browser or component editor tab (#2262): its state
+/// summary in place of the cursor, grid, tool and zoom, then Panels. Work
+/// still running keeps its segment, as on the no-document bar.
+fn library_segments(r: &Readout<'_>) -> Vec<Segment> {
+    use Segment as S;
+    let mut out = vec![S::Library];
     if r.pending_git_commits > 0 {
         out.push(S::Saving);
     }
@@ -241,10 +276,11 @@ fn segment_view<'a>(
             StatusBarRequest::CancelStepExport,
         )
         .boxed(),
+        Segment::Notebook => notebook_cluster(r.surface.notebook.as_ref()?, tokens),
         Segment::Spacer => space::horizontal().boxed(),
         Segment::Variant => super::variant::segment(r.surface.variant.as_ref()?, tokens, i18n),
         Segment::Selection => button(mono_message(r.selection.clone()?, ink))
-            .padding([1.5, 6.0])
+            .padding(bar_faces::pill_pad())
             .style(selection_pill(tokens))
             .on_press(StatusBarRequest::OpenPropertiesForSelection)
             .boxed(),
@@ -256,7 +292,7 @@ fn segment_view<'a>(
             t!(i18n, ids::LIBRARY_RECOVERY_MISSING_CHIP, "count" => r.surface.missing_libraries),
             signex_widgets::theme_ext::warning_color(tokens),
         ))
-        .padding([1.5, 6.0])
+        .padding(bar_faces::pill_pad())
         .style(selection_pill(tokens))
         .on_press(StatusBarRequest::LibraryMissingChipClicked)
         .boxed(),
@@ -264,11 +300,38 @@ fn segment_view<'a>(
             t!(i18n, ids::IMAGES_STATUS_MISSING, "count" => r.surface.missing_assets),
             signex_widgets::theme_ext::warning_color(tokens),
         ))
-        .padding([1.5, 6.0])
+        .padding(bar_faces::pill_pad())
         .boxed(),
+        Segment::Library => mono_message(r.surface.library.clone()?, ink)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End)
+            .boxed(),
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
         Segment::Panels => panels(tokens, i18n),
     })
+}
+
+/// The notebook segment: the selected part's block count in the ink, the
+/// sheet's badge summary muted, each on one line.
+fn notebook_cluster<'a>(
+    notebook: &NotebookReadout,
+    tokens: &ThemeTokens,
+) -> Element<'a, StatusBarRequest> {
+    let inks = [ti(tokens.text), resolve(tokens).ink3];
+    let texts = [&notebook.selection, &notebook.badges];
+    texts
+        .into_iter()
+        .zip(inks)
+        .filter_map(|(shown, ink)| shown.clone().map(|shown| (shown, ink)))
+        .fold(Row::new().spacing(BAR_GAP), |cluster, (shown, ink)| {
+            cluster.push(
+                mono_message(shown, ink)
+                    .wrapping(iced::widget::text::Wrapping::None)
+                    .boxed(),
+            )
+        })
+        .align_y(iced::Alignment::Center)
+        .boxed()
 }
 
 /// X and Y in fixed, right-aligned columns, then the unit once; a click on
@@ -292,7 +355,7 @@ fn cursor_cluster<'a>(
             .width(Y_COLUMN)
             .align_x(iced::alignment::Horizontal::Right),
         button(mono_text(r.unit.to_string(), muted))
-            .padding([1.0, SP.xs])
+            .padding(bar_faces::readout_pad(SP.xs))
             .width(UNIT_COLUMN)
             .style(button::text)
             .on_press(StatusBarRequest::CycleUnit),
@@ -343,7 +406,7 @@ fn grid_snap_cluster<'a>(
             muted
         },
     ))
-    .padding([1.5, 6.0])
+    .padding(bar_faces::pill_pad())
     .style(snap_pill(tokens, r.snap_enabled))
     .on_press(StatusBarRequest::ToggleSnap);
     row![grid, snap]
@@ -383,13 +446,13 @@ fn layer_pill_view<'a>(
     let pill: Element<'a, StatusBarRequest> = if layer.opens_list {
         face = face.push(super::board::layer_chevron(tokens));
         button(face)
-            .padding([1.5, 6.0])
+            .padding(bar_faces::pill_pad())
             .style(layer_pill(tokens))
             .on_press(opened(super::BoardCounter::Layer))
             .boxed()
     } else {
         container(face)
-            .padding([1.5, 6.0])
+            .padding(bar_faces::pill_pad())
             .style(layer_label(tokens))
             .boxed()
     };
@@ -436,10 +499,7 @@ fn panels<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, StatusBarRequest
     let icon = svg(crate::icons::icon_chrome_panels(GLYPH_THEME))
         .width(PANELS_ICON)
         .height(PANELS_ICON)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+        .style(svg_glyph::glyph_ink(ink));
     button(
         row![
             icon,
@@ -450,7 +510,7 @@ fn panels<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, StatusBarRequest
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
     )
-    .padding([1.5, 10.0])
+    .padding(bar_faces::panels_pad())
     .style(panels_button(tokens))
     .on_press(StatusBarRequest::TogglePanelList)
     .boxed()
@@ -512,6 +572,22 @@ mod tests {
         );
     }
 
+    /// #2262: a Library Browser or component editor tab has no cursor, grid,
+    /// tool or zoom; its bar is the state summary, then Panels. A save in
+    /// progress keeps its segment.
+    #[test]
+    fn a_library_tab_bar_is_its_summary_and_panels() {
+        let i18n = I18n::en_us();
+        let surface = SurfaceReadout {
+            library: Some(t!(i18n, ids::PCB_STATUS_LAYER)),
+            ..SurfaceReadout::default()
+        };
+        let mut r = readout(None, surface);
+        assert_eq!(segments(&r), [S::Library, S::Spacer, S::Panels]);
+        r.pending_git_commits = 1;
+        assert_eq!(segments(&r), [S::Library, S::Saving, S::Spacer, S::Panels]);
+    }
+
     /// A board's surface: the layer pill, the angle and the counters.
     fn board_surface(i18n: &I18n) -> SurfaceReadout {
         SurfaceReadout {
@@ -532,10 +608,12 @@ mod tests {
             opens_grid_picker: false,
             board: Some(BoardReadout::default()),
             no_document: false,
+            library: None,
             missing_libraries: 0,
             missing_assets: 0,
             focused_pin: None,
             variant: None,
+            notebook: None,
         }
     }
 
@@ -842,5 +920,58 @@ mod tests {
             !has_fill(true, r.accent_soft),
             "the Dropdown pill is copper"
         );
+    }
+
+    /// #3470: the notebook segment sits on the left side, which clips, so
+    /// however narrow the window its long summary never moves the
+    /// selection, the zoom or Panels on the right.
+    #[test]
+    fn a_long_notebook_summary_never_pushes_the_right_side() {
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let notebook = NotebookReadout {
+            selection: Some(t!(
+                i18n, ids::NOTEBOOK_STATUS_SELECTION_BLOCKS,
+                "name" => "R7", "count" => 3
+            )),
+            badges: Some(t!(
+                i18n, ids::NOTEBOOK_STATUS_BADGES,
+                "parts" => 12, "nets" => 3
+            )),
+        };
+        let bar = |notebook: Option<NotebookReadout>| {
+            let mut r = readout(
+                None,
+                SurfaceReadout {
+                    notebook,
+                    ..SurfaceReadout::default()
+                },
+            );
+            r.selection = Some(t!(
+                i18n,
+                ids::PANELS_STATUS_BAR_SELECTION_KINDS,
+                "count" => 1,
+                "kinds" => "1 component"
+            ));
+            view(&r, &tokens, &i18n)
+        };
+        for width in [1440.0_f32, 900.0, 640.0] {
+            let size = iced::Size::new(width, 40.0);
+            let right = |texts: &[crate::layout_probe::LaidOutText]| {
+                texts
+                    .iter()
+                    .filter(|t| t.text.contains("1 component") || t.text.contains("Panels"))
+                    .map(|t| t.bounds)
+                    .collect::<Vec<_>>()
+            };
+            let with = crate::layout_probe::lay_out_texts(bar(Some(notebook.clone())), size);
+            let without = crate::layout_probe::lay_out_texts(bar(None), size);
+            assert!(
+                with.iter().any(|t| t.text.contains("Notebook badges on")),
+                "{width}: {with:?}"
+            );
+            assert_eq!(right(&with).len(), 2, "{width}: {with:?}");
+            assert_eq!(right(&with), right(&without), "{width}");
+        }
     }
 }

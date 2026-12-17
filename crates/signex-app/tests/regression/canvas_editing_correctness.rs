@@ -28,6 +28,7 @@ fn empty_sheet() -> SchematicSheet {
         generator_version: String::new(),
         paper_size: "A4".to_string(),
         root_sheet_page: "1".to_string(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         symbols: Vec::new(),
         wires: Vec::new(),
         junctions: Vec::new(),
@@ -51,6 +52,7 @@ fn empty_sheet() -> SchematicSheet {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         font_family: None,
         typst_release: None,
     }

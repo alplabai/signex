@@ -39,14 +39,14 @@ fn a_horizontal_and_a_vertical_dimension_measure_across_and_up() {
     let id = Uuid::from_u128(0x40);
     let clicks = (p(0.0, 0.0), p(10.0, 4.0), p(3.0, 7.0));
     let across = new_kind_dimension(DimensionKind::Horizontal, id, clicks, overlay()).unwrap();
-    assert_eq!(across.kind, DimensionKind::Horizontal);
+    assert_eq!(across.effective_kind(), Some(DimensionKind::Horizontal));
     assert_eq!(across.value_mm(), 10.0);
     assert_eq!(across.offset, 7.0, "the third click stands 7 mm up");
     let up = new_kind_dimension(DimensionKind::Vertical, id, clicks, overlay()).unwrap();
     assert_eq!(up.value_mm(), 4.0);
     assert_eq!(up.offset, -3.0, "3 mm right of a line running up");
     let aligned = new_kind_dimension(DimensionKind::Aligned, id, clicks, overlay()).unwrap();
-    assert_eq!(aligned.kind, DimensionKind::Aligned);
+    assert_eq!(aligned.effective_kind(), Some(DimensionKind::Aligned));
     assert!((aligned.value_mm() - 116f64.sqrt()).abs() < 1e-12);
     let level = (p(0.0, 0.0), p(0.0, 5.0), p(3.0, 0.0));
     assert!(
@@ -65,7 +65,10 @@ fn a_radial_dimension_lands_on_the_arc_nearest_the_click_in_one_step() {
         "no arc there"
     );
     let d = new_radial_dimension(engine.board(), id, p(7.0, 2.5), overlay()).unwrap();
-    assert_eq!((d.kind, d.measures), (DimensionKind::Radial, Some(arc)));
+    assert_eq!(
+        (d.effective_kind(), d.measures),
+        (Some(DimensionKind::Radial), Some(arc))
+    );
     assert!(close(d.start, p(7.0, 0.0)) && close(d.end, p(7.0, 2.0)));
     assert!((d.value_mm() - 2.0).abs() < 1e-9);
     assert_eq!(d.value_text(), "R2.00mm");

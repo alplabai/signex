@@ -5,7 +5,7 @@
 //! comparing.
 
 use iced::widget::{Row, Space, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::toggle_switch::{ToggleSwitchStyle, toggle_switch};
 use signex_widgets::{button, text, text_input};
@@ -16,6 +16,7 @@ use super::{CompareMsg, stale, tolerance};
 use crate::app::gerber_viewer::view::Look;
 use crate::app::gerber_viewer::view::icons::{Icon, icon};
 use crate::app::gerber_viewer::{GerberViewerMsg, LengthUnit};
+use crate::kit::surface;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::{on_accent, resolve};
 use crate::styles::{Spacing, TypeScale, ti};
@@ -175,7 +176,9 @@ fn prompt<'a>(look: Look<'a>, line: Line<'a>, words: String) -> Line<'a> {
     ))
 }
 
-/// The tolerance, typed in the viewer's unit; Enter applies it.
+/// The tolerance, typed in the viewer's unit; Enter applies it. A number
+/// typed with a comma is outlined in the error colour and the tip says why
+/// (#2182).
 fn tolerance_field<'a>(
     look: Look<'a>,
     unit: LengthUnit,
@@ -185,19 +188,21 @@ fn tolerance_field<'a>(
         .tolerance_edit
         .clone()
         .unwrap_or_else(|| unit.show(compare.tolerance_nm));
+    let refused = compare.is_tolerance_refused();
+    let error = refused.then(|| ti(look.tokens.error));
     let field = text_input(look.t(ids::GERBER_COMPARE_BAR_TOLERANCE), shown)
         .on_input(|typed| msg(CompareMsg::ToleranceEdited(typed)))
         .on_submit(msg(CompareMsg::ToleranceSubmitted))
         .size(TS.dense)
         .padding(SP.xs)
         .width(Length::Fixed(TS.body * FIELD_EMS))
-        .style(crate::panels::form_look::text_input_style);
-    let field = hint_tooltip(
-        field.boxed(),
-        look.t(ids::GERBER_COMPARE_BAR_TOLERANCE_TIP),
-        look.tokens,
-        tip_below(),
-    );
+        .style(crate::panels::form_look::refusable_input_style(error));
+    let tip = if refused {
+        look.t(ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL)
+    } else {
+        look.t(ids::GERBER_COMPARE_BAR_TOLERANCE_TIP)
+    };
+    let field = hint_tooltip(field.boxed(), tip, look.tokens, tip_below());
     row![
         field,
         text(look.t(tolerance::unit_id(unit)))
@@ -323,15 +328,7 @@ pub fn banner<'a>(
             .width(Length::Fill)
             .padding([SP.xs, SP.m])
             // An information banner, not a selection: the info tone (#3245).
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(info_soft)),
-                border: Border {
-                    color: info,
-                    width: 1.0,
-                    ..Border::default()
-                },
-                ..Default::default()
-            })
+            .style(surface::framed(Some(info_soft), info, 0.0))
             .boxed(),
     )
 }

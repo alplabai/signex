@@ -87,12 +87,12 @@ impl SchematicCanvas<'_> {
                             frame.stroke(
                                 &guide,
                                 canvas::Stroke::default()
-                                    .with_color(Color::from_rgb(0.3, 0.7, 1.0))
+                                    .with_color(self.prefs.canvas_ink.drag_anchor)
                                     .with_width(1.0),
                             );
 
                             let anchor_circle = canvas::Path::circle(anchor, 3.0);
-                            frame.fill(&anchor_circle, Color::from_rgb(0.3, 0.7, 1.0));
+                            frame.fill(&anchor_circle, self.prefs.canvas_ink.drag_anchor);
                         }
                     }
                 }
@@ -104,7 +104,7 @@ impl SchematicCanvas<'_> {
             // not the sheet size, per frame (#1335).
             let layers = self.drag_layers.borrow();
             if let Some(snap) = layers.lifted() {
-                let x_color = Color::from_rgb(1.0, 0.3, 0.3);
+                let x_color = self.prefs.canvas_ink.drag_cross;
                 let (r, width) = connection_x_size(cam.scale);
                 let x_stroke = canvas::Stroke::default()
                     .with_color(x_color)
@@ -175,7 +175,7 @@ impl SchematicCanvas<'_> {
                 frame.fill_rectangle(
                     iced::Point::new(x, y),
                     iced::Size::new(w, h),
-                    Color::from_rgba(0.2, 0.4, 0.8, 0.15),
+                    self.prefs.canvas_ink.marquee_fill,
                 );
                 // Border (dashed blue)
                 let rect_path =
@@ -183,7 +183,7 @@ impl SchematicCanvas<'_> {
                 frame.stroke(
                     &rect_path,
                     canvas::Stroke::default()
-                        .with_color(Color::from_rgba(0.3, 0.5, 1.0, 0.7))
+                        .with_color(self.prefs.canvas_ink.marquee_edge)
                         .with_width(1.0),
                 );
             }

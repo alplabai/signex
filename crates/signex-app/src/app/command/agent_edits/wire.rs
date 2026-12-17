@@ -46,7 +46,13 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
             [Value::Number(x), Value::Number(y)] => Ok(format!("{x},{y}")),
             _ => Err(format!("operand `{name}` must be [x, y] when it is a list")),
         },
-        Value::Object(map) if name == "expect_revisions" && map.values().all(Value::is_u64) => {
+        // A document-to-revision object: `apply_edits`'s `expect_revisions`,
+        // `restore_revisions`'s `revisions` (#3894) and `expect_revisions`
+        // (#3931).
+        Value::Object(map)
+            if matches!(name, "expect_revisions" | "revisions")
+                && map.values().all(Value::is_u64) =>
+        {
             Ok(value.to_string())
         }
         Value::Null | Value::Object(_) => Err(format!(
@@ -58,12 +64,24 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
 /// `{"<document>": revision, ..}`, the revision each other sheet of a
 /// cross-sheet `apply_edits` call must be at, in document order of the text.
 pub fn parse_expect_revisions(text: &str) -> Result<Vec<(String, u64)>, String> {
-    const SHAPE: &str = "`expect_revisions` must be a JSON object of document to revision number";
+    parse_revision_map("expect_revisions", text)
+}
+
+/// `{"<document>": revision, ..}`, the documents `restore_revisions` puts
+/// back and the revision each goes back to (#3894).
+pub fn parse_revisions(text: &str) -> Result<Vec<(String, u64)>, String> {
+    parse_revision_map("revisions", text)
+}
+
+/// The JSON object of document to revision number the operand `operand`
+/// holds.
+fn parse_revision_map(operand: &str, text: &str) -> Result<Vec<(String, u64)>, String> {
+    let shape = || format!("`{operand}` must be a JSON object of document to revision number");
     let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text) else {
-        return Err(SHAPE.to_string());
+        return Err(shape());
     };
     map.iter()
-        .map(|(document, revision)| Ok((document.clone(), revision.as_u64().ok_or(SHAPE)?)))
+        .map(|(document, revision)| Ok((document.clone(), revision.as_u64().ok_or_else(shape)?)))
         .collect()
 }
 
@@ -246,6 +264,8 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("stitch_vias", BOARD_EDIT),
     ("add_teardrops", BOARD_EDIT),
     ("remove_teardrops", BOARD_EDIT),
+    ("remove_unused_pad_shapes", BOARD_EDIT),
+    ("restore_pad_shapes", BOARD_EDIT),
     ("set_teardrop_rule", BOARD_EDIT),
     ("set_pad_teardrop", BOARD_EDIT),
     ("set_pour_properties", BOARD_EDIT),
@@ -345,6 +365,8 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     // #3013: a footprint's pads, on the footprint's own undo stack.
     ("footprint_move_pads", FOOTPRINT_EDIT),
     ("footprint_align_pads", FOOTPRINT_EDIT),
+    // #3720: a sketch drag owes its solve, which an edit list cannot wait on.
+    ("footprint_sketch_move", FOOTPRINT_EDIT),
     // #3013: the update lands when the library symbols are read, one step
     // per updated symbol.
     (
@@ -510,6 +532,18 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "project_set_rail",
         "it writes the project's settings, which no sheet's undo step covers",
     ),
+    // #3666: the layout rules are the project's rule set, the modules its
+    // settings.
+    ("set_net_drawing_policy", LAYOUT_RULE_EDIT),
+    ("set_sheet_rule", LAYOUT_RULE_EDIT),
+    ("add_sheet_keepout", LAYOUT_RULE_EDIT),
+    ("remove_sheet_keepout", LAYOUT_RULE_EDIT),
+    ("create_module", MODULE_EDIT),
+    ("rename_module", MODULE_EDIT),
+    ("set_module_core", MODULE_EDIT),
+    ("add_module_members", MODULE_EDIT),
+    ("remove_module_members", MODULE_EDIT),
+    ("delete_module", MODULE_EDIT),
     // #2938: a BOM line's alternates are project settings.
     (
         "bom_add_alternate",
@@ -533,6 +567,11 @@ const SYMBOL_EDIT: &str =
 
 const FOOTPRINT_EDIT: &str =
     "it edits a footprint, which no sheet's undo step covers; run it as its own command";
+
+const LAYOUT_RULE_EDIT: &str =
+    "it writes the project's rule set, which no sheet's undo step covers";
+
+const MODULE_EDIT: &str = "it writes the project's settings, which no sheet's undo step covers";
 
 /// Commands an agent runs as their own labelled step but an edit list does
 /// not carry yet: whether a list may carry them is not decided
@@ -689,6 +728,23 @@ mod tests {
         assert!(parse_expect_revisions(r#"{"b":-1}"#).is_err());
     }
 
+    /// #3894: the documents a restore puts back are the same object of whole
+    /// numbers, under `revisions`, and a refusal names that operand.
+    #[test]
+    fn revisions_is_an_object_of_whole_numbers() {
+        let map = json!({"a.snxsch": 790});
+        assert_eq!(
+            operand_text("revisions", &map).unwrap(),
+            r#"{"a.snxsch":790}"#
+        );
+        assert_eq!(
+            parse_revisions(r#"{"a.snxsch":790}"#).unwrap(),
+            [("a.snxsch".to_string(), 790)]
+        );
+        let refused = parse_revisions(r#"{"a":"x"}"#).unwrap_err();
+        assert!(refused.contains("`revisions`"), "{refused}");
+    }
+
     /// The sheets a `revert` names are a list of strings, and only the
     /// `documents` operand takes one.
     #[test]
@@ -774,6 +830,8 @@ mod tests {
     fn the_editable_commands_are_the_sheet_placements_and_net_colours() {
         let expected = [
             "autoplace_fields",
+            // #3522: a timing lane bound to a net, by diagram `uuid`.
+            "bind_timing_lane",
             // #2796: the block diagram edits (DECISIONS, "Block diagram
             // tab", point 8).
             "block_add",
@@ -833,6 +891,8 @@ mod tests {
             "place_snippet",
             "place_text",
             "place_text_string",
+            // #3522 W5: a timing diagram and its Properties, one step each.
+            "place_timing_diagram",
             "place_wire",
             // The sheet's bare pin touches get their dots.
             "repair_pin_junctions",
@@ -854,6 +914,7 @@ mod tests {
             // #1114: a rich note's Frame and Size sections.
             "set_text_note_frame",
             "set_text_note_size",
+            "set_timing_diagram",
             // #1276; `to_sheet` brings the child into the list's step (#2501).
             "sync_sheet_entries",
             "sync_sheet_pins",

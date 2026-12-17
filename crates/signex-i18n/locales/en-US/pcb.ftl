@@ -183,6 +183,13 @@ pcb-tool-dimension = Aligned Dimension
 pcb-tool-dimension-horizontal = Linear Horizontal Dimension
 pcb-tool-dimension-vertical = Linear Vertical Dimension
 pcb-tool-dimension-radial = Radial Dimension
+# #2906: the further dimension kinds.
+pcb-tool-dimension-diameter = Diameter Dimension
+pcb-tool-dimension-angular = Angular Dimension
+pcb-tool-dimension-baseline = Baseline Dimension
+pcb-tool-dimension-datum = Datum Dimension
+pcb-tool-dimension-leader = Leader
+pcb-tool-dimension-center-mark = Center Mark
 pcb-tool-keepout = Keepout
 # Tooltips of the PCB Active Bar's live placement tools (#2373).
 pcb-bar-via-tooltip = Place Via
@@ -198,6 +205,12 @@ pcb-bar-dimension-tooltip = Place Aligned Dimension
 pcb-bar-dimension-horizontal-tooltip = Place Linear Horizontal Dimension
 pcb-bar-dimension-vertical-tooltip = Place Linear Vertical Dimension
 pcb-bar-dimension-radial-tooltip = Place Radial Dimension (click an arc or circle)
+pcb-bar-dimension-diameter-tooltip = Place Diameter Dimension (click an arc or circle)
+pcb-bar-dimension-angular-tooltip = Place Angular Dimension
+pcb-bar-dimension-baseline-tooltip = Place Baseline Dimension
+pcb-bar-dimension-datum-tooltip = Place Datum Dimension
+pcb-bar-dimension-leader-tooltip = Place Leader
+pcb-bar-dimension-center-mark-tooltip = Place Center Mark (click an arc or circle)
 # What the Messages panel says when a board placement tool is armed (#2373).
 pcb-tool-hint-via = Via: click to place a via on the net under it; Esc or a right-click ends the tool
 pcb-tool-hint-track = Track: click to start a run on the active copper layer (a pad not on it starts with a via), then click each corner; change the layer to add a via. Click the run's end, Esc or a right-click to end the run
@@ -208,6 +221,8 @@ pcb-tool-hint-pour = Polygon Pour: click each corner, then the first corner, a d
 # A Track, Fill or Solid Region click while the active layer is not copper;
 # $tool is the tool's name.
 pcb-tool-needs-copper = { $tool }: make a copper layer active to draw on it
+# A copper tool started while a non-copper layer was active: the copper layer it draws on now (#3981).
+pcb-tool-copper-made-active = { $tool }: { $layer } is the active layer now, to draw on copper
 # A Fill or Solid Region closed with no area (its corners on one line).
 pcb-tool-no-area = { $tool }: the shape has no area, so nothing was added
 # A Keepout click while the active layer is neither copper nor a keep-out layer.
@@ -224,10 +239,22 @@ pcb-tool-hint-string = String: click to place a string on the active silkscreen,
 pcb-tool-hint-dimension = Aligned Dimension: click the two points to measure, then where the dimension line goes. Esc drops the dimension being drawn, then ends the tool
 pcb-tool-hint-dimension-horizontal = Linear Horizontal Dimension: click the two points to measure across, then where the dimension line goes. Esc drops the dimension being drawn, then ends the tool
 pcb-tool-hint-dimension-vertical = Linear Vertical Dimension: click the two points to measure up or down, then where the dimension line goes. Esc drops the dimension being drawn, then ends the tool
-pcb-tool-hint-dimension-radial = Radial Dimension: click on an arc or circle to measure its radius; the leader runs from its centre toward the click. Esc or a right-click ends the tool
+pcb-tool-hint-dimension-radial = Radial Dimension: click on an arc, a circle, a round pad or a round hole to measure its radius; the leader runs from its centre toward the click. Esc or a right-click ends the tool
+# #2906: the further dimension kinds.
+pcb-tool-hint-dimension-diameter = Diameter Dimension: click on an arc, a circle, a round pad or a round hole to measure its diameter. Esc or a right-click ends the tool
+pcb-tool-hint-dimension-angular = Angular Dimension: click the first edge, then the second, then where the arc goes (it picks the quadrant). Esc drops the dimension being drawn, then ends the tool
+pcb-tool-hint-dimension-baseline = Baseline Dimension: click the base, then each point to measure from it; Esc, a right-click or a double-click finishes it
+pcb-tool-hint-dimension-datum = Datum Dimension: click the origin, then each feature to give its offset from it; Esc, a right-click or a double-click finishes it
+pcb-tool-hint-dimension-leader = Leader: click where the arrow points, then each elbow, then the end; Esc, a right-click or a double-click finishes it
+pcb-tool-hint-dimension-center-mark = Center Mark: click on an arc, a circle, a round pad or a round hole to mark its centre. Esc or a right-click ends the tool
 pcb-tool-no-arc = Arc: those points make no arc, so nothing was added
 pcb-tool-no-dimension = Dimension: its two points measure nothing, so nothing was added
-pcb-tool-no-radial-dimension = Radial Dimension: no arc or circle under the click, so nothing was added
+pcb-tool-no-radial-dimension = Radial Dimension: no arc, circle, round pad or round hole under the click, so nothing was added
+# #2906: a Diameter or Center Mark click on no arc or circle; $tool is its name.
+# #3611: a pad that is not round (or a slotted hole) offers no circle.
+pcb-tool-no-circle-dimension = { $tool }: no arc, circle, round pad or round hole under the click, so nothing was added
+pcb-tool-angular-not-straight = Angular: pick two straight edges (tracks or lines)
+pcb-tool-angular-parallel = Angular: the two edges are parallel, so there is no angle
 # How the Arc tool's clicks make an arc; `cycle_arc_mode` steps through them.
 pcb-arc-mode-centre = click the centre, the start, then where the arc ends (it runs counter-clockwise)
 pcb-arc-mode-edge = click the two ends of a quarter circle
@@ -253,6 +280,8 @@ pcb-pour-repoured = Repour: { $pours ->
    *[other] { $pours } polygon pours
 } filled, { $pieces } areas of copper, { $islands } islands removed
 pcb-pour-none = Repour: the board has no polygon pour
+# The board job that fills the pours failed (#3971): nothing to report.
+pcb-pour-unavailable = Repour: the pour fills of { $board } are unavailable; Repour to try again
 pcb-pour-none-selected = Repour Selected: select a polygon pour first
 pcb-pour-unfill-none-selected = Unfill Selected: select a polygon pour first
 # Interactive Routing (#2389): its Active Bar tooltip and Messages hint, the
@@ -288,6 +317,9 @@ pcb-tool-hint-multi-route = Multi-Route: select copper of the nets to route, cli
 # reasons below ($net is a net's name).
 pcb-route-refused = { $tool }: { $why }
 pcb-route-no-net = click on copper of a net to start
+# A board tool asked for in a window that shows no board while another
+# window shows one.
+pcb-tool-board-in-other-window = The board is open in another window. Use the tool there, or open the board in this window.
 pcb-route-no-pair = { $net } is in no differential pair; name its nets with _P and _N (or + and -), or give their net class a pair gap
 pcb-route-member-no-copper = { $net } has no copper on the active layer to start from
 pcb-route-bus-needs-nets = select copper of two or more nets first
@@ -495,6 +527,8 @@ pcb-place-part-layers-missing = { $part } has footprint graphics on { $layers },
 pcb-3d-title = 3D View
 # The quiet caption at the view's bottom right: how to move it.
 pcb-3d-hint = Drag to turn, right-drag to slide, wheel to zoom, click to select
+# In place of the scene, where Signex draws with its software renderer (#3711).
+pcb-3d-needs-graphics-card = The 3D view needs a graphics card.
 # The toolbar's 2D | 3D switch: back to the flat board, or the 3D view.
 pcb-3d-flat = 2D
 pcb-3d-solid = 3D
@@ -640,7 +674,7 @@ pcb-schematic-swap-nothing = { $designator }: nothing ends on pins { $a } and { 
 
 ## Design reuse blocks (#2410).
 pcb-reuse-block-saved = Reuse block { $name } saved to { $file }: { $footprints } footprints, { $tracks } tracks, { $vias } vias
-pcb-reuse-block-not-written = Reuse block { $name } could not be written to { $file }: { $why }. It can be placed until Signex closes.
+pcb-reuse-block-not-written = Reuse block { $name } could not be written to { $file }: { $why }. It can be placed until { -brand-name } closes.
 pcb-reuse-block-placed = Reuse block { $name } placed on the channel of { $anchor }: { $footprints } footprints, { $tracks } tracks, { $vias } vias
 pcb-reuse-block-refused = { $what } did nothing: { $why }
 pcb-reuse-blocks-unread = The project's reuse blocks could not be read: { $why }
@@ -662,12 +696,13 @@ pcb-reannotate-execute-count = Execute { $count }
 # alike (#2624), and why a screenshot was not written or copied ($why of
 # pcb-3d-shot-save-failed and pcb-3d-shot-copy-failed): the view changed
 # size between the two captures of a transparent screenshot, another
-# screenshot was being taken, or the view was left before the capture came
-# back.
+# screenshot was being taken, the view was left before the capture came
+# back, or no graphics card draws the view (#3724).
 pcb-3d-shot-transparent = Transparent background
 pcb-3d-shot-matte-resized = the 3D view changed size while it was captured
 pcb-3d-shot-busy = another screenshot of the 3D view was being taken
 pcb-3d-shot-interrupted = the 3D view was left before the screenshot was taken
+pcb-3d-shot-no-graphics-card = the 3D view needs a graphics card
 # The lighting toast's last words, $key the next-lighting key drawn as a cap
 # (mockup row 175), and a toolbar tooltip ($tip, "Flip board") with its key.
 pcb-3d-lighting-next-key = · press { $key } for the next
@@ -690,3 +725,25 @@ pcb-pocket-depth-unplaced = Pocket { $id }: the layer stack does not give every 
 # Paste, Paste Special or Duplicate ($command) of a copy holding an item on a
 # copper layer ($layer) the board does not have (#3508): nothing is pasted.
 pcb-paste-layer-missing = { $command }: nothing was pasted. The copy holds an item on { $layer }, which this board does not have. Add the layer in the Layer Stack, or leave that item out of the copy.
+# A Cut whose selection held pours that may follow a Net Blanket ($count of
+# them, #3575): they are not copied, so the Cut leaves them on the board.
+pcb-cut-kept-blanket-pours = Cut: { $count ->
+    [one] 1 Net Blanket pour stays
+   *[other] { $count } Net Blanket pours stay
+} on the board. Update PCB keeps one pour per Net Blanket, so a pour that follows one is not copied or cut.
+
+# A paste ($command) left out $count dimensions of a kind this build does
+# not know (copied from a board of a later build): on this board they would
+# make every save fail.
+pcb-paste-unknown-dimensions = { $command }: { $count } dimensions of a kind this version does not know were left out. Paste them in the version that made them.
+
+# A copper arc a move refuses, named so it can be found on the board (#2725):
+# its net, its layer's name and its start point in mm ($x, $y).
+pcb-move-arc-on-net = the arc on net { $net } on { $layer } from ({ $x }, { $y }) mm
+pcb-move-arc-no-net = the arc with no net on { $layer } from ({ $x }, { $y }) mm
+# Why a move ($command) of vias or footprints changed nothing: an arc ending
+# on them ($arc, one of the two lines above) cannot follow (#2725).
+pcb-move-arc-collapses = { $command }: { $arc } would collapse onto its other end; nothing changed
+pcb-move-arc-flattens = { $command }: { $arc } would flatten into a straight line; nothing changed
+pcb-move-arc-grows = { $command }: { $arc } would grow to more than { $times } times its radius; nothing changed
+pcb-move-arc-out-of-range = { $command }: { $arc } would move past the largest board coordinate; nothing changed

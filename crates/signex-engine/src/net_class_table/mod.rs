@@ -142,10 +142,13 @@ pub fn apply_net_class_command(
                 Some(name) => Some(index_of(classes, name)?),
                 None => None,
             };
-            let already_member = target.is_some_and(|at| classes[at].nets.contains(&net));
+            // Members compare by join key (#3682): a legacy " VCC " member
+            // is the net VCC.
+            let same = |n: &String| signex_types::schematic::same_net_name(n, &net);
+            let already_member = target.is_some_and(|at| classes[at].nets.iter().any(same));
             for (at, member) in classes.iter_mut().enumerate() {
                 if !(already_member && Some(at) == target) {
-                    member.nets.retain(|n| *n != net);
+                    member.nets.retain(|n| !same(n));
                 }
             }
             if let (Some(at), false) = (target, already_member) {

@@ -287,6 +287,207 @@ fn a_waiting_request_refused_at_the_gate_is_in_the_access_journal() {
     );
 }
 
+/// An `apply_edits` request on `b.snxsch` whose edit reads the disk, sent as
+/// `pid` with the project in `mode`: where its reply arrives and the task
+/// that loads its reads.
+fn send_reading_edit(
+    app: &mut crate::app::Signex,
+    dir: &std::path::Path,
+    pid: u32,
+    mode: crate::keymap::permission::AgentPermissionMode,
+) -> (
+    iced::futures::channel::oneshot::Receiver<String>,
+    iced::Task<Message>,
+) {
+    let project = dir.join("P.snxprj");
+    app.agent.permission.project_modes.insert(project, mode);
+    let doc = dir.join("b.snxsch").display().to_string();
+    let edits = json!([{"id": "place_sheet_symbol", "args": {
+        "start": "100,100", "end": "120,120", "name": "Child", "file": "child.snxsch"
+    }}]);
+    let started = revision_in(app, dir, "b.snxsch");
+    let text = line(
+        app,
+        "apply_edits",
+        json!({"document": doc, "expect_revision": started, "edits": edits}),
+    );
+    let (reply, answer) = AgentReply::channel();
+    let call = AgentCall {
+        pid: Some(pid),
+        input: Input::Line(text),
+        reply,
+    };
+    let task = app.update(Message::Agent(AgentMsg::Request(call)));
+    (answer, task)
+}
+
+fn settled_reply(
+    app: &mut crate::app::Signex,
+    task: iced::Task<Message>,
+    answer: &mut iced::futures::channel::oneshot::Receiver<String>,
+) -> serde_json::Value {
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("the reads land");
+    let reply = answer.try_recv().unwrap().expect("answered");
+    serde_json::from_str(&reply).expect("JSON")
+}
+
+/// #3684: an edit let in by Auto-edit meets the mode again when its reads
+/// land. Set to Plan meanwhile, it is refused as a new request would be, an
+/// access line and no edit line, and nothing applies.
+#[test]
+fn a_waiting_edit_is_refused_when_the_mode_became_plan_before_its_reads_land() {
+    use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
+    use crate::keymap::permission::AgentPermissionMode as Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    app.agent.journals_on = true;
+    let started = revision_in(&app, dir.path(), "b.snxsch");
+    let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4249, Mode::AutoEdit);
+    let project = dir.path().join("P.snxprj");
+    app.agent
+        .permission
+        .project_modes
+        .insert(project, Mode::Plan);
+
+    let reply = settled_reply(&mut app, task, &mut answer);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    assert_eq!(revision_in(&app, dir.path(), "b.snxsch"), started);
+    let (mut fresh, task) = send_reading_edit(&mut app, dir.path(), 4252, Mode::Plan);
+    let fresh = settled_reply(&mut app, task, &mut fresh);
+    assert_eq!(fresh["status"], "refused", "{fresh}");
+    assert_eq!(reply["reason"], fresh["reason"], "as a new request is");
+
+    let signex = dir.path().join(".signex");
+    let access: Report<AccessEntry> =
+        read_journal(&signex.join(Journal::Access.file_name())).expect("the access journal");
+    let refused: Vec<_> = access
+        .entries
+        .iter()
+        .filter(|e| e.event == "refused" && e.mode == "socket" && e.pid == Some(4249))
+        .collect();
+    assert_eq!(refused.len(), 1, "{:?}", access.entries);
+    assert_eq!(refused[0].reason.as_deref(), reply["reason"].as_str());
+    assert!(
+        !signex.join(Journal::Edits.file_name()).exists(),
+        "an edit that never ran has no edit line"
+    );
+}
+
+/// #3684 control: with the mode unchanged, Auto-edit's waiting edit runs when
+/// its reads land.
+#[test]
+fn a_waiting_edit_runs_when_the_mode_is_unchanged() {
+    use crate::keymap::permission::AgentPermissionMode as Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let started = revision_in(&app, dir.path(), "b.snxsch");
+    let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4250, Mode::AutoEdit);
+
+    let reply = settled_reply(&mut app, task, &mut answer);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert!(revision_in(&app, dir.path(), "b.snxsch") > started);
+}
+
+/// #3684: the person's Allow answers this very request. When it then waits
+/// for its reads under a mode that still asks (Manual), it is not asked
+/// again: it runs once its reads land.
+#[test]
+fn an_approved_edit_waiting_for_its_reads_is_not_asked_again() {
+    use crate::app::agent::ApprovalAnswer;
+    use crate::keymap::permission::AgentPermissionMode as Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let started = revision_in(&app, dir.path(), "b.snxsch");
+    let (mut answer, _parked) = send_reading_edit(&mut app, dir.path(), 4251, Mode::Manual);
+    let ticket = *app.agent.permission.pending.keys().next().expect("it asks");
+    let answer_given = ApprovalAnswer::Allow;
+    let task = app.update(Message::Agent(AgentMsg::ApprovalAnswered {
+        ticket,
+        answer: answer_given,
+    }));
+
+    let reply = settled_reply(&mut app, task, &mut answer);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert!(app.agent.permission.pending.is_empty(), "not asked twice");
+    assert!(revision_in(&app, dir.path(), "b.snxsch") > started);
+}
+
+/// #3792: a request run again after its read that waits once more keeps its
+/// caller waiting, and the reply is the outcome of that second wait, never
+/// "unexpected outcome Deferred". `block_add` is run again on a second
+/// diagram that is not open either, so it reads that one and waits for it.
+#[test]
+fn a_request_that_waits_again_after_its_read_is_answered_with_the_final_outcome() {
+    use crate::app::block_diagram::BlockDiagramMsg;
+    use crate::app::command::CommandArgs;
+    use crate::task_driver::TaskDriver;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    app.document_state.active_project = Some(app.document_state.projects[0].id);
+    let corpus = |name: &str| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        root.join("../signex-types/tests/corpus/block_diagram")
+            .join(name)
+    };
+    let (first, second) = (
+        dir.path().join("first.snxblk"),
+        dir.path().join("second.snxblk"),
+    );
+    std::fs::copy(corpus("dcdc-buck.snxblk"), &first).expect("copy the first diagram");
+    std::fs::copy(corpus("empty.snxblk"), &second).expect("copy the second diagram");
+    let args = json!({"document": first.display().to_string(), "name": "Sensor"});
+    let super::Pending { task, mut answer } = super::call_pending(&mut app, "block_add", args);
+    assert_eq!(answer.try_recv().expect("the reply is kept"), None);
+
+    let block_add = crate::keymap::AppCommandId::new("block_add").expect("a catalog id");
+    let document = format!("document={}", second.display());
+    let again = CommandArgs::parse_operands(&block_add, &[document.as_str(), "name=Sensor"])
+        .expect("operands parse");
+    let landed = TaskDriver::new().outputs(task).expect("the read lands");
+    let mut next = Vec::new();
+    for message in landed {
+        let message = match message {
+            Message::BlockDiagram(BlockDiagramMsg::ReadForCommand {
+                path,
+                result,
+                mut rerun,
+            }) => {
+                rerun.waiting.args = again.clone();
+                Message::BlockDiagram(BlockDiagramMsg::ReadForCommand {
+                    path,
+                    result,
+                    rerun,
+                })
+            }
+            message => message,
+        };
+        next.push(app.update(message));
+    }
+    assert_eq!(
+        answer.try_recv().expect("the reply is kept"),
+        None,
+        "still waiting for the second read"
+    );
+    TaskDriver::new()
+        .settle(&mut app, iced::Task::batch(next))
+        .expect("the second read lands");
+
+    let reply = answer
+        .try_recv()
+        .expect("the reply was sent")
+        .expect("answered once the second read landed");
+    let reply: serde_json::Value = serde_json::from_str(&reply).expect("JSON");
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let id = reply["data"]["id"].as_str().expect("the new block's id");
+    let editor = &app.document_state.block_diagrams.editors[&second];
+    assert!(editor.diagram.blocks.iter().any(|b| b.id.to_string() == id));
+}
+
 fn revision_in(app: &crate::app::Signex, dir: &std::path::Path, file: &str) -> u64 {
     app.document_state.engines[&dir.join(file)].revision()
 }

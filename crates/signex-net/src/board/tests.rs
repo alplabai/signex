@@ -98,6 +98,7 @@ fn pad(number: &str) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -529,6 +530,7 @@ fn copper_on(pcb: &mut PcbBoard, number: u32, name: &str) {
         net: number,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     });
@@ -807,6 +809,100 @@ fn a_renamed_net_renames_kept_pads_and_zones_and_undoes() {
     inverse.apply(&mut pcb);
     assert_eq!(pad_net(&pcb, "U1", "SH"), Some(&old));
     assert_eq!(pcb.zones[0].net_name, "OLD");
+}
+
+/// #3682: a schematic net shown as `" VCC "` (its labels all padded)
+/// keeps the board net's saved name VCC, so rules and classes saved for it
+/// still match; a new board net takes the schematic spelling.
+#[test]
+fn a_padded_spelling_of_a_board_net_keeps_its_saved_name() {
+    let mut pcb = board(vec![footprint("U1", &["1"]), footprint("U2", &["1"])]);
+    pcb.nets.push(NetDef {
+        number: 4,
+        name: "VCC".to_string(),
+    });
+    pcb.footprints[0].pads[0].net = Some(PadNet {
+        number: 4,
+        name: "VCC".to_string(),
+    });
+    let netlist = Netlist {
+        nets: vec![
+            net(1, " VCC ", vec![terminal("U1", "1")]),
+            net(2, " GND ", vec![terminal("U2", "1")]),
+        ],
+    };
+
+    link_footprints(&mut pcb, &netlist);
+    assign_pad_nets(&netlist, &pcb, &SymbolPadKey::for_board(&pcb))
+        .edit
+        .apply(&mut pcb);
+    let vcc = pad_net(&pcb, "U1", "1").expect("assigned");
+    assert_eq!((vcc.number, vcc.name.as_str()), (4, "VCC"));
+    assert!(pcb.nets.iter().any(|n| n.number == 4 && n.name == "VCC"));
+    let gnd = pad_net(&pcb, "U2", "1").expect("assigned");
+    assert_eq!(gnd.name, " GND ");
+}
+
+/// #3682, Caner 2026-12-17: labels `VCC` and `" VCC "` join, the net shows
+/// the unpadded `VCC`, and the board net Update PCB makes for it is `VCC`.
+#[test]
+fn a_new_board_net_of_a_padded_and_plain_pair_is_the_unpadded_name() {
+    let mut sheet = divider_sheet();
+    sheet.labels[0].text = "VCC".into();
+    sheet.labels[0].label_type = LabelType::Global;
+    sheet.labels[1].text = " VCC ".into();
+    sheet.labels[1].label_type = LabelType::Global;
+    let netlist = build_netlist(&sheet);
+    let named: Vec<&str> = (netlist.nets.iter())
+        .map(|n| n.name.as_str())
+        .filter(|n| !n.starts_with("N$"))
+        .collect();
+    assert_eq!(named, ["VCC"], "the netlist export shows VCC");
+
+    let mut pcb = board(vec![
+        footprint("R1", &["1", "2"]),
+        footprint("R2", &["1", "2"]),
+    ]);
+    link_footprints(&mut pcb, &netlist);
+    assign_pad_nets(&netlist, &pcb, &SymbolPadKey::for_board(&pcb))
+        .edit
+        .apply(&mut pcb);
+    assert_eq!(
+        pad_net(&pcb, "R1", "1").map(|n| n.name.as_str()),
+        Some("VCC")
+    );
+    assert_eq!(
+        pad_net(&pcb, "R2", "2").map(|n| n.name.as_str()),
+        Some("VCC")
+    );
+    assert!(pcb.nets.iter().any(|n| n.name == "VCC"));
+    assert!(pcb.nets.iter().all(|n| n.name != " VCC "));
+}
+
+/// #3682: a pad-less `" X"` listed first never takes board net X #5 from
+/// the net named X, so the board holds one net named X.
+#[test]
+fn an_exact_name_claims_its_board_net_before_a_respelled_one() {
+    let mut pcb = board(vec![footprint("U1", &["1"])]);
+    pcb.nets.push(NetDef {
+        number: 5,
+        name: "X".to_string(),
+    });
+    let netlist = Netlist {
+        nets: vec![
+            net(1, " X", Vec::new()),
+            net(2, "X", vec![terminal("U1", "1")]),
+        ],
+    };
+
+    link_footprints(&mut pcb, &netlist);
+    assign_pad_nets(&netlist, &pcb, &SymbolPadKey::for_board(&pcb))
+        .edit
+        .apply(&mut pcb);
+    let x = pad_net(&pcb, "U1", "1").expect("assigned");
+    assert_eq!((x.number, x.name.as_str()), (5, "X"));
+    let named_x = pcb.nets.iter().filter(|n| n.name == "X").count();
+    assert_eq!(named_x, 1, "{:?}", net_rows(&pcb));
 }
 
 mod link_tests;

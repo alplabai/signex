@@ -319,6 +319,7 @@ mod tests {
             fields_autoplaced: false,
             pins,
             instances: Vec::new(),
+            library_sheet: None,
         }
     }
 

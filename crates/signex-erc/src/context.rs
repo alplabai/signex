@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use signex_net::{ConnectedPoints, SheetConnectivity, best_net_name_of, pt_key};
 use signex_types::schematic::{InstancePath, SchematicSheet};
-use signex_types::schematic::{LabelType, PinDirection, Point, no_erc_rules_suppress, pin_tips};
+use signex_types::schematic::{
+    LabelType, PinDirection, Point, net_label_name, no_erc_rules_suppress, pin_tips,
+};
 use uuid::Uuid;
 
 pub use crate::harness_snapshot::ErcHarness;
@@ -136,6 +138,14 @@ impl ErcSymbol {
     /// Whether the sheet holds this symbol's library body.
     pub fn has_library_body(&self) -> bool {
         self.unit_count > 0
+    }
+
+    /// Whether this is a power port that names its net: a non-blank value
+    /// and not a power flag, which marks a rail without naming it.
+    pub fn names_net(&self) -> bool {
+        self.is_power
+            && net_label_name(&self.value).is_some()
+            && !signex_net::is_power_flag(&self.lib_id)
     }
 
     /// The designator of each placement of this symbol, see
@@ -360,6 +370,11 @@ pub struct ErcContext {
     pub lone_pairs: Vec<signex_net::LonePairMember>,
     /// The sheet's images (#1116).
     pub images: Vec<crate::images::ErcImage>,
+    /// The sheet's timing diagrams and the net names their lanes may
+    /// link to (#3522).
+    pub timing: crate::timing::ErcTiming,
+    /// Bodies, text boxes and frame as drawn (#3665); empty unless given.
+    pub layout: crate::layout::SheetLayout,
 }
 
 impl ErcContext {
@@ -514,13 +529,7 @@ impl ErcContext {
             .map(|sym| project_symbol(snapshot, sym, &variables))
             .collect();
 
-        // The one shared gate (`signex_net::ConnectedPoints`) — the same
-        // definition `build_netlist` uses to decide which pins are terminals.
-        let mut gate = ConnectedPoints::new();
-        gate.add_anchors(wires.iter().flat_map(|w| [w.start, w.end]));
-        gate.add_anchors(junctions.iter().map(|j| j.position));
-        gate.add_anchors(labels.iter().map(|l| l.position));
-        gate.add_anchors(no_connects.iter().map(|nc| nc.position));
+        let gate = connection_gate(&wires, &junctions, &labels, &no_connects);
         for pin in symbols.iter_mut().flat_map(|s| s.pins.iter_mut()) {
             pin.connected = gate.contains(&pin.world_pos);
         }
@@ -558,6 +567,8 @@ impl ErcContext {
             class_conflicts: class_conflicts(snapshot),
             lone_pairs: signex_net::lone_pair_members(snapshot),
             images: crate::images::ErcImage::of_sheet(&snapshot.drawings),
+            timing: crate::timing::ErcTiming::of_sheet(snapshot),
+            layout: crate::layout::SheetLayout::default(),
         }
     }
 }
@@ -579,6 +590,23 @@ fn class_conflicts(sheet: &SchematicSheet) -> Vec<signex_net::NetClassConflict> 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/// The one shared gate (`signex_net::ConnectedPoints`): the anchors that
+/// connect a pin at its tip, the same definition `build_netlist` uses to
+/// decide which pins are terminals.
+pub(crate) fn connection_gate(
+    wires: &[ErcWire],
+    junctions: &[ErcJunction],
+    labels: &[ErcLabel],
+    no_connects: &[ErcNoConnect],
+) -> ConnectedPoints {
+    let mut gate = ConnectedPoints::new();
+    gate.add_anchors(wires.iter().flat_map(|w| [w.start, w.end]));
+    gate.add_anchors(junctions.iter().map(|j| j.position));
+    gate.add_anchors(labels.iter().map(|l| l.position));
+    gate.add_anchors(no_connects.iter().map(|nc| nc.position));
+    gate
+}
 
 /// One placed symbol as the rules read it. A part with no library body keeps
 /// its fields but has no pins and a `unit_count` of 0: neither is known, and
@@ -641,34 +669,73 @@ fn project_symbol(
 /// junction T-merge); the logical same-name label merge, which also anchors a
 /// label dropped mid-span to its wire (issues #396, #404); then power-port
 /// symbols, which are implicit global name carriers (issue #675). Shared by
-/// [`summarize_nets`] and the `NetMultipleNames` rule so neither re-derives it.
+/// [`summarize_nets`] and the rule run's `SheetNets`, so neither re-derives
+/// it.
 pub(crate) fn merged_connectivity<'a>(
     wires: &[ErcWire],
     labels: &[ErcLabel],
     junctions: &[ErcJunction],
     symbols: &'a [ErcSymbol],
 ) -> (SheetConnectivity, Vec<(Point, &'a str)>) {
+    let mut conn = label_merged_connectivity(wires, labels, junctions);
+    let power_pins = merge_power_ports(&mut conn, wires, labels, junctions, symbols);
+    (conn, power_pins)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many label-merged connectivities this thread built.
+    pub(crate) static LABEL_MERGES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The first two layers of [`merged_connectivity`]: wires and junctions, then
+/// the same-name label merge. It anchors every label, so a plain `root_of`
+/// reads a label's final net.
+pub(crate) fn label_merged_connectivity(
+    wires: &[ErcWire],
+    labels: &[ErcLabel],
+    junctions: &[ErcJunction],
+) -> SheetConnectivity {
+    #[cfg(test)]
+    LABEL_MERGES.with(|n| n.set(n.get() + 1));
     let segments: Vec<(Point, Point)> = wires.iter().map(|w| (w.start, w.end)).collect();
     let junction_pts: Vec<Point> = junctions.iter().map(|j| j.position).collect();
     let mut conn = SheetConnectivity::from_segments(&segments, &junction_pts);
-    let label_iter = || {
+    conn.merge_named_labels(
         labels
             .iter()
-            .map(|l| (l.position, l.label_type, l.text.as_str()))
-    };
-    conn.merge_named_labels(label_iter(), &segments);
+            .map(|l| (l.position, l.label_type, l.text.as_str())),
+        &segments,
+    );
+    conn
+}
+
+/// The last layer of [`merged_connectivity`]: join `conn`, the
+/// [`label_merged_connectivity`] of the same sheet, by power-port name, and
+/// return the power-port pins `(position, value)` that name nets.
+pub(crate) fn merge_power_ports<'a>(
+    conn: &mut SheetConnectivity,
+    wires: &[ErcWire],
+    labels: &[ErcLabel],
+    junctions: &[ErcJunction],
+    symbols: &'a [ErcSymbol],
+) -> Vec<(Point, &'a str)> {
+    let segments: Vec<(Point, Point)> = wires.iter().map(|w| (w.start, w.end)).collect();
+    let junction_pts: Vec<Point> = junctions.iter().map(|j| j.position).collect();
     let power_pins: Vec<(Point, &str)> = symbols
         .iter()
-        .filter(|s| s.is_power && !s.value.is_empty() && !signex_net::is_power_flag(&s.lib_id))
+        .filter(|s| s.names_net())
         .flat_map(|s| s.pins.iter().map(|p| (p.world_pos, s.value.as_str())))
         .collect();
     conn.merge_power_ports(
         power_pins.iter().copied(),
-        label_iter(),
+        labels
+            .iter()
+            .map(|l| (l.position, l.label_type, l.text.as_str())),
         &segments,
         &junction_pts,
     );
-    (conn, power_pins)
+    power_pins
 }
 
 /// Summarise each geometric net into the flat [`ErcNet`] the ERC DSL reads:
@@ -763,7 +830,7 @@ fn summarize_nets(
                 .iter()
                 .map(|l| l.text.as_str())
                 .chain(power_values.iter().copied())
-                .filter(|t| !t.is_empty())
+                .filter(|t| net_label_name(t).is_some())
                 .map(str::to_string)
                 .collect();
             names.sort();

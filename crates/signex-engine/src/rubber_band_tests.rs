@@ -737,6 +737,7 @@ pub(crate) fn child_fixture() -> (Engine, Uuid, Uuid) {
         fields_autoplaced: false,
         pins: vec![pin],
         instances: Vec::new(),
+        library_sheet: None,
     };
     let child_id = child.uuid;
     sheet.child_sheets.push(child);
@@ -1005,6 +1006,7 @@ pub(crate) fn random_case(rng: &mut Lcg) -> Option<Case> {
             fields_autoplaced: false,
             pins,
             instances: Vec::new(),
+            library_sheet: None,
         });
         child = Some((id, sheet_pin));
     }
@@ -1532,7 +1534,8 @@ impl RunCounts {
 fn random_rubber_band_moves_never_change_the_netlist() {
     let mut total = RunCounts::default();
     for seed in [0x5EED_0963, 0xC0FFEE, 0xBADC_AB1E, 0x1234_5678] {
-        total.add(&property_run(seed, 2000));
+        let run = property_run(seed, 2000);
+        total.add(&run);
     }
     // Under `RUBBER_BAND_ALL` every failing case, one line each.
     let failures = COLLECTED.with(|all| std::mem::take(&mut *all.borrow_mut()));
@@ -1583,16 +1586,17 @@ fn random_rubber_band_moves_never_change_the_netlist() {
         );
     }
     // Symbol-only measured at 22.6 % (#1177), 17.8 % with the guarded pass
-    // (957 of 5366, 2026-11-19), the cap about two points above.
-    // Co-selected measured at 32.2 % with the guarded pass (2026-11-19), the
+    // (957 of 5366, 2026-11-19), 16.7 % with partly carried wires (896 of
+    // 5366, #2521, 2026-12-17), the cap about two points above.
+    // Co-selected measured at 32.2 % with the guarded pass (2026-11-19),
+    // 29.5 % with partly carried wires (751 of 2548, #2521, 2026-12-17), the
     // cap about two points above. Its causes: moved pins that cannot be kept
-    // (the pin pass, as for symbol-only), a dragged wire that cannot be
-    // carried whole (the rule that an edit makes no new T dot), and held pins
+    // (the pin pass, as for symbol-only), a point of a dragged wire that cannot
+    // be carried (the rule that an edit makes no new T dot), and held pins
     // touching their landing wire (decision (a)).
-    // TODO: lower the fallback rate, #2521.
     for (kind, share, cap) in [
-        ("symbol-only", total.symbols_only, 20),
-        ("co-selected", total.co_selected, 34),
+        ("symbol-only", total.symbols_only, 19),
+        ("co-selected", total.co_selected, 32),
     ] {
         assert!(
             share.warned * 100 < share.cases * cap,
@@ -1755,8 +1759,9 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     };
     share.cases += 1;
     // A fallback is a notice that something could not be kept: a pin left as
-    // a plain move or a dragged wire's contact parted. A held pin kept off the wire it landed in is told, but
-    // kept; a refused pin dot is the plain move's own.
+    // a plain move or a dragged wire's contact parted. A held pin kept off the
+    // wire it landed in is told, but kept; a refused pin dot is the plain
+    // move's own.
     let dragged_parted = notices
         .iter()
         .any(|n| matches!(n, crate::EngineNotice::DraggedWireLeft { .. }));
@@ -1788,6 +1793,11 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     let after = engine.document();
     // A refused move changes nothing (Caner, 2026-11-27, #3198).
     if (notices.iter()).any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })) {
+        if let Err(why) =
+            crate::carry_guard_tests::check_refusals(&sheet, plain.document(), &tips, &notices)
+        {
+            panic!("seed {seed:#x} case {index}: {why}\nBEFORE {described}");
+        }
         assert_eq!(
             describe(after),
             described,
@@ -1839,7 +1849,7 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     // closure oracle reads the plain nets, so it still holds such a pin; the
     // strict net equality below leaves out just that pin (counted, bounded).
     let (dot_terminals, dot_pins, dot_spots) = plain_pin_dot_pins(&sheet, plain.document(), &items);
-    // A wire that could not be carried whole moved plainly: it carries
+    // A wire none of whose points could be carried moved plainly: it carries
     // nothing, so it bridges nothing.
     let mut carried = selected_wire_ids(&items);
     if let Some(record) = &record {
@@ -1849,6 +1859,14 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     // the plain move put it (2026-11-27, #2680, #3198): it must be alone, and
     // `check_allowed` holds it on no net.
     let left_bare = crate::carry_guard_tests::left_bare_pins(&notices, &tips);
+    if let Err(why) =
+        crate::carry_guard_tests::check_left_bare_warranted(&sheet, plain.document(), &left_bare)
+    {
+        panic!(
+            "seed {seed:#x} case {index}: {why}\nBEFORE {described}\nAFTER {}",
+            describe(after)
+        );
+    }
     for ident in &left_bare {
         assert!(
             crate::carry_guard_tests::alone_in(after, ident),

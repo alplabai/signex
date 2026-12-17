@@ -4,7 +4,8 @@
 # "One IO path"). Both halves enforce one rule with one baseline: the census
 # (scripts/check_io_census.sh) counts every production IO site against
 # scripts/io-census-baseline.txt; this script makes sure the census sees every
-# call clippy's bans resolve in the DOMAIN crates (scripts/check_arch_guard.sh),
+# call clippy's bans resolve in the DOMAIN crates (role "domain", read by
+# scripts/crate_roles.sh),
 # so a renamed or glob import cannot hide one. It has no list of its own.
 #
 # Clippy's `disallowed-methods` with the ban list in
@@ -19,18 +20,18 @@
 # census baseline's question, not this script's.
 #
 # Usage: scripts/check_domain_io.sh
-# DOMAIN_IO_CLIPPY_JSON=<file> reads clippy's JSON from a file and
-# DOMAIN_IO_CENSUS_HITS=<file> reads the census hits from a file
+# DOMAIN_IO_CLIPPY_JSON=<file> reads clippy's JSON from a file,
+# DOMAIN_IO_CENSUS_HITS=<file> reads the census hits from a file and
+# DOMAIN_IO_SHELL_OWN=<file> replaces scripts/io-census/shell-own.txt
 # (scripts/test_check_domain_io.sh).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-# The one DOMAIN list lives in check_arch_guard.sh.
+# The domain crates: role "domain" in their Cargo.toml (scripts/crate_roles.sh).
 domain_crates() {
-  awk '/^DOMAIN=\(/ { on = 1; next } on && /^\)/ { exit } on' scripts/check_arch_guard.sh \
-    | tr -s '[:space:]' '\n' | grep -v '^$'
+  bash scripts/crate_roles.sh domain
 }
 
 clippy_json() {
@@ -41,7 +42,7 @@ clippy_json() {
   local args=() crate
   while IFS= read -r crate; do args+=(-p "$crate"); done < <(domain_crates)
   if [[ ${#args[@]} -eq 0 ]]; then
-    echo "Domain IO gate: FAIL — no DOMAIN list in scripts/check_arch_guard.sh." >&2
+    echo "Domain IO gate: FAIL — no crate has role \"domain\" (scripts/crate_roles.sh)." >&2
     exit 2
   fi
   CLIPPY_CONF_DIR="$ROOT/scripts/domain-clippy" \
@@ -99,6 +100,29 @@ unseen="$(awk -F'\t' '
     else print f ":" l "\t" $2
   }
 ' <(printf '%s\n' "$counted") <(printf '%s\n' "$found"))"
+
+# A shell-own path (scripts/io-census/shell-own.txt) is left out of the census
+# on purpose, so its calls are not the census's to count either. The census
+# checks that file's form and prints every change to it for review. A domain
+# crate holds such a path only until ADR-0006 slice 5a moves its adapter out
+# (crates/signex-library/src/io_ports).
+shell_own_file="${DOMAIN_IO_SHELL_OWN:-scripts/io-census/shell-own.txt}"
+# A list that cannot be read must fail the gate, never read as "no path" or
+# "every path".
+if [[ ! -f "$shell_own_file" || ! -r "$shell_own_file" ]]; then
+  echo "Domain IO gate: FAIL — cannot read the shell-own list $shell_own_file."
+  exit 2
+fi
+if [[ -n "$unseen" ]]; then
+  unseen="$(awk -F'\t' '
+    FILENAME == ARGV[1] { sub(/\r$/, ""); if ($0 !~ /^[[:space:]]*(#|$)/) own[$1] = 1; next }
+    NF {
+      split($1, at, ":")
+      for (p in own) if (at[1] == p || index(at[1], p "/") == 1) next
+      print
+    }
+  ' "$shell_own_file" <(printf '%s\n' "$unseen"))"
+fi
 
 # Test code by the census's own definition (scripts/io-census/utils/in-test.yml)
 # that a test feature builds into the lib target is not the census's either.

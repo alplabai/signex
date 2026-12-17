@@ -61,7 +61,7 @@ fn fixture() -> (BomTable, PriceBook, Vec<BomLineAlternates>) {
     let alternates = vec![BomLineAlternates {
         line: U.into(),
         rows: vec![ALT.into()],
-        unknown: Default::default(),
+        ..Default::default()
     }];
     (table, book, alternates)
 }

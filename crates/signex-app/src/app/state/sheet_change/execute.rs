@@ -19,6 +19,41 @@ fn document_patch(pair: Option<signex_engine::PatchPair>) -> DocumentPatch {
     pair.map_or(DocumentPatch::NONE, |pair| pair.document)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Set by [`fail_next_engine_step`]: the next engine undo or redo on this
+    /// thread fails, which `Engine::undo` / `redo` never do today.
+    static FAIL_NEXT_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Make the next engine undo or redo on this test thread fail.
+#[cfg(test)]
+pub(super) fn fail_next_engine_step() {
+    FAIL_NEXT_STEP.with(|fail| fail.set(true));
+}
+
+/// One undo (`undo`) or redo of `engine`'s history, and the id a failure of
+/// it is logged as.
+fn step_engine(
+    engine: &mut Engine,
+    undo: bool,
+) -> (
+    Result<Option<signex_engine::PatchPair>, EngineError>,
+    MessageId,
+) {
+    let failure = if undo {
+        ids::NOTICE_EDIT_UNDO_FAILED
+    } else {
+        ids::NOTICE_EDIT_REDO_FAILED
+    };
+    #[cfg(test)]
+    if FAIL_NEXT_STEP.with(|fail| fail.replace(false)) {
+        return (Err(EngineError::MissingPath), failure);
+    }
+    let stepped = if undo { engine.undo() } else { engine.redo() };
+    (stepped, failure)
+}
+
 impl DocumentState {
     /// The engine an edit acts on, ready for it: the active one, or the sheet
     /// an agent's edit list targets (#2178). Refused when the sheet is
@@ -128,11 +163,7 @@ impl DocumentState {
     pub(crate) fn step_active_history(&mut self, undo: bool) -> Option<SheetStep> {
         let path = self.active_path.clone()?;
         let engine = self.engines.get_mut(&path)?;
-        let (stepped, failure) = if undo {
-            (engine.undo(), ids::NOTICE_EDIT_UNDO_FAILED)
-        } else {
-            (engine.redo(), ids::NOTICE_EDIT_REDO_FAILED)
-        };
+        let (stepped, failure) = step_engine(engine, undo);
         let mut events = Vec::new();
         let patch = match stepped {
             Ok(Some(pair)) => pair.document,
@@ -228,18 +259,13 @@ impl DocumentState {
         let Some(engine) = self.engines.get_mut(path) else {
             return Self::step_refused(format!("{} is not loaded", path.display()), events);
         };
-        let stepped = if undo { engine.undo() } else { engine.redo() };
+        let (stepped, failure) = step_engine(engine, undo);
         let patch = match stepped {
             Ok(Some(pair)) => pair.document,
             Ok(None) => return Self::not_stepped(events),
             // Unreachable today: `Engine::undo` / `redo` never return `Err`.
             Err(error) => {
                 let reason = error.to_string();
-                let failure = if undo {
-                    ids::NOTICE_EDIT_UNDO_FAILED
-                } else {
-                    ids::NOTICE_EDIT_REDO_FAILED
-                };
                 events.push(engine_error_notice(failure, error));
                 return Self::step_refused(reason, events);
             }

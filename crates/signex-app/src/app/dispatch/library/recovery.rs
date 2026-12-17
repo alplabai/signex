@@ -547,7 +547,7 @@ pub(super) fn handle_recovery_git_missing(
             let done_path = path.clone();
             Task::perform(
                 async move {
-                    tokio::task::spawn_blocking(move || {
+                    crate::io_ports::worker::run_job(move || {
                         turn.wait();
                         LocalGitAdapter::recover_init(&path)
                             .map(|_| ())

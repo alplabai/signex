@@ -45,6 +45,11 @@ pub(super) struct Gesture {
 }
 
 impl Gesture {
+    /// Whether a left press is held on the canvas.
+    pub(super) fn is_pressed(&self) -> bool {
+        self.press.is_some()
+    }
+
     /// Handle the events that belong to selection; `None` leaves the event
     /// to the canvas.
     pub(super) fn handle(
@@ -155,8 +160,11 @@ impl Gesture {
                     self.dragging && canvas.marquee.get().is_none()
                 };
                 self.drop_press(canvas);
+                // The release is left uncaptured: nothing under the board
+                // acts on it, and the edge pan's listener then skips it
+                // (the link saw it first) (#3997).
                 if cancelled {
-                    return Some(canvas::Action::capture());
+                    return Some(canvas::Action::none());
                 }
                 let pos = cursor
                     .position()
@@ -190,7 +198,7 @@ impl Gesture {
                         mode: click_mode(self.modifiers),
                     }
                 };
-                Some(canvas::Action::publish(Message::PcbCanvas(msg)).and_capture())
+                Some(canvas::Action::publish(Message::PcbCanvas(msg)))
             }
             _ => None,
         }
@@ -297,7 +305,7 @@ fn tool_click_at(
 }
 
 /// The hover reach, in mm, at the canvas's zoom.
-pub(super) fn hover_reach_mm(scale: f32) -> f64 {
+pub(crate) fn hover_reach_mm(scale: f32) -> f64 {
     f64::from(HIT_REACH_PX / scale)
 }
 

@@ -4,17 +4,21 @@
 //! "Origin".
 
 /// The source of the command being run now.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+///
+/// No `Default` (ADR-0006, "Call context and origin"): every caller names the
+/// origin it stamps.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Origin {
     /// A click, a key, a menu or the palette.
-    #[default]
     Person,
     /// An agent: a request on the socket, or a headless run.
     Agent {
         /// The process that asked; `None` when the system did not say.
         pid: Option<u32>,
-        /// The client's own name, when its request carries one. The wire has
-        /// no such field yet, so it is never filled in.
+        /// The name the client's process gave on its first request
+        /// (`"client"`, #3301), if any. A label for the journals and the
+        /// person, never trusted: the class of the request comes from its
+        /// transport, never from this (#3685).
         client: Option<String>,
     },
 }
@@ -39,5 +43,30 @@ impl Origin {
             Some(client) => format!("agent, {pid}, client {client}"),
             None => format!("agent, {pid}"),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::marker::PhantomData;
+
+    use super::Origin;
+
+    // `Probe::<T>::IS_DEFAULT` picks the inherent const when `T: Default`
+    // holds and falls back to the trait's `false` otherwise.
+    struct Probe<T>(PhantomData<T>);
+    trait NotDefault {
+        const IS_DEFAULT: bool = false;
+    }
+    impl<T> NotDefault for Probe<T> {}
+    impl<T: Default> Probe<T> {
+        const IS_DEFAULT: bool = true;
+    }
+
+    #[test]
+    fn origin_has_no_default() {
+        // u8 is the control: the probe must see a `Default` impl that exists.
+        let is_default = [Probe::<u8>::IS_DEFAULT, Probe::<Origin>::IS_DEFAULT];
+        assert_eq!(is_default, [true, false]);
     }
 }

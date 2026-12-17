@@ -19,6 +19,8 @@ use super::highlight::Highlight;
 mod drag;
 #[path = "select_layers.rs"]
 mod layers;
+#[path = "select_marks.rs"]
+mod marks;
 pub use drag::{DraggedItems, DraggedSelection};
 
 #[derive(Debug, Default)]
@@ -44,14 +46,20 @@ pub struct PcbSelectionState {
     /// What a press grabs, built once per index build and filter
     /// (`drag::GrabCache`), not on every paint.
     grab_cache: Option<drag::GrabCache>,
+    /// The selection's marks of the last paint (`marks::MarkCache`), kept
+    /// while the index, the selection and what moves stay the same.
+    marks: Option<marks::MarkCache>,
     /// Where each item is drawn under the view, built with the index: of
     /// two items of one kind a pick takes the nearer one (#2722).
     layers: pcb_geom::LayerOrder,
+    /// The board's parts placed for snapping, for `document` at `revision`
+    /// (#3946). The view does not change them.
+    placed: Option<signex_engine::pcb::snap::PlacedParts>,
 }
 
 /// What a drag or Move is carrying: it is drawn where it is going, so
 /// nothing of it is marked at its old place.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, PartialEq)]
 struct MovingItems {
     /// Footprints, vias, and the tracks and arcs following them.
     ids: BTreeSet<Uuid>,
@@ -64,6 +72,7 @@ impl MovingItems {
         match item {
             ItemRef::Footprint(id)
             | ItemRef::Pad { footprint: id, .. }
+            | ItemRef::FootprintGraphic { footprint: id, .. }
             | ItemRef::Via(id)
             | ItemRef::Track(id)
             | ItemRef::Arc(id) => self.ids.contains(&id),
@@ -113,10 +122,12 @@ impl PcbSelectionState {
             self.selection.clear();
             self.hover = None;
             self.index = None;
+            self.placed = None;
         }
         if self.revision != revision {
             self.revision = revision;
             self.index = None;
+            self.placed = None;
             self.quiet_rebuild = false;
         }
     }
@@ -152,6 +163,20 @@ impl PcbSelectionState {
     /// reaches [`Self::take_report`] without a probe having to ask first.
     pub fn build_index(&mut self, board: &PcbBoard) {
         self.ensure_index(board);
+        if self.placed.is_none() {
+            self.placed = Some(signex_engine::pcb::snap::PlacedParts::of(board));
+        }
+    }
+
+    /// The parts placed for snapping, when they were built for `document`
+    /// at `revision`: a snap of any other board state scans it.
+    pub fn placed_for(
+        &self,
+        document: &Path,
+        revision: u64,
+    ) -> Option<&signex_engine::pcb::snap::PlacedParts> {
+        let current = self.document.as_deref() == Some(document) && self.revision == revision;
+        self.placed.as_ref().filter(|_| current)
     }
 
     /// Esc: drop selection and hover. Whether either held anything.
@@ -233,7 +258,8 @@ impl PcbSelectionState {
 
     /// Select exactly those of `items` the view lets be picked (a
     /// violation's items #2222, a cross selection #1312): an item on a
-    /// hidden layer, or not on the board, is left out (#2223).
+    /// hidden layer, or not on the board, is left out (#2223). A footprint's
+    /// copper drawing (#2912) is selected as its footprint.
     pub fn select_items(&mut self, board: &PcbBoard, items: &[ItemRef]) -> ItemsSelected {
         self.ensure_index(board);
         let selectable: HashSet<ItemRef> = self
@@ -243,7 +269,10 @@ impl PcbSelectionState {
             .collect();
         let (kept, left_out): (Vec<ItemRef>, Vec<ItemRef>) = items
             .iter()
-            .copied()
+            .map(|&item| match item {
+                ItemRef::FootprintGraphic { footprint, .. } => ItemRef::Footprint(footprint),
+                other => other,
+            })
             .partition(|item| selectable.contains(item));
         let hidden = if left_out.is_empty() {
             0
@@ -302,34 +331,19 @@ impl PcbSelectionState {
             return Highlight::default();
         }
         self.ensure_index(board);
-        let Some(index) = &self.index else {
+        if self.index.is_none() {
             return Highlight::default();
-        };
-        let whole: BTreeSet<Uuid> = self
-            .selection
-            .items()
-            .filter_map(|item| match item {
-                ItemRef::Footprint(id) => Some(id),
-                _ => None,
-            })
-            .collect();
-        let mut highlight = Highlight::default();
-        let is_moving = |item: ItemRef| moving.holds(item);
-        for indexed in index.items().filter(|i| !is_moving(i.item)) {
-            match indexed.item {
-                ItemRef::Footprint(id) if whole.contains(&id) => {
-                    highlight.bodies.push(indexed.shape.clone());
-                }
-                ItemRef::Pad { footprint, .. } if whole.contains(&footprint) => {
-                    highlight.selected.push(indexed.shape.clone());
-                }
-                item if self.selection.contains(item) => {
-                    highlight.selected.push(indexed.shape.clone())
-                }
-                _ => {}
-            }
         }
-        if let Some(hovered) = self.hover.filter(|h| !is_moving(*h))
+        let (selected, bodies) = self.marked_shapes(moving);
+        let mut highlight = Highlight {
+            selected,
+            bodies,
+            ..Highlight::default()
+        };
+        let Some(index) = &self.index else {
+            return highlight;
+        };
+        if let Some(hovered) = self.hover.filter(|h| !moving.holds(*h))
             && let Some(found) = index.items().find(|i| i.item == hovered)
         {
             match hovered {
@@ -413,8 +427,12 @@ impl PcbSelectionState {
             return BTreeSet::new();
         };
         // In the order a click picks (#2722): a pad over the body it sits
-        // on, the part on the active side over one on the other side.
-        let parts = |item| matches!(item, ItemRef::Pad { .. } | ItemRef::Footprint(_));
+        // on, the part on the active side over one on the other side. Only
+        // a kind the selection filter lets a click pick (#2725).
+        let filter = &self.filter;
+        let parts = |item| {
+            matches!(item, ItemRef::Pad { .. } | ItemRef::Footprint(_)) && filter.allows(item)
+        };
         let under: Vec<Uuid> = pcb_geom::pick_stack(index, p, tol, &self.layers, parts)
             .into_iter()
             .filter_map(|i| match i.item {
@@ -454,8 +472,8 @@ impl PcbSelectionState {
     /// The vias a press at `at` grabs to drag: the via a click there picks,
     /// with the other selected vias when the selection is only vias and holds
     /// it; otherwise it becomes the selection. `None` off a via, and on a via
-    /// over a footprint unless a click has already picked that via: the
-    /// press then carries the footprint (#2358).
+    /// over a footprint the selection filter picks unless a click has
+    /// already picked that via: the press then carries the footprint (#2358).
     pub fn grab_vias_for_drag(
         &mut self,
         board: &PcbBoard,
@@ -468,12 +486,14 @@ impl PcbSelectionState {
         };
         let p = PointNm::from_mm(at, "press").ok()?;
         let selected = self.selection.footprints();
-        // Exactly under the press: a via merely near a part is not on it.
+        // Exactly under the press: a via merely near a part is not on it. A
+        // part the selection filter does not pick does not count (#2725).
         let under: Vec<Uuid> = self
             .index
             .as_ref()?
             .items_at(p, 0)
             .iter()
+            .filter(|i| self.filter.allows(i.item))
             .filter_map(|i| match i.item {
                 ItemRef::Footprint(fp) | ItemRef::Pad { footprint: fp, .. } => Some(fp),
                 _ => None,
@@ -733,6 +753,9 @@ fn describe(item: ItemRef) -> String {
             format!("{} of footprint {footprint}", field.id())
         }
         ItemRef::Room(id) => format!("room {id}"),
+        ItemRef::FootprintGraphic { footprint, index } => {
+            format!("copper drawing {index} of footprint {footprint}")
+        }
     }
 }
 
@@ -753,6 +776,7 @@ mod tests {
             net: 1,
             locked: false,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             via_type: ViaType::Through,
             unknown_columns: Default::default(),
         };
@@ -1096,6 +1120,30 @@ mod tests {
         // A click in the hole is a click on empty board: it clears.
         assert!(state.click(&board, in_hole, 0.1, ClickMode::Replace));
         assert!(state.selection().is_empty());
+    }
+
+    /// A paint that changes neither the index nor the selection shares the
+    /// last paint's marks instead of cloning every selected shape (#3744).
+    #[test]
+    fn a_repaint_shares_the_selected_shapes() {
+        use marks::MARK_BUILDS;
+        let board = two_layer_board();
+        let mut state = PcbSelectionState::default();
+        state.sync(None, 1);
+        assert!(state.click(&board, Point::new(2.0, 0.0), 0.1, ClickMode::Replace));
+        let before = MARK_BUILDS.with(std::cell::Cell::get);
+        let first = state.paint(&board, None).0;
+        state.hover_at(&board, Point::new(2.0, 3.0), 0.1);
+        let second = state.paint(&board, None).0;
+        assert_eq!(first.selected.len(), 1);
+        assert!(std::sync::Arc::ptr_eq(&first.selected, &second.selected));
+        assert_eq!(MARK_BUILDS.with(std::cell::Cell::get) - before, 1);
+
+        // A selection change builds them again.
+        assert!(state.click(&board, Point::new(2.0, 3.0), 0.1, ClickMode::Add));
+        let third = state.paint(&board, None).0;
+        assert_eq!(third.selected.len(), 2);
+        assert_eq!(MARK_BUILDS.with(std::cell::Cell::get) - before, 2);
     }
 
     #[test]

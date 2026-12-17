@@ -223,19 +223,23 @@ fn the_revision_rises_on_every_edit_undo_and_redo_and_the_ratsnest_follows() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
     let lines = |app: &Signex| format!("{:?}", app.interaction_state.pcb_ratsnest.lines());
+    crate::app::land_board_work(&mut app);
     let start = lines(&app);
     assert_ne!(start, "[]", "two pads on one net give a line");
     let mut seen = vec![revision(&app, &path)];
 
     run(&mut app, &path, move_to(FP_B, 25.0));
     seen.push(revision(&app, &path));
+    crate::app::land_board_work(&mut app);
     let moved = lines(&app);
     assert_ne!(moved, start, "the cache was keyed on the old revision");
     undo(&mut app);
     seen.push(revision(&app, &path));
+    crate::app::land_board_work(&mut app);
     assert_eq!(lines(&app), start);
     redo(&mut app);
     seen.push(revision(&app, &path));
+    crate::app::land_board_work(&mut app);
     assert_eq!(lines(&app), moved);
     assert!(seen.windows(2).all(|w| w[0] < w[1]), "{seen:?}");
 }

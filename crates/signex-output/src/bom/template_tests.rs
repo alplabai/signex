@@ -83,7 +83,8 @@ fn every_standard_column_round_trips_through_a_template_file() {
         | BomColumn::Stock
         | BomColumn::Distributor
         | BomColumn::PriceAge
-        | BomColumn::Alternates => true,
+        | BomColumn::Alternates
+        | BomColumn::Lifecycle => true,
         BomColumn::Custom(_) | BomColumn::Computed(_) => false,
     };
     let every = vec![
@@ -103,6 +104,7 @@ fn every_standard_column_round_trips_through_a_template_file() {
         BomColumn::Distributor,
         BomColumn::PriceAge,
         BomColumn::Alternates,
+        BomColumn::Lifecycle,
     ];
     assert!(every.iter().all(witness));
     let template = template_of_columns(&every);
@@ -117,4 +119,14 @@ fn every_standard_column_round_trips_through_a_template_file() {
     let text = encode_bom_template(&template).unwrap();
     let read = parse_bom_template(&text).unwrap();
     assert_eq!(columns_of_template(&read).unwrap(), every);
+}
+
+/// #1297: the Lifecycle column is the `lifecycle` key of snxbomt/1.
+#[test]
+fn the_lifecycle_column_is_the_lifecycle_key() {
+    assert_eq!(BomColumn::Lifecycle.template_key(), Some("lifecycle"));
+    let text = encode_bom_template(&template_of_columns(&[BomColumn::Lifecycle])).unwrap();
+    assert!(text.contains("column = \"lifecycle\""), "{text}");
+    let read = parse_bom_template(&text).unwrap();
+    assert_eq!(columns_of_template(&read).unwrap(), [BomColumn::Lifecycle]);
 }

@@ -98,8 +98,9 @@ fn the_cli_writes_the_not_fitted_layer() {
     settle(&mut app, task);
     let text = String::from_utf8_lossy(&std::fs::read(&file).expect("written")).into_owned();
     assert!(text.contains("/Name (Not-fitted parts)"), "the group");
-    // R1 is marked DNP: its drawing is in the group (the seventh, `OC6`), and
-    // the group is not listed among those visible on open.
+    // R1 is marked DNP: its drawing is in the group (its index in
+    // `PdfLayer::ALL`), and the group is not listed among those visible on
+    // open.
     let begin = signex_output::PdfLayer::ALL
         .iter()
         .position(|layer| *layer == signex_output::PdfLayer::NotFittedParts)
@@ -110,8 +111,8 @@ fn the_cli_writes_the_not_fitted_layer() {
     let off = &text[off_at..off_at + text[off_at..].find(']').expect("array")];
     assert_eq!(
         off.matches(" 0 R").count(),
-        4,
-        "signal harnesses, net labels, power ports, not fitted: {off}"
+        5,
+        "signal harnesses, net labels, power ports, timing diagrams, not fitted: {off}"
     );
 }
 

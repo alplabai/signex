@@ -26,7 +26,7 @@ define_ids! {
     FAB_OUTPUTS_ASSEMBLY_SVG = "fab-outputs-assembly-svg";
     FAB_OUTPUTS_ASSEMBLY_SVG_DETAIL = "fab-outputs-assembly-svg-detail";
     FAB_OUTPUTS_STEP = "fab-outputs-step";
-    FAB_OUTPUTS_STEP_NO_VIAS = "fab-outputs-step-no-vias";
+    FAB_OUTPUTS_STEP_INCLUDE_VIAS = "fab-outputs-step-include-vias";
     FAB_OUTPUTS_DESTINATION = "fab-outputs-destination";
     FAB_OUTPUTS_NAME = "fab-outputs-name";
     FAB_OUTPUTS_FOLDER = "fab-outputs-folder";
@@ -44,6 +44,10 @@ define_ids! {
     FAB_OUTPUTS_CANCEL = "fab-outputs-cancel";
     FAB_OUTPUTS_CLOSE = "fab-outputs-close";
     FAB_OUTPUTS_WRITING = "fab-outputs-writing";
+    FAB_OUTPUTS_WRITING_STEP = "fab-outputs-writing-step";
+    FAB_OUTPUTS_STOP = "fab-outputs-stop";
+    FAB_OUTPUTS_STOPPING = "fab-outputs-stopping";
+    FAB_OUTPUTS_STOPPED = "fab-outputs-stopped";
     FAB_OUTPUTS_WRITTEN = "fab-outputs-written";
     FAB_OUTPUTS_WRITTEN_TO = "fab-outputs-written-to";
     FAB_OUTPUTS_NO_PCB = "fab-outputs-no-pcb";
@@ -61,6 +65,7 @@ define_ids! {
     FAB_OUTPUTS_NOTE_ZONES = "fab-outputs-note-zones";
     FAB_OUTPUTS_NOTE_SKIPPED = "fab-outputs-note-skipped";
     FAB_OUTPUTS_NOTE_DRAWN_COPPER = "fab-outputs-note-drawn-copper";
+    FAB_OUTPUTS_NOTE_FOOTPRINT_COPPER = "fab-outputs-note-footprint-copper";
     FAB_OUTPUTS_NOTE_UNNAMED_PARTS = "fab-outputs-note-unnamed-parts";
     FAB_OUTPUTS_NOTE_POCKET = "fab-outputs-note-pocket";
     FAB_OUTPUTS_NOTE_POCKET_IMAGE = "fab-outputs-note-pocket-image";

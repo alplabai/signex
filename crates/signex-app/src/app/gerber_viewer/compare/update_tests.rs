@@ -322,6 +322,44 @@ fn a_new_tolerance_applies_on_enter_and_compares_again() {
     assert_eq!(compare(&app).job, job + 1);
 }
 
+/// #2182: a tolerance typed with a comma is refused on Enter: nothing runs,
+/// and the typed text stays in the field so only the comma needs changing.
+#[test]
+fn a_comma_tolerance_is_refused_and_kept_in_the_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = compared(dir.path());
+    let job = compare(&app).job;
+    send(&mut app, CompareMsg::ToleranceEdited("0,05".into()));
+    send(&mut app, CompareMsg::ToleranceSubmitted);
+    assert_eq!(compare(&app).tolerance_nm, 10_000);
+    assert_eq!(compare(&app).tolerance_edit.as_deref(), Some("0,05"));
+    assert_eq!(compare(&app).job, job);
+    send(&mut app, CompareMsg::ToleranceEdited("0.05".into()));
+    send(&mut app, CompareMsg::ToleranceSubmitted);
+    assert_eq!(compare(&app).tolerance_nm, 50_000);
+}
+
+/// #2182 review: a refused comma tolerance holds the tab's keys off while
+/// it stays in the field; Esc drops it, the field shows the applied value
+/// and the keys work again, and the compare and its row stay.
+#[test]
+fn esc_drops_a_refused_tolerance_and_the_keys_work_again() {
+    use iced::keyboard::{Key, Modifiers, key::Named};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = compared(dir.path());
+    let down = || Key::Named(Named::ArrowDown);
+    assert!(super::key(compare(&app), down(), Modifiers::empty()).is_some());
+    send(&mut app, CompareMsg::ToleranceEdited("0,05".into()));
+    send(&mut app, CompareMsg::ToleranceSubmitted);
+    assert!(super::key(compare(&app), down(), Modifiers::empty()).is_none());
+    let selected = compare(&app).selected;
+    app.document_view.gerber_viewer.escape();
+    assert_eq!(compare(&app).tolerance_edit, None);
+    assert_eq!(compare(&app).tolerance_nm, 10_000);
+    assert_eq!(compare(&app).selected, selected, "Esc only ended the edit");
+    assert!(super::key(compare(&app), down(), Modifiers::empty()).is_some());
+}
+
 /// Picking a row zooms the board to it and shows the list; the arrows walk
 /// the rows and the board follows.
 #[test]

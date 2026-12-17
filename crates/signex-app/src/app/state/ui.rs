@@ -88,16 +88,6 @@ pub struct UiState {
     pub preferences_draft_component_classes: Vec<crate::fonts::ComponentClassEntry>,
     /// Preferences ▸ Rule Profiles (#1608).
     pub profile_manager: Box<crate::app::state::rule_profile_ui::ProfileManager>,
-    /// The boot task is still reading the `User Default` profile into
-    /// `erc_severity_override` / `pin_matrix_overrides`. Edits of the machine's
-    /// rules wait for it: writing the maps back before they hold the file's
-    /// rules would replace them with defaults.
-    pub machine_rules_loading: bool,
-    /// Why the machine's rules are read-only this session: the migration of
-    /// the old preferences into `User Default` was refused (the preferences
-    /// file could not record it, or `User Default` could not be read), so an
-    /// edit now could be overwritten by that migration on a later launch.
-    pub machine_rules_locked: Option<String>,
     /// Why the machine's rules are not being saved (the `User Default` file
     /// could not be read or written), shown in the ERC dialog and on the Rule
     /// Profiles page. `None` when they are.
@@ -327,7 +317,8 @@ pub struct UiState {
     /// The system menu bar acts on it (docs/MENU_BAR.md, "Native macOS menu").
     pub focused_window: Option<iced::window::Id>,
     /// The main window has opened (`MainWindowOpened`): dialogs may open
-    /// their own windows from here on.
+    /// their own windows from here on. Cleared when it closes, so the
+    /// quit's last round asks nothing (#3325).
     pub main_window_opened: bool,
     /// Text inputs were unfocused for the confirm dialog that now locks the
     /// main window (once per lock).
@@ -368,6 +359,9 @@ pub struct UiState {
     pub pcb_gpu_render: bool,
     /// Draft mirror of [`Self::pcb_gpu_render`] for Preferences cancel/discard.
     pub preferences_draft_pcb_gpu_render: bool,
+    /// Whether sheets draw on the graphics card, with the Hardware
+    /// acceleration preference and its draft (#199).
+    pub schematic_gpu: crate::schematic_gpu::SchematicGpu,
     /// Anti-aliasing (MSAA 4x on canvas meshes), saved; iced reads it when
     /// the window system starts, so a change applies after a restart.
     pub antialiasing: bool,
@@ -417,6 +411,13 @@ pub struct UiState {
     pub pcb_dim_others_percent: u8,
     /// Draft mirror of [`Self::pcb_dim_others_percent`]; applied on Save.
     pub preferences_draft_pcb_dim_others_percent: u8,
+    /// The ratsnest's width on screen in tenths of a logical pixel (5..=30,
+    /// default 10; Preferences ▸ PCB ▸ Display, #3983).
+    pub pcb_ratsnest_tenth_px: u8,
+    /// Draft mirror of [`Self::pcb_ratsnest_tenth_px`]. The board draws with
+    /// the draft, so the page previews it live; Save keeps it, a discard
+    /// puts the saved one back.
+    pub preferences_draft_pcb_ratsnest_tenth_px: u8,
     /// Draft mirror of [`Self::zoom_step_percent`]. Also the *effective*
     /// value the canvases zoom with (see [`Self::effective_zoom_step`]).
     pub preferences_draft_zoom_step_percent: u8,
@@ -451,13 +452,6 @@ pub struct UiState {
     /// transient feedback. Only a successful save clears it, because only
     /// then is the file on disk one this process wrote.
     pub keymap_load_error: Option<String>,
-    /// The user's own `keyboard_shortcuts.toml` that `keymap_assign` and
-    /// `keymap_clear` read and write in a headless `signex-cli` run, which
-    /// otherwise works under a throwaway config root (the one carve-out,
-    /// `docs/CLI.md`). `None` everywhere else: they edit the live set and its
-    /// file. Set by `Signex::edit_user_shortcuts_at`.
-    /// Boxed to keep `UiState` under its size ceiling (#2412).
-    pub keymap_command_file: Option<Box<std::path::PathBuf>>,
     /// Path of `keyboard_shortcuts.toml.bak` when that file is on disk
     /// (#603).
     ///
@@ -520,6 +514,13 @@ pub struct UiState {
     pub preferences_keymap_recorder: Option<KeymapRecorderState>,
     /// `Some` while a Preferences save's keymap write runs (#2969).
     pub preferences_keymap_writing: Option<super::KeymapWriting>,
+    /// What was unsaved when the last quit started waiting for that write;
+    /// a saved wait asks again only for edits made since (#3991).
+    pub quit_wait_unsaved: Option<super::QuitWaitUnsaved>,
+    /// What was unsaved when the open Exit confirm was shown; its Discard
+    /// All asks again for an edit made since, to a listed item too (#3996).
+    /// Boxed: no mark is one pointer of `UiState` (#2412 ceiling).
+    pub quit_prompt_unsaved: Option<Box<super::QuitWaitUnsaved>>,
     pub preferences_dirty: bool,
     /// Rename-sheet modal state. Opened from the Projects-panel tree
     /// context menu; `None` when the modal is closed. Boxed: a closed dialog
@@ -527,6 +528,8 @@ pub struct UiState {
     pub rename_dialog: Option<Box<crate::app::RenameDialogState>>,
     /// Remove-from-project modal state (Delete / Exclude / Cancel).
     pub remove_dialog: Option<crate::app::RemoveDialogState>,
+    /// Exclude prompts whose Save is still writing (#3734).
+    pub exclude_saves: Box<super::ExcludeSaves>,
     /// "Close Project — Unsaved Edits" confirmation modal. `Some`
     /// while the user is being asked to save / discard / cancel a
     /// close request that touches a dirty document. Cleared on any
@@ -578,11 +581,17 @@ pub struct UiState {
     pub sheet_sync: Option<Box<crate::app::SheetSyncState>>,
     /// Generation of the newest sync dialog read, as `sheet_numbering_reads`.
     pub sheet_sync_reads: u64,
+    /// Device Sheet Symbol (#3511): the picker while open, and the device
+    /// sheet on the cursor. Boxed: one pointer (#2412).
+    pub device_sheet: Box<crate::app::device_sheet::DeviceSheetUi>,
     /// Tools ▸ Re-Annotate Board (#1312), while open. Execute is one board
     /// undo step; nothing is written to disk.
     pub board_reannotate: Option<crate::app::BoardReannotateState>,
     /// The options Re-Annotate Board was last used with, for its next opening.
     pub board_reannotate_options: signex_engine::pcb::designators::ReannotateOptions,
+    /// Remove Unused Pad Shapes or Restore Pad Shapes (#3499), while open.
+    /// OK is one board undo step. Boxed: one pointer (#2412).
+    pub pad_shapes: Option<Box<crate::app::PadShapesState>>,
     /// Rooms (#2457): the Room Properties drafts and illustration hover, and
     /// Create Rooms from Sheets while open. Boxed: a pointer of the size
     /// budget (#2412).
@@ -644,6 +653,8 @@ pub struct UiState {
     /// Named unions: hidden per sheet, the panel and the popover (mockup row 158).
     /// Boxed: the `UiState` size ceiling.
     pub unions: Box<crate::app::unions::UnionsState>,
+    /// The ERC dialog's Layout page, the Modules panel, the keepout overlay (#3666).
+    pub schematic_layout: Box<crate::app::schematic_layout::SchematicLayoutState>,
     /// The open Smart Paste dialog (mockup row 155).
     pub smart_paste: Option<Box<crate::smart_paste::SmartPasteState>>,
     /// The open Alternate part picker or Edit value popover of the canvas's
@@ -657,6 +668,9 @@ pub struct UiState {
     /// The Snippets panel's listing, search and card drag (#3141). Boxed:
     /// the `UiState` size ceiling.
     pub snippets: Box<crate::app::snippets_panel::SnippetsPanelState>,
+    /// The frame templates of the open libraries and the project, read off
+    /// the update thread (#3510). Boxed: the `UiState` size ceiling.
+    pub sheet_templates: Box<crate::app::sheet_templates::SheetTemplates>,
     /// The To-Do panel's drafts, folds and waiting board link (#3505).
     /// Boxed: the `UiState` size ceiling.
     pub todo: Box<crate::app::todo_panel::TodoPanelState>,
@@ -673,30 +687,18 @@ pub struct UiState {
     /// drawings the canvas shows and the in-place editor. Boxed: the
     /// `UiState` size ceiling.
     pub rich_notes: Box<crate::app::rich_note::RichNotes>,
+    /// Timing diagrams on a sheet (#3522): the drawings by key and what the
+    /// canvas shows. Boxed: the `UiState` size ceiling.
+    pub timing: Box<crate::app::timing::TimingDiagrams>,
     /// v0.18.14.1 — Custom Selection Filter modal draft. `Some`
     /// while the dialog is visible; the eight-bool draft mirror
     /// commits on Apply, discards on Cancel. Boxed as `find_similar`.
     pub selection_filter_custom: Option<Box<crate::app::SelectionFilterCustomState>>,
-    /// ERC results for the currently-visible sheet. Driven by the
-    /// per-sheet cache below — switching tabs repoints this at the
-    /// cached violations for that sheet, so markers and the Messages
-    /// panel always match what's on the canvas.
+    /// ERC results for the currently-visible sheet: a projection of the
+    /// per-sheet results (`DocumentState::erc`) — switching tabs repoints
+    /// this at that sheet's findings, so markers and the Messages panel
+    /// always match what's on the canvas.
     pub erc_violations: Vec<signex_erc::Violation>,
-    /// Per-sheet ERC violation cache, keyed by the sheet's on-disk
-    /// file path. Run ERC populates this for every sheet in the
-    /// project; tab switches point `erc_violations` at the matching
-    /// entry without rerunning the analysis.
-    pub erc_violations_by_path:
-        std::collections::HashMap<std::path::PathBuf, Vec<signex_erc::Violation>>,
-    /// Findings each waived (rule id, net) pair hid in the newest run
-    /// (#1581); 0 hidden means the waiver matched nothing (e.g. renamed net).
-    pub erc_waived_hidden: std::collections::BTreeMap<(String, String), usize>,
-    /// Findings a per-finding waiver hid in the newest run (#1285).
-    pub erc_waived_findings: Vec<crate::app::core::checks::erc::WaivedFinding>,
-    /// (rule id, objects) of waivers that lapsed in the newest run.
-    pub erc_lapsed_waivers: std::collections::BTreeSet<(String, Vec<String>)>,
-    /// The page frame of each sheet the newest run checked (#2034).
-    pub erc_page_frames: crate::app::core::checks::erc::PageFrames,
     /// The waiver being written in the ERC panel, if any (#1285).
     pub erc_waive_draft: Option<crate::panels::ErcWaiveDraft>,
     /// What the ERC and Messages panels show, the cached user identity and
@@ -704,37 +706,15 @@ pub struct UiState {
     /// growth stays off `UiState` (#2412).
     pub validation_panels: Box<crate::panels::ValidationPanels>,
     /// The selected ERC finding: its index into the flattened list spanning
-    /// all sheets in `erc_violations_by_path`.
+    /// all sheets in `DocumentState::erc`.
     pub erc_focus_global_index: Option<usize>,
-    /// Token of the newest ERC run; a finished run applies only if it still
-    /// matches (#111).
-    pub erc_run_generation: u64,
-    /// An ERC run is in flight; the ERC panel shows "Running…".
-    pub erc_running: bool,
     /// Live ERC (#1288): the preference, the wait after an edit and the
     /// sheets the last live check read. Boxed: its maps stay off `UiState`.
     pub(crate) live_erc: Box<crate::app::handlers::erc::LiveErc>,
-    /// `DocumentState::sheet_edit_epoch` when the sheets behind the cached ERC
-    /// results were read; the results are stale once the document is past it.
-    pub erc_epoch: u64,
-    /// The epoch the newest run read the sheets at, adopted by `erc_epoch` when
-    /// that run's results are applied (#1768).
-    pub erc_run_epoch: u64,
-    /// The rule set the newest ERC run used, for the report header (#1085).
-    pub erc_run_rule_set: Option<signex_output::ErcReportRuleSet>,
     /// An "Update from profile" waiting for the user's confirmation, with the
     /// diff it would apply (#1085). Nothing is changed until confirmed.
     /// Boxed like `new_project`.
     pub pending_profile_update: Option<Box<crate::app::state::PendingProfileUpdate>>,
-    /// The machine's rule set, as the `User Default` profile holds it (#1608):
-    /// per-rule severity overrides, used by a project that stores no rules of
-    /// its own. If empty, each rule's default is used. Loaded from the profile
-    /// at launch and written back to it on every edit.
-    pub erc_severity_override:
-        std::collections::HashMap<signex_erc::RuleKind, signex_erc::Severity>,
-    /// The `drc` section of the `User Default` profile (#2307): the DRC
-    /// profile layer of a project that stores no rules of its own.
-    pub machine_drc_rules: signex_types::project::DrcRuleSet,
     /// Net-color overrides keyed by net-label text. Drives the Active-Bar
     /// net-colour menu state and the net-color modal; the canvas paints
     /// from each sheet's own net colours (`SchematicSheet::net_colors`).
@@ -786,6 +766,9 @@ pub struct UiState {
     /// The Import Parameters preview (#1295): the file read and the sheet it
     /// goes into; `None` while closed.
     pub parameter_import: Option<Box<crate::app::parameter_io::ParameterImportState>>,
+    /// The Import Pin Assignments preview (#1303): the file read, the part
+    /// typed and the ticks; `None` while closed.
+    pub pin_import: Option<Box<crate::app::pin_import::PinImportState>>,
     /// Active "pick a reference item" mode for z-order operations
     /// (BringToFrontOf / SendToBackOf). When Some, the next canvas click
     /// resolves the reference uuid and submits the Reorder command.
@@ -793,12 +776,6 @@ pub struct UiState {
     /// Armed click-click Move / Move Selection (#271). The canvas mirrors it
     /// in `CanvasSlot::move_pick`; the picking press consumes it.
     pub move_pick: Option<crate::canvas::MovePick>,
-    /// Pin-connection matrix overrides — sparse map keyed by (row, col)
-    /// pin-type index. Any entry present replaces the default severity
-    /// for that pair; missing entries fall back to the hard-coded
-    /// baseline in `pin_matrix_view`. Persisted alongside the ERC
-    /// severity map.
-    pub pin_matrix_overrides: std::collections::HashMap<(u8, u8), signex_erc::Severity>,
     /// The ERC dialog rule editor's list filter (#1289).
     pub erc_rule_list: Box<crate::preferences::RuleListFilter>,
     /// Symbols whose designator the user locked against reannotation.
@@ -901,6 +878,9 @@ pub struct UiState {
     /// The pictures of placed images the canvas draws (#1116). Boxed: the
     /// size budget (#2412).
     pub(crate) image_cache: Box<crate::app::images::ImageCache>,
+    /// View data derived per document revision (#3740),
+    /// `state/document_memos.rs`. Boxed: the size budget (#2412).
+    pub(crate) document_memos: Box<super::document_memos::DocumentMemos>,
 }
 
 impl UiState {
@@ -1001,10 +981,12 @@ mod tests {
             ("annotate_session", field_size(|ui| &ui.annotate_session)),
             ("validation_panels", field_size(|ui| &ui.validation_panels)),
             ("sheet_sync", field_size(|ui| &ui.sheet_sync)),
+            ("device_sheet", field_size(|ui| &ui.device_sheet)),
             ("profile_manager", field_size(|ui| &ui.profile_manager)),
             ("erc_rule_list", field_size(|ui| &ui.erc_rule_list)),
             ("parameter_table", field_size(|ui| &ui.parameter_table)),
             ("parameter_import", field_size(|ui| &ui.parameter_import)),
+            ("pin_import", field_size(|ui| &ui.pin_import)),
             (
                 "save_profile_dialog",
                 field_size(|ui| &ui.save_profile_dialog),
@@ -1032,9 +1014,11 @@ mod tests {
     /// #2412: a new inline dialog draft trips this; box it, or raise the
     /// bound in the same PR with the measured size rounded up to 256 B.
     /// Windows gets 512 B more: its `PathBuf`/`OsString` are 8 B larger.
+    /// 7680: #3573 tied the board Properties drafts to their board
+    /// (`drafts_board`), 7448 B measured.
     #[test]
     fn ui_state_stays_under_its_size_ceiling() {
-        const CEILING: usize = if cfg!(windows) { 7936 } else { 7424 };
+        const CEILING: usize = if cfg!(windows) { 8192 } else { 7680 };
         let size = std::mem::size_of::<super::UiState>();
         assert!(size <= CEILING, "UiState is {size} B, over {CEILING} B");
     }

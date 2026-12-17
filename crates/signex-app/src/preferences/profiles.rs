@@ -23,6 +23,7 @@ use signex_i18n::{I18n, ids, t};
 use signex_widgets::{raw, text};
 
 use crate::app::rule_profile_ui::{MachineRulesIssue, ProfileManager};
+use crate::kit::inset;
 use crate::rule_profiles::{ProfileKind, ProfileListing};
 
 /// The profile column: 300 px at the 12 px body.
@@ -136,7 +137,7 @@ pub(super) fn content_profiles<'a>(
 
     // The live check row sits above the profiles (mockup row 213) and does
     // not wait for the library to be read.
-    let body = column![header, live_erc::view(live_erc, tokens, i18n)].spacing(0);
+    let body = column![header, live_erc::view(live_erc, tokens, i18n)];
     if !manager.loaded {
         return body
             .push(
@@ -145,7 +146,7 @@ pub(super) fn content_profiles<'a>(
                         .size(TS.body)
                         .style(text_muted),
                 )
-                .padding([0.0, side])
+                .padding(inset::horizontal(side))
                 .boxed(),
             )
             .boxed();
@@ -285,8 +286,8 @@ mod tests {
             rule_profiles::save_named_profile(lib, "Company", "1.0", ErcRules::default(), false)
                 .unwrap();
             let (mut app, _) = Signex::new();
-            app.ui_state.erc_severity_override.clear();
-            app.ui_state.pin_matrix_overrides.clear();
+            app.document_state.machine_rules.severity.clear();
+            app.document_state.machine_rules.pin_matrix.clear();
             relist(&mut app, lib);
             app
         }
@@ -323,7 +324,10 @@ mod tests {
             assert_eq!(shown.get(&RuleKind::UnusedPin), Some(&Severity::Off));
             assert_eq!(
                 shown.get(&RuleKind::UnusedPin),
-                app.ui_state.erc_severity_override.get(&RuleKind::UnusedPin),
+                app.document_state
+                    .machine_rules
+                    .severity
+                    .get(&RuleKind::UnusedPin),
             );
         }
 

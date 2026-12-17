@@ -354,7 +354,8 @@ define_ids! {
     PANELS_MESSAGES_NET_PARAMETER_REPEATED = "panels-messages-net-parameter-repeated";
     PANELS_MESSAGES_NET_PARAMETER_INVALID = "panels-messages-net-parameter-invalid";
     PANELS_MESSAGES_NET_PARAMETER_UNNAMED = "panels-messages-net-parameter-unnamed";
-    PANELS_MESSAGES_LIST_MORE = "panels-messages-list-more";
+    PANELS_MESSAGES_TYPED_DRAWING_EDIT_DROPPED = "panels-messages-typed-drawing-edit-dropped";
+    PANELS_MESSAGES_LIST_MORE ="panels-messages-list-more";
     // Multi-channel sheets and the Compiled Design panel (#1279, #1308).
     PANELS_KIND_COMPILED_DESIGN = "panels-kind-compiled-design";
     PANELS_COMPILED_DESIGN_RECOMPILE = "panels-compiled-design-recompile";
@@ -580,6 +581,10 @@ define_ids! {
     PANELS_PCB_CLASSES_DIFF_PAIR = "panels-pcb-classes-diff-pair";
     // quit-list-snxout-cap
     PANELS_TAB_KIND_OUTPUT_JOB = "panels-tab-kind-output-job";
+    // #2793: the BOM Studio page tab.
+    PANELS_TAB_KIND_BOM_STUDIO = "panels-tab-kind-bom-studio";
+    PANELS_TAB_BOM_STUDIO_PAGE = "panels-tab-bom-studio-page";
+    PANELS_BOM_STUDIO_NO_PROJECT = "panels-bom-studio-no-project";
     // #2470: the refusals of `set_dock_panel`.
     PANELS_DOCK_COMMAND_UNKNOWN_PANEL = "panels-dock-command-unknown-panel";
     PANELS_DOCK_COMMAND_UNKNOWN_STATE = "panels-dock-command-unknown-state";
@@ -592,6 +597,7 @@ define_ids! {
     PANELS_COMPONENTS_COLUMN_FOOTPRINT = "panels-components-column-footprint";
     PANELS_COMPONENTS_COLUMN_STOCK = "panels-components-column-stock";
     PANELS_COMPONENTS_COLUMN_PRICE = "panels-components-column-price";
+    PANELS_COMPONENTS_COLUMN_LIFECYCLE = "panels-components-column-lifecycle";
     PANELS_COMPONENTS_RANGE = "panels-components-range";
     PANELS_COMPONENTS_AT_LEAST = "panels-components-at-least";
     PANELS_COMPONENTS_AT_MOST = "panels-components-at-most";
@@ -683,4 +689,34 @@ define_ids! {
     PANELS_VARIANTS_HINT = "panels-variants-hint";
     PANELS_VARIANTS_PART_NOT_FOUND = "panels-variants-part-not-found";
     PANELS_OBJECT_LIST_FOOTER_UNLISTED = "panels-object-list-footer-unlisted";
+    // schematic-layout-ui (#3666)
+    PANELS_KIND_MODULES = "panels-kind-modules";
+    PANELS_MODULES_EMPTY_TITLE = "panels-modules-empty-title";
+    PANELS_MODULES_EMPTY_BODY = "panels-modules-empty-body";
+    PANELS_MODULES_FIND = "panels-modules-find";
+    PANELS_MODULES_NEW_FROM_SELECTION = "panels-modules-new-from-selection";
+    PANELS_MODULES_NEW_TITLE = "panels-modules-new-title";
+    PANELS_MODULES_NONE = "panels-modules-none";
+    PANELS_MODULES_UNREADABLE = "panels-modules-unreadable";
+    PANELS_MODULES_CORE = "panels-modules-core";
+    PANELS_MODULES_NO_CORE = "panels-modules-no-core";
+    PANELS_MODULES_PARTS = "panels-modules-parts";
+    PANELS_MODULES_DETAIL = "panels-modules-detail";
+    PANELS_MODULES_CORE_MEMBER = "panels-modules-core-member";
+    PANELS_MODULES_UNASSIGNED = "panels-modules-unassigned";
+    PANELS_MODULES_RENAME = "panels-modules-rename";
+    PANELS_MODULES_SET_CORE = "panels-modules-set-core";
+    PANELS_MODULES_MAKE_CORE = "panels-modules-make-core";
+    PANELS_MODULES_ADD_SELECTED = "panels-modules-add-selected";
+    PANELS_MODULES_REMOVE_SELECTED = "panels-modules-remove-selected";
+    PANELS_MODULES_SELECT_MEMBERS = "panels-modules-select-members";
+    PANELS_MODULES_DELETE = "panels-modules-delete";
+    PANELS_MODULES_NO_SELECTION = "panels-modules-no-selection";
+    PANELS_MODULES_NO_SELECTED_MEMBER = "panels-modules-no-selected-member";
+    PANELS_MODULES_MOVED = "panels-modules-moved";
+    PANELS_ERC_EDIT_DRAWING_POLICY = "panels-erc-edit-drawing-policy";
+    PANELS_ERC_EDIT_SHEET_RULES = "panels-erc-edit-sheet-rules";
+    PANELS_STATUS_BAR_KEEPOUT_FIRST = "panels-status-bar-keepout-first";
+    PANELS_STATUS_BAR_KEEPOUT_SECOND = "panels-status-bar-keepout-second";
+    PANELS_STATUS_BAR_OUTSIDE_SHEET = "panels-status-bar-outside-sheet";
 }

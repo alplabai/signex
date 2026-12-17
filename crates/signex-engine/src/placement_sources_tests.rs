@@ -68,6 +68,7 @@ fn a_design_block_carries_parts_wires_drawings_and_bodies() {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     let block = DesignBlock::from_sheet(&sheet, 1.27, &mut SequentialIds::default())
         .unwrap()

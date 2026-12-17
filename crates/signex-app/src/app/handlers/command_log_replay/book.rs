@@ -477,6 +477,9 @@ pub(crate) struct ReplayBook {
     pub(super) symbol_drag: Option<(PathBuf, f64, f64)>,
     /// The newest row made by a panel edit or drag, and when.
     pub(super) last_gesture: Option<(u64, Instant)>,
+    /// The row of a footprint canvas sketch drag, and its last tick by the
+    /// app's clock (#3720).
+    pub(super) sketch_drag: Option<(u64, chrono::DateTime<chrono::Local>)>,
     /// A Properties panel edit is running: it is the one recorded.
     pub(super) panel_edit_running: bool,
     /// Change Footprint is between its picker and its read.

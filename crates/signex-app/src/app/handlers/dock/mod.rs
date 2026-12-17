@@ -22,6 +22,8 @@ mod keymap_quit_wait;
 #[cfg(test)]
 mod keymap_quit_wait_tests;
 mod layout_persist;
+#[cfg(test)]
+mod layout_persist_tests;
 mod library_browser;
 #[cfg(test)]
 mod live_edit_persist_tests;
@@ -45,6 +47,9 @@ mod port_name_tests;
 mod pre_placement_position;
 pub(crate) mod project_navigation;
 mod property_editor;
+mod quit_prompt_mark;
+#[cfg(test)]
+mod quit_prompt_mark_tests;
 mod sch_library;
 mod search_prefs_persist;
 #[cfg(test)]
@@ -119,6 +124,14 @@ impl Signex {
             }
             if let crate::panels::PanelMsg::Unions(unions_msg) = panel_msg {
                 let task = self.handle_unions_message(unions_msg.clone());
+                return Task::batch([task, self.finish_update()]);
+            }
+            if let crate::panels::PanelMsg::Layout(layout_msg) = panel_msg {
+                use crate::app::schematic_layout::PanelLayoutMsg;
+                let task = match layout_msg.clone() {
+                    PanelLayoutMsg::Modules(msg) => self.handle_modules_message(msg),
+                    PanelLayoutMsg::RuleOpened(msg) => self.handle_layout_rules_message(msg),
+                };
                 return Task::batch([task, self.finish_update()]);
             }
             if let crate::panels::PanelMsg::Variants(variants_msg) = panel_msg {

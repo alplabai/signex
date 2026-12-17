@@ -38,10 +38,14 @@ fn column_keys_are_written_as_strings() {
     let back: Vec<ColumnKey> = serde_json::from_str(&json).unwrap();
     assert_eq!(back, keys);
     // A row field a newer build added survives as written.
-    let unknown: ColumnKey = serde_json::from_str(r#""row:lifecycle""#).unwrap();
-    assert_eq!(unknown, col("row:lifecycle"));
+    let unknown: ColumnKey = serde_json::from_str(r#""row:rating""#).unwrap();
+    assert_eq!(unknown, col("row:rating"));
+    assert_eq!(serde_json::to_string(&unknown).unwrap(), r#""row:rating""#);
+    // The Lifecycle row field (#1297) is a known key.
+    let lifecycle: ColumnKey = serde_json::from_str(r#""row:lifecycle""#).unwrap();
+    assert_eq!(lifecycle, ColumnKey::Lifecycle);
     assert_eq!(
-        serde_json::to_string(&unknown).unwrap(),
+        serde_json::to_string(&lifecycle).unwrap(),
         r#""row:lifecycle""#
     );
 }

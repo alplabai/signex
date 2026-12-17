@@ -66,16 +66,10 @@ impl Signex {
         let path = self.compared_part_sheet(project_id, &placement, unit)?;
         let index =
             channel.and_then(|channel| channel_tab_of(&self.sheet_channels(&path), &channel.name));
-        let tabs = &mut self.ui_state.compiled_design.channel_tabs;
+        self.set_shown_channel(path.clone(), index);
         let open = match index {
-            Some(index) => {
-                tabs.insert(path.clone(), index);
-                SheetOpen::plain()
-            }
-            None => {
-                tabs.remove(&path);
-                SheetOpen::at(Some(placement))
-            }
+            Some(_) => SheetOpen::plain(),
+            None => SheetOpen::at(Some(placement)),
         };
         let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
         Some(self.open_sheet(path, open.then(AfterOpen::Reveal { item })))

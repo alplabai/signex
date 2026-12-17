@@ -362,8 +362,9 @@ pub(super) const SHEET_SYMBOL: &[EntrySpec] = &[
         "Sheet Entry",
         ActiveBarAction::PlaceSheetEntry,
     ),
+    // #3511: the library book, as the tool takes a library's device sheet.
     EntrySpec::item(
-        ic::icon_dd_device_sheet,
+        ic::icon_start_book,
         "Device Sheet Symbol",
         ActiveBarAction::PlaceDeviceSheetSymbol,
     ),

@@ -11,6 +11,7 @@ mod command;
 mod documents;
 mod groups;
 mod notes;
+mod stop;
 mod update;
 mod write;
 
@@ -20,10 +21,14 @@ mod tests;
 mod tests_command;
 #[cfg(test)]
 mod tests_dialog;
+#[cfg(test)]
+mod tests_stop;
 
 use std::path::PathBuf;
 
-use signex_output::fab::{FabError, FabNote, FabOptions, OdbForm};
+#[cfg(test)]
+pub(crate) use signex_output::fab::fab_options;
+use signex_output::fab::{BuildProblem, FabError, FabNote};
 pub use signex_types::project::FabOutputKinds;
 
 pub use command::FabCommandRun;
@@ -33,6 +38,7 @@ pub use groups::{FabGroup, ticked_count};
 pub use notes::{BoardNote, NoteSeverity};
 pub(crate) use notes::{board_note_text, note_text};
 pub(crate) use notes::{outcome_notes, problem_text, written_lead, written_message};
+pub use stop::StopFlag;
 #[cfg(test)]
 pub(crate) use write::write_fab_outputs;
 pub use write::{FabWritten, Listed};
@@ -103,24 +109,12 @@ impl FabOutput {
     }
 }
 
-/// What `signex_output::fab::generate` writes for `kinds`, files named
-/// `name`.
-pub fn fab_options(kinds: &FabOutputKinds, name: &str) -> FabOptions {
-    let form = if kinds.odb_folder {
-        OdbForm::Directory
-    } else {
-        OdbForm::Archive
-    };
-    FabOptions {
-        name: name.to_string(),
-        gerber: kinds.gerber,
-        drill: kinds.drill,
-        centroid: kinds.centroid,
-        test_netlist: kinds.test_netlist,
-        ipc2581: kinds.ipc2581,
-        odb: kinds.odb.then_some(form),
-        designator_standard: None,
-        gerber_settings: Default::default(),
+impl From<BuildProblem> for FabProblem {
+    fn from(problem: BuildProblem) -> Self {
+        match problem {
+            BuildProblem::Refused(error) => Self::Refused(error),
+            BuildProblem::PanelRefused(why) => Self::PanelRefused(why),
+        }
     }
 }
 
@@ -137,7 +131,7 @@ pub enum FabOutputsMsg {
     /// The whole-panel box (#2410): write the board's panel instead of
     /// the board alone.
     WholePanelToggled,
-    /// The box under the STEP row (#2498): leave the vias out of the model.
+    /// The box under the STEP row (#2498): include the vias in the model.
     StepViasToggled,
     NameEdited(String),
     FolderEdited(String),
@@ -151,6 +145,14 @@ pub enum FabOutputsMsg {
         generation: u64,
         result: Result<FabWritten, FabProblem>,
     },
+    /// Write `generation`'s STEP model reached `percent` (#2498).
+    Progressed {
+        generation: u64,
+        percent: u8,
+    },
+    /// Stop, while a write runs (#2498): it ends at the kernel's next step
+    /// and writes nothing.
+    StopRequested,
     /// `fabrication_outputs` run from its operands (#2470) finished
     /// writing; its caller is answered.
     CommandWritten {
@@ -185,6 +187,9 @@ pub enum FabProblem {
     AssemblyRefused(String),
     /// The STEP model could not be made; the reason.
     StepRefused(String),
+    /// Stop was asked for (#2498); nothing was written, and any older
+    /// files are as they were.
+    Stopped,
 }
 
 /// The open dialog: the board, the files to write, where, and the last
@@ -203,15 +208,23 @@ pub struct FabOutputsState {
     pub folder: String,
     /// The generation of the write in flight; `None` when idle.
     pub writing: Option<u64>,
+    /// How far the write in flight's STEP model is, 0 to 100 (#2498);
+    /// `None` until it reports.
+    pub step_percent: Option<u8>,
+    /// Stop for the write in flight (#2498); `None` when idle.
+    pub stop: Option<StopFlag>,
+    /// Stop was asked for the write in flight; the footer says so and
+    /// greys Stop. Set in `update`, so the view reads no shared flag.
+    pub stopping: bool,
     pub outcome: Option<Result<FabWritten, FabProblem>>,
     /// The board's panel as columns and rows when it has one (#2410).
     pub panel: Option<(u32, u32)>,
     /// Write the whole panel rather than the board alone; on by default for
     /// a board with a panel.
     pub whole_panel: bool,
-    /// Leave the vias out of the STEP model (#2498); off by default. The
+    /// Include the vias in the STEP model (#2498); off by default. The
     /// dialog's own choice, not stored in the project.
-    pub step_without_vias: bool,
+    pub step_with_vias: bool,
     /// The local time the last outcome arrived, read in `update` when it
     /// did; the footer's "Generated HH:MM".
     pub generated_at: Option<chrono::NaiveTime>,
@@ -236,10 +249,13 @@ impl FabOutputsState {
             kinds: FabOutputKinds::default(),
             folder,
             writing: None,
+            step_percent: None,
+            stop: None,
+            stopping: false,
             outcome: None,
             panel: None,
             whole_panel: false,
-            step_without_vias: false,
+            step_with_vias: false,
             generated_at: None,
         }
     }

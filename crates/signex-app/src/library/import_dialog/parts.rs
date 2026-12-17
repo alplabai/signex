@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use signex_i18n::I18n;
 use signex_library::RowId;
 use signex_library::primitive::PrimitiveRef;
 
@@ -47,6 +48,26 @@ pub struct PreviewPart {
     pub manufacturer: String,
     pub mpn: String,
     pub suppliers: Vec<Supplier>,
+    /// The part number, symbol, footprint and MPN folded for the part
+    /// filter ([`I18n::fold_for_search`]); `update` fills them when the
+    /// table is read, so the filter folds nothing per frame.
+    pub search_keys: Vec<String>,
+}
+
+impl PreviewPart {
+    /// Fold the fields the part filter matches into [`Self::search_keys`].
+    pub fn fold_search_keys(&mut self, i18n: &I18n) {
+        self.search_keys = [
+            Some(&self.part_number),
+            self.symbol.as_ref(),
+            self.footprint.as_ref(),
+            Some(&self.mpn),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|field| i18n.fold_for_search(field))
+        .collect();
+    }
 }
 
 /// The part table's read.
@@ -99,25 +120,36 @@ impl ImportDialogState {
 
     /// The parts the table shows, with their index: those whose part
     /// number, symbol, footprint or manufacturer part number holds the
-    /// filter text (case-insensitive).
+    /// filter text, both folded as the library search folds them.
     pub fn visible_parts(&self) -> Vec<(usize, &PreviewPart)> {
-        let needle = self.part_filter.trim().to_lowercase();
+        let needle = self.part_filter_key.as_str();
         self.preview_parts()
             .iter()
             .enumerate()
             .filter(|(_, part)| {
-                needle.is_empty()
-                    || [
-                        Some(&part.part_number),
-                        part.symbol.as_ref(),
-                        part.footprint.as_ref(),
-                        Some(&part.mpn),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .any(|field| field.to_lowercase().contains(&needle))
+                needle.is_empty() || part.search_keys.iter().any(|key| key.contains(needle))
             })
             .collect()
+    }
+
+    /// Set the part filter as typed, and its folded form the table matches.
+    pub fn set_part_filter(&mut self, text: String, i18n: &I18n) {
+        self.part_filter_key = i18n.fold_for_search(text.trim());
+        self.part_filter = text;
+    }
+
+    /// Refold the filter and every part's search keys when the message
+    /// language changed since they were folded; cheap otherwise. `update`
+    /// runs it with the other view caches.
+    pub fn sync_search_keys(&mut self, i18n: &I18n) {
+        if self.keys_folded_in == Some(i18n.locale()) {
+            return;
+        }
+        self.keys_folded_in = Some(i18n.locale());
+        self.part_filter_key = i18n.fold_for_search(self.part_filter.trim());
+        if let Some(PartsState::Ready(parts)) = self.parts.as_mut() {
+            parts.iter_mut().for_each(|p| p.fold_search_keys(i18n));
+        }
     }
 
     /// The selected part, while the filter shows it.
@@ -152,6 +184,7 @@ impl ImportDialogState {
         self.parts = None;
         self.part_view = None;
         self.part_filter.clear();
+        self.part_filter_key.clear();
         self.preview_tab = PreviewTab::default();
     }
 }

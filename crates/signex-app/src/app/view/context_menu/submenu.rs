@@ -84,6 +84,9 @@ enum PlaceRow {
         MessageId,
         crate::active_bar::ActiveBarAction,
     ),
+    /// A placement that is no Active Bar tool: its command, labelled and
+    /// keyed by the catalog (#3522 W5, Timing Diagram).
+    Command(fn(ThemeId) -> iced::widget::svg::Handle, &'static str),
 }
 
 /// The Place flyout (Graphite mockup #62), under the Wiring / Ports and power / Parts and
@@ -130,7 +133,7 @@ const PLACE_ROWS: &[PlaceRow] = &[
     PlaceRow::Tool(ic::icon_component, A::PlaceComponent),
     PlaceRow::Tool(ic::icon_dd_sheet_symbol, A::PlaceSheetSymbol),
     PlaceRow::Tool(ic::icon_dd_sheet_entry, A::PlaceSheetEntry),
-    PlaceRow::Tool(ic::icon_dd_device_sheet, A::PlaceDeviceSheetSymbol),
+    PlaceRow::Tool(ic::icon_start_book, A::PlaceDeviceSheetSymbol),
     PlaceRow::Head(menu_ids::CTX_PLACE_GROUP_DIRECTIVES_TEXT),
     PlaceRow::Tool(ic::icon_dd_param_set, A::PlaceParameterSet),
     PlaceRow::Tool(ic::icon_dd_no_erc, A::PlaceNoERC),
@@ -139,6 +142,7 @@ const PLACE_ROWS: &[PlaceRow] = &[
     PlaceRow::Tool(ic::icon_dd_blanket, A::PlaceCompileMask),
     PlaceRow::Tool(ic::icon_dd_text_string, A::PlaceTextString),
     PlaceRow::Tool(ic::icon_dd_text_frame, A::PlaceTextFrame),
+    PlaceRow::Command(ic::icon_dd_timing_diagram, "place_timing_diagram"),
     PlaceRow::Tool(ic::icon_dd_note, A::PlaceNote),
 ];
 
@@ -157,6 +161,9 @@ pub(super) fn place_entries(
     for row in PLACE_ROWS {
         match row {
             PlaceRow::Head(id) => v.push(DropdownEntry::Header(text(i18n, *id))),
+            PlaceRow::Command(icon, id) => {
+                v.push(dd_command(i18n, Some(icon(tid)), id, &hint(id), None));
+            }
             PlaceRow::Tool(icon, action) => match crate::active_bar::planned_name(action) {
                 Some(name) => planned.push(name),
                 None => v.push(active_bar_row(
@@ -197,7 +204,7 @@ pub(super) fn place_entries(
 }
 
 /// The greyed "N planned tools…" row; its tooltip names them.
-fn planned_tools_row(i18n: &I18n, names: &[&str]) -> DropdownEntry<Message> {
+pub(super) fn planned_tools_row(i18n: &I18n, names: &[&str]) -> DropdownEntry<Message> {
     let label = i18n.message_plain(
         menu_ids::CTX_PLACE_PLANNED_TOOLS,
         &[("count", (names.len() as i64).into())],
@@ -479,16 +486,23 @@ pub(super) fn sheet_actions_entries(
         ),
         other => other,
     };
-    vec![
-        open,
-        row(None, "create_sheet_from_sheet_symbol", child),
-        row(None, "sync_sheet_pins", child),
-        // #1276: the sync with a preview, then a new symbol from a sheet file.
-        row(None, "sync_sheet_entries", child),
+    // #3511: a device sheet symbol has its own rows instead.
+    let mut rows = match selection.device_sheet.filter(|_| child) {
+        Some(device) => super::device_sheet_rows::device_sheet_entries(i18n, tid, device, hint),
+        None => vec![
+            open,
+            row(None, "create_sheet_from_sheet_symbol", child),
+            row(None, "sync_sheet_pins", child),
+            // #1276: the sync with a preview, then a new symbol from a sheet file.
+            row(None, "sync_sheet_entries", child),
+        ],
+    };
+    rows.extend([
         DropdownEntry::Separator,
         row(None, "create_sheet_symbol_from_sheet", true),
         row(None, "number_schematic_sheets", true),
-    ]
+    ]);
+    rows
 }
 
 /// Add New to Project submenu — the "Add New" picker for the right-clicked
@@ -643,6 +657,24 @@ impl Signex {
             ContextSubmenu::Unions => {
                 super::menus::unions_entries(i18n, self.canvas_menu_inputs(window_id).0, &hint)
             }
+            // #3666: the schematic layout flyouts.
+            ContextSubmenu::DrawingPolicy => self
+                .policy_net_of_selection(window_id)
+                .map(|net| super::layout_rows::drawing_policy_entries(i18n, &net))
+                .unwrap_or_default(),
+            ContextSubmenu::Module => {
+                let (modules, in_a_module) = self.module_menu_rows(window_id);
+                super::layout_rows::module_entries(i18n, &modules, in_a_module)
+            }
+            ContextSubmenu::SheetRules => self
+                .document_state
+                .sheet_path_for_window(window_id, &self.ui_state)
+                .map(|path| super::layout_rows::sheet_rules_entries(i18n, path.clone()))
+                .unwrap_or_default(),
+            ContextSubmenu::ClassPolicy => self
+                .row_menu_class()
+                .map(|class| super::layout_row_menu::class_policy_entries(i18n, class))
+                .unwrap_or_default(),
             ContextSubmenu::AddNewToProject => {
                 // The right-clicked project lives at `tree_path[0]` —
                 // resolve it off the captured menu state so the action

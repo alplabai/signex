@@ -111,6 +111,50 @@ fn a_compile_mask_takes_the_net_it_covers_out_of_the_netlist() {
     assert_eq!(names(&build_netlist(&sheet)), ["B"]);
 }
 
+/// #3760: the highlight follows the nets the netlist derives, masks applied.
+#[test]
+fn the_net_highlight_skips_a_join_a_compile_mask_takes_out() {
+    let mut sheet = empty_sheet();
+    sheet
+        .wires
+        .push(wire_id(pt(0.0, 0.0), pt(10.0, 0.0), id(1)));
+    sheet
+        .wires
+        .push(wire_id(pt(50.0, 0.0), pt(60.0, 0.0), id(2)));
+    sheet
+        .labels
+        .push(label("VCC", pt(5.0, 0.0), LabelType::Net));
+    sheet
+        .labels
+        .push(label("VCC", pt(55.0, 0.0), LabelType::Net));
+    let mut joined = flood_net_elements(&sheet, id(1)).expect("wire 1");
+    joined.wires.sort();
+    assert_eq!(joined.wires, [id(1), id(2)]);
+    sheet.directives.push(mask(pt(54.0, -1.0), pt(56.0, 1.0)));
+    let flood = flood_net_elements(&sheet, id(1)).expect("wire 1");
+    assert_eq!(flood.wires, [id(1)], "the masked label joins nothing");
+    let flood = flood_net_elements(&sheet, id(2)).expect("wire 2");
+    assert_eq!(flood.wires, [id(2)]);
+}
+
+/// #3760: a wire the mask takes out lights up alone, never the net it
+/// touches.
+#[test]
+fn a_masked_wire_highlights_only_itself() {
+    let mut sheet = empty_sheet();
+    sheet
+        .wires
+        .push(wire_id(pt(0.0, 0.0), pt(10.0, 0.0), id(1)));
+    sheet
+        .wires
+        .push(wire_id(pt(10.0, 0.0), pt(20.0, 0.0), id(2)));
+    sheet.directives.push(mask(pt(9.0, -1.0), pt(21.0, 1.0)));
+    let flood = flood_net_elements(&sheet, id(2)).expect("wire 2");
+    assert_eq!(flood.wires, [id(2)]);
+    let flood = flood_net_elements(&sheet, id(1)).expect("wire 1");
+    assert_eq!(flood.wires, [id(1)]);
+}
+
 #[test]
 fn a_mask_over_one_end_drops_only_what_lies_inside() {
     let mut sheet = two_nets("A", "B");
@@ -184,6 +228,25 @@ fn a_blanket_lists_the_nets_inside_it_and_none_out_of_reach() {
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].name, "A");
     assert_eq!(listed[0].catch, crate::BlanketCatch::Inside);
+}
+
+/// #3760: the sheet's objects are looked up once by uuid; where two share a
+/// uuid the first in sheet order is the one judged, as a scan finds it.
+#[test]
+fn a_blanket_judges_the_first_object_of_a_uuid() {
+    let mut sheet = empty_sheet();
+    sheet
+        .wires
+        .push(wire_id(pt(0.0, 0.0), pt(10.0, 0.0), id(1)));
+    sheet
+        .wires
+        .push(wire_id(pt(50.0, 0.0), pt(60.0, 0.0), id(1)));
+    let items = crate::directives::SheetItems::of(&sheet);
+    let inside = blanket(pt(-1.0, -1.0), pt(11.0, 1.0), Some("HS"));
+    let far = blanket(pt(49.0, -1.0), pt(61.0, 1.0), Some("HS"));
+    let catch = |b: &SchDirective| crate::directives::catch_of(&items, b, &[id(1)], &[]);
+    assert_eq!(catch(&inside), Some(crate::BlanketCatch::Inside));
+    assert_eq!(catch(&far), None);
 }
 
 #[test]

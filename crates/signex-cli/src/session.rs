@@ -11,11 +11,10 @@ use signex_app::app::Signex;
 use signex_app::diagnostics;
 use signex_app::headless::{
     ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, LibraryWriteTarget, RequestSurface,
-    changed_between, messages_since,
+    RunRuleProfile, changed_between, messages_since,
 };
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::task_driver::TaskDriver;
-use signex_types::project::{ErcRules, RuleProfile};
 
 use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
@@ -39,13 +38,24 @@ pub struct Session {
 }
 
 impl Session {
-    /// Boot the app with `project` open (a `.snxprj`, or a loose sheet), with
-    /// an explicit ERC profile, and wait until it is loaded.
-    pub fn start(project: PathBuf, policy: Policy, run_id: String) -> Result<Self, String> {
+    /// Boot the app with `project` open (a `.snxprj`, or a loose sheet),
+    /// checking a project that stores no rules with `rules`, the profile the
+    /// run named with `--rules`, else the built-in defaults (#3625: hermetic,
+    /// no other profile of the person's is read), and wait until it is
+    /// loaded.
+    pub fn start(
+        project: PathBuf,
+        policy: Policy,
+        run_id: String,
+        rules: Option<&RunRuleProfile>,
+    ) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(&project)?;
-        let rules = RuleProfile::new("Signex headless default", "1", ErcRules::default());
-        let (mut app, boot) = Signex::boot_headless(vec![project.clone()], &rules)
-            .map_err(|error| error.to_string())?;
+        let paths = vec![project.clone()];
+        let (mut app, boot) = match rules {
+            Some(rules) => Signex::boot_headless_with_rules(paths, rules),
+            None => Signex::boot_headless_hermetic(paths),
+        }
+        .map_err(|error| error.to_string())?;
         let mut driver = TaskDriver::new();
         driver
             .settle(&mut app, boot)
@@ -63,10 +73,9 @@ impl Session {
             return Err(format!("could not open {}: {detail}", project.display()));
         }
         diagnostics::log_info(format!(
-            "[run {run_id}] opened {}; ERC rules: {} v{}",
+            "[run {run_id}] opened {}; rules of a project that stores none: {}",
             project.display(),
-            rules.name,
-            rules.version
+            app.machine_rule_source()
         ));
         // A run that may not write leaves the project folder as it found it:
         // no `.signex/`, no journals. One that may save journals what it does.
@@ -84,12 +93,6 @@ impl Session {
             project_dir,
             roots,
         })
-    }
-
-    /// Let the keymap commands edit the user's own shortcuts file at `path`
-    /// (the carve-out in `docs/CLI.md`, #2495).
-    pub fn edit_user_shortcuts_at(&mut self, path: PathBuf) {
-        self.app.edit_user_shortcuts_at(path);
     }
 
     /// Let the notebook export run Python cells by the person's kept
@@ -133,8 +136,9 @@ impl Session {
     }
 
     /// End the session: flush, exit, and name the documents with changes
-    /// that were not saved (nothing is saved at exit).
-    pub fn finish(mut self) -> Result<Vec<PathBuf>, String> {
+    /// that were not saved (nothing is saved at exit), and the line said for
+    /// each typed timing source left unwritten (#3579).
+    pub fn finish(mut self) -> Result<(Vec<PathBuf>, Vec<String>), String> {
         let mut unsaved: Vec<PathBuf> = self
             .app
             .document_state
@@ -152,7 +156,7 @@ impl Session {
         self.driver
             .settle(&mut self.app, end)
             .map_err(|error| format!("ending the session: {error}"))?;
-        Ok(unsaved)
+        Ok((unsaved, self.app.unwritten_timing_draft_lines()))
     }
 
     fn run(&mut self, request: &Request) -> (Status, Option<String>, Option<Value>) {
@@ -190,7 +194,7 @@ impl Session {
         // names its document writes that document (not whatever is active)
         // and what saving it writes besides: its project file, the sheets a
         // Save As rewrites, the libraries a project save creates.
-        if capability_of(approved.meta).writes_files() {
+        if capability_of(approved.meta).is_some_and(|capability| capability.writes_files()) {
             let targets = if named.is_empty() {
                 self.implicit_write_targets()
             } else {
@@ -209,19 +213,27 @@ impl Session {
         // No command is answered through a dialog: drop what an earlier one left.
         dialogs.replace_all([]);
         let request = CommandRequest::new(approved.command.clone(), args);
-        let (outcome, task) = self
-            .app
-            .run_command_request(RequestSurface::Headless, request);
+        // A headless run is an agent acting for the app's one person
+        // (ADR-0008 D3).
+        let subject = self.app.agent_subject();
+        let (outcome, task) =
+            self.app
+                .run_command_request(RequestSurface::Headless, subject, request);
         let settled = self.driver.settle(&mut self.app, task);
-        let notice = self.app.document_view.error_notice.take();
+        let notice = self
+            .app
+            .document_view
+            .error_notice
+            .take()
+            .map(|n| format!("{}: {}", n.title.render_en_us(), n.detail_line_en_us()));
         if let Err(error) = settled {
-            return (Status::Failed, Some(error.to_string()), None);
+            return (
+                Status::Failed,
+                Some(driver_failure_reason(error, notice)),
+                None,
+            );
         }
-        let (status, reason, mut data) = outcome
-            .after_notice(
-                notice.map(|n| format!("{}: {}", n.title.render_en_us(), n.detail_line_en_us())),
-            )
-            .into_verdict();
+        let (status, reason, mut data) = outcome.after_notice(notice).into_verdict();
         if let Some(data) = data.as_mut() {
             scrub_sheets(data, &named_by_call);
         }
@@ -233,14 +245,22 @@ impl Session {
     /// confined, every `document` resolved and checked), then written back
     /// with the checked paths. Any other command has no edits.
     fn authorize_edits(&mut self, approved: &mut Approved) -> Result<Vec<PathBuf>, String> {
-        let (policy, base, roots) = (
-            self.policy.clone(),
-            self.project_dir.clone(),
-            self.roots.clone(),
-        );
+        let Self {
+            app,
+            policy,
+            project_dir,
+            roots,
+            ..
+        } = self;
         let mut named = Vec::new();
-        authorize_edits(&policy, &base, &roots, approved, |checked| {
-            named.extend(self.named_document_paths(checked)?);
+        authorize_edits(policy, project_dir, roots, approved, |checked| {
+            named.extend(named_document_paths(
+                policy,
+                roots,
+                checked,
+                false,
+                |text| app.document_path(text),
+            )?);
             Ok(())
         })?;
         Ok(named)
@@ -285,7 +305,7 @@ impl Session {
     /// and the operand is replaced by that very path, so the app writes the
     /// library checked here and never resolves the name again.
     fn pin_library_write(&self, approved: &mut Approved) -> Result<(), String> {
-        if !matches!(capability_of(approved.meta), Capability::LibraryWrite) {
+        if capability_of(approved.meta) != Some(Capability::LibraryWrite) {
             return Ok(());
         }
         let command = approved.command.as_str().to_string();
@@ -365,7 +385,16 @@ fn operands_for(approved: &Approved) -> Result<CommandArgs, String> {
         .map(|(name, text)| format!("{name}={text}"))
         .collect();
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    CommandArgs::parse_operands(&approved.command, &refs).map_err(|e| e.to_string())
+    CommandArgs::parse_operands(&approved.command, &refs).map_err(|e| e.render_en_us())
+}
+
+/// Why a command failed when the task driver did: its error, then the detail
+/// the app reported for the same command, when it reported one.
+fn driver_failure_reason(error: impl std::fmt::Display, notice: Option<String>) -> String {
+    match notice {
+        Some(notice) => format!("{error} ({notice})"),
+        None => error.to_string(),
+    }
 }
 
 /// A command whose only effect was a window the task driver dropped, or a
@@ -441,6 +470,18 @@ mod tests {
             allow_paths: Vec::new(),
             limits: Limits::default(),
         }
+    }
+
+    #[test]
+    fn a_driver_failure_names_the_apps_notice() {
+        assert_eq!(
+            driver_failure_reason("the task timed out", Some("Save failed: disk full".into())),
+            "the task timed out (Save failed: disk full)"
+        );
+        assert_eq!(
+            driver_failure_reason("the task timed out", None),
+            "the task timed out"
+        );
     }
 
     fn server(file: PathBuf) -> LibraryWriteTarget {

@@ -155,6 +155,30 @@ fn an_install_from_a_sheet_goes_to_the_active_tab_and_with_no_tab_drops_the_engi
     );
 }
 
+/// The engine the app installs draws its derived ids from the app's id
+/// source, not the engine's stand-in (#2681).
+#[test]
+fn an_installed_engine_has_the_app_id_source() {
+    let mut app = app();
+    let docs = &mut app.document_state;
+    let path = PathBuf::from("/w/ids-2681.snxsch");
+    docs.register_schematic_tab(path.clone(), "ids-2681".into());
+    let install = docs.sync_engine_from_schematic(Some(SchematicSheet::default()));
+    assert!(install.installed);
+    assert!(docs.engines[&path].has_host_id_source());
+}
+
+/// The same for an engine made behind a tab (#2681).
+#[test]
+fn an_engine_behind_a_tab_has_the_app_id_source() {
+    let mut app = app();
+    let path = PathBuf::from("/w/behind-2681.snxsch");
+    let engine = app
+        .engine_for_sheet_behind_tab(&path, SchematicSheet::default())
+        .unwrap();
+    assert!(engine.has_host_id_source());
+}
+
 #[test]
 fn the_open_settle_marks_saved_holds_autosave_and_queues_recovery() {
     let mut app = app();

@@ -19,6 +19,7 @@ use crate::pcb::{PcbBoard, Zone};
 use crate::schematic::SchematicSheet;
 
 mod board_dimension;
+mod board_dimension_tokens;
 mod board_free;
 mod board_layout_plan;
 mod board_mask_expansion;
@@ -40,6 +41,7 @@ mod net_parameter_repair;
 mod note_format_extras;
 mod note_layout_extras;
 mod pad_mask_cells;
+mod pad_ring_cells;
 mod pad_shape_cells;
 mod pad_slot_cells;
 mod pad_thermal_cells;
@@ -55,9 +57,13 @@ mod pour_cutouts;
 mod refinement_extras;
 mod sch_rows;
 mod sch_token;
+mod sheet_grid;
+mod sheet_template;
+mod sheet_template_rows;
 mod stackup;
 mod text_extents_extras;
 mod text_size_repair;
+mod timing_rows;
 mod tsv;
 mod typst_release_extras;
 mod units;
@@ -70,6 +76,8 @@ mod wire_color_repair;
 mod board_close_up_tests;
 #[cfg(test)]
 mod board_dimension_kind_tests;
+#[cfg(test)]
+mod board_dimension_new_kinds_tests;
 #[cfg(test)]
 mod board_dimension_tests;
 #[cfg(test)]
@@ -98,6 +106,8 @@ mod bus_entry_tests;
 mod bus_style_tests;
 #[cfg(test)]
 mod curve_drawing_tests;
+#[cfg(test)]
+mod device_sheet_link_tests;
 #[cfg(test)]
 mod directive_tests;
 #[cfg(test)]
@@ -135,6 +145,8 @@ mod note_layout_tests;
 #[cfg(test)]
 mod object_lock_tests;
 #[cfg(test)]
+mod page_template_tests;
+#[cfg(test)]
 mod part_field_expression_tests;
 #[cfg(test)]
 mod pcb_component_tests;
@@ -171,9 +183,15 @@ mod pour_cutouts_tests;
 #[cfg(test)]
 mod refinement_tests;
 #[cfg(test)]
+mod removed_rings_tests;
+#[cfg(test)]
 mod sheet_frame_tests;
 #[cfg(test)]
+mod sheet_grid_tests;
+#[cfg(test)]
 mod sheet_page_tests;
+#[cfg(test)]
+mod sheet_template_tests;
 #[cfg(test)]
 mod sheet_variables_tests;
 #[cfg(test)]
@@ -181,9 +199,13 @@ mod tests;
 #[cfg(test)]
 mod text_extents_tests;
 #[cfg(test)]
+mod toml_coordinate_range_tests;
+#[cfg(test)]
 mod unknown_columns_tests;
 #[cfg(test)]
 mod unknown_tests;
+#[cfg(test)]
+mod unknown_token_tests;
 #[cfg(test)]
 mod unknown_value_type_tests;
 #[cfg(test)]
@@ -206,9 +228,9 @@ mod zone_unfilled_tests;
 pub use board_dimension::{board_uses_dimension_style, dimension_uses_style};
 pub use body_storage::BodyStorage;
 pub use drawn_copper::board_has_drawn_copper;
-pub use error::FormatError;
+pub use error::{FormatError, RepeatedUuidSite};
 pub use header_id::document_id_in_header;
-pub use load_repair::{RepairedObject, SheetLoadRepair};
+pub use load_repair::{KeptPad, RepairedObject, SheetLoadRepair};
 pub use net_parameter_repair::drop_unusable_net_parameters;
 pub use pcb_rows::{
     PcbFootprintRow, PcbPadRow, PcbTrackRow, PcbViaRow, parse_pcb_layer, pcb_layer_token,
@@ -218,15 +240,21 @@ pub use pcb_token::{
     SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
     SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13,
     SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17, SNXPCB_FORMAT_V1_18,
-    SNXPCB_FORMAT_V1_19, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save,
-    snxpcb_token,
+    SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21, SNXPCB_FORMAT_V1_22,
+    SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
-    SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NET_PARAMETERS,
-    SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PIN_INSIDE_MARKS, SNXSCH_FORMAT_PROJECT_BODIES,
-    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+    SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+    SNXSCH_FORMAT_NET_PARAMETERS, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+    SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_TIMING_DIAGRAMS,
+    SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+};
+pub use sheet_template::{
+    CUSTOM_PAGE_TOKEN, MAX_TEMPLATE_CELLS, MAX_TEMPLATE_FIELDS, SNXSHT_FORMAT_V1, SNXSHT_VERSION,
+    SheetTemplateError, SheetTemplateFile, SheetTemplateUnknown, TemplateCell, TemplateField,
+    TemplateFontStyle, TemplateFrame, TemplatePageSize, TemplateTitleBlock,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};
@@ -234,6 +262,7 @@ pub(crate) use units::nm_to_mm;
 pub use units::{NonFiniteField, mm_as_stored_nm};
 pub use unknown::{BoardUnknown, SheetUnknown, UnknownFields};
 pub use unknown_columns::{MAX_FOREIGN_COLUMN_NAME_BYTES, MAX_FOREIGN_COLUMNS, UnknownColumns};
+pub use uuid_repair::refuse_repeated_extras_keys;
 
 // Subtree-internal helpers used by the container types below.
 use extras::{
@@ -262,6 +291,16 @@ fn non_finite_error(block: &str, row: usize, e: NonFiniteField) -> FormatError {
         block: block.to_string(),
         row,
         field: e.0.to_string(),
+    }
+}
+
+/// Refuse `value` in `field` of `block`'s `row`, saying `why`.
+fn row_field_error(block: &str, row: usize, field: &str, value: &str, why: &str) -> FormatError {
+    FormatError::TsvFieldParse {
+        block: block.to_string(),
+        row,
+        field: field.to_string(),
+        message: format!("value {value:?}: {why}"),
     }
 }
 
@@ -360,6 +399,7 @@ impl SnxSchematic {
         if let Some(src) = &self.sheet.unknown.newer_minor_source {
             SNXSCH_VERSION.refuse_save(src)?;
         }
+        uuid_repair::refuse_repeated_extras_keys(&self.sheet)?;
         let mut out = String::new();
 
         // Manifest header — emit as a small TOML document.
@@ -372,6 +412,7 @@ impl SnxSchematic {
             generator_version: self.sheet.generator_version.clone(),
             paper_size: self.sheet.paper_size.clone(),
             root_sheet_page: self.sheet.root_sheet_page.clone(),
+            grid_mm: sheet_grid::encode(self.sheet.grid_mm),
             unknown: bodies.manifest_unknown(&self.sheet),
         };
         finite_toml::ensure_finite_manifest(&manifest)?;
@@ -503,7 +544,11 @@ impl SnxSchematic {
                 row_to_junction(row, extra)
             })
             .collect();
-        let labels = label_rows.into_iter().map(row_to_label).collect();
+        let labels = label_rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| row_to_label(row, "sheets.labels", index))
+            .collect::<Result<_, _>>()?;
 
         let net_colors = sheet_extras.parsed_net_colors();
         let drawing_placements = image_rows::with_placements(
@@ -532,6 +577,7 @@ impl SnxSchematic {
         let (note_layouts, unread_note_layouts) =
             note_layout_extras::decode(sheet_extras.note_layouts);
         let typst_release = typst_release_extras::decode(&mut sheet_extras.unknown);
+        let (timing_drawings, timing_repairs) = timing_rows::drawings(sheet_extras.timing_diagrams);
         let mut sheet = SchematicSheet {
             uuid: raw.schematic_id,
             version: raw.version,
@@ -541,6 +587,7 @@ impl SnxSchematic {
             font_family: sheet_extras.font_family,
             typst_release,
             root_sheet_page: raw.root_sheet_page,
+            grid_mm: sheet_grid::decode(raw.grid_mm)?,
             symbols,
             wires,
             junctions,
@@ -581,6 +628,7 @@ impl SnxSchematic {
                     drawing
                 })
                 .chain(image_rows::drawings(sheet_extras.images))
+                .chain(timing_drawings)
                 .collect(),
             no_erc_directives: sheet_extras.no_erc_directives,
             directives: sheet_extras.directives,
@@ -604,6 +652,7 @@ impl SnxSchematic {
             drawing_placements,
             frame: sheet_extras.frame.settings,
             page: sheet_extras.page.settings,
+            page_template: sheet_extras.page.template,
             unknown: SheetUnknown {
                 manifest: raw.unknown,
                 extras: {
@@ -624,6 +673,7 @@ impl SnxSchematic {
                 source_hash: None,
                 bodies_pending: false,
                 body_table: None,
+                library_device: None,
                 note_formats: unread_note_formats,
                 note_layouts: unread_note_layouts,
             },
@@ -648,6 +698,7 @@ impl SnxSchematic {
             .extend(wire_color_repair::unreadable_wire_colors(&sheet));
         let parameter_repairs = net_parameter_repair::drop_unusable_net_parameters(&mut sheet);
         sheet.unknown.load_repairs.extend(parameter_repairs);
+        sheet.unknown.load_repairs.extend(timing_repairs);
 
         Ok(SnxSchematic { format, sheet })
     }
@@ -667,6 +718,9 @@ struct SchManifest {
     paper_size: String,
     #[serde(default)]
     root_sheet_page: String,
+    /// The sheet grid, left out at the default (`sheet_grid`, #2874).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grid_mm: Option<f64>,
     /// The `.snxprj` holding a `snxsch/1.6` sheet's bodies (#2212).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     body_table: Option<String>,
@@ -711,6 +765,8 @@ struct SchRaw {
     #[serde(default)]
     root_sheet_page: String,
     #[serde(default)]
+    grid_mm: Option<f64>,
+    #[serde(default)]
     body_table: Option<String>,
     #[serde(default)]
     sheets: SchSheetsRaw,
@@ -750,9 +806,10 @@ impl SnxPcb {
     /// True when the file was written by a newer minor version than this
     /// build knows, or carries the rooms token: it loaded for viewing but
     /// `write_string` refuses to save it (unknown content would be lost);
-    /// the caller should warn.
+    /// the caller should warn. A board holding a dimension kind this build
+    /// does not know is read-only the same way (#2906).
     pub fn is_from_newer_minor(&self) -> bool {
-        snxpcb_opens_read_only(&self.format)
+        snxpcb_opens_read_only(&self.format) || self.board.unknown.newer_minor_source.is_some()
     }
 
     /// Serialise to a TOML+TSV string for writing to disk.
@@ -762,6 +819,8 @@ impl SnxPcb {
             snxpcb_refuse_save(src)?;
         }
         pcb_footprints::check_unique_footprint_uuids(&self.board.footprints)?;
+        pcb_footprints::check_unique_pad_uuids(&self.board.footprints)?;
+        pad_ring_cells::check_removed_rings(&self.board)?;
         let mut out = String::new();
 
         // Manifest header.
@@ -986,7 +1045,7 @@ impl SnxPcb {
             sketch,
             stackup: stack,
             rooms: pcb_rooms::read(raw.rooms)?,
-            options: board_options::read(raw.board_options)?,
+            options: board_options::read(raw.board_options, snxpcb_opens_read_only(&format))?,
             unknown: BoardUnknown {
                 manifest: raw.unknown,
                 stackup: stackup_unknown,
@@ -999,7 +1058,15 @@ impl SnxPcb {
                 load_repairs: Vec::new(),
             },
         };
-        board.unknown.load_repairs = pcb_uuid_repair::repair_duplicate_uuids(&mut board);
+        // A dimension kind from a later build opens the board read-only.
+        if board_free::has_unknown_dimension_kind(&board.free) {
+            board
+                .unknown
+                .newer_minor_source
+                .get_or_insert_with(|| format.clone());
+        }
+        board.unknown.load_repairs =
+            pcb_uuid_repair::repair_duplicate_uuids(&mut board, &extras.pads);
 
         Ok(SnxPcb { format, board })
     }

@@ -377,6 +377,7 @@ canonical_icon!(icon_dd_snippets, "dropdown/snippets.svg");
 canonical_icon!(icon_dd_supplier_links, "dropdown/supplier_links.svg");
 canonical_icon!(icon_dd_text_frame, "dropdown/text_frame.svg");
 canonical_icon!(icon_dd_text_string, "dropdown/text_string.svg");
+canonical_icon!(icon_dd_timing_diagram, "dropdown/timing_diagram.svg");
 canonical_icon!(icon_dd_unions, "dropdown/unions.svg");
 canonical_icon!(icon_dd_vcc, "dropdown/vcc.svg");
 // The Wire row and the Wiring button share one glyph (#3474).

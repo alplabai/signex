@@ -31,8 +31,9 @@ define_ids! {
     NOTEBOOK_PDF_CONTENTS = "notebook-pdf-contents";
     NOTEBOOK_PDF_BOOKMARKS = "notebook-pdf-bookmarks";
     NOTEBOOK_PDF_BOOKMARKS_DETAIL = "notebook-pdf-bookmarks-detail";
-    NOTEBOOK_PDF_PYTHON_SOURCE = "notebook-pdf-python-source";
-    NOTEBOOK_PDF_PYTHON_SOURCE_DETAIL = "notebook-pdf-python-source-detail";
+    NOTEBOOK_PDF_BLOCK_SOURCE = "notebook-pdf-block-source";
+    NOTEBOOK_PDF_BLOCK_SOURCE_DETAIL = "notebook-pdf-block-source-detail";
+    NOTEBOOK_PDF_DONE_BROKEN_TIMING = "notebook-pdf-done-broken-timing";
     NOTEBOOK_PDF_ANNOTATIONS = "notebook-pdf-annotations";
     NOTEBOOK_PDF_ANNOTATIONS_CAPTION = "notebook-pdf-annotations-caption";
     NOTEBOOK_PDF_STALE = "notebook-pdf-stale";

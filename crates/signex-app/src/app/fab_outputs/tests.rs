@@ -183,7 +183,7 @@ fn a_set_with_notes_or_stale_files_is_a_warning_in_messages() {
     };
     let (line, is_warning) = super::written_message(&zones, &i18n);
     assert!(is_warning);
-    assert!(line.contains(&super::note_text(zones.notes[0], &i18n).into_string()));
+    assert!(line.contains(&super::note_text(zones.notes[0].clone(), &i18n).into_string()));
     let stale = super::FabWritten {
         stale: vec!["b-npth.drl".into()],
         ..clean
@@ -279,4 +279,36 @@ fn a_copper_drawing_left_out_of_the_gerber_is_named_in_messages() {
         assert!(line.contains(part), "{part} in {line}");
     }
     assert!(!line.contains(&Uuid::from_u128(0x90).to_string()), "{line}");
+}
+
+/// #2912: a footprint's copper drawing left out of the copper is named in
+/// the export warnings by its footprint's designator, its place among the
+/// drawings (the `<footprint>/graphic/<n>` id the DRC uses) and its layer.
+#[test]
+fn a_footprint_copper_drawing_left_out_is_named_in_the_export_warnings() {
+    use signex_output::fab::{DrawnCopperFault, FabNote};
+    use signex_types::pcb_layer::CopperLayer;
+
+    let i18n = signex_i18n::I18n::new(&signex_i18n::LanguagePref::Locale("en-US".into()));
+    let footprint = Uuid::from_u128(0x2912);
+    let note = FabNote::FootprintCopperSkipped {
+        designator: "AE1".into(),
+        footprint,
+        index: 2,
+        layer: CopperLayer::Top,
+        number: 1,
+        fault: DrawnCopperFault::MissingPoints,
+    };
+    let text = super::note_text(note, &i18n)
+        .into_string()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    let id = format!("{footprint}/graphic/2");
+    for part in [
+        "Copper drawing 2 of footprint AE1",
+        id.as_str(),
+        "L1 (Top)",
+        "was left out of the copper: it lacks the points its shape needs.",
+    ] {
+        assert!(text.contains(part), "{part} in {text}");
+    }
 }

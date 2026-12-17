@@ -53,7 +53,8 @@ impl PickKind {
     /// The kind `item` is.
     pub fn of(item: ItemRef) -> Self {
         match item {
-            ItemRef::Footprint(_) => PickKind::Components,
+            // A footprint's copper drawing is part of the component (#2912).
+            ItemRef::Footprint(_) | ItemRef::FootprintGraphic { .. } => PickKind::Components,
             ItemRef::Pad { .. } => PickKind::Pads,
             ItemRef::Track(_) => PickKind::Tracks,
             ItemRef::Via(_) => PickKind::Vias,

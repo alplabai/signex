@@ -60,6 +60,7 @@ impl DocumentKey {
             TabKind::Project(id)
             | TabKind::Rules(id)
             | TabKind::VariantManager(id)
+            | TabKind::BomStudio(id)
             | TabKind::DesignChecklist(id) => Some(Self::Project(*id)),
             TabKind::LibraryBrowser(_) => None,
             // Read-only fabrication files: nothing to save or undo.

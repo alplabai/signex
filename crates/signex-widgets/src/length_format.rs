@@ -39,18 +39,7 @@ impl<'a> LengthFormat<'a> {
     /// trailing zeros dropped, `.` as the decimal mark, without the unit
     /// symbol.
     pub fn number_rounded(&self, mm: f64, decimals: usize) -> String {
-        let decimals = decimals.min(MAX_DECIMALS);
-        let fixed = format!("{:.*}", decimals, mm / mm_per(self.unit));
-        let trimmed = if fixed.contains('.') {
-            fixed.trim_end_matches('0').trim_end_matches('.')
-        } else {
-            fixed.as_str()
-        };
-        // `-0` reads as a sign on nothing.
-        match trimmed {
-            "-0" | "" => "0".to_owned(),
-            other => other.to_owned(),
-        }
+        trim_fixed(mm / mm_per(self.unit), decimals.min(MAX_DECIMALS))
     }
 
     /// [`Self::number`] as a widget label.
@@ -72,10 +61,37 @@ impl<'a> LengthFormat<'a> {
     }
 }
 
+/// `value` rounded to `decimals` decimals with trailing zeros dropped and
+/// `.` as the decimal mark: any number, a length in its unit or an angle.
+/// A value that rounds to zero reads `0`, never `-0`.
+pub fn trim_fixed(value: f64, decimals: usize) -> String {
+    let fixed = format!("{value:.decimals$}");
+    let trimmed = if fixed.contains('.') {
+        fixed.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        fixed.as_str()
+    };
+    // `-0` reads as a sign on nothing.
+    match trimmed {
+        "-0" | "" => "0".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use signex_i18n::LanguagePref;
+
+    #[test]
+    fn a_fixed_number_drops_trailing_zeros_and_a_bare_minus() {
+        assert_eq!(trim_fixed(1.25, 3), "1.25");
+        assert_eq!(trim_fixed(10.0, 4), "10");
+        assert_eq!(trim_fixed(100.0, 0), "100");
+        assert_eq!(trim_fixed(-0.0001, 3), "0");
+        assert_eq!(trim_fixed(-0.0, 2), "0");
+        assert_eq!(trim_fixed(-90.5, 1), "-90.5");
+    }
 
     #[test]
     fn a_length_shows_and_reads_in_the_display_unit() {

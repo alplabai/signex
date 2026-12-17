@@ -29,6 +29,9 @@ impl Signex {
                 ));
             }
         };
+        if let Some(why) = self.footprint_refusal(target) {
+            return Err(why);
+        }
         let entry = self.resolve_document_target(target)?;
         // `query_provenance` may name an open project file itself (#3067):
         // a project's General, rule and net-class steps have no sheet.
@@ -74,6 +77,15 @@ impl Signex {
                 return Err(
                     "the person is editing this sheet's title block or page settings".to_string(),
                 );
+            }
+            // So is a typed timing source, pending or refused (#3578).
+            if let Some(path) = entry.path.as_ref()
+                && self.timing_draft_sheets().contains(path)
+            {
+                return Err(format!(
+                    "{} holds the person's pending timing source draft; it stays open until they commit or drop it",
+                    entry.name
+                ));
             }
         }
         Ok(())

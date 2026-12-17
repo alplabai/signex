@@ -1,8 +1,10 @@
 //! What the grid derives from a table, computed once per change (#1374).
 //!
 //! Filtering the rows, deriving the columns and sorting are all pure
-//! functions of the cached table, the search/lifecycle/class filters, the
-//! sort selection and the price clock. `update` keeps a [`BrowserViewCache`]
+//! functions of the cached table, the search/lifecycle/class filters and the
+//! sort selection. None reads the clock: the price column's age label is
+//! drawn from it at render, so a clock tick rebuilds nothing.
+//! `update` keeps a [`BrowserViewCache`]
 //! on the browser tab through `LibraryState::sync_view_caches_in`; `view`
 //! reuses it while its key matches, and only if it does not (a message path
 //! that skipped the sync) recomputes for that one frame.
@@ -24,7 +26,6 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone)]
 struct ViewKey {
     data_version: u64,
-    clock: DateTime<Utc>,
     table: String,
     search: String,
     lifecycle_filter: LifecycleFilter,
@@ -42,14 +43,12 @@ impl ViewKey {
         &self,
         i18n: &I18n,
         data_version: u64,
-        clock: DateTime<Utc>,
         table: &str,
         browser: &LibraryBrowserState,
     ) -> bool {
         self.message_locale == i18n.locale()
             && self.format_locale == *i18n.format_locale()
             && self.data_version == data_version
-            && self.clock == clock
             && self.table == table
             && self.search == browser.search
             && self.lifecycle_filter == browser.lifecycle_filter
@@ -159,7 +158,6 @@ impl BrowserViewCache {
         Self {
             key: ViewKey {
                 data_version,
-                clock,
                 table: table.to_string(),
                 search: browser.search.clone(),
                 lifecycle_filter,
@@ -196,11 +194,10 @@ impl BrowserViewCache {
         &self,
         i18n: &I18n,
         data_version: u64,
-        clock: DateTime<Utc>,
         table: &str,
         browser: &LibraryBrowserState,
     ) -> bool {
-        self.key.matches(i18n, data_version, clock, table, browser)
+        self.key.matches(i18n, data_version, table, browser)
     }
 
     /// [`Self::build_in`] under en-US.
@@ -227,11 +224,10 @@ impl BrowserViewCache {
     pub(super) fn matches(
         &self,
         data_version: u64,
-        clock: DateTime<Utc>,
         table: &str,
         browser: &LibraryBrowserState,
     ) -> bool {
-        self.matches_in(I18n::en_us_ref(), data_version, clock, table, browser)
+        self.matches_in(I18n::en_us_ref(), data_version, table, browser)
     }
 }
 
@@ -276,7 +272,7 @@ impl LibraryState {
             if browser
                 .view_cache
                 .as_ref()
-                .is_some_and(|c| c.matches_in(i18n, version, clock, table, browser))
+                .is_some_and(|c| c.matches_in(i18n, version, table, browser))
             {
                 continue;
             }

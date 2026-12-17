@@ -189,7 +189,7 @@ fn a_file_without_x2_is_named_by_the_job_file_and_the_warning_stays() {
         .filter(|p| p.kind == ProblemKind::NoFileFunction)
         .collect();
     assert_eq!(warnings.len(), 1, "{warnings:#?}");
-    assert_eq!(warnings[0].at.file, l2_name);
+    assert_eq!(&*warnings[0].at.file, l2_name.as_str());
     assert!(warnings[0].at.line >= 1);
 }
 
@@ -277,15 +277,15 @@ fn files_that_cannot_be_read_are_listed_first_with_their_line() {
     ];
     let package = assemble(files);
     assert_eq!(package.not_read.len(), 2, "{:#?}", package.not_read);
-    assert_eq!(package.not_read[0].at.file, "notes.txt");
+    assert_eq!(&*package.not_read[0].at.file, "notes.txt");
     assert_eq!(package.not_read[0].kind, ProblemKind::NotAFabricationFile);
-    assert_eq!(package.not_read[1].at.file, "blob.gbr");
+    assert_eq!(&*package.not_read[1].at.file, "blob.gbr");
     assert_eq!(package.not_read[1].kind, ProblemKind::NotText);
     assert_eq!(package.not_read[1].at.line, 2);
     let problems = package.problems();
     assert_eq!(problems[0], &package.not_read[0]);
     assert_eq!(problems[1], &package.not_read[1]);
-    assert!(problems[2..].iter().all(|p| p.at.file == "fab-notes.gbr"));
+    assert!(problems[2..].iter().all(|p| &*p.at.file == "fab-notes.gbr"));
     assert!(
         problems
             .iter()

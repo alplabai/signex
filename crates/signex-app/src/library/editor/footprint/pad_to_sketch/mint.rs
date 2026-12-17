@@ -11,24 +11,14 @@ use signex_sketch::plane::PlaneId;
 use signex_sketch::sketch::SketchData;
 
 use super::super::state::EditorPad;
+use super::anchors::{
+    CHAMFER_ANCHOR_KEYS, chamfer_anchor_positions, oval_positions, round_rect_anchor_positions,
+    round_rect_centre_positions,
+};
 use super::helpers::{
     bbox_corner_points, bind_shape_param, push_arc_ccw, push_construction_line,
     push_construction_point, push_line, push_point,
 };
-
-/// The recipe for cutting one chamfer off a pad's bbox: which bbox
-/// corner it replaces (index into the `[ne, se, sw, nw]` arrays),
-/// whether the user enabled that corner, the two `shape_params`
-/// sidecar keys its anchor Points get filed under, and those anchors'
-/// pad-frame positions.
-type ChamferCornerSpec = (
-    usize,
-    bool,
-    &'static str,
-    &'static str,
-    (f64, f64),
-    (f64, f64),
-);
 
 /// v0.16 — mint 4 corner Points + 4 Lines outlining a pad's bbox.
 /// Returns the corner IDs in `[ne, se, sw, nw]` order so the caller
@@ -96,7 +86,6 @@ pub(super) fn mint_round_rect_pad_geometry(
     radius_ratio: f64,
 ) -> [SketchEntityId; 4] {
     let bbox = pad.bbox_mm();
-    let (xmin, ymin, xmax, ymax) = bbox;
     let (w, h) = pad.size_mm;
     let r = (radius_ratio.max(0.0) * w.min(h)).min(w.min(h) / 2.0);
 
@@ -117,17 +106,8 @@ pub(super) fn mint_round_rect_pad_geometry(
     //    `bbox_corner_points` above emits ROTATED corners, so leaving
     //    these axis-aligned would break the outline open on any turned
     //    pad.
-    let anchor_positions: [(f64, f64); 8] = [
-        (xmax - r, ymin), // 0: NE top-edge anchor
-        (xmax, ymin + r), // 1: NE right-edge anchor
-        (xmax, ymax - r), // 2: SE right-edge anchor
-        (xmax - r, ymax), // 3: SE bottom-edge anchor
-        (xmin + r, ymax), // 4: SW bottom-edge anchor
-        (xmin, ymax - r), // 5: SW left-edge anchor
-        (xmin, ymin + r), // 6: NW left-edge anchor
-        (xmin + r, ymin), // 7: NW top-edge anchor
-    ]
-    .map(|(x, y)| pad.local_to_world_mm(x, y));
+    let anchor_positions =
+        round_rect_anchor_positions(bbox, r).map(|(x, y)| pad.local_to_world_mm(x, y));
     let anchor_ids: [SketchEntityId; 8] = std::array::from_fn(|i| {
         push_point(
             sketch,
@@ -138,13 +118,8 @@ pub(super) fn mint_round_rect_pad_geometry(
     });
 
     // ── 3. 4 inset corner Points (arc centres).
-    let inset_positions: [(f64, f64); 4] = [
-        (xmax - r, ymin + r), // NE arc centre
-        (xmax - r, ymax - r), // SE arc centre
-        (xmin + r, ymax - r), // SW arc centre
-        (xmin + r, ymin + r), // NW arc centre
-    ]
-    .map(|(x, y)| pad.local_to_world_mm(x, y));
+    let inset_positions =
+        round_rect_centre_positions(bbox, r).map(|(x, y)| pad.local_to_world_mm(x, y));
     let inset_ids: [SketchEntityId; 4] = std::array::from_fn(|i| {
         push_point(sketch, plane_id, inset_positions[i].0, inset_positions[i].1)
     });
@@ -195,7 +170,6 @@ pub(super) fn mint_oval_pad_geometry(
     centre_id: SketchEntityId,
 ) -> [SketchEntityId; 4] {
     let bbox = pad.bbox_mm();
-    let (xmin, ymin, xmax, ymax) = bbox;
     let (w, h) = pad.size_mm;
 
     // Degenerate case: W ≈ H means the oval is a circle.
@@ -219,22 +193,8 @@ pub(super) fn mint_oval_pad_geometry(
     let wide = w >= h;
     // Pad-frame derivation, then out to world — see the round-rect
     // anchors above; the bbox corners these join are already rotated.
-    let anchor_positions: [(f64, f64); 4] = if wide {
-        [
-            (xmin + inset, ymin),
-            (xmax - inset, ymin),
-            (xmax - inset, ymax),
-            (xmin + inset, ymax),
-        ]
-    } else {
-        [
-            (xmax, ymin + inset),
-            (xmax, ymax - inset),
-            (xmin, ymax - inset),
-            (xmin, ymin + inset),
-        ]
-    }
-    .map(|(x, y)| pad.local_to_world_mm(x, y));
+    let (anchor_local, centre_local) = oval_positions(bbox, wide, inset);
+    let anchor_positions = anchor_local.map(|(x, y)| pad.local_to_world_mm(x, y));
     let anchor_ids: [SketchEntityId; 4] = std::array::from_fn(|i| {
         push_point(
             sketch,
@@ -244,18 +204,7 @@ pub(super) fn mint_oval_pad_geometry(
         )
     });
 
-    let arc_centres: [(f64, f64); 2] = if wide {
-        [
-            (xmin + inset, (ymin + ymax) / 2.0),
-            (xmax - inset, (ymin + ymax) / 2.0),
-        ]
-    } else {
-        [
-            ((xmin + xmax) / 2.0, ymin + inset),
-            ((xmin + xmax) / 2.0, ymax - inset),
-        ]
-    }
-    .map(|(x, y)| pad.local_to_world_mm(x, y));
+    let arc_centres = centre_local.map(|(x, y)| pad.local_to_world_mm(x, y));
     let arc_centre_ids: [SketchEntityId; 2] =
         std::array::from_fn(|i| push_point(sketch, plane_id, arc_centres[i].0, arc_centres[i].1));
 
@@ -283,9 +232,10 @@ pub(super) fn mint_oval_pad_geometry(
         ),
     ];
 
-    // ── 6. width / height parameters.
-    bind_shape_param(sketch, pad, "width", centre_id, long_axis);
-    bind_shape_param(sketch, pad, "height", centre_id, short_axis);
+    // ── 6. width / height parameters: the pad's own axes, so a solve
+    //    writes `size_mm` back unswapped.
+    bind_shape_param(sketch, pad, "width", centre_id, w);
+    bind_shape_param(sketch, pad, "height", centre_id, h);
 
     // ── 7. Sidecar bindings for the delete-sweep seed list.
     for (idx, anchor_id) in anchor_ids.iter().enumerate() {
@@ -320,7 +270,6 @@ pub(super) fn mint_chamfered_pad_geometry(
     corner_flags: LibChamferedCorners,
 ) -> [SketchEntityId; 4] {
     let bbox = pad.bbox_mm();
-    let (xmin, ymin, xmax, ymax) = bbox;
     let (w, h) = pad.size_mm;
     let r = (chamfer_ratio.max(0.0) * w.min(h)).min(w.min(h) / 2.0);
 
@@ -348,43 +297,21 @@ pub(super) fn mint_chamfered_pad_geometry(
     let bbox_corners = bbox_corner_points(sketch, plane_id, pad);
 
     // ── 2. Per-corner anchor Points (only for ENABLED corners).
-    let corner_specs: [ChamferCornerSpec; 4] = [
-        (
-            0,
-            corner_flags.top_right,
-            "chamfer_ne_anchor1",
-            "chamfer_ne_anchor2",
-            (xmax - r, ymin),
-            (xmax, ymin + r),
-        ),
-        (
-            1,
-            corner_flags.bottom_right,
-            "chamfer_se_anchor1",
-            "chamfer_se_anchor2",
-            (xmax, ymax - r),
-            (xmax - r, ymax),
-        ),
-        (
-            2,
-            corner_flags.bottom_left,
-            "chamfer_sw_anchor1",
-            "chamfer_sw_anchor2",
-            (xmin + r, ymax),
-            (xmin, ymax - r),
-        ),
-        (
-            3,
-            corner_flags.top_left,
-            "chamfer_nw_anchor1",
-            "chamfer_nw_anchor2",
-            (xmin, ymin + r),
-            (xmin + r, ymin),
-        ),
+    let enabled_corners = [
+        corner_flags.top_right,
+        corner_flags.bottom_right,
+        corner_flags.bottom_left,
+        corner_flags.top_left,
     ];
+    let positions = chamfer_anchor_positions(bbox, r);
 
     let mut anchors: [Option<(SketchEntityId, SketchEntityId)>; 4] = [None, None, None, None];
-    for (corner_idx, enabled, key1, key2, pos1, pos2) in corner_specs {
+    for (corner_idx, ((enabled, (key1, key2)), [pos1, pos2])) in enabled_corners
+        .into_iter()
+        .zip(CHAMFER_ANCHOR_KEYS)
+        .zip(positions)
+        .enumerate()
+    {
         if !enabled {
             continue;
         }

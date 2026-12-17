@@ -11,12 +11,12 @@ use signex_types::theme::ThemeTokens;
 use super::view::PageLook;
 use super::{
     CalculatorControl, CalculatorMessage, OffTargetTone, TARGET_UNAVAILABLE, format_difference,
-    format_target, is_unbounded_difference, off_target,
+    format_target, is_unbounded_difference, off_target, off_target_label,
 };
 use crate::passive_calculator::component_card::{ComponentCard, ComponentCardMessage};
 use crate::passive_calculator::names::boundary_name;
 use crate::passive_calculator::network::{Network, format_value};
-use crate::passive_calculator::network_drawing::{network_illustration, part_field};
+use crate::passive_calculator::network_drawing::network_illustration;
 use crate::passive_calculator::widgets::{
     RADII, SP, TS, data, medium, metric_cell, metric_strip, metric_value, pill,
 };
@@ -66,12 +66,7 @@ impl CalculatorControl {
                 OffTargetTone::Ok => (palette.ok, palette.ok_soft),
                 OffTargetTone::Warn => (palette.warn, palette.warn_soft),
             };
-            let label = t!(
-                i18n,
-                ids::PASSIVE_CALCULATOR_OFF_TARGET,
-                "percent" => format!("{percent:.2}")
-            );
-            heading = heading.push(pill(label, ink, fill));
+            heading = heading.push(pill(off_target_label(i18n, percent), ink, fill));
         }
 
         let delta = |value: f64, ink: iced::Color| -> Element<'a, CalculatorMessage> {
@@ -200,9 +195,7 @@ impl CalculatorControl {
         let mut in_line = 0;
         let count = components.len();
         for (index, (component, tolerance)) in components.into_iter().enumerate() {
-            let is_highlighted = self.drawing_hover.hovered() == Some(&part_field(index));
             let card = ComponentCard::new(index, self.kind, component, tolerance)
-                .highlighted(is_highlighted)
                 .view(i18n, palette, mono)
                 .map(CalculatorMessage::from);
             line = line.push(container(card).width(Length::FillPortion(1)).boxed());

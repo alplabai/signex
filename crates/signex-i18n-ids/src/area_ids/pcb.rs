@@ -25,6 +25,7 @@ define_ids! {
     PCB_BAR_TRACK_TOOLTIP = "pcb-bar-track-tooltip";
     PCB_TOOL_HINT_TRACK = "pcb-tool-hint-track";
     PCB_TOOL_NEEDS_COPPER = "pcb-tool-needs-copper";
+    PCB_TOOL_COPPER_MADE_ACTIVE = "pcb-tool-copper-made-active";
     PCB_TOOL_NO_AREA = "pcb-tool-no-area";
     PCB_BAR_FILL_TOOLTIP = "pcb-bar-fill-tooltip";
     PCB_TOOL_HINT_FILL = "pcb-tool-hint-fill";
@@ -58,6 +59,28 @@ define_ids! {
     PCB_TOOL_HINT_DIMENSION_VERTICAL = "pcb-tool-hint-dimension-vertical";
     PCB_TOOL_HINT_DIMENSION_RADIAL = "pcb-tool-hint-dimension-radial";
     PCB_TOOL_NO_RADIAL_DIMENSION = "pcb-tool-no-radial-dimension";
+    // #2906: the further dimension kinds.
+    PCB_TOOL_DIMENSION_DIAMETER = "pcb-tool-dimension-diameter";
+    PCB_TOOL_DIMENSION_ANGULAR = "pcb-tool-dimension-angular";
+    PCB_TOOL_DIMENSION_BASELINE = "pcb-tool-dimension-baseline";
+    PCB_TOOL_DIMENSION_DATUM = "pcb-tool-dimension-datum";
+    PCB_TOOL_DIMENSION_LEADER = "pcb-tool-dimension-leader";
+    PCB_TOOL_DIMENSION_CENTER_MARK = "pcb-tool-dimension-center-mark";
+    PCB_BAR_DIMENSION_DIAMETER_TOOLTIP = "pcb-bar-dimension-diameter-tooltip";
+    PCB_BAR_DIMENSION_ANGULAR_TOOLTIP = "pcb-bar-dimension-angular-tooltip";
+    PCB_BAR_DIMENSION_BASELINE_TOOLTIP = "pcb-bar-dimension-baseline-tooltip";
+    PCB_BAR_DIMENSION_DATUM_TOOLTIP = "pcb-bar-dimension-datum-tooltip";
+    PCB_BAR_DIMENSION_LEADER_TOOLTIP = "pcb-bar-dimension-leader-tooltip";
+    PCB_BAR_DIMENSION_CENTER_MARK_TOOLTIP = "pcb-bar-dimension-center-mark-tooltip";
+    PCB_TOOL_HINT_DIMENSION_DIAMETER = "pcb-tool-hint-dimension-diameter";
+    PCB_TOOL_HINT_DIMENSION_ANGULAR = "pcb-tool-hint-dimension-angular";
+    PCB_TOOL_HINT_DIMENSION_BASELINE = "pcb-tool-hint-dimension-baseline";
+    PCB_TOOL_HINT_DIMENSION_DATUM = "pcb-tool-hint-dimension-datum";
+    PCB_TOOL_HINT_DIMENSION_LEADER = "pcb-tool-hint-dimension-leader";
+    PCB_TOOL_HINT_DIMENSION_CENTER_MARK = "pcb-tool-hint-dimension-center-mark";
+    PCB_TOOL_NO_CIRCLE_DIMENSION = "pcb-tool-no-circle-dimension";
+    PCB_TOOL_ANGULAR_NOT_STRAIGHT = "pcb-tool-angular-not-straight";
+    PCB_TOOL_ANGULAR_PARALLEL = "pcb-tool-angular-parallel";
     PCB_ARC_MODE_CENTRE = "pcb-arc-mode-centre";
     PCB_ARC_MODE_EDGE = "pcb-arc-mode-edge";
     PCB_ARC_MODE_ANY = "pcb-arc-mode-any";
@@ -73,6 +96,7 @@ define_ids! {
     PCB_TOOL_POUR_MISSED = "pcb-tool-pour-missed";
     PCB_POUR_REPOURED = "pcb-pour-repoured";
     PCB_POUR_NONE = "pcb-pour-none";
+    PCB_POUR_UNAVAILABLE = "pcb-pour-unavailable";
     PCB_POUR_NONE_SELECTED = "pcb-pour-none-selected";
     PCB_POUR_UNFILL_NONE_SELECTED = "pcb-pour-unfill-none-selected";
     PCB_LAYER_TAB_HIDE = "pcb-layer-tab-hide";
@@ -85,6 +109,7 @@ define_ids! {
     PCB_ORIGIN_NO_POINTER = "pcb-origin-no-pointer";
     PCB_3D_TITLE = "pcb-3d-title";
     PCB_3D_HINT = "pcb-3d-hint";
+    PCB_3D_NEEDS_GRAPHICS_CARD = "pcb-3d-needs-graphics-card";
     PCB_3D_FLAT = "pcb-3d-flat";
     PCB_3D_SOLID = "pcb-3d-solid";
     PCB_3D_FIT = "pcb-3d-fit";
@@ -175,6 +200,7 @@ define_ids! {
     PCB_TOOL_HINT_MULTI_ROUTE = "pcb-tool-hint-multi-route";
     PCB_ROUTE_REFUSED = "pcb-route-refused";
     PCB_ROUTE_NO_NET = "pcb-route-no-net";
+    PCB_TOOL_BOARD_IN_OTHER_WINDOW = "pcb-tool-board-in-other-window";
     PCB_ROUTE_NO_PAIR = "pcb-route-no-pair";
     PCB_ROUTE_MEMBER_NO_COPPER = "pcb-route-member-no-copper";
     PCB_ROUTE_BUS_NEEDS_NETS = "pcb-route-bus-needs-nets";
@@ -268,6 +294,7 @@ define_ids! {
     PCB_3D_SHOT_MATTE_RESIZED = "pcb-3d-shot-matte-resized";
     PCB_3D_SHOT_BUSY = "pcb-3d-shot-busy";
     PCB_3D_SHOT_INTERRUPTED = "pcb-3d-shot-interrupted";
+    PCB_3D_SHOT_NO_GRAPHICS_CARD = "pcb-3d-shot-no-graphics-card";
     PCB_3D_LIGHTING_NEXT_KEY = "pcb-3d-lighting-next-key";
     PCB_3D_TOOLTIP_KEYED = "pcb-3d-tooltip-keyed";
     PCB_AREA_COMMAND_REFUSED = "pcb-area-command-refused";
@@ -275,4 +302,12 @@ define_ids! {
     PCB_REANNOTATE_COMMAND_REFUSED = "pcb-reannotate-command-refused";
     PCB_POCKET_DEPTH_UNPLACED = "pcb-pocket-depth-unplaced";
     PCB_PASTE_LAYER_MISSING = "pcb-paste-layer-missing";
+    PCB_CUT_KEPT_BLANKET_POURS = "pcb-cut-kept-blanket-pours";
+    PCB_PASTE_UNKNOWN_DIMENSIONS = "pcb-paste-unknown-dimensions";
+    PCB_MOVE_ARC_ON_NET = "pcb-move-arc-on-net";
+    PCB_MOVE_ARC_NO_NET = "pcb-move-arc-no-net";
+    PCB_MOVE_ARC_COLLAPSES = "pcb-move-arc-collapses";
+    PCB_MOVE_ARC_FLATTENS = "pcb-move-arc-flattens";
+    PCB_MOVE_ARC_GROWS = "pcb-move-arc-grows";
+    PCB_MOVE_ARC_OUT_OF_RANGE = "pcb-move-arc-out-of-range";
 }

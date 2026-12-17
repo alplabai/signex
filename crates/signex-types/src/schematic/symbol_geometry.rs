@@ -183,6 +183,29 @@ pub fn pin_direction(rotation_deg: f64) -> (f64, f64) {
     }
 }
 
+/// The unit vector, in world space (Y down), from `pin`'s body end to its
+/// tip as `sym` places it: the way a label on the tip reads outward. A pin
+/// whose stub collapses to a point points right.
+pub fn pin_outward(pin: &LibPin, sym: &Symbol) -> (f64, f64) {
+    let xform = SymbolTransform::from_symbol(sym);
+    let p = &pin.pin;
+    let (dx, dy) = pin_direction(p.rotation);
+    let len = if p.length > 0.0 {
+        p.length
+    } else {
+        PIN_LENGTH_MM
+    };
+    let tip = xform.apply(p.position);
+    let inner = xform.apply(Point::new(p.position.x + dx * len, p.position.y + dy * len));
+    let (ox, oy) = (tip.x - inner.x, tip.y - inner.y);
+    let norm = ox.hypot(oy);
+    if norm > 0.0 {
+        (ox / norm, oy / norm)
+    } else {
+        (1.0, 0.0)
+    }
+}
+
 /// Lower `sym`'s library graphics and visible pins to world space. Pins take
 /// the symbol's library stroke width resolved against `defaults`.
 pub fn lower_symbol(

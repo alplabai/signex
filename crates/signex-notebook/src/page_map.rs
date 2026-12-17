@@ -11,10 +11,12 @@ use std::num::NonZeroUsize;
 
 use typst::World;
 use typst::WorldExt as _;
-use typst::introspection::PagedPosition;
+use typst::foundations::{Content, NativeElement as _, Smart, StyleChain};
+use typst::introspection::{Introspector as _, PagedPosition};
 use typst::layout::{Abs, Frame, FrameItem, Point, Size, Transform};
-use typst::model::Destination;
+use typst::model::{Destination, FigureElem, FigureKind};
 use typst::syntax::{FileId, LinkedNode, Side, SyntaxKind, VirtualRoot};
+use typst::visualize::ImageElem;
 use typst_ide::{IdeWorld, Jump};
 
 use crate::compile::CompiledNotebook;
@@ -24,6 +26,10 @@ use crate::world::{NotebookWorld, project_id};
 /// The link target the preview style gives a reference:
 /// `signex-ref:<kind>:<name>`, kind `component`, `pin` or `net`.
 pub const REFERENCE_LINK_PREFIX: &str = "signex-ref:";
+
+/// The link target the preview style gives a timing block's drawing:
+/// `signex-timing:<label>`.
+pub const TIMING_LINK_PREFIX: &str = "signex-timing:";
 
 /// How many source leaves [`CompiledNotebook::page_of`] looks at on each
 /// side of the line for printed text.
@@ -104,6 +110,9 @@ pub struct PageReference {
 pub enum PageHit {
     /// A reference, in a compile with the preview style.
     Reference(PageReference),
+    /// The drawing of the timing block labelled `label`, in a compile with
+    /// the preview style.
+    Timing { label: String },
     /// Text, a shape or an image written at this place in a notebook file.
     Source(SourceSpot),
 }
@@ -115,10 +124,10 @@ impl IdeWorld for NotebookWorld {
 }
 
 impl CompiledNotebook {
-    /// What the point `at` shows: a reference first, else the place in a
-    /// notebook file it was written at. `None` off the pages, on empty
-    /// paper, and on what the bundled package prints by itself (a block's
-    /// header, a page number).
+    /// What the point `at` shows: a reference first, then a timing block's
+    /// drawing, else the place in a notebook file it was written at. `None`
+    /// off the pages, on empty paper, and on what the bundled package
+    /// prints by itself (a block's header, a page number).
     pub fn hit(&self, at: PagePoint) -> Option<PageHit> {
         if let Some(found) = self
             .references_on(at.page)
@@ -126,6 +135,9 @@ impl CompiledNotebook {
             .find(|found| found.rect.contains(at))
         {
             return Some(PageHit::Reference(found));
+        }
+        if let Some(label) = self.timing_at(at) {
+            return Some(PageHit::Timing { label });
         }
         let position = PagedPosition {
             page: NonZeroUsize::new(at.page.checked_add(1)?)?,
@@ -172,6 +184,41 @@ impl CompiledNotebook {
             })
     }
 
+    /// The page (0-based) figure `number` prints on, counting the numbered
+    /// `kind: image` figures in document order as Typst numbers them; for
+    /// an `#attachment`, whose figure the bundled package builds, so its
+    /// line holds no text `page_of` can follow (#3469). `None` when there
+    /// is no such figure or its caption is not `caption`: a plot of a
+    /// Python cell counts too, and a wrong page is worse than none.
+    pub fn page_of_figure(&self, number: u32, caption: &str) -> Option<usize> {
+        let styles = StyleChain::default();
+        let introspector = self.document.introspector();
+        let index = usize::try_from(number.checked_sub(1)?).ok()?;
+        let figures = introspector.query(&FigureElem::ELEM.select());
+        let numbered_image = |content: &&Content| {
+            content.to_packed::<FigureElem>().is_some_and(|figure| {
+                figure.numbering.get_ref(styles).is_some()
+                    && matches!(
+                        figure.kind.get_ref(styles),
+                        Smart::Custom(FigureKind::Elem(kind)) if *kind == ImageElem::ELEM
+                    )
+            })
+        };
+        let content = figures.iter().filter(numbered_image).nth(index)?;
+        let figure = content.to_packed::<FigureElem>()?;
+        let printed = figure
+            .caption
+            .get_ref(styles)
+            .as_ref()
+            .map(|shown| shown.body.plain_text())
+            .unwrap_or_default();
+        if caption_key(&printed) != caption_key(caption) {
+            return None;
+        }
+        let page = introspector.page(content.location()?)?;
+        Some(page.get() - 1)
+    }
+
     /// Every reference printed on page `page` (0-based), in drawing order.
     /// Empty for a compile without the preview style, which draws no
     /// reference links.
@@ -210,6 +257,35 @@ impl CompiledNotebook {
             .zip(outer)
             .filter_map(|(found, outer)| outer.then_some(found))
             .collect()
+    }
+
+    /// Every timing block drawing on page `page` (0-based) and its label,
+    /// in drawing order. Empty for a compile without the preview style,
+    /// which draws no such link.
+    pub fn timings_on(&self, page: usize) -> Vec<(String, PageRect)> {
+        let Some(shown) = self.document.pages().get(page) else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        walk(&shown.frame, Transform::identity(), &mut |ts, item| {
+            let FrameItem::Link(Destination::Url(url), size) = item else {
+                return;
+            };
+            if let Some(label) = url.as_str().strip_prefix(TIMING_LINK_PREFIX)
+                && !label.is_empty()
+            {
+                found.push((label.to_string(), bounds(page, ts, Point::zero(), *size)));
+            }
+        });
+        found
+    }
+
+    /// The label of the timing block whose drawing is under `at`.
+    fn timing_at(&self, at: PagePoint) -> Option<String> {
+        self.timings_on(at.page)
+            .into_iter()
+            .find(|(_, rect)| rect.contains(at))
+            .map(|(label, _)| label)
     }
 
     /// The area the text written on lines `first..=last` (1-based) of
@@ -288,6 +364,12 @@ pub fn reference_of_link(url: &str) -> Option<Reference> {
         "pin" => Reference::dotted_pin(name),
         _ => None,
     }
+}
+
+/// A caption's letters and digits: the source text and the printed text
+/// of a markup caption differ in markup only.
+fn caption_key(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// Call `visit` with every item of `frame` and its sub-frames and the

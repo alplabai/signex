@@ -192,7 +192,7 @@ fn key_cap_span<'a>(cap: Localized, tokens: &ThemeTokens) -> Span<'a, ()> {
         .color_maybe(face.text_color)
         .background_maybe(face.background)
         .border(face.border)
-        .padding([TS.caption * 0.1, TS.caption * 0.25])
+        .padding(crate::kit::view_faces::key_cap_span_pad(TS.caption))
 }
 
 #[cfg(test)]

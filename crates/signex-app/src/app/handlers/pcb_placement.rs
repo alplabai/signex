@@ -137,7 +137,7 @@ impl Signex {
             return false;
         };
         let Some(anchor) = carry.anchor else {
-            let mut footprints = carry.footprints;
+            let mut footprints = carry.footprints.clone();
             if footprints.is_empty() {
                 // The click picks, and selects, the part it lands on; a
                 // designator or comment stands for nothing here (#2368).
@@ -238,7 +238,9 @@ impl Signex {
                     || self.start_item_drag(&path, from, reach))
             {
                 self.widen_drag_to_selection();
-                self.carry_to(from, to);
+                if !self.carry_to(from, to) {
+                    self.refresh_pcb_highlight();
+                }
                 return;
             }
             let mut footprints = match pick {
@@ -266,7 +268,13 @@ impl Signex {
             if pick.is_some() {
                 self.widen_drag_to_selection();
             }
-            self.refresh_pcb_highlight();
+            // One repaint, at the carry's first offset: a repaint before it
+            // would build the drag preview at no offset, only for this step
+            // to build it again (#3957).
+            if !self.carry_to(from, to) {
+                self.refresh_pcb_highlight();
+            }
+            return;
         }
         self.carry_to(from, to);
     }
@@ -388,9 +396,9 @@ impl Signex {
 
     /// The carry of `kind`, if it belongs to the board in view in this
     /// window.
-    pub(crate) fn live_carry(&self, kind: CarryKind) -> Option<PcbCarry> {
+    pub(crate) fn live_carry(&self, kind: CarryKind) -> Option<&PcbCarry> {
         let carry = self.interaction_state.pcb_carry.as_ref()?;
-        (carry.kind == kind && self.has_own_pcb_carry()).then(|| carry.clone())
+        (carry.kind == kind && self.has_own_pcb_carry()).then_some(carry)
     }
 
     /// `at` on the grid for `what`, or as it is with the status bar's Snap
@@ -475,6 +483,10 @@ impl Signex {
             f64::from(canvas.camera_ref().scale()),
         );
         view.snap_on = self.ui_state.snap_enabled;
+        if let Some(path) = self.active_tab_path() {
+            let revision = self.document_state.pcb_revisions.get(&path).copied();
+            view.placed = (state.pcb_selection).placed_for(&path, revision.unwrap_or(0));
+        }
         if let Some((path, board)) = self.active_tab_path().zip(self.active_pcb()) {
             let shown = self.pcb_layer_view(&path);
             view.through_hidden = !shown.multi_layer_visible();
@@ -507,9 +519,11 @@ impl Signex {
         view
     }
 
-    fn carry_to(&mut self, from: Point, to: Point) {
+    /// Move this window's carry to the offset of `from` → `to`, repainting
+    /// when the offset changed. Whether it repainted.
+    fn carry_to(&mut self, from: Point, to: Point) -> bool {
         let Some(board) = self.active_pcb() else {
-            return;
+            return false;
         };
         let Some(carry) = self
             .interaction_state
@@ -517,24 +531,24 @@ impl Signex {
             .as_ref()
             .filter(|_| self.has_own_pcb_carry())
         else {
-            return;
+            return false;
         };
         let delta = if carry.text.is_some() {
             // A text follows the pointer exactly (#2368).
             Point::new(to.x - from.x, to.y - from.y)
         } else if carry.is_mixed() {
             let Some(delta) = self.mixed_drag_delta(carry, from, to) else {
-                return;
+                return false;
             };
             delta
         } else if !carry.vias.is_empty() {
             let Some(delta) = self.via_preview_delta(carry, from, to) else {
-                return;
+                return false;
             };
             delta
         } else if !carry.items.is_empty() || !carry.rooms.is_empty() {
             let Some(delta) = self.item_drag_delta(carry, from, to) else {
-                return;
+                return false;
             };
             delta
         } else {
@@ -553,7 +567,9 @@ impl Signex {
         {
             carry.delta = delta;
             self.refresh_pcb_highlight();
+            return true;
         }
+        false
     }
 
     fn drop_pcb_carry(&mut self, from: Point, to: Point) {
@@ -599,7 +615,7 @@ impl Signex {
                     &carry.footprints,
                     delta,
                     carry.stretch_corner,
-                    &mut signex_types::object_id::UuidV7Ids,
+                    &mut crate::app::engine_ids::app_ids(),
                 )
             };
             (delta, commands)
@@ -630,7 +646,14 @@ impl Signex {
             Ok(commands) if commands.is_empty() => return false,
             Ok(commands) => commands,
             Err(refusal) => {
-                refuse(what, &refusal);
+                let i18n = &self.ui_state.i18n;
+                let arc_line = (self.active_pcb()).and_then(|board| {
+                    super::pcb_move_refusal::arc_refusal_line(i18n, board, what, &refusal)
+                });
+                match arc_line {
+                    Some(line) => crate::diagnostics::log_worded_warning(line),
+                    None => refuse(what, &refusal),
+                }
                 return false;
             }
         };
@@ -802,8 +825,9 @@ pub(crate) fn deletable_items(selection: &pcb_geom::Selection) -> Vec<BoardItemI
         ItemRef::Graphic { graphic, .. } => Some(BoardItemId::Graphic(graphic)),
         // A designator or comment is hidden with its eye, never deleted.
         ItemRef::Pad { .. } | ItemRef::Footprint(_) | ItemRef::FootprintText { .. } => None,
-        // A room is not a board item; it has its own commands (#2457).
-        ItemRef::Room(_) => None,
+        // A room has its own commands (#2457); a footprint's copper drawing
+        // (#2912) goes with its footprint.
+        ItemRef::Room(_) | ItemRef::FootprintGraphic { .. } => None,
     }));
     items
 }

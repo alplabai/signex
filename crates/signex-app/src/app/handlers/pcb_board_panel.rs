@@ -38,6 +38,11 @@ impl Signex {
                 view.grid_draft_board = typed_on;
             }
             PcbBoardMsg::GridStepSubmitted => self.apply_pcb_grid_step(),
+            // #3519: Esc backs out; the blur that follows finds no draft.
+            PcbBoardMsg::GridStepEscaped => {
+                view.grid_draft = None;
+                view.grid_draft_board = None;
+            }
             PcbBoardMsg::FilterKindToggled(kind) => task = self.toggle_pcb_filter_kind(*kind),
             PcbBoardMsg::FilterAllToggled => {
                 let all = self.ui_state.pcb_pick_filter.is_all_on();
@@ -69,9 +74,19 @@ impl Signex {
                 snap.to_axes = !snap.to_axes;
             }
             PcbBoardMsg::FieldTyped(field, text) => {
+                let typed_on = self.active_tab_path();
+                let view = &mut self.ui_state.pcb_board_panel;
+                // #3519: what was typed on another board is not this one's.
+                if view.drafts_board != typed_on {
+                    view.drafts.clear();
+                    view.drafts_board = typed_on;
+                }
                 view.drafts.insert(*field, text.clone());
             }
             PcbBoardMsg::FieldSubmitted(field) => self.submit_pcb_board_field(*field),
+            PcbBoardMsg::FieldEscaped(field) => {
+                view.drafts.remove(field);
+            }
             PcbBoardMsg::GuideAdded(kind) => {
                 view.guide_add_open = false;
                 self.add_pcb_guide(*kind);
@@ -143,6 +158,11 @@ impl Signex {
                 });
             }
             PcbBoardMsg::FastGridApplied(index) => self.apply_pcb_fast_grid(*index),
+            // #3672: one Board options undo step, as the naming pick.
+            PcbBoardMsg::AngleStepPicked(step) => {
+                let step = *step;
+                self.edit_pcb_board_options(|o| std::mem::replace(&mut o.angle_step, step) != step);
+            }
             PcbBoardMsg::ComponentsSelected(side) => self.select_pcb_components(*side),
             PcbBoardMsg::DrcResultsOpened => {
                 // The check's results are listed in the Messages panel.
@@ -274,10 +294,13 @@ impl Signex {
         });
     }
 
-    /// `mm` to the nanometre, or `None` when that leaves no step.
+    /// `mm` to the nanometre, or `None` when that leaves no step or lies
+    /// beyond the range the geometry holds.
     pub(crate) fn board_grid_step(mm: f64) -> Option<f64> {
-        let nm = (mm * 1e6).round();
-        (nm.is_finite() && nm >= 1.0).then(|| nm / 1e6)
+        pcb_geom::mm_to_nm(mm, "grid step")
+            .ok()
+            .filter(|nm| *nm >= 1)
+            .map(pcb_geom::nm_to_mm)
     }
 
     fn say_pcb_grid_refused(&self, why: impl std::fmt::Display) {

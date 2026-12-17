@@ -82,6 +82,11 @@ pub const PCB_GPU_RENDER_DEFAULT: bool = false;
 /// on #199 (issue comment 6467949284), not this line alone.
 pub const SCHEMATIC_GPU_RENDER_ENABLED: bool = false;
 
+/// **Gate**, read only while [`SCHEMATIC_GPU_RENDER_ENABLED`] is on: the GPU
+/// mount draws rotated text from glyph meshes (#3590). `false` is the mount as
+/// before, with rotated text on its CPU text layer.
+pub const SCHEMATIC_GPU_GLYPHS_ENABLED: bool = true;
+
 #[cfg(test)]
 mod tests {
     use super::*;

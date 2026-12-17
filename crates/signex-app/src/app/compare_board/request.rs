@@ -35,7 +35,7 @@ impl Signex {
             return Err(self.compare_board_missing(board));
         };
         let (board, revision) = (engine.board().clone(), engine.revision());
-        let libraries = self.library_rows();
+        let libraries = self.library_rows(project);
         let open_revisions: Vec<(PathBuf, u64)> = self
             .document_state
             .engines

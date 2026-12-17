@@ -166,7 +166,7 @@ pub(super) fn is_signex_document(parts: &[String], prefix: &str) -> bool {
     parts.iter().any(|name| names_document(name, prefix))
 }
 
-fn names_document(name: &str, prefix: &str) -> bool {
+pub(super) fn names_document(name: &str, prefix: &str) -> bool {
     let name = name.trim_end_matches(['.', ' ']);
     let name = name.split(':').next().unwrap_or(name);
     name.rsplit_once('.')
