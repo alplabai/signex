@@ -35,7 +35,7 @@ use signex_app::canvas::CanvasEvent;
 use signex_app::dock::{DockMessage, PanelPosition};
 use signex_app::library::LibraryMessage;
 use signex_app::library::messages::{FootprintEditorMsg, PrimitiveEdit};
-use signex_app::panels::{FootprintPropsPage, FpGuideMsg, PanelKind, PanelMsg};
+use signex_app::panels::{FootprintPropsPage, FpGuideMsg, PageFormatMode, PanelKind, PanelMsg};
 use signex_app::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg, PrefNav};
 use signex_app::start_screen::{StartPage, StartScreenMsg};
 use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
@@ -320,6 +320,20 @@ fn tree_key(app: &Signex, key: &str) -> Result<Vec<String>, String> {
     }
     walk(app.document_view.panel_ctx.project_tree.as_slice(), key)
         .ok_or_else(|| format!("no {key} row in the Projects tree"))
+}
+
+/// The sample sheet open with nothing selected, Properties on Document
+/// Options ▸ General and its General section folded, so Page Options is in
+/// view down to Show Title Block (mockup row 40).
+fn page_options(app: &mut Signex, r: &mut iced::Renderer, fx: &Fixture) {
+    open_sample(app, r, fx);
+    select_panel(app, PanelKind::Properties);
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PropertiesTab(
+        0,
+    ))));
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::ToggleSection(
+        "prop_general".to_string(),
+    ))));
 }
 
 fn tree_action(app: &mut Signex, action: ProjectTreeAction) {
@@ -638,6 +652,25 @@ fn screens() -> Vec<(&'static str, Build)> {
             let _ = draw(r, app);
             Ok(())
         }),
+        ("m40-page-lower", |app, r, fx| {
+            // Mockup row 40: Size, Orientation, Origin, Show Border with its
+            // zones and Show Title Block.
+            page_options(app, r, fx);
+            let _ = draw(r, app);
+            Ok(())
+        }),
+        ("m40-custom", |app, r, fx| {
+            // Mockup row 40: Format = Custom, the paper as typed W / H.
+            page_options(app, r, fx);
+            let _ = app.update(Message::Dock(DockMessage::Panel(
+                PanelMsg::SetPageFormatMode(PageFormatMode::Custom),
+            )));
+            if app.document_view.panel_ctx.page_format_mode != PageFormatMode::Custom {
+                return Err("the sheet's Format is not Custom".into());
+            }
+            let _ = draw(r, app);
+            Ok(())
+        }),
     ]
 }
 
@@ -701,7 +734,13 @@ fn every_screen_id_is_unique() {
 #[test]
 fn the_mockup_audit_ids_are_screens() {
     let names: Vec<&str> = screens().into_iter().map(|(name, _)| name).collect();
-    for id in ["m23-clash", "m23-project", "m26-scanning"] {
+    for id in [
+        "m23-clash",
+        "m23-project",
+        "m26-scanning",
+        "m40-page-lower",
+        "m40-custom",
+    ] {
         assert!(names.contains(&id), "{id} is no screen id");
     }
 }
