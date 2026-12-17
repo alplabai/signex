@@ -37,6 +37,10 @@ use signex_app::library::LibraryMessage;
 use signex_app::library::messages::{FootprintEditorMsg, PrimitiveEdit};
 use signex_app::panels::{FootprintPropsPage, FpGuideMsg, PanelKind, PanelMsg};
 use signex_app::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg, PrefNav};
+use signex_app::start_screen::{StartPage, StartScreenMsg};
+use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
+use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
+use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
 use signex_library::{FootprintFile, PadKind};
 use signex_types::theme::ThemeId;
 use std::path::{Path, PathBuf};
@@ -243,6 +247,31 @@ fn mount_stock(app: &mut Signex, fx: &Fixture) {
     app.library.stock_library_root = Some(fx.stock.clone());
     app.library.stock_editable = true;
     app.library.open_library(fx.stock.clone()).expect("mount");
+}
+
+/// An empty user library `<dir>/<name>/<name>.snxlib` with no version
+/// control; returns its `.snxlib` path.
+fn new_library(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let file = dir.join(name).join(format!("{name}.snxlib"));
+    let manifest = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id: uuid::Uuid::now_v7(),
+        library: LibrarySection {
+            name: name.into(),
+            description: None,
+            ..Default::default()
+        },
+        mode: LibraryMode::default(),
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let options = LibraryInitOptions {
+        enable_git: false,
+        use_lfs: false,
+    };
+    LocalGitAdapter::init(&file, manifest, options).map_err(|e| e.to_string())?;
+    Ok(file)
 }
 
 fn open_sample(app: &mut Signex, r: &mut iced::Renderer, fx: &Fixture) {
@@ -577,6 +606,38 @@ fn screens() -> Vec<(&'static str, Build)> {
             let _ = draw(r, app);
             Ok(())
         }),
+        ("m26-scanning", |app, r, fx| {
+            // Mockup row 26: Enable Version Control on a user library, from
+            // the Start screen's Libraries page, while its folder is read.
+            // Only the library scope scans (DECISIONS 2026-11-26, row 26).
+            mount_stock(app, fx);
+            let library = new_library(fx._tmp.path(), "MyParts")?;
+            app.library
+                .open_library(library.clone())
+                .map_err(|e| e.to_string())?;
+            // The page reads each library's version control; "off" needs it.
+            settle_support::settle(
+                app,
+                signex_app::start_screen::message(StartScreenMsg::PageSelected(
+                    StartPage::Libraries,
+                )),
+            );
+            // Not settled: the folder read stays pending, so the dialog says
+            // it is reading.
+            let _ = app.update(signex_app::start_screen::message(
+                StartScreenMsg::LibraryVcsEnableClicked(library),
+            ));
+            if !app
+                .ui_state
+                .enable_version_control
+                .as_ref()
+                .is_some_and(|vc| vc.scanning)
+            {
+                return Err("Enable Version Control is not reading the folder".into());
+            }
+            let _ = draw(r, app);
+            Ok(())
+        }),
     ]
 }
 
@@ -640,7 +701,7 @@ fn every_screen_id_is_unique() {
 #[test]
 fn the_mockup_audit_ids_are_screens() {
     let names: Vec<&str> = screens().into_iter().map(|(name, _)| name).collect();
-    for id in ["m23-clash", "m23-project"] {
+    for id in ["m23-clash", "m23-project", "m26-scanning"] {
         assert!(names.contains(&id), "{id} is no screen id");
     }
 }
