@@ -426,6 +426,7 @@ impl Signex {
         };
         let page = page.min(notebook.page_count().saturating_sub(1));
         tab.page = page;
+        tab.count_card_on_page();
         let generation = good.generation;
         let scale = tab.preview.zoom.render_pixels_per_pt();
         Task::perform(
@@ -534,6 +535,7 @@ pub(super) fn land(tab: &mut NotebookTab, outcome: Arc<CompileOutcome>) {
                 .collect();
         }
         tab.compile.last_good = Some(outcome.clone());
+        tab.count_card_on_page();
     }
     tab.compile.last = Some(outcome);
 }

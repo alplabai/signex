@@ -9,7 +9,7 @@
 use iced::widget::{Column, Space, container, scrollable};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::ids;
-use signex_notebook::{CardAction, CardFacts, Reference};
+use signex_notebook::{CardAction, Reference};
 use signex_widgets::{button, text};
 
 use super::place::CardPlace;
@@ -21,7 +21,6 @@ use crate::app::notebook_measurements::views::timeline::{
 use crate::app::notebook_references::NotebookReferenceMsg;
 use crate::app::notebook_references::views::reference_card_on_page;
 use crate::app::notebook_tab::open::MAIN_FILE;
-use crate::app::notebook_tab::page_map::uses_on_shown_page;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab};
 use crate::app::{Message, ProjectId};
 use crate::kit::inset;
@@ -112,10 +111,8 @@ pub(super) fn card_with_close<'a>(
         project_id: id,
         reference: None,
     });
-    // Only a stale card counts its uses on the shown page.
-    let on_page = matches!(card.facts, CardFacts::Stale { .. })
-        .then(|| uses_on_shown_page(tab, &card.reference))
-        .flatten();
+    // Only a stale card has its uses on the shown page counted.
+    let on_page = tab.card_on_page;
     let card = reference_card_on_page(card, MAIN_FILE, *stale, on_page, look.i18n, look.tokens)
         .map(move |msg| card_message(id, msg));
     Some(
