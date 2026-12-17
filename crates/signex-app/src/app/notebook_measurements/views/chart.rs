@@ -195,12 +195,11 @@ pub(crate) fn spaced_dates(dates: &[(f32, String)], size: f32) -> Vec<usize> {
     }
     let newest = dates.len().saturating_sub(1);
     if !dates.is_empty() && kept.last() != Some(&newest) {
-        if kept.len() > 1 && kept.last().is_some_and(|&last| !apart(last, newest)) {
+        // The newest date always shows: drop the kept dates it crowds.
+        while kept.last().is_some_and(|&last| !apart(last, newest)) {
             kept.pop();
         }
-        if kept.last().is_none_or(|&last| apart(last, newest)) {
-            kept.push(newest);
-        }
+        kept.push(newest);
     }
     kept
 }

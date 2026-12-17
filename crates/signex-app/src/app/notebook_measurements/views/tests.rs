@@ -261,6 +261,12 @@ fn crowded_dates_leave_room_and_keep_the_newest() {
         .map(|(x, t)| (x, t.to_string()))
         .collect();
     assert_eq!(spaced_dates(&apart, 10.0), [0, 1, 2]);
+    // Two crowded dates: the newest one shows, not the first.
+    let two: Vec<(f32, String)> = [(0.0, "Oct 2"), (10.0, "Oct 3")]
+        .into_iter()
+        .map(|(x, t)| (x, t.to_string()))
+        .collect();
+    assert_eq!(spaced_dates(&two, 10.0), [1]);
 }
 
 fn stale_state() -> AttachmentState {
