@@ -344,3 +344,6 @@ notebook-tab-report-export-pdf-tip = Export the report's pages as a PDF; nothing
 # The export failure notice's detail when the report's PDF could not be
 # made; $why is the PDF writer's or the worker's own words.
 notebook-tab-report-export-failed = The PDF was not exported: { $why }
+# The export failure notice's detail when the project was closed while
+# Export PDF…'s save dialog was open.
+notebook-tab-report-export-project-closed = The PDF was not exported because the project was closed.

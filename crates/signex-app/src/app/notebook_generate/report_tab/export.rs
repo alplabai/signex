@@ -72,7 +72,8 @@ impl Signex {
     }
 
     /// The dialog named `path`: make the PDF of `notebook`, the report as
-    /// it was when Export PDF… was pressed, off the update thread.
+    /// it was when Export PDF… was pressed, off the update thread. A project
+    /// closed while the dialog was up exports nothing and the notice says so.
     pub(super) fn build_report_pdf(
         &mut self,
         id: ProjectId,
@@ -80,6 +81,13 @@ impl Signex {
         notebook: Arc<CompiledNotebook>,
     ) -> Task<Message> {
         let Some(project) = self.document_state.project_by_id(id) else {
+            crate::diagnostics::log_warning(format!(
+                "[notebook] the design report PDF for {} was not made: the project was closed",
+                path.display()
+            ));
+            self.document_view.error_notice = Some(ErrorNotice::export(Translatable::new(
+                ids::NOTEBOOK_REPORT_EXPORT_PROJECT_CLOSED,
+            )));
             return Task::none();
         };
         let ident = report_ident(&project.data.name);

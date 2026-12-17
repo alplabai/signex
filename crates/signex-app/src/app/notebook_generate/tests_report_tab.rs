@@ -427,6 +427,53 @@ fn a_failed_report_pdf_is_an_export_failure_notice() {
     failed(&mut app);
 }
 
+/// A project closed while Export PDF…'s dialog is up exports nothing, and
+/// the export notice says the project was closed rather than dropping the
+/// export unseen.
+#[test]
+fn a_project_closed_during_the_dialog_is_an_export_notice() {
+    use crate::app::{ContextMenuMsg, ProjectMsg, ProjectTreeAction};
+    use signex_i18n::RenderTranslatable as _;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    // Saved, so Close Project closes without asking.
+    send(&mut app, ReportTabMsg::SavePressed { project_id: id });
+    let answers = answered(&mut app);
+    let pressed = app.update(ReportTabMsg::ExportPdfPressed { project_id: id }.into());
+    let _resolve = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+        ProjectTreeAction::CloseProject(vec![id.to_string()]),
+    )));
+    let result = app.resolve_sheet_refs_blocking();
+    let _closed = app.update(Message::Project(ProjectMsg::CloseRefsResolved {
+        project_id: id,
+        result,
+    }));
+    assert!(
+        app.document_state.project_by_id(id).is_none(),
+        "the project is closed"
+    );
+    app.document_view.error_notice = None;
+    let before = files_under(dir.path());
+    let pdf = dir.path().join("closed.pdf");
+    answers.set("path", pdf.to_string_lossy());
+    settle(&mut app, pressed);
+    let notice = app
+        .document_view
+        .error_notice
+        .clone()
+        .expect("an export failure notice");
+    let detail = notice
+        .detail
+        .render_en_us()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(
+        detail,
+        "The PDF was not exported because the project was closed."
+    );
+    assert!(!pdf.exists(), "no PDF");
+    assert_eq!(files_under(dir.path()), before, "nothing written");
+}
+
 /// A cancelled save dialog writes nothing.
 #[test]
 fn a_cancelled_export_pdf_writes_nothing() {
