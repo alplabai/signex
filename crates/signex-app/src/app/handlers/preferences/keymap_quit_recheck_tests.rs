@@ -200,6 +200,25 @@ fn discard_all_then_an_edit_during_the_wait_asks_again() {
     assert_the_quit_asks_about(&driver, &app, &path);
 }
 
+/// A value only typed in its Properties box while the write runs (never
+/// left): the quit commits it, as a quit does, and asks before exit.
+#[test]
+fn a_value_still_typed_during_the_wait_asks_before_exit() {
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut driver, mut app, path, save) = saving_with_a_sheet_open(dir.path());
+    let quit = app.update(quit());
+    assert!(app.ui_state.app_quit_confirm.is_none(), "fixture: no ask");
+
+    let field = DrawingFieldId::RectWidth;
+    let typing = PanelMsg::DrawingFieldTyping(field, "45".into());
+    let _ = app.update(Message::Dock(DockMessage::Panel(typing)));
+    let _written = driver.outputs(save).expect("the write ran");
+    driver.settle(&mut app, quit).expect("the quit settled");
+
+    assert_the_quit_asks_about(&driver, &app, &path);
+}
+
 /// Nothing unsaved and nothing edited: the quit waits for the write and
 /// exits, as before.
 #[test]

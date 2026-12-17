@@ -78,6 +78,12 @@ impl Signex {
             self.ui_state.quit_wait_unsaved = None;
             return Task::none();
         }
+        // As a quit does: a value still typed in a field is committed (so it
+        // counts as an edit below), and a path op started in the wait holds it.
+        if !self.prepare_quit() {
+            self.ui_state.quit_wait_unsaved = None;
+            return Self::decline_quit();
+        }
         if self.edited_during_quit_wait() {
             return self.handle_app_quit_requested();
         }
