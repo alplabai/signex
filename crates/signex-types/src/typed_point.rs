@@ -59,7 +59,8 @@ pub fn split_typed_point(text: &str) -> Result<(&str, &str), PointRefused> {
 }
 
 /// Whether `text` opens with a bracket: a point in one of the bracket
-/// forms, never a pin reference.
+/// forms, unless it fails as a point and names a bracketed sheet or
+/// designator before a `.` (the operand parser's `bracketed_pin_ref`).
 pub fn is_bracketed_point(text: &str) -> bool {
     text.trim_start().starts_with(['(', '['])
 }

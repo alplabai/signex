@@ -1243,6 +1243,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_raw_labels.sh
 
+      - name: App test-target guard
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_app_test_targets.sh
+
       # This step fails hard (NOT continue-on-error) on a violation, and
       # `ci · required` gates the merge on this job, so a violation actually
       # blocks it (GH #548 proposal 2).
