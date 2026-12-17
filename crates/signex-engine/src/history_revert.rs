@@ -1,5 +1,6 @@
-//! Reading a sheet's history for a step taken back on its own (#3895) and
-//! for the sheet as it was at a revision (#3894). Both only read: the caller
+//! Reading a sheet's history for a step taken back on its own (#3895), or
+//! several together (#3918), and for the sheet as it was at a revision
+//! (#3894). Both only read: the caller
 //! lands what they answer as a new step (`Command::ReplaceDocument`), so the
 //! person can undo it. The rules are in `docs/AGENT_EDITS.md`, "Reverting an
 //! older step", and `docs/PROVENANCE.md`, "Restoring a revision".
@@ -61,6 +62,20 @@ fn same_settings(a: &SchematicSheet, b: &SchematicSheet) -> bool {
     matches!((bare(a), bare(b)), (Some(a), Some(b)) if a == b)
 }
 
+/// The sheet right before and right after the applied edit at `at`; `now`
+/// is the sheet after the newest one.
+fn around(
+    edits: &[&HistoryEntry],
+    at: usize,
+    now: &SchematicSheet,
+) -> (SchematicSheet, SchematicSheet) {
+    let after = match edits.get(at + 1) {
+        Some(next) => next.snapshot.to_sheet(),
+        None => now.clone(),
+    };
+    (edits[at].snapshot.to_sheet(), after)
+}
+
 impl Engine {
     /// The applied edits, oldest first, net-class markers left out.
     fn applied_edits(&self) -> Vec<&HistoryEntry> {
@@ -81,16 +96,64 @@ impl Engine {
         &self,
         group: UndoGroupId,
     ) -> Result<SchematicSheet, StepRevertRefusal> {
+        self.sheet_without_steps(&[group])
+            .map_err(|(_, refusal)| refusal)
+    }
+
+    /// The sheet with the steps of every group of `groups` taken back
+    /// together and every other later step kept (#3918): a change and the
+    /// later steps that depend on it. Each group is judged as by
+    /// [`Self::sheet_without_step`], but only against the later steps not
+    /// in `groups`. A refusal names the group it is for. Reads the history
+    /// only.
+    pub fn sheet_without_steps(
+        &self,
+        groups: &[UndoGroupId],
+    ) -> Result<SchematicSheet, (UndoGroupId, StepRevertRefusal)> {
         let edits = self.applied_edits();
-        let mut ours = (edits.iter().enumerate())
-            .filter(|(_, entry)| entry.group == Some(group))
-            .map(|(at, _)| at);
-        let Some(at) = ours.next() else {
-            return Err(StepRevertRefusal::NotInHistory);
-        };
-        if ours.next().is_some() {
-            return Err(StepRevertRefusal::Split);
+        let mut steps: Vec<usize> = Vec::with_capacity(groups.len());
+        for &group in groups {
+            let mut ours = (edits.iter().enumerate())
+                .filter(|(_, entry)| entry.group == Some(group))
+                .map(|(at, _)| at);
+            let Some(at) = ours.next() else {
+                return Err((group, StepRevertRefusal::NotInHistory));
+            };
+            if ours.next().is_some() {
+                return Err((group, StepRevertRefusal::Split));
+            }
+            steps.push(at);
         }
+        let now = self.committed_document();
+        for (&group, &at) in groups.iter().zip(&steps) {
+            self.judge_step(&edits, at, &steps)
+                .map_err(|refusal| (group, refusal))?;
+        }
+        // Newest first: an object a later listed step changed goes back to
+        // what the earlier one left, then to what was before that.
+        steps.sort_unstable();
+        steps.reverse();
+        let mut sheet = now.clone();
+        for at in steps {
+            let (before, after) = around(&edits, at, now);
+            take_back_objects(&before, &after, &mut sheet);
+            // A symbol that comes back finds its embedded library symbol.
+            for (key, symbol) in before.lib_symbols.iter() {
+                (sheet.lib_symbols.entry(key.clone())).or_insert_with(|| symbol.clone());
+            }
+        }
+        Ok(sheet)
+    }
+
+    /// Why the applied edit at `at` cannot be taken back with the edits at
+    /// `listed`: a later edit not listed touches one of its objects, or it
+    /// changed more than objects.
+    fn judge_step(
+        &self,
+        edits: &[&HistoryEntry],
+        at: usize,
+        listed: &[usize],
+    ) -> Result<(), StepRevertRefusal> {
         let now = self.committed_document();
         let changes_of = |index: usize| {
             let after = edits.get(index + 1).map(|next| next.snapshot.collections());
@@ -100,6 +163,9 @@ impl Engine {
         let ours = changes_of(at);
         let mine: HashSet<&ObjectRef> = touched(&ours).collect();
         for (later, entry) in edits.iter().enumerate().skip(at + 1) {
+            if listed.contains(&later) {
+                continue;
+            }
             let theirs = changes_of(later);
             let shared: Vec<ObjectRef> = (touched(&theirs))
                 .filter(|object| mine.contains(object))
@@ -114,11 +180,7 @@ impl Engine {
                 }));
             }
         }
-        let before = edits[at].snapshot.to_sheet();
-        let after = match edits.get(at + 1) {
-            Some(next) => next.snapshot.to_sheet(),
-            None => now.clone(),
-        };
+        let (before, after) = around(edits, at, now);
         // Taken back from the sheet right after it, the step must give the
         // sheet right before it, or it changed more than its objects.
         let mut probe = after.clone();
@@ -126,13 +188,7 @@ impl Engine {
         if !same_objects(&probe, &before) || !same_settings(&probe, &before) {
             return Err(StepRevertRefusal::SheetSettings);
         }
-        let mut sheet = now.clone();
-        take_back_objects(&before, &after, &mut sheet);
-        // A symbol that comes back finds its embedded library symbol.
-        for (key, symbol) in before.lib_symbols.iter() {
-            (sheet.lib_symbols.entry(key.clone())).or_insert_with(|| symbol.clone());
-        }
-        Ok(sheet)
+        Ok(())
     }
 
     /// The sheet as it was at `revision` (#3894): `None` when it still is

@@ -246,6 +246,29 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
   group dropped come back with the symbols that use them.
 - A net-class pick on top does not block it: a pick changes no sheet object.
 
+## Reverting several steps together (#3918)
+
+```
+{"id": "revert", "args": {"document": "main.snxsch", "group": [7, 8], "allow_older": true}}
+```
+
+- `group` takes a JSON list of groups as well as one: a change and the
+  later steps that depend on it. A list of one is the same as that group.
+  A list needs `allow_older=true` (without it, nothing changes and the
+  reason says so); a group named twice or an empty list is refused.
+- The groups are taken back together as one new step under a new group on
+  every sheet of the groups (`Engine::sheet_without_steps`), labelled
+  "Agent: revert of <label>; <label>": one Ctrl+Z undoes it everywhere.
+  Each sheet takes back the groups on it, newest first. A group made on one
+  sheet is on `document`; the call names every sheet of the groups in
+  `document` and `documents`, and none other, as for one group.
+- Each group is judged as an older step is above, but only against the
+  later steps not in the list. A list that leaves out a dependent is
+  refused, nothing changes, and the reason names the blocking step as
+  above ("cannot be taken back with the groups listed").
+- The answer says `reverted`, the `groups` taken back, the new `step`, the
+  call's sheet's `revision` and, across sheets, `sheets`.
+
 ## Restoring revisions (#3894)
 
 ```

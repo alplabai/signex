@@ -11,6 +11,7 @@ mod restore;
 mod restore_board;
 mod revert;
 mod revert_older;
+mod revert_several;
 mod single;
 mod wire;
 

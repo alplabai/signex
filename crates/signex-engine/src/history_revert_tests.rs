@@ -174,3 +174,55 @@ fn a_revision_older_than_the_kept_steps_is_refused() {
         Ok(None)
     ));
 }
+
+/// #3918's example: step 1 draws, step 2 changes that drawing, step 3 is
+/// unrelated. Returns the drawing and the three groups.
+fn change_with_a_dependent(engine: &mut Engine) -> (uuid::Uuid, [UndoGroupId; 3]) {
+    let drawing = uuid::Uuid::now_v7();
+    let place = Command::PlaceSchDrawing {
+        drawing: rect(drawing, 20.0),
+    };
+    let first = grouped(engine, place, 11);
+    let change = Command::UpdateSchDrawing {
+        drawing: rect(drawing, 30.0),
+    };
+    let second = grouped(engine, change, 12);
+    let third = grouped(engine, no_connect_at(5.0), 13);
+    (drawing, [first, second, third])
+}
+
+#[test]
+fn a_change_and_its_dependent_are_taken_back_together_and_the_rest_kept() {
+    let mut engine = engine();
+    let (_, [first, second, _]) = change_with_a_dependent(&mut engine);
+    assert!(
+        engine.sheet_without_step(first).is_err(),
+        "on its own the change is depended on"
+    );
+    for groups in [[first, second], [second, first]] {
+        let sheet = engine.sheet_without_steps(&groups).expect("together");
+        assert!(sheet.drawings.is_empty(), "the drawing and its change go");
+        assert_eq!(sheet.no_connects.len(), 1, "the unrelated step stays");
+    }
+    assert_eq!(engine.document().drawings.len(), 1, "it only reads");
+}
+
+#[test]
+fn a_list_that_leaves_out_a_dependent_is_refused_naming_it() {
+    let mut engine = engine();
+    let (drawing, [first, second, _]) = change_with_a_dependent(&mut engine);
+    let later = grouped(
+        &mut engine,
+        Command::UpdateSchDrawing {
+            drawing: rect(drawing, 40.0),
+        },
+        14,
+    );
+    let Err((_, StepRevertRefusal::DependedOn(blocking))) =
+        engine.sheet_without_steps(&[first, second])
+    else {
+        panic!("the left-out later change depends on the list");
+    };
+    assert_eq!(blocking.group, Some(later));
+    assert_eq!(blocking.revision, engine.revision());
+}
