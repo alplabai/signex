@@ -352,6 +352,41 @@ fn one_global_net_on_two_sheets_gets_two_identities() {
     assert_eq!(split(on_b, &b, &both).waived.len(), 1);
 }
 
+/// #3682: a net shown as `" VCC "` before the join rule shows as `VCC`
+/// now. A waiver saved as `net: VCC @sheet` keeps waiving it (identity by
+/// join key, fingerprint checked with the saved spelling); new waivers are
+/// written under the shown name; another net is not waived.
+#[test]
+fn a_net_waiver_saved_under_a_padded_name_keeps_waiving_the_net() {
+    let sheet = sheet_id(1);
+    let r1 = Uuid::now_v7();
+    let was = dsl_net_finding(" VCC ", &[(r1, "R1")]);
+    let waivers = vec![waive(&was, &sheet)];
+    let saved = format!("net: VCC @{}", sheet.uuid);
+    assert!(
+        waivers[0].objects.contains(&saved),
+        "{:?}",
+        waivers[0].objects
+    );
+
+    let now = dsl_net_finding("VCC", &[(r1, "R1")]);
+    let out = split(now.clone(), &sheet, &waivers);
+    let counts = (out.kept.len(), out.waived.len(), out.lapsed.len());
+    assert_eq!(counts, (0, 1, 0), "still waived");
+    let shown = format!("net:VCC@{}", sheet.uuid);
+    assert!(key_of(&now, &sheet).objects.contains(&shown), "new waivers");
+
+    let vdd = dsl_net_finding("VDD", &[(r1, "R1")]);
+    let out = split(vdd, &sheet, &waivers);
+    let counts = (out.kept.len(), out.waived.len(), out.lapsed.len());
+    assert_eq!(counts, (1, 0, 0), "VDD is another net");
+
+    // The same net with a changed pin set lapses the waiver, as before.
+    let grown = dsl_net_finding("VCC", &[(r1, "R1"), (Uuid::now_v7(), "C2")]);
+    let out = split(grown, &sheet, &waivers);
+    assert_eq!((out.kept.len(), out.lapsed.len()), (1, 1));
+}
+
 #[test]
 fn an_unnamed_net_without_an_object_is_waived_by_its_pin_set() {
     let sheet = sheet_id(1);

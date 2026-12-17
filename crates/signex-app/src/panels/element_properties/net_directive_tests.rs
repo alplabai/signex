@@ -1,7 +1,7 @@
 //! #1281, #1489: the Net Parameters and Net Blanket Properties snapshot and
 //! drawings.
 
-use super::directive::{DirectivePanel, DraftField, NetRule, format_value};
+use super::directive::{DirectivePanel, DraftField, NetRule, format_value, net_in_pair};
 use signex_types::schematic::{
     BlanketPour, Label, LabelType, LibPin, LibSymbol, NetRules, Pin, PinDirection, PinShapeStyle,
     Point, SchDirective, SchematicSheet, Symbol, Wire,
@@ -297,4 +297,37 @@ fn nets_title(i18n: &signex_i18n::I18n) -> String {
         .unwrap_or_default()
         .trim()
         .to_string()
+}
+
+/// A netlist of nets named `names`, nothing on them.
+fn named_nets(names: &[&str]) -> signex_types::net::Netlist {
+    let nets = (names.iter().enumerate())
+        .map(|(i, name)| signex_types::net::Net {
+            id: signex_types::net::NetId(i as u32 + 1),
+            name: name.to_string(),
+            class: None,
+            wires: Vec::new(),
+            junctions: Vec::new(),
+            terminals: Vec::new(),
+        })
+        .collect();
+    signex_types::net::Netlist { nets }
+}
+
+/// #3682: a Net Parameters directive on the net shown as " USB_D_P" is on
+/// half of a pair with USB_D_N: the halves are read and found by join key.
+#[test]
+fn a_padded_half_is_in_a_pair_by_its_join_key() {
+    assert!(net_in_pair(
+        " USB_D_P",
+        &named_nets(&[" USB_D_P", "USB_D_N"])
+    ));
+    assert!(net_in_pair(
+        "USB_D_N",
+        &named_nets(&[" USB_D_P", "USB_D_N"])
+    ));
+    assert!(!net_in_pair(
+        "USB_D_P",
+        &named_nets(&["USB_D_P", "USB _D_N"])
+    ));
 }

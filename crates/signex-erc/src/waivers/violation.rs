@@ -24,6 +24,10 @@ pub struct WaiverKey {
     /// Involved object UUIDs, sorted and unique.
     pub objects: Vec<String>,
     pub fingerprint: String,
+    /// For a finding on a named net, what its fingerprint hashes after the
+    /// net's name, so a waiver saved under another spelling of that name
+    /// (#3682) is checked against the spelling it was saved with.
+    pub net_tail: Option<String>,
 }
 
 /// Why a waiver could not be made.
@@ -111,28 +115,47 @@ pub fn waiver_key(v: &Violation, sheet: &SchematicSheet) -> Option<WaiverKey> {
         return None;
     }
     let rule_id = v.rule_id.to_string();
-    let mut hasher = Sha256::new();
-    hasher.update(rule_id.as_bytes());
     let scope = Scope::of(v);
-    if let (Scope::Net, Some(net)) = (scope, &v.net) {
-        hasher.update(b"\nnet:");
-        hasher.update(net_content(net).as_bytes());
+    let net = match (scope, &v.net) {
+        (Scope::Net, Some(net)) => Some(net),
+        _ => None,
+    };
+    // Everything hashed after the net's name, in the order it always was.
+    let mut tail = String::new();
+    if let Some(net) = net {
+        tail.push('|');
+        tail.push_str(&pin_content(net));
     }
     for item in &items {
         // On a net finding the parts are covered by the net's pin set.
         if scope == Scope::Net && is_symbol(item.kind) {
             continue;
         }
-        hasher.update(b"\n");
-        hasher.update(item.uuid.to_string().as_bytes());
-        hasher.update(b":");
-        hasher.update(object_content(sheet, item, scope)?.as_bytes());
+        tail.push('\n');
+        tail.push_str(&item.uuid.to_string());
+        tail.push(':');
+        tail.push_str(&object_content(sheet, item, scope)?);
     }
+    let name = net.map(|n| n.name.as_str());
     Some(WaiverKey {
+        fingerprint: fingerprint_of(&rule_id, name, &tail),
+        net_tail: net.filter(|n| !n.name.is_empty()).map(|_| tail),
         rule_id,
         objects,
-        fingerprint: format!("{:x}", hasher.finalize()),
     })
+}
+
+/// The fingerprint of a finding of `rule_id` on the net spelled `net_name`
+/// (when net-scoped), whose remaining content is `tail`.
+fn fingerprint_of(rule_id: &str, net_name: Option<&str>, tail: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(rule_id.as_bytes());
+    if let Some(name) = net_name {
+        hasher.update(b"\nnet:");
+        hasher.update(name.as_bytes());
+    }
+    hasher.update(tail.as_bytes());
+    format!("{:x}", hasher.finalize())
 }
 
 /// What a finding's fingerprint covers: only what its rule depends on, so an
@@ -177,8 +200,9 @@ fn is_symbol(kind: SelectedKind) -> bool {
     )
 }
 
-/// The net's name and its pins as (designator, number, type), sorted.
-fn net_content(net: &crate::NetFinding) -> String {
+/// The net's pins as (designator, number, type), sorted; the fingerprint
+/// hashes them after the net's name.
+fn pin_content(net: &crate::NetFinding) -> String {
     let mut pins: Vec<String> = net
         .pins
         .iter()
@@ -186,7 +210,7 @@ fn net_content(net: &crate::NetFinding) -> String {
         .collect();
     pins.sort();
     pins.dedup();
-    format!("{}|{}", net.name, pins.join(","))
+    pins.join(",")
 }
 
 /// A new waiver for the finding keyed `key`. Reason and author are trimmed;
@@ -260,12 +284,9 @@ pub fn split_waived(violations: Vec<Violation>, waivers: &[ErcWaiver]) -> Waiver
             split.kept.push(v);
             continue;
         };
-        let same = waivers
-            .iter()
-            .enumerate()
-            .find(|(_, w)| w.is_complete() && w.same_identity(&key.rule_id, &key.objects));
+        let same = respell::same_waiver(waivers, key);
         match same {
-            Some((i, w)) if w.fingerprint == key.fingerprint => split.waived.push((v, i)),
+            Some((i, w)) if respell::fingerprint_holds(w, key) => split.waived.push((v, i)),
             Some((i, _)) => {
                 split.lapsed.insert(i);
                 split.kept.push(v);
@@ -482,6 +503,7 @@ fn write_canonical(value: &serde_json::Value, out: &mut String) -> Option<()> {
 
 mod rekey;
 pub use rekey::{copy_sheet_waivers, rekey_sheet};
+mod respell;
 
 #[cfg(test)]
 mod identity_guard;

@@ -20,6 +20,7 @@ fn unused_pin(symbol: Uuid, at: (f64, f64), fingerprint: &str) -> Violation {
         rule_id: v.rule_id.to_string(),
         objects: vec![symbol.to_string(), "pin:1".into()],
         fingerprint: fingerprint.into(),
+        net_tail: None,
     });
     v
 }
