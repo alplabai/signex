@@ -106,8 +106,10 @@ of their steps carries the revision it left (`signex_engine::revision_point`):
 - A state the history no longer holds cannot be named: a step undone and then
   replaced by a new edit is gone, and a revision taken while it was applied
   names the state the newest step still applied left.
-- A board is refused for now: no board command replaces the whole board as
-  one undo step (AGENT_EDITS.md, "Restoring revisions").
+- A board follows the same rule (#3915): the state is made by running the
+  undo steps of the newer applied steps, newest first, on a copy
+  (`BoardEngine::board_at_revision`), and put back as one
+  `BoardCommand::ReplaceBoard` step (AGENT_EDITS.md, "Restoring revisions").
 
 ## What the query lists
 
@@ -125,7 +127,8 @@ of their steps carries the revision it left (`signex_engine::revision_point`):
   `zone`, `text`, `arc`, `free_pad`, `dimension` and `drawing` by uuid, each
   added, changed or removed once; a board setting no item stands for is one
   changed `board` object (`outline`, `sketch`, `grid`, `options`,
-  `layer_stack`, `drawings`, `panel`, `nets`, `rooms`).
+  `layer_stack`, `drawings`, `panel`, `nets`, `rooms`, and `contents` for
+  a whole board put back by `restore_revisions`, #3915).
 - For a board in sketch mode, `sketch_steps` lists every applied step of
   the sketch's working copy (`since` does not apply: the copy's steps are
   dated from the revision source, not the board's). When the session ends

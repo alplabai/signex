@@ -8,6 +8,7 @@ mod group_run;
 mod joined;
 mod land;
 mod restore;
+mod restore_board;
 mod revert;
 mod revert_older;
 mod single;

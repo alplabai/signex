@@ -1,21 +1,24 @@
 //! `restore_revisions document=.. revisions={"<document>": <revision>, ..}
 //! [allow_dirty=true]` (#3894): put documents back to the state each held at
 //! a revision, as one undo step that Undo reverses whole. The sheets of a
-//! call land under one group (`land.rs`); a symbol or footprint file, a
-//! block diagram or a component row is put back on its own. A document with
+//! call land under one group (`land.rs`); a board (#3915,
+//! `restore_board.rs`), a symbol or footprint file, a block diagram or a
+//! component row is put back on its own. A document with
 //! unsaved changes is refused unless the call says `allow_dirty`, and one
 //! that moved past the revision `expect_revisions` gives for it is refused
 //! always (#3931). See `docs/AGENT_EDITS.md`, "Restoring revisions".
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Map, Value, json};
 use signex_engine::Engine;
+use signex_engine::pcb::BoardEngine;
 use signex_types::schematic::SchematicSheet;
 
 use super::apply::file_name;
 use super::land::land_sheets;
+use super::restore_board::{BoardRestoreRefusal, board_busy, restore_board};
 use super::wire::{parse_expect_revisions, parse_revisions};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
@@ -141,11 +144,12 @@ fn stale(app: &Signex, named: &[Named], expected: &[(usize, u64)]) -> Option<Str
 fn path_of(key: &DocumentKey) -> Option<&PathBuf> {
     match key {
         DocumentKey::Schematic(path)
+        | DocumentKey::Pcb(path)
         | DocumentKey::Symbol(path)
         | DocumentKey::Footprint(path)
         | DocumentKey::BlockDiagram(path) => Some(path),
         DocumentKey::Row(address) => Some(&address.library_path),
-        DocumentKey::Pcb(_) | DocumentKey::Project(_) => None,
+        DocumentKey::Project(_) => None,
     }
 }
 
@@ -154,6 +158,7 @@ fn can_redo(app: &Signex, key: &DocumentKey) -> bool {
     let docs = &app.document_state;
     match key {
         DocumentKey::Schematic(path) => docs.engines.get(path).is_some_and(Engine::can_redo),
+        DocumentKey::Pcb(path) => (docs.board_engine(path)).is_some_and(BoardEngine::can_redo),
         DocumentKey::Symbol(path) => {
             (docs.symbol_editors.get(path)).is_some_and(|editor| editor.draft.history.can_redo())
         }
@@ -166,7 +171,7 @@ fn can_redo(app: &Signex, key: &DocumentKey) -> bool {
         DocumentKey::Row(address) => {
             (app.row_editor(address)).is_some_and(|editor| editor.draft.history.can_redo())
         }
-        DocumentKey::Pcb(_) | DocumentKey::Project(_) => false,
+        DocumentKey::Project(_) => false,
     }
 }
 
@@ -174,13 +179,6 @@ fn can_redo(app: &Signex, key: &DocumentKey) -> bool {
 fn blocked(app: &Signex, named: &Named, allow_dirty: bool) -> Option<String> {
     let name = &named.name;
     let dirty = match &named.key {
-        // No board command replaces the whole board as one step yet
-        // (`signex_engine::pcb::BoardCommand`): see docs/AGENT_EDITS.md.
-        DocumentKey::Pcb(_) => {
-            return Some(format!(
-                "{name} is a board: restoring a board to a revision is not supported yet; nothing was changed"
-            ));
-        }
         DocumentKey::Project(_) => {
             return Some(format!(
                 "{name} is a project file; name the documents of the project to put back; nothing was changed"
@@ -204,6 +202,7 @@ fn blocked(app: &Signex, named: &Named, allow_dirty: bool) -> Option<String> {
     }
     match &named.key {
         DocumentKey::Schematic(path) => app.person_busy_on(path).map(str::to_string),
+        DocumentKey::Pcb(path) => board_busy(app, path, name),
         // Typed text is in no undo step: putting the row back would drop it.
         DocumentKey::Row(address) => (app.row_editor(address))
             .filter(|editor| !editor.gui.params_edit_buf.is_empty())
@@ -289,11 +288,24 @@ pub(in crate::app::command) fn restore_revisions(app: &mut Signex, args: &Comman
     if let Some(reason) = app.refuse_if_any_leased(&paths, EditKind::Edit) {
         return refused(reason);
     }
-    if sheets_only {
-        restore_sheets(app, &named)
-    } else {
-        restore_one(app, &named[0])
+    match &named[0].key {
+        _ if sheets_only => restore_sheets(app, &named),
+        DocumentKey::Pcb(path) => restore_named_board(app, &named[0], path),
+        _ => restore_one(app, &named[0]),
     }
+}
+
+/// Put back the board `named` (#3915), as one undo step of its own history.
+fn restore_named_board(app: &mut Signex, named: &Named, path: &Path) -> Ran {
+    let changed = match restore_board(app, path, &named.name, named.revision) {
+        Ok(changed) => changed,
+        Err(BoardRestoreRefusal::Dropped) => return refused(dropped(named)),
+        Err(BoardRestoreRefusal::Other(why)) => return refused(why),
+    };
+    let mut now = Map::new();
+    let revision = app.held_document_revision(&named.key).unwrap_or(0);
+    now.insert(named.text.clone(), json!(revision));
+    answer(changed, None, now)
 }
 
 /// The answer: whether anything changed, the group of the step (sheets

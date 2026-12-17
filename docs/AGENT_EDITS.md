@@ -269,15 +269,25 @@ the documents of `revisions`, the one the request is about.
   new step under one group (`agent_edits/land.rs`), recorded as an agent
   step labelled "Agent: restore_revisions on <files>": one Ctrl+Z on any of
   them undoes it on all, and `revert` with the answered `group` takes it
-  back. A symbol or footprint file, a block diagram or a component row is
-  put back on its own, as one step of its own history that Undo reverses.
-  One call puts back sheets only, or one other document: an undo step does
-  not span a sheet and a library document. A board is refused for now: its
-  state at a revision could be had by running the inverse commands of the
-  newer steps on a copy, but no `BoardCommand` replaces the whole board as
-  one undo step to land it with, and adding one waits for the end of the
-  Community feature freeze (open for the maintainer). A project file is
-  refused too; its sheets are named instead.
+  back. A board, a symbol or footprint file, a block diagram or a component
+  row is put back on its own, as one step of its own history that Undo
+  reverses. One call puts back sheets only, or one other document: an undo
+  step does not span a sheet and a library document. A project file is
+  refused; its sheets are named instead.
+- **A board** (#3915). Its state at the revision is made by running the
+  undo steps of the newer steps, newest first, on a copy
+  (`BoardEngine::board_at_revision`), and lands as one board step,
+  `BoardCommand::ReplaceBoard`, labelled "Agent: restore_revisions on
+  <file>": the whole board is replaced under its own id, and no dimension
+  follows and no removed ring comes back in that step, since the board is a
+  state its history held. One Undo brings back what it replaced. Every view
+  of the board is refreshed as after an undo (canvas, ratsnest, pick index,
+  panels and undocked windows), and drafts typed over the old board are
+  dropped. The answer's `group` is `null`; the board's `revision` is its
+  revision after the step. It is refused, as for the other documents, while
+  it has unsaved changes without `allow_dirty`, a step the person can redo,
+  a lease or a read-only file, and also while the board's sketch is open on
+  it (the sketch would write its copy over the board put back).
 - **Unsaved work is never replaced without asking.** A document with unsaved
   changes is refused, nothing changed, and the reason says to ask the person
   and call again with `allow_dirty=true`; the replaced state stays on the
