@@ -10,37 +10,19 @@ use iced::Task;
 impl Signex {
     /// The window the system menu bar acts on: the focused one, else main.
     pub(crate) fn native_menu_window(&self) -> Option<iced::window::Id> {
-        self.ui_state
-            .focused_window
-            .or(self.ui_state.main_window_id)
+        native_menu_window(self)
     }
 
     /// What the native menu is built from, read off the Model.
     pub(crate) fn native_menu_inputs(&self) -> crate::menu_bar::native::MenuInputs {
-        use std::sync::Arc;
-
-        crate::menu_bar::native::MenuInputs::new(
-            self.command_context(self.native_menu_window()),
-            self.ui_state.recent_projects.entries(),
-            self.has_locking_confirm_modal(),
-            self.open_panels(),
-            Arc::clone(&self.ui_state.i18n),
-        )
-        .with_keymap(Arc::clone(&self.ui_state.active_keymap))
-        .with_cross_select(self.interaction_state.cross_select.enabled)
-        .with_notebook_badges(!self.ui_state.annotations.badges_hidden)
-        .with_sheet_keepouts(self.ui_state.schematic_layout.keepouts_shown)
-        .with_pcb_sync(self.pcb_sync_label(self.native_menu_window()))
-        .with_layouts(self.layouts_menu())
-        .with_extension_rows(self.extensions.menu_rows())
-        .with_extension_panels(self.extensions.panels())
+        native_menu_inputs(self)
     }
 
     /// The menu bar as the Model stands now. The iced runtime calls it after
     /// every update on macOS and syncs the system menu to it; it never calls
     /// it elsewhere. The menu is rebuilt only when an input it reads changed.
     pub fn native_menu(&self) -> iced::menu::Menu<Message> {
-        self.native_menu.menu(self.native_menu_inputs())
+        native_menu(self)
     }
 
     /// The message a native row sends, routed like the in-window row of the
@@ -48,18 +30,7 @@ impl Signex {
     /// Print, Export ▸ PDF, Close Document, the tab stepper) go to a non-main
     /// window's own document.
     fn native_menu_message(&self, action: MenuMessage) -> Message {
-        match (&action, self.native_menu_window()) {
-            (row, Some(window))
-                if row.window_command().is_some()
-                    && self.ui_state.main_window_id != Some(window) =>
-            {
-                Message::Ui(UiMsg::MenuInWindow {
-                    window,
-                    msg: action,
-                })
-            }
-            _ => Message::Menu(action),
-        }
+        native_menu_message(self, action)
     }
 
     /// A model row of the native bar was chosen. While a confirm dialog is
@@ -67,22 +38,72 @@ impl Signex {
     /// that slipped through before the bar was rebuilt. (The app menu's rows
     /// send their message directly and stay live.)
     pub(crate) fn handle_native_menu_row_chosen(&mut self, action: MenuMessage) -> Task<Message> {
-        if self.has_locking_confirm_modal() {
-            crate::diagnostics::log_info(format!(
-                "Main menu: ignored {action:?} while a confirmation dialog is open"
-            ));
-            return Task::none();
-        }
-        let message = self.native_menu_message(action);
-        self.dispatch_update(message)
+        handle_native_menu_row_chosen(self, action)
     }
 
     /// The system menu bar could not be built: the in-window menu row takes
     /// over, and the reason reaches the Messages panel.
     pub(crate) fn handle_native_menu_failed(&mut self, reason: &str) -> Task<Message> {
-        self.native_menu.fall_back(reason);
-        Task::none()
+        handle_native_menu_failed(self, reason)
     }
+}
+
+fn native_menu_window(app: &Signex) -> Option<iced::window::Id> {
+    app.ui_state.focused_window.or(app.ui_state.main_window_id)
+}
+
+fn native_menu_inputs(app: &Signex) -> crate::menu_bar::native::MenuInputs {
+    use std::sync::Arc;
+
+    crate::menu_bar::native::MenuInputs::new(
+        app.command_context(app.native_menu_window()),
+        app.ui_state.recent_projects.entries(),
+        app.has_locking_confirm_modal(),
+        app.open_panels(),
+        Arc::clone(&app.ui_state.i18n),
+    )
+    .with_keymap(Arc::clone(&app.ui_state.active_keymap))
+    .with_cross_select(app.interaction_state.cross_select.enabled)
+    .with_notebook_badges(!app.ui_state.annotations.badges_hidden)
+    .with_sheet_keepouts(app.ui_state.schematic_layout.keepouts_shown)
+    .with_pcb_sync(app.pcb_sync_label(app.native_menu_window()))
+    .with_layouts(app.layouts_menu())
+    .with_extension_rows(app.extensions.menu_rows())
+    .with_extension_panels(app.extensions.panels())
+}
+
+fn native_menu(app: &Signex) -> iced::menu::Menu<Message> {
+    app.native_menu.menu(app.native_menu_inputs())
+}
+
+fn native_menu_message(app: &Signex, action: MenuMessage) -> Message {
+    match (&action, app.native_menu_window()) {
+        (row, Some(window))
+            if row.window_command().is_some() && app.ui_state.main_window_id != Some(window) =>
+        {
+            Message::Ui(UiMsg::MenuInWindow {
+                window,
+                msg: action,
+            })
+        }
+        _ => Message::Menu(action),
+    }
+}
+
+fn handle_native_menu_row_chosen(app: &mut Signex, action: MenuMessage) -> Task<Message> {
+    if app.has_locking_confirm_modal() {
+        crate::diagnostics::log_info(format!(
+            "Main menu: ignored {action:?} while a confirmation dialog is open"
+        ));
+        return Task::none();
+    }
+    let message = app.native_menu_message(action);
+    app.dispatch_update(message)
+}
+
+fn handle_native_menu_failed(app: &mut Signex, reason: &str) -> Task<Message> {
+    app.native_menu.fall_back(reason);
+    Task::none()
 }
 
 #[cfg(test)]

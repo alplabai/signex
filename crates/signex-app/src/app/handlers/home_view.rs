@@ -12,14 +12,18 @@ impl Signex {
     /// off, then Fit (Fit keeps the turn and the flip; Home does not). A
     /// sheet never turns, so there it is Fit.
     pub(crate) fn go_home_view(&mut self) -> Task<Message> {
-        let mut turned = Task::none();
-        if self.has_active_pcb() {
-            if self.pcb_layer_view_of_window(None).flipped() {
-                self.apply_pcb_view_event(None, PcbViewMsg::BoardFlipToggled);
-            }
-            turned = self.apply_view_rotation(None, ViewRotationMsg::AngleSet(0.0));
-        }
-        let fit = self.update(Message::CanvasEvent(CanvasEvent::FitAll));
-        Task::batch([turned, fit])
+        go_home_view(self)
     }
+}
+
+fn go_home_view(app: &mut Signex) -> Task<Message> {
+    let mut turned = Task::none();
+    if app.has_active_pcb() {
+        if app.pcb_layer_view_of_window(None).flipped() {
+            app.apply_pcb_view_event(None, PcbViewMsg::BoardFlipToggled);
+        }
+        turned = app.apply_view_rotation(None, ViewRotationMsg::AngleSet(0.0));
+    }
+    let fit = app.update(Message::CanvasEvent(CanvasEvent::FitAll));
+    Task::batch([turned, fit])
 }
