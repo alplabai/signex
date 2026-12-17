@@ -27,13 +27,20 @@ use iced::{Color, Font, Pixels, Size};
 use iced_runtime::UserInterface;
 use iced_runtime::user_interface::Cache;
 use iced_wgpu::wgpu;
-use signex_app::app::{AnnotateMsg, CommandPaletteMsg, FileMsg, Message, PreferencesMsg, Signex};
+use signex_app::app::{
+    AnnotateMsg, CommandPaletteMsg, ContextMenuMsg, FileMsg, Message, PreferencesMsg,
+    ProjectTreeAction, RenameMsg, Signex,
+};
 use signex_app::canvas::CanvasEvent;
 use signex_app::dock::{DockMessage, PanelPosition};
 use signex_app::library::LibraryMessage;
 use signex_app::library::messages::{FootprintEditorMsg, PrimitiveEdit};
-use signex_app::panels::{FootprintPropsPage, FpGuideMsg, PanelKind, PanelMsg};
+use signex_app::panels::{FootprintPropsPage, FpGuideMsg, PageFormatMode, PanelKind, PanelMsg};
 use signex_app::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg, PrefNav};
+use signex_app::start_screen::{StartPage, StartScreenMsg};
+use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
+use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
+use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
 use signex_library::{FootprintFile, PadKind};
 use signex_types::theme::ThemeId;
 use std::path::{Path, PathBuf};
@@ -169,7 +176,7 @@ fn fresh(theme: ThemeId) -> Signex {
 }
 
 struct Fixture {
-    _tmp: tempfile::TempDir,
+    tmp: tempfile::TempDir,
     sample: PathBuf,
     pcb: PathBuf,
     stock: PathBuf,
@@ -231,7 +238,7 @@ fn fixture() -> Fixture {
         stock: stock_dir.join("Stock.snxlib"),
         sample: sample.join("linear-regulator.snxprj"),
         pcb,
-        _tmp: tmp,
+        tmp,
     }
 }
 
@@ -240,6 +247,51 @@ fn mount_stock(app: &mut Signex, fx: &Fixture) {
     app.library.stock_library_root = Some(fx.stock.clone());
     app.library.stock_editable = true;
     app.library.open_library(fx.stock.clone()).expect("mount");
+}
+
+/// An empty user library `<dir>/<name>/<name>.snxlib` with no version
+/// control; returns its `.snxlib` path.
+fn new_library(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let file = dir.join(name).join(format!("{name}.snxlib"));
+    let manifest = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id: uuid::Uuid::now_v7(),
+        library: LibrarySection {
+            name: name.into(),
+            description: None,
+            ..Default::default()
+        },
+        mode: LibraryMode::default(),
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let options = LibraryInitOptions {
+        enable_git: false,
+        use_lfs: false,
+    };
+    LocalGitAdapter::init(&file, manifest, options).map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
+/// A blank A4 sheet `name` with its own id, written next to the sample
+/// project (outside its sheet list); returns its path.
+fn new_sheet(fx: &Fixture, name: &str) -> Result<PathBuf, String> {
+    let dir = fx
+        .sample
+        .parent()
+        .ok_or("the sample project has no folder")?;
+    let sheet = signex_types::schematic::SchematicSheet {
+        uuid: uuid::Uuid::now_v7(),
+        paper_size: "A4".into(),
+        ..Default::default()
+    };
+    let text = signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .map_err(|e| e.to_string())?;
+    let path = dir.join(name);
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path)
 }
 
 fn open_sample(app: &mut Signex, r: &mut iced::Renderer, fx: &Fixture) {
@@ -272,6 +324,42 @@ fn select_panel(app: &mut Signex, kind: PanelKind) {
         }
     }
     eprintln!("no {kind:?} tab in any dock");
+}
+
+/// The key path of the Projects tree row whose own key is `key`.
+fn tree_key(app: &Signex, key: &str) -> Result<Vec<String>, String> {
+    fn walk(nodes: &[signex_widgets::tree_view::TreeNode], key: &str) -> Option<Vec<String>> {
+        nodes.iter().find_map(|node| {
+            if node.key == key {
+                return Some(vec![node.key.clone()]);
+            }
+            let mut path = walk(&node.children, key)?;
+            path.insert(0, node.key.clone());
+            Some(path)
+        })
+    }
+    walk(app.document_view.panel_ctx.project_tree.as_slice(), key)
+        .ok_or_else(|| format!("no {key} row in the Projects tree"))
+}
+
+/// The sample sheet open with nothing selected, Properties on Document
+/// Options ▸ General and its General section folded, so Page Options is in
+/// view down to Show Title Block (mockup row 40).
+fn page_options(app: &mut Signex, r: &mut iced::Renderer, fx: &Fixture) {
+    open_sample(app, r, fx);
+    select_panel(app, PanelKind::Properties);
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PropertiesTab(
+        0,
+    ))));
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::ToggleSection(
+        "prop_general".to_string(),
+    ))));
+}
+
+fn tree_action(app: &mut Signex, action: ProjectTreeAction) {
+    let _ = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+        action,
+    )));
 }
 
 type Build = fn(&mut Signex, &mut iced::Renderer, &Fixture) -> Result<(), String>;
@@ -517,6 +605,112 @@ fn screens() -> Vec<(&'static str, Build)> {
             let _ = app.update(Message::CommandPalette(CommandPaletteMsg::Open));
             Ok(())
         }),
+        ("m23-clash", |app, r, fx| {
+            // Mockup row 23: the sheet renamed to another open sheet's name
+            // in its folder, so the field (stem "power", suffix ".snxsch")
+            // says the name is taken and Rename is withheld.
+            let power = new_sheet(fx, "power.snxsch")?;
+            open_sample(app, r, fx);
+            settle_support::settle(app, Message::File(FileMsg::Opened(Some(power.clone()))));
+            if !app.document_state.tabs.iter().any(|tab| tab.path == power) {
+                return Err("power.snxsch did not open as a tab".into());
+            }
+            // Back to the sample sheet, so the canvas behind the dialog is it.
+            settle_support::settle(
+                app,
+                Message::File(FileMsg::Opened(Some(fx.sample.with_extension("snxsch")))),
+            );
+            let _ = draw(r, app);
+            let key = tree_key(app, "linear-regulator.snxsch")?;
+            tree_action(app, ProjectTreeAction::OpenRenameDialog(key));
+            if app.ui_state.rename_dialog.is_none() {
+                return Err("the Rename dialog did not open".into());
+            }
+            let _ = app.update(Message::Rename(RenameMsg::BufferChanged(
+                "power.snxsch".into(),
+            )));
+            if app
+                .ui_state
+                .rename_dialog
+                .as_ref()
+                .is_none_or(|dialog| dialog.name_clash.is_none())
+            {
+                return Err("the Rename dialog does not say power.snxsch is taken".into());
+            }
+            let _ = draw(r, app);
+            Ok(())
+        }),
+        ("m23-project", |app, r, fx| {
+            // Mockup row 23: Rename Project. The sample's folder ("sample") is
+            // not named after the project, so the folder-kept callout shows.
+            open_sample(app, r, fx);
+            let project = app
+                .document_state
+                .projects
+                .first()
+                .ok_or("the sample project did not open")?
+                .id;
+            tree_action(
+                app,
+                ProjectTreeAction::OpenProjectRenameDialog(vec![project.to_string()]),
+            );
+            if app.ui_state.rename_dialog.is_none() {
+                return Err("the Rename Project dialog did not open".into());
+            }
+            let _ = draw(r, app);
+            Ok(())
+        }),
+        ("m26-scanning", |app, r, fx| {
+            // Mockup row 26: Enable Version Control on a user library, from
+            // the Start screen's Libraries page, while its folder is read.
+            // Only the library scope scans (DECISIONS 2026-11-26, row 26).
+            mount_stock(app, fx);
+            let library = new_library(fx.tmp.path(), "MyParts")?;
+            app.library
+                .open_library(library.clone())
+                .map_err(|e| e.to_string())?;
+            // The page reads each library's version control; "off" needs it.
+            settle_support::settle(
+                app,
+                signex_app::start_screen::message(StartScreenMsg::PageSelected(
+                    StartPage::Libraries,
+                )),
+            );
+            // Not settled: the folder read stays pending, so the dialog says
+            // it is reading.
+            let _ = app.update(signex_app::start_screen::message(
+                StartScreenMsg::LibraryVcsEnableClicked(library),
+            ));
+            if !app
+                .ui_state
+                .enable_version_control
+                .as_ref()
+                .is_some_and(|vc| vc.scanning)
+            {
+                return Err("Enable Version Control is not reading the folder".into());
+            }
+            let _ = draw(r, app);
+            Ok(())
+        }),
+        ("m40-page-lower", |app, r, fx| {
+            // Mockup row 40: Size, Orientation, Origin, Show Border with its
+            // zones and Show Title Block.
+            page_options(app, r, fx);
+            let _ = draw(r, app);
+            Ok(())
+        }),
+        ("m40-custom", |app, r, fx| {
+            // Mockup row 40: Format = Custom, the paper as typed W / H.
+            page_options(app, r, fx);
+            let _ = app.update(Message::Dock(DockMessage::Panel(
+                PanelMsg::SetPageFormatMode(PageFormatMode::Custom),
+            )));
+            if app.document_view.panel_ctx.page_format_mode != PageFormatMode::Custom {
+                return Err("the sheet's Format is not Custom".into());
+            }
+            let _ = draw(r, app);
+            Ok(())
+        }),
     ]
 }
 
@@ -572,6 +766,22 @@ fn every_screen_id_is_unique() {
             !names[..i].contains(name),
             "screen id {name} is listed twice"
         );
+    }
+}
+
+/// The mockup audit's capture ids (#3016) are screens, so a selection of them
+/// draws them instead of failing as unknown.
+#[test]
+fn the_mockup_audit_ids_are_screens() {
+    let names: Vec<&str> = screens().into_iter().map(|(name, _)| name).collect();
+    for id in [
+        "m23-clash",
+        "m23-project",
+        "m26-scanning",
+        "m40-page-lower",
+        "m40-custom",
+    ] {
+        assert!(names.contains(&id), "{id} is no screen id");
     }
 }
 
