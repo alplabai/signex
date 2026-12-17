@@ -37,11 +37,11 @@ impl Default for OversizeBudget {
 /// written from `canvas::Program::draw`, which takes `&self` and has no
 /// message channel to `update`, and the camera decides what is oversize, so
 /// `update` cannot count it either. It only gates a log line, and opening a
-/// sheet re-arms it ([`rearm_warning`]).
+/// sheet or a board re-arms it ([`rearm_warning`]).
 pub(crate) static OVERSIZE_WARNINGS: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
-/// Let the next sheet with too much oversize text warn again.
+/// Let the next sheet or board with too much oversize text warn again.
 pub(crate) fn rearm_warning() {
     OVERSIZE_WARNINGS.store(0, std::sync::atomic::Ordering::Relaxed);
 }
