@@ -23,6 +23,7 @@ use super::{
 };
 use crate::library::editor::footprint::{PadSide, pad_field};
 use crate::panels::enable_section::enable_section_style;
+use crate::styles::Spacing;
 use crate::styles::tokens::resolve;
 
 /// One board side's paste or mask layer, as the section draws it.
@@ -163,7 +164,9 @@ fn enable_layer<'a>(
         form.hover,
         form.i18n,
     );
-    let section =
-        EnableSection::new(layer_title(form.i18n, layer.layer), layer.is_on).on_toggle(on_toggle);
+    // The expansion row sits indented under the header label (mockup row 125).
+    let section = EnableSection::new(layer_title(form.i18n, layer.layer), layer.is_on)
+        .on_toggle(on_toggle)
+        .indent_body(Spacing::DEFAULT.m);
     with_header_caption(section, caption, form.tokens).view(enable_section_style(form.tokens), row)
 }

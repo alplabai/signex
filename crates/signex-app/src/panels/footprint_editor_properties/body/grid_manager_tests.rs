@@ -2,7 +2,7 @@
 //! order is the priority, a ⋯ menu per row (the base grid: Properties only),
 //! and the Origin and Properties fields under a row.
 
-use super::tests::{app_with_eight_pads, panel_ctx, texts};
+use super::tests::{app_with_eight_pads, body, panel_ctx, texts};
 use crate::app::{Message, Signex};
 use crate::layout_probe::LaidOutText;
 use crate::panels::{FpGridMsg, PanelMsg};
@@ -114,4 +114,35 @@ fn origin_and_properties_show_their_fields_under_the_row() {
         count(&closed, "Origin X") + 1
     );
     assert_eq!(count(&properties, "Display and multiplier…"), 1);
+}
+
+/// #3995, mockup row 236: the Grid Manager is a framed compact table with
+/// upper-case heads, and a long grid name stays on one line.
+#[test]
+fn the_grid_table_is_framed_with_upper_case_heads_and_one_line_names() {
+    const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
+    let app = app_with_eight_pads();
+    let shown = shown(&app);
+    for head in ["NAME", "STEP", "DISPLAY"] {
+        assert_eq!(count(&shown, head), 1, "{head:?}: {shown:#?}");
+    }
+    let name = crate::layout_probe::find(&shown, "Global Snap Grid").bounds;
+    assert!(name.height < TS.body * 2.0, "the name wraps: {name:?}");
+
+    let mut fp = panel_ctx(&app);
+    fp.props_page = Some(crate::panels::FootprintPropsPage::SnapGrid);
+    let window = iced::Size::new(300.0, 4000.0);
+    let frame = crate::layout_probe::lay_out_containers(body(&app, &fp), window)
+        .into_iter()
+        .find(|(id, _)| *id == iced::widget::Id::new(super::super::managers::FRAME_ID))
+        .map(|(_, bounds)| bounds)
+        .expect("the grid table is framed");
+    let head = crate::layout_probe::find(&shown, "NAME").bounds;
+    for inner in [head, name] {
+        let bottom = iced::Point::new(inner.x, inner.y + inner.height - 0.5);
+        assert!(
+            frame.contains(inner.position()) && frame.contains(bottom),
+            "{inner:?} outside the frame {frame:?}"
+        );
+    }
 }

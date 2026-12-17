@@ -228,6 +228,12 @@ pub(crate) fn footprint_axis_tile<'a, M: 'a>(
     tile::view(tokens, ScreenAxes::of_footprint(), tile_labels(i18n), None)
 }
 
+/// The outer width of [`footprint_axis_tile`], so a control beside it in
+/// the same corner can start clear of it.
+pub(crate) fn footprint_axis_tile_width(i18n: &signex_i18n::I18n) -> f32 {
+    tile::tile_size(ScreenAxes::of_footprint(), &tile_labels(i18n), None).0
+}
+
 /// The tile's +X and +Y labels.
 fn tile_labels(i18n: &signex_i18n::I18n) -> [String; 2] {
     [

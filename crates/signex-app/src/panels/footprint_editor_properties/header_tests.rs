@@ -280,7 +280,7 @@ fn an_smd_pad_shows_its_own_layer_and_no_pad_stack() {
             "X / Y (mm)",
             "3.000",
             "0.000",
-            "Pad Features",
+            "PAD FEATURES",
         ],
         &[
             "PAD STACK",
@@ -485,7 +485,7 @@ fn pad_features_open_on_their_header() {
     edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
     click(
         &mut app,
-        "Pad Features",
+        "PAD FEATURES",
         |m| matches!(m, PanelMsg::ToggleSection(key) if key == "fp_pad_features_open"),
     );
     assert_shows(
@@ -845,4 +845,59 @@ fn the_pad_side_reads_editor_and_native_layer_names_alike() {
         PadSide::All
     );
     assert_eq!(side_of(&["Multi-Layer"]), PadSide::All);
+}
+
+/// The texts of the Pad Properties view laid out at a dock's width, with
+/// their bounds and without Fluent's isolation marks.
+fn laid_out_pad_texts(app: &Signex) -> Vec<crate::layout_probe::LaidOutText> {
+    crate::layout_probe::lay_out_texts(view(app), DOCK)
+        .into_iter()
+        .map(|mut t| {
+            t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
+            t
+        })
+        .collect()
+}
+
+/// #3995, mockup row 125: the paste and solder mask Expansion rows start
+/// under their header's label, not at the section's edge.
+#[test]
+fn the_paste_and_mask_expansions_sit_under_their_header_label() {
+    let mut app = app_with_eight_pads();
+    edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
+    let texts = laid_out_pad_texts(&app);
+    let header = crate::layout_probe::find(&texts, "Top Solder mask")
+        .bounds
+        .x;
+    let expansions: Vec<f32> = texts
+        .iter()
+        .filter(|t| t.text == "Expansion")
+        .map(|t| t.bounds.x)
+        .collect();
+    assert!(!expansions.is_empty(), "{texts:#?}");
+    for x in expansions {
+        assert!(
+            (x - header).abs() <= 1.0,
+            "Expansion at {x}, header at {header}"
+        );
+    }
+}
+
+/// #3995, mockup row 125: the closed Pad Features header is the panel's
+/// small upper-case section header, the size of PAD · TOP LAYER's.
+#[test]
+fn pad_features_has_the_small_upper_case_section_header() {
+    let mut app = app_with_eight_pads();
+    edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
+    let texts = laid_out_pad_texts(&app);
+    let features = crate::layout_probe::find(&texts, "PAD FEATURES").bounds;
+    let section = crate::layout_probe::find(&texts, "PAD · TOP LAYER").bounds;
+    assert!(
+        (features.height - section.height).abs() <= 0.5,
+        "{features:?} against {section:?}"
+    );
+    assert!(
+        (features.x - section.x).abs() <= 0.5,
+        "{features:?} against {section:?}"
+    );
 }

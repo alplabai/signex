@@ -9,7 +9,7 @@ use signex_widgets::enable_section::EnableSection;
 use signex_widgets::{Label, text};
 
 use super::super::pad::{Shown, number_input, with_refusals};
-use super::super::rows::control_row;
+use super::super::rows::{ROW_INSET, control_row};
 use super::Ctx;
 use crate::library::editor::footprint::{PAD_CLEARANCE_BUFFER, SILK_LINE_WIDTH_BUFFER};
 use crate::panels::enable_section::enable_section_style;
@@ -101,6 +101,7 @@ fn silk_section<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     )
     .on_toggle(|_| msg(Edit::SilkOutlineToggled))
     .trailing(header_note(note, cx))
+    .indent_body(ROW_INSET)
     .view(enable_section_style(tokens), body.boxed())
 }
 
@@ -156,6 +157,7 @@ fn assembly_section<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     )
     .on_toggle(|_| msg(Edit::AssemblyOutlineToggled))
     .trailing(header_note(note, cx))
+    .indent_body(ROW_INSET)
     .view(enable_section_style(tokens), body.boxed())
 }
 

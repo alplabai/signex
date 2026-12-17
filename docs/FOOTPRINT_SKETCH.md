@@ -867,8 +867,9 @@ A pad made in the sketch keeps the id of the entity that drives it
   selected and focused (`FootprintEditorState::pad_link`). The pad header
   carries it inline on the "N of M pads" line (mockup row 125). In Footprint
   mode a selected pad with sketch geometry behind it also gets a floating
-  **Edit in Sketch ▸** link at the canvas's bottom left
-  (`FootprintEditorState::edit_in_sketch_offer`, mockup row 192).
+  **Edit in Sketch ▸** link at the canvas's bottom left, right of the axes
+  tile so it never covers it (`FootprintEditorState::edit_in_sketch_offer`,
+  mockup row 192, #3995).
 - The sketch canvas draws the driving profile in the selection colour: the
   entity, the Lines of the pad outline, and the closed loop it lies in. It
   also outlines the pad that entity drives, with the same halo

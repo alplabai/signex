@@ -12,6 +12,8 @@ use crate::panels::form_look;
 
 const LABEL_PORTION: u16 = 4;
 const VALUE_PORTION: u16 = 5;
+/// The rows' own left inset: none, the pane scroller keeps the page's.
+pub(super) const ROW_INSET: f32 = 0.0;
 
 fn label<'a, M: 'a>(label: &str, color: Color) -> Element<'a, M> {
     container(

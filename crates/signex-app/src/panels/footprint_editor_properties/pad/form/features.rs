@@ -5,7 +5,7 @@ use iced::widget::{Column, container, row};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{Localized, ids, t};
 use signex_sketch::attr::PadFeature;
-use signex_widgets::{CheckboxLabel as _, button, text};
+use signex_widgets::{CheckboxLabel as _, text};
 
 use super::super::super::super::{CollapsedSections, PanelMsg};
 use super::{
@@ -120,25 +120,20 @@ pub(super) fn push<'a>(
     )
 }
 
-/// A section header like the panel's others, open when `open`.
+/// The panel's own section header (small upper-case title and chevron,
+/// mockup row 125), open when `open`.
 fn header<'a>(title: Localized, open: bool, form: &Form<'_>) -> Element<'a, PanelMsg> {
-    let (ink, rule) = (form.palette.primary, form.palette.border);
-    let label = row![
-        signex_widgets::chevron::chevron(open, TS.label, ink),
-        text(title).size(TS.label).color(ink),
-    ]
-    .spacing(SP.s)
-    .align_y(iced::Alignment::Center);
-    let head = button(container(label).padding([SP.s, SP.m]).width(Length::Fill))
-        .padding(iced::Padding::ZERO)
-        .width(Length::Fill)
-        .on_press(PanelMsg::ToggleSection(OPEN_KEY.to_string()))
-        .style(crate::kit::button::hover_fill(rule));
-    Column::new()
-        .width(Length::Fill)
-        .push(head.boxed())
-        .push(crate::panels::thin_sep(rule))
-        .boxed()
+    use crate::panels::section_header::{SectionHeader, section_header_in};
+    section_header_in(
+        form.palette.section,
+        form.i18n,
+        SectionHeader {
+            title: title.into(),
+            open,
+            toggle: OPEN_KEY.to_string(),
+            trailing: Vec::new(),
+        },
+    )
 }
 
 #[cfg(test)]
