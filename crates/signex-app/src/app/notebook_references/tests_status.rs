@@ -92,13 +92,14 @@ fn bar_texts(app: &Signex, window: iced::window::Id) -> Vec<String> {
 }
 
 const SUMMARY: &str = "Notebook badges on · 1 part and 1 net carry notes on this sheet";
+const SELECTED_R7: &str = "Selected R7 · 3 notebook blocks";
 
 #[test]
 fn the_bar_counts_the_selected_parts_blocks_and_the_sheets_badges() {
     let (mut app, window) = app();
     select(&mut app, R7);
     let texts = bar_texts(&app, window);
-    for expected in ["R7 · 3 notebook blocks", SUMMARY] {
+    for expected in [SELECTED_R7, SUMMARY] {
         assert!(
             texts.iter().any(|t| t == expected),
             "no {expected:?}: {texts:?}"
@@ -124,12 +125,51 @@ fn hidden_badges_leave_the_summary_out() {
     app.ui_state.annotations.badges_hidden = true;
     select(&mut app, R7);
     let texts = bar_texts(&app, window);
-    assert!(
-        texts.iter().any(|t| t == "R7 · 3 notebook blocks"),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|t| t == SELECTED_R7), "{texts:?}");
     assert!(!texts.iter().any(|t| t == SUMMARY), "{texts:?}");
 
     app.interaction_state.canvas.selected.clear();
     assert!(app.status_notebook(window).is_none(), "nothing to say");
+}
+
+/// A read project with no notebook has no badges: its sheets' bars carry
+/// no "0 parts and 0 nets" summary.
+#[test]
+fn a_project_with_no_notebook_has_no_summary() {
+    let (mut app, window) = app();
+    let state = &mut app.ui_state.annotations;
+    state.badges = Arc::default();
+    state.badge_marks = Arc::default();
+    assert!(app.status_notebook(window).is_none());
+    let texts = bar_texts(&app, window);
+    assert!(
+        !texts.iter().any(|t| t.contains("Notebook badges on")),
+        "{texts:?}"
+    );
+}
+
+/// A sheet none of whose parts or nets carry a badge has no summary.
+#[test]
+fn a_sheet_with_no_badged_part_or_net_has_no_summary() {
+    let (mut app, window) = app();
+    let (blocks, _) = signex_notebook::scan(
+        "#annotation(kind: \"note\", title: \"Elsewhere\")[#component(\"U1\")]\n",
+    );
+    let badges = signex_notebook::badges([("design.snxnbk", blocks.as_slice())]);
+    let state = &mut app.ui_state.annotations;
+    state.badge_marks = Arc::new(NotebookBadges::from_badges(&badges));
+    state.badges = Arc::new(badges);
+    assert!(app.status_notebook(window).is_none());
+}
+
+/// The badges are of the project the notebook read was for: a sheet of
+/// another project says nothing, even with a part of the same designator
+/// selected.
+#[test]
+fn a_sheet_of_another_project_says_nothing() {
+    let (mut app, window) = app();
+    let other = crate::app::ProjectId::test_id(9_999);
+    app.ui_state.annotations.target = Some((other, PathBuf::from("/w/other")));
+    select(&mut app, R7);
+    assert!(app.status_notebook(window).is_none());
 }

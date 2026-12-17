@@ -164,7 +164,7 @@ notebook-card-page-uses = { $shown } of { $count ->
     }
 # The status bar on a sheet: the notebook blocks about the one selected
 # part, and the sheet's badges while they show.
-notebook-status-selection-blocks = { $name } · { $count ->
+notebook-status-selection-blocks = Selected { $name } · { $count ->
         [one] 1 notebook block
        *[other] { $count } notebook blocks
     }

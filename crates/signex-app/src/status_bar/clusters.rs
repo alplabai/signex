@@ -921,4 +921,57 @@ mod tests {
             "the Dropdown pill is copper"
         );
     }
+
+    /// #3470: the notebook segment sits on the left side, which clips, so
+    /// however narrow the window its long summary never moves the
+    /// selection, the zoom or Panels on the right.
+    #[test]
+    fn a_long_notebook_summary_never_pushes_the_right_side() {
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let notebook = NotebookReadout {
+            selection: Some(t!(
+                i18n, ids::NOTEBOOK_STATUS_SELECTION_BLOCKS,
+                "name" => "R7", "count" => 3
+            )),
+            badges: Some(t!(
+                i18n, ids::NOTEBOOK_STATUS_BADGES,
+                "parts" => 12, "nets" => 3
+            )),
+        };
+        let bar = |notebook: Option<NotebookReadout>| {
+            let mut r = readout(
+                None,
+                SurfaceReadout {
+                    notebook,
+                    ..SurfaceReadout::default()
+                },
+            );
+            r.selection = Some(t!(
+                i18n,
+                ids::PANELS_STATUS_BAR_SELECTION_KINDS,
+                "count" => 1,
+                "kinds" => "1 component"
+            ));
+            view(&r, &tokens, &i18n)
+        };
+        for width in [1440.0_f32, 900.0, 640.0] {
+            let size = iced::Size::new(width, 40.0);
+            let right = |texts: &[crate::layout_probe::LaidOutText]| {
+                texts
+                    .iter()
+                    .filter(|t| t.text.contains("1 component") || t.text.contains("Panels"))
+                    .map(|t| t.bounds)
+                    .collect::<Vec<_>>()
+            };
+            let with = crate::layout_probe::lay_out_texts(bar(Some(notebook.clone())), size);
+            let without = crate::layout_probe::lay_out_texts(bar(None), size);
+            assert!(
+                with.iter().any(|t| t.text.contains("Notebook badges on")),
+                "{width}: {with:?}"
+            );
+            assert_eq!(right(&with).len(), 2, "{width}: {with:?}");
+            assert_eq!(right(&with), right(&without), "{width}");
+        }
+    }
 }

@@ -108,8 +108,8 @@ pub(crate) struct SurfaceReadout {
 }
 
 /// The notebook segment of a sheet's bar: the blocks about the one
-/// selected part ("R7 · 3 notebook blocks") and, while the badges show,
-/// the sheet's badge summary.
+/// selected part ("Selected R7 · 3 notebook blocks") and, while the badges
+/// show, the sheet's badge summary.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct NotebookReadout {
     pub selection: Option<Localized>,
