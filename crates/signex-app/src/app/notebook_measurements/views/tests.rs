@@ -270,10 +270,11 @@ fn the_chart_draws_a_grid_line_at_each_value() {
         ink,
         dates: Vec::new(),
     };
+    use iced::Widget as _;
     let element: iced::Element<'_, Probe> = iced::widget::canvas(chart)
         .width(iced::Length::Fixed(CHART.width))
         .height(iced::Length::Fixed(CHART.height))
-        .into();
+        .boxed();
     let pixels = crate::layout_probe::draw_pixels(element, CHART);
     let width = CHART.width as usize;
     let magenta = |x: usize, y: usize| {

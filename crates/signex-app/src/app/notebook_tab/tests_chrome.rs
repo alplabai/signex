@@ -542,6 +542,7 @@ fn the_outline_foot_names_the_attachments_folder() {
     assert!(foot.bounds.y >= bottom(row), "{foot:?} under {row:?}");
     // The space between the words takes room: the same spans without it
     // lay out narrower.
+    use iced::Widget as _;
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let caption = crate::styles::TypeScale::DEFAULT.caption;
     let unspaced: iced::Element<'_, Message> =
@@ -551,7 +552,7 @@ fn the_outline_foot_names_the_attachments_folder() {
                 .font(mono),
         ])
         .size(caption)
-        .into();
+        .boxed();
     let tight = lay_out_texts(unspaced, WIDE_TAB);
     let tight = tight.first().expect("the unspaced line").bounds.width;
     assert!(
