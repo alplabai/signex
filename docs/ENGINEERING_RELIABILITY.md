@@ -55,7 +55,7 @@ Engines are **not** forced onto one shared Rust enum. Each engine expresses thes
 
 - A result type MUST be able to say which of these states it is in. A type that can only hold findings cannot say Partial.
 - Validity MUST be decided by the engine that knows it, not reconstructed by a consumer from side effects.
-- Stale is decided against an identity of the design state, not a guess from content (ADR-0003 D4: compare the generation, never infer from content that nothing changed).
+- Stale is decided against an identity of the design state, not a guess from content (ADR-0003 D4: compare the instance and generation).
 
 ### "No violations" is not "every check completed"
 
@@ -119,7 +119,8 @@ A failure must leave the user's work as it was, or tell the user exactly what ch
 - **A failed model change preserves the original state.** A change is computed and validated before it is published. Schematic and board edits go through the engine's command and patch path (`signex_engine::Command`, the board engine's inverse commands); the footprint and symbol editors go through their snapshot histories (ADR-0003 D3). That is what makes undo exact; a failure part way through an edit MUST NOT leave half of it applied.
 - **Partial results of multi-step external operations are explicit.** The target for path operations (rename, delete, a Save As that moves files) is decided in the [write ledger](architecture/write-ledger.md) (B5, outcomes and reconciliation; B6, the guarantee levels stated honestly): the operation reports, per key, what was applied, undone or left unknown; a key whose state is unknown is `Unverified`, and no write to it starts until a verification read settles it. This is not implemented yet and lands with the write ledger's stages C to G; until then path operations report as the write ledger's E3 ("Kept") describes. A batch export that stops part way lists the files it wrote and says the folder is partly written.
 - **A stale completion must not overwrite newer user changes.** A late result applies only to the same document instance and generation it was issued for (apart from the one path-only exception ADR-0003 D4 accepts) ([ADR-0003](architecture/adr-0003-deferred-work-and-consistent-history.md) D4; ADR-0006, "Effect ordering and completion"). For shared sessions, [ADR-0008](architecture/adr-0008-shared-sessions.md) decides that a lease fence refuses an old holder's writes (D11, to land with its slices) and that an outside change is never written over silently (D21).
-- **A lost result is a failure.** A worker that panics or a task that is dropped produces a failure that reaches the Messages panel and frees its slot (ADR-0003 D5; the effect contract's `Lost` reply, ADR-0006 "The effect contract (N10)"; a leaked reply becomes an `Overdue` notice, ADR-0006 N10).
+- **A lost result is a failure.** A worker that panics or a task that is dropped produces a failure that reaches the Messages panel and frees its worker slot (ADR-0003 D5; the effect contract's `Lost` reply, ADR-0006 "The effect contract (N10)"; a leaked reply becomes an `Overdue` notice, ADR-0006 N10).
+- **A worker slot is not a storage reservation.** Freeing the slot says that no result will arrive; it does not say that a write stopped, and `Lost` alone does not guarantee that it has. The write ledger decides this (B2, "A lost reply is not a stopped backend", decided 2026-12-14): the key "stays excluded from new writes until the write completes, the adapter confirms the backend stopped, or a fence takes effect and reconciliation follows". Its acceptance scenario reads: "The key stays excluded until completion, confirmed cessation, or fence plus reconciliation; a late write cannot land over a later save" (section G). Like the rest of the ledger, this lands with stages C to G. On trunk, a save's token is released when its write code ends, never because a reply is lost (write ledger B2, on `DocumentSaveJob`'s in-flight guard).
 - **A failed read MUST NOT become an empty document silently.** A file that exists and cannot be read is an error that names it. It is never replaced by `Default`, an empty sheet or an empty board that a later save would write back over the original. The same holds for a read that decides safety: a failed read never makes a delete look safe ([path-ops.md](architecture/path-ops.md)).
 - **User data stays recoverable.** Document writes go through `signex_types::atomic_io::atomic_write`; IO moves onto the IO path of ADR-0006 ("One IO path"; the sites still outside it are counted by the [IO census](architecture/io-census.md) and only fall); once the write ledger lands (stages C to G), recovery autosave keeps running while a document's disk state is unverified (write ledger B5). Data this build does not understand is kept and written back, not dropped.
 
@@ -127,12 +128,12 @@ A failure must leave the user's work as it was, or tell the user exactly what ch
 
 Rust guarantees memory safety. It does not guarantee that code never panics, and a panic in an editor is lost work or a half-applied change.
 
-- Production panic sources are measured mechanically. A per-site panic ratchet over `unwrap`, `expect`, `panic!`, `unreachable!` and process exit in production code is being introduced by [#4001](https://github.com/alplabai/signex/issues/4001); once it lands, a new site fails CI.
+- Production panic sources will be measured mechanically: a per-site panic ratchet over `unwrap`, `expect`, `panic!`, `unreachable!` and process exit in production code is being introduced by [#4001](https://github.com/alplabai/signex/issues/4001) (PR [#4011](https://github.com/alplabai/signex/pull/4011)); once it lands, a new site fails CI.
 - Production code MUST NOT add an unjustified `unwrap`, `expect` or `panic!`. External input (files, TOML, network, user text) is never unwrapped (see CONTRIBUTING.md, "Architecture rules"). Where a panic is a true invariant, the site states the invariant.
 - A new lint exception (`#[allow]`, `#[expect]`) MUST carry `reason = "…"`. An exception without one is not accepted.
 - Errors MUST NOT be swallowed to lower a panic count. Replacing `unwrap()` with `unwrap_or_default()`, `.ok()` or `let _ =` turns a visible failure into a silently wrong value, which ranks higher in "Reliability priorities" than the panic did.
 - Recovery guarantees are tested: a test shows that the failure path leaves the state the guarantee promises (the document unchanged, the slot freed, the error reported).
-- The existing worker and solver `catch_unwind` boundaries are kept. They turn a panic into a reported failure (ADR-0003 D5): the footprint sketch solve (`signex-app` `library/editor/footprint/sketch_solve_task.rs`), the MCAD kernel calls (`signex-mcad` `error.rs`), bounded notebook work (`signex-notebook` `bounded.rs`), the cell worker's hook (`signex-cell-worker` `hook.rs`) and the local git adapter (`signex-library` `adapters/local_git/helpers.rs`).
+- The existing worker and solver `catch_unwind` boundaries are kept. Each turns a panic into a reported failure (ADR-0003 D5): the footprint sketch solve (`signex-app` `library/editor/footprint/sketch_solve_task.rs`, a `SolveFailed` answer), the MCAD kernel calls (`signex-mcad` `error.rs`, `McadError::KernelPanicked`), bounded notebook work (`signex-notebook` `bounded.rs`, `Bounded::Panicked`) and the cell worker's audit hook (`signex-cell-worker` `hook.rs`, a `PermissionError` refusal).
 - Inside the application, `catch_unwind` is not a fix for a panic. The one call the app ratchet counts, `run_in_window` (`signex-app` `app/dispatch/ui.rs`), restores the window swap and then re-raises the panic with `resume_unwind`; it does not swallow it. The count of such calls in the app may only fall (`scripts/check_app_catch_unwind.sh`).
 - Signex does not switch to `panic = "abort"`.
 
@@ -163,7 +164,7 @@ Rules for the table:
 
 - A rule that can be checked mechanically without false alarms SHOULD become a guard, so it does not depend on a reviewer remembering it.
 - A rule that needs judgement (is this tolerance justified, is this result Partial) stays with review, and review applies the checklist below.
-- A test that protects a guarantee MUST fail when the protection is removed. A test that still passes with the guard deleted protects nothing.
+- A test that protects a guarantee MUST fail when the protection is removed. Protections can overlap: a fault may be caught by two independent guards, so a mutant that survives because the other guard also catches it is not by itself a weak test. The requirement is precise: each protection must be killed when its own check is removed, with the overlapping guard disabled for that run or the overlap named next to the test.
 
 ## 8. Reliability priorities
 
@@ -202,18 +203,20 @@ A reviewer checks, for every change that produces or applies an engineering resu
 - [ ] **No silent default on a failed read.** No `unwrap_or_default`, `.ok()` or `let _ =` on a read or a result whose failure changes what the user sees or saves.
 - [ ] **Units and tolerances are justified.** Every new length has a unit; every tolerance has a unit and a reason.
 - [ ] **Determinism is considered.** No output order from hash iteration or scheduling; float comparisons that decide a result are exact or have a stated tolerance.
-- [ ] **A regression test fails when the protection is removed.** Shown by removing the guard and seeing the test go red.
+- [ ] **A regression test fails when the protection is removed.** Shown by removing the guard and seeing the test go red; where another independent guard overlaps, it is disabled for that run or the overlap is named.
 
 ## 11. Relationship to #4001
 
-[#4001](https://github.com/alplabai/signex/issues/4001) is the first implementation programme of this doctrine; the doctrine is not a by-product of it and outlives it. The planned order is: PR1, the panic-site ratchet; PR1b, the reasoned-exception model; PR-S, the silent-error census; PR2, release overflow protection; PR3, numeric conversion and string slicing; PR4, `unsafe` documentation and side effects in `debug_assert!`; the Dylint lints `check_then_use_fs` and `map_index`; then Numerical Reliability and Engineering Result Integrity. `clippy::indexing_slicing` and `clippy::arithmetic_side_effects` stay periodic measurements with targeted checks where they matter, not global hard ratchets.
+[#4001](https://github.com/alplabai/signex/issues/4001) is the first implementation programme of this doctrine; the doctrine is not a by-product of it and outlives it. The implementation programme and its order live in #4001.
 
 ## Where trunk stands
 
-The doctrine describes the target. These known gaps on trunk are stated plainly so that no reader takes the target for the present. Each is tracked; none is a hidden defect.
+The doctrine describes the target. These known gaps are stated plainly so that no reader takes the target for the present. Every finding below is as of trunk `f01605026` (2026-12-17), where the evidence was read; each names the issue or change that takes it up, where one exists.
 
-- **Batch exit codes and partial runs.** `signex-batch bom` and `signex-batch erc` exit 0 on a run they report on standard error as partial (for example a BOM whose child-sheet parts are missing or whose computed cells were written empty, or an ERC run that went on without an `erc.dsl` it could not read or compile). This is the documented contract ([BATCH_CLI.md](BATCH_CLI.md), "Exit codes", the `erc` rule sources and the `bom` section) and tests pin it. Bringing it under section 1 changes a CLI contract that CI scripts test, so it is a maintainer decision.
-- **DRC is the closest engine to section 2, not a complete one.** `DrcReport::is_clean` does not count the rule-level notes Validate treats as incomplete (unrecognised severity entries, rule text or rules not applied, a clearance taken from the default), and it does not list pours whose fill failed.
-- **Lint exceptions without a reason.** Production `#[allow]` and `#[expect]` attributes without `reason = "…"` remain; they are tracked under #4001.
-- **The write ledger is not implemented.** Its stages C to G are decided, not built (see section 4).
-- **Release overflow checks are off.** Release builds wrap on integer overflow until #4001 PR2.
+- **Fabrication output and failed pours.** Fabrication output leaves out the copper of a pour whose fill failed and, when another copper zone exists, adds no note ([#4012](https://github.com/alplabai/signex/issues/4012)).
+- **DRC is the closest engine to section 2, not a complete one.** `DrcReport::is_clean` does not count the rule-level notes Validate treats as incomplete (for example unrecognised severity entries, written rule notes other than the cautions, rule text or rules not applied, a clearance taken from the default), and it does not list pours whose fill failed ([#4013](https://github.com/alplabai/signex/issues/4013)).
+- **Panic sites are not measured yet.** The per-site panic ratchet is being introduced by #4001 ([#4011](https://github.com/alplabai/signex/pull/4011), open).
+- **Batch exit codes and partial runs.** `signex-batch bom` and `signex-batch erc` exit 0 on a run they report on standard error as partial (for example a BOM whose child-sheet parts are missing or whose computed cells were written empty, or an ERC run that went on without an `erc.dsl` it could not read or compile). This is the documented contract ([BATCH_CLI.md](BATCH_CLI.md), "Exit codes", the `erc` rule sources and the `bom` section) and tests pin it. Bringing it under section 1 changes a CLI contract that CI scripts test; the maintainer approved that change, and it is made in its own pull request.
+- **Lint exceptions without a reason.** Production `#[allow]` and `#[expect]` attributes without `reason = "…"` remain ([#4001](https://github.com/alplabai/signex/issues/4001)).
+- **The write ledger is not implemented.** Its stages C to G are decided in [write-ledger.md](architecture/write-ledger.md), not built (see section 4). No separate issue is named here; the record's stage list is the plan.
+- **Release overflow checks are off.** Release builds wrap on integer overflow ([#4001](https://github.com/alplabai/signex/issues/4001)).
