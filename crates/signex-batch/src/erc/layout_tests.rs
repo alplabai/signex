@@ -45,8 +45,10 @@ fn the_frame_is_read_on_the_projects_templates() {
     ]);
     let mut notes = Vec::new();
 
-    let layouts = erc_layouts(&files, Path::new("/work/p"), &sheets, &mut notes);
+    let measured = erc_layouts(&files, Path::new("/work/p"), &sheets, &mut notes);
+    let layouts = &measured.layouts;
 
+    assert!(!measured.frames_skipped, "every sheet's frame was found");
     assert_eq!(
         layouts[&PathBuf::from("/work/p/wide.snxsch")].inner_border,
         Some(Aabb::new(40.0, 40.0, 257.0, 170.0))
@@ -88,12 +90,14 @@ fn an_unresolved_template_leaves_only_the_frame_out() {
     let sheets = HashMap::from([(path.clone(), sheet)]);
     let mut notes = Vec::new();
 
-    let layouts = erc_layouts(
+    let measured = erc_layouts(
         &MemoryFiles::new(),
         Path::new("/work/p"),
         &sheets,
         &mut notes,
     );
+    let layouts = &measured.layouts;
+    assert!(measured.frames_skipped);
 
     let layout = &layouts[&path];
     assert_eq!(layout.inner_border, None);
@@ -191,5 +195,104 @@ fn a_skipped_frame_check_exits_one() {
         ExitStatus::Clean,
         "{:?}",
         found_run.stderr
+    );
+}
+
+/// `erc` over `/work/p/p.snxprj`, one A4 sheet drawn on `template`, with
+/// `files` added; the run's exit and standard error.
+fn frame_run(
+    template: &str,
+    files: impl FnOnce(MemoryFiles) -> MemoryFiles,
+) -> crate::outcome::Outcome {
+    use crate::args::{ErcArgs, ErcFormat, FailOn};
+    use crate::project::read_project;
+    use crate::testing::{project_file, sheet_file};
+
+    let files = files(
+        MemoryFiles::new()
+            .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
+            .with("/work/p/root.snxsch", sheet_file(&a4(Some(template)))),
+    );
+    let args = ErcArgs {
+        project: PathBuf::from("p/p.snxprj"),
+        format: ErcFormat::Text,
+        out: None,
+        fail_on: FailOn::Error,
+    };
+    super::run_erc(&args, &files, read_project(&files, &args.project))
+}
+
+/// #4014: a second template file with an id an earlier file has is not used,
+/// and the sheet is still checked on the first: said, and no gap.
+#[test]
+fn a_duplicate_template_id_is_said_and_keeps_exit_zero() {
+    let outcome = frame_run("acme_wide", |files| {
+        files
+            .with("/work/p/templates/frames/a.snxsht", wide_file("acme_wide"))
+            .with("/work/p/templates/frames/b.snxsht", wide_file("acme_wide"))
+    });
+
+    assert_eq!(
+        outcome.status,
+        crate::exit::ExitStatus::Clean,
+        "{:?}",
+        outcome.stderr
+    );
+    assert_eq!(outcome.stderr.len(), 1, "{:?}", outcome.stderr);
+    assert!(
+        outcome.stderr[0].contains("is not used"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: a template file that cannot be used, which no sheet draws on, leaves
+/// every check in: said, and no gap.
+#[test]
+fn an_unused_broken_template_is_said_and_keeps_exit_zero() {
+    let outcome = frame_run("iso_a4_landscape", |files| {
+        files.with("/work/p/templates/frames/broken.snxsht", "not a template")
+    });
+
+    assert_eq!(
+        outcome.status,
+        crate::exit::ExitStatus::Clean,
+        "{:?}",
+        outcome.stderr
+    );
+    assert_eq!(outcome.stderr.len(), 1, "{:?}", outcome.stderr);
+    assert!(
+        outcome.stderr[0].contains("cannot be used"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: a frame folder that cannot be listed while the sheet draws on a
+/// built-in template leaves every check in: said, and no gap; a sheet that
+/// draws on a project template it then cannot find is a gap.
+#[test]
+fn an_unlistable_frame_folder_is_a_gap_only_for_a_project_template() {
+    let folder = "/work/p/templates/frames";
+    let builtin = frame_run("iso_a4_landscape", |files| files.unlistable(folder));
+    let project = frame_run("acme_wide", |files| files.unlistable(folder));
+
+    assert_eq!(
+        builtin.status,
+        crate::exit::ExitStatus::Clean,
+        "{:?}",
+        builtin.stderr
+    );
+    assert_eq!(builtin.stderr.len(), 1, "{:?}", builtin.stderr);
+    assert!(
+        builtin.stderr[0].contains("cannot be listed"),
+        "{:?}",
+        builtin.stderr
+    );
+    assert_eq!(
+        project.status,
+        crate::exit::ExitStatus::Failed,
+        "{:?}",
+        project.stderr
     );
 }

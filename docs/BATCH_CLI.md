@@ -92,27 +92,35 @@ says so:
     ERC: incomplete result, exit 1: the ERC did not check the whole design; the lines above say what it left out
     BOM: incomplete result, exit 1: a sheet of the project was not read
 
-`erc` has a gap exactly when an Export Job's Validate counts its ERC as not
-covering the design (docs/DECISIONS.md, 2026-12-12, #3887), so the two never
-disagree:
+`erc` has a gap when the run leaves a check out:
 
 - a child sheet or declared page that is not there, a declared page that
   leaves the project folder, or a child reference that escapes its folder;
 - an issue the ERC run's sheet graph reports (two sheet files the project
-  cannot tell apart), said in Validate's words (`Netlist: ...`);
-- any note of the check itself: an `erc.dsl` that cannot be read, is not
+  cannot tell apart), said in the Export Job Validate's words (`Netlist: ...`);
+- user rules that did not run: an `erc.dsl` that cannot be read, is not
   UTF-8, is a link out of the project or does not compile; a stored rule set
   this build cannot read (the built-in defaults ran); a stored rule entry this
-  build does not know; saved channel naming it cannot read (the project-wide
-  net-name checks are left out); a frame template it cannot list, read or
-  find (that sheet's border and title-block checks are left out, see "ERC
-  layout rules").
+  build does not know;
+- saved channel naming it cannot read (the project-wide net-name checks are
+  left out);
+- a sheet that draws on a frame template batch cannot find, read or list
+  (that sheet's border and title-block checks are left out, see "ERC layout
+  rules").
+
+A frame template note that leaves no sheet without its frame is said on
+standard error and is no gap: a second file with an id an earlier file has
+(the first is used), a broken file no sheet draws on, or a frame folder that
+cannot be listed while every sheet draws on a built-in template. Here `erc`
+is narrower than an Export Job's Validate, which counts every ERC note as an
+error (docs/DECISIONS.md, 2026-12-12, #3887); Validate is unchanged.
 
 `bom` gaps, each named on the last line:
 
 | Gap | When |
 |---|---|
 | `a sheet of the project was not read` | A child sheet or declared page is not there, a declared page leaves the project folder, or a child reference escapes its folder: its parts are not in the BOM. |
+| `the netlist the BOM is built from is incomplete` | The project netlist has a hole (a missing child or page, a cycle, two sheet files the project cannot tell apart): the BOM's parts come from it, so a sheet's parts can be missing. The `Export: the project netlist is incomplete …` line says the same. |
 | `parts on child sheets are missing` | The project hierarchy could not be derived. |
 | `a computed cell was written empty` | A computed cell failed. `bom` writes the default columns, none computed, so this comes up only once a computed column can be asked for. |
 

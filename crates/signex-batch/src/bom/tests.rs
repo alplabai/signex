@@ -177,16 +177,17 @@ fn a_write_that_fails_exits_two() {
     assert!(outcome.stderr.join("\n").contains("cannot write"));
 }
 
-/// The last line of a BOM short of a sheet's parts (#4014).
+/// The last line of a BOM short of a declared page's parts (#4014).
 const SHEET_UNREAD: &str = "BOM: incomplete result, exit 1: a sheet of the project was not read";
+/// The last line of a BOM short of a child's parts: the netlist the parts
+/// come from has the child's hole too.
+const CHILD_UNREAD: &str = "BOM: incomplete result, exit 1: a sheet of the project was not read; \
+                            the netlist the BOM is built from is incomplete";
 
-/// #4014: the BOM was still written, said `SHEET_UNREAD` last and exits 1.
-fn assert_sheet_unread(outcome: &Outcome) {
+/// #4014: the BOM was still written, said `last` last and exits 1.
+fn assert_sheet_unread(outcome: &Outcome, last: &str) {
     assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
-    assert_eq!(
-        outcome.stderr.last().map(String::as_str),
-        Some(SHEET_UNREAD)
-    );
+    assert_eq!(outcome.stderr.last().map(String::as_str), Some(last));
     assert!(
         text(&outcome.stdout).contains("R1"),
         "the BOM is still written"
@@ -201,7 +202,7 @@ fn a_missing_child_is_said_the_bom_written_and_the_run_exits_one() {
 
     let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
 
-    assert_sheet_unread(&outcome);
+    assert_sheet_unread(&outcome, CHILD_UNREAD);
     let said = outcome.stderr.join("\n");
     assert!(said.contains("could not be found"), "{said}");
 }
@@ -220,7 +221,7 @@ fn a_refused_page_exits_one() {
 
     let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
 
-    assert_sheet_unread(&outcome);
+    assert_sheet_unread(&outcome, SHEET_UNREAD);
 }
 
 /// #4014: a child reference that escapes the project folder is not
@@ -253,7 +254,7 @@ fn an_escaping_child_reference_exits_one() {
 
     let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
 
-    assert_sheet_unread(&outcome);
+    assert_sheet_unread(&outcome, CHILD_UNREAD);
     assert!(
         outcome.stderr.iter().any(|l| l.contains("escapes")),
         "{:?}",
@@ -306,22 +307,77 @@ fn a_sheet_waiting_for_symbol_bodies_keeps_exit_zero() {
         "{:?}",
         outcome.stderr
     );
+    assert!(
+        text(&outcome.stdout).contains("R1"),
+        "the part is still listed"
+    );
+}
+
+/// #4014: two sheet files the project cannot tell apart leave one of them out
+/// of the netlist the BOM is built from, so its parts are missing: the run
+/// still writes the BOM and exits 1.
+#[test]
+fn two_sheet_files_the_project_cannot_tell_apart_exit_one() {
+    let files = one_part_project(None);
+    let read = read_project(&files, Path::new("p/p.snxprj")).map(|(mut project, mut set)| {
+        project.fold = signex_types::path_key::CaseFold::FOLD;
+        let root = set.assembled.sheets[&PathBuf::from("/work/p/root.snxsch")].clone();
+        set.assembled
+            .sheets
+            .insert(PathBuf::from("/work/p/ROOT.snxsch"), root);
+        (project, set)
+    });
+
+    let outcome = super::run_bom(
+        &args("p/p.snxprj", BomFormat::Csv, None, None),
+        &files,
+        read,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(
+        outcome.stderr.last().map(String::as_str),
+        Some("BOM: incomplete result, exit 1: the netlist the BOM is built from is incomplete")
+    );
+    assert!(
+        text(&outcome.stdout).contains("R1"),
+        "the BOM is still written"
+    );
 }
 
 /// #4014: each gap `bom` can have, in order; none is no gap. `bom` writes no
-/// computed column and always derives its hierarchy today, so the last two
-/// are pinned here, not end to end.
+/// computed column and always derives its hierarchy today, so those two are
+/// pinned here, not end to end.
 #[test]
 fn the_bom_gaps_are_each_condition_in_order() {
-    use crate::gaps::{CHILD_PARTS_MISSING, COMPUTED_CELL_EMPTY, UNREAD_SHEET};
+    use super::BomGaps;
+    use crate::gaps::{CHILD_PARTS_MISSING, COMPUTED_CELL_EMPTY, NETLIST_INCOMPLETE, UNREAD_SHEET};
 
-    assert!(super::bom_gaps(false, true, false).is_empty());
-    assert_eq!(super::bom_gaps(true, true, false), [UNREAD_SHEET]);
-    assert_eq!(super::bom_gaps(false, false, false), [CHILD_PARTS_MISSING]);
-    assert_eq!(super::bom_gaps(false, true, true), [COMPUTED_CELL_EMPTY]);
+    assert!(BomGaps::default().names().is_empty());
+    let hierarchy = BomGaps {
+        hierarchy_missing: true,
+        ..BomGaps::default()
+    };
+    assert_eq!(hierarchy.names(), [CHILD_PARTS_MISSING]);
+    let cell = BomGaps {
+        cell_failed: true,
+        ..BomGaps::default()
+    };
+    assert_eq!(cell.names(), [COMPUTED_CELL_EMPTY]);
+    let all = BomGaps {
+        sheet_unread: true,
+        netlist_incomplete: true,
+        hierarchy_missing: true,
+        cell_failed: true,
+    };
     assert_eq!(
-        super::bom_gaps(true, false, true),
-        [UNREAD_SHEET, CHILD_PARTS_MISSING, COMPUTED_CELL_EMPTY]
+        all.names(),
+        [
+            UNREAD_SHEET,
+            NETLIST_INCOMPLETE,
+            CHILD_PARTS_MISSING,
+            COMPUTED_CELL_EMPTY
+        ]
     );
 }
 

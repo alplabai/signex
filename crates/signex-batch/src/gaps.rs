@@ -14,6 +14,8 @@ pub(crate) const ERC_NOT_WHOLE: &str =
 /// A sheet the project names was not read: absent, a declared page outside
 /// the project folder, or a child reference that leaves its folder.
 pub(crate) const UNREAD_SHEET: &str = "a sheet of the project was not read";
+/// The netlist the BOM's parts come from has a hole (`netlist_is_incomplete`).
+pub(crate) const NETLIST_INCOMPLETE: &str = "the netlist the BOM is built from is incomplete";
 /// The hierarchy could not be derived, so child sheets were not walked.
 pub(crate) const CHILD_PARTS_MISSING: &str = "parts on child sheets are missing";
 /// A computed BOM cell failed and was written empty.
@@ -25,14 +27,22 @@ pub(crate) fn has_unread_sheet(set: &SheetSet) -> bool {
     !set.assembled.absent.is_empty() || !set.refused_pages.is_empty() || !set.refusals.is_empty()
 }
 
-/// Whether an ERC run left part of the design unchecked, as the Export
-/// Job's Validate counts it for its ERC (docs/DECISIONS.md, 2026-12-12,
-/// #3887): a sheet the walk did not read, an issue of the stitch, or any
-/// note the check itself made (`noted`: rules not run or not known, a
-/// skipped frame check, unreadable channel naming, a refused child). A
-/// sheet that waits for symbol bodies was read, so it is not a gap.
-pub(crate) fn erc_left_out(set: &SheetSet, report: &ProjectErcReport, noted: bool) -> bool {
-    noted || has_unread_sheet(set) || !report.stitch_issues.is_empty()
+/// Whether an ERC run left part of the design unchecked: a sheet the walk
+/// did not read, a child reference the run refused, an issue of the stitch,
+/// or a check the run left out (`checks_left_out`: user rules not run or not
+/// known, unreadable channel naming, a sheet's frame checks skipped). A note
+/// that skips no check (a duplicate or unused broken frame template) and a
+/// sheet that waits for symbol bodies are no gap, though the Export Job's
+/// Validate counts the first (docs/BATCH_CLI.md, "Incomplete results").
+pub(crate) fn erc_left_out(
+    set: &SheetSet,
+    report: &ProjectErcReport,
+    checks_left_out: bool,
+) -> bool {
+    checks_left_out
+        || has_unread_sheet(set)
+        || !report.refused_references.is_empty()
+        || !report.stitch_issues.is_empty()
 }
 
 /// `status` when the run has no gap; else exit 1, with the line naming

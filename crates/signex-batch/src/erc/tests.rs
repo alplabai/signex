@@ -212,10 +212,9 @@ fn the_erc_and_drc_runs_say_the_same_rule_source_notes() {
         drc.rule_set["rule_source_note"]
     );
     // The ERC run's own last line (#4014) is not a rule-source note.
-    assert_eq!(
-        erc_notes.split_last().map(|(_, rest)| rest),
-        Some(&drc.warnings[..])
-    );
+    let (last, rest) = erc_notes.split_last().expect("the run says its notes");
+    assert_eq!(rest, &drc.warnings[..]);
+    assert_eq!(last, INCOMPLETE);
     assert_eq!(
         drc.rule_set["rule_source_note"],
         "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used"
