@@ -368,10 +368,11 @@ fn a_mention_carries_its_result_and_owner() {
     assert_eq!(calc.owner, None);
 }
 
-/// #3470: a `compute:` Calculation's mention carries its written `result`,
-/// as one without `compute:` does (what it should show instead is #4004).
+/// #3470: a `compute:` Calculation prints its computed result on the page
+/// (#3219), so its mention carries no written `result` the card would show
+/// in place of it, until #4004 decides what it shows.
 #[test]
-fn a_computed_calculation_carries_its_written_result() {
+fn a_computed_calculation_carries_no_written_result() {
     let source = "#calculation(id: \"CALC-1.1\", title: [Output voltage], target: (3.00, 5%), result: 9.99, unit: \"V\", inputs: (($R_1$, [Upper], (part: \"R3\")),), compute: \"R_1\")[#component(\"R7\")]\n";
     let (found, problems) = scan(source);
     assert!(problems.is_empty(), "{problems:?}");
@@ -380,6 +381,5 @@ fn a_computed_calculation_carries_its_written_result() {
     let [calc] = badge.blocks.as_slice() else {
         panic!("one block: {:?}", badge.blocks);
     };
-    let shown = (calc.result.as_ref()).and_then(|r| r.value.as_deref());
-    assert_eq!(shown, Some("9.99\u{2009}V"));
+    assert_eq!(calc.result, None, "9.99 V is not what the page prints");
 }
