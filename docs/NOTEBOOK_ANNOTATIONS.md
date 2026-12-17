@@ -500,6 +500,12 @@ Signex Standard profile) hides or shows them on every sheet.
   zoom. They are drawn in the selection layer, so they are editor-only and
   never reach a print or an export.
 
+On a sheet the **status bar** says, after the tool, how many notebook blocks
+name the one selected part ("R7 · 3 notebook blocks", left out for a part
+the notebook does not name) and, while the badges show, how many parts and
+nets of the sheet carry one ("Notebook badges on · 12 parts and 3 nets carry
+notes on this sheet"; a net with several labels counts once) (#3470).
+
 **Properties ▸ Design notes** lists the blocks of the selected part's badge,
 with their count in the header, each with its id (its kind when it has
 none), title, result, status, owner and date, and Open in notebook; a row

@@ -9,13 +9,13 @@ use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
 
-use super::Readout;
 use super::graphite::{
     BAR_GAP, BAR_PADDING, CLUSTER_GAP, PANELS_ICON, SP, TS, UNIT_COLUMN, X_COLUMN, Y_COLUMN,
     cursor_texts, footprint_grid_readout, grid_text, layer_label, layer_pill, mono_button,
     mono_message, mono_text, no_cursor_texts, panels_button, rule, selection_pill, snap_label,
     snap_pill, view_angle, zoom_text,
 };
+use super::{NotebookReadout, Readout};
 use crate::app::StatusBarRequest;
 use crate::kit::{bar_faces, svg_glyph};
 use crate::styles::tokens::resolve;
@@ -45,6 +45,9 @@ pub(super) enum Segment {
     Import,
     /// The running board STEP export's percent (#2498), a click cancels it.
     StepExport,
+    /// On a sheet, the notebook blocks about the selected part and the
+    /// sheet's badge summary (#3470, mockup row 197).
+    Notebook,
     /// The free room between the left and the right side, when no hint
     /// takes it.
     Spacer,
@@ -82,6 +85,9 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
         out.push(S::LayerPill);
     }
     out.push(S::Tool);
+    if r.surface.notebook.is_some() {
+        out.push(S::Notebook);
+    }
     if r.pending_git_commits > 0 {
         out.push(S::Saving);
     }
@@ -270,6 +276,7 @@ fn segment_view<'a>(
             StatusBarRequest::CancelStepExport,
         )
         .boxed(),
+        Segment::Notebook => notebook_cluster(r.surface.notebook.as_ref()?, tokens),
         Segment::Spacer => space::horizontal().boxed(),
         Segment::Variant => super::variant::segment(r.surface.variant.as_ref()?, tokens, i18n),
         Segment::Selection => button(mono_message(r.selection.clone()?, ink))
@@ -302,6 +309,29 @@ fn segment_view<'a>(
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
         Segment::Panels => panels(tokens, i18n),
     })
+}
+
+/// The notebook segment: the selected part's block count in the ink, the
+/// sheet's badge summary muted, each on one line.
+fn notebook_cluster<'a>(
+    notebook: &NotebookReadout,
+    tokens: &ThemeTokens,
+) -> Element<'a, StatusBarRequest> {
+    let inks = [ti(tokens.text), resolve(tokens).ink3];
+    let texts = [&notebook.selection, &notebook.badges];
+    texts
+        .into_iter()
+        .zip(inks)
+        .filter_map(|(shown, ink)| shown.clone().map(|shown| (shown, ink)))
+        .fold(Row::new().spacing(BAR_GAP), |cluster, (shown, ink)| {
+            cluster.push(
+                mono_message(shown, ink)
+                    .wrapping(iced::widget::text::Wrapping::None)
+                    .boxed(),
+            )
+        })
+        .align_y(iced::Alignment::Center)
+        .boxed()
 }
 
 /// X and Y in fixed, right-aligned columns, then the unit once; a click on
@@ -583,6 +613,7 @@ mod tests {
             missing_assets: 0,
             focused_pin: None,
             variant: None,
+            notebook: None,
         }
     }
 

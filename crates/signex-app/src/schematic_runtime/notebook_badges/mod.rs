@@ -239,9 +239,7 @@ pub(crate) fn placed_badges(
     let mut found: Vec<(BadgeTarget, &[BadgeMark], usize)> = Vec::new();
     let mut boxes: Vec<Aabb> = Vec::new();
     for symbol in &snapshot.symbols {
-        let shown = designators
-            .get(&symbol.uuid)
-            .map_or(symbol.reference.as_str(), String::as_str);
+        let shown = shown_designator(designators, symbol);
         if let Some(marks) = badges.parts.get(shown).filter(|_| !symbol.is_power) {
             let target = BadgeTarget::Part(shown.to_string());
             found.push((target, marks.as_slice(), boxes.len()));
@@ -292,6 +290,35 @@ pub(crate) fn placed_badges(
         }
     }
     placed
+}
+
+/// The designator `symbol` shows on this placement of its sheet: the
+/// annotated one, else its own reference.
+pub(crate) fn shown_designator<'a>(designators: &'a Designators, symbol: &'a Symbol) -> &'a str {
+    designators
+        .get(&symbol.uuid)
+        .map_or(symbol.reference.as_str(), String::as_str)
+}
+
+/// How many parts and nets of the sheet carry a badge, by the rule
+/// [`placed_badges`] flags them: the status bar's "12 parts and 3 nets"
+/// (#3470, mockup row 197). A net counts once however many labels it has.
+pub(crate) fn badged_on_sheet(
+    snapshot: &SchematicRenderSnapshot,
+    badges: &NotebookBadges,
+    designators: &Designators,
+) -> (usize, usize) {
+    let marked = |marks: Option<&Vec<BadgeMark>>| marks.is_some_and(|marks| !marks.is_empty());
+    let parts: HashSet<&str> = (snapshot.symbols.iter())
+        .filter(|symbol| !symbol.is_power)
+        .map(|symbol| shown_designator(designators, symbol))
+        .filter(|name| marked(badges.parts.get(*name)))
+        .collect();
+    let nets: HashSet<&str> = (snapshot.labels.iter())
+        .map(|label| label.text.as_str())
+        .filter(|name| marked(badges.nets.get(*name)))
+        .collect();
+    (parts.len(), nets.len())
 }
 
 /// The pennant-and-pole inputs of `placed`.

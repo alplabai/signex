@@ -12,12 +12,15 @@ mod buffer;
 pub(crate) mod commands;
 mod probe;
 mod read;
+mod status;
 pub mod views;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_cards;
+#[cfg(test)]
+mod tests_status;
 
 use std::path::PathBuf;
 
