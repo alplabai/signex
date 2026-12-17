@@ -149,16 +149,30 @@ fn fact_lines(i18n: &I18n, card: &ReferenceCard) -> Vec<(Localized, String)> {
             (t!(i18n, ids::NOTEBOOK_CARD_PARTS), list(parts)),
             (t!(i18n, ids::NOTEBOOK_CARD_SHEETS), list(sheets)),
         ],
-        CardFacts::Stale { value, .. } => value
-            .iter()
-            .map(|value| {
-                (
-                    t!(i18n, ids::NOTEBOOK_CARD_SAME_PART, "value" => value.as_str()),
-                    String::new(),
+        CardFacts::Stale { id, value, .. } => {
+            // The stored id still finds the part: the same part, by its id.
+            let (Some(id), Some(value)) = (id, value) else {
+                return Vec::new();
+            };
+            let id = short_id(id);
+            let same = if value.is_empty() {
+                t!(i18n, ids::NOTEBOOK_CARD_SAME_PART_ID, "id" => id)
+            } else {
+                t!(
+                    i18n, ids::NOTEBOOK_CARD_SAME_PART_ID_VALUE,
+                    "id" => id, "value" => value.as_str()
                 )
-            })
-            .collect(),
+            };
+            vec![(t!(i18n, ids::NOTEBOOK_CARD_PART), same.into_string())]
+        }
     }
+}
+
+/// A stored part id as a stale card shows it: its first four and last two
+/// hex digits (`6f1c…e2`).
+fn short_id(id: &uuid::Uuid) -> String {
+    let hex = id.simple().to_string();
+    format!("{}…{}", &hex[..4], &hex[hex.len() - 2..])
 }
 
 /// The second line of a card's head: a part's value, a pin's place on its
@@ -205,6 +219,20 @@ pub fn reference_card<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, NotebookReferenceMsg> {
+    reference_card_on_page(card, file, stale, None, i18n, tokens)
+}
+
+/// [`reference_card`] beside the preview, which knows how many uses the
+/// shown page prints: `on_page`. A stale card then says "In this page 2 of
+/// 4 uses" in place of the blocks that use it (#3470, mockup row 196).
+pub fn reference_card_on_page<'a>(
+    card: &'a ReferenceCard,
+    file: &'a str,
+    stale: usize,
+    on_page: Option<usize>,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, NotebookReferenceMsg> {
     let r = resolve(tokens);
     let is_stale = matches!(card.facts, CardFacts::Stale { .. });
     let name_ink = if is_stale {
@@ -240,7 +268,17 @@ pub fn reference_card<'a>(
     for (label, value) in fact_lines(i18n, card) {
         column = column.push(fact(label, value, tokens));
     }
-    if !card.blocks.is_empty() {
+    if let Some(shown) = on_page.filter(|_| is_stale) {
+        let value = t!(
+            i18n, ids::NOTEBOOK_CARD_PAGE_USES,
+            "shown" => shown, "count" => card.uses
+        );
+        column = column.push(fact(
+            t!(i18n, ids::NOTEBOOK_CARD_IN_THIS_PAGE),
+            value.into_string(),
+            tokens,
+        ));
+    } else if !card.blocks.is_empty() {
         let used: Vec<String> = card.blocks.iter().map(|b| block_name(i18n, b)).collect();
         let uses = t!(i18n, ids::NOTEBOOK_CARD_USES, "count" => card.uses).into_string();
         let value = format!("{} ({uses})", used.join(", "));

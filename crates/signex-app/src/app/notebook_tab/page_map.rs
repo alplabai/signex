@@ -11,7 +11,9 @@
 use std::time::Duration;
 
 use iced::Task;
-use signex_notebook::{CardAction, PageHit, PagePoint, PageRect, PageReference, SourceSpot};
+use signex_notebook::{
+    CardAction, PageHit, PagePoint, PageRect, PageReference, Reference, SourceSpot,
+};
 
 use super::compile::PREVIEW_PIXELS_PER_PT;
 use super::open::MAIN_FILE;
@@ -317,6 +319,19 @@ impl Signex {
             tab.preview.card_anchor = tab.card.is_some().then_some(found.rect);
         }
     }
+}
+
+/// How many uses of `reference` the shown page of the last good compile
+/// prints (a stale card's "In this page", #3470); `None` with no compile.
+pub(super) fn uses_on_shown_page(tab: &NotebookTab, reference: &Reference) -> Option<usize> {
+    let notebook = tab.compile.last_good.as_ref()?.notebook.as_ref()?;
+    let on_page = notebook.references_on(tab.page);
+    Some(
+        on_page
+            .iter()
+            .filter(|found| &found.reference == reference)
+            .count(),
+    )
 }
 
 /// The reference at `at` on the shown page of the last good compile.

@@ -606,7 +606,11 @@ design reads; with a sheet missing no reference is checked.
 - A reference's **hover card** lists, for a part, its value, footprint,
   sheet, nets, variants and the blocks that use it; for a pin, its name,
   net, connected pins and last measurement; for a net, its parts, sheets and
-  last measurement; for a stale reference, why and its fixes. Its buttons:
+  last measurement; for a stale reference, why, the part its stored id
+  still finds ("Part: same part, id 6f1c…e2, 100k", the id shortened) and
+  its fixes; beside the preview a stale card says how many of its uses the
+  shown page prints ("In this page 2 of 4 uses") in place of the blocks
+  that use it (#3470). Its buttons:
   Cross-probe, Open sheet, Timeline for a part; Cross-probe, Timeline, Copy
   reference for a pin; Cross-probe, Highlight net, Timeline for a net; a
   stale reference's fixes, Update all when a renamed one is among several

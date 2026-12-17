@@ -444,6 +444,35 @@ fn a_renamed_reference_card_says_so_and_offers_update() {
     );
 }
 
+/// #3470 (mockup row 196): a renamed reference's card names the part by
+/// its stored id with its value, and beside the preview it counts the uses
+/// on the shown page out of all of them, in place of the blocks.
+#[test]
+fn a_renamed_card_shows_the_stored_id_and_the_uses_on_the_page() {
+    use super::views::reference_card_on_page;
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let card = card(Reference::Component("R7".into()));
+    let texts: Vec<String> = lay_out_texts(
+        reference_card_on_page(&card, "design.snxnbk", 2, Some(1), &i18n(), &tokens),
+        WINDOW,
+    )
+    .into_iter()
+    .map(|t| plain(t.text))
+    .collect();
+    for expected in [
+        "Part",
+        "same part, id 0000…07, 100k",
+        "In this page",
+        "1 of 1 use",
+    ] {
+        assert!(
+            texts.iter().any(|t| t == expected),
+            "no {expected:?}: {texts:?}"
+        );
+    }
+    assert!(!texts.iter().any(|t| t == "Used in"), "{texts:?}");
+}
+
 #[test]
 fn a_deleted_reference_card_offers_remove_and_keep_as_text() {
     let tokens = theme_tokens(ThemeId::GraphiteLight);
