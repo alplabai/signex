@@ -1861,7 +1861,10 @@ arcs, free pads and dimensions (#3508). The rows, keys and menus are in
   track or via) on a copper layer the board does not have; the Messages
   panel names the command and the layer (`pcb-paste-layer-missing`). Only
   copper is checked, as the Layer Stack adds and removes copper only.
-  Components are not checked.
+  Footprints are checked too: a footprint's own layer, each copper layer
+  its pads name and its copper drawings' layers (#3549). A pad is checked
+  on the layers it names, so a through-hole part on the top and bottom
+  copper (or the library's all-copper form) pastes onto a two-layer board.
 - **Free pads** keep their number, as the Pad tool gives every pad the same
   number until it is changed.
 - **Radial dimensions** follow the arc or circle they measure. Pasted with
