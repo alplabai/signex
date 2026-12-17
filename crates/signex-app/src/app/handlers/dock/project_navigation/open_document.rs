@@ -194,7 +194,8 @@ fn open_project_tree_document(
     if filename.ends_with(".snxsch") {
         let title = Signex::document_title(&file_path);
         // If we parked an engine for this file (closed while dirty),
-        // restore it instead of reparsing — Altium parity. Re-parsing
+        // restore it instead of reparsing, so reopening shows the unsaved
+        // edits the user closed it with. Re-parsing
         // would silently discard the user's in-memory edits, which is
         // exactly what the dirty mark exists to prevent.
         if app.document_state.engines.contains_key(&file_path)

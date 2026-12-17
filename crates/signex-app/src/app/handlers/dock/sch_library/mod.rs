@@ -152,7 +152,7 @@ fn handle_dock_sch_library_message(
         PanelMsg::FpEditorSetSelectedPadRotation { idx, value } => {
             app.fp_editor_set_selected_pad_rotation(*idx, value.clone())
         }
-        // v0.20 — Altium-parity Pad Properties / Pad Stack / Pad
+        // v0.20 — the Pad Properties / Pad Stack / Pad
         // Features form for the next placed pad. Each handler
         // mutates the matching slice of `editor.gui.state.next_pad_defaults`
         // (and its `stack` sub-struct) so the next placement
