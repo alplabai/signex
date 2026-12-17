@@ -501,8 +501,13 @@ Signex Standard profile) hides or shows them on every sheet.
   never reach a print or an export.
 
 **Properties ▸ Design notes** lists the blocks of the selected part's badge,
-each with its kind, title, status and date, and Open in notebook; a row
-opens the notebook at its block.
+with their count in the header, each with its id (its kind when it has
+none), title, result, status, owner and date, and Open in notebook; a row
+opens the notebook at its block (#3470). A block's result is what a
+calculation computed or a measurement with one reading measured, with its
+unit (`3.31 V`), and its Pass, Warn or Fail; a measurement with a verdict
+leaves its status out. A command's answer carries the block's `owner` and
+`result` when it has them.
 
 ## From the schematic to the notebook
 
@@ -609,10 +614,14 @@ design reads; with a sheet missing no reference is checked.
   Show in source and Update all act in the notebook tab
   (`DESIGN_NOTEBOOK_TAB.md`, "Margin lane"); from the schematic they say so
   in Messages.
-- A card's "Used in" and "Last measured", and a badge card's rows, name a
-  block by its title, else by its id (`MEAS-3.2`), else by its kind, so an
-  untitled block leaves no empty entry (question 18). A block listed in a
-  command's answer carries its `id` when it has one.
+- A card's "Used in" and "Last measured" name a block by its title, else
+  by its id (`MEAS-3.2`), else by its kind, so an untitled block leaves no
+  empty entry (question 18). A block listed in a command's answer carries
+  its `id` when it has one.
+- A badge's hover card heads with the part, its value and the block count
+  (`C15 · 22 µF · 2 blocks`; a net has no value), then each block as its
+  id (its kind when it has none), title, result, status and date, as
+  Design notes words them (#3470).
 - Typing `@` in the editor opens the **reference picker**: the parts, then
   the nets, whose name starts with what follows the `@`, then those that
   contain it; `U3.` lists the pins of U3. Picking one inserts the Typst

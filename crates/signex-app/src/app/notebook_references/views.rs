@@ -336,19 +336,68 @@ pub fn tone_label(i18n: &I18n, tone: BadgeTone) -> Localized {
     }
 }
 
-/// A Notebook badge's hover card: the part or net with the block count,
-/// what the colour says, one line per block (kind, title, status, date);
-/// a click opens the notebook at the first block.
+/// What a list row calls a block before its title: its id (`MEAS-009`),
+/// else its kind in words (#3470, mockup row 197).
+pub fn block_lead(i18n: &I18n, block: &BlockMention) -> String {
+    match &block.id {
+        Some(id) => id.to_string(),
+        None => crate::panels::annotations::kind_label(i18n, block.kind).into_string(),
+    }
+}
+
+/// The words after a block's title, each drawn as its own text (#3470,
+/// mockup row 197): what it gave (`3.31 V`, Pass), its status (left out
+/// for a measurement with a verdict, which the verdict says), its owner
+/// when `with_owner`, and its date.
+pub fn block_facts(i18n: &I18n, block: &BlockMention, with_owner: bool) -> Vec<String> {
+    use crate::panels::annotations::{status_label, verdict_text};
+    let mut facts = Vec::new();
+    let verdict = block.result.as_ref().and_then(|result| result.verdict);
+    if let Some(value) = block
+        .result
+        .as_ref()
+        .and_then(|result| result.value.clone())
+    {
+        facts.push(value);
+    }
+    if let Some(verdict) = verdict {
+        facts.push(verdict_text(i18n, verdict).into_string());
+    }
+    let says_status =
+        !(verdict.is_some() && block.kind == signex_notebook::AnnotationKind::Measurement);
+    if let Some(status) = block.status.filter(|_| says_status) {
+        facts.push(status_label(i18n, status).into_string());
+    }
+    if let Some(owner) = block.owner.as_deref().filter(|_| with_owner) {
+        facts.push(t!(i18n, ids::NOTEBOOK_BLOCK_OWNER, "owner" => owner).into_string());
+    }
+    if let Some(date) = block.date {
+        facts.push(date.to_string());
+    }
+    facts
+}
+
+/// A Notebook badge's hover card: the part with its value (`C15 · 22 µF`,
+/// `value`) or the net, with the block count, what the colour says, one
+/// line per block (id, title, result, date); a click opens the notebook at
+/// the first block.
 pub fn badge_card<'a>(
     badge: &'a Badge,
+    value: Option<&str>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, NotebookReferenceMsg> {
     let r = resolve(tokens);
-    let title = t!(
-        i18n, ids::NOTEBOOK_BADGE_CARD_TITLE,
-        "name" => badge.target.name(), "count" => badge.count()
-    );
+    let title = match value.filter(|value| !value.is_empty()) {
+        Some(value) => t!(
+            i18n, ids::NOTEBOOK_BADGE_CARD_TITLE_VALUE,
+            "name" => badge.target.name(), "value" => value, "count" => badge.count()
+        ),
+        None => t!(
+            i18n, ids::NOTEBOOK_BADGE_CARD_TITLE,
+            "name" => badge.target.name(), "count" => badge.count()
+        ),
+    };
     let mut column: Column<Element<'a, NotebookReferenceMsg>> = Column::new()
         .spacing(SP.xs)
         .width(Length::Fill)
@@ -383,7 +432,8 @@ pub fn badge_card<'a>(
 }
 
 /// One block of a badge card: the kind's icon on its colour box (#3398; a
-/// Hazard's dark glyph and edge on yellow), kind, title, status and date.
+/// Hazard's dark glyph and edge on yellow), the block's id (its kind when
+/// it has none), title, result and date (#3470).
 fn block_line<'a>(
     block: &'a BlockMention,
     i18n: &I18n,
@@ -402,29 +452,21 @@ fn block_line<'a>(
         .align_y(Alignment::Center)
         .push(mark)
         .push(
-            text(crate::panels::annotations::kind_label(i18n, block.kind))
+            text(UserText::new(block_lead(i18n, block)))
                 .size(TS.caption)
                 .color(r.ink3)
                 .boxed(),
         )
         .push(
-            text(UserText::new(block_name(i18n, block)))
+            text(UserText::new(block.title.trim()))
                 .size(TS.caption)
                 .color(ti(tokens.text))
                 .width(Length::Fill)
                 .boxed(),
         );
-    if let Some(status) = block.status {
+    for fact in block_facts(i18n, block, false) {
         line = line.push(
-            text(crate::panels::annotations::status_label(i18n, status))
-                .size(TS.caption)
-                .color(r.ink3)
-                .boxed(),
-        );
-    }
-    if let Some(date) = block.date {
-        line = line.push(
-            text(UserText::new(date.to_string()))
+            text(UserText::new(fact))
                 .size(TS.caption)
                 .color(r.ink3)
                 .boxed(),

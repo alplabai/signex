@@ -139,7 +139,8 @@ mod world;
 
 pub use annotation::{Annotation, AnnotationKind, Status};
 pub use badge::{
-    Badge, BadgeTarget, BadgeTone, BlockMention, BlockName, KindFlag, badge_of, badges, worst_tone,
+    Badge, BadgeTarget, BadgeTone, BlockMention, BlockName, BlockResult, KindFlag, badge_of,
+    badges, worst_tone,
 };
 pub use card::{
     CONTEXT_ACTIONS, CardAction, CardFacts, ReferenceCard, last_measurement, reference_card,

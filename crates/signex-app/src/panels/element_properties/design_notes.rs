@@ -1,6 +1,7 @@
-//! Properties ▸ Design notes of a selected part (mockup row 197): the
-//! notebook blocks about the part or its pins, each with its kind, title,
-//! status and date, and Open in notebook. A row opens the notebook at its
+//! Properties ▸ Design notes of a selected part (mockup row 197), with
+//! their count in the header: the notebook blocks about the part or its
+//! pins, each with its id (else its kind), title, result, status, owner
+//! and date, and Open in notebook. A row opens the notebook at its
 //! block; the section is left out when the notebook does not write about
 //! the part. The blocks are the part's Notebook badge
 //! (`signex_notebook::badges`).
@@ -13,7 +14,8 @@ use signex_widgets::theme_ext::annotation_kind_colour;
 use signex_widgets::{button, text};
 
 use crate::app::notebook_references::NotebookReferenceMsg;
-use crate::panels::annotations::{kind_label, status_label, tone};
+use crate::app::notebook_references::views::{block_facts, block_lead};
+use crate::panels::annotations::tone;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button, ti, tokens::resolve};
 
@@ -53,10 +55,11 @@ pub(super) fn push_design_notes_section<'a>(
         return col;
     }
     col.push(
-        ctx.collapsible(
+        ctx.collapsible_counted(
             DESIGN_NOTES_KEY,
             ids::PROPERTIES_SECTION_DESIGN_NOTES,
             &ctx.collapsed_sections,
+            blocks.len(),
             move || notes_column(ctx, blocks),
         )
         .boxed(),
@@ -83,8 +86,9 @@ fn notes_column<'a>(
     column.push(open)
 }
 
-/// One block: the kind in its colour and the title, then the status and
-/// the date. A click opens the notebook at the block.
+/// One block: its id in the kind's colour (the kind when it has no id)
+/// and the title, then its result, status, owner and date (#3470). A click
+/// opens the notebook at the block.
 fn note_row<'a>(ctx: &'a PanelContext, block: &'a BlockMention) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
     let kind_ink = annotation_kind_colour(tone(block.kind), &ctx.tokens);
@@ -92,7 +96,7 @@ fn note_row<'a>(ctx: &'a PanelContext, block: &'a BlockMention) -> Element<'a, P
         .spacing(SP.s)
         .align_y(Alignment::Center)
         .push(
-            text(kind_label(&ctx.i18n, block.kind))
+            text(UserText::new(block_lead(&ctx.i18n, block)))
                 .size(TS.caption)
                 .color(kind_ink)
                 .boxed(),
@@ -105,17 +109,9 @@ fn note_row<'a>(ctx: &'a PanelContext, block: &'a BlockMention) -> Element<'a, P
                 .boxed(),
         );
     let mut meta: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.s);
-    if let Some(status) = block.status {
+    for fact in block_facts(&ctx.i18n, block, true) {
         meta = meta.push(
-            text(status_label(&ctx.i18n, status))
-                .size(TS.caption)
-                .color(r.ink3)
-                .boxed(),
-        );
-    }
-    if let Some(date) = block.date {
-        meta = meta.push(
-            text(UserText::new(date.to_string()))
+            text(UserText::new(fact))
                 .size(TS.caption)
                 .color(r.ink3)
                 .boxed(),
@@ -187,6 +183,47 @@ mod tests {
         find(&texts, "Open");
         find(&texts, "2026-11-24");
         find(&texts, "Open in notebook");
+    }
+
+    /// #3470 (mockup row 197): a row is the block's id with its title,
+    /// result and owner, and the header counts the blocks.
+    #[test]
+    fn each_note_shows_its_id_result_and_owner_under_a_counted_header() {
+        let (blocks, problems) = signex_notebook::scan(
+            "#calculation(id: \"CALC-2.1\", title: [Output voltage], status: \"current\", result: 3.332, unit: \"V\")[#component(\"R7\")]\n\
+             #issue(id: \"ISS-004\", title: [Worst-case Vout], status: \"open\", owner: \"j.berg\")[#component(\"R7\")]\n\
+             #measurement(id: \"MEAS-007\", title: [+3V3 DC], date: \"2026-11-24\", target: component(\"R7\"), value: 3.31, unit: \"V\", limit: (min: 1, max: 10))\n",
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        let mut ctx = ctx();
+        ctx.notebook_badges = Arc::new(signex_notebook::badges([(
+            "design.snxnbk",
+            blocks.as_slice(),
+        )]));
+        let texts = lay_out_texts(section(&ctx, "R7"), WINDOW);
+        for expected in [
+            "3",
+            "CALC-2.1",
+            "Output voltage",
+            "3.332\u{2009}V",
+            "Up to date",
+            "ISS-004",
+            "Worst-case Vout",
+            "Open",
+            "owner j.berg",
+            "MEAS-007",
+            "3.31\u{2009}V",
+            "Pass",
+            "2026-11-24",
+        ] {
+            let found = texts
+                .iter()
+                .any(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == expected);
+            assert!(found, "no {expected:?}: {texts:?}");
+        }
+        for kind in ["Calculation", "Issue", "Measurement"] {
+            assert!(texts.iter().all(|t| t.text != kind), "{kind}: {texts:?}");
+        }
     }
 
     #[test]

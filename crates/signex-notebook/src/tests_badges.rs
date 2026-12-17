@@ -18,6 +18,8 @@ fn mention(kind: AnnotationKind, status: Option<Status>, verdict: Option<Verdict
         failing: verdict == Some(Verdict::Fail),
         verdict,
         superseded: false,
+        owner: None,
+        result: None,
     }
 }
 
@@ -331,4 +333,37 @@ fn supersedes_with_a_duplicate_id_marks_first_then_keeps_the_worse_copy() {
         BadgeTone::Notes,
         "the Warn copy keeps it blue"
     );
+}
+
+/// #3470 (mockup row 197): a block mention carries what a calculation or
+/// a one-reading measurement gave, with its verdict, and who owns an
+/// issue, for the hover card and Properties ▸ Design notes.
+#[test]
+fn a_mention_carries_its_result_and_owner() {
+    let source = "#calculation(id: \"CALC-2.1\", title: [Output voltage], target: (3.30, 10%), result: 3.332, unit: \"V\")[#component(\"R7\")]\n\
+#measurement(id: \"MEAS-007\", target: component(\"R7\"), value: 3.31, unit: \"V\", limit: (min: 1, max: 10))\n\
+#issue(id: \"ISS-004\", title: [Worst-case output], status: \"open\", owner: \"j.berg\")[#component(\"R7\")]\n";
+    let (found, problems) = scan(source);
+    assert!(problems.is_empty(), "{problems:?}");
+    let all = badges([("design.snxnbk", found.as_slice())]);
+    let badge = badge_of(&all, &BadgeTarget::Part("R7".into())).expect("R7");
+    let [calc, meas, issue] = badge.blocks.as_slice() else {
+        panic!("three blocks: {:?}", badge.blocks);
+    };
+    let result = |b: &BlockMention| {
+        b.result
+            .as_ref()
+            .map(|r| (r.value.clone().unwrap_or_default(), r.verdict))
+    };
+    assert_eq!(
+        result(calc),
+        Some(("3.332\u{2009}V".into(), Some(Verdict::Pass)))
+    );
+    assert_eq!(
+        result(meas),
+        Some(("3.31\u{2009}V".into(), Some(Verdict::Pass)))
+    );
+    assert_eq!(result(issue), None);
+    assert_eq!(issue.owner.as_deref(), Some("j.berg"));
+    assert_eq!(calc.owner, None);
 }

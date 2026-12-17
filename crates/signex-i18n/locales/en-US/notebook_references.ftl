@@ -144,3 +144,34 @@ notebook-badge-menu-title = { $name } · { $count ->
         [one] 1 block
        *[other] { $count } blocks
     }
+## Block ids, results and owners (#3470, mockup rows 196 and 197)
+# A badge card's title for a part with a value: "C15 · 22 µF · 2 blocks".
+notebook-badge-card-title-value = { $name } · { $value } · { $count ->
+        [one] 1 block
+       *[other] { $count } blocks
+    }
+# Who owns a block, in Properties > Design notes.
+notebook-block-owner = owner { $owner }
+# A stale card's Part row: the stored id, shortened, and the part's value.
+notebook-card-part = Part
+notebook-card-same-part-id = same part, id { $id }
+notebook-card-same-part-id-value = same part, id { $id }, { $value }
+# A stale card's uses on the shown preview page out of all of them.
+notebook-card-in-this-page = In this page
+notebook-card-page-uses = { $shown } of { $count ->
+        [one] 1 use
+       *[other] { $count } uses
+    }
+# The status bar on a sheet: the notebook blocks about the one selected
+# part, and the sheet's badges while they show.
+notebook-status-selection-blocks = { $name } · { $count ->
+        [one] 1 notebook block
+       *[other] { $count } notebook blocks
+    }
+notebook-status-badges = Notebook badges on · { $parts ->
+        [one] 1 part
+       *[other] { $parts } parts
+    } and { $nets ->
+        [one] 1 net
+       *[other] { $nets } nets
+    } carry notes on this sheet
