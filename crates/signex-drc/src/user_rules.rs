@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use signex_types::net_class::{NetClass, first_matching_class, glob_matches};
 use signex_types::pcb::PcbBoard;
+use signex_types::schematic::same_net_name;
 use signex_types::violation::Severity;
 
 use pcb_geom::ItemRef;
@@ -161,7 +162,9 @@ impl ScopedRule {
         };
         let (nets, sides) = match &rule.nets {
             NetScope::Board => (None, None),
-            NetScope::Net(net) => (Some(collect(&|name: &str| net == name)), None),
+            // By join key, as labels join (#3682): `net == "VCC"` covers a
+            // board net saved as " VCC ".
+            NetScope::Net(net) => (Some(collect(&|name: &str| same_net_name(net, name))), None),
             NetScope::Pattern(glob) => {
                 (Some(collect(&|name: &str| glob_matches(glob, name))), None)
             }

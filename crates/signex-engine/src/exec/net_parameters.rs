@@ -18,6 +18,23 @@ fn pair() -> PatchPair {
     }
 }
 
+/// The key `net`'s list is stored under: `net` itself, else a stored key of
+/// the same join key (#3682), so an edit on the net shown as `" VCC "`
+/// changes the list saved under VCC and never renames it.
+fn stored_net_key(
+    stored: &std::collections::BTreeMap<String, Vec<NetParameter>>,
+    net: String,
+) -> String {
+    if stored.contains_key(&net) {
+        return net;
+    }
+    stored
+        .keys()
+        .find(|key| signex_types::schematic::same_net_name(key, &net))
+        .cloned()
+        .unwrap_or(net)
+}
+
 fn not_found(net: &str, name: &str) -> EngineError {
     EngineError::NetParameterNotFound {
         net: net.to_string(),
@@ -317,6 +334,7 @@ impl Engine {
                 if !signex_net::is_user_named_net(&self.document, &net) {
                     return Err(EngineError::UnnamedNet { net });
                 }
+                let net = stored_net_key(&self.document.net_parameters, net);
                 let exists = self
                     .document
                     .net_parameters
@@ -340,6 +358,7 @@ impl Engine {
                 value,
             } => self.update_net_parameter(before, net, name, new_name, value),
             Command::RemoveNetParameter { net, name } => {
+                let net = stored_net_key(&self.document.net_parameters, net);
                 let rows = self
                     .document
                     .net_parameters
@@ -377,6 +396,7 @@ impl Engine {
         {
             return Err(EngineError::InvalidNetParameter);
         }
+        let net = stored_net_key(&self.document.net_parameters, net);
         let rows = self
             .document
             .net_parameters

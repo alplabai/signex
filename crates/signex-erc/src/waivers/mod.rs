@@ -10,6 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use signex_types::schematic::same_net_name;
+
 use crate::Violation;
 
 pub mod violation;
@@ -74,14 +76,24 @@ pub fn partition_waived(
     let mut kept = Vec::new();
     let mut waived = Vec::new();
     for v in violations {
-        match waiver_key(&v) {
-            Some((rule, net)) if waivers.get(&rule).is_some_and(|nets| nets.contains(&net)) => {
-                waived.push((v, (rule, net)));
-            }
-            _ => kept.push(v),
+        match waiver_key(&v).and_then(|(rule, net)| {
+            let saved = waived_as(waivers.get(&rule)?, &net)?;
+            Some((rule, saved))
+        }) {
+            Some(key) => waived.push((v, key)),
+            None => kept.push(v),
         }
     }
     (kept, waived)
+}
+
+/// The waived net name of `nets` that is `net` by join key (#3682), as
+/// saved: a net shown as `" VCC "` stays waived by a waiver saved for VCC.
+fn waived_as(nets: &BTreeSet<String>, net: &str) -> Option<String> {
+    if nets.contains(net) {
+        return Some(net.to_string());
+    }
+    nets.iter().find(|n| same_net_name(n, net)).cloned()
 }
 
 #[cfg(test)]
@@ -162,6 +174,19 @@ mod tests {
         let (kept, hidden) = split_waived(vec![net_violation("r", "NEW")], &w);
         assert_eq!(kept.len(), 1);
         assert!(hidden.is_empty());
+    }
+
+    /// #3682: a net that a padded label joined shows as " VCC "; the waiver
+    /// saved for VCC still hides its finding and is counted under VCC.
+    #[test]
+    fn a_waiver_matches_by_join_key_and_reports_its_saved_name() {
+        let mut w = NetWaivers::new();
+        set_waived(&mut w, "user::r", "VCC", true);
+        set_waived(&mut w, "user::r", "TX_CH1", true);
+        let all = vec![net_violation("r", " VCC "), net_violation("r", "TX _CH1")];
+        let (kept, hidden) = split_waived(all, &w);
+        assert_eq!(kept.len(), 1, "inner spaces still tell names apart");
+        assert_eq!(hidden[&("user::r".into(), "VCC".into())], 1);
     }
 
     #[test]

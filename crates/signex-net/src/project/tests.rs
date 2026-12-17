@@ -7,6 +7,7 @@ mod components;
 mod cross_refs;
 mod instances;
 mod net_members;
+mod padded_labels;
 use crate::build_netlist;
 use signex_types::schematic::{
     ChildSheet, FillType, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, SheetPin,

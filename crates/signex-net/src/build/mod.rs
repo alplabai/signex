@@ -21,7 +21,7 @@ use std::hash::BuildHasher;
 use signex_types::designator::compare_references;
 use signex_types::net::{Net, NetId, Netlist, Terminal};
 use signex_types::schematic::{
-    InstancePath, Label, LabelType, Point, SchematicSheet, net_label_name, pin_tips,
+    InstancePath, Label, LabelType, Point, SchematicSheet, net_join_key, net_label_name, pin_tips,
 };
 use uuid::Uuid;
 
@@ -423,7 +423,8 @@ impl SheetConnectivity {
     /// label to the wire it sits on (endpoint or interior, via
     /// [`root_of_anchored`](Self::root_of_anchored)), then merge net roots that
     /// share a same-name label whose kind joins by name — `Global`, `Power`,
-    /// local `Net`. `Hierarchical` is excluded: it binds to a parent sheet's
+    /// local `Net`. Names join by [`net_join_key`] (surrounding whitespace
+    /// dropped, #3682). `Hierarchical` is excluded: it binds to a parent sheet's
     /// pins, not to same-name peers, and is left to cross-sheet stitching.
     ///
     /// Labels arrive as plain `(position, kind, text)` tuples so consumers
@@ -444,15 +445,16 @@ impl SheetConnectivity {
         let mut name_root: HashMap<&'a str, Key> = HashMap::new();
         for (pos, kind, text) in labels {
             let root = self.root_of_anchored_in(&pos, &index);
-            if net_label_name(text).is_none()
-                || !matches!(kind, LabelType::Global | LabelType::Power | LabelType::Net)
-            {
+            let Some(key) = net_join_key(text) else {
+                continue;
+            };
+            if !matches!(kind, LabelType::Global | LabelType::Power | LabelType::Net) {
                 continue;
             }
-            match name_root.get(text) {
+            match name_root.get(key) {
                 Some(&existing) => uf_union(&mut self.parent, root, existing),
                 None => {
-                    name_root.insert(text, root);
+                    name_root.insert(key, root);
                 }
             }
         }
@@ -499,25 +501,29 @@ impl SheetConnectivity {
         let index = SegmentIndex::new(segments);
         let mut name_root: HashMap<&'a str, Key> = HashMap::new();
         for (pos, kind, text) in labels {
-            if net_label_name(text).is_none()
-                || !matches!(kind, LabelType::Global | LabelType::Power)
-            {
+            let Some(key) = net_join_key(text) else {
+                continue;
+            };
+            if !matches!(kind, LabelType::Global | LabelType::Power) {
                 continue;
             }
             let root = self.root_of_anchored_in(&pos, &index);
-            match name_root.get(text) {
+            match name_root.get(key) {
                 Some(&existing) => uf_union(&mut self.parent, root, existing),
                 None => {
-                    name_root.insert(text, root);
+                    name_root.insert(key, root);
                 }
             }
         }
         for (pos, value) in ports {
+            let Some(key) = net_join_key(value) else {
+                continue;
+            };
             let root = uf_find(&mut self.parent, pt_key(&pos));
-            match name_root.get(value) {
+            match name_root.get(key) {
                 Some(&existing) => uf_union(&mut self.parent, root, existing),
                 None => {
-                    name_root.insert(value, root);
+                    name_root.insert(key, root);
                 }
             }
         }

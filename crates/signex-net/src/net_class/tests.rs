@@ -129,6 +129,16 @@ fn every_net_of_the_netlist_is_a_member_even_without_a_wire_or_second_on_one() {
     assert!(!netlist_has_net(&netlist, "NOPE"));
 }
 
+/// #3682: the net shown as " VCC " is the net a class saved as VCC holds.
+#[test]
+fn a_padded_net_name_is_the_net_of_its_trimmed_name() {
+    let netlist = Netlist {
+        nets: vec![net(1, " VCC ", &[]), net(2, "TX _CH1", &[])],
+    };
+    assert!(netlist_has_net(&netlist, "VCC"));
+    assert!(!netlist_has_net(&netlist, "TX_CH1"));
+}
+
 #[test]
 fn a_shared_element_is_named_by_the_net_whose_style_is_drawn() {
     let shared = Uuid::from_u128(1);

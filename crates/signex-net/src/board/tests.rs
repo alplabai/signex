@@ -811,6 +811,38 @@ fn a_renamed_net_renames_kept_pads_and_zones_and_undoes() {
     assert_eq!(pcb.zones[0].net_name, "OLD");
 }
 
+/// #3682: a schematic net shown as `" VCC "` (a padded label joined VCC)
+/// keeps the board net's saved name VCC, so rules and classes saved for it
+/// still match; a new board net takes the schematic spelling.
+#[test]
+fn a_padded_spelling_of_a_board_net_keeps_its_saved_name() {
+    let mut pcb = board(vec![footprint("U1", &["1"]), footprint("U2", &["1"])]);
+    pcb.nets.push(NetDef {
+        number: 4,
+        name: "VCC".to_string(),
+    });
+    pcb.footprints[0].pads[0].net = Some(PadNet {
+        number: 4,
+        name: "VCC".to_string(),
+    });
+    let netlist = Netlist {
+        nets: vec![
+            net(1, " VCC ", vec![terminal("U1", "1")]),
+            net(2, " GND ", vec![terminal("U2", "1")]),
+        ],
+    };
+
+    link_footprints(&mut pcb, &netlist);
+    assign_pad_nets(&netlist, &pcb, &SymbolPadKey::for_board(&pcb))
+        .edit
+        .apply(&mut pcb);
+    let vcc = pad_net(&pcb, "U1", "1").expect("assigned");
+    assert_eq!((vcc.number, vcc.name.as_str()), (4, "VCC"));
+    assert!(pcb.nets.iter().any(|n| n.number == 4 && n.name == "VCC"));
+    let gnd = pad_net(&pcb, "U2", "1").expect("assigned");
+    assert_eq!(gnd.name, " GND ");
+}
+
 mod link_tests;
 mod lock_tests;
 mod pin_map_tests;

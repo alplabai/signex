@@ -146,8 +146,13 @@ impl Signex {
             return false;
         }
         let held = self.document_state.edit_engine().is_some_and(|engine| {
-            let rows = engine.document().net_parameters.get(&old.net);
-            rows.is_some_and(|rows| rows.iter().any(|row| &row.name == stored))
+            // Stored under the net's join key too (#3682): the engine edits
+            // the list saved under VCC for the net shown as " VCC ".
+            let params = &engine.document().net_parameters;
+            params
+                .iter()
+                .filter(|(net, _)| signex_types::schematic::same_net_name(net, &old.net))
+                .any(|(_, rows)| rows.iter().any(|row| &row.name == stored))
         });
         if !held {
             return false;

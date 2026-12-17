@@ -9,7 +9,8 @@
 //! A class lists member nets two ways, and a net belongs to the class when
 //! either matches:
 //!
-//! - [`NetClass::nets`] — exact net names, compared case-sensitively;
+//! - [`NetClass::nets`] — exact net names, compared case-sensitively and
+//!   without surrounding whitespace (the key labels join by, #3682);
 //! - [`NetClass::patterns`] — glob patterns over the net name. Two wildcards
 //!   only: `*` matches any run of characters (including none) and `?`
 //!   matches exactly one. Everything else is literal and the whole name must
@@ -32,6 +33,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::project::UnknownJson;
+use crate::schematic::{net_join_key, same_net_name};
 use crate::theme::Color;
 
 /// The pick-list entry that stands for "no class" in a net label's Net Class
@@ -168,10 +170,16 @@ impl NetClass {
         self.diff_pair_width = rules.diff_pair_width;
     }
 
-    /// Whether `net_name` is a member, by exact name or by pattern.
+    /// Whether `net_name` is a member, by name or by pattern. Names compare by
+    /// [`net_join_key`], as labels join (#3682): a net shown as `" VCC "`
+    /// is in a class saved with `VCC`.
     pub fn contains_net(&self, net_name: &str) -> bool {
-        self.nets.iter().any(|n| n == net_name)
-            || self.patterns.iter().any(|p| glob_matches(p, net_name))
+        let key = net_join_key(net_name).unwrap_or(net_name);
+        self.nets.iter().any(|n| same_net_name(n, net_name))
+            || self
+                .patterns
+                .iter()
+                .any(|p| glob_matches(p, net_name) || glob_matches(p, key))
     }
 }
 

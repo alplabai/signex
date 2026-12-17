@@ -26,8 +26,10 @@ are qualified by the sheet that wins.
 
 A label whose text is empty or only whitespace, or a power port whose value is,
 is no name at all: it names no net and joins nothing, and a net with no other
-name gets the auto `N$<id>` name (#3676). A padded name such as `" VCC "` is
-kept as written.
+name gets the auto `N$<id>` name (#3676). Names join without their
+surrounding whitespace, so `" VCC "` and `VCC` are one net (inner spaces still
+count), while the label keeps its text as written and the net shows the
+spelling the rule above picks (#3682).
 
 ## Aliases still join
 

@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 
 use signex_types::net::Netlist;
-use signex_types::schematic::{LabelType, SchematicSheet};
+use signex_types::schematic::{LabelType, SchematicSheet, same_net_name};
 use uuid::Uuid;
 
 /// One parameter of a net, as the project reads it.
@@ -29,10 +29,11 @@ pub struct NetParameterRow {
 /// the project netlist; a local label's net stays on its sheet.
 fn names_net_globally(sheet: &SchematicSheet, net: &str) -> bool {
     sheet.labels.iter().any(|label| {
-        label.text == net && matches!(label.label_type, LabelType::Global | LabelType::Power)
+        same_net_name(&label.text, net)
+            && matches!(label.label_type, LabelType::Global | LabelType::Power)
     }) || crate::build::name_carrying_ports(sheet)
         .into_iter()
-        .any(|(_, value)| value == net)
+        .any(|(_, value)| same_net_name(value, net))
 }
 
 /// The parameters of net `net` seen from sheet `here`, over `sheets` given
@@ -58,7 +59,14 @@ pub fn net_parameter_rows<'a>(
         if !shared(sheet_name, sheet) {
             continue;
         }
-        for parameter in sheet.net_parameters.get(net).into_iter().flatten() {
+        // Stored keys stay as saved; a key of the same join key is this net
+        // (#3682), so " VCC " reads the rows saved under VCC.
+        let lists = sheet
+            .net_parameters
+            .iter()
+            .filter(|(key, _)| same_net_name(key, net))
+            .flat_map(|(_, list)| list);
+        for parameter in lists {
             let winner = rows
                 .iter()
                 .find(|row| row.name == parameter.name && row.overridden_by.is_none())
@@ -190,7 +198,11 @@ pub fn carried_names(
 ) -> Vec<(String, String)> {
     before
         .iter()
-        .filter(|net| wanted(&net.name) && !after.iter().any(|a| a.name == net.name))
+        .filter(|net| {
+            // A net still named by the same join key keeps its list where
+            // it is: a padded spelling joining it is no rename (#3682).
+            wanted(&net.name) && !after.iter().any(|a| same_net_name(&a.name, &net.name))
+        })
         .filter_map(|net| {
             let (overlap, target) = after
                 .iter()
@@ -364,5 +376,28 @@ mod tests {
             carried_names(&before, &after, |name| name == "B"),
             [("B".to_string(), "B2".to_string())]
         );
+    }
+
+    /// #3682: a padded label joining VCC shows the net as " VCC ", but the
+    /// rows stay stored under VCC and are read under either spelling.
+    #[test]
+    fn a_padded_spelling_keeps_and_reads_the_rows_saved_under_the_name() {
+        let before = members(vec![net("VCC", &[1]), net(" VCC ", &[2])]);
+        let after = members(vec![net(" VCC ", &[1, 2])]);
+        assert!(carried_names(&before, &after, |_| true).is_empty());
+
+        let root = sheet_with("VCC", LabelType::Global, vec![row("V", "3.3")]);
+        let mut leaf = sheet_with(" VCC ", LabelType::Global, Vec::new());
+        leaf.net_parameters.clear();
+        let sheets = [("root.snxsch", &root), ("leaf.snxsch", &leaf)];
+        for here in ["root.snxsch", "leaf.snxsch"] {
+            assert_eq!(
+                shown(&net_parameter_rows(" VCC ", here, sheets)),
+                [("root.snxsch", "V", "3.3", None)],
+                "from {here}"
+            );
+        }
+        let tx = sheet_with("TX_CH1", LabelType::Global, vec![row("Z", "50")]);
+        assert!(net_parameter_rows("TX _CH1", "a", [("a", &tx)]).is_empty());
     }
 }

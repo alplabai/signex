@@ -11,6 +11,7 @@ mod incremental;
 mod incremental_harness;
 mod index_equivalence;
 mod multiple_names;
+mod padded_labels;
 mod pin_contact_and_power;
 mod placement_contacts;
 mod placement_intent;

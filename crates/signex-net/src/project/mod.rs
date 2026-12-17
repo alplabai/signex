@@ -40,8 +40,8 @@ use signex_types::designator::compare_references;
 use signex_types::net::{Net, NetId, Netlist, Terminal};
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::{
-    ChannelOccurrence, InstancePath, Label, LabelType, Point, SchematicSheet, net_label_name,
-    normalize_port_name,
+    ChannelOccurrence, InstancePath, Label, LabelType, Point, SchematicSheet, net_join_key,
+    net_label_name, normalize_port_name,
 };
 use uuid::Uuid;
 
@@ -410,22 +410,27 @@ fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Sti
     let mut l2: HashMap<L2, L2> = HashMap::new();
 
     // Rules 1 & 2: same-name Global/Power labels and power-port carriers join
-    // by bare name project-wide, through one shared name bucket.
+    // by bare name project-wide, through one shared name bucket keyed by
+    // `net_join_key` (#3682).
     let mut name_bucket: HashMap<String, L2> = HashMap::new();
     for (oid, a) in analyses.iter().enumerate() {
         for (root, labels) in &a.net_labels {
             for l in labels {
-                if net_label_name(&l.text).is_none()
-                    || !matches!(l.label_type, LabelType::Global | LabelType::Power)
-                {
+                let Some(key) = net_join_key(&l.text) else {
+                    continue;
+                };
+                if !matches!(l.label_type, LabelType::Global | LabelType::Power) {
                     continue;
                 }
-                bucket_join(&mut l2, &mut name_bucket, &l.text, (oid, *root));
+                bucket_join(&mut l2, &mut name_bucket, key, (oid, *root));
             }
         }
         for (root, values) in &a.power_by_root {
             for (v, ..) in values {
-                bucket_join(&mut l2, &mut name_bucket, v, (oid, *root));
+                let Some(key) = net_join_key(v) else {
+                    continue;
+                };
+                bucket_join(&mut l2, &mut name_bucket, key, (oid, *root));
             }
         }
     }
