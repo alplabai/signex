@@ -17,6 +17,8 @@ mod keymap_kept_draft_quit_tests;
 mod keymap_kept_draft_tests;
 #[cfg(test)]
 mod keymap_quit_keep_tests;
+#[cfg(test)]
+mod keymap_quit_recheck_tests;
 mod keymap_reload;
 #[cfg(test)]
 mod keymap_reload_tests;

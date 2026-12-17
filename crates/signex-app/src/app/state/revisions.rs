@@ -38,6 +38,13 @@ impl DocumentState {
         entry.1 = signex_engine::next_revision();
     }
 
+    /// The revision of the document at `path`; `None` when it has not
+    /// changed since boot. Call [`Self::track_document_revisions`] first to
+    /// count an engine or draft step of the current update.
+    pub(crate) fn document_revision(&self, path: &Path) -> Option<u64> {
+        (self.dirty_docs.revisions.get(path)).map(|(_, revision)| *revision)
+    }
+
     /// Whether an engine or a library draft is held at `path`.
     pub(crate) fn holds_document(&self, path: &Path) -> bool {
         self.held_state(path).is_some()

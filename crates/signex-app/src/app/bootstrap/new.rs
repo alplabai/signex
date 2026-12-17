@@ -535,6 +535,7 @@ impl Signex {
                 preferences_nav_search: String::new(),
                 preferences_keymap_recorder: None,
                 preferences_keymap_writing: None,
+                quit_wait_unsaved: None,
                 preferences_dirty: false,
                 rename_dialog: None,
                 remove_dialog: None,

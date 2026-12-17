@@ -75,6 +75,7 @@ pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod project_modules;
 mod project_task;
+mod quit_wait_unsaved;
 mod reference_policy;
 mod revisions;
 mod row_retable;
@@ -146,6 +147,7 @@ pub use placement::{
 };
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
+pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;
