@@ -338,3 +338,62 @@ fn the_command_line_run_opens_no_tab() {
     assert!(report_tab_index(&app, id).is_none());
     assert!(report_file(dir.path()).exists(), "the command writes");
 }
+
+/// Dialogs answered from the returned answers.
+fn answered(app: &mut Signex) -> crate::io_ports::HeadlessAnswers {
+    let answers = crate::io_ports::HeadlessAnswers::default();
+    app.ui_state.io.picker = crate::io_ports::Picker::Headless(answers.clone());
+    answers
+}
+
+/// Caner 2026-12-17 (row 201): Export PDF… on the report tab opens the
+/// save dialog; the path it names gets the compiled report as a PDF, and
+/// only then is anything written.
+#[test]
+fn export_pdf_writes_the_report_to_the_chosen_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    let texts = shown(&app, id);
+    assert!(has(&texts, "Export PDF…"), "on the toolbar: {texts:?}");
+    let answers = answered(&mut app);
+    let pdf = dir.path().join("out").join("report.pdf");
+    std::fs::create_dir_all(pdf.parent().unwrap()).unwrap();
+    answers.set("path", pdf.to_string_lossy());
+    send(&mut app, ReportTabMsg::ExportPdfPressed { project_id: id });
+    let bytes = std::fs::read(&pdf).expect("the PDF is written");
+    assert!(bytes.starts_with(b"%PDF"), "a PDF");
+    assert!(
+        !report_file(dir.path()).exists(),
+        "the report itself stays unsaved"
+    );
+}
+
+/// A cancelled save dialog writes nothing.
+#[test]
+fn a_cancelled_export_pdf_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    // No answer: the dialog is cancelled.
+    let _answers = answered(&mut app);
+    let before = files_under(dir.path());
+    send(&mut app, ReportTabMsg::ExportPdfPressed { project_id: id });
+    assert_eq!(files_under(dir.path()), before, "nothing written");
+}
+
+/// Every file under `dir`, sorted.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
