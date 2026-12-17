@@ -15,8 +15,8 @@ use typst::foundations::{Content, NativeElement as _, Smart, StyleChain};
 use typst::introspection::{Introspector as _, PagedPosition};
 use typst::layout::{Abs, Frame, FrameItem, Point, Size, Transform};
 use typst::model::{Destination, FigureElem, FigureKind};
-use typst::visualize::ImageElem;
 use typst::syntax::{FileId, LinkedNode, Side, SyntaxKind, VirtualRoot};
+use typst::visualize::ImageElem;
 use typst_ide::{IdeWorld, Jump};
 
 use crate::compile::CompiledNotebook;
