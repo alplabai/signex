@@ -219,6 +219,19 @@ impl Record {
         }
     }
 
+    /// Who owns the block: an Issue's, Decision's, Bug's, Hazard's or
+    /// Warning's `owner`.
+    pub fn owner(&self) -> Option<&str> {
+        match self {
+            Record::Issue(record) => record.owner.as_deref(),
+            Record::Decision(record) => record.owner.as_deref(),
+            Record::Bug(record) => record.owner.as_deref(),
+            Record::Hazard(record) => record.owner.as_deref(),
+            Record::Warning(record) => record.owner.as_deref(),
+            Record::Note(_) | Record::Calculation(_) | Record::Measurement(_) => None,
+        }
+    }
+
     /// The blocks this record names: an Issue's `from`, a Decision's
     /// `supersedes`, a Calculation's `inputs`.
     pub fn cites(&self) -> Vec<(Citation, &BlockId)> {

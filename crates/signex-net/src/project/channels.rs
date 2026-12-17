@@ -361,7 +361,8 @@ fn channel_net_text<'t>(
     text: &'t str,
     naming: &ChannelNaming,
 ) -> Cow<'t, str> {
-    if scope.shared.contains(text) {
+    // Entry names are stored trimmed; a padded label is the entry (#3682).
+    if normalize_port_name(text).is_some_and(|name| scope.shared.contains(name)) {
         Cow::Borrowed(text)
     } else {
         Cow::Owned(naming.net(text, &scope.channel))
@@ -641,4 +642,27 @@ pub(crate) fn compiled_occurrences(graph: &ProjectGraph) -> Vec<CompiledOccurren
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #3682: a padded label of a shared entry's name is that entry, read
+    /// as on the parent; another name takes the channel net format.
+    #[test]
+    fn a_padded_label_of_a_shared_entry_stays_shared() {
+        let scope = ChannelScope {
+            channel: ChannelOccurrence {
+                name: "CH1".into(),
+                index: 1,
+                number: 1,
+                of: 2,
+            },
+            shared: HashSet::from(["EN".to_string()]),
+        };
+        let naming = ChannelNaming::default();
+        assert_eq!(channel_net_text(&scope, " EN", &naming), " EN");
+        assert_ne!(channel_net_text(&scope, "FB", &naming), "FB");
+    }
 }

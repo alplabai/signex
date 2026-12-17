@@ -736,3 +736,14 @@ pcb-cut-kept-blanket-pours = Cut: { $count ->
 # not know (copied from a board of a later build): on this board they would
 # make every save fail.
 pcb-paste-unknown-dimensions = { $command }: { $count } dimensions of a kind this version does not know were left out. Paste them in the version that made them.
+
+# A copper arc a move refuses, named so it can be found on the board (#2725):
+# its net, its layer's name and its start point in mm ($x, $y).
+pcb-move-arc-on-net = the arc on net { $net } on { $layer } from ({ $x }, { $y }) mm
+pcb-move-arc-no-net = the arc with no net on { $layer } from ({ $x }, { $y }) mm
+# Why a move ($command) of vias or footprints changed nothing: an arc ending
+# on them ($arc, one of the two lines above) cannot follow (#2725).
+pcb-move-arc-collapses = { $command }: { $arc } would collapse onto its other end; nothing changed
+pcb-move-arc-flattens = { $command }: { $arc } would flatten into a straight line; nothing changed
+pcb-move-arc-grows = { $command }: { $arc } would grow to more than { $times } times its radius; nothing changed
+pcb-move-arc-out-of-range = { $command }: { $arc } would move past the largest board coordinate; nothing changed

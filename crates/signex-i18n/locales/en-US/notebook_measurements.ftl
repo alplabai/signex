@@ -72,3 +72,20 @@ notebook-failing-opened = Design Notebook: { $measurement } fails, so { $issue }
 ## One quantity at a time (#3390)
 # In the timeline header's quantity pick list: readings whose block names no quantity.
 notebook-timeline-quantity-unnamed = unnamed quantity
+
+## Chart axes (#3469)
+# A reading date under the timeline chart: $month is 1 to 12, $day the day of the month.
+notebook-timeline-date = { $month ->
+        [1] Jan
+        [2] Feb
+        [3] Mar
+        [4] Apr
+        [5] May
+        [6] Jun
+        [7] Jul
+        [8] Aug
+        [9] Sep
+        [10] Oct
+        [11] Nov
+       *[12] Dec
+    } { $day }

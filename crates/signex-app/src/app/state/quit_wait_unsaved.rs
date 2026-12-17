@@ -5,7 +5,8 @@
 //! that became unsaved or whose work changed, a board sketch the board owes
 //! that changed, or a newly kept shortcuts draft. What was already unsaved
 //! and unchanged was answered (Discard All) or there was nothing to answer,
-//! so the quit does not ask about it again.
+//! so the quit does not ask about it again. The Exit confirm keeps the same
+//! mark of what it shows, for its Discard All (#3996).
 
 use std::collections::HashMap;
 use std::path::PathBuf;

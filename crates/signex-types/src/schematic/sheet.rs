@@ -135,10 +135,10 @@ pub fn sheet_port_name(label_type: LabelType, text: &str) -> Option<&str> {
 }
 
 /// Canonical form of a sheet port / sheet pin name: surrounding whitespace is
-/// not part of the name, and a blank name is no name at all.
+/// not part of the name, and a blank name is no name at all: the
+/// [`net_join_key`](super::net_join_key) every net name joins by.
 pub fn normalize_port_name(text: &str) -> Option<&str> {
-    let trimmed = text.trim();
-    (!trimmed.is_empty()).then_some(trimmed)
+    super::net_join_key(text)
 }
 
 fn default_label_v_align() -> VAlign {

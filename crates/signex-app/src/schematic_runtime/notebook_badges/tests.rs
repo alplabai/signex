@@ -103,6 +103,23 @@ fn a_net_label_carries_its_net_flags() {
     assert!(net.foot[0] >= 60.0, "at the label's right edge");
 }
 
+/// #3682: labels `" VBUS"` and `VBUS` join one net, so both carry VBUS's
+/// flags and the status bar counts the net once.
+#[test]
+fn a_padded_label_carries_its_nets_flags_and_the_net_counts_once() {
+    let mut snapshot = sheet();
+    snapshot
+        .labels
+        .push(Label::new(" VBUS", Point::new(60.0, 30.0), LabelType::Net));
+    let placed = placed_badges(&snapshot, &badges(), &Designators::new(), 4.0);
+    let vbus = (placed.iter())
+        .filter(|b| b.target == BadgeTarget::Net("VBUS".into()))
+        .count();
+    assert_eq!(vbus, 2, "a flag on each label");
+    let counted = badged_on_sheet(&snapshot, &badges(), &Designators::new());
+    assert_eq!(counted, (1, 1), "U3 and the VBUS net");
+}
+
 /// Caner (2026-12-02): each flag takes its own kind's colour, or the
 /// status colour its own blocks give; no ranking across kinds.
 #[test]

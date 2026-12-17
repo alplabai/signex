@@ -160,8 +160,11 @@ impl Gesture {
                     self.dragging && canvas.marquee.get().is_none()
                 };
                 self.drop_press(canvas);
+                // The release is left uncaptured: nothing under the board
+                // acts on it, and the edge pan's listener then skips it
+                // (the link saw it first) (#3997).
                 if cancelled {
-                    return Some(canvas::Action::capture());
+                    return Some(canvas::Action::none());
                 }
                 let pos = cursor
                     .position()
@@ -195,7 +198,7 @@ impl Gesture {
                         mode: click_mode(self.modifiers),
                     }
                 };
-                Some(canvas::Action::publish(Message::PcbCanvas(msg)).and_capture())
+                Some(canvas::Action::publish(Message::PcbCanvas(msg)))
             }
             _ => None,
         }

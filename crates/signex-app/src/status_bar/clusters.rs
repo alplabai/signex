@@ -9,13 +9,13 @@ use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
 
-use super::Readout;
 use super::graphite::{
     BAR_GAP, BAR_PADDING, CLUSTER_GAP, PANELS_ICON, SP, TS, UNIT_COLUMN, X_COLUMN, Y_COLUMN,
     cursor_texts, footprint_grid_readout, grid_text, layer_label, layer_pill, mono_button,
     mono_message, mono_text, no_cursor_texts, panels_button, rule, selection_pill, snap_label,
     snap_pill, view_angle, zoom_text,
 };
+use super::{NotebookReadout, Readout};
 use crate::app::StatusBarRequest;
 use crate::kit::{bar_faces, svg_glyph};
 use crate::styles::tokens::resolve;
@@ -45,6 +45,9 @@ pub(super) enum Segment {
     Import,
     /// The running board STEP export's percent (#2498), a click cancels it.
     StepExport,
+    /// On a sheet, the notebook blocks about the selected part and the
+    /// sheet's badge summary (#3470, mockup row 197).
+    Notebook,
     /// The free room between the left and the right side, when no hint
     /// takes it.
     Spacer,
@@ -82,6 +85,9 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
         out.push(S::LayerPill);
     }
     out.push(S::Tool);
+    if r.surface.notebook.is_some() {
+        out.push(S::Notebook);
+    }
     if r.pending_git_commits > 0 {
         out.push(S::Saving);
     }
@@ -270,6 +276,7 @@ fn segment_view<'a>(
             StatusBarRequest::CancelStepExport,
         )
         .boxed(),
+        Segment::Notebook => notebook_cluster(r.surface.notebook.as_ref()?, tokens),
         Segment::Spacer => space::horizontal().boxed(),
         Segment::Variant => super::variant::segment(r.surface.variant.as_ref()?, tokens, i18n),
         Segment::Selection => button(mono_message(r.selection.clone()?, ink))
@@ -302,6 +309,29 @@ fn segment_view<'a>(
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
         Segment::Panels => panels(tokens, i18n),
     })
+}
+
+/// The notebook segment: the selected part's block count in the ink, the
+/// sheet's badge summary muted, each on one line.
+fn notebook_cluster<'a>(
+    notebook: &NotebookReadout,
+    tokens: &ThemeTokens,
+) -> Element<'a, StatusBarRequest> {
+    let inks = [ti(tokens.text), resolve(tokens).ink3];
+    let texts = [&notebook.selection, &notebook.badges];
+    texts
+        .into_iter()
+        .zip(inks)
+        .filter_map(|(shown, ink)| shown.clone().map(|shown| (shown, ink)))
+        .fold(Row::new().spacing(BAR_GAP), |cluster, (shown, ink)| {
+            cluster.push(
+                mono_message(shown, ink)
+                    .wrapping(iced::widget::text::Wrapping::None)
+                    .boxed(),
+            )
+        })
+        .align_y(iced::Alignment::Center)
+        .boxed()
 }
 
 /// X and Y in fixed, right-aligned columns, then the unit once; a click on
@@ -583,6 +613,7 @@ mod tests {
             missing_assets: 0,
             focused_pin: None,
             variant: None,
+            notebook: None,
         }
     }
 
@@ -889,5 +920,58 @@ mod tests {
             !has_fill(true, r.accent_soft),
             "the Dropdown pill is copper"
         );
+    }
+
+    /// #3470: the notebook segment sits on the left side, which clips, so
+    /// however narrow the window its long summary never moves the
+    /// selection, the zoom or Panels on the right.
+    #[test]
+    fn a_long_notebook_summary_never_pushes_the_right_side() {
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let notebook = NotebookReadout {
+            selection: Some(t!(
+                i18n, ids::NOTEBOOK_STATUS_SELECTION_BLOCKS,
+                "name" => "R7", "count" => 3
+            )),
+            badges: Some(t!(
+                i18n, ids::NOTEBOOK_STATUS_BADGES,
+                "parts" => 12, "nets" => 3
+            )),
+        };
+        let bar = |notebook: Option<NotebookReadout>| {
+            let mut r = readout(
+                None,
+                SurfaceReadout {
+                    notebook,
+                    ..SurfaceReadout::default()
+                },
+            );
+            r.selection = Some(t!(
+                i18n,
+                ids::PANELS_STATUS_BAR_SELECTION_KINDS,
+                "count" => 1,
+                "kinds" => "1 component"
+            ));
+            view(&r, &tokens, &i18n)
+        };
+        for width in [1440.0_f32, 900.0, 640.0] {
+            let size = iced::Size::new(width, 40.0);
+            let right = |texts: &[crate::layout_probe::LaidOutText]| {
+                texts
+                    .iter()
+                    .filter(|t| t.text.contains("1 component") || t.text.contains("Panels"))
+                    .map(|t| t.bounds)
+                    .collect::<Vec<_>>()
+            };
+            let with = crate::layout_probe::lay_out_texts(bar(Some(notebook.clone())), size);
+            let without = crate::layout_probe::lay_out_texts(bar(None), size);
+            assert!(
+                with.iter().any(|t| t.text.contains("Notebook badges on")),
+                "{width}: {with:?}"
+            );
+            assert_eq!(right(&with).len(), 2, "{width}: {with:?}");
+            assert_eq!(right(&with), right(&without), "{width}");
+        }
     }
 }

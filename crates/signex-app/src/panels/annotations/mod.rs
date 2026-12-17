@@ -224,6 +224,12 @@ pub struct AnnotationsState {
     pub placed_revisions: Vec<(PathBuf, u64)>,
     /// A board note to show once its board, being opened, is in view.
     pub pending_board_note: Option<PlacedKey>,
+    /// Each window's status-bar notebook segment, worked out in `update`
+    /// (#3470, #3946).
+    pub(crate) status_bars: std::collections::HashMap<
+        iced::window::Id,
+        crate::app::notebook_references::NotebookStatus,
+    >,
 }
 
 /// A kind chip: its count over every annotation and whether it is shown.
