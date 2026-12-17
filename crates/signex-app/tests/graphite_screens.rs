@@ -274,6 +274,26 @@ fn new_library(dir: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(file)
 }
 
+/// A blank A4 sheet `name` with its own id, written next to the sample
+/// project (outside its sheet list); returns its path.
+fn new_sheet(fx: &Fixture, name: &str) -> Result<PathBuf, String> {
+    let dir = fx
+        .sample
+        .parent()
+        .ok_or("the sample project has no folder")?;
+    let sheet = signex_types::schematic::SchematicSheet {
+        uuid: uuid::Uuid::now_v7(),
+        paper_size: "A4".into(),
+        ..Default::default()
+    };
+    let text = signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .map_err(|e| e.to_string())?;
+    let path = dir.join(name);
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 fn open_sample(app: &mut Signex, r: &mut iced::Renderer, fx: &Fixture) {
     settle_support::settle(app, Message::File(FileMsg::Opened(Some(fx.sample.clone()))));
     settle_support::settle(
@@ -586,17 +606,37 @@ fn screens() -> Vec<(&'static str, Build)> {
             Ok(())
         }),
         ("m23-clash", |app, r, fx| {
-            // Mockup row 23: the sheet renamed to the project file's name, so
-            // the field says the name is taken and Rename is withheld.
+            // Mockup row 23: the sheet renamed to another open sheet's name
+            // in its folder, so the field (stem "power", suffix ".snxsch")
+            // says the name is taken and Rename is withheld.
+            let power = new_sheet(fx, "power.snxsch")?;
             open_sample(app, r, fx);
+            settle_support::settle(app, Message::File(FileMsg::Opened(Some(power.clone()))));
+            if !app.document_state.tabs.iter().any(|tab| tab.path == power) {
+                return Err("power.snxsch did not open as a tab".into());
+            }
+            // Back to the sample sheet, so the canvas behind the dialog is it.
+            settle_support::settle(
+                app,
+                Message::File(FileMsg::Opened(Some(fx.sample.with_extension("snxsch")))),
+            );
+            let _ = draw(r, app);
             let key = tree_key(app, "linear-regulator.snxsch")?;
             tree_action(app, ProjectTreeAction::OpenRenameDialog(key));
             if app.ui_state.rename_dialog.is_none() {
                 return Err("the Rename dialog did not open".into());
             }
             let _ = app.update(Message::Rename(RenameMsg::BufferChanged(
-                "linear-regulator.snxprj".into(),
+                "power.snxsch".into(),
             )));
+            if app
+                .ui_state
+                .rename_dialog
+                .as_ref()
+                .is_none_or(|dialog| dialog.name_clash.is_none())
+            {
+                return Err("the Rename dialog does not say power.snxsch is taken".into());
+            }
             let _ = draw(r, app);
             Ok(())
         }),
