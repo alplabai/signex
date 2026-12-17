@@ -366,10 +366,7 @@ fn flood_warnings(app: &mut crate::app::Signex, renderer: &iced::Renderer) -> [u
 fn a_flooded_board_opened_after_a_warning_warns_again() {
     let renderer = crate::layout_probe::headless_renderer();
     let dir = tempfile::tempdir().expect("temp dir");
-    let mut app = crate::app::handlers::menu::export::tests::app_workspace(
-        &dir.path().to_string_lossy(),
-        &[],
-    );
+    let mut app = crate::app::app_workspace(&dir.path().to_string_lossy(), &[]);
     for name in ["first.snxpcb", "second.snxpcb"] {
         let board: signex_types::pcb::PcbBoard =
             serde_json::from_value(serde_json::json!({ "uuid": Uuid::now_v7() })).expect("a board");
