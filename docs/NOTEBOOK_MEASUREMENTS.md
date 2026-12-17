@@ -108,8 +108,9 @@ lane starts again from its card or its newest reading.
 The lane's chart (mockup row 199, `notebook_measurements/views/chart.rs`)
 joins the dated readings oldest to newest against the limit (dashed,
 captioned above the chart) and the computed value, whose label
-(`computed 16.7`) sits on its line at the right end of the plot, under
-the line or over it when under would leave the plot (Caner 2026-12-17).
+(`computed 16.7`) sits on its line at the right end of the plot: under
+the line, over it, or ending left of the newest dot, the first of these
+inside the plot and clear of every dot (Caner 2026-12-17).
 The point values keep clear of that label. Its value axis carries round values (a 1, 2 or 5 step)
 with a faint dotted grid line across the plot at each, and its time axis
 the date of each reading day; dates too close to read apart drop out, the

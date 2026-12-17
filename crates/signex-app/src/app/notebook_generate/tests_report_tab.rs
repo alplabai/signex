@@ -339,10 +339,11 @@ fn the_command_line_run_opens_no_tab() {
     assert!(report_file(dir.path()).exists(), "the command writes");
 }
 
-/// Dialogs answered from the returned answers.
+/// Dialogs answered from the returned answers: the ports of a headless
+/// run (ADR-0006 N12), the project confined as such a run confines it.
 fn answered(app: &mut Signex) -> crate::io_ports::HeadlessAnswers {
     let answers = crate::io_ports::HeadlessAnswers::default();
-    app.ui_state.io.picker = crate::io_ports::Picker::Headless(answers.clone());
+    app.configure_headless(answers.clone());
     answers
 }
 
@@ -366,6 +367,64 @@ fn export_pdf_writes_the_report_to_the_chosen_file() {
         !report_file(dir.path()).exists(),
         "the report itself stays unsaved"
     );
+}
+
+/// The report Export PDF… was pressed on is the one exported: a
+/// Regenerate that lands while the dialog is up (its compile not in yet)
+/// neither swaps the report nor swallows the export.
+#[test]
+fn a_regenerate_during_the_dialog_still_exports_the_report_pressed_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    let answers = answered(&mut app);
+    let pdf = dir.path().join("pressed.pdf");
+    answers.set("path", pdf.to_string_lossy());
+    let pressed = app.update(ReportTabMsg::ExportPdfPressed { project_id: id }.into());
+    // As a landed Regenerate leaves the tab until its compile is in.
+    let tab = app.ui_state.notebook_generate.reports.get_mut(&id).unwrap();
+    tab.compiled = None;
+    tab.generation += 1;
+    settle(&mut app, pressed);
+    let bytes = std::fs::read(&pdf).expect("the PDF is written");
+    assert!(bytes.starts_with(b"%PDF"), "a PDF");
+}
+
+/// A PDF that could not be made is an export failure in the notice, in
+/// the catalog's words, not a failed Regenerate on the tab; also once the
+/// tab is closed.
+#[test]
+fn a_failed_report_pdf_is_an_export_failure_notice() {
+    use signex_i18n::RenderTranslatable as _;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    let failed = |app: &mut Signex| {
+        app.document_view.error_notice = None;
+        send(
+            app,
+            ReportTabMsg::ExportPdfBuilt {
+                path: dir.path().join("failed.pdf"),
+                result: std::sync::Arc::new(Err("no room".to_string())),
+            },
+        );
+        let notice = app
+            .document_view
+            .error_notice
+            .clone()
+            .expect("an export failure notice");
+        let detail = notice
+            .detail
+            .render_en_us()
+            .replace(['\u{2068}', '\u{2069}'], "");
+        assert_eq!(detail, "The PDF was not exported: no room");
+        assert!(!detail.contains("regenerated"), "{detail}");
+    };
+    failed(&mut app);
+    assert_eq!(
+        app.ui_state.notebook_generate.reports[&id].problem, None,
+        "not a Regenerate problem"
+    );
+    app.ui_state.notebook_generate.reports.remove(&id);
+    failed(&mut app);
 }
 
 /// A cancelled save dialog writes nothing.

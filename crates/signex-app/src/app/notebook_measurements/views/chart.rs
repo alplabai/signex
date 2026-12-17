@@ -307,18 +307,52 @@ pub(crate) fn point_labels(
 
 /// The box of the computed line's label `text`, at the right end of the
 /// line at `line_y` (mockup row 199, moved there by the 2026-12-17
-/// ruling): under the line, or over it when under would pass the bottom of
-/// `area`.
-pub(crate) fn computed_label_box(line_y: f32, text: &str, area: Rectangle, size: f32) -> Rectangle {
-    let width = label_width(text, size);
-    let x = (area.x + area.width - LABEL_GAP - width).max(area.x);
+/// ruling). The first spot inside `area` that clears every box of `dots`
+/// (oldest first, as [`dot_box`] gives them): under the line, over it,
+/// then under and over it ending left of the newest dot. When none is
+/// clear, under the line (over it when under leaves the area).
+pub(crate) fn computed_label_box(
+    line_y: f32,
+    text: &str,
+    area: Rectangle,
+    size: f32,
+    dots: &[Rectangle],
+) -> Rectangle {
+    let size = Size::new(label_width(text, size), size);
+    let right_end = (area.x + area.width - LABEL_GAP - size.width).max(area.x);
     let under = line_y + LABEL_GAP;
-    let y = if under + size <= area.y + area.height {
-        under
-    } else {
-        (line_y - LABEL_GAP - size).max(area.y)
+    let over = line_y - LABEL_GAP - size.height;
+    let mut spots = vec![(right_end, under), (right_end, over)];
+    if let Some(newest) = dots.last() {
+        let left_of = newest.x - LABEL_GAP - size.width;
+        spots.extend([(left_of, under), (left_of, over)]);
+    }
+    let boxes: Vec<Rectangle> = spots
+        .into_iter()
+        .map(|(x, y)| Rectangle::new(Point::new(x, y), size))
+        .collect();
+    let inside = |b: &Rectangle| {
+        b.x >= area.x
+            && b.y >= area.y
+            && b.x + b.width <= area.x + area.width
+            && b.y + b.height <= area.y + area.height
     };
-    Rectangle::new(Point::new(x, y), Size::new(width, size))
+    let clear = |b: &Rectangle| dots.iter().all(|dot| b.intersection(dot).is_none());
+    if let Some(spot) = boxes.iter().find(|b| inside(b) && clear(b)) {
+        return *spot;
+    }
+    match boxes.iter().take(2).find(|b| inside(b)) {
+        Some(spot) => *spot,
+        None => moved_into(boxes[0], area),
+    }
+}
+
+/// The box a point's dot takes, centred on `point`.
+pub(crate) fn dot_box(point: Point) -> Rectangle {
+    Rectangle::new(
+        Point::new(point.x - POINT_RADIUS, point.y - POINT_RADIUS),
+        Size::new(2.0 * POINT_RADIUS, 2.0 * POINT_RADIUS),
+    )
 }
 
 /// `spot` moved the least way into `area`; against its left and top edges
@@ -519,9 +553,18 @@ impl TimelineChart {
     fn draw_point_values(&self, frame: &mut Frame, plot: &Plot) {
         use alignment::{Horizontal, Vertical};
         let area = plot.area();
+        let dots: Vec<Rectangle> = self
+            .layout
+            .points
+            .iter()
+            .map(|(x, y, _)| dot_box(plot.at(*x, *y)))
+            .collect();
         let computed = self.layout.computed.zip(self.computed_label.as_deref());
         let taken: Vec<Rectangle> = computed
-            .map(|(y, text)| computed_label_box(plot.at(0.0, y).y, text, area, LABEL_SIZE))
+            .map(|(y, text)| {
+                let line_y = plot.at(0.0, y).y;
+                computed_label_box(line_y, text, area, LABEL_SIZE, &dots)
+            })
             .into_iter()
             .collect();
         if let (Some((_, text)), Some(spot)) = (computed, taken.first()) {

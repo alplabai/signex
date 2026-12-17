@@ -93,12 +93,12 @@ impl Signex {
             }
             M::CloseAnswered { project_id, answer } => self.answer_report_close(project_id, answer),
             M::ExportPdfPressed { project_id } => self.ask_report_pdf_path(project_id),
-            M::ExportPdfPathChosen { project_id, path } => self.build_report_pdf(project_id, path),
-            M::ExportPdfBuilt {
+            M::ExportPdfPathChosen {
                 project_id,
                 path,
-                result,
-            } => self.write_report_pdf(project_id, path, result),
+                notebook,
+            } => self.build_report_pdf(project_id, path, notebook),
+            M::ExportPdfBuilt { path, result } => self.write_report_pdf(path, result),
         }
     }
 

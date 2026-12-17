@@ -11,8 +11,8 @@ use signex_notebook::{NotebookSources, Reference};
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::chart::{
-    ChartInk, LABEL_SIZE, Mark, Plot, TimelineChart, computed_label_box, grid_rows, layout,
-    point_labels, point_value, spaced_dates,
+    ChartInk, LABEL_SIZE, Mark, Plot, TimelineChart, computed_label_box, dot_box, grid_rows,
+    layout, point_labels, point_value, spaced_dates,
 };
 use super::stale::{StaleActions, stale_card};
 use super::strip_counts;
@@ -122,7 +122,8 @@ fn the_timeline_lists_its_readings_newest_first_with_fail_and_stale() {
 }
 
 /// Caner 2026-12-17 (mockup row 199): the computed line's label sits at
-/// the line's right end inside the plot, and the point values keep clear
+/// the line's right end inside the plot, clear of the dots (left of the
+/// newest one when that is in the way), and the point values keep clear
 /// of it.
 #[test]
 fn the_computed_label_sits_at_the_right_end_of_its_line() {
@@ -130,7 +131,12 @@ fn the_computed_label_sits_at_the_right_end_of_its_line() {
     let plot = Plot::in_chart(CHART);
     let area = plot.area();
     let line_y = plot.at(0.0, laid.computed.expect("the computed line")).y;
-    let label = computed_label_box(line_y, "computed 16.7", area, LABEL_SIZE);
+    let dots: Vec<iced::Rectangle> = laid
+        .points
+        .iter()
+        .map(|(x, y, _)| dot_box(plot.at(*x, *y)))
+        .collect();
+    let label = computed_label_box(line_y, "computed 16.7", area, LABEL_SIZE, &dots);
     assert!(
         label.x >= area.x
             && label.y >= area.y
@@ -138,9 +144,16 @@ fn the_computed_label_sits_at_the_right_end_of_its_line() {
             && label.y + label.height <= area.y + area.height,
         "{label:?} leaves {area:?}"
     );
+    for dot in &dots {
+        assert!(
+            label.intersection(dot).is_none(),
+            "{label:?} covers {dot:?}"
+        );
+    }
+    let newest = dots.last().expect("a newest dot");
     assert!(
-        label.x + label.width > area.x + area.width - LABEL_SIZE,
-        "at the right end: {label:?} {area:?}"
+        label.x + label.width > newest.x - LABEL_SIZE,
+        "at the right end, by the newest dot: {label:?} {newest:?}"
     );
     assert!(
         (label.y - line_y).abs() <= LABEL_SIZE + LABEL_SIZE / 2.0,
@@ -158,6 +171,26 @@ fn the_computed_label_sits_at_the_right_end_of_its_line() {
             "{i} covers the computed label: {spot:?} {label:?}"
         );
     }
+}
+
+/// The newest value just under the computed line at its right end: the
+/// label does not cover the newest dot.
+#[test]
+fn the_computed_label_clears_the_newest_dot_just_under_its_line() {
+    let area = iced::Rectangle::new(iced::Point::ORIGIN, Size::new(280.0, 100.0));
+    let line_y = 50.0;
+    let newest = iced::Point::new(area.width - 6.0, line_y + 3.0);
+    let dots = [dot_box(iced::Point::new(60.0, 20.0)), dot_box(newest)];
+    let label = computed_label_box(line_y, "computed 16.7", area, LABEL_SIZE, &dots);
+    assert!(
+        label.intersection(&dots[1]).is_none(),
+        "{label:?} covers the newest dot"
+    );
+    assert!(label.intersection(&dots[0]).is_none(), "{label:?}");
+    assert!(
+        label.x >= area.x && label.x + label.width <= area.x + area.width,
+        "{label:?} leaves {area:?}"
+    );
 }
 
 /// #3390: with several quantities on the target the header names the
