@@ -30,7 +30,8 @@ The tab is read only: edits belong in `design.snxnbk`. It shows:
   writes the compile shown when it was pressed there as a PDF, all pages,
   through the export write path (a Regenerate during the dialog does not
   change what is exported); a cancel writes nothing, and the report stays
-  unsaved. A PDF that could not be made is an Export Failed notice. It
+  unsaved. A PDF that could not be made is an Export Failed notice, as is
+  a project closed while the dialog was open (nothing is written). It
   waits for a compile;
 - a banner: "Generated 14:20 from buck-3v3.snxprj rev B, variant Base.
   Unsaved: Save writes notebook/generated/design-report.snxnbk." (after

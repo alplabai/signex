@@ -228,4 +228,5 @@ define_ids! {
     NOTEBOOK_TAB_OUTLINE_ATTACHMENTS_FOLDER = "notebook-tab-outline-attachments-folder";
     NOTEBOOK_REPORT_EXPORT_PDF_TIP = "notebook-tab-report-export-pdf-tip";
     NOTEBOOK_REPORT_EXPORT_FAILED = "notebook-tab-report-export-failed";
+    NOTEBOOK_REPORT_EXPORT_PROJECT_CLOSED = "notebook-tab-report-export-project-closed";
 }
