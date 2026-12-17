@@ -161,6 +161,8 @@ fn reset_mode_ui(editor: &mut crate::app::FootprintDocument) {
     // and closes the sketch canvas overlays, so a hidden value edit
     // cannot keep the keyboard in another mode.
     editor.gui.state.sketch_overlay = Default::default();
+    // The Guides +'s menu and the guide it armed end with the mode (#2727).
+    editor.gui.state.guide_add.cancel();
 }
 
 fn toggle_placement_pause(editor: &mut crate::app::FootprintDocument) {
@@ -181,6 +183,8 @@ fn set_pads_tool(
     editor.gui.state.pads_tool = tool;
     // Picking another tool ends the Renumber Pads tool (mockup row 220).
     editor.gui.state.renumber = None;
+    // and drops a guide armed from the Guides +, as on the board (#2727).
+    editor.gui.state.guide_add.cancel();
     // v0.18.15.1 — leaving the PlaceTrack tool clears the
     // in-flight gesture so re-entering doesn't start
     // mid-segment from a stale anchor.
@@ -266,6 +270,10 @@ fn tool_escape(editor: &mut crate::app::FootprintDocument) {
     // the numbers stay.
     if editor.gui.state.renumber.is_some() {
         super::renumber::end(editor);
+        return;
+    }
+    // The Guides +'s menu, then the guide it armed, adding nothing (#2727).
+    if editor.gui.state.guide_add.cancel() {
         return;
     }
     // A centre pick from the Pattern form (Re-pick, or the switch to

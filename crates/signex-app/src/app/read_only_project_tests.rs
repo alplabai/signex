@@ -190,6 +190,7 @@ fn a_forced_discard_all_is_refused_and_nothing_is_discarded() {
     app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
         dirty_paths: vec![path.clone(), sheet.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     let task = app.handle_app_quit_choice(ProjectCloseChoice::DiscardAll);
     assert!(outputs(task).is_empty());
@@ -208,6 +209,7 @@ fn the_exit_discard_drops_only_the_read_only_projects_settings() {
     app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
         dirty_paths: vec![path.clone(), sheet.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
 
     let _ = app.handle_app_quit_choice(ProjectCloseChoice::DiscardReadOnly);
@@ -229,6 +231,7 @@ fn a_discard_with_nothing_read_only_leaves_the_prompt() {
     app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
         dirty_paths: vec![path.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     let task = app.handle_app_quit_choice(ProjectCloseChoice::DiscardReadOnly);
     assert!(outputs(task).is_empty());
@@ -258,6 +261,7 @@ fn a_forced_exit_save_all_is_refused_and_cancel_still_answers() {
     app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
         dirty_paths: vec![path.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
 
     let task = app.handle_app_quit_choice(ProjectCloseChoice::SaveAll);

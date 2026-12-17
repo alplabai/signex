@@ -65,6 +65,16 @@ impl LineSegment {
     pub fn is_flat_ended(&self) -> bool {
         (self.style & Self::STYLE_FLAT_ENDS) == Self::STYLE_FLAT_ENDS
     }
+
+    /// `style` bit that gives `width` in logical screen pixels instead of
+    /// millimetres: the same width at every zoom, as the ratsnest (#3983).
+    /// `line.wgsl` repeats the bit as `STYLE_SCREEN_WIDTH`.
+    pub const STYLE_SCREEN_WIDTH: u32 = 8;
+
+    /// Whether this segment's width is in logical screen pixels.
+    pub fn is_screen_width(&self) -> bool {
+        (self.style & Self::STYLE_SCREEN_WIDTH) == Self::STYLE_SCREEN_WIDTH
+    }
 }
 
 #[cfg(test)]
@@ -143,5 +153,15 @@ mod tests {
             )),
             "line.wgsl repeats the bit"
         );
+    }
+
+    #[test]
+    fn a_screen_width_segment_has_its_own_bit_and_line_wgsl_repeats_it() {
+        assert!(with_style(LineSegment::STYLE_SCREEN_WIDTH).is_screen_width());
+        assert!(!with_style(LineSegment::STYLE_DASHED | (7 << 8)).is_screen_width());
+        assert!(crate::shader::LINE_WGSL.contains(&format!(
+            "const STYLE_SCREEN_WIDTH: u32 = {}u;",
+            LineSegment::STYLE_SCREEN_WIDTH
+        )));
     }
 }

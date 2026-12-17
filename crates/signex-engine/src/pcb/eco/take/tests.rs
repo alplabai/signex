@@ -415,6 +415,32 @@ fn added_parts_stack_down_the_right_edge_clear_of_everything() {
     }
 }
 
+/// #3909: many parts placed on one sheet resume where the last search for
+/// the same pad count stopped instead of testing every taken spot again
+/// from the top; the spots are the same as a search from the top each time.
+#[test]
+fn the_edge_placer_tests_each_taken_spot_once() {
+    const PARTS: usize = 150;
+    let sheet = sheet();
+    let mut resumed = place::EdgePlacer::new(&sheet);
+    let mut from_top = place::EdgePlacer::new(&sheet);
+    for _ in 0..PARTS {
+        from_top.forget_resume();
+        assert_eq!(resumed.place(2), from_top.place(2));
+    }
+    // About eight spots a part: the one taken last, six rows under its
+    // fields, then the free one; a column change adds a few.
+    assert!(resumed.probes <= 10 * PARTS, "{} spots", resumed.probes);
+    assert!(from_top.probes > 10 * PARTS, "{} spots", from_top.probes);
+
+    let mut resumed = place::EdgePlacer::new(&sheet);
+    let mut from_top = place::EdgePlacer::new(&sheet);
+    for pads in [2, 6, 2, 1, 6, 2, 9, 2].into_iter().cycle().take(PARTS) {
+        from_top.forget_resume();
+        assert_eq!(resumed.place(pads), from_top.place(pads), "{pads} pads");
+    }
+}
+
 #[test]
 fn a_board_part_with_a_designator_the_schematic_has_is_blocked() {
     let mut board = the_board(None);

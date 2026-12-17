@@ -123,7 +123,7 @@ pub fn bound_parameter<'s>(source: &'s str, sketch: &SketchData) -> Option<&'s s
 
 /// The name a dimension's label shows: its parameter (`pitch`), or the
 /// parameter negated (`-slope`), as a board angle often reads.
-fn label_name(source: &str, sketch: &SketchData) -> Option<String> {
+pub fn label_name(source: &str, sketch: &SketchData) -> Option<String> {
     if let Some(name) = bound_parameter(source, sketch) {
         return Some(name.to_owned());
     }
@@ -262,16 +262,19 @@ fn as_count(q: Quantity) -> Option<u32> {
         .then(|| q.value.round().min(f64::from(u32::MAX)) as u32)
 }
 
-/// A pattern step in mm: a length, or a bare number read as mm.
+/// A pattern step in mm: a length in any unit, or a bare number read as mm.
 fn as_length(q: Quantity) -> Option<f64> {
-    matches!(q.unit.family(), UnitFamily::Length | UnitFamily::Count)
-        .then_some(q.value)
-        .filter(|v| v.is_finite())
+    let mm = match q.unit.family() {
+        UnitFamily::Count => Some(q.value),
+        _ => q.as_mm().ok(),
+    };
+    mm.filter(|v| v.is_finite())
 }
 
-/// A sweep in radians.
+/// A sweep in radians, from any angle unit (`90deg` is a quantity of 90
+/// in degrees, not radians).
 fn as_angle(q: Quantity) -> Option<f64> {
-    (q.unit.family() == UnitFamily::Angle && q.value.is_finite()).then_some(q.value)
+    q.as_rad().ok().filter(|v| v.is_finite())
 }
 
 /// Whether `source` is a valid value for `field`.

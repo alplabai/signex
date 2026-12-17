@@ -22,6 +22,17 @@ impl Signex {
                 self.handle_pcb_drc_finished(generation, loose, result);
                 Task::none()
             }
+            PcbMsg::BoardWorkDone {
+                key,
+                job,
+                result,
+                ticket,
+            } => {
+                self.handle_board_work_done(key, job, result);
+                // Landed: the job no longer needs its slot held.
+                drop(ticket);
+                Task::none()
+            }
             PcbMsg::DrcViolationPicked(index) => {
                 self.handle_pcb_drc_violation_picked(index);
                 Task::none()

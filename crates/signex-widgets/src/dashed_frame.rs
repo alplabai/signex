@@ -1,10 +1,18 @@
-//! Drawing a [`DashedOutline`]: iced's `Border` has no dash, so the outline
-//! is a canvas stacked over the content it frames.
+//! A dashed outline around content. iced's `Border` has no dash, so the
+//! outline is a canvas stacked over the content it frames.
 
 use iced::widget::canvas::{self, Canvas};
-use iced::{Element, Length, Point, Rectangle, Size, Theme, Widget as _};
+use iced::{Color, Element, Length, Point, Rectangle, Size, Theme, Widget as _};
 
-use super::DashedOutline;
+/// A dashed outline drawn on a canvas: iced's `Border` has no dash.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DashedOutline {
+    pub color: Color,
+    pub width: f32,
+    pub radius: f32,
+    /// Dash and gap lengths, in px.
+    pub dash: [f32; 2],
+}
 
 impl<M> canvas::Program<M> for DashedOutline {
     type State = ();

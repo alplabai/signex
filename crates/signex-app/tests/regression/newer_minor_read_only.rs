@@ -401,6 +401,7 @@ fn a_forced_save_all_never_writes_a_newer_minor_project() {
     f.app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
         dirty_paths: vec![f.prj.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     crate::settle_support::settle(
         &mut f.app,

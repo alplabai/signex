@@ -455,7 +455,7 @@ fn every_placing_command_refuses_an_id_in_use() {
 /// save's own refusal, and the sheet is left as it was (#3755).
 #[test]
 fn a_replacement_that_repeats_a_symbol_or_junction_uuid_is_refused() {
-    use signex_types::format::FormatError;
+    use signex_types::format::{FormatError, RepeatedUuidSite};
 
     let mut start = test_sheet();
     start.junctions.push(Junction {
@@ -501,7 +501,11 @@ fn a_replacement_that_repeats_a_symbol_or_junction_uuid_is_refused() {
             .and_then(|e| e.downcast_ref::<FormatError>())
             .unwrap_or_else(|| panic!("the save's refusal, got {refused:?}"));
         assert!(
-            matches!(format, FormatError::RepeatedObjectUuid { kind: got, .. } if *got == kind),
+            matches!(
+                format,
+                FormatError::RepeatedObjectUuid { kind: got, site: RepeatedUuidSite::Sheet, .. }
+                    if *got == kind
+            ),
             "{format:?}"
         );
         assert_eq!(engine.revision(), revision, "a refusal moves no revision");

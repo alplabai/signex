@@ -260,17 +260,10 @@ impl BoardOptions {
     /// grid that applies to it, else the board's own grid of `board_step`
     /// counted from the board origin (#2384).
     pub fn grid_for(&self, what: GridUse, board_step: f64) -> GridSpec {
-        self.grids
-            .iter()
-            .find(|grid| grid.applies_to(what))
-            .map(|grid| GridSpec {
-                step_mm: grid.step_mm,
-                origin: grid.origin,
-            })
-            .unwrap_or(GridSpec {
-                step_mm: board_step,
-                origin: self.origin.at,
-            })
+        BoardGrid::first_for(&self.grids, what).unwrap_or(GridSpec {
+            step_mm: board_step,
+            origin: self.origin.at,
+        })
     }
 }
 
@@ -375,6 +368,18 @@ impl BoardGrid {
             GridUse::Components => self.components,
             GridUse::NonComponents => self.non_components,
         }
+    }
+
+    /// The first of `grids` (first the highest priority) that applies to
+    /// `what`, or `None` when none does.
+    pub fn first_for(grids: &[BoardGrid], what: GridUse) -> Option<GridSpec> {
+        grids
+            .iter()
+            .find(|grid| grid.applies_to(what))
+            .map(|grid| GridSpec {
+                step_mm: grid.step_mm,
+                origin: grid.origin,
+            })
     }
 }
 

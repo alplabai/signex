@@ -11,7 +11,7 @@ use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::{button, checkbox, text, text_input};
 
-use super::widgets::{action, area_text, dash, net_label, row_ink, state_chip, value_in};
+use super::widgets::{action, area_text, dash, net_label, row_ink, state_chip, updating, value_in};
 use super::{PolygonFacts, PolygonMsg, PourField, PourRow, PourState, SP, TS, msg};
 use crate::kit::{inset, surface};
 use crate::panels::graphite::{hint_tooltip, selected_row_fill};
@@ -215,9 +215,13 @@ fn cells<'a>(
     let order = pour
         .order
         .map_or_else(|| dash(ctx, lit), |order| value_in(order.to_string(), ink));
-    let area = pour
-        .area_mm2
-        .map_or_else(|| dash(ctx, lit), |area| value_in(area_text(area), ink));
+    let area = match pour.area_mm2 {
+        Some(area) => value_in(area_text(area), ink),
+        // As the Copper card: a shelved pour, or one that says why it has
+        // no fill, is not waiting for copper.
+        None if ctx.polygons_updating && pour.state == PourState::Poured => updating(ctx, lit),
+        None => dash(ctx, lit),
+    };
     let pieces = pour.pieces.map_or_else(
         || dash(ctx, lit),
         |pieces| value_in(pieces.to_string(), ink),

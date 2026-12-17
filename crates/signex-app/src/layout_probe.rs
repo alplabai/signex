@@ -694,14 +694,14 @@ pub(crate) fn natural<M>(element: Element<'_, M, Theme, iced::Renderer>, label: 
 pub(crate) fn load_app_fonts() {
     static LOADED: OnceLock<()> = OnceLock::new();
     LOADED.get_or_init(|| {
+        // Before the lock below: the start-up fonts take it themselves.
+        let faces = crate::fonts::bundled::start_up_fonts();
         let mut fonts = iced::advanced::graphics::text::font_system()
             .write()
             .expect("font system");
-        for face in crate::fonts::bundled::registered() {
+        for face in faces {
             fonts.load_font(std::borrow::Cow::Borrowed(face));
         }
-        drop(fonts);
-        signex_widgets::ui_font::map_generic_monospace_for_launch();
     });
 }
 

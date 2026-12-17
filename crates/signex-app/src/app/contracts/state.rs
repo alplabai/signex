@@ -319,6 +319,9 @@ pub struct AppQuitConfirmState {
     /// keyed by `(library, table, row)` rather than a file path, so they
     /// are listed and saved alongside `dirty_paths`, not inside it.
     pub dirty_rows: Vec<crate::library::state::EditorAddress>,
+    /// The keyboard shortcuts draft kept from a failed write (#3325) is
+    /// listed. Save All does not write it; Discard All drops it.
+    pub keymap_draft: bool,
 }
 
 /// What a Save All does once every write it started has completed.

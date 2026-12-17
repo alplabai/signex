@@ -190,6 +190,7 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
     };
     match message {
         M::DrcFinished { .. }
+        | M::BoardWorkDone { .. }
         | M::PartHeightsRead(_)
         | M::DrcFixComputed(_)
         | M::ViewSave(_)
@@ -477,7 +478,9 @@ fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCh
             PrefMsg::SaveWritesFinished
             | PrefMsg::PrefsFileProbed(_)
             | PrefMsg::KeymapBackupProbed(_),
-        ) => DuringCheckout::Hold,
+        )
+        | M::KeymapWriteNotSavedAtQuit
+        | M::KeymapWriteSavedAtQuit => DuringCheckout::Hold,
         M::Open | M::Close | M::Nav(_) | M::Inner(_) => DuringCheckout::Refuse,
     }
 }

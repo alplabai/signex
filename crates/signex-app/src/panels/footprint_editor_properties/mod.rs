@@ -24,6 +24,7 @@ mod body;
 mod conflict_suggestion;
 mod conflicts;
 mod dof_card;
+mod guides;
 mod illustration;
 mod linked_pad;
 mod managers;

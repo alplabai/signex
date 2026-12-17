@@ -1702,8 +1702,9 @@ too):
   "Security"): a page, the root, a child sheet or `erc.dsl` outside the
   project folder (or a link out of it), not a regular file (a FIFO) or over
   the size cap is not read, and a warning names it. Open sheets are read
-  from memory. A loose sheet is not limited this way (see the known limits),
-  and neither is Run ERC.
+  from memory. A loose sheet (in no project) is held to its own folder the
+  same way, and a loose board's `check_drc` too (#3886). Run ERC is not
+  limited this way.
 - `run`: this run's number. The app keeps the last 8 runs' keys in memory
   (`KEPT_CHECK_RUNS`). With `baseline=<run>` the answer also has `baseline`:
   `new` lists the keys of this run that run did not have, `gone` the keys only
@@ -1724,10 +1725,6 @@ Known limits:
   `schematic_root` the netlist root is the named sheet, so two runs made with
   different `document=` sheets can differ in root-dependent findings, which
   then show as `new` and `gone`. Compare runs made with the same `document=`.
-- A loose sheet (in no project) checked in a headless run is not confined:
-  there is no project folder to confine it to, so the files its sheet symbols
-  refer to are read as Run ERC reads them (a reference leaving the sheet's
-  folder is still refused). The agent channel cannot reach a loose sheet.
 - A file can change between the check that allows it and its read (a link
   put in its place). The headless queries have the same gap; using it needs
   write access to the project folder.

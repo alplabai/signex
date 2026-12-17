@@ -52,6 +52,9 @@ pub struct PcbSelectionState {
     /// Where each item is drawn under the view, built with the index: of
     /// two items of one kind a pick takes the nearer one (#2722).
     layers: pcb_geom::LayerOrder,
+    /// The board's parts placed for snapping, for `document` at `revision`
+    /// (#3946). The view does not change them.
+    placed: Option<signex_engine::pcb::snap::PlacedParts>,
 }
 
 /// What a drag or Move is carrying: it is drawn where it is going, so
@@ -119,10 +122,12 @@ impl PcbSelectionState {
             self.selection.clear();
             self.hover = None;
             self.index = None;
+            self.placed = None;
         }
         if self.revision != revision {
             self.revision = revision;
             self.index = None;
+            self.placed = None;
             self.quiet_rebuild = false;
         }
     }
@@ -158,6 +163,20 @@ impl PcbSelectionState {
     /// reaches [`Self::take_report`] without a probe having to ask first.
     pub fn build_index(&mut self, board: &PcbBoard) {
         self.ensure_index(board);
+        if self.placed.is_none() {
+            self.placed = Some(signex_engine::pcb::snap::PlacedParts::of(board));
+        }
+    }
+
+    /// The parts placed for snapping, when they were built for `document`
+    /// at `revision`: a snap of any other board state scans it.
+    pub fn placed_for(
+        &self,
+        document: &Path,
+        revision: u64,
+    ) -> Option<&signex_engine::pcb::snap::PlacedParts> {
+        let current = self.document.as_deref() == Some(document) && self.revision == revision;
+        self.placed.as_ref().filter(|_| current)
     }
 
     /// Esc: drop selection and hover. Whether either held anything.

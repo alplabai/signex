@@ -169,6 +169,15 @@ impl Signex {
             }
         };
         let style = end.style;
+        // A route of no net takes the net of the copper a leg lands on, for
+        // its earlier legs too (#3848).
+        let takes_net = session.route.is_some_and(|route| route.net == 0) && style.net != 0;
+        let retagged = takes_net.then(|| {
+            let mut router = router.clone();
+            router.draft.set_net(style.net);
+            router
+        });
+        let router = retagged.as_ref().unwrap_or(router);
         let leg = LegRequest {
             from: anchor,
             to: at,
@@ -207,6 +216,9 @@ impl Signex {
             session.points.push(reached);
             session.route = Some(style);
             if let Some(router) = session.router.as_mut() {
+                if takes_net {
+                    router.draft.set_net(style.net);
+                }
                 for leg in legs {
                     router.gloss.record(&leg, corner.mode);
                     router.draft.add(leg);
@@ -241,16 +253,11 @@ impl Signex {
         else {
             return;
         };
-        // A route starts only on copper of a net, a pad or a track (Caner,
-        // 2026-12-11, #3848); a click anywhere else says why, in the status
-        // bar until the next click.
+        // A route starts anywhere: on copper of a net it takes that net,
+        // elsewhere, a pad of no net or bare board included, it has none
+        // until it lands on copper of a net (Caner, 2026-12-16, #3848).
         let defaults = &self.interaction_state.pcb_tool_defaults;
         let start = start_on_copper(board, defaults, at, defaults.track_style(board, at, layer));
-        if start.net == 0 {
-            let line = self.route_start_refusal(board);
-            self.note_board_tool(line);
-            return;
-        }
         let (rules, classes) = match self.board_design_rules(&path, board) {
             Ok(found) => found,
             Err(why) => {
@@ -292,24 +299,6 @@ impl Signex {
                 gloss: RouteGlossState::default(),
             });
         }
-    }
-
-    /// Why a click off copper of a net started no route: on a board with no
-    /// such copper at all, that there is none yet and Track draws free
-    /// copper; else to click on some.
-    fn route_start_refusal(&self, board: &PcbBoard) -> String {
-        let i18n = &self.ui_state.i18n;
-        let tool = self
-            .own_board_tool()
-            .map_or(BoardPlaceTool::InteractiveRouting, |s| s.tool);
-        let why = if signex_engine::pcb::route::has_netted_copper(board) {
-            t!(i18n, ids::PCB_ROUTE_NO_NET).into_string()
-        } else {
-            let track = t!(i18n, BoardPlaceTool::Track.name()).into_string();
-            t!(i18n, ids::PCB_ROUTE_NO_NET_COPPER, "track" => track).into_string()
-        };
-        let name = t!(i18n, tool.name()).into_string();
-        t!(i18n, ids::PCB_ROUTE_REFUSED, "tool" => name, "why" => why).into_string()
     }
 
     /// End the route on the board in view (its end clicked, Esc or a

@@ -551,6 +551,13 @@ polygon-manager-needs-attention = Needs attention
 polygon-manager-panel-where = { $net } · { $layer }
 # A cell with no value: a shelved pour's order, a pour with no fill.
 polygon-manager-none-value = —
+# A pour's copper cell while the pours are filled in the background (#3971).
+polygon-manager-updating = updating…
+# The toolbar's status meanwhile.
+polygon-manager-status-updating = { $pours ->
+    [one] 1 pour
+   *[other] { $pours } pours
+} · updating…
 ## A dimension's look (#2868): its Arrows, Text, Extension Lines, and Units and Format sections.
 pcb-prim-dim-arrows = Arrows
 pcb-prim-dim-arrow-style = Arrow Style

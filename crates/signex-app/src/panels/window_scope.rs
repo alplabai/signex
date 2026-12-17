@@ -270,6 +270,7 @@ impl PanelMsg {
             | Self::FpEditorGuideDelete { .. }
             | Self::FpEditorGuideToggle { .. }
             | Self::FpEditorGuideSetPosition { .. }
+            | Self::FpEditorGuide { .. }
             | Self::FpLibrarySelectInternal { .. }
             | Self::FpLibraryAddInternal { .. }
             | Self::FpLibraryDeleteInternal { .. }

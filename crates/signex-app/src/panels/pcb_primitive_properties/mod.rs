@@ -75,6 +75,8 @@ pub use linked::{EndChoice, end_choices};
 pub use via::ViaMsg;
 pub(crate) use via_protection::{class_label, class_short};
 pub use zone::PourMsg;
+#[cfg(test)]
+pub(crate) use zone::copper_updating;
 pub(crate) use zone::unfilled_reason;
 
 use super::{PanelContext, PanelMsg, form_look};

@@ -4,7 +4,7 @@
 //! the project. A run may open the diagram first, or name it by path: a
 //! diagram in the project's folder is read on demand.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use support::{fixture, jsonl, run_cli, temp_root};

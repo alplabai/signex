@@ -302,6 +302,7 @@ fn a_lock_closes_the_menus_and_the_palette_behind_it() {
     app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
         dirty_paths: vec!["/p/board.snxsch".into()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     let _ = app.sync_detached_modals();
     assert!(app.locking_confirm_window().is_some());

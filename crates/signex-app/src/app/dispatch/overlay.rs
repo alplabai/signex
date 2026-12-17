@@ -820,6 +820,8 @@ impl Signex {
             PreferencesMsg::Close => self.handle_preferences_close_requested(),
             PreferencesMsg::Nav(nav) => self.handle_preferences_navigation_requested(nav),
             PreferencesMsg::Inner(msg) => self.handle_preferences_message(msg),
+            PreferencesMsg::KeymapWriteNotSavedAtQuit => self.keep_keymap_draft_at_quit(),
+            PreferencesMsg::KeymapWriteSavedAtQuit => self.resume_quit_after_keymap_write(),
         };
         // Preferences handlers report real failures — a refused write, a
         // recovery action that could not move the broken file aside — and

@@ -56,6 +56,7 @@ use distributors::content_library_distributors;
 use editing::content_editing;
 use keymap::content_keyboard_shortcuts;
 pub use keymap::{KeymapDraftNotWritten, KeymapDraftWritten, KeymapViewMsg, KeymapViewState};
+pub use keymap::{KeymapReloadMsg, KeymapReloadStart, KeymapReloadState, keymap_reload_start};
 use language::content_language;
 pub use pages_state::PreferencesPagesState;
 pub use pages_view::{PagesViewMsg, PagesViewState};
@@ -309,6 +310,9 @@ pub enum PrefMsg {
     /// Update how much copper off a highlighted board net dims (percent,
     /// 0..=100). Persisted on Save (#2514).
     DraftPcbDimOthersPercent(u8),
+    /// Update the ratsnest's width on screen, in tenths of a logical pixel
+    /// (5..=30). Previewed live, persisted on Save (#3983).
+    DraftPcbRatsnestWidth(u8),
     /// Update the interface scale (percent, 80..=200 in 10 % steps).
     /// Applied to every window on Save.
     DraftUiScalePercent(u16),
@@ -402,6 +406,8 @@ pub enum PrefMsg {
     /// Save's write of the keymap working copy finished (#2969). Boxed: it
     /// carries two profile sets.
     KeymapDraftWritten(Box<KeymapDraftWritten>),
+    /// Reload from disk (#3325).
+    KeymapReload(KeymapReloadMsg),
     /// Open the chord recorder for a specific binding, or for a command
     /// with no key yet (`unassigned`), whose OK adds a binding.
     KeymapRecorderOpen {
@@ -466,6 +472,8 @@ pub struct PrefsView<'a> {
     pub draft_pcb_defaults: &'a crate::pcb_defaults_prefs::PcbDefaultsDraft,
     /// How much other copper dims while a board net is highlighted (#2514).
     pub draft_pcb_dim_others_percent: u8,
+    /// The ratsnest's width on screen, tenths of a pixel (#3983).
+    pub draft_pcb_ratsnest_tenth_px: u8,
     pub draft_trackpad_pan: bool,
     pub draft_wheel_mode: crate::canvas::WheelMode,
     pub draft_layer_switcher: crate::layer_strip_prefs::LayerSwitcher,
@@ -503,6 +511,11 @@ pub struct PrefsView<'a> {
     pub pages_view: &'a PagesViewState,
     /// View state of the Keyboard shortcuts page.
     pub keymap_view: &'a KeymapViewState,
+    /// Where a Reload from disk stands (#3325).
+    pub keymap_reload: &'a KeymapReloadState,
+    /// Why the last save left the shortcuts file as it was; `Some` shows
+    /// the banner with Reload from disk (#3325).
+    pub keymap_not_saved: Option<&'a signex_i18n::Translatable>,
     /// View state of the Component Classes page.
     pub classes_view: &'a ClassesViewState,
     pub draft_symbol_grid_size_mm: f32,
@@ -642,7 +655,11 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         }),
         PrefNav::PcbDefaults => content_pcb_defaults(v.draft_pcb_defaults, panel_tokens, i18n),
         PrefNav::PcbDisplay => {
-            pcb_display::content_pcb_display(v.draft_pcb_dim_others_percent, panel_tokens, i18n)
+            let (dim, ratsnest) = (
+                v.draft_pcb_dim_others_percent,
+                v.draft_pcb_ratsnest_tenth_px,
+            );
+            pcb_display::content_pcb_display(dim, ratsnest, panel_tokens, i18n)
         }
         PrefNav::RuleProfiles => content_profiles(
             v.profiles,

@@ -61,12 +61,15 @@ impl Signex {
             return None;
         }
         // A part or a drag outside the sheet border says so first (#3845).
+        // Pours still being worked out (#3971) say so only when no gesture
+        // or tool has a note.
         self.off_sheet_status(window_id)
             .or_else(|| self.move_status(window_id))
             .or_else(|| self.board_drag_status())
             .or_else(|| self.measure_status(window_id))
             .or_else(|| self.keepout_status(window_id))
             .or_else(|| self.board_tool_status())
+            .or_else(|| self.board_work_status(window_id))
             .or_else(|| self.corner_status())
             .map(Activity::note)
     }

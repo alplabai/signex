@@ -179,7 +179,10 @@ pub(crate) fn setting_labels(item: PrefNav) -> &'static [MessageId] {
             ids::PCB_PRIM_DIM_SUFFIX,
             ids::PCB_PRIM_DIM_TRAILING_ZEROS,
         ],
-        PrefNav::PcbDisplay => &[ids::PREFERENCES_PCB_DIM_OTHERS],
+        PrefNav::PcbDisplay => &[
+            ids::PREFERENCES_PCB_DIM_OTHERS,
+            ids::PREFERENCES_PCB_RATSNEST_WIDTH,
+        ],
         PrefNav::Notebook => &[
             ids::PREFERENCES_NOTEBOOK_RUNTIME,
             ids::PREFERENCES_NOTEBOOK_CELL_SECONDS,

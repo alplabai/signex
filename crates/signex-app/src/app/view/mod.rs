@@ -610,10 +610,12 @@ impl Signex {
             ))
             .width(Length::Fill)
             .height(Length::Fill);
-            // Footprint texts above the board on both mounts (#2368).
-            let texts = canvas(pcb_canvas.text_layer())
-                .width(Length::Fill)
-                .height(Length::Fill);
+            // Footprint texts above the board on both mounts (#2368), kept
+            // across a pan (#3946).
+            let texts = crate::pcb_canvas::BoardTextLayer::new(
+                pcb_canvas,
+                self.ui_state.device_px_per_logical_px(window_id),
+            );
             if self.pcb_on_gpu(pcb_canvas) {
                 // Stack the GPU shader ABOVE the CPU canvas: the canvas paints
                 // the opaque background + grid and owns pan/zoom/cursor/fit;

@@ -249,9 +249,8 @@ impl Live {
     /// config is an empty folder of the run's own, as in [`run_cli_env`].
     pub fn start_in(runtime: &Path, args: &[&str]) -> Self {
         let home = tempfile::tempdir().expect("home dir");
-        let mut command = Command::new(env!("CARGO_BIN_EXE_signex-cli"));
-        command.args(args).env("XDG_RUNTIME_DIR", runtime);
-        let mut child = with_empty_config(&mut command, home.path())
+        let mut child = cli_command(runtime, home.path())
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -356,6 +355,16 @@ fn with_empty_config<'a>(command: &'a mut Command, home: &Path) -> &'a mut Comma
         )
 }
 
+/// The `signex-cli` binary with its agent registry under `runtime` and an
+/// empty config under `home` (see [`with_empty_config`]). For a test that
+/// spawns the child itself; `run_cli_env` and `Live` use it too (#3925).
+pub fn cli_command(runtime: &Path, home: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_signex-cli"));
+    command.env("XDG_RUNTIME_DIR", runtime);
+    with_empty_config(&mut command, home);
+    command
+}
+
 /// Run `signex-cli <args>` with `stdin` and parse every output line as JSON.
 pub fn run_cli(args: &[&str], stdin: impl AsRef<[u8]>) -> Output {
     run_cli_env(args, stdin, &[])
@@ -371,9 +380,8 @@ pub fn run_cli(args: &[&str], stdin: impl AsRef<[u8]>) -> Output {
 pub fn run_cli_env(args: &[&str], stdin: impl AsRef<[u8]>, env: &[(&str, &Path)]) -> Output {
     let runtime = tempfile::tempdir().expect("runtime dir");
     let home = tempfile::tempdir().expect("home dir");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_signex-cli"));
-    command.args(args).env("XDG_RUNTIME_DIR", runtime.path());
-    let mut child = with_empty_config(&mut command, home.path())
+    let mut child = cli_command(runtime.path(), home.path())
+        .args(args)
         .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

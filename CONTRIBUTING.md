@@ -429,8 +429,8 @@ In short:
   `docs/architecture/crate-roles.md`), the god-file and
   discarded-Task ratchets, lint lockstep and the changelog fragment check). A
   PR that touches only prose skips the Rust jobs and still gets a green
-  `ci · required` from the lint job. The `cargo-deny` sources/advisories steps
-  stay informational and don't block.
+  `ci · required` from the lint job. The `cargo-deny` licenses and sources steps
+  block; the advisories step stays informational.
 - The macOS test jobs run nightly, on manual runs and on PRs labelled
   `ci:macos`, not on trunk pushes; `check · macos-latest` still runs on every
   PR. When a PR touches platform code (window chrome, keymaps, file paths,

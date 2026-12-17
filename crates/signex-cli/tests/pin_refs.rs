@@ -1,7 +1,7 @@
 //! End to end (#2199): a wire between two pin references through the real
 //! `signex-cli` binary, its dry run, and what `--dry-run` refuses.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use support::{jsonl, pins_fixture, run_cli, snapshot, temp_root};

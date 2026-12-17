@@ -209,6 +209,18 @@ impl SketchSolveSlot {
         self.unsolved.is_some()
     }
 
+    /// The undo steps a pending batch holds outside the history (its first
+    /// step, the parked redo stack, the evicted steps), which the solve
+    /// puts back: a save that lands meanwhile rewrites them with the
+    /// history, or they bring back what the file moved past (#3935).
+    pub(crate) fn held_steps_mut(&mut self) -> impl Iterator<Item = &mut FootprintHistorySnapshot> {
+        self.unsolved.iter_mut().flat_map(|batch| {
+            (batch.first_step.iter_mut())
+                .chain(batch.redo_before.iter_mut().flatten())
+                .chain(batch.evicted.iter_mut())
+        })
+    }
+
     /// The editor settled a message while a batch was pending: remember
     /// what it left in undo history and the dirty flag, in case the solve
     /// rejects the batch.

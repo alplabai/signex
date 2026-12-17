@@ -10,11 +10,12 @@
 //! (`grid_store::edit_grids`, #3284).
 
 use iced::Task;
+use signex_i18n::{ids, t};
 
 use super::super::*;
 use crate::library::editor::footprint::grid_store::edit_grids;
 use crate::library::editor::footprint::state::FootprintEditorState;
-use crate::panels::FpGridMsg;
+use crate::panels::{FpGridMsg, FpGuideMsg};
 
 /// What a typed Origin or Name keeps one undo step for: the row and the
 /// field, so typing "12.5" is one step.
@@ -192,6 +193,30 @@ impl Signex {
                     enabled: true,
                 });
             editor.gui.canvas_cache.clear();
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
+    /// The Guides header's + and its menu (#2727): a pick arms the next
+    /// canvas click to place that guide, as the board's Place on Board does,
+    /// and says so in Messages.
+    pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_guide_msg(
+        &mut self,
+        msg: FpGuideMsg,
+    ) -> bool {
+        let picked = matches!(
+            msg,
+            FpGuideMsg::VerticalPicked | FpGuideMsg::HorizontalPicked
+        );
+        let mut armed = false;
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.gui.state.guide_add.apply(msg);
+            armed = picked;
+        }
+        if armed {
+            let hint = t!(self.ui_state.i18n, ids::EDITORS_FP_PROPS_GUIDE_PLACE_HINT);
+            crate::diagnostics::log_info(hint.into_string());
         }
         self.refresh_panel_ctx();
         true

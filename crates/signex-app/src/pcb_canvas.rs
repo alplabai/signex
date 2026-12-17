@@ -24,6 +24,8 @@ pub(crate) use gesture::hover_reach_mm;
 mod grid;
 mod highlight;
 #[cfg(test)]
+mod highlight_tests;
+#[cfg(test)]
 mod hover_tests;
 pub mod layer_style;
 mod marks;
@@ -39,6 +41,8 @@ mod select;
 mod select_items_tests;
 mod snap_options;
 mod tessellate;
+#[cfg(test)]
+mod tessellate_width_tests;
 mod viewport_resize;
 
 pub use board_text::BoardTextLayer;
@@ -191,10 +195,9 @@ pub struct PcbCanvas {
     /// What the next click adds, set by the app (#2364), and the share of
     /// its colour it keeps: dimmed, or whole for a route being drawn.
     part_ghost: Option<(Arc<Scene>, f32)>,
-    /// The footprint texts drawn by [`BoardTextLayer`], kept while the
-    /// camera and the board stay as `text_key` says (#2368).
-    text_cache: canvas::Cache,
-    text_key: std::cell::Cell<Option<board_text::TextKey>>,
+    /// The footprint texts drawn by [`BoardTextLayer`], retained across a
+    /// pan like `content` (#2368, #3946).
+    texts: std::cell::RefCell<Option<content::RetainedBoard>>,
     /// Whether this canvas reports clicks and hovers.
     pub selectable: bool,
     /// The pointer as the edge pan reads it, written on every event (#2872).
@@ -248,8 +251,7 @@ impl PcbCanvas {
             swallow_right_release: false,
             drag_preview: None,
             part_ghost: None,
-            text_cache: canvas::Cache::default(),
-            text_key: std::cell::Cell::new(None),
+            texts: std::cell::RefCell::new(None),
             selectable: true,
             edge_pan: crate::canvas::EdgePanLink::default(),
         }
@@ -342,6 +344,7 @@ impl PcbCanvas {
         self.renderer_snapshot = renderer_snapshot;
         // The board changed — the cached GPU scene no longer matches.
         *self.content.get_mut() = None;
+        *self.texts.get_mut() = None;
         *self.scene_cache.get_mut() = None;
         *self.scene_bounds.get_mut() = None;
         *self.scene_generation.get_mut() = next_scene_generation();
@@ -411,6 +414,7 @@ impl PcbCanvas {
 
     pub fn clear_content_cache(&mut self) {
         *self.content.get_mut() = None;
+        *self.texts.get_mut() = None;
         // GPU scene shares this content-changed signal (theme + geometry).
         *self.scene_cache.get_mut() = None;
         *self.scene_bounds.get_mut() = None;

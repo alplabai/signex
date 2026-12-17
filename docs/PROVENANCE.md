@@ -83,8 +83,8 @@ one to pass as `since` next time:
 
 `restore_revisions`'s `expect_revisions` (#3931) reads a library document as
 moved after a revision when a step it holds is newer, or when it changed
-later without a step (opened again, a history restarted or reloaded); the
-versions a library save bumps are not seen. See AGENT_EDITS.md, "Restoring
+later without a step (opened again, a history restarted or reloaded, the
+versions a library save bumps, #3935). See AGENT_EDITS.md, "Restoring
 revisions".
 
 ## Restoring a revision

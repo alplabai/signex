@@ -366,6 +366,7 @@ fn quitting_with_discard_all_removes_the_sidecar_within_the_first_minute() {
     f.app.ui_state.app_quit_confirm = Some(signex_app::app::AppQuitConfirmState {
         dirty_paths: vec![f.doc.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     let task = f.app.update(Message::Project(ProjectMsg::AppQuitConfirm(
         ProjectCloseChoice::DiscardAll,
@@ -385,6 +386,7 @@ fn a_new_write_waits_for_a_removal_of_the_same_sidecar() {
     f.app.ui_state.app_quit_confirm = Some(signex_app::app::AppQuitConfirmState {
         dirty_paths: vec![f.doc.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     let _removal = f.app.update(Message::Project(ProjectMsg::AppQuitConfirm(
         ProjectCloseChoice::DiscardAll,
@@ -400,6 +402,7 @@ fn quit_modal(f: &mut Fixture) {
     f.app.ui_state.app_quit_confirm = Some(signex_app::app::AppQuitConfirmState {
         dirty_paths: vec![f.doc.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
 }
 

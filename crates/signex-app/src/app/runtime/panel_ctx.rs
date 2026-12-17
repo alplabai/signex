@@ -785,6 +785,7 @@ impl Signex {
             pcb_frame_text,
             layer_stack: self.layer_stack_facts(),
             polygons: self.polygon_facts(),
+            polygons_updating: self.panel_board_work_pending(),
             length_matching: self.length_matching_facts(),
             length_matching_ui: self.document_view.panel_ctx.length_matching_ui.clone(),
             selection_count,

@@ -3,7 +3,7 @@
 //! parts' rail parameters, refuses a variant the project does not have, and
 //! writes nothing.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

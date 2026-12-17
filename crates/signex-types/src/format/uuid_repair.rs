@@ -187,6 +187,7 @@ pub fn refuse_repeated_extras_keys(sheet: &SchematicSheet) -> Result<(), super::
             Some(uuid) => Err(super::FormatError::RepeatedObjectUuid {
                 kind,
                 uuid: uuid.to_string(),
+                site: super::RepeatedUuidSite::Sheet,
             }),
             None => Ok(()),
         }

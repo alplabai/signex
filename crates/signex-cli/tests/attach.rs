@@ -5,7 +5,7 @@
 //! the real binary does with the registry, the token file and the socket.
 #![cfg(unix)]
 
-mod support;
+use crate::support;
 
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Write as _};

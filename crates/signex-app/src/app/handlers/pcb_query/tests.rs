@@ -752,3 +752,36 @@ fn measuring_one_item_named_twice_is_refused() {
     );
     assert_eq!(reason, "`ids` names two items, comma separated");
 }
+
+fn drawn_ratsnest_px(app: &Signex) -> Option<f32> {
+    let snapshot = app.interaction_state.pcb_canvas.active_renderer_snapshot();
+    snapshot.map(|snapshot| snapshot.paint.ratsnest_width_px())
+}
+
+/// #3983: the board draws its ratsnest at the Preferences width; a draft
+/// shows at once, Save keeps it and a discard puts the saved width back.
+#[test]
+fn the_ratsnest_width_follows_the_preference_live() {
+    use crate::app::PreferencesMsg;
+    use crate::preferences::PrefMsg;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with(dir.path(), board());
+    app.ui_state.pcb_ratsnest_tenth_px = 10;
+    app.ui_state.preferences_draft_pcb_ratsnest_tenth_px = 10;
+    app.sync_pcb_canvas_from_visible_board();
+    assert_eq!(drawn_ratsnest_px(&app), Some(1.0), "1 px by default");
+
+    let prefs = |msg| Message::Preferences(PreferencesMsg::Inner(msg));
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(prefs(PrefMsg::DraftPcbRatsnestWidth(25)));
+    assert_eq!(drawn_ratsnest_px(&app), Some(2.5), "previewed live");
+    let _ = app.update(prefs(PrefMsg::DiscardAndClose));
+    assert_eq!(drawn_ratsnest_px(&app), Some(1.0), "a discard puts it back");
+
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(prefs(PrefMsg::DraftPcbRatsnestWidth(99)));
+    assert_eq!(drawn_ratsnest_px(&app), Some(3.0), "kept within 3 px");
+    let _ = app.update(prefs(PrefMsg::Save));
+    assert_eq!(app.ui_state.pcb_ratsnest_tenth_px, 30);
+    assert_eq!(drawn_ratsnest_px(&app), Some(3.0));
+}

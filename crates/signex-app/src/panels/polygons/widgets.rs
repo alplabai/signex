@@ -94,12 +94,18 @@ pub(super) fn row_ink(ctx: &PanelContext, state: PourState, lit: bool) -> iced::
 
 /// A dash where there is nothing to show; muted for a lit row's fill.
 pub(super) fn dash<'a>(ctx: &PanelContext, lit: bool) -> Element<'a, PanelMsg> {
+    faint(ctx, lit, ids::POLYGON_MANAGER_NONE_VALUE)
+}
+
+/// A pour's copper cell while the board job works it out (#3971).
+pub(super) fn updating<'a>(ctx: &PanelContext, lit: bool) -> Element<'a, PanelMsg> {
+    faint(ctx, lit, ids::POLYGON_MANAGER_UPDATING)
+}
+
+fn faint<'a>(ctx: &PanelContext, lit: bool, id: MessageId) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
     let faint = if lit { r.selected_ink_muted } else { r.ink4 };
-    text(t!(ctx.i18n, ids::POLYGON_MANAGER_NONE_VALUE))
-        .size(TS.dense)
-        .color(faint)
-        .boxed()
+    text(t!(ctx.i18n, id)).size(TS.dense).color(faint).boxed()
 }
 
 /// A pour's net, or No Net.

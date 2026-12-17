@@ -130,6 +130,9 @@ pub struct SnapView<'a> {
     pub hidden_kinds: Vec<pcb_geom::PickKind>,
     /// A running route's net: other nets give no object points.
     pub net: Option<u32>,
+    /// The board's parts placed beforehand (#3946); a snap scans the board
+    /// without them, or when they are another board's.
+    pub placed: Option<&'a signex_engine::pcb::snap::PlacedParts>,
 }
 
 impl<'a> SnapView<'a> {
@@ -146,6 +149,7 @@ impl<'a> SnapView<'a> {
             through_hidden: false,
             hidden_kinds: Vec::new(),
             net: None,
+            placed: None,
         }
     }
 

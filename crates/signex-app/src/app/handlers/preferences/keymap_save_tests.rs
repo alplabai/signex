@@ -401,6 +401,13 @@ fn a_save_never_writes_over_an_outside_edit_made_after_the_window_read_the_file(
             .preferences_keymap_status
             .contains("changed elsewhere"),
     );
+    assert!(
+        window
+            .ui_state
+            .preferences_keymap_status
+            .contains("Reload from disk loads it and drops these edits"),
+        "the refusal points at the banner's Reload from disk (#3325)"
+    );
     assert_eq!(window.ui_state.preferences_keymap_editor, page);
     assert!(window.ui_state.preferences_dirty);
 }

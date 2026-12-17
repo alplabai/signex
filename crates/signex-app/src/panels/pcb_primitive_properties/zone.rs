@@ -340,6 +340,13 @@ pub(super) fn veiled<'a>(
     }
 }
 
+/// Whether the Copper card says "updating" for the pours `f`: their copper
+/// is not held while the board job works it out (`updating`, #3971), and
+/// they are neither shelved nor unfilled.
+pub(crate) fn copper_updating(f: &ZoneFacts, updating: bool) -> bool {
+    updating && f.is_pour && f.copper.is_none() && f.shelved != Some(true) && f.unfilled.is_none()
+}
+
 /// The Copper card: what the fill holds (or that the pour is shelved, or
 /// why it has no fill), Repour, Shelve or Unshelve, and the ⋯ menu of
 /// board-wide commands.
@@ -351,6 +358,8 @@ fn copper_card<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
     } else if let Some(why) = f.unfilled {
         let why = t!(look.ctx.i18n, unfilled_reason(why)).into_string();
         Some(t!(look.ctx.i18n, ids::PCB_PRIM_POUR_UNFILLED, "why" => why).into())
+    } else if copper_updating(f, look.ctx.polygons_updating) {
+        Some(look.t(ids::POLYGON_MANAGER_UPDATING).into())
     } else {
         f.copper.map(|(area, pieces)| {
             t!(

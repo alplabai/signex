@@ -397,6 +397,8 @@ define_ids! {
     POLYGON_MANAGER_NEEDS_ATTENTION = "polygon-manager-needs-attention";
     POLYGON_MANAGER_PANEL_WHERE = "polygon-manager-panel-where";
     POLYGON_MANAGER_NONE_VALUE = "polygon-manager-none-value";
+    POLYGON_MANAGER_UPDATING = "polygon-manager-updating";
+    POLYGON_MANAGER_STATUS_UPDATING = "polygon-manager-status-updating";
     PCB_PRIM_DIM_ARROWS = "pcb-prim-dim-arrows";
     PCB_PRIM_DIM_ARROW_STYLE = "pcb-prim-dim-arrow-style";
     PCB_PRIM_DIM_ARROW_FILLED = "pcb-prim-dim-arrow-filled";

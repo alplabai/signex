@@ -2,7 +2,7 @@
 //! through the real `signex-cli` binary, each answered with the footprint as
 //! it then is, and a locked footprint refused with the reason.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

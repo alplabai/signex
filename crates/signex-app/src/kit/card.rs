@@ -1,45 +1,30 @@
 //! The mockup `.card`: the panel fill, a 1px border token, the card radius,
-//! 12 14 padding.
+//! 12 14 padding. Drawn by the shared card (`signex_widgets::cards`): as
+//! wide as its content, handing the body ink to its text.
 
 use iced::widget::container;
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Element, Padding, Theme};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::cards::{self, CardOptions, CardTone, CardWidth};
 
-use super::metrics::{CARD_BORDER, CARD_PAD_X, CARD_PAD_Y};
-use crate::styles::radii::Radii;
-use crate::styles::tokens::resolve;
-use crate::styles::{DashedOutline, HAIRLINE, dashed_frame, ti};
+use crate::styles::{DashedOutline, TypeScale, ti};
+
+const TS: TypeScale = TypeScale::DEFAULT;
 
 /// Padding inside a card.
 pub fn padding() -> Padding {
-    Padding::from([CARD_PAD_Y, CARD_PAD_X])
+    cards::card_padding(TS.body)
 }
 
 /// Fill, border and radius of a card.
 pub fn style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let (bg, ink, line) = (ti(tokens.panel_bg), ti(tokens.text), ti(tokens.border));
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(bg)),
-        text_color: Some(ink),
-        border: Border {
-            width: CARD_BORDER,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    cards::card_style(tokens, CardTone::Neutral, Some(ti(tokens.text)))
 }
 
 /// The frame of a hint, empty or "not connected" card (mockup `.hint`): 1 px
 /// dashed `--line-strong`, the card radius.
 pub fn dashed_outline(tokens: &ThemeTokens) -> DashedOutline {
-    DashedOutline {
-        color: resolve(tokens).line_strong,
-        width: HAIRLINE,
-        radius: Radii::GRAPHITE.card,
-        dash: [3.0, 3.0],
-    }
+    cards::dashed_outline(tokens)
 }
 
 /// `content` in a card-padded, full-width hint card with a dashed edge.
@@ -47,23 +32,21 @@ pub fn dashed<'a, M: 'a>(
     tokens: &ThemeTokens,
     content: impl Into<Element<'a, M>>,
 ) -> Element<'a, M> {
-    let inner = container(content.into())
-        .padding(padding())
-        .width(Length::Fill);
-    dashed_frame(inner.boxed(), dashed_outline(tokens))
+    cards::dashed_card(content.into(), tokens, TS.body)
 }
 
 /// `content` inside a card.
 pub fn card<'a, M: 'a>(tokens: &ThemeTokens, content: impl Into<Element<'a, M>>) -> Element<'a, M> {
-    container(content.into())
-        .padding(padding())
-        .style(style(tokens))
-        .boxed()
+    let options = CardOptions::default()
+        .width(CardWidth::Content)
+        .text_color(ti(tokens.text));
+    cards::card_with(content.into(), options, tokens, TS.body)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced::Background;
     use signex_types::theme::{ThemeId, theme_tokens};
 
     /// The card is the panel fill with a border-token edge at the card

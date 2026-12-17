@@ -16,6 +16,7 @@
 //! `docs/PCB_TOOLS.md`, "Router soak and bench".
 
 mod bench;
+mod board_work_corpus;
 mod corpus_check;
 mod fixtures;
 mod invariants;

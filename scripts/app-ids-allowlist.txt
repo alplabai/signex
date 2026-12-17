@@ -4,8 +4,3 @@
 # What: the app's one id source, which `app_ids` and `with_app_ids` hand out.
 # Principle: ADR-0006, the app mints caller ids from the source it sets on every engine (#2681).
 app/engine_ids.rs:source
-#
-# What: Generate Block Diagram's new diagram ids.
-# Evidence: the same line takes `DocumentId::new()`, an IO census hit, so the line cannot change until
-# a document id can be drawn from an `IdSource` (#3820).
-app/block_diagram_sync/job.rs:generate

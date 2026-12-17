@@ -72,6 +72,8 @@ pub mod sketch_warning;
 pub mod snap;
 pub mod snap_board;
 #[cfg(test)]
+mod snap_board_grid_tests;
+#[cfg(test)]
 mod snap_board_tests;
 #[cfg(test)]
 mod snap_grid_origin_tests;

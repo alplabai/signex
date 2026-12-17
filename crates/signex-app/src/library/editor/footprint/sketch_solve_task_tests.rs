@@ -243,3 +243,153 @@ fn a_solve_answer_keeps_the_lines_its_worker_logged() {
     let said: Vec<&str> = logged.iter().map(|line| line.message.as_str()).collect();
     assert_eq!(said, ["solve-3687 the solver's warning"]);
 }
+
+/// A Personal-mode save lands while a drag's solve is pending: the version
+/// it bumped and the model it embedded, as `settle_saved_editor` hands them
+/// to the draft (#3935).
+fn land_a_save(editor: &mut crate::app::FootprintDocument) -> signex_library::EmbeddedModels {
+    let uuid = editor.draft.file.footprints[0].uuid;
+    let versions = std::collections::HashMap::from([(uuid, "0.0.2".to_string())]);
+    let mut models = signex_library::EmbeddedModels::default();
+    models.insert_step("m.step", b"ISO-10303-21;\nEND-ISO-10303-21;\n");
+    editor.draft.take_saved_versions(&versions);
+    editor.draft.take_saved_models(&models);
+    models
+}
+
+/// (version, models) of the live file and of every undo and redo step.
+fn every_state(
+    editor: &crate::app::FootprintDocument,
+) -> Vec<(String, signex_library::EmbeddedModels)> {
+    let history = &editor.draft.history;
+    let steps = history.undo_steps().iter().chain(history.redo_steps());
+    std::iter::once(&editor.draft.file)
+        .chain(steps.map(|step| &step.file))
+        .map(|file| (file.footprints[0].version.clone(), file.models.clone()))
+        .collect()
+}
+
+/// #3935: the batch's first step, held aside while the solve runs, is what
+/// an accepted solve keeps in the history; a save landing meanwhile reaches
+/// it, so Undo to it gives the saved version and models, not older ones.
+#[test]
+fn a_save_landing_mid_drag_reaches_the_step_an_accepted_solve_keeps() {
+    let (mut editor, path, tick) = point_editor("accept-mid-save");
+    apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SetName("Saved".into()));
+    apply_footprint_primitive_edit(&mut editor, tick);
+    let _task = dispatch_pending(&mut editor, &path);
+    let models = land_a_save(&mut editor);
+
+    let answer =
+        super::sketch_solve_task::run_solve_inline(snapshot_request(&editor).expect("a sketch"));
+    apply_footprint_primitive_edit(&mut editor, answer);
+    assert!(
+        !editor.draft.content.sketch_solve.has_unsolved(),
+        "the solve settled the batch"
+    );
+    assert!(editor.undo(), "the drag is one undo step");
+    assert_eq!(editor.draft.file.footprints[0].name, "Saved");
+    for state in every_state(&editor) {
+        assert_eq!(state, ("0.0.2".to_string(), models.clone()));
+    }
+}
+
+/// #3935: a rejected batch gives back the redo stack its first tick
+/// parked; a save landing meanwhile reaches it, so Redo never brings back
+/// the version the library moved past.
+#[test]
+fn a_save_landing_mid_drag_reaches_the_redo_steps_a_rejection_gives_back() {
+    let (mut editor, path, tick) = point_editor("reject-mid-save");
+    apply_footprint_primitive_edit(&mut editor, FootprintEditorMsg::SetName("Undone".into()));
+    assert!(editor.undo());
+    apply_footprint_primitive_edit(&mut editor, tick);
+    assert!(
+        !editor.draft.history.can_redo(),
+        "the tick parked the redo stack"
+    );
+    let _task = dispatch_pending(&mut editor, &path);
+    let models = land_a_save(&mut editor);
+
+    let rejected = run_solve_with(snapshot_request(&editor).expect("a sketch"), |_, _| {
+        SolveOutcome::SolveFailed(SolveError::OverConstrained(vec![
+            signex_sketch::id::ConstraintId::new(),
+        ]))
+    });
+    apply_footprint_primitive_edit(&mut editor, rejected);
+    assert_eq!(
+        editor.draft.history.redo_len(),
+        1,
+        "the rejection gave the redo stack back"
+    );
+    for state in every_state(&editor) {
+        assert_eq!(state, ("0.0.2".to_string(), models.clone()));
+    }
+    assert!(editor.redo());
+    assert_eq!(editor.draft.file.footprints[0].name, "Undone");
+    assert_eq!(editor.draft.file.footprints[0].version, "0.0.2");
+}
+
+/// A two-step undo history, full, then a two-tick drag: each tick pushes a
+/// pre-drag step off the bottom, so the batch holds both as evicted. Its
+/// solve is started, then a save lands. Returns the save's models.
+fn overflowing_drag_then_a_save(
+    stem: &str,
+) -> (
+    crate::app::FootprintDocument,
+    signex_library::EmbeddedModels,
+) {
+    let (mut editor, path, tick) = point_editor(stem);
+    editor.draft.history.set_cap(2);
+    editor.push_history();
+    editor.push_history();
+    apply_footprint_primitive_edit(&mut editor, tick.clone());
+    apply_footprint_primitive_edit(&mut editor, tick);
+    assert_eq!(editor.draft.history.undo_len(), 2, "the drag overflowed");
+    let _task = dispatch_pending(&mut editor, &path);
+    let models = land_a_save(&mut editor);
+    (editor, models)
+}
+
+/// #3935: a rejection puts the pre-drag steps the drag evicted back in the
+/// history; a save landing meanwhile reaches them.
+#[test]
+fn a_save_landing_mid_drag_reaches_the_evicted_steps_a_rejection_gives_back() {
+    let (mut editor, models) = overflowing_drag_then_a_save("reject-evicted");
+    let rejected = run_solve_with(snapshot_request(&editor).expect("a sketch"), |_, _| {
+        SolveOutcome::SolveFailed(SolveError::OverConstrained(vec![
+            signex_sketch::id::ConstraintId::new(),
+        ]))
+    });
+    apply_footprint_primitive_edit(&mut editor, rejected);
+    assert_eq!(
+        editor.draft.history.undo_len(),
+        2,
+        "both evicted pre-drag steps are back"
+    );
+    for state in every_state(&editor) {
+        assert_eq!(state, ("0.0.2".to_string(), models.clone()));
+    }
+}
+
+/// #3935: an accepted solve rebuilds the history from the evicted pre-drag
+/// steps and the batch's first step; a save landing meanwhile reaches the
+/// evicted step it keeps.
+#[test]
+fn a_save_landing_mid_drag_reaches_the_evicted_step_an_accepted_solve_keeps() {
+    let (mut editor, models) = overflowing_drag_then_a_save("accept-evicted");
+    let answer =
+        super::sketch_solve_task::run_solve_inline(snapshot_request(&editor).expect("a sketch"));
+    apply_footprint_primitive_edit(&mut editor, answer);
+    assert!(
+        !editor.draft.content.sketch_solve.has_unsolved(),
+        "the solve settled the batch"
+    );
+    assert_eq!(
+        editor.draft.history.undo_len(),
+        2,
+        "the newer evicted step, then the drag's one step"
+    );
+    for state in every_state(&editor) {
+        assert_eq!(state, ("0.0.2".to_string(), models.clone()));
+    }
+}

@@ -7,10 +7,12 @@ use super::ToolClickCtx;
 use crate::library::editor::footprint::sketch_dispatch::apply_sketch_edit_with_warnings;
 use crate::library::editor::footprint::sketch_mode::SketchEdit;
 use crate::library::editor::footprint::sketch_warning::{DimensionTool, ToolRefusal};
+use crate::library::editor::footprint::state::sketch_overlay::PatternField;
 use crate::library::editor::footprint::state::tool::{
     LINEAR_PATTERN_DEFAULT_COUNT, LINEAR_PATTERN_DEFAULT_SPACING_MM,
 };
 use crate::library::editor::footprint::state::{SketchTool, ToolPending};
+use signex_bake::array::POLAR_FULL_TURN;
 use signex_sketch::array::{Array, ArrayId, ArrayKind, NumberingScheme};
 use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::SketchEntityId;
@@ -115,7 +117,8 @@ fn rect_pattern(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) 
 // v0.22 Phase B4 — Circular Pattern. Click 1 picks the source entity.
 // The polar array requires a centre Point — mint a fresh one 5 mm to the
 // right of the click position so the array doesn't all stack on the
-// source. Default count 4, sweep 360°.
+// source. Default count 4, sweep 360°: on a board sketch it is stored
+// mirrored, -360deg, so it reads 360deg Y up (#2727, Caner 2026-12-16).
 fn circular_pattern(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickCtx) {
     let centre_id = SketchEntityId::new();
     let centre = ctx.flag(Entity::new(
@@ -129,13 +132,17 @@ fn circular_pattern(editor: &mut crate::app::FootprintDocument, ctx: &ToolClickC
     editor.with_parts(|state, content, primitive| {
         apply_sketch_edit_with_warnings(state, content, primitive, SketchEdit::add_entity(centre));
     });
+    let sweep_angle_expr = editor
+        .gui
+        .state
+        .stored_pattern_expr(PatternField::Sweep, POLAR_FULL_TURN);
     push_array(
         editor,
         ArrayKind::Polar {
             source: ctx.resolved_id,
             center: centre_id,
             count_expr: "4".into(),
-            sweep_angle_expr: "360deg".into(),
+            sweep_angle_expr,
             depopulation: None,
         },
     );

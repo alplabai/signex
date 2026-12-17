@@ -67,6 +67,7 @@ mod default_dock_tests;
 mod drag_events;
 #[cfg(test)]
 mod held_escape_subscription_tests;
+mod main_window;
 mod new;
 #[cfg(test)]
 pub(in crate::app) use new::first_run_tour_boot;

@@ -892,13 +892,17 @@ impl Signex {
         if self.ask_before_quitting_with_held_drafts() {
             return Self::decline_quit();
         }
+        // A keyboard shortcuts draft kept from a failed write is listed too
+        // (#3325); Save All cannot write it.
         let unsaved = self.unsaved_set();
-        if unsaved.is_empty() {
+        let keymap_draft = self.has_kept_keymap_draft();
+        if unsaved.is_empty() && !keymap_draft {
             return self.close_main_window_now();
         }
         self.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
             dirty_paths: unsaved.paths(),
             dirty_rows: unsaved.rows,
+            keymap_draft,
         });
         self.ui_state.quit_confirm_refreshed = false;
         Task::none()
@@ -925,12 +929,15 @@ impl Signex {
         }
         let live = self.unsaved_set();
         let live_paths = live.paths();
+        let live_keymap_draft = self.has_kept_keymap_draft();
         let Some(confirm) = self.ui_state.app_quit_confirm.as_mut() else {
             return Task::none();
         };
         confirm.dirty_paths.retain(|p| live_paths.contains(p));
         confirm.dirty_rows.retain(|r| live.rows.contains(r));
-        if confirm.dirty_paths.is_empty() && confirm.dirty_rows.is_empty() {
+        confirm.keymap_draft &= live_keymap_draft;
+        if confirm.dirty_paths.is_empty() && confirm.dirty_rows.is_empty() && !confirm.keymap_draft
+        {
             self.ui_state.app_quit_confirm = None;
             self.ui_state.quit_confirm_refreshed = false;
             return Self::decline_quit();
@@ -941,7 +948,12 @@ impl Signex {
     /// Actually close the main window. In `iced::daemon` this fires a
     /// `Closed` event → `SecondaryWindowClosed(main)` → `iced::exit()`,
     /// so all shutdown bookkeeping stays on the existing path.
-    pub(super) fn close_main_window_now(&mut self) -> Task<Message> {
+    pub(in crate::app::handlers::dock) fn close_main_window_now(&mut self) -> Task<Message> {
+        // A keymap write that may not save is waited for before any quit
+        // teardown, so a quit that then asks loses nothing (#3325).
+        if let Some(wait) = self.wait_for_keymap_write_before_quit() {
+            return wait;
+        }
         // Flush a debounced dock-layout write first so the last layout is
         // never lost to the quit (#692).
         let close = match self.ui_state.main_window_id {
@@ -1022,8 +1034,10 @@ impl Signex {
                 // leave every recovery copy alone.
                 let unsaved = self.unsaved_set();
                 let (live, live_rows) = (unsaved.paths(), unsaved.rows);
+                let keymap_draft = self.has_kept_keymap_draft();
                 let unseen = live.iter().any(|p| !state.dirty_paths.contains(p))
-                    || live_rows.iter().any(|r| !state.dirty_rows.contains(r));
+                    || live_rows.iter().any(|r| !state.dirty_rows.contains(r))
+                    || (keymap_draft && !state.keymap_draft);
                 if unseen {
                     crate::diagnostics::log_warning(
                         "Exit: unsaved edits changed since the prompt; review the list and \
@@ -1032,10 +1046,12 @@ impl Signex {
                     self.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
                         dirty_paths: live,
                         dirty_rows: live_rows,
+                        keymap_draft,
                     });
                     self.ui_state.quit_confirm_refreshed = true;
                     return Task::none();
                 }
+                self.discard_kept_keymap_draft();
                 // The user declined to keep these edits, so their
                 // recovery copies go too, and are gone before the exit.
                 let cleanup = self.autosave_discard_all();

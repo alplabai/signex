@@ -1,7 +1,8 @@
 //! The Exit confirm ("Quit" on macOS) when unsaved edits remain: the
 //! question, one fact line, and the unsaved list grouped by project, then
 //! files outside every project, then the libraries (drafts and Component
-//! Preview rows). The intro and footer come from the shared unsaved-prompt
+//! Preview rows), then Preferences (a kept keyboard shortcuts draft,
+//! #3325). The intro and footer come from the shared unsaved-prompt
 //! chrome, wrapped around the grouped list (mockup row 136): Discard All at
 //! the left, Cancel and Save All at the right.
 
@@ -38,6 +39,8 @@ pub(super) enum QuitGroupKey {
     Other,
     /// A symbol or footprint draft, or a Component Preview row.
     Libraries,
+    /// The keyboard shortcuts draft kept from a failed write (#3325).
+    Preferences,
 }
 
 /// One unsaved entry as listed.
@@ -251,10 +254,29 @@ impl Signex {
         }
     }
 
+    /// Every entry of the Exit confirm: [`Self::quit_entries`], then the
+    /// keyboard shortcuts draft kept from a failed write (#3325).
+    pub(super) fn app_quit_entries(&self, st: &crate::app::AppQuitConfirmState) -> Vec<QuitEntry> {
+        let mut entries = self.quit_entries(&st.dirty_paths, &st.dirty_rows);
+        if st.keymap_draft {
+            let i18n = self.ui_state.i18n.as_ref();
+            entries.push(QuitEntry {
+                group: QuitGroupKey::Preferences,
+                kind: None,
+                name: t!(i18n, ids::PREFERENCES_PAGE_KEYBOARD).into_string(),
+                meta: t!(i18n, ids::DIALOG_QUIT_KEYMAP_DRAFT_META).into_string(),
+                library: None,
+            });
+        }
+        entries
+    }
+
     /// `(group headings, rows)` of the quit confirm's list, for its window
     /// height (`modal_sizing`).
     pub(crate) fn quit_list_shape(&self, st: &crate::app::AppQuitConfirmState) -> (usize, usize) {
-        self.unsaved_list_shape(&st.dirty_paths, &st.dirty_rows)
+        let groups = group_entries(self.app_quit_entries(st));
+        let rows = groups.iter().map(|group| group.entries.len()).sum();
+        (groups.len(), rows)
     }
 
     /// `(group headings, rows)` of the grouped unsaved list of `paths` and
@@ -281,6 +303,7 @@ impl Signex {
                 .unwrap_or_default(),
             QuitGroupKey::Other => t!(i18n, ids::DIALOG_QUIT_GROUP_OTHER).into_string(),
             QuitGroupKey::Libraries => t!(i18n, ids::DIALOG_QUIT_GROUP_LIBRARIES).into_string(),
+            QuitGroupKey::Preferences => t!(i18n, ids::DIALOG_QUIT_GROUP_PREFERENCES).into_string(),
         }
     }
 
@@ -369,8 +392,10 @@ impl Signex {
         let pick = |quit: MessageId, exit: MessageId| if macos { quit } else { exit };
         let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
 
-        let groups = group_entries(self.quit_entries(&st.dirty_paths, &st.dirty_rows));
-        let summary = QuitSummary::of(&groups, st.dirty_rows.len());
+        // A kept keyboard shortcuts draft is an item, not a document.
+        let groups = group_entries(self.app_quit_entries(st));
+        let items = st.dirty_rows.len() + usize::from(st.keymap_draft);
+        let summary = QuitSummary::of(&groups, items);
 
         // The list changed since the user last saw it: say so above it.
         let mut above = Vec::new();
@@ -425,10 +450,14 @@ impl Signex {
             choose(ProjectCloseChoice::Cancel),
             super::sizes::APP_QUIT_CONFIRM,
         );
-        spec.actions = unsaved_footer_actions(
-            i18n,
-            read_only_project::unsaved_actions(i18n, read_only.as_ref(), true, choose),
-        );
+        let mut actions =
+            read_only_project::unsaved_actions(i18n, read_only.as_ref(), true, choose);
+        // Save All cannot write a kept keyboard shortcuts draft (#3325): not
+        // offered when that is all that is unsaved.
+        if st.dirty_paths.is_empty() && st.dirty_rows.is_empty() {
+            actions.save_all = None;
+        }
+        spec.actions = unsaved_footer_actions(i18n, actions);
         Some((spec, body))
     }
 }

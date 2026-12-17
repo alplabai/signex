@@ -1,4 +1,5 @@
-//! Keyboard shortcuts page (mockup row 145): the profile row, the conflict banner,
+//! Keyboard shortcuts page (mockup row 145): the not-saved banner and its
+//! Reload from disk (#3325), the profile row, the conflict banner,
 //! the search and context chips, the shortcut table and the recorder
 //! popover anchored to the row under edit. The page's own view state (the
 //! chip that is on) is [`KeymapViewState`]; everything else it shows lives
@@ -7,6 +8,8 @@
 mod filters;
 mod profile_row;
 mod recorder;
+mod reload;
+mod reload_banner;
 mod table;
 #[cfg(test)]
 mod tests;
@@ -24,6 +27,7 @@ use crate::kit::{inset, prefs_faces};
 use crate::styles::{self, Radii, ti, tokens};
 
 pub use filters::KeymapContextFilter;
+pub use reload::{KeymapReloadMsg, KeymapReloadStart, KeymapReloadState, keymap_reload_start};
 
 #[cfg(test)]
 use filters::row_conflict_kinds;
@@ -118,6 +122,17 @@ pub(super) fn content_keyboard_shortcuts<'a>(v: PrefsView<'a>) -> Element<'a, Pr
         t!(i18n, sids::PREF_KEYMAP_INTRO),
         tokens,
     )];
+    items.extend(reload_banner::not_saved_banner(
+        i18n,
+        v.keymap_not_saved,
+        v.keymap_reload,
+        tokens,
+    ));
+    items.extend(reload_banner::reload_confirmation(
+        i18n,
+        v.keymap_reload,
+        tokens,
+    ));
     items.extend(profile_row::load_error_banner(
         i18n,
         v.keymap_load_error,
@@ -128,7 +143,13 @@ pub(super) fn content_keyboard_shortcuts<'a>(v: PrefsView<'a>) -> Element<'a, Pr
     items.extend(profile_row::conflict_banner(
         i18n, &conflicts, platform, tokens,
     ));
-    items.extend(status_line(i18n, v.keymap_status, tokens));
+    // The banner already says what the status line would.
+    let in_banner = v
+        .keymap_not_saved
+        .is_some_and(|reason| reason.render(i18n) == v.keymap_status.render(i18n));
+    if !in_banner {
+        items.extend(status_line(i18n, v.keymap_status, tokens));
+    }
     items.push(filters::filter_bar(
         i18n,
         v.keymap_search,

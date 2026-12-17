@@ -225,6 +225,9 @@ define_ids! {
     PREFERENCES_PCB_DIM_OTHERS = "preferences-pcb-dim-others";
     PREFERENCES_PCB_DIM_OTHERS_HELP = "preferences-pcb-dim-others-help";
     PREFERENCES_PCB_DIM_OTHERS_VALUE = "preferences-pcb-dim-others-value";
+    PREFERENCES_PCB_RATSNEST_WIDTH = "preferences-pcb-ratsnest-width";
+    PREFERENCES_PCB_RATSNEST_WIDTH_HELP = "preferences-pcb-ratsnest-width-help";
+    PREFERENCES_PCB_RATSNEST_WIDTH_VALUE = "preferences-pcb-ratsnest-width-value";
     // An extension's page (#2495).
     PREFERENCES_GROUP_EXTENSIONS = "preferences-group-extensions";
     PREFERENCES_GROUP_EXTENSIONS_HEADING = "preferences-group-extensions-heading";

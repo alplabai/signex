@@ -34,8 +34,9 @@ use signex_app::canvas::CanvasEvent;
 use signex_app::dock::{DockMessage, PanelPosition};
 use signex_app::library::LibraryMessage;
 use signex_app::library::messages::{FootprintEditorMsg, PrimitiveEdit};
-use signex_app::panels::PanelKind;
-use signex_app::preferences::{PrefMsg, PrefNav};
+use signex_app::panels::{FootprintPropsPage, FpGuideMsg, PanelKind, PanelMsg};
+use signex_app::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg, PrefNav};
+use signex_library::{FootprintFile, PadKind};
 use signex_types::theme::ThemeId;
 use std::path::{Path, PathBuf};
 
@@ -175,7 +176,32 @@ struct Fixture {
     pcb: PathBuf,
     stock: PathBuf,
     footprint: PathBuf,
+    /// A stock footprint with a through-hole pad, and that pad's index.
+    tht_footprint: Result<(PathBuf, usize), String>,
     symbol: PathBuf,
+}
+
+/// The first footprint in `dir` (by file name) with a through-hole pad.
+fn first_tht_footprint(dir: &Path) -> Result<(PathBuf, usize), String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .find_map(|path| {
+            let text = std::fs::read_to_string(&path).ok()?;
+            let file = FootprintFile::from_toml_str(&text).ok()?;
+            let pad = file
+                .footprints
+                .first()?
+                .pads
+                .iter()
+                .position(|p| p.kind == PadKind::Tht)?;
+            Some((path, pad))
+        })
+        .ok_or_else(|| "no stock footprint has a through-hole pad".to_string())
 }
 
 fn first_file(dir: &Path) -> PathBuf {
@@ -202,6 +228,7 @@ fn fixture() -> Fixture {
     copy_dir(&manifest("../../assets/stock-library"), &stock_dir);
     Fixture {
         footprint: first_file(&stock_dir.join("footprints")),
+        tht_footprint: first_tht_footprint(&stock_dir.join("footprints")),
         symbol: first_file(&stock_dir.join("symbols")),
         stock: stock_dir.join("Stock.snxlib"),
         sample: sample.join("linear-regulator.snxprj"),
@@ -250,6 +277,9 @@ fn select_panel(app: &mut Signex, kind: PanelKind) {
 }
 
 type Build = fn(&mut Signex, &mut iced::Renderer, &Fixture) -> Result<(), String>;
+
+/// Screens whose setup logs an error to the in-app log (drawn last).
+const LOGS_AN_ERROR: &[&str] = &["preferences-keymap-not-saved"];
 
 fn screens() -> Vec<(&'static str, Build)> {
     vec![
@@ -392,6 +422,55 @@ fn screens() -> Vec<(&'static str, Build)> {
             let _ = draw(r, app);
             Ok(())
         }),
+        ("footprint-pad-stack", |app, r, fx| {
+            // A through-hole pad selected, so Properties shows its Pad Stack.
+            let (path, pad) = fx.tht_footprint.clone()?;
+            mount_stock(app, fx);
+            settle_support::settle(app, Message::File(FileMsg::Opened(Some(path.clone()))));
+            let _ = app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+                path,
+                msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SelectPad(Some(pad))),
+            }));
+            let _ = draw(r, app);
+            Ok(())
+        }),
+        ("footprint-snap-grid", |app, r, fx| {
+            // Nothing selected, Properties on its Snap & Grid page.
+            mount_stock(app, fx);
+            settle_support::settle(
+                app,
+                Message::File(FileMsg::Opened(Some(fx.footprint.clone()))),
+            );
+            let _ = app.update(Message::Dock(DockMessage::Panel(
+                PanelMsg::FpEditorSetPropsPage(FootprintPropsPage::SnapGrid),
+            )));
+            let _ = draw(r, app);
+            Ok(())
+        }),
+        ("footprint-snap-grid-guide-menu", |app, r, fx| {
+            // The Guides header's + clicked: Vertical and Horizontal float
+            // over a list of two guides that stays in place under them
+            // (#2727, mockup row 236).
+            mount_stock(app, fx);
+            settle_support::settle(
+                app,
+                Message::File(FileMsg::Opened(Some(fx.footprint.clone()))),
+            );
+            let _ = app.update(Message::Dock(DockMessage::Panel(
+                PanelMsg::FpEditorSetPropsPage(FootprintPropsPage::SnapGrid),
+            )));
+            for add in [
+                PanelMsg::FpEditorGuideAddVertical,
+                PanelMsg::FpEditorGuideAddHorizontal,
+            ] {
+                let _ = app.update(Message::Dock(DockMessage::Panel(add)));
+            }
+            let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::FpEditorGuide(
+                FpGuideMsg::MenuToggled,
+            ))));
+            let _ = draw(r, app);
+            Ok(())
+        }),
         ("symbol", |app, r, fx| {
             mount_stock(app, fx);
             settle_support::settle(app, Message::File(FileMsg::Opened(Some(fx.symbol.clone()))));
@@ -402,6 +481,26 @@ fn screens() -> Vec<(&'static str, Build)> {
             let _ = app.update(Message::Preferences(PreferencesMsg::Open));
             let _ = app.update(Message::Preferences(PreferencesMsg::Nav(
                 PrefNav::Appearance,
+            )));
+            Ok(())
+        }),
+        ("preferences-keymap-not-saved", |app, _, _| {
+            // An unsaved edit whose save found the file changed on disk: the
+            // banner with its reason and Reload from disk (#3325). The write's
+            // result is handed in as its task would; nothing is written.
+            let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+            let _ = app.update(Message::Preferences(PreferencesMsg::Nav(PrefNav::Keyboard)));
+            let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
+                PrefMsg::KeymapCreateCustomProfile,
+            )));
+            let written = KeymapDraftWritten {
+                base: app.ui_state.keymap_profiles.clone(),
+                set: app.ui_state.preferences_keymap_editor.profile_set().clone(),
+                backup: None,
+                outcome: Err(KeymapDraftNotWritten::ChangedOnDisk),
+            };
+            let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
+                PrefMsg::KeymapDraftWritten(Box::new(written)),
             )));
             Ok(())
         }),
@@ -473,6 +572,27 @@ fn every_screen_id_is_unique() {
     }
 }
 
+/// A misspelt id here would draw its screen in the first pass and leak its
+/// error into every shot after it.
+#[test]
+fn every_error_logging_screen_is_a_screen() {
+    let names: Vec<&str> = screens().into_iter().map(|(name, _)| name).collect();
+    for name in LOGS_AN_ERROR {
+        assert!(names.contains(name), "{name} is no screen id");
+    }
+}
+
+/// The Pad Stack shot needs a through-hole pad in the stock library; without
+/// one it would only print a SKIP line.
+#[test]
+fn stock_library_has_a_through_hole_footprint() {
+    let (path, pad) = first_tht_footprint(&manifest("../../assets/stock-library/footprints"))
+        .expect("a through-hole stock footprint");
+    let text = std::fs::read_to_string(&path).expect("read footprint");
+    let file = FootprintFile::from_toml_str(&text).expect("parse footprint");
+    assert_eq!(file.footprints[0].pads[pad].kind, PadKind::Tht);
+}
+
 #[test]
 #[ignore = "needs a GPU adapter; writes PNGs into $GRAPHITE_SHOTS_DIR"]
 fn render_graphite_screens() {
@@ -494,42 +614,46 @@ fn render_graphite_screens() {
     let _ = signex_app::diagnostics::init_logging();
     let dir = PathBuf::from(std::env::var("GRAPHITE_SHOTS_DIR").expect("GRAPHITE_SHOTS_DIR"));
     std::fs::create_dir_all(&dir).expect("out dir");
-    for (suffix, theme) in [
-        ("light", ThemeId::GraphiteLight),
-        ("dark", ThemeId::GraphiteDark),
-    ] {
-        if !wanted.contains(&suffix) {
-            continue;
-        }
-        for (name, build) in screens() {
-            if !only.contains(&name) {
+    // The in-app log is one per process: a screen that logs an error is drawn
+    // after every other screen of both themes, so no other shot lists it.
+    for logs_last in [false, true] {
+        for (suffix, theme) in [
+            ("light", ThemeId::GraphiteLight),
+            ("dark", ThemeId::GraphiteDark),
+        ] {
+            if !wanted.contains(&suffix) {
                 continue;
             }
-            let fx = fixture();
-            let mut app = fresh(theme);
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                build(&mut app, &mut renderer, &fx)?;
-                let _ = draw(&mut renderer, &app);
-                // A dialog that opens as its own window is drawn as that window.
-                let detached = app.ui_state.windows.iter().find_map(|(id, kind)| {
-                    format!("{kind:?}")
-                        .starts_with("DetachedModal")
-                        .then_some(*id)
-                });
-                Ok::<_, String>(match detached {
-                    Some(id) => {
-                        let size = (1000, 720);
-                        (draw_window(&mut renderer, &app, id, size), size)
-                    }
-                    None => (draw(&mut renderer, &app), (WIDTH, HEIGHT)),
-                })
-            }));
-            match result {
-                Ok(Ok((rgba, size))) => {
-                    save_png(&rgba, &dir, &format!("{name}-{suffix}.png"), size)
+            for (name, build) in screens() {
+                if !only.contains(&name) || LOGS_AN_ERROR.contains(&name) != logs_last {
+                    continue;
                 }
-                Ok(Err(why)) => eprintln!("SKIP {name}-{suffix}: {why}"),
-                Err(_) => eprintln!("SKIP {name}-{suffix}: panicked"),
+                let fx = fixture();
+                let mut app = fresh(theme);
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    build(&mut app, &mut renderer, &fx)?;
+                    let _ = draw(&mut renderer, &app);
+                    // A dialog that opens as its own window is drawn as that window.
+                    let detached = app.ui_state.windows.iter().find_map(|(id, kind)| {
+                        format!("{kind:?}")
+                            .starts_with("DetachedModal")
+                            .then_some(*id)
+                    });
+                    Ok::<_, String>(match detached {
+                        Some(id) => {
+                            let size = (1000, 720);
+                            (draw_window(&mut renderer, &app, id, size), size)
+                        }
+                        None => (draw(&mut renderer, &app), (WIDTH, HEIGHT)),
+                    })
+                }));
+                match result {
+                    Ok(Ok((rgba, size))) => {
+                        save_png(&rgba, &dir, &format!("{name}-{suffix}.png"), size)
+                    }
+                    Ok(Err(why)) => eprintln!("SKIP {name}-{suffix}: {why}"),
+                    Err(_) => eprintln!("SKIP {name}-{suffix}: panicked"),
+                }
             }
         }
     }

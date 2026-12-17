@@ -5,7 +5,7 @@
 //! refused by the CLI's operand check before the app sees it; the app's own
 //! confined read is tested in `check_drc_tests`.)
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

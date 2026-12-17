@@ -167,6 +167,8 @@ fn linear_dimensions(
     if !matches!(array.kind, ArrayKind::Linear { .. }) {
         return None;
     }
+    // A linear pattern has no sweep, so nothing here reads mirrored.
+    let stored = |field: PatternField| field.expr(&array.kind).unwrap_or_default();
     let first = found.slots.first()?.at;
     let next = found.slots.get(1)?.at;
     let corner = (next.0, first.1);
@@ -180,7 +182,7 @@ fn linear_dimensions(
         field,
         from,
         to,
-        text: pattern_value_label(field, &array.kind, sketch, text),
+        text: pattern_value_label(field, stored(field), sketch, text),
     })
     .collect();
     Some(LinearDimensions {
@@ -189,7 +191,12 @@ fn linear_dimensions(
         step: (first, next),
         last: found.slots.last()?.at,
         clearance_mm: found.radius.unwrap_or(0.0),
-        count: pattern_value_label(PatternField::Count, &array.kind, sketch, text),
+        count: pattern_value_label(
+            PatternField::Count,
+            stored(PatternField::Count),
+            sketch,
+            text,
+        ),
     })
 }
 

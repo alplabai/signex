@@ -1,7 +1,7 @@
 //! #1924, on every platform: the flags that choose where a run works, and the
 //! mode every result line names. Temp-dir paths only.
 
-mod support;
+use crate::support;
 
 use support::{fixture, run_cli, temp_root};
 

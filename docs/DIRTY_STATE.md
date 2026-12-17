@@ -160,14 +160,17 @@ when no step can reproduce the file:
 - an edit after undoing below the point (it clears the redo branch);
 - the saved step evicted at depth 100, or a capped redo stack losing it;
 - a footprint drag batch collapsing after it pushed steps off a full history;
-- a failed write (`fail_primitive_save`), and a landed write that applied
-  version bumps while the draft was edited since (older steps hold the
-  pre-bump version);
+- a failed write (`fail_primitive_save`);
 - anything built from content not known to be on disk: an autosave recovery
   copy (`mark_dirty` after construction) and a repaired load.
 
 A rejected edit (`attempt.rs`, a rejected drag batch) gives the save point back
 together with the flag.
+
+A landed write's version bumps (#832) go into the draft and into every undo
+and redo step (`take_saved_versions`, #3935), and move the draft's revision.
+So the saved step still reproduces the file, Undo never brings back a version
+the library has moved past, and the next save of undone content bumps again.
 
 Known limit: an accepted footprint drag whose ticks evicted steps from a full
 history forgets the point; a rejected one forgets it only when it pushed its

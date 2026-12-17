@@ -2,7 +2,7 @@
 //! `signex-cli` binary from the operands that stand for the tool's three
 //! clicks and its Properties form, saved, and refused off the grid.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use support::{fixture, jsonl, run_cli, snapshot, temp_root};

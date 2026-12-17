@@ -4,7 +4,8 @@
 //!
 //! Leaf elements: [`button`], [`callout`], [`card`], [`check_pip`],
 //! [`chip`], `bar_dropdown` (an Active Bar dropdown placed by its laid-out
-//! width), [`divider`], [`field_row`], [`form`], [`inset`], [`key_cap`],
+//! width), [`divider`], [`field_row`], [`form`], [`inline_confirm`] (a
+//! page's Cancel / confirm question in its own flow), [`inset`], [`key_cap`],
 //! [`menu`] (a menu card with section heads and a cascade row),
 //! [`squiggle`] (a wavy underline under a column of code), [`code_field`]
 //! (line-numbered code with its error marked) and [`error_line`],
@@ -53,6 +54,7 @@ pub mod frame;
 pub mod glyph_button;
 pub mod held_faces;
 pub mod icon_button;
+pub mod inline_confirm;
 pub mod inset;
 pub mod key_cap;
 pub mod layer_faces;
@@ -117,6 +119,7 @@ pub use field_row::{
 };
 pub use glyph_button::{GlyphButtonKind, glyph_button};
 pub use icon_button::{icon_button, icon_button_of};
+pub use inline_confirm::{InlineConfirm, inline_confirm};
 pub use key_cap::key_cap;
 pub use list_box::list_box;
 pub use list_panel::{ListPanel, list_panel};

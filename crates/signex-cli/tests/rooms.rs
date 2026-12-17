@@ -5,7 +5,7 @@
 //! Place places them; each answers with JSON, needs only `edit` and writes
 //! nothing without `--save`.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

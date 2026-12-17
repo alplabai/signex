@@ -199,9 +199,10 @@ impl Signex {
             board,
             self.ui_state.device_px_per_logical_px(window_id),
         );
-        let texts = canvas(board.text_layer())
-            .width(Length::Fill)
-            .height(Length::Fill);
+        let texts = crate::pcb_canvas::BoardTextLayer::new(
+            board,
+            self.ui_state.device_px_per_logical_px(window_id),
+        );
         // Extension marks above the board and its texts (#3068).
         let marks = canvas(crate::pcb_canvas::BoardMarksLayer::new(
             board,

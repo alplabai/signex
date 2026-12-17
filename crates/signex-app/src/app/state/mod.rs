@@ -54,6 +54,8 @@ pub(crate) mod ownership_index;
 mod pane_canvases;
 mod parameter_table;
 mod pcb_board;
+mod pcb_board_job;
+mod pcb_board_job_slot;
 mod pcb_drc;
 pub(crate) mod pcb_edit;
 pub(crate) mod pcb_query;
@@ -118,10 +120,14 @@ pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
-pub use keymap_writing::{KeymapWriting, WriteEnded};
+pub use keymap_writing::{KeymapWriting, WriteEnded, WriteWaited};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
+#[cfg(test)]
+pub(crate) use pcb_board_job::tests::poured_board;
+pub(crate) use pcb_board_job::{BoardWorked, Landed};
+pub(crate) use pcb_board_job_slot::JobTicket;
 pub(crate) use pcb_ratsnest::{PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,

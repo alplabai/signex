@@ -1,7 +1,7 @@
 //! End to end (#1923): the real `signex-cli` binary on a fixture project, with
 //! commands that already run headless.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use support::{fixture, jsonl, run_cli, snapshot, temp_root};

@@ -165,6 +165,9 @@ pub struct PanelContext {
     /// The pours of the board in view, for the Polygon Manager tab and the
     /// PCB panel's Polygons mode (mockup row 178).
     pub polygons: Option<super::PolygonFacts>,
+    /// The pours' copper is being worked out by the board job (#3971): the
+    /// rows show "updating" where they would show copper.
+    pub polygons_updating: bool,
     /// The length-matching groups of the board in view, for the Length
     /// Matching tab and its dock panel (#2797, mockup row 107).
     pub length_matching: Option<super::LengthMatchingFacts>,

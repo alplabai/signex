@@ -299,6 +299,7 @@ impl FootprintPreview<'_> {
                 snap: &snap,
                 grids: &[],
                 grid_origin: None,
+                board_grids: &[],
                 grid_shown: true,
             };
             draw_backdrop(frame, &camera, area, look);

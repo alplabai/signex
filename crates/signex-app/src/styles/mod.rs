@@ -12,7 +12,6 @@ use signex_widgets::button;
 
 pub mod board_palette;
 mod buttons;
-mod dashed_outline;
 mod dialog_buttons;
 mod dialog_kit;
 mod dialog_parts;
@@ -32,7 +31,6 @@ pub use crate::kit::button::{
     danger as danger_button, ghost as ghost_button, link as link_button, primary as primary_button,
     small as small_button,
 };
-pub use dashed_outline::dashed_frame;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
 pub use graphite::{
     PillTone, card, chip_style, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
@@ -199,15 +197,8 @@ pub fn dock_zone_highlight(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container
     crate::kit::chrome_faces::strips::dock_zone_highlight(tokens)
 }
 
-/// A dashed outline drawn on a canvas: iced's `Border` has no dash.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct DashedOutline {
-    pub color: Color,
-    pub width: f32,
-    pub radius: f32,
-    /// Dash and gap lengths, in px.
-    pub dash: [f32; 2],
-}
+/// A dashed outline and the frame that draws it: shared with the widgets.
+pub use signex_widgets::dashed_frame::{DashedOutline, dashed_frame};
 
 /// The faint outline of a dock region a dragged floating panel could dock
 /// into but would not now (mockup row 8): 1.5 px dashed `line-strong`, card corners.

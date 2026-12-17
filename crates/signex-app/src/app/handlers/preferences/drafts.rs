@@ -79,6 +79,7 @@ impl UiState {
             }
             PrefNav::PcbDisplay => {
                 self.preferences_draft_pcb_dim_others_percent != self.pcb_dim_others_percent
+                    || self.preferences_draft_pcb_ratsnest_tenth_px != self.pcb_ratsnest_tenth_px
             }
             PrefNav::PcbDefaults => self
                 .preferences_pcb_defaults
@@ -274,6 +275,13 @@ impl Signex {
             PrefMsg::DraftPcbDimOthersPercent(percent) => {
                 // No live preview: the board redraws with it on Save.
                 self.ui_state.preferences_draft_pcb_dim_others_percent = percent.min(100);
+            }
+            PrefMsg::DraftPcbRatsnestWidth(tenth_px) => {
+                // Live preview (#3983): the board draws with the draft.
+                let range = signex_renderer::pcb::RATSNEST_TENTH_PX_RANGE;
+                let tenth_px = tenth_px.clamp(*range.start(), *range.end());
+                self.ui_state.preferences_draft_pcb_ratsnest_tenth_px = tenth_px;
+                self.sync_pcb_canvas_from_visible_board();
             }
             PrefMsg::DraftUiScalePercent(percent) => {
                 // Snapped to the 10 % steps and clamped, never stored raw.

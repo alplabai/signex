@@ -12,7 +12,6 @@
 //! save instead. The quit barrier waits for the write through
 //! [`crate::persist::InFlight`].
 
-use super::cascade;
 use super::container_save::ContainerWrite;
 use super::primitive_write::{PrimitiveWrite, Snapshot};
 use super::*;
@@ -638,14 +637,11 @@ impl Signex {
                 .symbol_editors
                 .get_mut(path)
                 .map(|editor| {
-                    cascade::apply_symbol_versions(&mut editor.draft.file, versions);
+                    // Every undo step takes the bump too, so the saved depth
+                    // still reproduces the file (#3935).
+                    editor.draft.take_saved_versions(versions);
                     editor.draft.baseline = saved;
                     editor.draft.cascade_owed = owed.to_vec();
-                    // Older undo steps still hold the pre-bump version, so
-                    // the saved depth no longer reproduces the file.
-                    if editor.is_dirty() && !versions.is_empty() {
-                        editor.draft.history.forget();
-                    }
                     editor.is_dirty()
                 }),
             WrittenContainer::Footprint(saved) => self
@@ -653,15 +649,10 @@ impl Signex {
                 .footprint_editors
                 .get_mut(path)
                 .map(|editor| {
-                    cascade::apply_footprint_versions(&mut editor.draft.file, versions);
-                    // #3107: models the save embedded from `step/` stay with
-                    // the editor, so a later Save As elsewhere keeps them.
-                    editor.draft.file.models.absorb(&saved.models);
+                    editor.draft.take_saved_versions(versions);
+                    editor.draft.take_saved_models(&saved.models);
                     editor.draft.baseline = saved;
                     editor.draft.cascade_owed = owed.to_vec();
-                    if editor.is_dirty() && !versions.is_empty() {
-                        editor.draft.history.forget();
-                    }
                     editor.is_dirty()
                 }),
         };

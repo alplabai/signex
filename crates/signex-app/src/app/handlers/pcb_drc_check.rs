@@ -33,7 +33,8 @@ impl Signex {
     /// The check of `board`, in `project` (`None`: a loose board), ready to
     /// run off the UI thread. Captured here from memory: no file is read. A
     /// closed board is read by the job; a headless run or an agent reads only
-    /// what a headless query may (`document_ids::confined_read`), and each
+    /// what a headless query may (`document_ids::confined_read`) of the
+    /// project's folder, or of a loose board's own folder (#3886), and each
     /// library's files only inside its own folder.
     pub(crate) fn drc_check_job(
         &self,
@@ -68,8 +69,8 @@ impl Signex {
             profile: profile.cloned(),
             project: project_layer.cloned(),
         };
-        let confined = self.is_confined();
-        let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
+        let confine = self.document_read_confinement(project.map(LoadedProject::dir), board);
+        let confined = confine.is_some();
         let mut rule_set = self.drc_rule_set(project, stored);
         let mut warnings: Vec<String> = project
             .is_none()
@@ -124,7 +125,8 @@ impl Signex {
 }
 
 /// The board file at `path`, read and parsed; refused when it lies outside
-/// the project folder `confine` or is no file a headless run reads.
+/// the folder `confine` (its project's, or its own for a loose board) or is
+/// no file a headless run reads.
 pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard, String> {
     if let Some(dir) = confine {
         crate::app::document_ids::confined_read(dir, path)?;

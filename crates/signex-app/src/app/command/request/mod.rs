@@ -110,7 +110,10 @@ impl Signex {
         request: CommandRequest,
     ) -> (RequestOutcome, Task<Message>) {
         let (outcome, task) = self.run_admitted_request(surface, &subject, request);
-        (outcome, Task::batch([task, self.start_admission_lines()]))
+        // A request run outside `update` starts the board job it owes, as
+        // the end of `update` does (#3971).
+        let follow = [self.start_admission_lines(), self.sync_board_work()];
+        (outcome, Task::batch([task].into_iter().chain(follow)))
     }
 
     fn run_admitted_request(

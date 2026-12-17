@@ -2,7 +2,7 @@
 //! commands against the revision it read, and takes back only its own step,
 //! through the real `signex-cli` binary.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use support::{Live, fixture, run_cli, snapshot, temp_root};

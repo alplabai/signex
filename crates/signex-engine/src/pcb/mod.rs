@@ -68,6 +68,7 @@ mod setup;
 pub mod similar;
 pub mod snap;
 mod snap_curves;
+mod snap_placed;
 mod snap_points;
 mod stack;
 pub mod stack_edit;

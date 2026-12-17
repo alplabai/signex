@@ -611,6 +611,11 @@ fn route_primitive_edit(editor: &mut crate::app::FootprintDocument, msg: Footpri
             pad_moves::align_pads_on_axes(editor, &pads, horizontal, vertical);
         }
         FootprintEditorMsg::Renumber(msg) => renumber::apply(editor, msg),
+        FootprintEditorMsg::GuidePlaced { x_mm, y_mm } => {
+            if editor.gui.state.place_armed_guide((x_mm, y_mm)) {
+                editor.gui.canvas_cache.clear();
+            }
+        }
     }
 }
 
@@ -809,6 +814,8 @@ fn mutates_footprint_state(msg: &FootprintEditorMsg) -> bool {
         StepModel(_) => false,
         // Each click and Apply record their own step; the rest is tool state.
         Renumber(_) => false,
+        // Guides are session-only: placing one is no undo step (#2727).
+        GuidePlaced { .. } => false,
         // The Mirror card's own state; its OK is `SketchMirrorApplied`.
         SketchMirrorCard(_) => false,
         // All other variants either add/remove/move geometry,

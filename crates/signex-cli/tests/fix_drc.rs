@@ -4,7 +4,7 @@
 //! nothing; `--save` writes the fixed board; a run that does not save
 //! writes nothing.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

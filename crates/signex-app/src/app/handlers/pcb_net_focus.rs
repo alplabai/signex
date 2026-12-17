@@ -62,10 +62,12 @@ impl Signex {
             .unwrap_or_default()
     }
 
-    /// `snapshot` with copper off `nets` dimmed by the preference amount.
+    /// `snapshot` with copper off `nets` dimmed by the preference amount,
+    /// and its ratsnest as wide as the Preferences page shows (#3983).
     pub(crate) fn with_focus_on(&self, mut snapshot: PcbSnapshot, nets: &[u32]) -> PcbSnapshot {
         let dim = self.ui_state.pcb_dim_others_percent;
-        snapshot.paint = snapshot.paint.with_net_focus(nets, dim);
+        let ratsnest = self.ui_state.preferences_draft_pcb_ratsnest_tenth_px;
+        snapshot.paint = (snapshot.paint.with_net_focus(nets, dim)).with_ratsnest_width(ratsnest);
         snapshot
     }
 

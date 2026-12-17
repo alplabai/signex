@@ -57,7 +57,7 @@ use super::render_raster::scene_png;
 use super::render_view_board_tests::{HALF_MM, SIDE, board_app, silk_line};
 use super::render_view_tests::{answer, document, image_of};
 use crate::app::{Message, Signex};
-use crate::pcb_canvas::{BoardContentLayer, PcbCanvas};
+use crate::pcb_canvas::{BoardContentLayer, BoardTextLayer, PcbCanvas};
 
 /// A pixel shows an ink when no channel is further than this, out of 255,
 /// from the ink's mix with the ground under it: the per-channel match
@@ -407,10 +407,7 @@ fn window_pixels(pcb: &PcbCanvas, layers_drawn: Layers) -> Vec<u8> {
         layers = layers.push(BoardContentLayer::new(pcb, 1.0).into());
     }
     if layers_drawn == Layers::All {
-        let texts = canvas(pcb.text_layer())
-            .width(Length::Fill)
-            .height(Length::Fill);
-        layers = layers.push(texts.boxed());
+        layers = layers.push(BoardTextLayer::new(pcb, 1.0).into());
     }
     let element: Element<'_, Message> = layers.width(Length::Fill).height(Length::Fill).boxed();
     let window = Size::new(SIDE as f32, SIDE as f32);

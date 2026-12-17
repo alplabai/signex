@@ -102,6 +102,8 @@ mod footprint_props_page;
 pub use footprint_props_page::FootprintPropsPage;
 mod fp_grid_msg;
 pub use fp_grid_msg::FpGridMsg;
+mod fp_guide_msg;
+pub use fp_guide_msg::FpGuideMsg;
 mod footprint_model;
 pub use footprint_model::{FootprintModelSummary, FpModelMsg};
 mod footprint_renumber;
@@ -231,8 +233,8 @@ pub use context::{
 pub use erc_waivers::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
 pub use footprint_context::{
     ArrayKindSummary, ArrayParamField, ArraySummary, BgaConfigSummary, ConstraintNaming,
-    CutoutSummary, FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling,
-    FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
+    CutoutSummary, FootprintEditorPanelContext, FootprintGuideRow, FootprintLibInternalRow,
+    FootprintLibSibling, FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
     FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
     NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PadSketchSource,
     PourSummary, RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,

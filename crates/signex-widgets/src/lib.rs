@@ -6,6 +6,7 @@
 pub mod active_bar;
 pub mod board_palette;
 pub mod branch_switcher;
+pub mod callout;
 pub mod cards;
 pub mod chevron;
 pub mod chips;
@@ -13,6 +14,7 @@ pub mod command_press;
 pub mod command_wheel;
 pub mod compact_group;
 pub mod constraint_grid;
+pub mod dashed_frame;
 pub mod dimension_label;
 pub mod doc_tab_shell;
 pub mod dropdown_style;

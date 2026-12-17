@@ -1,7 +1,8 @@
 //! Repour Selected and Repour All (#2216). A pour's fill is computed from
 //! the board and never stored; it is refreshed whenever the board changes.
-//! Repour computes the fills of the board in view again at once and says
-//! what they came to: in Messages for a click, key or palette row, and as
+//! Repour computes the fills of the board in view again (in the board job,
+//! #3971) and says what they came to: in Messages for a click, key or
+//! palette row once the job lands, and at once as
 //! JSON for an agent or the CLI (`repour_all document=<board>`). Fills
 //! depend on each other (priority, pour-to-pour clearance), so the whole
 //! board is filled; Repour Selected reports the selected pours. Nothing in
@@ -79,7 +80,7 @@ impl Signex {
     pub(crate) fn repour_board(&mut self, path: &Path, selected: bool) {
         let only = selected.then(|| self.selected_pours(path));
         self.fill_unfilled_pours(path, only.as_ref());
-        self.refill_pours();
+        self.refill_pours(path);
         self.report_pours(path, only.as_ref());
     }
 
@@ -88,7 +89,7 @@ impl Signex {
     /// it holds for a board the canvas selection is not on.
     pub(crate) fn repour_pours(&mut self, path: &Path, only: &BTreeSet<Uuid>) {
         self.fill_unfilled_pours(path, Some(only));
-        self.refill_pours();
+        self.refill_pours(path);
         self.report_pours(path, Some(only));
     }
 
@@ -136,19 +137,33 @@ impl Signex {
         });
     }
 
-    /// Drop the computed fills; the board in view is filled and drawn again.
-    fn refill_pours(&mut self) {
-        self.interaction_state.pcb_ratsnest.invalidate();
+    /// Drop the computed fills of the board at `path`; the board in view
+    /// is filled and drawn again.
+    fn refill_pours(&mut self, path: &Path) {
+        self.interaction_state.pcb_ratsnest.invalidate(path);
         self.sync_pcb_canvas_from_visible_board();
     }
 
     /// Say in Messages what the pours of the board at `path` (those in
-    /// `only`, when given) came to.
-    fn report_pours(&self, path: &Path, only: Option<&BTreeSet<Uuid>>) {
-        let i18n = &self.ui_state.i18n;
+    /// `only`, when given) came to; once the board job lands while it owes
+    /// them (#3971).
+    pub(crate) fn report_pours(&mut self, path: &Path, only: Option<&BTreeSet<Uuid>>) {
         if only.is_some_and(BTreeSet::is_empty) {
-            let line = t!(i18n, ids::PCB_POUR_NONE_SELECTED).into_string();
+            let line = t!(self.ui_state.i18n, ids::PCB_POUR_NONE_SELECTED).into_string();
             crate::diagnostics::log_warning(line);
+            return;
+        }
+        if self.board_work_pending_on(path) {
+            let ratsnest = &mut self.interaction_state.pcb_ratsnest;
+            ratsnest.owe_report(path, only.cloned());
+            return;
+        }
+        let i18n = &self.ui_state.i18n;
+        if self.board_work_failed_on(path) {
+            // Its job failed: no fill here in `update` either.
+            let board = path.display().to_string();
+            let line = t!(i18n, ids::PCB_POUR_UNAVAILABLE, "board" => board);
+            crate::diagnostics::log_warning(line.into_string());
             return;
         }
         let Some(board) = self.document_state.pcb_board(path) else {
@@ -230,7 +245,7 @@ pub(crate) fn repour_all(app: &mut Signex, args: &CommandArgs) -> (CommandOutcom
     // #2506: every unfilled pour is filled again, as one undo step.
     app.fill_unfilled_pours(&path, None);
     if app.active_tab_path().as_deref() == Some(path.as_path()) {
-        app.interaction_state.pcb_ratsnest.invalidate();
+        app.interaction_state.pcb_ratsnest.invalidate(&path);
         app.sync_pcb_canvas_from_visible_board();
     }
     let Some(board) = app.document_state.pcb_board(&path) else {

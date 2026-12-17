@@ -2,7 +2,7 @@
 //! real `signex-cli` binary, with no window, and its pads moved by the
 //! footprint editor's command.
 
-mod support;
+use crate::support;
 
 use std::path::PathBuf;
 

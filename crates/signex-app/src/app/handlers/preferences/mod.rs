@@ -10,6 +10,16 @@ mod defaults;
 mod defaults_tests;
 mod drafts;
 mod keymap;
+mod keymap_kept_draft;
+#[cfg(test)]
+mod keymap_kept_draft_quit_tests;
+#[cfg(test)]
+mod keymap_kept_draft_tests;
+#[cfg(test)]
+mod keymap_quit_keep_tests;
+mod keymap_reload;
+#[cfg(test)]
+mod keymap_reload_tests;
 mod keymap_save;
 #[cfg(test)]
 mod keymap_save_tests;
@@ -82,7 +92,12 @@ impl Signex {
             return self.handle_detach_modal(super::super::state::ModalId::Preferences);
         }
         self.ui_state.preferences_open = true;
+        let kept = self.ui_state.preferences_pages.keymap_draft_kept;
         self.seed_preferences_drafts_from_live();
+        if kept {
+            // A draft kept from a failed write (#3325) is an unsaved change.
+            self.recompute_preferences_dirty();
+        }
         // Reopened while a save's write runs: the page shows what is being
         // written, so a Discard before the close no longer applies.
         if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
@@ -186,6 +201,7 @@ impl Signex {
         self.ui_state.preferences_draft_zoom_step_percent = self.ui_state.zoom_step_percent;
         self.ui_state.preferences_draft_pcb_dim_others_percent =
             self.ui_state.pcb_dim_others_percent;
+        self.ui_state.preferences_draft_pcb_ratsnest_tenth_px = self.ui_state.pcb_ratsnest_tenth_px;
         // #2977: Notebook ▸ Python cells.
         self.seed_notebook_cells_draft();
         self.ui_state.preferences_draft_ui_scale_percent =
@@ -195,13 +211,21 @@ impl Signex {
         // Fresh working copy of the live profile set for the Keyboard
         // Shortcuts pane; drop any stale recorder / status with it. Not while
         // a save's write runs: the live set is about to become what the page
-        // holds, and its result reseeds the page (#2969).
-        if self.ui_state.preferences_keymap_writing.is_none() {
+        // holds, and its result reseeds the page (#2969). Not over a draft
+        // kept from a failed write either: it reopens with its banner (#3325).
+        let kept = std::mem::take(&mut self.ui_state.preferences_pages.keymap_draft_kept);
+        if self.ui_state.preferences_keymap_writing.is_none() && !kept {
             self.ui_state.preferences_keymap_editor =
                 crate::keymap::KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
         }
         self.ui_state.preferences_keymap_status.clear();
         self.ui_state.preferences_keymap_recorder = None;
+        // A pending Reload from disk was asked on the page just reseeded;
+        // a read still out lands on `Idle` and is dropped (#3325).
+        self.ui_state.preferences_pages.keymap_reload = Default::default();
+        if !kept {
+            self.ui_state.preferences_pages.keymap_not_saved = None;
+        }
         // The Rule Profiles status line is transient feedback about one
         // action, not a draft — a fresh dialog (or a Discard) must not
         // reopen showing the last session's result.
@@ -313,16 +337,15 @@ impl Signex {
     /// `preferences_open` or close the window; callers own that. Idempotent —
     /// safe to call more than once.
     pub(crate) fn revert_preferences_drafts(&mut self) {
+        // The keyboard page is held while a save's write runs (#2969); only
+        // Discard & Close asks its result to reseed it (#3325).
         self.seed_preferences_drafts_from_live();
-        // The keyboard page is held while a save's write runs; its result
-        // reseeds it from the live set (#2969).
-        if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
-            writing.discard_after = true;
-        }
         // Revert the live-preview GPU flag to the saved value; the content
         // cache clear below repaints the PCB canvas so a discarded toggle
         // takes no effect.
         self.set_pcb_gpu_render(self.ui_state.pcb_gpu_render);
+        // #3983: the ratsnest width previewed live goes back to the saved one.
+        self.sync_pcb_canvas_from_visible_board();
         // #630 — the schematic grid style previewed live, so push the
         // committed value back to every window's canvas.
         // #629 — the symbol grid style is the only one of the three
@@ -369,7 +392,16 @@ impl Signex {
                 return self.handle_preferences_close_requested();
             }
             PrefMsg::DiscardAndClose => {
+                // A draft a quit kept while Preferences was open is dropped
+                // with the page, which the revert reseeds (#3325).
+                self.ui_state.preferences_pages.keymap_draft_kept = false;
                 self.revert_preferences_drafts();
+                // The keyboard page is held while a save's write runs; its
+                // result reseeds it from the live set (#2969). A window
+                // destroyed instead keeps a draft that fails (#3325).
+                if let Some(writing) = self.ui_state.preferences_keymap_writing.as_mut() {
+                    writing.discard_after = true;
+                }
                 self.ui_state.preferences_open = false;
                 return Task::batch([
                     self.probe_preferences_files(),
@@ -392,6 +424,7 @@ impl Signex {
             PrefMsg::KeymapDraftWritten(written) => {
                 return self.handle_keymap_draft_written(*written);
             }
+            PrefMsg::KeymapReload(msg) => return self.handle_keymap_reload(msg),
             PrefMsg::RestoreDefaults(page) => self.restore_preferences_page_defaults(page),
             // The drafts and the component-class edits live in `drafts`.
             // Listed one by one rather than caught by a `_ =>`, so this
@@ -428,6 +461,7 @@ impl Signex {
             | PrefMsg::DraftSymbolGridStyle(..)
             | PrefMsg::DraftZoomStepPercent(..)
             | PrefMsg::DraftPcbDimOthersPercent(..)
+            | PrefMsg::DraftPcbRatsnestWidth(..)
             | PrefMsg::DraftUiScalePercent(..)
             | PrefMsg::DraftSymbolPinSelection(..)
             | PrefMsg::DraftLanguage(..)

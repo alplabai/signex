@@ -22,7 +22,8 @@
 //! 6. **Axes** — line up with a footprint object in Axis Snap Range
 //!    ([`super::snap_objects::axis_snap`]).
 //! 7. **Grid snap** — fall through: round each axis to the nearest
-//!    [`GRID_STEP_MM`] increment.
+//!    [`GRID_STEP_MM`] increment. On a board sketch a node of the board's
+//!    point grid in reach comes first ([`super::snap_board::board_grid_snap`]).
 //!
 //! Between 1 and 2 the footprint's own objects snap
 //! ([`super::snap_objects`]).
@@ -450,6 +451,11 @@ pub fn snap_cursor_among(
     // a hardcoded constant. Defends against zero/negative steps by
     // falling through to raw — a misconfigured step shouldn't crash
     // the canvas or move pads to the origin.
+    // On a board sketch a node of the board's own point grid in reach wins
+    // over the sketch's grid (#2727); `None` on a footprint sketch.
+    if let Some(hit) = super::snap_board::board_grid_snap(raw, state) {
+        return hit;
+    }
     if opts.snaps_to_grid() {
         let step = opts.grid_step_mm;
         let snapped = (

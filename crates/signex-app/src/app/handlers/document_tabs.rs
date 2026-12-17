@@ -428,6 +428,10 @@ impl Signex {
         {
             self.cancel_placement_session();
         }
+        // A Repour report owed for this board has no board to wait for. Its
+        // page tabs closed above without reaching here, so this is the
+        // board's own tab, and its pages go with it.
+        (self.interaction_state.pcb_ratsnest).drop_owed_report(&closing_path);
         // A loose sheet's designator note is keyed by its own path; forget it
         // so reopening the sheet says it again (a project's is forgotten on
         // project close).

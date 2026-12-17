@@ -700,13 +700,15 @@ pub(super) fn emit_overlays(snapshot: &PcbSnapshot, theme: &ResolvedTheme, scene
 
     let ratsnest_color = with_alpha_mul(theme.color(ColorSlot::Ratsnest), 0.72);
 
+    // A fixed width on screen, not on the board (#3983).
+    let ratsnest_px = snapshot.paint.ratsnest_width_px();
     for ratsnest in &snapshot.ratsnest_lines {
         scene.overlay_lines.push(LineSegment {
             p0: ratsnest.p0,
             p1: ratsnest.p1,
-            width: 0.12,
+            width: ratsnest_px,
             color: ratsnest_color,
-            style: RATSNEST_STYLE_DASHED | (ratsnest.net << 8),
+            style: RATSNEST_STYLE_DASHED | LineSegment::STYLE_SCREEN_WIDTH | (ratsnest.net << 8),
             _pad: 0,
         });
     }

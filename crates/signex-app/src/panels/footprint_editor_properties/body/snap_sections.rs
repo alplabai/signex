@@ -1,5 +1,5 @@
 //! The Snap & Grid part of the nothing-selected body: the grid and snap
-//! illustration, Snap Options and the Grid Manager.
+//! illustration, Snap Options, the Grid Manager and the Guides under it.
 
 use iced::Element;
 use iced::widget::Column;
@@ -17,5 +17,6 @@ pub(super) fn view<'a>(
         cx.tokens,
     ));
     col = super::super::snap_options::view_snap_options(col, cx, false);
-    super::super::managers::view_grid_manager(col, cx)
+    col = super::super::managers::view_grid_manager(col, cx);
+    super::super::guides::view_guides(col, cx)
 }

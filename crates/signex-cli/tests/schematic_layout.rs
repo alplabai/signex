@@ -4,7 +4,7 @@
 //! module is refused, and `get_schematic_layout_rules` answers what the
 //! session holds; nothing is written without a save.
 
-mod support;
+use crate::support;
 
 use serde_json::json;
 use support::{jsonl, pins_fixture, run_cli, snapshot, temp_root, without_journals};

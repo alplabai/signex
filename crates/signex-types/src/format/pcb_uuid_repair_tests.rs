@@ -363,8 +363,11 @@ fn a_board_whose_pads_share_a_uuid_is_not_saved() {
     assert!(
         matches!(
             &err,
-            FormatError::RepeatedBoardObjectUuid { kind: "pad", uuid, first, second }
-                if *uuid == id(30).to_string() && first == "R1" && second == "R2"
+            FormatError::RepeatedObjectUuid {
+                kind: "pad",
+                uuid,
+                site: RepeatedUuidSite::Board { first, second },
+            } if *uuid == id(30).to_string() && first == "R1" && second == "R2"
         ),
         "{err}"
     );

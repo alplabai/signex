@@ -320,24 +320,6 @@ pub(super) fn bump_footprint_versions(
     bumped
 }
 
-/// Carry the versions the save wrote back into an editor's copy.
-pub(super) fn apply_symbol_versions(file: &mut SymbolFile, versions: &HashMap<Uuid, String>) {
-    for symbol in &mut file.symbols {
-        if let Some(v) = versions.get(&symbol.uuid) {
-            symbol.version.clone_from(v);
-        }
-    }
-}
-
-/// The footprint counterpart of [`apply_symbol_versions`].
-pub(super) fn apply_footprint_versions(file: &mut FootprintFile, versions: &HashMap<Uuid, String>) {
-    for fp in &mut file.footprints {
-        if let Some(v) = versions.get(&fp.uuid) {
-            fp.version.clone_from(v);
-        }
-    }
-}
-
 /// The symbols of `file` the save changed.
 pub(super) fn saved_symbols(file: &SymbolFile, changed: &[Uuid]) -> Vec<SavedPrimitive> {
     file.symbols

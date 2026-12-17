@@ -307,6 +307,14 @@ update loop hands it to that surface's `update`. A key the extension did not
 register sends it to the extension's own `update`. A panel and a section of
 one extension share one key space.
 
+Only the host makes a `ViewContext`. A test that draws a view hook itself
+(a whole panel page, say, in an `iced_test::Simulator`) makes one with
+`ViewContext::for_tests(&tokens, &i18n)` under the `__internal_tests`
+feature (#3945): an empty active context, no New Project draft and no open
+documents. Like `RequestSurface::window_for_tests`, it is for tests, not
+part of the extension contract. `crates/signex-app/tests/extension_view_context.rs`
+draws a page this way.
+
 ### Dock panels
 
 ```rust
@@ -1093,6 +1101,11 @@ behaviour:
   row button (`style(tokens, selected)`).
 - `signex_app::extension::kit::callout::callout`: a one-line notice with
   its `DialogIcon`.
+- The card and the callout are thin wrappers over the shared widgets
+  (#3879): the card is `signex_widgets::cards::card_with` at
+  `CardWidth::Content` with the body ink, the callout is
+  `signex_widgets::callout::callout` with the icon's glyph and tone. A panel
+  that builds on `signex_widgets` directly draws the same card.
 - `signex_app::extension::kit::segmented::{Segment, segmented}`: a
   segmented control and one of its options.
 - `signex_app::extension::kit::check_pip::{PipMark, check_pip}`: a check

@@ -521,7 +521,8 @@ impl Signex {
             || state.context_menu.is_some()
             || state.active_bar_menu.is_some()
             || state.parameters_table.is_some()
-            || state.sketch_overlay != SketchOverlay::default();
+            || state.sketch_overlay != SketchOverlay::default()
+            || !state.guide_add.is_idle();
         if busy {
             return Some(Message::Library(LibraryMessage::PrimitiveEditorEvent {
                 path: session.board_path.clone(),
@@ -605,6 +606,22 @@ mod parameter_tests;
 #[cfg(test)]
 #[path = "board_sketch_pattern_tests.rs"]
 mod pattern_tests;
+
+#[cfg(test)]
+#[path = "board_sketch_polar_tests.rs"]
+mod polar_tests;
+
+#[cfg(test)]
+#[path = "board_sketch_grid_tests.rs"]
+mod grid_tests;
+
+#[cfg(test)]
+#[path = "board_sketch_guide_tests.rs"]
+mod guide_tests;
+
+#[cfg(test)]
+#[path = "board_sketch_guide_canvas_tests.rs"]
+mod guide_canvas_tests;
 
 #[cfg(test)]
 #[path = "board_sketch_delete_tests.rs"]

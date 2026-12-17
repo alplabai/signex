@@ -133,6 +133,24 @@ fn screen(camera: &BoardCamera, p: PointNm) -> Point {
 
 /// The screen box around a board box: all four corners, since a turned view
 /// (#2316) can put any of them at the top left.
+/// Whether `shape` paints anything in `view`. Its screen box is grown by
+/// the widest band a mark draws: a zero-width edge that runs straight
+/// across or down the screen has a box of no height or width, which
+/// `Rectangle::intersects` never counts, so that edge of a selected pour
+/// went unmarked (#3985).
+pub(super) fn on_view(shape: &Shape, camera: &BoardCamera, view: Rectangle) -> bool {
+    let aabb = shape.aabb();
+    let extent = screen_extent(camera, aabb.min, aabb.max);
+    let grown = Rectangle::new(
+        Point::new(extent.x - MIN_BAND_PX, extent.y - MIN_BAND_PX),
+        iced::Size::new(
+            extent.width + 2.0 * MIN_BAND_PX,
+            extent.height + 2.0 * MIN_BAND_PX,
+        ),
+    );
+    view.intersects(&grown)
+}
+
 fn screen_extent(camera: &BoardCamera, min: PointNm, max: PointNm) -> Rectangle {
     let corners = [
         min,
@@ -158,8 +176,7 @@ fn paint(
     fill_alpha: f32,
     outline_px: f32,
 ) {
-    let aabb = shape.aabb();
-    if !view.intersects(&screen_extent(camera, aabb.min, aabb.max)) {
+    if !on_view(shape, camera, view) {
         return;
     }
     let fill = Color {

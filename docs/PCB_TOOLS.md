@@ -150,8 +150,11 @@ small side view. The facts are built in
 ## Track
 
 `place_board_track` (default profile: `P T` on a board). A run is drawn on
-the active copper layer; with a non-copper layer active the tool says so and
-draws nothing.
+the active copper layer. A copper tool (Track, the routing tools, Fill, Solid
+Region and the pour tools) started while a non-copper layer is active makes
+the copper layer Properties shows active, Top unless it is hidden, and the
+status bar names it (#3981, Caner 2026-12-16). Choosing a non-copper layer
+while the tool runs is refused: the tool says so and draws nothing.
 
 Board tools draw on the active layer (maintainer 2026-11-18). While one is
 armed the status bar says how to use it, that Tab paused it, that it needs
@@ -287,10 +290,12 @@ form, corner rule and mode. Operands and answer: `docs/CLI.md`, "Routing a
 board".
 
 - **Start.** The first click starts the route on the net of the copper under
-  it (a pad or a track end). A click anywhere else starts nothing and says
-  why in the status bar until the next click or a tool change; on a board
-  with no copper of any net yet it names Track, which draws free copper
-  (Caner, 2026-12-11, #3848). Copper that does not reach the active layer
+  it (a pad or a track end). Anywhere else, on a pad of no net or over bare
+  board, it starts a route of no net; the first leg that lands on copper of
+  a net gives the route that net, its earlier legs included. A route of no
+  net lands as tracks of no net, and the pad of no net it starts or ends on
+  is no obstacle to it (Caner, 2026-12-16, #3848; was: such a click started
+  nothing). Copper that does not reach the active layer
   (a surface pad on Top with an inner layer active) gives the route its net
   and a via there with the first leg, as for a Track run
   (`signex_engine::pcb::route::copper_under`). Quick Route starts the same
@@ -731,8 +736,9 @@ done; the router keeps the class's pair gap on new routes.
 `place_board_fill` (`P F`) and `place_board_region` (`P R`). Both add solid
 copper on the active copper layer, stored as a zone (`fill_type = "solid"`)
 on the net set in Properties (Tab), else the net of the copper under its
-first corner on copper, or no net. With a non-copper layer active the tool
-says so and draws nothing.
+first corner on copper, or no net. Started on a non-copper layer, the tool
+makes copper active first, as Track does (#3981); a non-copper layer chosen
+while it runs is refused.
 
 - **Fill:** the first click is one corner, the second the opposite corner of
   the rectangle.
@@ -783,8 +789,9 @@ net says so in the status bar and Messages. A pour with no fill (on no
 copper layer, an outline or clearance the geometry cannot hold) says why in
 Messages when placed and in the Copper card of its Properties
 (`pcb_geom::Unfilled`; a shelved pour is not one of these, an unfilled one
-is). With a
-non-copper layer active the tool says so and draws nothing. It is
+is). Started on a
+non-copper layer, the tool makes copper active first, as Track does (#3981);
+a non-copper layer chosen while it runs is refused. It is
 stored as a zone with `fill_type = "pour"` and `clearance = 0`, which follows
 the board's clearance (`Zone::pour_clearance_mm`: the zone's own clearance
 when above 0, else `PcbSetup::clearance`, else 0.2 mm).
@@ -986,7 +993,9 @@ The Copper card shows the copper the fill holds (area and pieces, read from
 the fills the app holds), or "shelved · no copper". Its buttons:
 
 - **Repour** fills the board again and reports the pours the panel shows,
-  as Repour Selected does; greyed while the pour is shelved.
+  as Repour Selected does; greyed while the pour is shelved. The fill runs
+  as the board job (#3971), so the report is said in Messages when the job
+  lands; while it runs the status bar says the pours are updating.
 - **Unfill** (#2506) sets `unfilled` on the selected pours, one undo step;
   greyed while the pour is shelved, once it is unfilled and on a board that
   cannot be edited.
@@ -1477,7 +1486,9 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   walks round it); via stitching, teardrops and gloss keep clear of it too.
   The one exception is a pad of no net a leg ends on or starts from: it
   joins the route's net (Caner, 2026-11-18), so the router routes onto it
-  as that net's copper (`route::ends::with_joined_ends`).
+  as that net's copper (`route::ends::with_joined_ends`). A route of no net
+  joins it the same way under a number of its own, in the routing world
+  only (`route::ends::world_net`, #3848).
   The Gerber writes drawings and strings on the copper image as `Conductor`
   with no net (was `NonConductor`). Copper of no net joins no net: the
   ratsnest, the unrouted check and a new track's net (`net_at`) do not read
@@ -2180,6 +2191,15 @@ as on a sheet (#2403). The numbers and matches come from the domain crates
   pads and areas in the selection; Highlight draws its copper bright until
   it is run again for that net or Esc is pressed. Neither changes the
   board. A name the board does not have is refused.
+- **Ratsnest width** (#3983, DECISIONS 2026-12-16): the ratsnest is drawn a
+  fixed width on screen, the same at every zoom: Preferences ▸ PCB ▸
+  Display ▸ Ratsnest width, 0.5 to 3 px in tenths, default 1 px
+  (`pcb_ratsnest_tenth_px` in `prefs.json`). The width is in logical pixels,
+  so a display scale above 100 % widens it in device pixels. The board shows
+  a new width as the slider moves; Save keeps it and a discard puts the
+  saved one back. Its lines carry `LineSegment::STYLE_SCREEN_WIDTH`, which
+  the canvas, the scene replay and `line.wgsl` honour; a picture of the
+  board (`render_view`) draws them 0.12 mm per pixel, as wide as before.
 - **Dim other nets** (#2514, DECISIONS 2026-11-25): the board keeps some
   nets bright and draws the tracks, arcs, vias, pads and zones of every
   other net, net-less copper included, dimmer by Preferences ▸ PCB ▸

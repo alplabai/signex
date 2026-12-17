@@ -32,6 +32,9 @@ mod snap_sections;
 
 #[cfg(test)]
 mod grid_manager_tests;
+// The Guides list under the Grid Manager (#2727).
+#[cfg(test)]
+mod guides_tests;
 #[cfg(test)]
 mod tests;
 // The header notes and the snap label clear their neighbours (#3008).
@@ -264,6 +267,7 @@ fn view_board<'a>(
     col = super::pad_stack_check::view_pad_stack_check(col, cx.fp, cx.i18n);
     col = super::snap_options::view_snap_options(col, cx, false);
     col = super::managers::view_grid_manager(col, cx);
+    col = super::guides::view_guides(col, cx);
     col = col.push(footprint_sections::units_row(cx));
     col = sketch_sections_below(col, cx, leads);
     col.push(hint(cx))
@@ -275,7 +279,7 @@ fn view_board<'a>(
 /// 2026-11-20):
 ///
 /// - Footprint: the Footprint, Courtyard & Silkscreen and 3D model sections.
-/// - Snap & Grid: Snap Options and the Grid Manager.
+/// - Snap & Grid: Snap Options, the Grid Manager and the Guides (#2727).
 /// - Sketch: the Sketch solve, Parameters, Roles and Solve warnings sections.
 ///
 /// Before a page is picked the panel opens on Sketch in Sketch mode (row 187,

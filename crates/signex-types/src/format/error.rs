@@ -25,11 +25,14 @@ pub enum FormatError {
         first: String,
         second: String,
     },
-    #[error(
-        "two {kind}s share uuid {uuid}; their saved extras are keyed by it, so the sheet \
-         was not saved"
-    )]
-    RepeatedObjectUuid { kind: &'static str, uuid: String },
+    /// Two objects whose `[extras.*]` table is keyed by uuid share one, so
+    /// one's extras would be written over the other's (#3755, #3779).
+    #[error("{}", repeated_uuid_message(kind, uuid, site))]
+    RepeatedObjectUuid {
+        kind: &'static str,
+        uuid: String,
+        site: RepeatedUuidSite,
+    },
     #[error("stackup lists {types} layer_types for {layers} layers")]
     LayerTypesExceedLayers { layers: usize, types: usize },
     #[error("stackup lists {ids} layer_ids for {layers} layers")]
@@ -156,20 +159,30 @@ pub enum FormatError {
         "header key grid_mm is {grid_mm}; a sheet grid must be above zero, fix or remove the key to open this file"
     )]
     SheetGridNotPositive { grid_mm: f64 },
-    /// Two board objects whose `[extras.*]` table is keyed by uuid share one,
-    /// so one's extras would be written over the other's (#3779).
-    #[error(
-        "two {kind}s share uuid {uuid} (on {first:?} and {second:?}); the board was not saved \
-         because one {kind}'s drill shape and extra pad data would be lost. Delete and re-place \
-         one of the two footprints, or undo the step that made them."
-    )]
-    RepeatedBoardObjectUuid {
-        kind: &'static str,
-        uuid: String,
-        /// The owners (footprint designators) of the two objects.
-        first: String,
-        second: String,
-    },
+}
+
+/// The document a [`FormatError::RepeatedObjectUuid`] refused to save.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepeatedUuidSite {
+    /// A sheet's symbols or junctions (#3755).
+    Sheet,
+    /// A board's pads; `first` and `second` are the designators of the
+    /// footprints that own the two pads (#3779).
+    Board { first: String, second: String },
+}
+
+fn repeated_uuid_message(kind: &str, uuid: &str, site: &RepeatedUuidSite) -> String {
+    match site {
+        RepeatedUuidSite::Sheet => format!(
+            "two {kind}s share uuid {uuid}; their saved extras are keyed by it, so the sheet \
+             was not saved"
+        ),
+        RepeatedUuidSite::Board { first, second } => format!(
+            "two {kind}s share uuid {uuid} (on {first:?} and {second:?}); the board was not \
+             saved because one {kind}'s drill shape and extra pad data would be lost. Delete \
+             and re-place one of the two footprints, or undo the step that made them."
+        ),
+    }
 }
 
 impl From<crate::numeric::TomlFiniteError> for FormatError {
