@@ -331,8 +331,8 @@ fn a_malformed_point_operand_is_refused_naming_the_forms() {
     );
 }
 
-/// #2182 review: a pin reference to a sheet or designator written in
-/// brackets is still a pin reference, as before the bracket forms, and is
+/// #2182 review: a pin reference to a sheet or designator whose name opens
+/// with brackets is still a pin reference, as before the bracket forms, and is
 /// kept as typed; a malformed point with a `.` is not one.
 #[test]
 fn a_bracketed_sheet_pin_reference_still_resolves() {
@@ -340,6 +340,8 @@ fn a_bracketed_sheet_pin_reference_still_resolves() {
         ("(PSU).VIN", "(PSU)", "VIN"),
         ("[A].SDA", "[A]", "SDA"),
         ("(Power Stage).EN", "(Power Stage)", "EN"),
+        ("(old) PSU.VIN", "(old) PSU", "VIN"),
+        ("[v2] Charger.SDA", "[v2] Charger", "SDA"),
     ] {
         let at = format!("at={typed}");
         let args = parsed("place_junction", &[at.as_str()]).unwrap();

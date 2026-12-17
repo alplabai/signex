@@ -526,18 +526,23 @@ fn pin_ref(text: &str) -> Option<OperandValue> {
     })
 }
 
-/// [`pin_ref`] of a sheet or designator written in brackets (`(PSU).VIN`,
-/// `[A].SDA`): the text before the first `.` is one closed pair of brackets
-/// round a name with no bracket or comma in it. A malformed point
-/// (`[5.08 10.16`, `[1.5]`) is not one.
+/// [`pin_ref`] of a sheet or designator whose name opens with a bracket
+/// (`(PSU).VIN`, `[A].SDA`, `(old) PSU.VIN`): the text before the first `.`
+/// opens with a bracket that it also closes, round a non-empty name, and
+/// holds no other bracket or comma. A malformed point (`[5.08 10.16`,
+/// `[1.5]`, `(1.5 2)`) is not one: its bracket closes after the first `.`.
 fn bracketed_pin_ref(text: &str) -> Option<OperandValue> {
     let (designator, _) = text.trim().split_once('.')?;
-    let name = designator
-        .strip_prefix('(')
-        .and_then(|rest| rest.strip_suffix(')'))
-        .or_else(|| designator.strip_prefix('[')?.strip_suffix(']'))?;
-    let plain = !name.trim().is_empty() && !name.contains(['(', ')', '[', ']', ',']);
-    plain.then(|| pin_ref(text)).flatten()
+    let close = match designator.chars().next()? {
+        '(' => ')',
+        '[' => ']',
+        _ => return None,
+    };
+    let (inside, after) = designator[1..].split_once(close)?;
+    let plain = |s: &str| !s.contains(['(', ')', '[', ']', ',']);
+    (!inside.trim().is_empty() && plain(inside) && plain(after))
+        .then(|| pin_ref(text))
+        .flatten()
 }
 
 /// `#rrggbb` or `rrggbb`: six hex digits, nothing else.
