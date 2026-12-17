@@ -58,6 +58,7 @@ pub(crate) async fn sleep(duration: std::time::Duration) {
 async fn sleep_on_thread(duration: std::time::Duration) {
     use crate::ignore::IgnoreResult as _;
     let (elapsed, waited) = iced::futures::channel::oneshot::channel::<()>();
+    // ast-grep-ignore: no-raw-spawn (only with no Tokio runtime, a task polled by hand in a test, #3992; the app always has one and uses Tokio's timer)
     std::thread::spawn(move || {
         std::thread::sleep(duration);
         elapsed.send(()).ignore("the waiting future was dropped");

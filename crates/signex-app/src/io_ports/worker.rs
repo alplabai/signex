@@ -37,6 +37,7 @@ async fn run_on_thread<T: Send + 'static>(
 ) -> Result<T, String> {
     use crate::ignore::IgnoreResult as _;
     let (answer, answered) = iced::futures::channel::oneshot::channel();
+    // ast-grep-ignore: no-raw-spawn (only with no Tokio runtime, a task polled by hand in a test, #3992; the app always has one and uses spawn_blocking)
     std::thread::spawn(move || {
         answer.send(job()).ignore("the waiting future was dropped");
     });
