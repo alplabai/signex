@@ -1586,16 +1586,17 @@ fn random_rubber_band_moves_never_change_the_netlist() {
         );
     }
     // Symbol-only measured at 22.6 % (#1177), 17.8 % with the guarded pass
-    // (957 of 5366, 2026-11-19), the cap about two points above.
-    // Co-selected measured at 32.2 % with the guarded pass (2026-11-19), the
+    // (957 of 5366, 2026-11-19), 16.7 % with partly carried wires (896 of
+    // 5366, #2521, 2026-12-17), the cap about two points above.
+    // Co-selected measured at 32.2 % with the guarded pass (2026-11-19),
+    // 29.5 % with partly carried wires (751 of 2548, #2521, 2026-12-17), the
     // cap about two points above. Its causes: moved pins that cannot be kept
-    // (the pin pass, as for symbol-only), a dragged wire that cannot be
-    // carried whole (the rule that an edit makes no new T dot), and held pins
+    // (the pin pass, as for symbol-only), a point of a dragged wire that cannot
+    // be carried (the rule that an edit makes no new T dot), and held pins
     // touching their landing wire (decision (a)).
-    // TODO: lower the fallback rate, #2521.
     for (kind, share, cap) in [
-        ("symbol-only", total.symbols_only, 20),
-        ("co-selected", total.co_selected, 34),
+        ("symbol-only", total.symbols_only, 19),
+        ("co-selected", total.co_selected, 32),
     ] {
         assert!(
             share.warned * 100 < share.cases * cap,
