@@ -341,3 +341,6 @@ notebook-tab-outline-attachments-folder = Files in { $folder }
 ## Design report Export PDF (#3469)
 # The tooltip of Export PDF… on the design report tab's toolbar.
 notebook-tab-report-export-pdf-tip = Export the report's pages as a PDF; nothing is written until you pick the file
+# The export failure notice's detail when the report's PDF could not be
+# made; $why is the PDF writer's or the worker's own words.
+notebook-tab-report-export-failed = The PDF was not exported: { $why }

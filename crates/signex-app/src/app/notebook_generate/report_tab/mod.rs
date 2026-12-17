@@ -74,15 +74,17 @@ pub enum ReportTabMsg {
     ExportPdfPressed {
         project_id: ProjectId,
     },
-    /// The save dialog named `path`; a cancel sends nothing.
+    /// The save dialog named `path`; a cancel sends nothing. `notebook` is
+    /// the compiled report as it was when Export PDF… was pressed, so a
+    /// Regenerate during the dialog does not change what is exported.
     ExportPdfPathChosen {
         project_id: ProjectId,
         path: PathBuf,
+        notebook: Arc<CompiledNotebook>,
     },
     /// The PDF of the compiled report was made off the UI thread, or why
     /// not.
     ExportPdfBuilt {
-        project_id: ProjectId,
         path: PathBuf,
         result: Arc<Result<Vec<u8>, String>>,
     },
