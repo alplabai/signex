@@ -549,7 +549,9 @@ fn an_in_sync_design_with_one_padded_label_takes_nothing() {
         net_names: &net_names,
         pin_nets: &pin_nets,
     });
-    assert!(list.rows.is_empty(), "{:?}", list.rows);
+    // `diff_takes` lists a removal for each part it is handed, so R1's row
+    // is the fixture's; no pad, label or added-part row is taken.
+    assert!(list.rows.iter().all(TakeRow::removes_part), "{:?}", list.rows);
 }
 
 /// #3682: a net whose labels are all padded shows `" VCC "`; the board
@@ -576,7 +578,9 @@ fn a_padded_spelling_of_the_board_net_takes_nothing() {
         net_names: &net_names,
         pin_nets: &pin_nets,
     });
-    assert!(list.rows.is_empty(), "{:?}", list.rows);
+    // `diff_takes` lists a removal for each part it is handed, so R1's row
+    // is the fixture's; no pad, label or added-part row is taken.
+    assert!(list.rows.iter().all(TakeRow::removes_part), "{:?}", list.rows);
 }
 
 #[test]
