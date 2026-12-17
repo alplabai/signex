@@ -187,6 +187,8 @@ pub(crate) struct TimelineChart {
     pub(crate) ink: ChartInk,
     /// The time axis as written: the x of each date and its text.
     pub(crate) dates: Vec<(f32, String)>,
+    /// The computed line's label, `computed 16.7`, drawn at its right end.
+    pub(crate) computed_label: Option<String>,
 }
 
 /// The limit line's dash, from the type scale.
@@ -262,11 +264,13 @@ pub(crate) fn grid_rows(layout: &ChartLayout, plot: &Plot) -> Vec<f32> {
 /// placed, it takes the first clear one of above-left, below-right and
 /// below-left. The newest value is placed first, so it always shows (at
 /// its first spot moved into the area when none is clear); any other with
-/// no clear spot is left out.
+/// no clear spot is left out. Every value also keeps clear of the boxes in
+/// `taken` (the computed line's label).
 pub(crate) fn point_labels(
     points: &[(Point, &str)],
     area: Rectangle,
     size: f32,
+    taken: &[Rectangle],
 ) -> Vec<(usize, Rectangle)> {
     let inside = |b: &Rectangle| {
         b.x >= area.x
@@ -286,9 +290,11 @@ pub(crate) fn point_labels(
     for i in order {
         let (point, text) = points[i];
         let spots = label_spots(point, label_width(text, size), size);
-        let clear = spots
-            .iter()
-            .find(|b| inside(b) && placed.iter().all(|(_, p)| apart(b, p)));
+        let clear = spots.iter().find(|b| {
+            inside(b)
+                && placed.iter().all(|(_, p)| apart(b, p))
+                && taken.iter().all(|t| apart(b, t))
+        });
         match (clear, Some(i) == newest) {
             (Some(spot), _) => placed.push((i, *spot)),
             (None, true) => placed.push((i, moved_into(spots[0], area))),
@@ -297,6 +303,22 @@ pub(crate) fn point_labels(
     }
     placed.sort_by_key(|(i, _)| *i);
     placed
+}
+
+/// The box of the computed line's label `text`, at the right end of the
+/// line at `line_y` (mockup row 199, moved there by the 2026-12-17
+/// ruling): under the line, or over it when under would pass the bottom of
+/// `area`.
+pub(crate) fn computed_label_box(line_y: f32, text: &str, area: Rectangle, size: f32) -> Rectangle {
+    let width = label_width(text, size);
+    let x = (area.x + area.width - LABEL_GAP - width).max(area.x);
+    let under = line_y + LABEL_GAP;
+    let y = if under + size <= area.y + area.height {
+        under
+    } else {
+        (line_y - LABEL_GAP - size).max(area.y)
+    };
+    Rectangle::new(Point::new(x, y), Size::new(width, size))
 }
 
 /// `spot` moved the least way into `area`; against its left and top edges
@@ -492,9 +514,21 @@ impl TimelineChart {
         }
     }
 
-    /// Each point's value beside it, where [`point_labels`] puts it.
+    /// The computed line's label at its right end, then each point's value
+    /// beside it, where [`point_labels`] puts it clear of that label.
     fn draw_point_values(&self, frame: &mut Frame, plot: &Plot) {
         use alignment::{Horizontal, Vertical};
+        let area = plot.area();
+        let computed = self.layout.computed.zip(self.computed_label.as_deref());
+        let taken: Vec<Rectangle> = computed
+            .map(|(y, text)| computed_label_box(plot.at(0.0, y).y, text, area, LABEL_SIZE))
+            .into_iter()
+            .collect();
+        if let (Some((_, text)), Some(spot)) = (computed, taken.first()) {
+            let align = (Horizontal::Left, Vertical::Top);
+            let label = label_text(text.to_string(), spot.position(), align, self.ink.computed);
+            frame.fill_text(label);
+        }
         let points: Vec<(Point, &str)> = self
             .layout
             .points
@@ -502,7 +536,7 @@ impl TimelineChart {
             .zip(&self.layout.readings)
             .map(|((x, y, _), text)| (plot.at(*x, *y), text.as_str()))
             .collect();
-        for (i, spot) in point_labels(&points, plot.area(), LABEL_SIZE) {
+        for (i, spot) in point_labels(&points, area, LABEL_SIZE, &taken) {
             let text = points[i].1.to_string();
             let align = (Horizontal::Left, Vertical::Top);
             frame.fill_text(label_text(text, spot.position(), align, self.ink.label));

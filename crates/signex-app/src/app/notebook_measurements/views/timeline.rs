@@ -179,17 +179,45 @@ fn quantity_pick<'a, M: Clone + 'a>(
         .boxed()
 }
 
-/// The chart with its limit and computed captions; nothing while no
-/// dated reading has a value.
+/// The chart with its limit caption above it; the computed value is
+/// labelled on its line inside the chart (2026-12-17 ruling). Nothing
+/// while no dated reading has a value.
 fn chart_block<'a, M: Clone + 'a>(
     timeline: &'a Timeline,
     tokens: &'a ThemeTokens,
     i18n: &'a I18n,
 ) -> Element<'a, M> {
-    let r = resolve(tokens);
-    let Some(laid) = layout(timeline) else {
+    let Some(chart) = timeline_chart(timeline, tokens, i18n) else {
         return Column::<Element<'a, M>>::new().boxed();
     };
+    let mut captions = Row::new().spacing(CAPTION_GAP);
+    if let Some(limit) = timeline.limit {
+        let value = quantity_text(&si::number(limit_line(limit), 3), &timeline.unit);
+        captions = captions.push(
+            text(t!(i18n, ids::NOTEBOOK_TIMELINE_LIMIT, "value" => value))
+                .size(TS.caption)
+                .color(ti(tokens.error)),
+        );
+    }
+    column![
+        captions,
+        canvas(chart)
+            .width(Length::Fill)
+            .height(Length::Fixed(CHART_HEIGHT)),
+    ]
+    .spacing(GAP)
+    .boxed()
+}
+
+/// The chart of `timeline` as drawn: its layout, inks, dates and the
+/// computed line's label; `None` while no dated reading has a value.
+pub(crate) fn timeline_chart(
+    timeline: &Timeline,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Option<TimelineChart> {
+    let r = resolve(tokens);
+    let laid = layout(timeline)?;
     let ink = ChartInk {
         line: r.ink3,
         point: ti(tokens.accent),
@@ -206,35 +234,16 @@ fn chart_block<'a, M: Clone + 'a>(
         .iter()
         .map(|(x, date)| (*x, date_text(i18n, *date)))
         .collect();
-    let mut captions = Row::new().spacing(CAPTION_GAP);
-    if let Some(limit) = timeline.limit {
-        let value = quantity_text(&si::number(limit_line(limit), 3), &timeline.unit);
-        captions = captions.push(
-            text(t!(i18n, ids::NOTEBOOK_TIMELINE_LIMIT, "value" => value))
-                .size(TS.caption)
-                .color(ti(tokens.error)),
-        );
-    }
-    if let Some(computed) = timeline.computed {
+    let computed_label = timeline.computed.map(|computed| {
         let value = si::number(computed, 3);
-        captions = captions.push(
-            text(t!(i18n, ids::NOTEBOOK_TIMELINE_COMPUTED, "value" => value))
-                .size(TS.caption)
-                .color(r.info),
-        );
-    }
-    column![
-        captions,
-        canvas(TimelineChart {
-            layout: laid,
-            ink,
-            dates
-        })
-        .width(Length::Fill)
-        .height(Length::Fixed(CHART_HEIGHT)),
-    ]
-    .spacing(GAP)
-    .boxed()
+        t!(i18n, ids::NOTEBOOK_TIMELINE_COMPUTED, "value" => value).into_string()
+    });
+    Some(TimelineChart {
+        layout: laid,
+        ink,
+        dates,
+        computed_label,
+    })
 }
 
 /// A date on the time axis: `Oct 2`.
