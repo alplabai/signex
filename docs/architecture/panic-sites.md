@@ -60,12 +60,17 @@ static), `macro_rules!` (`name!`) and impls. An impl is named
 folded, so `<X as Debug>::fmt` and `<X as Display>::fmt`, or `<W<u8>>::g` and
 `<W<u16>>::g`, are different items. A site on an attribute line (an
 `#[allow]` without a reason, a `#[tokio::main]` expansion) counts in the item
-the attribute decorates. A site outside every item is `-`.
+the attribute decorates: the attributes and comments under it are skipped,
+each attribute ending at the bracket that closes its `#[`, with brackets in
+a string literal or after that bracket not counted. A site outside every
+item is `-`.
 
-The source text is the whole flagged span: every line trimmed and joined,
-whitespace folded. A multi-line `unreachable!(` or `.expect(` keeps its
-message (`_ => unreachable!( "msg {}", k ),`), so editing the message shows
-as a move. A site whose span carries macro expansion data is placed at the macro's outermost
+The source text is the whole flagged span: every line joined, whitespace
+folded to one space, then no space before `.`, `)`, `]`, `,` or `?` and none
+after `(` or `[`. A multi-line `unreachable!(` or `.expect(` keeps its
+message (`_ => unreachable!("msg {}", k),`), so editing the message shows as
+a move, while a rustfmt rewrap of the same tokens (`x\n.flatten()\n.expect(…)`
+and `x.flatten().expect(…)`) gives the same text. A site whose span carries macro expansion data is placed at the macro's outermost
 call site and its text is `expansion of <macro>`. `#[tokio::main]` cannot be
 named this way: it wraps the body in a runtime builder's `.expect(…)`
 spanned on the body's last expression and reports no expansion, so its site
@@ -84,8 +89,11 @@ Clippy does not lint inside a local `macro_rules!` body. The script reads the
 dep-info files of the production build (the exact workspace files it
 compiled; none at all fails the run), finds every `macro_rules!` that is not
 right under an attribute that is exactly `#[cfg(test)]` or inside a module
-that is, and matches its body text, `//` comments removed, against the same
-shapes. Whitespace and newlines may sit around `.`, `!`, `::` and `(`, and a
+that is, and matches its body text against the same shapes. The comments in
+the body are the `line_comment` and `block_comment` nodes the parser finds
+there, blanked before matching; a `//` inside a string literal
+(`$e.get("https://a").copied().unwrap()`) is not a comment, and the rest of
+its line is still read. Whitespace and newlines may sit around `.`, `!`, `::` and `(`, and a
 turbofish may sit before `::unwrap` / `::expect`, so `panic !("x")`,
 `$e .expect ("x")`, `$e.unwrap(\n)` and `Option::<u8>::unwrap($e)` all
 count. `panic!`, `.unwrap(`, `Option::unwrap` / `Result::unwrap`, `todo!`
