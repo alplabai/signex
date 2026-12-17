@@ -127,7 +127,7 @@ fn read_window(id: iced::window::Id) -> Task<Message> {
 
 fn settle_timer(id: iced::window::Id) -> Task<Message> {
     Task::future(async move {
-        tokio::time::sleep(SETTLE).await;
+        crate::io_ports::sleep(SETTLE).await;
         Message::Window(WindowMsg::WindowGeometrySettled(id))
     })
 }

@@ -546,7 +546,7 @@ impl Signex {
         let flash = self.ui_state.command_log.start_flash(target);
         Task::batch([
             iced::clipboard::write(copied).discard(),
-            Task::perform(async { tokio::time::sleep(COPIED_FOR).await }, move |()| {
+            Task::perform(crate::io_ports::sleep(COPIED_FOR), move |()| {
                 panel_message(CommandLogMsg::CopiedFlashEnded(flash))
             }),
         ])

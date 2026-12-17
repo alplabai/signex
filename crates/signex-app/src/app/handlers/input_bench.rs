@@ -36,7 +36,7 @@ fn has_gpu(adapter: &str) -> bool {
 /// [`InputBenchMsg::Recorded`] after `wait`.
 fn recorded_after(wait: std::time::Duration) -> Task<Message> {
     Task::future(async move {
-        tokio::time::sleep(wait).await;
+        crate::io_ports::sleep(wait).await;
         Message::InputBench(InputBenchMsg::Recorded)
     })
 }
@@ -357,7 +357,7 @@ impl Signex {
         }
         bench.themes.push(iced::time::Instant::now());
         let rested = Task::future(async {
-            tokio::time::sleep(input_bench::THEME_REST).await;
+            crate::io_ports::sleep(input_bench::THEME_REST).await;
             Message::InputBench(InputBenchMsg::ThemeRested)
         });
         Task::batch([Task::done(Message::Ui(UiMsg::ThemeChanged(theme))), rested])

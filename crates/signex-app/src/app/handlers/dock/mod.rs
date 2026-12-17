@@ -22,6 +22,8 @@ mod keymap_quit_wait;
 #[cfg(test)]
 mod keymap_quit_wait_tests;
 mod layout_persist;
+#[cfg(test)]
+mod layout_persist_tests;
 mod library_browser;
 #[cfg(test)]
 mod live_edit_persist_tests;

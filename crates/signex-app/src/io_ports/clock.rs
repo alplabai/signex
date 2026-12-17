@@ -34,6 +34,79 @@ impl Clock {
         if let Clock::Fixed(_) = self {
             return;
         }
+        sleep(duration).await;
+    }
+}
+
+/// Wait `duration` of real time, the timer every `update` task waits on (a
+/// save debounce, a toast). Inside a Tokio runtime (the app, `TaskDriver`) it
+/// is Tokio's timer. A future polled with no runtime (a test that polls a
+/// task by hand under plain `cargo test`, #3992) waits on a thread instead
+/// of panicking for want of a reactor. The check runs at the first poll.
+pub(crate) async fn sleep(duration: std::time::Duration) {
+    if tokio::runtime::Handle::try_current().is_ok() {
         tokio::time::sleep(duration).await;
+    } else {
+        sleep_on_thread(duration).await;
+    }
+}
+
+/// The reactor-free wait: a thread sleeps, then wakes the waiting future. A
+/// future dropped first leaves its thread asleep until `duration` ends; one
+/// thread per wait is fine for the test-only path this is (the app always
+/// has a runtime).
+async fn sleep_on_thread(duration: std::time::Duration) {
+    use crate::ignore::IgnoreResult as _;
+    let (elapsed, waited) = iced::futures::channel::oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        std::thread::sleep(duration);
+        elapsed.send(()).ignore("the waiting future was dropped");
+    });
+    waited
+        .await
+        .ignore("the timer thread ends only after it sent");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use iced::futures::FutureExt as _;
+
+    /// #3992: with no Tokio runtime on the thread (a plain `#[test]`), the
+    /// timer neither panics nor ends early, and it does end.
+    #[test]
+    fn sleep_with_no_runtime_waits_on_a_thread() {
+        assert!(tokio::runtime::Handle::try_current().is_err());
+        let wait = Duration::from_millis(30);
+        let started = Instant::now();
+        let mut timer = Box::pin(super::sleep(wait));
+        assert!((&mut timer).now_or_never().is_none(), "not yet elapsed");
+        futures::executor::block_on(timer);
+        assert!(started.elapsed() >= wait);
+    }
+
+    /// Inside a runtime the timer is still Tokio's: a runtime built without
+    /// timers refuses it, which a thread-backed wait would not.
+    #[test]
+    #[should_panic(expected = "timers are disabled")]
+    fn sleep_in_a_runtime_is_the_tokio_timer() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("a runtime");
+        runtime.block_on(super::sleep(Duration::from_millis(1)));
+    }
+
+    /// And with timers on, it ends after the wait.
+    #[test]
+    fn sleep_in_a_runtime_waits() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("a runtime");
+        let wait = Duration::from_millis(20);
+        let started = Instant::now();
+        runtime.block_on(super::sleep(wait));
+        assert!(started.elapsed() >= wait);
     }
 }

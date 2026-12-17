@@ -203,7 +203,7 @@ impl Signex {
         tab.preview.serial += 1;
         let serial = tab.preview.serial;
         tab.preview.hover = Some((under, serial));
-        Task::perform(tokio::time::sleep(HOVER_DELAY), move |()| {
+        Task::perform(crate::io_ports::sleep(HOVER_DELAY), move |()| {
             Message::from(NotebookMsg::PageHoverSettled {
                 project_id: id,
                 serial,

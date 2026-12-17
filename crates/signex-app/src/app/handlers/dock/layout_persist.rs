@@ -19,11 +19,11 @@ impl Signex {
         let Some(generation) = self.document_view.dock_layout_sync.observe(current) else {
             return Task::none();
         };
-        // The `async` block keeps the timer lazy: `tokio::time::sleep`
-        // registers with the reactor when called, and `update` runs outside
-        // the runtime's context.
+        // The timer starts at the first poll, inside the runtime, as
+        // `update` runs outside its context; with none (a hand-polled test,
+        // #3992) it waits on a thread.
         Task::perform(
-            async { tokio::time::sleep(DOCK_LAYOUT_SAVE_DEBOUNCE).await },
+            crate::io_ports::sleep(DOCK_LAYOUT_SAVE_DEBOUNCE),
             move |()| Message::DockLayout(DockLayoutMsg::SaveDebounceElapsed(generation)),
         )
     }

@@ -227,11 +227,8 @@ fn search_prefs_timer(armed: Option<u64>) -> Task<Message> {
     let Some(generation) = armed else {
         return Task::none();
     };
-    // The `async` block keeps the timer lazy: `tokio::time::sleep`
-    // registers with the reactor when called, and `update` runs outside
-    // the runtime's context.
     Task::perform(
-        async { tokio::time::sleep(SEARCH_PREFS_SAVE_DEBOUNCE).await },
+        crate::io_ports::sleep(SEARCH_PREFS_SAVE_DEBOUNCE),
         move |()| Message::SearchPrefs(SearchPrefsMsg::SaveDebounceElapsed(generation)),
     )
 }
