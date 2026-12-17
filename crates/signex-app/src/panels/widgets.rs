@@ -200,7 +200,7 @@ pub fn form_edit_row_f64<'a>(
     crate::kit::property_row_padded(
         property_label(label, muted),
         // The keypad's decimal key types `.` on a comma layout too (#2182).
-        signex_widgets::numpad_point::numpad_point(input),
+        signex_widgets::numpad_point::numpad_point(input).into(),
         iced::Alignment::Center,
         PROPERTY_ROW_GAP,
         4.0,

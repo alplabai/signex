@@ -33,7 +33,7 @@ pub(super) fn length<'a>(
     mm: f64,
 ) -> Element<'a, PanelMsg> {
     let shown = || length_field_text(mm, shown_unit(form));
-    numpad_point(text(form, board, field, label, shown()))
+    numpad_point(text(form, board, field, label, shown())).into()
 }
 
 /// A field showing `value`, or its draft; Enter applies.
@@ -64,7 +64,7 @@ pub(super) fn length_on_leave<'a>(
 ) -> Element<'a, PanelMsg> {
     let shown = length_field_text(mm, shown_unit(form));
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    numpad_point(text_on_leave(form, board, field, label, shown))
+    numpad_point(text_on_leave(form, board, field, label, shown)).into()
 }
 
 /// [`text`] that leaving the field applies too (#3477).

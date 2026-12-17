@@ -246,6 +246,7 @@ fn drill_row<'a>(
         muted,
         move |value| PanelMsg::BoardSketch(BoardSketchAttrMsg::HoleDrillEdited { id, value }),
     ))
+    .into()
 }
 
 /// The circle's diameter as the Drill placeholder shows it: mm, 2 decimals.

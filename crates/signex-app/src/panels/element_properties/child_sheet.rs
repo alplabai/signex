@@ -571,7 +571,7 @@ fn child_sheet_stroke_width_row<'a>(
     .spacing(SP.xs)
     .align_y(iced::Alignment::Center);
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    let control = signex_widgets::numpad_point::numpad_point(control);
+    let control = signex_widgets::numpad_point::numpad_point(control).into();
     control_row(t!(i18n, ids::PROPERTIES_SHEET_LINE_WIDTH), control, muted)
 }
 

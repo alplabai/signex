@@ -170,7 +170,7 @@ fn field_box<'a>(
     .style(form_look::refusable_input_style(refused_ink(field, ctx)));
     let field = iced::widget::stack![input, field_tags(axis, Some(unit))].width(Length::Fill);
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    signex_widgets::numpad_point::numpad_point(field)
+    signex_widgets::numpad_point::numpad_point(field).into()
 }
 
 /// A label | field row of one drawing field.

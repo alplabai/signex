@@ -318,7 +318,7 @@ impl<'f> Form<'f> {
             .style(form_look::refusable_input_style(refused))
             .width(Length::Fill);
         // The keypad's decimal key types `.` on a comma layout too (#2182).
-        let field = signex_widgets::numpad_point::numpad_point(field);
+        let field: Element<'_, PanelMsg> = signex_widgets::numpad_point::numpad_point(field).into();
         match unit {
             Some(unit) => row![field, text(unit).size(TS.caption).color(self.look.ink4)]
                 .spacing(SP.xs)

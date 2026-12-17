@@ -423,6 +423,7 @@ fn step_field<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Panel
         PanelMsg::PcbBoard(PcbBoardMsg::GridStepSubmitted),
         PanelMsg::PcbBoard(PcbBoardMsg::GridStepEscaped),
     ))
+    .into()
 }
 
 /// One chip per fast grid preference; a click sets the board's step to it,
