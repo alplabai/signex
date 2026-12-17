@@ -339,10 +339,11 @@ fn the_command_line_run_opens_no_tab() {
     assert!(report_file(dir.path()).exists(), "the command writes");
 }
 
-/// Dialogs answered from the returned answers.
+/// Dialogs answered from the returned answers: the ports of a headless
+/// run (ADR-0006 N12), the project confined as such a run confines it.
 fn answered(app: &mut Signex) -> crate::io_ports::HeadlessAnswers {
     let answers = crate::io_ports::HeadlessAnswers::default();
-    app.ui_state.io.picker = crate::io_ports::Picker::Headless(answers.clone());
+    app.configure_headless(answers.clone());
     answers
 }
 
