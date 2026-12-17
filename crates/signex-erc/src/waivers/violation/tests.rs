@@ -416,20 +416,16 @@ fn two_nets_of_one_key_keep_their_own_waivers_apart() {
     assert_eq!((out.kept.len(), out.lapsed.len()), (1, 0));
 }
 
-/// #3682: a waiver saved as `net: VCC @sheet` lapsed (a pin joined); waiving
-/// the finding again on the net now shown as VCC replaces it: one entry,
-/// under the shown name.
+/// #3682: waiving `X` for the first time keeps the stored waiver of `" X"`,
+/// which may be another net of that key: two entries, both kept.
 #[test]
-fn re_waiving_replaces_a_lapsed_waiver_of_the_old_spelling() {
+fn waiving_a_net_keeps_the_waiver_of_its_other_spelling() {
     let sheet = sheet_id(1);
-    let r1 = Uuid::now_v7();
-    let old = waive(&dsl_net_finding(" VCC ", &[(r1, "R1")]), &sheet);
-    let grown = dsl_net_finding("VCC", &[(r1, "R1"), (Uuid::now_v7(), "C2")]);
-    let out = split(grown.clone(), &sheet, std::slice::from_ref(&old));
-    assert_eq!(out.kept.len(), 1, "the old waiver no longer hides it");
-    let list = with_waiver(std::slice::from_ref(&old), waive(&grown, &sheet));
-    assert_eq!(list.len(), 1, "{list:?}");
-    assert!(list[0].objects.contains(&format!("net:VCC@{}", sheet.uuid)));
+    let padded = waive(&dsl_net_finding(" X", &[(Uuid::now_v7(), "R1")]), &sheet);
+    let plain = waive(&dsl_net_finding("X", &[(Uuid::now_v7(), "R2")]), &sheet);
+    let list = with_waiver(std::slice::from_ref(&padded), plain.clone());
+    assert_eq!(list.len(), 2, "{list:?}");
+    assert!(list.contains(&padded) && list.contains(&plain));
 }
 
 #[test]

@@ -241,13 +241,13 @@ pub fn new_waiver(
     })
 }
 
-/// Add `waiver`, replacing any stored waiver of the same finding, its net
-/// spelled either way (#3682). Returns the new list (the input is not
-/// changed).
+/// Add `waiver`, replacing any stored waiver of the same finding. Returns
+/// the new list (the input is not changed). A waiver of the same net
+/// spelled another way stays (#3682): it may be another net of that key.
 pub fn with_waiver(waivers: &[ErcWaiver], waiver: ErcWaiver) -> Vec<ErcWaiver> {
     let mut out: Vec<ErcWaiver> = waivers
         .iter()
-        .filter(|w| !respell::same_identity_respelled(w, &waiver.rule_id, &waiver.objects))
+        .filter(|w| !w.same_identity(&waiver.rule_id, &waiver.objects))
         .cloned()
         .collect();
     out.push(waiver);
