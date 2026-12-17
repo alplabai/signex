@@ -5,51 +5,74 @@
 # scripts/panic-sites-features.txt lists as production; a workspace feature on
 # neither of its lists fails, so test features stay out of scope. Every lint
 # is passed with --force-warn, so a local #[allow] or #[expect] hides nothing.
+# Clippy does not look inside a local `macro_rules!`, so the bodies of the
+# macros the production build compiles are scanned for the same shapes.
 #
 #   deny set     todo, unimplemented, unwrap_used, panic: at zero; any hit fails.
 #   ratchet set  expect_used, unreachable, exit, allow_attributes_without_reason:
 #                each site is a line of scripts/panic-sites-baseline.txt, and
 #                the baseline equals the sites, so it shrinks with the code.
 #
-# A site is `<lint>\t<file>\t<enclosing item>\t<trimmed source line>`; the
-# item is the path of fns, impls, traits and inline mods around the line
-# (`m::Type::f`, `-` at file level), read with ast-grep. The baseline is a
-# sorted multiset (two identical lines are two entries), so a shift of line
-# numbers changes nothing. Rationale: docs/architecture/panic-sites.md.
+# A site is `<lint>\t<file>\t<enclosing item>\t<trimmed source line>`. The
+# item is the path of the items around the line (`m::<T as Trait>::f`, `-` at
+# file level), read with ast-grep; an attribute counts in the item it
+# decorates. The line is the last of the flagged span, the one with the call.
+# The baseline is a sorted multiset, so a shift of line numbers changes
+# nothing. Rationale and blind spots: docs/architecture/panic-sites.md.
 #
 # Usage:
 #   scripts/check_panic_sites.sh                  # clippy; the sites must equal the baseline
 #   scripts/check_panic_sites.sh --generate       # rewrite the baseline from clippy
 #   scripts/check_panic_sites.sh --base-ref <rev> # the baseline may only shrink against <rev>
 #
-# PANIC_SITES_ROOT=<dir> works on another tree and PANIC_SITES_CLIPPY_JSON=<file>
-# reads clippy's JSON from a file (scripts/test_check_panic_sites.sh).
+# Clippy's JSON is kept in <target dir>/panic-sites-clippy.json. PANIC_SITES_ROOT=<dir>
+# works on another tree and PANIC_SITES_CLIPPY_JSON=<file> reads clippy's JSON
+# from a file (scripts/test_check_panic_sites.sh).
 set -euo pipefail
 
-ROOT="${PANIC_SITES_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+ROOT="$(cd "${PANIC_SITES_ROOT:-$(dirname "$0")/..}" && pwd -P)"
 REL_BASELINE=scripts/panic-sites-baseline.txt
 BASELINE="$ROOT/$REL_BASELINE"
 FEATURES="$ROOT/scripts/panic-sites-features.txt"
+KEEP="${CARGO_TARGET_DIR:-$ROOT/target}/panic-sites-clippy.json"
 DENY=(todo unimplemented unwrap_used panic)
 RATCHET=(expect_used unreachable exit allow_attributes_without_reason)
 DENY_RE="$(IFS='|'; echo "${DENY[*]}")"
 RATCHET_RE="$(IFS='|'; echo "${RATCHET[*]}")"
-# shellcheck disable=SC2016 # $NAME is an ast-grep metavariable
-ITEM_RULES='id: fn
+# shellcheck disable=SC2016 # $NAME, $TYPE, $TRAIT are ast-grep metavariables
+ITEM_RULES='id: named
 language: rust
-rule: {kind: function_item, has: {field: name, pattern: $NAME}}
+rule:
+  any: [{kind: function_item}, {kind: mod_item}, {kind: trait_item}, {kind: struct_item},
+        {kind: enum_item}, {kind: union_item}, {kind: const_item}, {kind: static_item}]
+  has: {field: name, pattern: $NAME}
 ---
-id: mod
+id: macro
 language: rust
-rule: {kind: mod_item, has: {field: name, pattern: $NAME}}
+rule: {kind: macro_definition, has: {field: name, pattern: $NAME}}
 ---
-id: trait
+id: impl_trait
 language: rust
-rule: {kind: trait_item, has: {field: name, pattern: $NAME}}
+rule:
+  kind: impl_item
+  all: [{has: {field: type, pattern: $TYPE}}, {has: {field: trait, pattern: $TRAIT}}]
 ---
 id: impl
 language: rust
-rule: {kind: impl_item, has: {field: type, pattern: $NAME}}'
+rule:
+  kind: impl_item
+  has: {field: type, pattern: $TYPE}
+  not: {has: {field: trait, regex: "."}}'
+# A `macro_rules!` that is not test code: not right under #[cfg(test)], not in
+# a module that is.
+MACRO_RULE='id: production-macro
+language: rust
+rule:
+  kind: macro_definition
+  not:
+    any:
+      - follows: {kind: attribute_item, regex: "cfg\\(test\\)"}
+      - inside: {stopBy: end, kind: mod_item, follows: {kind: attribute_item, regex: "cfg\\(test\\)"}}'
 
 cd "$ROOT"
 
@@ -95,31 +118,80 @@ clippy_json() {
     --message-format=json -- "${flags[@]}" || true
 }
 
-# `lint\tfile\tline\ttext`, one row per site (a file built into two targets
-# reports a site twice; file:line:column folds those).
-raw_sites() {
+# `lint\tfile\tline\ttext`, one row per clippy site. A site inside a macro
+# expansion is placed at its outermost call site and named by the macro; any
+# other at the last line of its span (a chain's `.expect(` line). A file built
+# into two targets reports a site twice; file:line:column folds those.
+clippy_sites() {
   jq -r --arg re "^clippy::($DENY_RE|$RATCHET_RE)$" '
+    def trimmed: gsub("^\\s+|\\s+$"; "");
     select(.reason == "compiler-message") | .message
     | select(.code.code // "" | test($re))
-    | (.spans[] | select(.is_primary)) as $s
+    | (.spans[] | select(.is_primary)) as $p
+    | ([$p | recurse(.expansion.span // empty)] | last) as $s
     | [(.code.code | ltrimstr("clippy::")), $s.file_name, $s.line_start, $s.column_start,
-       ($s.text[0].text // "" | gsub("^\\s+|\\s+$"; ""))]
-    | @tsv' | tr -d '\r' | sort -u -t$'\t' -k1,4 | cut -f1-3,5
+       (if $p.expansion then $s.line_start else $s.line_end end),
+       (if $p.expansion
+        then "expansion of " + ([$p | recurse(.expansion.span // empty) | .expansion.macro_decl_name // empty] | last)
+        else ($s.text | last | .text // "" | trimmed) end)]
+    | @tsv' | tr -d '\r' | sort -u -t$'\t' -k1,4 | cut -f1,2,5,6
 }
 
-# `file\tstart line\tend line\tstart byte\tend byte\tname` for every fn, impl,
-# trait and inline mod of the files given (lines 1-based; an impl is named by
-# its self type).
+# The workspace source files the production build compiled, from the dep-info
+# file next to each workspace artifact.
+production_sources() {
+  local artifacts dep
+  artifacts="$(jq -r --arg root "$ROOT/" '
+    select(.reason == "compiler-artifact")
+    | select(.manifest_path | startswith($root) and (ltrimstr($root) | startswith("vendor/") | not))
+    | select(any(.target.kind[]; . == "lib" or . == "rlib" or . == "bin" or . == "proc-macro"))
+    | .filenames[0]' | tr -d '\r')" || return 1
+  [[ -n "$artifacts" ]] || return 0
+  while IFS= read -r artifact; do
+    dep="$(dirname "$artifact")/$(basename "$artifact" | sed -E 's/^lib//; s/\.[^.]+$/.d/')"
+    [[ -f "$dep" ]] || { echo "no dep-info file $dep" >&2; return 1; }
+    sed -nE 's/^(.*\.rs):$/\1/p' "$dep"
+  done <<<"$artifacts" | sed "s|^$ROOT/||" | { grep -v -e '^/' -e '^vendor/' || true; } | LC_ALL=C sort -u
+}
+
+# `lint\tfile\tline\ttext` for each panic shape in the body of a production
+# `macro_rules!` in the given files (comment lines skipped).
+macro_sites() {
+  [[ $# -gt 0 ]] || return 0
+  ast-grep scan --inline-rules "$MACRO_RULE" --json=stream "$@" | jq -r '
+    def trimmed: gsub("^\\s+|\\s+$"; "");
+    .file as $file | .range.start.line as $start
+    | .text | split("\n") | to_entries[] | .key as $offset
+    | (.value | trimmed) as $text | select($text | startswith("//") | not)
+    | [ (if $text | test("\\bpanic!") then "panic" else empty end),
+        (if $text | test("\\.unwrap\\(\\)|\\b(Option|Result)::unwrap\\b") then "unwrap_used" else empty end),
+        (if $text | test("\\btodo!") then "todo" else empty end),
+        (if $text | test("\\bunimplemented!") then "unimplemented" else empty end),
+        (if $text | test("\\.expect\\(|\\b(Option|Result)::expect\\b") then "expect_used" else empty end),
+        (if $text | test("\\bunreachable!") then "unreachable" else empty end),
+        (if $text | test("\\bprocess::exit\\b") then "exit" else empty end) ][]
+    | [., $file, $start + 1 + $offset, $text] | @tsv'
+}
+
+# `file\tstart line\tend line\tstart byte\tend byte\tname` for every named
+# item, macro and impl of the files given (lines 1-based). An impl is
+# `<Type as Trait>` or `<Type>`, generics kept, whitespace folded.
 items_of() {
   ast-grep scan --inline-rules "$ITEM_RULES" --json=stream "$@" | jq -r '
-    [.file, .range.start.line + 1, .range.end.line + 1, .range.byteOffset.start, .range.byteOffset.end,
-     (.metaVariables.single.NAME.text | sub("<.*"; "") | [scan("[A-Za-z_][A-Za-z0-9_]*")] | last // "?")]
+    def norm: gsub("\\s+"; " ");
+    .metaVariables.single as $m
+    | [.file, .range.start.line + 1, .range.end.line + 1, .range.byteOffset.start, .range.byteOffset.end,
+       (if .ruleId == "macro" then $m.NAME.text + "!"
+        elif .ruleId == "impl_trait" then "<" + ($m.TYPE.text | norm) + " as " + ($m.TRAIT.text | norm) + ">"
+        elif .ruleId == "impl" then "<" + ($m.TYPE.text | norm) + ">"
+        else $m.NAME.text end)]
     | @tsv'
 }
 
-# Raw sites on stdin -> `lint\tfile\titem\ttext`, sorted. The items whose
-# lines hold the site, outermost first (it starts earlier, or as early and
-# ends later), make its path.
+# Raw sites on stdin -> `lint\tfile\titem\ttext`, sorted. A site on an
+# attribute line counts at the first line after its attributes and comments
+# (the item it decorates). The items whose lines hold that line, outermost
+# first (it starts earlier, or as early and ends later), make the path.
 with_items() {
   local raw items files=()
   raw="$(cat)"
@@ -129,13 +201,35 @@ with_items() {
   items=""
   if [[ ${#files[@]} -gt 0 ]]; then items="$(items_of "${files[@]}")" || return 1; fi
   awk -F'\t' '
+    function load(f,   l, k) {
+      if (f in loaded) return
+      loaded[f] = 1; k = 0
+      while ((getline l < f) > 0) src[f, ++k] = l
+      close(f); len[f] = k
+    }
+    function target(f, at,   i, t, depth, probe) {
+      load(f)
+      i = at
+      while (i <= len[f]) {
+        t = src[f, i]; sub(/^[ \t]+/, "", t)
+        if (t ~ /^#\[/) {
+          depth = 0
+          do { probe = src[f, i]; depth += gsub(/\[/, "[", probe) - gsub(/\]/, "]", probe); i++ } while (depth > 0 && i <= len[f])
+          continue
+        }
+        if (i > at && (t ~ /^\/\// || t == "")) { i++; continue }
+        break
+      }
+      return (i > at && i <= len[f]) ? i : at
+    }
     FNR == NR {
-      k = ++n[$1]; s[$1, k] = $2; e[$1, k] = $3; sb[$1, k] = $4; eb[$1, k] = $5; nm[$1, k] = $6
+      if (NF) { k = ++n[$1]; s[$1, k] = $2; e[$1, k] = $3; sb[$1, k] = $4; eb[$1, k] = $5; nm[$1, k] = $6 }
       next
     }
     NF {
+      line = target($2, $3 + 0)
       depth = 0
-      for (i = 1; i <= n[$2]; i++) if (s[$2, i] <= $3 && $3 <= e[$2, i]) pick[++depth] = i
+      for (i = 1; i <= n[$2]; i++) if (s[$2, i] <= line && line <= e[$2, i]) pick[++depth] = i
       for (a = 1; a <= depth; a++) for (b = a + 1; b <= depth; b++) {
         x = pick[a]; y = pick[b]
         if (sb[$2, y] < sb[$2, x] || (sb[$2, y] == sb[$2, x] && eb[$2, y] > eb[$2, x])) { pick[a] = y; pick[b] = x }
@@ -207,11 +301,20 @@ esac
 
 command -v ast-grep >/dev/null 2>&1 || fail 2 "ast-grep is not installed."
 json="$(clippy_json)" || { code=$?; printf '%s\n' "$json"; exit "$code"; }
+if [[ -z "${PANIC_SITES_CLIPPY_JSON:-}" ]]; then
+  mkdir -p "$(dirname "$KEEP")"
+  printf '%s\n' "$json" > "$KEEP"
+fi
 if ! grep -q '"reason":"build-finished","success":true' <<<"$json"; then
   jq -r 'select(.reason == "compiler-message" and .message.level == "error") | .message.rendered' <<<"$json" 2>/dev/null | head -n 40 || true
   fail 2 "clippy did not build the production targets."
 fi
-raw="$(raw_sites <<<"$json")" || fail 2 "cannot read clippy's JSON."
+from_clippy="$(clippy_sites <<<"$json")" || fail 2 "cannot read clippy's JSON."
+sources="$(production_sources <<<"$json")" || fail 2 "cannot list the files the production build compiled."
+macro_files=()
+while IFS= read -r f; do [[ -z "$f" ]] || macro_files+=("$f"); done <<<"$sources"
+from_macros="$(macro_sites ${macro_files[@]+"${macro_files[@]}"})" || fail 2 "ast-grep could not read the macro bodies."
+raw="$(printf '%s\n%s\n' "$from_clippy" "$from_macros" | grep . || true)"
 denied="$(awk -F'\t' -v re="^($DENY_RE)$" '$1 ~ re { print $1 "  " $2 ":" $3 "  " $4 }' <<<"$raw")"
 if [[ -n "$denied" ]]; then
   echo "Panic-site ratchet: FAIL — denied lint(s) in production code (an #[allow] does not hide one):"

@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
 #
 # Controls for scripts/check_panic_sites.sh. Canned clippy JSON over small
-# Rust files (the enclosing items come from ast-grep), baseline edits against
-# a base commit, and real clippy runs on a one-crate workspace for the rules
-# only a compiler can show (#[allow] and #[expect] hide nothing, an unlisted
-# feature fails). A gate never shown a violation can go dead and still say
-# "OK".
+# Rust files (the enclosing items and macro bodies come from ast-grep),
+# baseline edits against a base commit, and real clippy runs on a one-crate
+# workspace for the rules only a compiler can show (#[allow] and #[expect]
+# hide nothing, a local macro body is read, an unlisted feature fails). A
+# gate never shown a violation can go dead and still say "OK".
 #
 # Usage: scripts/test_check_panic_sites.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$ROOT/scripts/check_panic_sites.sh"
-TMP="$(mktemp -d)"
+TMP="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
 failures=0
 T=$'\t'
 A=src/a.rs
 B=src/b.rs
 DONE='{"reason":"build-finished","success":true}'
-# Line 2 is in m, 4 in m::S::a, 5 in m::S::b, 8 in top, 9 in W::c.
+# Items by line: 4 m::<S>::a, 5 m::<S>::b, 8 top, 9 <crate::W<T> as Tr>::c,
+# 10/11 <X as std::fmt::Debug|Display>::fmt, 12/13 <X as From<A|B>>::from,
+# 14/15 <W<u8|u16>>::g, 16/18 attributes on a/b, 20-24 chain, 25 TABLE,
+# 26 the #[tokio::main] attribute on main.
 RUST='mod m {
     struct S;
     impl S {
@@ -28,17 +31,50 @@ RUST='mod m {
     }
 }
 fn top() -> ! { unreachable!() }
-impl<T> Tr for crate::W<T> { fn c() { std::process::exit(2) } }'
+impl<T> Tr for crate::W<T> { fn c() { std::process::exit(2) } }
+impl std::fmt::Debug for X { fn fmt(&self) { x.expect("d") } }
+impl std::fmt::Display for X { fn fmt(&self) { x.expect("d") } }
+impl From<A> for X { fn from(a: A) -> Self { a.expect("f") } }
+impl From<B> for X { fn from(b: B) -> Self { b.expect("f") } }
+impl W<u8> { fn g() { x.expect("g") } }
+impl W<u16> { fn g() { x.expect("g") } }
+#[allow(dead_code)]
+fn a() {}
+#[allow(dead_code)]
+fn b() {}
+fn chain(x: Option<Option<u8>>) -> u8 {
+    x
+        .flatten()
+        .expect("a")
+}
+static TABLE: LazyLock<u8> = LazyLock::new(|| x.expect("t"));
+#[tokio::main]
+async fn main() {
+    run().await
+}'
+# Production macros (lines 1-4) and test-only ones (5-10).
+# shellcheck disable=SC2016 # $e is a macro fragment, not a shell variable
+MACROS='macro_rules! boom { () => { panic!("boom") } }
+macro_rules! unw { ($e:expr) => { $e.unwrap() } }
+macro_rules! exp2 { ($e:expr) => { $e.expect("two") } }
+macro_rules! nope { ($e:expr) => { Option::unwrap($e) } }
+#[cfg(test)]
+mod tests {
+    macro_rules! hidden { () => { panic!("t") } }
+}
+#[cfg(test)]
+macro_rules! hidden2 { () => { todo!() } }'
 
 note() { echo "FAIL  $1"; failures=$((failures + 1)); }
 
-# hit <lint> <file> <line> <source text> [column]: one clippy diagnostic.
+# hit <lint> <file> <first line> <last line> <text of the last line> [column]
 hit() {
-  jq -cn --arg lint "clippy::$1" --arg file "$2" --argjson line "$3" --arg text "    $4" \
-    --argjson col "${5:-5}" \
+  jq -cn --arg lint "clippy::$1" --arg file "$2" --argjson first "$3" --argjson last "$4" \
+    --arg text "    $5" --argjson col "${6:-5}" \
     '{reason: "compiler-message", message: {level: "warning", code: {code: $lint},
-      spans: [{is_primary: true, file_name: $file, line_start: $line, column_start: $col,
-               text: [{text: $text}]}]}}'
+      spans: [{is_primary: true, file_name: $file, line_start: $first, line_end: $last,
+               column_start: $col,
+               text: (if $last > $first then [{text: "    x"}, {text: $text}] else [{text: $text}] end)}]}}'
 }
 
 # expect <name> <exit> <tree> [gate args]; CLIPPY_JSON='' runs real clippy.
@@ -60,6 +96,15 @@ says() {
   if grep -qF -- "$3" "$2/out"; then echo "ok    $1"; else note "$1 — output lacks: $3"; fi
 }
 
+# listed <name> <tree> <line>: the tree's baseline holds <line>.
+listed() {
+  if grep -qF -- "$3" "$2/scripts/panic-sites-baseline.txt"; then
+    echo "ok    $1"
+  else
+    note "$1 — baseline lacks: ${3//$T/ | }"
+  fi
+}
+
 # tree <name> <baseline lines> <clippy JSON lines>: a tree; echoes its path.
 tree() {
   local dir="$TMP/$1"
@@ -71,28 +116,42 @@ tree() {
   echo "$dir"
 }
 
+# moved_from <name> <line a> <line b> <lint> <text>: the baseline generated
+# from a site at line a must fail a check that finds it at line b.
+moved_from() {
+  local t
+  t="$(tree "$1" '' "$(hit "$4" $A "$2" "$2" "$5")")"
+  expect "$1_generate" 0 "$t" --generate
+  printf '%s\n%s\n' "$(hit "$4" $A "$3" "$3" "$5")" "$DONE" > "$t/clippy.json"
+  expect "$1" 1 "$t"
+}
+
 # --- check mode: clippy's sites must equal the baseline --------------------
 
-a1="expect_used${T}$A${T}m::S::a${T}x.expect(\"a\")"
-b1="expect_used${T}$A${T}m::S::b${T}x.expect(\"b\")"
-expect same_sites 0 "$(tree same "$a1" "$(hit expect_used $A 4 'x.expect("a")')")"
-t="$(tree shift "$a1" "$(hit expect_used $A 5 'x.expect("a")')")"
+a1="expect_used${T}$A${T}m::<S>::a${T}x.expect(\"a\")"
+b1="expect_used${T}$A${T}m::<S>::b${T}x.expect(\"b\")"
+expect same_sites 0 "$(tree same "$a1" "$(hit expect_used $A 4 4 'x.expect("a")')")"
+t="$(tree shift "$a1" "$(hit expect_used $A 5 5 'x.expect("a")')")"
 printf '\n%s\n' "$RUST" > "$t/$A"
 expect line_shift_is_no_change 0 "$t"
-expect new_site 1 "$(tree new "$a1" "$(hit expect_used $A 4 'x.expect("a")')
-$(hit unreachable $A 8 'unreachable!()')")"
-expect duplicate_of_listed_site 1 "$(tree dup "$a1" "$(hit expect_used $A 4 'x.expect("a")')
-$(hit expect_used $A 4 'x.expect("a")' 40)")"
-expect one_site_in_two_targets_counts_once 0 "$(tree twice "$a1" "$(hit expect_used $A 4 'x.expect("a")')
-$(hit expect_used $A 4 'x.expect("a")')")"
+expect new_site 1 "$(tree new "$a1" "$(hit expect_used $A 4 4 'x.expect("a")')
+$(hit unreachable $A 8 8 'unreachable!()')")"
+expect duplicate_of_listed_site 1 "$(tree dup "$a1" "$(hit expect_used $A 4 4 'x.expect("a")')
+$(hit expect_used $A 4 4 'x.expect("a")' 40)")"
+expect one_site_in_two_targets_counts_once 0 "$(tree twice "$a1" "$(hit expect_used $A 4 4 'x.expect("a")')
+$(hit expect_used $A 4 4 'x.expect("a")')")"
 t="$(tree removed "$a1" '')"
 expect removed_site_still_listed 1 "$t"
 says removed_site_says_shrink "$t" 'run --generate; the baseline must shrink in this PR'
-expect same_text_other_fn 1 "$(tree otherfn "$a1" "$(hit expect_used $A 5 'x.expect("a")')")"
-expect same_total_other_fn 1 "$(tree swapfn "$a1" "$(hit expect_used $A 5 'x.expect("b")')")"
-expect same_total_other_file 1 "$(tree swapfile "$a1" "$(hit expect_used $B 4 'x.expect("a")')")"
-t="$(tree deny "$a1" "$(hit expect_used $A 4 'x.expect("a")')
-$(hit unwrap_used $A 5 'x.unwrap()')")"
+expect same_text_other_fn 1 "$(tree otherfn "$a1" "$(hit expect_used $A 5 5 'x.expect("a")')")"
+expect same_total_other_fn 1 "$(tree swapfn "$a1" "$(hit expect_used $A 5 5 'x.expect("b")')")"
+expect same_total_other_file 1 "$(tree swapfile "$a1" "$(hit expect_used $B 4 4 'x.expect("a")')")"
+moved_from debug_to_display 10 11 expect_used 'x.expect("d")'
+moved_from from_a_to_from_b 12 13 expect_used 'a.expect("f")'
+moved_from w_u8_to_w_u16 14 15 expect_used 'x.expect("g")'
+moved_from allow_fn_a_to_fn_b 16 18 allow_attributes_without_reason '#[allow(dead_code)]'
+t="$(tree deny "$a1" "$(hit expect_used $A 4 4 'x.expect("a")')
+$(hit unwrap_used $A 5 5 'x.unwrap()')")"
 expect denied_lint 1 "$t"
 says denied_lint_named "$t" "unwrap_used  $A:5"
 t="$(tree broken '' '')"
@@ -100,19 +159,68 @@ printf '{"reason":"build-finished","success":false}\n' > "$t/clippy.json"
 expect build_failure_is_no_pass 2 "$t"
 expect unreadable_json_is_no_pass 2 "$(tree garbled '' '{"reason":')"
 expect three_field_baseline_is_malformed 2 "$(tree malformed "expect_used${T}$A${T}x.expect(\"a\")" '')"
-t="$(tree generate '' "$(hit expect_used $A 4 'x.expect("a")')
-$(hit unreachable $A 8 'unreachable!()')
-$(hit exit $A 9 'impl<T> Tr for crate::W<T> { fn c() { std::process::exit(2) } }' 40)
-$(hit allow_attributes_without_reason $A 2 'struct S;')")"
+
+# --- item paths and site lines ---------------------------------------------
+
+tokio="$(jq -cn --arg file "$A" '{reason: "compiler-message", message: {level: "warning",
+  code: {code: "clippy::expect_used"}, spans: [{is_primary: true,
+  file_name: "/registry/tokio-macros/src/entry.rs", line_start: 1, line_end: 1, column_start: 1,
+  text: [{text: "Ok(())"}], expansion: {macro_decl_name: "#[tokio::main]",
+  span: {file_name: $file, line_start: 26, line_end: 26, column_start: 1, text: [{text: "#[tokio::main]"}]}}}]}}')"
+t="$(tree generate '' "$(hit expect_used $A 4 4 'x.expect("a")')
+$(hit unreachable $A 8 8 'unreachable!()')
+$(hit exit $A 9 9 'impl<T> Tr for crate::W<T> { fn c() { std::process::exit(2) } }' 40)
+$(hit expect_used $A 10 10 'impl std::fmt::Debug for X { fn fmt(&self) { x.expect("d") } }' 40)
+$(hit expect_used $A 13 13 'impl From<B> for X { fn from(b: B) -> Self { b.expect("f") } }' 40)
+$(hit expect_used $A 15 15 'impl W<u16> { fn g() { x.expect("g") } }' 20)
+$(hit allow_attributes_without_reason $A 18 18 '#[allow(dead_code)]')
+$(hit expect_used $A 21 23 '.expect("a")')
+$(hit expect_used $A 25 25 'static TABLE: LazyLock<u8> = LazyLock::new(|| x.expect("t"));' 40)
+$tokio")"
 expect generate 0 "$t" --generate
-for want in "$a1" "unreachable${T}$A${T}top${T}" "exit${T}$A${T}W::c${T}" "allow_attributes_without_reason${T}$A${T}m${T}"; do
-  if grep -qF -- "$want" "$t/scripts/panic-sites-baseline.txt"; then
-    echo "ok    item_path ${want//$T/ }"
-  else
-    note "item_path — baseline lacks: ${want//$T/ }"
-  fi
-done
+listed item_nested_inherent_impl "$t" "$a1"
+listed item_fn "$t" "unreachable${T}$A${T}top${T}"
+listed item_trait_impl_keeps_generics "$t" "exit${T}$A${T}<crate::W<T> as Tr>::c${T}"
+listed item_debug_impl "$t" "expect_used${T}$A${T}<X as std::fmt::Debug>::fmt${T}"
+listed item_from_b_impl "$t" "expect_used${T}$A${T}<X as From<B>>::from${T}"
+listed item_w_u16_impl "$t" "expect_used${T}$A${T}<W<u16>>::g${T}"
+listed attribute_keyed_by_decorated_fn "$t" "allow_attributes_without_reason${T}$A${T}b${T}#[allow(dead_code)]"
+listed chain_keyed_by_expect_line "$t" "expect_used${T}$A${T}chain${T}.expect(\"a\")"
+listed static_initialiser_named "$t" "expect_used${T}$A${T}TABLE${T}"
+listed expansion_named_by_macro "$t" "expect_used${T}$A${T}main${T}expansion of #[tokio::main]"
 expect generated_baseline_checks 0 "$t"
+
+# --- macro_rules! bodies ----------------------------------------------------
+
+# macro_tree <name> <macro file body>: a tree whose production build compiled
+# src/mac.rs (an artifact with its dep-info file); echoes its path.
+macro_tree() {
+  local dir="$TMP/$1"
+  mkdir -p "$dir/scripts" "$dir/src" "$dir/deps"
+  printf '%s\n' "$2" > "$dir/src/mac.rs"
+  printf '# header\n' > "$dir/scripts/panic-sites-baseline.txt"
+  printf '%s: src/mac.rs\n\nsrc/mac.rs:\n' "$dir/deps/fixture-1.d" > "$dir/deps/fixture-1.d"
+  jq -cn --arg manifest "$dir/Cargo.toml" --arg rmeta "$dir/deps/libfixture-1.rmeta" \
+    '{reason: "compiler-artifact", manifest_path: $manifest, target: {kind: ["lib"]}, filenames: [$rmeta]}' \
+    > "$dir/clippy.json"
+  printf '%s\n' "$DONE" >> "$dir/clippy.json"
+  echo "$dir"
+}
+
+t="$(macro_tree macros "$MACROS")"
+expect macro_deny_shapes 1 "$t"
+says macro_boom "$t" 'panic  src/mac.rs:1'
+says macro_unw "$t" 'unwrap_used  src/mac.rs:2'
+says macro_nope "$t" 'unwrap_used  src/mac.rs:4'
+if grep -qE 'src/mac\.rs:(7|10)' "$t/out"; then note "macro_cfg_test_not_reported"; else echo "ok    macro_cfg_test_not_reported"; fi
+t="$(macro_tree macro_ratchet "$(sed -n '3p;5,10p' <<<"$MACROS")")"
+expect macro_exp2_is_new 1 "$t"
+expect macro_exp2_generate 0 "$t" --generate
+listed macro_exp2_site "$t" "expect_used${T}src/mac.rs${T}exp2!${T}"
+expect macro_test_only_not_listed 0 "$t"
+t="$(macro_tree macro_missing_depinfo "$MACROS")"
+rm "$t/deps/fixture-1.d"
+expect missing_depinfo_is_no_pass 2 "$t"
 
 # --- base-ref mode: the baseline file against the base's copy --------------
 
@@ -128,9 +236,9 @@ base_case() {
   expect "base_ref_$1" "$2" "$dir" --base-ref HEAD
 }
 
-a1e="expect_used${T}$A${T}m::S::a${T}x.expect(\"edited\")"
-c1="expect_used${T}$B${T}m::S::a${T}x.expect(\"a\")"
-u1="unreachable${T}$A${T}m::S::a${T}unreachable!()"
+a1e="expect_used${T}$A${T}m::<S>::a${T}x.expect(\"edited\")"
+c1="expect_used${T}$B${T}m::<S>::a${T}x.expect(\"a\")"
+u1="unreachable${T}$A${T}m::<S>::a${T}unreachable!()"
 base_case unchanged 0 "$a1" "$a1"
 base_case removed_only 0 "$a1
 $c1" "$c1"
@@ -151,6 +259,18 @@ base_case other_lint_swap 1 "$a1" "$u1"
 base_case same_total_new_site 1 "$a1
 $c1" "$a1
 $b1"
+
+# A multi-line chain whose `.expect("a")` becomes `.expect("b")`: generated,
+# committed, regenerated; the base-ref run must name it a move.
+t="$(tree chain_edit '' "$(hit expect_used $A 21 23 '.expect("a")')")"
+expect chain_edit_generate 0 "$t" --generate
+git -C "$t" init -q
+git -C "$t" add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+printf '%s\n%s\n' "$(hit expect_used $A 21 23 '.expect("b")')" "$DONE" > "$t/clippy.json"
+expect chain_edit_regenerate 0 "$t" --generate
+expect chain_edit_base_ref 0 "$t" --base-ref HEAD
+says chain_edit_is_moved "$t" 'moved, review'
 
 t="$TMP/base_missing"
 mkdir -p "$t/scripts"
@@ -174,10 +294,19 @@ printf '%s\n' '#[expect(clippy::expect_used, reason = "fixture")]' \
 export CARGO_TARGET_DIR="$TMP/target"
 CLIPPY_JSON='' expect expect_attr_does_not_hide 1 "$crate"
 says expect_attr_site_listed "$crate" "expect_used${T}src/lib.rs${T}expected${T}"
+if [[ -s "$CARGO_TARGET_DIR/panic-sites-clippy.json" ]]; then
+  echo "ok    clippy_json_kept"
+else
+  note "clippy_json_kept — no $CARGO_TARGET_DIR/panic-sites-clippy.json"
+fi
 printf '%s\n' '#[allow(clippy::unwrap_used)]' 'pub fn allowed(x: Option<u8>) -> u8 {' \
   '    x.unwrap()' '}' > "$crate/src/lib.rs"
 CLIPPY_JSON='' expect allow_attr_does_not_hide_a_denied_lint 1 "$crate"
 says allow_attr_unwrap_named "$crate" 'unwrap_used  src/lib.rs:3'
+printf '%s\n' 'macro_rules! boom { () => { panic!("boom") } }' 'pub fn quiet() {}' > "$crate/src/lib.rs"
+CLIPPY_JSON='' expect real_macro_body_caught 1 "$crate"
+says real_macro_body_named "$crate" 'panic  src/lib.rs:1'
+printf '%s\n' 'pub fn quiet() {}' > "$crate/src/lib.rs"
 printf '\n[features]\nextra = []\n' >> "$crate/Cargo.toml"
 CLIPPY_JSON='' expect unlisted_feature 1 "$crate"
 says unlisted_feature_named "$crate" 'fixture/extra'
