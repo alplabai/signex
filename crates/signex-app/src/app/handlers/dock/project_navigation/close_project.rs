@@ -905,6 +905,7 @@ impl Signex {
             keymap_draft,
         });
         self.ui_state.quit_confirm_refreshed = false;
+        self.mark_quit_prompt();
         Task::none()
     }
 
@@ -940,6 +941,7 @@ impl Signex {
         {
             self.ui_state.app_quit_confirm = None;
             self.ui_state.quit_confirm_refreshed = false;
+            self.ui_state.quit_prompt_unsaved = None;
             return Self::decline_quit();
         }
         Task::none()
@@ -1026,16 +1028,25 @@ impl Signex {
         match choice {
             // Save Project As is answered by `handle_app_quit_choice`; here it
             // declines the quit like Cancel.
-            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => Self::decline_quit(),
+            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => {
+                self.ui_state.quit_prompt_unsaved = None;
+                Self::decline_quit()
+            }
             ProjectCloseChoice::DiscardAll => {
                 // Discard only what the user was shown. An edit made since
                 // (a window that was not locked, a route nobody thought of)
                 // is NOT in the list: refresh the confirm, keep it open, and
-                // leave every recovery copy alone.
+                // leave every recovery copy alone. A value still typed in a
+                // box is committed first, as a quit does, so it counts; so
+                // does a further edit to a listed file, row or board sketch
+                // (#3996).
+                self.commit_pending_title_block_drafts();
+                let edited_since = self.edited_behind_quit_prompt();
                 let unsaved = self.unsaved_set();
                 let (live, live_rows) = (unsaved.paths(), unsaved.rows);
                 let keymap_draft = self.has_kept_keymap_draft();
-                let unseen = live.iter().any(|p| !state.dirty_paths.contains(p))
+                let unseen = edited_since
+                    || live.iter().any(|p| !state.dirty_paths.contains(p))
                     || live_rows.iter().any(|r| !state.dirty_rows.contains(r))
                     || (keymap_draft && !state.keymap_draft);
                 if unseen {
@@ -1049,6 +1060,7 @@ impl Signex {
                         keymap_draft,
                     });
                     self.ui_state.quit_confirm_refreshed = true;
+                    self.mark_quit_prompt();
                     return Task::none();
                 }
                 self.discard_kept_keymap_draft();
@@ -1067,6 +1079,7 @@ impl Signex {
                     self.ui_state.app_quit_confirm = Some(state);
                     return Task::none();
                 }
+                self.ui_state.quit_prompt_unsaved = None;
                 // A read-only project is left out; the quit gate prompts for
                 // it again (#2904).
                 let paths = self.saveable_paths("Exit", &state.dirty_paths);

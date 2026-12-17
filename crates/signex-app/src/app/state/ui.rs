@@ -516,6 +516,9 @@ pub struct UiState {
     /// What was unsaved when the last quit started waiting for that write;
     /// a saved wait asks again only for edits made since (#3991).
     pub quit_wait_unsaved: Option<super::QuitWaitUnsaved>,
+    /// What was unsaved when the open Exit confirm was shown; its Discard
+    /// All asks again for an edit made since, to a listed item too (#3996).
+    pub quit_prompt_unsaved: Option<super::QuitWaitUnsaved>,
     pub preferences_dirty: bool,
     /// Rename-sheet modal state. Opened from the Projects-panel tree
     /// context menu; `None` when the modal is closed. Boxed: a closed dialog
