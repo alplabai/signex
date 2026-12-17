@@ -399,7 +399,7 @@ fn apply_selection_request(
 }
 
 fn commit_lasso_or_polyline(app: &mut Signex) -> Task<Message> {
-    // Altium-style single terminator — Enter commits
+    // One terminator for every buffer — Enter commits
     // whichever multi-click buffer is currently armed:
     //   - Lasso: selects inside the polygon.
     //   - Polyline (Tool::Polyline): writes a SchDrawing.
