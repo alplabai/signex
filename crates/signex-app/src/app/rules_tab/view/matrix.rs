@@ -397,7 +397,7 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
             .align_y(Alignment::Center)
             .push(label)
             // The keypad's decimal key types `.` on a comma layout (#2182).
-            .push(numpad_point::<_, iced::Theme, iced::Renderer>(input))
+            .push(numpad_point(input.boxed()))
             .push(clear),
     )
     // The pair label on the pinned row's fill takes its ink.
@@ -486,7 +486,7 @@ fn pour_row<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         .align_y(Alignment::Center)
         .push(label.boxed())
         // The keypad's decimal key types `.` on a comma layout (#2182).
-        .push(numpad_point::<_, iced::Theme, iced::Renderer>(input))
+        .push(numpad_point(input.boxed()))
         .push(clear)
         .boxed()
 }

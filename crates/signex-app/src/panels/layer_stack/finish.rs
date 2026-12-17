@@ -379,7 +379,7 @@ fn over_laminate<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Eleme
     }
     let label = unit_label(&ctx.i18n, ids::PCB_STACK_FINISH_OVER_LAMINATE, unit);
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    setting(ctx, label, numpad_point(input).into())
+    setting(ctx, label, numpad_point(input.boxed()))
 }
 
 /// The via plating thickness (#2587), typed and applied with Enter. Empty,
@@ -423,7 +423,7 @@ fn plating<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a,
     }
     let label = unit_label(&ctx.i18n, ids::PCB_STACK_FINISH_PLATING, unit);
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    setting(ctx, label, numpad_point(input).into())
+    setting(ctx, label, numpad_point(input.boxed()))
 }
 
 /// The first Solder Mask row's thickness and Dk, edited in Stack.

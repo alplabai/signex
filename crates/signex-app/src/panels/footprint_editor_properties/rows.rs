@@ -101,7 +101,7 @@ pub(super) fn refusable_edit_row<'a>(
         .spacing(gap)
         .align_y(iced::Alignment::Center);
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    let field = signex_widgets::numpad_point::numpad_point(field).into();
+    let field = signex_widgets::numpad_point::numpad_point(field.boxed());
     control_row(key, field, label_c)
 }
 
