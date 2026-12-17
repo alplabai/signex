@@ -9,7 +9,7 @@ use std::time::Duration;
 use iced::Task;
 use signex_i18n::{RenderTranslatable, Translatable, shortcut_ids as sids};
 
-use crate::app::state::{QuitWaitUnsaved, WriteEnded, WriteWaited};
+use crate::app::state::{QuitWaitUnsaved, RowWork, WriteEnded, WriteWaited};
 use crate::app::{Message, PreferencesMsg, Signex};
 use crate::keymap::LOCK_DEADLINE;
 
@@ -75,6 +75,7 @@ impl Signex {
     /// Discard All does not loop.
     pub(crate) fn resume_quit_after_keymap_write(&mut self) -> Task<Message> {
         if !self.ui_state.main_window_opened {
+            self.ui_state.quit_wait_unsaved = None;
             return Task::none();
         }
         if self.edited_during_quit_wait() {
@@ -83,17 +84,19 @@ impl Signex {
         self.close_main_window_now()
     }
 
-    /// Whether unsaved work changed since the quit's wait started. With no
-    /// mark, any unsaved work counts: the quit asks rather than lose it.
+    /// Whether unsaved work changed since the quit's wait started; the mark
+    /// is used up. With no mark, any unsaved work counts: the quit asks
+    /// rather than lose it.
     fn edited_during_quit_wait(&mut self) -> bool {
         let now = self.unsaved_with_revisions();
-        match self.ui_state.quit_wait_unsaved.as_ref() {
+        match self.ui_state.quit_wait_unsaved.take() {
             Some(mark) => mark.changed_by(&now),
-            None => !now.files.is_empty() || !now.rows.is_empty() || now.keymap_draft,
+            None => !now.is_empty(),
         }
     }
 
-    /// The unsaved work now, each file with its revision.
+    /// The unsaved work now: each file with its revision, each row with its
+    /// work, and the sketch a board owes.
     fn unsaved_with_revisions(&mut self) -> QuitWaitUnsaved {
         self.document_state.track_document_revisions();
         let unsaved = self.unsaved_set();
@@ -104,9 +107,28 @@ impl Signex {
                 (path, revision)
             })
             .collect();
+        let rows = (unsaved.rows.into_iter())
+            .filter_map(|at| {
+                let draft = docs.row_drafts.get(&at)?;
+                let typed = (self.library.editors.get(&at))
+                    .map(|view| view.params_edit_buf.clone())
+                    .unwrap_or_default();
+                let work = RowWork {
+                    edit_epoch: draft.edit_epoch,
+                    row: draft.row.clone(),
+                    sim: draft.sim.clone(),
+                    typed,
+                };
+                Some((at, work))
+            })
+            .collect();
+        let owed_sketch = (self.interaction_state.board_sketch.as_ref())
+            .filter(|session| session.has_changes())
+            .map(|session| session.working_sketch());
         QuitWaitUnsaved {
             files,
-            rows: unsaved.rows,
+            rows,
+            owed_sketch,
             keymap_draft: self.has_kept_keymap_draft(),
         }
     }
