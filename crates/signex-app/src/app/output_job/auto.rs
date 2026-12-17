@@ -134,7 +134,7 @@ fn wait_then(seconds: u64, msg: AutoMsg) -> Task<Message> {
         return Task::done(Message::from(msg));
     }
     Task::perform(
-        async move { tokio::time::sleep(Duration::from_secs(seconds)).await },
+        crate::io_ports::sleep(Duration::from_secs(seconds)),
         move |()| Message::from(msg),
     )
 }

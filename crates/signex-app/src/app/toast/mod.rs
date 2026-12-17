@@ -43,8 +43,5 @@ pub enum ToastMsg {
 /// toast only when `expired` still names the one it shows, so a newer toast
 /// outlives an older timer.
 pub(crate) fn expire_after(after: Duration, expired: Message) -> Task<Message> {
-    // Built inside the future: `sleep` needs the runtime the task runs on.
-    Task::perform(async move { tokio::time::sleep(after).await }, move |()| {
-        expired
-    })
+    Task::perform(crate::io_ports::sleep(after), move |()| expired)
 }

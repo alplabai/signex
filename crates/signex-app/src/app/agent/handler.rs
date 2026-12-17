@@ -211,9 +211,7 @@ impl Signex {
                     "Agent connections: stopped: {reason}; trying again in {} s",
                     delay.as_secs()
                 ));
-                // The sleep is made inside the task: `update` runs outside a
-                // runtime.
-                Task::perform(async move { tokio::time::sleep(delay).await }, move |()| {
+                Task::perform(crate::io_ports::sleep(delay), move |()| {
                     Message::Agent(AgentMsg::RestartListener {
                         boot_id: boot_id.clone(),
                     })
