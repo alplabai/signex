@@ -31,7 +31,7 @@ const CAPTION_GAP: f32 = GAP * 3.0;
 const LINE_GAP: f32 = GAP / 2.0;
 
 /// The chart's height with its dates, from the type scale.
-const CHART_HEIGHT: f32 = TS.body * 116.0 / 12.0;
+pub(crate) const CHART_HEIGHT: f32 = TS.body * 116.0 / 12.0;
 
 /// What the timeline shows and where it is drawn.
 pub(crate) struct TimelineView<'a> {
@@ -198,6 +198,7 @@ fn chart_block<'a, M: Clone + 'a>(
         limit: ti(tokens.error),
         computed: r.info,
         axis: r.ink3,
+        grid: r.line_strong,
         label: r.ink3,
     };
     let dates = laid

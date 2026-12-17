@@ -73,6 +73,10 @@ here (#3186, mockup row 60b).
   inside a Measurement block is a row of that block and is not listed.
   Each row shows, at its right, the page it prints on in the last good
   compile (from the page map), greyed while the newest compile failed.
+  With an attachment listed, the panel ends in a foot on a rule, "Files
+  in `notebook/attachments/`" (the folder in mono), under the scrolling
+  list. It is plain text: the mockup draws no action on it, and the tab
+  has no reveal-folder action to wire it to.
 - Pages: a thumbnail of each page of the last good compile; a press shows
   that page in the preview.
 - References: each part, pin and net the notebook names, once, grouped

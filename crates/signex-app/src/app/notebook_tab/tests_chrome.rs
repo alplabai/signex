@@ -494,16 +494,7 @@ fn the_outline_shows_the_page_of_each_section_and_keeps_it_on_a_failed_compile()
 #[test]
 fn the_outline_lists_the_attachments_with_their_pages() {
     let dir = tempfile::tempdir().unwrap();
-    let scope = dir.path().join("notebook/attachments/scope");
-    std::fs::create_dir_all(&scope).unwrap();
-    std::fs::write(scope.join("ripple.csv"), "t,v\n0,1\n").unwrap();
-    let text = "+++\nformat = \"snxnbk/1\"\n+++\n\
-        #import \"@signex/notebook:0.1.0\": *\n\
-        = Bring-up\n\
-        #figure(rect(width: 1cm), caption: [Test set-up])\n\
-        #pagebreak()\n\
-        #attachment(\"scope/ripple.csv\", caption: \"Ripple capture\")\n";
-    let (app, id) = app_with_notebook(dir.path(), text);
+    let (app, id) = app_with_attachment(dir.path());
     let texts = laid_out(&app, id, WIDE_TAB);
     assert!(exact(&texts, "Attachments · 1").is_some(), "{texts:#?}");
     let row = exact(&texts, "Figure 2 · Ripple capture")
@@ -517,5 +508,66 @@ fn the_outline_lists_the_attachments_with_their_pages() {
             && (t.bounds.center_y() - row.center_y()).abs() < 4.0
             && t.bounds.x > row.x + row.width),
         "page 2 at the row's right: {texts:#?}"
+    );
+}
+
+/// A notebook in `dir` with a figure on page 1 and an `#attachment` of a
+/// scope capture on page 2, its tab open.
+fn app_with_attachment(dir: &std::path::Path) -> (Signex, ProjectId) {
+    let scope = dir.join("notebook/attachments/scope");
+    std::fs::create_dir_all(&scope).unwrap();
+    std::fs::write(scope.join("ripple.csv"), "t,v\n0,1\n").unwrap();
+    let text = "+++\nformat = \"snxnbk/1\"\n+++\n\
+        #import \"@signex/notebook:0.1.0\": *\n\
+        = Bring-up\n\
+        #figure(rect(width: 1cm), caption: [Test set-up])\n\
+        #pagebreak()\n\
+        #attachment(\"scope/ripple.csv\", caption: \"Ripple capture\")\n";
+    app_with_notebook(dir, text)
+}
+
+/// #3469 (mockup row 199): under the Attachments group the Outline's foot
+/// says where the files are, "Files in notebook/attachments/", the folder
+/// in mono, one line with its space; a notebook with no attachment has no
+/// such foot. A layout test: the foot's ink is not checked.
+#[test]
+fn the_outline_foot_names_the_attachments_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, id) = app_with_attachment(dir.path());
+    let texts = laid_out(&app, id, WIDE_TAB);
+    let row = exact(&texts, "Figure 2 · Ripple capture")
+        .unwrap_or_else(|| panic!("the attachment row: {texts:#?}"));
+    let foot = exact(&texts, "Files in notebook/attachments/")
+        .unwrap_or_else(|| panic!("the foot, one line: {texts:#?}"));
+    assert!(foot.bounds.y >= bottom(row), "{foot:?} under {row:?}");
+    // The space between the words takes room: the same spans without it
+    // lay out narrower.
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let caption = crate::styles::TypeScale::DEFAULT.caption;
+    let unspaced: iced::Element<'_, Message> =
+        signex_widgets::rich_text::<(), Message, iced::Theme>(vec![
+            signex_widgets::span::<()>(signex_i18n::UserText::new("Files in")),
+            signex_widgets::span::<()>(signex_i18n::UserText::new("notebook/attachments/"))
+                .font(mono),
+        ])
+        .size(caption)
+        .into();
+    let tight = lay_out_texts(unspaced, WIDE_TAB);
+    let tight = tight.first().expect("the unspaced line").bounds.width;
+    assert!(
+        foot.bounds.width > tight + 1.0,
+        "a gap between the words: {} vs {tight}",
+        foot.bounds.width
+    );
+    let bare = tempfile::tempdir().unwrap();
+    let (app, id) = app_with_notebook(bare.path(), NOTEBOOK);
+    let texts = laid_out(&app, id, WIDE_TAB);
+    assert!(
+        exact(&texts, "Power stage").is_some(),
+        "the Outline: {texts:#?}"
+    );
+    assert!(
+        containing(&texts, "notebook/attachments/").is_none(),
+        "no attachment, no foot: {texts:#?}"
     );
 }

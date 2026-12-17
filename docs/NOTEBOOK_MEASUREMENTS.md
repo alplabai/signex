@@ -105,6 +105,18 @@ has any more falls back to the newest. Export CSV writes the quantity
 shown, as `notebook_timeline quantity=` does. A new target opened in the
 lane starts again from its card or its newest reading.
 
+The lane's chart (mockup row 199, `notebook_measurements/views/chart.rs`)
+joins the dated readings oldest to newest against the limit (dashed) and
+the computed value. Its value axis carries round values (a 1, 2 or 5 step)
+with a faint dotted grid line across the plot at each, and its time axis
+the date of each reading day; dates too close to read apart drop out, the
+newest stays. Each point has its value beside it, as written without the
+unit and without trailing fractional zeros (`41.0` reads `41`, `16.70`
+reads `16.7`): above and right of the point, else the first clear spot of
+above-left, below-right and below-left inside the plot. The newest value
+is placed first and always shows, moved inside the plot when no spot is
+clear; another with no clear spot is left out.
+
 ## Attachments
 
 ```text
