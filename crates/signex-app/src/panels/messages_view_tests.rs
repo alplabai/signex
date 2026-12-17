@@ -541,6 +541,8 @@ fn the_document_is_mono_and_the_source_muted() {
         );
         assert_eq!(look.source_ink, resolve(&ctx.tokens).ink3, "{id:?}");
         assert_ne!(look.source_ink, look.document_ink, "{id:?}");
+        assert_eq!(look.time_ink, resolve(&ctx.tokens).ink4, "{id:?}");
+        assert_ne!(look.time_ink, look.source_ink, "{id:?}");
     }
     let laid = lay_out_texts(view_messages(&ctx), iced::Size::new(1400.0, 400.0));
     let drawn = crate::layout_probe::find(&laid, "power.snxsch").bounds;
@@ -556,6 +558,42 @@ fn the_document_is_mono_and_the_source_muted() {
     assert!(
         (drawn.width - in_mono.width).abs() < 0.5,
         "drawn {drawn:?}, mono {in_mono:?}"
+    );
+}
+
+/// #3995, mockup row 86: the header labels are caption size, weight 500,
+/// in the faint ink.
+#[test]
+fn the_header_labels_are_caption_medium_and_faint() {
+    let mut ctx = toolbar_ctx();
+    for id in [
+        signex_types::theme::ThemeId::GraphiteLight,
+        signex_types::theme::ThemeId::GraphiteDark,
+    ] {
+        ctx.tokens = signex_types::theme::theme_tokens(id);
+        let heading = heading_style(&ctx.tokens);
+        assert_eq!(heading.text_size, TS.caption, "{id:?}");
+        assert!(heading.medium, "{id:?}");
+        assert_eq!(heading.ink, resolve(&ctx.tokens).ink4, "{id:?}");
+        assert_eq!(heading.band, None, "{id:?}");
+        assert!(heading.rule, "{id:?}");
+    }
+    let laid = lay_out_texts(view_messages(&ctx), iced::Size::new(1400.0, 400.0));
+    let drawn = crate::layout_probe::find(&laid, "MESSAGE").bounds;
+    let caption_medium = crate::layout_probe::natural::<PanelMsg>(
+        text(UserText::new("MESSAGE"))
+            .size(TS.caption)
+            .font(iced::Font {
+                weight: iced::font::Weight::Medium,
+                ..signex_widgets::ui_font::regular()
+            })
+            .boxed(),
+        "MESSAGE",
+    );
+    assert!(
+        (drawn.width - caption_medium.width).abs() < 0.5
+            && (drawn.height - caption_medium.height).abs() < 0.5,
+        "drawn {drawn:?}, caption medium {caption_medium:?}"
     );
 }
 
