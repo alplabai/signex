@@ -356,3 +356,48 @@ fn a_stale_report_entry_has_two_uses_for_r7() {
     assert_eq!(r7.uses(), 2);
     assert_eq!(report.stale_count(), 2);
 }
+
+/// The uses of R7 the shown page of the last good compile prints.
+fn r7_on_shown_page(app: &Signex, id: ProjectId) -> usize {
+    let t = tab(app, id);
+    let notebook = (t.compile.last_good.as_ref())
+        .and_then(|good| good.notebook.clone())
+        .expect("pages");
+    (notebook.references_on(t.page).into_iter())
+        .filter(|found| found.reference == Reference::Component("R7".into()))
+        .count()
+}
+
+/// #3470: a stale card's "In this page" is counted when the card is set
+/// and again when a good compile lands with a changed page; the lane
+/// shows the kept count and does not walk the page itself.
+#[test]
+fn a_stale_cards_uses_on_the_page_are_counted_when_the_card_or_compile_changes() {
+    use iced::widget::text_editor::{Action, Edit, Motion};
+
+    let (_dir, mut app, id) = stale_tab();
+    assert_eq!(tab(&app, id).card_on_page, None, "no card yet");
+    show_card(&mut app, id, "R7");
+    assert_eq!(r7_on_shown_page(&app, id), 2, "the fixture prints two");
+    assert_eq!(tab(&app, id).card_on_page, Some(2), "counted as it opens");
+
+    // A third use typed at the end: the compile that lands prints three.
+    let typed = |action| NotebookMsg::TextActed {
+        project_id: id,
+        action,
+    };
+    send(&mut app, typed(Action::Move(Motion::DocumentEnd)));
+    let third = Arc::new("Once more #component(\"R7\").\n".to_string());
+    send(&mut app, typed(Action::Edit(Edit::Paste(third))));
+    assert!(tab(&app, id).card.is_some(), "the card stays open");
+    assert_eq!(r7_on_shown_page(&app, id), 3, "the new compile landed");
+    assert_eq!(tab(&app, id).card_on_page, Some(3), "counted as it lands");
+
+    // The lane draws the kept count, not one of its own.
+    tab_mut(&mut app, id).card_on_page = Some(9);
+    let texts = lay_out_texts(app.view_notebook_tab(id), window());
+    assert!(
+        texts.iter().any(|t| plain(&t.text) == "9 of 2 uses"),
+        "{texts:#?}"
+    );
+}

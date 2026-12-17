@@ -444,6 +444,35 @@ fn a_renamed_reference_card_says_so_and_offers_update() {
     );
 }
 
+/// #3470 (mockup row 196): a renamed reference's card names the part by
+/// its stored id with its value, and beside the preview it counts the uses
+/// on the shown page out of all of them, in place of the blocks.
+#[test]
+fn a_renamed_card_shows_the_stored_id_and_the_uses_on_the_page() {
+    use super::views::reference_card_on_page;
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let card = card(Reference::Component("R7".into()));
+    let texts: Vec<String> = lay_out_texts(
+        reference_card_on_page(&card, "design.snxnbk", 2, Some(1), &i18n(), &tokens),
+        WINDOW,
+    )
+    .into_iter()
+    .map(|t| plain(t.text))
+    .collect();
+    for expected in [
+        "Part",
+        "same part, id 0000…07, 100k",
+        "In this page",
+        "1 of 1 use",
+    ] {
+        assert!(
+            texts.iter().any(|t| t == expected),
+            "no {expected:?}: {texts:?}"
+        );
+    }
+    assert!(!texts.iter().any(|t| t == "Used in"), "{texts:?}");
+}
+
 #[test]
 fn a_deleted_reference_card_offers_remove_and_keep_as_text() {
     let tokens = theme_tokens(ThemeId::GraphiteLight);
@@ -467,7 +496,7 @@ fn a_badge_card_lists_its_blocks_and_opens_the_first() {
     let tokens = theme_tokens(ThemeId::GraphiteLight);
     let badges = crate::panels::annotations::notebook_badges(&scan());
     let badge = badge_of(&badges, &BadgeTarget::Part("L1".into())).expect("L1");
-    let texts = lay_out_texts(badge_card(badge, &i18n(), &tokens), WINDOW);
+    let texts = lay_out_texts(badge_card(badge, None, &i18n(), &tokens), WINDOW);
     let title = shown(
         signex_i18n::ids::NOTEBOOK_BADGE_CARD_TITLE,
         &[("name", "L1".into()), ("count", 1usize.into())],
@@ -476,7 +505,7 @@ fn a_badge_card_lists_its_blocks_and_opens_the_first() {
     find(&texts, &title);
     find(&texts, "An issue is open");
     find(&texts, "Warm");
-    let pressed = messages_on_click(badge_card(badge, &i18n(), &tokens), WINDOW, "Warm");
+    let pressed = messages_on_click(badge_card(badge, None, &i18n(), &tokens), WINDOW, "Warm");
     assert_eq!(
         pressed,
         [NotebookReferenceMsg::BlockOpened {
@@ -484,6 +513,45 @@ fn a_badge_card_lists_its_blocks_and_opens_the_first() {
             line: 8
         }]
     );
+}
+
+/// #3470 (mockup row 197): the badge card's head gives the part's value,
+/// and each row is the block's id with its title, result and date; the
+/// kind word is only for a block with no id.
+#[test]
+fn a_badge_card_lists_block_ids_with_title_result_and_date() {
+    let source = "#measurement(id: \"MEAS-009\", title: [Output ripple], date: \"2026-11-24\", target: component(\"C15\"), value: 18, unit: \"mV\", limit: (max: 30))\n\
+#calculation(id: \"CALC-2.2\", title: [Output ripple, computed], status: \"current\", result: 16.7, unit: \"mV\")[#component(\"C15\")]\n";
+    let (blocks, problems) = signex_notebook::scan(source);
+    assert!(problems.is_empty(), "{problems:?}");
+    let badges = signex_notebook::badges([("design.snxnbk", blocks.as_slice())]);
+    let badge = badge_of(&badges, &BadgeTarget::Part("C15".into())).expect("C15");
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let texts: Vec<String> =
+        lay_out_texts(badge_card(badge, Some("22 µF"), &i18n(), &tokens), WINDOW)
+            .into_iter()
+            .map(|t| plain(t.text))
+            .collect();
+    for expected in [
+        "C15 · 22 µF · 2 blocks",
+        "MEAS-009",
+        "Output ripple",
+        "18\u{2009}mV · Pass · 2026-11-24",
+        "CALC-2.2",
+        "Output ripple, computed",
+        "16.7\u{2009}mV · Up to date",
+    ] {
+        assert!(
+            texts.iter().any(|t| t == expected),
+            "no {expected:?}: {texts:?}"
+        );
+    }
+    for kind in ["Measurement", "Calculation"] {
+        assert!(
+            !texts.iter().any(|t| t == kind),
+            "{kind} in place of an id: {texts:?}"
+        );
+    }
 }
 
 #[test]

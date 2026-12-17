@@ -28,7 +28,9 @@ use signex_net::{
     net_signatures_at, pt_key, uf::Key,
 };
 use signex_types::corner::DragWiringMode;
-use signex_types::schematic::{LabelType, SchematicSheet, SelectedItem, SelectedKind};
+use signex_types::schematic::{
+    LabelType, SchematicSheet, SelectedItem, SelectedKind, same_net_name,
+};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -644,7 +646,7 @@ impl<'a> Guard<'a> {
                 || !self
                     .before
                     .iter()
-                    .any(|n| n.terminals.contains(&key) && n.name == value)
+                    .any(|n| n.terminals.contains(&key) && same_net_name(&n.name, value))
             {
                 continue;
             }
@@ -654,7 +656,7 @@ impl<'a> Guard<'a> {
             let carriers = carriers.get_or_insert_with(|| name_carrying_ports(self.plain_sheet));
             let ports: HashSet<Uuid> = carriers
                 .iter()
-                .filter(|(_, v)| *v == value)
+                .filter(|(_, v)| same_net_name(v, value))
                 .map(|(id, _)| *id)
                 .collect();
             let labels = self.labels_joining(value);
@@ -697,14 +699,16 @@ impl<'a> Guard<'a> {
         best_net_name_of(named, &values).map(|(_, name)| name)
     }
 
-    /// The `Global` / `Power` labels of the plain sheet with text `value`: the
-    /// labels a power port of that value joins (`merge_power_ports`).
+    /// The `Global` / `Power` labels of the plain sheet with text `value` (by
+    /// join key, #3682): the labels a power port of that value joins
+    /// (`merge_power_ports`).
     fn labels_joining(&self, value: &str) -> HashSet<Uuid> {
         self.plain_sheet
             .labels
             .iter()
             .filter(|l| {
-                l.text == value && matches!(l.label_type, LabelType::Global | LabelType::Power)
+                same_net_name(&l.text, value)
+                    && matches!(l.label_type, LabelType::Global | LabelType::Power)
             })
             .map(|l| l.uuid)
             .collect()
@@ -720,30 +724,32 @@ impl<'a> Guard<'a> {
             .iter()
             .filter(|l| net.labels.contains(&l.uuid))
             .collect();
-        // Every port of a value on the net joins it, wired or not.
-        let mut on_net: HashSet<&str> = HashSet::from([value]);
+        // Every port of a value on the net joins it, wired or not; values
+        // compare by join key, as the netlist joins them (#3682).
+        use signex_types::schematic::join_key_or_self as key;
+        let mut on_net: HashSet<&str> = HashSet::from([key(value)]);
         on_net.extend(
             carriers
                 .iter()
                 .filter(|(id, _)| net.terminals.iter().any(|(s, _)| s == id))
-                .map(|(_, v)| *v),
+                .map(|(_, v)| key(v)),
         );
         on_net.extend(
             labels
                 .iter()
                 .filter(|l| matches!(l.label_type, LabelType::Global | LabelType::Power))
-                .map(|l| l.text.as_str()),
+                .map(|l| key(&l.text)),
         );
         let mut values: Vec<&str> = carriers
             .iter()
             .map(|(_, v)| *v)
-            .filter(|v| on_net.contains(v))
+            .filter(|v| on_net.contains(key(v)))
             .collect();
         if !values.contains(&value) {
             values.push(value);
         }
         if labels.is_empty() {
-            return values[0].to_string();
+            return signex_net::unpadded_or(values[0], values.iter().copied()).to_string();
         }
         best_net_name_of(
             labels.iter().map(|l| (l.label_type, l.text.as_str())),

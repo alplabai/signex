@@ -40,15 +40,16 @@ use signex_types::designator::compare_references;
 use signex_types::net::{Net, NetId, Netlist, Terminal};
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::{
-    ChannelOccurrence, InstancePath, Label, LabelType, Point, SchematicSheet, net_label_name,
+    ChannelOccurrence, InstancePath, Label, LabelType, Point, SchematicSheet, net_join_key,
     normalize_port_name,
 };
 use uuid::Uuid;
 
+use crate::build::name_choice::net_name_choice;
 use crate::build::{
     MergedSheet, POWER_PORT_PRIORITY, SegmentIndex, anchor_point, collect_membership,
     collect_net_labels, collect_terminals_at, dedup_net_names, label_priority, merged_sheet,
-    name_outranks, port_carriers, pt_key,
+    port_carriers, pt_key,
 };
 use crate::uf::{Key, find as uf_find, union as uf_union};
 
@@ -410,22 +411,27 @@ fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Sti
     let mut l2: HashMap<L2, L2> = HashMap::new();
 
     // Rules 1 & 2: same-name Global/Power labels and power-port carriers join
-    // by bare name project-wide, through one shared name bucket.
+    // by bare name project-wide, through one shared name bucket keyed by
+    // `net_join_key` (#3682).
     let mut name_bucket: HashMap<String, L2> = HashMap::new();
     for (oid, a) in analyses.iter().enumerate() {
         for (root, labels) in &a.net_labels {
             for l in labels {
-                if net_label_name(&l.text).is_none()
-                    || !matches!(l.label_type, LabelType::Global | LabelType::Power)
-                {
+                let Some(key) = net_join_key(&l.text) else {
+                    continue;
+                };
+                if !matches!(l.label_type, LabelType::Global | LabelType::Power) {
                     continue;
                 }
-                bucket_join(&mut l2, &mut name_bucket, &l.text, (oid, *root));
+                bucket_join(&mut l2, &mut name_bucket, key, (oid, *root));
             }
         }
         for (root, values) in &a.power_by_root {
             for (v, ..) in values {
-                bucket_join(&mut l2, &mut name_bucket, v, (oid, *root));
+                let Some(key) = net_join_key(v) else {
+                    continue;
+                };
+                bucket_join(&mut l2, &mut name_bucket, key, (oid, *root));
             }
         }
     }
@@ -664,36 +670,33 @@ fn assemble_net(
     let qualify = |oid: usize, qualifiable: bool, text: &str| {
         channels::scoped_name(&occs[oid], qualifiable, text, naming)
     };
-    let mut best: Option<(u8, String)> = None;
+    // Each candidate as (priority, shown text, join key), both qualified the
+    // same way, so a padded spelling gives way to its unpadded twin (#3682).
+    let mut candidates: Vec<(u8, String, String)> = Vec::new();
     for &(oid, root) in &members {
         if let Some(labels) = analyses[oid].net_labels.get(&root) {
             for l in labels {
-                if net_label_name(&l.text).is_none() {
+                let Some(key) = net_join_key(&l.text) else {
                     continue;
-                }
+                };
                 let p = label_priority(l.label_type);
                 let q = matches!(l.label_type, LabelType::Hierarchical | LabelType::Net);
-                let full = qualify(oid, q, &l.text);
-                if name_outranks(p, &full, best.as_ref().map(|b| (b.0, b.1.as_str()))) {
-                    best = Some((p, full));
-                }
+                candidates.push((p, qualify(oid, q, &l.text), qualify(oid, q, key)));
             }
         }
         if let Some(values) = analyses[oid].power_by_root.get(&root) {
             for (v, ..) in values {
-                if net_label_name(v).is_none() {
+                let Some(key) = net_join_key(v) else {
                     continue;
-                }
-                if name_outranks(
-                    POWER_PORT_PRIORITY,
-                    v,
-                    best.as_ref().map(|b| (b.0, b.1.as_str())),
-                ) {
-                    best = Some((POWER_PORT_PRIORITY, v.clone()));
-                }
+                };
+                candidates.push((POWER_PORT_PRIORITY, v.clone(), key.to_string()));
             }
         }
     }
+    let names: Vec<(u8, &str, &str)> = (candidates.iter())
+        .map(|(p, text, key)| (*p, text.as_str(), key.as_str()))
+        .collect();
+    let best = net_name_choice(&names).map(|at| (names[at].0, names[at].1.to_string()));
     // A harness net no label names takes its compiled `<Type>.<Entry>` name
     // (#1280), the smallest when its occurrences differ.
     let name = best.map(|(_, n)| n).or_else(|| {
