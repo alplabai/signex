@@ -253,7 +253,7 @@ pub(in crate::panels) fn unit_input<'a>(
     // The tags lie on top; text never captures, so the field gets every press.
     let field = stack![input, field_tags(axis, unit)].width(Length::Fill);
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    signex_widgets::numpad_point::numpad_point(field)
+    signex_widgets::numpad_point::numpad_point(field).into()
 }
 
 /// A read-only value: sunken, in the third ink, with an optional axis tag

@@ -177,7 +177,7 @@ pub(in crate::panels::footprint_editor_properties) fn number_input<'a>(
         ))
         .on_input(on_input);
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    signex_widgets::numpad_point::numpad_point(input)
+    signex_widgets::numpad_point::numpad_point(input).into()
 }
 
 /// The one-line reason under a refused field, in the error ink.
