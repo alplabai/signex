@@ -76,6 +76,16 @@ rule:
     any:
       - follows: {matches: cfg-test}
       - inside: {stopBy: end, kind: mod_item, follows: {matches: cfg-test}}'
+# The comment nodes inside a macro body: the parser tells a comment from a
+# `//` in a string literal.
+COMMENT_RULE='id: macro-comment
+language: rust
+rule:
+  any: [{kind: line_comment}, {kind: block_comment}]
+  inside: {kind: macro_definition, stopBy: end}'
+# Whitespace folded to one space, then none before `.`, `)`, `]`, `,`, `?` or
+# after `(`, `[`, so a rustfmt rewrap of the same tokens gives the same text.
+FOLDED='def folded: gsub("\\s+"; " ") | gsub("^ | $"; "") | gsub(" (?=[.)\\],?])"; "") | gsub("(?<=[(\\[]) "; "");'
 # Panic shapes in a macro body, matched on its raw text: whitespace (newlines
 # too) may sit around `.`, `!`, `::` and `(`, and a turbofish may sit before
 # `::unwrap` / `::expect`. One lint per line, `<lint>\t<regex>`.
@@ -133,13 +143,12 @@ clippy_json() {
 }
 
 # `lint\tfile\tline\ttext`, one row per clippy site. The text is every line of
-# the span, trimmed and joined with whitespace folded, so a multi-line call
-# keeps its message. A site inside a macro expansion is placed at its
-# outermost call site and named by the macro. A file built into two targets
-# reports a site twice; file:line:column folds those.
+# the span, joined and folded (FOLDED), so a multi-line call keeps its
+# message. A site inside a macro expansion is placed at its outermost call
+# site and named by the macro. A file built into two targets reports a site
+# twice; file:line:column folds those.
 clippy_sites() {
-  jq -r --arg re "^clippy::($DENY_RE|$RATCHET_RE)$" '
-    def folded: gsub("\\s+"; " ") | gsub("^ | $"; "");
+  jq -r --arg re "^clippy::($DENY_RE|$RATCHET_RE)$" "$FOLDED"'
     select(.reason == "compiler-message") | .message
     | select(.code.code // "" | test($re))
     | (.spans[] | select(.is_primary)) as $p
@@ -169,16 +178,34 @@ production_sources() {
 }
 
 # `lint\tfile\tline\ttext` for each MACRO_SHAPES match in the body of a
-# production `macro_rules!` in the given files, `//` comments removed. The
-# text is the rest of the line from the match, whitespace folded.
+# production `macro_rules!` in the given files. The comment nodes the parser
+# finds in it are blanked first (ast-grep columns are bytes, hence charcol);
+# a `//` inside a string literal is no comment and stays. The text is the
+# rest of the line from the match, folded.
 macro_sites() {
   [[ $# -gt 0 ]] || return 0
-  local shapes
+  local shapes comments
   shapes="$(jq -Rn '[inputs | split("\t") | {lint: .[0], re: .[1]}]' <<<"$MACRO_SHAPES")"
-  ast-grep scan --inline-rules "$MACRO_RULE" --json=stream "$@" | jq -r --argjson shapes "$shapes" '
-    def folded: gsub("\\s+"; " ") | gsub("^ | $"; "");
-    .file as $file | .range.start.line as $start
-    | (.text | gsub("//[^\n]*"; "")) as $body
+  comments="$(ast-grep scan --inline-rules "$COMMENT_RULE" --json=stream "$@" |
+    jq -sc 'map({file, sl: .range.start.line, sc: .range.start.column,
+                 el: .range.end.line, ec: .range.end.column})')" || return 1
+  ast-grep scan --inline-rules "$MACRO_RULE" --json=stream "$@" |
+    jq -r --argjson shapes "$shapes" --argjson comments "$comments" "$FOLDED"'
+    def charcol($line; $byte):
+      first(range(0; ($line | length) + 1) | select(($line[0:.] | utf8bytelength) >= $byte));
+    def blank($b0; $b1):
+      charcol(.; $b0) as $c0 | charcol(.; $b1) as $c1
+      | .[0:$c0] + ([range($c1 - $c0) | " "] | join("")) + .[$c1:];
+    .file as $file | .range.start.line as $start | .range.end.line as $end
+    | .range.start.column as $col
+    | (reduce ($comments[] | select(.file == $file and .sl >= $start and .el <= $end)) as $c
+        (.text | split("\n");
+         reduce range($c.sl - $start; $c.el - $start + 1) as $i (.;
+           (if $i == 0 then $col else 0 end) as $shift
+           | .[$i] |= blank(
+               (if $i == $c.sl - $start then $c.sc - $shift else 0 end);
+               (if $i == $c.el - $start then $c.ec - $shift else utf8bytelength end))))
+      | join("\n")) as $body
     | $shapes[] as $shape
     | $body | match($shape.re; "g")
     | [$shape.lint, $file, $start + 1 + ($body[0:.offset] | [scan("\n")] | length),
@@ -222,19 +249,22 @@ with_items() {
     }
     # The first line after the attribute(s) at line `at`. An attribute ends at
     # the bracket that closes its `#[`; what follows on that line (a trailing
-    # `// see [1` comment) is not counted.
-    function target(f, at,   i, t, depth, closed, c, ch) {
+    # `// see [1` comment) is not counted, nor is a bracket in a string
+    # literal (`#[doc = "x [ y"]`).
+    function target(f, at,   i, t, depth, closed, c, ch, quoted) {
       load(f)
       i = at
       while (i <= len[f]) {
         t = src[f, i]; sub(/^[ \t]+/, "", t)
         if (t ~ /^#\[/) {
-          depth = 0; closed = 0
+          depth = 0; closed = 0; quoted = 0
           do {
             t = src[f, i]
             for (c = 1; c <= length(t) && !closed; c++) {
               ch = substr(t, c, 1)
-              if (ch == "[") depth++
+              if (quoted) { if (ch == "\\") c++; else if (ch == "\"") quoted = 0 }
+              else if (ch == "\"") quoted = 1
+              else if (ch == "[") depth++
               else if (ch == "]" && --depth == 0) closed = 1
             }
             i++

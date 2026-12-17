@@ -185,7 +185,7 @@ listed item_debug_impl "$t" "expect_used${T}$A${T}<X as std::fmt::Debug>::fmt${T
 listed item_from_b_impl "$t" "expect_used${T}$A${T}<X as From<B>>::from${T}"
 listed item_w_u16_impl "$t" "expect_used${T}$A${T}<W<u16>>::g${T}"
 listed attribute_keyed_by_decorated_fn "$t" "allow_attributes_without_reason${T}$A${T}b${T}#[allow(dead_code)]"
-listed chain_keyed_by_whole_span "$t" "expect_used${T}$A${T}chain${T}x .expect(\"a\")"
+listed chain_keyed_by_whole_span "$t" "expect_used${T}$A${T}chain${T}x.expect(\"a\")"
 listed static_initialiser_named "$t" "expect_used${T}$A${T}TABLE${T}"
 listed expansion_named_by_macro "$t" "expect_used${T}$A${T}main${T}expansion of #[tokio::main]"
 expect generated_baseline_checks 0 "$t"
@@ -243,6 +243,26 @@ printf '%s\n' \
 expect attr_comment_bracket_generate 0 "$t" --generate
 listed attr_comment_bracket_keyed_one "$t" "allow_attributes_without_reason${T}src/a.rs${T}one${T}"
 listed attr_plain_keyed_three "$t" "allow_attributes_without_reason${T}src/a.rs${T}three${T}"
+
+# Brackets inside comments and string literals of attributes (attr2 fixture,
+# verbatim): `#[doc = "x [ y"]` under `#[allow(dead_code)]` keeps it on `four`.
+t="$TMP/attr2"
+mkdir -p "$t/scripts" "$t/src"
+printf '%s\n' '#[allow(clippy::too_many_arguments)] // see [1' 'fn one() {}' '#[doc = "a ] b"]' \
+  '#[allow(clippy::too_many_arguments)]' 'fn two() {}' '#[allow(clippy::too_many_arguments)] /* [ */' \
+  'fn three() {}' '#[allow(dead_code)]' '#[doc = "x [ y"]' 'fn four() {}' > "$t/src/a.rs"
+printf '# header\n' > "$t/scripts/panic-sites-baseline.txt"
+printf '%s\n' \
+  '{"reason":"compiler-message","message":{"level":"warning","code":{"code":"clippy::allow_attributes_without_reason"},"spans":[{"is_primary":true,"file_name":"src/a.rs","line_start":1,"line_end":1,"column_start":1,"text":[{"text":"#[allow(clippy::too_many_arguments)] // see [1"}]}]}}' \
+  '{"reason":"compiler-message","message":{"level":"warning","code":{"code":"clippy::allow_attributes_without_reason"},"spans":[{"is_primary":true,"file_name":"src/a.rs","line_start":4,"line_end":4,"column_start":1,"text":[{"text":"#[allow(clippy::too_many_arguments)]"}]}]}}' \
+  '{"reason":"compiler-message","message":{"level":"warning","code":{"code":"clippy::allow_attributes_without_reason"},"spans":[{"is_primary":true,"file_name":"src/a.rs","line_start":6,"line_end":6,"column_start":1,"text":[{"text":"#[allow(clippy::too_many_arguments)] /* [ */"}]}]}}' \
+  '{"reason":"compiler-message","message":{"level":"warning","code":{"code":"clippy::allow_attributes_without_reason"},"spans":[{"is_primary":true,"file_name":"src/a.rs","line_start":8,"line_end":8,"column_start":1,"text":[{"text":"#[allow(dead_code)]"}]}]}}' \
+  "$DONE" > "$t/clippy.json"
+expect attr2_generate 0 "$t" --generate
+listed attr2_string_bracket_keyed_four "$t" "allow_attributes_without_reason${T}src/a.rs${T}four${T}#[allow(dead_code)]"
+listed attr2_comment_bracket_keyed_one "$t" "allow_attributes_without_reason${T}src/a.rs${T}one${T}"
+listed attr2_keyed_two "$t" "allow_attributes_without_reason${T}src/a.rs${T}two${T}"
+listed attr2_block_comment_keyed_three "$t" "allow_attributes_without_reason${T}src/a.rs${T}three${T}"
 
 # --- base-ref mode: the baseline file against the base's copy --------------
 
@@ -425,8 +445,53 @@ git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
 printf '%s\n' "$FX4" > "$t/src/lib.rs"
 CLIPPY_JSON='' expect fx4_regenerate 0 "$t" --generate
 expect fx4_base_ref 0 "$t" --base-ref HEAD
-says fx4_unreachable_message_moved "$t" "unreachable${T}src/lib.rs${T}r${T}_ => unreachable!( \"a totally different claim {}\", k ),"
-says fx4_expect_message_moved "$t" "expect_used${T}src/lib.rs${T}e${T}x.expect( \"a different invariant\", )"
+says fx4_unreachable_message_moved "$t" "unreachable${T}src/lib.rs${T}r${T}_ => unreachable!(\"a totally different claim {}\", k),"
+says fx4_expect_message_moved "$t" "expect_used${T}src/lib.rs${T}e${T}x.expect(\"a different invariant\",)"
+
+# A rustfmt rewrap of the same tokens is no change (fx5 fixture, verbatim,
+# then `w` joined onto one line).
+FX5="$FX4
+pub fn w(x: Option<Option<u8>>) -> u8 {
+    x
+        .flatten()
+        .expect(\"rewrap me\")
+}"
+t="$(real_crate fx5 "$FX5")"
+CLIPPY_JSON='' expect fx5_generate 0 "$t" --generate
+printf '%s\n' "$FX4" 'pub fn w(x: Option<Option<u8>>) -> u8 {' '    x.flatten().expect("rewrap me")' '}' > "$t/src/lib.rs"
+CLIPPY_JSON='' expect fx5_rewrap_is_no_change 0 "$t"
+
+# A `//` inside a string literal of a macro body is no comment (fx7 and fx8
+# fixtures, verbatim): u1's unwrap fails, e1's expect is recorded.
+# shellcheck disable=SC2016 # $e is a macro fragment
+FX7="$(sed -n '1,15p' <<<"$FX3")"'
+macro_rules! u1 { ($e:expr) => { $e.get("https://a").copied().unwrap() } }
+macro_rules! u2 { ($e:expr) => { Option::<Vec<Vec<u8>>>::unwrap($e) } }
+#[cfg( test )]
+macro_rules! t1 { () => { todo!() } }
+#[cfg(all(test))]
+macro_rules! t2 { () => { todo!() } }
+#[ cfg ( test ) ]
+macro_rules! t3 { () => { todo!() } }
+#[cfg(test)]
+mod tests { macro_rules! t4 { () => { todo!() } } }
+'"$(sed -n '16,21p' <<<"$FX3")"'
+pub fn g(x: std::collections::HashMap<&str, u8>) -> u8 { u1!(x) }
+pub fn h(x: Option<Vec<Vec<u8>>>) -> Vec<Vec<u8>> { u2!(x) }'
+t="$(real_crate fx7 "$FX7")"
+CLIPPY_JSON='' expect fx7_fails 1 "$t"
+says fx7_u1_url_in_string "$t" 'unwrap_used  src/lib.rs:16'
+# shellcheck disable=SC2016 # $e is a macro fragment
+FX8='use std::process::exit;
+macro_rules! m5 { () => { exit(1) } }
+macro_rules! m6 { ($e:expr) => { $e .expect ("x") } }
+macro_rules! e1 { ($e:expr) => { $e.get("https://a").copied().expect("hidden") } }
+pub fn e() { m5!() }
+pub fn f(x: Option<u8>) -> u8 { m6!(x) }
+pub fn g(x: std::collections::HashMap<&str, u8>) -> u8 { e1!(x) }'
+t="$(real_crate fx8 "$FX8")"
+CLIPPY_JSON='' expect fx8_generate 0 "$t" --generate
+listed fx8_e1_url_in_string "$t" "expect_used${T}src/lib.rs${T}e1!${T}.expect(\"hidden\")"
 
 if [[ $failures -gt 0 ]]; then
   echo "test_check_panic_sites: $failures control(s) failed"
