@@ -330,3 +330,38 @@ fn a_malformed_point_operand_is_refused_naming_the_forms() {
         }
     );
 }
+
+/// #2182 review: a pin reference to a sheet or designator written in
+/// brackets is still a pin reference, as before the bracket forms, and is
+/// kept as typed; a malformed point with a `.` is not one.
+#[test]
+fn a_bracketed_sheet_pin_reference_still_resolves() {
+    for (typed, designator, pin) in [
+        ("(PSU).VIN", "(PSU)", "VIN"),
+        ("[A].SDA", "[A]", "SDA"),
+        ("(Power Stage).EN", "(Power Stage)", "EN"),
+    ] {
+        let at = format!("at={typed}");
+        let args = parsed("place_junction", &[at.as_str()]).unwrap();
+        assert_eq!(
+            args.operand("at"),
+            Some(&super::OperandValue::PinRef {
+                designator: designator.into(),
+                pin: pin.into(),
+            }),
+            "{typed:?}"
+        );
+        assert_eq!(
+            args.operand_texts().get("at").map(String::as_str),
+            Some(typed)
+        );
+    }
+    for typed in ["[5.08 10.16", "[1.5]", "(1.5 2)", "(1,2).5"] {
+        let at = format!("at={typed}");
+        let error = parsed("place_junction", &[at.as_str()]).unwrap_err();
+        assert!(
+            matches!(error, OperandError::Invalid { .. }),
+            "{typed:?}: {error:?}"
+        );
+    }
+}

@@ -100,7 +100,9 @@ pub(super) fn refusable_edit_row<'a>(
     let field = row![input, note]
         .spacing(gap)
         .align_y(iced::Alignment::Center);
-    control_row(key, field.boxed(), label_c)
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    let field = signex_widgets::numpad_point::numpad_point(field);
+    control_row(key, field, label_c)
 }
 
 /// A row with `control` in the value column.
@@ -294,5 +296,27 @@ mod tests {
             assert_eq!(style.border.width, 0.0, "{id:?}");
             assert!(style.background.is_some(), "{id:?}");
         }
+    }
+
+    /// #2182: a footprint number row takes the keypad's decimal key as `.`
+    /// on a comma layout.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_a_number_row() {
+        use crate::keypad_probe::{keypad_decimal_into, last_typed};
+        let messages = keypad_decimal_into(|| {
+            refusable_edit_row(
+                "Height",
+                "1",
+                None,
+                None,
+                Color::BLACK,
+                PanelMsg::FpEditorSetNextPadSizeX,
+            )
+        });
+        let typed = last_typed(messages, |m| match m {
+            PanelMsg::FpEditorSetNextPadSizeX(text) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }

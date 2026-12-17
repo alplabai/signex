@@ -434,15 +434,18 @@ fn draft_input<'a>(
         return input.boxed();
     }
     let board = facts.board.clone();
-    input
-        .on_input(move |text| {
-            materials_msg(MaterialsMsg::DraftTyped {
-                board: board.clone(),
-                field,
-                text,
-            })
+    let input = input.on_input(move |text| {
+        materials_msg(MaterialsMsg::DraftTyped {
+            board: board.clone(),
+            field,
+            text,
         })
-        .boxed()
+    });
+    if field == MaterialField::Name {
+        return input.boxed();
+    }
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(input)
 }
 
 /// Add material, and Remove for a picked entry of the user library.

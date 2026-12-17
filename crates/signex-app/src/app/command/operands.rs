@@ -288,7 +288,8 @@ impl CommandArgs {
         })
     }
 
-    /// Each operand as the text it was given, by name.
+    /// Each operand as given, a bracketed point as its canonical `x,y`
+    /// (#2182), by name.
     pub(crate) fn operand_texts(&self) -> &BTreeMap<String, String> {
         &self.operands.texts
     }
@@ -374,8 +375,13 @@ fn parse_value(operand: &Operand, text: &str) -> Result<OperandValue, OperandErr
             pin_ref(text).ok_or_else(|| invalid(ExpectedForm::PointOrPinRef))
         }
         OperandKind::Point => {
-            let (x, y) =
-                split_typed_point(text).map_err(|why| point_refused(operand.name, text, why))?;
+            let (x, y) = match split_typed_point(text) {
+                Ok(pair) => pair,
+                Err(why) => {
+                    return bracketed_pin_ref(text)
+                        .ok_or_else(|| point_refused(operand.name, text, why));
+                }
+            };
             // A coordinate the document cannot store as nm would make it unsaveable.
             let storable = |n: Option<f64>| n.filter(|mm| mm_as_stored_nm(*mm).is_some());
             match (storable(number(x)), storable(number(y))) {
@@ -518,6 +524,20 @@ fn pin_ref(text: &str) -> Option<OperandValue> {
         designator: designator.to_string(),
         pin: pin.to_string(),
     })
+}
+
+/// [`pin_ref`] of a sheet or designator written in brackets (`(PSU).VIN`,
+/// `[A].SDA`): the text before the first `.` is one closed pair of brackets
+/// round a name with no bracket or comma in it. A malformed point
+/// (`[5.08 10.16`, `[1.5]`) is not one.
+fn bracketed_pin_ref(text: &str) -> Option<OperandValue> {
+    let (designator, _) = text.trim().split_once('.')?;
+    let name = designator
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+        .or_else(|| designator.strip_prefix('[')?.strip_suffix(']'))?;
+    let plain = !name.trim().is_empty() && !name.contains(['(', ')', '[', ']', ',']);
+    plain.then(|| pin_ref(text)).flatten()
 }
 
 /// `#rrggbb` or `rrggbb`: six hex digits, nothing else.

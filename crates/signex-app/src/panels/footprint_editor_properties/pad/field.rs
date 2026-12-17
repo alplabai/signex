@@ -167,7 +167,7 @@ pub(in crate::panels::footprint_editor_properties) fn number_input<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
     let error = shown.refusal.map(|_| ti(tokens.error));
-    text_input(UserText::new(String::new()), shown.text.clone())
+    let input = text_input(UserText::new(String::new()), shown.text.clone())
         .size(TS.caption)
         .width(Length::Fill)
         .padding(SP.xs)
@@ -175,8 +175,9 @@ pub(in crate::panels::footprint_editor_properties) fn number_input<'a>(
             error,
             crate::panels::form_look::text_input_style,
         ))
-        .on_input(on_input)
-        .boxed()
+        .on_input(on_input);
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(input)
 }
 
 /// The one-line reason under a refused field, in the error ink.
@@ -335,5 +336,24 @@ mod tests {
             );
         }
         assert_eq!(Refusal::of_corner_radius("x"), Some(Refusal::NotANumber));
+    }
+
+    /// #2182: the pad and body number fields take the keypad's decimal key
+    /// as `.` on a comma layout.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_a_number_field() {
+        use crate::keypad_probe::{keypad_decimal_into, last_typed};
+        use crate::panels::PanelMsg;
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let tokens = theme_tokens(ThemeId::GraphiteDark);
+        let shown = super::Shown::value("1".into());
+        let messages = keypad_decimal_into(|| {
+            super::number_input(&shown, PanelMsg::FpEditorSetNextPadSizeX, &tokens)
+        });
+        let typed = last_typed(messages, |m| match m {
+            PanelMsg::FpEditorSetNextPadSizeX(text) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }
