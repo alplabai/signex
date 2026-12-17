@@ -125,6 +125,8 @@ mod pcb_board_panel;
 mod pcb_board_store_tests;
 mod pcb_clipboard;
 #[cfg(test)]
+mod pcb_clipboard_footprint_layer_tests;
+#[cfg(test)]
 mod pcb_clipboard_kinds_tests;
 #[cfg(test)]
 mod pcb_clipboard_tests;
