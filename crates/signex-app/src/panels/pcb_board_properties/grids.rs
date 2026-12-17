@@ -18,6 +18,7 @@ use iced_aw::Wrap;
 use signex_i18n::{Localized, ids, t};
 use signex_types::measure::length_field_text;
 use signex_types::pcb_options::{AngleStep, BoardGrid};
+use signex_widgets::numpad_point::numpad_point;
 use signex_widgets::{ToggleSwitchStyle, button, text, toggle_switch};
 use uuid::Uuid;
 
@@ -415,13 +416,13 @@ fn step_field<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Panel
         .grid_draft
         .clone()
         .unwrap_or_else(|| length_field_text(grid_mm, unit));
-    form.input_applied_on_leave(
+    numpad_point(form.input_applied_on_leave(
         form.t(ids::PCB_BOARD_GRID_STEP),
         text,
         |s| PanelMsg::PcbBoard(PcbBoardMsg::GridStepTyped(s)),
         PanelMsg::PcbBoard(PcbBoardMsg::GridStepSubmitted),
         PanelMsg::PcbBoard(PcbBoardMsg::GridStepEscaped),
-    )
+    ))
 }
 
 /// One chip per fast grid preference; a click sets the board's step to it,

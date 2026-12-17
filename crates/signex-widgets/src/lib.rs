@@ -33,6 +33,7 @@ mod label;
 pub mod length_format;
 pub mod measured_width;
 pub mod min_width;
+pub mod numpad_point;
 pub mod passive_calculator;
 mod pen_glyph;
 pub mod press_outside;
