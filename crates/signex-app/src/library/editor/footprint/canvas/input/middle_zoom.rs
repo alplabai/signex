@@ -4,7 +4,6 @@
 
 use iced::event::Event;
 use iced::widget::canvas;
-use iced::window::RedrawRequest;
 use iced::{Rectangle, mouse};
 
 use crate::canvas::middle_zoom::{MiddleZoom, pointer_y};
@@ -70,19 +69,11 @@ impl FootprintCanvas<'_> {
                 canvas::Action::capture()
             };
         };
-        let (message, redraw) = match self.track_pointer(cstate, cursor_pos) {
-            Some(action) => {
-                let (message, redraw, _) = action.into_inner();
-                (message, redraw)
-            }
-            None => (None, RedrawRequest::Wait),
-        };
-        // The tracking's message and its frame both go out, as on the
-        // schematic and the board (#3975, #3997).
-        match message {
+        let tracked = self.track_pointer(cstate, cursor_pos);
+        match tracked.and_then(|action| action.into_inner().0) {
             Some(message) => canvas::Action::publish(message).and_capture(),
             None if zoomed => self.publish_view_changed(cstate, cursor_pos),
-            None => with_redraw(redraw).and_capture(),
+            None => canvas::Action::capture(),
         }
     }
 
@@ -114,14 +105,5 @@ impl FootprintCanvas<'_> {
                 offset_px: [cstate.offset.x, cstate.offset.y],
             }),
         })
-    }
-}
-
-/// An action that asks for the frame `redraw` asked for, and nothing else.
-fn with_redraw(redraw: RedrawRequest) -> canvas::Action<LibraryMessage> {
-    match redraw {
-        RedrawRequest::NextFrame => canvas::Action::request_redraw(),
-        RedrawRequest::At(at) => canvas::Action::request_redraw_at(at),
-        RedrawRequest::Wait => canvas::Action::none(),
     }
 }

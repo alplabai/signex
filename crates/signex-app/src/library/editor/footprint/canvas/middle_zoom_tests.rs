@@ -192,8 +192,8 @@ fn an_armed_footprint_tools_ghost_follows_the_pointer_through_the_zoom() {
     assert!(rig.cstate.last_snap.is_some(), "the snap did not re-run");
 }
 
-/// #3997: a move that does not zoom still sends the tracking's message, so
-/// the readout and a ghost follow the pointer.
+/// Regression pin: a move that does not zoom still sends the tracking's
+/// message, so the readout and a ghost follow the pointer.
 #[test]
 fn a_middle_move_that_does_not_zoom_still_reports_the_pointer() {
     let mut rig = Rig::new();

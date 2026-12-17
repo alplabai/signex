@@ -176,7 +176,7 @@ fn esc_ends_the_tool_and_the_pan_past_the_edge() {
 
 // ── The pointer listener ─────────────────────────────────────────────
 
-fn with_main_window(mut app: Signex) -> (Signex, iced::window::Id) {
+pub(super) fn with_main_window(mut app: Signex) -> (Signex, iced::window::Id) {
     let main = iced::window::Id::unique();
     app.ui_state.main_window_id = Some(main);
     (app, main)
@@ -309,22 +309,35 @@ fn send_sheet(app: &Signex, state: &mut CanvasState, event: Event, at: Point) {
     let _ = sheet_status(app, state, event, at);
 }
 
-fn send_board(app: &Signex, state: &mut PcbCanvasState, event: Event, at: Point) {
+/// Send `event` to the board canvas; the message it published and the
+/// status it left the event with, as the listener would see it.
+pub(super) fn send_board(
+    app: &Signex,
+    state: &mut PcbCanvasState,
+    event: Event,
+    at: Point,
+) -> (Option<Message>, iced::event::Status) {
     let canvas: &PcbCanvas = &app.interaction_state.pcb_canvas;
     let cursor = mouse::Cursor::Available(at);
-    let _ = canvas.update(state, &event, BOUNDS, cursor);
+    canvas.update(state, &event, BOUNDS, cursor).map_or(
+        (None, iced::event::Status::Ignored),
+        |action| {
+            let (message, _, status) = action.into_inner();
+            (message, status)
+        },
+    )
 }
 
-fn moved_to(at: Point) -> Event {
+pub(super) fn moved_to(at: Point) -> Event {
     Event::Mouse(mouse::Event::CursorMoved { position: at })
 }
 
-fn left_press() -> Event {
+pub(super) fn left_press() -> Event {
     Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
 }
 
 /// An empty board tab, active, with no tool armed.
-fn empty_board_app() -> Signex {
+pub(super) fn empty_board_app() -> Signex {
     let mut app = bare_app();
     let board = serde_json::from_value(serde_json::json!({
         "uuid": uuid::Uuid::from_u128(1),
@@ -399,7 +412,7 @@ fn a_board_marquee_dragged_over_the_dock_pans_the_board_until_the_release() {
     assert!(app.edge_pan_motion().is_none(), "the release ends it");
 }
 
-fn left_release() -> Event {
+pub(super) fn left_release() -> Event {
     Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
 }
 
