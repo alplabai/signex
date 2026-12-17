@@ -5,6 +5,7 @@ use super::tests::test_prefs;
 use super::*;
 use crate::app::Tool;
 use iced::widget::canvas::Program as _;
+use iced::window::RedrawRequest;
 use iced::{Point, Size};
 
 const PRESS: Point = Point::new(300.0, 200.0);
@@ -29,13 +30,28 @@ impl Rig {
     }
 
     fn send(&mut self, event: Event, at: Point) -> Option<Message> {
+        self.send_full(event, at).0
+    }
+
+    /// The message and the redraw request of the canvas's action.
+    fn send_full(&mut self, event: Event, at: Point) -> (Option<Message>, RedrawRequest) {
         let (overrides, filters) = Default::default();
         let mut prefs = test_prefs(&overrides, &filters);
         prefs.current_tool = self.tool;
         let view = SchematicCanvas::new(&self.slot, prefs);
         let cursor = mouse::Cursor::Available(at);
-        let action = view.update(&mut self.state, &event, bounds(), cursor);
-        action.and_then(|action| action.into_inner().0)
+        match view.update(&mut self.state, &event, bounds(), cursor) {
+            Some(action) => {
+                let (message, redraw, _) = action.into_inner();
+                (message, redraw)
+            }
+            None => (None, RedrawRequest::Wait),
+        }
+    }
+
+    fn move_full(&mut self, at: Point) -> (Option<Message>, RedrawRequest) {
+        let event = Event::Mouse(mouse::Event::CursorMoved { position: at });
+        self.send_full(event, at)
     }
 
     fn press(&mut self, button: mouse::Button, at: Point) -> Option<Message> {
@@ -47,8 +63,12 @@ impl Rig {
     }
 
     fn move_to(&mut self, at: Point) -> Option<Message> {
-        let event = Event::Mouse(mouse::Event::CursorMoved { position: at });
-        self.send(event, at)
+        self.move_full(at).0
+    }
+
+    fn frame(&mut self, at: Point) {
+        let now = std::time::Instant::now();
+        self.send(Event::Window(iced::window::Event::RedrawRequested(now)), at);
     }
 
     fn scale(&self) -> f32 {
@@ -76,6 +96,44 @@ fn a_middle_drag_down_zooms_out() {
     rig.press(mouse::Button::Middle, PRESS);
     rig.move_to(Point::new(PRESS.x, PRESS.y + 60.0));
     assert!(rig.scale() < before);
+}
+
+#[test]
+fn a_zoom_step_whose_hover_is_held_back_asks_for_a_frame() {
+    let mut rig = Rig::new(Tool::Select);
+    rig.press(mouse::Button::Middle, PRESS);
+    rig.move_to(Point::new(PRESS.x, PRESS.y - 40.0));
+    let before = rig.scale();
+    // A second move before the frame: its hover report waits for the frame.
+    let (message, redraw) = rig.move_full(Point::new(PRESS.x, PRESS.y - 80.0));
+    assert!(rig.scale() > before, "the step must zoom");
+    assert!(
+        message.is_none(),
+        "the hover must be held back: {message:?}"
+    );
+    assert_eq!(redraw, RedrawRequest::NextFrame);
+}
+
+#[test]
+fn a_zoom_step_with_a_message_still_publishes_it() {
+    let mut rig = Rig::new(Tool::Select);
+    rig.press(mouse::Button::Middle, PRESS);
+    let first = rig.move_to(Point::new(PRESS.x, PRESS.y - 40.0));
+    assert!(matches!(
+        first,
+        Some(Message::CanvasEvent(CanvasEvent::ViewMoved))
+    ));
+    rig.move_to(Point::new(PRESS.x, PRESS.y - 80.0));
+    rig.frame(Point::new(PRESS.x, PRESS.y - 80.0));
+    // The first move after the frame reports the hover at once.
+    let after = rig.move_to(Point::new(PRESS.x, PRESS.y - 120.0));
+    assert!(
+        matches!(
+            after,
+            Some(Message::CanvasEvent(CanvasEvent::CursorAt { .. }))
+        ),
+        "the hover must go out: {after:?}"
+    );
 }
 
 #[test]
