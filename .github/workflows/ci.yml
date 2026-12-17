@@ -62,8 +62,7 @@ jobs:
       pull-requests: read
     outputs:
       build: ${{ steps.decide.outputs.build }}
-      test_build_os: ${{ steps.decide.outputs.test_build_os }}
-      test_parts: ${{ steps.decide.outputs.test_parts }}
+      macos_tests: ${{ steps.decide.outputs.macos_tests }}
       library_server: ${{ steps.decide.outputs.library_server }}
       routing_corpus: ${{ steps.decide.outputs.routing_corpus }}
     steps:
@@ -142,14 +141,7 @@ jobs:
               macos=true
             fi
           fi
-          build_os='"windows-latest"'
-          parts='{"os":"windows-latest","part":1,"of":3},{"os":"windows-latest","part":2,"of":3},{"os":"windows-latest","part":3,"of":3}'
-          if [ "$macos" = true ]; then
-            build_os="$build_os"',"macos-latest"'
-            parts="$parts"',{"os":"macos-latest","part":1,"of":1}'
-          fi
-          echo "test_build_os=[$build_os]" >> "$GITHUB_OUTPUT"
-          echo "test_parts=[$parts]" >> "$GITHUB_OUTPUT"
+          echo "macos_tests=$macos" >> "$GITHUB_OUTPUT"
           echo "macOS tests: $macos"
 
   check:
@@ -686,25 +678,29 @@ jobs:
   # two runner slots, one of them macOS (5 org-wide), per queued PR.
   #
   # Build once, run in parts: compiling the workspace's test binaries took
-  # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build`
-  # compiles once per OS into a nextest archive; `test-os` runs that archive
-  # in partitions in parallel: three on Windows, one on macOS (#3352). Line
-  # tables only, instead of full debug info, cuts compile and link time;
-  # panics and backtraces keep file:line. The macOS legs run only when
-  # `changes` lists them (see its Decide step).
-  test-os-build:
+  # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build-<os>`
+  # compiles once into a nextest archive; `test-os-<os>` runs that archive
+  # in partitions in parallel: three on Windows, one on macOS (#3352). One
+  # build job per OS (#3355), so each OS's parts wait only for their own
+  # build and a failed build on one OS never skips the other's parts. The
+  # two OSes share their steps through YAML anchors; the one-entry `os`
+  # matrix keeps `matrix.os` (artifact names, check names) the same in both.
+  # Line tables only, instead of full debug info, cuts compile and link
+  # time; panics and backtraces keep file:line. The macOS jobs run only when
+  # `changes` says so (see its Decide step).
+  test-os-build-windows:
     name: test build · ${{ matrix.os }}
     needs: changes
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
     runs-on: ${{ matrix.os }}
-    env:
+    env: &test-os-build-env
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.test_build_os) }}
-    steps:
+        os: [windows-latest]
+    steps: &test-os-build-steps
       - uses: actions/checkout@v5
         with:
           submodules: false
@@ -749,16 +745,30 @@ jobs:
       - name: Doctests
         run: cargo test --workspace --doc
 
-  test-os:
+  test-os-build-macos:
+    name: test build · ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.macos_tests == 'true'
+    runs-on: ${{ matrix.os }}
+    env: *test-os-build-env
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    steps: *test-os-build-steps
+
+  test-os-windows:
     name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
-    needs: [changes, test-os-build]
+    needs: [changes, test-os-build-windows]
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.test_parts) }}
-    steps:
+        os: [windows-latest]
+        part: [1, 2, 3]
+        of: [3]
+    steps: &test-os-steps
       # Tests read fixtures from the source tree; the archive holds only binaries.
       - uses: actions/checkout@v5
         with:
@@ -779,12 +789,25 @@ jobs:
       - name: Test (part ${{ matrix.part }} of ${{ matrix.of }})
         run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/${{ matrix.of }}
 
+  test-os-macos:
+    name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
+    needs: [changes, test-os-build-macos]
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.macos_tests == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        part: [1]
+        of: [1]
+    steps: *test-os-steps
+
   # Library-server Postgres integration test (#113). Non-required: the
   # default `cargo test --workspace` stays hermetic (SQLite); this job
   # exercises the Postgres migrations against a real server. The test is
   # `#[ignore]`d without the URL, hence `--ignored`. Throwaway CI-only
   # credentials on a job-local service container; no secrets.
-  # Skipped in the merge queue for the same reason as `test-os`.
+  # Skipped in the merge queue for the same reason as the `test-os-*` jobs.
   library-server-pg:
     name: test · library-server postgres
     needs: changes
@@ -1568,8 +1591,8 @@ jobs:
   required:
     name: ci · required
     if: always()
-    # test-os and library-server-pg stay out on purpose: neither has ever
-    # been a required check.
+    # The test-os-* jobs and library-server-pg stay out on purpose: none has
+    # ever been a required check.
     needs: [changes, check, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
     steps:
