@@ -28,10 +28,21 @@ const POUR: &str = "0193a2f0-7b1c-7cde-8123-0000000000b2";
 #[test]
 fn a_headless_run_shapes_and_hatches_a_pour_and_saves_it() {
     let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args(["probe", "--exact", "--nocapture", "--test-threads=1"])
+        .args([
+            "headless_pour_shape::probe",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(PROBE_ENV, "shape")
         .output()
         .expect("run the probe");
+    // The child ran its probe: one test, not none (#3969).
+    let ran = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        ran.contains("ok. 1 passed;"),
+        "the probe ran no test:\n{ran}"
+    );
     assert!(
         output.status.success(),
         "the probe failed:\n{}\n{}",
