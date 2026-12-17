@@ -5,10 +5,10 @@
 
 use iced::advanced::layout::Limits;
 use iced::advanced::widget::{self, Tree, Widget};
-use iced::advanced::{Layout, Shell, renderer};
+use iced::advanced::{Layout, Shell, overlay, renderer};
 use iced::keyboard::{self, Key, Location, key};
 use iced::mouse::{self, Cursor};
-use iced::{Element, Event, Length, Rectangle, Size};
+use iced::{Element, Event, Length, Rectangle, Size, Vector};
 
 pub struct NumpadPoint<'a, Message, Theme = iced::Theme, Renderer = iced::Renderer>
 where
@@ -26,7 +26,7 @@ where
     Theme: 'a,
     Renderer: iced::advanced::Renderer + 'a,
 {
-    Element::new(NumpadPoint {
+    Widget::_boxed(NumpadPoint {
         content: content.into(),
     })
 }
@@ -150,6 +150,20 @@ where
     ) {
         self.content
             .draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
+
+    /// The content's overlays (a value tooltip, a dropdown) stay drawn.
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+        window: Size,
+    ) -> Vec<overlay::Element<'b, Message, Theme, Renderer>> {
+        self.content
+            .overlay(tree, layout, renderer, viewport, translation, window)
     }
 }
 

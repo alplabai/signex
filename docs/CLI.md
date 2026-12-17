@@ -446,14 +446,16 @@ Points (`at=1,27` is x 1, y 27), lists and CSV files keep splitting on `,`.
 The rule lives in one helper, `signex_types::measure::parse_engineering_number`.
 
 In the window, the numeric keypad's decimal key types `.` in a numeric
-field even on a layout that gives it `,` (Turkish, German): the kit's unit
-field, the board Properties lengths and grid steps, and the symbol editor's
-numeric fields (`signex_widgets::numpad_point`, #2182).
+field even on a layout that gives it `,` (Turkish, German)
+(`signex_widgets::numpad_point`, #2182). The fields it covers are listed in
+the 2026-12-17 #2182 row of DECISIONS.md.
 
 ## Points {#points}
 
 A point operand (`at`, `start`, `end`, ...) takes one point in mm in any of
-these forms (maintainer, 2026-11-08; #2182):
+these forms (Hakan, 2026-11-08; #2182). A displacement pair (`delta` of a
+board edit or a smart paste, `by` of a replayed sketch drag) still takes
+`x,y` only:
 
 | Form | Example |
 |---|---|
