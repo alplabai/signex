@@ -87,7 +87,8 @@ fn notes_column<'a>(
 }
 
 /// One block: its id in the kind's colour (the kind when it has no id)
-/// and the title, then its result, status, owner and date (#3470). A click
+/// and the title, then its result, status, owner and date on one line
+/// (#3470). A click
 /// opens the notebook at the block.
 fn note_row<'a>(ctx: &'a PanelContext, block: &'a BlockMention) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
@@ -109,7 +110,7 @@ fn note_row<'a>(ctx: &'a PanelContext, block: &'a BlockMention) -> Element<'a, P
                 .boxed(),
         );
     let mut meta: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.s);
-    for fact in block_facts(&ctx.i18n, block, true) {
+    if let Some(fact) = block_facts(&ctx.i18n, block, true) {
         meta = meta.push(
             text(UserText::new(fact))
                 .size(TS.caption)
@@ -180,8 +181,8 @@ mod tests {
         find(&texts, "Output voltage");
         find(&texts, "Up to date");
         find(&texts, "Issue");
-        find(&texts, "Open");
-        find(&texts, "2026-11-24");
+        // The facts after the title share one line (#3470).
+        find(&texts, "Open · 2026-11-24");
         find(&texts, "Open in notebook");
     }
 
@@ -190,7 +191,7 @@ mod tests {
     #[test]
     fn each_note_shows_its_id_result_and_owner_under_a_counted_header() {
         let (blocks, problems) = signex_notebook::scan(
-            "#calculation(id: \"CALC-2.1\", title: [Output voltage], status: \"current\", result: 3.332, unit: \"V\")[#component(\"R7\")]\n\
+            "#calculation(id: \"CALC-2.1\", title: [Output voltage], status: \"current\", target: (3.30, 10%), result: 3.332, unit: \"V\")[#component(\"R7\")]\n\
              #issue(id: \"ISS-004\", title: [Worst-case Vout], status: \"open\", owner: \"j.berg\")[#component(\"R7\")]\n\
              #measurement(id: \"MEAS-007\", title: [+3V3 DC], date: \"2026-11-24\", target: component(\"R7\"), value: 3.31, unit: \"V\", limit: (min: 1, max: 10))\n",
         );
@@ -205,16 +206,12 @@ mod tests {
             "3",
             "CALC-2.1",
             "Output voltage",
-            "3.332\u{2009}V",
-            "Up to date",
+            "3.332\u{2009}V · Pass · Up to date",
             "ISS-004",
             "Worst-case Vout",
-            "Open",
-            "owner j.berg",
+            "Open · owner j.berg",
             "MEAS-007",
-            "3.31\u{2009}V",
-            "Pass",
-            "2026-11-24",
+            "3.31\u{2009}V · Pass · 2026-11-24",
         ] {
             let found = texts
                 .iter()

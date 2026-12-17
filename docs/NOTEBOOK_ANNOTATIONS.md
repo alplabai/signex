@@ -501,18 +501,26 @@ Signex Standard profile) hides or shows them on every sheet.
   never reach a print or an export.
 
 On a sheet the **status bar** says, after the tool, how many notebook blocks
-name the one selected part ("R7 · 3 notebook blocks", left out for a part
-the notebook does not name) and, while the badges show, how many parts and
-nets of the sheet carry one ("Notebook badges on · 12 parts and 3 nets carry
-notes on this sheet"; a net with several labels counts once) (#3470).
+name the one selected part ("Selected R7 · 3 notebook blocks", left out for
+a part the notebook does not name) and, while the badges show, how many
+parts and nets of the sheet carry one ("Notebook badges on · 12 parts and 3
+nets carry notes on this sheet"; a net with several labels counts once; left
+out when none does, as on a project with no notebook) (#3470). Both are for
+a sheet of the project the notebook was read for; a sheet of another
+project says nothing. The segment sits on the left side of the bar, which
+clips in a narrow window, so it never moves the right side.
 
 **Properties ▸ Design notes** lists the blocks of the selected part's badge,
 with their count in the header, each with its id (its kind when it has
-none), title, result, status, owner and date, and Open in notebook; a row
-opens the notebook at its block (#3470). A block's result is what a
-calculation computed or a measurement with one reading measured, with its
-unit (`3.31 V`), and its Pass, Warn or Fail; a measurement with a verdict
-leaves its status out. A command's answer carries the block's `owner` and
+none), title, and on one line its result, status, owner and date with ` · `
+between them ("3.332 V · Pass · Up to date"), and Open in notebook; a row
+opens the notebook at its block (#3470). The badge card's rows read the
+same, without the owner. A block's result is what a calculation's
+`result:` says or a measurement with one reading measured, with its unit
+(`3.31 V`), and its Pass, Warn or Fail; a measurement with a verdict leaves
+its status out. A calculation with `compute:` shows no result there: its
+page prints the result computed from the design (#3219), which the badges
+are not read with. A command's answer carries the block's `owner` and
 `result` when it has them.
 
 ## From the schematic to the notebook

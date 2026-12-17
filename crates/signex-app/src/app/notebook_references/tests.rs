@@ -536,13 +536,10 @@ fn a_badge_card_lists_block_ids_with_title_result_and_date() {
         "C15 · 22 µF · 2 blocks",
         "MEAS-009",
         "Output ripple",
-        "18\u{2009}mV",
-        "Pass",
-        "2026-11-24",
+        "18\u{2009}mV · Pass · 2026-11-24",
         "CALC-2.2",
         "Output ripple, computed",
-        "16.7\u{2009}mV",
-        "Up to date",
+        "16.7\u{2009}mV · Up to date",
     ] {
         assert!(
             texts.iter().any(|t| t == expected),

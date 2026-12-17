@@ -113,9 +113,12 @@ const RESULT_DIGITS: u32 = 4;
 impl BlockResult {
     /// The result of `record`: a Calculation's result, a Measurement's one
     /// reading (one with several rows gives its verdict only), and the
-    /// verdict; `None` for another kind or with neither.
+    /// verdict; `None` for another kind or with neither. A `compute:`
+    /// Calculation gives `None`: its page prints the computed result, which
+    /// needs the design, not the written `result` (#3219).
     pub fn of(record: &Record) -> Option<Self> {
         let (value, unit) = match record {
+            Record::Calculation(calc) if calc.compute.is_some() => return None,
             Record::Calculation(calc) => (calc.result, calc.unit.as_deref()),
             Record::Measurement(measured) => match measured.rows.as_slice() {
                 [row] => (Some(row.measured), measured.unit.as_deref()),

@@ -383,11 +383,12 @@ pub fn block_lead(i18n: &I18n, block: &BlockMention) -> String {
     }
 }
 
-/// The words after a block's title, each drawn as its own text (#3470,
-/// mockup row 197): what it gave (`3.31 V`, Pass), its status (left out
-/// for a measurement with a verdict, which the verdict says), its owner
-/// when `with_owner`, and its date.
-pub fn block_facts(i18n: &I18n, block: &BlockMention, with_owner: bool) -> Vec<String> {
+/// The words after a block's title on one line, ` · ` between them
+/// (#3470, mockup row 197: "3.332 V · Pass · Up to date"): what it gave,
+/// its status (left out for a measurement with a verdict, which the
+/// verdict says), its owner when `with_owner`, and its date; `None` with
+/// none of them.
+pub fn block_facts(i18n: &I18n, block: &BlockMention, with_owner: bool) -> Option<String> {
     use crate::panels::annotations::{status_label, verdict_text};
     let mut facts = Vec::new();
     let verdict = block.result.as_ref().and_then(|result| result.verdict);
@@ -412,7 +413,7 @@ pub fn block_facts(i18n: &I18n, block: &BlockMention, with_owner: bool) -> Vec<S
     if let Some(date) = block.date {
         facts.push(date.to_string());
     }
-    facts
+    (!facts.is_empty()).then(|| facts.join(" · "))
 }
 
 /// A Notebook badge's hover card: the part with its value (`C15 · 22 µF`,
@@ -502,7 +503,7 @@ fn block_line<'a>(
                 .width(Length::Fill)
                 .boxed(),
         );
-    for fact in block_facts(i18n, block, false) {
+    if let Some(fact) = block_facts(i18n, block, false) {
         line = line.push(
             text(UserText::new(fact))
                 .size(TS.caption)
