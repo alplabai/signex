@@ -197,20 +197,26 @@ fn match_existing(
             matched.insert(id, number);
         }
     }
-    for net in &netlist.nets {
-        if matched.contains_key(&net.id) || is_auto_name(&net.name, net.id) {
-            continue;
-        }
-        // The exact name first, then one of the same join key (#3682).
-        let free = |d: &&NetDef| d.number != 0 && !claimed.contains(&d.number);
-        let same_name = (board.nets.iter().filter(free))
-            .find(|d| d.name == net.name)
-            .or_else(|| {
-                (board.nets.iter().filter(free)).find(|d| same_net_name(&d.name, &net.name))
-            });
-        if let Some(def) = same_name {
-            claimed.insert(def.number);
-            matched.insert(net.id, def.number);
+    // Exact names for every net first, then the join key (#3682) for the
+    // rest, so a respelled net never takes another net's board net.
+    for by_key in [false, true] {
+        for net in &netlist.nets {
+            if matched.contains_key(&net.id) || is_auto_name(&net.name, net.id) {
+                continue;
+            }
+            let same_name = (board.nets.iter())
+                .filter(|d| d.number != 0 && !claimed.contains(&d.number))
+                .find(|d| {
+                    if by_key {
+                        same_net_name(&d.name, &net.name)
+                    } else {
+                        d.name == net.name
+                    }
+                });
+            if let Some(def) = same_name {
+                claimed.insert(def.number);
+                matched.insert(net.id, def.number);
+            }
         }
     }
     matched

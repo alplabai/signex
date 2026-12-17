@@ -879,6 +879,32 @@ fn a_new_board_net_of_a_padded_and_plain_pair_is_the_unpadded_name() {
     assert!(pcb.nets.iter().all(|n| n.name != " VCC "));
 }
 
+/// #3682: a pad-less `" X"` listed first never takes board net X #5 from
+/// the net named X, so the board holds one net named X.
+#[test]
+fn an_exact_name_claims_its_board_net_before_a_respelled_one() {
+    let mut pcb = board(vec![footprint("U1", &["1"])]);
+    pcb.nets.push(NetDef {
+        number: 5,
+        name: "X".to_string(),
+    });
+    let netlist = Netlist {
+        nets: vec![
+            net(1, " X", Vec::new()),
+            net(2, "X", vec![terminal("U1", "1")]),
+        ],
+    };
+
+    link_footprints(&mut pcb, &netlist);
+    assign_pad_nets(&netlist, &pcb, &SymbolPadKey::for_board(&pcb))
+        .edit
+        .apply(&mut pcb);
+    let x = pad_net(&pcb, "U1", "1").expect("assigned");
+    assert_eq!((x.number, x.name.as_str()), (5, "X"));
+    let named_x = pcb.nets.iter().filter(|n| n.name == "X").count();
+    assert_eq!(named_x, 1, "{:?}", net_rows(&pcb));
+}
+
 mod link_tests;
 mod lock_tests;
 mod pin_map_tests;
