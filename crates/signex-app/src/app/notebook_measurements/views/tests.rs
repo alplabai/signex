@@ -11,11 +11,12 @@ use signex_notebook::{NotebookSources, Reference};
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::chart::{
-    ChartInk, Mark, Plot, TimelineChart, grid_rows, layout, point_labels, spaced_dates,
+    ChartInk, LABEL_SIZE, Mark, Plot, TimelineChart, grid_rows, layout, point_labels, point_value,
+    spaced_dates,
 };
 use super::stale::{StaleActions, stale_card};
 use super::strip_counts;
-use super::timeline::{TimelineActions, TimelineView, date_text, timeline_panel};
+use super::timeline::{CHART_HEIGHT, TimelineActions, TimelineView, date_text, timeline_panel};
 use crate::layout_probe::{lay_out_texts, messages_on_click};
 
 const LANE: Size = Size::new(320.0, 2000.0);
@@ -232,8 +233,9 @@ fn the_chart_axes_carry_round_values_and_the_reading_dates() {
     assert_eq!((xs[0], xs[2]), (0.0, 1.0));
 }
 
-/// A chart as the lane draws it, in pixels.
-const CHART: Size = Size::new(280.0, 106.0);
+/// A chart at its drawn height; the width is about what the 22 em lane
+/// leaves it (it fills the lane, less the panel's padding).
+const CHART: Size = Size::new(280.0, CHART_HEIGHT);
 
 /// #3469 (mockup row 199): a faint dotted grid line runs across the plot
 /// at each value of the value axis. Drawn with the grid alone in magenta,
@@ -289,13 +291,30 @@ fn the_chart_draws_a_grid_line_at_each_value() {
     }
 }
 
+/// A point's value reads as the mockup writes it: trailing fractional
+/// zeros go, a value with no `.` (or an exponent) stays as written.
+#[test]
+fn a_point_value_drops_its_trailing_fractional_zeros() {
+    for (written, shown) in [
+        ("41.0", "41"),
+        ("16.70", "16.7"),
+        ("3.310", "3.31"),
+        ("0.0", "0"),
+        ("100", "100"),
+        ("2.50e3", "2.50e3"),
+    ] {
+        assert_eq!(point_value(written), shown, "{written}");
+    }
+}
+
 /// #3469 (mockup row 199): each point has its value beside it, as the
-/// list writes it, inside the plot and clear of the others; the newest,
-/// at the right edge, sits left of its point as the mockup draws it.
+/// mockup writes it (`41`), inside the plot and clear of the others; the
+/// newest, at the right edge, sits left of its point as the mockup draws
+/// it.
 #[test]
 fn each_point_has_its_value_beside_it() {
     let laid = layout(&ripple()).expect("a chart");
-    assert_eq!(laid.readings, ["41.0", "27.0", "18.0"]);
+    assert_eq!(laid.readings, ["41", "27", "18"]);
     let plot = Plot::in_chart(CHART);
     let points: Vec<(iced::Point, &str)> = laid
         .points
@@ -304,7 +323,7 @@ fn each_point_has_its_value_beside_it() {
         .map(|((x, y, _), text)| (plot.at(*x, *y), text.as_str()))
         .collect();
     let area = plot.area();
-    let placed = point_labels(&points, area, 10.0);
+    let placed = point_labels(&points, area, LABEL_SIZE);
     let indices: Vec<usize> = placed.iter().map(|(i, _)| *i).collect();
     assert_eq!(indices, [0, 1, 2], "a value per point: {placed:?}");
     for (i, spot) in &placed {
@@ -357,6 +376,25 @@ fn crowded_point_values_move_aside_or_drop_out() {
         .map(|(i, _)| i)
         .collect();
     assert_eq!(indices, [0, 2], "the middle one drops out");
+}
+
+/// A chart too small for any of the four spots still shows the newest
+/// value, moved inside the plot.
+#[test]
+fn the_newest_value_stays_inside_a_tiny_plot() {
+    let area = iced::Rectangle::new(iced::Point::ORIGIN, Size::new(40.0, LABEL_SIZE + 2.0));
+    let point = iced::Point::new(20.0, area.height / 2.0);
+    let placed = point_labels(&[(point, "18")], area, LABEL_SIZE);
+    let [(0, spot)] = placed.as_slice() else {
+        panic!("the newest shows: {placed:?}");
+    };
+    assert!(
+        spot.x >= area.x
+            && spot.y >= area.y
+            && spot.x + spot.width <= area.x + area.width
+            && spot.y + spot.height <= area.y + area.height,
+        "{spot:?} leaves {area:?}"
+    );
 }
 
 /// Two readings of one day share one date.

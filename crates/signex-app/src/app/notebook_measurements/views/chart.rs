@@ -27,8 +27,8 @@ pub(crate) enum Mark {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ChartLayout {
     pub(crate) points: Vec<(f32, f32, Mark)>,
-    /// Each point's value as the timeline's list writes it, without its
-    /// unit: `41.0`.
+    /// Each point's value as written, without its unit and its trailing
+    /// fractional zeros: `41`, `16.7`.
     pub(crate) readings: Vec<String>,
     pub(crate) limit: Option<f32>,
     pub(crate) computed: Option<f32>,
@@ -62,6 +62,21 @@ fn tick_text(value: f64, step: f64) -> String {
     }
     let digits = value.abs().log10().floor() - step.log10().floor() + 1.0;
     si::number(value, digits.clamp(1.0, 12.0) as u32)
+}
+
+/// A reading's value as written, without trailing fractional zeros, as the
+/// chart puts it by its point: `41.0` reads `41`, `16.70` reads `16.7`; a
+/// value with no `.` stays as written (`100`, `1e3`).
+pub(crate) fn point_value(written: &str) -> String {
+    if !written.contains('.') || written.contains(['e', 'E']) {
+        return written.to_string();
+    }
+    let trimmed = written.trim_end_matches('0').trim_end_matches('.');
+    if trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 /// The value a limit draws its line at: the bound a reading must not pass
@@ -127,7 +142,7 @@ pub(crate) fn layout(timeline: &Timeline) -> Option<ChartLayout> {
         .collect();
     let readings = dated
         .iter()
-        .map(|(_, _, entry, _)| entry.value_text.clone())
+        .map(|(_, _, entry, _)| point_value(&entry.value_text))
         .collect();
     let values = value_ticks(low, high)
         .into_iter()
@@ -182,7 +197,7 @@ const INSET: f32 = TS.body / 2.0;
 /// The trace is a little heavier than the limit and computed lines.
 const TRACE_WIDTH: f32 = HAIRLINE * 1.5;
 /// The axis values and dates.
-const LABEL_SIZE: f32 = TS.caption;
+pub(crate) const LABEL_SIZE: f32 = TS.caption;
 /// The room left of the value axis for its values.
 const VALUE_GUTTER: f32 = LABEL_SIZE * 3.5;
 /// The room under the time axis for its dates.
@@ -246,8 +261,8 @@ pub(crate) fn grid_rows(layout: &ChartLayout, plot: &Plot) -> Vec<f32> {
 /// draws it; when that spot leaves the area or covers a label already
 /// placed, it takes the first clear one of above-left, below-right and
 /// below-left. The newest value is placed first, so it always shows (at
-/// its first spot when none is clear); any other with no clear spot is
-/// left out.
+/// its first spot moved into the area when none is clear); any other with
+/// no clear spot is left out.
 pub(crate) fn point_labels(
     points: &[(Point, &str)],
     area: Rectangle,
@@ -276,12 +291,20 @@ pub(crate) fn point_labels(
             .find(|b| inside(b) && placed.iter().all(|(_, p)| apart(b, p)));
         match (clear, Some(i) == newest) {
             (Some(spot), _) => placed.push((i, *spot)),
-            (None, true) => placed.push((i, spots[0])),
+            (None, true) => placed.push((i, moved_into(spots[0], area))),
             (None, false) => {}
         }
     }
     placed.sort_by_key(|(i, _)| *i);
     placed
+}
+
+/// `spot` moved the least way into `area`; against its left and top edges
+/// when it is the larger.
+fn moved_into(spot: Rectangle, area: Rectangle) -> Rectangle {
+    let x = spot.x.min(area.x + area.width - spot.width).max(area.x);
+    let y = spot.y.min(area.y + area.height - spot.height).max(area.y);
+    Rectangle::new(Point::new(x, y), spot.size())
 }
 
 /// The four spots a value may take beside its point, in the order tried:
