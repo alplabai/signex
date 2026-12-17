@@ -176,9 +176,9 @@ fn checked_project(
     let missing_images = crate::images::missing_images_by_sheet(files, dir, sheets);
     let SheetLayouts {
         layouts,
-        frames_skipped,
+        frames_incomplete,
     } = erc_layouts(files, dir, sheets, notes);
-    let checks_left_out = rules_left_out || naming.is_none() || frames_skipped;
+    let checks_left_out = rules_left_out || naming.is_none() || frames_incomplete;
     let report = signex_erc::run_project(signex_erc::ProjectErcInput {
         sheets,
         project_paths: &project_paths,
@@ -207,10 +207,11 @@ fn checked_project(
     }
 }
 
-/// Each sheet's layout, and whether a sheet's frame checks were skipped.
+/// Each sheet's layout, and whether a sheet's frame checks were skipped or
+/// may be against the wrong frame (the run is then marked incomplete).
 struct SheetLayouts {
     layouts: HashMap<PathBuf, signex_erc::SheetLayout>,
-    frames_skipped: bool,
+    frames_incomplete: bool,
 }
 
 /// Each sheet's layout as drawn (#3665), by the helper Run ERC calls, its
@@ -218,12 +219,13 @@ struct SheetLayouts {
 /// built-ins. A template neither holds (an open library's in the app, a
 /// typo, a deleted file) is not guessed: that sheet has no border or title
 /// block to check, and a note names the sheet and the id, once each, in path
-/// order, so a CI run never skips those checks silently. A project file may
-/// replace a built-in of its id, so a sheet naming the stem of a file that
-/// could not be read, or any template when the folder cannot be listed, may
-/// be checked on a frame that is not the design's: that counts as skipped
-/// too (fail closed). A duplicate id (the first file wins) and a broken file
-/// no sheet names skip no check.
+/// order, so a CI run never skips those checks silently. The app finds a
+/// template by the id inside its file, and a project file can replace a
+/// built-in, so while any project template file cannot be read or the folder
+/// cannot be listed, a sheet that names a template may be checked on a frame
+/// that is not the design's: it is still checked, a note says so, and the run
+/// is marked incomplete (fail closed). A duplicate id with both files read
+/// (the first wins, as in the app) leaves every frame sure.
 fn erc_layouts(
     files: &dyn ProjectFiles,
     dir: &Path,
@@ -231,19 +233,23 @@ fn erc_layouts(
     notes: &mut Vec<String>,
 ) -> SheetLayouts {
     let read = crate::frames::read_frames_checked(files, dir, sheets, "ERC", notes);
-    let frame_unsure = read.listing_failed
-        || sheets.values().any(|sheet| {
-            (sheet.page_template.as_deref())
-                .is_some_and(|id| read.unread_stems.iter().any(|stem| stem == id))
-        });
-    let frames = read.frames;
+    let frames = &read.frames;
     let mut unfound: Vec<(&PathBuf, &str)> = sheets
         .iter()
         .filter(|(_, sheet)| frames.known_for_sheet(sheet).is_none())
         .filter_map(|(path, sheet)| Some((path, sheet.page_template.as_deref()?)))
         .collect();
     unfound.sort();
-    let frames_skipped = frame_unsure || !unfound.is_empty();
+    let mut unsure: Vec<(&PathBuf, &str)> = if read.is_unsure() {
+        (sheets.iter())
+            .filter(|(_, sheet)| frames.known_for_sheet(sheet).is_some())
+            .filter_map(|(path, sheet)| Some((path, sheet.page_template.as_deref()?)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    unsure.sort();
+    let frames_incomplete = !unfound.is_empty() || !unsure.is_empty();
     notes.extend(unfound.into_iter().map(|(path, id)| {
         format!(
             "ERC: sheet {} names frame template '{id}', which batch cannot find; \
@@ -251,10 +257,17 @@ fn erc_layouts(
             path.display()
         )
     }));
+    notes.extend(unsure.into_iter().map(|(path, id)| {
+        format!(
+            "ERC: sheet {} uses frame template '{id}'; batch could not read every project \
+             template, so its border and title-block findings may be against the wrong frame",
+            path.display()
+        )
+    }));
     let known = |sheet: &SchematicSheet| frames.known_for_sheet(sheet);
     SheetLayouts {
         layouts: signex_output::erc_layout::sheet_layouts(sheets, &known),
-        frames_skipped,
+        frames_incomplete,
     }
 }
 

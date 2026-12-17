@@ -31,16 +31,25 @@ pub(crate) fn read_project_frames(
     read_frames_checked(files, dir, sheets, label, notes).frames
 }
 
-/// The project's frame templates, and what of them could not be read: a
-/// project file can replace a built-in of the same id (as in the app), so a
-/// sheet naming an id whose file is unread may be drawn on the wrong frame.
+/// The project's frame templates, and what of them could not be read. The
+/// app finds a template by the id inside its file, and a project file can
+/// replace a built-in of the same id, so any file that is not read may be the
+/// frame a sheet names.
 #[derive(Debug, Default)]
 pub(crate) struct ProjectFrames {
     pub(crate) frames: FrameSet,
-    /// The file stems of the template files that could not be used.
-    pub(crate) unread_stems: Vec<String>,
+    /// The template files that could not be used.
+    pub(crate) unread_files: Vec<PathBuf>,
     /// The folder is there and cannot be listed: any file may be missing.
     pub(crate) listing_failed: bool,
+}
+
+impl ProjectFrames {
+    /// Whether a sheet that names a template may be drawn on a frame that is
+    /// not the design's.
+    pub(crate) fn is_unsure(&self) -> bool {
+        self.listing_failed || !self.unread_files.is_empty()
+    }
 }
 
 /// [`read_project_frames`], with what could not be read.
@@ -88,7 +97,7 @@ pub(crate) fn read_frames_checked(
                     "{label}: frame template {} cannot be used: {why}",
                     path.display()
                 ));
-                read.unread_stems.push(stem.to_string());
+                read.unread_files.push(path.to_path_buf());
             }
         }
     }

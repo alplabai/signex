@@ -48,7 +48,7 @@ fn the_frame_is_read_on_the_projects_templates() {
     let measured = erc_layouts(&files, Path::new("/work/p"), &sheets, &mut notes);
     let layouts = &measured.layouts;
 
-    assert!(!measured.frames_skipped, "every sheet's frame was found");
+    assert!(!measured.frames_incomplete, "every sheet's frame was found");
     assert_eq!(
         layouts[&PathBuf::from("/work/p/wide.snxsch")].inner_border,
         Some(Aabb::new(40.0, 40.0, 257.0, 170.0))
@@ -97,7 +97,7 @@ fn an_unresolved_template_leaves_only_the_frame_out() {
         &mut notes,
     );
     let layouts = &measured.layouts;
-    assert!(measured.frames_skipped);
+    assert!(measured.frames_incomplete);
 
     let layout = &layouts[&path];
     assert_eq!(layout.inner_border, None);
@@ -246,31 +246,55 @@ fn a_duplicate_template_id_is_said_and_keeps_exit_zero() {
     );
 }
 
-/// #4014: a template file that cannot be used, which no sheet draws on, leaves
-/// every check in: said, and no gap.
+/// The last line of an incomplete `erc` run (#4014).
+const INCOMPLETE: &str = "ERC: incomplete result, exit 1: the ERC did not check the whole design; \
+                          the lines above say what it left out";
+
+/// What batch says for a sheet checked on a frame it cannot be sure of.
+fn unsure(path: &str, id: &str) -> String {
+    format!(
+        "ERC: sheet {path} uses frame template '{id}'; batch could not read every project \
+         template, so its border and title-block findings may be against the wrong frame"
+    )
+}
+
+/// `outcome` exits 1, its first line has `first` in it, and it ends with
+/// `tail` then `INCOMPLETE`.
+fn assert_frame_gap(outcome: &crate::outcome::Outcome, first: &str, tail: &str) {
+    assert_eq!(
+        outcome.status,
+        crate::exit::ExitStatus::Failed,
+        "{:?}",
+        outcome.stderr
+    );
+    assert!(outcome.stderr[0].contains(first), "{:?}", outcome.stderr);
+    let lines = outcome.stderr.len();
+    assert!(lines >= 3, "{:?}", outcome.stderr);
+    assert_eq!(outcome.stderr[lines - 2], tail);
+    assert_eq!(outcome.stderr[lines - 1], INCOMPLETE);
+}
+
+/// #4014: the app reads a template file's own id, so any project template
+/// file batch cannot read may be the one that replaces the template a sheet
+/// names, whatever its file name. Fail closed (delta review of 36119e5c3,
+/// item 1, reversing this test's earlier "no gap"): the run is marked
+/// incomplete and says which sheet's frame is unsure.
 #[test]
-fn an_unused_broken_template_is_said_and_keeps_exit_zero() {
+fn any_unreadable_template_marks_a_named_frame_unsure() {
     let outcome = frame_run("iso_a4_landscape", |files| {
         files.with("/work/p/templates/frames/broken.snxsht", "not a template")
     });
 
-    assert_eq!(
-        outcome.status,
-        crate::exit::ExitStatus::Clean,
-        "{:?}",
-        outcome.stderr
-    );
-    assert_eq!(outcome.stderr.len(), 1, "{:?}", outcome.stderr);
-    assert!(
-        outcome.stderr[0].contains("cannot be used"),
-        "{:?}",
-        outcome.stderr
+    assert_frame_gap(
+        &outcome,
+        "cannot be used",
+        &unsure("/work/p/root.snxsch", "iso_a4_landscape"),
     );
 }
 
 /// #4014: a project template file may replace a built-in of the same id, as
 /// in the app; one that cannot be read leaves the sheet that names that id
-/// on a frame that is not the design's, so the run exits 1.
+/// on a frame that may not be the design's, so the run exits 1.
 #[test]
 fn a_broken_template_shadowing_a_built_in_id_exits_one() {
     let outcome = frame_run("iso_a4_landscape", |files| {
@@ -280,16 +304,25 @@ fn a_broken_template_shadowing_a_built_in_id_exits_one() {
         )
     });
 
-    assert_eq!(
-        outcome.status,
-        crate::exit::ExitStatus::Failed,
-        "{:?}",
-        outcome.stderr
+    assert_frame_gap(
+        &outcome,
+        "cannot be used",
+        &unsure("/work/p/root.snxsch", "iso_a4_landscape"),
     );
-    assert!(
-        outcome.stderr[0].contains("cannot be used"),
-        "{:?}",
-        outcome.stderr
+}
+
+/// #4014: a renamed copy (`acme_a4.snxsht` carrying a built-in's id) that
+/// cannot be read may replace that built-in, so the run exits 1.
+#[test]
+fn a_broken_renamed_copy_marks_the_frame_unsure() {
+    let outcome = frame_run("iso_a4_landscape", |files| {
+        files.with("/work/p/templates/frames/acme_a4.snxsht", "not a template")
+    });
+
+    assert_frame_gap(
+        &outcome,
+        "cannot be used",
+        &unsure("/work/p/root.snxsch", "iso_a4_landscape"),
     );
 }
 
@@ -302,17 +335,14 @@ fn an_unlistable_frame_folder_is_a_gap_for_any_named_template() {
     let builtin = frame_run("iso_a4_landscape", |files| files.unlistable(folder));
     let project = frame_run("acme_wide", |files| files.unlistable(folder));
 
-    for outcome in [&builtin, &project] {
-        assert_eq!(
-            outcome.status,
-            crate::exit::ExitStatus::Failed,
-            "{:?}",
-            outcome.stderr
-        );
-    }
-    assert!(
-        builtin.stderr[0].contains("cannot be listed"),
-        "{:?}",
-        builtin.stderr
+    assert_frame_gap(
+        &builtin,
+        "cannot be listed",
+        &unsure("/work/p/root.snxsch", "iso_a4_landscape"),
+    );
+    assert_frame_gap(
+        &project,
+        "cannot be listed",
+        &skipped("/work/p/root.snxsch", "acme_wide"),
     );
 }
