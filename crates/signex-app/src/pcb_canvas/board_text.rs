@@ -146,13 +146,10 @@ pub(super) fn paint_texts(
     // Seen from below (#2394) a text turns the other way and its mirror
     // flips, as its board geometry does.
     let from_below = camera.rotation().is_mirrored();
-    for text in texts {
-        let Some(placed) = place(text, camera, view) else {
-            continue;
-        };
+    for (text, placed, content) in drawn_texts(texts, camera, view) {
         let color = colour_of(&mut colours, paint, text.layer);
         let glyphs = canvas::Text {
-            content: text.content.clone(),
+            content: content.to_string(),
             position: Point::ORIGIN,
             color,
             size: iced::Pixels(placed.size_px),
@@ -202,14 +199,64 @@ pub(super) fn place(
         return None;
     }
     let anchor = camera.world_to_screen(Point::new(text.position[0], text.position[1]));
+    let placed = ScreenText { anchor, size_px };
+    view.intersects(&extent(text, placed)).then_some(placed)
+}
+
+/// A screen box that holds `text` at `placed` whatever its angle.
+fn extent(text: &FootprintTextInput, placed: ScreenText) -> Rectangle {
     // Generous: a monospace em is wider than its glyph advance.
-    let reach = size_px * (text.content.chars().count() as f32 + 1.0);
-    let extent = Rectangle::new(
-        Point::new(anchor.x - reach, anchor.y - reach),
+    let reach = placed.size_px * (text.content.chars().count() as f32 + 1.0);
+    Rectangle::new(
+        Point::new(placed.anchor.x - reach, placed.anchor.y - reach),
         Size::new(2.0 * reach, 2.0 * reach),
-    );
-    view.intersects(&extent)
-        .then_some(ScreenText { anchor, size_px })
+    )
+}
+
+/// The texts painted into a layer covering `view`, each with its place and
+/// the content drawn. A text past the glyph atlas limit is drawn as vector
+/// outlines, so it spends the same per-frame oversize budget as sheet text
+/// (#2728): texts in the viewport ahead of those in the pan margin, past the
+/// count left out, past the length bound cut.
+pub(super) fn drawn_texts<'t>(
+    texts: &'t [FootprintTextInput],
+    camera: &BoardCamera,
+    view: Rectangle,
+) -> Vec<(&'t FootprintTextInput, ScreenText, &'t str)> {
+    use crate::oversize_text::{OversizeBudget, Reach, viewport_of};
+
+    let placed: Vec<Option<ScreenText>> =
+        texts.iter().map(|text| place(text, camera, view)).collect();
+    let viewport = viewport_of(view);
+    let oversize: Vec<Option<(&str, Reach)>> = texts
+        .iter()
+        .zip(&placed)
+        .map(|(text, placed)| {
+            let placed = (*placed)?;
+            if text_raster(placed.size_px, ATLAS_TEXT_LIMIT_PX) != TextRaster::Oversize {
+                return None;
+            }
+            let reach = if viewport.intersects(&extent(text, placed)) {
+                Reach::Viewport
+            } else {
+                Reach::Margin
+            };
+            Some((text.content.as_str(), reach))
+        })
+        .collect();
+    let admitted = OversizeBudget::default().admit_all(&oversize);
+    texts
+        .iter()
+        .zip(placed)
+        .zip(oversize.iter().zip(admitted))
+        .filter_map(|((text, placed), (oversize, admitted))| {
+            let content = match oversize {
+                Some(_) => admitted?,
+                None => text.content.as_str(),
+            };
+            Some((text, placed?, content))
+        })
+        .collect()
 }
 
 /// The canvas font of `face` (#2868): Iosevka or the interface face, bold
