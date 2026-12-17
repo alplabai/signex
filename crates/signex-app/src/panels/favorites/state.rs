@@ -3,7 +3,7 @@
 //! folded. The list is a user preference: starring is saved to `prefs.json`
 //! and is not an undo step.
 
-use crate::fonts::{FavoriteComponent, FavoritesStore};
+use crate::fonts::{FavoriteComponent, FavoritesStore, is_same_row};
 use crate::library::state::ComponentsPanelRowKey;
 
 #[derive(Debug, Clone, Default)]
@@ -29,8 +29,10 @@ impl Favorites {
         }
     }
 
+    /// Whether `key`'s row is starred, under any spelling of its library's
+    /// path (#3549).
     pub fn is_starred(&self, key: &ComponentsPanelRowKey) -> bool {
-        self.list.iter().any(|f| f.key == *key)
+        self.list.iter().any(|f| is_same_row(&f.key, key))
     }
 
     /// Star `favorite`, or unstar it when its row is starred already.
@@ -43,8 +45,8 @@ impl Favorites {
     /// Unstar `key`; whether it was starred.
     pub fn remove(&mut self, key: &ComponentsPanelRowKey) -> bool {
         let before = self.list.len();
-        self.list.retain(|f| f.key != *key);
-        if self.hovered.as_ref() == Some(key) {
+        self.list.retain(|f| !is_same_row(&f.key, key));
+        if self.hovered.as_ref().is_some_and(|h| is_same_row(h, key)) {
             self.hovered = None;
         }
         self.list.len() != before
