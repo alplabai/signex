@@ -500,15 +500,12 @@ pub(super) async fn run_compile(
 
 /// Say in Messages that `outcome`'s compile panicked, with the panic's
 /// text: once, as the compile lands in `update`, since signex-notebook
-/// logs nothing (#3080).
+/// logs nothing (#3080). The line carries the hint alone ("the compiler
+/// stopped with: …"), so the panic text fits the record's length cut.
 fn log_panicked_compile(outcome: &CompileOutcome) {
     let panics = outcome.status.problems.iter();
     for problem in panics.filter(|problem| problem.message == signex_notebook::PANICKED_NOTEBOOK) {
-        crate::diagnostics::log_warning(format!(
-            "[notebook] {}: {}",
-            problem.message,
-            problem.hints.join("; ")
-        ));
+        crate::diagnostics::log_warning(format!("[notebook] {}", problem.hints.join("; ")));
     }
 }
 
