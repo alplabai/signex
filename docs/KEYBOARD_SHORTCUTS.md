@@ -407,9 +407,10 @@ revision, each unsaved Component row with its edit count, working copy and
 typed text, and the sketch copy a board has not taken). When the write saves,
 an edit made since (a newly unsaved file, a moved revision, a Component row
 newly unsaved or edited further, a changed board sketch copy) opens the Exit
-confirm again;
-work unchanged since the mark is not asked about again, so Discard All does
-not loop (#3991).
+confirm again; work unchanged since the mark is not asked about again, so
+Discard All does not loop (#3991). Before that check the resumed quit first
+commits a value still typed in a box and is held while a rename, delete or
+rewrite runs, as any quit is.
 While Preferences is open, a save that lands, Discard & Close or Reload from
 disk clears the kept draft. Once the main window has closed there is nobody to
 ask: a write that fails then is logged and Signex exits.

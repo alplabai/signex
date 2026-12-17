@@ -72,7 +72,8 @@ impl Signex {
     /// The main window stayed usable during the wait: an edit made then
     /// opens the Exit confirm again instead of being lost (#3991). Work
     /// unchanged since the wait started is not asked about again, so a
-    /// Discard All does not loop.
+    /// Discard All does not loop. As any quit, it first commits typed values
+    /// and is held (the pending system quit cancelled) while a path op runs.
     pub(crate) fn resume_quit_after_keymap_write(&mut self) -> Task<Message> {
         if !self.ui_state.main_window_opened {
             self.ui_state.quit_wait_unsaved = None;
