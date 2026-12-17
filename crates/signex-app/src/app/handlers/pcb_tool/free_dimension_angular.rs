@@ -67,40 +67,44 @@ impl Signex {
     /// kept when it is straight (and the second not parallel to the
     /// first), else said why; or the arc, which places the dimension.
     pub(super) fn angular_dimension_clicked(&mut self, at: Point) {
-        let (Some(board), Some(session)) = (self.active_pcb(), self.own_board_tool()) else {
-            return;
-        };
-        let checked = match session.points[..] {
-            [] => draw::angular_edge(board, at).map(|_| None),
-            [first] => draw::angular_edges(board, first, at).map(|_| None),
-            [first, second, ..] => {
-                let Some(layer) = self.active_board_layer() else {
-                    return;
-                };
-                let base = self.tool_dimension_defaults();
-                let defaults = &self.interaction_state.pcb_tool_defaults;
-                let clicks = (first, second, at);
-                defaults
-                    .angular_dimension(board, &base, &mut app_ids(), clicks, layer)
-                    .map(Some)
+        angular_dimension_clicked(self, at)
+    }
+}
+
+fn angular_dimension_clicked(app: &mut Signex, at: Point) {
+    let (Some(board), Some(session)) = (app.active_pcb(), app.own_board_tool()) else {
+        return;
+    };
+    let checked = match session.points[..] {
+        [] => draw::angular_edge(board, at).map(|_| None),
+        [first] => draw::angular_edges(board, first, at).map(|_| None),
+        [first, second, ..] => {
+            let Some(layer) = app.active_board_layer() else {
+                return;
+            };
+            let base = app.tool_dimension_defaults();
+            let defaults = &app.interaction_state.pcb_tool_defaults;
+            let clicks = (first, second, at);
+            defaults
+                .angular_dimension(board, &base, &mut app_ids(), clicks, layer)
+                .map(Some)
+        }
+    };
+    match checked {
+        Ok(None) => {
+            if let Some(session) = app.own_board_tool_mut() {
+                session.points.push(at);
             }
-        };
-        match checked {
-            Ok(None) => {
-                if let Some(session) = self.own_board_tool_mut() {
-                    session.points.push(at);
-                }
+        }
+        Ok(Some(dimension)) => {
+            if let Some(session) = app.own_board_tool_mut() {
+                session.points.clear();
             }
-            Ok(Some(dimension)) => {
-                if let Some(session) = self.own_board_tool_mut() {
-                    session.points.clear();
-                }
-                self.place_dimension(DimensionKind::Angular, dimension);
-            }
-            Err(why) => {
-                let note = t!(self.ui_state.i18n, refusal_note(why)).into_string();
-                self.note_board_tool(note);
-            }
+            app.place_dimension(DimensionKind::Angular, dimension);
+        }
+        Err(why) => {
+            let note = t!(app.ui_state.i18n, refusal_note(why)).into_string();
+            app.note_board_tool(note);
         }
     }
 }
