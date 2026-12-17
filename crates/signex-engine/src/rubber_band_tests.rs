@@ -1848,7 +1848,7 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     // closure oracle reads the plain nets, so it still holds such a pin; the
     // strict net equality below leaves out just that pin (counted, bounded).
     let (dot_terminals, dot_pins, dot_spots) = plain_pin_dot_pins(&sheet, plain.document(), &items);
-    // A wire that could not be carried whole moved plainly: it carries
+    // A wire none of whose points could be carried moved plainly: it carries
     // nothing, so it bridges nothing.
     let mut carried = selected_wire_ids(&items);
     if let Some(record) = &record {
