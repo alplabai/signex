@@ -32,6 +32,7 @@ pub use badge_menu::{BadgeMenu, badge_menu_list};
 pub use probe::NotebookProbe;
 pub use read::FileReferences;
 pub(crate) use read::{file_references, of_text, read_design};
+pub(crate) use status::NotebookStatus;
 
 use crate::app::agent::Origin;
 use crate::app::command::CommandArgs;

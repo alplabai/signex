@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use signex_i18n::{I18n, ids, t};
 use signex_notebook::{BadgeTarget, badge_of};
 use signex_types::schematic::{
     HAlign, Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol, VAlign,
@@ -15,7 +16,11 @@ use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::{add_project, app_workspace};
 use crate::app::selection_request::SelectionRequest;
 use crate::app::{Message, Signex};
+use crate::dock::DockMessage;
+use crate::panels::annotations::{NotebookFile, NotebookScan};
+use crate::panels::{AnnotationsMsg, PanelMsg};
 use crate::schematic_runtime::notebook_badges::NotebookBadges;
+use crate::status_bar::NotebookReadout;
 use crate::tab_bar::TabMessage;
 
 const DIR: &str = "/w/notebook-status";
@@ -57,7 +62,8 @@ fn label(text: &str, x: f64) -> Label {
 }
 
 /// The sheet with R7, C9 and two +3V3 labels open in the main window, the
-/// project's notebook read with its badges on.
+/// project's notebook read with its badges on. The segment is not worked
+/// out yet: an update, or [`Signex::sync_notebook_status`], does that.
 fn app() -> (Signex, iced::window::Id) {
     let mut app = app_workspace(DIR, &["a.snxsch"]);
     let id = app.document_state.projects[0].id;
@@ -75,6 +81,9 @@ fn app() -> (Signex, iced::window::Id) {
     let badges = signex_notebook::badges([("design.snxnbk", blocks.as_slice())]);
     let state = &mut app.ui_state.annotations;
     state.target = Some((id, PathBuf::from(DIR)));
+    // A read has landed, so an update reading the same project again keeps
+    // the badges meanwhile.
+    state.scan = Some(Arc::new(NotebookScan::default()));
     state.badge_marks = Arc::new(NotebookBadges::from_badges(&badges));
     state.badges = Arc::new(badges);
     let window = iced::window::Id::unique();
@@ -82,11 +91,18 @@ fn app() -> (Signex, iced::window::Id) {
     (app, window)
 }
 
+/// Select the part `id` on the canvas, as a click would, without an update.
 fn select(app: &mut Signex, id: u128) {
     app.interaction_state.canvas.selected = vec![SelectedItem::new(
         uuid::Uuid::from_u128(id),
         SelectedKind::Symbol,
     )];
+}
+
+/// [`select`], then the segment worked out as the update after it does.
+fn select_settled(app: &mut Signex, id: u128) {
+    select(app, id);
+    app.sync_notebook_status();
 }
 
 /// The bar's texts, without Fluent's isolation marks.
@@ -103,7 +119,7 @@ const SELECTED_R7: &str = "Selected R7 · 3 notebook blocks";
 #[test]
 fn the_bar_counts_the_selected_parts_blocks_and_the_sheets_badges() {
     let (mut app, window) = app();
-    select(&mut app, R7);
+    select_settled(&mut app, R7);
     let texts = bar_texts(&app, window);
     for expected in [SELECTED_R7, SUMMARY] {
         assert!(
@@ -116,7 +132,7 @@ fn the_bar_counts_the_selected_parts_blocks_and_the_sheets_badges() {
 #[test]
 fn a_part_the_notebook_does_not_name_leaves_only_the_summary() {
     let (mut app, window) = app();
-    select(&mut app, C9);
+    select_settled(&mut app, C9);
     let texts = bar_texts(&app, window);
     assert!(texts.iter().any(|t| t == SUMMARY), "{texts:?}");
     assert!(
@@ -129,12 +145,13 @@ fn a_part_the_notebook_does_not_name_leaves_only_the_summary() {
 fn hidden_badges_leave_the_summary_out() {
     let (mut app, window) = app();
     app.ui_state.annotations.badges_hidden = true;
-    select(&mut app, R7);
+    select_settled(&mut app, R7);
     let texts = bar_texts(&app, window);
     assert!(texts.iter().any(|t| t == SELECTED_R7), "{texts:?}");
     assert!(!texts.iter().any(|t| t == SUMMARY), "{texts:?}");
 
     app.interaction_state.canvas.selected.clear();
+    app.sync_notebook_status();
     assert!(app.status_notebook(window).is_none(), "nothing to say");
 }
 
@@ -146,6 +163,7 @@ fn a_project_with_no_notebook_has_no_summary() {
     let state = &mut app.ui_state.annotations;
     state.badges = Arc::default();
     state.badge_marks = Arc::default();
+    app.sync_notebook_status();
     assert!(app.status_notebook(window).is_none());
     let texts = bar_texts(&app, window);
     assert!(
@@ -165,6 +183,7 @@ fn a_sheet_with_no_badged_part_or_net_has_no_summary() {
     let state = &mut app.ui_state.annotations;
     state.badge_marks = Arc::new(NotebookBadges::from_badges(&badges));
     state.badges = Arc::new(badges);
+    app.sync_notebook_status();
     assert!(app.status_notebook(window).is_none());
 }
 
@@ -176,7 +195,7 @@ fn a_sheet_of_another_project_says_nothing() {
     let (mut app, window) = app();
     let other = crate::app::ProjectId::test_id(9_999);
     app.ui_state.annotations.target = Some((other, PathBuf::from("/w/other")));
-    select(&mut app, R7);
+    select_settled(&mut app, R7);
     assert!(app.status_notebook(window).is_none());
 }
 
@@ -197,7 +216,9 @@ fn select_all_on_tab(app: &mut Signex, window: iced::window::Id, index: usize) {
 
 /// Properties ▸ Design notes lists the read project's blocks only on that
 /// project's sheets: a part of another project's sheet that has the same
-/// designator shows none.
+/// designator shows none. The switch to that sheet is the tab switch
+/// alone: the update around it would also move the notebook read to the
+/// other project, which clears the badges on its own.
 #[test]
 fn design_notes_list_the_read_projects_blocks_only_on_its_sheets() {
     let (mut app, window) = app();
@@ -215,11 +236,107 @@ fn design_notes_list_the_read_projects_blocks_only_on_its_sheets() {
     select_all_on_tab(&mut app, window, 0);
     assert_eq!(design_notes_of_r7(&app), 3, "the read project's R7");
 
-    select_all_on_tab(&mut app, window, 1);
-    assert!(
-        (app.document_view.panel_ctx.selected_uuid)
-            .is_some_and(|id| id == uuid::Uuid::from_u128(other_r7)),
+    app.document_state.active_tab = 1;
+    app.sync_active_tab();
+    let r7 = SelectedItem::new(uuid::Uuid::from_u128(other_r7), SelectedKind::Symbol);
+    app.replace_selection(vec![r7]);
+    assert_eq!(
+        app.document_view.panel_ctx.selected_uuid,
+        Some(uuid::Uuid::from_u128(other_r7)),
         "the other project's R7 is selected"
     );
+    assert!(
+        app.ui_state.annotations.target.as_ref().map(|t| t.0)
+            == Some(app.document_state.projects[0].id),
+        "the read is still the first project's"
+    );
     assert_eq!(design_notes_of_r7(&app), 0, "not the read project's blocks");
+}
+
+/// The selection-blocks text of `window`'s kept notebook segment, without
+/// Fluent's isolation marks.
+fn kept_selection(app: &Signex, window: iced::window::Id) -> Option<String> {
+    let kept = app.ui_state.annotations.status_bars.get(&window)?;
+    let selection = kept.readout.as_ref()?.selection.clone()?;
+    Some(
+        selection
+            .into_string()
+            .replace(['\u{2068}', '\u{2069}'], ""),
+    )
+}
+
+/// #3946: the bar draws the segment kept in the Model; laying it out does
+/// not work it out again.
+#[test]
+fn the_bar_draws_the_kept_notebook_segment() {
+    let (mut app, window) = app();
+    select_settled(&mut app, R7);
+    let i18n = I18n::en_us();
+    let kept = (app.ui_state.annotations.status_bars.get_mut(&window)).expect("worked out");
+    kept.readout = Some(NotebookReadout {
+        selection: Some(t!(
+            i18n, ids::NOTEBOOK_STATUS_SELECTION_BLOCKS,
+            "name" => "Q99", "count" => 42
+        )),
+        badges: None,
+    });
+    let texts = bar_texts(&app, window);
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "Selected Q99 · 42 notebook blocks"),
+        "{texts:?}"
+    );
+    assert!(!texts.iter().any(|t| t == SELECTED_R7), "{texts:?}");
+}
+
+/// #3946: a selection made through `update` works the segment out again.
+#[test]
+fn a_selection_change_works_the_segment_out_again() {
+    let (mut app, window) = app();
+    select(&mut app, R7);
+    let _ = app.update(Message::Selection(SelectionRequest::StoreSlot { slot: 0 }));
+    select(&mut app, C9);
+    let _ = app.update(Message::Selection(SelectionRequest::StoreSlot { slot: 1 }));
+    assert_eq!(kept_selection(&app, window), None, "C9 has no blocks");
+
+    let _ = app.update(Message::Selection(SelectionRequest::RecallSlot { slot: 0 }));
+    assert_eq!(kept_selection(&app, window).as_deref(), Some(SELECTED_R7));
+    let _ = app.update(Message::Selection(SelectionRequest::RecallSlot { slot: 1 }));
+    assert_eq!(kept_selection(&app, window), None, "C9 again");
+}
+
+/// #3946: a notebook read that lands works the segment out again.
+#[test]
+fn a_notebook_read_that_lands_works_the_segment_out_again() {
+    let (mut app, window) = app();
+    select(&mut app, R7);
+    let _ = app.update(Message::noop());
+    assert_eq!(kept_selection(&app, window).as_deref(), Some(SELECTED_R7));
+
+    let text = "#annotation(kind: \"note\", title: \"Rail\")[#component(\"R7\")]\n";
+    let (annotations, problems) = signex_notebook::scan(text);
+    let scan = NotebookScan {
+        folder_found: true,
+        files: vec![NotebookFile {
+            path: PathBuf::from(DIR).join("notebook/design.snxnbk"),
+            label: "notebook/design.snxnbk".into(),
+            annotations,
+            problems,
+            read_error: None,
+        }],
+        ..NotebookScan::default()
+    };
+    let generation = app.ui_state.annotations.generation;
+    let landed = AnnotationsMsg::Scanned {
+        generation,
+        result: Arc::new(Ok(scan)),
+    };
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::Annotations(
+        landed,
+    ))));
+    assert_eq!(
+        kept_selection(&app, window).as_deref(),
+        Some("Selected R7 · 1 notebook block")
+    );
 }
