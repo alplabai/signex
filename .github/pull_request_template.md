@@ -6,6 +6,16 @@ Brief description of what this PR does and why.
 
 -
 
+## Per-issue record (batch PRs)
+
+A PR that closes more than one issue fills one row per issue; a single-issue
+PR can delete this section. "None" when an issue changes no existing
+behaviour. Rules: [CONTRIBUTING.md](../CONTRIBUTING.md#batch-prs-one-record-per-issue).
+
+| Issue | Where it touches | Behaviour changes (and what allows each) | Tests |
+|---|---|---|---|
+| #N | crates / files or editor area | None | test names |
+
 ## License compliance (issue #62)
 
 - [ ] This is original work, or derived only from sources whose licence I read
