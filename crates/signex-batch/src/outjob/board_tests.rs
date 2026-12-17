@@ -541,10 +541,15 @@ fn a_board_with_a_failed_fill_is_refused_naming_the_pour() {
     let outcome = run_p(&files);
 
     assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
-    let said = stderr(&outcome);
+    let said = stderr(&outcome).replace(['\u{2068}', '\u{2069}'], "");
     assert!(said.contains("Fab: "), "{said}");
-    let named = format!("{} (hatch)", Uuid::from_u128(FAILED_POUR));
+    // The pour by id, its reason in the catalog's words (#4012 review).
+    let named = format!("pour {}", Uuid::from_u128(FAILED_POUR));
     assert!(said.contains(&named), "{said}");
+    assert!(
+        said.contains("its hatch is finer than the board geometry can draw"),
+        "{said}"
+    );
     nothing_written(&files);
 }
 

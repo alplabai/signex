@@ -3,15 +3,18 @@
 //! (the golden was written by the code before the refusal existed).
 
 use pcb_geom::{FailedFill, Unfilled};
-use signex_i18n_ids::ids;
+use signex_i18n_ids::{Arg, Translatable, ids};
+use signex_types::output_job::GerberSettings;
 use signex_types::pcb::{PcbBoard, Zone};
+use signex_types::pcb_panel::BoardPanel;
+use signex_types::project::FabOutputKinds;
 use signex_types::zone_pour::POUR_FILL;
 use signex_types::zone_pour_shape::PourFillMode;
 use uuid::Uuid;
 
 use super::fixture::{fixture_board, p};
 use super::{FabError, FabExtras, FabNote, FabOptions, FabSet, golden_path, zone};
-use crate::fab::{OdbForm, generate, refused_message};
+use crate::fab::{BuildProblem, BuildRequest, OdbForm, build_files, generate, refused_message};
 
 /// A pour of `net` on `layer` over `(x0, y0)..(x1, y1)` mm.
 fn pour(n: u128, net: (u32, &str), layer: &str, rect: (f64, f64, f64, f64)) -> Zone {
@@ -146,8 +149,11 @@ fn a_failed_hatch_pour_alone_refuses_and_is_named_with_its_reason() {
         .args()
         .into_iter()
         .find(|(name, _)| *name == "pours");
-    let named = format!("{} (hatch)", Uuid::from_u128(94));
-    assert_eq!(pours.map(|(_, arg)| arg), Some(named.as_str().into()));
+    // The reason is the catalog's words (a nested message), not a token.
+    let named = Translatable::new(ids::FAB_OUTPUTS_POUR_NOT_FILLED)
+        .arg("pour", Uuid::from_u128(94).to_string())
+        .arg("reason", "hatch");
+    assert_eq!(pours.map(|(_, arg)| arg), Some(Arg::from(named)));
 }
 
 /// The case that passed silently: another zone holds copper, so the set
@@ -241,4 +247,61 @@ fn a_fill_that_computed_and_holds_no_copper_is_no_failure() {
     assert!(fills.of(3).is_some_and(|f| f.pieces.is_empty()), "empty");
     assert!(FabExtras::of_board(&board).failed_fills.is_empty());
     assert!(generated(&board, &all()).is_ok());
+}
+
+/// [`poured_board`] with a failed hatch pour on the top copper.
+fn with_failed_top_pour() -> PcbBoard {
+    let mut board = poured_board();
+    board.zones.push(too_fine(pour(
+        94,
+        (2, "VCC"),
+        "TopCopper",
+        (1.0, 1.0, 4.0, 4.0),
+    )));
+    board
+}
+
+/// Gerber alone, writing the images `layers` names.
+fn gerber_of(layers: &[&str]) -> FabOptions {
+    let mut options = only(|o| o.gerber = true);
+    options.gerber_settings = GerberSettings {
+        layers: Some(layers.iter().map(|id| id.to_string()).collect()),
+        ..GerberSettings::default()
+    };
+    options
+}
+
+/// Review of #4012: a Gerber set is refused only when it writes the copper
+/// layer of a failed pour; a set of silk and mask, or of other copper,
+/// holds nothing the pour would have changed.
+#[test]
+fn a_gerber_set_is_refused_only_when_it_writes_the_failed_pours_layer() {
+    let board = with_failed_top_pour();
+    let refusal = Err(FabError::PourFillsFailed(vec![failed(94, Unfilled::Hatch)]));
+    let silk_and_mask = generated(&board, &gerber_of(&["legend-top", "soldermask-top"]));
+    assert!(silk_and_mask.is_ok(), "{silk_and_mask:?}");
+    let bottom = generated(&board, &gerber_of(&["copper-bottom", "profile"]));
+    assert!(bottom.is_ok(), "{bottom:?}");
+    assert_eq!(generated(&board, &gerber_of(&["copper-top"])), refusal);
+    assert_eq!(generated(&board, &gerber_of(&["copper"])), refusal);
+}
+
+/// Review of #4012: a whole-panel set names each failed pour once, by the
+/// board's own id, not once per copy by the copy's id.
+#[test]
+fn a_panel_refusal_names_each_pour_of_the_board_once() {
+    let mut board = with_failed_top_pour();
+    board.options.panel = Some(BoardPanel::default());
+    let kinds = FabOutputKinds::default();
+    let gerber = GerberSettings::default();
+    let request = BuildRequest {
+        kinds: &kinds,
+        name: "fab",
+        whole_panel: true,
+        designator_standard: None,
+        gerber: &gerber,
+    };
+    let refused = build_files(board, &request).err();
+    let want = FabError::PourFillsFailed(vec![failed(94, Unfilled::Hatch)]);
+    assert_eq!(refused, Some(BuildProblem::Refused(want)));
 }

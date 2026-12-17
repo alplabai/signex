@@ -200,6 +200,11 @@ impl Signex {
                 return;
             }
             CompareFailure::NotFound(_) => return,
+            CompareFailure::PourFillsFailed { path, failed } => {
+                let text = run::pours_failure(path, failed).render(&self.ui_state.i18n);
+                log::error!(target: crate::app::gerber_read::TARGET, "{text}");
+                return;
+            }
         };
         let text = Translatable::new(id)
             .arg("board", file_name(path))

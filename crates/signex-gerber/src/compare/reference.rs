@@ -3,18 +3,21 @@
 //! package reader. One exporter, one frame, one reader.
 
 use pcb_geom::Shape;
-use signex_output::fab::{FabExtras, FabFileKind, FabOptions, generate};
+use signex_output::fab::{FabError, FabExtras, FabFileKind, FabOptions, generate};
 use signex_types::pcb::PcbBoard;
 
+use super::CompareRefusal;
 use crate::package::{Package, assemble};
 use crate::{FileFunction, Polarity, read_file};
 
 /// The file-name stem of the reference files; never written anywhere.
 const REFERENCE_NAME: &str = "compare";
 
-/// The board's images read back, or `None` when the exporter refuses the
-/// board (it has no outline).
-pub(super) fn of_board(board: &PcbBoard) -> Option<Package> {
+/// The board's images read back; `Ok(None)` when the exporter refuses the
+/// board for another reason (no outline), and the refusal when a pour's
+/// fill could not be computed (#4012): images without that pour's copper
+/// are no reference.
+pub(super) fn of_board(board: &PcbBoard) -> Result<Option<Package>, CompareRefusal> {
     // Every output off but the images and the drill files. Starting from
     // `all` keeps this compiling when an output kind is added.
     let mut options = FabOptions::all(REFERENCE_NAME);
@@ -22,7 +25,13 @@ pub(super) fn of_board(board: &PcbBoard) -> Option<Package> {
     options.test_netlist = false;
     options.ipc2581 = false;
     options.odb = None;
-    let set = generate(board, &FabExtras::of_board(board), &options).ok()?;
+    let set = match generate(board, &FabExtras::of_board(board), &options) {
+        Ok(set) => set,
+        Err(FabError::PourFillsFailed(failed)) => {
+            return Err(CompareRefusal::PourFillsFailed(failed));
+        }
+        Err(_) => return Ok(None),
+    };
     let files = set
         .files
         .iter()
@@ -34,7 +43,7 @@ pub(super) fn of_board(board: &PcbBoard) -> Option<Package> {
         })
         .map(|file| read_file(&file.name, file.contents.as_bytes()))
         .collect();
-    Some(assemble(files))
+    Ok(Some(assemble(files)))
 }
 
 /// How many copper layers the board has: the highest copper number of its

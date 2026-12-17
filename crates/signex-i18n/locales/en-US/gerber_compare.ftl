@@ -27,6 +27,9 @@ gerber-compare-pick-button = Pick a board…
 gerber-compare-pick-title = Pick the board to compare with
 gerber-compare-failed-read = Gerber Viewer: the board { $board } could not be read ({ $why }); nothing was compared.
 gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board { -brand-name } can read ({ $why }); nothing was compared.
+# #4012: the board's copper cannot be drawn; $pours is the list of
+# fab-outputs-pour-not-filled items.
+gerber-compare-failed-pours = Gerber Viewer: the copper of { $count } pour(s) of { $board } could not be computed, so nothing was compared: { $pours }. Fix each pour, then compare again.
 
 ## The blue banner when the board was saved after the package was written.
 ## $saved and $written are local times.

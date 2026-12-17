@@ -533,6 +533,14 @@ but holds no copper (it lies outside the board outline, or other copper
 takes all of it) is no failure either. The fabrication outputs refuse a
 board with a failed fill (`docs/FABRICATION_OUTPUTS.md`, "Refusals").
 
+A pocket whose depth the stack cannot place (`ZoneFills::unresolved_pockets`,
+#3206) is no failed fill either, and leaves the run as it was. The fill
+computes under a fail-safe rule: the pocket takes the copper of every
+layer, so a pour holds less copper than it might and never copper where the
+pocket cuts, and less copper can make no short. The check measures that
+copper as the outputs write it. Only the canvas's Messages say such a
+pocket today, once per board.
+
 Solid zones (Fill, Solid Region) are still no
 `Clearance` or `Short` party; the islands a pour keeps that join nothing are
 not reported.

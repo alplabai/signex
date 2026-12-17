@@ -58,6 +58,8 @@ define_ids! {
     FAB_OUTPUTS_GERBER_UNKNOWN_LAYERS = "fab-outputs-gerber-unknown-layers";
     FAB_OUTPUTS_GERBER_FORMAT_NARROW = "fab-outputs-gerber-format-narrow";
     FAB_OUTPUTS_POUR_FILLS_FAILED = "fab-outputs-pour-fills-failed";
+    FAB_OUTPUTS_POUR_NOT_FILLED = "fab-outputs-pour-not-filled";
+    FAB_OUTPUTS_POUR_NOT_FILLED_THEN = "fab-outputs-pour-not-filled-then";
     FAB_OUTPUTS_WRITE_FAILED = "fab-outputs-write-failed";
     FAB_OUTPUTS_PANEL = "fab-outputs-panel";
     FAB_OUTPUTS_PANEL_REFUSED = "fab-outputs-panel-refused";
