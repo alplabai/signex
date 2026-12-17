@@ -70,8 +70,8 @@ impl NetNames {
     /// join key (#3682), so a lane bound to `" VCC "` follows the net now
     /// shown as `VCC`.
     pub fn spelling_of(&self, name: &str) -> Option<&str> {
-        if self.contains(name) {
-            return Some(name);
+        if let Ok(at) = self.project.binary_search_by(|n| n.as_str().cmp(name)) {
+            return Some(self.project[at].as_str());
         }
         (self.project.iter())
             .find(|n| same_net_name(n, name))
