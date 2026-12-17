@@ -138,3 +138,58 @@ fn each_skipped_sheet_is_said_once_with_its_template_id() {
         ]
     );
 }
+
+/// #4014: a frame check skipped for a template batch cannot find leaves
+/// part of the design unchecked, so the run exits 1, as Validate's ERC
+/// fails on that line; with the template there, the same run exits 0.
+#[test]
+fn a_skipped_frame_check_exits_one() {
+    use crate::args::{ErcArgs, ErcFormat, FailOn};
+    use crate::exit::ExitStatus;
+    use crate::project::read_project;
+    use crate::testing::{project_file, sheet_file};
+
+    let project = || {
+        MemoryFiles::new()
+            .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
+            .with("/work/p/root.snxsch", sheet_file(&a4(Some("acme_wide"))))
+    };
+    let files = project();
+    let found = project().with(
+        "/work/p/templates/frames/acme_wide.snxsht",
+        wide_file("acme_wide"),
+    );
+    let args = ErcArgs {
+        project: PathBuf::from("p/p.snxprj"),
+        format: ErcFormat::Text,
+        out: None,
+        fail_on: FailOn::Error,
+    };
+    let run =
+        |files: &MemoryFiles| super::run_erc(&args, files, read_project(files, &args.project));
+
+    let skipped_run = run(&files);
+    let found_run = run(&found);
+
+    assert_eq!(
+        skipped_run.status,
+        ExitStatus::Failed,
+        "{:?}",
+        skipped_run.stderr
+    );
+    assert_eq!(
+        skipped_run.stderr,
+        [
+            skipped("/work/p/root.snxsch", "acme_wide"),
+            "ERC: incomplete result, exit 1: the ERC did not check the whole design; \
+             the lines above say what it left out"
+                .to_string(),
+        ]
+    );
+    assert_eq!(
+        found_run.status,
+        ExitStatus::Clean,
+        "{:?}",
+        found_run.stderr
+    );
+}

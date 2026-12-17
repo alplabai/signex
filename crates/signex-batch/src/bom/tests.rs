@@ -2,7 +2,10 @@
 //! changes, and the exits for a bad variant, a binary format without `--out`,
 //! a project that cannot be read and a write that fails.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use signex_types::schematic::{ChildSheet, FillType, Point, SchematicSheet};
+use uuid::Uuid;
 
 use crate::args::{BomArgs, BomFormat};
 use crate::exit::ExitStatus;
@@ -10,7 +13,10 @@ use crate::files::FileError;
 use crate::library_columns::fixture::{LIBRARY_FILE, bom_lib_files, conformance};
 use crate::outcome::Outcome;
 use crate::project::read_project;
-use crate::testing::{MemoryFiles, flat_fixture, missing_child_project, variant_fixture};
+use crate::testing::{
+    MemoryFiles, flat_fixture, missing_child_project, one_part_project, project_file, sheet_file,
+    valueless_part, variant_fixture,
+};
 
 /// `bom` over the project read as `run` reads it.
 fn run_bom(args: &BomArgs, files: &MemoryFiles) -> Outcome {
@@ -171,15 +177,152 @@ fn a_write_that_fails_exits_two() {
     assert!(outcome.stderr.join("\n").contains("cannot write"));
 }
 
+/// The last line of a BOM short of a sheet's parts (#4014).
+const SHEET_UNREAD: &str = "BOM: incomplete result, exit 1: a sheet of the project was not read";
+
+/// #4014: the BOM was still written, said `SHEET_UNREAD` last and exits 1.
+fn assert_sheet_unread(outcome: &Outcome) {
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(
+        outcome.stderr.last().map(String::as_str),
+        Some(SHEET_UNREAD)
+    );
+    assert!(
+        text(&outcome.stdout).contains("R1"),
+        "the BOM is still written"
+    );
+}
+
+/// #4014: a missing child's parts are not in the BOM, so it is said, the
+/// BOM is still written, and the run exits 1.
 #[test]
-fn a_missing_child_is_said_but_the_bom_is_still_written() {
+fn a_missing_child_is_said_the_bom_written_and_the_run_exits_one() {
     let files = missing_child_project();
 
     let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
 
-    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert_sheet_unread(&outcome);
     let said = outcome.stderr.join("\n");
     assert!(said.contains("could not be found"), "{said}");
+}
+
+/// #4014: a declared page outside the project folder is not read, so its
+/// parts are not in the BOM and the run exits 1.
+#[test]
+fn a_refused_page_exits_one() {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", "../other/page.snxsch"], None),
+        )
+        .with("/work/p/root.snxsch", sheet_file(&valueless_part()))
+        .with("/work/other/page.snxsch", sheet_file(&valueless_part()));
+
+    let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
+
+    assert_sheet_unread(&outcome);
+}
+
+/// #4014: a child reference that escapes the project folder is not
+/// followed, so its parts are not in the BOM and the run exits 1.
+#[test]
+fn an_escaping_child_reference_exits_one() {
+    let escaping = ChildSheet {
+        uuid: Uuid::from_u128(0x4014_0010),
+        name: "outside".to_string(),
+        filename: "../outside.snxsch".to_string(),
+        position: Point::new(0.0, 0.0),
+        size: (10.0, 10.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: Vec::new(),
+        instances: Vec::new(),
+        library_sheet: None,
+    };
+    let root = SchematicSheet {
+        child_sheets: vec![escaping],
+        ..valueless_part()
+    };
+    let files = MemoryFiles::new()
+        .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
+        .with("/work/p/root.snxsch", sheet_file(&root))
+        .with("/work/outside.snxsch", sheet_file(&valueless_part()));
+
+    let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
+
+    assert_sheet_unread(&outcome);
+    assert!(
+        outcome.stderr.iter().any(|l| l.contains("escapes")),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: validation findings about part data are not a gap; the BOM is
+/// whole and exits 0.
+#[test]
+fn validation_findings_keep_exit_zero() {
+    let files = one_part_project(None);
+
+    let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.starts_with("BOM: validation found")),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: a sheet waiting for symbol bodies keeps every part in the BOM
+/// (its rows come from the placed parts), so it is no gap.
+#[test]
+fn a_sheet_waiting_for_symbol_bodies_keeps_exit_zero() {
+    let files = one_part_project(None);
+    let read = read_project(&files, Path::new("p/p.snxprj")).map(|(project, mut set)| {
+        set.bodies_pending
+            .push(PathBuf::from("/work/p/root.snxsch"));
+        (project, set)
+    });
+
+    let outcome = super::run_bom(
+        &args("p/p.snxprj", BomFormat::Csv, None, None),
+        &files,
+        read,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.contains("waits for symbol bodies")),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: each gap `bom` can have, in order; none is no gap. `bom` writes no
+/// computed column and always derives its hierarchy today, so the last two
+/// are pinned here, not end to end.
+#[test]
+fn the_bom_gaps_are_each_condition_in_order() {
+    use crate::gaps::{CHILD_PARTS_MISSING, COMPUTED_CELL_EMPTY, UNREAD_SHEET};
+
+    assert!(super::bom_gaps(false, true, false).is_empty());
+    assert_eq!(super::bom_gaps(true, true, false), [UNREAD_SHEET]);
+    assert_eq!(super::bom_gaps(false, false, false), [CHILD_PARTS_MISSING]);
+    assert_eq!(super::bom_gaps(false, true, true), [COMPUTED_CELL_EMPTY]);
+    assert_eq!(
+        super::bom_gaps(true, false, true),
+        [UNREAD_SHEET, CHILD_PARTS_MISSING, COMPUTED_CELL_EMPTY]
+    );
 }
 
 /// #3639: the LibRef column names a library part by its library and symbol,

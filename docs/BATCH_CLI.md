@@ -61,7 +61,7 @@ with a variant, and the app's netlist export has none.
 | Code | Meaning |
 |---|---|
 | 0 | Clean: no unwaived finding at or above `--fail-on`, or the export was written. |
-| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), or an export was refused and nothing was written (for `outjob`: a kind it does not write, Validate stopping, an output that cannot be made). |
+| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), an `erc` or `bom` result is incomplete (see "Incomplete results"; the report is still written), or an export was refused and nothing was written (for `outjob`: a kind it does not write, Validate stopping, an output that cannot be made). |
 | 2 | A usage error, a project that cannot be read, or a file that cannot be written (for `outjob`: a job that cannot be read, `clear_folder`, or a target folder the run will not write to). |
 
 CI scripts can test these numbers; they are part of the contract.
@@ -79,7 +79,49 @@ A sheet that is there but cannot be used (not UTF-8, not parseable, over the
 size cap) exits 2 instead of passing: a check of part of a project must not
 read as a pass. The same exit 2 covers a missing project file, a file that is
 not a `.snxprj`, and a project whose root sheet is missing. A page or a child
-sheet that is merely absent is a finding of the run, not a reason to stop.
+sheet that is merely absent does not stop the run; for `erc` and `bom` it
+makes the result incomplete (below).
+
+### Incomplete results
+
+An `erc` or `bom` run that leaves part of the project out of its result still
+writes the report or the BOM, says each gap on standard error as before, and
+exits 1 even when nothing else failed (#4014). The last line of standard error
+says so:
+
+    ERC: incomplete result, exit 1: the ERC did not check the whole design; the lines above say what it left out
+    BOM: incomplete result, exit 1: a sheet of the project was not read
+
+`erc` has a gap exactly when an Export Job's Validate counts its ERC as not
+covering the design (docs/DECISIONS.md, 2026-12-12, #3887), so the two never
+disagree:
+
+- a child sheet or declared page that is not there, a declared page that
+  leaves the project folder, or a child reference that escapes its folder;
+- an issue the ERC run's sheet graph reports (two sheet files the project
+  cannot tell apart), said in Validate's words (`Netlist: ...`);
+- any note of the check itself: an `erc.dsl` that cannot be read, is not
+  UTF-8, is a link out of the project or does not compile; a stored rule set
+  this build cannot read (the built-in defaults ran); a stored rule entry this
+  build does not know; saved channel naming it cannot read (the project-wide
+  net-name checks are left out); a frame template it cannot list, read or
+  find (that sheet's border and title-block checks are left out, see "ERC
+  layout rules").
+
+`bom` gaps, each named on the last line:
+
+| Gap | When |
+|---|---|
+| `a sheet of the project was not read` | A child sheet or declared page is not there, a declared page leaves the project folder, or a child reference escapes its folder: its parts are not in the BOM. |
+| `parts on child sheets are missing` | The project hierarchy could not be derived. |
+| `a computed cell was written empty` | A computed cell failed. `bom` writes the default columns, none computed, so this comes up only once a computed column can be asked for. |
+
+Not gaps, so they keep their exit code: findings, waived findings, BOM
+validation findings, not-fitted and DNP parts, a sheet that waits for symbol
+bodies (it was read; the BOM's rows come from the placed parts, and Validate
+does not count it either), and a library `bom` cannot read (its parts stay in
+the BOM with their quantities; only price, lifecycle and library name are
+blank, as in the app with that library closed).
 
 ## `erc`
 
@@ -94,7 +136,8 @@ Which rules run:
   else the built-in default rule set. The machine's preferences are never read,
   so the CLI and the app can differ when a machine's local preferences differ
   from the project's. A stored entry this build does not know is named on
-  standard error.
+  standard error, and the run exits 1 as incomplete; so does a stored rule
+  set this build cannot read.
 - To check with one of your own rule profiles instead, use
   `signex-cli check_erc rules=<name>` (or `rules=user_default`); see
   [CLI.md](CLI.md), "Rule profiles". `signex-batch` has no `--rules` yet: it
@@ -102,7 +145,8 @@ Which rules run:
   refusals.
 - The project's own rules from `erc.dsl` (or `signex.erc.dsl`) in the project
   folder, first found. A file that cannot be read or compiled is said on
-  standard error and the run goes on without those rules. A rule file that is
+  standard error and the run goes on without those rules, and exits 1 as
+  incomplete (see "Incomplete results"). A rule file that is
   a link leading out of the project is not read: `ERC DSL: <path> leads out of
   the project; not read` (#3649).
 - The project's waivers, per finding and per net.
@@ -118,8 +162,8 @@ Which rules run:
   project's `templates/frames` or the built-ins; a sheet naming any template
   id batch can't find (an open library's, a typo, a deleted file) is checked
   with no border or title block, so `object_outside_border` and
-  `title_block_collision` skip it, and standard error names the sheet and the
-  id (see "Differences from the app"). The rules are in
+  `title_block_collision` skip it, standard error names the sheet and the
+  id, and the run exits 1 as incomplete (see "Differences from the app"). The rules are in
   [ERC_RULES.md](ERC_RULES.md), "Layout rules".
 - The layout policy rules (#3666), each a Warning by default:
   `net_policy_direct`, `net_policy_label`, `net_policy_power`,
@@ -128,7 +172,7 @@ Which rules run:
   [ERC_RULES.md](ERC_RULES.md), "Layout policy rules".
 
 A child sheet reference that escapes the project folder is not followed and is
-named on standard error.
+named on standard error; the run exits 1 as incomplete.
 
 `--format text` writes one line per finding with the rule set in the header.
 `--format json` writes the report below. The shape is the one Tools ▸ Reports ▸
@@ -204,8 +248,10 @@ Footprint, LibRef, Qty), not-fitted and DNP parts left out. `--variant` is the
 dialog's variant pick. The alternates column is filled from the project's own
 alternates.
 
-Validation findings and failed computed cells are said on standard error; they
-do not change the exit code.
+Validation findings and failed computed cells are said on standard error.
+Validation findings do not change the exit code; a failed computed cell is
+written empty and the run exits 1, as does a BOM short of a sheet's parts
+(see "Incomplete results").
 
 ## `pdf`
 
@@ -418,12 +464,14 @@ times.
   title block, so `object_outside_border` and `title_block_collision` skip
   that sheet, where Run ERC checks it on the template it draws (#3665).
   Standard error says so once per such sheet, naming the sheet and the
-  template id. The other layout rules check it as the app does. To confirm
+  template id, and the run exits 1 as incomplete (#4014). The other layout
+  rules check it as the app does. To confirm
   with Caner.
 - **Symbol bodies.** A sheet that keeps its symbol bodies in the project's
   table reads them from that project's own table only. A sheet that still
   waits for bodies the project does not hold is said on standard error and its
-  parts read as missing bodies.
+  parts read as missing bodies. The sheet was read, so this is not a gap and
+  keeps the exit code (see "Incomplete results").
 - **Case folding.** The project's volume is not probed for case rules; the
   host's default applies, as the app does until its probe answers.
 - **Outjobs.** `outjob` runs the schematic and board outputs of an Export Job

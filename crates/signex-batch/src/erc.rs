@@ -20,6 +20,7 @@ use signex_erc_dsl::project_file;
 use signex_i18n::RenderTranslatable;
 use signex_net::assemble::{ChildReferenceRefusal, project_graph, project_roots, sheet_key_with};
 use signex_net::{ProjectGraph, ProjectRoot, naming_for_design};
+use signex_output::context::erc_unchecked_lines;
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ExportContext, Exporter, ProjectMetadata,
 };
@@ -29,6 +30,7 @@ use crate::args::{ErcArgs, ErcFormat, FailOn};
 use crate::erc_report;
 use crate::exit::ExitStatus;
 use crate::files::{FileError, MAX_FILE_BYTES, ProjectFiles};
+use crate::gaps::{ERC_NOT_WHOLE, erc_left_out, status_with_gaps};
 use crate::outcome::Outcome;
 use crate::project::{Project, ProjectRead, SheetSet};
 
@@ -49,7 +51,12 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles, read: ProjectRea
         return Outcome::usage_with(notes);
     }
 
+    let said_before = notes.len();
     let report = project_report(files, &project, &set, &mut notes);
+    let noted = notes.len() > said_before;
+    // In the words the Export Job's Validate says them.
+    notes.extend(erc_unchecked_lines(&[], &[], &report.stitch_issues));
+    let left_out = erc_left_out(&set, &report, noted);
     let sheets = &set.assembled.sheets;
     let dir = project.dir.as_path();
     let data = &project.data;
@@ -80,6 +87,8 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles, read: ProjectRea
     } else {
         ExitStatus::Clean
     };
+    let gaps: &[&str] = if left_out { &[ERC_NOT_WHOLE] } else { &[] };
+    let status = status_with_gaps(status, gaps, "ERC", &mut notes);
     deliver(args.out.as_deref(), bytes, status, notes, files)
 }
 
