@@ -458,6 +458,31 @@ fn an_apply_while_the_dialog_is_open_leaves_the_dialog_stale() {
     );
 }
 
+/// #3688: after an agent's apply, the person's Execute in the stale dialog
+/// is refused: the board stays as the apply left it, with no second undo
+/// step, and the dialog stays open showing why.
+#[test]
+fn execute_in_the_stale_dialog_after_an_apply_is_refused() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    open_dialog(&mut app);
+    let _ = answered(run(&mut app, &[&document(tmp.path()), "apply=true"]));
+    let applied = board_engine(&app, tmp.path()).revision();
+    let why = app.update_pcb_execute_block().expect("its Execute is off");
+
+    let executed = app.update(Message::from(UpdatePcbMsg::ExecuteRequested));
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, executed)
+        .expect("the click settles");
+
+    assert_eq!(board_value(&app, tmp.path()), "10k");
+    let engine = board_engine(&app, tmp.path());
+    assert_eq!(engine.revision(), applied, "the board did not move");
+    assert_eq!(engine.undo_len(), 1, "only the apply's undo step");
+    let state = app.ui_state.update_pcb.as_ref().expect("the dialog stays");
+    assert_eq!(state.validation(), Some(&Err(why)), "the dialog says why");
+}
+
 /// #3688: the dialog's read and a run's read in flight together each land
 /// on their own state.
 #[test]
