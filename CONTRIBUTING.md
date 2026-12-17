@@ -554,12 +554,42 @@ them, so the rest is on the author.
 > An engineer must be able to trust both the results Signex produces and its ability to recognize when those results cannot be trusted.
 
 Engineering reliability carries the same weight as the architecture rules
-above. A detected failure is preferable to an undetected incorrect result:
-a check, an export or an edit never presents an incomplete, stale or
-unverified result as valid and complete, and a failure leaves the user's
-work as it was or says exactly what changed. The doctrine, its rules and the
-reviewer checklist are in
+above. A detected failure is preferable to an undetected incorrect result.
+The doctrine, its rules, the reviewer checklist and the known gaps on trunk
+("Where trunk stands") are in
 [docs/ENGINEERING_RELIABILITY.md](docs/ENGINEERING_RELIABILITY.md).
+Trunk does not meet every rule yet; the split below says what you can rely
+on today and what is still being introduced.
+
+**Today: your change must, and review holds it to this.**
+
+- A check, export or edit you write never presents an incomplete, stale or
+  unverified result as valid and complete: what it could not evaluate is
+  reported, by name, with the result.
+- A failure leaves the user's work as it was, or says exactly what changed.
+  Document writes go through `signex_types::atomic_io::atomic_write`;
+  external input is never `unwrap`ped; failures reach the Messages panel
+  (see [Architecture rules](#architecture-rules)).
+- A late result applies only to the document instance and generation it was
+  issued for (ADR-0003 D4).
+- No new `catch_unwind` in the app to hide a panic
+  (`scripts/check_app_catch_unwind.sh`), and no error swallowed to avoid one.
+- A regression test fails when the protection it pins is removed.
+
+**Being introduced ([#4001](https://github.com/alplabai/signex/issues/4001)): not enforced on trunk yet.**
+
+- A per-site panic ratchet over `unwrap`, `expect`, `panic!`, `unreachable!`
+  and process exit in production code (open as
+  [#4011](https://github.com/alplabai/signex/pull/4011)). Until it lands, do
+  not add such sites; the ratchet will reject new ones.
+- Every lint exception (`#[allow]`, `#[expect]`) carries `reason = "…"`.
+  Existing production exceptions without one remain; add none.
+- An explicit overflow policy for release builds, which today wrap on
+  integer overflow.
+
+The write ledger's per-key outcomes for path operations
+([docs/architecture/write-ledger.md](docs/architecture/write-ledger.md)) are
+decided but not built either; they land with its stages C to G.
 
 ## Code Style
 
