@@ -123,6 +123,36 @@ fn a_refused_board_creates_no_folder() {
     assert!(!folder.exists());
 }
 
+/// #4012: Generate refuses a board with a pour whose fill could not be
+/// computed, writes nothing, and its line names the pour and the reason.
+#[test]
+fn a_pour_whose_fill_failed_refuses_generate_and_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("out");
+    let mut board = board(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]);
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": Uuid::from_u128(0x80), "net": 1, "layer": "TopCopper",
+            "fill_type": "pour", "fill_mode": "hatched",
+            "hatch_width": 0.000_001, "hatch_gap": 0.000_001,
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": 9.0, "y": 9.0}],
+        }))
+        .expect("a pour"),
+    ];
+    let result = write_fab_outputs(&board, &FabOptions::all("b"), &folder);
+    let failed = pcb_geom::FailedFill {
+        zone: Uuid::from_u128(0x80),
+        why: pcb_geom::Unfilled::Hatch,
+    };
+    let problem = FabProblem::Refused(FabError::PourFillsFailed(vec![failed]));
+    assert_eq!(result, Err(problem.clone()));
+    assert!(!folder.exists());
+    let i18n = signex_i18n::I18n::new(&signex_i18n::LanguagePref::Locale("en-US".into()));
+    let line = super::problem_text(&problem, &i18n).into_string();
+    assert!(line.contains(&Uuid::from_u128(0x80).to_string()), "{line}");
+    assert!(line.contains("hatch"), "{line}");
+}
+
 #[test]
 fn older_files_of_the_same_stem_are_reported_and_left_in_place() {
     let tmp = tempfile::tempdir().unwrap();

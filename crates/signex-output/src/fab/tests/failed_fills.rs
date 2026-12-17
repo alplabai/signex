@@ -2,14 +2,16 @@
 //! outputs; a board whose fills all compute writes the bytes it always did
 //! (the golden was written by the code before the refusal existed).
 
+use pcb_geom::{FailedFill, Unfilled};
+use signex_i18n_ids::ids;
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::zone_pour::POUR_FILL;
 use signex_types::zone_pour_shape::PourFillMode;
 use uuid::Uuid;
 
 use super::fixture::{fixture_board, p};
-use super::{FabExtras, FabOptions, golden_path, zone};
-use crate::fab::{OdbForm, generate};
+use super::{FabError, FabExtras, FabNote, FabOptions, FabSet, golden_path, zone};
+use crate::fab::{OdbForm, generate, refused_message};
 
 /// A pour of `net` on `layer` over `(x0, y0)..(x1, y1)` mm.
 fn pour(n: u128, net: (u32, &str), layer: &str, rect: (f64, f64, f64, f64)) -> Zone {
@@ -79,4 +81,164 @@ fn a_board_whose_fills_all_compute_writes_the_bytes_it_always_did() {
         actual, expected,
         "the copper outputs differ from the golden"
     );
+}
+
+/// `zone` hatched finer than the fill draws: its fill fails with
+/// `Unfilled::Hatch` (as `zone_fill::shape_tests` does it).
+fn too_fine(zone: Zone) -> Zone {
+    Zone {
+        fill_mode: PourFillMode::Hatched,
+        hatch_width: 0.000_001,
+        hatch_gap: 0.000_001,
+        ..zone
+    }
+}
+
+fn failed(n: u128, why: Unfilled) -> FailedFill {
+    FailedFill {
+        zone: Uuid::from_u128(n),
+        why,
+    }
+}
+
+/// What the whole set, or the outputs `options` picks, make of `board`
+/// with its fills computed as Generate computes them.
+fn generated(board: &PcbBoard, options: &FabOptions) -> Result<FabSet, FabError> {
+    generate(board, &FabExtras::of_board(board), options)
+}
+
+fn all() -> FabOptions {
+    FabOptions::all("fab")
+}
+
+/// Only `pick` of the copper outputs, and none of the others.
+fn only(pick: fn(&mut FabOptions)) -> FabOptions {
+    let mut options = FabOptions {
+        gerber: false,
+        drill: false,
+        centroid: false,
+        test_netlist: false,
+        ipc2581: false,
+        odb: None,
+        ..all()
+    };
+    pick(&mut options);
+    options
+}
+
+#[test]
+fn a_failed_hatch_pour_alone_refuses_and_is_named_with_its_reason() {
+    let mut board = fixture_board();
+    board.zones = vec![too_fine(pour(
+        94,
+        (1, "GND"),
+        "BottomCopper",
+        (0.0, 0.0, 20.0, 10.0),
+    ))];
+    let refused = generated(&board, &all());
+    assert_eq!(
+        refused,
+        Err(FabError::PourFillsFailed(vec![failed(94, Unfilled::Hatch)]))
+    );
+    let message = refused_message(&refused.expect_err("refused"));
+    assert_eq!(message.id(), ids::FAB_OUTPUTS_POUR_FILLS_FAILED);
+    let pours = message
+        .args()
+        .into_iter()
+        .find(|(name, _)| *name == "pours");
+    let named = format!("{} (hatch)", Uuid::from_u128(94));
+    assert_eq!(pours.map(|(_, arg)| arg), Some(named.as_str().into()));
+}
+
+/// The case that passed silently: another zone holds copper, so the set
+/// was written without the failed pour and no note said so.
+#[test]
+fn a_failed_hatch_pour_beside_a_solid_zone_refuses() {
+    let mut board = poured_board();
+    board.zones.push(too_fine(pour(
+        94,
+        (2, "VCC"),
+        "TopCopper",
+        (1.0, 1.0, 4.0, 4.0),
+    )));
+    assert_eq!(
+        generated(&board, &all()),
+        Err(FabError::PourFillsFailed(vec![failed(94, Unfilled::Hatch)]))
+    );
+}
+
+#[test]
+fn every_failed_pour_is_named_in_board_order() {
+    let mut board = poured_board();
+    let no_outline = Zone {
+        outline: vec![p(1.0, 1.0), p(2.0, 1.0)],
+        ..pour(95, (1, "GND"), "TopCopper", (0.0, 0.0, 1.0, 1.0))
+    };
+    board.zones.insert(1, no_outline);
+    board.zones.push(too_fine(pour(
+        94,
+        (2, "VCC"),
+        "TopCopper",
+        (1.0, 1.0, 4.0, 4.0),
+    )));
+    assert_eq!(
+        generated(&board, &all()),
+        Err(FabError::PourFillsFailed(vec![
+            failed(95, Unfilled::Outline),
+            failed(94, Unfilled::Hatch),
+        ]))
+    );
+}
+
+/// Gerber, IPC-2581 and ODB++ each carry pour copper, so each alone is
+/// refused; drill files hold none and are still written.
+#[test]
+fn each_copper_output_is_refused_on_its_own() {
+    let mut board = poured_board();
+    board.zones.push(too_fine(pour(
+        94,
+        (2, "VCC"),
+        "TopCopper",
+        (1.0, 1.0, 4.0, 4.0),
+    )));
+    let refusal = Err(FabError::PourFillsFailed(vec![failed(94, Unfilled::Hatch)]));
+    for options in [
+        only(|o| o.gerber = true),
+        only(|o| o.ipc2581 = true),
+        only(|o| o.odb = Some(OdbForm::Archive)),
+        only(|o| o.odb = Some(OdbForm::Directory)),
+    ] {
+        assert_eq!(generated(&board, &options), refusal, "{options:?}");
+    }
+    let drill = generated(&board, &only(|o| o.drill = true)).expect("drill is written");
+    assert!(!drill.files.is_empty());
+}
+
+/// #2523, #2506: a shelved or unfilled pour is the user's choice, not a
+/// failure: the set is written as before, the unfilled pour noted.
+#[test]
+fn a_shelved_or_unfilled_pour_is_written_as_before() {
+    let mut board = poured_board();
+    board.zones.push(Zone {
+        shelved: true,
+        ..too_fine(pour(94, (2, "VCC"), "TopCopper", (1.0, 1.0, 4.0, 4.0)))
+    });
+    assert!(generated(&board, &all()).expect("written").notes.is_empty());
+    board.zones.push(Zone {
+        unfilled: true,
+        ..too_fine(pour(95, (2, "VCC"), "TopCopper", (5.0, 1.0, 8.0, 4.0)))
+    });
+    let set = generated(&board, &all()).expect("written");
+    assert_eq!(set.notes, vec![FabNote::ZonesNotFilled { count: 1 }]);
+}
+
+/// The poured board's last pour lies outside the outline: its fill computed
+/// and holds no copper, which is no failure.
+#[test]
+fn a_fill_that_computed_and_holds_no_copper_is_no_failure() {
+    let board = poured_board();
+    let fills = pcb_geom::zone_fills(&board);
+    assert!(fills.of(3).is_some_and(|f| f.pieces.is_empty()), "empty");
+    assert!(FabExtras::of_board(&board).failed_fills.is_empty());
+    assert!(generated(&board, &all()).is_ok());
 }

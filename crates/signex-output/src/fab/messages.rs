@@ -66,6 +66,14 @@ pub fn refused_message(error: &FabError) -> FabMessage {
         FabError::GerberFormatTooNarrow { needed } => {
             FabMessage::new(ids::FAB_OUTPUTS_GERBER_FORMAT_NARROW).arg("why", needed.to_string())
         }
+        FabError::PourFillsFailed(failed) => {
+            let pours: Vec<String> = (failed.iter())
+                .map(|f| format!("{} ({})", f.zone, f.why.as_str()))
+                .collect();
+            FabMessage::new(ids::FAB_OUTPUTS_POUR_FILLS_FAILED)
+                .arg("count", failed.len())
+                .arg("pours", pours.join(", "))
+        }
     }
 }
 

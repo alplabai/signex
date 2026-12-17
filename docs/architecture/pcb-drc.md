@@ -507,10 +507,33 @@ crate-internal `pours::pour_violations` fills made by hand to show what such
 a fault reports.
 
 A pour's clearance is always a positive length (`Zone::pour_clearance_mm`
-skips a negative, 0 or NaN value and takes the next in its chain); one
-beyond what the geometry holds (over 1 km) gives the pour no fill
-(`Unfilled::Clearance`, shown in Properties), so the check measures nothing
-for it. Solid zones (Fill, Solid Region) are still no
+skips a negative, 0 or NaN value and takes the next in its chain).
+
+A pour whose fill could not be computed has no copper, so the check
+measures nothing for it, and the run says so (#4013). `zone_fills` gives it
+no fill and a reason (`pcb_geom::Unfilled`, shown in Properties); the
+reasons that are failures (`Unfilled::is_failure`) are:
+
+| Reason | When |
+|---|---|
+| `Outline` | the outline has fewer than three corners the geometry can hold |
+| `Clearance` | the clearance is beyond what the geometry holds (over 1 km) |
+| `Hatch` | a hatched pour's hatch is finer than the fill draws (more than 2000 lines across) or its width or gap is not a length the geometry holds |
+
+Each failed pour is listed in `DrcReport::failed_fills` (`pcb_geom::FailedFill`:
+the pour and the reason), which keeps `is_clean()` false. The check report
+(Validate, `check_drc`, `signex-batch`) carries one incomplete note per
+pour, `DRC: pour <id> was not checked, its fill could not be computed:
+<reason>`, Messages says the same line, and the DRC panel, the summary line
+and the status bar count it among the items not checked. Two reasons are no
+failure and leave the run as it was: `UntilRepour` (the user unfilled the
+pour) and `NoCopperLayer` (the pour is on no copper layer and holds no
+copper); a shelved pour is not filled at all. A pour whose fill computed
+but holds no copper (it lies outside the board outline, or other copper
+takes all of it) is no failure either. The fabrication outputs refuse a
+board with a failed fill (`docs/FABRICATION_OUTPUTS.md`, "Refusals").
+
+Solid zones (Fill, Solid Region) are still no
 `Clearance` or `Short` party; the islands a pour keeps that join nothing are
 not reported.
 

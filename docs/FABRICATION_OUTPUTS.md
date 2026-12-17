@@ -505,3 +505,17 @@ covers.
 Generate writes nothing, and says why, when no kind of file is chosen, the
 name is empty or holds `/ \ : * ? " < > |`, the board has no outline, the
 assembly PDF cannot be drawn, or the STEP model cannot be made.
+
+It also refuses the Gerber, IPC-2581 and ODB++ files of a board with a pour
+whose fill could not be computed (#4012, `FabError::PourFillsFailed`): its
+outline, clearance or hatch is beyond what the geometry holds (the reasons
+are in `docs/architecture/pcb-drc.md`, "Zones"). Those files would leave
+the pour's copper out, and a board house would make the board without it.
+The refusal names every such pour by id with its reason, in the dialog, in
+Messages and in a `signex-batch outjob` run, and nothing of the set is
+written. A set of only drill, pick and place or test netlist files holds no
+pour copper and is still written. There is no option
+to export anyway: fix the pour, or shelve it or unfill it (#2523, #2506),
+the deliberate ways to hold no copper, which export as before (a shelved
+pour is left out, an unfilled one is noted as not filled). A pour whose fill
+computed but holds no copper is no failure and is not refused.

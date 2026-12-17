@@ -44,7 +44,7 @@ mod build_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use pcb_geom::PointNm;
+use pcb_geom::{FailedFill, PointNm};
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::PcbLayer;
@@ -147,6 +147,9 @@ pub struct FabStroke {
 pub struct FabExtras {
     pub zone_fills: Vec<FilledRegion>,
     pub strokes: Vec<FabStroke>,
+    /// The pours whose fill could not be computed (#4012): the copper
+    /// outputs are refused while any is listed.
+    pub failed_fills: Vec<FailedFill>,
 }
 
 /// What a file holds.
@@ -219,6 +222,10 @@ pub enum FabError {
     /// coordinate: the board needs `needed` integer digits (#3247).
     #[error("the board needs {needed} integer digits, more than the Gerber format has")]
     GerberFormatTooNarrow { needed: u8 },
+    /// Pours whose fill could not be computed (#4012): Gerber, IPC-2581
+    /// and ODB++ would leave their copper out. Listed in board order.
+    #[error("the fill of {} pour(s) could not be computed", .0.len())]
+    PourFillsFailed(Vec<FailedFill>),
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -247,6 +254,10 @@ pub fn generate(
         return Err(FabError::NothingSelected);
     }
     let name = check_job(board, &options.name)?;
+    let pours = options.gerber || options.ipc2581 || options.odb.is_some();
+    if pours && !extras.failed_fills.is_empty() {
+        return Err(FabError::PourFillsFailed(extras.failed_fills.clone()));
+    }
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
     let mut tally = Tally::default();
     let mut skipped = 0;
@@ -339,7 +350,6 @@ pub fn generate(
         .filter(|z| z.is_unfilled_pour())
         .filter(on_copper)
         .count();
-    let pours = options.gerber || options.ipc2581 || options.odb.is_some();
     let zones_not_filled = match (pours, extras.zone_fills.is_empty()) {
         (true, true) => copper_zones,
         (true, false) => unfilled_pours,

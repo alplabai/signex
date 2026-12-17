@@ -79,6 +79,9 @@ fab-outputs-no-outline = The board has no outline. Draw one with Board Sketch fi
 # An Export Job's Gerber settings that would write a wrong set (#3247).
 fab-outputs-gerber-unknown-layers = The Gerber layer list names layers this board does not have: { $why }
 fab-outputs-gerber-format-narrow = The board does not fit the Gerber number format: its coordinates need { $why } integer digits. Choose more integer digits, or leading zeros.
+# Pours whose fill could not be computed (#4012); $pours lists each as
+# `<id> (<reason>)`, the reason one of outline, clearance or hatch.
+fab-outputs-pour-fills-failed = Nothing was written: the copper of { $count } pour(s) could not be computed, and Gerber, IPC-2581 and ODB++ would leave it out: { $pours }. Fix each pour (Properties says why), or shelve or unfill it to export without its copper.
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.
