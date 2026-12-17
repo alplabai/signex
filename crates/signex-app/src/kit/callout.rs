@@ -1,27 +1,22 @@
 //! A note in a dialog body: a tone glyph in its tone's ink, then the
 //! message in the body ink, on the tone's soft fill. `DialogIcon::Info`
-//! explains, `DialogIcon::Warn` warns.
+//! explains, `DialogIcon::Warn` warns. Drawn by the shared callout
+//! (`signex_widgets::callout`); this picks the glyph and the tone colours.
 
-use iced::widget::{Row, container};
-use iced::{Alignment, Element, Length, Padding, Widget as _};
+use iced::{Element, Padding};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, text};
+use signex_widgets::Label;
+use signex_widgets::callout as shared;
 
-use super::surface;
-use crate::styles::{
-    DialogIcon, LINE_HEIGHT, Spacing, TypeScale, chrome_px, pill_colors, ti, tinted_glyph,
-};
-
-const TS: TypeScale = TypeScale::DEFAULT;
-const SP: Spacing = Spacing::DEFAULT;
+use crate::styles::{DialogIcon, pill_colors};
 
 /// Horizontal padding of a callout (10 px at the 12 px base).
-pub const PAD_X: f32 = chrome_px(10.0 * 11.0 / 12.0);
+pub const PAD_X: f32 = shared::PAD_X;
 
 /// The padding of a callout: `SP.m` above and below, [`PAD_X`] at the
 /// sides.
 pub fn padding() -> Padding {
-    Padding::from([SP.m, PAD_X])
+    shared::padding()
 }
 
 /// The callout: `icon`'s glyph, one body line tall so it sits on the first
@@ -31,32 +26,21 @@ pub fn callout<'a, M: 'a>(
     icon: DialogIcon,
     message: impl Into<Label<'a>>,
 ) -> Element<'a, M> {
-    let (fill, ink) = pill_colors(tokens, icon.tone());
-    let glyph = TS.body * LINE_HEIGHT;
-    let line = Row::<Element<'a, M>>::new()
-        .spacing(SP.m)
-        .align_y(Alignment::Start)
-        .push(tinted_glyph(icon.glyph_handle(), glyph, ink))
-        .push(
-            text(message)
-                .size(TS.body)
-                .color(ti(tokens.text))
-                .width(Length::Fill)
-                .boxed(),
-        );
-    container(line)
-        .padding(padding())
-        .width(Length::Fill)
-        .style(surface::soft(fill))
-        .boxed()
+    let tone = pill_colors(tokens, icon.tone());
+    shared::callout(icon.glyph_handle(), tone, message, tokens)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kit::surface;
     use crate::layout_probe::{find, lay_out_texts};
+    use crate::styles::{LINE_HEIGHT, Spacing, TypeScale};
     use signex_i18n::UserText;
     use signex_types::theme::{ThemeId, theme_tokens};
+
+    const TS: TypeScale = TypeScale::DEFAULT;
+    const SP: Spacing = Spacing::DEFAULT;
 
     /// The message sits right of the glyph, inset by the padding, and the
     /// ground is the tone's soft fill.

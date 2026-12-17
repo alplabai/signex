@@ -53,6 +53,8 @@ pub mod editing_commands;
 pub mod erc;
 pub mod find_replace;
 pub mod find_similar;
+#[cfg(test)]
+mod footprint_canvas_click;
 mod footprint_layer_notice;
 #[cfg(test)]
 mod footprint_select_all_tests;
@@ -81,6 +83,17 @@ mod pane_views_tests;
 mod parameter_closed_sheets;
 pub mod parameter_manager;
 pub mod paste;
+mod pcb_board_job;
+#[cfg(test)]
+mod pcb_board_job_drop_tests;
+#[cfg(test)]
+mod pcb_board_job_failure_tests;
+#[cfg(test)]
+mod pcb_board_job_panel_tests;
+#[cfg(test)]
+mod pcb_board_job_tab_tests;
+#[cfg(test)]
+mod pcb_board_job_tests;
 pub mod pcb_drc;
 pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;

@@ -20,6 +20,7 @@
 mod affected;
 mod changes;
 mod islands;
+mod laid_on;
 mod obstacles;
 mod refill;
 mod relief;

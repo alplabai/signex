@@ -48,6 +48,9 @@ fn set_tool(
 ) {
     editor.gui.state.active_tool = tool;
     editor.gui.state.tool_pending = crate::library::editor::footprint::state::ToolPending::Idle;
+    // A guide armed from the Guides + would take the tool's first click,
+    // so a tool pick drops it, as on the board (#2727).
+    editor.gui.state.guide_add.cancel();
     editor.gui.canvas_cache.clear();
 }
 

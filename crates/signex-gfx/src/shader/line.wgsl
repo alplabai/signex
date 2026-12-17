@@ -10,10 +10,12 @@ struct Camera {
     // `CameraUniform` — the two layouts must agree byte for byte.
     min_stroke_px: f32,
     min_radius_px: f32,
+    // `CameraUniform::_pad[0]`: device pixels per logical pixel, for
+    // `STYLE_SCREEN_WIDTH` lines; 0 counts as 1.
     // Three scalars, not a vec3: a `vec3<f32>` carries 16-byte alignment in
     // WGSL, which would push the struct to 112 bytes and mismatch the
     // 96-byte `CameraUniform`. wgpu rejects the bind group outright.
-    _pad0: f32,
+    device_px_per_logical_px: f32,
     _pad1: f32,
     _pad2: f32,
 }
@@ -79,6 +81,9 @@ const STYLE_DOTTED: u32 = 2u;
 // Bit 2 ends the segment square at its points - mirrors
 // `LineSegment::STYLE_FLAT_ENDS`.
 const STYLE_FLAT_ENDS: u32 = 4u;
+// Bit 3 gives the width in logical screen pixels - mirrors
+// `LineSegment::STYLE_SCREEN_WIDTH`.
+const STYLE_SCREEN_WIDTH: u32 = 8u;
 
 fn sdf_segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
     let pa = p - a;
@@ -100,7 +105,10 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: LineInstance) -> VertexOut {
     // `mm_per_px` converts that pixel floor into the world units this instance
     // is expressed in. `0.0` leaves the width untouched.
     let min_width = camera.min_stroke_px * camera.mm_per_px;
-    let hw = max(inst.width, min_width) * 0.5;
+    let device_scale = select(camera.device_px_per_logical_px, 1.0, camera.device_px_per_logical_px <= 0.0);
+    let screen_width = inst.width * device_scale * camera.mm_per_px;
+    let width = select(inst.width, screen_width, (inst.style & STYLE_SCREEN_WIDTH) != 0u);
+    let hw = max(width, min_width) * 0.5;
     var reach = hw;
     if (MULTISAMPLED) {
         reach += camera.mm_per_px;

@@ -257,6 +257,32 @@ pub fn write_pcb_dim_others_pref_at(path: &Path, percent: u8) {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
+// PCB ▸ Display: the ratsnest's width on screen (#3983)
+// ──────────────────────────────────────────────────────────────────────────
+
+/// The `prefs.json` key of the ratsnest width, in tenths of a pixel.
+pub const PCB_RATSNEST_WIDTH_KEY: &str = "pcb_ratsnest_tenth_px";
+
+/// Read the ratsnest width in tenths of a logical pixel: 10 (1 px) when the
+/// key is missing or not a number, else clamped to 5..=30 (0.5 to 3 px).
+pub fn read_pcb_ratsnest_width_pref_from(json: Option<&serde_json::Value>) -> u8 {
+    let range = signex_renderer::pcb::RATSNEST_TENTH_PX_RANGE;
+    let (lo, hi) = (f64::from(*range.start()), f64::from(*range.end()));
+    json.and_then(|json| json[PCB_RATSNEST_WIDTH_KEY].as_f64())
+        .filter(|v| v.is_finite())
+        .map(|v| v.round().clamp(lo, hi) as u8)
+        .unwrap_or(signex_renderer::pcb::RATSNEST_DEFAULT_TENTH_PX)
+}
+
+pub fn write_pcb_ratsnest_width_pref(tenth_px: u8) {
+    write_pcb_ratsnest_width_pref_at(&prefs_path(), tenth_px)
+}
+
+pub fn write_pcb_ratsnest_width_pref_at(path: &Path, tenth_px: u8) {
+    write_pref_value(path, PCB_RATSNEST_WIDTH_KEY, serde_json::json!(tenth_px))
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 // Annotate undo scope
 // ──────────────────────────────────────────────────────────────────────────
 

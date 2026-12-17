@@ -1,38 +1,44 @@
 //! The visible board, drawn into the PCB canvases.
 
+use std::path::Path;
+
 use signex_i18n::{ids, t};
+use signex_renderer::pcb::PcbSnapshot;
+use signex_types::pcb::PcbBoard;
 
 use crate::app::Signex;
+use crate::app::state::PcbRatsnest;
 
 impl Signex {
-    /// The active tab's path and board revision: what the ratsnest cache
-    /// is keyed by.
-    fn active_pcb_ratsnest_key(&self) -> Option<crate::app::state::RatsnestKey> {
-        let path = &self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)?
-            .path;
-        let revision = *self.document_state.pcb_revisions.get(path)?;
-        Some((path.clone(), revision))
+    /// Draw the board in view. Its fills and ratsnest come from the board
+    /// job (#3971); this computes nothing but where the work runs inline
+    /// or the board has no revision.
+    pub(crate) fn sync_pcb_canvas_from_visible_board(&mut self) {
+        self.sync_pcb_canvas(false);
     }
 
-    pub(crate) fn sync_pcb_canvas_from_visible_board(&mut self) {
-        // The ratsnest is recomputed only when the board's revision moved.
-        let ratsnest_key = self.active_pcb_ratsnest_key();
+    /// [`Self::sync_pcb_canvas_from_visible_board`] for copper the board
+    /// job landed for the board as it is: a drag preview in progress keeps
+    /// the board under the carry and shows the new copper when it ends.
+    pub(crate) fn sync_pcb_canvas_keeping_drag(&mut self) {
+        self.sync_pcb_canvas(true);
+    }
+
+    fn sync_pcb_canvas(&mut self, keep_drag: bool) {
+        // Read only with a board tab in view, where it is that board's key.
+        let ratsnest_key = self.active_board_work_key();
         let board_path = self.active_tab_path().unwrap_or_default();
         let mut ratsnest = std::mem::take(&mut self.interaction_state.pcb_ratsnest);
         let ratsnest_drawn = self.pcb_layer_view(&board_path).ratsnest_drawn();
+        let unkeyed = ratsnest_key.is_none();
         let renderer_snapshot = self.active_pcb().map(|board| {
-            ratsnest.refresh(ratsnest_key, board);
-            let snapshot = self
-                .pcb_snapshot_for(&board_path, board)
-                .with_zone_fills(ratsnest.zone_fills());
-            if ratsnest_drawn {
-                ratsnest.apply(&board_path, snapshot)
-            } else {
-                snapshot
+            if ratsnest.runs_inline() || unkeyed {
+                // Recomputed only when the board's revision moved.
+                ratsnest.refresh(ratsnest_key.clone(), board);
             }
+            let snapshot = self.pcb_snapshot_for(&board_path, board);
+            let lines = ratsnest_drawn && (unkeyed || ratsnest.holds(&board_path));
+            with_held_copper(&ratsnest, &board_path, board, unkeyed, lines, snapshot)
         });
         // #3206: a pocket the stack cannot place is said once per board.
         for id in ratsnest.untold_pockets() {
@@ -83,7 +89,12 @@ impl Signex {
                     if Some(path.as_path()) == active_path
             );
             if shows_active {
-                canvas.set_renderer_snapshot(window_snapshots.get(id).cloned().flatten());
+                let snapshot = window_snapshots.get(id).cloned().flatten();
+                if keep_drag {
+                    canvas.set_snapshot_under_drag(snapshot);
+                } else {
+                    canvas.set_renderer_snapshot(snapshot);
+                }
                 canvas.set_board_grid(board_grid);
                 canvas.set_board_marks(marks.clone());
                 canvas.set_origin_marker_visible(origin_marker);
@@ -92,12 +103,45 @@ impl Signex {
             }
         }
         let main = &mut self.interaction_state.pcb_canvas;
-        main.set_renderer_snapshot(renderer_snapshot);
+        if keep_drag {
+            main.set_snapshot_under_drag(renderer_snapshot);
+        } else {
+            main.set_renderer_snapshot(renderer_snapshot);
+        }
         main.set_board_grid(board_grid);
         main.set_board_marks(marks);
         main.set_origin_marker_visible(origin_marker);
         main.set_view_flipped(flipped);
         self.sync_board_sketch_origin();
         self.note_pcb_board_changed();
+    }
+}
+
+/// `snapshot` with the copper the ratsnest holds for the board at `path`
+/// (`board`): this revision's, or while its job runs an earlier one's laid
+/// on this board; never another board's, so a board just opened shows its
+/// pour outlines alone until its job lands. `unkeyed`: a board with no
+/// revision, whose fills were just computed. The lines when `lines`.
+fn with_held_copper(
+    ratsnest: &PcbRatsnest,
+    path: &Path,
+    board: &PcbBoard,
+    unkeyed: bool,
+    lines: bool,
+    snapshot: PcbSnapshot,
+) -> PcbSnapshot {
+    let fills = if unkeyed {
+        Some(ratsnest.zone_fills())
+    } else {
+        ratsnest.fills_of(path)
+    };
+    let snapshot = match fills {
+        Some(fills) => snapshot.with_zone_fills(&fills.laid_on(board)),
+        None => snapshot,
+    };
+    if lines {
+        ratsnest.apply(path, snapshot)
+    } else {
+        snapshot
     }
 }

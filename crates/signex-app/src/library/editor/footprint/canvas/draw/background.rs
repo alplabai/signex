@@ -9,11 +9,12 @@ use iced::{Color, Point, Rectangle};
 use super::super::{FootprintCanvas, FootprintCanvasState};
 use super::graphite::{board_ink, board_look, dot_step_px, look_from_bg};
 use super::grid::{draw_grid, draw_grid_dots};
-use super::grid_marks::{GridPaint, grid_paints};
+use super::grid_marks::{GridPaint, board_grid_paints, grid_paints};
 use crate::library::editor::footprint::state::{
     EditorMode, GridDef, GridDisplay as Gd, GuideAxis, SnapOptions,
 };
 use crate::pcb_canvas::{layer_style, stroke_origin_marker};
+use signex_types::pcb_options::BoardGrid;
 
 /// Footprint canvas background: Altium-PCB black regardless of app theme.
 pub(crate) const BACKDROP_BG: Color = Color::BLACK;
@@ -36,6 +37,9 @@ pub(crate) struct BackdropLook<'a> {
     pub grids: &'a [GridDef],
     /// The model point a board sketch's grids step from; `None` is (0, 0).
     pub grid_origin: Option<(f64, f64)>,
+    /// A board sketch's board grids (#2727), drawn over the sketch's own;
+    /// empty elsewhere.
+    pub board_grids: &'a [BoardGrid],
     /// Whether the grid shows: off when View ▸ Toggle Grid or the status
     /// bar's Grid read-out hid it, so the canvas agrees with "Grid OFF".
     pub grid_shown: bool,
@@ -46,7 +50,9 @@ fn shown_grid_paints(look: &BackdropLook<'_>) -> Vec<GridPaint> {
     if !look.grid_shown {
         return Vec::new();
     }
-    grid_paints(look.grids, look.snap, look.grid_origin)
+    let mut paints = grid_paints(look.grids, look.snap, look.grid_origin);
+    paints.extend(board_grid_paints(look.board_grids));
+    paints
 }
 
 /// The canvas pixel a grid's lattice is laid from.
@@ -190,6 +196,12 @@ impl FootprintCanvas<'_> {
             snap: &self.state.snap_options,
             grids: &self.state.grids,
             grid_origin: self.state.grid_origin_mm(),
+            board_grids: self
+                .state
+                .board_backdrop
+                .as_deref()
+                .map(|board| board.grids.as_slice())
+                .unwrap_or_default(),
             grid_shown: self.grid_visible,
         };
         draw_backdrop(frame, cstate, bounds, look);
@@ -299,9 +311,52 @@ mod tests {
             snap: &snap,
             grids: &[],
             grid_origin: None,
+            board_grids: &[],
             grid_shown,
         };
         assert!(shown_grid_paints(&look(false)).is_empty());
         assert_eq!(shown_grid_paints(&look(true)).len(), 1);
+    }
+
+    /// #2727: a board sketch paints the board's extra grids over its own,
+    /// lowest priority first, each from its own origin in its saved colour;
+    /// hiding the grid hides them too.
+    #[test]
+    fn a_board_sketch_paints_the_boards_grids_over_its_own() {
+        use signex_types::pcb::Point as BoardPoint;
+        use signex_types::pcb_options::MARK_COLORS;
+        let board_grid = |step_mm, at: (f64, f64), color| BoardGrid {
+            uuid: uuid::Uuid::nil(),
+            name: "Board".into(),
+            step_mm,
+            origin: BoardPoint::new(at.0, at.1),
+            color,
+            components: false,
+            non_components: true,
+        };
+        let board = [
+            board_grid(0.5, (1.0, 2.0), MARK_COLORS[1]),
+            board_grid(2.0, (0.0, 0.0), MARK_COLORS[2]),
+        ];
+        let snap = SnapOptions::default();
+        let look = |grid_shown| BackdropLook {
+            bg: BACKDROP_BG,
+            grid: Color::WHITE,
+            sketch: true,
+            snap: &snap,
+            grids: &[],
+            grid_origin: Some((5.0, 5.0)),
+            board_grids: &board,
+            grid_shown,
+        };
+        let paints = shown_grid_paints(&look(true));
+        let drawn: Vec<_> = paints.iter().map(|p| (p.step_mm, p.origin)).collect();
+        assert_eq!(
+            drawn,
+            [(1.0, (5.0, 5.0)), (2.0, (0.0, 0.0)), (0.5, (1.0, 2.0))]
+        );
+        let own = |at: usize| Some(crate::render_config::to_iced(&MARK_COLORS[at]));
+        assert_eq!(paints[2].color, own(1), "the top board grid on top");
+        assert!(shown_grid_paints(&look(false)).is_empty());
     }
 }

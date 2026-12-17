@@ -44,8 +44,7 @@ impl Signex {
         project_dir: Option<&Path>,
         board: &Path,
     ) -> Result<DrcLibraries, Translatable> {
-        let dir = project_dir.or_else(|| board.parent());
-        let confine = dir.and_then(|dir| self.read_confinement(dir));
+        let confine = self.document_read_confinement(project_dir, board);
         let Some(roots) = libraries_operand(args) else {
             // On the agent channel only the document's project's libraries
             // are read (#3571); a person or a headless run reads all open.

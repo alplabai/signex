@@ -146,6 +146,10 @@ dialog-quit-library-count =
 # the library drafts and Component Preview rows.
 dialog-quit-group-other = Other files
 dialog-quit-group-libraries = Libraries
+# The keyboard shortcuts draft kept after its save failed while Preferences
+# was closed: its group heading, and the muted note on its row.
+dialog-quit-group-preferences = Preferences
+dialog-quit-keymap-draft-meta = Not saved: its save failed
 dialog-quit-list-changed = The unsaved list changed; review and confirm again.
 # Close Project and Exit when a project written by a newer version has
 # unsaved settings and other files are unsaved too (#2904). $count is how

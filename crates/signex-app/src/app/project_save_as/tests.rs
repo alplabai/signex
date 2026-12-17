@@ -290,6 +290,7 @@ fn save_project_as_in_the_exit_prompt_declines_the_exit_and_opens_the_dialog() {
     app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
         dirty_paths: vec![path.clone()],
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     let _ = app.update(Message::Project(ProjectMsg::AppQuitConfirm(
         ProjectCloseChoice::SaveProjectAs,

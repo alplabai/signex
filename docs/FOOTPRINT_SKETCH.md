@@ -165,6 +165,27 @@ multiplier and counted from its own origin. The cursor, Align To Grid and the
 off-grid pad filter use the active grid's step and count from its origin (on a
 board sketch, from the board origin plus the grid's own).
 
+A **Guides** section sits under the Grid Manager, on the Snap & Grid page and
+in the board sketch's body (#2727, Caner 2026-12-16). Each guide is one row,
+drawn with the Grid Manager's own table row: a box that shows or hides it,
+its direction (Vertical or Horizontal) and its position, on a board sketch
+read from the board origin with Y up. Direction and position are read-only
+there. The box flips the guide's `enabled` flag, so a hidden guide is neither
+drawn nor snapped to and stays listed, greyed; the Snap Options Guides switch
+still gates the guide snap as a whole. With no guide the section reads "No
+guides".
+
+The section header's **+** (tooltip "Add guide") opens a menu of Vertical and
+Horizontal that floats over the list, so the rows stay in place (mockup row
+236). A pick arms a placement, like the board's Place on Board: the next
+canvas click adds a guide of that direction through the clicked point,
+snapped as a placement is (x for a vertical guide, y for a horizontal one),
+and the + releases after that one guide. Esc closes the menu or drops the
+armed guide and adds nothing; on a board sketch that Esc stays in sketch
+mode. Picking a tool or switching the editor mode drops the armed guide, as
+starting a board tool drops Place on Board. Guides stay session-only: none
+is saved, and placing one is no undo step.
+
 ## The sketch in the Properties panel
 
 With nothing selected, the footprint Properties panel shows three pages,
@@ -293,7 +314,8 @@ are `updates/sketch/pattern_kind.rs`.
   along Y only. A grid becomes a linear or polar pattern of `nx × ny`
   instances: the side that is not 1 as written, else the product (a number
   when both sides resolve, `(nx) * (ny)` when they do not). A polar pattern
-  takes the count over a full 360° sweep.
+  takes the count over a full 360° sweep; on a board sketch it is stored
+  `-360deg`, so it reads 360° Y up (#2727).
 - **Spacing.** dX and dY carry over between Linear and Grid as written. A
   grid of several rows becomes a line along its row (dY 0), a one-column
   grid a line down its column (dX 0). Polar has no spacing, so a polar

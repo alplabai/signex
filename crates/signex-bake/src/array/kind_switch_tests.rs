@@ -68,13 +68,16 @@ fn kind(sketch: &SketchData, id: ArrayId) -> &ArrayKind {
     &sketch.arrays.iter().find(|a| a.id == id).unwrap().kind
 }
 
-fn switched(start: ArrayKind, target: KindTarget) -> (ArrayKind, KindSwitched) {
+fn switched(start: ArrayKind, target: KindTarget<'_>) -> (ArrayKind, KindSwitched) {
     let (mut sketch, id) = sketch_with(start);
     let dropped = switch_pattern_kind(&mut sketch, id, target).expect("a switch");
     (kind(&sketch, id).clone(), dropped)
 }
 
-const POLAR: KindTarget = KindTarget::Polar { centre: CENTRE };
+const POLAR: KindTarget<'static> = KindTarget::Polar {
+    centre: CENTRE,
+    full_turn: "360deg",
+};
 
 #[test]
 fn linear_to_grid_is_one_row_of_the_count() {

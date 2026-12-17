@@ -1,7 +1,7 @@
 //! A run never touches git, results that must not say `ran` when nothing
 //! happened, and the project folder that may not be home (#1923).
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

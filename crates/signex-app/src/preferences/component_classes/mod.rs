@@ -16,10 +16,8 @@ use signex_widgets::{button, text};
 
 use super::setting_row;
 use super::{PrefMsg, PrefNav, PrefsView};
-use crate::kit::surface;
-use crate::styles::{
-    DialogButtonKind, Radii, Spacing, TypeScale, dialog_button, ti, tokens::resolve,
-};
+use crate::kit::{InlineConfirm, inline_confirm};
+use crate::styles::{Spacing, TypeScale, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -216,36 +214,19 @@ fn toolbar<'a>(
 
 /// The inline confirmation Reset to Defaults… asks before replacing the list.
 fn reset_confirmation<'a>(count: usize, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
-    let (fill, line) = (resolve(tokens).warn_soft, ti(tokens.warning));
     let question = t!(
         i18n,
         ids::PREFERENCES_CLASSES_RESET_CONFIRM,
         "count" => count,
         "defaults" => crate::fonts::DEFAULT_COMPONENT_CLASSES.len()
     );
-    container(
-        row![
-            text(question).size(TS.body).width(Length::Fill),
-            dialog_button(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                DialogButtonKind::Secondary,
-                Some(classes_msg(ClassesViewMsg::ResetCancelled)),
-                tokens,
-            ),
-            dialog_button(
-                t!(i18n, ids::PREFERENCES_CLASSES_RESET_CONFIRM_YES),
-                DialogButtonKind::Danger,
-                Some(classes_msg(ClassesViewMsg::ResetConfirmed)),
-                tokens,
-            ),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
-    )
-    .padding([SP.m, SP.l])
-    .width(Length::Fill)
-    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
-    .boxed()
+    let spec = InlineConfirm {
+        question: question.into(),
+        confirm: t!(i18n, ids::PREFERENCES_CLASSES_RESET_CONFIRM_YES).into(),
+        on_cancel: classes_msg(ClassesViewMsg::ResetCancelled),
+        on_confirm: classes_msg(ClassesViewMsg::ResetConfirmed),
+    };
+    inline_confirm(spec, tokens, i18n)
 }
 
 #[cfg(test)]

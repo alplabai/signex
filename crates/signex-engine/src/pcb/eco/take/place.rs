@@ -3,6 +3,8 @@
 //! of what the sheet holds. Rule and limits: `docs/UPDATE_PCB.md`, "Update
 //! schematic on parts and pins".
 
+use std::collections::HashMap;
+
 use signex_types::schematic::{Aabb, Point, SchematicSheet, body_bounds};
 
 use super::part_symbol::part_bounds;
@@ -30,6 +32,21 @@ pub(super) struct EdgePlacer {
     taken: Vec<Aabb>,
     frame: Aabb,
     page_width: f64,
+    /// Per pad count, the first spot not yet found taken (#3909).
+    resume: HashMap<usize, Resume>,
+    /// Spots tested, for the tests that pin the resume.
+    #[cfg(test)]
+    pub(super) probes: usize,
+}
+
+/// Where the next search for one pad count starts. Boxes are only ever
+/// added, so a spot found taken stays taken and is never tested again.
+#[derive(Clone, Copy)]
+struct Resume {
+    x: f64,
+    y: f64,
+    off_page: Point,
+    off_page_steps: usize,
 }
 
 impl EdgePlacer {
@@ -48,6 +65,9 @@ impl EdgePlacer {
                 max_y: bottom,
             },
             page_width: width,
+            resume: HashMap::new(),
+            #[cfg(test)]
+            probes: 0,
         }
     }
 
@@ -59,38 +79,63 @@ impl EdgePlacer {
         let shape = room(Point::ZERO, pads);
         let step = snap_up(shape.max_x - shape.min_x + CLEARANCE);
         let left_limit = self.frame.min_x.max(self.page_width / 2.0);
-        let mut x = snap_down(self.frame.max_x - shape.max_x);
-        while x + shape.min_x >= left_limit {
-            let mut y = snap_up(self.frame.min_y - shape.min_y);
-            while y + shape.max_y <= self.frame.max_y {
-                let at = Point::new(x, y);
+        let top = snap_up(self.frame.min_y - shape.min_y);
+        let mut resume = self.resume_for(pads, shape, top);
+        while resume.x + shape.min_x >= left_limit {
+            while resume.y + shape.max_y <= self.frame.max_y {
+                let at = Point::new(resume.x, resume.y);
                 if self.is_free(at, pads) {
+                    self.resume.insert(pads, resume);
                     return self.take(at, pads);
                 }
-                y += GRID;
+                resume.y += GRID;
             }
-            x -= step;
+            resume.x -= step;
+            resume.y = top;
         }
-        self.off_page(pads)
+        self.off_page(pads, resume)
+    }
+
+    /// Where the search for `pads` pads starts: where the last one stopped,
+    /// else the top of the rightmost column.
+    fn resume_for(&self, pads: usize, shape: Aabb, top: f64) -> Resume {
+        self.resume.get(&pads).copied().unwrap_or_else(|| Resume {
+            x: snap_down(self.frame.max_x - shape.max_x),
+            y: top,
+            off_page: Point::new(
+                snap_up(self.page_width + FRAME_INSET - shape.min_x),
+                snap_up(FRAME_INSET - shape.min_y),
+            ),
+            off_page_steps: 0,
+        })
     }
 
     /// A column right of the page, below anything already there.
-    fn off_page(&mut self, pads: usize) -> Point {
-        let shape = room(Point::ZERO, pads);
-        let x = snap_up(self.page_width + FRAME_INSET - shape.min_x);
-        let mut at = Point::new(x, snap_up(FRAME_INSET - shape.min_y));
-        for _ in 0..MAX_STEPS {
-            if self.is_free(at, pads) {
+    fn off_page(&mut self, pads: usize, mut resume: Resume) -> Point {
+        while resume.off_page_steps < MAX_STEPS {
+            if self.is_free(resume.off_page, pads) {
                 break;
             }
-            at.y += GRID;
+            resume.off_page.y += GRID;
+            resume.off_page_steps += 1;
         }
-        self.take(at, pads)
+        self.resume.insert(pads, resume);
+        self.take(resume.off_page, pads)
     }
 
-    fn is_free(&self, at: Point, pads: usize) -> bool {
+    fn is_free(&mut self, at: Point, pads: usize) -> bool {
+        #[cfg(test)]
+        {
+            self.probes += 1;
+        }
         let wanted = room(at, pads).expand(CLEARANCE);
         !self.taken.iter().any(|b| b.overlaps_interior(&wanted))
+    }
+
+    /// Searches from the top again, as before the resume.
+    #[cfg(test)]
+    pub(super) fn forget_resume(&mut self) {
+        self.resume.clear();
     }
 
     fn take(&mut self, at: Point, pads: usize) -> Point {

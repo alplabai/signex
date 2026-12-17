@@ -22,6 +22,8 @@ mod items_tests;
 #[cfg(test)]
 mod keymap_page_tests;
 #[cfg(test)]
+mod keymap_reload_banner_tests;
+#[cfg(test)]
 mod preferences_graphite_tests;
 #[cfg(test)]
 mod preferences_text_tests;
@@ -128,6 +130,7 @@ impl Signex {
             draft_symbol_body_fill: ui.preferences_draft_symbol_body_fill,
             draft_pcb_defaults: &ui.preferences_pcb_defaults,
             draft_pcb_dim_others_percent: ui.preferences_draft_pcb_dim_others_percent,
+            draft_pcb_ratsnest_tenth_px: ui.preferences_draft_pcb_ratsnest_tenth_px,
             body_fill_palette_open: ui.preferences_body_fill_palette_open,
             body_fill_picker_open: ui.preferences_body_fill_picker_open,
             draft_cross_out_not_fitted: ui.preferences_draft_cross_out_not_fitted,
@@ -159,6 +162,8 @@ impl Signex {
             dirty_pages: &ui.preferences_pages.dirty_pages,
             pages_view: &ui.preferences_pages.pages_view,
             keymap_view: &ui.preferences_pages.keymap_view,
+            keymap_reload: &ui.preferences_pages.keymap_reload,
+            keymap_not_saved: ui.preferences_pages.keymap_not_saved.as_ref(),
             classes_view: &ui.preferences_pages.classes_view,
             draft_symbol_grid_size_mm: ui.preferences_draft_symbol_grid_size_mm,
             draft_fast_grids: &ui.preferences_draft_fast_grids,

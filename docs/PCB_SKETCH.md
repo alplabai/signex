@@ -433,6 +433,30 @@ The backdrop also draws placed pads (top, bottom or Multi-Layer copper)
 and component courtyards faint, in the board palette's colours, which are
 the same in both Graphite themes.
 
+### The board's grids {#board-grids}
+
+The board's extra grids (Board Options ▸ Grid Manager, `BoardOptions::grids`)
+are drawn in the board sketch and snapped to, read-only (#2727, Caner
+2026-12-16). They are edited in the board options only, never from the
+sketch.
+
+- **Drawn.** Each grid counts from its own origin in its saved colour,
+  lowest priority first, over the sketch's own grids, through the sketch's
+  own grid painting: on the Graphite board look that is dots across the
+  canvas, not the board view's lines clipped to the board and faded by zoom.
+  View ▸ Toggle Grid hides them with the rest.
+- **Snapped to.** The grid snapped to is the one a placement tool on the
+  board view takes: the first extra grid for non-components
+  (`BoardGrid::first_for`). When one of its nodes is within the board
+  feature reach (8 px at the current zoom) the cursor lands on it as a
+  Grid snap; otherwise the sketch's own grid takes it. It comes after every
+  other snap, just before the sketch grid, behind the same Grids switch.
+- **Not in the Grid Manager.** The sketch's Grid Manager lists and edits the
+  sketch's own `[[grids]]` only (#3284).
+- The backdrop carries the grids (`BoardBackdrop::grids`) when sketch mode
+  starts and after a commit; a grid changed in the board options while the
+  sketch is open shows on the next of those.
+
 ## Pattern links on a board
 
 A board sketch stores pattern sources, pattern mirrors and per-instance

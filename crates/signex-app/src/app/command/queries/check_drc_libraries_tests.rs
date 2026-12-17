@@ -11,6 +11,7 @@ use signex_library::adapter::LibraryAdapter;
 use signex_library::adapters::local_git::LocalGitAdapter;
 use signex_library::{Footprint, FootprintFile};
 use signex_types::part::FootprintSourceRef;
+use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectRules;
 
 use super::check_drc_tests::{
@@ -52,17 +53,22 @@ fn tall_library(dir: &Path) -> (PathBuf, FootprintSourceRef) {
     (file, source)
 }
 
-/// An app with a board of two 2 mm parts, U1 from `source`, under `TALL`,
-/// and no library open.
-fn app_with_board(dir: &tempfile::TempDir, source: FootprintSourceRef) -> (Signex, PathBuf) {
-    let mut app = project_app(dir);
-    let path = dir.path().join(BOARD);
+/// A board of two 2 mm parts, U1 from `source`.
+fn board_with_a_part_of(source: FootprintSourceRef) -> PcbBoard {
     let mut board = BaseRule::Courtyard.board(false);
     for footprint in &mut board.footprints {
         footprint.component.height_mm = 2.0;
     }
     board.footprints[0].library_ref = Some(source);
-    write_board(&path, board);
+    board
+}
+
+/// An app with a board of two 2 mm parts, U1 from `source`, under `TALL`,
+/// and no library open.
+fn app_with_board(dir: &tempfile::TempDir, source: FootprintSourceRef) -> (Signex, PathBuf) {
+    let mut app = project_app(dir);
+    let path = dir.path().join(BOARD);
+    write_board(&path, board_with_a_part_of(source));
     app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
     set_rules(
         &mut app,
@@ -317,32 +323,11 @@ fn the_headless_cli_may_not_name_a_library_outside_the_project() {
 /// which accepted it for an agent.)
 #[test]
 fn an_open_library_outside_the_project_is_read_in_the_window_and_refused_to_an_agent() {
-    use std::collections::HashMap;
-
-    use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
-
     let libraries = tempfile::tempdir().unwrap();
     let (file, source) = tall_library(libraries.path());
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(&dir, source.clone());
-    app.library.open_libraries.push(OpenLibrary {
-        root: file.clone(),
-        display_name: "L".into(),
-        library_id: source.library,
-        tables: HashMap::new(),
-        cached_components: Vec::new(),
-        cached_symbols: Vec::new(),
-        cached_footprints: Vec::new(),
-        cached_sims: Vec::new(),
-        cached_classes: Vec::new(),
-        observed_stamp: None,
-        dangling: Default::default(),
-        pricing: HashMap::new(),
-        alternate_supply: Default::default(),
-        own_edit_stamp: None,
-        display: LibraryDisplaySettings::default(),
-        provenance: Default::default(),
-    });
+    open_library(&mut app, file.clone(), &source);
 
     let roots = roots_for(&app, &path, &file).expect("an open library is accepted");
     assert_eq!(roots.len(), 1);
@@ -358,16 +343,66 @@ fn an_open_library_outside_the_project_is_read_in_the_window_and_refused_to_an_a
 #[cfg(unix)]
 #[test]
 fn a_confined_check_job_does_not_read_a_model_an_open_library_links_out_of_its_folder() {
-    use std::collections::HashMap;
-
-    use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
-
     let outside = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let inside = dir.path().join("libs");
     std::fs::create_dir_all(&inside).unwrap();
     let (file, source) = library_with_a_linked_out_model(&inside, outside.path());
     let (mut app, path) = app_with_board(&dir, source.clone());
+    open_library(&mut app, file, &source);
+
+    // A person's run reads the linked model.
+    let gui = app.drc_check_job(&path, app.document_state.projects.first())()
+        .expect("the board is checked");
+    assert!(!unread(&gui.warnings), "{:?}", gui.warnings);
+
+    // A headless run does not: the model is skipped with a reason.
+    app.configure_headless(Default::default());
+    let headless = app.drc_check_job(&path, app.document_state.projects.first())()
+        .expect("the board is checked");
+    assert!(unread(&headless.warnings), "{:?}", headless.warnings);
+}
+
+/// #3886: the check job of a loose board (in no project) keeps a headless
+/// run's open libraries to their own folders too, as a project's board.
+#[cfg(unix)]
+#[test]
+fn a_headless_check_job_of_a_loose_board_does_not_read_a_model_an_open_library_links_out_of_its_folder()
+ {
+    let outside = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let inside = dir.path().join("libs");
+    std::fs::create_dir_all(&inside).unwrap();
+    let (file, source) = library_with_a_linked_out_model(&inside, outside.path());
+    let (mut app, _task) = Signex::new();
+    let path = dir.path().join(BOARD);
+    write_board(&path, board_with_a_part_of(source.clone()));
+    app.document_state.machine_rules.drc = dsl(TALL);
+    open_library(&mut app, file, &source);
+    assert!(app.document_state.projects.is_empty(), "a loose board");
+
+    // A person's run reads the linked model.
+    let gui = app.drc_check_job(&path, None)().expect("the board is checked");
+    assert!(!unread(&gui.warnings), "{:?}", gui.warnings);
+
+    // A headless run does not: the model is skipped with a reason.
+    app.configure_headless(Default::default());
+    let headless = app.drc_check_job(&path, None)().expect("the board is checked");
+    assert!(unread(&headless.warnings), "{:?}", headless.warnings);
+}
+
+/// Whether a DRC run's `warnings` say a part's model was not read.
+#[cfg(unix)]
+fn unread(warnings: &[String]) -> bool {
+    warnings.iter().any(|w| w.contains("it is not read"))
+}
+
+/// `file`, the library of `source`, opened in the session.
+fn open_library(app: &mut Signex, file: PathBuf, source: &FootprintSourceRef) {
+    use std::collections::HashMap;
+
+    use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+
     app.library.open_libraries.push(OpenLibrary {
         root: file,
         display_name: "L".into(),
@@ -386,16 +421,4 @@ fn a_confined_check_job_does_not_read_a_model_an_open_library_links_out_of_its_f
         display: LibraryDisplaySettings::default(),
         provenance: Default::default(),
     });
-    let unread = |warnings: &[String]| warnings.iter().any(|w| w.contains("it is not read"));
-
-    // A person's run reads the linked model.
-    let gui = app.drc_check_job(&path, app.document_state.projects.first())()
-        .expect("the board is checked");
-    assert!(!unread(&gui.warnings), "{:?}", gui.warnings);
-
-    // A headless run does not: the model is skipped with a reason.
-    app.configure_headless(Default::default());
-    let headless = app.drc_check_job(&path, app.document_state.projects.first())()
-        .expect("the board is checked");
-    assert!(unread(&headless.warnings), "{:?}", headless.warnings);
 }

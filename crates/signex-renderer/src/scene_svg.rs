@@ -68,6 +68,10 @@ fn paint(attr: &str, c: [f32; 4]) -> String {
     }
 }
 
+/// The board width of one pixel of a screen-width line in a picture: the
+/// ratsnest's 0.12 mm before it took a width on screen (#3983).
+const SCREEN_PX_MM: f32 = 0.12;
+
 #[derive(Default)]
 struct Extent(Option<[f32; 4]>);
 
@@ -110,7 +114,14 @@ impl Writer<'_> {
     }
 
     fn line(&mut self, l: &LineSegment) {
-        let w = self.width(l.width);
+        // A picture has no screen: a screen-width line (the ratsnest, #3983)
+        // is drawn SCREEN_PX_MM per pixel, the width it had on the board.
+        let mm = if l.is_screen_width() {
+            l.width * SCREEN_PX_MM
+        } else {
+            l.width
+        };
+        let w = self.width(mm);
         self.extent.grow(l.p0[0], l.p0[1], w / 2.0);
         self.extent.grow(l.p1[0], l.p1[1], w / 2.0);
         if !self.emits() {

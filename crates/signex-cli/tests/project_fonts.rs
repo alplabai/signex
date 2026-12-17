@@ -3,7 +3,7 @@
 //! `assets/fonts/` and lists it, a font whose license forbids embedding is
 //! refused with nothing copied, and a saved project reads back its fonts.
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 

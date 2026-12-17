@@ -628,15 +628,15 @@ pub enum PanelMsg {
     /// v0.18.20 — Per-row delete button on the Guide Manager. Removes
     /// the guide at the given index.
     FpEditorGuideDelete(usize),
-    /// v0.18.20 — Per-row enabled toggle on the Guide Manager. Flips
-    /// `guides[idx].enabled` so the user can hide individual guides
-    /// without deleting them.
+    /// The shown box on a row of the Snap & Grid page's Guides list (#2727).
+    /// Flips `guides[idx].enabled`: a hidden guide is kept but neither drawn
+    /// nor snapped to.
     FpEditorGuideToggle(usize),
-    /// v0.18.20 — Per-row position edit on the Guide Manager. The text
-    /// input emits the raw string; the dispatcher parses to f64 and
-    /// no-ops on invalid input so intermediate keystrokes don't fight
-    /// the user.
+    /// v0.18.20 — Per-row position edit: the raw text; the dispatcher
+    /// parses it to f64 and ignores what does not parse.
     FpEditorGuideSetPosition(usize, String),
+    /// The Guides header's + and its menu (#2727).
+    FpEditorGuide(super::FpGuideMsg),
     /// v0.14.2 — open a sibling `.snxfpt` from the Footprint Library
     /// panel. The handler routes through the existing
     /// `handle_open_primitive` flow so the file gets a fresh tab + a

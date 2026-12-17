@@ -95,14 +95,7 @@ pub fn paper_frame(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style 
 
 /// A soft tone fill at the button radius, no edge (a callout's ground).
 pub fn soft(fill: Color) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    signex_widgets::callout::ground(fill)
 }
 
 /// [`soft`] that also sets the text colour: a banner's ground and its ink.

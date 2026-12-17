@@ -32,6 +32,15 @@ pub enum PcbMsg {
     },
     /// A violation row (by its position in the report) was clicked.
     DrcViolationPicked(usize),
+    /// Board job `job`, for `key` (a board and its revision), finished
+    /// (#3971): its fills, ratsnest and counts, or why the worker failed.
+    /// `ticket` keeps the job counted as in flight until it lands.
+    BoardWorkDone {
+        key: (std::path::PathBuf, u64),
+        job: u64,
+        result: Result<Arc<crate::app::state::BoardWorked>, String>,
+        ticket: crate::app::state::JobTicket,
+    },
     /// The library models a `query_part_heights` waited for were read
     /// (#2939): answer it.
     PartHeightsRead(Box<crate::app::command::PartHeightsRead>),

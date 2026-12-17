@@ -44,7 +44,7 @@ fn msg(m: FpGridMsg) -> PanelMsg {
 }
 
 /// `content` with the tooltip `tip` beside it.
-fn tipped<'a>(content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
+pub(super) fn tipped<'a>(content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
     let tip = container(text(tip).size(TS.caption))
         .padding([SP.xs, SP.s])
         .style(form_look::value_tip);
@@ -54,19 +54,35 @@ fn tipped<'a>(content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, Pan
 }
 
 /// The cells of one table line.
-struct Cells<'a> {
-    handle: Element<'a, PanelMsg>,
-    check: Element<'a, PanelMsg>,
-    swatch: Element<'a, PanelMsg>,
-    name: Element<'a, PanelMsg>,
-    step: Element<'a, PanelMsg>,
-    display: Element<'a, PanelMsg>,
-    more: Element<'a, PanelMsg>,
+pub(super) struct Cells<'a> {
+    pub handle: Element<'a, PanelMsg>,
+    pub check: Element<'a, PanelMsg>,
+    pub swatch: Element<'a, PanelMsg>,
+    pub name: Element<'a, PanelMsg>,
+    pub step: Element<'a, PanelMsg>,
+    pub display: Element<'a, PanelMsg>,
+    pub more: Element<'a, PanelMsg>,
+}
+
+impl<'a> Cells<'a> {
+    /// A line with every cell empty.
+    pub(super) fn empty() -> Self {
+        Self {
+            handle: Space::new().boxed(),
+            check: Space::new().boxed(),
+            swatch: Space::new().boxed(),
+            name: Space::new().boxed(),
+            step: Space::new().boxed(),
+            display: Space::new().boxed(),
+            more: Space::new().boxed(),
+        }
+    }
 }
 
 /// One table line: the handle, the active column, the swatch, then Name,
-/// Step and Display, then the ⋯ cell.
-fn table_row(cells: Cells<'_>) -> Element<'_, PanelMsg> {
+/// Step and Display, then the ⋯ cell. The Guides list (#2727) draws its rows
+/// with it too.
+pub(super) fn table_row(cells: Cells<'_>) -> Element<'_, PanelMsg> {
     container(
         row![
             container(cells.handle).width(Length::Fixed(TS.caption * HANDLE_EM)),

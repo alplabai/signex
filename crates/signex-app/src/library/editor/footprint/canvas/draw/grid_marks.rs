@@ -6,6 +6,7 @@
 //! `grid::draw_grid` / `draw_grid_dots`, which take it as the offset.
 
 use iced::Color;
+use signex_types::pcb_options::BoardGrid;
 
 use crate::library::editor::footprint::state::{GridDef, GridDisplay, SnapOptions};
 
@@ -55,4 +56,19 @@ pub(crate) fn grid_paints(
             color: (idx != base).then(|| crate::render_config::to_iced(&grid.color)),
         })
         .collect()
+}
+
+/// A board sketch's board grids (#2727), lowest priority first, each from
+/// its own origin in its saved colour, through the sketch's grid painting
+/// (not the board view's clipped, faded lines). They paint over the
+/// sketch's own grids.
+pub(crate) fn board_grid_paints(grids: &[BoardGrid]) -> impl Iterator<Item = GridPaint> + '_ {
+    grids.iter().rev().map(|grid| GridPaint {
+        step_mm: grid.step_mm,
+        multiplier: 1,
+        fine: GridDisplay::Lines,
+        coarse: GridDisplay::Hidden,
+        origin: (grid.origin.x, grid.origin.y),
+        color: Some(crate::render_config::to_iced(&grid.color)),
+    })
 }

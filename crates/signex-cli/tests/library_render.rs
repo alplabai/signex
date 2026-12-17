@@ -3,13 +3,9 @@
 //! The writer prints every number to four decimals, so the bytes are the
 //! contract. Regenerate with `SIGNEX_BLESS_LIBRARY_RENDER=1`.
 
-#![allow(
-    clippy::disallowed_methods,
-    reason = "the tests run the signex-cli binary as a child process"
-)]
+use crate::support;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const BLESS_VAR: &str = "SIGNEX_BLESS_LIBRARY_RENDER";
 
@@ -25,16 +21,16 @@ fn golden(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// `signex-cli library render <args>` with an empty `HOME` and config.
+fn run_render(args: &[&str]) -> support::Output {
+    let mut full = vec!["library", "render"];
+    full.extend_from_slice(args);
+    support::run_cli(&full, "")
+}
+
 fn render(args: &[&str]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
-        .args(["library", "render"])
-        .args(args)
-        .output()
-        .expect("run signex-cli");
-    (
-        out.status.code().expect("exit code"),
-        String::from_utf8(out.stdout).expect("utf-8"),
-    )
+    let out = run_render(args);
+    (out.code.expect("exit code"), out.stdout)
 }
 
 fn written(out: &Path) -> Vec<String> {
@@ -170,15 +166,8 @@ fn an_unknown_selector_fails_and_a_bad_flag_is_a_usage_error() {
 }
 
 fn render_stderr(args: &[&str]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
-        .args(["library", "render"])
-        .args(args)
-        .output()
-        .expect("run signex-cli");
-    (
-        out.status.code().expect("exit code"),
-        String::from_utf8(out.stderr).expect("utf-8"),
-    )
+    let out = run_render(args);
+    (out.code.expect("exit code"), out.stderr)
 }
 
 #[test]

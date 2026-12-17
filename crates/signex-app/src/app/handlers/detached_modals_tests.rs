@@ -134,6 +134,7 @@ pub(crate) fn open(app: &mut Signex, modal: ModalId) {
             app.ui_state.app_quit_confirm = Some(crate::app::AppQuitConfirmState {
                 dirty_paths: vec!["/p/a.snxsch".into()],
                 dirty_rows: Vec::new(),
+                keymap_draft: false,
             })
         }
         ModalId::LibraryPicker => app.library.picker = Some(Default::default()),
@@ -710,6 +711,7 @@ fn quit_with_rows(rows: usize) -> (Signex, iced::window::Id) {
             .map(|i| format!("/p/sheet{i}.snxsch").into())
             .collect(),
         dirty_rows: Vec::new(),
+        keymap_draft: false,
     });
     let _ = app.sync_detached_modals();
     let id = window_of(&app, ModalId::AppQuitConfirm).expect("window");

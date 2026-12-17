@@ -228,7 +228,7 @@ mod zone_unfilled_tests;
 pub use board_dimension::{board_uses_dimension_style, dimension_uses_style};
 pub use body_storage::BodyStorage;
 pub use drawn_copper::board_has_drawn_copper;
-pub use error::FormatError;
+pub use error::{FormatError, RepeatedUuidSite};
 pub use header_id::document_id_in_header;
 pub use load_repair::{KeptPad, RepairedObject, SheetLoadRepair};
 pub use net_parameter_repair::drop_unusable_net_parameters;

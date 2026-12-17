@@ -231,6 +231,41 @@ fn pad_end_on(board: &PcbBoard, at: Point, net: u32, layers: u32) -> PadEnd {
     }
 }
 
+/// The net a route of `net` has in the routing world: its own, or for a
+/// route of no net a number no board uses (#3848). Copper of no net is an
+/// obstacle to other copper (#2515), but not to the no-net route that starts
+/// or ends on it, which joins it under this number in the routing world
+/// only; the tracks keep no net.
+pub(super) fn world_net(net: u32) -> u32 {
+    if net == 0 { NO_NET_ROUTE } else { net }
+}
+
+/// The routing world's net of a route of no net ([`world_net`]).
+const NO_NET_ROUTE: u32 = u32::MAX;
+
+/// `board` with `draft`'s tracks and vias of no net on [`NO_NET_ROUTE`],
+/// for the routing world only.
+pub(super) fn with_route_net(mut board: PcbBoard, draft: &RouteDraft) -> PcbBoard {
+    let ours = |uuid: &Uuid| {
+        draft.tracks.iter().any(|t| t.uuid == *uuid) || draft.vias.iter().any(|v| v.uuid == *uuid)
+    };
+    for segment in board
+        .segments
+        .iter_mut()
+        .filter(|s| s.net == 0 && ours(&s.uuid))
+    {
+        segment.net = NO_NET_ROUTE;
+    }
+    for via in board
+        .vias
+        .iter_mut()
+        .filter(|v| v.net == 0 && ours(&v.uuid))
+    {
+        via.net = NO_NET_ROUTE;
+    }
+    board
+}
+
 /// `board` with each pad of no net under an end `(at, net)` of a route of
 /// a net given that net, as joining it will (#2515: copper of no net is an
 /// obstacle, but not the pad the route joins). Only the routing world sees
@@ -278,12 +313,12 @@ pub fn via_fits(
     via: &Via,
     rules: &RouteRules,
 ) -> Result<(), RouteRefusal> {
-    let working = draft.applied_to(board);
+    let working = with_route_net(draft.applied_to(board), draft);
     let world = RouteWorld::with_reach(&working, rules.clearance, rules.reach);
     let shape = via_shape(via).map_err(|_| RouteRefusal::Unrepresentable)?;
     let new = NewCopper {
         kind: NewKind::Via,
-        net: via.net,
+        net: world_net(via.net),
         layers: via_layers(via),
         shape,
     };

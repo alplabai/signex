@@ -382,6 +382,13 @@ pub enum PreferencesMsg {
     Nav(crate::preferences::PrefNav),
     /// Forward an inner Preferences message to the pane handler.
     Inner(crate::preferences::PrefMsg),
+    /// A quit waited for the keyboard shortcuts write a Preferences Save
+    /// started, and it failed or was still running at the limit (#3325):
+    /// the page's edits are kept and the Exit confirm asks.
+    KeymapWriteNotSavedAtQuit,
+    /// A quit waited for the keyboard shortcuts write before its teardown,
+    /// and the write saved (#3325): the quit goes on.
+    KeymapWriteSavedAtQuit,
 }
 
 /// Enable Version Control modal message family (ADR-0001 D3).

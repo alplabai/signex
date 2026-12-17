@@ -36,11 +36,13 @@ pub(super) fn check_unique_pad_uuids(footprints: &[Footprint]) -> Result<(), For
     for fp in footprints {
         for pad in &fp.pads {
             if let Some(first) = seen.insert(pad.uuid, &fp.reference) {
-                return Err(FormatError::RepeatedBoardObjectUuid {
+                return Err(FormatError::RepeatedObjectUuid {
                     kind: super::load_repair::kind::PAD,
                     uuid: pad.uuid.to_string(),
-                    first: first.to_string(),
-                    second: fp.reference.clone(),
+                    site: super::RepeatedUuidSite::Board {
+                        first: first.to_string(),
+                        second: fp.reference.clone(),
+                    },
                 });
             }
         }

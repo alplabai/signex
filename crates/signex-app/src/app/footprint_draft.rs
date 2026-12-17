@@ -208,6 +208,41 @@ impl FootprintDraft {
             .min(self.file.footprints.len().saturating_sub(1));
         (&mut self.content, &mut self.file.footprints[idx])
     }
+
+    /// A save bumped `versions`, by footprint uuid (#832): the file and
+    /// every state an undo or redo can restore take them, so no step brings
+    /// back a version the library has moved past, and the revision moves
+    /// (#3935).
+    pub(crate) fn take_saved_versions(
+        &mut self,
+        versions: &std::collections::HashMap<uuid::Uuid, String>,
+    ) {
+        if versions.is_empty() {
+            return;
+        }
+        for file in self.files_mut() {
+            super::footprint_history::apply_footprint_versions(file, versions);
+        }
+        self.note_change();
+    }
+
+    /// The STEP models a save embedded from `step/` (#3107) join the file
+    /// and every state an undo or redo can restore: the saved step still
+    /// holds what the file on disk holds, so a Save As from it keeps them
+    /// (#3935).
+    pub(crate) fn take_saved_models(&mut self, models: &signex_library::EmbeddedModels) {
+        for file in self.files_mut() {
+            file.models.absorb(models);
+        }
+    }
+
+    /// The live file and the file of every undo and redo state, those a
+    /// pending sketch solve holds aside too.
+    fn files_mut(&mut self) -> impl Iterator<Item = &mut FootprintFile> {
+        let held = self.content.sketch_solve.held_steps_mut();
+        let steps = self.history.states_mut().chain(held);
+        std::iter::once(&mut self.file).chain(steps.map(|s| &mut s.file))
+    }
 }
 
 impl FootprintContent {

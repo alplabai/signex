@@ -9,9 +9,11 @@
 //! `Arc` of every symbol that equals its counterpart in a neighbouring
 //! step, so an edit costs one cloned symbol, not a clone of the file.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use signex_library::{Symbol, SymbolFile};
+use uuid::Uuid;
 
 use super::SavePoint;
 use super::SymbolDraft;
@@ -121,6 +123,42 @@ impl SymbolDraft {
         self.history_generation += 1;
     }
 
+    /// A save bumped `versions`, by symbol uuid (#832): the file and every
+    /// state an undo or redo can restore take them, so no step brings back
+    /// a version the library has moved past, and the revision moves
+    /// (#3935). Steps that shared a symbol still share its rebased copy.
+    pub(crate) fn take_saved_versions(&mut self, versions: &HashMap<Uuid, String>) {
+        if versions.is_empty() {
+            return;
+        }
+        apply_symbol_versions(&mut self.file, versions);
+        // (old copy, rebased copy): the old one is held so its address
+        // cannot be reused while the loop runs.
+        let mut rebased: Vec<(Arc<Symbol>, Arc<Symbol>)> = Vec::new();
+        for step in self.history.states_mut() {
+            for shared in &mut step.symbols {
+                let Some(version) = versions.get(&shared.uuid) else {
+                    continue;
+                };
+                if shared.version == *version {
+                    continue;
+                }
+                let found = (rebased.iter())
+                    .find(|(old, _)| Arc::ptr_eq(old, shared))
+                    .map(|(_, copy)| Arc::clone(copy));
+                let copy = found.unwrap_or_else(|| {
+                    let mut symbol = (**shared).clone();
+                    symbol.version.clone_from(version);
+                    let copy = Arc::new(symbol);
+                    rebased.push((Arc::clone(shared), Arc::clone(&copy)));
+                    copy
+                });
+                *shared = copy;
+            }
+        }
+        self.note_change();
+    }
+
     /// Apply one Undo (`back`) or Redo step to the content. Returns the
     /// symbol index active before it, or `None` when there is no step.
     fn step(&mut self, back: bool) -> Option<usize> {
@@ -134,6 +172,18 @@ impl SymbolDraft {
         self.restore(snap);
         self.sync_dirty_to_history();
         Some(previous_idx)
+    }
+}
+
+/// Carry the versions a save bumped, by symbol uuid, into `file`.
+pub(in crate::app) fn apply_symbol_versions(
+    file: &mut SymbolFile,
+    versions: &HashMap<Uuid, String>,
+) {
+    for symbol in &mut file.symbols {
+        if let Some(version) = versions.get(&symbol.uuid) {
+            symbol.version.clone_from(version);
+        }
     }
 }
 

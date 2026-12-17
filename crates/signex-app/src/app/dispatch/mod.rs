@@ -239,6 +239,9 @@ impl Signex {
             WindowMsg::SecondaryWindowClosed(id) => {
                 // Main window closed → terminate the process.
                 if self.ui_state.main_window_id == Some(id) {
+                    // No window is left to ask in: a keymap write that does
+                    // not save no longer holds the exit (#3325).
+                    self.ui_state.main_window_opened = false;
                     return self.flush_quit_writes_then(iced::exit());
                 }
                 self.ui_state.forget_window_os_scale(id);
@@ -284,7 +287,10 @@ impl Signex {
                                 // so a clean close doesn't pay the full
                                 // revert (keymap-profile rebuild + canvas
                                 // cache clears — a visible re-tessellation
-                                // hitch on a large board) for a no-op.
+                                // hitch on a large board) for a no-op. A
+                                // keymap write still running is not
+                                // discarded: if it fails, its draft reopens
+                                // (#3325).
                                 if self.ui_state.preferences_dirty {
                                     self.revert_preferences_drafts();
                                     prefs_probe = self.probe_preferences_files();

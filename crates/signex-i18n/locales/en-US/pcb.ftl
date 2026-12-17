@@ -221,6 +221,8 @@ pcb-tool-hint-pour = Polygon Pour: click each corner, then the first corner, a d
 # A Track, Fill or Solid Region click while the active layer is not copper;
 # $tool is the tool's name.
 pcb-tool-needs-copper = { $tool }: make a copper layer active to draw on it
+# A copper tool started while a non-copper layer was active: the copper layer it draws on now (#3981).
+pcb-tool-copper-made-active = { $tool }: { $layer } is the active layer now, to draw on copper
 # A Fill or Solid Region closed with no area (its corners on one line).
 pcb-tool-no-area = { $tool }: the shape has no area, so nothing was added
 # A Keepout click while the active layer is neither copper nor a keep-out layer.
@@ -278,6 +280,8 @@ pcb-pour-repoured = Repour: { $pours ->
    *[other] { $pours } polygon pours
 } filled, { $pieces } areas of copper, { $islands } islands removed
 pcb-pour-none = Repour: the board has no polygon pour
+# The board job that fills the pours failed (#3971): nothing to report.
+pcb-pour-unavailable = Repour: the pour fills of { $board } are unavailable; Repour to try again
 pcb-pour-none-selected = Repour Selected: select a polygon pour first
 pcb-pour-unfill-none-selected = Unfill Selected: select a polygon pour first
 # Interactive Routing (#2389): its Active Bar tooltip and Messages hint, the
@@ -313,8 +317,6 @@ pcb-tool-hint-multi-route = Multi-Route: select copper of the nets to route, cli
 # reasons below ($net is a net's name).
 pcb-route-refused = { $tool }: { $why }
 pcb-route-no-net = click on copper of a net to start
-# $track is the Track tool's name.
-pcb-route-no-net-copper = there is no copper of a net on this board yet; place parts from the schematic, or use { $track } to draw free copper
 # A board tool asked for in a window that shows no board while another
 # window shows one.
 pcb-tool-board-in-other-window = The board is open in another window. Use the tool there, or open the board in this window.

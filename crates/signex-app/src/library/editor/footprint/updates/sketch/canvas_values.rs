@@ -102,7 +102,13 @@ fn open_value_edit(editor: &mut FootprintDocument, target: ValueTarget) {
             let constraint = s.constraints.iter().find(|c| c.id == id)?;
             value_edit::constraint_buffer(&editor.gui.state.shown_constraint(&constraint.kind))
         }
-        ValueTarget::Pattern(..) => value_edit::initial_buffer(target, s),
+        ValueTarget::Pattern(_, field) => value_edit::initial_buffer(target, s).map(|stored| {
+            editor
+                .gui
+                .state
+                .shown_pattern_expr(field, &stored)
+                .into_owned()
+        }),
     });
     let Some(buffer) = shown else {
         return;
@@ -173,8 +179,17 @@ fn prepared_write(editor: &FootprintDocument, edit: &ValueEdit) -> Option<ValueW
         }
         ValueTarget::Pattern(array, field) => {
             let typed = edit.buffer.trim();
-            value_edit::pattern_value_ok(sketch, field, typed)
-                .then(|| ValueWrite::Pattern(array, field, typed.to_string()))
+            if !value_edit::pattern_value_ok(sketch, field, typed) {
+                return None;
+            }
+            let state = &editor.gui.state;
+            let stored = value_edit::initial_buffer(edit.target, sketch).unwrap_or_default();
+            let params = value_edit::resolved_params(sketch, &editor.draft.content);
+            if state.retypes_shown_pattern(field, &stored, typed, &params) {
+                return Some(ValueWrite::Unchanged);
+            }
+            let write = state.stored_pattern_expr(field, typed);
+            Some(ValueWrite::Pattern(array, field, write))
         }
     }
 }

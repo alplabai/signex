@@ -2,7 +2,7 @@
 //! only when named, they fail closed on a library they cannot confine, and
 //! what they write is the library file the check named.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

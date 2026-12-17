@@ -483,6 +483,10 @@ impl Signex {
             f64::from(canvas.camera_ref().scale()),
         );
         view.snap_on = self.ui_state.snap_enabled;
+        if let Some(path) = self.active_tab_path() {
+            let revision = self.document_state.pcb_revisions.get(&path).copied();
+            view.placed = (state.pcb_selection).placed_for(&path, revision.unwrap_or(0));
+        }
         if let Some((path, board)) = self.active_tab_path().zip(self.active_pcb()) {
             let shown = self.pcb_layer_view(&path);
             view.through_hidden = !shown.multi_layer_visible();

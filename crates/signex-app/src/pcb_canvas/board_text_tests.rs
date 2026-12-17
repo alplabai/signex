@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use iced::{Point, Rectangle, Size};
+use iced::{Point, Rectangle, Size, Widget as _};
 use signex_renderer::pcb::{FootprintTextInput, PcbSnapshot};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use uuid::Uuid;
@@ -87,24 +87,107 @@ fn a_text_too_small_to_see_is_left_out() {
     assert!(place(&readable, &camera, VIEW).is_some());
 }
 
-#[test]
-fn the_text_layer_is_retained_until_the_camera_or_the_board_changes() {
+/// The canvas a texts test draws: one designator, a camera on whole pixels.
+fn texts_canvas() -> PcbCanvas {
     let mut canvas = PcbCanvas::new();
     canvas.set_renderer_snapshot(Some(PcbSnapshot {
         texts: vec![text("R1", [1.0, 1.0])],
         ..PcbSnapshot::default()
     }));
-    let key = TextKey::live(&canvas, &canvas.camera_ref());
-    assert_eq!(key, TextKey::live(&canvas, &canvas.camera_ref()));
+    canvas
+}
+
+/// What the retained texts were last built at, after drawing them once
+/// into a `VIEW`-sized layer at 1 device pixel per logical pixel; and the
+/// shift they were drawn under.
+fn texts_built(
+    canvas: &PcbCanvas,
+    renderer: &iced::Renderer,
+) -> (Option<super::super::content::BuiltAt>, iced::Vector) {
+    let (_, shift) = canvas.board_texts(renderer, VIEW.size(), 1.0);
+    (canvas.texts.borrow().as_ref().map(|r| r.built), shift)
+}
+
+/// #3946: the texts are kept until the camera or the board changes; a pan
+/// that stays inside the reach moves them, past it they are painted again.
+#[test]
+fn the_text_layer_is_retained_until_the_camera_or_the_board_changes() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let mut canvas = texts_canvas();
+    let (built, _) = texts_built(&canvas, &renderer);
+    assert!(built.is_some(), "drawn once");
+    // The first build covers the viewport; a pan builds with the reach.
     canvas.camera.borrow_mut().pan(3.0, 0.0);
-    let panned = TextKey::live(&canvas, &canvas.camera_ref());
-    assert_ne!(key, panned, "a pan redraws");
-    canvas.clear_content_cache();
+    let (reach_built, _) = texts_built(&canvas, &renderer);
     assert_ne!(
-        panned,
-        TextKey::live(&canvas, &canvas.camera_ref()),
-        "a board edit redraws"
+        built, reach_built,
+        "a pan past the first build's cover paints again"
     );
+
+    canvas.camera.borrow_mut().pan(5.0, -2.0);
+    let (again, shift) = texts_built(&canvas, &renderer);
+    assert_eq!(again, reach_built, "a pan inside the reach reuses");
+    assert_eq!(shift, iced::Vector::new(5.0, -2.0), "and moves them");
+
+    canvas.camera.borrow_mut().pan(5000.0, 0.0);
+    let (past, _) = texts_built(&canvas, &renderer);
+    assert_ne!(past, reach_built, "a pan past the reach paints again");
+
+    canvas.clear_content_cache();
+    let (edited, _) = texts_built(&canvas, &renderer);
+    assert_ne!(edited, past, "a board edit paints again");
+}
+
+/// #3946: whatever changes the texts' picture paints them again; a pan
+/// alone does not.
+#[test]
+fn each_input_of_the_texts_paints_them_again() {
+    let renderer = crate::layout_probe::headless_renderer();
+    type Change = fn(&mut PcbCanvas);
+    let changes: [(&str, Change); 6] = [
+        (
+            "a new snapshot: text, visibility, hidden layer, colour",
+            |c| {
+                c.set_renderer_snapshot(Some(PcbSnapshot {
+                    texts: vec![text("R2", [1.0, 1.0])],
+                    ..PcbSnapshot::default()
+                }));
+            },
+        ),
+        ("the theme (clear_content_cache)", |c| {
+            c.clear_content_cache()
+        }),
+        ("a zoom", |c| {
+            let _ = c.camera.borrow_mut().zoom_by_factor(Point::ORIGIN, 1.25);
+        }),
+        ("a turn", |c| {
+            let _ = c.set_view_rotation(90.0);
+        }),
+        ("a mirror", |c| {
+            let _ = c.set_view_flipped(true);
+        }),
+        ("no change", |_| {}),
+    ];
+    for (name, change) in changes {
+        let mut canvas = texts_canvas();
+        let (before, _) = texts_built(&canvas, &renderer);
+        change(&mut canvas);
+        let (after, _) = texts_built(&canvas, &renderer);
+        if name == "no change" {
+            assert_eq!(after, before, "{name}");
+        } else {
+            assert_ne!(after, before, "{name} paints the texts again");
+        }
+    }
+    // The viewport and the display's pixel density are part of the build.
+    let canvas = texts_canvas();
+    let (before, _) = texts_built(&canvas, &renderer);
+    let _ = canvas.board_texts(&renderer, Size::new(VIEW.width + 10.0, VIEW.height), 1.0);
+    let after = canvas.texts.borrow().as_ref().map(|r| r.built);
+    assert_ne!(after, before, "a new viewport paints the texts again");
+    let _ = canvas.board_texts(&renderer, VIEW.size(), 2.0);
+    let denser = canvas.texts.borrow().as_ref().map(|r| r.built);
+    assert_ne!(denser, after, "a new pixel density paints the texts again");
 }
 
 #[test]
@@ -130,4 +213,196 @@ fn the_view_size_does_not_change_a_placement() {
     let r1 = text("R1", [10.0, 21.0]);
     let small = Rectangle::with_size(Size::new(2_000.0, 2_000.0));
     assert_eq!(place(&r1, &camera, VIEW), place(&r1, &camera, small));
+}
+
+/// Trunk's texts: painted at the live camera into one frame of the canvas
+/// size, never kept.
+struct FreshTexts<'a>(&'a PcbCanvas);
+
+impl iced::widget::canvas::Program<crate::app::Message> for FreshTexts<'_> {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<iced::widget::canvas::Geometry> {
+        let pcb = self.0;
+        let Some(snapshot) = pcb.renderer_snapshot.as_ref() else {
+            return Vec::new();
+        };
+        let mut frame = iced::widget::canvas::Frame::new(renderer, bounds.size());
+        let view = Rectangle::with_size(bounds.size());
+        paint_texts(
+            &mut frame,
+            &snapshot.texts,
+            &snapshot.paint,
+            &pcb.camera_ref(),
+            view,
+        );
+        vec![frame.into_geometry()]
+    }
+}
+
+/// Texts in the atlas and as outlines (turned, mirrored, large), spread
+/// over the view at 10 px/mm.
+fn many_texts_canvas() -> PcbCanvas {
+    let mut texts = Vec::new();
+    for (n, (rotation_deg, mirrored, size_mm)) in [
+        (0.0, false, 1.2),
+        (90.0, false, 1.0),
+        (33.0, false, 1.5),
+        (0.0, true, 1.2),
+        (0.0, false, 6.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for k in 0..4 {
+            texts.push(FootprintTextInput {
+                rotation_deg,
+                mirrored,
+                size_mm,
+                ..text(
+                    &format!("U{n}{k}"),
+                    [8.0 + k as f32 * 16.0, 6.0 + n as f32 * 11.0],
+                )
+            });
+        }
+    }
+    let mut canvas = PcbCanvas::new();
+    canvas.set_renderer_snapshot(Some(PcbSnapshot {
+        texts,
+        ..PcbSnapshot::default()
+    }));
+    let factor = 10.0 / canvas.camera_ref().scale();
+    let _ = canvas
+        .camera
+        .borrow_mut()
+        .zoom_by_factor(Point::ORIGIN, factor);
+    canvas
+}
+
+/// Pans of whole pixels inside the reach: the texts drawn moved.
+const PANS: [(f32, f32); 3] = [(17.0, -9.0), (-40.0, 23.0), (61.0, 5.0)];
+
+/// The layer, panned, draws what trunk draws at the last camera, on the
+/// GPU renderer; within the pan-reuse tolerance bar a few edge pixels.
+#[test]
+fn panned_texts_match_a_fresh_build_on_the_gpu() {
+    use crate::canvas::gpu_mount_tests::gpu;
+    use crate::canvas::pan_reuse_pixel_tests::{DOCKED, differing, max_channel_diff, render_in};
+    use iced::widget::canvas;
+    let mut gpu = gpu();
+    let pcb = many_texts_canvas();
+    let layer = |pcb| -> iced::Element<'_, crate::app::Message> {
+        BoardTextLayer::new(pcb, DOCKED.dpi).into()
+    };
+    let _ = render_in(&mut gpu, DOCKED, layer(&pcb));
+    // The pan that builds with the reach; the rest reuse it.
+    pcb.camera.borrow_mut().pan(3.0, 2.0);
+    let _ = render_in(&mut gpu, DOCKED, layer(&pcb));
+    let built = pcb.texts.borrow().as_ref().map(|r| r.built);
+    let mut moved = None;
+    for (dx, dy) in PANS {
+        pcb.camera.borrow_mut().pan(dx, dy);
+        moved = Some(render_in(&mut gpu, DOCKED, layer(&pcb)));
+    }
+    assert_eq!(
+        pcb.texts.borrow().as_ref().map(|r| r.built),
+        built,
+        "reused"
+    );
+    let moved = moved.expect("drawn");
+    let fresh: iced::Element<'_, crate::app::Message> = canvas(FreshTexts(&pcb))
+        .width(iced::Length::Fill)
+        .height(iced::Length::Fill)
+        .boxed();
+    let fresh = render_in(&mut gpu, DOCKED, fresh);
+    assert!(
+        fresh.data.chunks(4).any(|p| p[..3] != fresh.data[..3]),
+        "the texts are drawn"
+    );
+    let off = differing(&moved, &fresh);
+    eprintln!(
+        "gpu: {} pixels differ, max channel diff {}",
+        off.len(),
+        max_channel_diff(&moved, &fresh)
+    );
+    assert!(
+        off.len() <= 4,
+        "{} pixels differ, first at {:?}",
+        off.len(),
+        off.first()
+    );
+}
+
+/// The software renderer's picture of `element` on a `VIEW`-sized window.
+fn software_pixels(element: iced::Element<'_, crate::app::Message>) -> Vec<u8> {
+    use iced::advanced::Renderer as _;
+    use iced::advanced::renderer::Headless as _;
+    use iced_runtime::UserInterface;
+    use iced_runtime::user_interface::Cache;
+    let window = VIEW.size();
+    let mut renderer = crate::layout_probe::headless_renderer();
+    let mut ui = UserInterface::build(element, window, Cache::default(), &mut renderer);
+    renderer.reset(Rectangle::with_size(window));
+    ui.draw(
+        &mut renderer,
+        &iced::Theme::Dark,
+        &iced::advanced::renderer::Style {
+            text_color: iced::Color::WHITE,
+        },
+        iced::mouse::Cursor::Unavailable,
+    );
+    let iced::Renderer::Secondary(software) = &mut renderer else {
+        panic!("the probe renderer is the software one");
+    };
+    software.screenshot(
+        iced::Size::new(window.width as u32, window.height as u32),
+        1.0,
+        iced::Color::BLACK,
+    )
+}
+
+/// The same check on the software renderer, the fallback without a GPU.
+#[test]
+fn panned_texts_match_a_fresh_build_on_the_software_renderer() {
+    use iced::widget::canvas;
+    let pcb = many_texts_canvas();
+    let layer =
+        |pcb| -> iced::Element<'_, crate::app::Message> { BoardTextLayer::new(pcb, 1.0).into() };
+    let _ = software_pixels(layer(&pcb));
+    pcb.camera.borrow_mut().pan(3.0, 2.0);
+    let _ = software_pixels(layer(&pcb));
+    let built = pcb.texts.borrow().as_ref().map(|r| r.built);
+    let mut moved = Vec::new();
+    for (dx, dy) in PANS {
+        pcb.camera.borrow_mut().pan(dx, dy);
+        moved = software_pixels(layer(&pcb));
+    }
+    assert_eq!(
+        pcb.texts.borrow().as_ref().map(|r| r.built),
+        built,
+        "reused"
+    );
+    let fresh: iced::Element<'_, crate::app::Message> = canvas(FreshTexts(&pcb))
+        .width(iced::Length::Fill)
+        .height(iced::Length::Fill)
+        .boxed();
+    let fresh = software_pixels(fresh);
+    assert!(
+        fresh.chunks(4).any(|p| p[..3] != fresh[..3]),
+        "the texts are drawn"
+    );
+    let off = moved
+        .chunks(4)
+        .zip(fresh.chunks(4))
+        .filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 24))
+        .count();
+    eprintln!("software: {off} pixels differ");
+    assert!(off <= 4, "{off} pixels differ");
 }

@@ -254,7 +254,7 @@ fn draw_line<R: geometry::Renderer>(
 ) {
     let p0 = to_screen(camera, line.p0);
     let p1 = to_screen(camera, line.p1);
-    let width = min_stroke_px(line.width * camera.scale());
+    let width = line_width_px(line, camera.scale());
     let color = color_from_rgba(line.color);
     if line.is_dashed() {
         draw_dashed_line(frame, p0, p1, width, color, (8.0, 5.0), visible);
@@ -275,6 +275,17 @@ fn draw_line<R: geometry::Renderer>(
                 .with_color(color)
                 .with_line_cap(cap),
         );
+    }
+}
+
+/// The width `line` is stroked at, in logical pixels, at `scale` pixels
+/// per mm. A screen-width line (the ratsnest, #3983) is as wide at every
+/// zoom.
+pub(super) fn line_width_px(line: &LineSegment, scale: f32) -> f32 {
+    if line.is_screen_width() {
+        line.width
+    } else {
+        min_stroke_px(line.width * scale)
     }
 }
 

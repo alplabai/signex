@@ -2,7 +2,7 @@
 //! binary answers with a check report, compares a later run with an earlier
 //! one, refuses a baseline it does not keep and writes nothing.
 
-mod support;
+use crate::support;
 
 use serde_json::json;
 use support::{jsonl, pins_fixture, run_cli, snapshot, temp_root, without_journals};

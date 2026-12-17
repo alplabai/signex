@@ -38,6 +38,8 @@ impl Signex {
         self.ui_state.pcb_dim_others_percent =
             self.ui_state.preferences_draft_pcb_dim_others_percent;
         self.sync_board_net_focus();
+        // #3983: the board already shows the draft width.
+        self.ui_state.pcb_ratsnest_tenth_px = self.ui_state.preferences_draft_pcb_ratsnest_tenth_px;
         // #3217: so does a cross-probe from the notebook on the sheet.
         self.sync_probe_focus();
         self.ui_state.trackpad_pan = self.ui_state.preferences_draft_trackpad_pan;

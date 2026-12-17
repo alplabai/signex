@@ -14,7 +14,6 @@ use signex_types::block_diagram::{
     generate_block_diagram, read_block_diagram, regenerate_block_diagram_with, write_block_diagram,
 };
 use signex_types::document_id::DocumentId;
-use signex_types::object_id::UuidV7Ids;
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::SchematicSheet;
 
@@ -158,7 +157,9 @@ impl SyncJob {
         if !overwrite && self.target.exists() {
             return Err(self.about(ids::PROJECT_BLOCK_DIAGRAM_EXISTS));
         }
-        let diagram = generate_block_diagram(derived, &mut UuidV7Ids, DocumentId::new())
+        let mut id_source = app_ids();
+        let document = DocumentId::from_source(&mut id_source);
+        let diagram = generate_block_diagram(derived, &mut id_source, document)
             .map_err(|e| not_run(e.to_string()))?;
         write_block_diagram(&self.target, &diagram, SNXBLK_FORMAT_V1).map_err(|e| {
             self.about(ids::PROJECT_BLOCK_DIAGRAM_NOT_WRITTEN)

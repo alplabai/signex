@@ -559,7 +559,10 @@ pub(super) fn build_footprint_editor_panel_ctx(
                 let (mask_expr, suppressed_instances) = suppressed_indices(depopulation.as_ref());
                 crate::panels::ArrayKindSummary::Polar {
                     count_expr: count_expr.clone(),
-                    sweep_angle_expr: sweep_angle_expr.clone(),
+                    sweep_angle_expr: editor
+                        .gui
+                        .state
+                        .sweep_field_text(array.id, sweep_angle_expr),
                     center_position_mm,
                     mask_expr,
                     suppressed_instances,
@@ -786,14 +789,17 @@ pub(super) fn build_footprint_editor_panel_ctx(
             .state
             .guides
             .iter()
-            .map(|guide| crate::library::editor::footprint::state::Guide {
+            .map(|guide| crate::panels::FootprintGuideRow {
+                is_vertical: guide.axis
+                    == crate::library::editor::footprint::state::GuideAxis::Vertical,
                 position_mm: editor
                     .gui
                     .state
                     .guide_shown_mm(guide.axis, guide.position_mm),
-                ..*guide
+                enabled: guide.enabled,
             })
             .collect(),
+        guide_menu_open: editor.gui.state.guide_add.menu_open,
         grids: editor.gui.state.grids.clone(),
         active_grid_idx: editor.gui.state.active_grid_idx,
         grid_view: editor.gui.state.grid_view.clone(),

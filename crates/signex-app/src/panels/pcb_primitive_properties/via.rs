@@ -24,7 +24,7 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::{Ipc4761, PlugSide, ViaFill};
 use signex_widgets::dropdown_style::{FIELD_TEXT_SIZE, GraphiteDropdown as _};
-use signex_widgets::{Label, button, chips, text};
+use signex_widgets::{Label, chips, text};
 
 use super::drawing::via as drawing;
 use super::linked::{Segment, prefixed, segments, two_fields, unit, with_unit};
@@ -471,20 +471,21 @@ fn size_row<'a>(
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);
     if own {
-        let icon = iced::widget::svg(crate::icons::icon_undo(look.ctx.theme_id))
-            .width(Length::Fixed(TS.label))
-            .height(Length::Fixed(TS.label));
-        let mut reset = button(icon)
-            .padding([SP.xs, SP.s])
-            .style(crate::panels::form_look::ghost_button);
-        if common.is_editable() {
-            reset = reset.on_press(via_msg(ViaMsg::SizeReset {
+        // The kit's icon button and glyph size, as tall as the field (#3986).
+        use crate::kit::icon_button::{icon_button_styled, icon_glyph};
+        let icon = icon_glyph(crate::icons::icon_undo(look.ctx.theme_id));
+        let on_press = common.is_editable().then(|| {
+            via_msg(ViaMsg::SizeReset {
                 target: common.target.clone(),
                 field,
-            }));
-        }
-        value_row = value_row.push(with_tip(look, reset.boxed(), ids::PCB_PRIM_RESET_TO_TYPE));
+            })
+        });
+        let style = crate::panels::form_look::ghost_button;
+        let reset = icon_button_styled(icon, on_press, style, Length::Fill);
+        value_row = value_row.push(with_tip(look, reset, ids::PCB_PRIM_RESET_TO_TYPE));
     }
+    // Shrinking, so the Fill button takes the field's height, not the panel's.
+    let value_row = value_row.height(Length::Shrink);
     let tag = (!differs && !common.target.is_placement()).then_some(ids::PCB_PRIM_FROM_TYPE);
     let (label, link) = if field == F::Diameter {
         (ids::PCB_PRIM_DIAMETER, drawing::DIAMETER)

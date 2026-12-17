@@ -146,6 +146,10 @@ impl FootprintCanvas<'_> {
         cstate: &mut FootprintCanvasState,
         cursor_pos: Point,
     ) -> Option<canvas::Action<LibraryMessage>> {
+        // A guide armed from the Guides + takes the click first (#2727).
+        if let Some(a) = self.try_guide_place(cstate, cursor_pos) {
+            return Some(a);
+        }
         // An armed centre pick takes the click before any tool does (#3232).
         if let Some(a) = self.try_centre_pick(cstate, cursor_pos) {
             return Some(a);

@@ -51,6 +51,8 @@ define_ids! {
     DIALOG_QUIT_LIBRARY_COUNT = "dialog-quit-library-count";
     DIALOG_QUIT_GROUP_OTHER = "dialog-quit-group-other";
     DIALOG_QUIT_GROUP_LIBRARIES = "dialog-quit-group-libraries";
+    DIALOG_QUIT_GROUP_PREFERENCES = "dialog-quit-group-preferences";
+    DIALOG_QUIT_KEYMAP_DRAFT_META = "dialog-quit-keymap-draft-meta";
     DIALOG_QUIT_LIST_CHANGED = "dialog-quit-list-changed";
     DIALOG_UNSAVED_READ_ONLY_PROJECTS = "dialog-unsaved-read-only-projects";
     DIALOG_UNSAVED_READ_ONLY_PROJECTS_ONLY = "dialog-unsaved-read-only-projects-only";

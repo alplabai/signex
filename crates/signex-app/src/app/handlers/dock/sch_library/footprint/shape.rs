@@ -405,6 +405,13 @@ impl Signex {
             return self.fp_editor_set_array_number_mask(array_id, value);
         }
         if let Some(editor) = self.active_footprint_editor_mut() {
+            // A board's sweep is typed Y up and stored mirrored (#2727).
+            let value = match field {
+                ArrayParamField::PolarSweepAngleExpr => {
+                    editor.gui.state.sweep_typed(array_id, value)
+                }
+                _ => value,
+            };
             // Low byte = which field, so two fields of one array do not merge.
             let key = Some((
                 "array_param",

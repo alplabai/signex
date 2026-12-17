@@ -375,12 +375,12 @@ where
 {
     let p0 = world_to_screen(line.p0);
     let p1 = world_to_screen(line.p1);
-    crate::scene_line_snap::snap_hairline(
-        p0,
-        p1,
-        options.stroke_px(line.width),
-        options.device_px_per_logical_px,
-    )
+    let width = if line.is_screen_width() {
+        line.width
+    } else {
+        options.stroke_px(line.width)
+    };
+    crate::scene_line_snap::snap_hairline(p0, p1, width, options.device_px_per_logical_px)
 }
 
 fn draw_circle_bucket<F>(

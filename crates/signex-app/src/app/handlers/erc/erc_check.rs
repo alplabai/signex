@@ -30,15 +30,15 @@ impl Signex {
     /// The check of `sheet`'s `project` (`None`: a loose sheet), ready to run
     /// off the UI thread. Captured here from memory: no file is read.
     /// A headless run or an agent reads only what a headless query may
-    /// (`document_ids::confined_read`) of the project's folder.
+    /// (`document_ids::confined_read`) of the project's folder, or of a
+    /// loose sheet's own folder (#3886).
     pub(crate) fn erc_check_job(
         &self,
         sheet: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> CheckReport + Send + 'static {
         let (inputs, mut notes) = self.erc_check_inputs(sheet, project);
-        let confined = self.is_confined();
-        let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
+        let confine = self.document_read_confinement(project.map(LoadedProject::dir), sheet);
         let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
         let mut rule_set = json!({
             "source": if stores_rules { "project" } else { "machine" },

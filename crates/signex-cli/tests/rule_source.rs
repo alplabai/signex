@@ -9,7 +9,7 @@
 //! from `TEST_USER_CONFIG_ROOT_ENV`.
 #![cfg(unix)]
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 

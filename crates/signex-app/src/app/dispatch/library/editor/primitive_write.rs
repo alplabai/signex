@@ -246,7 +246,7 @@ fn write_symbol(
     // Carry the versions the save bumped into the copy, then move the rows
     // that use them onto the new version (#832), after the library lock
     // was released.
-    cascade::apply_symbol_versions(&mut file, &save.versions);
+    crate::app::symbol_history::apply_symbol_versions(&mut file, &save.versions);
     let outcome = cascade::cascade_after_container_save(
         context.library,
         context.options.mode,
@@ -307,7 +307,7 @@ fn write_footprint(
         |uuid| name_in(&file, uuid),
         |uuid| name_in(baseline, uuid),
     );
-    cascade::apply_footprint_versions(&mut file, &save.versions);
+    crate::app::footprint_history::apply_footprint_versions(&mut file, &save.versions);
     // The models the written file holds, those embedded from `step/` too.
     file.models.absorb(&save.models);
     let outcome = cascade::cascade_after_container_save(

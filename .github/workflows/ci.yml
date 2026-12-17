@@ -986,10 +986,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check licenses
 
+      # Blocking (#3412): every git dependency must be listed in deny.toml
+      # [sources] allow-git.
       - name: Check sources
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check sources
-        continue-on-error: true
 
       # Advisories are informational, not a merge gate: they fire on newly
       # published RUSTSEC entries against the shared Cargo.lock (mostly

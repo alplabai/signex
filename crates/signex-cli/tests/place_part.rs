@@ -2,7 +2,7 @@
 //! through the real `signex-cli` binary, then wired by pin reference, and
 //! what `--dry-run` says about it.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use support::{jsonl, pins_fixture, run_cli, snapshot, temp_root};

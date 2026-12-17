@@ -31,6 +31,7 @@ const END_RUN_PX: f64 = 2.0;
 
 mod area;
 mod bus_order;
+mod copper_start;
 mod form;
 mod free;
 mod free_dimension_angular;
@@ -117,6 +118,8 @@ mod route_order_tests;
 mod route_page_tests;
 #[cfg(test)]
 mod route_profile_tests;
+#[cfg(test)]
+mod route_rats_job_tests;
 #[cfg(test)]
 mod route_rats_tests;
 #[cfg(test)]
@@ -231,6 +234,10 @@ impl Signex {
         // A tool takes the clicks Measure would (#2403).
         self.interaction_state.pcb_query.measure = None;
         self.interaction_state.pcb_arrange_box = None;
+        // A copper tool started on a non-copper layer draws on copper (#3981).
+        let note = draws_on_copper(tool)
+            .then(|| self.make_copper_active_for(tool))
+            .flatten();
         self.interaction_state.pcb_tool = Some(BoardToolSession {
             tool,
             path,
@@ -241,7 +248,7 @@ impl Signex {
             route: None,
             router: None,
             paused: None,
-            note: None,
+            note,
         });
         crate::diagnostics::log_info(self.board_tool_hint(tool));
         self.sync_route_ratsnest();
@@ -373,12 +380,14 @@ impl Signex {
         if let Some(why) = self.router_preview_refusal() {
             return Some(why.to_string());
         }
-        if let Some(note) = &session.note {
-            return Some(note.clone());
-        }
+        // Ahead of a note: a non-copper layer chosen while the tool runs is
+        // refused, whatever the last click said (#3981).
         if draws_on_copper(session.tool) && self.active_copper_layer().is_none() {
             let note = t!(i18n, ids::PCB_TOOL_NEEDS_COPPER, "tool" => name.as_str());
             return Some(note.into_string());
+        }
+        if let Some(note) = &session.note {
+            return Some(note.clone());
         }
         // Mid-route the corner rule is said instead (`corner_status`).
         (!session.is_routing()).then(|| self.board_tool_hint(session.tool))

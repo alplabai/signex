@@ -2,7 +2,7 @@
 //! writes its PDF, PNG, BOM and netlist set headless, a second run writes
 //! the same bytes, and a run that may not export writes nothing.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
 use signex_types::output_job::{JobOutput, OutputJob, OutputKind, encode_output_job};

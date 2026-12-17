@@ -61,6 +61,15 @@ pub fn registered() -> impl Iterator<Item = &'static [u8]> {
         .chain(std::iter::once(iced_aw::ICED_AW_FONT_BYTES))
 }
 
+/// The start-up fonts, decided once for the launch and the test layout probe
+/// (#3924): maps the generic monospace family of the renderer's global font
+/// system to the bundled mono face, then returns the faces to register.
+/// Takes the font-system lock, so call it with the lock released.
+pub fn start_up_fonts() -> impl Iterator<Item = &'static [u8]> {
+    signex_widgets::ui_font::map_generic_monospace_for_launch();
+    registered()
+}
+
 #[cfg(test)]
 mod license_tests {
     /// #1179 — every bundled font file ships with its license: a `.ttf` in
@@ -157,6 +166,24 @@ mod monospace_tests {
         assert_eq!(
             signex_widgets::ui_font::mono().family,
             iced::font::Family::Name(signex_widgets::active_bar::dropdown::MONO_FAMILY)
+        );
+    }
+
+    /// #3924 — the start-up fonts the launch and the test layout probe both
+    /// use register every bundled face and map the generic monospace family
+    /// of the global font system to the bundled mono face.
+    #[test]
+    fn start_up_fonts_map_the_generic_monospace_family_to_the_bundled_mono_face() {
+        let faces: Vec<&[u8]> = super::start_up_fonts().collect();
+        let registered: Vec<&[u8]> = super::registered().collect();
+        assert_eq!(faces, registered);
+
+        let mut fonts = iced::advanced::graphics::text::font_system()
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(
+            fonts.raw().db().family_name(&Family::Monospace),
+            signex_widgets::active_bar::dropdown::MONO_FAMILY
         );
     }
 

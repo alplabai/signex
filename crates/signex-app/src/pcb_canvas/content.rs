@@ -5,6 +5,8 @@
 //! again, as the schematic canvas does (#2078). Rules:
 //! `docs/RENDERING_RULES.md`, "pcb-cpu-content".
 
+use std::cell::Ref;
+
 use iced::advanced::graphics::cache::Cached;
 use iced::advanced::graphics::geometry::Renderer as _;
 use iced::advanced::layout::{self, Layout};
@@ -138,9 +140,45 @@ impl PcbCanvas {
         viewport: Size,
         device_px_per_logical_px: f32,
     ) -> (Vec<canvas::Geometry>, Vector) {
+        self.retained(
+            &self.content,
+            viewport,
+            device_px_per_logical_px,
+            |camera, clip, wanted| {
+                let scene = self.gpu_scene()?;
+                let extents = self.cull_bounds(&scene);
+                let (items, complete) = visible_items(&scene, &extents, cull_rect(&camera, wanted));
+                // Compile-time check: threads need `iced::Renderer`'s frame to
+                // be `Send`. If an iced update takes that away this call stops
+                // compiling; `tessellate` names the in-order fallback.
+                let geometry = tessellate(renderer, clip, &items, &camera, available_workers());
+                Some((geometry, complete))
+            },
+        )
+    }
+
+    /// The geometry `slot` keeps for a `viewport`-sized layer and the
+    /// translation to draw it under: reused across a pan that stays inside
+    /// what it covers, else built again by `build`. `build` gets the camera
+    /// (the borrow itself, so a caller names it as `&camera` like any other),
+    /// the clip rectangle and the screen rectangle to keep (the clip one for
+    /// a pan build, else the viewport), and says whether it left nothing
+    /// out; `None` keeps nothing. One rule for the board content and its
+    /// texts.
+    pub(super) fn retained(
+        &self,
+        slot: &std::cell::RefCell<Option<RetainedBoard>>,
+        viewport: Size,
+        device_px_per_logical_px: f32,
+        build: impl FnOnce(
+            Ref<'_, BoardCamera>,
+            Rectangle,
+            Rectangle,
+        ) -> Option<(Vec<canvas::Geometry>, bool)>,
+    ) -> (Vec<canvas::Geometry>, Vector) {
         let camera = self.camera.borrow();
         let live = BuiltAt::live(self, &camera, viewport, device_px_per_logical_px);
-        let mut slot = self.content.borrow_mut();
+        let mut slot = slot.borrow_mut();
         let reach = match plan(slot.as_ref(), &live) {
             Plan::Reuse(shift) => {
                 let layers = slot
@@ -150,22 +188,16 @@ impl PcbCanvas {
             }
             Plan::Build { reach } => reach,
         };
-        let Some(scene) = self.gpu_scene() else {
-            *slot = None;
-            return (Vec::new(), Vector::ZERO);
-        };
-        let extents = self.cull_bounds(&scene);
         let clip = clip_rect(viewport, device_px_per_logical_px);
         let wanted = if reach {
             clip
         } else {
             Rectangle::with_size(viewport)
         };
-        let (items, complete) = visible_items(&scene, &extents, cull_rect(&camera, wanted));
-        // Compile-time check: threads need `iced::Renderer`'s frame to be
-        // `Send`. If an iced update takes that away this call stops
-        // compiling; `tessellate` names the in-order fallback.
-        let geometry = tessellate(renderer, clip, &items, &camera, available_workers());
+        let Some((geometry, complete)) = build(camera, clip, wanted) else {
+            *slot = None;
+            return (Vec::new(), Vector::ZERO);
+        };
         let group = canvas::Group::unique();
         let layers: Vec<RetainedLayer> = geometry
             .into_iter()

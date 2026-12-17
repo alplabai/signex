@@ -4,7 +4,7 @@
 //! nothing, a refused setting changes nothing, and a saved plan is read back
 //! by the next run from a board that writes `snxpcb/1.12`.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

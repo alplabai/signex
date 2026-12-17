@@ -297,6 +297,9 @@ impl Signex {
             app.set_undo_depth(read.depth);
         }
         app.configure_headless(Default::default());
+        // No window to keep answering: the board work runs inline, so an
+        // edit's answer holds its fills and no settle budget drops a job.
+        app.interaction_state.pcb_ratsnest.run_inline();
         // A headless run never listens, whatever the config root says.
         app.ui_state.agent_connections_enabled = false;
         app.ui_state.preferences_draft_agent_connections_enabled = false;

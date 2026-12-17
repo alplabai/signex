@@ -25,6 +25,7 @@ define_ids! {
     PCB_BAR_TRACK_TOOLTIP = "pcb-bar-track-tooltip";
     PCB_TOOL_HINT_TRACK = "pcb-tool-hint-track";
     PCB_TOOL_NEEDS_COPPER = "pcb-tool-needs-copper";
+    PCB_TOOL_COPPER_MADE_ACTIVE = "pcb-tool-copper-made-active";
     PCB_TOOL_NO_AREA = "pcb-tool-no-area";
     PCB_BAR_FILL_TOOLTIP = "pcb-bar-fill-tooltip";
     PCB_TOOL_HINT_FILL = "pcb-tool-hint-fill";
@@ -95,6 +96,7 @@ define_ids! {
     PCB_TOOL_POUR_MISSED = "pcb-tool-pour-missed";
     PCB_POUR_REPOURED = "pcb-pour-repoured";
     PCB_POUR_NONE = "pcb-pour-none";
+    PCB_POUR_UNAVAILABLE = "pcb-pour-unavailable";
     PCB_POUR_NONE_SELECTED = "pcb-pour-none-selected";
     PCB_POUR_UNFILL_NONE_SELECTED = "pcb-pour-unfill-none-selected";
     PCB_LAYER_TAB_HIDE = "pcb-layer-tab-hide";
@@ -198,7 +200,6 @@ define_ids! {
     PCB_TOOL_HINT_MULTI_ROUTE = "pcb-tool-hint-multi-route";
     PCB_ROUTE_REFUSED = "pcb-route-refused";
     PCB_ROUTE_NO_NET = "pcb-route-no-net";
-    PCB_ROUTE_NO_NET_COPPER = "pcb-route-no-net-copper";
     PCB_TOOL_BOARD_IN_OTHER_WINDOW = "pcb-tool-board-in-other-window";
     PCB_ROUTE_NO_PAIR = "pcb-route-no-pair";
     PCB_ROUTE_MEMBER_NO_COPPER = "pcb-route-member-no-copper";

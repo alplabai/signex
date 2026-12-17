@@ -2,7 +2,7 @@
 //! binary names the page a Global label's net continues on, reading the page
 //! that is not open from disk, and writes nothing.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

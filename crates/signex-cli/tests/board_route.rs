@@ -4,7 +4,7 @@
 //! named; both are kept by `save_document`; `--dry-run` routes without
 //! changing or writing anything.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

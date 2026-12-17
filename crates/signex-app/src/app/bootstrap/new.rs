@@ -1,9 +1,10 @@
-//! `Signex::new` — initial application state + boot Task. Split from
-//! `app/bootstrap.rs` as pure code motion.
+//! `Signex::new`: the initial application state and its boot Task.
 
 use super::super::*;
 
 use crate::canvas::CanvasSlot;
+
+use super::main_window::main_window_settings;
 
 impl Signex {
     /// [`Signex::new`] plus one `FileMsg::Opened` per command-line
@@ -195,6 +196,7 @@ impl Signex {
         let symbol_pin_selection = crate::fonts::read_symbol_pin_selection_pref_from(prefs);
         let zoom_step_percent = crate::fonts::read_zoom_step_percent_pref_from(prefs);
         let pcb_dim_others_percent = crate::fonts::read_pcb_dim_others_pref_from(prefs);
+        let pcb_ratsnest_tenth_px = crate::fonts::read_pcb_ratsnest_width_pref_from(prefs);
         let ui_scale =
             crate::fonts::read_ui_scale_pref_from(prefs, &crate::fonts::prefs_file_path());
         let undo_depth =
@@ -443,6 +445,8 @@ impl Signex {
                 preferences_draft_zoom_step_percent: zoom_step_percent,
                 pcb_dim_others_percent,
                 preferences_draft_pcb_dim_others_percent: pcb_dim_others_percent,
+                pcb_ratsnest_tenth_px,
+                preferences_draft_pcb_ratsnest_tenth_px: pcb_ratsnest_tenth_px,
                 annotate_undo,
                 preferences_draft_annotate_undo: annotate_undo,
                 move_keeps_wires,
@@ -823,6 +827,7 @@ impl Signex {
                     pcb_frame_text: None,
                     layer_stack: None,
                     polygons: None,
+                    polygons_updating: false,
                     length_matching: None,
                     length_matching_ui: Default::default(),
                     selection_count: 0,
@@ -1164,38 +1169,6 @@ pub(in crate::app) fn first_run_tour_boot(
         iced::Task::future(std::future::ready(()))
             .then(|()| crate::app::dispatch::dismiss_first_run_tour_task()),
     )
-}
-
-/// Settings for the main window. Every case is borderless (the custom strip
-/// replaces the title bar) except macOS with native traffic lights, where the
-/// OS keeps its title bar, made transparent so the strip draws behind it.
-fn main_window_settings(native_decorations: bool) -> iced::window::Settings {
-    iced::window::Settings {
-        size: iced::Size::new(1400.0, 900.0),
-        icon: super::bundled_window_icon(),
-        // Without native decorations the strip draws the buttons, and the
-        // 6 px strips in `resize_edges_overlay` provide edge resizing.
-        decorations: native_decorations,
-        // Without this winit closes the window on its own and the close
-        // request never reaches the unsaved-changes guard.
-        exit_on_close_request: false,
-        platform_specific: native_title_bar(native_decorations),
-        ..Default::default()
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn native_title_bar(native: bool) -> iced::window::settings::PlatformSpecific {
-    iced::window::settings::PlatformSpecific {
-        title_hidden: native,
-        titlebar_transparent: native,
-        fullsize_content_view: native,
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn native_title_bar(_native: bool) -> iced::window::settings::PlatformSpecific {
-    super::window_platform_specific()
 }
 
 #[cfg(test)]

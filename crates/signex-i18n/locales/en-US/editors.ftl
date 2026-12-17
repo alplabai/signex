@@ -495,6 +495,18 @@ editors-fp-props-grid-drag-tip = Drag to change the priority
 editors-fp-props-grid-display-dialog = Display and multiplier…
 editors-fp-props-delete = Delete
 editors-fp-props-grid-none = No grids
+# The Guides section under the Grid Manager (#2727): one read-only row per
+# guide, its direction and position, and a box that shows or hides it.
+editors-fp-props-section-guides = Guides
+editors-fp-props-guide-direction = Direction
+editors-fp-props-guide-position = Position
+editors-fp-props-guide-shown-tip = Shown on the canvas; a hidden guide takes no snap
+editors-fp-props-guides-none = No guides
+# The Guides header's +: a menu of Vertical and Horizontal; a pick arms the
+# next canvas click to place that guide (#2727).
+editors-fp-props-guide-add = +
+editors-fp-props-guide-add-tip = Add guide
+editors-fp-props-guide-place-hint = Place guide: click on the canvas (Esc to cancel)
 editors-fp-props-section-solve = Sketch solve
 # Pill of a fully constrained sketch: no degree of freedom left.
 editors-fp-props-dof-zero = DOF 0

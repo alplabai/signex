@@ -57,6 +57,9 @@ impl Signex {
             PrefNav::PcbDisplay => {
                 self.ui_state.preferences_draft_pcb_dim_others_percent =
                     crate::fonts::read_pcb_dim_others_pref_from(None);
+                self.ui_state.preferences_draft_pcb_ratsnest_tenth_px =
+                    crate::fonts::read_pcb_ratsnest_width_pref_from(None);
+                self.sync_pcb_canvas_from_visible_board();
             }
             PrefNav::ComponentClasses => {
                 self.ui_state.preferences_draft_component_classes =

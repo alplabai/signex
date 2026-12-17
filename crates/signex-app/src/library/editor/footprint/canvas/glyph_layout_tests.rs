@@ -458,3 +458,71 @@ fn a_suppressed_dimension_value_is_marked_suppressed() {
     assert!(sketch.set_suppressed(id, true));
     assert!(suppressed_of(&sketch));
 }
+
+/// A point turned about a centre by a polar pattern sweeping `sweep`, with
+/// the parameter `sw = 90deg`.
+fn polar(sweep: &str) -> (SketchData, ArrayId) {
+    use signex_sketch::array::{ArrayKind, NumberingScheme};
+    let plane = PlaneId::new();
+    let (p, centre, id) = (SketchEntityId::new(), SketchEntityId::new(), ArrayId::new());
+    let mut parameters = signex_sketch::parameter::ParameterTable::new();
+    parameters.insert("sw", "90deg");
+    let sketch = SketchData {
+        entities: vec![
+            Entity::new(p, plane, EntityKind::Point { x: 0.0, y: 0.0 }),
+            Entity::new(centre, plane, EntityKind::Point { x: 5.0, y: 0.0 }),
+        ],
+        arrays: vec![Array {
+            id,
+            kind: ArrayKind::Polar {
+                source: p,
+                center: centre,
+                count_expr: "4".into(),
+                sweep_angle_expr: sweep.into(),
+                depopulation: None,
+            },
+            numbering: NumberingScheme::default(),
+            suppressed_pads: Default::default(),
+        }],
+        parameters,
+        ..SketchData::default()
+    };
+    (sketch, id)
+}
+
+/// The sweep value of the selected polar pattern, on a board or not.
+fn sweep_label(sweep: &str, board: bool) -> String {
+    let (sketch, id) = polar(sweep);
+    let mut state = FootprintEditorState::empty();
+    if board {
+        let backdrop = crate::library::editor::footprint::state::BoardBackdrop::default();
+        state.board_backdrop = Some(std::sync::Arc::new(backdrop));
+    }
+    state.canvas_text = SketchCanvasText {
+        pattern_sweep: "sweep".into(),
+        ..words()
+    };
+    state.sketch_overlay.selected_pattern = Some(id);
+    let content = crate::library::editor::footprint::state::FootprintContent::empty();
+    let cstate = FootprintCanvasState::with_view(100.0, Point::new(50.0, 50.0));
+    let glyphs = sketch_glyphs(&sketch, &state, &content, &cstate);
+    let glyph = glyphs
+        .iter()
+        .find(|g| g.target == GlyphTarget::PatternValue(id, PatternField::Sweep))
+        .expect("the sweep value");
+    match &glyph.face {
+        GlyphFace::Value { text, .. } => text.clone(),
+        other => panic!("a value: {other:?}"),
+    }
+}
+
+/// #2727 (Caner, 2026-12-16): a board reads a polar sweep Y up, through
+/// the mirror its angle dimensions use; a footprint reads it as stored.
+#[test]
+fn a_board_polar_sweep_reads_y_up() {
+    assert_eq!(sweep_label("-90deg", true), "sweep · 90°");
+    assert_eq!(sweep_label("sw", true), "sweep = -sw · -90°");
+    assert_eq!(sweep_label("-sw", true), "sweep = sw · 90°");
+    assert_eq!(sweep_label("-90deg", false), "sweep · -90°");
+    assert_eq!(sweep_label("sw", false), "sweep = sw · 90°");
+}

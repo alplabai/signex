@@ -5,9 +5,6 @@
 
 use std::path::{Path, PathBuf};
 
-use iced::event::Event;
-use iced::widget::canvas;
-use iced::{Color, Point, Rectangle, mouse};
 use signex_bake::array::PatternKind;
 use signex_sketch::array::{ArrayId, ArrayKind};
 use signex_sketch::entity::{Entity, EntityKind};
@@ -15,17 +12,8 @@ use signex_sketch::id::SketchEntityId;
 
 use super::tests::{app_on_a_linear, editor, is_idle, kind, send, sketch, sketch_mut};
 use crate::app::Signex;
+use crate::app::handlers::footprint_canvas_click;
 use crate::library::editor::footprint::{EditorMode, SketchTool, ToolPending};
-use crate::library::editor::footprint::{FootprintCanvas, FootprintCanvasState};
-use crate::library::messages::{EditorMsg, LibraryMessage};
-use crate::library::state::EditorAddress;
-
-const BOUNDS: Rectangle = Rectangle {
-    x: 0.0,
-    y: 0.0,
-    width: 800.0,
-    height: 600.0,
-};
 
 /// The app of [`app_on_a_linear`] in sketch mode under `tool`, with a drawn
 /// Point at (3, 4).
@@ -48,86 +36,8 @@ fn sketching_with(path: &Path, tool: SketchTool) -> (Signex, ArrayId, SketchEnti
 
 /// Press and release the left button at `at_mm` on the canvas, feeding
 /// each message the canvas publishes to the app before the next event.
-/// Two cursor moves first let the camera settle (a resize or fit takes
-/// the event it happens on).
 fn click_canvas(app: &mut Signex, path: &Path, at_mm: (f64, f64)) {
-    let mut cstate = FootprintCanvasState::with_view(20.0, Point::new(400.0, 300.0));
-    // Mid-canvas, clear of the edge pan's margin.
-    let middle = Point::new(400.0, 300.0);
-    let warm_up = mouse::Event::CursorMoved { position: middle };
-    deliver(app, path, &mut cstate, warm_up, middle);
-    deliver(app, path, &mut cstate, warm_up, middle);
-    let at = cstate.world_to_screen(at_mm);
-    deliver(
-        app,
-        path,
-        &mut cstate,
-        mouse::Event::CursorMoved { position: at },
-        at,
-    );
-    deliver(
-        app,
-        path,
-        &mut cstate,
-        mouse::Event::ButtonPressed(mouse::Button::Left),
-        at,
-    );
-    deliver(
-        app,
-        path,
-        &mut cstate,
-        mouse::Event::ButtonReleased(mouse::Button::Left),
-        at,
-    );
-}
-
-/// One pointer event through the canvas of the app's editor, and the
-/// message it publishes, if any, through the app.
-fn deliver(
-    app: &mut Signex,
-    path: &Path,
-    cstate: &mut FootprintCanvasState,
-    event: mouse::Event,
-    at: Point,
-) {
-    let published = {
-        let doc = editor(app, path);
-        let cache = canvas::Cache::new();
-        let fpc = FootprintCanvas {
-            state: &doc.gui.state,
-            content: &doc.draft.content,
-            address: EditorAddress::new(
-                path.to_path_buf(),
-                String::new(),
-                signex_library::RowId::from_uuid(uuid::Uuid::nil()),
-            ),
-            bg_color: Color::WHITE,
-            grid_color: Color::BLACK,
-            cache: &cache,
-            sketch: doc.primitive().sketch.as_ref(),
-            silk_f: &[],
-            silk_b: &[],
-            generated_silk: &[],
-            layer_graphics: &[],
-            zoom_step: 1.1,
-            trackpad_pan: false,
-            wheel_mode: Default::default(),
-            mirror_card: None,
-            body_3d: None,
-            grid_visible: true,
-        };
-        let cursor = mouse::Cursor::Available(at);
-        canvas::Program::update(&fpc, cstate, &Event::Mouse(event), BOUNDS, cursor)
-            .and_then(|action| action.into_inner().0)
-    };
-    match published {
-        None => {}
-        Some(LibraryMessage::EditorEvent {
-            msg: EditorMsg::Footprint(msg),
-            ..
-        }) => send(app, path, msg),
-        Some(other) => panic!("unexpected canvas message {other:?}"),
-    }
+    footprint_canvas_click::click_canvas(app, path, editor, send, at_mm);
 }
 
 /// Arm the switch to Polar, click the drawn Point under `tool`: the

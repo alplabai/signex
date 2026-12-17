@@ -2655,6 +2655,19 @@ In a custom profile, point at a row and press **Edit**. Press the keys you want
 recording and **Cancel** closes without a change. The new keys are saved when
 you press **Apply** or **OK** in Preferences.
 
+If the shortcuts could not be saved (for example the file was changed by
+another Signex window since this one read it), a warning banner at the top of
+the page says why and offers **Reload from disk**. It loads the saved file and
+resets the page to it. Your unsaved changes on the page are discarded, so when
+there are any Signex asks first: **Reload** goes ahead, **Cancel** keeps the
+page as it is. To keep your changes instead, **Export…** each profile you
+changed before reloading, then **Import…** it again. If the Preferences window
+was closed while a save was still being written and that save failed, the next
+time you open Preferences the page shows your changes again, unsaved, with the
+banner. Quitting Signex before that asks first: the unsaved list names
+**Keyboard shortcuts** under Preferences. **Discard All** drops the changes and
+**Cancel** keeps Signex open; open Preferences to save them.
+
 <!-- Preferences: Distributor APIs and Component Classes pages -->
 ## Preferences: Distributor APIs
 

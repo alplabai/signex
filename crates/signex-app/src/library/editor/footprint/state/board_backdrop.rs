@@ -10,6 +10,7 @@ use signex_sketch::constraint::{ConstraintKind, DimTarget};
 use signex_sketch::mirrored_angle::{mirror, retypes_shown};
 use signex_sketch::solver::residual::ResolvedParams;
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point};
+use signex_types::pcb_options::{BoardGrid, GridSpec, GridUse};
 use signex_types::pcb_origin::BoardOrigin;
 
 use super::{GuideAxis, PlacementInputKind};
@@ -77,6 +78,10 @@ pub struct BoardBackdrop {
     pub origin: BoardOrigin,
     /// The board view hides its origin marker.
     pub hides_origin_marker: bool,
+    /// The board's extra grids (`BoardOptions::grids`), first the highest
+    /// priority: drawn under the sketch and snapped to, edited in the board
+    /// options only (#2727).
+    pub grids: Vec<BoardGrid>,
 }
 
 impl super::FootprintEditorState {
@@ -255,6 +260,7 @@ impl BoardBackdrop {
                 .map(|v| ((v.position.x, v.position.y), v.diameter))
                 .collect(),
             origin: board.options.origin,
+            grids: board.options.grids.clone(),
             ..Self::default()
         };
         for footprint in &board.footprints {
@@ -338,6 +344,12 @@ impl BoardBackdrop {
             copper,
             designator: placed.designator,
         });
+    }
+
+    /// The board grid a sketch point snaps to: the one a placement tool on
+    /// the board view takes, the first extra grid for non-components.
+    pub fn point_grid(&self) -> Option<GridSpec> {
+        BoardGrid::first_for(&self.grids, GridUse::NonComponents)
     }
 
     /// The pad whose centre is `pos`, for the snap badge's name.

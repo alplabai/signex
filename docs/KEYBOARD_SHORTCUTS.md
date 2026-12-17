@@ -362,12 +362,49 @@ check alone. Whether the lock is still needed now that only windows write
 the file is a separate decision (#3451).
 
 A Signex window that is already open does not see a change another window
-saved: it keeps the keymap it read at start until it is restarted. It does
-not write over the change either. Preferences writes the file only when the
-Keyboard shortcuts page has a change, and refuses that write when the file
-changed since the window read it. The page keeps its edits and says to use
-Export… on each changed profile, restart Signex to load the file, then
-Import… them; Messages says the same in short.
+saved: it keeps the keymap it last read until **Reload from disk** on the
+Keyboard shortcuts page loads the file again (below). It does not write over
+the change either. Preferences writes the file only when the Keyboard
+shortcuts page has a change, and refuses that write when the file changed
+since the window last read it. Save stays refused while the page's edits
+start from the set the window read, so it never overwrites the change. The
+page keeps its edits and says that Reload from disk loads the file and drops
+them, and that Export… on each changed profile first, then Import… after the
+reload, keeps them; Messages says the same in short.
+
+After a save that failed or was refused (the file changed on disk, a write
+or a copy aside that failed, no config folder) a warning banner at the top of
+the Keyboard shortcuts page carries the reason and **Reload from disk**
+(#3325). Reload reads `keyboard_shortcuts.toml` in a task
+(`PrefMsg::KeymapReload`), makes it the live set and resets the page to it,
+discarding the page's edits. With unsaved edits on the page it asks first
+("Discard your unsaved shortcut changes and load the file from disk?",
+Reload / Cancel); without, it reloads at once. A read that fails keeps the
+edits and the live set and says why. Reload is refused while a save's write
+runs. The banner goes when a save lands, a reload loads the file, or the page
+is reseeded (Preferences opens, Discard). A save refused over a shortcut that
+does not parse raises no banner.
+
+If the Preferences window was destroyed (not Discard & Close) while a save's
+write ran and that write then failed, the next open of Preferences shows the
+page's draft again, marked unsaved, with the banner. The draft is kept in
+memory for that one open only. Quitting Signex first asks: the Exit confirm
+lists it under Preferences (`AppQuitConfirmState::keymap_draft`). Discard All
+drops it, Cancel keeps it; Save All does not write it and is not offered when
+it is all that is unsaved.
+
+Quitting while a save's write still runs waits for it, up to the write's own
+lock wait plus 2 seconds (#3340). This wait comes before the rest of the
+quit's teardown (`PreferencesMsg::KeymapWriteSavedAtQuit` /
+`KeymapWriteNotSavedAtQuit`), so a quit that asks has stopped, flushed or
+released nothing. A write that fails, or is still running
+then, keeps the page's edits the same way and opens the Exit confirm instead
+of quitting, with Preferences left open if it was (#3325); the timeout also
+goes to the log. Discard All there quits without waiting for that write again.
+While Preferences is open, a save that lands, Discard & Close or Reload from
+disk clears the kept draft. Once the main window has closed there is nobody to
+ask: a write that fails then is logged and Signex exits.
+
 Import reads the picked file as text (`PrefMsg::KeymapProfileLoaded`) and
 parses it with `import_custom_profile`; Export writes with
 `write_profile_file`. `read_profile_file` is not on the Import path.

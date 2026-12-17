@@ -493,7 +493,9 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         };
         pipeline.camera.update(
             queue,
-            camera.with_min_feature_px(S::min_stroke_device_px(dpi), S::MIN_RADIUS_PX * dpi),
+            camera
+                .with_min_feature_px(S::min_stroke_device_px(dpi), S::MIN_RADIUS_PX * dpi)
+                .with_device_scale(dpi),
         );
 
         // Upload only what changed, and only what is near the view. The

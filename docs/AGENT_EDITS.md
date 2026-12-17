@@ -324,15 +324,15 @@ the documents of `revisions`, the one the request is about.
   was opened again, or a row's history was opened again, reloaded,
   restarted, had its steps dropped or took a cascade
   (`DocumentState::history_changed_at`). The reason gives the newer of the
-  two as `<now>`. One gap is left: the versions a library save bumps in an
-  open symbol or footprint file leave no step and move no revision, so a
-  save after the confirm is not seen as a move, and the restore puts back
-  the versions from before the bump, as Undo does. A key that is not a
-  document of `revisions`, or one named twice, is refused as a usage error;
-  a document of `revisions` with no expected revision is put back as
-  before. A key is a document id or
-  an absolute path, as in `revisions`: the `id` and `path` `query_provenance`
-  answers, and the keys of a restore's answered `revisions`, go in unchanged.
+  two as `<now>`. The versions a library save bumps in an open symbol or
+  footprint file move the draft's revision, so a save after the confirm is
+  a move; they also reach every step the draft holds, so neither the restore
+  nor Undo puts back a version from before the bump (#3935). A key that is
+  not a document of `revisions`, or one named twice, is refused as a usage
+  error; a document of `revisions` with no expected revision is put back as
+  before. A key is a document id or an absolute path, as in `revisions`: the
+  `id` and `path` `query_provenance` answers, and the keys of a restore's
+  answered `revisions`, go in unchanged.
   An undo the person makes after the confirm refuses the call too: on a
   sheet, a symbol or a footprint file the undo moves its revision, so the
   call is refused as stale; on a block diagram or a row the undone step is

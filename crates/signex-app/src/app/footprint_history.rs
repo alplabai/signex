@@ -39,3 +39,15 @@ pub struct FootprintHistorySnapshot {
     /// Who made the step and the revision it left (#3067).
     pub(in crate::app) stamp: signex_engine::StepStamp,
 }
+
+/// Carry the versions a save bumped, by footprint uuid, into `file`.
+pub(in crate::app) fn apply_footprint_versions(
+    file: &mut signex_library::FootprintFile,
+    versions: &std::collections::HashMap<uuid::Uuid, String>,
+) {
+    for footprint in &mut file.footprints {
+        if let Some(version) = versions.get(&footprint.uuid) {
+            footprint.version.clone_from(version);
+        }
+    }
+}

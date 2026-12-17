@@ -5,9 +5,17 @@
 //! the CPU and GPU mounts draw the same text and a bottom-side text can be
 //! mirrored, which the GPU glyph atlas cannot do.
 
+use iced::advanced::graphics::geometry::Renderer as _;
+use iced::advanced::layout::{self, Layout};
+use iced::advanced::renderer::Renderer as _;
 use iced::advanced::text as advanced_text;
+use iced::advanced::widget::{self, Tree};
+use iced::advanced::{Widget, renderer};
 use iced::widget::canvas;
-use iced::{Color, Point, Radians, Rectangle, Renderer, Size, Theme, Vector, alignment, mouse};
+use iced::{
+    Color, Element, Length, Point, Radians, Rectangle, Renderer, Size, Theme, Vector, alignment,
+    mouse,
+};
 use signex_gfx::primitive::text::{
     LINE_HEIGHT_EM, TextRaster, TextSizePolicy, text_px, text_raster,
 };
@@ -21,85 +29,104 @@ use super::{BoardCamera, PcbCanvas};
 use crate::app::Message;
 use crate::renderer_scene_canvas::ATLAS_TEXT_LIMIT_PX;
 
-/// What the retained text was drawn at.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct TextKey {
-    offset: (f32, f32),
-    scale: f32,
-    degrees: f32,
-    mirrored: bool,
-    scene_generation: u64,
+/// The CPU and GPU mounts' footprint texts: retained across a pan, like the
+/// board content, and drawn under the pan's translation (#3946). No
+/// `update`: it never takes an event.
+pub struct BoardTextLayer<'a> {
+    canvas: &'a PcbCanvas,
+    device_px_per_logical_px: f32,
 }
 
-impl TextKey {
-    fn live(canvas: &PcbCanvas, camera: &BoardCamera) -> Self {
+impl<'a> BoardTextLayer<'a> {
+    /// The texts of `canvas` on a display of `device_px_per_logical_px`.
+    pub fn new(canvas: &'a PcbCanvas, device_px_per_logical_px: f32) -> Self {
         Self {
-            offset: (camera.offset().x, camera.offset().y),
-            scale: camera.scale(),
-            degrees: camera.rotation().degrees(),
-            mirrored: camera.rotation().is_mirrored(),
-            scene_generation: canvas.scene_generation(),
+            canvas,
+            device_px_per_logical_px,
         }
     }
 }
 
-/// Paints [`PcbCanvas`]'s footprint texts; takes no input.
-pub struct BoardTextLayer<'a>(pub(super) &'a PcbCanvas);
-
 impl PcbCanvas {
-    pub fn text_layer(&self) -> BoardTextLayer<'_> {
-        BoardTextLayer(self)
+    /// The footprint texts for a `viewport`-sized layer and the translation
+    /// to draw them under: kept across a pan, painted again for anything
+    /// else. Empty without texts.
+    pub(super) fn board_texts(
+        &self,
+        renderer: &Renderer,
+        viewport: Size,
+        device_px_per_logical_px: f32,
+    ) -> (Vec<canvas::Geometry>, Vector) {
+        self.retained(
+            &self.texts,
+            viewport,
+            device_px_per_logical_px,
+            |camera, clip, wanted| {
+                let snapshot = self.renderer_snapshot.as_ref()?;
+                if snapshot.texts.is_empty() {
+                    return None;
+                }
+                let mut frame = canvas::Frame::with_bounds(renderer, clip);
+                paint_texts(
+                    &mut frame,
+                    &snapshot.texts,
+                    &snapshot.paint,
+                    &camera,
+                    wanted,
+                );
+                // A text out of `wanted` is left out, so the layer covers
+                // only `wanted`.
+                Some((vec![frame.into_geometry()], false))
+            },
+        )
     }
 }
 
-impl canvas::Program<Message> for BoardTextLayer<'_> {
-    type State = ();
+impl widget::Meta for BoardTextLayer<'_> {}
 
-    fn update(
-        &self,
-        _state: &mut Self::State,
-        _event: &iced::Event,
-        _bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Option<canvas::Action<Message>> {
-        None
+impl Widget<Message, Theme, Renderer> for BoardTextLayer<'_> {
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fill, Length::Fill)
+    }
+
+    fn layout(&mut self, tree: &mut Tree, _renderer: &Renderer, limits: &layout::Limits) {
+        tree.size = layout::atomic(limits, Length::Fill, Length::Fill);
     }
 
     fn draw(
         &self,
-        _state: &Self::State,
-        renderer: &Renderer,
+        _tree: &Tree,
+        renderer: &mut Renderer,
         _theme: &Theme,
-        bounds: Rectangle,
+        _style: &renderer::Style,
+        layout: Layout,
         _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let canvas = self.0;
-        let Some(snapshot) = canvas.renderer_snapshot.as_ref() else {
-            return Vec::new();
-        };
-        if snapshot.texts.is_empty() {
-            return Vec::new();
+        _viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        if bounds.width < 1.0 || bounds.height < 1.0 {
+            return;
         }
-        let camera = canvas.camera_ref();
-        let key = TextKey::live(canvas, &camera);
-        if canvas.text_key.get() != Some(key) {
-            canvas.text_cache.clear();
-            canvas.text_key.set(Some(key));
-        }
-        let view = Rectangle::with_size(bounds.size());
-        let geometry = canvas.text_cache.draw(renderer, bounds.size(), |frame| {
-            paint_texts(frame, &snapshot.texts, &snapshot.paint, &camera, view);
+        let (layers, shift) =
+            self.canvas
+                .board_texts(renderer, bounds.size(), self.device_px_per_logical_px);
+        // One clipped layer; the texts reach past the viewport.
+        renderer.with_layer(bounds, |renderer| {
+            renderer.with_translation(
+                Vector::new(bounds.x + shift.x, bounds.y + shift.y),
+                |renderer| {
+                    for layer in layers {
+                        renderer.draw_geometry(layer);
+                    }
+                },
+            );
         });
-        vec![geometry]
     }
+}
 
-    fn mouse_interaction(
-        &self,
-        _state: &Self::State,
-        _bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> mouse::Interaction {
-        mouse::Interaction::default()
+impl<'a> From<BoardTextLayer<'a>> for Element<'a, Message> {
+    fn from(layer: BoardTextLayer<'a>) -> Self {
+        layer._boxed()
     }
 }
 

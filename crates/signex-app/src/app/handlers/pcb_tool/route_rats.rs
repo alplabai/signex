@@ -34,13 +34,20 @@ impl Signex {
 
     /// Keep the split in step with the route: computed when a route starts
     /// or its board changed, dropped when it ends, and the board in view
-    /// redrawn then. Otherwise a key compare.
-    pub(super) fn sync_route_ratsnest(&mut self) {
+    /// redrawn then. Otherwise a key compare. While the board job owes the
+    /// route's fills (#3971) the split waits for it; the route does not.
+    /// A failed job leaves the route with no split until a Repour.
+    pub(crate) fn sync_route_ratsnest(&mut self) {
         let key = self.route_rats_key();
+        let waits = (key.as_ref()).is_some_and(|key| {
+            let path = &key.board.0;
+            self.board_work_pending_on(path) || self.board_work_failed_on(path)
+        });
         let held = self.interaction_state.pcb_ratsnest.route_key();
-        if held == key.as_ref() {
+        if held == key.as_ref() || (waits && held.is_none()) {
             return;
         }
+        let key = key.filter(|_| !waits);
         let touched = key
             .as_ref()
             .or(held)

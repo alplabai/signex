@@ -483,6 +483,9 @@ impl Signex {
         }
         // The admission lines this message's decisions left (ADR-0008 D7).
         tasks.push(self.start_admission_lines());
+        // The board in view owes its fills and ratsnest: worked out off
+        // this thread, one job per board revision (#3971).
+        tasks.push(self.sync_board_work());
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();

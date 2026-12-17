@@ -79,14 +79,19 @@ pub(super) fn write_keymap_draft(job: KeymapDraftJob) -> KeymapDraftWritten {
 
 /// [`write_keymap_draft`] as a `Task` whose result is the page's message.
 /// `ended` is raised when the worker finishes, for the quit path to wait on
-/// (#3340); a worker that never starts leaves it unset.
+/// (#3340), marked saved first when the write saved (#3325); a worker that
+/// never starts leaves it unset, and one that panics leaves it unsaved.
 fn write_task(job: KeymapDraftJob, ended: WriteEnded) -> Task<Message> {
     let (base, set) = (job.base.clone(), job.set.clone());
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                let _ended = ended.guard();
-                write_keymap_draft(job)
+                let ended = ended.guard();
+                let written = write_keymap_draft(job);
+                if written.outcome.is_ok() {
+                    ended.mark_saved();
+                }
+                written
             })
             .await
             .unwrap_or_else(|error| KeymapDraftWritten {
@@ -127,7 +132,7 @@ impl Signex {
         }
         // Resolved here: a test's config root is local to its thread.
         let Some(path) = crate::keymap::config_path() else {
-            self.ui_state.preferences_keymap_status.set(keymap_failure(
+            self.show_keymap_not_saved(keymap_failure(
                 sids::PREF_KEYMAP_STATUS_SAVE_FAILED,
                 ProfileLoadError::NoConfigDir,
             ));
@@ -155,8 +160,9 @@ impl Signex {
     /// The write finished. Written: the working copy becomes the live set and
     /// the running keymap. Not written: the page keeps it, stays unsaved and
     /// says why. A page discarded while the write ran is reseeded from the
-    /// live set either way. A close asked for meanwhile happens once nothing
-    /// is left unsaved.
+    /// live set either way; one whose window was destroyed instead keeps a
+    /// draft that was not written for the next open (#3325). A close asked
+    /// for meanwhile happens once nothing is left unsaved.
     pub(super) fn handle_keymap_draft_written(
         &mut self,
         written: KeymapDraftWritten,
@@ -174,6 +180,12 @@ impl Signex {
         } = written;
         if let Some(bak) = &backup {
             self.ui_state.keymap_backup = Some(bak.display().to_string());
+        }
+        if outcome.is_ok() {
+            // The file holds a save now: the not-saved banner goes, and so
+            // does a draft a quit kept while the write ran (#3325).
+            self.ui_state.preferences_pages.keymap_not_saved = None;
+            self.ui_state.preferences_pages.keymap_draft_kept = false;
         }
         match outcome {
             // A later change (the move to the Command key, a command run in
@@ -198,11 +210,19 @@ impl Signex {
                 }
                 self.adopt_saved_keymap(set, backup.as_deref());
             }
-            Err(failure) => self.report_keymap_not_saved(failure, writing.discard_after),
+            Err(failure) => {
+                self.report_keymap_not_saved(failure, writing.discard_after);
+                // The window was destroyed while the write ran, not
+                // discarded: the next open shows this draft (#3325).
+                if !writing.discard_after && !self.ui_state.preferences_open {
+                    self.ui_state.preferences_pages.keymap_draft_kept = true;
+                }
+            }
         }
         if writing.discard_after {
             self.ui_state.preferences_keymap_editor =
                 KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
+            self.ui_state.preferences_pages.keymap_draft_kept = false;
         }
         if !self.ui_state.preferences_open {
             return Task::none();
@@ -217,12 +237,7 @@ impl Signex {
     /// The working copy is on disk: make it the live set and recompile, so
     /// the dispatch bridge (`ui_state.active_keymap`) has the rebinds.
     fn adopt_saved_keymap(&mut self, set: ShortcutProfileSet, backup: Option<&Path>) {
-        self.ui_state.set_keymap_profiles(set);
-        self.ui_state.active_keymap = std::sync::Arc::new(
-            self.ui_state
-                .keymap_profiles
-                .compile_active_in(&self.ui_state.i18n),
-        );
+        self.make_keymap_live(set);
         let kept: signex_i18n::Arg = match backup {
             Some(bak) => keymap_path_status(sids::PREF_KEYMAP_STATUS_SAVED_KEPT, bak).into(),
             None => String::new().into(),
@@ -233,6 +248,17 @@ impl Signex {
         // This process wrote a valid file, so the boot-time failure no longer
         // holds: drop the banner and let the next Save be an ordinary one.
         self.ui_state.keymap_load_error = None;
+    }
+
+    /// Make `set` the live set and recompile the running keymap from it.
+    /// Shared by a save that landed and a Reload from disk (#3325).
+    pub(super) fn make_keymap_live(&mut self, set: ShortcutProfileSet) {
+        self.ui_state.set_keymap_profiles(set);
+        self.ui_state.active_keymap = std::sync::Arc::new(
+            self.ui_state
+                .keymap_profiles
+                .compile_active_in(&self.ui_state.i18n),
+        );
     }
 
     /// Say on the page, and in Messages, why the file was left as it was.
@@ -248,8 +274,9 @@ impl Signex {
                 );
                 (sids::PREF_KEYMAP_STATUS_BACKUP_FAILED, error)
             }
-            // Export… keeps the edits through a restart until Reload from
-            // disk exists (#3325).
+            // Save is refused again until the page holds the file: the live
+            // set stays the write's base. Reload from disk drops the edits,
+            // so Export… keeps them across it (#3325).
             KeymapDraftNotWritten::ChangedOnDisk if discarded => {
                 tracing::error!(
                     target: "signex::keymap",
@@ -267,14 +294,15 @@ impl Signex {
             KeymapDraftNotWritten::ChangedOnDisk => {
                 tracing::error!(
                     target: "signex::keymap",
-                    "Shortcuts not saved: the file changed outside this window. Export\u{2026} \
-                     your profile to keep the edits, then restart Signex."
+                    "Shortcuts not saved: the file changed outside this window. Reload from \
+                     disk loads it; Export\u{2026} your profile first to keep the edits."
                 );
                 (
                     sids::PREF_KEYMAP_STATUS_SAVE_FAILED,
                     format!(
-                        "{}. To keep these edits, use Export\u{2026} on each profile you changed, \
-                         restart Signex to load the file, then Import\u{2026} them",
+                        "{}. Reload from disk loads it and drops these edits; to keep them, \
+                         Export\u{2026} each profile you changed first, then Import\u{2026} it \
+                         after the reload",
                         ProfileLoadError::ChangedOnDisk
                     ),
                 )
@@ -284,9 +312,14 @@ impl Signex {
                 (sids::PREF_KEYMAP_STATUS_SAVE_FAILED, error)
             }
         };
-        self.ui_state
-            .preferences_keymap_status
-            .set(keymap_failure(id, error));
+        self.show_keymap_not_saved(keymap_failure(id, error));
         self.sync_diagnostics_panel_ctx();
+    }
+
+    /// Say why the save left the file as it was, on the status line and in
+    /// the banner that offers Reload from disk (#3325).
+    fn show_keymap_not_saved(&mut self, reason: Translatable) {
+        self.ui_state.preferences_keymap_status.set(reason.clone());
+        self.ui_state.preferences_pages.keymap_not_saved = Some(reason);
     }
 }

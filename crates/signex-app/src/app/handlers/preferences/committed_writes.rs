@@ -20,6 +20,7 @@ impl Signex {
         let cross_out_not_fitted = ui.cross_out_not_fitted;
         let pcb_defaults = ui.pcb_dimension_defaults.clone();
         let pcb_dim_others = ui.pcb_dim_others_percent;
+        let ratsnest_tenth_px = ui.pcb_ratsnest_tenth_px;
         let (trackpad_pan, remember_geometry) = (ui.trackpad_pan, ui.remember_window_geometry);
         let wheel_mode = ui.wheel_mode;
         let layer_switcher = ui.layer_switcher;
@@ -76,6 +77,9 @@ impl Signex {
             }),
             write(crate::fonts::PCB_DIM_OTHERS_KEY, move || {
                 crate::fonts::write_pcb_dim_others_pref(pcb_dim_others)
+            }),
+            write(crate::fonts::PCB_RATSNEST_WIDTH_KEY, move || {
+                crate::fonts::write_pcb_ratsnest_width_pref(ratsnest_tenth_px)
             }),
             write("trackpad_pan", move || {
                 crate::fonts::write_trackpad_pan_pref(trackpad_pan)

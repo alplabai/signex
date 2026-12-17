@@ -23,6 +23,10 @@ pub struct CameraUniform {
     pub min_stroke_px: f32,
     /// Smallest a circle may render, in **screen pixels**. `0.0` disables it.
     pub min_radius_px: f32,
+    /// Padding to the 16-byte alignment; `_pad[0]` carries the device pixels
+    /// per logical pixel a screen-width line is drawn at (`line.wgsl` reads
+    /// it as `device_px_per_logical_px`, 0 counts as 1). See
+    /// [`Self::with_device_scale`].
     pub _pad: [f32; 3],
 }
 
@@ -112,6 +116,14 @@ impl CameraUniform {
     pub fn with_min_feature_px(mut self, min_stroke_px: f32, min_radius_px: f32) -> Self {
         self.min_stroke_px = min_stroke_px.max(0.0);
         self.min_radius_px = min_radius_px.max(0.0);
+        self
+    }
+
+    /// The device pixels per logical pixel of the target, for lines whose
+    /// width is in logical pixels (`LineSegment::STYLE_SCREEN_WIDTH`, #3983).
+    #[must_use]
+    pub fn with_device_scale(mut self, device_px_per_logical_px: f32) -> Self {
+        self._pad[0] = device_px_per_logical_px.max(0.0);
         self
     }
 

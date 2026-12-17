@@ -4,10 +4,10 @@
 //! side (the running app writes, the CLI never does) is pinned in `attach.rs`
 //! and, for the app's writing, in `signex-app`.
 
-mod support;
+use crate::support;
 
 use serde_json::{Value, json};
-use support::{Live, fixture, run_cli, snapshot, temp_root};
+use support::{Live, cli_command, fixture, run_cli, snapshot, temp_root};
 
 /// Open the sheet, read its revision and apply one edit list against it, in
 /// one headless run with `extra` options; the result of the apply, and the
@@ -136,20 +136,16 @@ fn agent_log_names_a_partial_last_line_and_a_newer_version_and_prints_the_rest()
 }
 
 #[test]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "the test runs the signex-cli binary as a child process"
-)]
 fn a_closed_stdout_still_ends_the_session_journal() {
     use std::io::Write;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     let (_guard, root) = temp_root();
     let fx = fixture(&root);
     let runtime = tempfile::tempdir().expect("runtime dir");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
+    let home = tempfile::tempdir().expect("home dir");
+    let mut child = cli_command(runtime.path(), home.path())
         .args(["run", fx.project.to_str().unwrap(), "--headless", "--save"])
-        .env("XDG_RUNTIME_DIR", runtime.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

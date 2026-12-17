@@ -229,9 +229,21 @@ pref-keymap-status-saved = Keyboard shortcuts saved.{ $kept }
 pref-keymap-status-saved-kept = { " " }The previous file was kept as { $path }.
 pref-keymap-status-backup-failed = Could not save keyboard shortcuts: the existing file could not be backed up first, so it was left untouched rather than overwritten ({ $error }).
 pref-keymap-status-save-failed = Could not save keyboard shortcuts: { $error }
+# Reload from disk (#3325).
+pref-keymap-status-reloaded = Keyboard shortcuts reloaded from the file on disk.
+pref-keymap-status-reload-failed = Could not reload keyboard shortcuts: { $error }. The edits on this page were kept.
+pref-keymap-status-reload-writing = Could not reload from disk: a save of the keyboard shortcuts is still being written. Try again when it finishes.
+# The button of the not-saved banner, and the question it asks while the
+# page has unsaved edits (Cancel is dialog-button-cancel).
+pref-keymap-reload = Reload from disk
+pref-keymap-reload-confirm = Discard your unsaved shortcut changes and load the file from disk?
+pref-keymap-reload-confirm-yes = Reload
 # Logged to Messages when Signex quit while the shortcuts write still ran;
 # $seconds is how long it waited.
 pref-keymap-quit-not-saved = Keyboard shortcuts were not saved: the write was still running { $seconds } s after quit.
+# Logged to Messages when a quit waited for the shortcuts write and it did
+# not save: Signex stays open and asks (#3325).
+pref-keymap-quit-kept = Exit: the keyboard shortcuts were not saved; { -brand-name } stays open with the edits
 # Value beside the zoom speed slider. $percent is a whole number.
 preferences-appearance-zoom-step-value = { $percent }% per notch
 
@@ -297,6 +309,10 @@ preferences-pcb-dim-others = Dim other nets
 preferences-pcb-dim-others-help = While a net is highlighted, or while you route, drag, move or place copper, the copper of every other net is drawn this much fainter; the nets you are working on stay at full brightness. The schematic uses the same amount for the rest of a sheet after a cross-probe from the Design Notebook. 0% leaves the board or sheet as it is, 100% hides the rest.
 # Beside the slider: the dim amount, 0 to 100.
 preferences-pcb-dim-others-value = { $percent }%
+preferences-pcb-ratsnest-width = Ratsnest width
+preferences-pcb-ratsnest-width-help = How wide the ratsnest lines are drawn on screen, the same at every zoom: 1 px at 100% interface scale by default, from 0.5 to 3 px. The board shows the width as you move the slider.
+# $px is a width in pixels with one decimal, written with "." in every language.
+preferences-pcb-ratsnest-width-value = { $px } px
 
 ## An installed extension's page (#2495). { $extension } is the extension's
 ## name.

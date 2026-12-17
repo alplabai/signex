@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use iced::{Point, Rectangle, Size};
 use signex_sketch::SketchData;
-use signex_sketch::array::{Array, ArrayId, ArrayKind};
+use signex_sketch::array::{Array, ArrayId};
 use signex_sketch::constraint::{Constraint, ConstraintKind};
 use signex_sketch::entity::EntityKind;
 use signex_sketch::id::{ConstraintId, SketchEntityId};
@@ -440,22 +440,27 @@ fn pattern_value_name(
         PatternField::SpacingY => &text.pattern_spacing_y,
         PatternField::Sweep => &text.pattern_sweep,
     };
-    match value_edit::bound_parameter(source, sketch) {
+    // A sweep is an angle, so it names a negated parameter (`-sweep`) as a
+    // board angle dimension does.
+    let param = match field {
+        PatternField::Sweep => value_edit::label_name(source, sketch),
+        _ => value_edit::bound_parameter(source, sketch).map(str::to_owned),
+    };
+    match param {
         Some(param) => format!("{word} = {param}"),
         None => word.clone(),
     }
 }
 
-/// The `name · value` label of a pattern value ("count = rows · 4"), as
-/// the selected pattern's glyphs and a linear pattern's dimensions at
-/// rest both show it.
+/// The `name · value` label of a pattern value ("count = rows · 4") whose
+/// expression reads `source`, as the selected pattern's glyphs and a
+/// linear pattern's dimensions at rest both show it.
 pub(in crate::library::editor::footprint::canvas) fn pattern_value_label(
     field: PatternField,
-    kind: &ArrayKind,
+    source: &str,
     sketch: &SketchData,
     text: &SketchCanvasText,
 ) -> String {
-    let source = field.expr(kind).unwrap_or_default();
     format!(
         "{} · {}",
         pattern_value_name(field, source, sketch, text),
@@ -566,7 +571,11 @@ fn pattern_glyphs(
             .filter(|e| e.target == ValueTarget::Pattern(array.id, field));
         let text = match edit {
             Some(e) => e.buffer.clone(),
-            None => pattern_value_label(field, &array.kind, l.sketch, text_set),
+            None => {
+                let stored = field.expr(&array.kind).unwrap_or_default();
+                let shown = l.state.shown_pattern_expr(field, stored);
+                pattern_value_label(field, &shown, l.sketch, text_set)
+            }
         };
         out.push(Glyph {
             target: GlyphTarget::PatternValue(array.id, field),

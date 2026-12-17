@@ -228,7 +228,9 @@ mod still;
 mod used_layers;
 mod zone_fill;
 pub use board_features::{BoardFeaturesInput, HoleInput, PocketInput};
-pub use board_paint::{BoardObject, BoardPaint, NetFocus};
+pub use board_paint::{
+    BoardObject, BoardPaint, NetFocus, RATSNEST_DEFAULT_TENTH_PX, RATSNEST_TENTH_PX_RANGE,
+};
 use emit::*;
 pub use footprint_text::{FootprintTextInput, TextFace};
 pub(crate) use graphics::arc_points;
@@ -322,6 +324,8 @@ mod copper_ink_tests;
 
 #[cfg(test)]
 mod net_focus_tests;
+#[cfg(test)]
+mod ratsnest_width_tests;
 
 #[cfg(test)]
 mod tests {

@@ -81,8 +81,13 @@ fn on_ticked<'a>(
     action(ctx, label, ticked.then(|| msg(event)), tip)
 }
 
-/// "11 pours · 1 shelved", and how many have no fill.
+/// "11 pours · 1 shelved", and how many have no fill; while the board job
+/// works the copper out (#3971), that it is updating.
 fn status<'a>(ctx: &'a PanelContext, facts: &PolygonFacts) -> Element<'a, PanelMsg> {
+    if ctx.polygons_updating {
+        let line = t!(ctx.i18n, ids::POLYGON_MANAGER_STATUS_UPDATING, "pours" => facts.rows.len());
+        return text(line).size(TS.dense).color(ti(ctx.tokens.text)).boxed();
+    }
     let unfilled = facts.count(PourState::NotFilled);
     let id = if unfilled > 0 {
         ids::POLYGON_MANAGER_STATUS_NOT_FILLED

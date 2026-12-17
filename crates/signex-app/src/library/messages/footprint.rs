@@ -710,4 +710,11 @@ pub enum FootprintEditorMsg {
     /// The Renumber Pads tool (mockup row 220): its start, settings, clicks,
     /// Apply and finish. It records its own undo steps.
     Renumber(crate::library::editor::footprint::RenumberMsg),
+    /// A canvas click while the Guides +'s pick is armed (#2727): the guide
+    /// goes through the click, model mm, and the + releases. Guides are
+    /// session-only, so this records no undo step.
+    GuidePlaced {
+        x_mm: f64,
+        y_mm: f64,
+    },
 }

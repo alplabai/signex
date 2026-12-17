@@ -1,5 +1,6 @@
 //! Above the table: the shortcuts-file banner (#595), the backup row (#603),
-//! the profile row and the conflict banner.
+//! the profile row and the conflict banner. The not-saved banner (#3325) is
+//! built on the same warn banner, in `reload_banner`.
 
 use std::sync::LazyLock;
 
@@ -27,7 +28,7 @@ static WARN_HANDLE: LazyLock<svg::Handle> = LazyLock::new(|| svg::Handle::from_m
 
 /// The mock's `.banner.warn`: warn-soft fill, button radius, the warn
 /// triangle, then `body` (ink text) taking the rest of the line.
-fn warn_banner<'a>(
+pub(super) fn warn_banner<'a>(
     body: Element<'a, PrefMsg>,
     action: Option<Element<'a, PrefMsg>>,
     t: &ThemeTokens,

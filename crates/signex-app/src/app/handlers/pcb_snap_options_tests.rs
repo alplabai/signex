@@ -965,3 +965,49 @@ fn axes_line_a_tool_point_up_with_a_pad_centre_in_range() {
     let at = rig.via_tool_at(far);
     assert!(on_grid(at, 0.1), "past the range: {at:?}");
 }
+
+/// #3946: the snap reads parts placed once per board; a part moved by an
+/// edit snaps at its new place on the next move, not at its old one.
+#[test]
+fn a_snap_after_an_edit_sees_the_part_where_it_now_is() {
+    let mut rig = rig(0.1);
+    rig.toggle(SnapObject::PadCenters);
+    let reach = rig.mm(4.0);
+    let snap = |rig: &Rig, at: Point| {
+        let view = rig.app.pcb_snap_view();
+        assert!(view.placed.is_some(), "the snap reads the placed parts");
+        crate::pcb_canvas::snap_point(rig.board(), at, view)
+    };
+    let old = Point::new(10.0, 10.0);
+    assert!(
+        close(snap(&rig, Point::new(old.x + reach, old.y)), old),
+        "U1's pad"
+    );
+
+    // Edit ▸ Move U1 to a free place, and keep it there.
+    rig.run("move_object");
+    rig.clicked(old);
+    let to = Point::new(12.0, 25.0);
+    let _ = rig
+        .app
+        .update(Message::PcbCanvas(PcbCanvasMsg::PointerMoved {
+            at: to,
+            zoom_pct: 100.0,
+            tolerance_mm: 0.05,
+        }));
+    rig.clicked(to);
+    let moved = rig
+        .board()
+        .footprints
+        .iter()
+        .find(|f| f.uuid == U1)
+        .unwrap()
+        .position;
+    assert!(!close(moved, old), "U1 moved: {moved:?}");
+    rig.app.clear_pcb_selection();
+
+    let at = snap(&rig, Point::new(moved.x + reach, moved.y));
+    assert!(close(at, moved), "the pad at its new place: {at:?}");
+    let at = snap(&rig, Point::new(old.x + reach, old.y));
+    assert!(!close(at, old), "nothing left at the old place: {at:?}");
+}

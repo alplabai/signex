@@ -4,7 +4,7 @@
 //! a layer the area cannot take is refused with the reason, and the areas
 //! reach the file only through `save_document`.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

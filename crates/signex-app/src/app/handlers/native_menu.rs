@@ -94,6 +94,7 @@ mod tests {
         app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
             dirty_paths: dirty.iter().map(Into::into).collect(),
             dirty_rows: Vec::new(),
+            keymap_draft: false,
         });
     }
 

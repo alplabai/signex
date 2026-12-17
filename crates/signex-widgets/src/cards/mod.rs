@@ -7,14 +7,18 @@
 //! listed) and maps each press to a message. Every padding and gap is an em
 //! of the body text size ([`CardMetrics`]); colours are Graphite tokens
 //! ([`CardStyle`]). The card is the app kit's card (the panel fill, the
-//! border token, the card radius, 12 14 padding at a 12 px body) and the
-//! empty state its unframed empty state, so there is one card family. Text
+//! border token, the card radius, 12 14 padding at a 12 px body): the kit
+//! wraps [`card_with`] ([`CardWidth::Content`], the body ink), [`card_style`],
+//! [`card_padding`] and [`dashed_card`], and its empty state wraps
+//! [`empty_state_with`] ([`EmptyLayout::Block`]), so there is one card
+//! family. Text
 //! comes from the caller as [`Label`]s, so the panel that uses a card owns
 //! its words. The buttons take their faces from the caller
 //! ([`ButtonFaces`]), so they are the app's own buttons.
 
 mod approval;
 mod change_set;
+mod frame;
 mod glyph;
 mod panel_state;
 mod stop;
@@ -34,8 +38,14 @@ use crate::{Label, button, text, ui_font};
 
 pub use approval::{Answer, AnswerFace, ApprovalCard, approval_card};
 pub use change_set::{ChangeKind, ChangeRow, change_set};
+pub use frame::{
+    CardOptions, CardWidth, card_padding, card_style, card_with, dashed_card, dashed_outline,
+};
 pub use glyph::Glyph;
-pub use panel_state::{EMPTY_ALIGN, SKELETON_BARS, empty_state, loading_skeleton};
+pub use panel_state::{
+    EMPTY_ALIGN, EmptyLayout, EmptyState, SKELETON_BARS, empty_state, empty_state_with,
+    loading_skeleton,
+};
 pub use stop::{StopControl, StopStage, stop_control};
 
 // The app kit's sizes at a 12 px body (kit/metrics.rs), kept as ratios of
@@ -277,21 +287,15 @@ fn label_button<'a, M: Clone + 'a>(
 }
 
 /// A card: `content` on the card fill with a hairline edge, both in the
-/// colour of `tone`. Every row of the cards here is one.
+/// colour of `tone`, across the width. Every row of the cards here is one;
+/// [`card_with`] sets the width and the text ink too.
 pub fn card<'a, M: 'a>(
     content: Element<'a, M>,
     tone: CardTone,
     tokens: &ThemeTokens,
     body: f32,
 ) -> Element<'a, M> {
-    let style = CardStyle::from_tokens(tokens);
-    let metrics = CardMetrics::from_text_size(body);
-    framed(
-        content,
-        style.surface(tone),
-        metrics.card_padding(),
-        metrics.radius,
-    )
+    card_with(content, CardOptions::default().tone(tone), tokens, body)
 }
 
 /// `content` in a box of `(fill, edge)`.

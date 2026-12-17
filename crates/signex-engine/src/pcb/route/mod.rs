@@ -193,6 +193,17 @@ pub struct RouteDraft {
 }
 
 impl RouteDraft {
+    /// Give the draft's tracks and vias of no net `net`: a route of no net
+    /// that lands on copper of a net takes it for every leg (#3848).
+    pub fn set_net(&mut self, net: u32) {
+        for track in self.tracks.iter_mut().filter(|t| t.net == 0) {
+            track.net = net;
+        }
+        for via in self.vias.iter_mut().filter(|v| v.net == 0) {
+            via.net = net;
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.tracks.is_empty() && self.vias.is_empty() && self.shoved.is_empty()
     }
@@ -313,7 +324,9 @@ pub fn route_leg(
         style,
         via,
     } = leg;
-    let leg_ends = [(from, style.net), (to, style.net)];
+    // A route of no net is a net of its own in the routing world (#3848).
+    let net = ends::world_net(style.net);
+    let leg_ends = [(from, net), (to, net)];
     let working = ends::with_joined_ends(draft.applied_to(board), leg_ends);
     let world = RouteWorld::with_reach(&working, rules.clearance, rules.reach);
     let (a, b) = (nm(from)?, nm(to)?);
@@ -325,7 +338,7 @@ pub fn route_leg(
             let shape = via_shape(via).map_err(|_| RouteRefusal::Unrepresentable)?;
             let new = NewCopper {
                 kind: NewKind::Via,
-                net: style.net,
+                net,
                 layers: via_layers(via),
                 shape,
             };
@@ -337,7 +350,7 @@ pub fn route_leg(
         None => None,
     };
     let walk = Walk {
-        net: style.net,
+        net,
         layers: 1 << layer_bit(style.layer),
         radius: width.abs() / 2,
         rule: rules.corner,
@@ -445,11 +458,14 @@ pub fn draft_fits(
     if draft.through_obstacles {
         return Ok(());
     }
-    let track_ends = draft
-        .tracks
-        .iter()
-        .flat_map(|t| [(t.start, t.net), (t.end, t.net)]);
-    let working = ends::with_joined_ends(draft.applied_to(board), track_ends);
+    let track_ends = draft.tracks.iter().flat_map(|t| {
+        [
+            (t.start, ends::world_net(t.net)),
+            (t.end, ends::world_net(t.net)),
+        ]
+    });
+    let applied = ends::with_route_net(draft.applied_to(board), draft);
+    let working = ends::with_joined_ends(applied, track_ends);
     let world = RouteWorld::with_reach(&working, clearance, reach);
     let crowded = draft
         .tracks

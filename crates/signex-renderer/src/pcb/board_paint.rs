@@ -120,7 +120,16 @@ pub struct BoardPaint {
     /// drag or placement in progress. Copper on every other net is drawn
     /// dimmed by the Preferences ▸ PCB ▸ Display amount. Snapshot only.
     net_focus: Option<NetFocus>,
+    /// The ratsnest's width on screen in tenths of a logical pixel, the
+    /// Preferences ▸ PCB ▸ Display value (#3983); 0 is the default.
+    ratsnest_tenth_px: u8,
 }
+
+/// The ratsnest width of a fresh install, in tenths of a logical pixel.
+pub const RATSNEST_DEFAULT_TENTH_PX: u8 = 10;
+/// The narrowest and widest ratsnest Preferences offers, in tenths of a
+/// logical pixel: 0.5 to 3 px.
+pub const RATSNEST_TENTH_PX_RANGE: std::ops::RangeInclusive<u8> = 5..=30;
 
 /// The nets drawn at full brightness, and how much the rest of the copper
 /// dims, percent: 0 not at all, 100 invisible.
@@ -149,7 +158,29 @@ impl BoardPaint {
     /// over a board keeps from it.
     pub fn with_focus_of(mut self, other: &BoardPaint) -> Self {
         self.net_focus = other.net_focus.clone();
+        self.ratsnest_tenth_px = other.ratsnest_tenth_px;
         self
+    }
+
+    /// This paint with the ratsnest `tenth_px` tenths of a logical pixel
+    /// wide, kept within [`RATSNEST_TENTH_PX_RANGE`].
+    pub fn with_ratsnest_width(mut self, tenth_px: u8) -> Self {
+        let (lo, hi) = (
+            *RATSNEST_TENTH_PX_RANGE.start(),
+            *RATSNEST_TENTH_PX_RANGE.end(),
+        );
+        self.ratsnest_tenth_px = tenth_px.clamp(lo, hi);
+        self
+    }
+
+    /// The ratsnest's width on screen, in logical pixels: the same at every
+    /// zoom, times the display scale on the device (#3983).
+    pub fn ratsnest_width_px(&self) -> f32 {
+        let tenths = match self.ratsnest_tenth_px {
+            0 => RATSNEST_DEFAULT_TENTH_PX,
+            set => set,
+        };
+        f32::from(tenths) / 10.0
     }
 
     /// The nets in focus, if any.

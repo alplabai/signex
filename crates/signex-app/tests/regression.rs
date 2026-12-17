@@ -542,6 +542,8 @@ mod primitive_container_merge;
 mod primitive_disk_conflict;
 #[path = "regression/primitive_save_cascade.rs"]
 mod primitive_save_cascade;
+#[path = "regression/primitive_save_undo_versions.rs"]
+mod primitive_save_undo_versions;
 #[path = "regression/reload_and_switch_state.rs"]
 mod reload_and_switch_state;
 #[path = "regression/save_all_menu.rs"]

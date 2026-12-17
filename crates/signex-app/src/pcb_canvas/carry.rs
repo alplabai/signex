@@ -13,7 +13,7 @@ use signex_engine::pcb::footprint_text_edit::{FootprintTextEdit, footprint_text_
 use signex_engine::pcb::part_place::PartToPlace;
 use signex_engine::pcb::placement::grid_for;
 use signex_engine::pcb::snap::{
-    GuideHit, ShownLayers, SnapQuery, axis_snap, guide_snap, object_snap_point,
+    GuideHit, ShownLayers, SnapQuery, axis_snap_in, guide_snap, object_snap_point_in,
 };
 use signex_engine::pcb::{BoardClipboard, BoardCommand};
 use signex_types::corner::CornerRule;
@@ -409,7 +409,7 @@ fn snapped_delta(
         net: view.net,
     });
     if let Some(query) = &query
-        && let Some(target) = object_snap_point(board, to, query)
+        && let Some(target) = object_snap_point_in(board, view.placed, to, query)
     {
         return Point::new(target.x - from.x, target.y - from.y);
     }
@@ -440,7 +440,7 @@ fn snapped_delta(
     if snap.to_axes
         && let Some(query) = &query
     {
-        let (x, y) = axis_snap(board, to, query, snap.axis_range_mm);
+        let (x, y) = axis_snap_in(board, view.placed, to, query, snap.axis_range_mm);
         if let Some(x) = x.filter(|_| free_x) {
             delta.x = x - from.x;
         }

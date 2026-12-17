@@ -6,9 +6,9 @@
 
 use std::sync::Arc;
 
-use signex_i18n::{I18n, LanguagePref};
+use signex_i18n::{I18n, LanguagePref, Translatable};
 
-use super::{ClassesViewState, KeymapViewState, PagesViewState, PrefNav};
+use super::{ClassesViewState, KeymapReloadState, KeymapViewState, PagesViewState, PrefNav};
 
 pub struct PreferencesPagesState {
     /// Draft of the interface language (mockup row 144a); Save applies it through
@@ -27,6 +27,21 @@ pub struct PreferencesPagesState {
     pub pages_view: PagesViewState,
     /// View state of the Keyboard shortcuts page. Reset on open.
     pub keymap_view: KeymapViewState,
+    /// Reload from disk on the Keyboard shortcuts page (#3325). Reset when
+    /// the page is reseeded (open, Discard).
+    pub keymap_reload: KeymapReloadState,
+    /// Why the page's last save left the file as it was (#3325): a write
+    /// that failed, a save refused (no config folder, no copy aside) or a
+    /// file changed on disk. `Some` shows the banner with Reload from disk.
+    /// Cleared by a save that lands, a reload that loads, and a reseed.
+    pub keymap_not_saved: Option<Translatable>,
+    /// A save's write failed after the Preferences window was destroyed
+    /// outside the guarded paths, or a quit waited for the write and it did
+    /// not save (#3325): the next open keeps the page's draft and the banner
+    /// instead of reseeding them, then clears this. Set while Preferences is
+    /// open (the quit case), it is cleared by a save that lands, Discard &
+    /// Close and a reload that loads.
+    pub keymap_draft_kept: bool,
     /// View state of the Component Classes page. Reset on open.
     pub classes_view: ClassesViewState,
     /// Draft of the agent permission mode of the project in view (#2274);
@@ -44,6 +59,9 @@ impl PreferencesPagesState {
             dirty_pages: Vec::new(),
             pages_view: PagesViewState::default(),
             keymap_view: KeymapViewState::default(),
+            keymap_reload: KeymapReloadState::default(),
+            keymap_not_saved: None,
+            keymap_draft_kept: false,
             classes_view: ClassesViewState::default(),
             agent_mode: None,
         }

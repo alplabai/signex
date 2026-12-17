@@ -129,6 +129,19 @@ impl Signex {
         self.is_confined().then(|| dir.to_path_buf())
     }
 
+    /// [`Self::read_confinement`] for a run over `document`: its project
+    /// folder `project_dir`, or the document's own folder when it is in no
+    /// project (a loose sheet or board, #3886).
+    pub(crate) fn document_read_confinement(
+        &self,
+        project_dir: Option<&Path>,
+        document: &Path,
+    ) -> Option<std::path::PathBuf> {
+        project_dir
+            .or_else(|| document.parent())
+            .and_then(|dir| self.read_confinement(dir))
+    }
+
     /// Whether a query may read `path`, a file `project` references. Always
     /// for a person in a GUI session; for a headless run or an agent on the
     /// app's agent channel (#1924) only inside the project folder. A refusal

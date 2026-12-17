@@ -379,8 +379,8 @@ fn typed(app: &mut Signex, path: &std::path::Path, digits: &str) {
     }
 }
 
-/// A Line from (15, 10), 5 mm long at a typed 30 degrees.
-fn draw_typed_line(app: &mut Signex, path: &std::path::Path) {
+/// The Line tool picked, as the Active Bar picks it.
+pub(super) fn pick_line_tool(app: &mut Signex, path: &std::path::Path) {
     use crate::library::editor::footprint::SketchTool;
     use crate::library::messages::FootprintEditorMsg;
     sketch_edit(
@@ -388,6 +388,12 @@ fn draw_typed_line(app: &mut Signex, path: &std::path::Path) {
         path,
         FootprintEditorMsg::SketchSetTool(SketchTool::Line),
     );
+}
+
+/// A Line from (15, 10), 5 mm long at a typed 30 degrees.
+fn draw_typed_line(app: &mut Signex, path: &std::path::Path) {
+    use crate::library::messages::FootprintEditorMsg;
+    pick_line_tool(app, path);
     click(app, path, 15.0, 10.0);
     typed(app, path, "5");
     sketch_edit(app, path, FootprintEditorMsg::SketchPlacementInputTab);

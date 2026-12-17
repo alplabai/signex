@@ -15,6 +15,8 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::object_id::IdSource;
+
 /// The id of one document. A newtype over [`Uuid`], so a document id cannot be
 /// passed where an element id is meant; the uuid is a v7 like every new id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -25,6 +27,13 @@ impl DocumentId {
     /// A fresh id for a document being created.
     pub fn new() -> Self {
         Self(Uuid::now_v7())
+    }
+
+    /// A fresh id for a document being created, drawn from `ids` like the
+    /// ids of its objects (ADR-0006), so a deterministic source gives a
+    /// deterministic document. A source must not hand out the nil uuid.
+    pub fn from_source(ids: &mut (impl IdSource + ?Sized)) -> Self {
+        Self(ids.next_id())
     }
 
     /// The id stored as `uuid`. The nil uuid names no document: a file that
@@ -87,6 +96,18 @@ mod tests {
         let text = id.to_string();
         assert_eq!(text.len(), 36);
         assert_eq!(text.parse::<DocumentId>(), Ok(id));
+    }
+
+    #[test]
+    fn an_id_from_a_source_is_the_source_s_next_id() {
+        let mut ids = crate::object_id::SequentialIds::default();
+        let first = DocumentId::from_source(&mut ids);
+        assert_eq!(first.as_uuid(), Uuid::from_u128(1));
+        let dyn_ids: &mut dyn IdSource = &mut ids;
+        assert_eq!(
+            DocumentId::from_source(dyn_ids).as_uuid(),
+            Uuid::from_u128(2)
+        );
     }
 
     #[test]

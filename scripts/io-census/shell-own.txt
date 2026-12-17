@@ -12,11 +12,24 @@
 # crates/signex-app/src/io_ports/native.rs may open a dialog, browser or
 # launcher.
 
-# what: the native port adapters (picker, opener, recycle bin, clock).
+# what: the native port adapters (picker, opener, recycle bin, clock, the
+#   effect runner's threads, the capped read and the saved-project file).
 # evidence: file dialogs (rfd), launchers and the clock behind the picker and
 #   opener ports (#1931); a headless run answers or refuses them instead.
+#   Listed file by file: io_ports/new_file.rs is counted, since it creates
+#   project files and folders (write_new, create_folders; #3923).
+#   headless_tests.rs is #[cfg(test)], so not listed. saved_project.rs (the
+#   .snxprj read and write) and capped_read.rs (reads of user-chosen files)
+#   are project IO, not shell-own; held here until a follow-up counts them.
 # principle: an adapter is where shell IO lives (ADR-0006 H3, "One IO path").
-crates/signex-app/src/io_ports
+crates/signex-app/src/io_ports/capped_read.rs
+crates/signex-app/src/io_ports/clock.rs
+crates/signex-app/src/io_ports/mod.rs
+crates/signex-app/src/io_ports/native.rs
+crates/signex-app/src/io_ports/picker.rs
+crates/signex-app/src/io_ports/recycle_bin.rs
+crates/signex-app/src/io_ports/saved_project.rs
+crates/signex-app/src/io_ports/worker.rs
 
 # what: keyboard shortcut profiles, their backups and the profile lock.
 # evidence: keymap/profile/storage.rs and keymap/backup.rs read and write the

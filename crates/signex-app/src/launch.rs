@@ -210,7 +210,7 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
     // Read the persisted UI font preference (defaults to "Inter").
     let ui_font = signex_widgets::ui_font::set_launch_family(&fonts::read_ui_font_pref());
     // `Font::MONOSPACE` draws the bundled mono face, not the platform's.
-    signex_widgets::ui_font::map_generic_monospace_for_launch();
+    let faces = bundled::start_up_fonts();
 
     iced::daemon(
         move || {
@@ -252,7 +252,7 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
     // Iosevka (canvas text), Roboto and Inter (UI chrome), JetBrains Mono
     // (chrome-only mono text) and iced_aw's icon font; the list is shared
     // with the test layout probe.
-    .fonts(bundled::registered())
+    .fonts(faces)
     // Default UI font resolves through the Preferences-panel pick. When
     // it matches a bundled family ("Inter" / "Roboto" / "Iosevka") iced uses the
     // embedded TTF directly; otherwise it falls back to a system font.

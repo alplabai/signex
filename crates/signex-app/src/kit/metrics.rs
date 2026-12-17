@@ -21,7 +21,8 @@ pub const BUTTON_SMALL_PAD_X: f32 = 8.0;
 /// Width of a button border.
 pub const BUTTON_BORDER: f32 = 1.0;
 
-/// `.card` padding, top and bottom.
+/// `.card` padding, top and bottom (the card itself is the shared
+/// `signex_widgets::cards` card).
 pub const CARD_PAD_Y: f32 = 12.0;
 /// `.card` padding, left and right.
 pub const CARD_PAD_X: f32 = 14.0;
@@ -199,7 +200,8 @@ pub const TABLE_CHEVRON_GAP: f32 = 4.0;
 pub const LIST_TOOLBAR_GAP: f32 = 3.0;
 /// `.empty` padding, top and bottom.
 pub const EMPTY_PAD_Y: f32 = 24.0;
-/// `.empty` padding, left and right.
+/// `.empty` padding, left and right (the empty state itself is the shared
+/// `signex_widgets::cards` one).
 pub const EMPTY_PAD_X: f32 = 14.0;
 /// `.empty .big` margin under the title.
 pub const EMPTY_TITLE_GAP: f32 = 4.0;

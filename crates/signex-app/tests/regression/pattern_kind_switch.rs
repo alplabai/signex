@@ -40,7 +40,10 @@ fn a_pattern_goes_through_every_kind_and_comes_back_with_its_instances() {
 
     for target in [
         KindTarget::Grid,
-        KindTarget::Polar { centre },
+        KindTarget::Polar {
+            centre,
+            full_turn: "360deg",
+        },
         KindTarget::Linear,
     ] {
         let dropped = switch_pattern_kind(&mut sketch, id, target).expect("a switch");

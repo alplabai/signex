@@ -36,15 +36,20 @@ impl PatternKind {
     }
 }
 
-/// The kind a pattern switches to; a polar one turns about `centre`.
+/// The kind a pattern switches to; a polar one turns about `centre` and
+/// sweeps `full_turn`, the stored text the host picks for a full turn
+/// ([`POLAR_FULL_TURN`] unless it stores angles in another sense).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KindTarget {
+pub enum KindTarget<'a> {
     Linear,
     Grid,
-    Polar { centre: SketchEntityId },
+    Polar {
+        centre: SketchEntityId,
+        full_turn: &'a str,
+    },
 }
 
-impl KindTarget {
+impl KindTarget<'_> {
     pub fn kind(self) -> PatternKind {
         match self {
             Self::Linear => PatternKind::Linear,
@@ -73,7 +78,9 @@ pub enum KindSwitchRefused {
 /// the pitch a new Rectangular Pattern uses.
 const DEFAULT_DX: &str = "5mm";
 const NO_STEP: &str = "0mm";
-const FULL_TURN: &str = "360deg";
+
+/// A full turn as written: the sweep a pattern switched to Polar gets.
+pub const POLAR_FULL_TURN: &str = "360deg";
 
 /// How the instances of a pattern line up: their row length and row count,
 /// each `None` while its expression does not resolve. A linear or a polar
@@ -100,7 +107,7 @@ enum Line {
 pub fn switch_pattern_kind(
     sketch: &mut SketchData,
     array_id: ArrayId,
-    target: KindTarget,
+    target: KindTarget<'_>,
 ) -> Result<KindSwitched, KindSwitchRefused> {
     if let Some(refused) = kind_switch_refusal(sketch, array_id, target.kind()) {
         return Err(refused);
@@ -238,7 +245,7 @@ fn depopulation_of(kind: &mut ArrayKind) -> &mut Option<GridDepopulation> {
 /// source lies in a grid. The new kind starts with no depopulation.
 fn reshaped(
     old: &ArrayKind,
-    target: KindTarget,
+    target: KindTarget<'_>,
     layout: Layout,
     ctx: &EvalContext,
 ) -> (ArrayKind, Line) {
@@ -300,11 +307,11 @@ fn reshaped(
                 depopulation: None,
             }
         }
-        KindTarget::Polar { centre } => ArrayKind::Polar {
+        KindTarget::Polar { centre, full_turn } => ArrayKind::Polar {
             source,
             center: centre,
             count_expr,
-            sweep_angle_expr: FULL_TURN.into(),
+            sweep_angle_expr: full_turn.into(),
             depopulation: None,
         },
     };

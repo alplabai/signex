@@ -19,9 +19,9 @@ use crate::app::command::project_name_tests::{child, project_app};
 use crate::app::handlers::annotations::scan_notebooks;
 
 /// What every confined read says when it refuses a file out of the folder.
-const OUTSIDE: &str = "outside the project folder";
-const PAGE: &str = "outside-page.snxsch";
-const BOARD: &str = "outside-board.snxpcb";
+pub(super) const OUTSIDE: &str = "outside the project folder";
+pub(super) const PAGE: &str = "outside-page.snxsch";
+pub(super) const BOARD: &str = "outside-board.snxpcb";
 /// The part only the outside page holds: a load on the +3V3 rail.
 const PAGE_PART: &str = "U9";
 
@@ -87,7 +87,7 @@ fn track(net: u32, a: (f64, f64), b: (f64, f64)) -> Segment {
 }
 
 /// A 50 x 40 mm board whose GND and VCC tracks cross: a short DRC finds.
-fn outside_board() -> PcbBoard {
+pub(super) fn outside_board() -> PcbBoard {
     let mut board = SetupProfile::Standard.pcb(2).new_board();
     board.outline = vec![
         Point::new(0.0, 0.0),

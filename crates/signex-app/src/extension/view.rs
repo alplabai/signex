@@ -48,6 +48,14 @@ impl<'a> ViewContext<'a> {
         }
     }
 
+    /// [`Self::new`] for a test outside this crate that draws a view hook
+    /// itself (#3945): an empty active context, no New Project draft and no
+    /// documents.
+    #[cfg(feature = "__internal_tests")]
+    pub fn for_tests(tokens: &'a ThemeTokens, i18n: &'a I18n) -> Self {
+        Self::new(tokens, i18n)
+    }
+
     /// The same view context, reading `context`.
     pub(crate) fn with_context(self, context: &'a ExtensionContext) -> Self {
         Self { context, ..self }

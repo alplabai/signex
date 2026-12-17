@@ -4,7 +4,7 @@
 //! through `signex_cli`'s public items only.
 #![cfg(unix)]
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::io::{BufRead as _, BufReader, Write as _};

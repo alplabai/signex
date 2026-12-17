@@ -187,6 +187,17 @@ impl PcbCanvas {
         self.drag_preview.as_ref().map_or(0, |p| p.moving_builds)
     }
 
+    /// The board to draw, as [`Self::set_renderer_snapshot`] sets it, but a
+    /// drag preview in progress stays and puts `snapshot` back when it
+    /// ends: for copper worked out for the board as it is (#3971), which
+    /// leaves the board under the carry as it was.
+    pub fn set_snapshot_under_drag(&mut self, snapshot: Option<PcbSnapshot>) {
+        match self.drag_preview.as_mut() {
+            Some(preview) => preview.held = snapshot,
+            None => self.set_renderer_snapshot(snapshot),
+        }
+    }
+
     /// End a drag preview: the board content is the snapshot it replaced.
     pub fn end_drag_preview(&mut self) {
         if let Some(preview) = self.drag_preview.take() {

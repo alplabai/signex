@@ -4,7 +4,7 @@
 //! exactly one new block, writes nothing until `apply=true`, and keeps the
 //! existing positions.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 

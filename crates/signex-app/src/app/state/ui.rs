@@ -316,7 +316,8 @@ pub struct UiState {
     /// The system menu bar acts on it (docs/MENU_BAR.md, "Native macOS menu").
     pub focused_window: Option<iced::window::Id>,
     /// The main window has opened (`MainWindowOpened`): dialogs may open
-    /// their own windows from here on.
+    /// their own windows from here on. Cleared when it closes, so the
+    /// quit's last round asks nothing (#3325).
     pub main_window_opened: bool,
     /// Text inputs were unfocused for the confirm dialog that now locks the
     /// main window (once per lock).
@@ -409,6 +410,13 @@ pub struct UiState {
     pub pcb_dim_others_percent: u8,
     /// Draft mirror of [`Self::pcb_dim_others_percent`]; applied on Save.
     pub preferences_draft_pcb_dim_others_percent: u8,
+    /// The ratsnest's width on screen in tenths of a logical pixel (5..=30,
+    /// default 10; Preferences ▸ PCB ▸ Display, #3983).
+    pub pcb_ratsnest_tenth_px: u8,
+    /// Draft mirror of [`Self::pcb_ratsnest_tenth_px`]. The board draws with
+    /// the draft, so the page previews it live; Save keeps it, a discard
+    /// puts the saved one back.
+    pub preferences_draft_pcb_ratsnest_tenth_px: u8,
     /// Draft mirror of [`Self::zoom_step_percent`]. Also the *effective*
     /// value the canvases zoom with (see [`Self::effective_zoom_step`]).
     pub preferences_draft_zoom_step_percent: u8,

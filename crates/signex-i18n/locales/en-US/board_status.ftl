@@ -129,3 +129,8 @@ board-status-drag-with-tracks = Dragging with tracks ({ $key }: leave the tracks
 board-status-drag-without-tracks = Moving without tracks ({ $key } pressed: they stay until the drop)
 # A `board_status` run that answered nothing; $why is the reason in words.
 board-status-command-refused = Board status not read: { $why }
+
+## The board job (#3971): the pours and ratsnest worked out in the background
+board-status-updating = Pours and ratsnest updating…
+# { $board } is the board's file, { $reason } why the work stopped.
+board-status-update-failed = The pours and ratsnest of { $board } could not be updated: { $reason }. Repour to try again.
