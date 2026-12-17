@@ -73,22 +73,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
                 .state
                 .shown_pad(&editor.draft.content, idx)
                 .map(|pad| {
-                    use crate::library::editor::footprint::state::PadSide;
-                    // Side derived from the first layer's prefix. THT/NPT
-                    // pads carry both copper sides → All. Otherwise Top
-                    // for F.* and Bottom for B.*.
-                    let side = if pad.layers.iter().any(|l| l.as_str().starts_with("*.")) {
-                        PadSide::All
-                    } else if pad
-                        .layers
-                        .first()
-                        .map(|l| l.as_str().starts_with("B."))
-                        .unwrap_or(false)
-                    {
-                        PadSide::Bottom
-                    } else {
-                        PadSide::Top
-                    };
+                    let side = pad.pad_side();
                     FootprintPadSummary {
                         idx,
                         number: pad.number.clone(),
