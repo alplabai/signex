@@ -90,78 +90,93 @@ impl Inputs<'_> {
 impl Signex {
     /// The notebook segment of `window`'s bar, as last worked out.
     pub(crate) fn status_notebook(&self, window: iced::window::Id) -> Option<NotebookReadout> {
-        (self.ui_state.annotations.status_bars.get(&window))
-            .and_then(|status| status.readout.clone())
+        status_notebook(self, window)
     }
 
     /// Work out each window's notebook segment again where its sheet, the
     /// sheet's revision or placement, its selection or the notebook read
     /// changed. Runs after every message.
     pub(crate) fn sync_notebook_status(&mut self) {
-        let main = self.ui_state.main_window_id;
-        let mut held = std::mem::take(&mut self.ui_state.annotations.status_bars);
-        let windows = &self.ui_state.windows;
-        held.retain(|window, _| Some(*window) == main || windows.contains_key(window));
-        let others = windows
-            .keys()
-            .copied()
-            .filter(|window| Some(*window) != main);
-        for window in main.into_iter().chain(others) {
-            let inputs = self.notebook_status_inputs(window);
-            if held
-                .get(&window)
-                .is_some_and(|kept| inputs.are(&kept.stamp))
-            {
-                continue;
-            }
-            let stamp = inputs.to_stamp();
-            let readout = self.notebook_readout(window);
-            held.insert(window, NotebookStatus { stamp, readout });
-        }
-        self.ui_state.annotations.status_bars = held;
+        sync_notebook_status(self)
     }
 
     fn notebook_status_inputs(&self, window: iced::window::Id) -> Inputs<'_> {
-        let canvas = self.interaction_state.canvas_for_window(window);
-        let state = &self.ui_state.annotations;
-        let sheet = self.status_sheet_tab(window).map(|tab| {
-            let engine = self.document_state.engines.get(&tab.path);
-            (
-                tab.path.as_path(),
-                engine.map(signex_engine::Engine::revision),
-            )
-        });
-        Inputs {
-            sheet,
-            placement: canvas.designators_key.as_ref(),
-            selected: &canvas.selected,
-            badges: &state.badges,
-            marks: &state.badge_marks,
-            hidden: state.badges_hidden,
-            target: state.target.as_ref().map(|target| target.0),
-            i18n: &self.ui_state.i18n,
-        }
+        notebook_status_inputs(self, window)
     }
 
     /// The notebook segment of `window`'s bar; `None` off a sheet, on a
     /// sheet of another project than the notebook read, or with neither a
     /// selected part the notebook writes about nor a badge on the sheet.
     fn notebook_readout(&self, window: iced::window::Id) -> Option<NotebookReadout> {
-        let tab = self.status_sheet_tab(window)?;
-        if !self.of_scanned_project(&tab.path) {
-            return None;
-        }
-        let canvas = self.interaction_state.canvas_for_window(window);
-        let state = &self.ui_state.annotations;
-        let i18n = &self.ui_state.i18n;
-        let selection = selected_part_blocks(canvas, &state.badges, i18n);
-        let badges = if state.badges_hidden {
-            None
-        } else {
-            sheet_summary(canvas, &state.badge_marks, i18n)
-        };
-        (selection.is_some() || badges.is_some()).then_some(NotebookReadout { selection, badges })
+        notebook_readout(self, window)
     }
+}
+
+fn status_notebook(app: &Signex, window: iced::window::Id) -> Option<NotebookReadout> {
+    (app.ui_state.annotations.status_bars.get(&window)).and_then(|status| status.readout.clone())
+}
+
+fn sync_notebook_status(app: &mut Signex) {
+    let main = app.ui_state.main_window_id;
+    let mut held = std::mem::take(&mut app.ui_state.annotations.status_bars);
+    let windows = &app.ui_state.windows;
+    held.retain(|window, _| Some(*window) == main || windows.contains_key(window));
+    let others = windows
+        .keys()
+        .copied()
+        .filter(|window| Some(*window) != main);
+    for window in main.into_iter().chain(others) {
+        let inputs = app.notebook_status_inputs(window);
+        if held
+            .get(&window)
+            .is_some_and(|kept| inputs.are(&kept.stamp))
+        {
+            continue;
+        }
+        let stamp = inputs.to_stamp();
+        let readout = app.notebook_readout(window);
+        held.insert(window, NotebookStatus { stamp, readout });
+    }
+    app.ui_state.annotations.status_bars = held;
+}
+
+fn notebook_status_inputs(app: &Signex, window: iced::window::Id) -> Inputs<'_> {
+    let canvas = app.interaction_state.canvas_for_window(window);
+    let state = &app.ui_state.annotations;
+    let sheet = app.status_sheet_tab(window).map(|tab| {
+        let engine = app.document_state.engines.get(&tab.path);
+        (
+            tab.path.as_path(),
+            engine.map(signex_engine::Engine::revision),
+        )
+    });
+    Inputs {
+        sheet,
+        placement: canvas.designators_key.as_ref(),
+        selected: &canvas.selected,
+        badges: &state.badges,
+        marks: &state.badge_marks,
+        hidden: state.badges_hidden,
+        target: state.target.as_ref().map(|target| target.0),
+        i18n: &app.ui_state.i18n,
+    }
+}
+
+fn notebook_readout(app: &Signex, window: iced::window::Id) -> Option<NotebookReadout> {
+    let tab = app.status_sheet_tab(window)?;
+    if !app.of_scanned_project(&tab.path) {
+        return None;
+    }
+    let canvas = app.interaction_state.canvas_for_window(window);
+    let state = &app.ui_state.annotations;
+    let i18n = &app.ui_state.i18n;
+    let selection = selected_part_blocks(canvas, &state.badges, i18n);
+    let badges = if state.badges_hidden {
+        None
+    } else {
+        sheet_summary(canvas, &state.badge_marks, i18n)
+    };
+    (selection.is_some() || badges.is_some()).then_some(NotebookReadout { selection, badges })
 }
 
 /// "Notebook badges on · 12 parts and 3 nets carry notes on this sheet";

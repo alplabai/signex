@@ -33,42 +33,7 @@ impl Signex {
     /// Export PDF…: the save dialog, in the project folder, holding the
     /// compiled report as it is now. Nothing while it has not compiled.
     pub(super) fn ask_report_pdf_path(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(notebook) = self
-            .ui_state
-            .notebook_generate
-            .reports
-            .get(&id)
-            .and_then(|tab| tab.compiled.clone())
-        else {
-            return Task::none();
-        };
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return Task::none();
-        };
-        let folder = project.dir().to_path_buf();
-        let file_name = default_file_name(&project.data.name);
-        let picker = self.ui_state.io.picker.clone();
-        let i18n = self.ui_state.i18n.clone();
-        Task::perform(
-            async move {
-                picker
-                    .dialog()
-                    .title_in(&i18n, ids::FILE_DIALOG_EXPORT_PDF)
-                    .filter_in(&i18n, ids::FILE_FILTER_PDF, &["pdf"])
-                    .set_directory(folder)
-                    .set_file_name(file_name)
-                    .save_file()
-                    .await
-            },
-            move |path| match path {
-                Some(path) => Message::from(ReportTabMsg::ExportPdfPathChosen {
-                    project_id: id,
-                    path,
-                    notebook,
-                }),
-                None => Message::noop(),
-            },
-        )
+        ask_report_pdf_path(self, id)
     }
 
     /// The dialog named `path`: make the PDF of `notebook`, the report as
@@ -80,34 +45,7 @@ impl Signex {
         path: PathBuf,
         notebook: Arc<CompiledNotebook>,
     ) -> Task<Message> {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            crate::diagnostics::log_warning(format!(
-                "[notebook] the design report PDF for {} was not made: the project was closed",
-                path.display()
-            ));
-            self.document_view.error_notice = Some(ErrorNotice::export(Translatable::new(
-                ids::NOTEBOOK_REPORT_EXPORT_PROJECT_CLOSED,
-            )));
-            return Task::none();
-        };
-        let ident = report_ident(&project.data.name);
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_pure(move || {
-                    notebook
-                        .pdf_pages(&ident, None)
-                        .map_err(|why| why.join("; "))
-                })
-                .await
-                .and_then(|made| made)
-            },
-            move |result| {
-                Message::from(ReportTabMsg::ExportPdfBuilt {
-                    path,
-                    result: Arc::new(result),
-                })
-            },
-        )
+        build_report_pdf(self, id, path, notebook)
     }
 
     /// The PDF was made: write it through the export write path. Or it was
@@ -118,21 +56,104 @@ impl Signex {
         path: PathBuf,
         result: Arc<Result<Vec<u8>, String>>,
     ) -> Task<Message> {
-        match Arc::try_unwrap(result).unwrap_or_else(|shared| (*shared).clone()) {
-            Ok(pdf) => {
-                let log = format!("Wrote {} ({} bytes)", path.display(), pdf.len());
-                self.write_export(path, pdf, "PDF", log, None, Vec::new())
-            }
-            Err(why) => {
-                crate::diagnostics::log_warning(format!(
-                    "[notebook] the design report PDF for {} was not made: {why}",
-                    path.display()
-                ));
-                self.document_view.error_notice = Some(ErrorNotice::export(
-                    Translatable::new(ids::NOTEBOOK_REPORT_EXPORT_FAILED).arg("why", why),
-                ));
-                Task::none()
-            }
+        write_report_pdf(self, path, result)
+    }
+}
+
+fn ask_report_pdf_path(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(notebook) = app
+        .ui_state
+        .notebook_generate
+        .reports
+        .get(&id)
+        .and_then(|tab| tab.compiled.clone())
+    else {
+        return Task::none();
+    };
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return Task::none();
+    };
+    let folder = project.dir().to_path_buf();
+    let file_name = default_file_name(&project.data.name);
+    let picker = app.ui_state.io.picker.clone();
+    let i18n = app.ui_state.i18n.clone();
+    Task::perform(
+        async move {
+            picker
+                .dialog()
+                .title_in(&i18n, ids::FILE_DIALOG_EXPORT_PDF)
+                .filter_in(&i18n, ids::FILE_FILTER_PDF, &["pdf"])
+                .set_directory(folder)
+                .set_file_name(file_name)
+                .save_file()
+                .await
+        },
+        move |path| match path {
+            Some(path) => Message::from(ReportTabMsg::ExportPdfPathChosen {
+                project_id: id,
+                path,
+                notebook,
+            }),
+            None => Message::noop(),
+        },
+    )
+}
+
+fn build_report_pdf(
+    app: &mut Signex,
+    id: ProjectId,
+    path: PathBuf,
+    notebook: Arc<CompiledNotebook>,
+) -> Task<Message> {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        crate::diagnostics::log_warning(format!(
+            "[notebook] the design report PDF for {} was not made: the project was closed",
+            path.display()
+        ));
+        app.document_view.error_notice = Some(ErrorNotice::export(Translatable::new(
+            ids::NOTEBOOK_REPORT_EXPORT_PROJECT_CLOSED,
+        )));
+        return Task::none();
+    };
+    let ident = report_ident(&project.data.name);
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_pure(move || {
+                notebook
+                    .pdf_pages(&ident, None)
+                    .map_err(|why| why.join("; "))
+            })
+            .await
+            .and_then(|made| made)
+        },
+        move |result| {
+            Message::from(ReportTabMsg::ExportPdfBuilt {
+                path,
+                result: Arc::new(result),
+            })
+        },
+    )
+}
+
+fn write_report_pdf(
+    app: &mut Signex,
+    path: PathBuf,
+    result: Arc<Result<Vec<u8>, String>>,
+) -> Task<Message> {
+    match Arc::try_unwrap(result).unwrap_or_else(|shared| (*shared).clone()) {
+        Ok(pdf) => {
+            let log = format!("Wrote {} ({} bytes)", path.display(), pdf.len());
+            app.write_export(path, pdf, "PDF", log, None, Vec::new())
+        }
+        Err(why) => {
+            crate::diagnostics::log_warning(format!(
+                "[notebook] the design report PDF for {} was not made: {why}",
+                path.display()
+            ));
+            app.document_view.error_notice = Some(ErrorNotice::export(
+                Translatable::new(ids::NOTEBOOK_REPORT_EXPORT_FAILED).arg("why", why),
+            ));
+            Task::none()
         }
     }
 }
