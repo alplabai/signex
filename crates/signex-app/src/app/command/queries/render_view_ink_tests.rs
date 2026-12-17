@@ -618,6 +618,8 @@ impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, path) = board_app(&dir, board());
+        // The window draws the pour's fill once the board job lands (#3984).
+        crate::app::land_board_work(&mut app);
         let (inks, render_ground) = render_side(&app, &path);
         let pcb = frame_window(&mut app, |_| {});
         let window_ground = window_pixels(pcb, Layers::Ground);
