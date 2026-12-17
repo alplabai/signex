@@ -348,6 +348,38 @@ impl crate::app::footprint_pad::EditorPad {
             .and_then(|name| FpLayer::from_standard_name(name.as_str()))
             .unwrap_or(FpLayer::FCu)
     }
+
+    /// The side the pad reads as (#3994): Multi-Layer when its layers name
+    /// both board sides, else the one side they name. Names go through the
+    /// library's board-footprint table, so the editor's (`*.Cu`, `B.Mask`) and
+    /// the stock library's (`Top Layer|Bottom Layer`) agree. Layers that name
+    /// no side read the primary layer's side.
+    pub fn pad_side(&self) -> crate::app::footprint_pad::PadSide {
+        use crate::app::footprint_pad::PadSide;
+        use signex_types::pcb_layer::BoardSide;
+        let (mut top, mut bottom) = (false, false);
+        let sides = self
+            .layers
+            .iter()
+            .flat_map(|name| signex_library::layer_token_board_layers(name.as_str()))
+            .filter_map(PcbLayer::side);
+        for side in sides {
+            match side {
+                BoardSide::Top => top = true,
+                BoardSide::Bottom => bottom = true,
+            }
+        }
+        match (top, bottom) {
+            (true, true) => PadSide::All,
+            (true, false) => PadSide::Top,
+            (false, true) => PadSide::Bottom,
+            (false, false) => match self.primary_layer().side() {
+                FpSide::Top => PadSide::Top,
+                FpSide::Bottom => PadSide::Bottom,
+                FpSide::Board => PadSide::All,
+            },
+        }
+    }
 }
 
 impl Default for LayerVisibility {
