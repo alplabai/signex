@@ -241,12 +241,13 @@ pub fn new_waiver(
     })
 }
 
-/// Add `waiver`, replacing any stored waiver of the same finding. Returns
-/// the new list (the input is not changed).
+/// Add `waiver`, replacing any stored waiver of the same finding, its net
+/// spelled either way (#3682). Returns the new list (the input is not
+/// changed).
 pub fn with_waiver(waivers: &[ErcWaiver], waiver: ErcWaiver) -> Vec<ErcWaiver> {
     let mut out: Vec<ErcWaiver> = waivers
         .iter()
-        .filter(|w| !w.same_identity(&waiver.rule_id, &waiver.objects))
+        .filter(|w| !respell::same_identity_respelled(w, &waiver.rule_id, &waiver.objects))
         .cloned()
         .collect();
     out.push(waiver);
@@ -279,19 +280,30 @@ pub struct WaiverSplit {
 /// reason) never hides anything.
 pub fn split_waived(violations: Vec<Violation>, waivers: &[ErcWaiver]) -> WaiverSplit {
     let mut split = WaiverSplit::default();
+    // Waivers some finding of the run names exactly; the respelled path
+    // (#3682) never takes one of them.
+    let taken: BTreeSet<usize> = (violations.iter())
+        .filter_map(|v| respell::exact_waiver(waivers, v.waiver_key.as_ref()?))
+        .collect();
     for v in violations {
         let Some(key) = v.waiver_key.as_ref() else {
             split.kept.push(v);
             continue;
         };
-        let same = respell::same_waiver(waivers, key);
-        match same {
-            Some((i, w)) if respell::fingerprint_holds(w, key) => split.waived.push((v, i)),
-            Some((i, _)) => {
+        if let Some(i) = respell::exact_waiver(waivers, key) {
+            if waivers[i].fingerprint == key.fingerprint {
+                split.waived.push((v, i));
+            } else {
                 split.lapsed.insert(i);
                 split.kept.push(v);
             }
-            None => split.kept.push(v),
+            continue;
+        }
+        // Matched only through another spelling: a fingerprint that does
+        // not hold may be another net of that key, so nothing lapses.
+        match respell::respelled_waiver(waivers, key, &taken) {
+            Some((i, w)) if respell::fingerprint_holds(w, key) => split.waived.push((v, i)),
+            _ => split.kept.push(v),
         }
     }
     split

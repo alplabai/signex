@@ -381,10 +381,55 @@ fn a_net_waiver_saved_under_a_padded_name_keeps_waiving_the_net() {
     let counts = (out.kept.len(), out.waived.len(), out.lapsed.len());
     assert_eq!(counts, (1, 0, 0), "VDD is another net");
 
-    // The same net with a changed pin set lapses the waiver, as before.
+    // A changed pin set no longer waives it. Matched only through the other
+    // spelling, it may be another net of that key, so it is kept without
+    // marking the waiver lapsed; under its own spelling it lapses as before.
     let grown = dsl_net_finding("VCC", &[(r1, "R1"), (Uuid::now_v7(), "C2")]);
     let out = split(grown, &sheet, &waivers);
+    assert_eq!((out.kept.len(), out.lapsed.len()), (1, 0));
+    let grown_padded = dsl_net_finding(" VCC ", &[(r1, "R1"), (Uuid::now_v7(), "C2")]);
+    let out = split(grown_padded, &sheet, &waivers);
     assert_eq!((out.kept.len(), out.lapsed.len()), (1, 1));
+}
+
+/// #3682: hierarchical `" X"` and `X` are two nets of one sheet sharing a
+/// join key. A waiver for `" X"` waives `" X"` only; `X` is kept, and the
+/// waiver is not marked lapsed by `X`'s other fingerprint.
+#[test]
+fn two_nets_of_one_key_keep_their_own_waivers_apart() {
+    let sheet = sheet_id(1);
+    let padded = dsl_net_finding(" X", &[(Uuid::now_v7(), "R1")]);
+    let plain = dsl_net_finding("X", &[(Uuid::now_v7(), "R2")]);
+    let waivers = vec![waive(&padded, &sheet)];
+    let mut list = vec![plain.clone(), padded.clone()];
+    stamp_keys(&mut list, &sheet);
+    let out = split_waived(list, &waivers);
+    let waived: Vec<&str> = (out.waived.iter())
+        .map(|(v, _)| v.net.as_ref().unwrap().name.as_str())
+        .collect();
+    assert_eq!(waived, [" X"]);
+    assert_eq!(out.kept.len(), 1);
+    assert_eq!(out.kept[0].net.as_ref().unwrap().name, "X");
+    assert!(out.lapsed.is_empty(), "{:?}", out.lapsed);
+    // Alone, X does not lapse " X"'s waiver either.
+    let out = split(plain, &sheet, &waivers);
+    assert_eq!((out.kept.len(), out.lapsed.len()), (1, 0));
+}
+
+/// #3682: a waiver saved as `net: VCC @sheet` lapsed (a pin joined); waiving
+/// the finding again on the net now shown as VCC replaces it: one entry,
+/// under the shown name.
+#[test]
+fn re_waiving_replaces_a_lapsed_waiver_of_the_old_spelling() {
+    let sheet = sheet_id(1);
+    let r1 = Uuid::now_v7();
+    let old = waive(&dsl_net_finding(" VCC ", &[(r1, "R1")]), &sheet);
+    let grown = dsl_net_finding("VCC", &[(r1, "R1"), (Uuid::now_v7(), "C2")]);
+    let out = split(grown.clone(), &sheet, std::slice::from_ref(&old));
+    assert_eq!(out.kept.len(), 1, "the old waiver no longer hides it");
+    let list = with_waiver(std::slice::from_ref(&old), waive(&grown, &sheet));
+    assert_eq!(list.len(), 1, "{list:?}");
+    assert!(list[0].objects.contains(&format!("net:VCC@{}", sheet.uuid)));
 }
 
 #[test]

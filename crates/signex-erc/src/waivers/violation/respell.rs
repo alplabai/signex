@@ -30,23 +30,37 @@ fn same_object(saved: &str, found: &str) -> bool {
     }
 }
 
-/// The complete waiver of `waivers` whose identity is `key`'s: the exact
-/// identity first, else one whose net object is another spelling of the
-/// same net.
-pub(super) fn same_waiver<'w>(
+/// Whether `waiver` is the finding (`rule_id`, `objects`) with its net
+/// spelled another way (or exactly the same).
+pub(super) fn same_identity_respelled(
+    waiver: &ErcWaiver,
+    rule_id: &str,
+    objects: &[String],
+) -> bool {
+    waiver.rule_id == rule_id
+        && waiver.objects.len() == objects.len()
+        && (waiver.objects.iter().zip(objects)).all(|(s, f)| same_object(s, f))
+}
+
+/// The complete waiver of `waivers` whose identity is exactly `key`'s.
+pub(super) fn exact_waiver(waivers: &[ErcWaiver], key: &WaiverKey) -> Option<usize> {
+    (waivers.iter()).position(|w| w.is_complete() && w.same_identity(&key.rule_id, &key.objects))
+}
+
+/// The complete waiver of `waivers` whose identity is `key`'s with the net
+/// spelled another way, leaving out the waivers in `taken` (matched exactly
+/// by a finding of the run): two nets of one sheet can share a key without
+/// joining (hierarchical `" X"` and `X`).
+pub(super) fn respelled_waiver<'w>(
     waivers: &'w [ErcWaiver],
     key: &WaiverKey,
+    taken: &std::collections::BTreeSet<usize>,
 ) -> Option<(usize, &'w ErcWaiver)> {
-    let complete = || waivers.iter().enumerate().filter(|(_, w)| w.is_complete());
-    complete()
-        .find(|(_, w)| w.same_identity(&key.rule_id, &key.objects))
-        .or_else(|| {
-            complete().find(|(_, w)| {
-                w.rule_id == key.rule_id
-                    && w.objects.len() == key.objects.len()
-                    && (w.objects.iter().zip(&key.objects)).all(|(s, f)| same_object(s, f))
-            })
-        })
+    (waivers.iter().enumerate()).find(|(i, w)| {
+        !taken.contains(i)
+            && w.is_complete()
+            && same_identity_respelled(w, &key.rule_id, &key.objects)
+    })
 }
 
 /// Whether `waiver`'s fingerprint is `key`'s: equal, or `key`'s content
