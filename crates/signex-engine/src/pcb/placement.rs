@@ -39,13 +39,13 @@ pub enum PlacementRefusal {
     #[error("{} is locked", .0.join(", "))]
     Locked(Vec<String>),
     #[error("{0} would collapse onto its other end")]
-    ArcCollapses(String),
+    ArcCollapses(ArcLabel),
     #[error("{0} would flatten into a straight line")]
-    ArcFlattens(String),
+    ArcFlattens(ArcLabel),
     #[error("{0} would grow to more than {1} times its radius")]
-    ArcGrows(String, f64),
+    ArcGrows(ArcLabel, f64),
     #[error("{0} would move past the largest board coordinate")]
-    ArcOutOfRange(String),
+    ArcOutOfRange(ArcLabel),
     #[error(transparent)]
     Command(#[from] BoardCommandError),
 }
@@ -192,16 +192,57 @@ pub fn followed_arc_items(
         .collect()
 }
 
+/// How a refusal names a copper arc (#2725): its net, its layer and where
+/// it starts, so it can be found on the board. `Display` words it in
+/// English; the app words it from its catalog.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArcLabel {
+    pub net: ArcNet,
+    /// The layer's file token (`TopCopper`).
+    pub layer: String,
+    pub start: Point,
+}
+
+/// The net an [`ArcLabel`] names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArcNet {
+    /// A net the board names.
+    Named(String),
+    /// A net number the board gives no name.
+    Numbered(u32),
+    /// Net 0: no net.
+    Unconnected,
+}
+
+impl std::fmt::Display for ArcLabel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let net = match &self.net {
+            ArcNet::Named(name) => format!("on net {name}"),
+            ArcNet::Numbered(number) => format!("on net {number}"),
+            ArcNet::Unconnected => "with no net".to_string(),
+        };
+        let (x, y) = (self.start.x, self.start.y);
+        write!(
+            f,
+            "the arc {net} on {} from ({x:.3}, {y:.3}) mm",
+            self.layer
+        )
+    }
+}
+
 /// The name a notice gives `arc` (#2725): its net and layer and where it
 /// starts, in mm, so it can be found on the board.
-pub fn arc_name(board: &PcbBoard, arc: &TrackArc) -> String {
+pub fn arc_name(board: &PcbBoard, arc: &TrackArc) -> ArcLabel {
     let net = match board.nets.iter().find(|net| net.number == arc.net) {
-        Some(net) if !net.name.trim().is_empty() => format!("on net {}", net.name),
-        _ if arc.net == 0 => "with no net".to_string(),
-        _ => format!("on net {}", arc.net),
+        Some(net) if !net.name.trim().is_empty() => ArcNet::Named(net.name.clone()),
+        _ if arc.net == 0 => ArcNet::Unconnected,
+        _ => ArcNet::Numbered(arc.net),
     };
-    let (x, y) = (arc.start.x, arc.start.y);
-    format!("the arc {net} on {} from ({x:.3}, {y:.3}) mm", arc.layer)
+    ArcLabel {
+        net,
+        layer: arc.layer.clone(),
+        start: arc.start,
+    }
 }
 
 /// The tracks of `ends` with their following ends moved by `delta`, kept at
