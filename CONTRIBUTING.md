@@ -320,8 +320,9 @@ users and do not answer that.
 Review checks the table against the diff: a changed file or a changed
 assertion that no row explains is a review finding. A behaviour change a
 maintainer decided also gets its own row in
-[`docs/DECISIONS.md`](docs/DECISIONS.md) (a new row; an old row is never
-edited), and the area's doc is updated in the same PR, as for any other PR.
+[`docs/DECISIONS.md`](docs/DECISIONS.md) (a new row that names the row it
+changes, as the log's header says; the old row only gains a "superseded by"
+note), and the area's doc is updated in the same PR, as for any other PR.
 
 A PR that closes one issue can keep the plain **Changes** list; the table is
 for batches.
