@@ -19,34 +19,13 @@ impl Signex {
     /// `project_id`, before a gate reads which of them are unsaved (#2027,
     /// #3194).
     pub(crate) fn commit_drafts_of_project(&mut self, project_id: ProjectId) {
-        let owned: Vec<std::path::PathBuf> = self
-            .sheets_with_pending_drafts()
-            .into_iter()
-            .filter(|sheet| {
-                self.document_state
-                    .document_project(sheet)
-                    .is_some_and(|project| project.id == project_id)
-            })
-            .collect();
-        self.commit_title_block_drafts_where(|sheet| owned.iter().any(|p| p == sheet));
+        commit_drafts_of_project(self, project_id)
     }
 
     /// Project ▸ Close Project: close the active project through the same gate
     /// as the project tree's Close Project; nothing when none is open.
     pub(crate) fn close_active_project(&mut self) -> Task<Message> {
-        let active = self.document_state.active_project;
-        if let Some(id) = active {
-            self.commit_drafts_of_project(id);
-        }
-        let index = self
-            .document_state
-            .projects
-            .iter()
-            .position(|project| Some(project.id) == active);
-        match index {
-            Some(index) => self.close_project_at_tree_path(&[index]),
-            None => Task::none(),
-        }
+        close_active_project(self)
     }
 
     /// Close Project of `project`, as its row in the project tree does;
@@ -56,11 +35,7 @@ impl Signex {
         project: ProjectId,
         run_auto: bool,
     ) -> Task<Message> {
-        let projects = &self.document_state.projects;
-        match projects.iter().position(|p| p.id == project) {
-            Some(index) => self.close_project_at(&[index], run_auto),
-            None => Task::none(),
-        }
+        close_project_by_id(self, project, run_auto)
     }
 
     /// Close every tab backed by the project whose root is at
@@ -80,46 +55,13 @@ impl Signex {
     /// in [`handle_close_refs_resolved`](Self::handle_close_refs_resolved)
     /// when the result comes back.
     pub(super) fn close_project_at_tree_path(&mut self, tree_path: &[usize]) -> Task<Message> {
-        self.close_project_at(tree_path, true)
+        close_project_at_tree_path(self, tree_path)
     }
 
     /// [`Self::close_project_at_tree_path`]; `run_auto` runs the
     /// before-close Export Jobs.
     fn close_project_at(&mut self, tree_path: &[usize], run_auto: bool) -> Task<Message> {
-        let Some(&project_idx) = tree_path.first() else {
-            return Task::none();
-        };
-        let Some(project_id) = self.document_state.projects.get(project_idx).map(|p| p.id) else {
-            return Task::none();
-        };
-        if let Err(refusal) = self.refuse_project_while_delete_pending(project_id, "closed") {
-            crate::diagnostics::log_warning(refusal.to_string());
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                crate::app::state::untranslated(refusal.to_string()),
-            ));
-            return Task::none();
-        }
-        // A timing source one of its sheets refused asks first (#3579).
-        if self.ask_before_closing_project(project_id, !run_auto) {
-            return Task::none();
-        }
-        // A board of this project in sketch mode takes its sketch before the
-        // close reads what is unsaved; a refused bake holds the close.
-        let sketched = self.board_sketch_owed().is_some_and(|board| {
-            self.document_state
-                .document_project(&board)
-                .is_some_and(|project| project.id == project_id)
-        });
-        if sketched && !self.settle_board_sketch_of(None) {
-            return Task::none();
-        }
-        // Export Job profiles that run before close (mockup row 114), once.
-        let before = if run_auto {
-            self.auto_runs_before_close(project_id)
-        } else {
-            Task::none()
-        };
-        Task::batch([before, self.spawn_close_refs_resolve(project_id)])
+        close_project_at(self, tree_path, run_auto)
     }
 
     /// Start the off-thread child-sheet read for closing `project_id`. Used by
@@ -127,18 +69,7 @@ impl Signex {
     /// already in hand (a project opened meanwhile has unresolved children).
     /// The project's notebook is not read while the close resolves.
     fn spawn_close_refs_resolve(&mut self, project_id: ProjectId) -> Task<Message> {
-        self.ui_state.annotations.closing = Some(project_id);
-        let inputs = self.document_state.sheet_ref_inputs();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    Box::new(inputs.resolve(directory_ignores_case))
-                })
-                .await
-                .map_err(|e| format!("sheet-reference worker failed: {e}"))
-            },
-            move |result| Message::Project(ProjectMsg::CloseRefsResolved { project_id, result }),
-        )
+        spawn_close_refs_resolve(self, project_id)
     }
 
     /// Everything the Close Project task reads, resolved on the calling
@@ -166,86 +97,7 @@ impl Signex {
         project_id: ProjectId,
         result: Result<Box<SheetRefs>, String>,
     ) -> Task<Message> {
-        if self.ui_state.annotations.closing == Some(project_id) {
-            self.ui_state.annotations.closing = None;
-        }
-        // The gate below reads the dirty marks: a draft typed while the read
-        // ran is an edit of its sheet like any other.
-        self.commit_drafts_of_project(project_id);
-        // A timing source refused while the read ran asks again (#3579);
-        // its Export Jobs already ran.
-        if self.ask_before_closing_project(project_id, true) {
-            return Task::none();
-        }
-        let sheet_refs = match result {
-            Ok(refs) => *refs,
-            Err(reason) => {
-                crate::diagnostics::log_error(
-                    "Close Project cancelled: child-sheet ownership could not be resolved",
-                    &anyhow::anyhow!(reason),
-                );
-                self.refresh_panel_ctx();
-                return Task::none();
-            }
-        };
-        let Some(project_idx) = self
-            .document_state
-            .projects
-            .iter()
-            .position(|p| p.id == project_id)
-        else {
-            return Task::none();
-        };
-        // Engines are re-read here (no IO), so an edit made while the Task ran
-        // is seen. Evidence that no longer describes the workspace is read
-        // again instead of acted on. One walk serves the check and the scan.
-        let reach = self.document_state.reach_sets(&sheet_refs);
-        if !self
-            .document_state
-            .stale_causes_with(&sheet_refs, &reach)
-            .is_empty()
-        {
-            return self.spawn_close_refs_resolve(project_id);
-        }
-        let Some(project) = self.document_state.projects.get(project_idx) else {
-            return Task::none();
-        };
-        let project_name = project.data.name.clone();
-        // The project's dirty paths, split into the ones it saves / discards
-        // and the ones it leaves open (another open project claims them, or
-        // they belong to a shared / global library that stays mounted).
-        // Symbol and footprint drafts are placed by their owning library and
-        // sheets by the reference walk; the project's own `.snxprj` is picked
-        // up too. Component Preview rows are keyed by row, not file, so they
-        // are not among the dirty paths; the scan places them too (#666): a
-        // row is the project's only when its library is the project's own.
-        let scan = self.current_close_scan_with(project_idx, &sheet_refs, &reach);
-        if let Some(line) = scan.warning(&project_name) {
-            crate::diagnostics::log_warning(line);
-            self.refresh_panel_ctx();
-        }
-
-        if !scan.mine.is_empty() || !scan.mine_rows.is_empty() {
-            let rows = scan.mine_rows.len();
-            if let Some(reason) = self.discard_all_blocked_note(&sheet_refs, &scan.mine, rows) {
-                crate::diagnostics::log_warning(format!(
-                    "Close Project '{project_name}': {reason}"
-                ));
-                self.refresh_panel_ctx();
-            }
-            self.ui_state.project_close_confirm =
-                Some(Box::new(crate::app::ProjectCloseConfirmState {
-                    project_id,
-                    project_name,
-                    dirty_paths: scan.mine,
-                    dirty_rows: scan.mine_rows,
-                    kept_paths: scan.kept,
-                    sheet_refs,
-                }));
-            return Task::none();
-        }
-
-        self.execute_close_project(project_id, &sheet_refs, &scan.kept)
+        handle_close_refs_resolved(self, project_id, result)
     }
 
     /// The closing project's dirty documents split by the strict rule, from
@@ -255,8 +107,7 @@ impl Signex {
         project_idx: usize,
         sheet_refs: &SheetRefs,
     ) -> crate::app::state::sheet_refs::CloseScan {
-        let reach = self.document_state.reach_sets(sheet_refs);
-        self.current_close_scan_with(project_idx, sheet_refs, &reach)
+        current_close_scan(self, project_idx, sheet_refs)
     }
 
     /// [`Self::current_close_scan`] over `reach`, the reach walk of
@@ -267,14 +118,7 @@ impl Signex {
         sheet_refs: &SheetRefs,
         reach: &ReachSets,
     ) -> crate::app::state::sheet_refs::CloseScan {
-        self.document_state.close_scan_with(
-            sheet_refs,
-            reach,
-            project_idx,
-            &self.library.dirty_editors(&self.document_state.row_drafts),
-            &self.draft_library_roots(),
-            &self.dirty_draft_folds(),
-        )
+        current_close_scan_with(self, project_idx, sheet_refs, reach)
     }
 
     /// Inner close-project flow that actually drops tabs + the
@@ -291,188 +135,393 @@ impl Signex {
         sheet_refs: &SheetRefs,
         kept: &[std::path::PathBuf],
     ) -> Task<Message> {
-        let Some(project_idx) = self
-            .document_state
-            .projects
-            .iter()
-            .position(|p| p.id == project_id)
-        else {
-            crate::diagnostics::log_warning(
-                "Close Project cancelled: the project is no longer open",
-            );
-            self.refresh_panel_ctx();
-            return Task::none();
-        };
-        let target_id = project_id;
-        if let Err(refusal) = self.refuse_project_while_delete_pending(project_id, "closed") {
-            crate::diagnostics::log_warning(refusal.to_string());
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                crate::app::state::untranslated(refusal.to_string()),
-            ));
-            self.refresh_panel_ctx();
-            return Task::none();
-        }
+        execute_close_project(self, project_id, sheet_refs, kept)
+    }
+}
 
-        // Reads and restores still running for this project's files must not
-        // open or rewrite anything once it is gone (#859).
-        if let Some(project) = self.document_state.projects.get(project_idx) {
-            let dir = project.dir().to_path_buf();
-            self.document_state.pending_opens.cancel_under(&dir);
-            // Closed, it is read again from its file next time (#3076).
-            self.document_state.forget_project_behind_disk(project_id);
-            self.ui_state
-                .pending_sheet_opens
-                .retain(|path, _| !path.starts_with(&dir));
-            if self
-                .ui_state
-                .pending_create_sheet
-                .as_ref()
-                .is_some_and(|(parent, _)| parent.starts_with(&dir))
-            {
-                self.ui_state.pending_create_sheet = None;
-            }
-            self.document_state
-                .pending_restores
-                .cancel_under_retaining(&dir);
-        }
+fn commit_drafts_of_project(app: &mut Signex, project_id: ProjectId) {
+    let owned: Vec<std::path::PathBuf> = app
+        .sheets_with_pending_drafts()
+        .into_iter()
+        .filter(|sheet| {
+            app.document_state
+                .document_project(sheet)
+                .is_some_and(|project| project.id == project_id)
+        })
+        .collect();
+    app.commit_title_block_drafts_where(|sheet| owned.iter().any(|p| p == sheet));
+}
 
-        // A kept document's tab outlives the project it was opened under.
-        for tab in &mut self.document_state.tabs {
-            if tab.project_id == Some(target_id) && kept.contains(&tab.path) {
-                tab.project_id = None;
-            }
-        }
+fn close_active_project(app: &mut Signex) -> Task<Message> {
+    let active = app.document_state.active_project;
+    if let Some(id) = active {
+        app.commit_drafts_of_project(id);
+    }
+    let index = app
+        .document_state
+        .projects
+        .iter()
+        .position(|project| Some(project.id) == active);
+    match index {
+        Some(index) => app.close_project_at_tree_path(&[index]),
+        None => Task::none(),
+    }
+}
 
-        // Collect tab indices owned by this project, highest first —
-        // `close_tab_now` removes by index, so descending order keeps
-        // untouched indices valid as we iterate.
-        let mut indices: Vec<usize> = self
-            .document_state
-            .tabs
-            .iter()
-            .enumerate()
-            .filter_map(|(i, t)| (t.project_id == Some(target_id)).then_some(i))
-            .collect();
-        indices.sort_unstable_by(|a, b| b.cmp(a));
-        let mut tasks: Vec<Task<Message>> = Vec::with_capacity(indices.len());
-        for idx in indices {
-            tasks.push(self.close_tab_now(idx));
-        }
+fn close_project_by_id(app: &mut Signex, project: ProjectId, run_auto: bool) -> Task<Message> {
+    let projects = &app.document_state.projects;
+    match projects.iter().position(|p| p.id == project) {
+        Some(index) => app.close_project_at(&[index], run_auto),
+        None => Task::none(),
+    }
+}
 
-        // Drop the project's parked engines too — without this, an
-        // engine that was kept alive by its dirty mark would leak
-        // through project close. Save All / Discard All have already
-        // pruned the dirty marks for the project, so this loop just
-        // sweeps the engine map for paths directly in this project's
-        // directory or reached through its sheet hierarchy.
-        if let Some(project) = self.document_state.projects.get(project_idx) {
-            let dir = project.dir().to_path_buf();
-            let reach = self.document_state.reach_sets(sheet_refs);
-            let sweep: Vec<std::path::PathBuf> = self
-                .document_state
-                .engines
-                .keys()
-                .filter(|p| {
-                    (p.parent() == Some(&dir) || reach.reached_by(project_idx, p))
-                        && !reach.reached_by_other(project_idx, p)
-                        && !kept.contains(p)
-                })
-                .cloned()
-                .collect();
-            for path in sweep {
-                self.document_state.remove_engine(&path);
-                self.document_state
-                    .document_saves
-                    .forget_disk_records(&path);
-            }
-            self.cancel_placement_session_if_sheet_gone();
-        }
-        // A parked engine swept above takes its typed drafts and waiting rail
-        // renames (#3320).
-        self.drop_drafts_of_closed_sheets();
+fn close_project_at_tree_path(app: &mut Signex, tree_path: &[usize]) -> Task<Message> {
+    app.close_project_at(tree_path, true)
+}
 
-        // Forget that this project was noted, so reopening it says it again.
-        if let Some(closed) = self
-            .document_state
-            .projects
-            .iter()
-            .find(|p| p.id == target_id)
-        {
-            let closed_path = closed.path.clone();
-            self.document_state
-                .paused_git_projects
-                .remove(std::path::Path::new(&closed.data.dir));
-            self.document_state
-                .instance_note_scopes
-                .remove(&closed_path);
-            // Only this project's own files: another open project may list a
-            // file in the same folder.
-            let own: Vec<_> = crate::app::document_ids::referenced_files(closed)
-                .into_iter()
-                .map(|(path, _)| path)
-                .collect();
-            let closed_dir = closed.dir().to_path_buf();
-            self.document_state.forget_project_saved_state(&closed_path);
-            self.document_state
-                .document_ids
-                .forget_headers_of(own.iter().map(|p| p.as_path()));
-            // The design report's last check results (#2945) go with it.
-            self.document_state
-                .check_runs
-                .forget_reports_of(&closed_path, &closed_dir);
-            // Its project fonts stop resolving (#3358); the canvases redraw
-            // below once the project is out of the list.
-            crate::fonts::project_fonts::forget(&closed_dir);
-        }
+fn close_project_at(app: &mut Signex, tree_path: &[usize], run_auto: bool) -> Task<Message> {
+    let Some(&project_idx) = tree_path.first() else {
+        return Task::none();
+    };
+    let Some(project_id) = app.document_state.projects.get(project_idx).map(|p| p.id) else {
+        return Task::none();
+    };
+    if let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") {
+        crate::diagnostics::log_warning(refusal.to_string());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            crate::app::state::untranslated(refusal.to_string()),
+        ));
+        return Task::none();
+    }
+    // A timing source one of its sheets refused asks first (#3579).
+    if app.ask_before_closing_project(project_id, !run_auto) {
+        return Task::none();
+    }
+    // A board of this project in sketch mode takes its sketch before the
+    // close reads what is unsaved; a refused bake holds the close.
+    let sketched = app.board_sketch_owed().is_some_and(|board| {
+        app.document_state
+            .document_project(&board)
+            .is_some_and(|project| project.id == project_id)
+    });
+    if sketched && !app.settle_board_sketch_of(None) {
+        return Task::none();
+    }
+    // Export Job profiles that run before close (mockup row 114), once.
+    let before = if run_auto {
+        app.auto_runs_before_close(project_id)
+    } else {
+        Task::none()
+    };
+    Task::batch([before, app.spawn_close_refs_resolve(project_id)])
+}
 
-        // A pricing walk keeps running: closing a project does not unmount its
-        // libraries, and another open project may use the same one.
-        // Drop the project from the workspace, then pick a new active
-        // project — the one that now sits in the same slot (was
-        // immediately after the closed one), else the previous slot,
-        // else None when the workspace is empty.
-        self.document_state.note_documents_changed();
-        self.cancel_replace_job("the project was closed");
-        self.forget_switch_requests_of(target_id);
-        self.document_state.projects.retain(|p| p.id != target_id);
-        self.handle_installed_fonts_scanned();
-        let projects = &self.document_state.projects;
-        self.library.forget_missing_libraries_of(target_id, |path| {
-            projects
-                .iter()
-                .find(|p| {
-                    p.data
-                        .libraries
-                        .iter()
-                        .any(|e| p.data.resolve_library_path(e) == path)
-                })
-                .map(|p| p.id)
-        });
-        self.document_state.net_class_history.remove(&target_id);
-        self.document_view.project_tabs.remove(&target_id);
-        self.document_view.bom_studio_tabs.remove(&target_id);
-        self.forget_notebook(target_id);
-        self.document_state.rules_history.remove(&target_id);
-        self.document_state.general_history.remove(&target_id);
-        self.document_state.profile_drift_noted.remove(&target_id);
-        self.document_state.active_project = self
-            .document_state
-            .projects
-            .get(project_idx)
-            .or_else(|| {
-                project_idx
-                    .checked_sub(1)
-                    .and_then(|i| self.document_state.projects.get(i))
+fn spawn_close_refs_resolve(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
+    app.ui_state.annotations.closing = Some(project_id);
+    let inputs = app.document_state.sheet_ref_inputs();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                Box::new(inputs.resolve(directory_ignores_case))
             })
-            .map(|p| p.id);
+            .await
+            .map_err(|e| format!("sheet-reference worker failed: {e}"))
+        },
+        move |result| Message::Project(ProjectMsg::CloseRefsResolved { project_id, result }),
+    )
+}
 
-        self.refresh_panel_ctx();
-
-        if tasks.is_empty() {
-            Task::none()
-        } else {
-            Task::batch(tasks)
+fn handle_close_refs_resolved(
+    app: &mut Signex,
+    project_id: ProjectId,
+    result: Result<Box<SheetRefs>, String>,
+) -> Task<Message> {
+    if app.ui_state.annotations.closing == Some(project_id) {
+        app.ui_state.annotations.closing = None;
+    }
+    // The gate below reads the dirty marks: a draft typed while the read
+    // ran is an edit of its sheet like any other.
+    app.commit_drafts_of_project(project_id);
+    // A timing source refused while the read ran asks again (#3579);
+    // its Export Jobs already ran.
+    if app.ask_before_closing_project(project_id, true) {
+        return Task::none();
+    }
+    let sheet_refs = match result {
+        Ok(refs) => *refs,
+        Err(reason) => {
+            crate::diagnostics::log_error(
+                "Close Project cancelled: child-sheet ownership could not be resolved",
+                &anyhow::anyhow!(reason),
+            );
+            app.refresh_panel_ctx();
+            return Task::none();
         }
+    };
+    let Some(project_idx) = app
+        .document_state
+        .projects
+        .iter()
+        .position(|p| p.id == project_id)
+    else {
+        return Task::none();
+    };
+    // Engines are re-read here (no IO), so an edit made while the Task ran
+    // is seen. Evidence that no longer describes the workspace is read
+    // again instead of acted on. One walk serves the check and the scan.
+    let reach = app.document_state.reach_sets(&sheet_refs);
+    if !app
+        .document_state
+        .stale_causes_with(&sheet_refs, &reach)
+        .is_empty()
+    {
+        return app.spawn_close_refs_resolve(project_id);
+    }
+    let Some(project) = app.document_state.projects.get(project_idx) else {
+        return Task::none();
+    };
+    let project_name = project.data.name.clone();
+    // The project's dirty paths, split into the ones it saves / discards
+    // and the ones it leaves open (another open project claims them, or
+    // they belong to a shared / global library that stays mounted).
+    // Symbol and footprint drafts are placed by their owning library and
+    // sheets by the reference walk; the project's own `.snxprj` is picked
+    // up too. Component Preview rows are keyed by row, not file, so they
+    // are not among the dirty paths; the scan places them too (#666): a
+    // row is the project's only when its library is the project's own.
+    let scan = app.current_close_scan_with(project_idx, &sheet_refs, &reach);
+    if let Some(line) = scan.warning(&project_name) {
+        crate::diagnostics::log_warning(line);
+        app.refresh_panel_ctx();
+    }
+
+    if !scan.mine.is_empty() || !scan.mine_rows.is_empty() {
+        let rows = scan.mine_rows.len();
+        if let Some(reason) = app.discard_all_blocked_note(&sheet_refs, &scan.mine, rows) {
+            crate::diagnostics::log_warning(format!("Close Project '{project_name}': {reason}"));
+            app.refresh_panel_ctx();
+        }
+        app.ui_state.project_close_confirm = Some(Box::new(crate::app::ProjectCloseConfirmState {
+            project_id,
+            project_name,
+            dirty_paths: scan.mine,
+            dirty_rows: scan.mine_rows,
+            kept_paths: scan.kept,
+            sheet_refs,
+        }));
+        return Task::none();
+    }
+
+    app.execute_close_project(project_id, &sheet_refs, &scan.kept)
+}
+
+fn current_close_scan(
+    app: &Signex,
+    project_idx: usize,
+    sheet_refs: &SheetRefs,
+) -> crate::app::state::sheet_refs::CloseScan {
+    let reach = app.document_state.reach_sets(sheet_refs);
+    app.current_close_scan_with(project_idx, sheet_refs, &reach)
+}
+
+fn current_close_scan_with(
+    app: &Signex,
+    project_idx: usize,
+    sheet_refs: &SheetRefs,
+    reach: &ReachSets,
+) -> crate::app::state::sheet_refs::CloseScan {
+    app.document_state.close_scan_with(
+        sheet_refs,
+        reach,
+        project_idx,
+        &app.library.dirty_editors(&app.document_state.row_drafts),
+        &app.draft_library_roots(),
+        &app.dirty_draft_folds(),
+    )
+}
+
+fn execute_close_project(
+    app: &mut Signex,
+    project_id: ProjectId,
+    sheet_refs: &SheetRefs,
+    kept: &[std::path::PathBuf],
+) -> Task<Message> {
+    let Some(project_idx) = app
+        .document_state
+        .projects
+        .iter()
+        .position(|p| p.id == project_id)
+    else {
+        crate::diagnostics::log_warning("Close Project cancelled: the project is no longer open");
+        app.refresh_panel_ctx();
+        return Task::none();
+    };
+    let target_id = project_id;
+    if let Err(refusal) = app.refuse_project_while_delete_pending(project_id, "closed") {
+        crate::diagnostics::log_warning(refusal.to_string());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            crate::app::state::untranslated(refusal.to_string()),
+        ));
+        app.refresh_panel_ctx();
+        return Task::none();
+    }
+
+    // Reads and restores still running for this project's files must not
+    // open or rewrite anything once it is gone (#859).
+    if let Some(project) = app.document_state.projects.get(project_idx) {
+        let dir = project.dir().to_path_buf();
+        app.document_state.pending_opens.cancel_under(&dir);
+        // Closed, it is read again from its file next time (#3076).
+        app.document_state.forget_project_behind_disk(project_id);
+        app.ui_state
+            .pending_sheet_opens
+            .retain(|path, _| !path.starts_with(&dir));
+        if app
+            .ui_state
+            .pending_create_sheet
+            .as_ref()
+            .is_some_and(|(parent, _)| parent.starts_with(&dir))
+        {
+            app.ui_state.pending_create_sheet = None;
+        }
+        app.document_state
+            .pending_restores
+            .cancel_under_retaining(&dir);
+    }
+
+    // A kept document's tab outlives the project it was opened under.
+    for tab in &mut app.document_state.tabs {
+        if tab.project_id == Some(target_id) && kept.contains(&tab.path) {
+            tab.project_id = None;
+        }
+    }
+
+    // Collect tab indices owned by this project, highest first —
+    // `close_tab_now` removes by index, so descending order keeps
+    // untouched indices valid as we iterate.
+    let mut indices: Vec<usize> = app
+        .document_state
+        .tabs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| (t.project_id == Some(target_id)).then_some(i))
+        .collect();
+    indices.sort_unstable_by(|a, b| b.cmp(a));
+    let mut tasks: Vec<Task<Message>> = Vec::with_capacity(indices.len());
+    for idx in indices {
+        tasks.push(app.close_tab_now(idx));
+    }
+
+    // Drop the project's parked engines too — without this, an
+    // engine that was kept alive by its dirty mark would leak
+    // through project close. Save All / Discard All have already
+    // pruned the dirty marks for the project, so this loop just
+    // sweeps the engine map for paths directly in this project's
+    // directory or reached through its sheet hierarchy.
+    if let Some(project) = app.document_state.projects.get(project_idx) {
+        let dir = project.dir().to_path_buf();
+        let reach = app.document_state.reach_sets(sheet_refs);
+        let sweep: Vec<std::path::PathBuf> = app
+            .document_state
+            .engines
+            .keys()
+            .filter(|p| {
+                (p.parent() == Some(&dir) || reach.reached_by(project_idx, p))
+                    && !reach.reached_by_other(project_idx, p)
+                    && !kept.contains(p)
+            })
+            .cloned()
+            .collect();
+        for path in sweep {
+            app.document_state.remove_engine(&path);
+            app.document_state.document_saves.forget_disk_records(&path);
+        }
+        app.cancel_placement_session_if_sheet_gone();
+    }
+    // A parked engine swept above takes its typed drafts and waiting rail
+    // renames (#3320).
+    app.drop_drafts_of_closed_sheets();
+
+    // Forget that this project was noted, so reopening it says it again.
+    if let Some(closed) = app
+        .document_state
+        .projects
+        .iter()
+        .find(|p| p.id == target_id)
+    {
+        let closed_path = closed.path.clone();
+        app.document_state
+            .paused_git_projects
+            .remove(std::path::Path::new(&closed.data.dir));
+        app.document_state.instance_note_scopes.remove(&closed_path);
+        // Only this project's own files: another open project may list a
+        // file in the same folder.
+        let own: Vec<_> = crate::app::document_ids::referenced_files(closed)
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect();
+        let closed_dir = closed.dir().to_path_buf();
+        app.document_state.forget_project_saved_state(&closed_path);
+        app.document_state
+            .document_ids
+            .forget_headers_of(own.iter().map(|p| p.as_path()));
+        // The design report's last check results (#2945) go with it.
+        app.document_state
+            .check_runs
+            .forget_reports_of(&closed_path, &closed_dir);
+        // Its project fonts stop resolving (#3358); the canvases redraw
+        // below once the project is out of the list.
+        crate::fonts::project_fonts::forget(&closed_dir);
+    }
+
+    // A pricing walk keeps running: closing a project does not unmount its
+    // libraries, and another open project may use the same one.
+    // Drop the project from the workspace, then pick a new active
+    // project — the one that now sits in the same slot (was
+    // immediately after the closed one), else the previous slot,
+    // else None when the workspace is empty.
+    app.document_state.note_documents_changed();
+    app.cancel_replace_job("the project was closed");
+    app.forget_switch_requests_of(target_id);
+    app.document_state.projects.retain(|p| p.id != target_id);
+    app.handle_installed_fonts_scanned();
+    let projects = &app.document_state.projects;
+    app.library.forget_missing_libraries_of(target_id, |path| {
+        projects
+            .iter()
+            .find(|p| {
+                p.data
+                    .libraries
+                    .iter()
+                    .any(|e| p.data.resolve_library_path(e) == path)
+            })
+            .map(|p| p.id)
+    });
+    app.document_state.net_class_history.remove(&target_id);
+    app.document_view.project_tabs.remove(&target_id);
+    app.document_view.bom_studio_tabs.remove(&target_id);
+    app.forget_notebook(target_id);
+    app.document_state.rules_history.remove(&target_id);
+    app.document_state.general_history.remove(&target_id);
+    app.document_state.profile_drift_noted.remove(&target_id);
+    app.document_state.active_project = app
+        .document_state
+        .projects
+        .get(project_idx)
+        .or_else(|| {
+            project_idx
+                .checked_sub(1)
+                .and_then(|i| app.document_state.projects.get(i))
+        })
+        .map(|p| p.id);
+
+    app.refresh_panel_ctx();
+
+    if tasks.is_empty() {
+        Task::none()
+    } else {
+        Task::batch(tasks)
     }
 }
 
