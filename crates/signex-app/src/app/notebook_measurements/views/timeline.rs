@@ -8,9 +8,9 @@
 use iced::widget::{Column, Row, canvas, column, container, pick_list, row};
 use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
-use signex_notebook::Reference;
 use signex_notebook::measurement::{Timeline, TimelineEntry, Verdict, quantity_text};
 use signex_notebook::si;
+use signex_notebook::{IsoDate, Reference};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text};
@@ -30,8 +30,8 @@ const CAPTION_GAP: f32 = GAP * 3.0;
 /// The gap between the lines of an entry.
 const LINE_GAP: f32 = GAP / 2.0;
 
-/// The chart's height, from the type scale.
-const CHART_HEIGHT: f32 = TS.body * 96.0 / 12.0;
+/// The chart's height with its dates, from the type scale.
+const CHART_HEIGHT: f32 = TS.body * 116.0 / 12.0;
 
 /// What the timeline shows and where it is drawn.
 pub(crate) struct TimelineView<'a> {
@@ -197,7 +197,14 @@ fn chart_block<'a, M: Clone + 'a>(
         stale: ti(tokens.warning),
         limit: ti(tokens.error),
         computed: r.info,
+        axis: r.ink3,
+        label: r.ink3,
     };
+    let dates = laid
+        .dates
+        .iter()
+        .map(|(x, date)| (*x, date_text(i18n, *date)))
+        .collect();
     let mut captions = Row::new().spacing(CAPTION_GAP);
     if let Some(limit) = timeline.limit {
         let value = quantity_text(&si::number(limit_line(limit), 3), &timeline.unit);
@@ -217,12 +224,26 @@ fn chart_block<'a, M: Clone + 'a>(
     }
     column![
         captions,
-        canvas(TimelineChart { layout: laid, ink })
-            .width(Length::Fill)
-            .height(Length::Fixed(CHART_HEIGHT)),
+        canvas(TimelineChart {
+            layout: laid,
+            ink,
+            dates
+        })
+        .width(Length::Fill)
+        .height(Length::Fixed(CHART_HEIGHT)),
     ]
     .spacing(GAP)
     .boxed()
+}
+
+/// A date on the time axis: `Oct 2`.
+pub(crate) fn date_text(i18n: &I18n, date: IsoDate) -> String {
+    t!(
+        i18n, ids::NOTEBOOK_TIMELINE_DATE,
+        "month" => u32::from(date.month()),
+        "day" => u32::from(date.day())
+    )
+    .into_string()
 }
 
 /// One reading: id, revision and board; conditions and operator; a fail

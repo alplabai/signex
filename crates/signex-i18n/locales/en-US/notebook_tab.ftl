@@ -330,3 +330,7 @@ notebook-tab-report-close-ask = The design report is not saved. Save writes { $p
 notebook-tab-report-close-save = Save
 notebook-tab-report-close-discard = Discard
 notebook-tab-report-close-cancel = Cancel
+
+## Outline attachments (#3469)
+# The Outline group of the #attachment figures, with how many there are.
+notebook-tab-outline-attachments = Attachments · { $count }
