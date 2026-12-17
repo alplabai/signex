@@ -70,11 +70,10 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles, read: ProjectRea
     let Scope {
         project,
         ctx,
-        issues,
         sheets,
         ..
     } = scope;
-    let sheet_unread = has_unread_sheet(&sheets) || !issues.refused_references.is_empty();
+    let sheet_unread = has_unread_sheet(&sheets);
     // A project whose hierarchy could not be derived falls back to the
     // printed pages, so child-sheet parts would be missing.
     let hierarchy_derived = !ctx.netlist_sheets.is_empty();
