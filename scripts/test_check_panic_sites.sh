@@ -221,6 +221,11 @@ expect macro_test_only_not_listed 0 "$t"
 t="$(macro_tree macro_missing_depinfo "$MACROS")"
 rm "$t/deps/fixture-1.d"
 expect missing_depinfo_is_no_pass 2 "$t"
+# A turbofish nested more than one level deep is a known blind spot
+# (docs/architecture/panic-sites.md): pinned as not reported, so a change is noticed.
+# shellcheck disable=SC2016 # $e is a macro fragment
+t="$(macro_tree macro_deep_turbofish 'macro_rules! deep { ($e:expr) => { Option::<Vec<Vec<u8>>>::unwrap($e) } }')"
+expect macro_deep_turbofish_blind_spot_pinned 0 "$t"
 # A real run whose dep-info names no workspace file must not pass on nothing.
 t="$(tree no_sources '' '')"
 PANIC_SITES_REQUIRE_SOURCES=1 expect no_compiled_sources_is_no_pass 2 "$t"

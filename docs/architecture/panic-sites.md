@@ -148,6 +148,11 @@ fails, CI uploads it as the `panic-sites-clippy-json` artifact.
   `signex-library/src/adapters/local_git/row_edit.rs` lost its `panic!` arm,
   but it still panics through `assert_eq!` when the two writes differ: that
   panic was moved into the assert family, not removed.
+- **A deep turbofish in a macro body.** The body scan allows one nested
+  level of generics before `::unwrap` / `::expect`. `Option::<Vec<Vec<u8>>>::unwrap($e)`
+  nests deeper and is not reported; the controls pin this
+  (`macro_deep_turbofish_blind_spot_pinned`). The Dylint pass over expanded
+  local macros that closes the token blind spot above closes this one too.
 
 ## Shrinking the baseline
 
