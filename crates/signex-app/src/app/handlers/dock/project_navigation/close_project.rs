@@ -941,6 +941,7 @@ impl Signex {
         {
             self.ui_state.app_quit_confirm = None;
             self.ui_state.quit_confirm_refreshed = false;
+            self.ui_state.quit_prompt_unsaved = None;
             return Self::decline_quit();
         }
         Task::none()
@@ -1027,7 +1028,10 @@ impl Signex {
         match choice {
             // Save Project As is answered by `handle_app_quit_choice`; here it
             // declines the quit like Cancel.
-            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => Self::decline_quit(),
+            ProjectCloseChoice::Cancel | ProjectCloseChoice::SaveProjectAs => {
+                self.ui_state.quit_prompt_unsaved = None;
+                Self::decline_quit()
+            }
             ProjectCloseChoice::DiscardAll => {
                 // Discard only what the user was shown. An edit made since
                 // (a window that was not locked, a route nobody thought of)
@@ -1075,6 +1079,7 @@ impl Signex {
                     self.ui_state.app_quit_confirm = Some(state);
                     return Task::none();
                 }
+                self.ui_state.quit_prompt_unsaved = None;
                 // A read-only project is left out; the quit gate prompts for
                 // it again (#2904).
                 let paths = self.saveable_paths("Exit", &state.dirty_paths);

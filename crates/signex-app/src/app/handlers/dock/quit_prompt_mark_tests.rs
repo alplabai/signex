@@ -41,6 +41,14 @@ fn booted_with_a_sheet_open(dir: &Path) -> (TaskDriver, Signex, PathBuf) {
     driver.settle(&mut app, boot).expect("boot settled");
     assert!(app.ui_state.main_window_opened, "fixture: the main window");
     app.ui_state.first_run_tour_open = false;
+    let path = open_sheet_with_a_rect(&mut app, &dir.join("quit-prompt.snxsch"));
+    (driver, app, path)
+}
+
+/// Open a saved sheet with one rectangle at `path` in a new active tab, the
+/// rectangle selected.
+fn open_sheet_with_a_rect(app: &mut Signex, path: &Path) -> PathBuf {
+    let path = path.to_path_buf();
     let rect = SchDrawing::Rect {
         uuid: uuid::Uuid::now_v7(),
         start: Point::new(10.0, 10.0),
@@ -57,7 +65,6 @@ fn booted_with_a_sheet_open(dir: &Path) -> (TaskDriver, Signex, PathBuf) {
         drawings: vec![rect],
         ..Default::default()
     };
-    let path = dir.join("quit-prompt.snxsch");
     app.interaction_state
         .active_canvas_mut()
         .set_render_cache(Some(
@@ -77,7 +84,7 @@ fn booted_with_a_sheet_open(dir: &Path) -> (TaskDriver, Signex, PathBuf) {
     app.interaction_state.active_canvas_mut().selected =
         vec![SelectedItem::new(id, SelectedKind::Drawing)];
     app.update_selection_info();
-    (driver, app, path)
+    path
 }
 
 /// Edit the rectangle's width and leave the box, then quit: the Exit
@@ -99,7 +106,7 @@ fn edit_then_quit(driver: &mut TaskDriver, app: &mut Signex, path: &Path) {
 fn rect_width(app: &Signex, path: &Path) -> f64 {
     let engine = &app.document_state.engines[path];
     match &engine.document().drawings[0] {
-        SchDrawing::Rect { width, .. } => *width,
+        SchDrawing::Rect { start, end, .. } => (end.x - start.x).abs(),
         other => panic!("fixture: a rectangle, got {other:?}"),
     }
 }
@@ -142,6 +149,52 @@ fn discard_all_asks_again_for_a_value_still_typed_behind_the_confirm() {
     assert!(app.ui_state.quit_confirm_refreshed);
     assert!(
         (rect_width(&app, &path) - 45.0).abs() < 1e-9,
+        "the typed value was committed"
+    );
+
+    let discard = app.update(discard_all());
+    driver.settle(&mut app, discard).expect("the quit settled");
+    assert!(driver.has_exited(), "no edit since: Discard All exits");
+}
+
+/// A value only typed behind the confirm into a sheet that was saved, so
+/// the confirm does not list it: the preview leaves the sheet clean, and
+/// only the commit Discard All makes shows it. Discard All asks again,
+/// lists the sheet, and its history holds the step.
+#[test]
+fn discard_all_asks_again_for_a_value_typed_in_a_saved_sheet() {
+    let _root = IsolatedConfigRoot::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut driver, mut app, listed) = booted_with_a_sheet_open(dir.path());
+    let typed_in = open_sheet_with_a_rect(&mut app, &dir.path().join("saved.snxsch"));
+    app.document_state.mark_document_dirty(&listed);
+    driver.send(&mut app, quit()).expect("the quit asked");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("fixture: the Exit confirm is up");
+    assert_eq!(confirm.dirty_paths, vec![listed.clone()]);
+
+    let typing = PanelMsg::DrawingFieldTyping(DrawingFieldId::RectWidth, "45".into());
+    let _ = app.update(panel(typing));
+    assert!(
+        !app.document_state.is_document_dirty(&typed_in),
+        "fixture: a typed value alone leaves the sheet clean"
+    );
+    let discard = app.update(discard_all());
+    driver
+        .settle(&mut app, discard)
+        .expect("Discard All settled");
+
+    assert!(!driver.has_exited(), "the quit exited and lost the value");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the Exit confirm asks again");
+    assert!(confirm.dirty_paths.iter().any(|p| p == &typed_in));
+    assert!(app.ui_state.quit_confirm_refreshed);
+    assert!(
+        app.document_state.is_document_dirty(&typed_in),
+        "the typed value is an unsaved step of the sheet"
+    );
+    assert!(
+        (rect_width(&app, &typed_in) - 45.0).abs() < 1e-9,
         "the typed value was committed"
     );
 
