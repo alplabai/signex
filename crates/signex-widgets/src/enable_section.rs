@@ -26,6 +26,25 @@ const SP: Spacing = Spacing::DEFAULT;
 /// disabled control.
 pub const DEPENDENT_VEIL_ALPHA: f32 = 1.0 - DISABLED_OPACITY;
 
+/// The header's default left and right inset.
+pub const DEFAULT_INSET: f32 = SP.l;
+/// The header checkbox's size and the gap between it and its label.
+const CHECK_SIZE: f32 = TS.body;
+const CHECK_GAP: f32 = SP.s + SP.xs;
+
+/// How far in from the section's left edge the header label starts, for a
+/// header `inset` in: the inset, the checkbox and its gap.
+pub fn label_start(inset: f32) -> f32 {
+    inset + CHECK_SIZE + CHECK_GAP
+}
+
+/// The left padding that puts the label of a row whose own left inset is
+/// `row_inset` under the label of a header `inset` in (mockup rows 124
+/// and 125).
+pub fn label_indent(inset: f32, row_inset: f32) -> f32 {
+    (label_start(inset) - row_inset).max(0.0)
+}
+
 /// A checkbox style function, boxed so the caller can capture its tokens.
 pub type CheckboxLook<'a> = Box<dyn Fn(&Theme, checkbox::Status) -> checkbox::Style + 'a>;
 
@@ -64,6 +83,8 @@ pub struct EnableSection<'a, M> {
     trailing: Option<Element<'a, M>>,
     caption: Option<Element<'a, M>>,
     inset: f32,
+    /// The fields' own row inset, when they are indented under the label.
+    row_inset: Option<f32>,
 }
 
 /// A wrapper put around the header row.
@@ -82,8 +103,17 @@ impl<'a, M: 'a> EnableSection<'a, M> {
             wrap_header: None,
             trailing: None,
             caption: None,
-            inset: SP.l,
+            inset: DEFAULT_INSET,
+            row_inset: None,
         }
+    }
+
+    /// Indents the fields so the label of each row, `row_inset` in from
+    /// the row's own left edge, starts under the header label (mockup
+    /// rows 124 and 125).
+    pub fn indent_body(mut self, row_inset: f32) -> Self {
+        self.row_inset = Some(row_inset);
+        self
     }
 
     /// The header's left and right inset. A form whose other rows sit on
@@ -181,12 +211,22 @@ impl<'a, M: 'a> EnableSection<'a, M> {
             Some(wrap) => wrap(header),
             None => header,
         };
+        let body = match self.row_inset {
+            Some(row_inset) => container(body)
+                .padding(Padding {
+                    left: label_indent(self.inset, row_inset),
+                    ..Padding::ZERO
+                })
+                .width(Length::Fill)
+                .boxed(),
+            None => body.into(),
+        };
         Column::new()
             .width(Length::Fill)
             .push(header)
             .push(gate_dependents(
                 dependents_veil(panel, self.is_enabled || self.is_live_while_off),
-                body.into(),
+                body,
             ))
             .boxed()
     }
@@ -227,9 +267,9 @@ fn header<'a, M: 'a>(
 ) -> Element<'a, M> {
     let mut check = checkbox::<M, Theme, iced::Renderer>(is_enabled)
         .labelled(label)
-        .size(TS.body)
+        .size(CHECK_SIZE)
         .text_size(TS.caption)
-        .spacing(SP.s + SP.xs)
+        .spacing(CHECK_GAP)
         .font(Font {
             weight: iced::font::Weight::Medium,
             ..font
@@ -316,6 +356,17 @@ mod tests {
         let veil = dependents_veil(panel, false).expect("off subsection is veiled");
         assert_eq!((veil.r, veil.g, veil.b), (panel.r, panel.g, panel.b));
         assert_eq!(veil.a, DEPENDENT_VEIL_ALPHA);
+    }
+
+    /// A row's label lands under the header label: the indent plus the
+    /// row's own inset is where the label starts; never a negative pad.
+    #[test]
+    fn the_label_indent_puts_a_row_label_under_the_header_label() {
+        for row_inset in [0.0, SP.m] {
+            let indent = label_indent(DEFAULT_INSET, row_inset);
+            assert!((indent + row_inset - label_start(DEFAULT_INSET)).abs() < 1e-4);
+        }
+        assert_eq!(label_indent(0.0, 100.0), 0.0);
     }
 
     // The veil greys without hiding.
