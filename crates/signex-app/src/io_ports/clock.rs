@@ -52,7 +52,9 @@ pub(crate) async fn sleep(duration: std::time::Duration) {
 }
 
 /// The reactor-free wait: a thread sleeps, then wakes the waiting future. A
-/// future dropped first leaves the thread to end on its own.
+/// future dropped first leaves its thread asleep until `duration` ends; one
+/// thread per wait is fine for the test-only path this is (the app always
+/// has a runtime).
 async fn sleep_on_thread(duration: std::time::Duration) {
     use crate::ignore::IgnoreResult as _;
     let (elapsed, waited) = iced::futures::channel::oneshot::channel::<()>();

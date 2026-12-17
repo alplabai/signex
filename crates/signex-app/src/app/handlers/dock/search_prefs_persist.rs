@@ -227,7 +227,6 @@ fn search_prefs_timer(armed: Option<u64>) -> Task<Message> {
     let Some(generation) = armed else {
         return Task::none();
     };
-    // The timer starts at the first poll, as `layout_persist.rs` says.
     Task::perform(
         crate::io_ports::sleep(SEARCH_PREFS_SAVE_DEBOUNCE),
         move |()| Message::SearchPrefs(SearchPrefsMsg::SaveDebounceElapsed(generation)),
