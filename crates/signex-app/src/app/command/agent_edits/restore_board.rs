@@ -19,7 +19,9 @@ pub(super) enum BoardRestoreRefusal {
 }
 
 /// Why the person's work under way on the board at `path` stops a restore:
-/// a board sketch open on it would write its copy over the board put back.
+/// a board sketch open on it would write its copy over the board put back,
+/// and a restore would drop what is typed or drawn and not yet on the board
+/// (`person_busy_on_board`), as the sheet and row restores refuse.
 pub(super) fn board_busy(app: &Signex, path: &Path, name: &str) -> Option<String> {
     let sketch = app.interaction_state.board_sketch.as_ref();
     sketch
@@ -29,6 +31,7 @@ pub(super) fn board_busy(app: &Signex, path: &Path, name: &str) -> Option<String
                 "{name} has its board sketch open; nothing was changed. Ask the person to close it"
             )
         })
+        .or_else(|| app.person_busy_on_board(path).map(str::to_string))
 }
 
 /// Put the board at `path` back to `revision`. `Ok(false)` when it is
@@ -62,7 +65,8 @@ pub(super) fn restore_board(
     };
     app.execute_board_commands(path, vec![command], Some(step))
         .map_err(|why| BoardRestoreRefusal::Other(format!("{why}; nothing was changed")))?;
-    // As after an undo: what was typed over the old board goes with it.
+    // Typed text was refused (`board_busy`); as after an undo, any draft
+    // state left of the old board goes with it.
     app.drop_pcb_footprint_draft_of(path);
     app.interaction_state.pcb_primitive.drop_drafts_of(path);
     Ok(true)

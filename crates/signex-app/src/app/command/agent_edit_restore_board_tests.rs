@@ -1,9 +1,10 @@
 //! #3915: `restore_revisions` puts a board back to a revision as one undo
-//! step that one Undo reverses, and never over unsaved work without
-//! `allow_dirty`.
+//! step that one Undo reverses, never over unsaved work without
+//! `allow_dirty`, and never over a value typed or a route drawn on it.
 
 use std::path::{Path, PathBuf};
 
+use pcb_geom::{ClickMode, ItemRef};
 use serde_json::json;
 use signex_engine::pcb::BoardCommand;
 use signex_i18n::RenderTranslatable;
@@ -13,9 +14,15 @@ use uuid::Uuid;
 use super::project_name_tests::project_app;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::{EditMsg, Message, Signex};
+use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
+use crate::menu_bar::MenuMessage;
+use crate::panels::pcb_primitive_properties::{PrimitiveField, PrimitiveTarget};
+use crate::panels::{PanelMsg, PcbPrimitiveMsg};
+use crate::pcb_canvas::PcbCanvasMsg;
 
 const U1: Uuid = Uuid::from_u128(0x10);
+const U1_PAD: Uuid = Uuid::from_u128(0x11);
 
 /// U1 at (10, 10) with one SMD pad on its origin.
 fn board() -> PcbBoard {
@@ -164,4 +171,84 @@ fn a_board_already_at_the_revision_is_left_alone() {
     };
     assert_eq!(answer["restored"], false, "{answer}");
     assert_eq!(undo_len(&app, &path), steps);
+}
+
+/// The refusal's text; panics when the restore was not refused.
+fn refusal(outcome: CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+fn typed_x(app: &Signex) -> Option<String> {
+    let panel = &app.interaction_state.pcb_primitive;
+    panel.drafts.get(&PrimitiveField::X).cloned()
+}
+
+#[test]
+fn a_value_typed_in_board_properties_stops_a_restore_and_stays_typed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir);
+    let before = revision(&app, &path);
+    move_u1(&mut app, &path, 20.0);
+    let pad = ItemRef::Pad {
+        footprint: U1,
+        pad: U1_PAD,
+    };
+    app.select_pcb_items(&[pad]);
+    let target = PrimitiveTarget {
+        board: path.clone(),
+        items: vec![pad],
+    };
+    let typed = PcbPrimitiveMsg::FieldTyped {
+        target: target.clone(),
+        field: PrimitiveField::X,
+        text: "5".into(),
+    };
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PcbPrimitive(
+        typed,
+    ))));
+    assert_eq!(typed_x(&app).as_deref(), Some("5"), "typed, not entered");
+    let held = held_board(&app, &path);
+    let (steps, at) = (undo_len(&app, &path), revision(&app, &path));
+
+    // `allow_dirty` lets the unsaved move go; the typed value is in no step.
+    let reason = refusal(restore(&mut app, &path, before, true));
+    assert!(reason.contains("typing"), "{reason}");
+    assert_eq!(held_board(&app, &path), held, "the board is unchanged");
+    assert_eq!((undo_len(&app, &path), revision(&app, &path)), (steps, at));
+    assert_eq!(typed_x(&app).as_deref(), Some("5"), "the typed value stays");
+    let panel = &app.interaction_state.pcb_primitive;
+    assert_eq!(panel.draft_target.as_ref(), Some(&target));
+}
+
+#[test]
+fn a_route_being_drawn_on_the_board_stops_a_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir);
+    let before = revision(&app, &path);
+    move_u1(&mut app, &path, 20.0);
+    let track = AppCommandId::new("place_board_track").expect("a catalog id");
+    let _ = app.update(Message::Menu(MenuMessage::Command(track)));
+    let _ = app.update(Message::PcbCanvas(PcbCanvasMsg::Clicked {
+        at: Point::new(2.0, 2.0),
+        tolerance_mm: 0.05,
+        mode: ClickMode::Replace,
+    }));
+    let run = |app: &Signex| {
+        let session = app.interaction_state.pcb_tool.as_ref();
+        session.map(|s| (s.path.clone(), s.points.clone()))
+    };
+    let drawn = run(&app).expect("the Track tool is armed");
+    assert_eq!(drawn.0, path);
+    assert!(!drawn.1.is_empty(), "the first click starts the run");
+    let held = held_board(&app, &path);
+    let steps = undo_len(&app, &path);
+
+    let reason = refusal(restore(&mut app, &path, before, true));
+    assert!(reason.contains("drawing"), "{reason}");
+    assert_eq!(held_board(&app, &path), held, "the board is unchanged");
+    assert_eq!(undo_len(&app, &path), steps);
+    assert_eq!(run(&app), Some(drawn), "the run goes on where it was");
 }

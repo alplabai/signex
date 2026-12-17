@@ -310,7 +310,10 @@ the documents of `revisions`, the one the request is about.
   revision after the step. It is refused, as for the other documents, while
   it has unsaved changes without `allow_dirty`, a step the person can redo,
   a lease or a read-only file, and also while the board's sketch is open on
-  it (the sketch would write its copy over the board put back).
+  it (the sketch would write its copy over the board put back) or the person
+  is busy on it (`Signex::person_busy_on_board`): a shape or route being
+  drawn or a placement paused, text typed into Properties or the Polygons
+  panel and not entered, or a move armed.
 - **Unsaved work is never replaced without asking.** A document with unsaved
   changes is refused, nothing changed, and the reason says to ask the person
   and call again with `allow_dirty=true`; the replaced state stays on the
