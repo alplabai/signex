@@ -10,7 +10,10 @@ as aliases.
 1. The kind of the name decides first: **Power** (power-port value or power
    label) beats **Global** label, which beats **Hierarchical** label, which
    beats a **local** net label.
-2. If two names have the same kind, the one that sorts first wins (byte order of
+2. Among names of that kind, a spelling with surrounding whitespace gives way
+   when the same kind also has it without (`" VCC "` gives way to `VCC`,
+   #3682). A net whose spellings are all padded keeps its padding.
+3. Of the names left, the one that sorts first wins (byte order of
    the text, so `+3V3` comes before `VDD`). Across sheets the comparison uses
    the full name, including the sheet path a hierarchical or local name gets
    (`A/TX` before `B/TX`).
@@ -29,7 +32,8 @@ is no name at all: it names no net and joins nothing, and a net with no other
 name gets the auto `N$<id>` name (#3676). Names join without their
 surrounding whitespace, so `" VCC "` and `VCC` are one net (inner spaces still
 count), while the label keeps its text as written and the net shows the
-spelling the rule above picks (#3682).
+spelling the rule above picks (#3682). Bus member names are matched exactly
+and are not part of this rule.
 
 ## Aliases still join
 
@@ -85,10 +89,11 @@ and the project rule is `crates/signex-erc/src/project_names.rs`.
 
 ## Custom ERC rules
 
-In the ERC rule language, `net.name` is the winning name and `net.class` comes
-from its prefix. `net.names` lists every name on the net and matches when any
-one does, so `net.names matches "^I2C_"` still fires when `+3V3` wins. A saved
-rule that matches `net.name` may need to use `net.names` after the naming change.
+In the ERC rule language, `net.name` is the winning name without surrounding
+whitespace (#3682) and `net.class` comes from its prefix. `net.names` lists
+every name on the net as written and matches when any one does, so
+`net.names matches "^I2C_"` still fires when `+3V3` wins. A saved rule that
+matches `net.name` may need to use `net.names` after the naming change.
 
 An unnamed net has `net.name == ""` but an empty `net.names`, so
 `net.names == ""` is false there; test `net.name == ""` to find unnamed nets.

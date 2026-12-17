@@ -49,7 +49,17 @@ fn padded_and_plain_global_labels_on_two_sheets_join() {
         named(" VCC ", LabelType::Global),
         named("VCC", LabelType::Global),
     );
-    // One net, named by the #1060 rule: equal kinds, byte order.
+    // One net, shown by its unpadded spelling (Caner 2026-12-17).
+    assert_eq!(names(&p), ["VCC"]);
+}
+
+#[test]
+fn an_all_padded_net_across_sheets_keeps_its_padding() {
+    let p = root_and_child(
+        named(" VCC ", LabelType::Global),
+        named("VCC ", LabelType::Global),
+    );
+    // No unpadded spelling: byte order, as before.
     assert_eq!(names(&p), [" VCC "]);
 }
 
@@ -58,7 +68,7 @@ fn padded_and_plain_power_names_on_two_sheets_join() {
     let p = root_and_child(port("VCC"), named("VCC\t", LabelType::Power));
     assert_eq!(p.netlist.nets.len(), 1, "{:?}", names(&p));
     let p = root_and_child(port(" GND"), port("GND"));
-    assert_eq!(names(&p), [" GND"]);
+    assert_eq!(names(&p), ["GND"]);
 }
 
 #[test]

@@ -1,5 +1,6 @@
-//! #3682: names join by their text without surrounding whitespace, while the
-//! net shows a name as written. Inner spaces stay significant.
+//! #3682: names join by their text without surrounding whitespace. A net
+//! shows the unpadded spelling when it has one, else a name as written.
+//! Inner spaces stay significant.
 
 use super::blank_labels::two_groups;
 use super::*;
@@ -21,8 +22,8 @@ fn names(netlist: &Netlist) -> Vec<&str> {
 fn padded_and_plain_labels_of_every_joining_kind_are_one_net() {
     for kind in [LabelType::Global, LabelType::Net, LabelType::Power] {
         let netlist = build_netlist(&labelled(" VCC ", "VCC", kind));
-        // The #1060 rule names it: equal kinds, byte order, so " VCC ".
-        assert_eq!(names(&netlist), [" VCC "], "{kind:?}");
+        // The unpadded spelling of the one key shows (Caner 2026-12-17).
+        assert_eq!(names(&netlist), ["VCC"], "{kind:?}");
     }
 }
 
@@ -31,7 +32,18 @@ fn padded_and_plain_power_ports_are_one_net() {
     let mut sheet = two_groups();
     place_power(&mut sheet, "#PWR1", "P", " VCC ", pt(10.0, 0.0));
     place_power(&mut sheet, "#PWR2", "P", "VCC", pt(60.0, 0.0));
-    assert_eq!(names(&build_netlist(&sheet)), [" VCC "]);
+    assert_eq!(names(&build_netlist(&sheet)), ["VCC"]);
+}
+
+#[test]
+fn an_all_padded_net_keeps_its_padding() {
+    for kind in [LabelType::Global, LabelType::Net] {
+        let netlist = build_netlist(&labelled(" VCC ", " VCC ", kind));
+        assert_eq!(names(&netlist), [" VCC "], "{kind:?}");
+        // Two padded spellings, no unpadded one: byte order, as before.
+        let netlist = build_netlist(&labelled("VCC ", " VCC", kind));
+        assert_eq!(names(&netlist), [" VCC"], "{kind:?}");
+    }
 }
 
 #[test]
@@ -85,6 +97,7 @@ fn the_incremental_derive_joins_padded_power_ports_as_the_full_derive_does() {
     let full = net_signatures(&cand);
     assert_eq!(base.derive(&cand), full, "incremental vs full");
     assert_eq!(full.len(), 1, "padded ports join: {full:?}");
+    assert_eq!(full[0].name, "VCC", "the unpadded value shows");
 }
 
 #[test]

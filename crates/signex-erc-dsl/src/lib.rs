@@ -161,6 +161,29 @@ then warning \"hit\"
         assert_eq!(run(r#"net.names != "I2C_SDA""#), 0);
     }
 
+    /// #3682: a rule saved for VCC still applies to a net shown as " VCC ":
+    /// `net.name` reads the name without surrounding whitespace.
+    #[test]
+    fn net_name_reads_a_padded_name_by_its_join_key() {
+        let mut ctx = sample_context();
+        ctx.nets[0].name = " VCC ".to_string();
+        ctx.nets[0].names = vec![" VCC ".to_string()];
+        let run = |when: &str| {
+            let src = format!(
+                "rule r
+on net
+when {when}
+then warning \"hit\"
+"
+            );
+            let fns = parse_validate_compile_to_eval_fns(&src).expect("dsl should compile");
+            fns[0](&ctx).len()
+        };
+        assert_eq!(run(r#"net.name == "VCC""#), 1);
+        assert_eq!(run(r#"net.name matches "^VCC$""#), 1);
+        assert_eq!(run(r#"net.names matches "^ VCC $""#), 1, "as written");
+    }
+
     #[test]
     fn origin_no_erc_directive_does_not_suppress_a_net_scoped_diagnostic() {
         let src = r#"

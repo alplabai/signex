@@ -71,10 +71,15 @@ fn first_port<'a>(
         }
         at
     });
-    ports
+    let first = ports
         .iter()
         .min_by_key(|(symbol, value)| (order.get(symbol).copied().unwrap_or(usize::MAX), *value))
-        .map(|(_, value)| *value)
+        .map(|(_, value)| *value)?;
+    // An unpadded twin of the first value shows instead (#3682).
+    Some(crate::build::name_choice::unpadded_or(
+        first,
+        ports.iter().map(|(_, value)| *value),
+    ))
 }
 
 /// What joins clusters into one net.

@@ -843,6 +843,42 @@ fn a_padded_spelling_of_a_board_net_keeps_its_saved_name() {
     assert_eq!(gnd.name, " GND ");
 }
 
+/// #3682, Caner 2026-12-17: labels `VCC` and `" VCC "` join, the net shows
+/// the unpadded `VCC`, and the board net Update PCB makes for it is `VCC`.
+#[test]
+fn a_new_board_net_of_a_padded_and_plain_pair_is_the_unpadded_name() {
+    let mut sheet = divider_sheet();
+    sheet.labels[0].text = "VCC".into();
+    sheet.labels[0].label_type = LabelType::Global;
+    sheet.labels[1].text = " VCC ".into();
+    sheet.labels[1].label_type = LabelType::Global;
+    let netlist = build_netlist(&sheet);
+    let named: Vec<&str> = (netlist.nets.iter())
+        .map(|n| n.name.as_str())
+        .filter(|n| !n.starts_with("N$"))
+        .collect();
+    assert_eq!(named, ["VCC"], "the netlist export shows VCC");
+
+    let mut pcb = board(vec![
+        footprint("R1", &["1", "2"]),
+        footprint("R2", &["1", "2"]),
+    ]);
+    link_footprints(&mut pcb, &netlist);
+    assign_pad_nets(&netlist, &pcb, &SymbolPadKey::for_board(&pcb))
+        .edit
+        .apply(&mut pcb);
+    assert_eq!(
+        pad_net(&pcb, "R1", "1").map(|n| n.name.as_str()),
+        Some("VCC")
+    );
+    assert_eq!(
+        pad_net(&pcb, "R2", "2").map(|n| n.name.as_str()),
+        Some("VCC")
+    );
+    assert!(pcb.nets.iter().any(|n| n.name == "VCC"));
+    assert!(pcb.nets.iter().all(|n| n.name != " VCC "));
+}
+
 mod link_tests;
 mod lock_tests;
 mod pin_map_tests;

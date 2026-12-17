@@ -1,11 +1,14 @@
 //! #3682 — net labels join by their name without surrounding whitespace,
 //! and the label text is saved exactly as typed. A global label `" VCC "`
 //! and a global label `VCC` are one net: a class saved for `VCC` styles
-//! both wires, and saving the sheet again writes the same bytes.
+//! both wires, and a Save writes the padded label as it was read.
 
-use signex_app::app::{LoadedProject, Message, Signex};
+use futures::StreamExt;
+use iced::Task;
+use signex_app::app::{FileMsg, LoadedProject, Message, Signex, TabInfo, TabKind};
 use signex_app::dock::DockMessage;
 use signex_app::panels::{NetClassMsg, PanelMsg};
+use signex_app::persist::{DocumentSaves, DocumentSink};
 use signex_types::format::SnxSchematic;
 use signex_types::net_class::{NetClass, NetLineStyle};
 use signex_types::project::{ProjectData, SheetEntry};
@@ -14,12 +17,17 @@ use signex_types::schematic::{
     Symbol, Wire,
 };
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 const PLAIN_WIRE: Uuid = Uuid::from_u128(0x3682_0001);
 const PADDED_WIRE: Uuid = Uuid::from_u128(0x3682_0002);
 const SPACED_WIRE: Uuid = Uuid::from_u128(0x3682_0003);
+/// The labels of [`padded_sheet`]: `0x20 + n` for run `n`.
+const PADDED_LABEL: Uuid = Uuid::from_u128(0x21);
+const SPACED_LABEL: Uuid = Uuid::from_u128(0x22);
 
 fn one_pin_part() -> LibSymbol {
     LibSymbol {
@@ -198,37 +206,99 @@ fn a_class_saved_for_vcc_styles_the_padded_label_joined_to_it() {
     assert_eq!(classes[0].nets, ["VCC"], "the class keeps the name saved");
 }
 
-#[test]
-fn saving_the_joined_sheet_again_keeps_the_padded_label_text() {
-    let first = SnxSchematic::new(padded_sheet())
-        .write_string()
-        .expect("serialise");
-    // The bytes a load and a save of this sheet give, before any edit.
-    let baseline = SnxSchematic::new(SnxSchematic::parse(&first).expect("parse").sheet)
-        .write_string()
-        .expect("serialise");
-    let mut app = fixture(&first);
-    let project = app.document_state.active_project.expect("active project");
-    send(
-        &mut app,
-        NetClassMsg::AssignNet {
-            project,
-            net: "VCC".into(),
-            class: Some("Power".into()),
-        },
-    );
+#[derive(Default)]
+struct Recorder(Mutex<Vec<String>>);
 
-    let engine = app.document_state.engines.values().next().expect("engine");
-    let resaved = SnxSchematic::new(engine.document().clone())
-        .write_string()
-        .expect("serialise");
-    assert_eq!(resaved, baseline, "the sheet file is unchanged");
-    let labels: Vec<String> = SnxSchematic::parse(&resaved)
-        .expect("parse")
-        .sheet
-        .labels
-        .into_iter()
-        .map(|l| l.text)
-        .collect();
-    assert_eq!(labels, ["VCC", " VCC ", "V CC"]);
+impl DocumentSink for Recorder {
+    fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
+        self.0
+            .lock()
+            .unwrap()
+            .push(String::from_utf8_lossy(bytes).into_owned());
+        Ok(())
+    }
+}
+
+fn run(task: Task<Message>) -> Vec<Message> {
+    let Some(mut stream) = iced_runtime::task::into_stream(task) else {
+        return Vec::new();
+    };
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let mut out = Vec::new();
+        while let Some(action) = stream.next().await {
+            if let iced_runtime::Action::Output(message) = action {
+                out.push(message);
+            }
+        }
+        out
+    })
+}
+
+/// The line of `text` that holds the row of `id`.
+fn row_of(text: &str, id: Uuid) -> String {
+    let id = id.to_string();
+    (text.lines())
+        .find(|line| line.contains(&id))
+        .expect("the row")
+        .to_string()
+}
+
+/// An edit that re-derives the nets (renaming the `"V CC"` net to `VDD`)
+/// runs the net-parameter follow-up over the joined net; a Save through the
+/// app then writes the padded label's row byte for byte as it was read, and
+/// the list saved under `VCC` stays under `VCC`.
+#[test]
+fn an_edit_and_a_save_keep_the_padded_label_row_and_the_vcc_list() {
+    let mut sheet = padded_sheet();
+    sheet.net_parameters.insert(
+        "VCC".into(),
+        vec![signex_types::schematic::NetParameter {
+            name: "Voltage".into(),
+            value: "5 V".into(),
+        }],
+    );
+    let first = SnxSchematic::new(sheet).write_string().expect("serialise");
+    let padded_row = row_of(&first, PADDED_LABEL);
+
+    let path = PathBuf::from("padded-net-names-3682.snxsch");
+    let recorder = Arc::new(Recorder::default());
+    let (mut app, _boot) = Signex::new();
+    app.ui_state.first_run_tour_open = false;
+    let read = SnxSchematic::parse(&first).expect("parse").sheet;
+    let engine = signex_engine::Engine::new(read).expect("engine");
+    app.document_state.engines.insert(path.clone(), engine);
+    app.document_state.tabs.push(TabInfo {
+        title: "padded".to_string(),
+        path: path.clone(),
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = 0;
+    app.document_state.active_path = Some(path.clone());
+    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+
+    let engine = app.document_state.engines.get_mut(&path).expect("engine");
+    engine
+        .execute(signex_engine::Command::UpdateText {
+            target: signex_engine::TextTarget::Label(SPACED_LABEL),
+            value: "VDD".into(),
+        })
+        .expect("rename V CC");
+    app.document_state.mark_document_dirty(&path);
+    for message in run(app.update(Message::File(FileMsg::Save))) {
+        let _ = app.update(message);
+    }
+
+    let written = recorder.0.lock().unwrap().last().cloned();
+    let written = written.expect("Save wrote the sheet");
+    assert_eq!(row_of(&written, PADDED_LABEL), padded_row, "byte for byte");
+    let back = SnxSchematic::parse(&written).expect("reopens").sheet;
+    let labels: Vec<&str> = back.labels.iter().map(|l| l.text.as_str()).collect();
+    assert_eq!(labels, ["VCC", " VCC ", "VDD"]);
+    let keys: Vec<&String> = back.net_parameters.keys().collect();
+    assert_eq!(
+        keys,
+        ["VCC"],
+        "the list stays under the name it was saved with"
+    );
 }

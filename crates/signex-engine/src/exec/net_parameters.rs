@@ -301,19 +301,28 @@ impl Engine {
     /// nets they became. Whether any moved.
     fn move_net_parameters(&mut self, before: &[signex_net::NetParamMembers]) -> bool {
         let after = signex_net::sheet_net_members(&self.document);
+        // Lists are found by join key (#3682): the net shown as " VCC " owns
+        // the list saved under VCC, and a rename moves every such list.
+        let same_key = |key: &str, net: &str| signex_types::schematic::same_net_name(key, net);
         let moves = signex_net::carried_names(before, &after, |name| {
-            self.document.net_parameters.contains_key(name)
+            (self.document.net_parameters.keys()).any(|key| same_key(key, name))
         });
         let mut moved = false;
         for (from, to) in moves {
-            let Some(rows) = self.document.net_parameters.remove(&from) else {
-                continue;
-            };
-            moved = true;
-            signex_types::schematic::merge_net_parameters(
-                self.document.net_parameters.entry(to).or_default(),
-                rows,
-            );
+            let keys: Vec<String> = (self.document.net_parameters.keys())
+                .filter(|key| same_key(key, &from))
+                .cloned()
+                .collect();
+            for key in keys {
+                let Some(rows) = self.document.net_parameters.remove(&key) else {
+                    continue;
+                };
+                moved = true;
+                signex_types::schematic::merge_net_parameters(
+                    self.document.net_parameters.entry(to.clone()).or_default(),
+                    rows,
+                );
+            }
         }
         moved
     }

@@ -229,6 +229,27 @@ fn the_list_follows_a_renamed_net_in_the_same_step() {
     assert_eq!(rows(&engine, "SW2"), [pair("Voltage", "3.3 V")]);
 }
 
+/// #3682: a list saved under VCC belongs to the net labelled `" VCC "` (one
+/// join key). Renaming that net moves the list, leaving no orphan behind.
+#[test]
+fn a_list_saved_under_the_trimmed_name_follows_a_padded_net_on_rename() {
+    let mut padded = sheet();
+    padded.labels[1].text = " VCC ".into();
+    padded.net_parameters.insert(
+        "VCC".into(),
+        vec![signex_types::schematic::NetParameter {
+            name: "Voltage".into(),
+            value: "5 V".into(),
+        }],
+    );
+    let mut engine = Engine::new(padded).expect("engine");
+
+    rename_label(&mut engine, " VCC ", "VDD");
+    assert_eq!(rows(&engine, "VDD"), [pair("Voltage", "5 V")]);
+    let keys: Vec<&String> = engine.document().net_parameters.keys().collect();
+    assert_eq!(keys, ["VDD"], "no list left under the old name");
+}
+
 /// Naming one net like another joins them: the list of the name that went
 /// merges into the one that stays, whose own values win.
 #[test]

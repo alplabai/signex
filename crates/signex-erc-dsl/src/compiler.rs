@@ -322,7 +322,7 @@ fn eval_helper(helper: &CompiledHelper, subject: Subject<'_>) -> bool {
             .is_some_and(|kind| net.pin_types.contains(&kind)),
         ("name_matches", Subject::Net(net)) => {
             if let Some(regex) = &helper.regex_arg {
-                regex.is_match(&net.name)
+                regex.is_match(net_name_key(&net.name))
             } else {
                 false
             }
@@ -396,7 +396,7 @@ fn resolve_field(field: &FieldExprAst, subject: Subject<'_>) -> Option<Value> {
     match (field, subject) {
         (FieldExprAst::Access { object, field }, Subject::Net(net)) if object == "net" => {
             match field.as_str() {
-                "name" => Some(Value::Str(net.name.clone())),
+                "name" => Some(Value::Str(net_name_key(&net.name).to_string())),
                 "names" => Some(Value::Strs(net.names.clone())),
                 "class" => Some(Value::Str(net.class.clone())),
                 _ => None,
@@ -555,6 +555,14 @@ fn pin_type_name(t: PinDirection) -> &'static str {
         PinDirection::DoNotConnect => "DoNotConnect",
         PinDirection::Unclassified => "Unclassified",
     }
+}
+
+/// `net.name` as a rule reads it: the net's name without surrounding
+/// whitespace, the key labels join by (#3682), so `net.name == "VCC"` and
+/// `matches "^VCC$"` hold on a net shown as `" VCC "`. `net.names` keeps
+/// every spelling as written.
+fn net_name_key(name: &str) -> &str {
+    signex_types::schematic::net_join_key(name).unwrap_or(name)
 }
 
 fn normalize(s: &str) -> String {

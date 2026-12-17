@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_layer::CopperLayer;
-use signex_types::schematic::{InstancePath, SchematicSheet};
+use signex_types::schematic::{InstancePath, SchematicSheet, same_net_name};
 use signex_types::zone_blanket::BlanketPourLink;
 
 use super::change::{EcoBlock, EcoChange, EcoChangeList, EcoGroup, EcoKey, EcoRow};
@@ -92,7 +92,8 @@ fn pour_rows(list: &EcoChangeList, input: &EcoInput) -> Vec<EcoRow> {
             continue;
         }
         for zone in held {
-            if zone.net_name == want.net && zone.priority == want.priority {
+            // One net by join key (#3682): the pour keeps its saved name.
+            if same_net_name(&zone.net_name, &want.net) && zone.priority == want.priority {
                 continue;
             }
             let change = EcoChange::ChangePour {
@@ -152,7 +153,7 @@ fn net_needs(list: &EcoChangeList, board: &PcbBoard, net: &str) -> Result<Vec<Ec
             _ => {}
         }
     }
-    if !leaves && board.nets.iter().any(|n| n.name == net) {
+    if !leaves && board.nets.iter().any(|n| same_net_name(&n.name, net)) {
         Ok(Vec::new())
     } else {
         Err(EcoBlock::PourNetMissing(net.to_string()))

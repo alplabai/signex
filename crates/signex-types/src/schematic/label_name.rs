@@ -3,12 +3,12 @@
 
 /// The net name `text` gives, or `None` when it is empty or only whitespace:
 /// such a label names no net and joins nothing (#3676). A non-blank name is
-/// returned unchanged, padding included: the net shows the text as written,
-/// and joins go by [`net_join_key`]. The one predicate for: `signex-net`
-/// joins and net names, the wire and placement intent check, and the ERC
-/// rules NetMultipleNames, MissingPowerFlag, PowerPortShort,
-/// NetLabelConflict, SheetPinDirectionConflict, PinsTouchNotConnected, the
-/// net summary and the ERC blank-label check (`unnamed_label`, #3665).
+/// returned unchanged, padding included; joins go by [`net_join_key`]. The
+/// one predicate for: `signex-net` joins and net names, the wire and
+/// placement intent check, and the ERC rules NetMultipleNames,
+/// MissingPowerFlag, PowerPortShort, NetLabelConflict,
+/// SheetPinDirectionConflict, PinsTouchNotConnected, the net summary and
+/// the ERC blank-label check (`unnamed_label`, #3665).
 pub fn net_label_name(text: &str) -> Option<&str> {
     (!text.trim().is_empty()).then_some(text)
 }
@@ -16,8 +16,8 @@ pub fn net_label_name(text: &str) -> Option<&str> {
 /// The key a label, power port, sheet port or sheet pin joins by: its text
 /// without surrounding whitespace, or `None` when it is blank (#3676). Inner
 /// spaces stay significant, so `" VCC "` and `"VCC"` share a key while
-/// `"TX _CH1"` and `"TX_CH1"` do not (#3682). Only joins and lookups read
-/// the key; the stored text and the net's shown name keep the padding.
+/// `"TX _CH1"` and `"TX_CH1"` do not (#3682). Joins and lookups read the
+/// key; the stored text keeps its padding.
 pub fn net_join_key(text: &str) -> Option<&str> {
     let trimmed = text.trim();
     (!trimmed.is_empty()).then_some(trimmed)

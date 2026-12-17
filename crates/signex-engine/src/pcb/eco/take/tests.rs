@@ -494,6 +494,38 @@ fn a_pin_moves_to_the_board_net_with_its_own_wire_run() {
     );
 }
 
+/// #3682: labels `VCC` and `" VCC "` are one net, shown as `" VCC "`; the
+/// board keeps `VCC`. That is the same net, so nothing is taken: no pin
+/// move, no new label, no detach.
+#[test]
+fn a_padded_spelling_of_the_board_net_takes_nothing() {
+    let mut sheet = sheet();
+    sheet.labels[0].text = "VCC".into();
+    sheet.labels[1].text = " VCC ".into();
+    let mut r1 = board_fp(0xa1, "R1", "10k", &[R1], &r0603(), (10.0, 10.0));
+    r1.pads[0].net = Some(PadNet {
+        number: 2,
+        name: "VCC".into(),
+    });
+    let board = board(vec![r1]);
+    let sheets = [TakeSheet {
+        placement: root(),
+        sheet: &sheet,
+        shared: false,
+        label_nets: HashMap::from([(u(SDA), " VCC ".into()), (u(SCL), " VCC ".into())]),
+    }];
+    let net_names: HashSet<String> = [" VCC ".into()].into();
+    let pin_nets = HashMap::from([((root(), u(R1), "1".to_string()), " VCC ".to_string())]);
+    let list = diff_takes(&TakeInput {
+        board: &board,
+        parts: &parts(),
+        sheets: &sheets,
+        net_names: &net_names,
+        pin_nets: &pin_nets,
+    });
+    assert!(list.rows.is_empty(), "{:?}", list.rows);
+}
+
 #[test]
 fn a_pin_the_board_has_on_no_net_is_disconnected() {
     let sheet = sheet();

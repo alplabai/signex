@@ -43,6 +43,7 @@ pub use wire_intent::{
     EndSpec, ExtraItem, ExtraKind, IntentNet, RunEnd, WireIntent, has_connection_anchor,
     wire_intent,
 };
+pub(crate) mod name_choice;
 mod placement_contacts;
 pub use placement_contacts::placement_contacts;
 mod placement_intent;
@@ -183,6 +184,8 @@ pub(crate) fn name_outranks(priority: u8, text: &str, best: Option<(u8, &str)>) 
 
 /// The one name a net gets when it carries several (labels and power-port
 /// values), as `(priority, text)`, or `None` when nothing names the net.
+/// A padded spelling gives way to the unpadded spelling of its key at the
+/// same priority (`name_choice::net_name_choice`, #3682).
 /// Every other name stays an alias: it still joins nets by name, but the
 /// netlist exports and ERC net names show only this one (net colour and
 /// highlight use label text or geometry; the BOM has no net names). User-facing
@@ -194,15 +197,14 @@ pub fn best_net_name_of<'a>(
     labels: impl IntoIterator<Item = (LabelType, &'a str)>,
     power_values: &[&str],
 ) -> Option<(u8, String)> {
-    let mut best: Option<(u8, &str)> = None;
     let power = power_values.iter().map(|v| (POWER_PORT_PRIORITY, *v));
     let labelled = labels.into_iter().map(|(k, t)| (label_priority(k), t));
-    for (p, text) in labelled.chain(power) {
-        if net_label_name(text).is_some() && name_outranks(p, text, best) {
-            best = Some((p, text));
-        }
-    }
-    best.map(|(p, t)| (p, t.to_string()))
+    // A blank name has no key and names nothing (#3676).
+    let names: Vec<(u8, &str, &str)> = labelled
+        .chain(power)
+        .filter_map(|(p, text)| Some((p, text, net_join_key(text)?)))
+        .collect();
+    name_choice::net_name_choice(&names).map(|at| (names[at].0, names[at].1.to_string()))
 }
 
 pub(crate) fn best_net_name(labels: &[&Label], power_values: &[&str]) -> Option<(u8, String)> {

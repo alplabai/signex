@@ -751,7 +751,7 @@ impl<'a> Guard<'a> {
             values.push(value);
         }
         if labels.is_empty() {
-            return values[0].to_string();
+            return signex_net::unpadded_or(values[0], values.iter().copied()).to_string();
         }
         best_net_name_of(
             labels.iter().map(|l| (l.label_type, l.text.as_str())),
