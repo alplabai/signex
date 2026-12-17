@@ -11,12 +11,14 @@ use signex_notebook::{NotebookSources, Reference};
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::chart::{
-    ChartInk, LABEL_SIZE, Mark, Plot, TimelineChart, grid_rows, layout, point_labels, point_value,
-    spaced_dates,
+    ChartInk, LABEL_SIZE, Mark, Plot, TimelineChart, computed_label_box, grid_rows, layout,
+    point_labels, point_value, spaced_dates,
 };
 use super::stale::{StaleActions, stale_card};
 use super::strip_counts;
-use super::timeline::{CHART_HEIGHT, TimelineActions, TimelineView, date_text, timeline_panel};
+use super::timeline::{
+    CHART_HEIGHT, TimelineActions, TimelineView, date_text, timeline_chart, timeline_panel,
+};
 use crate::layout_probe::{lay_out_texts, messages_on_click};
 
 const LANE: Size = Size::new(320.0, 2000.0);
@@ -100,13 +102,62 @@ fn the_timeline_lists_its_readings_newest_first_with_fail_and_stale() {
         "3 readings · 1 fail · 1 stale",
         "export CSV",
         "limit 30\u{2009}mV",
-        "computed 16.7",
     ] {
         assert!(shown.iter().any(|t| t == wanted), "{wanted}: {shown:#?}");
     }
     let newest = shown.iter().position(|t| t.starts_with("MEAS-009"));
     let oldest = shown.iter().position(|t| t.starts_with("MEAS-002"));
     assert!(newest < oldest, "newest first: {shown:#?}");
+    // Caner 2026-12-17: the computed value is labelled on its line inside
+    // the chart, no longer in a caption above it.
+    assert!(
+        !shown.iter().any(|t| t.starts_with("computed")),
+        "no computed caption: {shown:#?}"
+    );
+    let chart = timeline_chart(&line, &tokens, &i18n).expect("a chart");
+    let label = chart
+        .computed_label
+        .map(|l| l.replace(['\u{2068}', '\u{2069}'], ""));
+    assert_eq!(label.as_deref(), Some("computed 16.7"));
+}
+
+/// Caner 2026-12-17 (mockup row 199): the computed line's label sits at
+/// the line's right end inside the plot, and the point values keep clear
+/// of it.
+#[test]
+fn the_computed_label_sits_at_the_right_end_of_its_line() {
+    let laid = layout(&ripple()).expect("a chart");
+    let plot = Plot::in_chart(CHART);
+    let area = plot.area();
+    let line_y = plot.at(0.0, laid.computed.expect("the computed line")).y;
+    let label = computed_label_box(line_y, "computed 16.7", area, LABEL_SIZE);
+    assert!(
+        label.x >= area.x
+            && label.y >= area.y
+            && label.x + label.width <= area.x + area.width
+            && label.y + label.height <= area.y + area.height,
+        "{label:?} leaves {area:?}"
+    );
+    assert!(
+        label.x + label.width > area.x + area.width - LABEL_SIZE,
+        "at the right end: {label:?} {area:?}"
+    );
+    assert!(
+        (label.y - line_y).abs() <= LABEL_SIZE + LABEL_SIZE / 2.0,
+        "on its line: {label:?} {line_y}"
+    );
+    let points: Vec<(iced::Point, &str)> = laid
+        .points
+        .iter()
+        .zip(&laid.readings)
+        .map(|((x, y, _), text)| (plot.at(*x, *y), text.as_str()))
+        .collect();
+    for (i, spot) in point_labels(&points, area, LABEL_SIZE, &[label]) {
+        assert!(
+            spot.intersection(&label).is_none(),
+            "{i} covers the computed label: {spot:?} {label:?}"
+        );
+    }
 }
 
 /// #3390: with several quantities on the target the header names the
@@ -269,11 +320,13 @@ fn the_chart_draws_a_grid_line_at_each_value() {
         layout: laid,
         ink,
         dates: Vec::new(),
+        computed_label: None,
     };
+    use iced::Widget as _;
     let element: iced::Element<'_, Probe> = iced::widget::canvas(chart)
         .width(iced::Length::Fixed(CHART.width))
         .height(iced::Length::Fixed(CHART.height))
-        .into();
+        .boxed();
     let pixels = crate::layout_probe::draw_pixels(element, CHART);
     let width = CHART.width as usize;
     let magenta = |x: usize, y: usize| {
@@ -323,7 +376,7 @@ fn each_point_has_its_value_beside_it() {
         .map(|((x, y, _), text)| (plot.at(*x, *y), text.as_str()))
         .collect();
     let area = plot.area();
-    let placed = point_labels(&points, area, LABEL_SIZE);
+    let placed = point_labels(&points, area, LABEL_SIZE, &[]);
     let indices: Vec<usize> = placed.iter().map(|(i, _)| *i).collect();
     assert_eq!(indices, [0, 1, 2], "a value per point: {placed:?}");
     for (i, spot) in &placed {
@@ -356,7 +409,7 @@ fn crowded_point_values_move_aside_or_drop_out() {
         (iced::Point::new(100.0, 50.0), "27.0"),
         (iced::Point::new(102.0, 50.0), "18.0"),
     ];
-    let placed = point_labels(&close, area, 10.0);
+    let placed = point_labels(&close, area, 10.0, &[]);
     assert_eq!(placed.len(), 2, "{placed:?}");
     assert!(
         placed[0].1.intersection(&placed[1].1).is_none(),
@@ -371,7 +424,7 @@ fn crowded_point_values_move_aside_or_drop_out() {
         (iced::Point::new(101.0, 50.0), "27.0"),
         (iced::Point::new(102.0, 50.0), "18.0"),
     ];
-    let indices: Vec<usize> = point_labels(&three, flat, 10.0)
+    let indices: Vec<usize> = point_labels(&three, flat, 10.0, &[])
         .into_iter()
         .map(|(i, _)| i)
         .collect();
@@ -384,7 +437,7 @@ fn crowded_point_values_move_aside_or_drop_out() {
 fn the_newest_value_stays_inside_a_tiny_plot() {
     let area = iced::Rectangle::new(iced::Point::ORIGIN, Size::new(40.0, LABEL_SIZE + 2.0));
     let point = iced::Point::new(20.0, area.height / 2.0);
-    let placed = point_labels(&[(point, "18")], area, LABEL_SIZE);
+    let placed = point_labels(&[(point, "18")], area, LABEL_SIZE, &[]);
     let [(0, spot)] = placed.as_slice() else {
         panic!("the newest shows: {placed:?}");
     };

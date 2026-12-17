@@ -337,3 +337,7 @@ notebook-tab-outline-attachments = Attachments · { $count }
 # The Outline's foot under the attachments: the project folder they are
 # copied into ($folder, `notebook/attachments/`, drawn in mono).
 notebook-tab-outline-attachments-folder = Files in { $folder }
+
+## Design report Export PDF (#3469)
+# The tooltip of Export PDF… on the design report tab's toolbar.
+notebook-tab-report-export-pdf-tip = Export the report's pages as a PDF; nothing is written until you pick the file

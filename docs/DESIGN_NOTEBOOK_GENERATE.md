@@ -25,7 +25,11 @@ A run from the dialog opens the report in its own page tab,
 path is the report file, so the tab shows unsaved while the report is held.
 The tab is read only: edits belong in `design.snxnbk`. It shows:
 
-- the toolbar: Regenerate, and Save (Ctrl+S, or File ▸ Save);
+- the toolbar: Regenerate, Export PDF… and Save (Ctrl+S, or File ▸ Save).
+  Export PDF… (Caner 2026-12-17) asks for a file in a save dialog and
+  writes the report's newest good compile there as a PDF, all pages,
+  through the export write path; a cancel writes nothing, and the report
+  stays unsaved. It waits for a compile;
 - a banner: "Generated 14:20 from buck-3v3.snxprj rev B, variant Base.
   Unsaved: Save writes notebook/generated/design-report.snxnbk." (after
   Save: "Saved to …");
