@@ -6,6 +6,7 @@
 mod copper_drawings;
 mod drill_slots;
 mod end_caps;
+mod failed_fills;
 pub(crate) mod fixture;
 mod footprint_copper;
 mod footprint_pockets;
