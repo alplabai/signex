@@ -11,11 +11,12 @@ use crate::library::state::ComponentsPanelRowKey;
 
 impl Signex {
     pub(super) fn handle_favorites(&mut self, msg: FavoritesMsg) -> Task<Message> {
-        let favorites = &mut self.library.components_panel.favorites;
         match msg {
             FavoritesMsg::StarToggled(key) => {
-                if favorites.remove(&key) {
-                    return self.save_favorite_edit(FavoriteEdit::Unstarred(key));
+                let fold = self.identity_fold_for(&key.library_path);
+                let favorites = &mut self.library.components_panel.favorites;
+                if favorites.remove(&key, fold) {
+                    return self.save_favorite_edit(FavoriteEdit::Unstarred { key, fold });
                 }
                 // Only a row a loaded library lists can be starred.
                 let Some(favorite) = self.favorite_of_listed_row(key) else {
@@ -24,35 +25,48 @@ impl Signex {
                 self.library
                     .components_panel
                     .favorites
-                    .toggle(favorite.clone());
-                self.save_favorite_edit(FavoriteEdit::Starred(favorite))
+                    .toggle(favorite.clone(), fold);
+                self.save_favorite_edit(FavoriteEdit::Starred { favorite, fold })
             }
             FavoritesMsg::RemoveClicked(key) => {
-                if favorites.remove(&key) {
-                    self.save_favorite_edit(FavoriteEdit::Unstarred(key))
+                let fold = self.identity_fold_for(&key.library_path);
+                let favorites = &mut self.library.components_panel.favorites;
+                if favorites.remove(&key, fold) {
+                    self.save_favorite_edit(FavoriteEdit::Unstarred { key, fold })
                 } else {
                     Task::none()
                 }
             }
             FavoritesMsg::QueryChanged(query) => {
-                favorites.query = query;
+                self.library.components_panel.favorites.query = query;
                 Task::none()
             }
             FavoritesMsg::GroupToggled => {
+                let favorites = &mut self.library.components_panel.favorites;
                 favorites.folded = !favorites.folded;
                 Task::none()
             }
             FavoritesMsg::RowEntered(key) => {
-                favorites.hovered = Some(key);
+                self.library.components_panel.favorites.hovered = Some(key);
                 Task::none()
             }
             FavoritesMsg::RowExited(key) => {
+                let favorites = &mut self.library.components_panel.favorites;
                 if favorites.hovered.as_ref() == Some(&key) {
                     favorites.hovered = None;
                 }
                 Task::none()
             }
         }
+    }
+
+    /// Note the identity rule (`identity_fold_for`) of every open library's
+    /// path for the Favorites views, which cannot ask it (#3549).
+    pub(crate) fn note_favorite_folds(&mut self) {
+        let folds = (self.library.open_libraries.iter())
+            .map(|lib| (lib.root.clone(), self.identity_fold_for(&lib.root)))
+            .collect();
+        self.library.components_panel.favorites.library_folds = folds;
     }
 
     /// The favorite for `key` with its part number and library name now,
