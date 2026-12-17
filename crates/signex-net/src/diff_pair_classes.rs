@@ -12,16 +12,10 @@ use std::collections::HashMap;
 use signex_types::diff_pair_class::DiffPairClass;
 use signex_types::net::Netlist;
 use signex_types::schematic::{
-    Aabb, DirectiveDisplay, Point, SchDirective, SchematicSheet, diff_pair_halves, net_join_key,
-    same_net_name,
+    Aabb, DirectiveDisplay, Point, SchDirective, SchematicSheet, diff_pair_halves,
+    join_key_or_self, same_net_name,
 };
 use uuid::Uuid;
-
-/// A net name without surrounding whitespace, as names join (#3682): the
-/// text a pair suffix is read from.
-pub(crate) fn join_key(name: &str) -> &str {
-    net_join_key(name).unwrap_or(name)
-}
 
 /// One Differential Pair directive resolved against the netlist.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,7 +75,7 @@ pub fn diff_pairs_with_classes(
         let every = pairs_by_every_suffix(class, classes);
         // Halves of the join key, found by it (#3682): " USB_P" pairs with
         // USB_N, each named as the netlist shows it.
-        let Some(halves) = diff_pair_halves(join_key(&net.name), every) else {
+        let Some(halves) = diff_pair_halves(join_key_or_self(&net.name), every) else {
             continue;
         };
         let named = |want: String| {
@@ -144,7 +138,7 @@ fn blanket_edge_pairs(
                 .map(|net| net.name.as_str())
                 .collect();
             for name in &caught {
-                let Some(halves) = diff_pair_halves(join_key(name), every) else {
+                let Some(halves) = diff_pair_halves(join_key_or_self(name), every) else {
                     continue;
                 };
                 let shown = |half: &str| {

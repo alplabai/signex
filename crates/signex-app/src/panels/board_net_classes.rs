@@ -11,6 +11,7 @@ use iced::{Element, Length, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::net_class::{NetClass, format_hex_color};
+use signex_types::schematic::same_net_name;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{PickListPlaceholder as _, button, text, text_input, theme_ext};
 
@@ -411,7 +412,8 @@ fn add_net<'a>(
     let free: Vec<String> = view
         .nets
         .iter()
-        .filter(|net| !class.nets.contains(net))
+        // A member of the same join key is this net already (#3682).
+        .filter(|net| !class.nets.iter().any(|m| same_net_name(m, net)))
         .cloned()
         .collect();
     if free.is_empty() {
@@ -866,7 +868,8 @@ pub fn class_detail<'a>(
         ))
         .push(caption(t!(i18n, ids::PANELS_PCB_CLASSES_MEMBERS)).boxed());
     for net in &class.nets {
-        let facts = nets.iter().find(|n| &n.name == net);
+        let facts = (nets.iter().find(|n| &n.name == net))
+            .or_else(|| nets.iter().find(|n| same_net_name(&n.name, net)));
         col = col.push(member_row(ctx, class, net, facts));
     }
     for pattern in &class.patterns {

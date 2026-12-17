@@ -201,9 +201,13 @@ fn match_existing(
         if matched.contains_key(&net.id) || is_auto_name(&net.name, net.id) {
             continue;
         }
-        let same_name = board.nets.iter().find(|d| {
-            d.number != 0 && same_net_name(&d.name, &net.name) && !claimed.contains(&d.number)
-        });
+        // The exact name first, then one of the same join key (#3682).
+        let free = |d: &&NetDef| d.number != 0 && !claimed.contains(&d.number);
+        let same_name = (board.nets.iter().filter(free))
+            .find(|d| d.name == net.name)
+            .or_else(|| {
+                (board.nets.iter().filter(free)).find(|d| same_net_name(&d.name, &net.name))
+            });
         if let Some(def) = same_name {
             claimed.insert(def.number);
             matched.insert(net.id, def.number);

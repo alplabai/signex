@@ -33,7 +33,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::project::UnknownJson;
-use crate::schematic::{net_join_key, same_net_name};
+use crate::schematic::{join_key_or_self, same_net_name};
 use crate::theme::Color;
 
 /// The pick-list entry that stands for "no class" in a net label's Net Class
@@ -171,10 +171,10 @@ impl NetClass {
     }
 
     /// Whether `net_name` is a member, by name or by pattern. Names compare by
-    /// [`net_join_key`], as labels join (#3682): a net shown as `" VCC "`
-    /// is in a class saved with `VCC`.
+    /// join key, as labels join (#3682): a net shown as `" VCC "` is in a
+    /// class saved with `VCC`.
     pub fn contains_net(&self, net_name: &str) -> bool {
-        let key = net_join_key(net_name).unwrap_or(net_name);
+        let key = join_key_or_self(net_name);
         self.nets.iter().any(|n| same_net_name(n, net_name))
             || self
                 .patterns

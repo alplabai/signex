@@ -378,8 +378,9 @@ mod tests {
         );
     }
 
-    /// #3682: a padded label joining VCC shows the net as " VCC ", but the
-    /// rows stay stored under VCC and are read under either spelling.
+    /// #3682: a net may show as " VCC " (its labels all padded) while its
+    /// rows are stored under VCC; they stay there and are read under either
+    /// spelling.
     #[test]
     fn a_padded_spelling_keeps_and_reads_the_rows_saved_under_the_name() {
         let before = members(vec![net("VCC", &[1]), net(" VCC ", &[2])]);

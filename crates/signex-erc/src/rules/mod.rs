@@ -72,7 +72,7 @@ use std::collections::{HashMap, HashSet};
 
 use signex_net::{SegmentIndex, SheetConnectivity, pt_key, uf::Key};
 use signex_types::schematic::{
-    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, net_join_key,
+    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, join_key_or_self,
     net_label_name, normalized_lib_id, same_net_name, sheet_entry_port,
 };
 
@@ -683,8 +683,10 @@ pub(crate) fn missing_power_flag_with(
     let mut label_nets: HashMap<&str, std::collections::HashSet<(i64, i64)>> = HashMap::new();
     for lbl in named_labels {
         let root = conn.root_of(&lbl.position);
-        let key = net_join_key(&lbl.text).unwrap_or(lbl.text.as_str());
-        label_nets.entry(key).or_default().insert(root);
+        label_nets
+            .entry(join_key_or_self(&lbl.text))
+            .or_default()
+            .insert(root);
     }
 
     for symbol in &ctx.symbols {
@@ -700,7 +702,7 @@ pub(crate) fn missing_power_flag_with(
         // through an explicit junction, never by proximity alone.
         let tips = port_tips(symbol);
         let same_net_label = label_nets
-            .get(net_join_key(name).unwrap_or(name))
+            .get(join_key_or_self(name))
             .is_some_and(|nets| tips.iter().any(|tip| nets.contains(&conn.root_of(tip))));
         if same_net_label {
             continue;

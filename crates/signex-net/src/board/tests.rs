@@ -811,7 +811,7 @@ fn a_renamed_net_renames_kept_pads_and_zones_and_undoes() {
     assert_eq!(pcb.zones[0].net_name, "OLD");
 }
 
-/// #3682: a schematic net shown as `" VCC "` (a padded label joined VCC)
+/// #3682: a schematic net shown as `" VCC "` (its labels all padded)
 /// keeps the board net's saved name VCC, so rules and classes saved for it
 /// still match; a new board net takes the schematic spelling.
 #[test]

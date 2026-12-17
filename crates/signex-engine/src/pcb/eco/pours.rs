@@ -146,10 +146,14 @@ fn net_needs(list: &EcoChangeList, board: &PcbBoard, net: &str) -> Result<Vec<Ec
     let mut leaves = false;
     for row in list.rows.iter().filter(|r| r.group == EcoGroup::Nets) {
         match &row.change {
-            EcoChange::AddNet { name, .. } if name == net => return Ok(vec![row.key.clone()]),
-            EcoChange::RenameNet { to, .. } if to == net => return Ok(vec![row.key.clone()]),
-            EcoChange::RenameNet { from, .. } if from == net => leaves = true,
-            EcoChange::RemoveNet { name, .. } if name == net => leaves = true,
+            EcoChange::AddNet { name, .. } if same_net_name(name, net) => {
+                return Ok(vec![row.key.clone()]);
+            }
+            EcoChange::RenameNet { to, .. } if same_net_name(to, net) => {
+                return Ok(vec![row.key.clone()]);
+            }
+            EcoChange::RenameNet { from, .. } if same_net_name(from, net) => leaves = true,
+            EcoChange::RemoveNet { name, .. } if same_net_name(name, net) => leaves = true,
             _ => {}
         }
     }

@@ -177,12 +177,13 @@ impl DirectivePanel {
                 .into_iter()
                 .find(|on| on.directive == id)
         {
-            in_pair =
-                signex_types::schematic::diff_pair_halves(&on.net_name, true).is_some_and(|h| {
-                    [h.positive, h.negative]
-                        .iter()
-                        .all(|n| netlist.nets.iter().any(|net| &net.name == n))
-                });
+            // Halves of the join key, found by it (#3682).
+            use signex_types::schematic::{diff_pair_halves, join_key_or_self, same_net_name};
+            in_pair = diff_pair_halves(join_key_or_self(&on.net_name), true).is_some_and(|h| {
+                [h.positive, h.negative]
+                    .iter()
+                    .all(|n| netlist.nets.iter().any(|net| same_net_name(&net.name, n)))
+            });
             net = Some(on.net_name);
         }
         let nets = signex_net::blanket_nets(sheet, &netlist, &directive)

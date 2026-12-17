@@ -79,6 +79,30 @@ fn a_blanket_pour_is_added_over_the_board_outline() {
     assert!(design.diff().rows.is_empty(), "the pour is kept as it is");
 }
 
+/// #3682: the board saved the net as " GND "; a blanket asking for GND
+/// pours on that net, under the board's spelling, when the list is applied.
+#[test]
+fn a_blanket_pour_lands_on_the_boards_padded_spelling_of_its_net() {
+    let mut design = synced();
+    for net in design.board.nets.iter_mut().filter(|n| n.name == "GND") {
+        net.name = " GND ".into();
+    }
+    design.pours = vec![want("GND", "BottomCopper", 2)];
+    let list = design.diff();
+    let rows = pour_rows(&list);
+    assert_eq!(rows.len(), 1, "{:?}", list.rows);
+    assert!(
+        rows[0].needs.is_empty() && rows[0].blocked.is_none(),
+        "{rows:?}"
+    );
+
+    execute(&mut design, &list);
+    let pours = blanket_pours(&design.board);
+    assert_eq!(pours.len(), 1, "the pour was made");
+    assert_eq!(pours[0].net, number_of(&design.board, " GND "));
+    assert_eq!(pours[0].net_name, " GND ");
+}
+
 #[test]
 fn the_pour_follows_a_new_net_and_priority_and_keeps_its_shape() {
     let mut design = poured();

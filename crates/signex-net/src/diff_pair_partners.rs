@@ -12,6 +12,7 @@ use signex_types::diff_pair_class::DiffPairClass;
 use signex_types::net::Netlist;
 use signex_types::schematic::{
     DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, Point, SchDirective, SchematicSheet, diff_pair_halves,
+    join_key_or_self,
 };
 use uuid::Uuid;
 
@@ -37,7 +38,7 @@ pub struct LonePairMember {
 /// directive says so.
 fn positive_half(name: &str) -> Option<DiffPairHalves> {
     // Read from the join key (#3682): " USB_P" is the half USB_P.
-    let key = crate::diff_pair_classes::join_key(name);
+    let key = join_key_or_self(name);
     diff_pair_halves(key, true).filter(|halves| halves.positive == key)
 }
 
@@ -82,7 +83,7 @@ pub fn lone_pair_members(sheet: &SchematicSheet) -> Vec<LonePairMember> {
             (Some(net), None) | (None, Some(net)) => net,
             _ => continue,
         };
-        let key = crate::diff_pair_classes::join_key(&present);
+        let key = join_key_or_self(&present);
         let Some(halves) = diff_pair_halves(key, true) else {
             continue;
         };
@@ -109,7 +110,7 @@ pub fn lone_pair_members(sheet: &SchematicSheet) -> Vec<LonePairMember> {
         });
     }
     let names: HashSet<&str> = (netlist.nets.iter())
-        .map(|n| crate::diff_pair_classes::join_key(&n.name))
+        .map(|n| join_key_or_self(&n.name))
         .collect();
     let powers = crate::directives::power_names(sheet);
     for net in &netlist.nets {
@@ -206,7 +207,7 @@ pub fn listed_pairs(
 fn named_pairs(netlist: &Netlist, file: &str) -> Vec<ListedPair> {
     // Halves by join key, each listed as the netlist shows it (#3682).
     let shown: HashMap<&str, &str> = (netlist.nets.iter())
-        .map(|n| (crate::diff_pair_classes::join_key(&n.name), n.name.as_str()))
+        .map(|n| (join_key_or_self(&n.name), n.name.as_str()))
         .collect();
     let mut out: Vec<ListedPair> = netlist
         .nets

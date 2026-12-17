@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use signex_types::schematic::{net_join_key, same_net_name};
+use signex_types::schematic::{join_key_or_self, same_net_name};
 
 /// The names one net (or bus run) carries, split as the rule reads them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -36,10 +36,7 @@ impl NetNames {
 
 /// The join keys of `names`.
 fn keys(names: &BTreeSet<String>) -> BTreeSet<&str> {
-    names
-        .iter()
-        .map(|n| net_join_key(n).unwrap_or(n.as_str()))
-        .collect()
+    names.iter().map(|n| join_key_or_self(n)).collect()
 }
 
 /// Whether the edit that made `absorbed` (the named nets before it) one net

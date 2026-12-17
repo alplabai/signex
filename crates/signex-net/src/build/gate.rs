@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use signex_types::schematic::{Point, net_join_key};
+use signex_types::schematic::{Point, join_key_or_self};
 
 use super::pt_key;
 use crate::uf::Key;
@@ -72,9 +72,10 @@ pub fn touching_port_conflicts(
     // Values compare by join key: `" VCC "` and `VCC` are one rail (#3682).
     let mut values_at: HashMap<Key, HashSet<&str>> = HashMap::new();
     for (pos, value) in ports {
-        let value: &str = *value;
-        let key = net_join_key(value).unwrap_or(value);
-        values_at.entry(pt_key(pos)).or_default().insert(key);
+        values_at
+            .entry(pt_key(pos))
+            .or_default()
+            .insert(join_key_or_self(value));
     }
     values_at
         .into_iter()

@@ -23,6 +23,12 @@ pub fn net_join_key(text: &str) -> Option<&str> {
     (!trimmed.is_empty()).then_some(trimmed)
 }
 
+/// [`net_join_key`], or `text` itself when it is blank: the key a name
+/// that is already known to name a net is compared by.
+pub fn join_key_or_self(text: &str) -> &str {
+    net_join_key(text).unwrap_or(text)
+}
+
 /// Whether two net names are one name for a join or a lookup by name (a net
 /// class member, a waiver, a rule's net): equal [`net_join_key`]s.
 pub fn same_net_name(a: &str, b: &str) -> bool {

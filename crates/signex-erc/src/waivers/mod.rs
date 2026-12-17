@@ -176,7 +176,7 @@ mod tests {
         assert!(hidden.is_empty());
     }
 
-    /// #3682: a net that a padded label joined shows as " VCC "; the waiver
+    /// #3682: a net whose labels are all padded shows as " VCC "; the waiver
     /// saved for VCC still hides its finding and is counted under VCC.
     #[test]
     fn a_waiver_matches_by_join_key_and_reports_its_saved_name() {

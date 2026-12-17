@@ -29,7 +29,7 @@ use signex_net::{
 };
 use signex_types::corner::DragWiringMode;
 use signex_types::schematic::{
-    LabelType, SchematicSheet, SelectedItem, SelectedKind, net_join_key, same_net_name,
+    LabelType, SchematicSheet, SelectedItem, SelectedKind, same_net_name,
 };
 use uuid::Uuid;
 
@@ -726,9 +726,7 @@ impl<'a> Guard<'a> {
             .collect();
         // Every port of a value on the net joins it, wired or not; values
         // compare by join key, as the netlist joins them (#3682).
-        fn key(text: &str) -> &str {
-            net_join_key(text).unwrap_or(text)
-        }
+        use signex_types::schematic::join_key_or_self as key;
         let mut on_net: HashSet<&str> = HashSet::from([key(value)]);
         on_net.extend(
             carriers

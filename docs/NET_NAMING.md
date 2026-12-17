@@ -10,13 +10,13 @@ as aliases.
 1. The kind of the name decides first: **Power** (power-port value or power
    label) beats **Global** label, which beats **Hierarchical** label, which
    beats a **local** net label.
-2. Among names of that kind, a spelling with surrounding whitespace gives way
-   when the same kind also has it without (`" VCC "` gives way to `VCC`,
-   #3682). A net whose spellings are all padded keeps its padding.
-3. Of the names left, the one that sorts first wins (byte order of
+2. If two names have the same kind, the one that sorts first wins (byte order of
    the text, so `+3V3` comes before `VDD`). Across sheets the comparison uses
    the full name, including the sheet path a hierarchical or local name gets
    (`A/TX` before `B/TX`).
+3. If the winner has surrounding whitespace and a name of the same kind is
+   the same text without it, the net shows that one (`" VCC "` shows as
+   `VCC`, #3682). A net whose spellings are all padded keeps its padding.
 
 The result does not depend on the order of wires, labels or child sheets in the
 file, so the same design always gets the same name. The netlist exports and the
@@ -89,9 +89,10 @@ and the project rule is `crates/signex-erc/src/project_names.rs`.
 
 ## Custom ERC rules
 
-In the ERC rule language, `net.name` is the winning name without surrounding
-whitespace (#3682) and `net.class` comes from its prefix. `net.names` lists
-every name on the net as written and matches when any one does, so
+In the ERC rule language, `net.name` is the winning name and `net.class` comes
+from its prefix. `net.names` lists every name on the net and matches when any
+one does; `==` ignores spaces, and `matches` on either field also tries each
+name without its surrounding whitespace (#3682), so
 `net.names matches "^I2C_"` still fires when `+3V3` wins. A saved rule that
 matches `net.name` may need to use `net.names` after the naming change.
 
