@@ -1,5 +1,5 @@
 # Panic-site baseline (scripts/check_panic_sites.sh, docs/architecture/panic-sites.md).
-# <lint>TAB<file>TAB<enclosing item>TAB<trimmed source line>, one line per site.
+# <lint>TAB<file>TAB<enclosing item>TAB<source text>, one line per site.
 # It equals the production sites and only shrinks: bash scripts/check_panic_sites.sh --generate
 allow_attributes_without_reason	crates/signex-app/src/app/back_annotate/apply.rs	<Signex>::back_annotate_plan	#[allow(clippy::type_complexity)]
 allow_attributes_without_reason	crates/signex-app/src/app/handlers/placed_part/change_component.rs	<Signex>::show_preview	#[allow(clippy::too_many_arguments)]
@@ -32,13 +32,13 @@ exit	crates/signex-app/src/launch.rs	run_with	std::process::exit(2);
 expect_used	crates/signex-app/src/app.rs	<Signex>::update	return tasks.pop().expect("one task");
 expect_used	crates/signex-app/src/app/block_diagram_export/command.rs	export_block_diagram	let command = AppCommandId::new("export_block_diagram").expect("a catalog id is valid");
 expect_used	crates/signex-app/src/app/board_output/operands.rs	write_command_file	let command = AppCommandId::new(file.id).expect("a catalog id is valid");
-expect_used	crates/signex-app/src/app/bootstrap/new.rs	<Signex>::new_boxed_from	.expect("bundled keyboard shortcut profiles must parse"),
+expect_used	crates/signex-app/src/app/bootstrap/new.rs	<Signex>::new_boxed_from	crate::keymap::ShortcutProfileSet::built_ins() .expect("bundled keyboard shortcut profiles must parse"),
 expect_used	crates/signex-app/src/app/command/footprint_sketch_operands.rs	<Signex>::handle_sketch_drag_ticked	let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
 expect_used	crates/signex-app/src/app/command/footprint_sketch_operands.rs	footprint_sketch_move	let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
 expect_used	crates/signex-app/src/app/diff_pair_classes/update.rs	<Signex>::dispatch_diff_pair_classes_message	let id = crate::keymap::AppCommandId::new("open_rules").expect("a catalog id");
-expect_used	crates/signex-app/src/app/dispatch/library/refresh.rs	<Signex>::land_refresh_with_generation	.expect("library mounted")
 expect_used	crates/signex-app/src/app/dispatch/library/refresh.rs	<Signex>::land_refresh_with_generation	let adapter = self.library.set.get(library_id).expect("adapter mounted");
-expect_used	crates/signex-app/src/app/dispatch/ui.rs	<Signex>::run_in_window	.expect("canvases entry checked above");
+expect_used	crates/signex-app/src/app/dispatch/library/refresh.rs	<Signex>::land_refresh_with_generation	let library_id = self .library .library_at(path) .expect("library mounted")
+expect_used	crates/signex-app/src/app/dispatch/ui.rs	<Signex>::run_in_window	let mut swapped_canvas = self .interaction_state .canvases .remove(&window_id) .expect("canvases entry checked above");
 expect_used	crates/signex-app/src/app/fab_outputs/command.rs	fabrication_outputs	let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
 expect_used	crates/signex-app/src/app/handlers/dock/sch_library/symbol_delete.rs	<Signex>::finish_closed_check	let pending = self.library.pending_symbol_delete.take().expect("pending");
 expect_used	crates/signex-app/src/app/handlers/erc/annotate_job.rs	<Signex>::guard_run_paths	let (primary, rest) = sheets.split_last().expect("a run always has a root sheet");
@@ -47,52 +47,52 @@ expect_used	crates/signex-app/src/canvas/drag_layers.rs	<DragLayers>::session_fo
 expect_used	crates/signex-app/src/canvas/drag_preview.rs	<HotspotCache>::for_move	self.entry.as_ref().expect("entry was just set")
 expect_used	crates/signex-app/src/canvas/halo_cache.rs	<SchematicCanvas<'_>>::draw_drag_selection	let base_boxes = halos.base.as_ref().expect("base boxes were just set");
 expect_used	crates/signex-app/src/diagnostics.rs	entries_since	&entries().lock().expect("diagnostics mutex poisoned"),
-expect_used	crates/signex-app/src/diagnostics.rs	newest_entry_id	.expect("diagnostics mutex poisoned")
+expect_used	crates/signex-app/src/diagnostics.rs	newest_entry_id	entries() .lock() .expect("diagnostics mutex poisoned")
 expect_used	crates/signex-app/src/diagnostics.rs	push_to_ring	let mut entries = ring.lock().expect("diagnostics mutex poisoned");
-expect_used	crates/signex-app/src/diagnostics.rs	recent_entries	.expect("diagnostics mutex poisoned")
+expect_used	crates/signex-app/src/diagnostics.rs	recent_entries	entries() .lock() .expect("diagnostics mutex poisoned")
 expect_used	crates/signex-app/src/diagnostics.rs	rekey_links	let mut ring = entries().lock().expect("diagnostics mutex poisoned");
 expect_used	crates/signex-app/src/fonts/mod.rs	prefs_path	root.expect("config_root() always resolves under the redirect or an override");
-expect_used	crates/signex-app/src/keymap/editor.rs	<KeymapEditorModel as From<ShortcutProfile>>::from	.expect("single-profile editor model uses its profile as active");
-expect_used	crates/signex-app/src/keymap/profile/mod.rs	<ShortcutProfileSet>::active_profile	.expect("active profile is validated when profile set is constructed")
-expect_used	crates/signex-app/src/keymap/profile/mod.rs	<ShortcutProfileSet>::active_profile_mut	.expect("active profile is validated when profile set is constructed")
-expect_used	crates/signex-app/src/launch.rs	run_with	.expect("the extensions are installed into the first boot only");
-expect_used	crates/signex-app/src/library/editor/symbol/context_menu/mod.rs	leaf_entry	.expect("leaf row (no submenu) always carries a message");
-expect_used	crates/signex-app/src/library/editor/symbol/updates/join.rs	apply_symbol_join	.expect("selection_is_join_eligible guarantees a common part number");
-expect_used	crates/signex-app/src/scene_glyph_shader.rs	font_version	.expect("iced font system poisoned")
-expect_used	crates/signex-app/src/scene_gpu_upload.rs	<GpuUploadTarget<'_> as SceneUploadTarget>::upload_texts	.expect("iced font system poisoned");
-expect_used	crates/signex-app/src/schematic_runtime/mod.rs	<SchematicRenderCache>::snapshot	.expect("SchematicRenderCache::snapshot called before initialization")
+expect_used	crates/signex-app/src/keymap/editor.rs	<KeymapEditorModel as From<ShortcutProfile>>::from	let profiles = ShortcutProfileSet::new([profile], active) .expect("single-profile editor model uses its profile as active");
+expect_used	crates/signex-app/src/keymap/profile/mod.rs	<ShortcutProfileSet>::active_profile	self.profiles .get(&self.active_profile_id) .expect("active profile is validated when profile set is constructed")
+expect_used	crates/signex-app/src/keymap/profile/mod.rs	<ShortcutProfileSet>::active_profile_mut	self.profiles .get_mut(&self.active_profile_id) .expect("active profile is validated when profile set is constructed")
+expect_used	crates/signex-app/src/launch.rs	run_with	let host = extensions .take() .expect("the extensions are installed into the first boot only");
+expect_used	crates/signex-app/src/library/editor/symbol/context_menu/mod.rs	leaf_entry	let inner = row .msg .expect("leaf row (no submenu) always carries a message");
+expect_used	crates/signex-app/src/library/editor/symbol/updates/join.rs	apply_symbol_join	let part_number = state::common_graphic_part_number(sym, &indices) .expect("selection_is_join_eligible guarantees a common part number");
+expect_used	crates/signex-app/src/scene_glyph_shader.rs	font_version	iced::advanced::graphics::text::font_system() .read() .expect("iced font system poisoned")
+expect_used	crates/signex-app/src/scene_gpu_upload.rs	<GpuUploadTarget<'_> as SceneUploadTarget>::upload_texts	let mut font_system = iced::advanced::graphics::text::font_system() .write() .expect("iced font system poisoned");
+expect_used	crates/signex-app/src/schematic_runtime/mod.rs	<SchematicRenderCache>::snapshot	self.sheet .as_ref() .expect("SchematicRenderCache::snapshot called before initialization")
 expect_used	crates/signex-app/src/schematic_runtime/mod.rs	label_aabb_with	let (x0, y0) = verts.next().expect("marker has vertices");
-expect_used	crates/signex-app/src/task_driver.rs	<TaskDriver>::with_limits	.expect("build the task driver's tokio runtime");
-expect_used	crates/signex-engine/src/sheet_entry.rs	unused_entry_name	.expect("an unbounded range has an unused name")
-expect_used	crates/signex-expr/src/deps.rs	name_borrow	.expect("name must be a key of the table")
-expect_used	crates/signex-gfx/src/pipeline/polygon.rs	append_stroke	.expect("is_stroked() guarantees a stroke colour");
+expect_used	crates/signex-app/src/task_driver.rs	<TaskDriver>::with_limits	let runtime = tokio::runtime::Builder::new_multi_thread() .enable_all() .build() .expect("build the task driver's tokio runtime");
+expect_used	crates/signex-engine/src/sheet_entry.rs	unused_entry_name	(1..) .map(|n| format!("P{n}")) .find(|name| { !symbol .pins .iter() .any(|pin| normalize_port_name(&pin.name) == Some(name.as_str())) }) .expect("an unbounded range has an unused name")
+expect_used	crates/signex-expr/src/deps.rs	name_borrow	asts.get_key_value(name) .map(|(k, _)| k.as_str()) .expect("name must be a key of the table")
+expect_used	crates/signex-gfx/src/pipeline/polygon.rs	append_stroke	let stroke_color = polygon .stroke_color .expect("is_stroked() guarantees a stroke colour");
 expect_used	crates/signex-i18n/src/bundle.rs	empty	let lang: LanguageIdentifier = tag.parse().expect("a catalog tag is a valid BCP 47 tag");
 expect_used	crates/signex-i18n/src/locale.rs	negotiate	let default: LanguageIdentifier = EN_US.parse().expect("en-US is a valid tag");
-expect_used	crates/signex-library-server/src/lib.rs	with_rate_limit_trusted	.expect("governor config: per_second/burst_size both nonzero"),
+expect_used	crates/signex-library-server/src/lib.rs	with_rate_limit_trusted	GovernorConfigBuilder::default() .per_second(RATE_LIMIT_PER_SECOND) .burst_size(RATE_LIMIT_BURST_SIZE) .key_extractor(TrustedProxyKeyExtractor::new(trusted_proxies, header)) .finish() .expect("governor config: per_second/burst_size both nonzero"),
 expect_used	crates/signex-library-server/src/main.rs	main	Ok(())
 expect_used	crates/signex-library/src/adapters/local_git/helpers.rs	row_base	u64::from_be_bytes(digest[..8].try_into().expect("sha256 digest is 32 bytes"))
 expect_used	crates/signex-library/src/adapters/local_git/lfs.rs	lfs_blob	let dir = object.parent().expect("object path has a parent");
-expect_used	crates/signex-library/src/ai_stub.rs	pin_row_regex	.expect("static pin-row regex must compile")
+expect_used	crates/signex-library/src/ai_stub.rs	pin_row_regex	Regex::new(r"^([A-Z]?\\d{1,3})\\s+([A-Za-z][A-Za-z0-9+\\-_/]{0,11})\\s+(.{1,80})$") .expect("static pin-row regex must compile")
 expect_used	crates/signex-library/src/primitive/symbol/chain.rs	build_endpoint_clusters	*poly.last().expect("tessellated segment is never empty")
-expect_used	crates/signex-library/src/primitive/symbol/chain.rs	walk_cycle	.expect("degree-2 node must have a distinct other entry");
+expect_used	crates/signex-library/src/primitive/symbol/chain.rs	walk_cycle	let (next_seg, next_is_start) = clusters.node_entries[&arrived_node] .iter() .copied() .find(|&(s, is_start)| !(s == current_seg && is_start == arrived_via_is_start)) .expect("degree-2 node must have a distinct other entry");
 expect_used	crates/signex-library/src/templates/mod.rs	<TemplateRegistry>::new_with_builtins	let t: ParameterTemplate = toml::from_str(text).expect("bundled template parses");
 expect_used	crates/signex-library/src/writer/ledger.rs	<Ledger>::to_bytes	let mut text = serde_json::to_string_pretty(self).expect("ledger serialises");
 expect_used	crates/signex-library/src/writer/update_guard.rs	relocate_unledgered	let bytes = files.remove(&rel).expect("listed above");
-expect_used	crates/signex-net/src/project/root_order.rs	order_roots	.expect("the loop runs once per root, so one is always left")
+expect_used	crates/signex-net/src/project/root_order.rs	order_roots	(0..keys.len()) .find(|&i| !emitted[i]) .expect("the loop runs once per root, so one is always left")
 expect_used	crates/signex-renderer/src/schematic/halo.rs	<HaloOutline>::sides	let from = *self.arcs[i].last().expect("an arc has points");
-expect_used	crates/signex-renderer/src/theme.rs	load_builtin_theme	.expect("valid builtin_schematic_palette.json");
+expect_used	crates/signex-renderer/src/theme.rs	load_builtin_theme	serde_json::from_str(include_str!("../data/builtin_schematic_palette.json")) .expect("valid builtin_schematic_palette.json");
 expect_used	crates/signex-sketch/src/geom/point_grid.rs	<PointGrid<T>>::query_triangle	let region = Aabb::from_points(&tri).expect("three corners");
 expect_used	crates/signex-sketch/src/parameter.rs	resolve_quantities	let ast = asts.get(name).expect("topo order names a param we have");
-expect_used	crates/signex-sketch/src/parameter_refs.rs	unique_name	.expect("an unbounded range always finds a free name")
+expect_used	crates/signex-sketch/src/parameter_refs.rs	unique_name	(1..) .map(|n| format!("{stem}_{n}")) .find(|candidate| table.get_raw(candidate).is_none()) .expect("an unbounded range always finds a free name")
 expect_used	crates/signex-types/src/format/text_extents_extras.rs	encode	let value = toml::Value::try_from(entry).expect("integers and strings encode");
-expect_used	crates/signex-types/src/format/uuid_repair.rs	repair_pin_uuids	.expect("an unused candidate exists");
+expect_used	crates/signex-types/src/format/uuid_repair.rs	repair_pin_uuids	let new = (0u32..) .map(|extra| ids.fresh_uuid("pin", extra as usize, old, &scope)) .find(|candidate| own.insert(*candidate)) .expect("an unused candidate exists");
 expect_used	crates/signex-types/src/numeric.rs	parse_toml_finite	.map_err(|_| TomlFiniteError::Toml(first_err.expect("loop ran at least once")))
 expect_used	crates/signex-types/src/schematic/symbol_geometry.rs	arc_bounds	let ends = points_bounds(&[start, mid, end]).expect("three points");
 expect_used	crates/signex-types/src/schematic/symbol_geometry.rs	text_aabb_lines	points_bounds(&corners).expect("four corners")
-expect_used	crates/signex-widgets/src/passive_calculator/rkm_encoder.rs	<RkmEncoder as Default>::default	.expect("E192 contains 4.70");
+expect_used	crates/signex-widgets/src/passive_calculator/rkm_encoder.rs	<RkmEncoder as Default>::default	let value = value_options .iter() .copied() .find(|number| number.significand == 470) .expect("E192 contains 4.70");
 expect_used	crates/signex-widgets/src/passive_calculator/rkm_encoder.rs	<RkmEncoder as Default>::default	u16::try_from(Local::now().year()).expect("the current calendar year fits into a u16");
-expect_used	crates/signex-widgets/src/passive_calculator/solver.rs	find_closest_network	.expect("every supported component kind has a zero-valued boundary");
-expect_used	crates/signex-widgets/src/passive_calculator/solver.rs	find_closest_network	.expect("the caller guarantees at least one leaf");
+expect_used	crates/signex-widgets/src/passive_calculator/solver.rs	find_closest_network	let condition = BoundaryCondition::exact_for_target(kind, 0.0) .expect("every supported component kind has a zero-valued boundary");
+expect_used	crates/signex-widgets/src/passive_calculator/solver.rs	find_closest_network	let minimum_leaf = leaves .iter() .map(|leaf| leaf.nominal(kind)) .min_by(f64::total_cmp) .expect("the caller guarantees at least one leaf");
 unreachable	crates/signex-app/src/app/command/needs.rs	<Needs>::is_met_with_ui	| Self::ProjectSheet => unreachable!("a CoreOnly need is met in is_met_from_core"),
 unreachable	crates/signex-app/src/canvas/grid.rs	draw_grid_within	GridStyle::Lines => unreachable!(),
 unreachable	crates/signex-app/src/library/editor/footprint/updates/active_bar.rs	apply	_ => unreachable!("non-active_bar variant routed to active_bar::apply"),
@@ -102,11 +102,11 @@ unreachable	crates/signex-app/src/library/editor/footprint/updates/draw_layer.rs
 unreachable	crates/signex-app/src/library/editor/footprint/updates/geometry.rs	apply	_ => unreachable!("non-geometry variant routed to geometry::apply"),
 unreachable	crates/signex-app/src/library/editor/footprint/updates/layer_graphics.rs	apply	_ => unreachable!("non-layer-graphic variant routed to layer_graphics::apply"),
 unreachable	crates/signex-app/src/library/editor/footprint/updates/selection.rs	apply	_ => unreachable!("non-selection variant routed to selection::apply"),
-unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/constraints.rs	apply	),
-unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/entities.rs	apply	),
+unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/constraints.rs	apply	_ => unreachable!( "non-parameters & constraints sketch variant routed to sketch_constraints.rs" ),
+unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/entities.rs	apply	_ => unreachable!( "non-entity placement & drag geometry sketch variant routed to sketch_entities.rs" ),
 unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/entities.rs	propagate_line_drag_to_pad_bboxes	_ => unreachable!(),
-unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/pad_bridge.rs	apply	),
-unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/placement.rs	apply	),
+unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/pad_bridge.rs	apply	_ => unreachable!( "non-sketch↔pad bridge (roles / profile / corner radius) sketch variant routed to sketch_pad_bridge.rs" ),
+unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/placement.rs	apply	_ => unreachable!( "non-numeric placement-input buffer sketch variant routed to sketch_placement.rs" ),
 unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/redundancy.rs	apply	unreachable!("non-RedundancyChecked variant routed to sketch/redundancy.rs");
 unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/solved.rs	apply	unreachable!("non-SketchSolved variant routed to sketch/solved.rs");
 unreachable	crates/signex-app/src/library/editor/footprint/updates/sketch/tools/chamfer_extend.rs	apply	_ => unreachable!("non-Chamfer / Extend tool routed here"),

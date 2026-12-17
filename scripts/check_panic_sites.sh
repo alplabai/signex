@@ -13,12 +13,12 @@
 #                each site is a line of scripts/panic-sites-baseline.txt, and
 #                the baseline equals the sites, so it shrinks with the code.
 #
-# A site is `<lint>\t<file>\t<enclosing item>\t<trimmed source line>`. The
-# item is the path of the items around the line (`m::<T as Trait>::f`, `-` at
-# file level), read with ast-grep; an attribute counts in the item it
-# decorates. The line is the last of the flagged span, the one with the call.
-# The baseline is a sorted multiset, so a shift of line numbers changes
-# nothing. Rationale and blind spots: docs/architecture/panic-sites.md.
+# A site is `<lint>\t<file>\t<enclosing item>\t<source text>`. The item is
+# the path of the items around the line (`m::<T as Trait>::f`, `-` at file
+# level), read with ast-grep; an attribute counts in the item it decorates.
+# The text is the whole flagged span, whitespace folded. The baseline is a
+# sorted multiset, so a shift of line numbers changes nothing. Rationale and
+# blind spots: docs/architecture/panic-sites.md.
 #
 # Usage:
 #   scripts/check_panic_sites.sh                  # clippy; the sites must equal the baseline
@@ -27,7 +27,8 @@
 #
 # Clippy's JSON is kept in <target dir>/panic-sites-clippy.json. PANIC_SITES_ROOT=<dir>
 # works on another tree and PANIC_SITES_CLIPPY_JSON=<file> reads clippy's JSON
-# from a file (scripts/test_check_panic_sites.sh).
+# from a file (scripts/test_check_panic_sites.sh); PANIC_SITES_REQUIRE_SOURCES=1
+# holds that canned JSON to a real run's rule that it names compiled files.
 set -euo pipefail
 
 ROOT="$(cd "${PANIC_SITES_ROOT:-$(dirname "$0")/..}" && pwd -P)"
@@ -63,16 +64,29 @@ rule:
   kind: impl_item
   has: {field: type, pattern: $TYPE}
   not: {has: {field: trait, regex: "."}}'
-# A `macro_rules!` that is not test code: not right under #[cfg(test)], not in
-# a module that is.
+# A `macro_rules!` that is not test code: not right under an attribute that
+# is exactly #[cfg(test)], not in a module that is.
 MACRO_RULE='id: production-macro
 language: rust
+utils:
+  cfg-test: {kind: attribute_item, regex: "^#\\[\\s*cfg\\s*\\(\\s*test\\s*\\)\\s*\\]$"}
 rule:
   kind: macro_definition
   not:
     any:
-      - follows: {kind: attribute_item, regex: "cfg\\(test\\)"}
-      - inside: {stopBy: end, kind: mod_item, follows: {kind: attribute_item, regex: "cfg\\(test\\)"}}'
+      - follows: {matches: cfg-test}
+      - inside: {stopBy: end, kind: mod_item, follows: {matches: cfg-test}}'
+# Panic shapes in a macro body, matched on its raw text: whitespace (newlines
+# too) may sit around `.`, `!`, `::` and `(`, and a turbofish may sit before
+# `::unwrap` / `::expect`. One lint per line, `<lint>\t<regex>`.
+TURBOFISH='(?:\s*::\s*<(?:[^<>]|<[^<>]*>)*>)?'
+MACRO_SHAPES="panic	\\bpanic\\s*!
+todo	\\btodo\\s*!
+unimplemented	\\bunimplemented\\s*!
+unwrap_used	\\.\\s*unwrap\\s*\\(|\\b(?:Option|Result)$TURBOFISH\\s*::\\s*unwrap\\b
+expect_used	\\.\\s*expect\\s*\\(|\\b(?:Option|Result)$TURBOFISH\\s*::\\s*expect\\b
+unreachable	\\bunreachable\\s*!
+exit	\\bprocess\\s*::\\s*exit\\b"
 
 cd "$ROOT"
 
@@ -118,23 +132,23 @@ clippy_json() {
     --message-format=json -- "${flags[@]}" || true
 }
 
-# `lint\tfile\tline\ttext`, one row per clippy site. A site inside a macro
-# expansion is placed at its outermost call site and named by the macro; any
-# other at the last line of its span (a chain's `.expect(` line). A file built
-# into two targets reports a site twice; file:line:column folds those.
+# `lint\tfile\tline\ttext`, one row per clippy site. The text is every line of
+# the span, trimmed and joined with whitespace folded, so a multi-line call
+# keeps its message. A site inside a macro expansion is placed at its
+# outermost call site and named by the macro. A file built into two targets
+# reports a site twice; file:line:column folds those.
 clippy_sites() {
   jq -r --arg re "^clippy::($DENY_RE|$RATCHET_RE)$" '
-    def trimmed: gsub("^\\s+|\\s+$"; "");
+    def folded: gsub("\\s+"; " ") | gsub("^ | $"; "");
     select(.reason == "compiler-message") | .message
     | select(.code.code // "" | test($re))
     | (.spans[] | select(.is_primary)) as $p
     | ([$p | recurse(.expansion.span // empty)] | last) as $s
     | [(.code.code | ltrimstr("clippy::")), $s.file_name, $s.line_start, $s.column_start,
-       (if $p.expansion then $s.line_start else $s.line_end end),
        (if $p.expansion
         then "expansion of " + ([$p | recurse(.expansion.span // empty) | .expansion.macro_decl_name // empty] | last)
-        else ($s.text | last | .text // "" | trimmed) end)]
-    | @tsv' | tr -d '\r' | sort -u -t$'\t' -k1,4 | cut -f1,2,5,6
+        else ([$s.text[]?.text] | join(" ") | folded) end)]
+    | @tsv' | tr -d '\r' | sort -u -t$'\t' -k1,4 | cut -f1,2,3,5
 }
 
 # The workspace source files the production build compiled, from the dep-info
@@ -154,23 +168,22 @@ production_sources() {
   done <<<"$artifacts" | sed "s|^$ROOT/||" | { grep -v -e '^/' -e '^vendor/' || true; } | LC_ALL=C sort -u
 }
 
-# `lint\tfile\tline\ttext` for each panic shape in the body of a production
-# `macro_rules!` in the given files (comment lines skipped).
+# `lint\tfile\tline\ttext` for each MACRO_SHAPES match in the body of a
+# production `macro_rules!` in the given files, `//` comments removed. The
+# text is the rest of the line from the match, whitespace folded.
 macro_sites() {
   [[ $# -gt 0 ]] || return 0
-  ast-grep scan --inline-rules "$MACRO_RULE" --json=stream "$@" | jq -r '
-    def trimmed: gsub("^\\s+|\\s+$"; "");
+  local shapes
+  shapes="$(jq -Rn '[inputs | split("\t") | {lint: .[0], re: .[1]}]' <<<"$MACRO_SHAPES")"
+  ast-grep scan --inline-rules "$MACRO_RULE" --json=stream "$@" | jq -r --argjson shapes "$shapes" '
+    def folded: gsub("\\s+"; " ") | gsub("^ | $"; "");
     .file as $file | .range.start.line as $start
-    | .text | split("\n") | to_entries[] | .key as $offset
-    | (.value | trimmed) as $text | select($text | startswith("//") | not)
-    | [ (if $text | test("\\bpanic!") then "panic" else empty end),
-        (if $text | test("\\.unwrap\\(\\)|\\b(Option|Result)::unwrap\\b") then "unwrap_used" else empty end),
-        (if $text | test("\\btodo!") then "todo" else empty end),
-        (if $text | test("\\bunimplemented!") then "unimplemented" else empty end),
-        (if $text | test("\\.expect\\(|\\b(Option|Result)::expect\\b") then "expect_used" else empty end),
-        (if $text | test("\\bunreachable!") then "unreachable" else empty end),
-        (if $text | test("\\bprocess::exit\\b") then "exit" else empty end) ][]
-    | [., $file, $start + 1 + $offset, $text] | @tsv'
+    | (.text | gsub("//[^\n]*"; "")) as $body
+    | $shapes[] as $shape
+    | $body | match($shape.re; "g")
+    | [$shape.lint, $file, $start + 1 + ($body[0:.offset] | [scan("\n")] | length),
+       ($body[.offset:] | capture("^(?<line>[^\n]*)").line | folded)]
+    | @tsv'
 }
 
 # `file\tstart line\tend line\tstart byte\tend byte\tname` for every named
@@ -207,14 +220,25 @@ with_items() {
       while ((getline l < f) > 0) src[f, ++k] = l
       close(f); len[f] = k
     }
-    function target(f, at,   i, t, depth, probe) {
+    # The first line after the attribute(s) at line `at`. An attribute ends at
+    # the bracket that closes its `#[`; what follows on that line (a trailing
+    # `// see [1` comment) is not counted.
+    function target(f, at,   i, t, depth, closed, c, ch) {
       load(f)
       i = at
       while (i <= len[f]) {
         t = src[f, i]; sub(/^[ \t]+/, "", t)
         if (t ~ /^#\[/) {
-          depth = 0
-          do { probe = src[f, i]; depth += gsub(/\[/, "[", probe) - gsub(/\]/, "]", probe); i++ } while (depth > 0 && i <= len[f])
+          depth = 0; closed = 0
+          do {
+            t = src[f, i]
+            for (c = 1; c <= length(t) && !closed; c++) {
+              ch = substr(t, c, 1)
+              if (ch == "[") depth++
+              else if (ch == "]" && --depth == 0) closed = 1
+            }
+            i++
+          } while (!closed && i <= len[f])
           continue
         }
         if (i > at && (t ~ /^\/\// || t == "")) { i++; continue }
@@ -313,6 +337,11 @@ from_clippy="$(clippy_sites <<<"$json")" || fail 2 "cannot read clippy's JSON."
 sources="$(production_sources <<<"$json")" || fail 2 "cannot list the files the production build compiled."
 macro_files=()
 while IFS= read -r f; do [[ -z "$f" ]] || macro_files+=("$f"); done <<<"$sources"
+# A real build always compiles workspace files; none means the dep-info
+# lookup broke, and the macro scan would pass on nothing.
+if [[ ${#macro_files[@]} -eq 0 && ( -z "${PANIC_SITES_CLIPPY_JSON:-}" || -n "${PANIC_SITES_REQUIRE_SOURCES:-}" ) ]]; then
+  fail 2 "the production build's dep-info files name no workspace source file."
+fi
 from_macros="$(macro_sites ${macro_files[@]+"${macro_files[@]}"})" || fail 2 "ast-grep could not read the macro bodies."
 raw="$(printf '%s\n%s\n' "$from_clippy" "$from_macros" | grep . || true)"
 denied="$(awk -F'\t' -v re="^($DENY_RE)$" '$1 ~ re { print $1 "  " $2 ":" $3 "  " $4 }' <<<"$raw")"
@@ -327,7 +356,7 @@ current="$(awk -F'\t' -v re="^($RATCHET_RE)$" '$1 ~ re' <<<"$raw" | with_items)"
 if [[ "${1:-}" == "--generate" ]]; then
   {
     echo "# Panic-site baseline (scripts/check_panic_sites.sh, docs/architecture/panic-sites.md)."
-    echo "# <lint>TAB<file>TAB<enclosing item>TAB<trimmed source line>, one line per site."
+    echo "# <lint>TAB<file>TAB<enclosing item>TAB<source text>, one line per site."
     echo "# It equals the production sites and only shrinks: bash scripts/check_panic_sites.sh --generate"
     printf '%s\n' "$current" | grep . || true
   } > "$BASELINE.tmp"

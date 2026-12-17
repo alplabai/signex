@@ -185,7 +185,7 @@ listed item_debug_impl "$t" "expect_used${T}$A${T}<X as std::fmt::Debug>::fmt${T
 listed item_from_b_impl "$t" "expect_used${T}$A${T}<X as From<B>>::from${T}"
 listed item_w_u16_impl "$t" "expect_used${T}$A${T}<W<u16>>::g${T}"
 listed attribute_keyed_by_decorated_fn "$t" "allow_attributes_without_reason${T}$A${T}b${T}#[allow(dead_code)]"
-listed chain_keyed_by_expect_line "$t" "expect_used${T}$A${T}chain${T}.expect(\"a\")"
+listed chain_keyed_by_whole_span "$t" "expect_used${T}$A${T}chain${T}x .expect(\"a\")"
 listed static_initialiser_named "$t" "expect_used${T}$A${T}TABLE${T}"
 listed expansion_named_by_macro "$t" "expect_used${T}$A${T}main${T}expansion of #[tokio::main]"
 expect generated_baseline_checks 0 "$t"
@@ -221,6 +221,23 @@ expect macro_test_only_not_listed 0 "$t"
 t="$(macro_tree macro_missing_depinfo "$MACROS")"
 rm "$t/deps/fixture-1.d"
 expect missing_depinfo_is_no_pass 2 "$t"
+# A real run whose dep-info names no workspace file must not pass on nothing.
+t="$(tree no_sources '' '')"
+PANIC_SITES_REQUIRE_SOURCES=1 expect no_compiled_sources_is_no_pass 2 "$t"
+
+# An attribute with a trailing comment holding a `[` (attr fixture, verbatim).
+t="$TMP/attr"
+mkdir -p "$t/scripts" "$t/src"
+printf '%s\n' '#[allow(clippy::too_many_arguments)] // see [1' 'fn one() {}' 'fn two() {}' \
+  '#[allow(clippy::too_many_arguments)]' 'fn three() {}' > "$t/src/a.rs"
+printf '# header\n' > "$t/scripts/panic-sites-baseline.txt"
+printf '%s\n' \
+  '{"reason":"compiler-message","message":{"level":"warning","code":{"code":"clippy::allow_attributes_without_reason"},"spans":[{"is_primary":true,"file_name":"src/a.rs","line_start":1,"line_end":1,"column_start":1,"text":[{"text":"#[allow(clippy::too_many_arguments)] // see [1"}]}]}}' \
+  '{"reason":"compiler-message","message":{"level":"warning","code":{"code":"clippy::allow_attributes_without_reason"},"spans":[{"is_primary":true,"file_name":"src/a.rs","line_start":4,"line_end":4,"column_start":1,"text":[{"text":"#[allow(clippy::too_many_arguments)]"}]}]}}' \
+  "$DONE" > "$t/clippy.json"
+expect attr_comment_bracket_generate 0 "$t" --generate
+listed attr_comment_bracket_keyed_one "$t" "allow_attributes_without_reason${T}src/a.rs${T}one${T}"
+listed attr_plain_keyed_three "$t" "allow_attributes_without_reason${T}src/a.rs${T}three${T}"
 
 # --- base-ref mode: the baseline file against the base's copy --------------
 
@@ -312,6 +329,99 @@ CLIPPY_JSON='' expect unlisted_feature 1 "$crate"
 says unlisted_feature_named "$crate" 'fixture/extra'
 printf 'excluded fixture/extra\nproduction fixture/gone\n' >> "$crate/scripts/panic-sites-features.txt"
 CLIPPY_JSON='' expect stale_feature 1 "$crate"
+
+# real_crate <name> <lib.rs>: a one-crate workspace with no features and an
+# empty baseline; echoes its path.
+real_crate() {
+  local dir="$TMP/$1"
+  mkdir -p "$dir/src" "$dir/scripts"
+  cp "$crate/rust-toolchain.toml" "$crate/Cargo.lock" "$dir/"
+  printf '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2024"\n\n[workspace]\n' > "$dir/Cargo.toml"
+  printf '# <production|excluded> <crate>/<feature>\n' > "$dir/scripts/panic-sites-features.txt"
+  printf '# header\n' > "$dir/scripts/panic-sites-baseline.txt"
+  printf '%s\n' "$2" > "$dir/src/lib.rs"
+  echo "$dir"
+}
+
+# Macro bodies spelled to dodge a plain match (fx3 fixture, verbatim): m1
+# turbofish, m3 split call, m4 `panic !`, m6 `$e .expect (`, m7 in a module
+# whose doc attribute merely mentions cfg(test). m2 passes the method in as a
+# token, which no static scan sees: pinned as not reported.
+# shellcheck disable=SC2016 # $e and $m are macro fragments
+FX3='use std::process::exit;
+#[cfg(test)]
+fn helper() {}
+macro_rules! m1 { ($e:expr) => { Option::<u8>::unwrap($e) } }
+macro_rules! m2 { ($e:expr, $m:ident) => { $e.$m() } }
+macro_rules! m3 { ($e:expr) => { $e.unwrap(
+) } }
+macro_rules! m4 { () => { panic !("x") } }
+macro_rules! m5 { () => { exit(1) } }
+macro_rules! m6 { ($e:expr) => { $e .expect ("x") } }
+#[doc = "not cfg(test) code"]
+mod prod {
+    macro_rules! m7 { ($e:expr) => { $e.unwrap() } }
+    pub fn p(x: Option<u8>) -> u8 { m7!(x) }
+}
+pub fn a(x: Option<u8>) -> u8 { m1!(x) }
+pub fn b(x: Option<u8>) -> u8 { m2!(x, unwrap) }
+pub fn c(x: Option<u8>) -> u8 { m3!(x) }
+pub fn d() { m4!() }
+pub fn e() { m5!() }
+pub fn f(x: Option<u8>) -> u8 { m6!(x) }'
+t="$(real_crate fx3 "$FX3")"
+CLIPPY_JSON='' expect fx3_bypasses_fail 1 "$t"
+says fx3_m1_turbofish "$t" 'unwrap_used  src/lib.rs:4'
+says fx3_m3_split_call "$t" 'unwrap_used  src/lib.rs:6'
+says fx3_m4_space_before_bang "$t" 'panic  src/lib.rs:8'
+says fx3_m7_doc_mentions_cfg_test "$t" 'unwrap_used  src/lib.rs:13'
+if grep -qF 'src/lib.rs:5' "$t/out"; then
+  note "fx3_m2_method_token_blind_spot_pinned — m2 is now reported; update docs/architecture/panic-sites.md"
+else
+  echo "ok    fx3_m2_method_token_blind_spot_pinned"
+fi
+t="$(real_crate fx3_ratchet "$(sed -e '4d;6,8d;11,16d;18,19d' <<<"$FX3")")"
+CLIPPY_JSON='' expect fx3_m6_generate 0 "$t" --generate
+listed fx3_m6_spaced_expect "$t" "expect_used${T}src/lib.rs${T}m6!${T}"
+
+# Multi-line calls whose message changes (fx4 fixture, verbatim, is the
+# edited side): the base-ref run must name both a move.
+FX4_BEFORE='pub fn r(k: u8) -> u8 {
+    match k {
+        0 => 1,
+        _ => unreachable!(
+            "the original claim {}", k
+        ),
+    }
+}
+pub fn e(x: Option<u8>) -> u8 {
+    x.expect(
+        "the original invariant",
+    )
+}'
+FX4='pub fn r(k: u8) -> u8 {
+    match k {
+        0 => 1,
+        _ => unreachable!(
+            "a totally different claim {}", k
+        ),
+    }
+}
+pub fn e(x: Option<u8>) -> u8 {
+    x.expect(
+        "a different invariant",
+    )
+}'
+t="$(real_crate fx4 "$FX4_BEFORE")"
+CLIPPY_JSON='' expect fx4_generate 0 "$t" --generate
+git -C "$t" init -q
+git -C "$t" add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+printf '%s\n' "$FX4" > "$t/src/lib.rs"
+CLIPPY_JSON='' expect fx4_regenerate 0 "$t" --generate
+expect fx4_base_ref 0 "$t" --base-ref HEAD
+says fx4_unreachable_message_moved "$t" "unreachable${T}src/lib.rs${T}r${T}_ => unreachable!( \"a totally different claim {}\", k ),"
+says fx4_expect_message_moved "$t" "expect_used${T}src/lib.rs${T}e${T}x.expect( \"a different invariant\", )"
 
 if [[ $failures -gt 0 ]]; then
   echo "test_check_panic_sites: $failures control(s) failed"
