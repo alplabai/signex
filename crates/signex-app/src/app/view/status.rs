@@ -67,6 +67,7 @@ impl Signex {
                 missing_assets: self.status_missing_assets(window_id),
                 focused_pin,
                 variant: self.status_variant(window_id),
+                notebook: self.status_notebook(window_id),
             },
             &self.ui_state.i18n,
         );
@@ -164,7 +165,10 @@ impl Signex {
     /// The schematic tab `window` shows, if it shows one: only a sheet's
     /// Grid read-out opens the Grid & Snap popover (the board's grids are
     /// the Grid Manager's).
-    fn status_sheet_tab(&self, window: iced::window::Id) -> Option<&crate::app::TabInfo> {
+    pub(in crate::app) fn status_sheet_tab(
+        &self,
+        window: iced::window::Id,
+    ) -> Option<&crate::app::TabInfo> {
         self.document_state
             .tab_shown_in_window(window, &self.ui_state)
             .filter(|tab| matches!(tab.kind, crate::app::TabKind::Schematic))

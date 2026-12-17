@@ -500,9 +500,28 @@ Signex Standard profile) hides or shows them on every sheet.
   zoom. They are drawn in the selection layer, so they are editor-only and
   never reach a print or an export.
 
+On a sheet the **status bar** says, after the tool, how many notebook blocks
+name the one selected part ("Selected R7 · 3 notebook blocks", left out for
+a part the notebook does not name) and, while the badges show, how many
+parts and nets of the sheet carry one ("Notebook badges on · 12 parts and 3
+nets carry notes on this sheet"; a net with several labels counts once; left
+out when none does, as on a project with no notebook) (#3470). Both are for
+a sheet of the project the notebook was read for; a sheet of another
+project says nothing. The segment sits on the left side of the bar, which
+clips in a narrow window, so it never moves the right side.
+
 **Properties ▸ Design notes** lists the blocks of the selected part's badge,
-each with its kind, title, status and date, and Open in notebook; a row
-opens the notebook at its block.
+with their count in the header, each with its id (its kind when it has
+none), title, and on one line its result, status, owner and date with ` · `
+between them ("3.332 V · Pass · Up to date"), and Open in notebook; a row
+opens the notebook at its block (#3470). Like the status bar it is for a
+sheet of the project the notebook was read for; a part of another
+project's sheet lists none. The badge card's rows read the
+same, without the owner. A block's result is what a calculation's
+`result:` says or a measurement with one reading measured, with its unit
+(`3.31 V`), and its Pass, Warn or Fail; a measurement with a verdict leaves
+its status out. A command's answer carries the block's `owner` and
+`result` when it has them.
 
 ## From the schematic to the notebook
 
@@ -601,7 +620,11 @@ design reads; with a sheet missing no reference is checked.
 - A reference's **hover card** lists, for a part, its value, footprint,
   sheet, nets, variants and the blocks that use it; for a pin, its name,
   net, connected pins and last measurement; for a net, its parts, sheets and
-  last measurement; for a stale reference, why and its fixes. Its buttons:
+  last measurement; for a stale reference, why, the part its stored id
+  still finds ("Part: same part, id 6f1c…e2, 100k", the id shortened) and
+  its fixes; beside the preview a stale card says how many of its uses the
+  shown page prints ("In this page 2 of 4 uses") in place of the blocks
+  that use it (#3470). Its buttons:
   Cross-probe, Open sheet, Timeline for a part; Cross-probe, Timeline, Copy
   reference for a pin; Cross-probe, Highlight net, Timeline for a net; a
   stale reference's fixes, Update all when a renamed one is among several
@@ -609,10 +632,14 @@ design reads; with a sheet missing no reference is checked.
   Show in source and Update all act in the notebook tab
   (`DESIGN_NOTEBOOK_TAB.md`, "Margin lane"); from the schematic they say so
   in Messages.
-- A card's "Used in" and "Last measured", and a badge card's rows, name a
-  block by its title, else by its id (`MEAS-3.2`), else by its kind, so an
-  untitled block leaves no empty entry (question 18). A block listed in a
-  command's answer carries its `id` when it has one.
+- A card's "Used in" and "Last measured" name a block by its title, else
+  by its id (`MEAS-3.2`), else by its kind, so an untitled block leaves no
+  empty entry (question 18). A block listed in a command's answer carries
+  its `id` when it has one.
+- A badge's hover card heads with the part, its value and the block count
+  (`C15 · 22 µF · 2 blocks`; a net has no value), then each block as its
+  id (its kind when it has none), title, result, status and date, as
+  Design notes words them (#3470).
 - Typing `@` in the editor opens the **reference picker**: the parts, then
   the nets, whose name starts with what follows the `@`, then those that
   contain it; `U3.` lists the pins of U3. Picking one inserts the Typst
