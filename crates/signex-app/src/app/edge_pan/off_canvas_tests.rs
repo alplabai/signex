@@ -442,8 +442,7 @@ fn a_release_the_canvas_sees_ends_the_drag_with_no_listener_message() {
         "no second update for the release"
     );
 
-    // The board captures every release its gesture handles, so the
-    // listener still passes those on; only the link is checked here.
+    // The board's link; its release statuses are in `release_status_tests`.
     let (app, _) = with_main_window(empty_board_app());
     let mut state = PcbCanvasState::default();
     send_board(&app, &mut state, moved_to(middle), middle);
