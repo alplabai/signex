@@ -77,9 +77,8 @@ fn resolve_dim_with(
         DimTarget::Expr(s) => {
             let body = s.trim().trim_start_matches('=').trim();
             // Fast path: single bare identifier.
-            if !body.is_empty()
+            if body.chars().next().is_some_and(|c| !c.is_ascii_digit())
                 && body.chars().all(|c| c.is_alphanumeric() || c == '_')
-                && !body.chars().next().unwrap().is_ascii_digit()
                 && let Some(v) = params.get(body)
             {
                 return Ok(*v);

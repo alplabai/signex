@@ -206,7 +206,7 @@ pub fn resolve(input: &str, ctx: &SubstitutionContext<'_>) -> String {
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len());
     let mut i = 0;
-    while i < bytes.len() {
+    while let Some(ch) = input[i..].chars().next() {
         if bytes[i] == b'$'
             && i + 1 < bytes.len()
             && bytes[i + 1] == b'{'
@@ -217,8 +217,8 @@ pub fn resolve(input: &str, ctx: &SubstitutionContext<'_>) -> String {
             i = end + 1;
             continue;
         }
-        out.push(input[i..].chars().next().unwrap());
-        i += input[i..].chars().next().unwrap().len_utf8();
+        out.push(ch);
+        i += ch.len_utf8();
     }
     out
 }
