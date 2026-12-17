@@ -57,6 +57,23 @@ mod tests_confine;' 0 \
   "$APP/notebook/tests_confine.rs" 'fn t(app: &Signex) -> bool { app.agent.serving }'
 run_case outline_prod_mod fail "$APP/notebook/mod.rs" 'mod confine;' 0 \
   "$APP/notebook/confine.rs" 'fn f(app: &Signex) -> bool { app.agent.serving }'
+# A #[path] belongs to the module right after it only: the modules after a
+# Unix and Windows pair keep their own files.
+PLAT='#[cfg(unix)]
+#[path = "unix.rs"]
+mod imp;
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod imp;'
+run_case path_pair_then_test_mod pass "$APP/confined/mod.rs" "$PLAT
+#[cfg(all(test, unix))]
+mod tests_unix;" 0 \
+  "$APP/confined/tests_unix.rs" 'fn t(app: &Signex) -> bool { app.agent.serving }'
+run_case path_pair_then_prod_mod fail "$APP/confined/mod.rs" "$PLAT
+#[cfg(test)]
+mod tests;
+mod prod;" 0 \
+  "$APP/confined/prod.rs" 'fn f(app: &Signex) -> bool { app.agent.serving }'
 # A test-module map of about 1.5 MB, over every argv cap (Linux: 128 KiB per
 # argument; macOS: 1 MiB in all): the gate must hand it to jq as a file.
 pad="$(printf '%0480d' 0)"
