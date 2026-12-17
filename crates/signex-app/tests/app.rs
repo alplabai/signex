@@ -5,6 +5,7 @@
 
 mod extension_api_doc;
 mod extension_kit;
+mod extension_view_context;
 mod footprint_redundancy_pass;
 mod headless_catalog;
 mod headless_git;
