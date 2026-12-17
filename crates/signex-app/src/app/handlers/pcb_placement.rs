@@ -646,7 +646,14 @@ impl Signex {
             Ok(commands) if commands.is_empty() => return false,
             Ok(commands) => commands,
             Err(refusal) => {
-                refuse(what, &refusal);
+                let i18n = &self.ui_state.i18n;
+                let arc_line = (self.active_pcb()).and_then(|board| {
+                    super::pcb_move_refusal::arc_refusal_line(i18n, board, what, &refusal)
+                });
+                match arc_line {
+                    Some(line) => crate::diagnostics::log_worded_warning(line),
+                    None => refuse(what, &refusal),
+                }
                 return false;
             }
         };
