@@ -198,6 +198,7 @@ fn chart_block<'a, M: Clone + 'a>(
         limit: ti(tokens.error),
         computed: r.info,
         axis: r.ink3,
+        grid: r.line_soft,
         label: r.ink3,
     };
     let dates = laid

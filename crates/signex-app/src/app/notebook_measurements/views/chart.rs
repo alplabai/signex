@@ -1,11 +1,12 @@
 //! The timeline's chart: the readings over time, joined oldest to newest,
-//! against the limit (dashed) and the computed value, on a value axis with
-//! its values and a time axis with the reading dates (mockup row 199). A
-//! failing reading is drawn in the theme's error colour, a stale one in its
-//! warning colour.
+//! each with its value beside it, against the limit (dashed) and the
+//! computed value, on a value axis with its values and a grid line at each,
+//! and a time axis with the reading dates (mockup row 199). A failing
+//! reading is drawn in the theme's error colour, a stale one in its warning
+//! colour.
 
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
-use iced::{Color, Pixels, Point, Rectangle, Renderer, Theme, alignment, mouse};
+use iced::{Color, Pixels, Point, Rectangle, Renderer, Size, Theme, alignment, mouse};
 use signex_notebook::IsoDate;
 use signex_notebook::measurement::{Limit, Timeline, Tolerance, Verdict};
 use signex_notebook::si;
@@ -26,6 +27,9 @@ pub(crate) enum Mark {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ChartLayout {
     pub(crate) points: Vec<(f32, f32, Mark)>,
+    /// Each point's value as the timeline's list writes it, without its
+    /// unit: `41.0`.
+    pub(crate) readings: Vec<String>,
     pub(crate) limit: Option<f32>,
     pub(crate) computed: Option<f32>,
     /// The value axis: each tick's y and its value as written.
@@ -121,6 +125,10 @@ pub(crate) fn layout(timeline: &Timeline) -> Option<ChartLayout> {
             (x(*at), y(*value), mark)
         })
         .collect();
+    let readings = dated
+        .iter()
+        .map(|(_, _, entry, _)| entry.value_text.clone())
+        .collect();
     let values = value_ticks(low, high)
         .into_iter()
         .map(|(value, step)| (y(value), tick_text(value, step)))
@@ -133,6 +141,7 @@ pub(crate) fn layout(timeline: &Timeline) -> Option<ChartLayout> {
     }
     Some(ChartLayout {
         points,
+        readings,
         limit: limit.map(y),
         computed: timeline.computed.map(y),
         values,
@@ -151,7 +160,9 @@ pub(crate) struct ChartInk {
     pub(crate) computed: Color,
     /// The two axes.
     pub(crate) axis: Color,
-    /// The axis values and dates.
+    /// The grid line at each value of the value axis.
+    pub(crate) grid: Color,
+    /// The axis values and dates, and the value beside each point.
     pub(crate) label: Color,
 }
 
@@ -180,6 +191,112 @@ const DATE_GUTTER: f32 = LABEL_SIZE * 1.6;
 const LABEL_GAP: f32 = LABEL_SIZE / 3.0;
 /// A monospace digit's width, in label sizes, to keep dates apart.
 const DIGIT_EMS: f32 = 0.62;
+/// The grid lines' dash, a fine dotted rule (the mockup's `1.5 2.5`).
+const GRID_DASH: [f32; 2] = [TS.body / 8.0, TS.body * 5.0 / 24.0];
+
+/// Where the plot sits in a chart of a given size: right of the values,
+/// above the dates; the axes run along its left and bottom edges.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Plot {
+    pub(crate) left: f32,
+    pub(crate) right: f32,
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+}
+
+impl Plot {
+    pub(crate) fn in_chart(size: Size) -> Self {
+        Self {
+            left: VALUE_GUTTER,
+            right: size.width - INSET,
+            top: INSET,
+            bottom: size.height - DATE_GUTTER,
+        }
+    }
+
+    /// A point of the layout (fractions of the plot) in pixels; the inset
+    /// keeps a point at either end whole.
+    pub(crate) fn at(&self, x: f32, y: f32) -> Point {
+        let width = (self.right - self.left - 2.0 * INSET).max(1.0);
+        let height = (self.bottom - self.top - INSET).max(1.0);
+        Point::new(self.left + INSET + x * width, self.top + y * height)
+    }
+
+    /// The box inside the axes.
+    pub(crate) fn area(&self) -> Rectangle {
+        Rectangle::new(
+            Point::new(self.left, self.top),
+            Size::new(self.right - self.left, self.bottom - self.top),
+        )
+    }
+}
+
+/// The y in pixels of each grid line: one at each value of the value axis.
+pub(crate) fn grid_rows(layout: &ChartLayout, plot: &Plot) -> Vec<f32> {
+    layout
+        .values
+        .iter()
+        .map(|(y, _)| plot.at(0.0, *y).y)
+        .collect()
+}
+
+/// Where each point's value goes, as the point's index and the box its
+/// text takes, for `points` (in pixels, oldest first) labelled at `size`
+/// inside `area`. A value sits above and right of its point as the mockup
+/// draws it; when that spot leaves the area or covers a label already
+/// placed, it takes the first clear one of above-left, below-right and
+/// below-left. The newest value is placed first, so it always shows (at
+/// its first spot when none is clear); any other with no clear spot is
+/// left out.
+pub(crate) fn point_labels(
+    points: &[(Point, &str)],
+    area: Rectangle,
+    size: f32,
+) -> Vec<(usize, Rectangle)> {
+    let inside = |b: &Rectangle| {
+        b.x >= area.x
+            && b.y >= area.y
+            && b.x + b.width <= area.x + area.width
+            && b.y + b.height <= area.y + area.height
+    };
+    let apart = |a: &Rectangle, b: &Rectangle| {
+        a.x + a.width <= b.x
+            || b.x + b.width <= a.x
+            || a.y + a.height <= b.y
+            || b.y + b.height <= a.y
+    };
+    let mut placed: Vec<(usize, Rectangle)> = Vec::new();
+    let newest = points.len().checked_sub(1);
+    let order = newest.into_iter().chain(0..points.len().saturating_sub(1));
+    for i in order {
+        let (point, text) = points[i];
+        let spots = label_spots(point, label_width(text, size), size);
+        let clear = spots
+            .iter()
+            .find(|b| inside(b) && placed.iter().all(|(_, p)| apart(b, p)));
+        match (clear, Some(i) == newest) {
+            (Some(spot), _) => placed.push((i, *spot)),
+            (None, true) => placed.push((i, spots[0])),
+            (None, false) => {}
+        }
+    }
+    placed.sort_by_key(|(i, _)| *i);
+    placed
+}
+
+/// The four spots a value may take beside its point, in the order tried:
+/// above-right, above-left, below-right, below-left.
+fn label_spots(point: Point, width: f32, height: f32) -> [Rectangle; 4] {
+    let size = Size::new(width, height);
+    let (right, left) = (
+        point.x + 2.0 * POINT_RADIUS,
+        point.x - 2.0 * POINT_RADIUS - width,
+    );
+    let above = point.y - POINT_RADIUS / 2.0 - height;
+    let below = point.y + POINT_RADIUS / 2.0;
+    [(right, above), (left, above), (right, below), (left, below)]
+        .map(|(x, y)| Rectangle::new(Point::new(x, y), size))
+}
 
 /// The dates of `dates` (x in pixels, text) that fit side by side, oldest
 /// first: a date that would run into the last one kept is left out, but
@@ -226,17 +343,28 @@ impl<M> canvas::Program<M> for TimelineChart {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
-        // The plot sits right of the values and above the dates; the axes
-        // run along its left and bottom edges.
-        let (left, right) = (VALUE_GUTTER, bounds.width - INSET);
-        let (top, bottom) = (INSET, bounds.height - DATE_GUTTER);
-        let width = (right - left - 2.0 * INSET).max(1.0);
-        let height = (bottom - top - INSET).max(1.0);
-        let at = |x: f32, y: f32| Point::new(left + INSET + x * width, top + y * height);
-        let across = |y: f32| {
-            let y = at(0.0, y).y;
-            Path::line(Point::new(left, y), Point::new(right, y))
+        let plot = Plot::in_chart(bounds.size());
+        let Plot {
+            left,
+            right,
+            top,
+            bottom,
+        } = plot;
+        let at = |x: f32, y: f32| plot.at(x, y);
+        let across_at = |y: f32| Path::line(Point::new(left, y), Point::new(right, y));
+        let across = |y: f32| across_at(at(0.0, y).y);
+        let grid = Stroke {
+            line_dash: LineDash {
+                segments: &GRID_DASH,
+                offset: 0,
+            },
+            ..Stroke::default()
+                .with_width(HAIRLINE)
+                .with_color(self.ink.grid)
         };
+        for y in grid_rows(&self.layout, &plot) {
+            frame.stroke(&across_at(y), grid);
+        }
         let axes = Path::new(|path| {
             path.move_to(Point::new(left, top));
             path.line_to(Point::new(left, bottom));
@@ -248,7 +376,7 @@ impl<M> canvas::Program<M> for TimelineChart {
                 .with_width(HAIRLINE)
                 .with_color(self.ink.axis),
         );
-        self.draw_labels(&mut frame, &at, left, bottom);
+        self.draw_labels(&mut frame, &plot);
         if let Some(y) = self.layout.limit {
             frame.stroke(
                 &across(y),
@@ -290,50 +418,71 @@ impl<M> canvas::Program<M> for TimelineChart {
             };
             frame.fill(&Path::circle(at(*x, *y), POINT_RADIUS), colour);
         }
+        self.draw_point_values(&mut frame, &plot);
         vec![frame.into_geometry()]
+    }
+}
+
+/// A label of the chart in the axis labels' face and ink.
+fn label_text(
+    content: String,
+    position: Point,
+    (x, y): (alignment::Horizontal, alignment::Vertical),
+    color: Color,
+) -> canvas::Text {
+    canvas::Text {
+        content,
+        position,
+        color,
+        size: Pixels(LABEL_SIZE),
+        font: signex_widgets::ui_font::mono(),
+        align_x: x.into(),
+        align_y: y,
+        ..canvas::Text::default()
     }
 }
 
 impl TimelineChart {
     /// The values left of the value axis and the dates under the time
-    /// axis; `at` places a point of the layout, `left` and `bottom` are
-    /// the axes.
-    fn draw_labels(
-        &self,
-        frame: &mut Frame,
-        at: &impl Fn(f32, f32) -> Point,
-        left: f32,
-        bottom: f32,
-    ) {
+    /// axis.
+    fn draw_labels(&self, frame: &mut Frame, plot: &Plot) {
         use alignment::{Horizontal, Vertical};
-        let label =
-            |content: String, position: Point, (x, y): (Horizontal, Vertical)| canvas::Text {
-                content,
-                position,
-                color: self.ink.label,
-                size: Pixels(LABEL_SIZE),
-                font: signex_widgets::ui_font::mono(),
-                align_x: x.into(),
-                align_y: y,
-                ..canvas::Text::default()
-            };
+        let ink = self.ink.label;
         for (y, value) in &self.layout.values {
-            let position = Point::new(left - LABEL_GAP, at(0.0, *y).y);
+            let position = Point::new(plot.left - LABEL_GAP, plot.at(0.0, *y).y);
             let align = (Horizontal::Right, Vertical::Center);
-            frame.fill_text(label(value.clone(), position, align));
+            frame.fill_text(label_text(value.clone(), position, align, ink));
         }
         let placed: Vec<(f32, String)> = self
             .dates
             .iter()
-            .map(|(x, text)| (at(*x, 0.0).x, text.clone()))
+            .map(|(x, text)| (plot.at(*x, 0.0).x, text.clone()))
             .collect();
         for i in spaced_dates(&placed, LABEL_SIZE) {
             let (x, text) = placed[i].clone();
             // A date at either end stays whole inside the chart.
             let half = label_width(&text, LABEL_SIZE) / 2.0;
             let x = x.clamp(half, (frame.width() - half).max(half));
-            let position = Point::new(x, bottom + LABEL_GAP);
-            frame.fill_text(label(text, position, (Horizontal::Center, Vertical::Top)));
+            let position = Point::new(x, plot.bottom + LABEL_GAP);
+            let align = (Horizontal::Center, Vertical::Top);
+            frame.fill_text(label_text(text, position, align, ink));
+        }
+    }
+
+    /// Each point's value beside it, where [`point_labels`] puts it.
+    fn draw_point_values(&self, frame: &mut Frame, plot: &Plot) {
+        use alignment::{Horizontal, Vertical};
+        let points: Vec<(Point, &str)> = self
+            .layout
+            .points
+            .iter()
+            .zip(&self.layout.readings)
+            .map(|((x, y, _), text)| (plot.at(*x, *y), text.as_str()))
+            .collect();
+        for (i, spot) in point_labels(&points, plot.area(), LABEL_SIZE) {
+            let text = points[i].1.to_string();
+            let align = (Horizontal::Left, Vertical::Top);
+            frame.fill_text(label_text(text, spot.position(), align, self.ink.label));
         }
     }
 }
