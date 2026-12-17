@@ -306,13 +306,7 @@ fn the_pointer_coming_back_after_leaving_the_window_is_a_pointer_again() {
 // ── Drags: the sheet's box select, the board's marquee ───────────────
 
 fn send_sheet(app: &Signex, state: &mut CanvasState, event: Event, at: Point) {
-    let main = app.ui_state.main_window_id.expect("the main window");
-    let canvas = SchematicCanvas::new(
-        app.interaction_state.active_canvas(),
-        app.canvas_view_prefs(main),
-    );
-    let cursor = mouse::Cursor::Available(at);
-    let _ = canvas.update(state, &event, BOUNDS, cursor);
+    let _ = sheet_status(app, state, event, at);
 }
 
 fn send_board(app: &Signex, state: &mut PcbCanvasState, event: Event, at: Point) {
@@ -409,6 +403,25 @@ fn left_release() -> Event {
     Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
 }
 
+/// Send `event` to the sheet canvas and return the status its action left
+/// the event with, as the listener would see it.
+fn sheet_status(
+    app: &Signex,
+    state: &mut CanvasState,
+    event: Event,
+    at: Point,
+) -> iced::event::Status {
+    let main = app.ui_state.main_window_id.expect("the main window");
+    let canvas = SchematicCanvas::new(
+        app.interaction_state.active_canvas(),
+        app.canvas_view_prefs(main),
+    );
+    let cursor = mouse::Cursor::Available(at);
+    canvas
+        .update(state, &event, BOUNDS, cursor)
+        .map_or(iced::event::Status::Ignored, |action| action.into_inner().2)
+}
+
 /// #3976: a release no widget took in the main window reached the canvas,
 /// which marks the drag released, so the listener sends no message for it.
 #[test]
@@ -421,15 +434,16 @@ fn a_release_the_canvas_sees_ends_the_drag_with_no_listener_message() {
     send_sheet(&app, &mut state, moved_to(RIGHT_BAND), RIGHT_BAND);
     let link = &app.interaction_state.active_canvas().edge_pan;
     assert!(step_x(&app) > 0.0, "precondition: the box select pans");
-    send_sheet(&app, &mut state, left_release(), RIGHT_BAND);
+    let status = sheet_status(&app, &mut state, left_release(), RIGHT_BAND);
     assert!(app.edge_pan_motion().is_none(), "the release ends it");
     assert!(!link.drag_held(true), "a drag the app reads ends too");
-    let ignored = iced::event::Status::Ignored;
     assert!(
-        !WindowInput::LeftButtonReleased.is_passed_on(ignored, main, Some(main)),
+        !WindowInput::LeftButtonReleased.is_passed_on(status, main, Some(main)),
         "no second update for the release"
     );
 
+    // The board captures every release its gesture handles, so the
+    // listener still passes those on; only the link is checked here.
     let (app, _) = with_main_window(empty_board_app());
     let mut state = PcbCanvasState::default();
     send_board(&app, &mut state, moved_to(middle), middle);
