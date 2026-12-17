@@ -437,11 +437,19 @@ adapter's 30 s. A Windows run once failed in setup; whether that was a
 runner stall or a real slow open is not settled. The walk prints every step
 that takes 1 s or more:
 
-- `SLOW setup open_document` / `SLOW setup open_from_tree`: one fixture
-  open, its handler and its delivery together.
+- `SLOW setup open_document` / `SLOW setup open_from_tree` /
+  `SLOW setup save_board_reuse_block`: one fixture open or the reuse
+  fixture's block save, its handler and its delivery together.
 - `SLOW handler <id>`: the synchronous part of a call. It runs before the
   5 s limit starts, so it is never counted as a hang.
 - `SLOW delivery <id>`: the background work of a call, under the 5 s limit.
+
+Every run also ends with one `hostile slowest <step> <what>: <time>` line
+per step (`setup`, `handler`, `delivery`), whatever the times were. A run
+with no `SLOW` line still shows its margin: the slowest setup step against
+5 s says whether setup alone could have tripped the old shared limit, and
+the slowest delivery against 5 s says how close the calls under test come
+to a hang.
 
 What the limit covers: one `TaskDriver::settle`, wall clock. The `update`
 calls it feeds messages through run on the test thread between task polls
@@ -458,8 +466,9 @@ cargo test -p signex-app --lib test_adapter::hostile_tests::every_id_survives_ju
 
 Read the result this way:
 
-- No `SLOW` lines and the walk passes: the earlier failure was a stall
-  outside this test's control.
+- No `SLOW` lines, the walk passes, and every `hostile slowest` line is
+  well under 1 s: the earlier failure was a stall outside this test's
+  control.
 - `SLOW setup` lines spread across the run: opens are slow on that machine,
   a real slowdown that the 30 s setup limit hides. Look into the open path
   (file reads, scanning of new temp files) before raising any limit.
