@@ -10,7 +10,7 @@ use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::{EditMsg, Message, Signex, TabKind};
+use crate::app::{EditMsg, Message, Signex, TabKind, land_board_work};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
@@ -148,6 +148,7 @@ fn the_rows_are_grouped_by_layer_in_pour_order() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _path) = app_with(dir.path());
     run_command(&mut app);
+    land_board_work(&mut app);
     let facts = app.document_view.panel_ctx.polygons.clone().expect("rows");
     let order: Vec<(Uuid, usize, Option<usize>)> = facts
         .rows
@@ -379,6 +380,7 @@ fn coming_back_from_another_board_shows_the_fills_again() {
     );
     let at = tab_of(&app, &a, true);
     show(&mut app, at);
+    land_board_work(&mut app);
     let facts = app.document_view.panel_ctx.polygons.clone().expect("rows");
     assert_eq!(facts.board, a);
     assert!(

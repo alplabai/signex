@@ -6,6 +6,7 @@
 //! moves. Its config-root override is process-wide, so each headless
 //! scenario runs in a child process of this test binary ([`probe`]).
 
+mod board_fills;
 mod confine;
 #[cfg(unix)]
 mod confine_loose;
@@ -104,7 +105,8 @@ fn probe() {
     let _root = isolate_config_root();
     let known = confine::run_scenario(&scenario)
         || surface::run_scenario(&scenario)
-        || shown::run_scenario(&scenario);
+        || shown::run_scenario(&scenario)
+        || board_fills::run_scenario(&scenario);
     #[cfg(unix)]
     let known = known || confine_loose::run_scenario(&scenario);
     assert!(known, "unknown scenario {scenario}");

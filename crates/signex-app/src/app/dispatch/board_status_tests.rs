@@ -138,6 +138,7 @@ pub(super) fn app_with_board() -> (Signex, PathBuf, iced::window::Id) {
     }));
     assert!(app.has_active_pcb());
     app.sync_pcb_canvas_from_visible_board();
+    crate::app::land_board_work(&mut app);
     (app, path, main)
 }
 
