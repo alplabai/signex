@@ -123,6 +123,20 @@ fn a_binding_to_a_net_not_in_scope_is_unmatched() {
     assert!(!link.unchecked);
 }
 
+/// #3682: a lane bound to " VCC " follows the net now shown as VCC (one
+/// join key); it is bound, not missing. Inner spaces still tell apart.
+#[test]
+fn a_binding_to_a_padded_spelling_follows_the_net_by_its_key() {
+    let nets = NetNames::new(names(&["VCC", "TX_CH1"]), Vec::new());
+    let bound = [binding(0, "PWR", " VCC "), binding(1, "TX", "TX _CH1")];
+    let links = link_lanes(&[(0, "PWR"), (1, "TX")], &bound, &nets);
+    assert_eq!(links[0].how, LaneHow::Bound, "{:?}", links[0]);
+    assert_eq!(links[0].missing_net, None);
+    assert_eq!(links[0].net.as_deref(), Some("VCC"));
+    assert_eq!(lanes_on_net(&links, "VCC"), [0]);
+    assert_eq!(links[1].missing_net.as_deref(), Some("TX _CH1"));
+}
+
 /// #3575 S4: with a sheet of the project left out, a net the names lack
 /// may be on it, so the binding stands, not checked; a net in scope is
 /// checked as before.

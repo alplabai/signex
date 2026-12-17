@@ -72,8 +72,8 @@ use std::collections::{HashMap, HashSet};
 
 use signex_net::{SegmentIndex, SheetConnectivity, pt_key, uf::Key};
 use signex_types::schematic::{
-    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, net_label_name,
-    normalized_lib_id, sheet_entry_port,
+    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, join_key_or_self,
+    net_label_name, normalized_lib_id, same_net_name, sheet_entry_port,
 };
 
 use crate::context::ErcContext;
@@ -679,12 +679,12 @@ pub(crate) fn missing_power_flag_with(
         .iter()
         .filter(|l| net_label_name(&l.text).is_some());
 
-    // Map each label text → set of net roots its labels sit on.
+    // Map each label's join key → set of net roots its labels sit on.
     let mut label_nets: HashMap<&str, std::collections::HashSet<(i64, i64)>> = HashMap::new();
     for lbl in named_labels {
         let root = conn.root_of(&lbl.position);
         label_nets
-            .entry(lbl.text.as_str())
+            .entry(join_key_or_self(&lbl.text))
             .or_default()
             .insert(root);
     }
@@ -702,7 +702,7 @@ pub(crate) fn missing_power_flag_with(
         // through an explicit junction, never by proximity alone.
         let tips = port_tips(symbol);
         let same_net_label = label_nets
-            .get(name)
+            .get(join_key_or_self(name))
             .is_some_and(|nets| tips.iter().any(|tip| nets.contains(&conn.root_of(tip))));
         if same_net_label {
             continue;
@@ -764,7 +764,11 @@ pub(crate) fn power_port_short_with(
                 }
             };
             let ports = &mut roots[slot].1;
-            if !ports.iter().any(|(p, _)| p.value == symbol.value) {
+            // One rail per join key: " VCC " and VCC join, no short (#3682).
+            if !ports
+                .iter()
+                .any(|(p, _)| same_net_name(&p.value, &symbol.value))
+            {
                 ports.push((symbol, tip));
             }
         }

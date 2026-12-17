@@ -11,6 +11,7 @@ use iced::{Element, Length, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::net_class::{NetClass, format_hex_color};
+use signex_types::schematic::same_net_name;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{PickListPlaceholder as _, button, text, text_input, theme_ext};
 
@@ -401,6 +402,25 @@ fn members<'a>(
     cell.boxed()
 }
 
+/// The board nets of `nets` that `class` does not hold. A member of the same
+/// join key is that net already (#3682): `" VCC "` holds `VCC`.
+fn nets_outside(nets: &[String], class: &NetClass) -> Vec<String> {
+    (nets.iter())
+        .filter(|net| !class.nets.iter().any(|m| same_net_name(m, net)))
+        .cloned()
+        .collect()
+}
+
+/// The board row of class member `net`: its exact name first, else the one
+/// of the same join key (#3682).
+fn member_facts<'r>(
+    rows: &'r [super::pcb_nets::PcbNetRow],
+    net: &str,
+) -> Option<&'r super::pcb_nets::PcbNetRow> {
+    (rows.iter().find(|n| n.name == net))
+        .or_else(|| rows.iter().find(|n| same_net_name(&n.name, net)))
+}
+
 /// Add net: a picker of the board nets not in the class; none when every
 /// board net is in it.
 fn add_net<'a>(
@@ -408,12 +428,7 @@ fn add_net<'a>(
     view: &BoardNetClassView,
     class: &NetClass,
 ) -> Option<Element<'a, PanelMsg>> {
-    let free: Vec<String> = view
-        .nets
-        .iter()
-        .filter(|net| !class.nets.contains(net))
-        .cloned()
-        .collect();
+    let free = nets_outside(&view.nets, class);
     if free.is_empty() {
         return None;
     }
@@ -866,8 +881,7 @@ pub fn class_detail<'a>(
         ))
         .push(caption(t!(i18n, ids::PANELS_PCB_CLASSES_MEMBERS)).boxed());
     for net in &class.nets {
-        let facts = nets.iter().find(|n| &n.name == net);
-        col = col.push(member_row(ctx, class, net, facts));
+        col = col.push(member_row(ctx, class, net, member_facts(nets, net)));
     }
     for pattern in &class.patterns {
         let matches = nets

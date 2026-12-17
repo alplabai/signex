@@ -254,3 +254,26 @@ fn an_incomplete_directive_pair_is_listed_with_its_missing_half_empty() {
     assert_eq!(listed[0].positive, None);
     assert_eq!(listed[0].negative.as_deref(), Some("USB_D_N"));
 }
+
+/// #3682: a net shown as `" USB_D_P"` is the half `USB_D_P`: it pairs with
+/// `USB_D_N` by name and by directive, each half named as the net shows it.
+#[test]
+fn a_padded_half_pairs_by_its_join_key() {
+    let sheet = nets(&[" USB_D_P", "USB_D_N"]);
+    assert!(lone_nets(&sheet).is_empty(), "{:?}", lone_nets(&sheet));
+    let listed = listed_pairs(&[("a.snxsch".to_string(), &sheet)], &[]);
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0].name, "USB_D");
+    assert_eq!(listed[0].positive.as_deref(), Some(" USB_D_P"));
+    assert_eq!(listed[0].negative.as_deref(), Some("USB_D_N"));
+
+    let mut directed = sheet.clone();
+    directed
+        .directives
+        .push(pair_directive(90, pt(5.0, 0.0), None));
+    let netlist = crate::build_netlist(&directed);
+    let pairs = crate::diff_pairs(&directed, &netlist);
+    assert_eq!(pairs.len(), 1, "{pairs:?}");
+    assert_eq!(pairs[0].positive.as_deref(), Some(" USB_D_P"));
+    assert_eq!(pairs[0].negative.as_deref(), Some("USB_D_N"));
+}

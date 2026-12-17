@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use signex_types::net::{Net, NetClassId};
 use signex_types::project::ChannelNaming;
-use signex_types::schematic::{SchDirective, SchematicSheet};
+use signex_types::schematic::{SchDirective, SchematicSheet, same_net_name};
 use uuid::Uuid;
 
 use crate::directives::{
@@ -52,7 +52,8 @@ fn ranked_assignments(
         }
     }
     for (&(key, sheet), (power, items)) in keyed.iter().zip(per_sheet) {
-        if power.contains(net.name.as_str()) {
+        // By join key: the project may show a sheet's VCC as " VCC " (#3682).
+        if power.iter().any(|p| same_net_name(p, &net.name)) {
             continue;
         }
         for d in sheet.directives.iter().filter(|d| d.region().is_some()) {
