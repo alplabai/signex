@@ -27,7 +27,10 @@ use iced::{Color, Font, Pixels, Size};
 use iced_runtime::UserInterface;
 use iced_runtime::user_interface::Cache;
 use iced_wgpu::wgpu;
-use signex_app::app::{AnnotateMsg, CommandPaletteMsg, FileMsg, Message, PreferencesMsg, Signex};
+use signex_app::app::{
+    AnnotateMsg, CommandPaletteMsg, ContextMenuMsg, FileMsg, Message, PreferencesMsg,
+    ProjectTreeAction, RenameMsg, Signex,
+};
 use signex_app::canvas::CanvasEvent;
 use signex_app::dock::{DockMessage, PanelPosition};
 use signex_app::library::LibraryMessage;
@@ -274,6 +277,28 @@ fn select_panel(app: &mut Signex, kind: PanelKind) {
     eprintln!("no {kind:?} tab in any dock");
 }
 
+/// The key path of the Projects tree row whose own key is `key`.
+fn tree_key(app: &Signex, key: &str) -> Result<Vec<String>, String> {
+    fn walk(nodes: &[signex_widgets::tree_view::TreeNode], key: &str) -> Option<Vec<String>> {
+        nodes.iter().find_map(|node| {
+            if node.key == key {
+                return Some(vec![node.key.clone()]);
+            }
+            let mut path = walk(&node.children, key)?;
+            path.insert(0, node.key.clone());
+            Some(path)
+        })
+    }
+    walk(app.document_view.panel_ctx.project_tree.as_slice(), key)
+        .ok_or_else(|| format!("no {key} row in the Projects tree"))
+}
+
+fn tree_action(app: &mut Signex, action: ProjectTreeAction) {
+    let _ = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+        action,
+    )));
+}
+
 type Build = fn(&mut Signex, &mut iced::Renderer, &Fixture) -> Result<(), String>;
 
 /// Screens whose setup logs an error to the in-app log (drawn last).
@@ -517,6 +542,41 @@ fn screens() -> Vec<(&'static str, Build)> {
             let _ = app.update(Message::CommandPalette(CommandPaletteMsg::Open));
             Ok(())
         }),
+        ("m23-clash", |app, r, fx| {
+            // Mockup row 23: the sheet renamed to the project file's name, so
+            // the field says the name is taken and Rename is withheld.
+            open_sample(app, r, fx);
+            let key = tree_key(app, "linear-regulator.snxsch")?;
+            tree_action(app, ProjectTreeAction::OpenRenameDialog(key));
+            if app.ui_state.rename_dialog.is_none() {
+                return Err("the Rename dialog did not open".into());
+            }
+            let _ = app.update(Message::Rename(RenameMsg::BufferChanged(
+                "linear-regulator.snxprj".into(),
+            )));
+            let _ = draw(r, app);
+            Ok(())
+        }),
+        ("m23-project", |app, r, fx| {
+            // Mockup row 23: Rename Project. The sample's folder ("sample") is
+            // not named after the project, so the folder-kept callout shows.
+            open_sample(app, r, fx);
+            let project = app
+                .document_state
+                .projects
+                .first()
+                .ok_or("the sample project did not open")?
+                .id;
+            tree_action(
+                app,
+                ProjectTreeAction::OpenProjectRenameDialog(vec![project.to_string()]),
+            );
+            if app.ui_state.rename_dialog.is_none() {
+                return Err("the Rename Project dialog did not open".into());
+            }
+            let _ = draw(r, app);
+            Ok(())
+        }),
     ]
 }
 
@@ -572,6 +632,16 @@ fn every_screen_id_is_unique() {
             !names[..i].contains(name),
             "screen id {name} is listed twice"
         );
+    }
+}
+
+/// The mockup audit's capture ids (#3016) are screens, so a selection of them
+/// draws them instead of failing as unknown.
+#[test]
+fn the_mockup_audit_ids_are_screens() {
+    let names: Vec<&str> = screens().into_iter().map(|(name, _)| name).collect();
+    for id in ["m23-clash", "m23-project"] {
+        assert!(names.contains(&id), "{id} is no screen id");
     }
 }
 
