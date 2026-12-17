@@ -472,6 +472,9 @@ fn a_release_the_canvas_may_not_see_still_stops_the_pan() {
     let middle = Point::new(400.0, 300.0);
     send_sheet(&app, &mut state, moved_to(middle), middle);
     send_sheet(&app, &mut state, left_press(), middle);
+    // The box starts inside the canvas, as in the dock test above.
+    let inside = Point::new(450.0, 330.0);
+    send_sheet(&app, &mut state, moved_to(inside), inside);
     send_sheet(&app, &mut state, moved_to(FAR_PAST), FAR_PAST);
     assert!(step_x(&app) > 0.0, "precondition: the box select pans");
     heard(&mut app, other, release);
