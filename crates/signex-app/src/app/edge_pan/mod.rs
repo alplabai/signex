@@ -14,6 +14,8 @@ mod window_input;
 #[cfg(test)]
 mod off_canvas_tests;
 #[cfg(test)]
+mod release_status_tests;
+#[cfg(test)]
 mod sheet_limit_tests;
 #[cfg(test)]
 mod tests;
