@@ -28,20 +28,44 @@ pub(crate) fn read_project_frames(
     label: &str,
     notes: &mut Vec<String>,
 ) -> FrameSet {
-    let mut frames = FrameSet::default();
+    read_frames_checked(files, dir, sheets, label, notes).frames
+}
+
+/// The project's frame templates, and what of them could not be read: a
+/// project file can replace a built-in of the same id (as in the app), so a
+/// sheet naming an id whose file is unread may be drawn on the wrong frame.
+#[derive(Debug, Default)]
+pub(crate) struct ProjectFrames {
+    pub(crate) frames: FrameSet,
+    /// The file stems of the template files that could not be used.
+    pub(crate) unread_stems: Vec<String>,
+    /// The folder is there and cannot be listed: any file may be missing.
+    pub(crate) listing_failed: bool,
+}
+
+/// [`read_project_frames`], with what could not be read.
+pub(crate) fn read_frames_checked(
+    files: &dyn ProjectFiles,
+    dir: &Path,
+    sheets: &HashMap<PathBuf, SchematicSheet>,
+    label: &str,
+    notes: &mut Vec<String>,
+) -> ProjectFrames {
+    let mut read = ProjectFrames::default();
     if !sheets.values().any(|sheet| sheet.page_template.is_some()) {
-        return frames;
+        return read;
     }
     let folder = ReuseKind::FrameTemplate.folder(dir);
     let entries = match files.list(&folder) {
         Ok(entries) => entries,
-        Err(FileError::NotFound) => return frames,
+        Err(FileError::NotFound) => return read,
         Err(why) => {
             notes.push(format!(
                 "{label}: frame templates in {} cannot be listed: {why}",
                 folder.display()
             ));
-            return frames;
+            read.listing_failed = true;
+            return read;
         }
     };
     for (path, stem) in entries
@@ -50,7 +74,7 @@ pub(crate) fn read_project_frames(
     {
         match read_template(files, path, stem) {
             Ok(Some(template)) => {
-                if let Err(duplicate) = frames.add(template) {
+                if let Err(duplicate) = read.frames.add(template) {
                     notes.push(format!(
                         "{label}: frame template {} has the id `{}` of an earlier file and is not used",
                         path.display(),
@@ -59,13 +83,16 @@ pub(crate) fn read_project_frames(
                 }
             }
             Ok(None) => {}
-            Err(why) => notes.push(format!(
-                "{label}: frame template {} cannot be used: {why}",
-                path.display()
-            )),
+            Err(why) => {
+                notes.push(format!(
+                    "{label}: frame template {} cannot be used: {why}",
+                    path.display()
+                ));
+                read.unread_stems.push(stem.to_string());
+            }
         }
     }
-    frames
+    read
 }
 
 /// The template in `path`, its id the file's own or else `stem`; `None` when

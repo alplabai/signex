@@ -268,31 +268,51 @@ fn an_unused_broken_template_is_said_and_keeps_exit_zero() {
     );
 }
 
-/// #4014: a frame folder that cannot be listed while the sheet draws on a
-/// built-in template leaves every check in: said, and no gap; a sheet that
-/// draws on a project template it then cannot find is a gap.
+/// #4014: a project template file may replace a built-in of the same id, as
+/// in the app; one that cannot be read leaves the sheet that names that id
+/// on a frame that is not the design's, so the run exits 1.
 #[test]
-fn an_unlistable_frame_folder_is_a_gap_only_for_a_project_template() {
+fn a_broken_template_shadowing_a_built_in_id_exits_one() {
+    let outcome = frame_run("iso_a4_landscape", |files| {
+        files.with(
+            "/work/p/templates/frames/iso_a4_landscape.snxsht",
+            "not a template",
+        )
+    });
+
+    assert_eq!(
+        outcome.status,
+        crate::exit::ExitStatus::Failed,
+        "{:?}",
+        outcome.stderr
+    );
+    assert!(
+        outcome.stderr[0].contains("cannot be used"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: a frame folder that cannot be listed leaves batch unable to know
+/// whether a project file replaces the template a sheet names, built-in or
+/// not, so the run fails closed and exits 1 (review of 2b4845543, I-A).
+#[test]
+fn an_unlistable_frame_folder_is_a_gap_for_any_named_template() {
     let folder = "/work/p/templates/frames";
     let builtin = frame_run("iso_a4_landscape", |files| files.unlistable(folder));
     let project = frame_run("acme_wide", |files| files.unlistable(folder));
 
-    assert_eq!(
-        builtin.status,
-        crate::exit::ExitStatus::Clean,
-        "{:?}",
-        builtin.stderr
-    );
-    assert_eq!(builtin.stderr.len(), 1, "{:?}", builtin.stderr);
+    for outcome in [&builtin, &project] {
+        assert_eq!(
+            outcome.status,
+            crate::exit::ExitStatus::Failed,
+            "{:?}",
+            outcome.stderr
+        );
+    }
     assert!(
         builtin.stderr[0].contains("cannot be listed"),
         "{:?}",
         builtin.stderr
-    );
-    assert_eq!(
-        project.status,
-        crate::exit::ExitStatus::Failed,
-        "{:?}",
-        project.stderr
     );
 }

@@ -218,23 +218,32 @@ struct SheetLayouts {
 /// built-ins. A template neither holds (an open library's in the app, a
 /// typo, a deleted file) is not guessed: that sheet has no border or title
 /// block to check, and a note names the sheet and the id, once each, in path
-/// order, so a CI run never skips those checks silently. A note on a template
-/// file no sheet is left without (a duplicate id, an unused broken file, a
-/// folder that cannot be listed) skips no check.
+/// order, so a CI run never skips those checks silently. A project file may
+/// replace a built-in of its id, so a sheet naming the stem of a file that
+/// could not be read, or any template when the folder cannot be listed, may
+/// be checked on a frame that is not the design's: that counts as skipped
+/// too (fail closed). A duplicate id (the first file wins) and a broken file
+/// no sheet names skip no check.
 fn erc_layouts(
     files: &dyn ProjectFiles,
     dir: &Path,
     sheets: &HashMap<PathBuf, SchematicSheet>,
     notes: &mut Vec<String>,
 ) -> SheetLayouts {
-    let frames = crate::frames::read_project_frames(files, dir, sheets, "ERC", notes);
+    let read = crate::frames::read_frames_checked(files, dir, sheets, "ERC", notes);
+    let frame_unsure = read.listing_failed
+        || sheets.values().any(|sheet| {
+            (sheet.page_template.as_deref())
+                .is_some_and(|id| read.unread_stems.iter().any(|stem| stem == id))
+        });
+    let frames = read.frames;
     let mut unfound: Vec<(&PathBuf, &str)> = sheets
         .iter()
         .filter(|(_, sheet)| frames.known_for_sheet(sheet).is_none())
         .filter_map(|(path, sheet)| Some((path, sheet.page_template.as_deref()?)))
         .collect();
     unfound.sort();
-    let frames_skipped = !unfound.is_empty();
+    let frames_skipped = frame_unsure || !unfound.is_empty();
     notes.extend(unfound.into_iter().map(|(path, id)| {
         format!(
             "ERC: sheet {} names frame template '{id}', which batch cannot find; \

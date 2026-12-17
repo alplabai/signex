@@ -104,16 +104,19 @@ says so:
   build does not know;
 - saved channel naming it cannot read (the project-wide net-name checks are
   left out);
-- a sheet that draws on a frame template batch cannot find, read or list
-  (that sheet's border and title-block checks are left out, see "ERC layout
-  rules").
+- a sheet that draws on a frame template batch cannot find (that sheet's
+  border and title-block checks are left out, see "ERC layout rules");
+- a frame batch cannot be sure of: a project template file may replace a
+  built-in of the same id, as in the app, so a sheet that names the file
+  stem of a template file that cannot be read, or any sheet that names a
+  template while the frame folder cannot be listed, may be checked on a frame
+  that is not the design's. The run fails closed on these.
 
-A frame template note that leaves no sheet without its frame is said on
-standard error and is no gap: a second file with an id an earlier file has
-(the first is used), a broken file no sheet draws on, or a frame folder that
-cannot be listed while every sheet draws on a built-in template. Here `erc`
-is narrower than an Export Job's Validate, which counts every ERC note as an
-error (docs/DECISIONS.md, 2026-12-12, #3887); Validate is unchanged.
+A frame template note that leaves every sheet its frame is said on standard
+error and is no gap: a second file with an id an earlier file has (the first
+is used, as in the app), or a broken file whose stem no sheet names. Here
+`erc` is narrower than an Export Job's Validate, which counts every ERC note
+as an error (docs/DECISIONS.md, 2026-12-12, #3887); Validate is unchanged.
 
 `bom` gaps, each named on the last line:
 
