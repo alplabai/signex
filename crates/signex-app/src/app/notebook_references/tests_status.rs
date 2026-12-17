@@ -15,7 +15,7 @@ use signex_types::schematic::{
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::{add_project, app_workspace};
 use crate::app::selection_request::SelectionRequest;
-use crate::app::{Message, Signex};
+use crate::app::{Message, Signex, UiMsg};
 use crate::dock::DockMessage;
 use crate::panels::annotations::{NotebookFile, NotebookScan};
 use crate::panels::{AnnotationsMsg, PanelMsg};
@@ -339,4 +339,20 @@ fn a_notebook_read_that_lands_works_the_segment_out_again() {
         kept_selection(&app, window).as_deref(),
         Some("Selected R7 · 1 notebook block")
     );
+}
+
+/// #3470: a language switch works the segment out again in the new
+/// language; nothing else about the sheet changed.
+#[test]
+fn a_language_switch_works_the_segment_out_again() {
+    let (mut app, window) = app();
+    select(&mut app, R7);
+    let _ = app.update(Message::noop());
+    assert_eq!(kept_selection(&app, window).as_deref(), Some(SELECTED_R7));
+
+    let pseudo = signex_i18n::LanguagePref::Locale("en-XA".to_owned());
+    let _ = app.update(Message::Ui(UiMsg::LanguageChanged(pseudo)));
+    let kept = kept_selection(&app, window).expect("still R7's blocks");
+    assert_ne!(kept, SELECTED_R7, "in the new language");
+    assert!(kept.contains("R7"), "{kept}");
 }

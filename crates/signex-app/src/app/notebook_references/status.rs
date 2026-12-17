@@ -40,6 +40,8 @@ struct Stamp {
     marks: Arc<NotebookBadges>,
     hidden: bool,
     target: Option<ProjectId>,
+    /// The catalog the text was rendered in; a language switch replaces it.
+    i18n: Arc<I18n>,
 }
 
 /// [`Stamp`] as it is now, borrowed, so an unchanged window costs no
@@ -52,6 +54,7 @@ struct Inputs<'a> {
     marks: &'a Arc<NotebookBadges>,
     hidden: bool,
     target: Option<ProjectId>,
+    i18n: &'a Arc<I18n>,
 }
 
 impl Inputs<'_> {
@@ -67,6 +70,7 @@ impl Inputs<'_> {
             && Arc::ptr_eq(self.marks, &held.marks)
             && self.hidden == held.hidden
             && self.target == held.target
+            && Arc::ptr_eq(self.i18n, &held.i18n)
     }
 
     fn to_stamp(&self) -> Stamp {
@@ -78,6 +82,7 @@ impl Inputs<'_> {
             marks: Arc::clone(self.marks),
             hidden: self.hidden,
             target: self.target,
+            i18n: Arc::clone(self.i18n),
         }
     }
 }
@@ -93,15 +98,15 @@ impl Signex {
     /// sheet's revision or placement, its selection or the notebook read
     /// changed. Runs after every message.
     pub(crate) fn sync_notebook_status(&mut self) {
-        let mut windows: Vec<iced::window::Id> = self.ui_state.windows.keys().copied().collect();
-        if let Some(main) = self.ui_state.main_window_id
-            && !windows.contains(&main)
-        {
-            windows.push(main);
-        }
+        let main = self.ui_state.main_window_id;
         let mut held = std::mem::take(&mut self.ui_state.annotations.status_bars);
-        held.retain(|window, _| windows.contains(window));
-        for window in windows {
+        let windows = &self.ui_state.windows;
+        held.retain(|window, _| Some(*window) == main || windows.contains_key(window));
+        let others = windows
+            .keys()
+            .copied()
+            .filter(|window| Some(*window) != main);
+        for window in main.into_iter().chain(others) {
             let inputs = self.notebook_status_inputs(window);
             if held
                 .get(&window)
@@ -134,6 +139,7 @@ impl Signex {
             marks: &state.badge_marks,
             hidden: state.badges_hidden,
             target: state.target.as_ref().map(|target| target.0),
+            i18n: &self.ui_state.i18n,
         }
     }
 
