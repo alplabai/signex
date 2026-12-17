@@ -73,7 +73,13 @@ pub(crate) struct Shown<'a> {
 
 pub(crate) fn shown<'a>(state: &'a LibraryState, favorite: &'a FavoriteComponent) -> Shown<'a> {
     let key = &favorite.key;
-    let live = state.library_at(&key.library_path).and_then(|lib| {
+    // A library reopened under another spelling of its path still lists
+    // the row (#3549).
+    let library = state.library_at(&key.library_path).or_else(|| {
+        (state.open_libraries.iter())
+            .find(|lib| crate::fonts::is_same_library_file(&lib.root, &key.library_path))
+    });
+    let live = library.and_then(|lib| {
         let row = lib
             .tables
             .get(&key.table)?

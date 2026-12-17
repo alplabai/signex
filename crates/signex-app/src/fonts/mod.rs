@@ -788,8 +788,8 @@ pub(crate) use prefs_file::PrefsIoHold;
 /// tree goes through (#594). Imported here rather than re-exported —
 /// the sibling modules pick it up through their own `use super::*;`.
 use prefs_file::{
-    read_token_pref, try_update_prefs_json, update_prefs_json, update_prefs_json_checked,
-    write_pref_value,
+    isolated_prefs_path_for_test, read_token_pref, try_update_prefs_json, update_prefs_json,
+    update_prefs_json_checked, write_pref_value,
 };
 
 #[cfg(feature = "__internal_tests")]

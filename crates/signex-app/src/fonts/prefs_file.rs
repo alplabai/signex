@@ -285,6 +285,21 @@ pub fn prefs_file_path() -> PathBuf {
     super::prefs_path()
 }
 
+/// A prefs file no other store of the process writes or reads, for a
+/// store that saves one key under the test redirect: a new folder per
+/// call, named after `what`, under the system temp folder (created by the
+/// first write). The board corner and favorites stores share it (#3549).
+pub(super) fn isolated_prefs_path_for_test(what: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "signex-test-{what}-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    dir.join("prefs.json")
+}
+
 /// Test hook (#2493): put `bytes` at the shared prefs path, or remove the
 /// file for `None`, under the lock every load -> mutate -> write takes, by
 /// atomic rename. A test that seeds or restores the whole file with a plain
