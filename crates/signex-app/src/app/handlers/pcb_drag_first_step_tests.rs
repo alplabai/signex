@@ -7,7 +7,7 @@ use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::pcb_placement_window_tests::board;
-use crate::app::{EditMsg, Message, Signex};
+use crate::app::{EditMsg, Message, Signex, land_board_work};
 use crate::pcb_canvas::PcbCanvasMsg;
 use crate::test_gui::Scene;
 
@@ -122,6 +122,7 @@ fn the_kept_fills_equal_a_full_fill_through_drag_drop_undo_and_redo() {
     let mut scene = Scene::new();
     scene.open_board("poured.snxpcb", &poured_board());
     let (mut app, _dir) = scene.into_parts();
+    land_board_work(&mut app);
     assert_full_fills(&app, "opening");
     let (from, to) = (Point::new(8.0, 10.0), Point::new(25.0, 10.0));
     let _ = app.update(Message::PcbCanvas(PcbCanvasMsg::FootprintDragged {
@@ -137,15 +138,18 @@ fn the_kept_fills_equal_a_full_fill_through_drag_drop_undo_and_redo() {
     }));
     let moved = app.active_pcb().expect("the board").footprints[0].position;
     assert_ne!(moved, Point::new(10.0, 10.0), "the drop moved U1");
+    land_board_work(&mut app);
     assert_full_fills(&app, "the drop");
     let _ = app.update(Message::Edit(EditMsg::Undo));
     let back = app.active_pcb().expect("the board").footprints[0].position;
     assert_eq!(back, Point::new(10.0, 10.0), "undo put U1 back");
+    land_board_work(&mut app);
     assert_full_fills(&app, "undo");
     let _ = app.update(Message::Edit(EditMsg::Redo));
     assert_eq!(
         app.active_pcb().expect("the board").footprints[0].position,
         moved
     );
+    land_board_work(&mut app);
     assert_full_fills(&app, "redo");
 }

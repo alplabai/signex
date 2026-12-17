@@ -358,6 +358,9 @@ impl Signex {
         {
             return;
         }
+        // A board just opened may warn about its oversize text again, as a
+        // sheet does (#2728).
+        crate::oversize_text::rearm_warning();
         // An earlier run's recovery copy of this board (#1185): hold
         // autosave back and let `update` start the check, as for a sheet.
         self.document_state.autosave.begin_check(&path);

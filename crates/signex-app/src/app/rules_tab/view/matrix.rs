@@ -15,6 +15,7 @@ use signex_types::coord::Unit;
 use signex_widgets::constraint_grid::{
     GridMetrics, GridStyle, MatrixText, PairClearance, cell_text, matrix_view, mirror_swatch,
 };
+use signex_widgets::numpad_point::numpad_point;
 use signex_widgets::{Label, LengthFormat, button, text, text_input, tooltip};
 
 use super::{Frame, SP, TS, up};
@@ -395,7 +396,8 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
             .spacing(SP.s)
             .align_y(Alignment::Center)
             .push(label)
-            .push(input.boxed())
+            // The keypad's decimal key types `.` on a comma layout (#2182).
+            .push(numpad_point(input.boxed()))
             .push(clear),
     )
     // The pair label on the pinned row's fill takes its ink.
@@ -483,7 +485,8 @@ fn pour_row<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         .spacing(SP.s)
         .align_y(Alignment::Center)
         .push(label.boxed())
-        .push(input.boxed())
+        // The keypad's decimal key types `.` on a comma layout (#2182).
+        .push(numpad_point(input.boxed()))
         .push(clear)
         .boxed()
 }

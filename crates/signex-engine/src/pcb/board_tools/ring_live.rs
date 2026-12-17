@@ -104,7 +104,9 @@ fn changed_nets(board: &PcbBoard, patches: &[BoardPatch]) -> Option<BTreeSet<u32
             | K::OptionsChanged
             | K::ItemsLockSet
             | K::GraphicsChanged
-            | K::PanelChanged => {}
+            | K::PanelChanged
+            // A whole board put back is the state it held, rings and all.
+            | K::BoardReplaced => {}
         }
     }
     Some(nets)

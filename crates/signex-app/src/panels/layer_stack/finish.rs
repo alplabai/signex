@@ -16,6 +16,7 @@ use signex_types::pcb_stack::{
     StackLayerKind, SurfaceFinish,
 };
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
+use signex_widgets::numpad_point::numpad_point;
 use signex_widgets::segmented::segmented_disabled;
 use signex_widgets::{Label, segmented, text, text_input};
 
@@ -377,7 +378,8 @@ fn over_laminate<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Eleme
             .on_submit(submitted);
     }
     let label = unit_label(&ctx.i18n, ids::PCB_STACK_FINISH_OVER_LAMINATE, unit);
-    setting(ctx, label, input.boxed())
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    setting(ctx, label, numpad_point(input.boxed()))
 }
 
 /// The via plating thickness (#2587), typed and applied with Enter. Empty,
@@ -420,7 +422,8 @@ fn plating<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a,
             .on_submit(submitted);
     }
     let label = unit_label(&ctx.i18n, ids::PCB_STACK_FINISH_PLATING, unit);
-    setting(ctx, label, input.boxed())
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    setting(ctx, label, numpad_point(input.boxed()))
 }
 
 /// The first Solder Mask row's thickness and Dk, edited in Stack.

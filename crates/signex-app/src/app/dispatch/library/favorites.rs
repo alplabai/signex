@@ -1,55 +1,72 @@
 //! The Favorites panel and the star on a Components panel row (#3504):
-//! applies a message and writes a changed list off the UI thread through
-//! the ordered prefs write. Starring is a user preference, not an edit of
+//! applies a message and merges each star or unstar into the saved list
+//! off the UI thread (#3549). Starring is a user preference, not an edit of
 //! a document, so it is not an undo step (Caner, 2026-12-03).
 
 use super::*;
 
-use crate::fonts::FavoriteComponent;
+use crate::fonts::{FavoriteComponent, FavoriteEdit};
 use crate::library::messages::FavoritesMsg;
 use crate::library::state::ComponentsPanelRowKey;
 
 impl Signex {
     pub(super) fn handle_favorites(&mut self, msg: FavoritesMsg) -> Task<Message> {
-        let favorites = &mut self.library.components_panel.favorites;
         match msg {
             FavoritesMsg::StarToggled(key) => {
-                if favorites.remove(&key) {
-                    return self.save_favorites();
+                let fold = self.identity_fold_for(&key.library_path);
+                let favorites = &mut self.library.components_panel.favorites;
+                if favorites.remove(&key, fold) {
+                    return self.save_favorite_edit(FavoriteEdit::Unstarred { key, fold });
                 }
                 // Only a row a loaded library lists can be starred.
                 let Some(favorite) = self.favorite_of_listed_row(key) else {
                     return Task::none();
                 };
-                self.library.components_panel.favorites.toggle(favorite);
-                self.save_favorites()
+                self.library
+                    .components_panel
+                    .favorites
+                    .toggle(favorite.clone(), fold);
+                self.save_favorite_edit(FavoriteEdit::Starred { favorite, fold })
             }
             FavoritesMsg::RemoveClicked(key) => {
-                if favorites.remove(&key) {
-                    self.save_favorites()
+                let fold = self.identity_fold_for(&key.library_path);
+                let favorites = &mut self.library.components_panel.favorites;
+                if favorites.remove(&key, fold) {
+                    self.save_favorite_edit(FavoriteEdit::Unstarred { key, fold })
                 } else {
                     Task::none()
                 }
             }
             FavoritesMsg::QueryChanged(query) => {
-                favorites.query = query;
+                self.library.components_panel.favorites.query = query;
                 Task::none()
             }
             FavoritesMsg::GroupToggled => {
+                let favorites = &mut self.library.components_panel.favorites;
                 favorites.folded = !favorites.folded;
                 Task::none()
             }
             FavoritesMsg::RowEntered(key) => {
-                favorites.hovered = Some(key);
+                self.library.components_panel.favorites.hovered = Some(key);
                 Task::none()
             }
             FavoritesMsg::RowExited(key) => {
+                let favorites = &mut self.library.components_panel.favorites;
                 if favorites.hovered.as_ref() == Some(&key) {
                     favorites.hovered = None;
                 }
                 Task::none()
             }
         }
+    }
+
+    /// Note the identity rule (`identity_fold_for`) of every open library's
+    /// path for the Favorites views, which cannot ask it (#3549).
+    pub(crate) fn note_favorite_folds(&mut self) {
+        let folds = (self.library.open_libraries.iter())
+            .map(|lib| (lib.root.clone(), self.identity_fold_for(&lib.root)))
+            .collect();
+        self.library.components_panel.favorites.library_folds = folds;
     }
 
     /// The favorite for `key` with its part number and library name now,
@@ -68,10 +85,11 @@ impl Signex {
         })
     }
 
-    /// Write the list to the app's store off the UI thread.
-    fn save_favorites(&self) -> Task<Message> {
-        let favorites = &self.library.components_panel.favorites;
-        crate::fonts::save_favorites(favorites.store.clone(), favorites.list.clone())
+    /// Merge one star or unstar into the app's store off the UI thread, so
+    /// the stars another running Signex saved stay (#3549).
+    fn save_favorite_edit(&self, edit: FavoriteEdit) -> Task<Message> {
+        let store = self.library.components_panel.favorites.store.clone();
+        crate::fonts::save_favorite_edit(store, edit)
     }
 }
 

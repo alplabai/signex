@@ -88,9 +88,13 @@ impl SchematicCanvas<'_> {
         let first = zoomed && drag.first_zoom();
         let outside = cursor.position_in(bounds).is_none();
 
-        let tracked = self
-            .update_cursor_moved(state, bounds, cursor)
-            .and_then(|action| action.into_inner().0);
+        let (tracked, redraw) = match self.update_cursor_moved(state, bounds, cursor) {
+            Some(action) => {
+                let (message, redraw, _) = action.into_inner();
+                (message, redraw)
+            }
+            None => (None, iced::window::RedrawRequest::Wait),
+        };
         // The first zoom counts as a view gesture. Off the canvas no hover
         // reports, so `ViewMoved` carries the new camera to the view.
         let message = match tracked {
@@ -98,8 +102,12 @@ impl SchematicCanvas<'_> {
             _ if first || (zoomed && outside) => Some(Message::CanvasEvent(CanvasEvent::ViewMoved)),
             other => other,
         };
+        // A hover held back to once a frame sends no message: the zoom step
+        // still needs its frame (#3975).
+        let wants_frame = zoomed || redraw != iced::window::RedrawRequest::Wait;
         Some(match message {
             Some(message) => canvas::Action::publish(message).and_capture(),
+            None if wants_frame => canvas::Action::request_redraw().and_capture(),
             None => canvas::Action::capture(),
         })
     }

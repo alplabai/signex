@@ -166,7 +166,10 @@ fn render() -> String {
          `net=<name>` (compared without case); without it they act on the net of\n\
          the selection or of what is under the cursor.\n\
          \n\
-         A point operand (`at`, `start`, `end`) also takes a pin reference\n\
+         A point operand (`at`, `start`, `end`) is one point in mm, written `x,y`\n\
+         (canonical), `(x,y)`, `[x,y]` or `[x y]`, spaces inside allowed; `;` is\n\
+         kept for a list of points. Rules in [CLI.md](CLI.md), \"Points\" (#2182).\n\
+         A point operand also takes a pin reference\n\
          `<designator>.<pin>` (`R1.2`) or `<sheet name>.<entry name>` (`Charger.SDA`):\n\
          the pin's tip, or the sheet entry's point, on the sheet the edit targets.\n\
          `place_wire`, `draw_wire`, `place_bus` and `draw_bus` check a run before it\n\

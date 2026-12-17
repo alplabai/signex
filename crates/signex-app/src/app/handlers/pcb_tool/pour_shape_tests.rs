@@ -5,16 +5,28 @@
 
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
 
-use super::form_tests::{form, panel};
+use super::form_tests::form;
 use super::pour_cut_tests::draw_pour;
-use super::tests::{app_with_board, board_of, click, escape, run, undo};
-use crate::app::Signex;
+use super::tests::{app_with_board, board_of, click, escape, run};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::{Signex, land_board_work};
 use crate::keymap::AppCommandId;
 use crate::panels::PcbPrimitiveMsg;
 use crate::panels::pcb_primitive_properties::{
     PcbPrimitiveFacts, PrimitiveField, PrimitiveTarget, ZoneFacts,
 };
+
+/// A panel edit, the board job it starts landed (#3984).
+fn panel(app: &mut Signex, msg: PcbPrimitiveMsg) {
+    super::form_tests::panel(app, msg);
+    land_board_work(app);
+}
+
+/// An undo, the board job it starts landed.
+fn undo(app: &mut Signex) {
+    super::tests::undo(app);
+    land_board_work(app);
+}
 
 fn area_panel(app: &Signex) -> ZoneFacts {
     match form(app) {
@@ -23,10 +35,13 @@ fn area_panel(app: &Signex) -> ZoneFacts {
     }
 }
 
-/// Draws the pour and picks it with a click inside it, off the track.
+/// Draws the pour and picks it with a click inside it, off the track; its
+/// fill landed.
 fn picked_pour(app: &mut Signex) -> PrimitiveTarget {
     draw_pour(app);
+    land_board_work(app);
     click(app, 5.0, 3.0);
+    land_board_work(app);
     area_panel(app).common.target
 }
 

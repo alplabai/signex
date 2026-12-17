@@ -401,6 +401,16 @@ released nothing. A write that fails, or is still running
 then, keeps the page's edits the same way and opens the Exit confirm instead
 of quitting, with Preferences left open if it was (#3325); the timeout also
 goes to the log. Discard All there quits without waiting for that write again.
+The main window stays usable during the wait, so the quit marks what is
+unsaved as the wait starts (`UiState::quit_wait_unsaved`: each file with its
+revision, each unsaved Component row with its edit count, working copy and
+typed text, and the sketch copy a board has not taken). When the write saves,
+an edit made since (a newly unsaved file, a moved revision, a Component row
+newly unsaved or edited further, a changed board sketch copy) opens the Exit
+confirm again; work unchanged since the mark is not asked about again, so
+Discard All does not loop (#3991). Before that check the resumed quit first
+commits a value still typed in a box and is held while a rename, delete or
+rewrite runs, as any quit is.
 While Preferences is open, a save that lands, Discard & Close or Reload from
 disk clears the kept draft. Once the main window has closed there is nobody to
 ask: a write that fails then is logged and Signex exits.

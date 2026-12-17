@@ -194,6 +194,9 @@ pub(crate) use state::ModalId;
 // The extension tests (#3034) build a sheet the way the app's own tests do.
 #[cfg(test)]
 pub(crate) use handlers::editing_commands::net_color_driver::add_sheet_with;
+// Tests that read a board's fills land its board job first (#3984).
+#[cfg(test)]
+pub(crate) use handlers::pcb_board_job_tests::land_board_work;
 pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
@@ -318,6 +321,7 @@ pub(crate) use state::WindowKind;
 pub use state::net_class_styles::{ResolveFailed, ResolvedStyles};
 pub use state::pcb_edit::{BoardEditError, CheckedStep};
 pub use state::project_case::CaseProbeOutcome;
+pub(crate) use state::project_case::undecided_identity_fold;
 pub use state::{
     CaseFold, DocumentState, DocumentViewState, InteractionState, KeymapRecorderState,
     KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex,

@@ -170,11 +170,9 @@ impl Signex {
             return Task::none();
         };
         let generation = session.cycle_lighting();
-        // Built inside the future: `sleep` needs the runtime the task runs on.
-        Task::perform(
-            async { tokio::time::sleep(LIGHTING_TOAST).await },
-            move |()| board_3d_message(Board3dMsg::LightingToastExpired(generation)),
-        )
+        Task::perform(crate::io_ports::sleep(LIGHTING_TOAST), move |()| {
+            board_3d_message(Board3dMsg::LightingToastExpired(generation))
+        })
     }
 
     /// A frame was drawn: the flip moves on, and a screenshot waiting for a

@@ -490,6 +490,12 @@ fn board_layers(layers: &[LayerId]) -> Result<Vec<String>, FootprintResolveError
     Ok(out.into_iter().map(pcb_layer_token).collect())
 }
 
+/// The board layers one library pad layer token names, by the table a board
+/// footprint is resolved with (#3994); empty for a token it does not know.
+pub fn layer_token_board_layers(token: &str) -> Vec<PcbLayer> {
+    pcb_layers(token).unwrap_or_default()
+}
+
 /// The board layers one library layer token names. A board token
 /// (`TopCopper`) reads as itself; the library editor's tokens (`F.Cu`,
 /// `*.Mask`, `In2.Cu`) and the named tokens the stock library uses

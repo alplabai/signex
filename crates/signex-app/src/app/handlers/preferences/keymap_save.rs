@@ -302,7 +302,7 @@ impl Signex {
                     format!(
                         "{}. Reload from disk loads it and drops these edits; to keep them, \
                          Export\u{2026} each profile you changed first, then Import\u{2026} it \
-                         after the reload",
+                         after the reload.",
                         ProfileLoadError::ChangedOnDisk
                     ),
                 )

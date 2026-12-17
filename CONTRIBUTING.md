@@ -302,6 +302,31 @@ main     ← stable releases only (protected, requires PR + approval)
    ([Claiming an issue](#claiming-an-issue), step 3)
 8. Push and open a PR against `trunk`, with `Closes #N` in the body
 
+### Batch PRs: one record per issue
+
+A PR that closes more than one issue (a batch) carries, in its body, one row
+per issue in the **Per-issue record** table of the PR template (#3337). A
+reader later has to tell from the PR which issue touched what and which issue
+allowed each behaviour change; the changelog fragments describe the change for
+users and do not answer that.
+
+| Column | What goes in it |
+|---|---|
+| **Issue** | `#N`, one row per issue. A `Closes #N` line for each one stays in the body too. |
+| **Where it touches** | The crates, modules and files the issue changed, or the editor area (schematic, PCB, footprint, library, app shell) when the list is long. |
+| **Behaviour changes** | Every existing behaviour the issue changes or removes: a test assertion, a menu, keymap or command row, a documented decision, a default value. Name the issue comment or `docs/DECISIONS.md` row that allows each one. Write "None" when there are none. |
+| **Tests** | The tests that pin the new behaviour, by name. |
+
+Review checks the table against the diff: a changed file or a changed
+assertion that no row explains is a review finding. A behaviour change a
+maintainer decided also gets its own row in
+[`docs/DECISIONS.md`](docs/DECISIONS.md) (a new row that names the row it
+changes, as the log's header says; the old row only gains a "superseded by"
+note), and the area's doc is updated in the same PR, as for any other PR.
+
+A PR that closes one issue can keep the plain **Changes** list; the table is
+for batches.
+
 ### Changelog fragments
 
 Do **not** edit `CHANGELOG.md` in a PR: every merge would make every other open
@@ -437,6 +462,8 @@ In short:
   `cfg(target_os)` code), add the label, then "Re-run all jobs" (or push).
 - PRs merge through the **merge queue**, which squashes: one logical change,
   one commit.
+- A merge waits until the trunk run of the previous merge has finished
+  green, so a red trunk is always traced to one merge (#3337).
 
 ## Good First Issues
 

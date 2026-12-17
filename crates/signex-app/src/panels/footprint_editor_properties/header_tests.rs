@@ -280,7 +280,7 @@ fn an_smd_pad_shows_its_own_layer_and_no_pad_stack() {
             "X / Y (mm)",
             "3.000",
             "0.000",
-            "Pad Features",
+            "PAD FEATURES",
         ],
         &[
             "PAD STACK",
@@ -485,7 +485,7 @@ fn pad_features_open_on_their_header() {
     edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
     click(
         &mut app,
-        "Pad Features",
+        "PAD FEATURES",
         |m| matches!(m, PanelMsg::ToggleSection(key) if key == "fp_pad_features_open"),
     );
     assert_shows(
@@ -753,5 +753,151 @@ fn the_mask_caption_drops_under_its_label_in_a_narrow_dock() {
     assert!(
         caption.x + caption.width > label.x + label.width,
         "still at the right: {label:?} {caption:?}"
+    );
+}
+
+/// An app with a stock footprint open in an editor tab, as the stock library
+/// writes it (native layer names), and pad `idx` selected on the canvas.
+fn stock_footprint_with_pad_selected(text: &str, idx: usize) -> Signex {
+    let path = PathBuf::from(PATH);
+    let file = FootprintFile::from_toml_str(text).expect("the stock footprint parses");
+    let editor = FootprintDocument::new(path.clone(), file);
+    let (mut app, _task) = Signex::new();
+    app.document_state
+        .footprint_editors
+        .insert(path.clone(), editor);
+    app.document_state.tabs.push(TabInfo {
+        title: "stock".into(),
+        path: path.clone(),
+        project_id: None,
+        kind: TabKind::FootprintEditor(path),
+    });
+    app.document_state.active_tab = 0;
+    edit(&mut app, FootprintEditorMsg::SelectPad(Some(idx)));
+    app
+}
+
+/// PinHeader-1x02-P2.54mm: through-hole pads on
+/// `Top Layer|Bottom Layer|Top Solder|Bottom Solder`.
+const STOCK_PIN_HEADER: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/stock-library/footprints/01a229f1-286f-763d-91e3-931ac2189254.snxfpt"
+));
+
+/// SOIC-8: SMD pads on `Top Layer|Top Solder|Top Paste`.
+const STOCK_SOIC_8: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/stock-library/footprints/019df45d-af5f-7bb0-914a-26b538180e51.snxfpt"
+));
+
+/// #3994: a stock through-hole pad named with the native layer names reads
+/// Multi-Layer and Through-hole, with its pad stack and hole, not the SMD
+/// state a `*.`/`B.` prefix test gave it.
+#[test]
+fn a_stock_through_hole_pad_reads_multi_layer_and_through_hole() {
+    let app = stock_footprint_with_pad_selected(STOCK_PIN_HEADER, 0);
+    let ctx = panel_ctx(&app);
+    let pad = ctx.selected_pad.as_ref().expect("pad 1 is selected");
+    assert_eq!(pad.kind, PadKind::Tht);
+    assert_eq!(pad.side, PadSide::All);
+    assert_eq!(shown(&ctx), heading("Pad 1", "Through-hole", "1 of 2 pads"));
+    assert_shows(
+        &pad_texts(&app),
+        &["Through-hole", "Multi-Layer", "PAD STACK", "HOLE DETAILS"],
+        &["PAD · TOP LAYER", "Top Paste"],
+    );
+}
+
+/// #3994: a stock SMD pad named with the native layer names still reads Top.
+#[test]
+fn a_stock_smd_pad_still_reads_top_layer() {
+    let app = stock_footprint_with_pad_selected(STOCK_SOIC_8, 0);
+    let ctx = panel_ctx(&app);
+    let pad = ctx.selected_pad.as_ref().expect("pad 1 is selected");
+    assert_eq!(pad.side, PadSide::Top);
+    assert_eq!(shown(&ctx), heading("Pad 1", "SMD", "1 of 8 pads"));
+}
+
+/// #3994: the pad side reads the editor's names and the stock library's
+/// alike; a bottom pad named natively is Bottom, not Top.
+#[test]
+fn the_pad_side_reads_editor_and_native_layer_names_alike() {
+    use crate::library::editor::footprint::EditorPad;
+    use signex_library::LayerId;
+    let side_of = |names: &[&str]| {
+        let mut pad = EditorPad::new_default("1".into(), (0.0, 0.0));
+        pad.layers = names.iter().map(|n| LayerId::new(*n)).collect();
+        pad.pad_side()
+    };
+    assert_eq!(side_of(&["F.Cu", "F.Mask", "F.Paste"]), PadSide::Top);
+    assert_eq!(side_of(&["B.Cu", "B.Mask", "B.Paste"]), PadSide::Bottom);
+    assert_eq!(side_of(&["*.Cu", "F.Mask", "B.Mask"]), PadSide::All);
+    assert_eq!(
+        side_of(&["Top Layer", "Top Solder", "Top Paste"]),
+        PadSide::Top
+    );
+    assert_eq!(
+        side_of(&["Bottom Layer", "Bottom Solder", "Bottom Paste"]),
+        PadSide::Bottom
+    );
+    assert_eq!(
+        side_of(&["Top Layer", "Bottom Layer", "Top Solder", "Bottom Solder"]),
+        PadSide::All
+    );
+    assert_eq!(side_of(&["Multi-Layer"]), PadSide::All);
+}
+
+/// The texts of the Pad Properties view laid out at a dock's width, with
+/// their bounds and without Fluent's isolation marks.
+fn laid_out_pad_texts(app: &Signex) -> Vec<crate::layout_probe::LaidOutText> {
+    crate::layout_probe::lay_out_texts(view(app), DOCK)
+        .into_iter()
+        .map(|mut t| {
+            t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
+            t
+        })
+        .collect()
+}
+
+/// #3995, mockup row 125: the paste and solder mask Expansion rows start
+/// under their header's label, not at the section's edge.
+#[test]
+fn the_paste_and_mask_expansions_sit_under_their_header_label() {
+    let mut app = app_with_eight_pads();
+    edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
+    let texts = laid_out_pad_texts(&app);
+    let header = crate::layout_probe::find(&texts, "Top Solder mask")
+        .bounds
+        .x;
+    let expansions: Vec<f32> = texts
+        .iter()
+        .filter(|t| t.text == "Expansion")
+        .map(|t| t.bounds.x)
+        .collect();
+    assert!(!expansions.is_empty(), "{texts:#?}");
+    for x in expansions {
+        assert!(
+            (x - header).abs() <= 1.0,
+            "Expansion at {x}, header at {header}"
+        );
+    }
+}
+
+/// #3995, mockup row 125: the closed Pad Features header is the panel's
+/// small upper-case section header, the size of PAD · TOP LAYER's.
+#[test]
+fn pad_features_has_the_small_upper_case_section_header() {
+    let mut app = app_with_eight_pads();
+    edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
+    let texts = laid_out_pad_texts(&app);
+    let features = crate::layout_probe::find(&texts, "PAD FEATURES").bounds;
+    let section = crate::layout_probe::find(&texts, "PAD · TOP LAYER").bounds;
+    assert!(
+        (features.height - section.height).abs() <= 0.5,
+        "{features:?} against {section:?}"
+    );
+    assert!(
+        (features.x - section.x).abs() <= 0.5,
+        "{features:?} against {section:?}"
     );
 }

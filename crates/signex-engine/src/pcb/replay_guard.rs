@@ -330,7 +330,8 @@ fn targets_of(board: &PcbBoard, command: &BoardCommand) -> Option<Vec<Target>> {
         | C::RemoveGraphics { .. }
         | C::AddRoom { .. }
         | C::RestoreRoom { .. }
-        | C::PlaceRoom { .. } => return None,
+        | C::PlaceRoom { .. }
+        | C::ReplaceBoard { .. } => return None,
     })
 }
 

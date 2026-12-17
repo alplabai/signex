@@ -8,6 +8,7 @@ use std::path::Path;
 use signex_commands::catalog::MAX_TARGETS;
 use signex_i18n::{MessageId, RenderTranslatable, Translatable, ids};
 use signex_types::format::mm_as_stored_nm;
+use signex_types::typed_point::{PointRefused, is_bracketed_point, split_typed_point};
 use uuid::Uuid;
 
 use crate::app::document_ids::DocumentTarget;
@@ -86,6 +87,11 @@ pub enum ExpectedForm {
     Point,
     PointOrPinRef,
     PointInRange,
+    /// A typed point in none of the accepted forms (#2182): mismatched
+    /// brackets, a coordinate missing or extra, or two forms mixed.
+    PointForms,
+    /// A list of points (`;`) where one point is taken (#2182).
+    SinglePoint,
     RightAngle,
     Turn,
     PlainText,
@@ -103,10 +109,12 @@ pub enum ExpectedForm {
 impl ExpectedForm {
     /// Every form, for the catalog tests.
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::Point,
         Self::PointOrPinRef,
         Self::PointInRange,
+        Self::PointForms,
+        Self::SinglePoint,
         Self::RightAngle,
         Self::Turn,
         Self::PlainText,
@@ -127,6 +135,8 @@ impl ExpectedForm {
             Self::Point => ids::COMMAND_OPERAND_FORM_POINT,
             Self::PointOrPinRef => ids::COMMAND_OPERAND_FORM_POINT_OR_PIN_REF,
             Self::PointInRange => ids::COMMAND_OPERAND_FORM_POINT_IN_RANGE,
+            Self::PointForms => ids::COMMAND_OPERAND_FORM_POINT_FORMS,
+            Self::SinglePoint => ids::COMMAND_OPERAND_FORM_SINGLE_POINT,
             Self::RightAngle => ids::COMMAND_OPERAND_FORM_RIGHT_ANGLE,
             Self::Turn => ids::COMMAND_OPERAND_FORM_TURN,
             Self::PlainText => ids::COMMAND_OPERAND_FORM_PLAIN_TEXT,
@@ -261,7 +271,7 @@ impl CommandArgs {
             if values.insert(name.to_string(), value).is_some() {
                 return Err(OperandError::Duplicate(name.to_string()));
             }
-            texts.insert(name.to_string(), text.to_string());
+            texts.insert(name.to_string(), kept_text(operand, text));
         }
         if let Some(op) = schema
             .iter()
@@ -278,7 +288,8 @@ impl CommandArgs {
         })
     }
 
-    /// Each operand as the text it was given, by name.
+    /// Each operand as given, a bracketed point as its canonical `x,y`
+    /// (#2182), by name.
     pub(crate) fn operand_texts(&self) -> &BTreeMap<String, String> {
         &self.operands.texts
     }
@@ -352,18 +363,25 @@ fn parse_value(operand: &Operand, text: &str) -> Result<OperandValue, OperandErr
     if is_number && let Some(refused) = OperandError::comma_decimal(operand.name, text) {
         return Err(refused);
     }
+    // `x,y`, `(x,y)`, `[x,y]` or `[x y]` (#2182); anything else is a pin
+    // reference.
+    let is_coordinate = text.contains(',') || is_bracketed_point(text);
     match operand.kind {
         // A lone number (`1.5`) is a mistyped coordinate, not a pin reference.
-        OperandKind::Point if !text.contains(',') && is_number_pair(text.trim()) => {
+        OperandKind::Point if !is_coordinate && is_number_pair(text.trim()) => {
             Err(invalid(ExpectedForm::Point))
         }
-        OperandKind::Point if !text.contains(',') => {
+        OperandKind::Point if !is_coordinate => {
             pin_ref(text).ok_or_else(|| invalid(ExpectedForm::PointOrPinRef))
         }
         OperandKind::Point => {
-            let (x, y) = text
-                .split_once(',')
-                .ok_or_else(|| invalid(ExpectedForm::Point))?;
+            let (x, y) = match split_typed_point(text) {
+                Ok(pair) => pair,
+                Err(why) => {
+                    return bracketed_pin_ref(text)
+                        .ok_or_else(|| point_refused(operand.name, text, why));
+                }
+            };
             // A coordinate the document cannot store as nm would make it unsaveable.
             let storable = |n: Option<f64>| n.filter(|mm| mm_as_stored_nm(*mm).is_some());
             match (storable(number(x)), storable(number(y))) {
@@ -459,6 +477,42 @@ fn is_number_pair(text: &str) -> bool {
         || text.parse::<f64>().is_ok()
 }
 
+/// The text the Command Log and the journals keep for operand `text`: a
+/// point typed in a bracket form as its canonical `x,y` (#2182), anything
+/// else as given.
+fn kept_text(operand: &Operand, text: &str) -> String {
+    match split_typed_point(text) {
+        Ok((x, y)) if operand.kind == OperandKind::Point && is_bracketed_point(text) => {
+            format!("{x},{y}")
+        }
+        _ => text.to_string(),
+    }
+}
+
+/// The refusal of `got`, typed for point operand `operand`: a spaced pair
+/// with decimal commas gets the decimal reason, a list of points says one
+/// point is taken, any other malformed point names the accepted forms.
+fn point_refused(operand: &str, got: &str, why: PointRefused) -> OperandError {
+    let expected = match why {
+        PointRefused::CommaDecimal => {
+            return OperandError::CommaDecimal {
+                operand: operand.to_string(),
+                got: got.to_string(),
+            };
+        }
+        PointRefused::PointList => ExpectedForm::SinglePoint,
+        PointRefused::UnmatchedBrackets
+        | PointRefused::MissingCoordinate
+        | PointRefused::ExtraCoordinate
+        | PointRefused::MixedForm => ExpectedForm::PointForms,
+    };
+    OperandError::Invalid {
+        operand: operand.to_string(),
+        expected,
+        got: got.to_string(),
+    }
+}
+
 /// `<designator>.<pin>` or `<sheet name>.<entry name>`, split at the first `.`
 /// (an entry or pin name may contain a `.`, a designator or sheet name may
 /// not); neither side empty, no control characters. The value is trimmed; a
@@ -470,6 +524,25 @@ fn pin_ref(text: &str) -> Option<OperandValue> {
         designator: designator.to_string(),
         pin: pin.to_string(),
     })
+}
+
+/// [`pin_ref`] of a sheet or designator whose name opens with a bracket
+/// (`(PSU).VIN`, `[A].SDA`, `(old) PSU.VIN`): the text before the first `.`
+/// opens with a bracket that it also closes, round a non-empty name, and
+/// holds no other bracket or comma. A malformed point (`[5.08 10.16`,
+/// `[1.5]`, `(1.5 2)`) is not one: its bracket closes after the first `.`.
+fn bracketed_pin_ref(text: &str) -> Option<OperandValue> {
+    let (designator, _) = text.trim().split_once('.')?;
+    let close = match designator.chars().next()? {
+        '(' => ')',
+        '[' => ']',
+        _ => return None,
+    };
+    let (inside, after) = designator[1..].split_once(close)?;
+    let plain = |s: &str| !s.contains(['(', ')', '[', ']', ',']);
+    (!inside.trim().is_empty() && plain(inside) && plain(after))
+        .then(|| pin_ref(text))
+        .flatten()
 }
 
 /// `#rrggbb` or `rrggbb`: six hex digits, nothing else.

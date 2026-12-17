@@ -82,7 +82,9 @@ fn run_operation(
     }
 }
 
-/// Run the widget operations `task` asks for.
+/// Run the widget operations `task` asks for. It is polled inside a runtime,
+/// as the app polls it, so a worker or timer in the batch starts instead of
+/// panicking for want of a reactor under plain `cargo test` (#3992).
 fn run_operations(
     task: Task<Message>,
     ui: &mut UserInterface<'_, Message, iced::Theme, iced::Renderer>,
@@ -91,11 +93,20 @@ fn run_operations(
     let Some(mut stream) = iced_runtime::task::into_stream(task) else {
         return;
     };
-    while let Some(Some(action)) = stream.next().now_or_never() {
-        if let Action::Widget(operation) = action {
-            run_operation(operation, ui, renderer);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    {
+        let _inside = runtime.enter();
+        while let Some(Some(action)) = stream.next().now_or_never() {
+            if let Action::Widget(operation) = action {
+                run_operation(operation, ui, renderer);
+            }
         }
+        drop(stream);
     }
+    runtime.shutdown_background();
 }
 
 fn key_event(key: Key, text: Option<&str>) -> keyboard::Event {

@@ -246,6 +246,29 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
   group dropped come back with the symbols that use them.
 - A net-class pick on top does not block it: a pick changes no sheet object.
 
+## Reverting several steps together (#3918)
+
+```
+{"id": "revert", "args": {"document": "main.snxsch", "group": [7, 8], "allow_older": true}}
+```
+
+- `group` takes a JSON list of groups as well as one: a change and the
+  later steps that depend on it. A list of one is the same as that group.
+  A list needs `allow_older=true` (without it, nothing changes and the
+  reason says so); a group named twice or an empty list is refused.
+- The groups are taken back together as one new step under a new group on
+  every sheet of the groups (`Engine::sheet_without_steps`), labelled
+  "Agent: revert of <label>; <label>": one Ctrl+Z undoes it everywhere.
+  Each sheet takes back the groups on it, newest first. A group made on one
+  sheet is on `document`; the call names every sheet of the groups in
+  `document` and `documents`, and none other, as for one group.
+- Each group is judged as an older step is above, but only against the
+  later steps not in the list. A list that leaves out a dependent is
+  refused, nothing changes, and the reason names the blocking step as
+  above ("cannot be taken back with the groups listed").
+- The answer says `reverted`, the `groups` taken back, the new `step`, the
+  call's sheet's `revision` and, across sheets, `sheets`.
+
 ## Restoring revisions (#3894)
 
 ```
@@ -269,15 +292,28 @@ the documents of `revisions`, the one the request is about.
   new step under one group (`agent_edits/land.rs`), recorded as an agent
   step labelled "Agent: restore_revisions on <files>": one Ctrl+Z on any of
   them undoes it on all, and `revert` with the answered `group` takes it
-  back. A symbol or footprint file, a block diagram or a component row is
-  put back on its own, as one step of its own history that Undo reverses.
-  One call puts back sheets only, or one other document: an undo step does
-  not span a sheet and a library document. A board is refused for now: its
-  state at a revision could be had by running the inverse commands of the
-  newer steps on a copy, but no `BoardCommand` replaces the whole board as
-  one undo step to land it with, and adding one waits for the end of the
-  Community feature freeze (open for the maintainer). A project file is
-  refused too; its sheets are named instead.
+  back. A board, a symbol or footprint file, a block diagram or a component
+  row is put back on its own, as one step of its own history that Undo
+  reverses. One call puts back sheets only, or one other document: an undo
+  step does not span a sheet and a library document. A project file is
+  refused; its sheets are named instead.
+- **A board** (#3915). Its state at the revision is made by running the
+  undo steps of the newer steps, newest first, on a copy
+  (`BoardEngine::board_at_revision`), and lands as one board step,
+  `BoardCommand::ReplaceBoard`, labelled "Agent: restore_revisions on
+  <file>": the whole board is replaced under its own id, and no dimension
+  follows and no removed ring comes back in that step, since the board is a
+  state its history held. One Undo brings back what it replaced. Every view
+  of the board is refreshed as after an undo (canvas, ratsnest, pick index,
+  panels and undocked windows), and drafts typed over the old board are
+  dropped. The answer's `group` is `null`; the board's `revision` is its
+  revision after the step. It is refused, as for the other documents, while
+  it has unsaved changes without `allow_dirty`, a step the person can redo,
+  a lease or a read-only file, and also while the board's sketch is open on
+  it (the sketch would write its copy over the board put back) or the person
+  is busy on it (`Signex::person_busy_on_board`): a shape or route being
+  drawn or a placement paused, text typed into Properties or the Polygons
+  panel and not entered, or a move armed.
 - **Unsaved work is never replaced without asking.** A document with unsaved
   changes is refused, nothing changed, and the reason says to ask the person
   and call again with `allow_dirty=true`; the replaced state stays on the

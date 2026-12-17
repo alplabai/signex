@@ -23,10 +23,21 @@ const TEXT: &str = "SYSTEM_RESET_REQUEST_N";
 /// The label box a child process measured on `path`.
 fn measured_on(path: &str) -> String {
     let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args(["probe", "--exact", "--nocapture", "--test-threads=1"])
+        .args([
+            "headless_fonts::probe",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(PROBE_ENV, path)
         .output()
         .expect("run the probe");
+    // The child ran its probe: one test, not none (#3969).
+    let ran = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        ran.contains("ok. 1 passed;"),
+        "the probe ran no test:\n{ran}"
+    );
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "probe {path} failed:\n{stdout}");
     stdout

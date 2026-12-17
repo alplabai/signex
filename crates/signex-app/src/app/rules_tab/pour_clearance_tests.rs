@@ -177,3 +177,30 @@ fn a_comma_clearance_is_refused_with_the_reason() {
     }
     assert_eq!(parsed_mm("0.25"), Ok(Some(0.25)));
 }
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// Pour – Any value, as in the matrix's other clearance cells.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_pour_value() {
+    use crate::app::{Message, ProjectMsg};
+    use crate::keypad_probe::{keypad_decimal_in, last_typed};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_board(&dir);
+    show_matrix(&mut app, id);
+    app.rules_tab_mut(id).matrix_open = Some(("HV".into(), "LV".into()));
+    send(
+        &mut app,
+        RulesTabMsg::PourClearanceTyped {
+            project_id: id,
+            text: "77".into(),
+        },
+    );
+    let messages = keypad_decimal_in(|| app.view_rules_tab(id), Size::new(1400.0, 760.0), "77");
+    let typed = last_typed(messages, |m| match m {
+        Message::Project(ProjectMsg::Rules(RulesTabMsg::PourClearanceTyped { text, .. })) => {
+            Some(text)
+        }
+        _ => None,
+    });
+    assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
+}

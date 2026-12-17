@@ -215,6 +215,170 @@ fn the_view_size_does_not_change_a_placement() {
     assert_eq!(place(&r1, &camera, VIEW), place(&r1, &camera, small));
 }
 
+/// #2728: a flood of board texts past the glyph atlas limit spends the
+/// per-frame oversize budget, as sheet text does: at most the per-frame count
+/// is drawn as outlines, each cut to the length bound, and every text the
+/// atlas draws is still painted.
+#[test]
+fn board_text_past_the_atlas_spends_the_oversize_budget() {
+    use crate::oversize_text::MAX_OVERSIZE_TEXTS_PER_FRAME;
+
+    let camera = BoardCamera::default();
+    let at = camera.screen_to_world(Point::new(100.0, 100.0));
+    let em_px = 2.0 * ATLAS_TEXT_LIMIT_PX;
+    let large = FootprintTextInput {
+        size_mm: em_px * signex_types::font::mm_per_em(None) / camera.scale(),
+        ..text(&"W".repeat(1_000), [at.x, at.y])
+    };
+    let placed = place(&large, &camera, VIEW).expect("in view");
+    assert_eq!(
+        text_raster(placed.size_px, ATLAS_TEXT_LIMIT_PX),
+        TextRaster::Oversize,
+        "the large text is past the atlas and drawn"
+    );
+    let small = text("R1", [at.x, at.y]);
+    let texts: Vec<FootprintTextInput> = (0..200)
+        .map(|_| large.clone())
+        .chain((0..100).map(|_| small.clone()))
+        .collect();
+
+    let drawn = drawn_texts(&texts, &camera, VIEW);
+    let outlines: Vec<&str> = drawn
+        .iter()
+        .filter(|(text, ..)| text.content == large.content)
+        .map(|&(_, _, content)| content)
+        .collect();
+    assert_eq!(outlines.len(), MAX_OVERSIZE_TEXTS_PER_FRAME);
+    assert!(
+        outlines
+            .iter()
+            .all(|content| content.chars().count() < large.content.chars().count()),
+        "each outline text is cut to the length bound"
+    );
+    let atlas = drawn.iter().filter(|(text, ..)| text.content == "R1");
+    assert_eq!(atlas.count(), 100, "atlas text is not held to the budget");
+}
+
+/// A one-letter text `em_px` tall at `screen`, the content naming it.
+fn text_on_screen(
+    camera: &BoardCamera,
+    content: &str,
+    screen: Point,
+    em_px: f32,
+) -> FootprintTextInput {
+    let at = camera.screen_to_world(screen);
+    FootprintTextInput {
+        size_mm: em_px * signex_types::font::mm_per_em(None) / camera.scale(),
+        ..text(content, [at.x, at.y])
+    }
+}
+
+/// #2728: in a layer that reaches past the viewport, the oversize texts in
+/// the viewport claim the per-frame count before those in the pan margin,
+/// whatever their document order; the margin gets what is left, in order.
+#[test]
+fn board_texts_in_the_viewport_are_admitted_before_the_margin() {
+    use crate::oversize_text::MAX_OVERSIZE_TEXTS_PER_FRAME;
+
+    let camera = BoardCamera::default();
+    let em_px = 2.0 * ATLAS_TEXT_LIMIT_PX;
+    // How far a one-letter text's box reaches past its anchor (`extent`).
+    let reach = 2.0 * em_px;
+    let margin = 4.0 * reach;
+    let layer = Rectangle::new(
+        Point::new(-margin, -margin),
+        Size::new(VIEW.width + 2.0 * margin, VIEW.height + 2.0 * margin),
+    );
+    let in_margin = text_on_screen(&camera, "M", Point::new(-2.5 * reach, 300.0), em_px);
+    let in_view = text_on_screen(&camera, "V", Point::new(400.0, 300.0), em_px);
+    for text in [&in_margin, &in_view] {
+        let placed = place(text, &camera, layer).expect("in the layer");
+        assert_eq!(
+            text_raster(placed.size_px, ATLAS_TEXT_LIMIT_PX),
+            TextRaster::Oversize
+        );
+    }
+    let margin_count = MAX_OVERSIZE_TEXTS_PER_FRAME + 6;
+    let texts: Vec<FootprintTextInput> = std::iter::repeat_n(in_margin, margin_count)
+        .chain(std::iter::repeat_n(in_view, 3))
+        .collect();
+
+    let drawn = drawn_texts(&texts, &camera, layer);
+    let index_of = |drawn: &FootprintTextInput| {
+        texts
+            .iter()
+            .position(|text| std::ptr::eq(text, drawn))
+            .expect("a text of the list")
+    };
+    let views: Vec<usize> = drawn
+        .iter()
+        .filter(|(text, ..)| text.content == "V")
+        .map(|(text, ..)| index_of(text))
+        .collect();
+    assert_eq!(
+        views,
+        [margin_count, margin_count + 1, margin_count + 2],
+        "every text in the viewport is drawn"
+    );
+    let margins: Vec<usize> = drawn
+        .iter()
+        .filter(|(text, ..)| text.content == "M")
+        .map(|(text, ..)| index_of(text))
+        .collect();
+    let expected: Vec<usize> = (0..MAX_OVERSIZE_TEXTS_PER_FRAME - 3).collect();
+    assert_eq!(margins, expected, "the margin's first texts take the rest");
+}
+
+/// More oversize texts at the canvas's camera than one frame draws.
+fn oversize_flood(canvas: &PcbCanvas) -> Vec<FootprintTextInput> {
+    let camera = canvas.camera_ref();
+    let em_px = 2.0 * ATLAS_TEXT_LIMIT_PX;
+    let flood = text_on_screen(&camera, "W", Point::new(100.0, 100.0), em_px);
+    vec![flood; crate::oversize_text::MAX_OVERSIZE_TEXTS_PER_FRAME + 1]
+}
+
+/// Paint a flood of oversize texts on the main window's board, then paint
+/// it again at a new zoom; the Messages lines each paint added.
+fn flood_warnings(app: &mut crate::app::Signex, renderer: &iced::Renderer) -> [usize; 2] {
+    const SAID: &str = "oversize text than can be drawn";
+    let canvas = &mut app.interaction_state.pcb_canvas;
+    let texts = oversize_flood(canvas);
+    canvas.set_renderer_snapshot(Some(PcbSnapshot {
+        texts,
+        ..PcbSnapshot::default()
+    }));
+    let before = crate::diagnostics::logged_count(SAID);
+    let _ = canvas.board_texts(renderer, VIEW.size(), 1.0);
+    let first = crate::diagnostics::logged_count(SAID) - before;
+    let _ = canvas
+        .camera
+        .borrow_mut()
+        .zoom_by_factor(Point::ORIGIN, 1.05);
+    let before = crate::diagnostics::logged_count(SAID);
+    let _ = canvas.board_texts(renderer, VIEW.size(), 1.0);
+    [first, crate::diagnostics::logged_count(SAID) - before]
+}
+
+/// #2728: the oversize warning goes out once, not on every paint, and
+/// opening a board re-arms it as opening a sheet does: a flooded board
+/// opened after an earlier warning warns again.
+#[test]
+fn a_flooded_board_opened_after_a_warning_warns_again() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = crate::app::app_workspace(&dir.path().to_string_lossy(), &[]);
+    for name in ["first.snxpcb", "second.snxpcb"] {
+        let board: signex_types::pcb::PcbBoard =
+            serde_json::from_value(serde_json::json!({ "uuid": Uuid::now_v7() })).expect("a board");
+        app.open_pcb_tab(dir.path().join(name), name.into(), board);
+        assert_eq!(
+            flood_warnings(&mut app, &renderer),
+            [1, 0],
+            "{name}: one warning on its first capped paint, none on the next"
+        );
+    }
+}
+
 /// Trunk's texts: painted at the live camera into one frame of the canvas
 /// size, never kept.
 struct FreshTexts<'a>(&'a PcbCanvas);

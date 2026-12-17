@@ -184,7 +184,8 @@ fn silk_parts(segments: &[OutlineSegment], map: &Map, i18n: &I18n) -> Vec<Part> 
     parts
 }
 
-/// The dot on the outer side of pad 1, with its leader.
+/// The dot on the outer side of pad 1, with its leader up its outer side to
+/// the callout above the drawing, clear of the pads (mockup row 124).
 fn pin_one_parts(pads: &[PadOutlineSummary], map: &Map, i18n: &I18n) -> Vec<Part> {
     let Some(pad) = pads.iter().find(|pad| pad.number == "1") else {
         return Vec::new();
@@ -207,9 +208,11 @@ fn pin_one_parts(pads: &[PadOutlineSummary], map: &Map, i18n: &I18n) -> Vec<Part
         ),
         Part::leader(Leader {
             at: center,
-            label_at: Point::new(center.x + run, center.y - LEADER_RUN),
+            // Above the drawing's top edge (`map.origin.y`), on the outer
+            // side, so neither the line nor the label crosses a pad.
+            label_at: Point::new(center.x + run, map.origin.y - LEADER_RUN),
             label: t!(i18n, ids::EDITORS_FP_PROPS_ILLUSTRATION_PIN_ONE).into(),
-            anchor: if is_left { Anchor::End } else { Anchor::Start },
+            anchor: if is_left { Anchor::Start } else { Anchor::End },
         }),
     ]
 }

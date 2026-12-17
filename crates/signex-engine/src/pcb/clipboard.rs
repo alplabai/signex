@@ -27,7 +27,7 @@ mod anchors;
 mod layers;
 
 use anchors::{item_anchors, lands_on_its_kind};
-use layers::{first_missing, item_layers};
+use layers::{first_missing, footprint_layers, item_layers};
 
 /// Footprints (with their pads), tracks, vias and the other board items
 /// copied from a board.
@@ -220,9 +220,10 @@ impl BoardClipboard {
     /// a leader's object: any pasted item, part, track and via included)
     /// when that is pasted with it, and nothing otherwise.
     ///
-    /// Refused whole when an item is on a copper layer `target` does not
-    /// have, as the command refuses any other item it cannot add: saved
-    /// there, the item would be on a layer nothing shows.
+    /// Refused whole when an item (a footprint by its own layer, a pad's or
+    /// a drawing's) is on a copper layer `target` does not have, as the
+    /// command refuses any other item it cannot add: saved there, the item
+    /// would be on a layer nothing shows.
     pub fn paste_command(
         &self,
         target: &PcbBoard,
@@ -361,12 +362,14 @@ impl BoardClipboard {
     }
 
     /// The first copper layer an item of the copy is on that `target` does
-    /// not have.
+    /// not have; for a footprint, its own layer, its pads' and its copper
+    /// drawings' (#3549).
     fn missing_layer(&self, target: &PcbBoard) -> Option<&str> {
+        let footprints = self.footprints.iter().flat_map(footprint_layers);
         let others = self.others.iter().flat_map(item_layers);
         let tracks = self.segments.iter().map(|segment| segment.layer.as_str());
         let vias = (self.vias.iter()).flat_map(|via| via.layers.iter().map(String::as_str));
-        first_missing(target, others.chain(tracks).chain(vias))
+        first_missing(target, footprints.chain(others).chain(tracks).chain(vias))
     }
 
     /// The centre of the bounds of the items' anchors; `None` with no items.
@@ -482,3 +485,7 @@ mod kinds_tests;
 #[cfg(test)]
 #[path = "clipboard_dimension_tests.rs"]
 mod dimension_tests;
+
+#[cfg(test)]
+#[path = "clipboard_footprint_layer_tests.rs"]
+mod footprint_layer_tests;

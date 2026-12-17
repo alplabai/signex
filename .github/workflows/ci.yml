@@ -62,8 +62,7 @@ jobs:
       pull-requests: read
     outputs:
       build: ${{ steps.decide.outputs.build }}
-      test_build_os: ${{ steps.decide.outputs.test_build_os }}
-      test_parts: ${{ steps.decide.outputs.test_parts }}
+      macos_tests: ${{ steps.decide.outputs.macos_tests }}
       library_server: ${{ steps.decide.outputs.library_server }}
       routing_corpus: ${{ steps.decide.outputs.routing_corpus }}
     steps:
@@ -142,14 +141,7 @@ jobs:
               macos=true
             fi
           fi
-          build_os='"windows-latest"'
-          parts='{"os":"windows-latest","part":1,"of":3},{"os":"windows-latest","part":2,"of":3},{"os":"windows-latest","part":3,"of":3}'
-          if [ "$macos" = true ]; then
-            build_os="$build_os"',"macos-latest"'
-            parts="$parts"',{"os":"macos-latest","part":1,"of":1}'
-          fi
-          echo "test_build_os=[$build_os]" >> "$GITHUB_OUTPUT"
-          echo "test_parts=[$parts]" >> "$GITHUB_OUTPUT"
+          echo "macos_tests=$macos" >> "$GITHUB_OUTPUT"
           echo "macOS tests: $macos"
 
   check:
@@ -686,13 +678,18 @@ jobs:
   # two runner slots, one of them macOS (5 org-wide), per queued PR.
   #
   # Build once, run in parts: compiling the workspace's test binaries took
-  # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build`
-  # compiles once per OS into a nextest archive; `test-os` runs that archive
-  # in partitions in parallel: three on Windows, one on macOS (#3352). Line
-  # tables only, instead of full debug info, cuts compile and link time;
-  # panics and backtraces keep file:line. The macOS legs run only when
-  # `changes` lists them (see its Decide step).
-  test-os-build:
+  # 89 of the job's 135 minutes on macOS, running them 44. `test-os-build-<os>`
+  # compiles once into a nextest archive; `test-os-<os>` runs that archive
+  # in partitions in parallel: three on Windows, one on macOS (#3352). One
+  # build job per OS (#3355), so each OS's parts wait only for their own
+  # build and a failed build on one OS never skips the other's parts. Each
+  # OS's jobs write their steps out in full; change both OSes together. The
+  # one-entry `os` matrix keeps `matrix.os` (artifact names, check names)
+  # the same in both.
+  # Line tables only, instead of full debug info, cuts compile and link
+  # time; panics and backtraces keep file:line. The macOS jobs run only when
+  # `changes` says so (see its Decide step).
+  test-os-build-windows:
     name: test build · ${{ matrix.os }}
     needs: changes
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
@@ -703,7 +700,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.test_build_os) }}
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -749,15 +746,106 @@ jobs:
       - name: Doctests
         run: cargo test --workspace --doc
 
-  test-os:
+  test-os-build-macos:
+    name: test build · ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.macos_tests == 'true'
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
+
+      # Prebuilt binary; config and the reason for nextest in .config/nextest.toml.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      # macOS only (#3586): linking ~60 integration-test binaries in parallel
+      # on a 3-vCPU, 7 GB runner made links 4x slower in slow runs; memory
+      # pressure is the suspect. Set here, not in `env:`, so other OSes keep
+      # cargo's default rather than an empty value.
+      - name: Limit build parallelism on macOS
+        if: runner.os == 'macOS'
+        run: echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+
+      - name: Build the test archive
+        run: cargo nextest archive --workspace --profile ci --archive-file nextest-${{ matrix.os }}.tar.zst
+
+      # Confirms or rules out memory pressure on a slow run (#3586).
+      - name: Report memory pressure (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          memory_pressure || true
+          vm_stat || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextest-${{ matrix.os }}
+          path: nextest-${{ matrix.os }}.tar.zst
+          retention-days: 1
+
+      - name: Doctests
+        run: cargo test --workspace --doc
+
+  test-os-windows:
     name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
-    needs: [changes, test-os-build]
+    needs: [changes, test-os-build-windows]
     if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.test_parts) }}
+        os: [windows-latest]
+        part: [1, 2, 3]
+        of: [3]
+    steps:
+      # Tests read fixtures from the source tree; the archive holds only binaries.
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextest-${{ matrix.os }}
+
+      # Tests that spawn a workspace binary use `env!("CARGO_BIN_EXE_…")`,
+      # an absolute path baked in at build time. Extracting the archive into
+      # this checkout puts `target/` at that same path (the build job checked
+      # out to the same directory on the same runner image).
+      - name: Test (part ${{ matrix.part }} of ${{ matrix.of }})
+        run: cargo nextest run --archive-file nextest-${{ matrix.os }}.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/${{ matrix.of }}
+
+  test-os-macos:
+    name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
+    needs: [changes, test-os-build-macos]
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.macos_tests == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        part: [1]
+        of: [1]
     steps:
       # Tests read fixtures from the source tree; the archive holds only binaries.
       - uses: actions/checkout@v5
@@ -784,7 +872,7 @@ jobs:
   # exercises the Postgres migrations against a real server. The test is
   # `#[ignore]`d without the URL, hence `--ignored`. Throwaway CI-only
   # credentials on a job-local service container; no secrets.
-  # Skipped in the merge queue for the same reason as `test-os`.
+  # Skipped in the merge queue for the same reason as the `test-os-*` jobs.
   library-server-pg:
     name: test · library-server postgres
     needs: changes
@@ -1154,6 +1242,10 @@ jobs:
       - name: Raw-label ratchet controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_raw_labels.sh
+
+      - name: App test-target guard
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_app_test_targets.sh
 
       # This step fails hard (NOT continue-on-error) on a violation, and
       # `ci · required` gates the merge on this job, so a violation actually
@@ -1568,8 +1660,8 @@ jobs:
   required:
     name: ci · required
     if: always()
-    # test-os and library-server-pg stay out on purpose: neither has ever
-    # been a required check.
+    # The test-os-* jobs and library-server-pg stay out on purpose: none has
+    # ever been a required check.
     needs: [changes, check, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
     steps:

@@ -80,6 +80,20 @@ fn type_into(app: &Signex, field: Rectangle, typed: &str, leave: Leave) -> Vec<P
     ui.into_messages().collect()
 }
 
+/// The keypad's decimal key on a comma layout: it types `,`.
+fn keypad_decimal_comma() -> iced::Event {
+    use iced::keyboard::{self, Location, key};
+    iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Character(",".into()),
+        modified_key: Key::Character(",".into()),
+        physical_key: key::Physical::Code(key::Code::NumpadDecimal),
+        location: Location::Numpad,
+        modifiers: keyboard::Modifiers::default(),
+        text: Some(",".into()),
+        repeat: false,
+    })
+}
+
 fn send_all(app: &mut Signex, messages: Vec<PanelMsg>) {
     for message in messages {
         let _ = app.update(Message::Dock(DockMessage::Panel(message)));
@@ -134,6 +148,31 @@ fn the_header_field_sets_the_grid_on_enter() {
     let fields = step_fields(&app);
     assert_eq!(fields.len(), 1, "the header field only: {fields:?}");
     let messages = type_into(&app, fields[0], "0.25", Leave::Enter);
+    assert_applied(&mut app, &path, &messages);
+}
+
+/// #2182: on a comma layout the keypad's decimal key types `.` in the
+/// step field, so `0`, keypad decimal, `25`, Enter sets a 0.25 grid.
+#[test]
+fn the_keypad_decimal_key_types_a_point_in_the_step_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = shown_app(dir.path());
+    let field = step_fields(&app)[0];
+    let ctx = app.document_view.panel_ctx.clone();
+    let settings = iced::Settings::default();
+    let mut ui: Simulator<'_, PanelMsg> =
+        Simulator::with_size(settings, WINDOW, view_properties(&ctx));
+    ui.point_at(field.center());
+    let _ = ui.simulate(iced_test::simulator::click());
+    for _ in 0..SHOWN.len() {
+        let _ = ui.tap_key(Key::Named(Named::Backspace));
+        let _ = ui.tap_key(Key::Named(Named::Delete));
+    }
+    let _ = ui.typewrite("0");
+    let _ = ui.simulate([keypad_decimal_comma()]);
+    let _ = ui.typewrite("25");
+    let _ = ui.tap_key(Key::Named(Named::Enter));
+    let messages: Vec<PanelMsg> = ui.into_messages().collect();
     assert_applied(&mut app, &path, &messages);
 }
 

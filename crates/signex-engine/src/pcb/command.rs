@@ -293,6 +293,11 @@ pub enum BoardCommand {
     /// Pack the unlocked member parts outside the room into it, in rows. The
     /// inverse is a [`BoardCommand::PlaceRoom`].
     PullPartsIntoRoom { room: Uuid },
+    /// Put `board` in place of the whole board, keeping the board's own id
+    /// (#3915): `restore_revisions` on a board. Nothing is checked, since
+    /// the board is a state its history held. The inverse is another one
+    /// holding the board it replaced.
+    ReplaceBoard { board: Box<PcbBoard> },
 }
 
 /// What a command changed, for a consumer that redraws or re-derives only
@@ -352,6 +357,8 @@ pub enum BoardPatchKind {
     /// A room added, removed, edited or placed (#2457). The items are the
     /// footprints moved with it.
     RoomsChanged,
+    /// The whole board (#3915). Names no items.
+    BoardReplaced,
 }
 
 /// The result of applying a command: the command that undoes it and the
@@ -464,6 +471,7 @@ impl BoardCommand {
             } => rooms::place(board, room, outline, footprints),
             Self::FitRoomToParts { room } => rooms::fit(board, room),
             Self::PullPartsIntoRoom { room } => rooms::pull(board, room),
+            Self::ReplaceBoard { board: new } => Ok(replace_board(board, *new)),
         }
     }
 }
@@ -483,6 +491,21 @@ fn set_outline(board: &mut PcbBoard, outline: Vec<Point>) -> Result<Applied, Boa
             items: Vec::new(),
         },
     })
+}
+
+/// `new` in place of `board`, under the live id, as an undo keeps it (#2172).
+fn replace_board(board: &mut PcbBoard, mut new: PcbBoard) -> Applied {
+    new.uuid = board.uuid;
+    let previous = std::mem::replace(board, new);
+    Applied {
+        inverse: BoardCommand::ReplaceBoard {
+            board: Box::new(previous),
+        },
+        patch: BoardPatch {
+            kind: BoardPatchKind::BoardReplaced,
+            items: Vec::new(),
+        },
+    }
 }
 
 fn set_grid_size(board: &mut PcbBoard, grid_mm: f64) -> Result<Applied, BoardCommandError> {

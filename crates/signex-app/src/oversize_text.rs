@@ -37,11 +37,11 @@ impl Default for OversizeBudget {
 /// written from `canvas::Program::draw`, which takes `&self` and has no
 /// message channel to `update`, and the camera decides what is oversize, so
 /// `update` cannot count it either. It only gates a log line, and opening a
-/// sheet re-arms it ([`rearm_warning`]).
+/// sheet or a board re-arms it ([`rearm_warning`]).
 pub(crate) static OVERSIZE_WARNINGS: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
-/// Let the next sheet with too much oversize text warn again.
+/// Let the next sheet or board with too much oversize text warn again.
 pub(crate) fn rearm_warning() {
     OVERSIZE_WARNINGS.store(0, std::sync::atomic::Ordering::Relaxed);
 }
@@ -198,7 +198,7 @@ fn reach_in(
 /// cut off every side. The retained layer's clip reaches the same distance
 /// past each side (`canvas::pan_reuse::clip_rect`); a frame that starts
 /// at the origin is all viewport.
-fn viewport_of(frame: iced::Rectangle) -> iced::Rectangle {
+pub(crate) fn viewport_of(frame: iced::Rectangle) -> iced::Rectangle {
     iced::Rectangle::new(
         Point::ORIGIN,
         iced::Size::new(frame.width + 2.0 * frame.x, frame.height + 2.0 * frame.y),

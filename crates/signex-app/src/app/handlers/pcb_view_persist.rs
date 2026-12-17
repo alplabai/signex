@@ -31,10 +31,10 @@ impl Signex {
         let Some(generation) = self.ui_state.pcb_layer_view_sync.observe(current) else {
             return Task::none();
         };
-        // The `async` block keeps the timer lazy: `update` runs outside the
+        // The timer starts at the first poll: `update` runs outside the
         // runtime's context.
         Task::perform(
-            async { tokio::time::sleep(BOARD_VIEWS_SAVE_DEBOUNCE).await },
+            crate::io_ports::sleep(BOARD_VIEWS_SAVE_DEBOUNCE),
             move |()| save_msg(BoardViewSaveMsg::SaveDebounceElapsed(generation)),
         )
     }

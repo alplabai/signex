@@ -46,7 +46,7 @@ fn should_requery_again(
 /// the first two, and chain another round while the window still reads as
 /// fullscreen. A `Task` chain, so `update` never sleeps.
 fn deferred_requery(id: iced::window::Id, retries_left: u8) -> Task<Message> {
-    Task::future(async { tokio::time::sleep(FULLSCREEN_EXIT_SETTLE).await }).then(move |()| {
+    Task::future(crate::io_ports::sleep(FULLSCREEN_EXIT_SETTLE)).then(move |()| {
         iced::window::mode(id).then(move |mode| {
             monitor_size(id).then(move |monitor| {
                 iced::window::size(id)

@@ -251,9 +251,9 @@ pub(in crate::panels) fn unit_input<'a>(
         .style(form_look::text_input_style)
         .width(Length::Fill);
     // The tags lie on top; text never captures, so the field gets every press.
-    stack![input, field_tags(axis, unit)]
-        .width(Length::Fill)
-        .boxed()
+    let field = stack![input, field_tags(axis, unit)].width(Length::Fill);
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    signex_widgets::numpad_point::numpad_point(field.boxed())
 }
 
 /// A read-only value: sunken, in the third ink, with an optional axis tag
@@ -529,5 +529,26 @@ mod kit_tests {
             })
             .collect();
         assert_eq!(picked, [180.0]);
+    }
+
+    /// #2182: a unit field (Position, Size, a note's lengths) takes the
+    /// keypad's decimal key as `.` on a comma layout.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_a_unit_field() {
+        use crate::keypad_probe::{keypad_decimal_into, last_typed};
+        let messages = keypad_decimal_into(|| {
+            unit_input(
+                Some(Label::from(UserText::new("X".to_string()))),
+                "1".to_string(),
+                Some(Label::from(UserText::new("mm".to_string()))),
+                PanelMsg::FpEditorSetNextPadSizeX,
+                PanelMsg::Noop,
+            )
+        });
+        let typed = last_typed(messages, |m| match m {
+            PanelMsg::FpEditorSetNextPadSizeX(text) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }

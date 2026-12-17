@@ -7,7 +7,7 @@ installed Rust. You do not need either.
 
 <!-- The screenshots in this guide are rendered headlessly, not captured by hand.
 Regenerate assets/screenshots/guide-*.png with:
-cargo test -p signex-app --test guide_screenshots -- --ignored
+cargo test -p signex-app --test screens -- --ignored guide_screenshots::
 (needs a GPU adapter; the test skips itself without one). -->
 
 It describes the application as it is on the `trunk` branch. Where a step
@@ -876,9 +876,15 @@ star lit, and clicking it again takes the part off. The panel lists the
 starred parts in the order you starred them, each with its library, under a
 search field that matches a part number or a library name. Favorites are
 yours, kept in your preferences on this computer rather than in a project,
-and starring is not an undo step. A starred part whose library is no longer
+and starring is not an undo step. Each star or unstar is added to the list
+your preferences hold, so a part starred in another Signex window open at
+the same time stays starred. A starred part whose library is no longer
 open stays listed in grey with the library it came from: open that library
-again, or remove the part with the bin at the end of its row.
+again, or remove the part with the bin at the end of its row. A library
+opened again under another spelling of its path is the same library to its
+favorites when it is the same file: a `.` folder always, other letter case
+only on a disk that ignores letter case. On a disk that keeps case, two
+paths that differ only in case are two libraries.
 
 The picker's header counts the open libraries and their parts. Its search
 field and **Add range filter…** share the top row, and the list shows each

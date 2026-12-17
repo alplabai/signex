@@ -77,6 +77,7 @@ pub mod sketch;
 pub mod text_increment;
 pub mod theme;
 mod token_enum;
+pub mod typed_point;
 pub mod variables;
 pub mod violation;
 pub mod zone_blanket;

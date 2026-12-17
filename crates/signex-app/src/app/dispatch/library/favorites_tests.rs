@@ -175,3 +175,123 @@ fn a_missing_component_shows_greyed_and_can_be_removed() {
     assert_eq!(saved, app.library.components_panel.favorites.list);
     assert_eq!(saved.len(), 1);
 }
+
+/// The favorites the store's file holds, read back.
+fn saved_in(store: &std::path::Path) -> Vec<crate::fonts::FavoriteComponent> {
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(store).expect("saved")).expect("json");
+    crate::fonts::read_favorites_from(Some(&json))
+}
+
+/// #3549 nit 9: a star or unstar is merged into the list the file holds, so
+/// a star another running Signex saved after this one launched stays.
+#[test]
+fn a_star_keeps_the_stars_another_signex_saved() {
+    let (mut app, r1, _) = app_with_passives();
+    let store = store_of(&app);
+    let other = gone();
+    let favorites_key = crate::fonts::FAVORITES_KEY;
+    let seed = serde_json::json!({ favorites_key: [{
+        "library": other.key.library_path.display().to_string(),
+        "table": other.key.table,
+        "row_id": other.key.row_id.as_uuid().to_string(),
+        "part": other.part,
+        "library_name": other.library,
+    }] });
+    std::fs::create_dir_all(store.parent().expect("a folder")).expect("folder");
+    std::fs::write(&store, seed.to_string()).expect("the other app's save");
+
+    send(&mut app, FavoritesMsg::StarToggled(r1.clone()));
+    let saved: Vec<_> = saved_in(&store).into_iter().map(|f| f.key).collect();
+    assert_eq!(saved, [other.key.clone(), r1.clone()]);
+
+    send(&mut app, FavoritesMsg::StarToggled(r1));
+    let saved: Vec<_> = saved_in(&store).into_iter().map(|f| f.key).collect();
+    assert_eq!(saved, [other.key]);
+}
+
+/// Record the identity probe of the libraries' folder `/libs`: whether its
+/// volume ignores case. The Favorites views read it from the noted folds.
+fn probe_libs_folder(app: &mut Signex, ignores_case: bool) {
+    let answer = crate::app::CaseProbeOutcome::Decided(ignores_case);
+    (app.document_state.dir_case).record(std::path::Path::new("/libs"), answer);
+    app.note_favorite_folds();
+}
+
+/// A favorite of `r1`'s row whose library path is spelled `path`, starred
+/// when its part number was `OLD-PN`.
+fn favorite_spelled(r1: &ComponentsPanelRowKey, path: &str) -> crate::fonts::FavoriteComponent {
+    let mut favorite = crate::fonts::FavoriteComponent {
+        key: r1.clone(),
+        part: "OLD-PN".into(),
+        library: "Passives".into(),
+    };
+    favorite.key.library_path = std::path::PathBuf::from(path);
+    favorite
+}
+
+/// #3549 nit 10: a favorite saved under another spelling of its library's
+/// path (case, a `.` segment) finds the library where the volume's
+/// identity rule ignores case (Caner 2026-12-17: the per-volume rule): it
+/// shows the row's part number now, not the missing line, its row shows
+/// starred, and the row's star unstars it.
+#[test]
+fn a_favorite_finds_its_library_under_another_spelling() {
+    let (mut app, r1, _) = app_with_passives();
+    probe_libs_folder(&mut app, true);
+    let favorite = favorite_spelled(&r1, "/LIBS/./Passives.snxlib");
+    app.library.components_panel.favorites.list.push(favorite);
+
+    assert!(has(&app, "R1"), "the part number the library lists now");
+    assert!(!has(&app, "OLD-PN"));
+    assert!(
+        !texts(&app)
+            .iter()
+            .any(|t| t.starts_with("Not in a loaded library"))
+    );
+    assert!(app.library.components_panel.favorites.is_starred(&r1));
+
+    send(&mut app, FavoritesMsg::StarToggled(r1));
+    assert!(listed(&app).is_empty(), "the star unstars it");
+    assert!(saved_in(&store_of(&app)).is_empty());
+}
+
+/// #3549, per volume (Caner 2026-12-17): where the identity rule keeps
+/// case, a favorite whose library path differs only in case names another
+/// library: it stays the missing line, the row is not starred, and the row's
+/// star adds the row beside it. A `.` segment is still the same library.
+#[test]
+fn a_case_variant_is_another_library_where_the_volume_keeps_case() {
+    let (mut app, r1, _) = app_with_passives();
+    probe_libs_folder(&mut app, false);
+    let variant = favorite_spelled(&r1, "/libs/Passives.snxlib");
+    app.library
+        .components_panel
+        .favorites
+        .list
+        .push(variant.clone());
+
+    assert!(has(&app, "OLD-PN"), "the names it was starred with");
+    assert!(
+        texts(&app)
+            .iter()
+            .any(|t| t.starts_with("Not in a loaded library"))
+    );
+    assert!(!app.library.components_panel.favorites.is_starred(&r1));
+
+    send(&mut app, FavoritesMsg::StarToggled(r1.clone()));
+    assert_eq!(listed(&app), [variant.key.clone(), r1.clone()]);
+    let saved: Vec<_> = saved_in(&store_of(&app))
+        .into_iter()
+        .map(|f| f.key)
+        .collect();
+    assert_eq!(saved, std::slice::from_ref(&r1));
+
+    let dotted = favorite_spelled(&r1, "/libs/./passives.snxlib");
+    let favorites = &mut app.library.components_panel.favorites;
+    favorites.list = vec![dotted];
+    assert!(
+        favorites.is_starred(&r1),
+        "a `.` segment is the same library"
+    );
+}

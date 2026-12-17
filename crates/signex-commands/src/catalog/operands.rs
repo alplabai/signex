@@ -873,7 +873,9 @@ pub const APPLY_EDITS: &[Operand] = &[
 ];
 /// `revert` (#2178): take back the agent step `group` of the named document,
 /// while it is that document's newest step. With `allow_older` (#3895) an
-/// older step no later step depends on is taken back as a new step.
+/// older step no later step depends on is taken back as a new step. `group`
+/// may be a JSON list (#3918): with `allow_older`, those groups are taken
+/// back together as one new step.
 pub const REVERT: &[Operand] = &[
     required("document", OperandKind::Document),
     required("group", OperandKind::Text),

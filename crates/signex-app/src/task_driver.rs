@@ -219,6 +219,12 @@ impl TaskDriver {
         };
         let limit = self.limits.max_duration;
         let remaining = deadline.saturating_duration_since(Instant::now());
+        // `tokio::time::timeout` polls the task before its deadline, so a
+        // spent budget would still let work that finishes inside the timer's
+        // first tick (about 15 ms on Windows) through.
+        if remaining.is_zero() {
+            return Err(DriveError::TimedOut(limit));
+        }
         let effects = &mut self.effects;
         self.runtime.block_on(async {
             let run = async {
@@ -599,5 +605,19 @@ mod tests {
             |()| noop(),
         );
         assert!(matches!(driver.outputs(slow), Err(DriveError::TimedOut(l)) if l == limit));
+    }
+
+    #[test]
+    fn a_spent_time_budget_stops_even_a_task_that_is_already_done() {
+        let (mut app, _boot) = Signex::new();
+        let mut driver = TaskDriver::with_limits(DriverLimits {
+            max_duration: Duration::ZERO,
+            ..DriverLimits::default()
+        });
+        let ready = Task::done(noop());
+        assert_eq!(
+            driver.settle(&mut app, ready),
+            Err(DriveError::TimedOut(Duration::ZERO))
+        );
     }
 }

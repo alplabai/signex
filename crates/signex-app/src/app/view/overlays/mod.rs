@@ -28,9 +28,9 @@ mod modals;
 mod net_hover;
 mod notebook_origin;
 mod orientation;
-pub(crate) use orientation::footprint_axis_tile;
 #[cfg(test)]
 pub(crate) use orientation::tile_glyph_insets;
+pub(crate) use orientation::{footprint_axis_tile, footprint_axis_tile_width};
 mod palette;
 #[cfg(test)]
 mod palette_scrim_tests;

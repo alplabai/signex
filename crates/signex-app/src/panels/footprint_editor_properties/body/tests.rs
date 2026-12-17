@@ -25,16 +25,23 @@ const DOCK: iced::Size = iced::Size::new(300.0, 4000.0);
 
 /// An app with a footprint editor tab open on eight pads, nothing selected.
 pub(super) fn app_with_eight_pads() -> Signex {
+    app_with_pads(
+        (1..=8)
+            .map(|n| Pad {
+                number: n.to_string(),
+                size: [1.0, 0.6],
+                position: [f64::from(n), 0.0],
+                ..Pad::default()
+            })
+            .collect(),
+    )
+}
+
+/// An app with a footprint editor tab open on `pads`, nothing selected.
+pub(super) fn app_with_pads(pads: Vec<Pad>) -> Signex {
     let path = PathBuf::from(PATH);
     let mut footprint = Footprint::empty("SOIC-8");
-    footprint.pads = (1..=8)
-        .map(|n| Pad {
-            number: n.to_string(),
-            size: [1.0, 0.6],
-            position: [f64::from(n), 0.0],
-            ..Pad::default()
-        })
-        .collect();
+    footprint.pads = pads;
     let file = FootprintFile::from_footprint(footprint);
     let editor = FootprintDocument::new(path.clone(), file);
     let (mut app, _task) = Signex::new();
@@ -345,9 +352,9 @@ fn the_snap_and_grid_page_shows_the_snap_fields_and_the_grid_manager() {
         "Axis Snap Range",
         "GRID MANAGER",
         "+ Add",
-        "Step",
-        "Name",
-        "Display",
+        "STEP",
+        "NAME",
+        "DISPLAY",
         // Properties sits in each row's ⋯ menu (#3284).
         "⋯",
     ] {

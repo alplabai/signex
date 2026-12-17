@@ -36,6 +36,8 @@ impl Signex {
     /// kept. Once the main window has closed the quit's last round exits on
     /// its own, so nothing is asked.
     pub(crate) fn keep_keymap_draft_at_quit(&mut self) -> Task<Message> {
+        // The wait is over: its unsaved mark (#3991) is not read again.
+        self.ui_state.quit_wait_unsaved = None;
         if !self.ui_state.main_window_opened {
             return Task::none();
         }

@@ -76,8 +76,9 @@ impl EdgePanLink {
         self.left_window.set(false);
     }
 
-    /// Record what a canvas event over `bounds` tells: the bounds, and the
-    /// pointer wherever the cursor is, over the canvas or not. The focus
+    /// Record what a canvas event over `bounds` tells: the bounds, the
+    /// pointer wherever the cursor is, over the canvas or not, and a press
+    /// or left release for the drag. The focus
     /// leaving forgets the pointer; the pointer leaving the window keeps
     /// the last one, so the pan goes on at the speed it had.
     pub fn observe_event(&self, event: &Event, cursor: mouse::Cursor, bounds: Rectangle) {
@@ -89,10 +90,16 @@ impl EdgePanLink {
                 if let Some(at) = cursor.position() {
                     self.window_pointer_moved(at);
                 }
-                if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_)))
-                    && cursor.is_over(bounds)
-                {
-                    self.drag_released.set(false);
+                match event {
+                    Event::Mouse(mouse::Event::ButtonPressed(_)) if cursor.is_over(bounds) => {
+                        self.drag_released.set(false);
+                    }
+                    // Over the canvas or not; the app's listener then skips
+                    // a release that reached the canvas (#3976).
+                    Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                        self.mark_drag_released();
+                    }
+                    _ => {}
                 }
             }
         }

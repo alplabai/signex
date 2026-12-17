@@ -569,8 +569,9 @@ fn child_sheet_stroke_width_row<'a>(
             .color(muted),
     ]
     .spacing(SP.xs)
-    .align_y(iced::Alignment::Center)
-    .boxed();
+    .align_y(iced::Alignment::Center);
+    // The keypad's decimal key types `.` on a comma layout too (#2182).
+    let control = signex_widgets::numpad_point::numpad_point(control.boxed());
     control_row(t!(i18n, ids::PROPERTIES_SHEET_LINE_WIDTH), control, muted)
 }
 
@@ -822,5 +823,29 @@ pub(super) mod tests {
         assert_eq!(line_width_text(0.0, None), "");
         assert_eq!(line_width_text(0.25, None), "0.25");
         assert_eq!(line_width_text(0.25, Some(String::new())), "");
+    }
+
+    /// #2182: the Line Width box takes the keypad's decimal key as `.` on a
+    /// comma layout.
+    #[test]
+    fn the_keypad_decimal_key_types_a_point_in_the_line_width() {
+        use crate::keypad_probe::{keypad_decimal_into, last_typed};
+        let i18n = signex_i18n::I18n::en_us();
+        let sheet = uuid::Uuid::nil();
+        let messages = keypad_decimal_into(|| {
+            child_sheet_stroke_width_row(
+                sheet,
+                1.0,
+                None,
+                iced::Color::BLACK,
+                iced::Color::BLACK,
+                &i18n,
+            )
+        });
+        let typed = last_typed(messages, |m| match m {
+            PanelMsg::ChildSheetStrokeWidthTyping(_, text) => Some(text),
+            _ => None,
+        });
+        assert!(typed.contains('.') && !typed.contains(','), "{typed:?}");
     }
 }

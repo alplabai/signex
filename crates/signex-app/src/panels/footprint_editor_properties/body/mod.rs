@@ -46,6 +46,9 @@ mod pad_stack_card_tests;
 // The Footprint | Snap & Grid | Sketch pages (mockup row 124).
 #[cfg(test)]
 mod page_tests;
+// The pin 1 callout and the indented switch fields (mockup row 124, #3995).
+#[cfg(test)]
+mod mockup_gap_tests;
 
 use iced::widget::Column;
 use iced::{Element, Length};

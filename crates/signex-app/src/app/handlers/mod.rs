@@ -93,7 +93,7 @@ mod pcb_board_job_panel_tests;
 #[cfg(test)]
 mod pcb_board_job_tab_tests;
 #[cfg(test)]
-mod pcb_board_job_tests;
+pub(crate) mod pcb_board_job_tests;
 pub mod pcb_drc;
 pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
@@ -124,6 +124,8 @@ mod pcb_board_panel;
 #[cfg(test)]
 mod pcb_board_store_tests;
 mod pcb_clipboard;
+#[cfg(test)]
+mod pcb_clipboard_footprint_layer_tests;
 #[cfg(test)]
 mod pcb_clipboard_kinds_tests;
 #[cfg(test)]
