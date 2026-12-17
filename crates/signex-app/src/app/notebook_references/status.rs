@@ -4,8 +4,6 @@
 //! of the sheet carry one. Read from the badges of the last notebook read,
 //! and only for a sheet of the project that read was for.
 
-use std::path::Path;
-
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_notebook::{Badge, BadgeTarget, badge_of};
 use signex_types::schematic::{SelectedKind, selected_objects};
@@ -36,14 +34,6 @@ impl Signex {
             sheet_summary(canvas, &state.badge_marks, i18n)
         };
         (selection.is_some() || badges.is_some()).then_some(NotebookReadout { selection, badges })
-    }
-
-    /// Whether the sheet at `path` is of the project the last notebook
-    /// read was for, the test the badges on the canvas make.
-    fn of_scanned_project(&self, path: &Path) -> bool {
-        let scanned = self.ui_state.annotations.target.as_ref().map(|t| t.0);
-        let project = self.document_state.document_project(path).map(|p| p.id);
-        project.is_some() && project == scanned
     }
 }
 

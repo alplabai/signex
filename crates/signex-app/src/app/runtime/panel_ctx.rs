@@ -781,7 +781,7 @@ impl Signex {
             snippets: std::sync::Arc::clone(&self.document_view.panel_ctx.snippets),
             // Kept in step with the project by `todo_panel`.
             todo: std::sync::Arc::clone(&self.document_view.panel_ctx.todo),
-            notebook_badges: std::sync::Arc::clone(&self.ui_state.annotations.badges),
+            notebook_badges: self.design_notes_badges(),
             pcb_board: self.pcb_board_summary().map(Box::new),
             pcb_frame_text,
             layer_stack: self.layer_stack_facts(),

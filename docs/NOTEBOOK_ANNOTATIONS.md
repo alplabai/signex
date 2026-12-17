@@ -514,7 +514,9 @@ clips in a narrow window, so it never moves the right side.
 with their count in the header, each with its id (its kind when it has
 none), title, and on one line its result, status, owner and date with ` · `
 between them ("3.332 V · Pass · Up to date"), and Open in notebook; a row
-opens the notebook at its block (#3470). The badge card's rows read the
+opens the notebook at its block (#3470). Like the status bar it is for a
+sheet of the project the notebook was read for; a part of another
+project's sheet lists none. The badge card's rows read the
 same, without the owner. A block's result is what a calculation's
 `result:` says or a measurement with one reading measured, with its unit
 (`3.31 V`), and its Pass, Warn or Fail; a measurement with a verdict leaves
