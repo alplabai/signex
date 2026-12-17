@@ -1,10 +1,14 @@
 //! The timeline's chart: the readings over time, joined oldest to newest,
-//! against the limit (dashed) and the computed value. A failing reading is
-//! drawn in the theme's error colour, a stale one in its warning colour.
+//! against the limit (dashed) and the computed value, on a value axis with
+//! its values and a time axis with the reading dates (mockup row 199). A
+//! failing reading is drawn in the theme's error colour, a stale one in its
+//! warning colour.
 
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
-use iced::{Color, Point, Rectangle, Renderer, Theme, mouse};
+use iced::{Color, Pixels, Point, Rectangle, Renderer, Theme, alignment, mouse};
+use signex_notebook::IsoDate;
 use signex_notebook::measurement::{Limit, Timeline, Tolerance, Verdict};
+use signex_notebook::si;
 
 use super::TS;
 use crate::styles::HAIRLINE;
@@ -24,6 +28,36 @@ pub(crate) struct ChartLayout {
     pub(crate) points: Vec<(f32, f32, Mark)>,
     pub(crate) limit: Option<f32>,
     pub(crate) computed: Option<f32>,
+    /// The value axis: each tick's y and its value as written.
+    pub(crate) values: Vec<(f32, String)>,
+    /// The time axis: the x of each reading date, oldest first, one per day.
+    pub(crate) dates: Vec<(f32, IsoDate)>,
+}
+
+/// About this many values fit the value axis.
+const VALUE_TICKS: f64 = 3.0;
+
+/// Round values a step apart across `low..=high`, each with its step: the
+/// step is 1, 2 or 5 times a power of ten, so at most about
+/// [`VALUE_TICKS`] of them fit.
+fn value_ticks(low: f64, high: f64) -> Vec<(f64, f64)> {
+    let span = high - low;
+    if !span.is_finite() || span <= 0.0 {
+        return Vec::new();
+    }
+    let step = si::step_125(span / VALUE_TICKS);
+    let first = (low / step).ceil() as i64;
+    let last = (high / step).floor() as i64;
+    (first..=last).map(|k| (k as f64 * step, step)).collect()
+}
+
+/// A tick's value with as many digits as its step needs: `20`, `0.15`.
+fn tick_text(value: f64, step: f64) -> String {
+    if value == 0.0 {
+        return si::number(0.0, 1);
+    }
+    let digits = value.abs().log10().floor() - step.log10().floor() + 1.0;
+    si::number(value, digits.clamp(1.0, 12.0) as u32)
 }
 
 /// The value a limit draws its line at: the bound a reading must not pass
@@ -49,17 +83,18 @@ pub(crate) fn layout(timeline: &Timeline) -> Option<ChartLayout> {
         .entries
         .iter()
         .rev()
-        .filter_map(|e| Some((e.timestamp?.minutes_since_epoch(), e.value?, e)))
+        .filter_map(|e| Some((e.timestamp?, e.value?, e)))
+        .map(|(at, value, e)| (at.minutes_since_epoch(), value, e, at.date()))
         .collect();
     let first = dated.first()?.0;
     let last = dated.last()?.0;
     let limit = timeline.limit.map(limit_line);
-    let values = dated
+    let drawn = dated
         .iter()
-        .map(|(_, v, _)| *v)
+        .map(|(_, v, _, _)| *v)
         .chain(limit)
         .chain(timeline.computed);
-    let (mut low, mut high) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+    let (mut low, mut high) = drawn.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
         (lo.min(v), hi.max(v))
     });
     // A tenth of the span above and below, so no point sits on the edge.
@@ -77,7 +112,7 @@ pub(crate) fn layout(timeline: &Timeline) -> Option<ChartLayout> {
     };
     let points = dated
         .iter()
-        .map(|(at, value, entry)| {
+        .map(|(at, value, entry, _)| {
             let mark = match (entry.verdict, entry.is_stale()) {
                 (Some(Verdict::Fail), _) => Mark::Fail,
                 (_, true) => Mark::Stale,
@@ -86,10 +121,22 @@ pub(crate) fn layout(timeline: &Timeline) -> Option<ChartLayout> {
             (x(*at), y(*value), mark)
         })
         .collect();
+    let values = value_ticks(low, high)
+        .into_iter()
+        .map(|(value, step)| (y(value), tick_text(value, step)))
+        .collect();
+    let mut dates: Vec<(f32, IsoDate)> = Vec::new();
+    for (at, _, _, date) in &dated {
+        if dates.last().is_none_or(|(_, last)| last != date) {
+            dates.push((x(*at), *date));
+        }
+    }
     Some(ChartLayout {
         points,
         limit: limit.map(y),
         computed: timeline.computed.map(y),
+        values,
+        dates,
     })
 }
 
@@ -102,12 +149,18 @@ pub(crate) struct ChartInk {
     pub(crate) stale: Color,
     pub(crate) limit: Color,
     pub(crate) computed: Color,
+    /// The two axes.
+    pub(crate) axis: Color,
+    /// The axis values and dates.
+    pub(crate) label: Color,
 }
 
 /// The chart as a canvas program.
 pub(crate) struct TimelineChart {
     pub(crate) layout: ChartLayout,
     pub(crate) ink: ChartInk,
+    /// The time axis as written: the x of each date and its text.
+    pub(crate) dates: Vec<(f32, String)>,
 }
 
 /// The limit line's dash, from the type scale.
@@ -117,6 +170,50 @@ const POINT_RADIUS: f32 = TS.body / 4.0;
 const INSET: f32 = TS.body / 2.0;
 /// The trace is a little heavier than the limit and computed lines.
 const TRACE_WIDTH: f32 = HAIRLINE * 1.5;
+/// The axis values and dates.
+const LABEL_SIZE: f32 = TS.caption;
+/// The room left of the value axis for its values.
+const VALUE_GUTTER: f32 = LABEL_SIZE * 3.5;
+/// The room under the time axis for its dates.
+const DATE_GUTTER: f32 = LABEL_SIZE * 1.6;
+/// The gap between an axis and its labels.
+const LABEL_GAP: f32 = LABEL_SIZE / 3.0;
+/// A monospace digit's width, in label sizes, to keep dates apart.
+const DIGIT_EMS: f32 = 0.62;
+
+/// The dates of `dates` (x in pixels, text) that fit side by side, oldest
+/// first: a date that would run into the last one kept is left out, but
+/// the newest is always shown, in place of the one before it if need be.
+pub(crate) fn spaced_dates(dates: &[(f32, String)], size: f32) -> Vec<usize> {
+    let width = |i: usize| label_width(&dates[i].1, size);
+    let apart = |a: usize, b: usize| dates[b].0 - dates[a].0 >= (width(a) + width(b)) / 2.0 + size;
+    let mut kept: Vec<usize> = Vec::new();
+    for i in 0..dates.len() {
+        if kept.last().is_none_or(|&last| apart(last, i)) {
+            kept.push(i);
+        }
+    }
+    let newest = dates.len().saturating_sub(1);
+    if !dates.is_empty() && kept.last() != Some(&newest) {
+        if kept.len() > 1 && kept.last().is_some_and(|&last| !apart(last, newest)) {
+            kept.pop();
+        }
+        if kept.last().is_none_or(|&last| apart(last, newest)) {
+            kept.push(newest);
+        }
+    }
+    kept
+}
+
+/// About how wide `text` draws at `size`; the catalog's bidi isolation
+/// marks around an argument take no room.
+fn label_width(text: &str, size: f32) -> f32 {
+    let shown = text
+        .chars()
+        .filter(|c| !('\u{2066}'..='\u{2069}').contains(c))
+        .count();
+    shown as f32 * size * DIGIT_EMS
+}
 
 impl<M> canvas::Program<M> for TimelineChart {
     type State = ();
@@ -130,10 +227,29 @@ impl<M> canvas::Program<M> for TimelineChart {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
-        let width = (bounds.width - 2.0 * INSET).max(1.0);
-        let height = (bounds.height - 2.0 * INSET).max(1.0);
-        let at = |x: f32, y: f32| Point::new(INSET + x * width, INSET + y * height);
-        let across = |y: f32| Path::line(at(0.0, y), at(1.0, y));
+        // The plot sits right of the values and above the dates; the axes
+        // run along its left and bottom edges.
+        let (left, right) = (VALUE_GUTTER, bounds.width - INSET);
+        let (top, bottom) = (INSET, bounds.height - DATE_GUTTER);
+        let width = (right - left - 2.0 * INSET).max(1.0);
+        let height = (bottom - top - INSET).max(1.0);
+        let at = |x: f32, y: f32| Point::new(left + INSET + x * width, top + y * height);
+        let across = |y: f32| {
+            let y = at(0.0, y).y;
+            Path::line(Point::new(left, y), Point::new(right, y))
+        };
+        let axes = Path::new(|path| {
+            path.move_to(Point::new(left, top));
+            path.line_to(Point::new(left, bottom));
+            path.line_to(Point::new(right, bottom));
+        });
+        frame.stroke(
+            &axes,
+            Stroke::default()
+                .with_width(HAIRLINE)
+                .with_color(self.ink.axis),
+        );
+        self.draw_labels(&mut frame, &at, left, bottom);
         if let Some(y) = self.layout.limit {
             frame.stroke(
                 &across(y),
@@ -176,5 +292,49 @@ impl<M> canvas::Program<M> for TimelineChart {
             frame.fill(&Path::circle(at(*x, *y), POINT_RADIUS), colour);
         }
         vec![frame.into_geometry()]
+    }
+}
+
+impl TimelineChart {
+    /// The values left of the value axis and the dates under the time
+    /// axis; `at` places a point of the layout, `left` and `bottom` are
+    /// the axes.
+    fn draw_labels(
+        &self,
+        frame: &mut Frame,
+        at: &impl Fn(f32, f32) -> Point,
+        left: f32,
+        bottom: f32,
+    ) {
+        use alignment::{Horizontal, Vertical};
+        let label =
+            |content: String, position: Point, (x, y): (Horizontal, Vertical)| canvas::Text {
+                content,
+                position,
+                color: self.ink.label,
+                size: Pixels(LABEL_SIZE),
+                font: signex_widgets::ui_font::mono(),
+                align_x: x.into(),
+                align_y: y,
+                ..canvas::Text::default()
+            };
+        for (y, value) in &self.layout.values {
+            let position = Point::new(left - LABEL_GAP, at(0.0, *y).y);
+            let align = (Horizontal::Right, Vertical::Center);
+            frame.fill_text(label(value.clone(), position, align));
+        }
+        let placed: Vec<(f32, String)> = self
+            .dates
+            .iter()
+            .map(|(x, text)| (at(*x, 0.0).x, text.clone()))
+            .collect();
+        for i in spaced_dates(&placed, LABEL_SIZE) {
+            let (x, text) = placed[i].clone();
+            // A date at either end stays whole inside the chart.
+            let half = label_width(&text, LABEL_SIZE) / 2.0;
+            let x = x.clamp(half, (frame.width() - half).max(half));
+            let position = Point::new(x, bottom + LABEL_GAP);
+            frame.fill_text(label(text, position, (Horizontal::Center, Vertical::Top)));
+        }
     }
 }

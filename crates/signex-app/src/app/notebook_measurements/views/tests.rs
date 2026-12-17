@@ -10,10 +10,10 @@ use signex_notebook::report::{AttachmentState, Summary, attachments_report, meas
 use signex_notebook::{NotebookSources, Reference};
 use signex_types::theme::{ThemeId, theme_tokens};
 
-use super::chart::{Mark, layout};
+use super::chart::{Mark, layout, spaced_dates};
 use super::stale::{StaleActions, stale_card};
 use super::strip_counts;
-use super::timeline::{TimelineActions, TimelineView, timeline_panel};
+use super::timeline::{TimelineActions, TimelineView, date_text, timeline_panel};
 use crate::layout_probe::{lay_out_texts, messages_on_click};
 
 const LANE: Size = Size::new(320.0, 2000.0);
@@ -198,6 +198,69 @@ fn the_chart_runs_oldest_to_newest_against_the_limit() {
     assert!(laid.points[0].1 < limit && laid.points[2].1 > limit);
     let computed = laid.computed.expect("the computed line");
     assert!(computed > limit, "16.7 mV is below 30 mV");
+}
+
+/// #3469 (mockup row 199): the value axis carries round values and the
+/// time axis the date of each reading, oldest first.
+#[test]
+fn the_chart_axes_carry_round_values_and_the_reading_dates() {
+    let laid = layout(&ripple()).expect("a chart");
+    let values: Vec<&str> = laid.values.iter().map(|(_, v)| v.as_str()).collect();
+    assert_eq!(values, ["20", "30", "40"]);
+    let ys: Vec<f32> = laid.values.iter().map(|(y, _)| *y).collect();
+    assert!(ys.windows(2).all(|w| w[0] > w[1]), "higher is up: {ys:?}");
+    assert!(ys.iter().all(|y| (0.0..=1.0).contains(y)), "{ys:?}");
+    // The 30 mV value sits on the 30 mV limit line.
+    let limit = laid.limit.expect("the limit line");
+    assert!((ys[1] - limit).abs() < 1e-4, "{ys:?} {limit}");
+    let i18n = I18n::en_us();
+    let dates: Vec<(f32, String)> = laid
+        .dates
+        .iter()
+        .map(|(x, date)| {
+            (
+                *x,
+                date_text(&i18n, *date).replace(['\u{2068}', '\u{2069}'], ""),
+            )
+        })
+        .collect();
+    let xs: Vec<f32> = dates.iter().map(|(x, _)| *x).collect();
+    let texts: Vec<&str> = dates.iter().map(|(_, t)| t.as_str()).collect();
+    assert_eq!(texts, ["Oct 2", "Oct 9", "Nov 24"]);
+    assert_eq!((xs[0], xs[2]), (0.0, 1.0));
+}
+
+/// Two readings of one day share one date.
+#[test]
+fn readings_of_one_day_share_one_date() {
+    let same_day = "#measurement(id: \"MEAS-001\", target: net(\"+3V3\"), quantity: \"ripple\", value: 20.0, unit: \"mV\", timestamp: \"2026-10-02T09:00\")\n\
+#measurement(id: \"MEAS-002\", target: net(\"+3V3\"), quantity: \"ripple\", value: 22.0, unit: \"mV\", timestamp: \"2026-10-02T17:00\")\n";
+    let (found, _) = readings(same_day);
+    let net = Reference::Net("+3V3".into());
+    let line = timeline(&found, &net, Some("ripple"), &[], &values());
+    let laid = layout(&line).expect("a chart");
+    assert_eq!(laid.points.len(), 2);
+    assert_eq!(laid.dates.len(), 1, "{:?}", laid.dates);
+}
+
+/// Dates too close to read apart drop out, but the newest stays.
+#[test]
+fn crowded_dates_leave_room_and_keep_the_newest() {
+    let dates: Vec<(f32, String)> = [
+        (0.0, "Oct 2"),
+        (10.0, "Oct 3"),
+        (200.0, "Nov 24"),
+        (205.0, "Nov 25"),
+    ]
+    .into_iter()
+    .map(|(x, t)| (x, t.to_string()))
+    .collect();
+    assert_eq!(spaced_dates(&dates, 10.0), [0, 3]);
+    let apart: Vec<(f32, String)> = [(0.0, "Oct 2"), (100.0, "Oct 9"), (200.0, "Nov 24")]
+        .into_iter()
+        .map(|(x, t)| (x, t.to_string()))
+        .collect();
+    assert_eq!(spaced_dates(&apart, 10.0), [0, 1, 2]);
 }
 
 fn stale_state() -> AttachmentState {
