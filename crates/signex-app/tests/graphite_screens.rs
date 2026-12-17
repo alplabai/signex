@@ -176,7 +176,7 @@ fn fresh(theme: ThemeId) -> Signex {
 }
 
 struct Fixture {
-    _tmp: tempfile::TempDir,
+    tmp: tempfile::TempDir,
     sample: PathBuf,
     pcb: PathBuf,
     stock: PathBuf,
@@ -238,7 +238,7 @@ fn fixture() -> Fixture {
         stock: stock_dir.join("Stock.snxlib"),
         sample: sample.join("linear-regulator.snxprj"),
         pcb,
-        _tmp: tmp,
+        tmp,
     }
 }
 
@@ -665,7 +665,7 @@ fn screens() -> Vec<(&'static str, Build)> {
             // the Start screen's Libraries page, while its folder is read.
             // Only the library scope scans (DECISIONS 2026-11-26, row 26).
             mount_stock(app, fx);
-            let library = new_library(fx._tmp.path(), "MyParts")?;
+            let library = new_library(fx.tmp.path(), "MyParts")?;
             app.library
                 .open_library(library.clone())
                 .map_err(|e| e.to_string())?;
