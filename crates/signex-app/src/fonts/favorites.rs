@@ -194,7 +194,14 @@ impl FavoritesStore {
     /// folder per call, under the system temp folder (created by the first
     /// write).
     fn isolated_favorites_for_test() -> Self {
-        Self::at(isolated_prefs_path_for_test("favorites"))
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "signex-test-favorites-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        Self::at(dir.join("prefs.json"))
     }
 
     /// The prefs file this store writes.
