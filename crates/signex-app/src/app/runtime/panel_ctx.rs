@@ -338,6 +338,7 @@ impl Signex {
         // minute, and `view` never reads the clock.
         self.read_clock();
         self.settle_unit_for_active_document();
+        self.note_favorite_folds();
         // The app-wide requests (project probe, row summaries, Navigator
         // assembly, a pending profile update) belong to the main window. A
         // window's refresh runs with its sheet swapped in and must not

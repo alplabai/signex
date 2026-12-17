@@ -321,6 +321,7 @@ pub(crate) use state::WindowKind;
 pub use state::net_class_styles::{ResolveFailed, ResolvedStyles};
 pub use state::pcb_edit::{BoardEditError, CheckedStep};
 pub use state::project_case::CaseProbeOutcome;
+pub(crate) use state::project_case::undecided_identity_fold;
 pub use state::{
     CaseFold, DocumentState, DocumentViewState, InteractionState, KeymapRecorderState,
     KeymapStatus, KeymapWriting, LoadedProject, PageSetupInputs, PreviewState, ProjectId, Signex,

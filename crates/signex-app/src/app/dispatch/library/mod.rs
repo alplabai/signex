@@ -178,6 +178,8 @@ impl Signex {
         let shown_row = self.shown_browser_row();
         let bake_card_was_shown = self.footprint_bake_card_shown();
         let task = self.route_library_message(msg);
+        // A library opened or closed changes the paths the Favorites views match.
+        self.note_favorite_folds();
         // Properties and its Pick buttons act on the row in the panel context
         // (mockup row 127), so any change of selection rebuilds it.
         if self.shown_browser_row() != shown_row {

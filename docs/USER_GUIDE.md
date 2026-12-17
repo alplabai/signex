@@ -881,8 +881,10 @@ your preferences hold, so a part starred in another Signex window open at
 the same time stays starred. A starred part whose library is no longer
 open stays listed in grey with the library it came from: open that library
 again, or remove the part with the bin at the end of its row. A library
-opened again under another spelling of its path (other letter case, a `.`
-folder) is the same library to its favorites.
+opened again under another spelling of its path is the same library to its
+favorites when it is the same file: a `.` folder always, other letter case
+only on a disk that ignores letter case. On a disk that keeps case, two
+paths that differ only in case are two libraries.
 
 The picker's header counts the open libraries and their parts. Its search
 field and **Add range filter…** share the top row, and the list shows each

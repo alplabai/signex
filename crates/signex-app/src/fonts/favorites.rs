@@ -17,6 +17,8 @@
 //! left as it is until the user stars a component. An entry this build
 //! cannot read is skipped on read and kept on write.
 
+use signex_types::path_key::CaseFold;
+
 use crate::library::state::ComponentsPanelRowKey;
 
 use super::*;
@@ -82,30 +84,36 @@ pub fn write_favorites_at(path: &Path, favorites: &[FavoriteComponent]) {
     })
 }
 
-/// Whether two library file paths are spellings of one file: case and `.`
-/// segments folded (#3549, Caner 2026-12-11). Case is folded on every
-/// host, since a favorite names its row by id: two files that differ only
-/// in case and list the same row id are one library under another spelling.
-pub fn is_same_library_file(a: &Path, b: &Path) -> bool {
-    let fold = signex_types::path_key::CaseFold::from_probe(true);
+/// Whether two library file paths are spellings of one file under `fold`,
+/// the identity rule of `b`'s volume (`Signex::identity_fold_for`; #3549,
+/// Caner 2026-12-11, per volume 2026-12-17): `.` segments resolved on every
+/// volume, case folded only where the volume ignores case.
+pub fn is_same_library_file(a: &Path, b: &Path, fold: CaseFold) -> bool {
     a == b || signex_types::path_key::fold_key(a, fold) == signex_types::path_key::fold_key(b, fold)
 }
 
 /// Whether `a` and `b` name one library row: the same table and row id in
-/// one library file, however its path is spelled.
-pub fn is_same_row(a: &ComponentsPanelRowKey, b: &ComponentsPanelRowKey) -> bool {
+/// one library file, however its path is spelled on `b`'s volume (`fold`).
+pub fn is_same_row(a: &ComponentsPanelRowKey, b: &ComponentsPanelRowKey, fold: CaseFold) -> bool {
     a.table == b.table
         && a.row_id == b.row_id
-        && is_same_library_file(&a.library_path, &b.library_path)
+        && is_same_library_file(&a.library_path, &b.library_path, fold)
 }
 
 /// One star or unstar, merged into the list the file holds when it is
 /// saved, so it never drops a star another running Signex saved since this
-/// one read the file (#3549, Caner 2026-12-11).
+/// one read the file (#3549, Caner 2026-12-11). `fold` is the identity rule
+/// of the row's library path, which the saved entries are matched by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FavoriteEdit {
-    Starred(FavoriteComponent),
-    Unstarred(ComponentsPanelRowKey),
+    Starred {
+        favorite: FavoriteComponent,
+        fold: CaseFold,
+    },
+    Unstarred {
+        key: ComponentsPanelRowKey,
+        fold: CaseFold,
+    },
 }
 
 /// Merge `edit` into the list in `path`, keeping the other keys and every
@@ -119,12 +127,12 @@ pub fn apply_favorite_edit_at(path: &Path, edit: &FavoriteEdit) {
             Some(serde_json::Value::Array(entries)) => entries.clone(),
             _ => Vec::new(),
         };
-        let key = match edit {
-            FavoriteEdit::Starred(favorite) => &favorite.key,
-            FavoriteEdit::Unstarred(key) => key,
+        let (key, fold) = match edit {
+            FavoriteEdit::Starred { favorite, fold } => (&favorite.key, *fold),
+            FavoriteEdit::Unstarred { key, fold } => (key, *fold),
         };
-        entries.retain(|entry| favorite_of(entry).is_none_or(|f| !is_same_row(&f.key, key)));
-        if let FavoriteEdit::Starred(favorite) = edit {
+        entries.retain(|entry| favorite_of(entry).is_none_or(|f| !is_same_row(&f.key, key, fold)));
+        if let FavoriteEdit::Starred { favorite, .. } = edit {
             entries.push(entry_of(favorite));
         }
         prefs.insert(FAVORITES_KEY.to_string(), serde_json::Value::Array(entries));
@@ -287,10 +295,18 @@ mod tests {
         });
         std::fs::write(&path, seed.to_string()).expect("seed");
 
-        apply_favorite_edit_at(&path, &FavoriteEdit::Starred(favorite(3, "R3")));
+        let starred = FavoriteEdit::Starred {
+            favorite: favorite(3, "R3"),
+            fold: CaseFold::from_probe(true),
+        };
+        apply_favorite_edit_at(&path, &starred);
         let mut r1 = favorite(1, "R1").key;
         r1.library_path = PathBuf::from("/LIBS/./Passives.snxlib");
-        apply_favorite_edit_at(&path, &FavoriteEdit::Unstarred(r1));
+        let unstarred = FavoriteEdit::Unstarred {
+            key: r1,
+            fold: CaseFold::from_probe(true),
+        };
+        apply_favorite_edit_at(&path, &unstarred);
 
         let json = read_prefs_json(&path).expect("prefs");
         assert_eq!(json["theme"], "graphite_dark");
@@ -299,6 +315,38 @@ mod tests {
             .map(|f| f.part)
             .collect();
         assert_eq!(parts, ["R2", "R3"]);
+    }
+
+    /// #3549, per volume (Caner 2026-12-17): a library path is matched by the
+    /// identity rule of its volume. Where case is ignored, a case or `.`
+    /// difference is one file; where case is kept, two spellings differing
+    /// only in case are two libraries, an unstar of one keeps the other, and
+    /// a `.` segment is still the same file.
+    #[test]
+    fn a_library_path_matches_by_its_volume_case_rule() {
+        let (saved, cased, dotted) = (
+            Path::new("/libs/passives.snxlib"),
+            Path::new("/libs/Passives.snxlib"),
+            Path::new("/libs/./passives.snxlib"),
+        );
+        let (ignores, keeps) = (CaseFold::from_probe(true), CaseFold::from_probe(false));
+        assert!(is_same_library_file(saved, cased, ignores));
+        assert!(is_same_library_file(saved, dotted, ignores));
+        assert!(!is_same_library_file(saved, cased, keeps));
+        assert!(is_same_library_file(saved, dotted, keeps));
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("prefs.json");
+        write_favorites_at(&path, &[favorite(1, "R1")]);
+        let mut other = favorite(1, "R1").key;
+        other.library_path = cased.to_path_buf();
+        let unstarred = FavoriteEdit::Unstarred {
+            key: other,
+            fold: keeps,
+        };
+        apply_favorite_edit_at(&path, &unstarred);
+        let json = read_prefs_json(&path).expect("prefs");
+        assert_eq!(read_favorites_from(Some(&json)), vec![favorite(1, "R1")]);
     }
 
     /// A test app's store is its own file, never the prefs file the test
