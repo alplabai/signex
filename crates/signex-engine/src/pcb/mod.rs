@@ -76,6 +76,8 @@ pub mod via_type_store;
 pub mod via_types;
 
 #[cfg(test)]
+mod board_revision_tests;
+#[cfg(test)]
 mod board_sketch_tests;
 #[cfg(test)]
 mod content_tests;
@@ -108,6 +110,7 @@ pub use error::BoardCommandError;
 pub use footprint::FootprintFace;
 pub use footprint_content::FootprintText;
 pub use items::{BoardItem, BoardItemId, RemovedItem};
+pub use provenance::BoardAtRevisionError;
 pub use replace::FootprintPad;
 pub use replay_guard::BoardReplayGuard;
 pub use stack::{ItemLayerSizes, StackSnapshot, items_on_layer};

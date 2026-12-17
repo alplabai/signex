@@ -691,7 +691,7 @@ pub struct BoardText {
 // Top-level board
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PcbBoard {
     pub uuid: Uuid,
     #[serde(default)]
