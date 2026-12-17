@@ -28,8 +28,8 @@ pub(crate) fn has_unread_sheet(set: &SheetSet) -> bool {
 }
 
 /// Whether an ERC run left part of the design unchecked: a sheet the walk
-/// did not read, a child reference the run refused, an issue of the stitch,
-/// or a check the run left out (`checks_left_out`: user rules not run or not
+/// did not read (a refused child reference among them), an issue of the
+/// stitch, or a check the run left out (`checks_left_out`: user rules not run or not
 /// known, unreadable channel naming, a sheet's frame checks skipped). A note
 /// that skips no check (a duplicate or unused broken frame template) and a
 /// sheet that waits for symbol bodies are no gap, though the Export Job's
@@ -39,10 +39,7 @@ pub(crate) fn erc_left_out(
     report: &ProjectErcReport,
     checks_left_out: bool,
 ) -> bool {
-    checks_left_out
-        || has_unread_sheet(set)
-        || !report.refused_references.is_empty()
-        || !report.stitch_issues.is_empty()
+    checks_left_out || has_unread_sheet(set) || !report.stitch_issues.is_empty()
 }
 
 /// `status` when the run has no gap; else exit 1, with the line naming
