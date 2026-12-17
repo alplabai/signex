@@ -166,4 +166,18 @@ mod tests {
         let _ = app.cycle_grid_size(false);
         assert_eq!(app.snap_grid_in_view(), 0.1);
     }
+
+    /// #3251 (Caner, 2026-11-28): G on a board marks the board changed and
+    /// is one undo step, as the board grid is document data.
+    #[test]
+    fn g_on_a_board_marks_it_changed_and_undoes_in_one_step() {
+        let mut app = board_app();
+        let path = std::path::Path::new("/w/grid-cycle.snxpcb");
+        let before = app.snap_grid_in_view();
+        let _ = app.cycle_grid_size(true);
+        assert_ne!(app.snap_grid_in_view(), before, "G stepped the grid");
+        assert!(app.is_dirty_pcb(path), "the board reads changed");
+        let _ = app.update(Message::Edit(crate::app::EditMsg::Undo));
+        assert_eq!(app.snap_grid_in_view(), before, "one Undo takes G back");
+    }
 }
