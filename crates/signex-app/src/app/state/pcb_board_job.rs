@@ -92,8 +92,9 @@ pub(crate) enum Landed {
 }
 
 /// The jobs of [`PcbRatsnest`].
-#[derive(Debug)]
-#[cfg_attr(not(test), derive(Default))]
+/// They start empty and run as jobs (`inline` false), in the app and in
+/// every test; a test reads fills after landing them (#3984).
+#[derive(Debug, Default)]
 pub(crate) struct BoardJobs {
     /// Per board, the revision whose job is in flight and that job: one
     /// per board.
@@ -112,32 +113,12 @@ pub(crate) struct BoardJobs {
     /// Boards a Repour owes a whole fill: their next fill takes no refill
     /// base, whichever board's copper is held.
     whole: BTreeSet<PathBuf>,
-    /// Run the work inline in the canvas sync, as before #3971: the
-    /// default of the unit tests, which read fills right after a call.
+    /// Run the work inline in the canvas sync, as before #3971: a headless
+    /// run ([`PcbRatsnest::run_inline`]).
     inline: bool,
     /// Jobs started so far.
     #[cfg(test)]
     started: u64,
-}
-
-/// The app's jobs start empty and run as jobs (`inline` false, derived),
-/// and so do the integration tests. The unit tests fill inline unless a
-/// test calls [`PcbRatsnest::run_jobs`]: moving the ~49 trunk unit tests
-/// that read fills right after an edit onto the job is #3984.
-#[cfg(test)]
-impl Default for BoardJobs {
-    fn default() -> Self {
-        Self {
-            in_flight: BTreeMap::new(),
-            voided: BTreeSet::new(),
-            last_job: 0,
-            failed: None,
-            owed_report: BTreeMap::new(),
-            whole: BTreeSet::new(),
-            inline: true,
-            started: 0,
-        }
-    }
 }
 
 impl BoardJobs {
@@ -178,7 +159,8 @@ impl PcbRatsnest {
         self.jobs.inline
     }
 
-    /// Run the work as jobs, as the app does: for a test of the job.
+    /// Run the work as jobs, as the app does (the default, #3984): for a
+    /// test of the job after [`Self::run_inline`].
     #[cfg(test)]
     pub(crate) fn run_jobs(&mut self) {
         self.jobs.inline = false;

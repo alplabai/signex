@@ -93,7 +93,7 @@ mod pcb_board_job_panel_tests;
 #[cfg(test)]
 mod pcb_board_job_tab_tests;
 #[cfg(test)]
-mod pcb_board_job_tests;
+pub(crate) mod pcb_board_job_tests;
 pub mod pcb_drc;
 pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;

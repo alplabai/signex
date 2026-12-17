@@ -47,8 +47,17 @@ pub(super) fn active_key(app: &Signex) -> RatsnestKey {
 /// may start the next). No runtime and no other task of an update runs, so
 /// the tests see the same order under any load. The tasks `update` returned
 /// are dropped unrun: a test holds them only to keep the job from landing.
-pub(super) fn land_jobs(app: &mut Signex) {
+pub(crate) fn land_jobs(app: &mut Signex) {
     land_jobs_where(app, |_| true);
+}
+
+/// Start the job the board in view owes, if none runs (a test that set the
+/// board up without `update` started none), then [`land_jobs`]: what a test
+/// that reads fills, ratsnest lines, counts or a Repour's report after an
+/// edit calls before it reads them (#3984).
+pub(crate) fn land_board_work(app: &mut Signex) {
+    let _ = app.sync_board_work();
+    land_jobs(app);
 }
 
 /// [`land_jobs`] for the board at `path` alone: other boards' jobs stay in
