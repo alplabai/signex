@@ -164,7 +164,7 @@ Rules for the table:
 
 - A rule that can be checked mechanically without false alarms SHOULD become a guard, so it does not depend on a reviewer remembering it.
 - A rule that needs judgement (is this tolerance justified, is this result Partial) stays with review, and review applies the checklist below.
-- A test that protects a guarantee MUST fail when the protection is removed. Protections can overlap: a fault may be caught by two independent guards, so a mutant that survives because the other guard also catches it is not by itself a weak test. The requirement is precise: each protection must be killed when its own check is removed, with the overlapping guard disabled for that run or the overlap named next to the test.
+- A test that protects a guarantee MUST fail when the protection is removed. Protections can overlap: a fault may be caught by two independent guards, so a mutant that survives because the other guard also catches it is not by itself a weak test. The requirement is precise: each protection's test must go red when its own check is removed, with the overlapping guard disabled for that run or the overlap named next to the test.
 
 ## 8. Reliability priorities
 

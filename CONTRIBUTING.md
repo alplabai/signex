@@ -558,8 +558,9 @@ above. A detected failure is preferable to an undetected incorrect result.
 The doctrine, its rules, the reviewer checklist and the known gaps on trunk
 ("Where trunk stands") are in
 [docs/ENGINEERING_RELIABILITY.md](docs/ENGINEERING_RELIABILITY.md).
-Trunk does not meet every rule yet; the split below says what you can rely
-on today and what is still being introduced.
+The split below says what review enforces on your change today and what is
+still being introduced. Trunk itself still has the gaps listed in the
+doctrine's "Where trunk stands".
 
 **Today: your change must, and review holds it to this.**
 
@@ -571,8 +572,9 @@ on today and what is still being introduced.
   external input is never `unwrap`ped; failures reach the Messages panel
   (see [Architecture rules](#architecture-rules)).
 - A late result applies only to the document instance and generation it was
-  issued for (ADR-0003 D4).
-- No new `catch_unwind` in the app to hide a panic
+  issued for (ADR-0003 D4), apart from the one path-only exception D4
+  accepts.
+- No new `catch_unwind` in `signex-app/src/app` to hide a panic
   (`scripts/check_app_catch_unwind.sh`), and no error swallowed to avoid one.
 - A regression test fails when the protection it pins is removed.
 
