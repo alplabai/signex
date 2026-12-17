@@ -303,7 +303,9 @@ pub(crate) fn shown_designator<'a>(designators: &'a Designators, symbol: &'a Sym
 
 /// How many parts and nets of the sheet carry a badge, by the rule
 /// [`placed_badges`] flags them: the status bar's "12 parts and 3 nets"
-/// (#3470, mockup row 197). A net counts once however many labels it has.
+/// (#3470, mockup row 197). Nets are counted by badged notebook name: a
+/// name and its padded spellings count once, but two different badged
+/// names on one net count twice.
 pub(crate) fn badged_on_sheet(
     snapshot: &SchematicRenderSnapshot,
     badges: &NotebookBadges,
