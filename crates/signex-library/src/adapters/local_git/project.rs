@@ -300,7 +300,8 @@ impl LocalGitProjectAdapter {
             // Diff against the first parent (or empty tree for the
             // root commit). If `rel_path` is touched, include the
             // commit + populate diff stats.
-            let Some(stats) = commit_diff_stats_for_path(&repo, &commit, &rel_str)? else {
+            let stats = commit_diff_stats_for_path(&repo, &commit, &rel_str)?;
+            let Some(stats) = stats else {
                 continue;
             };
             entries.push(history_entry_from_commit(&commit, stats));
