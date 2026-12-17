@@ -13,7 +13,7 @@ use signex_notebook::attachment::ATTACHMENTS_DIR;
 use signex_notebook::{
     AttachmentEntry, FigureKind, NOTEBOOK_DIR, Reference, ReferenceReport, SourceAt,
 };
-use signex_widgets::{button, segmented, text};
+use signex_widgets::{button, rich_text, segmented, span, text};
 
 use super::editor::mono;
 use super::{Look, SP, TS, user};
@@ -47,7 +47,7 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
         SidePanel::Pages => pages(look, tab),
         SidePanel::References => references(look, tab),
     };
-    let mut panel = column![
+    let panel = column![
         switch,
         // In its own gutter: the Outline's page column stays clear of the
         // scrollbar (#3388).
@@ -67,14 +67,19 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
         .as_ref()
         .is_some_and(|typed| !typed.outline.attachments.is_empty());
     if tab.panel == SidePanel::Outline && has_attachments {
-        panel = panel.push(attachments_foot(look));
+        // Outside the padding, so its rule spans the whole panel.
+        column![panel, attachments_foot(look)]
+            .height(Length::Fill)
+            .boxed()
+    } else {
+        panel.boxed()
     }
-    panel.boxed()
 }
 
 /// The Outline's foot under the attachments, "Files in
-/// notebook/attachments/" with the folder in mono, on a rule (mockup row
-/// 199). Plain text: the mockup draws no action on it.
+/// notebook/attachments/" with the folder in mono, on a rule across the
+/// panel (mockup row 199, `nbk-sfoot`). Plain text: the mockup draws no
+/// action on it.
 fn attachments_foot<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
     let folder = format!("{NOTEBOOK_DIR}/{ATTACHMENTS_DIR}/");
     let words = t!(
@@ -83,14 +88,19 @@ fn attachments_foot<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
         "folder" => folder.as_str()
     );
     let r = resolve(look.tokens);
-    let part = |words: Localized| text(words).size(TS.caption).color(r.ink4);
-    let line: Element<'a, NotebookMsg> = match words.split_around(&folder) {
-        Some((head, path, tail)) => row![part(head), part(path).font(mono()), part(tail)].into(),
+    let spans = match words.split_around(&folder) {
+        Some((head, path, tail)) => vec![
+            span::<()>(head).color(r.ink4),
+            span::<()>(path).font(mono()).color(r.ink4),
+            span::<()>(tail).color(r.ink4),
+        ],
         // A translation that leaves the folder out shows as plain words.
-        None => part(words).into(),
+        None => vec![span::<()>(words).color(r.ink4)],
     };
+    let line = rich_text::<(), NotebookMsg, iced::Theme>(spans).size(TS.caption);
+    // The mockup's 7 px by 12 px, on the spacing scale.
     container(line)
-        .padding([SP.s, SP.xs])
+        .padding([SP.m, SP.l])
         .width(Length::Fill)
         .style(rule_above(None, HAIRLINE, r.line_soft))
         .boxed()

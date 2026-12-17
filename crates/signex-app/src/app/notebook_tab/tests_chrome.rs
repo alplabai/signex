@@ -528,26 +528,37 @@ fn app_with_attachment(dir: &std::path::Path) -> (Signex, ProjectId) {
 
 /// #3469 (mockup row 199): under the Attachments group the Outline's foot
 /// says where the files are, "Files in notebook/attachments/", the folder
-/// in mono; a notebook with no attachment has no such foot.
+/// in mono, one line with its space; a notebook with no attachment has no
+/// such foot. A layout test: the foot's ink is not checked.
 #[test]
 fn the_outline_foot_names_the_attachments_folder() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, id) = app_with_attachment(dir.path());
-    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        set_theme(&mut app, theme);
-        let texts = laid_out(&app, id, WIDE_TAB);
-        let row = exact(&texts, "Figure 2 · Ripple capture")
-            .unwrap_or_else(|| panic!("the attachment row: {texts:#?}"));
-        let folder = exact(&texts, "notebook/attachments/")
-            .unwrap_or_else(|| panic!("the foot's folder: {texts:#?}"));
-        let words = exact(&texts, "Files in ").expect("the foot's words");
-        assert!(folder.bounds.y >= bottom(row), "{folder:?} under {row:?}");
-        assert!(
-            (words.bounds.center_y() - folder.bounds.center_y()).abs() < 2.0
-                && words.bounds.x < folder.bounds.x,
-            "one line, words first: {words:?} {folder:?}"
-        );
-    }
+    let (app, id) = app_with_attachment(dir.path());
+    let texts = laid_out(&app, id, WIDE_TAB);
+    let row = exact(&texts, "Figure 2 · Ripple capture")
+        .unwrap_or_else(|| panic!("the attachment row: {texts:#?}"));
+    let foot = exact(&texts, "Files in notebook/attachments/")
+        .unwrap_or_else(|| panic!("the foot, one line: {texts:#?}"));
+    assert!(foot.bounds.y >= bottom(row), "{foot:?} under {row:?}");
+    // The space between the words takes room: the same spans without it
+    // lay out narrower.
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let caption = crate::styles::TypeScale::DEFAULT.caption;
+    let unspaced: iced::Element<'_, Message> =
+        signex_widgets::rich_text::<(), Message, iced::Theme>(vec![
+            signex_widgets::span::<()>(signex_i18n::UserText::new("Files in")),
+            signex_widgets::span::<()>(signex_i18n::UserText::new("notebook/attachments/"))
+                .font(mono),
+        ])
+        .size(caption)
+        .into();
+    let tight = lay_out_texts(unspaced, WIDE_TAB);
+    let tight = tight.first().expect("the unspaced line").bounds.width;
+    assert!(
+        foot.bounds.width > tight + 1.0,
+        "a gap between the words: {} vs {tight}",
+        foot.bounds.width
+    );
     let bare = tempfile::tempdir().unwrap();
     let (app, id) = app_with_notebook(bare.path(), NOTEBOOK);
     let texts = laid_out(&app, id, WIDE_TAB);
