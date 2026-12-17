@@ -2,6 +2,8 @@
 
 # Signex Engineering Reliability Doctrine
 
+Status: Proposed (2026-12-17); refs #4001
+
 Engineering correctness is a fundamental property of Signex.
 
 Engineering Reliability carries the same long-term architectural importance as Hexagonal Architecture.
@@ -49,17 +51,17 @@ Every engineering result has a validity state. The model is conceptual:
 | Stale | the underlying design changed since computation |
 | Indeterminate | completion or correctness cannot be established |
 
-Engines are **not** forced onto one shared Rust enum. Each engine expresses these states in its own domain types, in the vocabulary of its domain: a list of skipped items, a coverage record, a revision stamp, a convergence flag. What is required is that every state an engine can reach is representable in its result and reaches the user, not that the representation is shared. A shared type is considered only when several engines have converged on the same shape (the same rule ADR-0003 D1 applies to owed work).
+Engines are **not** forced onto one shared Rust enum. Each engine expresses these states in its own domain types, in the vocabulary of its domain: a list of skipped items, a coverage record, a revision stamp, a convergence flag. What is required is that every state an engine can reach is representable in its result and reaches the user, not that the representation is shared. A shared type is considered only when a third engine adopts the same shape (the trigger ADR-0003 D1 sets for owed work).
 
 - A result type MUST be able to say which of these states it is in. A type that can only hold findings cannot say Partial.
 - Validity MUST be decided by the engine that knows it, not reconstructed by a consumer from side effects.
-- Stale is decided against an identity of the design state, not a guess from content (ADR-0003 D4: compare the generation, never "nothing seems to have changed").
+- Stale is decided against an identity of the design state, not a guess from content (ADR-0003 D4: compare the generation, never infer from content that nothing changed).
 
 ### "No violations" is not "every check completed"
 
 "DRC found no violations" and "DRC completed every required check" are different statements. The first is about findings; the second is about coverage. A clean result is Valid only when coverage is complete. A run that found nothing and skipped something is Partial, and it MUST NOT be shown, logged or returned as clean.
 
-The DRC already draws this line in its own types: `DrcReport` lists the items, keepouts and drawings it could not check and whether the board-edge check ran, and its `is_clean` is false while any of them is non-empty. Validate classifies such a note as incomplete (`NoteLevel::Incomplete`), an error rather than a warning. That is the shape this doctrine asks of every engine.
+The DRC already draws this line in its own types: `DrcReport` lists the items, keepouts and drawings it could not check and whether the board-edge check ran, and its `is_clean` is false while any of them is non-empty. Validate classifies such a note as incomplete (`NoteLevel::Incomplete`), an error rather than a warning. That is the shape this doctrine asks of every engine. DRC is the closest engine to this section today, not a complete one: see "Where trunk stands".
 
 ## 3. Numerical integrity
 
@@ -67,18 +69,18 @@ Numbers in Signex stand for physical quantities. A numeric error is an engineeri
 
 ### Representation and the conversion boundary
 
-Board geometry follows [ADR-0005](architecture/adr-0005-integer-nm-board-geometry.md): the model holds `f64` mm, `pcb-geom` computes in integer nanometres (`i64`, with `i128` products), and the conversion happens once, at its boundary, with the rounding a save applies (`mm_as_stored_nm`). This doctrine adopts ADR-0005 as written and adds no second rule:
+Board geometry follows [ADR-0005](architecture/adr-0005-integer-nm-board-geometry.md): the model holds `f64` mm, `pcb-geom` computes in integer nanometres (`i64`, with `i128` products), and the conversion happens once, at its boundary, with the rounding a save applies (`mm_as_stored_nm`). This doctrine adopts ADR-0005 as written and extends ADR-0005 decision 4 to every unit-conversion boundary:
 
-- A conversion boundary MUST refuse, not clamp: NaN, an infinity or a value out of range is an error naming the field (ADR-0005 decision 4), and the item that failed is listed (`BoardIndex::rejected`), never dropped.
-- Code that converts between units SHOULD use the existing one conversion for that seam. A second conversion with its own rounding is a defect (ADR-0003 D6, one authority per decision).
-- Finite-number checks go through the one authority, `signex_types::numeric` (ADR-0003 D6).
+- A conversion boundary MUST refuse, not clamp: NaN, an infinity or a value out of range is an error naming the field, and the item that failed is listed (as `BoardIndex::rejected` lists it for board geometry), never dropped.
+- Code that converts between units MUST use the existing conversion for that seam, or be pinned to it by a shared fixture test; a second conversion with neither is a defect (ADR-0003 D6).
+- Parsing a number from text or TOML goes through the one authority, `signex_types::numeric` (ADR-0003 D6).
 
 ### Arithmetic and overflow
 
-- Arithmetic on values that come from a design, a file or a user MUST have a stated bound or a checked operation. `checked_*` reports an invalid result; `saturating_*` and `wrapping_*` are allowed only where that behaviour is the specification, and say so.
+- New or changed arithmetic on design, file or user values MUST have a stated bound or a checked operation; a bound stated once at the boundary (ADR-0005 `MAX_ABS_NM`) covers what follows it. Existing sites are measured under #4001. `checked_*` reports an invalid result; `saturating_*` and `wrapping_*` are allowed only where that behaviour is the specification, and say so.
 - Overflow policy MUST NOT depend on the build profile. Release builds have `overflow-checks` off today, so an overflow wraps silently in shipped builds; #4001 moves this to an explicit policy (see "Relationship to #4001").
 - An engineering calculation that overflows returns a controlled error (for example a geometry error naming the quantity), not a panic and not a wrapped value.
-- A lossy `as` cast (float to integer, wide to narrow integer) MUST be justified: a float-to-integer `as` truncates, saturates and turns NaN into zero, each of which can be a silently wrong length.
+- A new or changed lossy `as` cast (float to integer, wide to narrow integer) on design, file or user values MUST be justified by a stated bound or replaced by a checked conversion (`TryFrom`, a finite and range check first): a float-to-integer `as` truncates, saturates and turns NaN into zero, each of which can be a silently wrong length. Existing casts are measured under #4001.
 
 ### Non-finite and unrepresentable values
 
@@ -114,12 +116,12 @@ SPICE, FEM, electromagnetic and thermal engines bring their own validity conditi
 
 A failure must leave the user's work as it was, or tell the user exactly what changed.
 
-- **A failed model change preserves the original state.** A change is computed and validated before it is published. Document edits go through the engine's command and patch path (`signex_engine::Command`, the board engine's inverse commands), which is what makes undo exact; a failure part way through an edit MUST NOT leave half of it applied.
-- **Partial results of multi-step external operations are explicit.** A path operation (rename, delete, a Save As that moves files) reports, per key, what was applied, undone or left unknown. This is decided in the [write ledger](architecture/write-ledger.md) (B5, outcomes and reconciliation; B6, the guarantee levels stated honestly): a key whose state is unknown is `Unverified`, and no write to it starts until a verification read settles it. A batch export that stops part way lists the files it wrote and says the folder is partly written.
-- **A stale completion must not overwrite newer user changes.** A late result applies only to the same document instance and generation it was issued for ([ADR-0003](architecture/adr-0003-deferred-work-and-consistent-history.md) D4; ADR-0006, "Effect ordering and completion"). In a shared session, the lease fence refuses an old holder's writes ([ADR-0008](architecture/adr-0008-shared-sessions.md) D11), and an outside change is never written over silently (D21).
-- **A lost result is a failure.** A worker that panics or a task that is dropped produces a failure that reaches the Messages panel and frees its slot (ADR-0003 D5; the effect contract's `Lost` reply, ADR-0006 "The effect contract (N10)").
+- **A failed model change preserves the original state.** A change is computed and validated before it is published. Schematic and board edits go through the engine's command and patch path (`signex_engine::Command`, the board engine's inverse commands); the footprint and symbol editors go through their snapshot histories (ADR-0003 D3). That is what makes undo exact; a failure part way through an edit MUST NOT leave half of it applied.
+- **Partial results of multi-step external operations are explicit.** The target for path operations (rename, delete, a Save As that moves files) is decided in the [write ledger](architecture/write-ledger.md) (B5, outcomes and reconciliation; B6, the guarantee levels stated honestly): the operation reports, per key, what was applied, undone or left unknown; a key whose state is unknown is `Unverified`, and no write to it starts until a verification read settles it. This is not implemented yet and lands with the write ledger's stages C to G; until then path operations report as the write ledger's E3 ("Kept") describes. A batch export that stops part way lists the files it wrote and says the folder is partly written.
+- **A stale completion must not overwrite newer user changes.** A late result applies only to the same document instance and generation it was issued for (apart from the one path-only exception ADR-0003 D4 accepts) ([ADR-0003](architecture/adr-0003-deferred-work-and-consistent-history.md) D4; ADR-0006, "Effect ordering and completion"). For shared sessions, [ADR-0008](architecture/adr-0008-shared-sessions.md) decides that a lease fence refuses an old holder's writes (D11, to land with its slices) and that an outside change is never written over silently (D21).
+- **A lost result is a failure.** A worker that panics or a task that is dropped produces a failure that reaches the Messages panel and frees its slot (ADR-0003 D5; the effect contract's `Lost` reply, ADR-0006 "The effect contract (N10)"; a leaked reply becomes an `Overdue` notice, ADR-0006 N10).
 - **A failed read MUST NOT become an empty document silently.** A file that exists and cannot be read is an error that names it. It is never replaced by `Default`, an empty sheet or an empty board that a later save would write back over the original. The same holds for a read that decides safety: a failed read never makes a delete look safe ([path-ops.md](architecture/path-ops.md)).
-- **User data stays recoverable.** Document writes go through `signex_types::atomic_io::atomic_write`; IO goes only through the IO path of ADR-0006 ("One IO path", counted by the [IO census](architecture/io-census.md)); recovery autosave keeps running while a document's disk state is unverified (write ledger B5). Data this build does not understand is kept and written back, not dropped.
+- **User data stays recoverable.** Document writes go through `signex_types::atomic_io::atomic_write`; IO moves onto the IO path of ADR-0006 ("One IO path"; the sites still outside it are counted by the [IO census](architecture/io-census.md) and only fall); once the write ledger lands (stages C to G), recovery autosave keeps running while a document's disk state is unverified (write ledger B5). Data this build does not understand is kept and written back, not dropped.
 
 ## 5. Panic prevention and recovery
 
@@ -127,19 +129,21 @@ Rust guarantees memory safety. It does not guarantee that code never panics, and
 
 - Production panic sources are measured mechanically. A per-site panic ratchet over `unwrap`, `expect`, `panic!`, `unreachable!` and process exit in production code is being introduced by [#4001](https://github.com/alplabai/signex/issues/4001); once it lands, a new site fails CI.
 - Production code MUST NOT add an unjustified `unwrap`, `expect` or `panic!`. External input (files, TOML, network, user text) is never unwrapped (see CONTRIBUTING.md, "Architecture rules"). Where a panic is a true invariant, the site states the invariant.
-- A lint exception (`#[allow]`, `#[expect]`) MUST carry its reason. An exception without one is not accepted.
+- A new lint exception (`#[allow]`, `#[expect]`) MUST carry `reason = "…"`. An exception without one is not accepted.
 - Errors MUST NOT be swallowed to lower a panic count. Replacing `unwrap()` with `unwrap_or_default()`, `.ok()` or `let _ =` turns a visible failure into a silently wrong value, which ranks higher in "Reliability priorities" than the panic did.
 - Recovery guarantees are tested: a test shows that the failure path leaves the state the guarantee promises (the document unchanged, the slot freed, the error reported).
-- The existing `catch_unwind` boundaries are kept. They turn a worker's or a solver's panic into a reported failure (ADR-0003 D5). A `catch_unwind` is not a fix for a panic inside the application's `update`: there it hides a half-done state change, and the count of such calls only falls (`scripts/check_app_catch_unwind.sh`). Signex does not switch to `panic = "abort"`.
+- The existing worker and solver `catch_unwind` boundaries are kept. They turn a panic into a reported failure (ADR-0003 D5): the footprint sketch solve (`signex-app` `library/editor/footprint/sketch_solve_task.rs`), the MCAD kernel calls (`signex-mcad` `error.rs`), bounded notebook work (`signex-notebook` `bounded.rs`), the cell worker's hook (`signex-cell-worker` `hook.rs`) and the local git adapter (`signex-library` `adapters/local_git/helpers.rs`).
+- Inside the application, `catch_unwind` is not a fix for a panic. The one call the app ratchet counts, `run_in_window` (`signex-app` `app/dispatch/ui.rs`), restores the window swap and then re-raises the panic with `resume_unwind`; it does not swallow it. The count of such calls in the app may only fall (`scripts/check_app_catch_unwind.sh`).
+- Signex does not switch to `panic = "abort"`.
 
 ## 6. Determinism and reproducibility
 
 - The same inputs, settings and algorithm version MUST give the same result. A DRC report or a ratsnest that changes between two runs on the same board is a bug.
 - **Collection order.** Output order MUST NOT depend on hash-map iteration order, thread scheduling or allocation addresses. Results are sorted by a stated key, or collected in an ordered container, before they are shown, written or compared.
 - **Parallelism.** Parallel work is combined in a fixed order. A parallel result and a serial one MUST agree, and a test SHOULD pin that.
-- **Floating point.** Summation order, fused operations and platform math libraries can change the last bits of an `f64` result. Where a decision depends on a comparison (equality, orientation, a clearance), it is made in exact arithmetic, as board geometry does in integer nm (ADR-0005).
+- **Floating point.** Summation order, fused operations and platform math libraries can change the last bits of an `f64` result. Where a decision depends on a comparison (equality, orientation, a clearance), it is made in exact arithmetic, as board geometry compares in integer nm, after at most the rounding ADR-0005 decision 5 bounds.
 - **Engineering equivalence.** Where bit equality is not required, equivalence is defined with an explicit tolerance per quantity, with its unit and justification (see "Tolerances"). Two results "match" only under that definition, and the definition is written next to the test that uses it.
-- **Provenance.** A critical result can, when needed, be tied to the design revision it was computed from and the settings it used. A report already carries the rules it checked against (the DRC report holds its `DrcRules`). A result that leaves the session (an exported report, a fabrication package) SHOULD name the design revision and the settings, so a later reader can tell which design it describes.
+- **Provenance.** A critical result can, when needed, be tied to the design revision it was computed from and the settings it used. The DRC report already carries the rules it checked against (`DrcReport::rules`). A result that leaves the session (an exported report, a fabrication package) SHOULD name the design revision and the settings, so a later reader can tell which design it describes.
 
 ## 7. Verification and enforcement
 
@@ -194,7 +198,7 @@ A reviewer checks, for every change that produces or applies an engineering resu
 
 - [ ] **Validity and coverage are stated.** The result can say Partial, Invalid, Stale or Indeterminate where those can happen, and every consumer shows it.
 - [ ] **Failure leaves the original state.** A failed operation leaves the document and the disk as they were, or reports per item what changed.
-- [ ] **Stale results are rejected.** A late result checks instance and generation (or revision) before it applies.
+- [ ] **Stale results are rejected.** A late result checks instance and generation (or revision) before it applies (apart from the one path-only exception ADR-0003 D4 accepts).
 - [ ] **No silent default on a failed read.** No `unwrap_or_default`, `.ok()` or `let _ =` on a read or a result whose failure changes what the user sees or saves.
 - [ ] **Units and tolerances are justified.** Every new length has a unit; every tolerance has a unit and a reason.
 - [ ] **Determinism is considered.** No output order from hash iteration or scheduling; float comparisons that decide a result are exact or have a stated tolerance.
@@ -202,4 +206,14 @@ A reviewer checks, for every change that produces or applies an engineering resu
 
 ## 11. Relationship to #4001
 
-[#4001](https://github.com/alplabai/signex/issues/4001) is the first implementation programme of this doctrine; the doctrine is not a by-product of it and outlives it. The planned order is: PR1, the panic-site ratchet; PR1b, the reasoned-exception model; PR-S, the silent-error census; PR2, release overflow protection; PR3, numeric conversion and string slicing; PR4, `unsafe` documentation and side effects in `debug_assert!`; the Dylint lints `check_then_use_fs` and `map_index`; then Numerical Reliability and Engineering Result Integrity. `clippy::indexing_slicing` and `clippy::arithmetic_side_effects` stay periodic measurements with targeted checks where they matter, not global hard ratchets: at thousands of sites each, a global ratchet would reward mechanical rewrites over the review question that matters, whether the bound holds.
+[#4001](https://github.com/alplabai/signex/issues/4001) is the first implementation programme of this doctrine; the doctrine is not a by-product of it and outlives it. The planned order is: PR1, the panic-site ratchet; PR1b, the reasoned-exception model; PR-S, the silent-error census; PR2, release overflow protection; PR3, numeric conversion and string slicing; PR4, `unsafe` documentation and side effects in `debug_assert!`; the Dylint lints `check_then_use_fs` and `map_index`; then Numerical Reliability and Engineering Result Integrity. `clippy::indexing_slicing` and `clippy::arithmetic_side_effects` stay periodic measurements with targeted checks where they matter, not global hard ratchets.
+
+## Where trunk stands
+
+The doctrine describes the target. These known gaps on trunk are stated plainly so that no reader takes the target for the present. Each is tracked; none is a hidden defect.
+
+- **Batch exit codes and partial runs.** `signex-batch bom` and `signex-batch erc` exit 0 on a run they report on standard error as partial (for example a BOM whose child-sheet parts are missing or whose computed cells were written empty, or an ERC run that went on without an `erc.dsl` it could not read or compile). This is the documented contract ([BATCH_CLI.md](BATCH_CLI.md), "Exit codes", the `erc` rule sources and the `bom` section) and tests pin it. Bringing it under section 1 changes a CLI contract that CI scripts test, so it is a maintainer decision.
+- **DRC is the closest engine to section 2, not a complete one.** `DrcReport::is_clean` does not count the rule-level notes Validate treats as incomplete (unrecognised severity entries, rule text or rules not applied, a clearance taken from the default), and it does not list pours whose fill failed.
+- **Lint exceptions without a reason.** Production `#[allow]` and `#[expect]` attributes without `reason = "…"` remain; they are tracked under #4001.
+- **The write ledger is not implemented.** Its stages C to G are decided, not built (see section 4).
+- **Release overflow checks are off.** Release builds wrap on integer overflow until #4001 PR2.
