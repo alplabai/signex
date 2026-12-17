@@ -224,4 +224,5 @@ define_ids! {
     NOTEBOOK_REPORT_CLOSE_SAVE = "notebook-tab-report-close-save";
     NOTEBOOK_REPORT_CLOSE_DISCARD = "notebook-tab-report-close-discard";
     NOTEBOOK_REPORT_CLOSE_CANCEL = "notebook-tab-report-close-cancel";
+    NOTEBOOK_TAB_OUTLINE_ATTACHMENTS = "notebook-tab-outline-attachments";
 }

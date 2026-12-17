@@ -1,14 +1,15 @@
 //! The side panel (mockup row 195): Outline (numbered sections, figures and
-//! tables, annotation blocks), Pages (a thumbnail per page of the last good
-//! compile) or References (each part, pin and net the notebook names). A
+//! tables, annotation blocks, attachments), Pages (a thumbnail per page of
+//! the last good compile) or References (each part, pin and net the
+//! notebook names). A
 //! row of the notebook file moves the cursor to it, and shows the page it
 //! prints on; a page shows it in the preview. Also the strip the panel
 //! folds to on a narrow tab.
 
 use iced::widget::{Column, column, container, image, row, scrollable};
 use iced::{Alignment, Element, Length, Widget as _};
-use signex_i18n::{MessageId, ids, t};
-use signex_notebook::{FigureKind, Reference, ReferenceReport, SourceAt};
+use signex_i18n::{Localized, MessageId, ids, t};
+use signex_notebook::{AttachmentEntry, FigureKind, Reference, ReferenceReport, SourceAt};
 use signex_widgets::{button, segmented, text};
 
 use super::editor::mono;
@@ -73,7 +74,7 @@ fn outline<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg>
         return Column::<Element<'a, NotebookMsg>>::new().boxed();
     };
     let outline = &typed.outline;
-    if outline.sections.is_empty() && outline.figures.is_empty() && outline.blocks.is_empty() {
+    if outline.is_empty() {
         return quiet(look, ids::NOTEBOOK_TAB_OUTLINE_EMPTY);
     }
     let mut list: Column<Element<'a, NotebookMsg>> = column![].spacing(SP.xs);
@@ -131,6 +132,42 @@ fn outline<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg>
             .spacing(SP.s);
             list = list.push(at_row(look, tab, face.boxed(), &block.at));
         }
+    }
+    if !outline.attachments.is_empty() {
+        list = list.push(attachments(look, tab, &outline.attachments));
+    }
+    list.boxed()
+}
+
+/// "Attachments · 2", then each `#attachment` figure by its number and
+/// caption (its file when it has none) with its page (mockup row 199).
+fn attachments<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    attachments: &'a [AttachmentEntry],
+) -> Element<'a, NotebookMsg> {
+    let heading = t!(
+        look.i18n,
+        ids::NOTEBOOK_TAB_OUTLINE_ATTACHMENTS,
+        "count" => attachments.len()
+    );
+    let mut list: Column<Element<'a, NotebookMsg>> =
+        column![group_line(look, heading)].spacing(SP.xs);
+    for attachment in attachments {
+        let caption = if attachment.caption.is_empty() {
+            attachment.file.as_str()
+        } else {
+            attachment.caption.as_str()
+        };
+        let label = t!(
+            look.i18n,
+            ids::NOTEBOOK_TAB_FIGURE_ROW,
+            "kind" => "figure",
+            "number" => attachment.number,
+            "caption" => caption
+        );
+        let face = text(label).size(TS.dense).boxed();
+        list = list.push(at_row(look, tab, face, &attachment.at));
     }
     list.boxed()
 }
@@ -261,7 +298,11 @@ pub(super) fn kind_label(reference: &Reference) -> MessageId {
 }
 
 fn group<'a>(look: Look<'a>, label: MessageId) -> Element<'a, NotebookMsg> {
-    text(look.t(label))
+    group_line(look, look.t(label))
+}
+
+fn group_line<'a>(look: Look<'a>, line: Localized) -> Element<'a, NotebookMsg> {
+    text(line)
         .size(TS.section)
         .color(resolve(look.tokens).ink3)
         .boxed()

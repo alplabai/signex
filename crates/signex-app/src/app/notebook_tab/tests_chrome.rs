@@ -488,3 +488,34 @@ fn the_outline_shows_the_page_of_each_section_and_keeps_it_on_a_failed_compile()
         "still shown, greyed"
     );
 }
+
+/// #3469 (mockup row 199): the Outline lists the `#attachment` figures in
+/// their own group, numbered with the figures, each with its page.
+#[test]
+fn the_outline_lists_the_attachments_with_their_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let scope = dir.path().join("notebook/attachments/scope");
+    std::fs::create_dir_all(&scope).unwrap();
+    std::fs::write(scope.join("ripple.csv"), "t,v\n0,1\n").unwrap();
+    let text = "+++\nformat = \"snxnbk/1\"\n+++\n\
+        #import \"@signex/notebook:0.1.0\": *\n\
+        = Bring-up\n\
+        #figure(rect(width: 1cm), caption: [Test set-up])\n\
+        #pagebreak()\n\
+        #attachment(\"scope/ripple.csv\", caption: \"Ripple capture\")\n";
+    let (app, id) = app_with_notebook(dir.path(), text);
+    let texts = laid_out(&app, id, WIDE_TAB);
+    assert!(exact(&texts, "Attachments · 1").is_some(), "{texts:#?}");
+    let row = exact(&texts, "Figure 2 · Ripple capture")
+        .unwrap_or_else(|| panic!("the attachment row: {texts:#?}"))
+        .bounds;
+    let tab = &app.ui_state.notebook_tabs[&id];
+    let at = tab.text.as_ref().unwrap().outline.attachments[0].at.clone();
+    assert_eq!(tab.outline_pages.page(&at), Some(2));
+    assert!(
+        texts.iter().any(|t| t.text == "2"
+            && (t.bounds.center_y() - row.center_y()).abs() < 4.0
+            && t.bounds.x > row.x + row.width),
+        "page 2 at the row's right: {texts:#?}"
+    );
+}

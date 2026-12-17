@@ -16,15 +16,16 @@ use crate::app::state::ProjectId;
 pub struct OutlinePages(HashMap<(String, u32), usize>);
 
 impl OutlinePages {
-    /// The pages of every section, figure and block of `outline` in
-    /// `notebook`.
+    /// The pages of every section, figure, block and attachment of
+    /// `outline` in `notebook`.
     pub fn of(outline: &Outline, notebook: &CompiledNotebook) -> Self {
         let rows = outline
             .sections
             .iter()
             .map(|s| &s.at)
             .chain(outline.figures.iter().map(|f| &f.at))
-            .chain(outline.blocks.iter().map(|b| &b.at));
+            .chain(outline.blocks.iter().map(|b| &b.at))
+            .chain(outline.attachments.iter().map(|a| &a.at));
         let mut pages = HashMap::new();
         for at in rows {
             let spot = SourceSpot {
