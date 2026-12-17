@@ -1,6 +1,7 @@
 //! The edge pan's pointer listener (#3496): while panning is possible, the
-//! main window's pointer moves, its leaving, button presses and releases
-//! and key presses reach the app whatever widget is under the pointer.
+//! main window's pointer moves, its leaving, button presses, key presses
+//! and the left releases the canvas may not see reach the app whatever
+//! widget is under the pointer.
 //! A dock panel or an overlay may take a move from the canvas; this
 //! listener still sees it, so the pan carries on over them, with no change
 //! to the widget toolkit.
@@ -50,6 +51,24 @@ impl WindowInput {
             _ => None,
         }
     }
+
+    /// Whether the listener passes this input on, seen in `window` with
+    /// `status`. The canvas marks every left release it sees, and a release
+    /// no widget took in the main window reached the canvas there, so only
+    /// a release taken first or seen in another window is passed on (#3976).
+    pub fn is_passed_on(
+        self,
+        status: iced::event::Status,
+        window: iced::window::Id,
+        main: Option<iced::window::Id>,
+    ) -> bool {
+        match self {
+            Self::LeftButtonReleased => {
+                status == iced::event::Status::Captured || main != Some(window)
+            }
+            _ => true,
+        }
+    }
 }
 
 /// The edge pan's messages from outside a canvas.
@@ -70,11 +89,16 @@ impl Signex {
         if self.edge_pan_armed_surface().is_none() {
             return Subscription::none();
         }
-        iced::event::listen_raw(|event, _status, window| {
-            let input = WindowInput::from_event(&event)?;
-            Some(Message::CanvasEvent(CanvasEvent::EdgePan(
-                EdgePanMsg::WindowInputSeen { window, input },
-            )))
+        iced::event::listen_raw(|event, status, window| {
+            Some((WindowInput::from_event(&event)?, status, window))
+        })
+        .with(self.ui_state.main_window_id)
+        .filter_map(|(main, (input, status, window))| {
+            input
+                .is_passed_on(status, window, main)
+                .then_some(Message::CanvasEvent(CanvasEvent::EdgePan(
+                    EdgePanMsg::WindowInputSeen { window, input },
+                )))
         })
     }
 
