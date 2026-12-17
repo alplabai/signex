@@ -9,7 +9,7 @@ use crate::app::Signex;
 impl Signex {
     /// Mark the unsaved work the Exit confirm shows now.
     pub(super) fn mark_quit_prompt(&mut self) {
-        self.ui_state.quit_prompt_unsaved = Some(self.unsaved_with_revisions());
+        self.ui_state.quit_prompt_unsaved = Some(Box::new(self.unsaved_with_revisions()));
     }
 
     /// Whether unsaved work changed since the Exit confirm was marked; the
