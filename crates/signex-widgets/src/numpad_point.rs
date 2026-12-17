@@ -17,30 +17,17 @@ where
     content: Element<'a, Message, Theme, Renderer>,
 }
 
-/// `content` with the keypad's decimal key typing `.`. Returned as the
-/// wrapper, not an `Element`, so the place it goes into fixes its message
-/// type, as the crate's other wrappers do.
+/// `content` with the keypad's decimal key typing `.`. A widget is passed
+/// in boxed (`.boxed()`), as the app builds every element.
 pub fn numpad_point<'a, Message, Theme, Renderer>(
-    content: impl Into<Element<'a, Message, Theme, Renderer>>,
-) -> NumpadPoint<'a, Message, Theme, Renderer>
-where
-    Renderer: iced::advanced::Renderer,
-{
-    NumpadPoint {
-        content: content.into(),
-    }
-}
-
-impl<'a, Message, Theme, Renderer> From<NumpadPoint<'a, Message, Theme, Renderer>>
-    for Element<'a, Message, Theme, Renderer>
+    content: Element<'a, Message, Theme, Renderer>,
+) -> Element<'a, Message, Theme, Renderer>
 where
     Message: 'a,
     Theme: 'a,
     Renderer: iced::advanced::Renderer + 'a,
 {
-    fn from(w: NumpadPoint<'a, Message, Theme, Renderer>) -> Self {
-        Widget::_boxed(w)
-    }
+    Widget::_boxed(NumpadPoint { content })
 }
 
 /// `event` with the keypad's decimal key typing `.`, or `None` when it is

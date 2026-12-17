@@ -402,5 +402,5 @@ fn field<'a>(
         return input.boxed();
     }
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    signex_widgets::numpad_point::numpad_point(input).into()
+    signex_widgets::numpad_point::numpad_point(input.boxed())
 }

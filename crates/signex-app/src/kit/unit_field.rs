@@ -103,7 +103,7 @@ pub fn unit_field_with<'a, M: Clone + 'a>(
         ..container::Style::default()
     });
     // The keypad's decimal key types `.` on a comma layout too (#2182).
-    signex_widgets::numpad_point::numpad_point(field).into()
+    signex_widgets::numpad_point::numpad_point(iced::Widget::boxed(field))
 }
 
 #[cfg(test)]
