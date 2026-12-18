@@ -52,6 +52,11 @@ pub struct ViewContext<'a> {
 
 /// The page the main window shows, as a title bar item reads it in
 /// [`ViewContext::page`] (#4039).
+///
+/// It names the main window's page under any full-window surface: a
+/// surface entered from the Start screen leaves it [`Page::Home`]. An item
+/// reads [`ViewContext::surface`] to know a surface covers the page. With
+/// a project open and no tab it reads [`Page::Editor`]: no tab is not Home.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Page {

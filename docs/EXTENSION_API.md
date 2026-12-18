@@ -339,10 +339,15 @@ A title bar item and its popover also read `cx.page`, the page the main
 window shows (#4039), as read after the last update: `Page::Home` while the
 Start screen is up, on any of its pages (no project is active and no tab is
 open), and `Page::Editor` otherwise, a document or page tab or the active
-project's hint while it has no tab open. Every other view, a panel, a
-full-window surface, a Start-screen section, a New Project step and a
-Project Options section, reads the default, `Page::Editor`. `Page` is
-`#[non_exhaustive]`: match it with a `_` arm.
+project's hint while it has no tab open: no tab is not Home. A tab undocked
+into a window of its own stays main's active tab while no docked tab is
+left, and main goes on showing it, so the page reads `Page::Editor` then
+too. `cx.page` names the page under any full-window surface: a surface
+entered from the Start screen leaves it `Page::Home`; read `cx.surface` to
+know a surface covers the page. Every other view, a panel, a full-window
+surface, a Start-screen section, a New Project step and a Project Options
+section, reads the default, `Page::Editor`. `Page` is `#[non_exhaustive]`:
+match it with a `_` arm.
 
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with

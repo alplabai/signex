@@ -21,6 +21,7 @@ use crate::extension::{
 const ITEM: &str = "ext.paged.mode";
 const PANEL: &str = "ext.paged.panel";
 const SECTION: &str = "ext.paged.section";
+const SURFACE: &str = "ext.paged.surface";
 const TITLE: signex_i18n::MessageId = signex_i18n::ids::PANELS_KIND_TODO;
 
 type Seen = Arc<Mutex<Vec<Page>>>;
@@ -57,6 +58,7 @@ struct Reads {
     item: Seen,
     panel: Seen,
     section: Seen,
+    surface: Seen,
 }
 
 /// A title bar item, a panel and a Home section.
@@ -86,6 +88,10 @@ impl Extension for Paged {
                 watch(&self.0.section),
             )
             .expect("the section");
+        points
+            .full_window
+            .add(SURFACE, TITLE, watch(&self.0.surface))
+            .expect("the surface");
     }
 }
 
@@ -268,4 +274,60 @@ fn a_project_with_no_tab_open_reads_editor_and_home_returns_when_it_closes() {
         "fixture: the Start screen is back"
     );
     assert_eq!(item_page(&app, &reads), Page::Home, "Home opened again");
+}
+
+/// A full-window surface entered from the Start screen covers Home: the
+/// page under it still reads Home, and `cx.surface` says it is covered.
+#[test]
+fn a_surface_over_the_start_screen_leaves_the_page_home() {
+    let (mut app, reads) = app();
+    settle(&mut app);
+    let kind = app
+        .extensions()
+        .full_window_surface(SURFACE)
+        .expect("registered");
+    let _ = app.update(kind.enter_message());
+    assert!(app.full_window_surface().is_some(), "fixture: surface up");
+    assert_eq!(item_page(&app, &reads), Page::Home, "the page under it");
+    // What the items read as `cx.surface` (`shown_owner_tests`).
+    assert_eq!(app.extensions.shown.surface, Some(SURFACE));
+}
+
+/// Probe: no project, and the only tab undocked into a window of its own.
+/// The tab stays main's active tab while no docked tab is left, and
+/// `view_center` goes on drawing its sheet in main, not the Start screen:
+/// the page reads Editor.
+#[test]
+fn the_only_tab_undocked_leaves_the_page_editor() {
+    use crate::app::WindowMsg;
+    let (mut app, reads) = app();
+    let main = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    open_sheet(&mut app);
+    let path = app.active_tab_path().expect("fixture: a tab in front");
+    let before: Vec<iced::window::Id> = app.ui_state.windows.keys().copied().collect();
+    let tab = app.document_state.active_tab;
+    let _ = app.update(Message::Window(WindowMsg::UndockTab(tab)));
+    let window = app
+        .ui_state
+        .windows
+        .keys()
+        .copied()
+        .find(|id| !before.contains(id))
+        .expect("the tab's window");
+    let _ = app.update(Message::Window(WindowMsg::UndockedTabOpened {
+        path: path.clone(),
+        id: window,
+    }));
+    assert!(
+        app.document_state.projects.is_empty(),
+        "fixture: no project"
+    );
+    assert!(
+        app.docked_tab_indices().is_empty(),
+        "fixture: no docked tab left"
+    );
+    assert!(!app.start_screen_shown(), "main shows no Start screen");
+    assert!(app.window_shows_sheet(main), "main still draws the sheet");
+    assert_eq!(item_page(&app, &reads), Page::Editor);
 }
