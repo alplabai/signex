@@ -1996,6 +1996,55 @@ $LIB 7 7 9 $LIB 17 closed
 $LIB 10 10 29 $LIB 3 opened
 $LIB 11 11 28 $LIB 6 closed"
 expect home_is_outermost_fn_passes 0 "$t" --no-growth HEAD
+# An own run lies wholly in its home fn on the added side too (the run
+# window, #4042 review). The run `}` (end of free fn `opened`) + `closed`'s
+# head + its write matches the base method closed's nested-fn line, before
+# `closed`'s own line pairs alone; taking it would leave tidy's identical
+# moved line no partner.
+t="$(tree own_run_stays_in_home_fn_passes)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        std::fs::read(self);
+    }
+    pub fn closed(&mut self) {
+        std::fs::write(self,
+            1);
+        {
+        } fn closed(app: &mut Signex) { std::fs::write(app, 1);
+        }
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); s.closed(); }'
+calls "$t" "$LIB 14 14 29 $LIB 3 opened
+$LIB 14 14 41 $LIB 6 closed"
+commit_base "$t"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        opened(self)
+    }
+    pub fn closed(&mut self) {
+        closed(self)
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); s.closed(); }
+fn opened(app: &mut Signex) {
+    std::fs::read(app);
+}
+fn closed(app: &mut Signex) {
+    std::fs::write(app, 1);
+}
+fn tidy() {
+    {
+    } fn closed(app: &mut Signex) { std::fs::write(app, 1);
+    }
+}'
+calls "$t" "$LIB 4 4 9 $LIB 11 opened
+$LIB 7 7 9 $LIB 14 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 10 10 41 $LIB 6 closed"
+expect own_run_stays_in_home_fn_passes 0 "$t" --no-growth HEAD
 # The `self` reading goes one way, removed to added, and only in code.
 t="$(pair_repo self_app_swap_fails 'pub struct Signex;
 impl Signex {
