@@ -322,6 +322,15 @@ carries, which has an entry at each placed unit's tip). The designator is the
 one the netlist prints, matched exactly. An unknown or ambiguous designator, a
 power port, a document that is not a schematic or one that cannot be read, or
 a project whose sheet hierarchy is not read yet, is refused with the reason.
+`read_document document=<doc>` answers the document's data; `ids`, `kinds`,
+`region` (`x1,y1,x2,y2` in mm) and `fields` narrow it, and `offset` and `limit`
+(default 500) page it. `kinds` is a comma-separated list of the element kinds
+to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
+`label`, `no_connect`, `text`, `sheet_entry`, `drawing`, `no_erc` and
+`directive`; a board takes `footprint`, `track`, `via`, `zone`, `graphic` and
+`text`. A word that is not a kind of the document read (`no_connects`, say, or
+`track` on a sheet) is refused with the valid list, and `kinds` on a symbol,
+footprint or project is refused: those have no element kinds.
 `open_document` and `new_document` answer with the new document's
 `{id, path, kind}`. A wire or bus run from operands also answers (see "Wire
 intent").
