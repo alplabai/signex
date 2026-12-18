@@ -274,6 +274,11 @@ fn dispatch_project_message(app: &mut Signex, msg: ProjectMsg) -> Task<Message> 
             project_id,
             outcome,
         } => app.handle_case_probed(project_id, outcome),
+        ProjectMsg::RootBound {
+            project_id,
+            root,
+            outcome,
+        } => app.handle_root_bound(project_id, root, outcome),
         ProjectMsg::DocumentHeadersRead {
             project_id,
             reads,

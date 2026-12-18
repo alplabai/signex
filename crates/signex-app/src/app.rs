@@ -119,6 +119,9 @@ pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
 pub(crate) mod reserved_variables;
+mod root_binding;
+#[cfg(test)]
+mod root_binding_tests;
 pub(crate) mod unnamed_net_parameters;
 // Mockup row 203 (#1114): rich text notes, their compiles and the editor.
 pub mod rich_note;

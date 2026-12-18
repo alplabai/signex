@@ -235,6 +235,14 @@ pub enum ProjectMsg {
         project_id: crate::app::ProjectId,
         outcome: crate::app::state::project_case::CaseProbeOutcome,
     },
+    /// The off-thread bind of a freshly loaded project's folder as a store
+    /// root finished (write-ledger.md, B7): bound at an epoch, refused, or
+    /// the worker failed (`Err`).
+    RootBound {
+        project_id: crate::app::ProjectId,
+        root: signex_io::StoreKey,
+        outcome: Result<signex_io::BindOutcome, String>,
+    },
     /// The off-thread read of the ids at the head of the files a project
     /// references finished (#2172). Dropped when the project closed meanwhile.
     DocumentHeadersRead {

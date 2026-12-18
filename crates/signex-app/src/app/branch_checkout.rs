@@ -287,6 +287,7 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::Thumbnail { .. }
         | ProjectMsg::CloseRefsResolved { .. }
         | ProjectMsg::CaseProbed { .. }
+        | ProjectMsg::RootBound { .. }
         | ProjectMsg::DocumentHeadersRead { .. }
         | ProjectMsg::FsFactsProbed { .. }
         | ProjectMsg::NavigatorAssembled { .. }

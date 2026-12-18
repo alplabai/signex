@@ -647,7 +647,9 @@ fn load_or_activate_project(
         id,
         project_path.parent().unwrap_or(project_path).to_path_buf(),
     );
-    let mount_task = iced::Task::batch([mount_tasks, case_probe]);
+    // Bind its folder as a store root, off-thread, before any scoped access.
+    let root_bind = app.bind_project_root(id, project_path.parent().unwrap_or(project_path));
+    let mount_task = iced::Task::batch([mount_tasks, case_probe, root_bind]);
     app.document_state
         .projects
         .push(super::super::super::state::LoadedProject {
