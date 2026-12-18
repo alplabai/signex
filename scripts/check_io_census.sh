@@ -1572,7 +1572,7 @@ rule:
         function forwarder(i,   f, l, j, m, q, a, name, s, n, ok) {
           f = af[i]; l = al[i]
           if ((f "\t" l) in direct) return 0
-          if (at[i] !~ /^[A-Za-z_][A-Za-z0-9_]*[(]self([ \t,][A-Za-z0-9_, \t()]*)?[)]$/) return 0
+          if (at[i] !~ /^[A-Za-z_][A-Za-z0-9_]*[(]self([ \t,][][A-Za-z0-9_, \t()]*)?[)]$/) return 0
           name = substr(at[i], 1, index(at[i], "(") - 1)
           ok = 0
           for (j = 1; j <= nb[f]; j++) if (bs[f, j] < l && l < be[f, j] && bn[f, j] == name) ok = 1
