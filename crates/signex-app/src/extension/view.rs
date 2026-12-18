@@ -64,7 +64,7 @@ impl<'a> ViewContext<'a> {
     /// in a panel, a full-window surface and a Start-screen section, `false`
     /// in every other view.
     pub fn panel_shown(&self, key: &str) -> bool {
-        self.shown_panels.iter().any(|shown| *shown == key)
+        self.shown_panels.contains(&key)
     }
 
     /// The same view context, reading what of the extensions' chrome is on

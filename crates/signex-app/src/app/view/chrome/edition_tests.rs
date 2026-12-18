@@ -2,7 +2,7 @@
 //! Without one the menu row and the search slot are the built-in ones; with
 //! one the label shows in the strip and the search field clears it.
 
-use iced::{Element, Size};
+use iced::{Element, Size, Widget as _};
 
 use super::graphite::search_geometry;
 use crate::app::{Message, Signex};

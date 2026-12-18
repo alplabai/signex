@@ -169,7 +169,7 @@ fn close_message_closes_a_detached_panels_window() {
     let id = iced::window::Id::unique();
     app.ui_state
         .windows
-        .insert(id, crate::app::state::WindowKind::DetachedPanel(watched));
+        .insert(id, crate::app::WindowKind::DetachedPanel(watched));
     let message = panel(&app).close_message();
     let task = app.update(message);
     assert_ne!(
