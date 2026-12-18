@@ -100,6 +100,9 @@ workspace-layouts-full-window-unknown = Full-window view: no installed extension
 # text that cannot be applied yet (#4039): its markup has an error or its
 # preview is still compiling.
 workspace-layouts-full-window-note-open = Finish or cancel the rich text note you are editing first: its text cannot be applied as it stands
+# A toast when applying the rich note being edited was refused for another
+# reason (#4039). { $why } is the reason, in English.
+workspace-layouts-full-window-note-refused = The rich text note you are editing was not applied, so the full-window view did not open: { $why }
 # { $why } is the system's reason.
 workspace-layouts-not-saved = Workspace layouts were not saved; the change is lost at the next launch: { $why }
 workspace-layouts-exported = Workspace layouts exported to { $path }

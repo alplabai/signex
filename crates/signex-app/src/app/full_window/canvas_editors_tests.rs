@@ -27,6 +27,11 @@ fn note_id() -> uuid::Uuid {
 
 /// `FOCUS` installed, a sheet with one rich note in the main window.
 fn app_with_a_rich_note(dir: &Path) -> Signex {
+    app_with_a_note(dir, false)
+}
+
+/// [`app_with_a_rich_note`], the note locked when `locked`.
+fn app_with_a_note(dir: &Path, locked: bool) -> Signex {
     let (mut app, _) = app_with_focus();
     app.ui_state.main_window_id = Some(iced::window::Id::unique());
     let note = TextNote {
@@ -38,7 +43,7 @@ fn app_with_a_rich_note(dir: &Path) -> Signex {
         font_family: None,
         justify_h: HAlign::Left,
         justify_v: VAlign::Top,
-        locked: false,
+        locked,
         format: TextNoteFormat::Typst,
         rich: RichNoteLayout::default(),
     };
@@ -166,6 +171,41 @@ fn a_rich_note_that_does_not_compile_keeps_the_surface_out() {
     assert_eq!(
         shown[0].text,
         Translatable::from(ids::WORKSPACE_LAYOUTS_FULL_WINDOW_NOTE_OPEN)
+    );
+}
+
+/// Typed text that compiles but whose apply is refused for another reason
+/// (the note is locked) keeps the surface out, and the notice carries that
+/// reason, not the compile one.
+#[test]
+fn a_rich_note_apply_refused_otherwise_says_its_own_reason() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with_a_note(dir.path(), true);
+    open_and_type(&mut app, "Kept: ");
+    assert!(
+        crate::app::rich_note::typed_text_compiles(&mut app),
+        "fixture: the typed text compiled"
+    );
+    let reason = app
+        .document_state
+        .active_engine()
+        .expect("engine")
+        .lock_refusal(&signex_engine::Command::UpdateText {
+            target: signex_engine::TextTarget::TextNote(note_id()),
+            value: String::new(),
+        })
+        .expect("fixture: the lock refuses the edit");
+
+    enter(&mut app);
+    assert!(app.full_window_surface().is_none(), "not entered");
+    let editor = app.ui_state.rich_notes.editor.as_ref().expect("still open");
+    assert!(editor.text().starts_with("Kept: "), "the typing is kept");
+    assert_eq!(note_text(&app), SOURCE, "nothing applied");
+    let shown = app.ui_state.toasts.shown();
+    assert_eq!(shown.len(), 1, "one notice");
+    assert_eq!(
+        shown[0].text,
+        Translatable::new(ids::WORKSPACE_LAYOUTS_FULL_WINDOW_NOTE_REFUSED).arg("why", reason)
     );
 }
 

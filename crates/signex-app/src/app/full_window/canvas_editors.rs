@@ -33,17 +33,19 @@ fn settle_rich_note_editor(app: &mut Signex) -> Result<(), Translatable> {
         app.ui_state.rich_notes.editor = None;
         return Ok(());
     }
-    let refused = Translatable::new(ids::WORKSPACE_LAYOUTS_FULL_WINDOW_NOTE_OPEN);
     if !crate::app::rich_note::typed_text_compiles(app) {
-        return Err(refused);
+        return Err(Translatable::new(
+            ids::WORKSPACE_LAYOUTS_FULL_WINDOW_NOTE_OPEN,
+        ));
     }
-    match app.apply_rich_note_editor() {
-        Ok(_) => Ok(()),
-        Err(refusal) => {
-            crate::diagnostics::log_warning(refusal.reason);
-            Err(refused)
+    // Any other refusal (a held sheet, say) is said with its own reason.
+    app.apply_rich_note_editor().map(drop).map_err(|refusal| {
+        if !refusal.logged {
+            crate::diagnostics::log_warning(refusal.reason.clone());
         }
-    }
+        Translatable::new(ids::WORKSPACE_LAYOUTS_FULL_WINDOW_NOTE_REFUSED)
+            .arg("why", refusal.reason)
+    })
 }
 
 /// The main window's one-line text edit commits, as a click elsewhere

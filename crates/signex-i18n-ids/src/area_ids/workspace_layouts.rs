@@ -75,6 +75,7 @@ define_ids! {
     WORKSPACE_LAYOUTS_FULL_WINDOW_NONE = "workspace-layouts-full-window-none";
     WORKSPACE_LAYOUTS_FULL_WINDOW_UNKNOWN = "workspace-layouts-full-window-unknown";
     WORKSPACE_LAYOUTS_FULL_WINDOW_NOTE_OPEN = "workspace-layouts-full-window-note-open";
+    WORKSPACE_LAYOUTS_FULL_WINDOW_NOTE_REFUSED = "workspace-layouts-full-window-note-refused";
     WORKSPACE_LAYOUTS_NOT_SAVED = "workspace-layouts-not-saved";
     WORKSPACE_LAYOUTS_EXPORTED = "workspace-layouts-exported";
     WORKSPACE_LAYOUTS_NOT_EXPORTED = "workspace-layouts-not-exported";
