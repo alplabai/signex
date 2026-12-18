@@ -335,6 +335,31 @@ fn a_document_that_is_not_in_an_open_project_is_refused() {
     assert_eq!(reply["status"], "refused", "{reply}");
 }
 
+/// #3998 ruling 3: an agent's `read_document` of a loose board that is not
+/// open is refused before anything reads it. The file holds no board, so a
+/// read would answer "could not be read" instead.
+#[test]
+fn an_agents_read_of_an_unopened_loose_board_is_refused_unread() {
+    let mut app = app_at_work();
+    let dir = tempfile::tempdir().unwrap();
+    let board = dir.path().join("loose.snxpcb");
+    std::fs::write(&board, "not a board").unwrap();
+
+    let request = line(
+        &app,
+        "read_document",
+        json!({"document": board.display().to_string()}),
+    );
+    let (reply, _) = refuse_line(
+        &mut app,
+        request,
+        "`read_document`",
+        "not an open or referenced document",
+    );
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(!reason.contains("could not be read"), "{reply}");
+}
+
 #[test]
 fn document_less_queries_never_show_a_loose_sheet_to_an_agent() {
     let mut app = app_at_work();
