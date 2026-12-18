@@ -358,6 +358,32 @@ fn folders_outside_the_root_or_past_a_parent_name_are_not_made() {
     assert!(absent(&dir.path().join("new")));
 }
 
+/// A parent name (`..`) is refused as `UnsupportedName` whatever the parts
+/// before it are, decided on the path itself before anything is resolved:
+/// when the part before `..` exists, resolving `sub/../..` would already
+/// lead out of the root, which Windows does for every path (it folds `..`
+/// away before the file system is asked), so the answer must not depend on
+/// it. Nothing is made, inside or outside.
+#[test]
+fn a_parent_name_is_unsupported_even_after_a_folder_that_exists() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let project = base.path().join("project");
+    std::fs::create_dir_all(project.join("sub")).expect("the folders are made");
+    let root = Root::open(&project).expect("the root opens");
+
+    let up = root.create_folders(&project.join("sub/../../escape"));
+    let inside = root.create_folders(&project.join("sub/../made"));
+
+    assert!(matches!(up, Err(ConfineError::UnsupportedName)), "{up:?}");
+    assert!(
+        matches!(inside, Err(ConfineError::UnsupportedName)),
+        "{inside:?}"
+    );
+    assert!(absent(&base.path().join("escape")));
+    assert!(absent(&project.join("made")));
+    assert!(absent(&project.join("escape")));
+}
+
 #[test]
 fn a_file_in_the_way_of_a_folder_is_not_a_folder() {
     let dir = tempfile::tempdir().expect("a temp folder");

@@ -14,15 +14,24 @@ impl Root {
     /// lie inside; each missing name is then made relative to the held
     /// folder above it and opened without following a link, so a link
     /// swapped in at a name being made is refused. A folder already there is
-    /// kept.
+    /// kept. A parent name (`..`) anywhere in `folder` is refused first, on
+    /// the path itself: Windows folds `..` away before the file system is
+    /// asked and Unix walks it, so resolving first would answer differently
+    /// per platform.
     ///
     /// # Errors
     ///
-    /// The bound root no longer at its path, a place outside the root, a
-    /// missing part that is not a plain name, a link or a file at a name, or
-    /// the platform's IO error.
+    /// The bound root no longer at its path, a parent name or a missing part
+    /// that is not a plain name (`UnsupportedName`), a place outside the
+    /// root, a link or a file at a name, or the platform's IO error.
     pub fn create_folders(&self, folder: &Path) -> Result<(), ConfineError> {
         require_plain_names(folder)?;
+        if folder
+            .components()
+            .any(|part| matches!(part, Component::ParentDir))
+        {
+            return Err(ConfineError::UnsupportedName);
+        }
         imp::root_in_place(self)?;
         let (existing, missing) = self.split_existing(folder)?;
         self.require_inside(&existing)?;

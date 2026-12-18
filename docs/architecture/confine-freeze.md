@@ -248,8 +248,11 @@ decides no policy.
 - **Folders beneath a held root.** `Root::create_folders` resolves the part
   that exists, requires it inside, and makes each missing name relative to
   the held folder above it, opening it without following a link; a link at
-  a name being made is refused, and a part that is not a plain name
-  (`..`) is refused before anything is made.
+  a name being made is refused, and a parent name (`..`) anywhere in the
+  path is refused (`UnsupportedName`) on the path itself, before anything
+  is resolved or made: Windows folds `..` away before the file system is
+  asked and Unix walks it, so resolving first would answer differently per
+  platform.
 - **A sub-root.** `Root::sub_root` opens a folder inside the root (for the
   adapter, a kept document's folder in a project) through the held handles
   and binds it as a root of its own, as `Root::open` binds one.
