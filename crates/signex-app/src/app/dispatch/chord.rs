@@ -45,41 +45,53 @@ pub(crate) fn chord_cancelling_event(event: &iced::Event) -> bool {
 impl Signex {
     /// Drop the pending chord and any wait on it, firing nothing.
     pub(crate) fn cancel_pending_chord(&mut self) {
-        self.ui_state.keymap_pending_sequence.clear();
-        self.ui_state.keymap_pending_target = None;
-        self.ui_state.keymap_chord_wait = None;
+        cancel_pending_chord(self)
     }
 
     /// Start waiting on the pending chord's exact match.
     pub(super) fn arm_chord_wait(&mut self, window: Option<iced::window::Id>) {
-        self.ui_state.keymap_chord_generation += 1;
-        self.ui_state.keymap_chord_wait = Some(ChordWait {
-            generation: self.ui_state.keymap_chord_generation,
-            window,
-        });
+        arm_chord_wait(self, window)
     }
 
     /// [`CHORD_TIMEOUT`] elapsed for wait `generation`: fire the waiting
     /// command, unless the wait is stale or a blocking modal now owns the
     /// screen (a held command must never run behind one).
     pub(crate) fn resolve_chord_timeout(&mut self, generation: u64) -> Task<Message> {
-        let Some(wait) = self.ui_state.keymap_chord_wait else {
-            return Task::none();
-        };
-        if wait.generation != generation {
-            return Task::none();
-        }
-        let held = std::mem::take(&mut self.ui_state.keymap_pending_sequence);
-        self.cancel_pending_chord();
-        if self.input_target(wait.window).paints_overlay_stack() && self.has_blocking_modal() {
-            return Task::none();
-        }
-        let contexts = self.shortcut_contexts(wait.window);
-        let Some(command) = self.ui_state.active_keymap.lookup(&held, &contexts).command else {
-            return Task::none();
-        };
-        self.dispatch_keystroke_command(&command, wait.window)
+        resolve_chord_timeout(self, generation)
     }
+}
+
+fn cancel_pending_chord(app: &mut Signex) {
+    app.ui_state.keymap_pending_sequence.clear();
+    app.ui_state.keymap_pending_target = None;
+    app.ui_state.keymap_chord_wait = None;
+}
+
+fn arm_chord_wait(app: &mut Signex, window: Option<iced::window::Id>) {
+    app.ui_state.keymap_chord_generation += 1;
+    app.ui_state.keymap_chord_wait = Some(ChordWait {
+        generation: app.ui_state.keymap_chord_generation,
+        window,
+    });
+}
+
+fn resolve_chord_timeout(app: &mut Signex, generation: u64) -> Task<Message> {
+    let Some(wait) = app.ui_state.keymap_chord_wait else {
+        return Task::none();
+    };
+    if wait.generation != generation {
+        return Task::none();
+    }
+    let held = std::mem::take(&mut app.ui_state.keymap_pending_sequence);
+    app.cancel_pending_chord();
+    if app.input_target(wait.window).paints_overlay_stack() && app.has_blocking_modal() {
+        return Task::none();
+    }
+    let contexts = app.shortcut_contexts(wait.window);
+    let Some(command) = app.ui_state.active_keymap.lookup(&held, &contexts).command else {
+        return Task::none();
+    };
+    app.dispatch_keystroke_command(&command, wait.window)
 }
 
 #[cfg(test)]

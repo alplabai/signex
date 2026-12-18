@@ -4,389 +4,7 @@ use super::super::*;
 
 impl Signex {
     pub(super) fn dispatch_tool_message(&mut self, message: ToolMessage) -> Task<Message> {
-        match message {
-            ToolMessage::PrePlacementTab => {
-                // v0.16.1 — footprint-pad placement pause/resume.
-                // When the active tab is a footprint editor and the
-                // user has armed Pads-mode PlacePad, route TAB to a
-                // dedicated toggle that gates the canvas's empty-
-                // canvas click. This sits BEFORE the schematic flow
-                // so it doesn't fight with `current_tool` (which
-                // tracks schematic tools, not footprint pads).
-                if let Some(active_tab) =
-                    self.document_state.tabs.get(self.document_state.active_tab)
-                    && let Some(path) = active_tab.kind.as_footprint_editor()
-                {
-                    let path = path.clone();
-                    self.note_footprint_pause(&path);
-                    return self.update(crate::app::contracts::Message::Library(
-                        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                            path,
-                            msg: crate::library::messages::PrimitiveEdit::Footprint(
-                                crate::library::messages::FootprintEditorMsg::TogglePlacementPause,
-                            ),
-                        },
-                    ));
-                }
-                // A board placement tool pauses for the values Properties
-                // shows, or goes on placing (#2393).
-                if let Some(task) = self.toggle_board_tool_pause() {
-                    return Task::batch([task, self.finish_update()]);
-                }
-                // Pasted content has no pre-placement properties: the Tab form
-                // belongs to a part on the cursor and the legacy tools.
-                if self
-                    .interaction_state
-                    .placement
-                    .as_ref()
-                    .is_some_and(|s| s.kind.is_paste())
-                {
-                    return self.finish_update();
-                }
-                // A pause belongs to the window it began in: Tab elsewhere
-                // neither takes it over nor resumes it, and a dimension's,
-                // Bezier's or curve's held point is not another window's to
-                // pause over.
-                if self.interaction_state.is_sheet_pause_elsewhere()
-                    || self.interaction_state.are_points_held_elsewhere()
-                {
-                    return self.finish_update();
-                }
-                // A second Tab goes on placing with the edits, as the form's
-                // OK does; a Location or dimension text that does not read
-                // keeps the pause.
-                if self.interaction_state.current_tool != Tool::Select
-                    && self.interaction_state.active_canvas().placement_paused
-                {
-                    if self.dimension_form_holds_refused_text() {
-                        return self.finish_update();
-                    }
-                    let confirmed = self.update(Message::Dock(crate::dock::DockMessage::Panel(
-                        crate::panels::PanelMsg::ConfirmPrePlacement,
-                    )));
-                    return Task::batch([confirmed, self.release_dimension_override()]);
-                }
-                if self.interaction_state.current_tool != Tool::Select {
-                    use crate::panels::PrePlacementKind;
-                    let session_form = self.placement_form();
-                    // The exact placement flavor, so the form shows the
-                    // fields of what is being dropped.
-                    let (kind, tool_name, default_label_text, default_designator) =
-                        self.tab_form_fields(session_form.as_ref());
-                    // The session's own values win over a form left from an
-                    // earlier Tab: Space / X / Y and the form edits all live
-                    // in the session.
-                    let on_cursor_part = session_form
-                        .as_ref()
-                        .filter(|_| matches!(kind, PrePlacementKind::Component));
-                    let label_text = on_cursor_part
-                        .map(|f| f.value.clone())
-                        .or_else(|| {
-                            self.document_view
-                                .panel_ctx
-                                .pre_placement
-                                .as_ref()
-                                .map(|pp| pp.label_text.clone())
-                                .filter(|text| !text.is_empty())
-                        })
-                        .unwrap_or(default_label_text);
-                    let designator = on_cursor_part
-                        .map(|f| f.designator.clone())
-                        .or_else(|| {
-                            self.document_view
-                                .panel_ctx
-                                .pre_placement
-                                .as_ref()
-                                .map(|pp| pp.designator.clone())
-                                .filter(|value| !value.is_empty())
-                        })
-                        .unwrap_or(default_designator);
-                    let defaults = self.document_state.new_pre_placement(
-                        String::new(),
-                        PrePlacementKind::Other,
-                        String::new(),
-                        (0.0, 0.0),
-                    );
-                    let prev = self.document_view.panel_ctx.pre_placement.as_ref();
-                    let prev_rotation = on_cursor_part
-                        .map(|f| f.rotation)
-                        .or_else(|| prev.map(|pp| pp.rotation))
-                        .unwrap_or(defaults.rotation);
-                    let prev_font = prev.map_or(defaults.font, |pp| pp.font.clone());
-                    let prev_font_size = prev.map_or(defaults.font_size_pt, |pp| pp.font_size_pt);
-                    let prev_jh = prev.map_or(defaults.justify_h, |pp| pp.justify_h);
-                    let prev_jv = prev.map_or(defaults.justify_v, |pp| pp.justify_v);
-                    let prev_shape_width =
-                        prev.map_or(defaults.shape_width_mm, |pp| pp.shape_width_mm);
-                    let prev_shape_fill = prev.map_or(defaults.shape_fill, |pp| pp.shape_fill);
-                    let prev_wire_width = prev.map_or(defaults.wire_width, |pp| pp.wire_width);
-                    let prev_wire_color = prev.map_or(defaults.wire_color, |pp| pp.wire_color);
-                    // A position typed before this Tab still waits for OK.
-                    let mut prev_position = prev.map(|pp| pp.position.clone()).unwrap_or_default();
-                    prev_position.wire_anchor = self.wire_anchor();
-                    let (cursor_x_mm, cursor_y_mm) =
-                        if self.interaction_state.current_tool == Tool::Wire {
-                            self.snap_wire_point(
-                                self.active_render_snapshot(),
-                                self.ui_state.cursor_x,
-                                self.ui_state.cursor_y,
-                            )
-                        } else {
-                            self.snap_to_grid(self.ui_state.cursor_x, self.ui_state.cursor_y)
-                        };
-                    // The form as it stood before this Tab: what Esc while
-                    // paused restores (the typed position included).
-                    let before = self.document_view.panel_ctx.pre_placement.clone();
-                    self.document_view.panel_ctx.pre_placement =
-                        Some(crate::panels::PrePlacementData {
-                            tool_name,
-                            kind,
-                            label_text,
-                            designator,
-                            rotation: prev_rotation,
-                            font: prev_font,
-                            font_size_pt: prev_font_size,
-                            justify_h: prev_jh,
-                            justify_v: prev_jv,
-                            bold: false,
-                            italic: false,
-                            underline: false,
-                            cursor_x_mm,
-                            cursor_y_mm,
-                            shape_width_mm: prev_shape_width,
-                            shape_fill: prev_shape_fill,
-                            wire_width: prev_wire_width,
-                            wire_color: prev_wire_color,
-                            position: prev_position,
-                        });
-                    // TAB opens the pre-placement form in Properties, so
-                    // the panel has to end up in front. `add_panel`
-                    // returned early whenever Properties was already
-                    // docked behind another tab, and the form the user
-                    // just asked for stayed hidden (#641).
-                    let show_properties = self.show_panel(crate::panels::PanelKind::Properties);
-                    // Freeze ghost + suppress canvas clicks until OK. TAB
-                    // does NOT place the object — it pauses placement and
-                    // the pre-placement form edits the properties used by
-                    // the next click. Placement resumes when the user hits
-                    // Resume or Enter; Esc resumes without the edits.
-                    self.interaction_state.active_canvas_mut().placement_paused = true;
-                    self.interaction_state.placement_pause =
-                        Some(crate::app::state::SheetPlacementPause::Sheet {
-                            before: before.map(Box::new),
-                            at_pause: self
-                                .document_view
-                                .panel_ctx
-                                .pre_placement
-                                .clone()
-                                .map(Box::new),
-                            reference_override: self
-                                .interaction_state
-                                .placement
-                                .as_ref()
-                                .and_then(|s| s.reference_override.clone()),
-                            window: self.interaction_state.acting_window,
-                        });
-                    self.note_dimension_tool_pause();
-                    let focus_override = self.focus_dimension_override();
-                    return Task::batch([show_properties, focus_override, self.finish_update()]);
-                }
-                self.finish_update()
-            }
-            ToolMessage::ResumePlacement => {
-                // The Resume button of the Placement Paused banner. Keep
-                // `pre_placement` alive so the next click consumes the
-                // values the user just edited — only un-pause the canvas and
-                // close any transient selection the dock picked up.
-                self.interaction_state.placement_pause = None;
-                self.interaction_state.active_canvas_mut().placement_paused = false;
-                if self.is_board_tool_paused() {
-                    self.resume_board_tool();
-                }
-                self.interaction_state.active_canvas_mut().selected.clear();
-                // The overlay layer draws the selection highlight and now
-                // also the ERC markers; without a rebuild the old highlight
-                // stays painted beside the markers (#1403).
-                self.interaction_state
-                    .active_canvas_mut()
-                    .clear_overlay_cache();
-                self.update_selection_info();
-                // v0.13 — also resume the footprint editor's placement
-                // pause when the active tab is a footprint editor.
-                let resume_task = if let Some(active_tab) =
-                    self.document_state.tabs.get(self.document_state.active_tab)
-                    && let Some(path) = active_tab.kind.as_footprint_editor()
-                {
-                    let path = path.clone();
-                    self.update(crate::app::contracts::Message::Library(
-                        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                            path,
-                            msg: crate::library::messages::PrimitiveEdit::Footprint(
-                                crate::library::messages::FootprintEditorMsg::TogglePlacementPause,
-                            ),
-                        },
-                    ))
-                } else {
-                    Task::none()
-                };
-                Task::batch([
-                    resume_task,
-                    self.release_dimension_override(),
-                    self.finish_update(),
-                ])
-            }
-            ToolMessage::CycleDrawMode => {
-                let rule = self.corner_rule_in_use().with_next_mode();
-                self.set_corner_rule_in_use(rule);
-                self.finish_update()
-            }
-            ToolMessage::CornerFlipRequested => {
-                let rule = self.corner_rule_in_use().flipped();
-                self.set_corner_rule_in_use(rule);
-                self.finish_update()
-            }
-            // The canvas redoes a drag's ghost when it sees the new mode.
-            ToolMessage::DragWiringCycleRequested => {
-                self.interaction_state.drag_wiring = self.interaction_state.drag_wiring.next();
-                self.finish_update()
-            }
-            // Outside a draw it is a delete.
-            ToolMessage::RemoveLastVertex => {
-                if self.pop_pending_vertex() {
-                    return self.finish_update();
-                }
-                self.update(Message::Edit(EditMsg::DeleteSelected))
-            }
-            // Outside a draw it does nothing (`undo_last_segment`).
-            ToolMessage::LastSegmentUndoRequested => {
-                if self.pop_pending_vertex() {
-                    return self.finish_update();
-                }
-                Task::none()
-            }
-            ToolMessage::CancelDrawing => {
-                // A drawing paused in another window is that window's: a
-                // cancel from here leaves it and its pause, as the canvas
-                // right-click does (#3849).
-                if self.is_pause_of_another(None) {
-                    return Task::none();
-                }
-                // A right-click while a wire is drawn drops the wire; the
-                // tool stays armed and a second right-click ends it (Caner,
-                // 2026-12-11, #3849).
-                if !self.drop_schematic_gesture()
-                    && matches!(
-                        self.interaction_state.current_tool,
-                        Tool::Sheet | Tool::DeviceSheet
-                    )
-                {
-                    // Drops the half-placed corner or the device sheet on
-                    // the cursor, and the ghost, back to Select.
-                    return self.update(Message::Tool(ToolMessage::SelectTool(Tool::Select)));
-                }
-                self.finish_update()
-            }
-            // Measure on a board is the board's own tool (#2403).
-            ToolMessage::SelectTool(Tool::Measure) if self.has_active_pcb() => {
-                self.arm_board_measure();
-                self.finish_update()
-            }
-            ToolMessage::SelectTool(tool) => {
-                // Any tool pick ends a part on the cursor and cancels a
-                // library read still in flight.
-                self.drop_placement_session();
-                // An armed Move belongs to the Select tool: any tool pick
-                // (re-selecting Select included) cancels it and any float.
-                self.cancel_move_pick();
-                // Buffers belong to the tool that started them (#102).
-                // Re-selecting the active tool mid-gesture keeps the gesture
-                // on purpose: only a switch to a different tool drops the buffers.
-                if tool != self.interaction_state.current_tool {
-                    self.end_sheet_pause();
-                    self.clear_drawing_buffers();
-                    self.leave_dimension_tool();
-                    // The device sheet on the cursor is that tool's (#3511).
-                    self.ui_state.device_sheet.placing = None;
-                }
-                self.interaction_state.current_tool = tool;
-                // Re-label the floating cursor tag so the user sees which
-                // placement mode they're in. Altium shows the tool name near
-                // the crosshair until the first click.
-                self.interaction_state.active_canvas_mut().tool_preview = match tool {
-                    Tool::Wire => Some("Wire".to_string()),
-                    Tool::Bus => Some("Bus".to_string()),
-                    Tool::BusEntry => Some("Bus Entry".to_string()),
-                    Tool::Text => Some("Text".to_string()),
-                    Tool::NoConnect => Some("No Connect".to_string()),
-                    Tool::Junction => Some("Junction".to_string()),
-                    Tool::NoErcDirective => Some("No ERC".to_string()),
-                    Tool::Label => Some("Label".to_string()),
-                    Tool::Component => Some("Component".to_string()),
-                    Tool::Line => Some("Line".to_string()),
-                    Tool::Rectangle => Some("Rectangle".to_string()),
-                    Tool::Circle => Some("Circle".to_string()),
-                    Tool::Sheet => Some("Sheet".to_string()),
-                    Tool::DeviceSheet => Some("Device Sheet Symbol".to_string()),
-                    Tool::SheetEntry => Some("Sheet Entry".to_string()),
-                    Tool::Measure => Some("Measure".to_string()),
-                    Tool::BreakWire => Some("Break Wire".to_string()),
-                    Tool::Blanket => Some("Net Blanket".to_string()),
-                    Tool::CompileMask => Some("Compile Mask".to_string()),
-                    Tool::DiffPair => Some("Differential Pair".to_string()),
-                    Tool::Bezier => Some("Bezier".to_string()),
-                    // #1267: the curve tools' tags are their menu labels.
-                    Tool::Ellipse | Tool::EllipticalArc | Tool::RoundRectangle => {
-                        curve_tool_tag(&self.ui_state.i18n, tool)
-                    }
-                    Tool::LinearDimension => Some("Linear Dimension".to_string()),
-                    Tool::AlignedDimension => Some("Aligned Dimension".to_string()),
-                    Tool::Table => Some("Table".to_string()),
-                    Tool::HarnessWire => Some("Signal Harness".to_string()),
-                    Tool::HarnessConnector => Some("Harness Connector".to_string()),
-                    Tool::HarnessEntry => Some("Harness Entry".to_string()),
-                    Tool::NetParameters => Some("Net Parameters".to_string()),
-                    _ => None,
-                };
-                // Clear every cursor-following ghost so a leftover from a
-                // previous tool can't linger on the canvas. Placement
-                // presets (Label/Power port/etc.) re-arm their specific
-                // ghost after the dispatch.
-                self.clear_ghost_previews();
-                // The Bezier and dimension tools' hint bar (#1267); cleared
-                // for every other tool.
-                self.sync_annotation_draft();
-                // A port the previous pick armed is not this tool's: a
-                // placement that wants one sets it after this arm (#1920).
-                self.interaction_state.pending_port = None;
-                // Arm a default ghost text-note preview for the Text tool so
-                // the user sees a sample "Text" glyph at the cursor. Other
-                // tools with ghosts arm them from their placement preset.
-                if tool == Tool::Text {
-                    self.interaction_state.active_canvas_mut().ghost_text =
-                        Some(signex_types::schematic::TextNote {
-                            uuid: uuid::Uuid::now_v7(),
-                            text: "Text".to_string(),
-                            position: signex_types::schematic::Point::new(0.0, 0.0),
-                            rotation: 0.0,
-                            font_size: signex_types::schematic::SCHEMATIC_TEXT_MM,
-                            justify_h: signex_types::schematic::HAlign::Left,
-                            justify_v: signex_types::schematic::VAlign::default(),
-                            font_family: None,
-                            locked: false,
-                            format: Default::default(),
-                            rich: Default::default(),
-                        });
-                }
-                if tool == Tool::BusEntry {
-                    self.interaction_state.active_canvas_mut().ghost_bus_entry =
-                        Some(self.interaction_state.bus_entry_size);
-                }
-                if tool == Tool::Select {
-                    self.clear_transient_schematic_tool_state();
-                }
-                self.finish_update()
-            }
-        }
+        dispatch_tool_message(self, message)
     }
 
     /// What a Tab builds the form for with the armed tool: the form's kind,
@@ -398,154 +16,14 @@ impl Signex {
         &self,
         session_form: Option<&crate::app::handlers::placement_session::PlacementForm>,
     ) -> (crate::panels::PrePlacementKind, String, String, String) {
-        use crate::panels::PrePlacementKind;
-        use signex_types::schematic::LabelType;
-        match self.interaction_state.current_tool {
-            Tool::Wire => (
-                PrePlacementKind::Wire,
-                "Wire".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::Bus => (
-                PrePlacementKind::Bus,
-                "Bus".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::BusEntry => (
-                PrePlacementKind::BusEntry,
-                "Bus Entry".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::NoConnect => (
-                PrePlacementKind::NoConnect,
-                "No Connect".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::Junction => (
-                PrePlacementKind::Other,
-                "Junction".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::NoErcDirective => (
-                PrePlacementKind::Other,
-                "No ERC".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::Text => (
-                PrePlacementKind::TextNote,
-                "Text".to_string(),
-                "Text".to_string(),
-                String::new(),
-            ),
-            Tool::Component => {
-                // Power port — armed via Active Bar — lives under
-                // Tool::Component but has `pending_power` set.
-                if let Some((net, _)) = self.interaction_state.pending_power.as_ref().cloned() {
-                    (
-                        PrePlacementKind::PowerPort,
-                        format!("Power Port ({})", net),
-                        net,
-                        String::new(),
-                    )
-                } else {
-                    // A part on the cursor is the truth for its
-                    // own form.
-                    let (label, designator) = session_form
-                        .map(|f| (f.value.clone(), f.designator.clone()))
-                        .unwrap_or_else(|| ("NET".to_string(), String::new()));
-                    (
-                        PrePlacementKind::Component,
-                        "Component".to_string(),
-                        label,
-                        designator,
-                    )
-                }
-            }
-            Tool::Label => match self.interaction_state.pending_port.as_ref() {
-                Some((LabelType::Global, _)) => (
-                    PrePlacementKind::GlobalPort,
-                    "Global Port".to_string(),
-                    "PORT".to_string(),
-                    String::new(),
-                ),
-                Some((LabelType::Hierarchical, _)) => (
-                    PrePlacementKind::HierPort,
-                    "Hierarchical Port".to_string(),
-                    "SHEET".to_string(),
-                    String::new(),
-                ),
-                _ => (
-                    PrePlacementKind::NetLabel,
-                    "Net Label".to_string(),
-                    "NET".to_string(),
-                    String::new(),
-                ),
-            },
-            Tool::Line => (
-                PrePlacementKind::Line,
-                "Line".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::Rectangle => (
-                PrePlacementKind::Rectangle,
-                "Rectangle".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::Circle => (
-                PrePlacementKind::Circle,
-                "Full Circle".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::Arc => (
-                PrePlacementKind::Arc,
-                "Arc".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            Tool::Polyline => (
-                PrePlacementKind::Polygon,
-                "Polygon".to_string(),
-                String::new(),
-                String::new(),
-            ),
-            _ => (
-                PrePlacementKind::Other,
-                format!("{}", self.interaction_state.current_tool),
-                String::new(),
-                String::new(),
-            ),
-        }
+        tab_form_fields(self, session_form)
     }
 
     /// Drop the drawing in progress on the sheet (a wire begun, a shape's or
     /// a sheet's first corner, held arc, polyline or dimension points); the
     /// tool stays armed. `false` when nothing is being drawn (#3849).
     pub(crate) fn drop_schematic_gesture(&mut self) -> bool {
-        let state = &self.interaction_state;
-        let drawing = state.wire_drawing
-            || state.shape_anchor.is_some()
-            || !state.arc_points.is_empty()
-            || !state.polyline_points.is_empty()
-            || !state.annotation_tool.points.is_empty();
-        if drawing {
-            self.clear_drawing_buffers();
-            // A Tab pause of the dropped drawing ends with it, so its form
-            // and a later Esc never restore points that are gone.
-            if !self.interaction_state.is_sheet_pause_elsewhere() {
-                self.interaction_state.end_sheet_placement_pause();
-                self.interaction_state.active_canvas_mut().placement_paused = false;
-            }
-        }
-        drawing
+        drop_schematic_gesture(self)
     }
 
     /// Drop the pending vertex of a draw in progress; `false` when there is
@@ -554,23 +32,561 @@ impl Signex {
     /// A polyline buffers every click until Enter / double-click, so it drops
     /// the last buffered point.
     fn pop_pending_vertex(&mut self) -> bool {
-        if self.interaction_state.wire_drawing {
-            self.interaction_state.wire_drawing = false;
-            self.interaction_state.wire_points.clear();
-            let canvas = self.interaction_state.active_canvas_mut();
-            canvas.wire_preview.clear();
-            canvas.drawing_mode = false;
-            return true;
-        }
-        if self.interaction_state.polyline_points.pop().is_some() {
-            let points = self.interaction_state.polyline_points.clone();
-            let canvas = self.interaction_state.active_canvas_mut();
-            canvas.polyline_points = points;
-            canvas.clear_overlay_cache();
-            return true;
-        }
-        false
+        pop_pending_vertex(self)
     }
+}
+
+fn dispatch_tool_message(app: &mut Signex, message: ToolMessage) -> Task<Message> {
+    match message {
+        ToolMessage::PrePlacementTab => {
+            // v0.16.1 — footprint-pad placement pause/resume.
+            // When the active tab is a footprint editor and the
+            // user has armed Pads-mode PlacePad, route TAB to a
+            // dedicated toggle that gates the canvas's empty-
+            // canvas click. This sits BEFORE the schematic flow
+            // so it doesn't fight with `current_tool` (which
+            // tracks schematic tools, not footprint pads).
+            if let Some(active_tab) = app.document_state.tabs.get(app.document_state.active_tab)
+                && let Some(path) = active_tab.kind.as_footprint_editor()
+            {
+                let path = path.clone();
+                app.note_footprint_pause(&path);
+                return app.update(crate::app::contracts::Message::Library(
+                    crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+                        path,
+                        msg: crate::library::messages::PrimitiveEdit::Footprint(
+                            crate::library::messages::FootprintEditorMsg::TogglePlacementPause,
+                        ),
+                    },
+                ));
+            }
+            // A board placement tool pauses for the values Properties
+            // shows, or goes on placing (#2393).
+            if let Some(task) = app.toggle_board_tool_pause() {
+                return Task::batch([task, app.finish_update()]);
+            }
+            // Pasted content has no pre-placement properties: the Tab form
+            // belongs to a part on the cursor and the legacy tools.
+            if app
+                .interaction_state
+                .placement
+                .as_ref()
+                .is_some_and(|s| s.kind.is_paste())
+            {
+                return app.finish_update();
+            }
+            // A pause belongs to the window it began in: Tab elsewhere
+            // neither takes it over nor resumes it, and a dimension's,
+            // Bezier's or curve's held point is not another window's to
+            // pause over.
+            if app.interaction_state.is_sheet_pause_elsewhere()
+                || app.interaction_state.are_points_held_elsewhere()
+            {
+                return app.finish_update();
+            }
+            // A second Tab goes on placing with the edits, as the form's
+            // OK does; a Location or dimension text that does not read
+            // keeps the pause.
+            if app.interaction_state.current_tool != Tool::Select
+                && app.interaction_state.active_canvas().placement_paused
+            {
+                if app.dimension_form_holds_refused_text() {
+                    return app.finish_update();
+                }
+                let confirmed = app.update(Message::Dock(crate::dock::DockMessage::Panel(
+                    crate::panels::PanelMsg::ConfirmPrePlacement,
+                )));
+                return Task::batch([confirmed, app.release_dimension_override()]);
+            }
+            if app.interaction_state.current_tool != Tool::Select {
+                use crate::panels::PrePlacementKind;
+                let session_form = app.placement_form();
+                // The exact placement flavor, so the form shows the
+                // fields of what is being dropped.
+                let (kind, tool_name, default_label_text, default_designator) =
+                    app.tab_form_fields(session_form.as_ref());
+                // The session's own values win over a form left from an
+                // earlier Tab: Space / X / Y and the form edits all live
+                // in the session.
+                let on_cursor_part = session_form
+                    .as_ref()
+                    .filter(|_| matches!(kind, PrePlacementKind::Component));
+                let label_text = on_cursor_part
+                    .map(|f| f.value.clone())
+                    .or_else(|| {
+                        app.document_view
+                            .panel_ctx
+                            .pre_placement
+                            .as_ref()
+                            .map(|pp| pp.label_text.clone())
+                            .filter(|text| !text.is_empty())
+                    })
+                    .unwrap_or(default_label_text);
+                let designator = on_cursor_part
+                    .map(|f| f.designator.clone())
+                    .or_else(|| {
+                        app.document_view
+                            .panel_ctx
+                            .pre_placement
+                            .as_ref()
+                            .map(|pp| pp.designator.clone())
+                            .filter(|value| !value.is_empty())
+                    })
+                    .unwrap_or(default_designator);
+                let defaults = app.document_state.new_pre_placement(
+                    String::new(),
+                    PrePlacementKind::Other,
+                    String::new(),
+                    (0.0, 0.0),
+                );
+                let prev = app.document_view.panel_ctx.pre_placement.as_ref();
+                let prev_rotation = on_cursor_part
+                    .map(|f| f.rotation)
+                    .or_else(|| prev.map(|pp| pp.rotation))
+                    .unwrap_or(defaults.rotation);
+                let prev_font = prev.map_or(defaults.font, |pp| pp.font.clone());
+                let prev_font_size = prev.map_or(defaults.font_size_pt, |pp| pp.font_size_pt);
+                let prev_jh = prev.map_or(defaults.justify_h, |pp| pp.justify_h);
+                let prev_jv = prev.map_or(defaults.justify_v, |pp| pp.justify_v);
+                let prev_shape_width = prev.map_or(defaults.shape_width_mm, |pp| pp.shape_width_mm);
+                let prev_shape_fill = prev.map_or(defaults.shape_fill, |pp| pp.shape_fill);
+                let prev_wire_width = prev.map_or(defaults.wire_width, |pp| pp.wire_width);
+                let prev_wire_color = prev.map_or(defaults.wire_color, |pp| pp.wire_color);
+                // A position typed before this Tab still waits for OK.
+                let mut prev_position = prev.map(|pp| pp.position.clone()).unwrap_or_default();
+                prev_position.wire_anchor = app.wire_anchor();
+                let (cursor_x_mm, cursor_y_mm) = if app.interaction_state.current_tool == Tool::Wire
+                {
+                    app.snap_wire_point(
+                        app.active_render_snapshot(),
+                        app.ui_state.cursor_x,
+                        app.ui_state.cursor_y,
+                    )
+                } else {
+                    app.snap_to_grid(app.ui_state.cursor_x, app.ui_state.cursor_y)
+                };
+                // The form as it stood before this Tab: what Esc while
+                // paused restores (the typed position included).
+                let before = app.document_view.panel_ctx.pre_placement.clone();
+                app.document_view.panel_ctx.pre_placement = Some(crate::panels::PrePlacementData {
+                    tool_name,
+                    kind,
+                    label_text,
+                    designator,
+                    rotation: prev_rotation,
+                    font: prev_font,
+                    font_size_pt: prev_font_size,
+                    justify_h: prev_jh,
+                    justify_v: prev_jv,
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                    cursor_x_mm,
+                    cursor_y_mm,
+                    shape_width_mm: prev_shape_width,
+                    shape_fill: prev_shape_fill,
+                    wire_width: prev_wire_width,
+                    wire_color: prev_wire_color,
+                    position: prev_position,
+                });
+                // TAB opens the pre-placement form in Properties, so
+                // the panel has to end up in front. `add_panel`
+                // returned early whenever Properties was already
+                // docked behind another tab, and the form the user
+                // just asked for stayed hidden (#641).
+                let show_properties = app.show_panel(crate::panels::PanelKind::Properties);
+                // Freeze ghost + suppress canvas clicks until OK. TAB
+                // does NOT place the object — it pauses placement and
+                // the pre-placement form edits the properties used by
+                // the next click. Placement resumes when the user hits
+                // Resume or Enter; Esc resumes without the edits.
+                app.interaction_state.active_canvas_mut().placement_paused = true;
+                app.interaction_state.placement_pause =
+                    Some(crate::app::state::SheetPlacementPause::Sheet {
+                        before: before.map(Box::new),
+                        at_pause: app
+                            .document_view
+                            .panel_ctx
+                            .pre_placement
+                            .clone()
+                            .map(Box::new),
+                        reference_override: app
+                            .interaction_state
+                            .placement
+                            .as_ref()
+                            .and_then(|s| s.reference_override.clone()),
+                        window: app.interaction_state.acting_window,
+                    });
+                app.note_dimension_tool_pause();
+                let focus_override = app.focus_dimension_override();
+                return Task::batch([show_properties, focus_override, app.finish_update()]);
+            }
+            app.finish_update()
+        }
+        ToolMessage::ResumePlacement => {
+            // The Resume button of the Placement Paused banner. Keep
+            // `pre_placement` alive so the next click consumes the
+            // values the user just edited — only un-pause the canvas and
+            // close any transient selection the dock picked up.
+            app.interaction_state.placement_pause = None;
+            app.interaction_state.active_canvas_mut().placement_paused = false;
+            if app.is_board_tool_paused() {
+                app.resume_board_tool();
+            }
+            app.interaction_state.active_canvas_mut().selected.clear();
+            // The overlay layer draws the selection highlight and now
+            // also the ERC markers; without a rebuild the old highlight
+            // stays painted beside the markers (#1403).
+            app.interaction_state
+                .active_canvas_mut()
+                .clear_overlay_cache();
+            app.update_selection_info();
+            // v0.13 — also resume the footprint editor's placement
+            // pause when the active tab is a footprint editor.
+            let resume_task = if let Some(active_tab) =
+                app.document_state.tabs.get(app.document_state.active_tab)
+                && let Some(path) = active_tab.kind.as_footprint_editor()
+            {
+                let path = path.clone();
+                app.update(crate::app::contracts::Message::Library(
+                    crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+                        path,
+                        msg: crate::library::messages::PrimitiveEdit::Footprint(
+                            crate::library::messages::FootprintEditorMsg::TogglePlacementPause,
+                        ),
+                    },
+                ))
+            } else {
+                Task::none()
+            };
+            Task::batch([
+                resume_task,
+                app.release_dimension_override(),
+                app.finish_update(),
+            ])
+        }
+        ToolMessage::CycleDrawMode => {
+            let rule = app.corner_rule_in_use().with_next_mode();
+            app.set_corner_rule_in_use(rule);
+            app.finish_update()
+        }
+        ToolMessage::CornerFlipRequested => {
+            let rule = app.corner_rule_in_use().flipped();
+            app.set_corner_rule_in_use(rule);
+            app.finish_update()
+        }
+        // The canvas redoes a drag's ghost when it sees the new mode.
+        ToolMessage::DragWiringCycleRequested => {
+            app.interaction_state.drag_wiring = app.interaction_state.drag_wiring.next();
+            app.finish_update()
+        }
+        // Outside a draw it is a delete.
+        ToolMessage::RemoveLastVertex => {
+            if app.pop_pending_vertex() {
+                return app.finish_update();
+            }
+            app.update(Message::Edit(EditMsg::DeleteSelected))
+        }
+        // Outside a draw it does nothing (`undo_last_segment`).
+        ToolMessage::LastSegmentUndoRequested => {
+            if app.pop_pending_vertex() {
+                return app.finish_update();
+            }
+            Task::none()
+        }
+        ToolMessage::CancelDrawing => {
+            // A drawing paused in another window is that window's: a
+            // cancel from here leaves it and its pause, as the canvas
+            // right-click does (#3849).
+            if app.is_pause_of_another(None) {
+                return Task::none();
+            }
+            // A right-click while a wire is drawn drops the wire; the
+            // tool stays armed and a second right-click ends it (Caner,
+            // 2026-12-11, #3849).
+            if !app.drop_schematic_gesture()
+                && matches!(
+                    app.interaction_state.current_tool,
+                    Tool::Sheet | Tool::DeviceSheet
+                )
+            {
+                // Drops the half-placed corner or the device sheet on
+                // the cursor, and the ghost, back to Select.
+                return app.update(Message::Tool(ToolMessage::SelectTool(Tool::Select)));
+            }
+            app.finish_update()
+        }
+        // Measure on a board is the board's own tool (#2403).
+        ToolMessage::SelectTool(Tool::Measure) if app.has_active_pcb() => {
+            app.arm_board_measure();
+            app.finish_update()
+        }
+        ToolMessage::SelectTool(tool) => {
+            // Any tool pick ends a part on the cursor and cancels a
+            // library read still in flight.
+            app.drop_placement_session();
+            // An armed Move belongs to the Select tool: any tool pick
+            // (re-selecting Select included) cancels it and any float.
+            app.cancel_move_pick();
+            // Buffers belong to the tool that started them (#102).
+            // Re-selecting the active tool mid-gesture keeps the gesture
+            // on purpose: only a switch to a different tool drops the buffers.
+            if tool != app.interaction_state.current_tool {
+                app.end_sheet_pause();
+                app.clear_drawing_buffers();
+                app.leave_dimension_tool();
+                // The device sheet on the cursor is that tool's (#3511).
+                app.ui_state.device_sheet.placing = None;
+            }
+            app.interaction_state.current_tool = tool;
+            // Re-label the floating cursor tag so the user sees which
+            // placement mode they're in. Altium shows the tool name near
+            // the crosshair until the first click.
+            app.interaction_state.active_canvas_mut().tool_preview = match tool {
+                Tool::Wire => Some("Wire".to_string()),
+                Tool::Bus => Some("Bus".to_string()),
+                Tool::BusEntry => Some("Bus Entry".to_string()),
+                Tool::Text => Some("Text".to_string()),
+                Tool::NoConnect => Some("No Connect".to_string()),
+                Tool::Junction => Some("Junction".to_string()),
+                Tool::NoErcDirective => Some("No ERC".to_string()),
+                Tool::Label => Some("Label".to_string()),
+                Tool::Component => Some("Component".to_string()),
+                Tool::Line => Some("Line".to_string()),
+                Tool::Rectangle => Some("Rectangle".to_string()),
+                Tool::Circle => Some("Circle".to_string()),
+                Tool::Sheet => Some("Sheet".to_string()),
+                Tool::DeviceSheet => Some("Device Sheet Symbol".to_string()),
+                Tool::SheetEntry => Some("Sheet Entry".to_string()),
+                Tool::Measure => Some("Measure".to_string()),
+                Tool::BreakWire => Some("Break Wire".to_string()),
+                Tool::Blanket => Some("Net Blanket".to_string()),
+                Tool::CompileMask => Some("Compile Mask".to_string()),
+                Tool::DiffPair => Some("Differential Pair".to_string()),
+                Tool::Bezier => Some("Bezier".to_string()),
+                // #1267: the curve tools' tags are their menu labels.
+                Tool::Ellipse | Tool::EllipticalArc | Tool::RoundRectangle => {
+                    curve_tool_tag(&app.ui_state.i18n, tool)
+                }
+                Tool::LinearDimension => Some("Linear Dimension".to_string()),
+                Tool::AlignedDimension => Some("Aligned Dimension".to_string()),
+                Tool::Table => Some("Table".to_string()),
+                Tool::HarnessWire => Some("Signal Harness".to_string()),
+                Tool::HarnessConnector => Some("Harness Connector".to_string()),
+                Tool::HarnessEntry => Some("Harness Entry".to_string()),
+                Tool::NetParameters => Some("Net Parameters".to_string()),
+                _ => None,
+            };
+            // Clear every cursor-following ghost so a leftover from a
+            // previous tool can't linger on the canvas. Placement
+            // presets (Label/Power port/etc.) re-arm their specific
+            // ghost after the dispatch.
+            app.clear_ghost_previews();
+            // The Bezier and dimension tools' hint bar (#1267); cleared
+            // for every other tool.
+            app.sync_annotation_draft();
+            // A port the previous pick armed is not this tool's: a
+            // placement that wants one sets it after this arm (#1920).
+            app.interaction_state.pending_port = None;
+            // Arm a default ghost text-note preview for the Text tool so
+            // the user sees a sample "Text" glyph at the cursor. Other
+            // tools with ghosts arm them from their placement preset.
+            if tool == Tool::Text {
+                app.interaction_state.active_canvas_mut().ghost_text =
+                    Some(signex_types::schematic::TextNote {
+                        uuid: uuid::Uuid::now_v7(),
+                        text: "Text".to_string(),
+                        position: signex_types::schematic::Point::new(0.0, 0.0),
+                        rotation: 0.0,
+                        font_size: signex_types::schematic::SCHEMATIC_TEXT_MM,
+                        justify_h: signex_types::schematic::HAlign::Left,
+                        justify_v: signex_types::schematic::VAlign::default(),
+                        font_family: None,
+                        locked: false,
+                        format: Default::default(),
+                        rich: Default::default(),
+                    });
+            }
+            if tool == Tool::BusEntry {
+                app.interaction_state.active_canvas_mut().ghost_bus_entry =
+                    Some(app.interaction_state.bus_entry_size);
+            }
+            if tool == Tool::Select {
+                app.clear_transient_schematic_tool_state();
+            }
+            app.finish_update()
+        }
+    }
+}
+
+fn tab_form_fields(
+    app: &Signex,
+    session_form: Option<&crate::app::handlers::placement_session::PlacementForm>,
+) -> (crate::panels::PrePlacementKind, String, String, String) {
+    use crate::panels::PrePlacementKind;
+    use signex_types::schematic::LabelType;
+    match app.interaction_state.current_tool {
+        Tool::Wire => (
+            PrePlacementKind::Wire,
+            "Wire".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::Bus => (
+            PrePlacementKind::Bus,
+            "Bus".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::BusEntry => (
+            PrePlacementKind::BusEntry,
+            "Bus Entry".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::NoConnect => (
+            PrePlacementKind::NoConnect,
+            "No Connect".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::Junction => (
+            PrePlacementKind::Other,
+            "Junction".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::NoErcDirective => (
+            PrePlacementKind::Other,
+            "No ERC".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::Text => (
+            PrePlacementKind::TextNote,
+            "Text".to_string(),
+            "Text".to_string(),
+            String::new(),
+        ),
+        Tool::Component => {
+            // Power port — armed via Active Bar — lives under
+            // Tool::Component but has `pending_power` set.
+            if let Some((net, _)) = app.interaction_state.pending_power.as_ref().cloned() {
+                (
+                    PrePlacementKind::PowerPort,
+                    format!("Power Port ({})", net),
+                    net,
+                    String::new(),
+                )
+            } else {
+                // A part on the cursor is the truth for its
+                // own form.
+                let (label, designator) = session_form
+                    .map(|f| (f.value.clone(), f.designator.clone()))
+                    .unwrap_or_else(|| ("NET".to_string(), String::new()));
+                (
+                    PrePlacementKind::Component,
+                    "Component".to_string(),
+                    label,
+                    designator,
+                )
+            }
+        }
+        Tool::Label => match app.interaction_state.pending_port.as_ref() {
+            Some((LabelType::Global, _)) => (
+                PrePlacementKind::GlobalPort,
+                "Global Port".to_string(),
+                "PORT".to_string(),
+                String::new(),
+            ),
+            Some((LabelType::Hierarchical, _)) => (
+                PrePlacementKind::HierPort,
+                "Hierarchical Port".to_string(),
+                "SHEET".to_string(),
+                String::new(),
+            ),
+            _ => (
+                PrePlacementKind::NetLabel,
+                "Net Label".to_string(),
+                "NET".to_string(),
+                String::new(),
+            ),
+        },
+        Tool::Line => (
+            PrePlacementKind::Line,
+            "Line".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::Rectangle => (
+            PrePlacementKind::Rectangle,
+            "Rectangle".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::Circle => (
+            PrePlacementKind::Circle,
+            "Full Circle".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::Arc => (
+            PrePlacementKind::Arc,
+            "Arc".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        Tool::Polyline => (
+            PrePlacementKind::Polygon,
+            "Polygon".to_string(),
+            String::new(),
+            String::new(),
+        ),
+        _ => (
+            PrePlacementKind::Other,
+            format!("{}", app.interaction_state.current_tool),
+            String::new(),
+            String::new(),
+        ),
+    }
+}
+
+fn drop_schematic_gesture(app: &mut Signex) -> bool {
+    let state = &app.interaction_state;
+    let drawing = state.wire_drawing
+        || state.shape_anchor.is_some()
+        || !state.arc_points.is_empty()
+        || !state.polyline_points.is_empty()
+        || !state.annotation_tool.points.is_empty();
+    if drawing {
+        app.clear_drawing_buffers();
+        // A Tab pause of the dropped drawing ends with it, so its form
+        // and a later Esc never restore points that are gone.
+        if !app.interaction_state.is_sheet_pause_elsewhere() {
+            app.interaction_state.end_sheet_placement_pause();
+            app.interaction_state.active_canvas_mut().placement_paused = false;
+        }
+    }
+    drawing
+}
+
+fn pop_pending_vertex(app: &mut Signex) -> bool {
+    if app.interaction_state.wire_drawing {
+        app.interaction_state.wire_drawing = false;
+        app.interaction_state.wire_points.clear();
+        let canvas = app.interaction_state.active_canvas_mut();
+        canvas.wire_preview.clear();
+        canvas.drawing_mode = false;
+        return true;
+    }
+    if app.interaction_state.polyline_points.pop().is_some() {
+        let points = app.interaction_state.polyline_points.clone();
+        let canvas = app.interaction_state.active_canvas_mut();
+        canvas.polyline_points = points;
+        canvas.clear_overlay_cache();
+        return true;
+    }
+    false
 }
 
 /// The cursor tag of a curve tool (#1267): its Place menu label, from the
