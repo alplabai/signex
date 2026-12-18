@@ -1186,7 +1186,9 @@ base_own_ok=""
 base_own_sites=""
 scope_delta() {
   own_totals="$base_totals"
-  git diff --quiet --no-ext-diff --no-textconv "$growth_ref" -- "$SHELL_OWN" && return 0
+  # The list the counts use ($own_list, IO_CENSUS_SHELL_OWN may name it)
+  # against <ref>'s, line endings dropped.
+  cmp -s <(tr -d '\r' < "$own_list") <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r') && return 0
   unpack_base
   if ! base_own_sites="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>"$base_tree/.census-own-stderr")"; then
     fail "--no-growth: $growth_ref's tree could not be counted under its own $SHELL_OWN, so the scope change moves no baseline line or cap (the base's facts need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN):"
