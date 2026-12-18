@@ -187,6 +187,30 @@ fn a_folder_swapped_for_a_link_while_held_gets_nothing() {
     assert_eq!(Scene::names(&scene.dir().join("away")), ["a.snxsch"]);
 }
 
+/// A write cancelled right before it lands (its thread unwinds) leaves no
+/// temporary file, for a replace and for a new file, and the old file as it
+/// was.
+#[test]
+fn a_cancelled_write_leaves_no_temporary_file() {
+    for landing in [Landing::Replace, Landing::New] {
+        let scene = Scene::new();
+        let target = match landing {
+            Landing::Replace => scene.file(),
+            Landing::New => scene.dir().join("sheets/new.snxsch"),
+        };
+        let root = scene.root();
+        on_land(|| panic!("cancelled"));
+
+        let cancelled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            root.write(&target, b"new", landing, Links::Refuse)
+        }));
+
+        assert!(cancelled.is_err(), "the write was cancelled");
+        assert_eq!(Scene::names(&scene.dir().join("sheets")), ["a.snxsch"]);
+        assert_eq!(std::fs::read(scene.file()).expect("reads"), b"inside");
+    }
+}
+
 /// Scenario 5: a new file is never there empty: right before it lands the
 /// name is still free, and once landed it holds all its bytes; no temporary
 /// file is left.

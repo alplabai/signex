@@ -342,13 +342,15 @@ pub(crate) fn write(
     let temp = write_temp(folder, name, bytes, dacl.as_ref(), &mut notes)?;
     before_land();
     let landed = if new {
-        link_new(folder, &temp, &target, &mut notes)
+        link_new(folder, temp.path(), &target, &mut notes)
     } else {
-        std::fs::rename(&temp, &target).map_err(ConfineError::from_io)
+        std::fs::rename(temp.path(), &target).map_err(ConfineError::from_io)
     };
-    if (new || landed.is_err())
-        && let Err(error) = std::fs::remove_file(&temp)
-    {
+    // A replace renamed the temporary file away. A new name is a second link
+    // to it, and a failed write leaves it: either way it goes.
+    if landed.is_ok() && !new {
+        temp.landed();
+    } else if let Err(error) = temp.remove() {
         notes.push(error);
     }
     match landed {
@@ -391,7 +393,7 @@ fn write_temp(
     bytes: &[u8],
     dacl: Option<&Dacl>,
     notes: &mut Vec<io::Error>,
-) -> Result<PathBuf, Unwritten> {
+) -> Result<Temp, Unwritten> {
     let (mut file, temp) = create_temp(folder, name)?;
     temp_created();
     // Before anything is written to it: it must lie in the held folder, and
@@ -410,7 +412,7 @@ fn write_temp(
         });
     drop(file);
     if let Err(cause) = written {
-        if let Err(stray) = std::fs::remove_file(&temp) {
+        if let Err(stray) = temp.remove() {
             notes.push(stray);
         }
         return Err(Unwritten {
@@ -455,7 +457,41 @@ fn link_new(
     landed
 }
 
-fn create_temp(folder: &Folder, name: &OsStr) -> Result<(File, PathBuf), ConfineError> {
+/// A temporary file in a held folder, removed when dropped unless it landed
+/// or was removed: a write that returns early or unwinds leaves none behind.
+struct Temp {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl Temp {
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// It was renamed over its target: nothing is left to remove.
+    fn landed(mut self) {
+        self.armed = false;
+    }
+
+    /// Remove it now, the failure for the caller to note.
+    fn remove(mut self) -> io::Result<()> {
+        self.armed = false;
+        std::fs::remove_file(&self.path)
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        if self.armed {
+            // Best effort on an early return or an unwind: there is no
+            // caller left to note a failure to.
+            let _removed = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+fn create_temp(folder: &Folder, name: &OsStr) -> Result<(File, Temp), ConfineError> {
     for _ in 0..TEMP_ATTEMPTS {
         let temp = folder.path.join(temp_name(name));
         // No sharing: nobody else can open the temporary file while it gets
@@ -468,7 +504,13 @@ fn create_temp(folder: &Folder, name: &OsStr) -> Result<(File, PathBuf), Confine
             .custom_flags(OPEN_REPARSE_POINT)
             .open(&temp);
         match opened {
-            Ok(file) => return Ok((file, temp)),
+            Ok(file) => {
+                let temp = Temp {
+                    path: temp,
+                    armed: true,
+                };
+                return Ok((file, temp));
+            }
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(ConfineError::from_io(error)),
         }

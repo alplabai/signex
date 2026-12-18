@@ -103,6 +103,7 @@ fn a_cancelled_write_releases_its_handles() {
         std::fs::read(project.join("a.snxsch")).expect("the file reads"),
         b"old"
     );
+    assert_eq!(names_in(&project), ["a.snxsch"], "no temporary file left");
     renames_are_free(&parent, &project);
 }
 

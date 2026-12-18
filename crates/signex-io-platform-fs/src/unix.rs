@@ -270,16 +270,16 @@ pub(crate) fn write(
     let temp = write_temp(folder, name, bytes, mode, &mut notes, &mut warnings)?;
     let landed = still_in_place(root, folder, path).and_then(|()| {
         if new {
-            link_new(folder, &temp, &target, &mut notes)
+            link_new(folder, temp.name(), &target, &mut notes)
         } else {
-            rename_at(folder, &temp, &target).map_err(ConfineError::from_io)
+            rename_at(folder, temp.name(), &target).map_err(ConfineError::from_io)
         }
     });
-    // A new name is a second link to the temporary file; a failed write
-    // leaves the temporary file. Either way it goes.
-    if (new || landed.is_err())
-        && let Err(error) = unlink_at(folder, &temp)
-    {
+    // A replace renamed the temporary file away. A new name is a second link
+    // to it, and a failed write leaves it: either way it goes.
+    if landed.is_ok() && !new {
+        temp.landed();
+    } else if let Err(error) = temp.remove() {
         notes.push(error);
     }
     if let Err(cause) = landed {
@@ -342,22 +342,57 @@ fn default_mode(
         .metadata()
         .map(|meta| meta.permissions().mode() & 0o7777);
     drop(probe);
-    if let Err(error) = unlink_at(folder, &probe_name) {
+    if let Err(error) = probe_name.remove() {
         notes.push(error);
     }
     mode.map_err(ConfineError::from_io)
 }
 
+/// A temporary file in a held folder, removed when dropped unless it landed
+/// or was removed: a write that returns early or unwinds leaves none behind.
+struct Temp<'a> {
+    folder: &'a Folder,
+    name: CString,
+    armed: bool,
+}
+
+impl Temp<'_> {
+    fn name(&self) -> &CStr {
+        &self.name
+    }
+
+    /// It was renamed over its target: nothing is left to remove.
+    fn landed(mut self) {
+        self.armed = false;
+    }
+
+    /// Remove it now, the failure for the caller to note.
+    fn remove(mut self) -> io::Result<()> {
+        self.armed = false;
+        unlink_at(self.folder, &self.name)
+    }
+}
+
+impl Drop for Temp<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            // Best effort on an early return or an unwind: there is no
+            // caller left to note a failure to.
+            let _unlinked = unlink_at(self.folder, &self.name);
+        }
+    }
+}
+
 /// The bytes in a new temporary file in `folder`, private while they are
 /// written, then given `mode` (as [`give_mode`] says) and synced.
-fn write_temp(
-    folder: &Folder,
+fn write_temp<'a>(
+    folder: &'a Folder,
     name: &OsStr,
     bytes: &[u8],
     mode: Option<FinalMode>,
     notes: &mut Vec<io::Error>,
     warnings: &mut Vec<WriteWarning>,
-) -> Result<CString, Unwritten> {
+) -> Result<Temp<'a>, Unwritten> {
     let (mut file, temp) = create_temp(folder, name, PRIVATE)?;
     temp_created();
     let written = file
@@ -367,7 +402,7 @@ fn write_temp(
         .and_then(|()| file.sync_all().map_err(ConfineError::from_io));
     drop(file);
     if let Err(cause) = written {
-        if let Err(stray) = unlink_at(folder, &temp) {
+        if let Err(stray) = temp.remove() {
             notes.push(stray);
         }
         return Err(Unwritten {
@@ -428,16 +463,23 @@ fn link_new(
 
 /// A new, empty file in `folder` under a temporary name for `name`, created
 /// with `mode` (the umask applied).
-fn create_temp(
-    folder: &Folder,
+fn create_temp<'a>(
+    folder: &'a Folder,
     name: &OsStr,
     mode: libc::c_uint,
-) -> Result<(File, CString), ConfineError> {
+) -> Result<(File, Temp<'a>), ConfineError> {
     let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
     for _ in 0..TEMP_ATTEMPTS {
         let temp = c_name(&temp_name(name))?;
         match openat(&folder.handle, &temp, flags, mode) {
-            Ok(file) => return Ok((file, temp)),
+            Ok(file) => {
+                let temp = Temp {
+                    folder,
+                    name: temp,
+                    armed: true,
+                };
+                return Ok((file, temp));
+            }
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(ConfineError::from_io(error)),
         }
