@@ -265,6 +265,22 @@ signex/
 - **Nanometer coordinates on disk.** Files store integer nanometres, exact in both metric and imperial; board geometry (`pcb-geom`) computes in integer nanometres, and "same point" is one shared bucket, never a float `EPS`.
 - **GPU rendering.** wgpu 27 through iced: canvas tessellation for sheets and boards, and instanced pipelines in `signex-gfx`.
 
+## Engineering Reliability
+
+> An engineer must be able to trust both the results Signex produces and its ability to recognize when those results cannot be trusted.
+
+Engineering correctness is a fundamental property of Signex.
+
+Engineering Reliability carries the same long-term architectural importance as Hexagonal Architecture.
+
+Signex is an engineering application whose results may influence physical manufacturing, electrical design and real-world engineering decisions. Users must be able to understand which results they can trust, under which assumptions, and within which limits.
+
+A detected failure is preferable to an undetected incorrect result.
+
+Signex must never silently present an incorrect, incomplete, stale or unverified engineering result as valid and complete.
+
+The principles, and the known gaps where trunk does not meet them yet, are in [docs/ENGINEERING_RELIABILITY.md](docs/ENGINEERING_RELIABILITY.md) (status: accepted). The implementation work and its status are tracked in [#4001](https://github.com/alplabai/signex/issues/4001).
+
 ## Download
 
 Before downloading, check the [hardware requirements](#hardware-requirements).
