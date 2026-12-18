@@ -38,39 +38,48 @@ struct Held {
     roots: Vec<HeldRoot>,
 }
 
-/// One key's root, the epoch of its newest bind, and the epoch of each bind
-/// still holding it: two projects in one folder each hold it, and it goes
-/// only when the last holder releases it.
+/// One key's root and the epoch of each bind still holding it: two projects
+/// in one folder each hold it, and it goes only when the last holder
+/// releases it. A scope reaches it when stamped at or after its oldest live
+/// holder, so a scope from before the key was last unheld never does.
 #[derive(Debug)]
 struct HeldRoot {
     key: StoreKey,
     root: Arc<Root>,
-    bound_at: BindEpoch,
     holders: BTreeSet<BindEpoch>,
 }
 
+impl HeldRoot {
+    /// Whether a scope stamped at `epoch` reaches this root.
+    fn reached_at(&self, epoch: BindEpoch) -> bool {
+        self.holders.first().is_some_and(|oldest| *oldest <= epoch)
+    }
+}
+
 impl Held {
-    /// Hold `root` under `key` for a new holder at a new epoch. The newly
-    /// opened root replaces the one held for `key`, so a scope stamped
-    /// before this bind no longer reaches it.
-    fn hold(&mut self, key: StoreKey, root: Root) -> BindEpoch {
+    /// Hold `root` under `key` for a new holder at a new epoch. A key held
+    /// already keeps the folder it holds: a bind that opened another folder
+    /// there (one moved in after the first bind) is refused, so it never
+    /// takes over the other holders' root.
+    fn hold(&mut self, key: StoreKey, root: Root) -> Result<BindEpoch, RootRefused> {
+        if let Some(held) = self.roots.iter().find(|held| held.key == key)
+            && !held.root.is_same_folder(&root)
+        {
+            return Err(RootRefused::new(key, Failure::RefusedReference));
+        }
         self.last += 1;
-        let bound_at = BindEpoch::new(self.last);
-        let root = Arc::new(root);
+        let epoch = BindEpoch::new(self.last);
         match self.roots.iter_mut().find(|held| held.key == key) {
             Some(held) => {
-                held.root = root;
-                held.bound_at = bound_at;
-                held.holders.insert(bound_at);
+                held.holders.insert(epoch);
             }
             None => self.roots.push(HeldRoot {
                 key,
-                root,
-                bound_at,
-                holders: BTreeSet::from([bound_at]),
+                root: Arc::new(root),
+                holders: BTreeSet::from([epoch]),
             }),
         }
-        bound_at
+        Ok(epoch)
     }
 
     /// Drop the holder bound at `epoch` from `key`; the root goes with its
@@ -177,7 +186,7 @@ impl ScopedFs {
     /// reach the root, so a stale scope never uses a new binding.
     pub fn bind(&self, key: StoreKey) -> Result<BindEpoch, RootRefused> {
         let root = open_root(&key)?;
-        Ok(self.write_roots().hold(key, root))
+        self.write_roots().hold(key, root)
     }
 
     /// Release the bind of `key` made at `epoch`: when it was the last bind
@@ -216,8 +225,9 @@ impl ScopedFs {
         if !same {
             return Err(RootRefused::new(to, Failure::RefusedReference));
         }
+        let moved_at = held.hold(to, moved)?;
         held.drop_holder(from, epoch);
-        Ok(held.hold(to, moved))
+        Ok(moved_at)
     }
 
     /// The held root of `scope`'s read confine that holds `key`.
@@ -254,7 +264,7 @@ impl ScopedFs {
             .iter()
             .filter(|root| key.starts_with(root))
             .filter_map(|root| held.roots.iter().find(|bound| bound.key == *root))
-            .filter(|bound| bound.bound_at <= epoch)
+            .filter(|bound| bound.reached_at(epoch))
             .max_by_key(|bound| bound.key.names().len())
             .map(|bound| Arc::clone(&bound.root))
             .ok_or(Failure::RefusedReference)?;

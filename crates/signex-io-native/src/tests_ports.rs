@@ -172,6 +172,57 @@ fn a_stale_release_leaves_a_newer_bind_held() {
     assert!(fs.for_write(&scope_at(dir.path(), second), &key).is_ok());
 }
 
+/// A bind that lands late for a closed project, after the reopened project
+/// bound the same folder, is released alone: the reopened project's scopes,
+/// stamped at its own bind, still reach the folder.
+#[test]
+fn a_late_bind_released_leaves_the_earlier_holders_scopes_working() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = ScopedFs::default();
+    let reopened = fs.bind(root_key(dir.path())).expect("binds");
+    let late = fs.bind(root_key(dir.path())).expect("binds again");
+
+    assert!(fs.release(&root_key(dir.path()), late));
+
+    let key = key_in(dir.path(), &["a.snxsch"]);
+    assert!(fs.for_write(&scope_at(dir.path(), reopened), &key).is_ok());
+}
+
+/// Another folder moved in at a held key never joins it: the bind is
+/// refused and the holders keep the folder they hold.
+#[test]
+fn a_bind_of_another_folder_at_a_held_key_is_refused() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (project, aside) = (base.path().join("project"), base.path().join("aside"));
+    std::fs::create_dir(&project).expect("the folder is made");
+    let fs = ScopedFs::default();
+    let first = fs.bind(root_key(&project)).expect("binds");
+    std::fs::rename(&project, &aside).expect("moved aside");
+    std::fs::create_dir(&project).expect("another folder in its place");
+
+    let refused = fs.bind(root_key(&project)).map(drop);
+
+    assert!(
+        matches!(refused, Err(ref e) if e.failure == Failure::RefusedReference),
+        "{refused:?}"
+    );
+    // The held root is still the moved folder: a write by its path lands in
+    // neither folder.
+    let key = key_in(&project, &["a.snxsch"]);
+    let scoped = fs
+        .for_write(&scope_at(&project, first), &key)
+        .expect("held");
+    let written = scoped.root().write(
+        scoped.path(),
+        b"x",
+        signex_io_platform_fs::Landing::Replace,
+        signex_io_platform_fs::Links::Refuse,
+    );
+    assert!(written.is_err());
+    assert!(!project.join("a.snxsch").exists());
+    assert!(!aside.join("a.snxsch").exists());
+}
+
 /// A rebind whose `from` is outside its scope moves nothing.
 #[test]
 fn a_rebind_from_outside_the_scope_is_refused() {
