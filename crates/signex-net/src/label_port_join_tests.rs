@@ -76,6 +76,10 @@ fn the_incremental_derive_joins_them_as_the_full_derive_does() {
 
     // The port added to a sheet that has the labels.
     let base = NetBase::new(&fixture::labels_only());
+    assert!(
+        base.derives_incrementally(&sheet),
+        "fell back to the full derive"
+    );
     assert_eq!(base.derive(&sheet), full, "port added");
 }
 

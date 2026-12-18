@@ -120,8 +120,8 @@ sheet symbol.
 A net label and a power port of the same name on one sheet are one net
 (#4046). A net label `GND` beside a `GND` power port on its sheet is on that
 port's net, so it reaches every sheet's `GND` through the port. On a sheet with
-no `GND` port or power label, a net label `GND` stays that sheet's own net,
-even when another sheet has a `GND` port. Up to 2026-12-18 a net label did not
+no same-name Port, power label or power port, a net label `GND` stays that
+sheet's own net, even when another sheet has a `GND` port. Up to 2026-12-18 a net label did not
 join a same-name power port on its sheet: the two were separate nets and the
 netlist suffixed one (`GND_3`). Designs that had that split now get one net,
 and Update PCB lists the join as changes to review. `signex_net::label_joins_by_name`
