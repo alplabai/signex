@@ -497,6 +497,13 @@ so those two behave as before.
   press on the arrow opens the popover, and the arrow, a press outside or Esc
   closes it, as for a square. An item that is not split opens its popover
   on a press anywhere on it.
+- **The arrow's label.** `with_menu_label(id)` gives a split item's arrow a
+  label of its own (a catalog message): the arrow's tooltip, and the name
+  the host keeps for it (`menu_label`), for example "Run checks options"
+  beside a body labelled "Run checks". Without one the arrow takes the
+  item's label, as before; the body always does. The title bar has no
+  accessibility tree yet, so the tooltip is where the name shows.
+  `TitleBarItemShape::menu_label` reads it back.
 - **Press-only.** `press_only()` makes the whole item one press: a press
   anywhere on it sends `TitleBarBodyPressed` to the item's `update`, as a
   split item's body press does. It has no arrow and its popover never
@@ -1503,6 +1510,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `ExtensionPanelKind::toggle_message`, for the extension's own panels
   only, and `TitleBarView::is_on`, off by default (#4039; see "Dock panels"
   and "Text and visibility that follow the context").
+- Added within version 1 (an addition, so the version stays 1): a split
+  item's arrow label (`TitleBarItemShape::{with_menu_label, menu_label}`,
+  #4039; see "Items sized to their content, and split items").
 
 ## Implementation notes (version 1 defaults)
 

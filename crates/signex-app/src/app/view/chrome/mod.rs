@@ -19,11 +19,13 @@ mod graphite;
 #[cfg(test)]
 mod hardware_acceleration_tests;
 mod item_faces;
-mod item_sizes;
+#[cfg(test)]
+mod item_menu_label_tests;
 #[cfg(test)]
 mod item_on_tests;
 #[cfg(test)]
 mod item_press_only_tests;
+mod item_sizes;
 #[cfg(test)]
 mod item_sizes_tests;
 #[cfg(test)]

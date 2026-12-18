@@ -19,7 +19,8 @@ use crate::styles::{ChromeMetrics, Radii, ti};
 
 impl Signex {
     /// The item `width` wide: its control, its text when `with_text`, and a
-    /// split item's arrow, with its label as the tooltip.
+    /// split item's arrow, with its label as the tooltip (the arrow's own,
+    /// when it has one).
     pub(super) fn title_bar_shaped_item<'a>(
         &'a self,
         item: TitleBarItem<'a>,
@@ -125,15 +126,18 @@ fn title_bar_shaped_item<'a>(
         .padding(iced::Padding::ZERO)
         .on_press(item.pressed())
         .style(on_look(part_style(ink, hover, is_open), on, tokens));
-        row![body, arrow].align_y(Alignment::Center).boxed()
+        // Each part has its own tooltip: the arrow's may differ (#4039).
+        let tip = |part: Element<'a, Message>, label| {
+            chrome_tooltip(part, t!(i18n, label), hover, border, ink)
+        };
+        row![
+            tip(body.boxed(), item.label),
+            tip(arrow.boxed(), item.menu_label())
+        ]
+        .align_y(Alignment::Center)
+        .boxed()
     } else {
-        body.boxed()
+        chrome_tooltip(body.boxed(), t!(i18n, item.label), hover, border, ink)
     };
-    chrome_tooltip(
-        container(control).width(width).clip(true).boxed(),
-        t!(i18n, item.label),
-        hover,
-        border,
-        ink,
-    )
+    container(control).width(width).clip(true).boxed()
 }

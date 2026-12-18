@@ -35,6 +35,7 @@ pub struct TitleBarItemShape {
     text: Option<MessageId>,
     split: bool,
     press_only: bool,
+    menu_label: Option<MessageId>,
 }
 
 impl TitleBarItemShape {
@@ -43,7 +44,24 @@ impl TitleBarItemShape {
         text: None,
         split: false,
         press_only: false,
+        menu_label: None,
     };
+
+    /// This shape with `label` (a catalog message) as the tooltip and the
+    /// name of a split item's menu arrow (#4039). Without one the arrow
+    /// takes the item's own label. Only a split item draws an arrow.
+    #[must_use]
+    pub const fn with_menu_label(self, label: MessageId) -> Self {
+        Self {
+            menu_label: Some(label),
+            ..self
+        }
+    }
+
+    /// The menu arrow's own label, if one was given.
+    pub fn menu_label(self) -> Option<MessageId> {
+        self.menu_label
+    }
 
     /// This shape with `text` (a catalog message) after the control, the
     /// item sized to both.

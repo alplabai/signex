@@ -43,6 +43,12 @@ impl<'a> TitleBarItem<'a> {
         cx.with_shown(self.shown, self.owner)
     }
 
+    /// The tooltip and name of a split item's menu arrow (#4039): its own
+    /// label, else the item's.
+    pub fn menu_label(self) -> MessageId {
+        self.shape.menu_label().unwrap_or(self.label)
+    }
+
     /// The inside of the control's square.
     pub fn control(self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
         self.view.control(self.cx(cx))
