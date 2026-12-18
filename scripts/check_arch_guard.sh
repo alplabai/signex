@@ -290,8 +290,8 @@ normal_path() {
   printf '/%s' "${out[@]}"
 }
 
-# The include sites, as `<file>\t<string literal>` per line: `#[path]`, the
-# `path = ..` of a `#[cfg_attr(..)]`, and the three include macros.
+# The include sites: `#[path]`, the `path = ..` of a `#[cfg_attr(..)]`, and
+# the three include macros, bare or path-qualified (`std::include!`).
 include_rule() {
   printf '%s\n' 'id: arch-guard-include' 'language: rust' 'severity: info' 'message: include' \
     'rule:' '  any:' \
@@ -299,6 +299,9 @@ include_rule() {
     '    - pattern: "include!($$$P)"' \
     '    - pattern: "include_str!($$$P)"' \
     '    - pattern: "include_bytes!($$$P)"' \
+    '    - pattern: "$Q::include!($$$P)"' \
+    '    - pattern: "$Q::include_str!($$$P)"' \
+    '    - pattern: "$Q::include_bytes!($$$P)"' \
     '    - all:' \
     '        - kind: attribute_item' \
     '        - regex: "^#\\[cfg_attr"' \
@@ -313,6 +316,39 @@ include_rule() {
     '                stopBy: neighbor' \
     '                kind: identifier' \
     '                regex: "^path$"'
+}
+
+# A cfg that holds only in test builds, as an ast-grep regex (YAML-escaped):
+# `#[cfg(test)]`, or `#[cfg(all(.., test, ..))]` with no nested group.
+TEST_CFG='^#\\[cfg\\((test|all\\(([^()]*,\\s*)?test(\\s*,[^()]*)?\\))\\)\\]$'
+
+# The `#[path = ..]` attributes of a module that is test-gated (TEST_CFG on
+# the same module): only these may name a test-named file of their crate
+# from production code.
+guarded_path_rule() {
+  printf '%s\n' 'id: arch-guard-test-path' 'language: rust' 'severity: info' 'message: test path' \
+    'rule:' '  all:' \
+    '    - pattern: "#[path = $P]"' \
+    '    - any:' \
+    '        - follows:' \
+    '            stopBy:' \
+    '              not:' \
+    '                kind: attribute_item' \
+    '            kind: attribute_item' \
+    "            regex: \"$TEST_CFG\"" \
+    '        - precedes:' \
+    '            stopBy:' \
+    '              not:' \
+    '                kind: attribute_item' \
+    '            kind: attribute_item' \
+    "            regex: \"$TEST_CFG\""
+}
+
+# Every `macro_rules!` definition: its body is a token tree, so the include
+# rule cannot read it and the body is judged as text below.
+macro_rule() {
+  printf '%s\n' 'id: arch-guard-macro' 'language: rust' 'severity: info' 'message: macro' \
+    'rule:' '  kind: macro_definition'
 }
 
 # The neutral folder test code may include from (ARCH_GUARD_SHARED for the
@@ -333,7 +369,7 @@ test_mod_rule() {
     '      not:' \
     '        kind: attribute_item' \
     '    kind: attribute_item' \
-    '    regex: "^#\\[cfg\\(test\\)\\]$"'
+    "    regex: \"$TEST_CFG\""
 }
 
 # is_test_file <file> <its crate's folder>: test code. A file under the
@@ -353,13 +389,21 @@ is_test_file() {
     END { exit found ? 0 : 1 }' <<<"$test_mods"
 }
 
-# include_refusal <file> <code|data> <argument>: why the include is refused,
-# or nothing. `code` is a `#[path]` or `include!` (Rust source compiled into
-# the crate); `data` an `include_str!` / `include_bytes!`.
+# is_test_named <file>: named `tests.rs`, `*_tests.rs` or `tests_*.rs`.
+is_test_named() {
+  local name
+  name="$(basename "$1")"
+  [[ "$name" == tests.rs || "$name" == *_tests.rs || "$name" == tests_*.rs ]]
+}
+
+# include_refusal <file> <attr|code|data> <argument> <line>: why the include
+# is refused, or nothing. `attr` is a `#[path]` (also in `cfg_attr`), `code`
+# an `include!` (both Rust source compiled into the crate); `data` an
+# `include_str!` / `include_bytes!`.
 include_refusal() {
-  local file="$1" kind="$2" literal="$3" from to target from_role to_role from_dir
+  local file="$1" kind="$2" literal="$3" line="$4" from to target from_role to_role from_dir
   # A shared file holds test contracts only and stands alone.
-  if [[ "$file" == "$SHARED/"* && "$kind" == code ]]; then
+  if [[ "$file" == "$SHARED/"* && "$kind" != data ]]; then
     echo "source from a file in tests/shared/, which must stand alone"
     return 0
   fi
@@ -367,7 +411,7 @@ include_refusal() {
   # any other way (`concat!`, `env!`) cannot be checked, so it is refused;
   # data read that way stays allowed.
   if ! [[ "$literal" =~ ^r?#*\"(.*)\"#*$ ]]; then
-    [[ "$kind" == code ]] && echo "source named by '$literal', not a plain string"
+    [[ "$kind" != data ]] && echo "source named by '$literal', not a plain string"
     return 0
   fi
   local named="${BASH_REMATCH[1]}"
@@ -378,7 +422,19 @@ include_refusal() {
   target="$(normal_path "$(dirname "$file")/$named")"
   from="$(owner_of "$file")"
   to="$(owner_of "$target")"
-  [[ "$from" == "$to" ]] && return 0
+  if [[ "$from" == "$to" ]]; then
+    # A test-named file compiled in a second time, under a `#[path]` module
+    # of production code that is not test-gated, would bring test code into
+    # production. A `#[path]` inside test code (a test-named file, or one
+    # under the crate's `tests/`) is test code already.
+    from_dir="$(awk -F'\t' -v c="$from" '$1 == c { print $2 }' <<<"$crate_dirs")"
+    if [[ "$kind" == attr ]] && is_test_named "$target" \
+      && ! is_test_named "$file" && [[ "$file" != "$from_dir/tests/"* ]] \
+      && ! grep -qxF "$file:$line" <<<"$guarded_paths"; then
+      echo "the test-named file '${target#"$ROOT"/}' under a #[path] module without #[cfg(test)]"
+    fi
+    return 0
+  fi
   from_role="$(role_of "$from")"
   if [[ -z "$to" ]]; then
     # A data file outside every crate (an asset, a fixture, a table) is
@@ -407,21 +463,40 @@ if [[ -n "$crate_dirs" ]]; then
   # The shared folder is read too: a shared file may include nothing.
   [[ -d "$SHARED" ]] && dirs+=("$SHARED")
   includes="$(ast-grep scan --inline-rules "$(include_rule)" --json=stream "${dirs[@]}" \
-    | jq -r '[.file, (if (.text | test("^include_(str|bytes)!")) then "data" else "code" end),
-        (.metaVariables.single.P.text // ([.metaVariables.multi.P[]?.text] | join("")))]
-        | @tsv' | tr -d '\r' | tr '\\' '/')"
+    | jq -r '[.file,
+        (if (.text | test("^(::)?([A-Za-z_][A-Za-z0-9_]*::)*include_(str|bytes)\\s*!")) then "data"
+         elif (.text | startswith("#")) then "attr" else "code" end),
+        (.metaVariables.single.P.text // ([.metaVariables.multi.P[]?.text] | join(""))),
+        .range.start.line] | @tsv' | tr -d '\r' | tr '\\' '/')"
   test_mods="$(ast-grep scan --inline-rules "$(test_mod_rule)" --json=stream "${dirs[@]}" \
     | jq -r '[.file, (.text | capture("mod\\s+(?<n>[A-Za-z0-9_]+)").n)] | @tsv' \
     | tr -d '\r' | tr '\\' '/')"
-  while IFS=$'\t' read -r file kind literal; do
+  guarded_paths="$(ast-grep scan --inline-rules "$(guarded_path_rule)" --json=stream "${dirs[@]}" \
+    | jq -r '"\(.file):\(.range.start.line)"' | tr -d '\r' | tr '\\' '/')"
+  while IFS=$'\t' read -r file kind literal line; do
     [[ -z "$file" ]] && continue
-    why="$(include_refusal "$file" "$kind" "$literal")"
+    why="$(include_refusal "$file" "$kind" "$literal" "$line")"
     [[ -z "$why" ]] && continue
     from="$(owner_of "$file")"
     echo "Arch guard: '${from:-tests/shared}' (role '$(role_of "$from")') includes $why (${file#"$ROOT"/})."
     echo "  An include is a dependency in all but name (rule 8); share test contracts from tests/shared/ in test code, or reach the code through its port."
     fail=1
   done <<<"$includes"
+  # Inside a `macro_rules!` body the include rule sees only tokens, so any
+  # code include there (`include!`, qualified or not, whatever its argument)
+  # and any `path =` attribute is refused; data (`include_str!`,
+  # `include_bytes!`) stays allowed. No exception list.
+  macro_sites="$(ast-grep scan --inline-rules "$(macro_rule)" --json=stream "${dirs[@]}" \
+    | jq -r 'select((.text | test("(^|[^A-Za-z0-9_])include\\s*!"))
+        or (.text | test("#\\s*!?\\s*\\[[^\\]]*\\bpath\\s*=")))
+        | "\(.file):\(.range.start.line + 1)"' | tr -d '\r' | tr '\\' '/')"
+  while IFS= read -r site; do
+    [[ -z "$site" ]] && continue
+    from="$(owner_of "${site%:*}")"
+    echo "Arch guard: '${from:-tests/shared}' has an include! or a #[path] inside a macro_rules! body (${site#"$ROOT"/}); the guard cannot check it there."
+    echo "  Write the include outside the macro, with a plain string path, or reach the code through its port."
+    fail=1
+  done <<<"$macro_sites"
 fi
 
 # Rule 5: the declared roles equal the table, crate for crate.

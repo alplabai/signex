@@ -408,6 +408,47 @@ mod scenarios;' \
   "from tests/shared/ into production code" \
   crates/signex-app/src/lib.rs 'mod prod_tests;'
 
+include_case test_named_file_aliased_into_prod fail crates/signex-app/src/prod_tests.rs \
+  '#[path = "../../../tests/shared/scenarios.rs"]
+mod scenarios;' \
+  "under a #[path] module without #[cfg(test)]" \
+  crates/signex-app/src/lib.rs '#[cfg(test)]
+mod prod_tests;
+#[path = "prod_tests.rs"]
+mod real;'
+
+include_case test_gated_path_alias_passes pass crates/signex-app/src/lib.rs \
+  '#[cfg(all(test, unix))]
+#[path = "unix_tests.rs"]
+mod unix_tests;'
+
+include_case macro_rules_literal_include fail crates/signex-app/src/lib.rs \
+  'macro_rules! m { () => { include!("../../../tools/mechanism.rs"); } }
+m!();' \
+  "inside a macro_rules! body"
+
+include_case macro_rules_expr_include fail crates/signex-app/src/lib.rs \
+  'macro_rules! inc { ($p:expr) => { include!($p) } }
+inc!("../../../tools/mechanism.rs");' \
+  "inside a macro_rules! body"
+
+include_case macro_rules_path fail crates/signex-app/src/lib.rs \
+  'macro_rules! m { () => { #[path = "../../signex-io-shared/src/lib.rs"] mod b; } }
+m!();' \
+  "inside a macro_rules! body"
+
+include_case macro_rules_data_passes pass crates/signex-app/src/lib.rs \
+  'macro_rules! icon { ($name:literal) => { include_bytes!(concat!("../icons/", $name)) } }
+const PATH_NAME: &str = "path = not an attribute";'
+
+include_case std_scoped_include fail crates/signex-app/src/lib.rs \
+  'std::include!("../../../tools/mechanism.rs");' \
+  "outside every crate and not in tests/shared/"
+
+include_case core_scoped_include_io_block fail crates/signex-app/src/lib.rs \
+  '::core::include!("../../signex-io-shared/src/lib.rs");' \
+  "from the io-block crate 'signex-io-shared'"
+
 include_case app_test_file_path_into_tests_shared_passes pass crates/signex-app/src/scenarios_tests.rs \
   '#[path = "../../../tests/shared/scenarios.rs"]
 mod scenarios;' \
