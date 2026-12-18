@@ -13,13 +13,13 @@
 //! fn takes(_: &signex_app::configure::Admitted) {}
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0624
 //! use signex_commands::capability::Capability;
 //! let scope: signex_io::EffectScope = todo!();
 //! let _ = signex_app::configure::Admitted::stamp(scope, Capability::Save);
 //! ```
 //!
-//! ```compile_fail
+//! ```compile_fail,E0451
 //! use signex_commands::capability::Capability;
 //! let scope: signex_io::EffectScope = todo!();
 //! let _ = signex_app::configure::Admitted { scope, capability: Capability::Save };
