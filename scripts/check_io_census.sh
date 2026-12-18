@@ -941,25 +941,29 @@ derived="$(awk -F'\t' -v OFS='\t' '
     c = ++nc; sf[c] = $1; sl[c] = $2 + 0; se[c] = $3; sc[c] = $4; cn[c] = $5; cf[c] = $6; cl[c] = $7 + 0; cu[c] = $8
   }
   END {
-    # A pure forwarder is transparent when its one call (one site) of its
-    # own name lands, by type, on an IO function other than itself.
+    # A pure forwarder is transparent when its one call site of its own
+    # name lands, by type, on IO functions; it stands for each of them (a
+    # cfg-split fn has one per OS), as a direct call of them would.
     for (c = 1; c <= nc; c++) {
       m = fwd_at(sf[c], sl[c], cn[c]); if (!m) continue
       if (!((m, sl[c], sc[c]) in fsite)) { fsite[m, sl[c], sc[c]] = 1; fcalls[m]++ }
       k = resolve(c)
-      if (k && (m in fk) && fk[m] != k) fcalls[m]++
-      if (k) fk[m] = k
+      if (k && !((m, k) in fkk)) { fkk[m, k] = 1; fk[m] = fk[m] " " k " " }
     }
     for (m in fk) if (fcalls[m] == 1) alias[m] = fk[m]
     for (c = 1; c <= nc; c++) {
-      k = resolve(c)
-      if (!k && cu[c] == "-" && (m = fwd_at(cf[c], cl[c], cn[c])) && (m in alias)) k = alias[m]
-      if (!k || (iof[k] == sf[c] && ios[k] <= sl[c] && sl[c] <= ioe[k])) continue
-      if ((sf[c], sl[c], sc[c], k) in seen) continue
-      seen[sf[c], sl[c], sc[c], k] = 1
+      k = resolve(c); ks = k
+      if (!k && cu[c] == "-" && (m = fwd_at(cf[c], cl[c], cn[c])) && (m in alias)) ks = alias[m]
+      n = split(ks, kl, " ")
       m = fwd_at(sf[c], sl[c], cn[c])
-      tag = (m && (m in alias) && alias[m] == k) ? "link" : "hit"
-      print tag, sf[c], sl[c], "helper", se[c], sc[c], ion[k], iof[k], ios[k]
+      for (j = 1; j <= n; j++) {
+        k = kl[j] + 0
+        if (!k || (iof[k] == sf[c] && ios[k] <= sl[c] && sl[c] <= ioe[k])) continue
+        if ((sf[c], sl[c], sc[c], k) in seen) continue
+        seen[sf[c], sl[c], sc[c], k] = 1
+        tag = (m && (m in alias) && index(alias[m], " " k " ")) ? "link" : "hit"
+        print tag, sf[c], sl[c], "helper", se[c], sc[c], ion[k], iof[k], ios[k]
+      }
     }
   }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") <(printf '\n%s\n' "$pure_fwds") \
     <(awk -F'\t' -v OFS='\t' '$1 == "C" { $1 = ""; sub(/^\t/, ""); print }' <<<"$facts" | grep -E '^crates/[^/]+/src/' | in_scope code))"
