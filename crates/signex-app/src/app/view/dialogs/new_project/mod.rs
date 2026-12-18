@@ -69,152 +69,167 @@ fn label<'a>(
 
 impl Signex {
     pub(in crate::app) fn view_new_project_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_new_project_card(false), sizes::NEW_PROJECT)
+        view_new_project_dialog(self)
     }
 
     /// The dialog in its own OS window: the window's title bar replaces the
     /// header, and the card fills the window.
     pub(in crate::app::view) fn view_new_project_window(&self) -> Element<'_, Message> {
-        self.view_new_project_card(true)
+        view_new_project_window(self)
     }
 
     /// The body always `Fill`s between the header and the footer, so only it
     /// scrolls. `windowed`: header slot empty and the card fills the window;
     /// otherwise a fixed-size card in the main window.
     fn view_new_project_card(&self, windowed: bool) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.new_project.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let creating = state.creating.is_some();
-        let cancel = (!creating).then(|| np(NewProjectMsg::CancelRequested));
-        let header = if windowed {
-            super::widgets::os_title_bar_slot()
-        } else {
-            super::header::graphite_header_closing(
-                s(i18n, ids::DIALOG_NEW_PROJECT_TITLE),
-                None,
-                None,
-                cancel.clone(),
-                super::header::DIALOG_HEADER_H,
-                tokens,
-            )
-        };
-        // An extension's step page (#3073), else the dialog's own page.
-        let body = match self.new_project_step_body(state) {
-            Some(step) => step,
-            None => self.new_project_own_page(state),
-        };
-        let hint = self
-            .new_project_step_hint(state)
-            .unwrap_or_else(|| t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT));
-        // Next stands where Create does while a step follows.
-        let primary = if creating {
-            ids::DIALOG_NEW_PROJECT_CREATING
-        } else if self.new_project_has_next_page() {
-            ids::DIALOG_NEW_PROJECT_NEXT
-        } else {
-            ids::DIALOG_NEW_PROJECT_CREATE
-        };
-        let mut buttons = vec![FooterAction {
-            kind: FooterKind::Cancel,
-            label: t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL).into(),
-            on_press: cancel,
-            icon: None,
-        }];
-        buttons.extend(self.new_project_step_buttons(state, i18n));
-        buttons.push(FooterAction {
-            kind: FooterKind::Primary,
-            label: t!(i18n, primary).into(),
-            on_press: state
-                .can_create()
-                .then(|| np(NewProjectMsg::SubmitRequested)),
-            icon: None,
-        });
-        // Template mode's footer starts with Save current as template…
-        // (mockup row 216).
-        if state.start_from == StartFrom::Template && !creating {
-            let owner = crate::app::design_reuse::PickerOwner::NewProject;
-            buttons.insert(
-                0,
-                templates::save_current_action(self.can_save_template(owner), i18n, |msg| {
-                    np(NewProjectMsg::Template(msg))
-                }),
-            );
-        }
-        let footer = crate::kit::dialog_footer(tokens, buttons, Some(hint.into()));
-        let (width, height) = if windowed {
-            (Length::Fill, Length::Fill)
-        } else {
-            // The fallback card has the height the wrapper centres on, so the
-            // body scrolls inside it and the footer stays on the card.
-            let (w, h) =
-                super::widgets::fit_modal_size(self.ui_state.window_size, sizes::NEW_PROJECT);
-            (Length::Fixed(w), Length::Fixed(h))
-        };
-        container(column![header, body, footer].width(width).height(height))
-            .width(width)
-            .height(height)
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+        view_new_project_card(self, windowed)
     }
 
     /// The dialog's own page: the fields, Start from, then the profile cards
     /// and Customize or the template cards, beside their preview, with the
     /// larger preview over them while open.
     fn new_project_own_page<'a>(&'a self, state: &'a NewProjectState) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        // Start from: Profile keeps the profile cards and Customize; Template
-        // shows the template cards and their preview (mockup row 216).
-        let from_template = state.start_from == StartFrom::Template;
-        let mut form = column![
-            fields(state, i18n, tokens),
-            templates::start_from(state.start_from, i18n, tokens).map(np),
-        ]
-        .spacing(SP.xl + SP.s);
-        if from_template {
-            form = form.push(
-                templates::picker(&state.templates, i18n, tokens)
-                    .map(template_msg)
-                    .boxed(),
-            );
-        } else {
-            form = form
-                .push(
-                    cards::profiles(state, &self.document_state.setup_profiles, i18n, tokens)
-                        .map(np)
-                        .boxed(),
-                )
-                .push(customize::section(state, i18n, tokens).map(np).boxed());
-        }
-        let left =
-            scrollable(container(form).padding([SP.xl + SP.s, SP.xl + SP.m])).width(Length::Fill);
-        let canvas_colors = &self.document_view.panel_ctx.canvas_colors;
-        let pane: Element<'_, Message> = if from_template {
-            templates::preview(&state.templates, i18n, tokens)
-                .map(template_msg)
-                .boxed()
-        } else {
-            preview::pane(
-                state,
-                ids::DIALOG_NEW_PROJECT_PREVIEW_NOTE,
-                Some(canvas_colors),
-                i18n,
-                tokens,
-            )
-            .map(np)
-            .boxed()
-        };
-        let columns: Element<'_, Message> = row![left, pane].height(Length::Fill).boxed();
-        with_larger_preview(
-            columns,
-            board_rules::expanded_layer(state, canvas_colors, i18n, tokens)
-                .map(|e| iced::Widget::boxed(e.map(np))),
-        )
+        new_project_own_page(self, state)
     }
+}
+
+fn view_new_project_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_new_project_card(false), sizes::NEW_PROJECT)
+}
+
+fn view_new_project_window(app: &Signex) -> Element<'_, Message> {
+    app.view_new_project_card(true)
+}
+
+fn view_new_project_card(app: &Signex, windowed: bool) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.new_project.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let creating = state.creating.is_some();
+    let cancel = (!creating).then(|| np(NewProjectMsg::CancelRequested));
+    let header = if windowed {
+        super::widgets::os_title_bar_slot()
+    } else {
+        super::header::graphite_header_closing(
+            s(i18n, ids::DIALOG_NEW_PROJECT_TITLE),
+            None,
+            None,
+            cancel.clone(),
+            super::header::DIALOG_HEADER_H,
+            tokens,
+        )
+    };
+    // An extension's step page (#3073), else the dialog's own page.
+    let body = match app.new_project_step_body(state) {
+        Some(step) => step,
+        None => app.new_project_own_page(state),
+    };
+    let hint = app
+        .new_project_step_hint(state)
+        .unwrap_or_else(|| t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT));
+    // Next stands where Create does while a step follows.
+    let primary = if creating {
+        ids::DIALOG_NEW_PROJECT_CREATING
+    } else if app.new_project_has_next_page() {
+        ids::DIALOG_NEW_PROJECT_NEXT
+    } else {
+        ids::DIALOG_NEW_PROJECT_CREATE
+    };
+    let mut buttons = vec![FooterAction {
+        kind: FooterKind::Cancel,
+        label: t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL).into(),
+        on_press: cancel,
+        icon: None,
+    }];
+    buttons.extend(app.new_project_step_buttons(state, i18n));
+    buttons.push(FooterAction {
+        kind: FooterKind::Primary,
+        label: t!(i18n, primary).into(),
+        on_press: state
+            .can_create()
+            .then(|| np(NewProjectMsg::SubmitRequested)),
+        icon: None,
+    });
+    // Template mode's footer starts with Save current as template…
+    // (mockup row 216).
+    if state.start_from == StartFrom::Template && !creating {
+        let owner = crate::app::design_reuse::PickerOwner::NewProject;
+        buttons.insert(
+            0,
+            templates::save_current_action(app.can_save_template(owner), i18n, |msg| {
+                np(NewProjectMsg::Template(msg))
+            }),
+        );
+    }
+    let footer = crate::kit::dialog_footer(tokens, buttons, Some(hint.into()));
+    let (width, height) = if windowed {
+        (Length::Fill, Length::Fill)
+    } else {
+        // The fallback card has the height the wrapper centres on, so the
+        // body scrolls inside it and the footer stays on the card.
+        let (w, h) = super::widgets::fit_modal_size(app.ui_state.window_size, sizes::NEW_PROJECT);
+        (Length::Fixed(w), Length::Fixed(h))
+    };
+    container(column![header, body, footer].width(width).height(height))
+        .width(width)
+        .height(height)
+        .style(crate::styles::modal_card(tokens))
+        .clip(true)
+        .boxed()
+}
+
+fn new_project_own_page<'a>(app: &'a Signex, state: &'a NewProjectState) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    // Start from: Profile keeps the profile cards and Customize; Template
+    // shows the template cards and their preview (mockup row 216).
+    let from_template = state.start_from == StartFrom::Template;
+    let mut form = column![
+        fields(state, i18n, tokens),
+        templates::start_from(state.start_from, i18n, tokens).map(np),
+    ]
+    .spacing(SP.xl + SP.s);
+    if from_template {
+        form = form.push(
+            templates::picker(&state.templates, i18n, tokens)
+                .map(template_msg)
+                .boxed(),
+        );
+    } else {
+        form = form
+            .push(
+                cards::profiles(state, &app.document_state.setup_profiles, i18n, tokens)
+                    .map(np)
+                    .boxed(),
+            )
+            .push(customize::section(state, i18n, tokens).map(np).boxed());
+    }
+    let left =
+        scrollable(container(form).padding([SP.xl + SP.s, SP.xl + SP.m])).width(Length::Fill);
+    let canvas_colors = &app.document_view.panel_ctx.canvas_colors;
+    let pane: Element<'_, Message> = if from_template {
+        templates::preview(&state.templates, i18n, tokens)
+            .map(template_msg)
+            .boxed()
+    } else {
+        preview::pane(
+            state,
+            ids::DIALOG_NEW_PROJECT_PREVIEW_NOTE,
+            Some(canvas_colors),
+            i18n,
+            tokens,
+        )
+        .map(np)
+        .boxed()
+    };
+    let columns: Element<'_, Message> = row![left, pane].height(Length::Fill).boxed();
+    with_larger_preview(
+        columns,
+        board_rules::expanded_layer(state, canvas_colors, i18n, tokens)
+            .map(|e| iced::Widget::boxed(e.map(np))),
+    )
 }
 
 /// The dialog's body with its larger preview over it, while one is open.

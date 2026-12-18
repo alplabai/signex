@@ -78,131 +78,147 @@ impl Signex {
     /// selected Net Parameters directive or Net Blanket of the sheet in view,
     /// keeping its hover and a draft that still stands.
     pub(crate) fn refresh_directive_panel(&mut self) {
-        let previous = self.document_view.panel_ctx.directive_panel.take();
-        let selected = &self.interaction_state.active_canvas().selected;
-        let [item] = selected.as_slice() else {
-            return;
-        };
-        if item.kind != SelectedKind::Directive {
-            return;
-        }
-        let id = item.uuid;
-        let Some(path) = self.document_state.active_path.clone() else {
-            return;
-        };
-        let Some(engine) = self.document_state.engines.get(&path) else {
-            return;
-        };
-        let (net_classes, diff_pair_classes) = self
-            .document_state
-            .document_project(&path)
-            .map(|project| {
-                (
-                    project
-                        .data
-                        .net_classes
-                        .iter()
-                        .map(|c| c.name.clone())
-                        .collect(),
-                    project
-                        .data
-                        .schematic_design
-                        .diff_pair_classes
-                        .iter()
-                        .map(|c| c.name.clone())
-                        .collect(),
-                )
-            })
-            .unwrap_or_default();
-        let sheet_name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let Some(mut panel) = DirectivePanel::build(
-            engine.document(),
-            id,
-            &sheet_name,
-            net_classes,
-            diff_pair_classes,
-        ) else {
-            return;
-        };
-        if let Some(old) = previous.filter(|old| old.directive.uuid() == id) {
-            panel.hover = old.hover;
-            panel.hovered_net = old.hovered_net;
-            panel.draft = old
-                .draft
-                .filter(|draft| draft_still_true(&panel.directive, panel.page, draft));
-            panel.draft_refused = panel
-                .draft
-                .as_ref()
-                .is_some_and(|(field, text)| draft_refused(*field, text));
-        }
-        self.document_view.panel_ctx.directive_panel = Some(Box::new(panel));
+        refresh_directive_panel(self)
     }
 
     /// A Net Blanket edit from its Properties.
     pub(crate) fn blanket_panel_edited(&mut self, id: uuid::Uuid, edit: &BlanketEdit) {
-        if let Some(panel) = self.document_view.panel_ctx.directive_panel.as_mut() {
-            panel.draft = blanket_draft(edit);
-        }
-        self.edit_blanket_field(id, edit);
-        self.refresh_directive_panel();
+        blanket_panel_edited(self, id, edit)
     }
 
     /// An event of a directive's Properties.
     pub(crate) fn directive_panel_event(&mut self, event: &DirectivePanelMsg) {
-        match event {
-            DirectivePanelMsg::NetParametersEdited(id, edit) => {
-                if let Some(panel) = self.document_view.panel_ctx.directive_panel.as_mut() {
-                    panel.draft = match edit {
-                        NetParametersEdit::Rule(rule, text) => {
-                            Some((DraftField::Rule(*rule), text.clone()))
-                        }
-                        _ => None,
-                    };
-                }
-                self.edit_net_parameters_field(*id, edit);
-                self.refresh_directive_panel();
-            }
-            DirectivePanelMsg::NetRowHovered(name) => self.directive_net_row_hovered(name.clone()),
-            DirectivePanelMsg::Illustration(m) => {
-                if let Some(panel) = self.document_view.panel_ctx.directive_panel.as_mut() {
-                    panel.hover.update(m.clone());
-                }
-            }
-            DirectivePanelMsg::DisplayPicked(id, display) => {
-                self.edit_directive_display(*id, *display);
-                self.refresh_directive_panel();
-            }
-        }
+        directive_panel_event(self, event)
     }
 
     /// Light the net of a hovered Net Blanket row on the sheet in view, or
     /// put back the net highlight the Net Inspector owns when it is left.
     fn directive_net_row_hovered(&mut self, name: Option<String>) {
-        let elements = self
-            .document_view
-            .panel_ctx
-            .directive_panel
-            .as_mut()
-            .and_then(|panel| {
-                panel.hovered_net = name.clone();
-                let name = name.as_deref()?;
-                panel.nets.iter().find(|n| n.name == name).map(|n| {
-                    n.elements
-                        .iter()
-                        .copied()
-                        .collect::<std::collections::HashSet<_>>()
-                })
-            });
-        match elements {
-            Some(set) => self
-                .interaction_state
-                .canvas
-                .set_net_highlight(Some(Arc::new(set))),
-            None => self.sync_net_highlight_to_canvases(),
+        directive_net_row_hovered(self, name)
+    }
+}
+
+fn refresh_directive_panel(app: &mut Signex) {
+    let previous = app.document_view.panel_ctx.directive_panel.take();
+    let selected = &app.interaction_state.active_canvas().selected;
+    let [item] = selected.as_slice() else {
+        return;
+    };
+    if item.kind != SelectedKind::Directive {
+        return;
+    }
+    let id = item.uuid;
+    let Some(path) = app.document_state.active_path.clone() else {
+        return;
+    };
+    let Some(engine) = app.document_state.engines.get(&path) else {
+        return;
+    };
+    let (net_classes, diff_pair_classes) = app
+        .document_state
+        .document_project(&path)
+        .map(|project| {
+            (
+                project
+                    .data
+                    .net_classes
+                    .iter()
+                    .map(|c| c.name.clone())
+                    .collect(),
+                project
+                    .data
+                    .schematic_design
+                    .diff_pair_classes
+                    .iter()
+                    .map(|c| c.name.clone())
+                    .collect(),
+            )
+        })
+        .unwrap_or_default();
+    let sheet_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let Some(mut panel) = DirectivePanel::build(
+        engine.document(),
+        id,
+        &sheet_name,
+        net_classes,
+        diff_pair_classes,
+    ) else {
+        return;
+    };
+    if let Some(old) = previous.filter(|old| old.directive.uuid() == id) {
+        panel.hover = old.hover;
+        panel.hovered_net = old.hovered_net;
+        panel.draft = old
+            .draft
+            .filter(|draft| draft_still_true(&panel.directive, panel.page, draft));
+        panel.draft_refused = panel
+            .draft
+            .as_ref()
+            .is_some_and(|(field, text)| draft_refused(*field, text));
+    }
+    app.document_view.panel_ctx.directive_panel = Some(Box::new(panel));
+}
+
+fn blanket_panel_edited(app: &mut Signex, id: uuid::Uuid, edit: &BlanketEdit) {
+    if let Some(panel) = app.document_view.panel_ctx.directive_panel.as_mut() {
+        panel.draft = blanket_draft(edit);
+    }
+    app.edit_blanket_field(id, edit);
+    app.refresh_directive_panel();
+}
+
+fn directive_panel_event(app: &mut Signex, event: &DirectivePanelMsg) {
+    match event {
+        DirectivePanelMsg::NetParametersEdited(id, edit) => {
+            if let Some(panel) = app.document_view.panel_ctx.directive_panel.as_mut() {
+                panel.draft = match edit {
+                    NetParametersEdit::Rule(rule, text) => {
+                        Some((DraftField::Rule(*rule), text.clone()))
+                    }
+                    _ => None,
+                };
+            }
+            app.edit_net_parameters_field(*id, edit);
+            app.refresh_directive_panel();
         }
+        DirectivePanelMsg::NetRowHovered(name) => app.directive_net_row_hovered(name.clone()),
+        DirectivePanelMsg::Illustration(m) => {
+            if let Some(panel) = app.document_view.panel_ctx.directive_panel.as_mut() {
+                panel.hover.update(m.clone());
+            }
+        }
+        DirectivePanelMsg::DisplayPicked(id, display) => {
+            app.edit_directive_display(*id, *display);
+            app.refresh_directive_panel();
+        }
+    }
+}
+
+fn directive_net_row_hovered(app: &mut Signex, name: Option<String>) {
+    let elements = app
+        .document_view
+        .panel_ctx
+        .directive_panel
+        .as_mut()
+        .and_then(|panel| {
+            panel.hovered_net = name.clone();
+            let name = name.as_deref()?;
+            panel.nets.iter().find(|n| n.name == name).map(|n| {
+                n.elements
+                    .iter()
+                    .copied()
+                    .collect::<std::collections::HashSet<_>>()
+            })
+        });
+    match elements {
+        Some(set) => app
+            .interaction_state
+            .canvas
+            .set_net_highlight(Some(Arc::new(set))),
+        None => app.sync_net_highlight_to_canvases(),
     }
 }
 

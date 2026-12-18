@@ -27,14 +27,7 @@ impl Signex {
     /// built from a snapshot. The two must agree term for term. History:
     /// docs/DETACHED_MODALS.md, "Blocking-modal predicates".
     pub(crate) fn has_blocking_modal(&self) -> bool {
-        (self.document_view.error_notice.is_some()
-            && !self.modal_detached(crate::app::state::ModalId::ErrorNotice))
-            || (self.document_view.netlist_incomplete_prompt.is_some()
-                && !self.modal_detached(crate::app::state::ModalId::NetlistIncompletePrompt))
-            || (self.document_view.preview.is_some()
-                && !self.modal_detached(crate::app::state::ModalId::PrintPreview))
-            || (self.ui_state.net_color_custom.show
-                && !self.modal_detached(crate::app::state::ModalId::NetColorCustom))
+        has_blocking_modal(self)
     }
 
     /// Export-error modal — appears when PDF / netlist / BOM export
@@ -43,13 +36,7 @@ impl Signex {
     /// The card goes to the dismiss helper unpositioned, so a press on its
     /// padding keeps it open (#2377).
     pub(in crate::app::view) fn error_notice_overlay(&self) -> Vec<Element<'_, Message>> {
-        if self.modal_detached(crate::app::state::ModalId::ErrorNotice) {
-            return Vec::new();
-        }
-        let Some(card) = self.error_notice_card() else {
-            return Vec::new();
-        };
-        Self::dismiss_and_centre(Message::Overlay(OverlayMsg::DismissErrorNotice), card)
+        error_notice_overlay(self)
     }
 
     /// #431 — netlist-incomplete "Export anyway?" prompt. Same modal idiom as
@@ -59,13 +46,7 @@ impl Signex {
     pub(in crate::app::view) fn netlist_incomplete_prompt_overlay(
         &self,
     ) -> Vec<Element<'_, Message>> {
-        if self.modal_detached(crate::app::state::ModalId::NetlistIncompletePrompt) {
-            return Vec::new();
-        }
-        let Some(card) = self.netlist_incomplete_prompt_card() else {
-            return Vec::new();
-        };
-        Self::dismiss_and_centre(Message::Export(ExportMsg::NetlistCancelIncomplete), card)
+        netlist_incomplete_prompt_overlay(self)
     }
 
     /// Print preview overlay — Altium parity: opens as a separate OS
@@ -73,22 +54,12 @@ impl Signex {
     /// so it can be dragged outside the app's client area. Only fall
     /// back to the in-window overlay if the OS window failed to open.
     pub(in crate::app::view) fn print_preview_overlay(&self) -> Option<Element<'_, Message>> {
-        let preview_detached = self.modal_detached(crate::app::state::ModalId::PrintPreview);
-        if self.document_view.preview.is_some() && !preview_detached {
-            Some(self.view_print_preview())
-        } else {
-            None
-        }
+        print_preview_overlay(self)
     }
 
     /// BOM preview overlay — same detach-first pattern as Print Preview.
     pub(in crate::app::view) fn bom_preview_overlay(&self) -> Option<Element<'_, Message>> {
-        let bom_detached = self.modal_detached(crate::app::state::ModalId::BomPreview);
-        if self.document_view.bom_preview.is_some() && !bom_detached {
-            Some(self.view_bom_preview())
-        } else {
-            None
-        }
+        bom_preview_overlay(self)
     }
 
     /// Custom net-colour picker. Bespoke modal (not the iced_aw
@@ -96,16 +67,7 @@ impl Signex {
     /// precise RGB inputs side-by-side. The card is placed by the dismiss
     /// helper, so a press on its padding keeps it open (#2377).
     pub(in crate::app::view) fn net_color_custom_overlay(&self) -> Vec<Element<'_, Message>> {
-        if !self.ui_state.net_color_custom.show
-            || self.modal_detached(crate::app::state::ModalId::NetColorCustom)
-        {
-            return Vec::new();
-        }
-        Self::dismiss_and_place(
-            Message::NetColor(NetColorMsg::CustomShow(false)),
-            self.view_net_color_custom_picker(),
-            self.net_color_custom_anchor(),
-        )
+        net_color_custom_overlay(self)
     }
 
     /// The footprint editor `window_id` shows, with its path.
@@ -113,18 +75,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<(&std::path::Path, &crate::app::FootprintDocument)> {
-        // A board in sketch mode shows its sketch editor (#2234).
-        if self.ui_state.main_window_id == Some(window_id)
-            && let Some(editor) = self.board_sketch_editor()
-        {
-            return Some((editor.path.as_path(), editor));
-        }
-        let docs = &self.document_state;
-        let path = docs
-            .tab_shown_in_window(window_id, &self.ui_state)?
-            .kind
-            .as_footprint_editor()?;
-        Some((path, docs.footprint_editors.get(path)?))
+        footprint_editor_in_window(self, window_id)
     }
 
     /// The symbol editor `window_id` shows, with its path.
@@ -132,12 +83,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<(&std::path::Path, &crate::app::SymbolDocument)> {
-        let docs = &self.document_state;
-        let path = docs
-            .tab_shown_in_window(window_id, &self.ui_state)?
-            .kind
-            .as_symbol_editor()?;
-        Some((path, docs.symbol_editors.get(path)?))
+        symbol_editor_in_window(self, window_id)
     }
 
     /// Schematic Active Bar overlay for the schematic `window_id` shows;
@@ -146,36 +92,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        self.document_state
-            .engine_for_window(window_id, &self.ui_state)?;
-        let ui = &self.ui_state;
-        let document = &self.document_view;
-        let interaction = &self.interaction_state;
-        let y_offset: f32 = self.active_bar_canvas_top(window_id);
-        let bar_has_selection = !interaction.canvas_for_window(window_id).selected.is_empty();
-        let bar_has_net_colors = !ui.net_colors.is_empty();
-        let bar = crate::active_bar::view_bar(
-            interaction.current_tool,
-            interaction.corner_rule.mode,
-            &interaction.last_tool,
-            &document.panel_ctx.tokens,
-            self.ui_state.effective_theme_id(),
-            bar_has_selection,
-            bar_has_net_colors,
-            &ui.i18n,
-            ui.active_bar_size,
-        )
-        .map(Message::ActiveBar)
-        .boxed();
-        // Centred on the canvas between the docks; the dropdown anchor and
-        // the canvas right-click hit-test place it through the same span.
-        let left = crate::active_bar::bar_left_in(
-            interaction.current_tool,
-            self.active_bar_span(window_id),
-            &ui.active_bar_size.metrics(),
-        );
-        let top = y_offset + crate::active_bar::bar_top_margin();
-        Some(signex_widgets::Translate::new(super::scroll_guard(bar), (left, top)).boxed())
+        schematic_active_bar_overlay(self, window_id)
     }
 
     /// The footprint editor's Active Bar (+ its dropdown overlay), mounted
@@ -186,64 +103,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let document = &self.document_view;
-        let interaction = &self.interaction_state;
-        let Some((_, editor)) = self.footprint_editor_in_window(window_id) else {
-            return Vec::new();
-        };
-        let mut out: Vec<Element<'_, Message>> = Vec::new();
-        let y_offset: f32 = self.active_bar_canvas_top(window_id);
-        let bar_margin = crate::active_bar::bar_top_margin();
-        let theme_id = self.ui_state.effective_theme_id();
-        let tokens = &document.panel_ctx.tokens;
-        // Task 6 — footprint-native presets (`SelectionFilterKind`),
-        // not the schematic `custom_filter_presets`.
-        let footprint_presets = &interaction.footprint_filter_presets;
-        let bar_items = crate::library::editor::footprint::unified_active_bar::bar_items(
-            editor,
-            theme_id,
-            tokens,
-            &self.ui_state.i18n,
-        );
-        use crate::library::editor::footprint::unified_active_bar as footprint_bar;
-        let size = self.ui_state.active_bar_size;
-        let metrics = size.metrics();
-        let span = self.active_bar_span(window_id);
-        let run = footprint_bar::scrolling_slots(editor);
-        let left = footprint_bar::bar_left_in(&bar_items, run.clone(), span, &metrics);
-        let bar = signex_widgets::active_bar::view_within(
-            bar_items,
-            run,
-            footprint_bar::bar_max_width(span.width, &metrics),
-            tokens,
-            &metrics,
-        )
-        .map(Message::Library)
-        .boxed();
-        // Translated, not padded: padding would limit a bar wider than the
-        // canvas and squeeze its last slots to nothing.
-        out.push(
-            signex_widgets::Translate::new(super::scroll_guard(bar), (left, y_offset + bar_margin))
-                .boxed(),
-        );
-        // Position the dropdown panel directly below the bar's bottom edge.
-        let dropdown_top: u16 =
-            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
-        if let Some(overlay) =
-            crate::library::editor::footprint::unified_active_bar::dropdown_overlay(
-                editor,
-                theme_id,
-                tokens,
-                footprint_presets,
-                dropdown_top,
-                span,
-                &self.ui_state.i18n,
-                size,
-            )
-        {
-            out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
-        }
-        out
+        footprint_active_bar_overlay(self, window_id)
     }
 
     /// The canvas between the docks of `window_id`, where its Active Bar
@@ -253,8 +113,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> crate::active_bar::BarSpan {
-        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
-        self.active_bar_span_in(undocked)
+        active_bar_span(self, window_id)
     }
 
     /// Window y of the top of the canvas `window_id`'s Active Bar floats
@@ -262,8 +121,7 @@ impl Signex {
     /// under the chrome. The canvas right-click band is measured from the
     /// same edge.
     pub(in crate::app) fn active_bar_canvas_top(&self, window_id: iced::window::Id) -> f32 {
-        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
-        self.canvas_bounds_in(undocked).y
+        active_bar_canvas_top(self, window_id)
     }
 
     /// [`Self::active_bar_span`] of `window` (`None`: the main window).
@@ -271,12 +129,7 @@ impl Signex {
         &self,
         window: Option<iced::window::Id>,
     ) -> crate::active_bar::BarSpan {
-        let canvas = self.canvas_bounds_in(window);
-        crate::active_bar::BarSpan {
-            x: canvas.x,
-            width: canvas.width,
-            window_width: self.window_size_of(window).0,
-        }
+        active_bar_span_in(self, window)
     }
 
     /// v0.26 — right-click context menu overlay for the footprint
@@ -287,38 +140,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let document = &self.document_view;
-        let Some((path, editor)) = self.footprint_editor_in_window(window_id) else {
-            return Vec::new();
-        };
-        let tokens = &document.panel_ctx.tokens;
-        let Some(menu_state) = editor.gui.state.context_menu.as_ref() else {
-            return Vec::new();
-        };
-        let Some(card) = crate::library::editor::footprint::context_menu::view_context_menu(
-            editor,
-            tokens,
-            path,
-            document.pad_clipboard.is_some(),
-            &self.ui_state.active_keymap,
-            &self.ui_state.i18n,
-        ) else {
-            return Vec::new();
-        };
-        // Dismiss layer — left-click anywhere outside closes the menu.
-        // Right-press passes through to the canvas (so a right-drag-to-
-        // pan gesture starts pan motion + closes the menu via the
-        // CursorMoved threshold).
-        let close_msg = Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path: path.to_path_buf(),
-                msg: crate::library::messages::PrimitiveEdit::Footprint(
-                    crate::library::messages::FootprintEditorMsg::CloseContextMenu,
-                ),
-            },
-        );
-        let card_msg = card.map(Message::Library).boxed();
-        Self::menu_overlay(close_msg, card_msg, (menu_state.x, menu_state.y))
+        footprint_context_menu_overlay(self, window_id)
     }
 
     /// v0.14 — typed-delta "Move Selection By X, Y…" modal for the
@@ -328,27 +150,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let document = &self.document_view;
-        let Some((path, editor)) = self.footprint_editor_in_window(window_id) else {
-            return Vec::new();
-        };
-        let tokens = &document.panel_ctx.tokens;
-        let Some(card) = crate::library::editor::footprint::move_by_modal::view_move_by_modal(
-            editor,
-            tokens,
-            &self.ui_state.i18n,
-        ) else {
-            return Vec::new();
-        };
-        let close_msg = Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path: path.to_path_buf(),
-                msg: crate::library::messages::PrimitiveEdit::Footprint(
-                    crate::library::messages::FootprintEditorMsg::MoveByCancel,
-                ),
-            },
-        );
-        Self::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
+        footprint_move_by_overlay(self, window_id)
     }
 
     /// #370 — "Align…" dialog for the footprint editor. Mounted at the
@@ -359,27 +161,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let document = &self.document_view;
-        let Some((path, editor)) = self.footprint_editor_in_window(window_id) else {
-            return Vec::new();
-        };
-        let tokens = &document.panel_ctx.tokens;
-        let Some(card) = crate::library::editor::footprint::align_modal::view_align_modal(
-            editor,
-            tokens,
-            &self.ui_state.i18n,
-        ) else {
-            return Vec::new();
-        };
-        let close_msg = Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path: path.to_path_buf(),
-                msg: crate::library::messages::PrimitiveEdit::Footprint(
-                    crate::library::messages::FootprintEditorMsg::AlignCancel,
-                ),
-            },
-        );
-        Self::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
+        footprint_align_overlay(self, window_id)
     }
 
     /// v0.13 — symbol library editor active bar (+ its dropdown overlay)
@@ -389,48 +171,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let document = &self.document_view;
-        let Some((_, editor)) = self.symbol_editor_in_window(window_id) else {
-            return Vec::new();
-        };
-        let mut out: Vec<Element<'_, Message>> = Vec::new();
-        let y_offset: f32 = self.active_bar_canvas_top(window_id);
-        // Below the editor's own toolbar strip so the bar never covers it.
-        let bar_margin = crate::active_bar::bar_top_margin()
-            + crate::active_bar::symbol_editor_bar_drop(&document.panel_ctx.tokens);
-        let theme_id = self.ui_state.effective_theme_id();
-        let tokens = &document.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let size = self.ui_state.active_bar_size;
-        let metrics = size.metrics();
-        let bar_items =
-            crate::library::editor::symbol::active_bar::bar_items(editor, theme_id, i18n);
-        let span = self.active_bar_span(window_id);
-        let (_, bar_width) = signex_widgets::active_bar::slot_offsets(&bar_items, &metrics);
-        let left = span.bar_left(bar_width);
-        let bar = signex_widgets::active_bar::view(bar_items, tokens, &metrics)
-            .map(Message::Library)
-            .boxed();
-        // Translated, not centred in a `Fill` row, so a bar wider than the
-        // canvas stays whole (#2854).
-        out.push(
-            signex_widgets::Translate::new(super::scroll_guard(bar), (left, y_offset + bar_margin))
-                .boxed(),
-        );
-        let dropdown_top: u16 =
-            ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
-        if let Some(overlay) = crate::library::editor::symbol::active_bar::dropdown_overlay(
-            editor,
-            theme_id,
-            tokens,
-            dropdown_top,
-            span,
-            i18n,
-            size,
-        ) {
-            out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
-        }
-        out
+        symbol_editor_active_bar_overlay(self, window_id)
     }
 
     /// The symbol editor's Move Selection By dialog (#2602), mounted as the
@@ -440,28 +181,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let Some((path, editor)) = self.symbol_editor_in_window(window_id) else {
-            return Vec::new();
-        };
-        let Some(card) = crate::library::editor::symbol::move_by_modal::view_move_by_modal(
-            editor,
-            path,
-            &self.document_view.panel_ctx.tokens,
-            &self.ui_state.i18n,
-        ) else {
-            return Vec::new();
-        };
-        let close_msg = Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path: path.to_path_buf(),
-                msg: crate::library::messages::PrimitiveEdit::Symbol(
-                    crate::library::messages::SymbolEditorMsg::MoveBy(
-                        crate::library::editor::move_by::MoveByEvent::Cancelled,
-                    ),
-                ),
-            },
-        );
-        Self::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
+        symbol_move_by_overlay(self, window_id)
     }
 
     /// Right-click context menu overlay for the symbol canvas. Mirrors
@@ -471,36 +191,416 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let document = &self.document_view;
-        let Some((path, editor)) = self.symbol_editor_in_window(window_id) else {
-            return Vec::new();
-        };
-        let tokens = &document.panel_ctx.tokens;
-        let Some(menu_state) = editor.gui.context_menu.as_ref() else {
-            return Vec::new();
-        };
-        let Some(card) = crate::library::editor::symbol::context_menu::view_context_menu(
-            editor,
-            tokens,
-            path,
-            &self.ui_state.active_keymap,
-            &self.ui_state.i18n,
-        ) else {
-            return Vec::new();
-        };
-        let close_msg = Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path: path.to_path_buf(),
-                msg: crate::library::messages::PrimitiveEdit::Symbol(
-                    crate::library::messages::SymbolEditorMsg::CloseContextMenu,
-                ),
-            },
-        );
-        let card_msg = card.map(Message::Library).boxed();
-        // An expanded Place ▸ grows the card in place (accordion, not a
-        // flyout); the placement measures the card it really lays out.
-        Self::menu_overlay(close_msg, card_msg, (menu_state.x, menu_state.y))
+        symbol_context_menu_overlay(self, window_id)
     }
+}
+
+fn has_blocking_modal(app: &Signex) -> bool {
+    (app.document_view.error_notice.is_some()
+        && !app.modal_detached(crate::app::state::ModalId::ErrorNotice))
+        || (app.document_view.netlist_incomplete_prompt.is_some()
+            && !app.modal_detached(crate::app::state::ModalId::NetlistIncompletePrompt))
+        || (app.document_view.preview.is_some()
+            && !app.modal_detached(crate::app::state::ModalId::PrintPreview))
+        || (app.ui_state.net_color_custom.show
+            && !app.modal_detached(crate::app::state::ModalId::NetColorCustom))
+}
+
+fn error_notice_overlay(app: &Signex) -> Vec<Element<'_, Message>> {
+    if app.modal_detached(crate::app::state::ModalId::ErrorNotice) {
+        return Vec::new();
+    }
+    let Some(card) = app.error_notice_card() else {
+        return Vec::new();
+    };
+    Signex::dismiss_and_centre(Message::Overlay(OverlayMsg::DismissErrorNotice), card)
+}
+
+fn netlist_incomplete_prompt_overlay(app: &Signex) -> Vec<Element<'_, Message>> {
+    if app.modal_detached(crate::app::state::ModalId::NetlistIncompletePrompt) {
+        return Vec::new();
+    }
+    let Some(card) = app.netlist_incomplete_prompt_card() else {
+        return Vec::new();
+    };
+    Signex::dismiss_and_centre(Message::Export(ExportMsg::NetlistCancelIncomplete), card)
+}
+
+fn print_preview_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let preview_detached = app.modal_detached(crate::app::state::ModalId::PrintPreview);
+    if app.document_view.preview.is_some() && !preview_detached {
+        Some(app.view_print_preview())
+    } else {
+        None
+    }
+}
+
+fn bom_preview_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let bom_detached = app.modal_detached(crate::app::state::ModalId::BomPreview);
+    if app.document_view.bom_preview.is_some() && !bom_detached {
+        Some(app.view_bom_preview())
+    } else {
+        None
+    }
+}
+
+fn net_color_custom_overlay(app: &Signex) -> Vec<Element<'_, Message>> {
+    if !app.ui_state.net_color_custom.show
+        || app.modal_detached(crate::app::state::ModalId::NetColorCustom)
+    {
+        return Vec::new();
+    }
+    Signex::dismiss_and_place(
+        Message::NetColor(NetColorMsg::CustomShow(false)),
+        app.view_net_color_custom_picker(),
+        app.net_color_custom_anchor(),
+    )
+}
+
+fn footprint_editor_in_window(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<(&std::path::Path, &crate::app::FootprintDocument)> {
+    // A board in sketch mode shows its sketch editor (#2234).
+    if app.ui_state.main_window_id == Some(window_id)
+        && let Some(editor) = app.board_sketch_editor()
+    {
+        return Some((editor.path.as_path(), editor));
+    }
+    let docs = &app.document_state;
+    let path = docs
+        .tab_shown_in_window(window_id, &app.ui_state)?
+        .kind
+        .as_footprint_editor()?;
+    Some((path, docs.footprint_editors.get(path)?))
+}
+
+fn symbol_editor_in_window(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<(&std::path::Path, &crate::app::SymbolDocument)> {
+    let docs = &app.document_state;
+    let path = docs
+        .tab_shown_in_window(window_id, &app.ui_state)?
+        .kind
+        .as_symbol_editor()?;
+    Some((path, docs.symbol_editors.get(path)?))
+}
+
+fn schematic_active_bar_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Element<'_, Message>> {
+    app.document_state
+        .engine_for_window(window_id, &app.ui_state)?;
+    let ui = &app.ui_state;
+    let document = &app.document_view;
+    let interaction = &app.interaction_state;
+    let y_offset: f32 = app.active_bar_canvas_top(window_id);
+    let bar_has_selection = !interaction.canvas_for_window(window_id).selected.is_empty();
+    let bar_has_net_colors = !ui.net_colors.is_empty();
+    let bar = crate::active_bar::view_bar(
+        interaction.current_tool,
+        interaction.corner_rule.mode,
+        &interaction.last_tool,
+        &document.panel_ctx.tokens,
+        app.ui_state.effective_theme_id(),
+        bar_has_selection,
+        bar_has_net_colors,
+        &ui.i18n,
+        ui.active_bar_size,
+    )
+    .map(Message::ActiveBar)
+    .boxed();
+    // Centred on the canvas between the docks; the dropdown anchor and
+    // the canvas right-click hit-test place it through the same span.
+    let left = crate::active_bar::bar_left_in(
+        interaction.current_tool,
+        app.active_bar_span(window_id),
+        &ui.active_bar_size.metrics(),
+    );
+    let top = y_offset + crate::active_bar::bar_top_margin();
+    Some(signex_widgets::Translate::new(super::scroll_guard(bar), (left, top)).boxed())
+}
+
+fn footprint_active_bar_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let document = &app.document_view;
+    let interaction = &app.interaction_state;
+    let Some((_, editor)) = app.footprint_editor_in_window(window_id) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Element<'_, Message>> = Vec::new();
+    let y_offset: f32 = app.active_bar_canvas_top(window_id);
+    let bar_margin = crate::active_bar::bar_top_margin();
+    let theme_id = app.ui_state.effective_theme_id();
+    let tokens = &document.panel_ctx.tokens;
+    // Task 6 — footprint-native presets (`SelectionFilterKind`),
+    // not the schematic `custom_filter_presets`.
+    let footprint_presets = &interaction.footprint_filter_presets;
+    let bar_items = crate::library::editor::footprint::unified_active_bar::bar_items(
+        editor,
+        theme_id,
+        tokens,
+        &app.ui_state.i18n,
+    );
+    use crate::library::editor::footprint::unified_active_bar as footprint_bar;
+    let size = app.ui_state.active_bar_size;
+    let metrics = size.metrics();
+    let span = app.active_bar_span(window_id);
+    let run = footprint_bar::scrolling_slots(editor);
+    let left = footprint_bar::bar_left_in(&bar_items, run.clone(), span, &metrics);
+    let bar = signex_widgets::active_bar::view_within(
+        bar_items,
+        run,
+        footprint_bar::bar_max_width(span.width, &metrics),
+        tokens,
+        &metrics,
+    )
+    .map(Message::Library)
+    .boxed();
+    // Translated, not padded: padding would limit a bar wider than the
+    // canvas and squeeze its last slots to nothing.
+    out.push(
+        signex_widgets::Translate::new(super::scroll_guard(bar), (left, y_offset + bar_margin))
+            .boxed(),
+    );
+    // Position the dropdown panel directly below the bar's bottom edge.
+    let dropdown_top: u16 =
+        ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
+    if let Some(overlay) = crate::library::editor::footprint::unified_active_bar::dropdown_overlay(
+        editor,
+        theme_id,
+        tokens,
+        footprint_presets,
+        dropdown_top,
+        span,
+        &app.ui_state.i18n,
+        size,
+    ) {
+        out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
+    }
+    out
+}
+
+fn active_bar_span(app: &Signex, window_id: iced::window::Id) -> crate::active_bar::BarSpan {
+    let undocked = (app.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+    app.active_bar_span_in(undocked)
+}
+
+fn active_bar_canvas_top(app: &Signex, window_id: iced::window::Id) -> f32 {
+    let undocked = (app.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+    app.canvas_bounds_in(undocked).y
+}
+
+fn active_bar_span_in(
+    app: &Signex,
+    window: Option<iced::window::Id>,
+) -> crate::active_bar::BarSpan {
+    let canvas = app.canvas_bounds_in(window);
+    crate::active_bar::BarSpan {
+        x: canvas.x,
+        width: canvas.width,
+        window_width: app.window_size_of(window).0,
+    }
+}
+
+fn footprint_context_menu_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let document = &app.document_view;
+    let Some((path, editor)) = app.footprint_editor_in_window(window_id) else {
+        return Vec::new();
+    };
+    let tokens = &document.panel_ctx.tokens;
+    let Some(menu_state) = editor.gui.state.context_menu.as_ref() else {
+        return Vec::new();
+    };
+    let Some(card) = crate::library::editor::footprint::context_menu::view_context_menu(
+        editor,
+        tokens,
+        path,
+        document.pad_clipboard.is_some(),
+        &app.ui_state.active_keymap,
+        &app.ui_state.i18n,
+    ) else {
+        return Vec::new();
+    };
+    // Dismiss layer — left-click anywhere outside closes the menu.
+    // Right-press passes through to the canvas (so a right-drag-to-
+    // pan gesture starts pan motion + closes the menu via the
+    // CursorMoved threshold).
+    let close_msg = Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path: path.to_path_buf(),
+            msg: crate::library::messages::PrimitiveEdit::Footprint(
+                crate::library::messages::FootprintEditorMsg::CloseContextMenu,
+            ),
+        },
+    );
+    let card_msg = card.map(Message::Library).boxed();
+    Signex::menu_overlay(close_msg, card_msg, (menu_state.x, menu_state.y))
+}
+
+fn footprint_move_by_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let document = &app.document_view;
+    let Some((path, editor)) = app.footprint_editor_in_window(window_id) else {
+        return Vec::new();
+    };
+    let tokens = &document.panel_ctx.tokens;
+    let Some(card) = crate::library::editor::footprint::move_by_modal::view_move_by_modal(
+        editor,
+        tokens,
+        &app.ui_state.i18n,
+    ) else {
+        return Vec::new();
+    };
+    let close_msg = Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path: path.to_path_buf(),
+            msg: crate::library::messages::PrimitiveEdit::Footprint(
+                crate::library::messages::FootprintEditorMsg::MoveByCancel,
+            ),
+        },
+    );
+    Signex::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
+}
+
+fn footprint_align_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Element<'_, Message>> {
+    let document = &app.document_view;
+    let Some((path, editor)) = app.footprint_editor_in_window(window_id) else {
+        return Vec::new();
+    };
+    let tokens = &document.panel_ctx.tokens;
+    let Some(card) = crate::library::editor::footprint::align_modal::view_align_modal(
+        editor,
+        tokens,
+        &app.ui_state.i18n,
+    ) else {
+        return Vec::new();
+    };
+    let close_msg = Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path: path.to_path_buf(),
+            msg: crate::library::messages::PrimitiveEdit::Footprint(
+                crate::library::messages::FootprintEditorMsg::AlignCancel,
+            ),
+        },
+    );
+    Signex::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
+}
+
+fn symbol_editor_active_bar_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let document = &app.document_view;
+    let Some((_, editor)) = app.symbol_editor_in_window(window_id) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Element<'_, Message>> = Vec::new();
+    let y_offset: f32 = app.active_bar_canvas_top(window_id);
+    // Below the editor's own toolbar strip so the bar never covers it.
+    let bar_margin = crate::active_bar::bar_top_margin()
+        + crate::active_bar::symbol_editor_bar_drop(&document.panel_ctx.tokens);
+    let theme_id = app.ui_state.effective_theme_id();
+    let tokens = &document.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let size = app.ui_state.active_bar_size;
+    let metrics = size.metrics();
+    let bar_items = crate::library::editor::symbol::active_bar::bar_items(editor, theme_id, i18n);
+    let span = app.active_bar_span(window_id);
+    let (_, bar_width) = signex_widgets::active_bar::slot_offsets(&bar_items, &metrics);
+    let left = span.bar_left(bar_width);
+    let bar = signex_widgets::active_bar::view(bar_items, tokens, &metrics)
+        .map(Message::Library)
+        .boxed();
+    // Translated, not centred in a `Fill` row, so a bar wider than the
+    // canvas stays whole (#2854).
+    out.push(
+        signex_widgets::Translate::new(super::scroll_guard(bar), (left, y_offset + bar_margin))
+            .boxed(),
+    );
+    let dropdown_top: u16 =
+        ((y_offset + bar_margin) as u16).saturating_add(library_dropdown_drop(size));
+    if let Some(overlay) = crate::library::editor::symbol::active_bar::dropdown_overlay(
+        editor,
+        theme_id,
+        tokens,
+        dropdown_top,
+        span,
+        i18n,
+        size,
+    ) {
+        out.push(super::scroll_guard(overlay.map(Message::Library).boxed()));
+    }
+    out
+}
+
+fn symbol_move_by_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Element<'_, Message>> {
+    let Some((path, editor)) = app.symbol_editor_in_window(window_id) else {
+        return Vec::new();
+    };
+    let Some(card) = crate::library::editor::symbol::move_by_modal::view_move_by_modal(
+        editor,
+        path,
+        &app.document_view.panel_ctx.tokens,
+        &app.ui_state.i18n,
+    ) else {
+        return Vec::new();
+    };
+    let close_msg = Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path: path.to_path_buf(),
+            msg: crate::library::messages::PrimitiveEdit::Symbol(
+                crate::library::messages::SymbolEditorMsg::MoveBy(
+                    crate::library::editor::move_by::MoveByEvent::Cancelled,
+                ),
+            ),
+        },
+    );
+    Signex::dismiss_and_centre(close_msg, card.map(Message::Library).boxed())
+}
+
+fn symbol_context_menu_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let document = &app.document_view;
+    let Some((path, editor)) = app.symbol_editor_in_window(window_id) else {
+        return Vec::new();
+    };
+    let tokens = &document.panel_ctx.tokens;
+    let Some(menu_state) = editor.gui.context_menu.as_ref() else {
+        return Vec::new();
+    };
+    let Some(card) = crate::library::editor::symbol::context_menu::view_context_menu(
+        editor,
+        tokens,
+        path,
+        &app.ui_state.active_keymap,
+        &app.ui_state.i18n,
+    ) else {
+        return Vec::new();
+    };
+    let close_msg = Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path: path.to_path_buf(),
+            msg: crate::library::messages::PrimitiveEdit::Symbol(
+                crate::library::messages::SymbolEditorMsg::CloseContextMenu,
+            ),
+        },
+    );
+    let card_msg = card.map(Message::Library).boxed();
+    // An expanded Place ▸ grows the card in place (accordion, not a
+    // flyout); the placement measures the card it really lays out.
+    Signex::menu_overlay(close_msg, card_msg, (menu_state.x, menu_state.y))
 }
 
 /// Gap between a library editor's Small Active Bar and its open dropdown.

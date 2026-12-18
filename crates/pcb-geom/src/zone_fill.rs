@@ -82,6 +82,39 @@ pub enum Unfilled {
     Hatch,
 }
 
+impl Unfilled {
+    /// Whether the pour should hold copper its fill could not compute
+    /// (#4012, #4013): its outline, clearance or hatch is beyond what the
+    /// geometry holds. A pour on no copper layer holds no copper, and one
+    /// unfilled until Repour holds none by the user's choice.
+    pub fn is_failure(self) -> bool {
+        match self {
+            Self::Outline | Self::Clearance | Self::Hatch => true,
+            Self::NoCopperLayer | Self::UntilRepour => false,
+        }
+    }
+
+    /// A stable name for reports: what a catalog message selects on and a
+    /// check report's reader matches.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NoCopperLayer => "no-copper-layer",
+            Self::Outline => "outline",
+            Self::Clearance => "clearance",
+            Self::UntilRepour => "until-repour",
+            Self::Hatch => "hatch",
+        }
+    }
+}
+
+/// A pour whose fill could not be computed ([`Unfilled::is_failure`]): its
+/// copper is in no output and no check (#4012, #4013).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FailedFill {
+    pub zone: Uuid,
+    pub why: Unfilled,
+}
+
 /// The fills of a board's pours, in board order, and why the pours with
 /// none have none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -113,6 +146,15 @@ impl ZoneFills {
     /// Every pour with no fill: its index, id and why.
     pub fn unfilled_pours(&self) -> &[(usize, Uuid, Unfilled)] {
         &self.unfilled
+    }
+
+    /// Every pour whose fill could not be computed, in board order; a pour
+    /// whose fill computed and holds no copper is not one.
+    pub fn failed_fills(&self) -> Vec<FailedFill> {
+        (self.unfilled.iter())
+            .filter(|(_, _, why)| why.is_failure())
+            .map(|&(_, zone, why)| FailedFill { zone, why })
+            .collect()
     }
 
     /// The fill of the zone at `index` of `PcbBoard::zones`, if it is a

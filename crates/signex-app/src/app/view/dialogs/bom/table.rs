@@ -304,72 +304,7 @@ pub(super) fn header_scrolled(source: scrollable::Source, x: f32) -> Message {
 impl Signex {
     /// The data grid: the sticky header over the scrolling lines.
     pub(super) fn bom_table(&self) -> Element<'_, Message> {
-        let Some(ref preview) = self.document_view.bom_preview else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        // A resized column keeps its width; the rest take their default.
-        let widths: Vec<f32> = preview
-            .options
-            .columns
-            .iter()
-            .enumerate()
-            .map(|(idx, c)| {
-                preview
-                    .column_widths
-                    .get(&idx)
-                    .copied()
-                    .unwrap_or_else(|| default_column_width(c))
-            })
-            .collect();
-        let gaps = widths.len().saturating_sub(1) as f32 * HANDLE_W;
-        // Fixed, so the body scrolls sideways once the columns overflow.
-        let table_width = (GUTTER_W + widths.iter().sum::<f32>() + gaps).max(100.0);
-
-        let mut lines: Vec<Element<'_, Message>> = Vec::with_capacity(preview.visible_lines.len());
-        for &line in &preview.visible_lines {
-            // `visible_lines` and `row_order` are rebuilt with `table` in
-            // `update`; a stale index means that pairing broke.
-            let Some(row) = preview
-                .row_order
-                .get(line)
-                .and_then(|&row_idx| preview.table.rows.get(row_idx).map(|r| (row_idx, r)))
-            else {
-                debug_assert!(false, "stale BOM line {line}");
-                continue;
-            };
-            lines.push(table_line(
-                preview,
-                row,
-                line + 1,
-                &widths,
-                table_width,
-                tokens,
-                self.ui_state.i18n.as_ref(),
-            ));
-        }
-        // Room under the last line for the floating horizontal scrollbar.
-        lines.push(
-            Space::new()
-                .height(ChromeMetrics::DEFAULT.scrollbar_width())
-                .boxed(),
-        );
-        let body = scrollable(column(lines).width(Length::Fixed(table_width)))
-            .id(BomPreviewState::BODY_SCROLL)
-            .direction(crate::styles::thin_both())
-            .style(crate::styles::scrollbar_style(tokens))
-            .on_scroll(|scroll| {
-                Message::BomPreview(BomPreviewMsg::BodyScrolled(
-                    scroll.viewport.absolute_offset().x,
-                ))
-            })
-            .width(Length::Fill)
-            .height(Length::Fill);
-        column![
-            self.bom_table_header(preview, &widths, table_width, tokens),
-            body
-        ]
-        .boxed()
+        bom_table(self)
     }
 
     /// The sticky header: it stays put while the lines scroll down and
@@ -383,108 +318,187 @@ impl Signex {
         table_width: f32,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let style = table_style(tokens);
-        let m = table_metrics();
-        let cursor_x = self.interaction_state.last_mouse_pos.0;
-        let active_drag = match (preview.column_drag, preview.column_drag_press_x) {
-            (Some(idx), Some(ox)) if (cursor_x - ox).abs() > COL_DRAG_THRESHOLD_PX => Some(idx),
+        bom_table_header(self, preview, widths, table_width, tokens)
+    }
+}
+
+fn bom_table(app: &Signex) -> Element<'_, Message> {
+    let Some(ref preview) = app.document_view.bom_preview else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    // A resized column keeps its width; the rest take their default.
+    let widths: Vec<f32> = preview
+        .options
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(idx, c)| {
+            preview
+                .column_widths
+                .get(&idx)
+                .copied()
+                .unwrap_or_else(|| default_column_width(c))
+        })
+        .collect();
+    let gaps = widths.len().saturating_sub(1) as f32 * HANDLE_W;
+    // Fixed, so the body scrolls sideways once the columns overflow.
+    let table_width = (GUTTER_W + widths.iter().sum::<f32>() + gaps).max(100.0);
+
+    let mut lines: Vec<Element<'_, Message>> = Vec::with_capacity(preview.visible_lines.len());
+    for &line in &preview.visible_lines {
+        // `visible_lines` and `row_order` are rebuilt with `table` in
+        // `update`; a stale index means that pairing broke.
+        let Some(row) = preview
+            .row_order
+            .get(line)
+            .and_then(|&row_idx| preview.table.rows.get(row_idx).map(|r| (row_idx, r)))
+        else {
+            debug_assert!(false, "stale BOM line {line}");
+            continue;
+        };
+        lines.push(table_line(
+            preview,
+            row,
+            line + 1,
+            &widths,
+            table_width,
+            tokens,
+            app.ui_state.i18n.as_ref(),
+        ));
+    }
+    // Room under the last line for the floating horizontal scrollbar.
+    lines.push(
+        Space::new()
+            .height(ChromeMetrics::DEFAULT.scrollbar_width())
+            .boxed(),
+    );
+    let body = scrollable(column(lines).width(Length::Fixed(table_width)))
+        .id(BomPreviewState::BODY_SCROLL)
+        .direction(crate::styles::thin_both())
+        .style(crate::styles::scrollbar_style(tokens))
+        .on_scroll(|scroll| {
+            Message::BomPreview(BomPreviewMsg::BodyScrolled(
+                scroll.viewport.absolute_offset().x,
+            ))
+        })
+        .width(Length::Fill)
+        .height(Length::Fill);
+    column![
+        app.bom_table_header(preview, &widths, table_width, tokens),
+        body
+    ]
+    .boxed()
+}
+
+fn bom_table_header<'a>(
+    app: &'a Signex,
+    preview: &'a BomPreviewState,
+    widths: &[f32],
+    table_width: f32,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let style = table_style(tokens);
+    let m = table_metrics();
+    let cursor_x = app.interaction_state.last_mouse_pos.0;
+    let active_drag = match (preview.column_drag, preview.column_drag_press_x) {
+        (Some(idx), Some(ox)) if (cursor_x - ox).abs() > COL_DRAG_THRESHOLD_PX => Some(idx),
+        _ => None,
+    };
+    let n = preview.options.columns.len();
+    let mut heads: Row<Element<'a, Message>> =
+        Row::new().push(Space::new().width(GUTTER_W).height(m.row_height).boxed());
+    for (idx, c) in preview.options.columns.iter().enumerate() {
+        let sorted = match preview.sort {
+            Some((s, asc)) if s == idx => Some(asc),
             _ => None,
         };
-        let n = preview.options.columns.len();
-        let mut heads: Row<Element<'a, Message>> =
-            Row::new().push(Space::new().width(GUTTER_W).height(m.row_height).boxed());
-        for (idx, c) in preview.options.columns.iter().enumerate() {
-            let sorted = match preview.sort {
-                Some((s, asc)) if s == idx => Some(asc),
-                _ => None,
-            };
-            let dragged = active_drag == Some(idx);
-            let (head_ink, arrow_ink) = head_inks(style, dragged, sorted.is_some());
-            let mut label: Row<Element<'a, Message>> = Row::new()
-                .spacing(SP.xs)
-                .align_y(iced::Alignment::Center)
-                .push(
-                    text(column_header(c, self.ui_state.i18n.as_ref()))
-                        .size(style.text_size)
-                        .font(style.header_font())
-                        .color(head_ink)
-                        .wrapping(iced::widget::text::Wrapping::None)
-                        .boxed(),
-                );
-            if let Some(asc) = sorted {
-                let arrow = if asc { "\u{25B2}" } else { "\u{25BC}" };
-                // raw: the sort arrow is a glyph.
-                label = label.push(text(raw(arrow)).size(TS.caption).color(arrow_ink).boxed());
-            }
-            // A head lights up only while it is being dragged to a new place.
-            let fill = dragged.then_some(style.selected);
-            let cell = container(label)
-                .width(Length::Fixed(widths[idx]))
-                .height(m.row_height)
-                .padding(crate::kit::inset::horizontal(m.pad))
-                .align_x(if is_numeric(c) {
-                    iced::alignment::Horizontal::Right
-                } else {
-                    iced::alignment::Horizontal::Left
-                })
-                .align_y(iced::alignment::Vertical::Center)
-                .clip(true)
-                .style(surface::fill(fill));
-            // The release lands on the head under the cursor: the pressed
-            // head itself sorts, another one takes the dragged column.
-            heads = heads.push(
-                mouse_area(cell)
-                    .on_press(Message::BomPreview(BomPreviewMsg::ColumnDragStart(idx)))
-                    .on_release(if preview.column_drag == Some(idx) {
-                        Message::BomPreview(BomPreviewMsg::SortColumn(idx))
-                    } else {
-                        Message::BomPreview(BomPreviewMsg::ColumnDragDrop(idx))
-                    })
-                    .on_enter(Message::BomPreview(BomPreviewMsg::ColumnHoverEnter(idx)))
-                    .on_exit(Message::BomPreview(BomPreviewMsg::ColumnHoverExit(idx)))
-                    .interaction(iced::mouse::Interaction::Pointer)
+        let dragged = active_drag == Some(idx);
+        let (head_ink, arrow_ink) = head_inks(style, dragged, sorted.is_some());
+        let mut label: Row<Element<'a, Message>> = Row::new()
+            .spacing(SP.xs)
+            .align_y(iced::Alignment::Center)
+            .push(
+                text(column_header(c, app.ui_state.i18n.as_ref()))
+                    .size(style.text_size)
+                    .font(style.header_font())
+                    .color(head_ink)
+                    .wrapping(iced::widget::text::Wrapping::None)
                     .boxed(),
             );
-            if idx + 1 < n {
-                let rule = container(Space::new())
-                    .width(HAIRLINE)
-                    .height(Length::Fill)
-                    .style(surface::fill(Some(style.line)));
-                let handle = container(rule)
-                    .width(HANDLE_W)
-                    .height(m.row_height)
-                    .padding(crate::kit::inset::vertical(SP.s))
-                    .align_x(iced::alignment::Horizontal::Center);
-                heads = heads.push(
-                    mouse_area(handle)
-                        .on_press(Message::BomPreview(BomPreviewMsg::ColumnResizeStart(idx)))
-                        .on_release(Message::BomPreview(BomPreviewMsg::ColumnResizeEnd))
-                        .interaction(iced::mouse::Interaction::ResizingHorizontally)
-                        .boxed(),
-                );
-            }
+        if let Some(asc) = sorted {
+            let arrow = if asc { "\u{25B2}" } else { "\u{25BC}" };
+            // raw: the sort arrow is a glyph.
+            label = label.push(text(raw(arrow)).size(TS.caption).color(arrow_ink).boxed());
         }
-        // A shift-wheel or touchpad swipe over the strip scrolls it; the
-        // lines follow it the way it follows them (#2615).
-        let strip = scrollable(container(heads).width(Length::Fixed(table_width)))
-            .id(BomPreviewState::HEADER_SCROLL)
-            .direction(iced::widget::scrollable::Direction::Horizontal(
-                iced::widget::scrollable::Scrollbar::hidden(),
-            ))
-            .on_scroll(|scroll| header_scrolled(scroll.source, scroll.viewport.absolute_offset().x))
-            .width(Length::Fill);
-        // The grid's header fill over its rule.
-        column![
-            container(strip)
-                .width(Length::Fill)
-                .style(surface::fill(Some(style.header_fill))),
-            container(Space::new())
-                .width(Length::Fill)
-                .height(HAIRLINE)
-                .style(surface::fill(Some(style.line))),
-        ]
-        .boxed()
+        // A head lights up only while it is being dragged to a new place.
+        let fill = dragged.then_some(style.selected);
+        let cell = container(label)
+            .width(Length::Fixed(widths[idx]))
+            .height(m.row_height)
+            .padding(crate::kit::inset::horizontal(m.pad))
+            .align_x(if is_numeric(c) {
+                iced::alignment::Horizontal::Right
+            } else {
+                iced::alignment::Horizontal::Left
+            })
+            .align_y(iced::alignment::Vertical::Center)
+            .clip(true)
+            .style(surface::fill(fill));
+        // The release lands on the head under the cursor: the pressed
+        // head itself sorts, another one takes the dragged column.
+        heads = heads.push(
+            mouse_area(cell)
+                .on_press(Message::BomPreview(BomPreviewMsg::ColumnDragStart(idx)))
+                .on_release(if preview.column_drag == Some(idx) {
+                    Message::BomPreview(BomPreviewMsg::SortColumn(idx))
+                } else {
+                    Message::BomPreview(BomPreviewMsg::ColumnDragDrop(idx))
+                })
+                .on_enter(Message::BomPreview(BomPreviewMsg::ColumnHoverEnter(idx)))
+                .on_exit(Message::BomPreview(BomPreviewMsg::ColumnHoverExit(idx)))
+                .interaction(iced::mouse::Interaction::Pointer)
+                .boxed(),
+        );
+        if idx + 1 < n {
+            let rule = container(Space::new())
+                .width(HAIRLINE)
+                .height(Length::Fill)
+                .style(surface::fill(Some(style.line)));
+            let handle = container(rule)
+                .width(HANDLE_W)
+                .height(m.row_height)
+                .padding(crate::kit::inset::vertical(SP.s))
+                .align_x(iced::alignment::Horizontal::Center);
+            heads = heads.push(
+                mouse_area(handle)
+                    .on_press(Message::BomPreview(BomPreviewMsg::ColumnResizeStart(idx)))
+                    .on_release(Message::BomPreview(BomPreviewMsg::ColumnResizeEnd))
+                    .interaction(iced::mouse::Interaction::ResizingHorizontally)
+                    .boxed(),
+            );
+        }
     }
+    // A shift-wheel or touchpad swipe over the strip scrolls it; the
+    // lines follow it the way it follows them (#2615).
+    let strip = scrollable(container(heads).width(Length::Fixed(table_width)))
+        .id(BomPreviewState::HEADER_SCROLL)
+        .direction(iced::widget::scrollable::Direction::Horizontal(
+            iced::widget::scrollable::Scrollbar::hidden(),
+        ))
+        .on_scroll(|scroll| header_scrolled(scroll.source, scroll.viewport.absolute_offset().x))
+        .width(Length::Fill);
+    // The grid's header fill over its rule.
+    column![
+        container(strip)
+            .width(Length::Fill)
+            .style(surface::fill(Some(style.header_fill))),
+        container(Space::new())
+            .width(Length::Fill)
+            .height(HAIRLINE)
+            .style(surface::fill(Some(style.line))),
+    ]
+    .boxed()
 }
 
 /// One line, `(row_idx, r)` of the table: the gutter (line number, flag

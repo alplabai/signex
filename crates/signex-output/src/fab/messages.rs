@@ -5,7 +5,7 @@
 //! ([`FabMessage::to_translatable`]). Both read the arguments from this one
 //! mapping, so the two sides cannot word a note differently.
 
-use pcb_geom::GeomError;
+use pcb_geom::{FailedFill, GeomError};
 use signex_i18n_ids::{Arg, MessageId, Translatable, ids};
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::CopperLayer;
@@ -66,7 +66,30 @@ pub fn refused_message(error: &FabError) -> FabMessage {
         FabError::GerberFormatTooNarrow { needed } => {
             FabMessage::new(ids::FAB_OUTPUTS_GERBER_FORMAT_NARROW).arg("why", needed.to_string())
         }
+        FabError::PourFillsFailed(failed) => FabMessage::new(ids::FAB_OUTPUTS_POUR_FILLS_FAILED)
+            .arg("count", failed.len())
+            .arg("pours", failed_fills_list(failed)),
     }
+}
+
+/// Pours whose fill could not be computed (#4012) as one message: each
+/// pour's id and its reason in the catalog's words (`pcb-pour-unfilled-*`),
+/// each pour a message nesting the ones after it. Empty for no pour.
+pub fn failed_fills_list(failed: &[FailedFill]) -> Arg {
+    let list = (failed.iter().rev()).fold(None, |rest: Option<Translatable>, failed| {
+        let id = match rest {
+            None => ids::FAB_OUTPUTS_POUR_NOT_FILLED,
+            Some(_) => ids::FAB_OUTPUTS_POUR_NOT_FILLED_THEN,
+        };
+        let item = Translatable::new(id)
+            .arg("pour", failed.zone.to_string())
+            .arg("reason", failed.why.as_str());
+        Some(match rest {
+            None => item,
+            Some(rest) => item.arg("rest", rest),
+        })
+    });
+    list.map_or_else(|| Arg::from(""), Arg::from)
 }
 
 /// Why the board's panel could not be laid out; `why` is the reason.

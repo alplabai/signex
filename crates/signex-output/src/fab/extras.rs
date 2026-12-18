@@ -11,10 +11,14 @@ use super::{FabExtras, FilledRegion};
 impl FabExtras {
     /// The extras of `board`: its zones' copper. Its text is written from
     /// the board itself (#2368), so `strokes` is empty.
+    /// A pour whose fill could not be computed is listed in `failed_fills`
+    /// (#4012), which refuses the copper outputs.
     pub fn of_board(board: &PcbBoard) -> Self {
+        let fills = zone_fills(board);
         FabExtras {
-            zone_fills: zone_regions(board, &zone_fills(board)),
+            zone_fills: zone_regions(board, &fills),
             strokes: Vec::new(),
+            failed_fills: fills.failed_fills(),
         }
     }
 }
@@ -31,6 +35,8 @@ fn zone_regions(board: &PcbBoard, fills: &ZoneFills) -> Vec<FilledRegion> {
         if zone.is_rule_area() {
             continue;
         }
+        // A pour with no fill holds none on purpose (unfilled, counted in
+        // the notes) or failed (`failed_fills`, which refuses the outputs).
         let pieces = if zone.is_pour() {
             fills
                 .of(index)

@@ -136,7 +136,7 @@ impl Signex {
     /// Show the sheet at `path`. Returns the task that reads it when it is not
     /// open yet; the request in `open` runs when the sheet is showing.
     pub(crate) fn open_sheet(&mut self, path: PathBuf, open: SheetOpen) -> Task<Message> {
-        self.open_sheet_outcome(path, open).0
+        open_sheet(self, path, open)
     }
 
     /// [`Self::open_sheet`], also saying whether the open was refused (a
@@ -147,71 +147,7 @@ impl Signex {
         path: PathBuf,
         open: SheetOpen,
     ) -> (Task<Message>, bool) {
-        // Record under the spelling the tab is held at (#1149), not the
-        // spelling the hierarchy resolved.
-        let path = self.resolve_held_spelling_now(path);
-        self.ui_state.sheet_open_seq += 1;
-        let seq = self.ui_state.sheet_open_seq;
-        let stepping = matches!(open.then, AfterOpen::ArriveHistory { .. });
-        // A back / forward step's own focus change is not a visit.
-        self.document_view.net_nav.history.hold(stepping);
-        let focused = self.focus_open_sheet(&path);
-        self.document_view.net_nav.history.hold(false);
-        if focused {
-            return (self.arrive_at_sheet(&path, open), false);
-        }
-        // A rename or delete still moving the file would leave the new tab on
-        // a path that is about to vanish.
-        if let Err(refusal) = self.refuse_start_while_path_op(&path, "opened") {
-            let detail = refusal.to_string();
-            crate::diagnostics::log_warning(detail.clone());
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
-                crate::app::state::untranslated(detail),
-            ));
-            return (Task::none(), true);
-        }
-        let title = path
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Schematic".to_string());
-        let parent = self.active_tab_path();
-        let task = self.begin_document_read(
-            path.clone(),
-            crate::app::document_read::ReadJob::ChildSchematic { title },
-        );
-        // The read this open rides on: the one just started, or the one
-        // already in flight for the file.
-        let generation = self.document_state.pending_opens.generation_of(&path);
-        if generation.is_none() {
-            crate::diagnostics::log_info(format!(
-                "{} is already being opened by another route; the request waits for it",
-                path.display()
-            ));
-        }
-        // One request per path: a later open of a sheet still being read
-        // replaces the earlier one (the later request wins).
-        if let Some(replaced) = self.ui_state.pending_sheet_opens.insert(
-            path.clone(),
-            PendingSheetOpen {
-                open,
-                parent,
-                generation,
-                seq,
-                aliased_to: None,
-            },
-        ) {
-            crate::diagnostics::log_warning(format!(
-                "{} was asked to open again while it was being read; the earlier request \
-                 ({}) was replaced",
-                path.display(),
-                if matches!(replaced.open.then, AfterOpen::ArriveHistory { .. }) {
-                    "a history step"
-                } else {
-                    "a jump"
-                }
-            ));
-        }
-        (task, false)
+        open_sheet_outcome(self, path, open)
     }
 
     /// [`Self::open_sheet`] recording `placement`: `None` clears a stale one.
@@ -220,83 +156,22 @@ impl Signex {
         path: PathBuf,
         placement: Option<InstancePath>,
     ) -> Task<Message> {
-        self.open_sheet(path, SheetOpen::at(placement))
+        open_sheet_with_placement(self, path, placement)
     }
 
     /// The sheet is showing: record its placement, then run what was asked.
     fn arrive_at_sheet(&mut self, path: &Path, open: SheetOpen) -> Task<Message> {
-        if let PlacementOnOpen::Record(placement) = open.placement {
-            self.record_descent_placement(path.to_path_buf(), placement);
-        }
-        if matches!(open.then, AfterOpen::Nothing) {
-            return Task::none();
-        }
-        // The user may have moved on while the sheet was read.
-        let held = self.resolve_held_spelling(path.to_path_buf());
-        if self.document_state.active_path.as_deref() != Some(held.as_path()) {
-            crate::diagnostics::log_warning(format!(
-                "{} opened but is not the focused sheet; the jump was not made",
-                path.display()
-            ));
-            return Task::none();
-        }
-        match open.then {
-            AfterOpen::Nothing => Task::none(),
-            AfterOpen::FocusAt { x, y, item } => self.handle_focus_at(x, y, item),
-            AfterOpen::FocusSymbol { symbol } => self.focus_sheet_symbol(path, symbol),
-            AfterOpen::Reveal { item } => self.reveal_item_on_active_sheet(path, item),
-            AfterOpen::RevealObject { object } => self.reveal_todo_object(path, object),
-            AfterOpen::OfferCreate { symbol } => {
-                self.open_create_child_sheet_dialog(symbol, true);
-                Task::none()
-            }
-            AfterOpen::ArriveHistory { forward } => {
-                let landed = self.active_tab_path().unwrap_or_else(|| path.to_path_buf());
-                self.document_view.net_nav.history.arrive(forward, &landed);
-                Task::none()
-            }
-        }
+        arrive_at_sheet(self, path, open)
     }
 
     /// Centre the view on the sheet symbol `symbol` of the focused sheet.
     fn focus_sheet_symbol(&mut self, path: &Path, symbol: Uuid) -> Task<Message> {
-        let centre = self.document_state.active_engine().and_then(|engine| {
-            let found = engine
-                .document()
-                .child_sheets
-                .iter()
-                .find(|cs| cs.uuid == symbol)?;
-            Some((
-                found.position.x + found.size.0 / 2.0,
-                found.position.y + found.size.1 / 2.0,
-            ))
-        });
-        let Some((x, y)) = centre else {
-            crate::diagnostics::log_info(format!(
-                "Up Hierarchy: the sheet symbol is no longer on {}.",
-                path.display()
-            ));
-            return Task::none();
-        };
-        let item = signex_types::schematic::SelectedItem::new(
-            symbol,
-            signex_types::schematic::SelectedKind::ChildSheet,
-        );
-        self.handle_focus_at(x, y, Some(item))
+        focus_sheet_symbol(self, path, symbol)
     }
 
     /// The pending open for `path`, only when it waits for read `generation`.
     fn take_sheet_open(&mut self, path: &Path, generation: u64) -> Option<PendingSheetOpen> {
-        let waits = self
-            .ui_state
-            .pending_sheet_opens
-            .get(path)
-            .is_some_and(|d| d.generation == Some(generation));
-        if waits {
-            self.ui_state.pending_sheet_opens.remove(path)
-        } else {
-            None
-        }
+        take_sheet_open(self, path, generation)
     }
 
     /// An untracked read of the schematic at `path` (File > Open) ended. An
@@ -304,46 +179,13 @@ impl Signex {
     /// wait on: run it now when the tab is up, otherwise read the file again
     /// under a tracked claim so a missing child still offers Create Sheet.
     pub(crate) fn settle_untracked_open(&mut self, path: &Path) -> Task<Message> {
-        let waits = self
-            .ui_state
-            .pending_sheet_opens
-            .get(path)
-            .is_some_and(|d| d.is_untracked());
-        if !waits {
-            return Task::none();
-        }
-        let Some(descent) = self.ui_state.pending_sheet_opens.remove(path) else {
-            return Task::none();
-        };
-        if self.is_overtaken(&descent, path) {
-            crate::diagnostics::log_warning(format!(
-                "{} was opened by another route; the request for it was dropped: a newer request or a history move overtook it",
-                path.display()
-            ));
-            return Task::none();
-        }
-        if self.has_tab_for(path) {
-            return self.arrive_at_sheet(path, descent.open);
-        }
-        let parent = descent.parent;
-        let (task, refused) = self.open_sheet_outcome(path.to_path_buf(), descent.open);
-        if !refused && let Some(pending) = self.ui_state.pending_sheet_opens.get_mut(path) {
-            // The Create offer is still tied to the sheet it was entered from.
-            pending.parent = parent;
-        }
-        task
+        settle_untracked_open(self, path)
     }
 
     /// Whether the open waiting on read `generation` of `path` is a history
     /// step, whose tab install must not count as a visit.
     pub(crate) fn is_history_step_read(&self, path: &Path, generation: u64) -> bool {
-        self.ui_state
-            .pending_sheet_opens
-            .get(path)
-            .is_some_and(|d| {
-                d.generation == Some(generation)
-                    && matches!(d.open.then, AfterOpen::ArriveHistory { .. })
-            })
+        is_history_step_read(self, path, generation)
     }
 
     /// Whether the open waiting on read `generation` of `path` was overtaken
@@ -351,52 +193,18 @@ impl Signex {
     /// entry is no longer the one the stack would step to. Its tab still
     /// installs, but it neither takes the view nor runs its follow-up.
     pub(crate) fn is_superseded_sheet_open(&self, path: &Path, generation: u64) -> bool {
-        let Some(open) = self
-            .ui_state
-            .pending_sheet_opens
-            .get(path)
-            .filter(|d| d.generation == Some(generation))
-        else {
-            return false;
-        };
-        self.is_overtaken(open, path)
+        is_superseded_sheet_open(self, path, generation)
     }
 
     fn is_overtaken(&self, open: &PendingSheetOpen, path: &Path) -> bool {
-        if open.seq != self.ui_state.sheet_open_seq {
-            return true;
-        }
-        match open.open.then {
-            AfterOpen::ArriveHistory { forward } => {
-                self.document_view.net_nav.history.peek(forward) != Some(path)
-            }
-            _ => false,
-        }
+        is_overtaken(self, open, path)
     }
 
     /// The read of `path` ended: when its tab is up, record the placement and
     /// run what the open asked. Anything else (a failed or stale read) leaves
     /// nothing to do.
     pub(crate) fn finish_sheet_open(&mut self, path: &Path, generation: u64) -> Task<Message> {
-        let superseded = self.is_superseded_sheet_open(path, generation);
-        let Some(descent) = self.take_sheet_open(path, generation) else {
-            return Task::none();
-        };
-        let shown = descent.aliased_to.unwrap_or_else(|| path.to_path_buf());
-        if !self.has_tab_for(&shown) {
-            return Task::none();
-        }
-        if superseded {
-            if let PlacementOnOpen::Record(placement) = descent.open.placement {
-                self.record_descent_placement(shown, placement);
-            }
-            crate::diagnostics::log_warning(format!(
-                "{} opened after a newer request for a sheet; the view was left where it was",
-                path.display()
-            ));
-            return Task::none();
-        }
-        self.arrive_at_sheet(&shown, descent.open)
+        finish_sheet_open(self, path, generation)
     }
 
     /// The read of `path` failed (`missing` when the file is not there): a
@@ -408,45 +216,290 @@ impl Signex {
         generation: u64,
         missing: bool,
     ) -> Task<Message> {
-        let Some(descent) = self.take_sheet_open(path, generation) else {
-            return Task::none();
-        };
-        match descent.open.then {
-            // The step goes on to the next sheet it can reach, as it did
-            // when the file was checked before the step.
-            AfterOpen::ArriveHistory { forward } => {
-                if !self.drop_unreadable_history_entry(forward, path) {
-                    crate::diagnostics::log_warning(format!(
-                        "History step to {} failed, but the history moved on while it was \
-                         read; the step was not retried",
-                        path.display()
-                    ));
-                    return Task::none();
-                }
-                return self.step_sheet_history(forward);
-            }
-            AfterOpen::Reveal { .. } => crate::diagnostics::log_warning(format!(
-                "Search: could not open {}; the list may be out of date.",
-                path.display()
-            )),
-            _ => {}
-        }
-        if missing && descent.open.refuse_missing {
-            super::descend::log_missing_sheet_refused(path);
-            return Task::none();
-        }
-        let Some(symbol) = descent.open.create_for.filter(|_| missing) else {
-            return Task::none();
-        };
-        if descent.parent != self.active_tab_path() {
-            crate::diagnostics::log_warning(format!(
-                "Create Sheet was not offered for {}: the sheet it was entered from is no \
-                 longer the focused one",
-                path.display()
-            ));
-            return Task::none();
-        }
-        self.open_create_child_sheet_dialog(symbol, true);
-        Task::none()
+        sheet_read_failed(self, path, generation, missing)
     }
+}
+
+fn open_sheet(app: &mut Signex, path: PathBuf, open: SheetOpen) -> Task<Message> {
+    app.open_sheet_outcome(path, open).0
+}
+
+fn open_sheet_outcome(app: &mut Signex, path: PathBuf, open: SheetOpen) -> (Task<Message>, bool) {
+    // Record under the spelling the tab is held at (#1149), not the
+    // spelling the hierarchy resolved.
+    let path = app.resolve_held_spelling_now(path);
+    app.ui_state.sheet_open_seq += 1;
+    let seq = app.ui_state.sheet_open_seq;
+    let stepping = matches!(open.then, AfterOpen::ArriveHistory { .. });
+    // A back / forward step's own focus change is not a visit.
+    app.document_view.net_nav.history.hold(stepping);
+    let focused = app.focus_open_sheet(&path);
+    app.document_view.net_nav.history.hold(false);
+    if focused {
+        return (app.arrive_at_sheet(&path, open), false);
+    }
+    // A rename or delete still moving the file would leave the new tab on
+    // a path that is about to vanish.
+    if let Err(refusal) = app.refuse_start_while_path_op(&path, "opened") {
+        let detail = refusal.to_string();
+        crate::diagnostics::log_warning(detail.clone());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::open(
+            crate::app::state::untranslated(detail),
+        ));
+        return (Task::none(), true);
+    }
+    let title = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Schematic".to_string());
+    let parent = app.active_tab_path();
+    let task = app.begin_document_read(
+        path.clone(),
+        crate::app::document_read::ReadJob::ChildSchematic { title },
+    );
+    // The read this open rides on: the one just started, or the one
+    // already in flight for the file.
+    let generation = app.document_state.pending_opens.generation_of(&path);
+    if generation.is_none() {
+        crate::diagnostics::log_info(format!(
+            "{} is already being opened by another route; the request waits for it",
+            path.display()
+        ));
+    }
+    // One request per path: a later open of a sheet still being read
+    // replaces the earlier one (the later request wins).
+    if let Some(replaced) = app.ui_state.pending_sheet_opens.insert(
+        path.clone(),
+        PendingSheetOpen {
+            open,
+            parent,
+            generation,
+            seq,
+            aliased_to: None,
+        },
+    ) {
+        crate::diagnostics::log_warning(format!(
+            "{} was asked to open again while it was being read; the earlier request \
+                 ({}) was replaced",
+            path.display(),
+            if matches!(replaced.open.then, AfterOpen::ArriveHistory { .. }) {
+                "a history step"
+            } else {
+                "a jump"
+            }
+        ));
+    }
+    (task, false)
+}
+
+fn open_sheet_with_placement(
+    app: &mut Signex,
+    path: PathBuf,
+    placement: Option<InstancePath>,
+) -> Task<Message> {
+    app.open_sheet(path, SheetOpen::at(placement))
+}
+
+fn arrive_at_sheet(app: &mut Signex, path: &Path, open: SheetOpen) -> Task<Message> {
+    if let PlacementOnOpen::Record(placement) = open.placement {
+        app.record_descent_placement(path.to_path_buf(), placement);
+    }
+    if matches!(open.then, AfterOpen::Nothing) {
+        return Task::none();
+    }
+    // The user may have moved on while the sheet was read.
+    let held = app.resolve_held_spelling(path.to_path_buf());
+    if app.document_state.active_path.as_deref() != Some(held.as_path()) {
+        crate::diagnostics::log_warning(format!(
+            "{} opened but is not the focused sheet; the jump was not made",
+            path.display()
+        ));
+        return Task::none();
+    }
+    match open.then {
+        AfterOpen::Nothing => Task::none(),
+        AfterOpen::FocusAt { x, y, item } => app.handle_focus_at(x, y, item),
+        AfterOpen::FocusSymbol { symbol } => app.focus_sheet_symbol(path, symbol),
+        AfterOpen::Reveal { item } => app.reveal_item_on_active_sheet(path, item),
+        AfterOpen::RevealObject { object } => app.reveal_todo_object(path, object),
+        AfterOpen::OfferCreate { symbol } => {
+            app.open_create_child_sheet_dialog(symbol, true);
+            Task::none()
+        }
+        AfterOpen::ArriveHistory { forward } => {
+            let landed = app.active_tab_path().unwrap_or_else(|| path.to_path_buf());
+            app.document_view.net_nav.history.arrive(forward, &landed);
+            Task::none()
+        }
+    }
+}
+
+fn focus_sheet_symbol(app: &mut Signex, path: &Path, symbol: Uuid) -> Task<Message> {
+    let centre = app.document_state.active_engine().and_then(|engine| {
+        let found = engine
+            .document()
+            .child_sheets
+            .iter()
+            .find(|cs| cs.uuid == symbol)?;
+        Some((
+            found.position.x + found.size.0 / 2.0,
+            found.position.y + found.size.1 / 2.0,
+        ))
+    });
+    let Some((x, y)) = centre else {
+        crate::diagnostics::log_info(format!(
+            "Up Hierarchy: the sheet symbol is no longer on {}.",
+            path.display()
+        ));
+        return Task::none();
+    };
+    let item = signex_types::schematic::SelectedItem::new(
+        symbol,
+        signex_types::schematic::SelectedKind::ChildSheet,
+    );
+    app.handle_focus_at(x, y, Some(item))
+}
+
+fn take_sheet_open(app: &mut Signex, path: &Path, generation: u64) -> Option<PendingSheetOpen> {
+    let waits = app
+        .ui_state
+        .pending_sheet_opens
+        .get(path)
+        .is_some_and(|d| d.generation == Some(generation));
+    if waits {
+        app.ui_state.pending_sheet_opens.remove(path)
+    } else {
+        None
+    }
+}
+
+fn settle_untracked_open(app: &mut Signex, path: &Path) -> Task<Message> {
+    let waits = app
+        .ui_state
+        .pending_sheet_opens
+        .get(path)
+        .is_some_and(|d| d.is_untracked());
+    if !waits {
+        return Task::none();
+    }
+    let Some(descent) = app.ui_state.pending_sheet_opens.remove(path) else {
+        return Task::none();
+    };
+    if app.is_overtaken(&descent, path) {
+        crate::diagnostics::log_warning(format!(
+            "{} was opened by another route; the request for it was dropped: a newer request or a history move overtook it",
+            path.display()
+        ));
+        return Task::none();
+    }
+    if app.has_tab_for(path) {
+        return app.arrive_at_sheet(path, descent.open);
+    }
+    let parent = descent.parent;
+    let (task, refused) = app.open_sheet_outcome(path.to_path_buf(), descent.open);
+    if !refused && let Some(pending) = app.ui_state.pending_sheet_opens.get_mut(path) {
+        // The Create offer is still tied to the sheet it was entered from.
+        pending.parent = parent;
+    }
+    task
+}
+
+fn is_history_step_read(app: &Signex, path: &Path, generation: u64) -> bool {
+    app.ui_state.pending_sheet_opens.get(path).is_some_and(|d| {
+        d.generation == Some(generation) && matches!(d.open.then, AfterOpen::ArriveHistory { .. })
+    })
+}
+
+fn is_superseded_sheet_open(app: &Signex, path: &Path, generation: u64) -> bool {
+    let Some(open) = app
+        .ui_state
+        .pending_sheet_opens
+        .get(path)
+        .filter(|d| d.generation == Some(generation))
+    else {
+        return false;
+    };
+    app.is_overtaken(open, path)
+}
+
+fn is_overtaken(app: &Signex, open: &PendingSheetOpen, path: &Path) -> bool {
+    if open.seq != app.ui_state.sheet_open_seq {
+        return true;
+    }
+    match open.open.then {
+        AfterOpen::ArriveHistory { forward } => {
+            app.document_view.net_nav.history.peek(forward) != Some(path)
+        }
+        _ => false,
+    }
+}
+
+fn finish_sheet_open(app: &mut Signex, path: &Path, generation: u64) -> Task<Message> {
+    let superseded = app.is_superseded_sheet_open(path, generation);
+    let Some(descent) = app.take_sheet_open(path, generation) else {
+        return Task::none();
+    };
+    let shown = descent.aliased_to.unwrap_or_else(|| path.to_path_buf());
+    if !app.has_tab_for(&shown) {
+        return Task::none();
+    }
+    if superseded {
+        if let PlacementOnOpen::Record(placement) = descent.open.placement {
+            app.record_descent_placement(shown, placement);
+        }
+        crate::diagnostics::log_warning(format!(
+            "{} opened after a newer request for a sheet; the view was left where it was",
+            path.display()
+        ));
+        return Task::none();
+    }
+    app.arrive_at_sheet(&shown, descent.open)
+}
+
+fn sheet_read_failed(
+    app: &mut Signex,
+    path: &Path,
+    generation: u64,
+    missing: bool,
+) -> Task<Message> {
+    let Some(descent) = app.take_sheet_open(path, generation) else {
+        return Task::none();
+    };
+    match descent.open.then {
+        // The step goes on to the next sheet it can reach, as it did
+        // when the file was checked before the step.
+        AfterOpen::ArriveHistory { forward } => {
+            if !app.drop_unreadable_history_entry(forward, path) {
+                crate::diagnostics::log_warning(format!(
+                    "History step to {} failed, but the history moved on while it was \
+                         read; the step was not retried",
+                    path.display()
+                ));
+                return Task::none();
+            }
+            return app.step_sheet_history(forward);
+        }
+        AfterOpen::Reveal { .. } => crate::diagnostics::log_warning(format!(
+            "Search: could not open {}; the list may be out of date.",
+            path.display()
+        )),
+        _ => {}
+    }
+    if missing && descent.open.refuse_missing {
+        super::descend::log_missing_sheet_refused(path);
+        return Task::none();
+    }
+    let Some(symbol) = descent.open.create_for.filter(|_| missing) else {
+        return Task::none();
+    };
+    if descent.parent != app.active_tab_path() {
+        crate::diagnostics::log_warning(format!(
+            "Create Sheet was not offered for {}: the sheet it was entered from is no \
+                 longer the focused one",
+            path.display()
+        ));
+        return Task::none();
+    }
+    app.open_create_child_sheet_dialog(symbol, true);
+    Task::none()
 }

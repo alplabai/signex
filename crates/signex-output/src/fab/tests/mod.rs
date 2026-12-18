@@ -6,6 +6,7 @@
 mod copper_drawings;
 mod drill_slots;
 mod end_caps;
+mod failed_fills;
 pub(crate) mod fixture;
 mod footprint_copper;
 mod footprint_pockets;
@@ -290,6 +291,7 @@ fn a_supplied_zone_fill_is_a_region_with_its_holes_cleared() {
             holes: vec![ring(&[(2.0, 2.0), (3.0, 2.0), (3.0, 3.0)])],
         }],
         strokes: Vec::new(),
+        failed_fills: Vec::new(),
     };
     let set = generate(&board, &extras, &FabOptions::all("fab")).expect("generates");
     assert!(set.notes.is_empty(), "{:?}", set.notes);
@@ -625,6 +627,7 @@ fn an_unfilled_pour_is_counted_as_not_filled_beside_supplied_fills() {
             holes: Vec::new(),
         }],
         strokes: Vec::new(),
+        failed_fills: Vec::new(),
     };
     let set = generate(&board, &extras, &FabOptions::all("fab")).expect("generates");
     assert_eq!(set.notes, vec![FabNote::ZonesNotFilled { count: 1 }]);

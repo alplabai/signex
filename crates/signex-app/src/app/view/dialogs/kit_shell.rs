@@ -22,26 +22,7 @@ impl Signex {
         close: Message,
         design: (f32, f32),
     ) -> ModalSpec<'a, Message> {
-        let detached = self.modal_detached(modal);
-        let width = crate::kit::fit_to_window(self.ui_state.window_size, (design.0, 0.0)).0;
-        let spec = ModalSpec::new(id, title, ModalSize::Medium, close)
-            .sized(width, None)
-            .own_scroll()
-            .windowed(detached);
-        if detached {
-            return spec;
-        }
-        let (x, y) = self.interaction_state.last_mouse_pos;
-        let offset = self
-            .ui_state
-            .modal_offsets
-            .get(&modal)
-            .copied()
-            .unwrap_or_default();
-        spec.draggable(
-            Message::Overlay(OverlayMsg::ModalDragStart { modal, x, y }),
-            offset,
-        )
+        kit_dialog_spec(self, id, modal, title, close, design)
     }
 
     /// The spec of the card of a dialog drawn in the main window at a fixed
@@ -57,10 +38,7 @@ impl Signex {
         close: Message,
         design: (f32, f32),
     ) -> ModalSpec<'a, Message> {
-        let width = super::widgets::modal_card_width(self.ui_state.window_size, design.0);
-        ModalSpec::new(id, title, ModalSize::Medium, close)
-            .sized(width, Some(design.1))
-            .own_scroll()
+        kit_sized_spec(self, id, title, close, design)
     }
 
     /// The spec of a detachable dialog that a window-wide wrapper places
@@ -76,21 +54,7 @@ impl Signex {
         close: Message,
         in_window: Option<(f32, f32)>,
     ) -> ModalSpec<'a, Message> {
-        let spec = ModalSpec::new(id, title, ModalSize::Medium, close).own_scroll();
-        let Some((width, height)) = in_window else {
-            return spec.windowed(true);
-        };
-        let (x, y) = self.interaction_state.last_mouse_pos;
-        let offset = self
-            .ui_state
-            .modal_offsets
-            .get(&modal)
-            .copied()
-            .unwrap_or_default();
-        spec.sized(width, Some(height)).draggable(
-            Message::Overlay(OverlayMsg::ModalDragStart { modal, x, y }),
-            offset,
-        )
+        kit_detachable_spec(self, id, modal, title, close, in_window)
     }
 
     /// The keys of `modal`'s spec while its card paints in the main window:
@@ -101,10 +65,87 @@ impl Signex {
         modal: ModalId,
         close: Message,
     ) -> Option<ModalKeys<Message>> {
-        (!self.modal_detached(modal)).then(|| ModalKeys {
-            id,
-            escape: close,
-            enter: None,
-        })
+        kit_dialog_keys(self, id, modal, close)
     }
+}
+
+fn kit_dialog_spec<'a>(
+    app: &Signex,
+    id: &'static str,
+    modal: ModalId,
+    title: Label<'a>,
+    close: Message,
+    design: (f32, f32),
+) -> ModalSpec<'a, Message> {
+    let detached = app.modal_detached(modal);
+    let width = crate::kit::fit_to_window(app.ui_state.window_size, (design.0, 0.0)).0;
+    let spec = ModalSpec::new(id, title, ModalSize::Medium, close)
+        .sized(width, None)
+        .own_scroll()
+        .windowed(detached);
+    if detached {
+        return spec;
+    }
+    let (x, y) = app.interaction_state.last_mouse_pos;
+    let offset = app
+        .ui_state
+        .modal_offsets
+        .get(&modal)
+        .copied()
+        .unwrap_or_default();
+    spec.draggable(
+        Message::Overlay(OverlayMsg::ModalDragStart { modal, x, y }),
+        offset,
+    )
+}
+
+fn kit_sized_spec<'a>(
+    app: &Signex,
+    id: &'static str,
+    title: Label<'a>,
+    close: Message,
+    design: (f32, f32),
+) -> ModalSpec<'a, Message> {
+    let width = super::widgets::modal_card_width(app.ui_state.window_size, design.0);
+    ModalSpec::new(id, title, ModalSize::Medium, close)
+        .sized(width, Some(design.1))
+        .own_scroll()
+}
+
+fn kit_detachable_spec<'a>(
+    app: &Signex,
+    id: &'static str,
+    modal: ModalId,
+    title: Label<'a>,
+    close: Message,
+    in_window: Option<(f32, f32)>,
+) -> ModalSpec<'a, Message> {
+    let spec = ModalSpec::new(id, title, ModalSize::Medium, close).own_scroll();
+    let Some((width, height)) = in_window else {
+        return spec.windowed(true);
+    };
+    let (x, y) = app.interaction_state.last_mouse_pos;
+    let offset = app
+        .ui_state
+        .modal_offsets
+        .get(&modal)
+        .copied()
+        .unwrap_or_default();
+    spec.sized(width, Some(height)).draggable(
+        Message::Overlay(OverlayMsg::ModalDragStart { modal, x, y }),
+        offset,
+    )
+}
+
+fn kit_dialog_keys(
+    app: &Signex,
+    id: &'static str,
+    modal: ModalId,
+    close: Message,
+) -> Option<ModalKeys<Message>> {
+    (!app.modal_detached(modal)).then(|| ModalKeys {
+        id,
+        escape: close,
+        enter: None,
+    })
 }

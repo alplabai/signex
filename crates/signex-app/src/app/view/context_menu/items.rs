@@ -316,23 +316,29 @@ impl Signex {
     /// the leaf's key, which is the library's resolved `.snxlib` path.
     /// `None` when the path doesn't sit at a library leaf.
     pub(super) fn library_row_ref(&self, tree_path: &[usize]) -> Option<crate::app::LibraryRowRef> {
-        let project_idx = *tree_path.first()?;
-        let node = signex_widgets::tree_view::get_node(
-            self.document_view.panel_ctx.project_tree.as_slice(),
-            tree_path,
-        )?;
-        Some(crate::app::LibraryRowRef {
-            project_id: self.document_state.projects.get(project_idx)?.id,
-            root: std::path::PathBuf::from(&node.key),
-        })
+        library_row_ref(self, tree_path)
     }
 
     /// Resolve a keymap command id to its display label under the active
     /// profile. A command the profile does not bind (or unbinds) has no
     /// hint, which every caller renders as an empty label (#1378).
     pub(in crate::app::view) fn keymap_shortcut_label(&self, command_id: &str) -> String {
-        self.ui_state
-            .active_keymap
-            .shortcut_label_for_id(command_id)
+        keymap_shortcut_label(self, command_id)
     }
+}
+
+fn library_row_ref(app: &Signex, tree_path: &[usize]) -> Option<crate::app::LibraryRowRef> {
+    let project_idx = *tree_path.first()?;
+    let node = signex_widgets::tree_view::get_node(
+        app.document_view.panel_ctx.project_tree.as_slice(),
+        tree_path,
+    )?;
+    Some(crate::app::LibraryRowRef {
+        project_id: app.document_state.projects.get(project_idx)?.id,
+        root: std::path::PathBuf::from(&node.key),
+    })
+}
+
+fn keymap_shortcut_label(app: &Signex, command_id: &str) -> String {
+    app.ui_state.active_keymap.shortcut_label_for_id(command_id)
 }

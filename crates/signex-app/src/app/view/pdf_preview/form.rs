@@ -405,30 +405,7 @@ impl Signex {
         summary: Option<Label<'a>>,
         body: impl FnOnce() -> Element<'a, Message>,
     ) -> Element<'a, Message> {
-        let is_open = preview.dialog.sections.is_open(section);
-        let mut col: iced::widget::Column<Element<'a, Message>> = column![].width(Length::Fill);
-        if section != PdfSection::Sheets {
-            col = col.push(
-                container(crate::kit::divider::horizontal(
-                    &self.document_view.panel_ctx.tokens,
-                ))
-                .padding(iced::Padding {
-                    top: SP.s,
-                    ..iced::Padding::ZERO
-                })
-                .boxed(),
-            );
-        }
-        col = col.push(self.pdf_section_header(section, title, summary, is_open));
-        if is_open {
-            col = col.push(
-                container(body())
-                    .padding([SP.s, SP.s])
-                    .width(Length::Fill)
-                    .boxed(),
-            );
-        }
-        col.boxed()
+        pdf_section(self, preview, section, title, summary, body)
     }
 
     /// A section header: the chevron, the upper-case title (with the NEW
@@ -441,47 +418,91 @@ impl Signex {
         summary: Option<Label<'a>>,
         is_open: bool,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let title = i18n.upper_for_display(&i18n.message_plain(title, &[]));
-        let is_new = is_new(section);
-        let mut line = row![
-            signex_widgets::chevron::chevron(is_open, TS.section, look.ink4),
-            // raw: the catalog title, upper-cased for the locale.
-            text(signex_widgets::raw(title))
-                .size(TS.section)
-                .color(look.ink3)
-                .font(iced::Font {
-                    weight: iced::font::Weight::Medium,
-                    ..signex_widgets::ui_font::regular()
-                })
-                .width(if is_new { Length::Shrink } else { Length::Fill })
-                .wrapping(iced::widget::text::Wrapping::None)
-                .ellipsis(iced::widget::text::Ellipsis::End),
-        ]
-        .spacing(SP.xs)
-        .align_y(iced::Alignment::Center);
-        if is_new {
-            line = line
-                .push(new_pill(i18n, &look, &self.document_view.panel_ctx.tokens))
-                .push(Space::new().width(Length::Fill).boxed());
-        }
-        if let Some(summary) = summary {
-            line = line.push(text(summary).size(TS.caption).color(look.ink4).boxed());
-        }
-        signex_widgets::button(
-            container(line)
-                .height(SECTION_H)
-                .padding(crate::kit::inset::horizontal(SP.s))
-                .align_y(iced::alignment::Vertical::Center)
-                .width(Length::Fill),
-        )
-        .padding(iced::Padding::ZERO)
-        .width(Length::Fill)
-        .on_press(Message::PrintPreview(PrintPreviewMsg::SectionToggled(
-            section,
-        )))
-        .style(|_: &iced::Theme, _| signex_widgets::button::Style::default())
-        .boxed()
+        pdf_section_header(self, section, title, summary, is_open)
     }
+}
+
+fn pdf_section<'a>(
+    app: &'a Signex,
+    preview: &'a crate::app::state::PreviewState,
+    section: PdfSection,
+    title: MessageId,
+    summary: Option<Label<'a>>,
+    body: impl FnOnce() -> Element<'a, Message>,
+) -> Element<'a, Message> {
+    let is_open = preview.dialog.sections.is_open(section);
+    let mut col: iced::widget::Column<Element<'a, Message>> = column![].width(Length::Fill);
+    if section != PdfSection::Sheets {
+        col = col.push(
+            container(crate::kit::divider::horizontal(
+                &app.document_view.panel_ctx.tokens,
+            ))
+            .padding(iced::Padding {
+                top: SP.s,
+                ..iced::Padding::ZERO
+            })
+            .boxed(),
+        );
+    }
+    col = col.push(app.pdf_section_header(section, title, summary, is_open));
+    if is_open {
+        col = col.push(
+            container(body())
+                .padding([SP.s, SP.s])
+                .width(Length::Fill)
+                .boxed(),
+        );
+    }
+    col.boxed()
+}
+
+fn pdf_section_header<'a>(
+    app: &'a Signex,
+    section: PdfSection,
+    title: MessageId,
+    summary: Option<Label<'a>>,
+    is_open: bool,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let title = i18n.upper_for_display(&i18n.message_plain(title, &[]));
+    let is_new = is_new(section);
+    let mut line = row![
+        signex_widgets::chevron::chevron(is_open, TS.section, look.ink4),
+        // raw: the catalog title, upper-cased for the locale.
+        text(signex_widgets::raw(title))
+            .size(TS.section)
+            .color(look.ink3)
+            .font(iced::Font {
+                weight: iced::font::Weight::Medium,
+                ..signex_widgets::ui_font::regular()
+            })
+            .width(if is_new { Length::Shrink } else { Length::Fill })
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End),
+    ]
+    .spacing(SP.xs)
+    .align_y(iced::Alignment::Center);
+    if is_new {
+        line = line
+            .push(new_pill(i18n, &look, &app.document_view.panel_ctx.tokens))
+            .push(Space::new().width(Length::Fill).boxed());
+    }
+    if let Some(summary) = summary {
+        line = line.push(text(summary).size(TS.caption).color(look.ink4).boxed());
+    }
+    signex_widgets::button(
+        container(line)
+            .height(SECTION_H)
+            .padding(crate::kit::inset::horizontal(SP.s))
+            .align_y(iced::alignment::Vertical::Center)
+            .width(Length::Fill),
+    )
+    .padding(iced::Padding::ZERO)
+    .width(Length::Fill)
+    .on_press(Message::PrintPreview(PrintPreviewMsg::SectionToggled(
+        section,
+    )))
+    .style(|_: &iced::Theme, _| signex_widgets::button::Style::default())
+    .boxed()
 }

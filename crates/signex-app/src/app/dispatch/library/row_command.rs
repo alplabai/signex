@@ -230,10 +230,7 @@ impl Signex {
         table: &str,
         row_id: RowId,
     ) -> Option<String> {
-        let address = EditorAddress::new(library.to_path_buf(), table.to_string(), row_id);
-        self.refuse_while_table_renames(&address)
-            .err()
-            .map(|reason| reason.to_string())
+        table_renaming_refusal(self, library, table, row_id)
     }
 
     /// Run a row command: refuse it with data, or start its write and answer
@@ -245,141 +242,18 @@ impl Signex {
         args: &CommandArgs,
         run: RowCommand,
     ) -> Ran {
-        let Some(open) = self.library.library_at(&run.library) else {
-            return refusal(
-                Translatable::new(ids::LIBRARY_COMMAND_LIBRARY_UNKNOWN)
-                    .arg("library", run.library.display().to_string()),
-            );
-        };
-        let library_name = open.display_name.clone();
-        let library = library_json(open);
-        if self.library.is_read_only(&run.library) {
-            return refusal(
-                Translatable::new(ids::LIBRARY_COMMAND_ROW_READ_ONLY).arg("library", library_name),
-            );
-        }
-        let root = run.library.clone();
-        let part = run.part.clone();
-        let started = match run.request {
-            RowRequest::Add { .. } => self.add_row_task(&run),
-            RowRequest::Remove => self.remove_row_task(&run),
-            _ => self.edit_row_task(&run),
-        };
-        let (task, shape) = match started {
-            Ok(started) => started,
-            Err(reason) => return refusal(reason),
-        };
-        let reply = Reply {
-            command: command.as_str().to_string(),
-            part,
-            library_name,
-            library,
-            shape,
-        };
-        let waiting = self.wait_for_command(command, args);
-        let ticket = waiting.ticket;
-        let task = answered_when_written(task, waiting, root, reply);
-        (CommandOutcome::Deferred { ticket }, task)
+        run_library_row_command(self, command, args, run)
     }
 
     /// The row `run` names, as the library cache holds it.
     fn cached_row(&self, run: &RowCommand) -> Option<ComponentRow> {
-        self.library
-            .library_at(&run.library)?
-            .tables
-            .get(&run.table)?
-            .iter()
-            .find(|row| row.row_id == run.row_id.as_uuid())
-            .cloned()
+        cached_row(self, run)
     }
 
     /// `library_add_row`: the row the New Component flow builds, with the
     /// fields given, inserted in the table the write names.
     fn add_row_task(&mut self, run: &RowCommand) -> Result<(Task<Message>, Shape), Translatable> {
-        let RowRequest::Add {
-            part,
-            class,
-            description,
-            manufacturer,
-            mpn,
-        } = &run.request
-        else {
-            return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_EMPTY).arg("operand", "part"));
-        };
-        let part = part.trim();
-        if part.is_empty() {
-            return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_EMPTY).arg("operand", "part"));
-        }
-        let table = run.table.trim().to_string();
-        let index = self
-            .library
-            .open_libraries
-            .iter()
-            .position(|lib| lib.root == run.library);
-        let Some((index, open)) = index.map(|i| (i, &self.library.open_libraries[i])) else {
-            return Err(Translatable::new(ids::LIBRARY_COMMAND_LIBRARY_UNKNOWN)
-                .arg("library", run.library.display().to_string()));
-        };
-        if !open.tables.contains_key(&table) {
-            let mut tables: Vec<&str> = open.tables.keys().map(String::as_str).collect();
-            tables.sort_unstable();
-            return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_TABLE)
-                .arg("library", open.display_name.clone())
-                .arg("table", table)
-                .arg("tables", tables.join(", ")));
-        }
-        if let Some(taken) = pn_conflict(open, part, run.row_id) {
-            return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_PN_TAKEN)
-                .arg("part", part.to_string())
-                .arg("table", taken));
-        }
-        let class = class
-            .as_deref()
-            .map(str::trim)
-            .filter(|class| !class.is_empty())
-            .map_or_else(ComponentClass::generic, ComponentClass::new);
-        let built = build_component_row(&self.library, index, &table, part, class, None, None)
-            .map_err(|error| {
-                Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
-                    .arg("command", "library_add_row")
-                    .arg("reason", error.to_string())
-            })?;
-        let mut row = built.row;
-        if let Some(text) = description {
-            row.description.clone_from(text);
-        }
-        row.primary_mpn = ManufacturerPart::draft(
-            manufacturer.clone().unwrap_or_default(),
-            mpn.clone().unwrap_or_default(),
-        );
-        row.content_hash = signex_library::hash_row_content(&row).map_err(|error| {
-            Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
-                .arg("command", "library_add_row")
-                .arg("reason", error.to_string())
-        })?;
-        let kind = WriteKind::RowCreated {
-            table: built.table.clone(),
-            row_id: built.row_id,
-            internal_pn: row.internal_pn.as_str().to_string(),
-            unbound: built.unbound.iter().map(|s| s.to_string()).collect(),
-            then: AfterRowCreated::Stay,
-        };
-        let shape = Shape::Added {
-            table: built.table.clone(),
-            row: Box::new(row.clone()),
-        };
-        let (write_table, row_id, message) = (built.table, built.row_id, built.commit_message);
-        let task = write_task(
-            &mut self.library,
-            &built.library_root,
-            kind,
-            move |adapter| {
-                adapter.insert_row(&write_table, row, &message)?;
-                // The revision the next edit of the row is checked against.
-                Ok(adapter.read_row(&write_table, row_id)?.server_revision)
-            },
-        );
-        Ok((task, shape))
+        add_row_task(self, run)
     }
 
     /// `library_remove_row`: the confirmed Delete Row of the browser.
@@ -387,147 +261,18 @@ impl Signex {
         &mut self,
         run: &RowCommand,
     ) -> Result<(Task<Message>, Shape), Translatable> {
-        let Some(row) = self.cached_row(run) else {
-            return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
-                .arg("command", "library_remove_row")
-                .arg("reason", run.part.clone()));
-        };
-        let base = run.revision.or(row.server_revision);
-        let (table, row_id) = (run.table.clone(), run.row_id);
-        let kind = WriteKind::RowDeleted {
-            table: table.clone(),
-            row_id,
-        };
-        let shape = Shape::Removed {
-            table: table.clone(),
-            row: Box::new(row),
-        };
-        let task = write_task(&mut self.library, &run.library, kind, move |adapter| {
-            adapter
-                .delete_row(&table, row_id, base, "delete row")
-                .map(|()| None)
-        });
-        Ok((task, shape))
+        remove_row_task(self, run)
     }
 
     /// `library_set_row`, `library_set_state` and `library_set_part`: one
     /// change to the row, written as a cell commit is.
     fn edit_row_task(&mut self, run: &RowCommand) -> Result<(Task<Message>, Shape), Translatable> {
-        let Some(mut row) = self.cached_row(run) else {
-            return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
-                .arg("command", "library_set_row")
-                .arg("reason", run.part.clone()));
-        };
-        let change = self.row_change(run, &row)?;
-        change.apply(&mut row);
-        row.content_hash = signex_library::hash_row_content(&row).map_err(|error| {
-            Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
-                .arg("command", "library_set_row")
-                .arg("reason", error.to_string())
-        })?;
-        let patch_change = change.clone();
-        let patch: RowPatch = Box::new(move |stored| patch_change.apply(stored));
-        // A revision the caller read is the edit's base, so a row that moved
-        // on since, even by this app's own write, is refused as stale; left
-        // out, the edit is the browser's: built from the row the app holds.
-        let start = match run.revision {
-            Some(revision) => RowStart::FromStored {
-                base_revision: Some(revision),
-            },
-            None => RowStart::Full(Box::new(row.clone())),
-        };
-        let kind = WriteKind::RowCommand {
-            table: run.table.clone(),
-            row_id: run.row_id,
-            saved: Box::new(row.clone()),
-        };
-        let edit = RowEdit {
-            table: run.table.clone(),
-            row_id: run.row_id,
-            start,
-            patch: Some(patch),
-            assets: Vec::new(),
-            sim: None,
-            message: "edit row",
-        };
-        let shape = Shape::Edited {
-            table: run.table.clone(),
-            saved: Box::new(row),
-        };
-        Ok((
-            row_edit_task(&mut self.library, &run.library, kind, edit),
-            shape,
-        ))
+        edit_row_task(self, run)
     }
 
     /// What `run` changes in `row`, or why it cannot.
     fn row_change(&self, run: &RowCommand, row: &ComponentRow) -> Result<Change, Translatable> {
-        let invalid = |field: &str, reason: String| {
-            Translatable::new(ids::LIBRARY_COMMAND_ROW_VALUE)
-                .arg("field", field.to_string())
-                .arg("reason", reason)
-        };
-        let empty = |operand: &'static str| {
-            Translatable::new(ids::LIBRARY_COMMAND_ROW_EMPTY).arg("operand", operand)
-        };
-        match &run.request {
-            RowRequest::SetState(state) => Ok(Change::State(*state)),
-            RowRequest::SetPart { manufacturer, mpn } => Ok(Change::Part {
-                manufacturer: manufacturer.clone(),
-                mpn: mpn.clone(),
-            }),
-            RowRequest::SetField { field, value } => match field.as_str() {
-                "internal_pn" => {
-                    let pn = value.trim();
-                    if pn.is_empty() {
-                        return Err(empty("value"));
-                    }
-                    let clash = self
-                        .library
-                        .library_at(&run.library)
-                        .and_then(|open| pn_conflict(open, pn, run.row_id));
-                    match clash {
-                        Some(table) => Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_PN_TAKEN)
-                            .arg("part", pn.to_string())
-                            .arg("table", table)),
-                        None => Ok(Change::PartNumber(pn.to_string())),
-                    }
-                }
-                "class" => match value.trim() {
-                    "" => Err(empty("value")),
-                    class => Ok(Change::Class(class.to_string())),
-                },
-                "description" => Ok(Change::Description(value.clone())),
-                "manufacturer" => Ok(Change::Manufacturer(value.clone())),
-                "mpn" => Ok(Change::Mpn(value.clone())),
-                other => match other.strip_prefix("parameters.") {
-                    Some(key) if !key.is_empty() => {
-                        let template = self.library.row_template(&run.library, row.class.as_str());
-                        let in_slot = param_commit::is_measurement_slot(template, key);
-                        param_commit::param_value_for_commit(
-                            row.parameters.get(key),
-                            value,
-                            in_slot,
-                        )
-                        .map(|value| Change::Parameter(key.to_string(), value))
-                        .map_err(|refusal| {
-                            invalid(
-                                other,
-                                format!(
-                                    "it takes {}, and the stored value {} is kept",
-                                    refusal.expected, refusal.kept
-                                ),
-                            )
-                        })
-                    }
-                    _ => Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FIELD)
-                        .arg("field", other.to_string())),
-                },
-            },
-            RowRequest::Add { .. } | RowRequest::Remove => {
-                Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FIELD).arg("field", ""))
-            }
-        }
+        row_change(self, run, row)
     }
 
     /// A library row command's write landed: show the row it stored ahead
@@ -541,27 +286,338 @@ impl Signex {
         written: Option<Box<ComponentRow>>,
         outcome: Result<Option<u64>, WriteFailure>,
     ) -> Task<Message> {
-        let revision = match outcome {
-            Ok(revision) => revision,
-            Err(failure) => {
-                crate::diagnostics::log_warning(format!(
-                    "Row {row_id} was not saved: {} (table {table}, {})",
-                    failure.reason,
-                    library_path.display()
-                ));
-                // The cache holds the revision the refusal was based on:
-                // read the rows again so a retry starts from what is stored.
-                let refresh = self.refresh_library_task(&library_path, RefreshFollowUp::Nothing);
-                self.sync_diagnostics_panel_ctx();
-                return refresh;
-            }
-        };
-        match written {
-            Some(row) => self.library.replace_cached_row(&library_path, &table, *row),
-            None => self
-                .library
-                .patch_cached_row(&library_path, &table, *saved, revision),
-        }
-        self.refresh_library_task(&library_path, RefreshFollowUp::CleanEditors(vec![row_id]))
+        row_command_saved(self, library_path, table, row_id, saved, written, outcome)
     }
+}
+
+fn table_renaming_refusal(
+    app: &Signex,
+    library: &Path,
+    table: &str,
+    row_id: RowId,
+) -> Option<String> {
+    let address = EditorAddress::new(library.to_path_buf(), table.to_string(), row_id);
+    app.refuse_while_table_renames(&address)
+        .err()
+        .map(|reason| reason.to_string())
+}
+
+fn run_library_row_command(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    run: RowCommand,
+) -> Ran {
+    let Some(open) = app.library.library_at(&run.library) else {
+        return refusal(
+            Translatable::new(ids::LIBRARY_COMMAND_LIBRARY_UNKNOWN)
+                .arg("library", run.library.display().to_string()),
+        );
+    };
+    let library_name = open.display_name.clone();
+    let library = library_json(open);
+    if app.library.is_read_only(&run.library) {
+        return refusal(
+            Translatable::new(ids::LIBRARY_COMMAND_ROW_READ_ONLY).arg("library", library_name),
+        );
+    }
+    let root = run.library.clone();
+    let part = run.part.clone();
+    let started = match run.request {
+        RowRequest::Add { .. } => app.add_row_task(&run),
+        RowRequest::Remove => app.remove_row_task(&run),
+        _ => app.edit_row_task(&run),
+    };
+    let (task, shape) = match started {
+        Ok(started) => started,
+        Err(reason) => return refusal(reason),
+    };
+    let reply = Reply {
+        command: command.as_str().to_string(),
+        part,
+        library_name,
+        library,
+        shape,
+    };
+    let waiting = app.wait_for_command(command, args);
+    let ticket = waiting.ticket;
+    let task = answered_when_written(task, waiting, root, reply);
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+fn cached_row(app: &Signex, run: &RowCommand) -> Option<ComponentRow> {
+    app.library
+        .library_at(&run.library)?
+        .tables
+        .get(&run.table)?
+        .iter()
+        .find(|row| row.row_id == run.row_id.as_uuid())
+        .cloned()
+}
+
+fn add_row_task(
+    app: &mut Signex,
+    run: &RowCommand,
+) -> Result<(Task<Message>, Shape), Translatable> {
+    let RowRequest::Add {
+        part,
+        class,
+        description,
+        manufacturer,
+        mpn,
+    } = &run.request
+    else {
+        return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_EMPTY).arg("operand", "part"));
+    };
+    let part = part.trim();
+    if part.is_empty() {
+        return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_EMPTY).arg("operand", "part"));
+    }
+    let table = run.table.trim().to_string();
+    let index = app
+        .library
+        .open_libraries
+        .iter()
+        .position(|lib| lib.root == run.library);
+    let Some((index, open)) = index.map(|i| (i, &app.library.open_libraries[i])) else {
+        return Err(Translatable::new(ids::LIBRARY_COMMAND_LIBRARY_UNKNOWN)
+            .arg("library", run.library.display().to_string()));
+    };
+    if !open.tables.contains_key(&table) {
+        let mut tables: Vec<&str> = open.tables.keys().map(String::as_str).collect();
+        tables.sort_unstable();
+        return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_TABLE)
+            .arg("library", open.display_name.clone())
+            .arg("table", table)
+            .arg("tables", tables.join(", ")));
+    }
+    if let Some(taken) = pn_conflict(open, part, run.row_id) {
+        return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_PN_TAKEN)
+            .arg("part", part.to_string())
+            .arg("table", taken));
+    }
+    let class = class
+        .as_deref()
+        .map(str::trim)
+        .filter(|class| !class.is_empty())
+        .map_or_else(ComponentClass::generic, ComponentClass::new);
+    let built = build_component_row(&app.library, index, &table, part, class, None, None).map_err(
+        |error| {
+            Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
+                .arg("command", "library_add_row")
+                .arg("reason", error.to_string())
+        },
+    )?;
+    let mut row = built.row;
+    if let Some(text) = description {
+        row.description.clone_from(text);
+    }
+    row.primary_mpn = ManufacturerPart::draft(
+        manufacturer.clone().unwrap_or_default(),
+        mpn.clone().unwrap_or_default(),
+    );
+    row.content_hash = signex_library::hash_row_content(&row).map_err(|error| {
+        Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
+            .arg("command", "library_add_row")
+            .arg("reason", error.to_string())
+    })?;
+    let kind = WriteKind::RowCreated {
+        table: built.table.clone(),
+        row_id: built.row_id,
+        internal_pn: row.internal_pn.as_str().to_string(),
+        unbound: built.unbound.iter().map(|s| s.to_string()).collect(),
+        then: AfterRowCreated::Stay,
+    };
+    let shape = Shape::Added {
+        table: built.table.clone(),
+        row: Box::new(row.clone()),
+    };
+    let (write_table, row_id, message) = (built.table, built.row_id, built.commit_message);
+    let task = write_task(
+        &mut app.library,
+        &built.library_root,
+        kind,
+        move |adapter| {
+            adapter.insert_row(&write_table, row, &message)?;
+            // The revision the next edit of the row is checked against.
+            Ok(adapter.read_row(&write_table, row_id)?.server_revision)
+        },
+    );
+    Ok((task, shape))
+}
+
+fn remove_row_task(
+    app: &mut Signex,
+    run: &RowCommand,
+) -> Result<(Task<Message>, Shape), Translatable> {
+    let Some(row) = app.cached_row(run) else {
+        return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
+            .arg("command", "library_remove_row")
+            .arg("reason", run.part.clone()));
+    };
+    let base = run.revision.or(row.server_revision);
+    let (table, row_id) = (run.table.clone(), run.row_id);
+    let kind = WriteKind::RowDeleted {
+        table: table.clone(),
+        row_id,
+    };
+    let shape = Shape::Removed {
+        table: table.clone(),
+        row: Box::new(row),
+    };
+    let task = write_task(&mut app.library, &run.library, kind, move |adapter| {
+        adapter
+            .delete_row(&table, row_id, base, "delete row")
+            .map(|()| None)
+    });
+    Ok((task, shape))
+}
+
+fn edit_row_task(
+    app: &mut Signex,
+    run: &RowCommand,
+) -> Result<(Task<Message>, Shape), Translatable> {
+    let Some(mut row) = app.cached_row(run) else {
+        return Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
+            .arg("command", "library_set_row")
+            .arg("reason", run.part.clone()));
+    };
+    let change = app.row_change(run, &row)?;
+    change.apply(&mut row);
+    row.content_hash = signex_library::hash_row_content(&row).map_err(|error| {
+        Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
+            .arg("command", "library_set_row")
+            .arg("reason", error.to_string())
+    })?;
+    let patch_change = change.clone();
+    let patch: RowPatch = Box::new(move |stored| patch_change.apply(stored));
+    // A revision the caller read is the edit's base, so a row that moved
+    // on since, even by this app's own write, is refused as stale; left
+    // out, the edit is the browser's: built from the row the app holds.
+    let start = match run.revision {
+        Some(revision) => RowStart::FromStored {
+            base_revision: Some(revision),
+        },
+        None => RowStart::Full(Box::new(row.clone())),
+    };
+    let kind = WriteKind::RowCommand {
+        table: run.table.clone(),
+        row_id: run.row_id,
+        saved: Box::new(row.clone()),
+    };
+    let edit = RowEdit {
+        table: run.table.clone(),
+        row_id: run.row_id,
+        start,
+        patch: Some(patch),
+        assets: Vec::new(),
+        sim: None,
+        message: "edit row",
+    };
+    let shape = Shape::Edited {
+        table: run.table.clone(),
+        saved: Box::new(row),
+    };
+    Ok((
+        row_edit_task(&mut app.library, &run.library, kind, edit),
+        shape,
+    ))
+}
+
+fn row_change(app: &Signex, run: &RowCommand, row: &ComponentRow) -> Result<Change, Translatable> {
+    let invalid = |field: &str, reason: String| {
+        Translatable::new(ids::LIBRARY_COMMAND_ROW_VALUE)
+            .arg("field", field.to_string())
+            .arg("reason", reason)
+    };
+    let empty = |operand: &'static str| {
+        Translatable::new(ids::LIBRARY_COMMAND_ROW_EMPTY).arg("operand", operand)
+    };
+    match &run.request {
+        RowRequest::SetState(state) => Ok(Change::State(*state)),
+        RowRequest::SetPart { manufacturer, mpn } => Ok(Change::Part {
+            manufacturer: manufacturer.clone(),
+            mpn: mpn.clone(),
+        }),
+        RowRequest::SetField { field, value } => match field.as_str() {
+            "internal_pn" => {
+                let pn = value.trim();
+                if pn.is_empty() {
+                    return Err(empty("value"));
+                }
+                let clash = app
+                    .library
+                    .library_at(&run.library)
+                    .and_then(|open| pn_conflict(open, pn, run.row_id));
+                match clash {
+                    Some(table) => Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_PN_TAKEN)
+                        .arg("part", pn.to_string())
+                        .arg("table", table)),
+                    None => Ok(Change::PartNumber(pn.to_string())),
+                }
+            }
+            "class" => match value.trim() {
+                "" => Err(empty("value")),
+                class => Ok(Change::Class(class.to_string())),
+            },
+            "description" => Ok(Change::Description(value.clone())),
+            "manufacturer" => Ok(Change::Manufacturer(value.clone())),
+            "mpn" => Ok(Change::Mpn(value.clone())),
+            other => match other.strip_prefix("parameters.") {
+                Some(key) if !key.is_empty() => {
+                    let template = app.library.row_template(&run.library, row.class.as_str());
+                    let in_slot = param_commit::is_measurement_slot(template, key);
+                    param_commit::param_value_for_commit(row.parameters.get(key), value, in_slot)
+                        .map(|value| Change::Parameter(key.to_string(), value))
+                        .map_err(|refusal| {
+                            invalid(
+                                other,
+                                format!(
+                                    "it takes {}, and the stored value {} is kept",
+                                    refusal.expected, refusal.kept
+                                ),
+                            )
+                        })
+                }
+                _ => Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FIELD)
+                    .arg("field", other.to_string())),
+            },
+        },
+        RowRequest::Add { .. } | RowRequest::Remove => {
+            Err(Translatable::new(ids::LIBRARY_COMMAND_ROW_FIELD).arg("field", ""))
+        }
+    }
+}
+
+fn row_command_saved(
+    app: &mut Signex,
+    library_path: PathBuf,
+    table: String,
+    row_id: RowId,
+    saved: Box<ComponentRow>,
+    written: Option<Box<ComponentRow>>,
+    outcome: Result<Option<u64>, WriteFailure>,
+) -> Task<Message> {
+    let revision = match outcome {
+        Ok(revision) => revision,
+        Err(failure) => {
+            crate::diagnostics::log_warning(format!(
+                "Row {row_id} was not saved: {} (table {table}, {})",
+                failure.reason,
+                library_path.display()
+            ));
+            // The cache holds the revision the refusal was based on:
+            // read the rows again so a retry starts from what is stored.
+            let refresh = app.refresh_library_task(&library_path, RefreshFollowUp::Nothing);
+            app.sync_diagnostics_panel_ctx();
+            return refresh;
+        }
+    };
+    match written {
+        Some(row) => app.library.replace_cached_row(&library_path, &table, *row),
+        None => app
+            .library
+            .patch_cached_row(&library_path, &table, *saved, revision),
+    }
+    app.refresh_library_task(&library_path, RefreshFollowUp::CleanEditors(vec![row_id]))
 }

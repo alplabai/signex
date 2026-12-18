@@ -58,91 +58,7 @@ fn toast_said(i18n: &signex_i18n::I18n, cleared: &NetColorsCleared) -> signex_i1
 impl Signex {
     /// The palette body; see the module doc.
     pub(in crate::app::view) fn view_net_color_palette_body(&self) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let state = &self.ui_state.net_color_palette;
-        // The sheet's nets, derived once for the whole body.
-        let nets = self.palette_list();
-
-        // The shared dialog search field: the magnifier, then the input.
-        let filter = container(crate::styles::dialog_search_field(
-            t!(i18n, ids::DIALOG_NET_COLOR_FILTER),
-            state.filter.as_str(),
-            |s| net_message(NetColorMsg::FilterChanged(s)),
-            None,
-            tokens,
-        ))
-        .padding(iced::Padding {
-            top: SP.m,
-            right: SP.l,
-            bottom: SP.s,
-            left: SP.l,
-        });
-
-        let list: Element<'_, Message> = if nets.total == 0 {
-            container(crate::panels::empty_state_card(
-                tokens,
-                t!(i18n, ids::DIALOG_TITLE_NET_COLORS),
-                t!(i18n, ids::DIALOG_NET_COLOR_NO_NETS),
-                None,
-            ))
-            .padding([SP.s, SP.l])
-            .boxed()
-        } else {
-            let mut rows = column![].width(Length::Fill);
-            for net_row in nets.rows {
-                let open = state.chooser.as_deref() == Some(net_row.net.as_str());
-                let row_element = palette_row(&net_row, open, tokens);
-                rows = rows.push(if open {
-                    RowFlyout::new(row_element, self.chooser(&net_row))
-                        .on_outside_press(net_message(NetColorMsg::ChooserDismissed))
-                        .boxed()
-                } else {
-                    row_element
-                });
-            }
-            scrollable(container(rows).padding([SP.s, SP.m]))
-                .direction(crate::styles::thin_vertical())
-                .style(crate::styles::scrollbar_style(tokens))
-                .height(Length::Fill)
-                .boxed()
-        };
-
-        let has_colours = self
-            .document_state
-            .active_engine()
-            .is_some_and(|engine| !engine.document().net_colors.is_empty());
-        let footer = dialog_footer_split(
-            vec![dialog_button(
-                t!(i18n, ids::DIALOG_NET_COLOR_CLEAR_ALL),
-                DialogButtonKind::Link,
-                has_colours.then(|| net_message(NetColorMsg::ClearedAll)),
-                tokens,
-            )],
-            vec![
-                text(t!(i18n, ids::DIALOG_NET_COLOR_ROW_HINT))
-                    .size(TS.caption)
-                    .color(resolve(tokens).ink3)
-                    .boxed(),
-            ],
-        );
-
-        let card = container(column![filter, list, footer].height(Length::Fill))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed();
-        let card = match state.toast.as_ref() {
-            Some(toast) => self.with_clear_toast(card, toast),
-            None => card,
-        };
-        // Content-sized (mockup row 71): at most the size the window opens
-        // at, smaller when the window is, centred when it is larger.
-        let sized = container(card)
-            .width(Length::Fill.max(PALETTE_WIDTH))
-            .height(Length::Fill.max(palette_window_height(nets.total)));
-        container(sized).center(Length::Fill).boxed()
+        view_net_color_palette_body(self)
     }
 
     /// `card` with the Clear toast floating over the foot of its list, above
@@ -152,113 +68,221 @@ impl Signex {
         card: Element<'a, Message>,
         toast: &NetColorToast,
     ) -> Element<'a, Message> {
-        let layer = container(self.clear_toast(toast))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: SP.m,
-                bottom: crate::styles::dense_footer_height() + SP.m,
-                left: SP.m,
-            })
-            .align_y(iced::alignment::Vertical::Bottom)
-            .boxed();
-        stack(vec![card, layer]).boxed()
+        with_clear_toast(self, card, toast)
     }
 
     /// The toast after a Clear (mockup row 71): a check, what was cleared,
     /// and Undo with its shortcut while the clear is still the sheet's
     /// newest edit. The card is the shared toast's (#3350).
     fn clear_toast(&self, toast: &NetColorToast) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let undo = ToastAction {
-            label: t!(
-                i18n,
-                ids::DIALOG_NET_COLOR_TOAST_UNDO,
-                "undo" => crate::keymap::shown_in("Mod+Z", i18n)
-            ),
-            on_press: self
-                .net_color_toast_can_undo()
-                .then(|| net_message(NetColorMsg::ToastUndone)),
-        };
-        ToastCard::new(ToastTone::Done, toast_said(i18n, &toast.cleared))
-            .action(undo)
-            .width(Length::Fill)
-            .view(tokens)
+        clear_toast(self, toast)
     }
 
     /// The header subtitle: how many nets the active sheet labels.
     pub(crate) fn net_color_palette_subtitle(&self) -> String {
-        self.ui_state.i18n.message_plain(
-            ids::DIALOG_NET_COLOR_COUNT,
-            &[("count", Arg::from(self.palette_net_count()))],
-        )
+        net_color_palette_subtitle(self)
     }
 
     /// The chooser card of an open row: the ten colours, Custom… and Clear.
     fn chooser(&self, net_row: &PaletteRow) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let net = &net_row.net;
-        let mut swatches = row![].spacing(SP.s).align_y(Alignment::Center);
-        for (r, g, b) in CHOOSER_COLORS {
-            let color = signex_types::theme::Color::new(r, g, b, 255);
-            swatches = swatches.push(swatch_button(
-                Color::from_rgb8(r, g, b),
-                SWATCH,
-                SWATCH,
-                net_row.color == Some(color),
+        chooser(self, net_row)
+    }
+}
+
+fn view_net_color_palette_body(app: &Signex) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let state = &app.ui_state.net_color_palette;
+    // The sheet's nets, derived once for the whole body.
+    let nets = app.palette_list();
+
+    // The shared dialog search field: the magnifier, then the input.
+    let filter = container(crate::styles::dialog_search_field(
+        t!(i18n, ids::DIALOG_NET_COLOR_FILTER),
+        state.filter.as_str(),
+        |s| net_message(NetColorMsg::FilterChanged(s)),
+        None,
+        tokens,
+    ))
+    .padding(iced::Padding {
+        top: SP.m,
+        right: SP.l,
+        bottom: SP.s,
+        left: SP.l,
+    });
+
+    let list: Element<'_, Message> = if nets.total == 0 {
+        container(crate::panels::empty_state_card(
+            tokens,
+            t!(i18n, ids::DIALOG_TITLE_NET_COLORS),
+            t!(i18n, ids::DIALOG_NET_COLOR_NO_NETS),
+            None,
+        ))
+        .padding([SP.s, SP.l])
+        .boxed()
+    } else {
+        let mut rows = column![].width(Length::Fill);
+        for net_row in nets.rows {
+            let open = state.chooser.as_deref() == Some(net_row.net.as_str());
+            let row_element = palette_row(&net_row, open, tokens);
+            rows = rows.push(if open {
+                RowFlyout::new(row_element, app.chooser(&net_row))
+                    .on_outside_press(net_message(NetColorMsg::ChooserDismissed))
+                    .boxed()
+            } else {
+                row_element
+            });
+        }
+        scrollable(container(rows).padding([SP.s, SP.m]))
+            .direction(crate::styles::thin_vertical())
+            .style(crate::styles::scrollbar_style(tokens))
+            .height(Length::Fill)
+            .boxed()
+    };
+
+    let has_colours = app
+        .document_state
+        .active_engine()
+        .is_some_and(|engine| !engine.document().net_colors.is_empty());
+    let footer = dialog_footer_split(
+        vec![dialog_button(
+            t!(i18n, ids::DIALOG_NET_COLOR_CLEAR_ALL),
+            DialogButtonKind::Link,
+            has_colours.then(|| net_message(NetColorMsg::ClearedAll)),
+            tokens,
+        )],
+        vec![
+            text(t!(i18n, ids::DIALOG_NET_COLOR_ROW_HINT))
+                .size(TS.caption)
+                .color(resolve(tokens).ink3)
+                .boxed(),
+        ],
+    );
+
+    let card = container(column![filter, list, footer].height(Length::Fill))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(crate::styles::modal_card(tokens))
+        .clip(true)
+        .boxed();
+    let card = match state.toast.as_ref() {
+        Some(toast) => app.with_clear_toast(card, toast),
+        None => card,
+    };
+    // Content-sized (mockup row 71): at most the size the window opens
+    // at, smaller when the window is, centred when it is larger.
+    let sized = container(card)
+        .width(Length::Fill.max(PALETTE_WIDTH))
+        .height(Length::Fill.max(palette_window_height(nets.total)));
+    container(sized).center(Length::Fill).boxed()
+}
+
+fn with_clear_toast<'a>(
+    app: &'a Signex,
+    card: Element<'a, Message>,
+    toast: &NetColorToast,
+) -> Element<'a, Message> {
+    let layer = container(app.clear_toast(toast))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(iced::Padding {
+            top: 0.0,
+            right: SP.m,
+            bottom: crate::styles::dense_footer_height() + SP.m,
+            left: SP.m,
+        })
+        .align_y(iced::alignment::Vertical::Bottom)
+        .boxed();
+    stack(vec![card, layer]).boxed()
+}
+
+fn clear_toast<'app>(app: &'app Signex, toast: &NetColorToast) -> Element<'app, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let undo = ToastAction {
+        label: t!(
+            i18n,
+            ids::DIALOG_NET_COLOR_TOAST_UNDO,
+            "undo" => crate::keymap::shown_in("Mod+Z", i18n)
+        ),
+        on_press: app
+            .net_color_toast_can_undo()
+            .then(|| net_message(NetColorMsg::ToastUndone)),
+    };
+    ToastCard::new(ToastTone::Done, toast_said(i18n, &toast.cleared))
+        .action(undo)
+        .width(Length::Fill)
+        .view(tokens)
+}
+
+fn net_color_palette_subtitle(app: &Signex) -> String {
+    app.ui_state.i18n.message_plain(
+        ids::DIALOG_NET_COLOR_COUNT,
+        &[("count", Arg::from(app.palette_net_count()))],
+    )
+}
+
+fn chooser<'app>(app: &'app Signex, net_row: &PaletteRow) -> Element<'app, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let net = &net_row.net;
+    let mut swatches = row![].spacing(SP.s).align_y(Alignment::Center);
+    for (r, g, b) in CHOOSER_COLORS {
+        let color = signex_types::theme::Color::new(r, g, b, 255);
+        swatches = swatches.push(swatch_button(
+            Color::from_rgb8(r, g, b),
+            SWATCH,
+            SWATCH,
+            net_row.color == Some(color),
+            net_message(NetColorMsg::Set {
+                net: net.clone(),
+                color: Some(color),
+            }),
+            tokens,
+        ));
+    }
+    let actions = row![
+        dialog_icon_button(
+            crate::icons::icon_chrome_palette(GLYPH_THEME),
+            t!(i18n, ids::DIALOG_NET_COLOR_CUSTOM),
+            DialogButtonKind::Secondary,
+            Some(net_message(NetColorMsg::CustomOpenedFor(net.clone()))),
+            tokens,
+        ),
+        Space::new().width(Length::Fill),
+        dialog_button(
+            t!(i18n, ids::DIALOG_NET_COLOR_CLEAR),
+            DialogButtonKind::Link,
+            net_row.color.is_some().then(|| {
                 net_message(NetColorMsg::Set {
                     net: net.clone(),
-                    color: Some(color),
-                }),
-                tokens,
-            ));
-        }
-        let actions = row![
-            dialog_icon_button(
-                crate::icons::icon_chrome_palette(GLYPH_THEME),
-                t!(i18n, ids::DIALOG_NET_COLOR_CUSTOM),
-                DialogButtonKind::Secondary,
-                Some(net_message(NetColorMsg::CustomOpenedFor(net.clone()))),
-                tokens,
-            ),
-            Space::new().width(Length::Fill),
-            dialog_button(
-                t!(i18n, ids::DIALOG_NET_COLOR_CLEAR),
-                DialogButtonKind::Link,
-                net_row.color.is_some().then(|| {
-                    net_message(NetColorMsg::Set {
-                        net: net.clone(),
-                        color: None,
-                    })
-                }),
-                tokens,
-            ),
+                    color: None,
+                })
+            }),
+            tokens,
+        ),
+    ]
+    .align_y(Alignment::Center);
+    let surface = crate::styles::card(tokens);
+    let shadow = crate::styles::floating_shadow(tokens);
+    container(
+        column![
+            text(UserText::new(net.clone()))
+                .size(TS.caption)
+                .font(mono())
+                .color(resolve(tokens).ink3),
+            swatches,
+            actions,
         ]
-        .align_y(Alignment::Center);
-        let surface = crate::styles::card(tokens);
-        let shadow = crate::styles::floating_shadow(tokens);
-        container(
-            column![
-                text(UserText::new(net.clone()))
-                    .size(TS.caption)
-                    .font(mono())
-                    .color(resolve(tokens).ink3),
-                swatches,
-                actions,
-            ]
-            .spacing(SP.m),
-        )
-        .padding(SP.m)
-        .width(Length::Fixed(CHOOSER_WIDTH))
-        .style(move |theme: &Theme| container::Style {
-            shadow,
-            ..surface(theme)
-        })
-        .boxed()
-    }
+        .spacing(SP.m),
+    )
+    .padding(SP.m)
+    .width(Length::Fixed(CHOOSER_WIDTH))
+    .style(move |theme: &Theme| container::Style {
+        shadow,
+        ..surface(theme)
+    })
+    .boxed()
 }
 
 fn mono() -> iced::Font {

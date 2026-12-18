@@ -231,31 +231,7 @@ impl Signex {
     /// A press at `from` on a track, arc, area, string, dimension, drawing
     /// or room starts a drag of it. Whether it did.
     pub(super) fn start_item_drag(&mut self, path: &Path, from: Point, reach: f64) -> bool {
-        let Some(dragged) = self
-            .with_pcb_selection(|state, board| state.grab_items_for_drag(board, from, reach))
-            .flatten()
-        else {
-            return false;
-        };
-        let DraggedItems { items, rooms } = dragged;
-        let refused = (self.active_pcb()).and_then(|board| {
-            let zero = Point::new(0.0, 0.0);
-            move_commands(board, &items, &rooms, &BTreeSet::new(), zero).err()
-        });
-        let window = self.interaction_state.acting_window;
-        let mut carry = PcbCarry::new(CarryKind::Drag, path.to_path_buf(), window, BTreeSet::new());
-        carry.anchor = Some(from);
-        carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.board_corner_rule());
-        match refused {
-            Some(refusal) => refuse("Move", &refusal),
-            None => {
-                carry.items = items;
-                carry.rooms = rooms;
-            }
-        }
-        self.interaction_state.pcb_carry = Some(carry);
-        self.refresh_pcb_highlight();
-        true
+        start_item_drag(self, path, from, reach)
     }
 
     /// The offset of what `carry` holds for a pointer gone from `from` to
@@ -266,13 +242,7 @@ impl Signex {
         from: Point,
         to: Point,
     ) -> Option<Point> {
-        let board = self.active_pcb()?;
-        let skip = carry.snap_skip(board);
-        let mut points = item_points(board, &carry.items);
-        let rooms = board.rooms.iter().filter(|r| carry.rooms.contains(&r.uuid));
-        points.extend(rooms.flat_map(|r| r.outline.corners()));
-        let view = self.pcb_snap_view();
-        Some(item_carry_delta(board, &points, &skip, from, to, view))
+        item_drag_delta(self, carry, from, to)
     }
 
     /// A drag just started on a member of the selection carries all of it
@@ -284,48 +254,7 @@ impl Signex {
     /// offset, so a footprint drag does not build the preview at no offset
     /// first (#3957). A via or item drag still repaints in `start_*` before.
     pub(super) fn widen_drag_to_selection(&mut self) {
-        let Some(carry) = self
-            .live_carry(CarryKind::Drag)
-            .filter(|c| c.text.is_none() && (!c.carried().is_empty() || !c.rooms.is_empty()))
-            .cloned()
-        else {
-            return;
-        };
-        let Some(all) = self.with_pcb_selection(|state, _| state.selection_for_drag()) else {
-            return;
-        };
-        let inside = carry.footprints.is_subset(&all.footprints)
-            && carry.vias.is_subset(&all.vias)
-            && carry.items.is_subset(&all.rest.items)
-            && carry.rooms.is_subset(&all.rest.rooms);
-        let Some(board) = self.active_pcb().filter(|_| inside) else {
-            return;
-        };
-        let refused = selection_refusal(board, &all);
-        let via_tracks = !pcb_geom::tracks_on_vias(board, &all.vias).is_empty()
-            || !pcb_geom::arcs_on_vias(board, &all.vias).is_empty();
-        let corner = pcb_geom::stretch_rule(self.interaction_state.board_corner_rule());
-        let Some(carry) = self.interaction_state.pcb_carry.as_mut() else {
-            return;
-        };
-        carry.stretch_corner = corner;
-        match refused {
-            Some(refusal) => {
-                refuse("Move", &refusal);
-                carry.footprints.clear();
-                carry.vias.clear();
-                carry.items.clear();
-                carry.rooms.clear();
-                carry.via_tracks = false;
-            }
-            None => {
-                carry.footprints = all.footprints;
-                carry.vias = all.vias;
-                carry.items = all.rest.items;
-                carry.rooms = all.rest.rooms;
-                carry.via_tracks = via_tracks;
-            }
-        }
+        widen_drag_to_selection(self)
     }
 
     /// The offset of a mixed carry for a pointer gone from `from` to `to`:
@@ -337,46 +266,145 @@ impl Signex {
         from: Point,
         to: Point,
     ) -> Option<Point> {
-        let board = self.active_pcb()?;
-        let skip = carry.snap_skip(board);
-        let view = self.pcb_snap_view();
-        if !carry.footprints.is_empty() {
-            return Some(carry_delta(board, &carry.footprints, &skip, from, to, view));
-        }
-        if !carry.vias.is_empty() {
-            return Some(via_carry_delta(board, &carry.vias, &skip, from, to, view));
-        }
-        self.item_drag_delta(carry, from, to)
+        mixed_drag_delta(self, carry, from, to)
     }
 
     /// Release a mixed drag at `to`: everything it carries moves by one
     /// offset as one undo step.
     pub(super) fn drop_mixed_carry(&mut self, carry: &PcbCarry, from: Point, to: Point) {
-        let delta = self.mixed_drag_delta(carry, from, to);
-        self.drop_dragged(carry, delta);
+        drop_mixed_carry(self, carry, from, to)
     }
 
     /// Release an item drag at `to`: move what it carries, and stretch the
     /// tracks joined to a carried track's ends (#2513), as one step.
     pub(super) fn drop_item_carry(&mut self, carry: &PcbCarry, from: Point, to: Point) {
-        let delta = self.item_drag_delta(carry, from, to);
-        self.drop_dragged(carry, delta);
+        drop_item_carry(self, carry, from, to)
     }
 
     /// Move what `carry` holds by `delta` ([`drag_commands`]) as one step,
     /// logged as an offset move with its corner so a Replay rebuilds the
     /// same bent tracks (#2513).
     pub(super) fn drop_dragged(&mut self, carry: &PcbCarry, delta: Option<Point>) {
-        let built = delta.and_then(|delta| {
-            let board = self.active_pcb()?;
-            Some((delta, drag_commands(board, carry, delta, &mut app_ids())))
-        });
-        self.end_pcb_carry();
-        if let Some((delta, built)) = built {
-            let drop = drop_of_carry(carry, delta);
-            self.ui_state.command_replay.note_drop(drop);
-            self.run_placement("Move", built);
-            self.ui_state.command_replay.forget_board_marks();
+        drop_dragged(self, carry, delta)
+    }
+}
+
+fn start_item_drag(app: &mut Signex, path: &Path, from: Point, reach: f64) -> bool {
+    let Some(dragged) = app
+        .with_pcb_selection(|state, board| state.grab_items_for_drag(board, from, reach))
+        .flatten()
+    else {
+        return false;
+    };
+    let DraggedItems { items, rooms } = dragged;
+    let refused = (app.active_pcb()).and_then(|board| {
+        let zero = Point::new(0.0, 0.0);
+        move_commands(board, &items, &rooms, &BTreeSet::new(), zero).err()
+    });
+    let window = app.interaction_state.acting_window;
+    let mut carry = PcbCarry::new(CarryKind::Drag, path.to_path_buf(), window, BTreeSet::new());
+    carry.anchor = Some(from);
+    carry.stretch_corner = pcb_geom::stretch_rule(app.interaction_state.board_corner_rule());
+    match refused {
+        Some(refusal) => refuse("Move", &refusal),
+        None => {
+            carry.items = items;
+            carry.rooms = rooms;
         }
+    }
+    app.interaction_state.pcb_carry = Some(carry);
+    app.refresh_pcb_highlight();
+    true
+}
+
+fn item_drag_delta(app: &Signex, carry: &PcbCarry, from: Point, to: Point) -> Option<Point> {
+    let board = app.active_pcb()?;
+    let skip = carry.snap_skip(board);
+    let mut points = item_points(board, &carry.items);
+    let rooms = board.rooms.iter().filter(|r| carry.rooms.contains(&r.uuid));
+    points.extend(rooms.flat_map(|r| r.outline.corners()));
+    let view = app.pcb_snap_view();
+    Some(item_carry_delta(board, &points, &skip, from, to, view))
+}
+
+fn widen_drag_to_selection(app: &mut Signex) {
+    let Some(carry) = app
+        .live_carry(CarryKind::Drag)
+        .filter(|c| c.text.is_none() && (!c.carried().is_empty() || !c.rooms.is_empty()))
+        .cloned()
+    else {
+        return;
+    };
+    let Some(all) = app.with_pcb_selection(|state, _| state.selection_for_drag()) else {
+        return;
+    };
+    let inside = carry.footprints.is_subset(&all.footprints)
+        && carry.vias.is_subset(&all.vias)
+        && carry.items.is_subset(&all.rest.items)
+        && carry.rooms.is_subset(&all.rest.rooms);
+    let Some(board) = app.active_pcb().filter(|_| inside) else {
+        return;
+    };
+    let refused = selection_refusal(board, &all);
+    let via_tracks = !pcb_geom::tracks_on_vias(board, &all.vias).is_empty()
+        || !pcb_geom::arcs_on_vias(board, &all.vias).is_empty();
+    let corner = pcb_geom::stretch_rule(app.interaction_state.board_corner_rule());
+    let Some(carry) = app.interaction_state.pcb_carry.as_mut() else {
+        return;
+    };
+    carry.stretch_corner = corner;
+    match refused {
+        Some(refusal) => {
+            refuse("Move", &refusal);
+            carry.footprints.clear();
+            carry.vias.clear();
+            carry.items.clear();
+            carry.rooms.clear();
+            carry.via_tracks = false;
+        }
+        None => {
+            carry.footprints = all.footprints;
+            carry.vias = all.vias;
+            carry.items = all.rest.items;
+            carry.rooms = all.rest.rooms;
+            carry.via_tracks = via_tracks;
+        }
+    }
+}
+
+fn mixed_drag_delta(app: &Signex, carry: &PcbCarry, from: Point, to: Point) -> Option<Point> {
+    let board = app.active_pcb()?;
+    let skip = carry.snap_skip(board);
+    let view = app.pcb_snap_view();
+    if !carry.footprints.is_empty() {
+        return Some(carry_delta(board, &carry.footprints, &skip, from, to, view));
+    }
+    if !carry.vias.is_empty() {
+        return Some(via_carry_delta(board, &carry.vias, &skip, from, to, view));
+    }
+    app.item_drag_delta(carry, from, to)
+}
+
+fn drop_mixed_carry(app: &mut Signex, carry: &PcbCarry, from: Point, to: Point) {
+    let delta = app.mixed_drag_delta(carry, from, to);
+    app.drop_dragged(carry, delta);
+}
+
+fn drop_item_carry(app: &mut Signex, carry: &PcbCarry, from: Point, to: Point) {
+    let delta = app.item_drag_delta(carry, from, to);
+    app.drop_dragged(carry, delta);
+}
+
+fn drop_dragged(app: &mut Signex, carry: &PcbCarry, delta: Option<Point>) {
+    let built = delta.and_then(|delta| {
+        let board = app.active_pcb()?;
+        Some((delta, drag_commands(board, carry, delta, &mut app_ids())))
+    });
+    app.end_pcb_carry();
+    if let Some((delta, built)) = built {
+        let drop = drop_of_carry(carry, delta);
+        app.ui_state.command_replay.note_drop(drop);
+        app.run_placement("Move", built);
+        app.ui_state.command_replay.forget_board_marks();
     }
 }

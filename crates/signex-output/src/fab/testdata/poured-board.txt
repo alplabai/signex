@@ -1,0 +1,1418 @@
+=== fab-copper-l1-top.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Copper,L1,Top*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+%MOMM*%
+%TA.AperFunction,SMDPad,CuDef*%
+%ADD10R,1X1.2*%
+%TA.AperFunction,ComponentPad*%
+%ADD11C,1.6*%
+%TA.AperFunction,Conductor*%
+%ADD12C,0.25*%
+%TA.AperFunction,ViaPad*%
+%ADD13C,0.6*%
+%TD*%
+G75*
+%TO.N,VCC*%
+G36*
+G01*
+X12000000Y-4000000D02*
+X12000000Y-1000000D01*
+X19000000Y-1000000D01*
+X19000000Y-4000000D01*
+X12000000Y-4000000D01*
+G37*
+%LPC*%
+G36*
+X12300000Y-1300000D02*
+X12300000Y-2000000D01*
+X13000000Y-2000000D01*
+X13000000Y-1300000D01*
+X12300000Y-1300000D01*
+G37*
+G36*
+X12300000Y-2300000D02*
+X12300000Y-3000000D01*
+X13000000Y-3000000D01*
+X13000000Y-2300000D01*
+X12300000Y-2300000D01*
+G37*
+G36*
+X12300000Y-3300000D02*
+X12300000Y-3700000D01*
+X13000000Y-3700000D01*
+X13000000Y-3300000D01*
+X12300000Y-3300000D01*
+G37*
+G36*
+X13300000Y-1300000D02*
+X13300000Y-2000000D01*
+X14000000Y-2000000D01*
+X14000000Y-1300000D01*
+X13300000Y-1300000D01*
+G37*
+G36*
+X13300000Y-2300000D02*
+X13300000Y-3000000D01*
+X14000000Y-3000000D01*
+X14000000Y-2300000D01*
+X13300000Y-2300000D01*
+G37*
+G36*
+X13300000Y-3300000D02*
+X13300000Y-3700000D01*
+X14000000Y-3700000D01*
+X14000000Y-3300000D01*
+X13300000Y-3300000D01*
+G37*
+G36*
+X14300000Y-1300000D02*
+X14300000Y-2000000D01*
+X15000000Y-2000000D01*
+X15000000Y-1300000D01*
+X14300000Y-1300000D01*
+G37*
+G36*
+X14300000Y-2300000D02*
+X14300000Y-3000000D01*
+X15000000Y-3000000D01*
+X15000000Y-2300000D01*
+X14300000Y-2300000D01*
+G37*
+G36*
+X14300000Y-3300000D02*
+X14300000Y-3700000D01*
+X15000000Y-3700000D01*
+X15000000Y-3300000D01*
+X14300000Y-3300000D01*
+G37*
+G36*
+X15300000Y-1300000D02*
+X15300000Y-2000000D01*
+X16000000Y-2000000D01*
+X16000000Y-1300000D01*
+X15300000Y-1300000D01*
+G37*
+G36*
+X15300000Y-2300000D02*
+X15300000Y-3000000D01*
+X16000000Y-3000000D01*
+X16000000Y-2300000D01*
+X15300000Y-2300000D01*
+G37*
+G36*
+X15300000Y-3300000D02*
+X15300000Y-3700000D01*
+X16000000Y-3700000D01*
+X16000000Y-3300000D01*
+X15300000Y-3300000D01*
+G37*
+G36*
+X16300000Y-1300000D02*
+X16300000Y-2000000D01*
+X17000000Y-2000000D01*
+X17000000Y-1300000D01*
+X16300000Y-1300000D01*
+G37*
+G36*
+X16300000Y-2300000D02*
+X16300000Y-3000000D01*
+X17000000Y-3000000D01*
+X17000000Y-2300000D01*
+X16300000Y-2300000D01*
+G37*
+G36*
+X16300000Y-3300000D02*
+X16300000Y-3700000D01*
+X17000000Y-3700000D01*
+X17000000Y-3300000D01*
+X16300000Y-3300000D01*
+G37*
+G36*
+X17300000Y-1300000D02*
+X17300000Y-2000000D01*
+X18000000Y-2000000D01*
+X18000000Y-1300000D01*
+X17300000Y-1300000D01*
+G37*
+G36*
+X17300000Y-2300000D02*
+X17300000Y-3000000D01*
+X18000000Y-3000000D01*
+X18000000Y-2300000D01*
+X17300000Y-2300000D01*
+G37*
+G36*
+X17300000Y-3300000D02*
+X17300000Y-3700000D01*
+X18000000Y-3700000D01*
+X18000000Y-3300000D01*
+X17300000Y-3300000D01*
+G37*
+G36*
+X18300000Y-1300000D02*
+X18300000Y-2000000D01*
+X18700000Y-2000000D01*
+X18700000Y-1300000D01*
+X18300000Y-1300000D01*
+G37*
+G36*
+X18300000Y-2300000D02*
+X18300000Y-3000000D01*
+X18700000Y-3000000D01*
+X18700000Y-2300000D01*
+X18300000Y-2300000D01*
+G37*
+G36*
+X18300000Y-3300000D02*
+X18300000Y-3700000D01*
+X18700000Y-3700000D01*
+X18700000Y-3300000D01*
+X18300000Y-3300000D01*
+G37*
+%LPD*%
+%TD*%
+%TO.N,GND*%
+G36*
+X1000000Y-8500000D02*
+X3000000Y-8500000D01*
+X3000000Y-9500000D01*
+X1000000Y-9500000D01*
+X1000000Y-8500000D01*
+G37*
+%TD*%
+%TO.N,GND*%
+%TO.P,R1,1*%
+%TO.C,R1*%
+D10*
+X4000000Y-5000000D03*
+%TD*%
+%TO.N,VCC*%
+%TO.P,R1,2*%
+%TO.C,R1*%
+X6000000Y-5000000D03*
+%TD*%
+%TO.N,GND*%
+%TO.P,J1,1*%
+%TO.C,J1*%
+D11*
+X10000000Y-8000000D03*
+%TD*%
+%TO.N,VCC*%
+D12*
+X6000000Y-5000000D02*
+X15000000Y-5000000D01*
+%TD*%
+%TO.N,VCC*%
+D13*
+X15000000Y-5000000D03*
+%TD*%
+M02*
+=== fab-copper-l2-bottom.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Copper,L2,Bot*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+%MOMM*%
+%TA.AperFunction,ComponentPad*%
+%ADD10C,1.6*%
+%TA.AperFunction,ViaPad*%
+%ADD11C,0.6*%
+%TD*%
+G75*
+%TO.N,GND*%
+G36*
+G01*
+X0Y-10000000D02*
+X0Y0D01*
+X20000000Y0D01*
+X20000000Y-10000000D01*
+X0Y-10000000D01*
+G37*
+%LPC*%
+G36*
+X14397094Y-5000000D02*
+X14408679Y-5117621D01*
+X14442987Y-5230722D01*
+X14498702Y-5334957D01*
+X14573681Y-5426319D01*
+X14665043Y-5501298D01*
+X14769278Y-5557013D01*
+X14882379Y-5591321D01*
+X15000000Y-5602906D01*
+X15117621Y-5591321D01*
+X15230722Y-5557013D01*
+X15334957Y-5501298D01*
+X15426319Y-5426319D01*
+X15501298Y-5334957D01*
+X15557013Y-5230722D01*
+X15591321Y-5117621D01*
+X15602906Y-5000000D01*
+X15591321Y-4882379D01*
+X15557013Y-4769278D01*
+X15501298Y-4665043D01*
+X15426319Y-4573681D01*
+X15334957Y-4498702D01*
+X15230722Y-4442987D01*
+X15117621Y-4408679D01*
+X15000000Y-4397094D01*
+X14882379Y-4408679D01*
+X14769278Y-4442987D01*
+X14665043Y-4498702D01*
+X14573681Y-4573681D01*
+X14498702Y-4665043D01*
+X14442987Y-4769278D01*
+X14408679Y-4882379D01*
+X14397094Y-5000000D01*
+G37*
+%LPD*%
+%TD*%
+%TO.N,GND*%
+%TO.P,J1,1*%
+%TO.C,J1*%
+D10*
+X10000000Y-8000000D03*
+%TD*%
+%TO.N,VCC*%
+D11*
+X15000000Y-5000000D03*
+%TD*%
+M02*
+=== fab-soldermask-top.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Soldermask,Top*%
+%TF.FilePolarity,Negative*%
+%FSLAX46Y46*%
+%MOMM*%
+%TA.AperFunction,Other,PadOpening*%
+%ADD10R,1X1.2*%
+%TA.AperFunction,Other,PadOpening*%
+%ADD11C,1.6*%
+%TD*%
+G75*
+D10*
+X4000000Y-5000000D03*
+X6000000Y-5000000D03*
+D11*
+X10000000Y-8000000D03*
+M02*
+=== fab-soldermask-bottom.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Soldermask,Bot*%
+%TF.FilePolarity,Negative*%
+%FSLAX46Y46*%
+%MOMM*%
+%TA.AperFunction,Other,PadOpening*%
+%ADD10C,1.6*%
+%TD*%
+G75*
+D10*
+X10000000Y-8000000D03*
+M02*
+=== fab-paste-top.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Paste,Top*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+%MOMM*%
+%TA.AperFunction,Other,PadOpening*%
+%ADD10R,1X1.2*%
+%TD*%
+G75*
+D10*
+X4000000Y-5000000D03*
+X6000000Y-5000000D03*
+M02*
+=== fab-profile.gbr
+%TF.GenerationSoftware,Alp Lab,Signex*%
+%TF.FileFunction,Profile,NP*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+%MOMM*%
+%TA.AperFunction,Profile*%
+%ADD10C,0.1*%
+%TD*%
+G75*
+D10*
+X0Y0D02*
+G01*
+X20000000Y0D01*
+X20000000Y-10000000D01*
+X0Y-10000000D01*
+X0Y0D01*
+M02*
+=== fab-ipc2581.xml
+<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content roleRef="Owner">
+    <FunctionMode mode="USERDEF"/>
+    <StepRef name="fab"/>
+    <LayerRef name="TopSilkscreen"/>
+    <LayerRef name="TopPaste"/>
+    <LayerRef name="TopSolderMask"/>
+    <LayerRef name="L1"/>
+    <LayerRef name="Dielectric1"/>
+    <LayerRef name="L2"/>
+    <LayerRef name="BottomSolderMask"/>
+    <LayerRef name="BottomPaste"/>
+    <LayerRef name="BottomSilkscreen"/>
+    <LayerRef name="EdgeCuts"/>
+    <LayerRef name="Drill_PTH"/>
+    <BomRef name="fab_BOM"/>
+    <DictionaryStandard units="MILLIMETER">
+      <EntryStandard id="CIRCLE_0.6">
+        <Circle diameter="0.6"/>
+      </EntryStandard>
+      <EntryStandard id="CIRCLE_1.6">
+        <Circle diameter="1.6"/>
+      </EntryStandard>
+      <EntryStandard id="RECT_1x1.2">
+        <RectCenter width="1" height="1.2"/>
+      </EntryStandard>
+    </DictionaryStandard>
+  </Content>
+  <LogisticHeader>
+    <Role id="Owner" roleFunction="SENDER"/>
+    <Enterprise id="Signex" code="NONE"/>
+    <Person name="Signex" enterpriseRef="Signex" roleRef="Owner"/>
+  </LogisticHeader>
+  <HistoryRecord number="1" origination="1970-01-01T00:00:00Z" software="Signex" lastChange="1970-01-01T00:00:00Z">
+    <FileRevision fileRevisionId="1" comment="">
+      <SoftwarePackage name="Signex" vendor="Alp Lab" revision="1">
+        <Certification certificationStatus="SELFTEST"/>
+      </SoftwarePackage>
+    </FileRevision>
+  </HistoryRecord>
+  <Bom name="fab_BOM">
+    <BomHeader assembly="fab" revision="1">
+      <StepRef name="fab"/>
+    </BomHeader>
+    <BomItem OEMDesignNumberRef="10k|R_0603" quantity="1" category="ELECTRICAL">
+      <RefDes name="R1" packageRef="R_0603" populate="true" layerRef="L1"/>
+      <Characteristics category="ELECTRICAL"/>
+    </BomItem>
+    <BomItem OEMDesignNumberRef="CONN|PIN_1" quantity="1" category="ELECTRICAL">
+      <RefDes name="J1" packageRef="PIN_1" populate="true" layerRef="L1"/>
+      <Characteristics category="ELECTRICAL"/>
+    </BomItem>
+  </Bom>
+  <Ecad name="fab">
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="TopSilkscreen" layerFunction="LEGEND" side="TOP" polarity="POSITIVE"/>
+      <Layer name="TopPaste" layerFunction="SOLDERPASTE" side="TOP" polarity="POSITIVE"/>
+      <Layer name="TopSolderMask" layerFunction="SOLDERMASK" side="TOP" polarity="POSITIVE"/>
+      <Layer name="L1" layerFunction="SIGNAL" side="TOP" polarity="POSITIVE"/>
+      <Layer name="Dielectric1" layerFunction="DIELCORE" side="INTERNAL" polarity="POSITIVE"/>
+      <Layer name="L2" layerFunction="SIGNAL" side="BOTTOM" polarity="POSITIVE"/>
+      <Layer name="BottomSolderMask" layerFunction="SOLDERMASK" side="BOTTOM" polarity="POSITIVE"/>
+      <Layer name="BottomPaste" layerFunction="SOLDERPASTE" side="BOTTOM" polarity="POSITIVE"/>
+      <Layer name="BottomSilkscreen" layerFunction="LEGEND" side="BOTTOM" polarity="POSITIVE"/>
+      <Layer name="EdgeCuts" layerFunction="BOARD_OUTLINE" side="ALL" polarity="POSITIVE"/>
+      <Layer name="Drill_PTH" layerFunction="DRILL" side="ALL" polarity="POSITIVE">
+        <Span fromLayer="L1" toLayer="L2"/>
+      </Layer>
+      <Stackup name="Primary" overallThickness="1.6" tolPlus="0" tolMinus="0" whereMeasured="METAL" stackupStatus="PROPOSED">
+        <StackupGroup name="Primary" thickness="1.6" tolPlus="0" tolMinus="0">
+          <StackupLayer layerOrGroupRef="TopSilkscreen" thickness="0" tolPlus="0" tolMinus="0" sequence="1"/>
+          <StackupLayer layerOrGroupRef="TopPaste" thickness="0" tolPlus="0" tolMinus="0" sequence="2"/>
+          <StackupLayer layerOrGroupRef="TopSolderMask" thickness="0.01" tolPlus="0" tolMinus="0" sequence="3"/>
+          <StackupLayer layerOrGroupRef="L1" thickness="0.035" tolPlus="0" tolMinus="0" sequence="4"/>
+          <StackupLayer layerOrGroupRef="Dielectric1" thickness="1.51" tolPlus="0" tolMinus="0" sequence="5"/>
+          <StackupLayer layerOrGroupRef="L2" thickness="0.035" tolPlus="0" tolMinus="0" sequence="6"/>
+          <StackupLayer layerOrGroupRef="BottomSolderMask" thickness="0.01" tolPlus="0" tolMinus="0" sequence="7"/>
+          <StackupLayer layerOrGroupRef="BottomPaste" thickness="0" tolPlus="0" tolMinus="0" sequence="8"/>
+          <StackupLayer layerOrGroupRef="BottomSilkscreen" thickness="0" tolPlus="0" tolMinus="0" sequence="9"/>
+        </StackupGroup>
+      </Stackup>
+      <Step name="fab">
+        <Datum x="0" y="0"/>
+        <Profile>
+          <Polygon>
+            <PolyBegin x="0" y="0"/>
+            <PolyStepSegment x="20" y="0"/>
+            <PolyStepSegment x="20" y="-10"/>
+            <PolyStepSegment x="0" y="-10"/>
+            <PolyStepSegment x="0" y="0"/>
+          </Polygon>
+        </Profile>
+        <Package name="R_0603" type="OTHER" pinOne="1" pinOneOrientation="OTHER">
+          <Outline>
+            <Polygon>
+              <PolyBegin x="-1.6" y="-0.6"/>
+              <PolyStepSegment x="1.6" y="-0.6"/>
+              <PolyStepSegment x="1.6" y="0.6"/>
+              <PolyStepSegment x="-1.6" y="0.6"/>
+              <PolyStepSegment x="-1.6" y="-0.6"/>
+            </Polygon>
+            <LineDesc lineEnd="ROUND" lineWidth="0"/>
+          </Outline>
+          <Pin number="1" type="SURFACE" electricalType="ELECTRICAL">
+            <Location x="-1" y="0"/>
+            <StandardPrimitiveRef id="RECT_1x1.2"/>
+          </Pin>
+          <Pin number="2" type="SURFACE" electricalType="ELECTRICAL">
+            <Location x="1" y="0"/>
+            <StandardPrimitiveRef id="RECT_1x1.2"/>
+          </Pin>
+        </Package>
+        <Package name="PIN_1" type="OTHER" pinOne="1" pinOneOrientation="OTHER">
+          <Outline>
+            <Polygon>
+              <PolyBegin x="-0.8" y="-0.8"/>
+              <PolyStepSegment x="0.8" y="-0.8"/>
+              <PolyStepSegment x="0.8" y="0.8"/>
+              <PolyStepSegment x="-0.8" y="0.8"/>
+              <PolyStepSegment x="-0.8" y="-0.8"/>
+            </Polygon>
+            <LineDesc lineEnd="ROUND" lineWidth="0"/>
+          </Outline>
+          <Pin number="1" type="THRU" electricalType="ELECTRICAL">
+            <Location x="0" y="0"/>
+            <StandardPrimitiveRef id="CIRCLE_1.6"/>
+          </Pin>
+        </Package>
+        <Component refDes="R1" packageRef="R_0603" part="10k|R_0603" layerRef="L1" mountType="SMT">
+          <Location x="5" y="-5"/>
+        </Component>
+        <Component refDes="J1" packageRef="PIN_1" part="CONN|PIN_1" layerRef="L1" mountType="THMT">
+          <Location x="10" y="-8"/>
+        </Component>
+        <LogicalNet name="GND">
+          <PinRef componentRef="J1" pin="1"/>
+          <PinRef componentRef="R1" pin="1"/>
+        </LogicalNet>
+        <LogicalNet name="VCC">
+          <PinRef componentRef="R1" pin="2"/>
+        </LogicalNet>
+        <LayerFeature layerRef="TopPaste">
+          <Set padUsage="MASK">
+            <Pad>
+              <Location x="4" y="-5"/>
+              <StandardPrimitiveRef id="RECT_1x1.2"/>
+            </Pad>
+          </Set>
+          <Set padUsage="MASK">
+            <Pad>
+              <Location x="6" y="-5"/>
+              <StandardPrimitiveRef id="RECT_1x1.2"/>
+            </Pad>
+          </Set>
+        </LayerFeature>
+        <LayerFeature layerRef="TopSolderMask">
+          <Set padUsage="MASK">
+            <Pad>
+              <Location x="4" y="-5"/>
+              <StandardPrimitiveRef id="RECT_1x1.2"/>
+            </Pad>
+          </Set>
+          <Set padUsage="MASK">
+            <Pad>
+              <Location x="6" y="-5"/>
+              <StandardPrimitiveRef id="RECT_1x1.2"/>
+            </Pad>
+          </Set>
+          <Set padUsage="MASK">
+            <Pad>
+              <Location x="10" y="-8"/>
+              <StandardPrimitiveRef id="CIRCLE_1.6"/>
+            </Pad>
+          </Set>
+        </LayerFeature>
+        <LayerFeature layerRef="L1">
+          <Set net="VCC">
+            <Features>
+              <Location x="0" y="0"/>
+              <Contour>
+                <Polygon>
+                  <PolyBegin x="12" y="-4"/>
+                  <PolyStepSegment x="12" y="-1"/>
+                  <PolyStepSegment x="19" y="-1"/>
+                  <PolyStepSegment x="19" y="-4"/>
+                  <PolyStepSegment x="12" y="-4"/>
+                </Polygon>
+                <Cutout>
+                  <PolyBegin x="12.3" y="-1.3"/>
+                  <PolyStepSegment x="12.3" y="-2"/>
+                  <PolyStepSegment x="13" y="-2"/>
+                  <PolyStepSegment x="13" y="-1.3"/>
+                  <PolyStepSegment x="12.3" y="-1.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="12.3" y="-2.3"/>
+                  <PolyStepSegment x="12.3" y="-3"/>
+                  <PolyStepSegment x="13" y="-3"/>
+                  <PolyStepSegment x="13" y="-2.3"/>
+                  <PolyStepSegment x="12.3" y="-2.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="12.3" y="-3.3"/>
+                  <PolyStepSegment x="12.3" y="-3.7"/>
+                  <PolyStepSegment x="13" y="-3.7"/>
+                  <PolyStepSegment x="13" y="-3.3"/>
+                  <PolyStepSegment x="12.3" y="-3.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="13.3" y="-1.3"/>
+                  <PolyStepSegment x="13.3" y="-2"/>
+                  <PolyStepSegment x="14" y="-2"/>
+                  <PolyStepSegment x="14" y="-1.3"/>
+                  <PolyStepSegment x="13.3" y="-1.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="13.3" y="-2.3"/>
+                  <PolyStepSegment x="13.3" y="-3"/>
+                  <PolyStepSegment x="14" y="-3"/>
+                  <PolyStepSegment x="14" y="-2.3"/>
+                  <PolyStepSegment x="13.3" y="-2.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="13.3" y="-3.3"/>
+                  <PolyStepSegment x="13.3" y="-3.7"/>
+                  <PolyStepSegment x="14" y="-3.7"/>
+                  <PolyStepSegment x="14" y="-3.3"/>
+                  <PolyStepSegment x="13.3" y="-3.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="14.3" y="-1.3"/>
+                  <PolyStepSegment x="14.3" y="-2"/>
+                  <PolyStepSegment x="15" y="-2"/>
+                  <PolyStepSegment x="15" y="-1.3"/>
+                  <PolyStepSegment x="14.3" y="-1.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="14.3" y="-2.3"/>
+                  <PolyStepSegment x="14.3" y="-3"/>
+                  <PolyStepSegment x="15" y="-3"/>
+                  <PolyStepSegment x="15" y="-2.3"/>
+                  <PolyStepSegment x="14.3" y="-2.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="14.3" y="-3.3"/>
+                  <PolyStepSegment x="14.3" y="-3.7"/>
+                  <PolyStepSegment x="15" y="-3.7"/>
+                  <PolyStepSegment x="15" y="-3.3"/>
+                  <PolyStepSegment x="14.3" y="-3.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="15.3" y="-1.3"/>
+                  <PolyStepSegment x="15.3" y="-2"/>
+                  <PolyStepSegment x="16" y="-2"/>
+                  <PolyStepSegment x="16" y="-1.3"/>
+                  <PolyStepSegment x="15.3" y="-1.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="15.3" y="-2.3"/>
+                  <PolyStepSegment x="15.3" y="-3"/>
+                  <PolyStepSegment x="16" y="-3"/>
+                  <PolyStepSegment x="16" y="-2.3"/>
+                  <PolyStepSegment x="15.3" y="-2.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="15.3" y="-3.3"/>
+                  <PolyStepSegment x="15.3" y="-3.7"/>
+                  <PolyStepSegment x="16" y="-3.7"/>
+                  <PolyStepSegment x="16" y="-3.3"/>
+                  <PolyStepSegment x="15.3" y="-3.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="16.3" y="-1.3"/>
+                  <PolyStepSegment x="16.3" y="-2"/>
+                  <PolyStepSegment x="17" y="-2"/>
+                  <PolyStepSegment x="17" y="-1.3"/>
+                  <PolyStepSegment x="16.3" y="-1.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="16.3" y="-2.3"/>
+                  <PolyStepSegment x="16.3" y="-3"/>
+                  <PolyStepSegment x="17" y="-3"/>
+                  <PolyStepSegment x="17" y="-2.3"/>
+                  <PolyStepSegment x="16.3" y="-2.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="16.3" y="-3.3"/>
+                  <PolyStepSegment x="16.3" y="-3.7"/>
+                  <PolyStepSegment x="17" y="-3.7"/>
+                  <PolyStepSegment x="17" y="-3.3"/>
+                  <PolyStepSegment x="16.3" y="-3.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="17.3" y="-1.3"/>
+                  <PolyStepSegment x="17.3" y="-2"/>
+                  <PolyStepSegment x="18" y="-2"/>
+                  <PolyStepSegment x="18" y="-1.3"/>
+                  <PolyStepSegment x="17.3" y="-1.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="17.3" y="-2.3"/>
+                  <PolyStepSegment x="17.3" y="-3"/>
+                  <PolyStepSegment x="18" y="-3"/>
+                  <PolyStepSegment x="18" y="-2.3"/>
+                  <PolyStepSegment x="17.3" y="-2.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="17.3" y="-3.3"/>
+                  <PolyStepSegment x="17.3" y="-3.7"/>
+                  <PolyStepSegment x="18" y="-3.7"/>
+                  <PolyStepSegment x="18" y="-3.3"/>
+                  <PolyStepSegment x="17.3" y="-3.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="18.3" y="-1.3"/>
+                  <PolyStepSegment x="18.3" y="-2"/>
+                  <PolyStepSegment x="18.7" y="-2"/>
+                  <PolyStepSegment x="18.7" y="-1.3"/>
+                  <PolyStepSegment x="18.3" y="-1.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="18.3" y="-2.3"/>
+                  <PolyStepSegment x="18.3" y="-3"/>
+                  <PolyStepSegment x="18.7" y="-3"/>
+                  <PolyStepSegment x="18.7" y="-2.3"/>
+                  <PolyStepSegment x="18.3" y="-2.3"/>
+                </Cutout>
+                <Cutout>
+                  <PolyBegin x="18.3" y="-3.3"/>
+                  <PolyStepSegment x="18.3" y="-3.7"/>
+                  <PolyStepSegment x="18.7" y="-3.7"/>
+                  <PolyStepSegment x="18.7" y="-3.3"/>
+                  <PolyStepSegment x="18.3" y="-3.3"/>
+                </Cutout>
+              </Contour>
+            </Features>
+          </Set>
+          <Set net="GND">
+            <Features>
+              <Location x="0" y="0"/>
+              <Contour>
+                <Polygon>
+                  <PolyBegin x="1" y="-8.5"/>
+                  <PolyStepSegment x="3" y="-8.5"/>
+                  <PolyStepSegment x="3" y="-9.5"/>
+                  <PolyStepSegment x="1" y="-9.5"/>
+                  <PolyStepSegment x="1" y="-8.5"/>
+                </Polygon>
+              </Contour>
+            </Features>
+          </Set>
+          <Set net="GND" padUsage="TERMINATION">
+            <Pad>
+              <Location x="4" y="-5"/>
+              <StandardPrimitiveRef id="RECT_1x1.2"/>
+              <PinRef componentRef="R1" pin="1"/>
+            </Pad>
+          </Set>
+          <Set net="VCC" padUsage="TERMINATION">
+            <Pad>
+              <Location x="6" y="-5"/>
+              <StandardPrimitiveRef id="RECT_1x1.2"/>
+              <PinRef componentRef="R1" pin="2"/>
+            </Pad>
+          </Set>
+          <Set net="GND" padUsage="TERMINATION">
+            <Pad>
+              <Location x="10" y="-8"/>
+              <StandardPrimitiveRef id="CIRCLE_1.6"/>
+              <PinRef componentRef="J1" pin="1"/>
+            </Pad>
+          </Set>
+          <Set net="VCC">
+            <Features>
+              <Location x="0" y="0"/>
+              <Polyline>
+                <PolyBegin x="6" y="-5"/>
+                <PolyStepSegment x="15" y="-5"/>
+                <LineDesc lineEnd="ROUND" lineWidth="0.25"/>
+              </Polyline>
+            </Features>
+          </Set>
+          <Set net="VCC" padUsage="VIA">
+            <Pad>
+              <Location x="15" y="-5"/>
+              <StandardPrimitiveRef id="CIRCLE_0.6"/>
+            </Pad>
+          </Set>
+        </LayerFeature>
+        <LayerFeature layerRef="L2">
+          <Set net="GND">
+            <Features>
+              <Location x="0" y="0"/>
+              <Contour>
+                <Polygon>
+                  <PolyBegin x="0" y="-10"/>
+                  <PolyStepSegment x="0" y="0"/>
+                  <PolyStepSegment x="20" y="0"/>
+                  <PolyStepSegment x="20" y="-10"/>
+                  <PolyStepSegment x="0" y="-10"/>
+                </Polygon>
+                <Cutout>
+                  <PolyBegin x="14.397094" y="-5"/>
+                  <PolyStepSegment x="14.408679" y="-5.117621"/>
+                  <PolyStepSegment x="14.442987" y="-5.230722"/>
+                  <PolyStepSegment x="14.498702" y="-5.334957"/>
+                  <PolyStepSegment x="14.573681" y="-5.426319"/>
+                  <PolyStepSegment x="14.665043" y="-5.501298"/>
+                  <PolyStepSegment x="14.769278" y="-5.557013"/>
+                  <PolyStepSegment x="14.882379" y="-5.591321"/>
+                  <PolyStepSegment x="15" y="-5.602906"/>
+                  <PolyStepSegment x="15.117621" y="-5.591321"/>
+                  <PolyStepSegment x="15.230722" y="-5.557013"/>
+                  <PolyStepSegment x="15.334957" y="-5.501298"/>
+                  <PolyStepSegment x="15.426319" y="-5.426319"/>
+                  <PolyStepSegment x="15.501298" y="-5.334957"/>
+                  <PolyStepSegment x="15.557013" y="-5.230722"/>
+                  <PolyStepSegment x="15.591321" y="-5.117621"/>
+                  <PolyStepSegment x="15.602906" y="-5"/>
+                  <PolyStepSegment x="15.591321" y="-4.882379"/>
+                  <PolyStepSegment x="15.557013" y="-4.769278"/>
+                  <PolyStepSegment x="15.501298" y="-4.665043"/>
+                  <PolyStepSegment x="15.426319" y="-4.573681"/>
+                  <PolyStepSegment x="15.334957" y="-4.498702"/>
+                  <PolyStepSegment x="15.230722" y="-4.442987"/>
+                  <PolyStepSegment x="15.117621" y="-4.408679"/>
+                  <PolyStepSegment x="15" y="-4.397094"/>
+                  <PolyStepSegment x="14.882379" y="-4.408679"/>
+                  <PolyStepSegment x="14.769278" y="-4.442987"/>
+                  <PolyStepSegment x="14.665043" y="-4.498702"/>
+                  <PolyStepSegment x="14.573681" y="-4.573681"/>
+                  <PolyStepSegment x="14.498702" y="-4.665043"/>
+                  <PolyStepSegment x="14.442987" y="-4.769278"/>
+                  <PolyStepSegment x="14.408679" y="-4.882379"/>
+                  <PolyStepSegment x="14.397094" y="-5"/>
+                </Cutout>
+              </Contour>
+            </Features>
+          </Set>
+          <Set net="GND" padUsage="TERMINATION">
+            <Pad>
+              <Location x="10" y="-8"/>
+              <StandardPrimitiveRef id="CIRCLE_1.6"/>
+              <PinRef componentRef="J1" pin="1"/>
+            </Pad>
+          </Set>
+          <Set net="VCC" padUsage="VIA">
+            <Pad>
+              <Location x="15" y="-5"/>
+              <StandardPrimitiveRef id="CIRCLE_0.6"/>
+            </Pad>
+          </Set>
+        </LayerFeature>
+        <LayerFeature layerRef="BottomSolderMask">
+          <Set padUsage="MASK">
+            <Pad>
+              <Location x="10" y="-8"/>
+              <StandardPrimitiveRef id="CIRCLE_1.6"/>
+            </Pad>
+          </Set>
+        </LayerFeature>
+        <LayerFeature layerRef="EdgeCuts">
+          <Set>
+            <Features>
+              <Location x="0" y="0"/>
+              <Polyline>
+                <PolyBegin x="0" y="0"/>
+                <PolyStepSegment x="20" y="0"/>
+                <PolyStepSegment x="20" y="-10"/>
+                <PolyStepSegment x="0" y="-10"/>
+                <PolyStepSegment x="0" y="0"/>
+                <LineDesc lineEnd="ROUND" lineWidth="0.1"/>
+              </Polyline>
+            </Features>
+          </Set>
+        </LayerFeature>
+        <LayerFeature layerRef="Drill_PTH">
+          <Set plate="true">
+            <Hole name="H1" diameter="0.8" platingStatus="PLATED" plusTol="0" minusTol="0" x="10" y="-8"/>
+            <Hole name="H2" diameter="0.3" platingStatus="PLATED" plusTol="0" minusTol="0" x="15" y="-5"/>
+          </Set>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Ecad>
+</IPC-2581>
+=== fab-odb/fab/matrix/matrix
+UNITS=MM
+STEP {
+   COL=1
+   NAME=pcb
+}
+LAYER {
+   ROW=1
+   CONTEXT=BOARD
+   TYPE=COMPONENT
+   NAME=comp_+_top
+   POLARITY=POSITIVE
+   START_NAME=
+   END_NAME=
+   OLD_NAME=
+}
+LAYER {
+   ROW=2
+   CONTEXT=BOARD
+   TYPE=SOLDER_PASTE
+   NAME=toppaste
+   POLARITY=POSITIVE
+   START_NAME=
+   END_NAME=
+   OLD_NAME=
+}
+LAYER {
+   ROW=3
+   CONTEXT=BOARD
+   TYPE=SOLDER_MASK
+   NAME=topsoldermask
+   POLARITY=POSITIVE
+   START_NAME=
+   END_NAME=
+   OLD_NAME=
+}
+LAYER {
+   ROW=4
+   CONTEXT=BOARD
+   TYPE=SIGNAL
+   NAME=l1
+   POLARITY=POSITIVE
+   START_NAME=
+   END_NAME=
+   OLD_NAME=
+}
+LAYER {
+   ROW=5
+   CONTEXT=BOARD
+   TYPE=DIELECTRIC
+   NAME=dielectric1
+   POLARITY=POSITIVE
+   START_NAME=
+   END_NAME=
+   OLD_NAME=
+}
+LAYER {
+   ROW=6
+   CONTEXT=BOARD
+   TYPE=SIGNAL
+   NAME=l2
+   POLARITY=POSITIVE
+   START_NAME=
+   END_NAME=
+   OLD_NAME=
+}
+LAYER {
+   ROW=7
+   CONTEXT=BOARD
+   TYPE=SOLDER_MASK
+   NAME=bottomsoldermask
+   POLARITY=POSITIVE
+   START_NAME=
+   END_NAME=
+   OLD_NAME=
+}
+LAYER {
+   ROW=8
+   CONTEXT=BOARD
+   TYPE=DRILL
+   NAME=drill_pth
+   POLARITY=POSITIVE
+   START_NAME=l1
+   END_NAME=l2
+   OLD_NAME=
+}
+LAYER {
+   ROW=9
+   CONTEXT=BOARD
+   TYPE=ROUT
+   NAME=edgecuts
+   POLARITY=POSITIVE
+   START_NAME=l1
+   END_NAME=l2
+   OLD_NAME=
+}
+=== fab-odb/fab/misc/info
+UNITS=MM
+JOB_NAME=fab
+ODB_VERSION_MAJOR=7
+ODB_VERSION_MINOR=0
+ODB_SOURCE=Signex
+CREATION_DATE=19700101.000000
+SAVE_DATE=19700101.000000
+SAVE_APP=Signex
+SAVE_USER=
+=== fab-odb/fab/steps/pcb/eda/data
+UNITS=MM
+HDR Signex
+LYR l1 l2
+#
+# NET 0
+NET GND
+SNT TOP T 0 0
+FID C 0 2
+SNT TOP T 1 0
+FID C 0 4
+FID C 1 1
+SNT PLN S E 0
+FID C 0 1
+SNT PLN S E 0
+FID C 1 0
+#
+# NET 1
+NET VCC
+SNT TOP T 0 1
+FID C 0 3
+SNT TRC
+FID C 0 5
+SNT VIA
+FID C 0 6
+FID C 1 2
+SNT PLN S E 0
+FID C 0 0
+#
+# PKG 0
+PKG R_0603 2 -1.6 -0.6 1.6 0.6
+RC -1.6 -0.6 3.2 1.2
+PIN 1 S -1 0 0 E S
+RC -1.5 -0.6 1 1.2
+PIN 2 S 1 0 0 E S
+RC 0.5 -0.6 1 1.2
+#
+# PKG 1
+PKG PIN_1 1.6 -0.8 -0.8 0.8 0.8
+RC -0.8 -0.8 1.6 1.6
+PIN 1 T 0 0 0.8 E T
+CR 0 0 0.8
+#
+=== fab-odb/fab/steps/pcb/layers/bottomsoldermask/features
+UNITS=MM
+#
+#Feature symbol names
+#
+$0 r1600
+#
+#Feature attribute names
+#
+#
+#Layer features
+#
+P 10 -8 0 P 0 0
+=== fab-odb/fab/steps/pcb/layers/comp_+_top/components
+UNITS=MM
+#
+# CMP 0
+CMP 0 5 -5 0 N R1 10k|R_0603
+TOP 0 4 -5 0 N 0 0 1
+TOP 1 6 -5 0 N 1 0 2
+#
+# CMP 1
+CMP 1 10 -8 0 N J1 CONN|PIN_1
+TOP 0 10 -8 0 N 0 1 1
+#
+=== fab-odb/fab/steps/pcb/layers/dielectric1/features
+UNITS=MM
+#
+#Feature symbol names
+#
+#
+#Feature attribute names
+#
+#
+#Layer features
+#
+=== fab-odb/fab/steps/pcb/layers/drill_pth/features
+UNITS=MM
+#
+#Feature symbol names
+#
+$0 r800
+$1 r300
+#
+#Feature attribute names
+#
+#
+#Layer features
+#
+P 10 -8 0 P 0 0
+P 15 -5 1 P 0 0
+=== fab-odb/fab/steps/pcb/layers/drill_pth/tools
+UNITS=MM
+THICKNESS=0
+USER_PARAMS=
+TOOLS {
+   NUM=1
+   TYPE=PLATED
+   TYPE2=STANDARD
+   FINISH_SIZE=300
+   DRILL_SIZE=300
+   MIN_TOL=0
+   MAX_TOL=0
+   BIT=
+   SHAPE=HOLE
+}
+TOOLS {
+   NUM=2
+   TYPE=PLATED
+   TYPE2=STANDARD
+   FINISH_SIZE=800
+   DRILL_SIZE=800
+   MIN_TOL=0
+   MAX_TOL=0
+   BIT=
+   SHAPE=HOLE
+}
+=== fab-odb/fab/steps/pcb/layers/edgecuts/features
+UNITS=MM
+#
+#Feature symbol names
+#
+$0 r100
+#
+#Feature attribute names
+#
+#
+#Layer features
+#
+L 0 0 20 0 0 P 0
+L 20 0 20 -10 0 P 0
+L 20 -10 0 -10 0 P 0
+L 0 -10 0 0 0 P 0
+=== fab-odb/fab/steps/pcb/layers/l1/features
+UNITS=MM
+#
+#Feature symbol names
+#
+$0 rect1000x1200
+$1 r1600
+$2 r250
+$3 r600
+#
+#Feature attribute names
+#
+@0 .smd
+#
+#Layer features
+#
+S P 0
+OB 12 -4 I
+OS 12 -1
+OS 19 -1
+OS 19 -4
+OS 12 -4
+OE
+OB 12.3 -1.3 H
+OS 12.3 -2
+OS 13 -2
+OS 13 -1.3
+OS 12.3 -1.3
+OE
+OB 12.3 -2.3 H
+OS 12.3 -3
+OS 13 -3
+OS 13 -2.3
+OS 12.3 -2.3
+OE
+OB 12.3 -3.3 H
+OS 12.3 -3.7
+OS 13 -3.7
+OS 13 -3.3
+OS 12.3 -3.3
+OE
+OB 13.3 -1.3 H
+OS 13.3 -2
+OS 14 -2
+OS 14 -1.3
+OS 13.3 -1.3
+OE
+OB 13.3 -2.3 H
+OS 13.3 -3
+OS 14 -3
+OS 14 -2.3
+OS 13.3 -2.3
+OE
+OB 13.3 -3.3 H
+OS 13.3 -3.7
+OS 14 -3.7
+OS 14 -3.3
+OS 13.3 -3.3
+OE
+OB 14.3 -1.3 H
+OS 14.3 -2
+OS 15 -2
+OS 15 -1.3
+OS 14.3 -1.3
+OE
+OB 14.3 -2.3 H
+OS 14.3 -3
+OS 15 -3
+OS 15 -2.3
+OS 14.3 -2.3
+OE
+OB 14.3 -3.3 H
+OS 14.3 -3.7
+OS 15 -3.7
+OS 15 -3.3
+OS 14.3 -3.3
+OE
+OB 15.3 -1.3 H
+OS 15.3 -2
+OS 16 -2
+OS 16 -1.3
+OS 15.3 -1.3
+OE
+OB 15.3 -2.3 H
+OS 15.3 -3
+OS 16 -3
+OS 16 -2.3
+OS 15.3 -2.3
+OE
+OB 15.3 -3.3 H
+OS 15.3 -3.7
+OS 16 -3.7
+OS 16 -3.3
+OS 15.3 -3.3
+OE
+OB 16.3 -1.3 H
+OS 16.3 -2
+OS 17 -2
+OS 17 -1.3
+OS 16.3 -1.3
+OE
+OB 16.3 -2.3 H
+OS 16.3 -3
+OS 17 -3
+OS 17 -2.3
+OS 16.3 -2.3
+OE
+OB 16.3 -3.3 H
+OS 16.3 -3.7
+OS 17 -3.7
+OS 17 -3.3
+OS 16.3 -3.3
+OE
+OB 17.3 -1.3 H
+OS 17.3 -2
+OS 18 -2
+OS 18 -1.3
+OS 17.3 -1.3
+OE
+OB 17.3 -2.3 H
+OS 17.3 -3
+OS 18 -3
+OS 18 -2.3
+OS 17.3 -2.3
+OE
+OB 17.3 -3.3 H
+OS 17.3 -3.7
+OS 18 -3.7
+OS 18 -3.3
+OS 17.3 -3.3
+OE
+OB 18.3 -1.3 H
+OS 18.3 -2
+OS 18.7 -2
+OS 18.7 -1.3
+OS 18.3 -1.3
+OE
+OB 18.3 -2.3 H
+OS 18.3 -3
+OS 18.7 -3
+OS 18.7 -2.3
+OS 18.3 -2.3
+OE
+OB 18.3 -3.3 H
+OS 18.3 -3.7
+OS 18.7 -3.7
+OS 18.7 -3.3
+OS 18.3 -3.3
+OE
+SE
+S P 0
+OB 1 -8.5 I
+OS 3 -8.5
+OS 3 -9.5
+OS 1 -9.5
+OS 1 -8.5
+OE
+SE
+P 4 -5 0 P 0 0;0
+P 6 -5 0 P 0 0;0
+P 10 -8 1 P 0 0
+L 6 -5 15 -5 2 P 0
+P 15 -5 3 P 0 0
+=== fab-odb/fab/steps/pcb/layers/l2/features
+UNITS=MM
+#
+#Feature symbol names
+#
+$0 r1600
+$1 r600
+#
+#Feature attribute names
+#
+#
+#Layer features
+#
+S P 0
+OB 0 -10 I
+OS 0 0
+OS 20 0
+OS 20 -10
+OS 0 -10
+OE
+OB 14.397094 -5 H
+OS 14.408679 -5.117621
+OS 14.442987 -5.230722
+OS 14.498702 -5.334957
+OS 14.573681 -5.426319
+OS 14.665043 -5.501298
+OS 14.769278 -5.557013
+OS 14.882379 -5.591321
+OS 15 -5.602906
+OS 15.117621 -5.591321
+OS 15.230722 -5.557013
+OS 15.334957 -5.501298
+OS 15.426319 -5.426319
+OS 15.501298 -5.334957
+OS 15.557013 -5.230722
+OS 15.591321 -5.117621
+OS 15.602906 -5
+OS 15.591321 -4.882379
+OS 15.557013 -4.769278
+OS 15.501298 -4.665043
+OS 15.426319 -4.573681
+OS 15.334957 -4.498702
+OS 15.230722 -4.442987
+OS 15.117621 -4.408679
+OS 15 -4.397094
+OS 14.882379 -4.408679
+OS 14.769278 -4.442987
+OS 14.665043 -4.498702
+OS 14.573681 -4.573681
+OS 14.498702 -4.665043
+OS 14.442987 -4.769278
+OS 14.408679 -4.882379
+OS 14.397094 -5
+OE
+SE
+P 10 -8 0 P 0 0
+P 15 -5 1 P 0 0
+=== fab-odb/fab/steps/pcb/layers/toppaste/features
+UNITS=MM
+#
+#Feature symbol names
+#
+$0 rect1000x1200
+#
+#Feature attribute names
+#
+#
+#Layer features
+#
+P 4 -5 0 P 0 0
+P 6 -5 0 P 0 0
+=== fab-odb/fab/steps/pcb/layers/topsoldermask/features
+UNITS=MM
+#
+#Feature symbol names
+#
+$0 rect1000x1200
+$1 r1600
+#
+#Feature attribute names
+#
+#
+#Layer features
+#
+P 4 -5 0 P 0 0
+P 6 -5 0 P 0 0
+P 10 -8 1 P 0 0
+=== fab-odb/fab/steps/pcb/profile
+UNITS=MM
+#
+#Feature symbol names
+#
+#
+#Feature attribute names
+#
+#
+#Layer features
+#
+S P 0
+OB 0 0 I
+OS 20 0
+OS 20 -10
+OS 0 -10
+OS 0 0
+OE
+SE
+=== fab-odb/fab/steps/pcb/stephdr
+UNITS=MM
+X_DATUM=0
+Y_DATUM=0
+X_ORIGIN=0
+Y_ORIGIN=0
+TOP_ACTIVE=0
+BOTTOM_ACTIVE=0
+RIGHT_ACTIVE=0
+LEFT_ACTIVE=0
+AFFECTING_BOM=
+AFFECTING_BOM_CHANGED=0
+=== fab-job.gbrjob
+{
+  "FilesAttributes": [
+    {
+      "FileFunction": "Copper,L1,Top",
+      "FilePolarity": "Positive",
+      "Path": "fab-copper-l1-top.gbr"
+    },
+    {
+      "FileFunction": "Copper,L2,Bot",
+      "FilePolarity": "Positive",
+      "Path": "fab-copper-l2-bottom.gbr"
+    },
+    {
+      "FileFunction": "Soldermask,Top",
+      "FilePolarity": "Negative",
+      "Path": "fab-soldermask-top.gbr"
+    },
+    {
+      "FileFunction": "Soldermask,Bot",
+      "FilePolarity": "Negative",
+      "Path": "fab-soldermask-bottom.gbr"
+    },
+    {
+      "FileFunction": "Paste,Top",
+      "FilePolarity": "Positive",
+      "Path": "fab-paste-top.gbr"
+    },
+    {
+      "FileFunction": "Profile,NP",
+      "FilePolarity": "Positive",
+      "Path": "fab-profile.gbr"
+    }
+  ],
+  "GeneralSpecs": {
+    "BoardThickness": 1.6,
+    "LayerNumber": 2,
+    "ProjectId": {
+      "Name": "fab"
+    },
+    "Size": {
+      "X": 20.0,
+      "Y": 10.0
+    }
+  },
+  "Header": {
+    "GenerationSoftware": {
+      "Application": "Signex",
+      "Vendor": "Alp Lab"
+    }
+  },
+  "OtherFiles": [
+    {
+      "Content": "IPC2581",
+      "Path": "fab-ipc2581.xml"
+    },
+    {
+      "Content": "ODB++",
+      "Path": "fab-odb"
+    }
+  ]
+}

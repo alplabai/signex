@@ -204,6 +204,116 @@ put "$t" "$LIB" 'mod fixtures;'
 put "$t" crates/demo/src/fixtures.rs 'pub fn f() { std::fs::read("a"); }'
 expect outline_mod_not_test 1 "$t"
 
+# ---- a #[path] belongs to the outline module right after it, through other
+# attributes and comments, and to no module declared later
+PLAT='#[cfg(unix)]
+#[path = "unix.rs"]
+mod imp;
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod imp;'
+# plat_tree <name> <plat/mod.rs body after PLAT>: lib.rs declares plat; each
+# platform file holds production IO.
+plat_tree() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" 'mod plat;'
+  put "$t" crates/demo/src/plat/mod.rs "$PLAT
+$2"
+  put "$t" crates/demo/src/plat/unix.rs 'pub fn u() { std::fs::read("u"); }'
+  put "$t" crates/demo/src/plat/windows.rs 'pub fn w() { std::fs::read("w"); }'
+  printf '%s\n' "$t"
+}
+t="$(plat_tree path_consecutive_platform_mods '#[cfg(test)]
+mod tests;
+#[cfg(all(test, unix))]
+mod tests_unix;')"
+put "$t" crates/demo/src/plat/tests.rs 'fn t() { std::fs::read("t"); }'
+put "$t" crates/demo/src/plat/tests_unix.rs 'fn tu() { std::fs::read("tu"); }'
+printf '%s\n' 'demo file 2' > "$t/scripts/io-census-baseline.txt"
+expect path_consecutive_platform_mods 0 "$t"
+reported path_consecutive_platform_mods 'demo src/plat/unix.rs::u file 1'
+reported path_consecutive_platform_mods 'demo src/plat/windows.rs::w file 1'
+not_reported path_consecutive_platform_mods 'demo src/plat/tests.rs::t'
+not_reported path_consecutive_platform_mods 'demo src/plat/tests_unix.rs::tu'
+# An independent test module and a production module after the pair: the
+# test module's file is test code, the production module's file is counted.
+t="$(plat_tree path_then_independent_modules '#[cfg(test)]
+mod tests;
+mod prod;')"
+put "$t" crates/demo/src/plat/tests.rs 'fn t() { std::fs::read("t"); }'
+put "$t" crates/demo/src/plat/prod.rs 'pub fn p() { std::fs::read("p"); }'
+printf '%s\n' 'demo file 2' > "$t/scripts/io-census-baseline.txt"
+expect path_then_independent_modules 1 "$t"
+reported path_then_independent_modules 'demo src/plat/prod.rs::p file 1'
+not_reported path_then_independent_modules 'demo src/plat/tests.rs::t'
+# Negative control: a production module right after a test #[path] module is
+# production, and the test module's file stays test code.
+t="$(tree path_prod_after_test_path)"
+put "$t" "$LIB" '#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod tests;
+mod prod;'
+put "$t" crates/demo/src/lib_tests.rs 'fn t() { std::fs::read("t"); }'
+put "$t" crates/demo/src/prod.rs 'pub fn p() { std::fs::read("p"); }'
+expect path_prod_after_test_path 1 "$t"
+reported path_prod_after_test_path 'demo src/prod.rs::p file 1'
+not_reported path_prod_after_test_path 'demo src/lib_tests.rs::t'
+# Comments and other attributes between a #[path] and its module, and before
+# the next module.
+t="$(tree path_with_comments_and_attributes)"
+put "$t" "$LIB" '#[cfg(test)]
+// the fixtures live beside the module
+#[allow(dead_code)]
+/* one more */
+#[path = "fixture_impl.rs"]
+#[cfg_attr(test, allow(unused))]
+mod fixtures;
+#[cfg(test)]
+/// The unit tests.
+#[allow(clippy::all)]
+mod tests;'
+put "$t" crates/demo/src/fixture_impl.rs 'pub fn f() { std::fs::read("f"); }'
+put "$t" crates/demo/src/tests.rs 'fn t() { std::fs::read("t"); }'
+expect path_with_comments_and_attributes 0 "$t"
+# One file reached by a production and a test module, in either order, is
+# production.
+for order in prod_first test_first; do
+  t="$(tree "path_same_file_$order")"
+  prod_decl='#[path = "shared_impl.rs"]
+mod imp;'
+  test_decl='#[cfg(test)]
+#[path = "shared_impl.rs"]
+mod imp_in_tests;'
+  if [[ "$order" == prod_first ]]; then
+    put "$t" "$LIB" "$prod_decl
+$test_decl"
+  else
+    put "$t" "$LIB" "$test_decl
+$prod_decl"
+  fi
+  put "$t" crates/demo/src/shared_impl.rs 'pub fn s() { std::fs::read("s"); }'
+  expect "path_same_file_$order" 1 "$t"
+  reported "path_same_file_$order" 'demo src/shared_impl.rs::s file 1'
+done
+# Test modules nested under a test module, with #[path] modules on each level.
+t="$(tree path_nested_test_modules)"
+put "$t" "$LIB" '#[cfg(unix)]
+#[path = "sys_unix.rs"]
+mod sys;
+#[cfg(test)]
+mod tests;'
+put "$t" crates/demo/src/sys_unix.rs 'pub fn s() {}'
+put "$t" crates/demo/src/tests.rs '#[cfg(unix)]
+#[path = "unix_cases.rs"]
+mod unix_cases;
+mod helpers;'
+put "$t" crates/demo/src/unix_cases.rs 'fn u() { std::fs::read("u"); }'
+put "$t" crates/demo/src/tests/helpers.rs 'mod deep;
+fn h() { std::fs::read("h"); }'
+put "$t" crates/demo/src/tests/helpers/deep.rs 'fn d() { std::fs::read("d"); }'
+expect path_nested_test_modules 0 "$t"
+
 # ---- shell-own paths
 case_one shell_own_path 0 "$APP/keymap/storage.rs" 'fn f() { std::fs::read("a"); }'
 case_one beside_shell_own 1 "$APP/keymapper.rs" 'fn f() { std::fs::read("a"); }'
@@ -1534,6 +1644,15 @@ t="$(fwd_repo forwarder_tuple_arg_passes)"
 put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, (at, at))' '(at, _b): (u32, u32)')"
 calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
 expect forwarder_tuple_arg_passes 0 "$t" --no-growth HEAD
+# Array arguments of plain names pass, as in the ratchet; an indexed one does not.
+t="$(fwd_repo forwarder_array_arg_passes)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, [at, at])' '[at, _b]: [u32; 2]')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_array_arg_passes 0 "$t" --no-growth HEAD
+t="$(fwd_repo forwarder_indexed_arg_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, xs[0])' 'xs: [u32; 2]')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_indexed_arg_fails 1 "$t" --no-growth HEAD
 t="$(fwd_repo forwarder_into_fails)"
 put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, at).into()')"
 calls "$t" "$LIB 4 4 9 $LIB 8 clicked"

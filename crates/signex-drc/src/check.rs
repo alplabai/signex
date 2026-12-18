@@ -81,6 +81,7 @@ pub fn run_with_bodies(
         skipped_keepouts: keepouts.keepouts,
         skipped_drawings: super::drawings::skipped_drawings(board),
         edge_unchecked,
+        failed_fills: fills.failed_fills(),
     }
 }
 

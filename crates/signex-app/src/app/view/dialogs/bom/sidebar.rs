@@ -164,60 +164,64 @@ pub(super) fn caption<'a>(words: Localized, tokens: &ThemeTokens) -> Element<'a,
 impl Signex {
     /// The Properties sidebar: the tab switch over the active pane.
     pub(super) fn bom_sidebar(&self) -> Element<'_, Message> {
-        let Some(ref preview) = self.document_view.bom_preview else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let tabs: [(BomSidebarTab, Label<'static>); 3] = [
-            (
-                BomSidebarTab::General,
-                t!(i18n, ids::BOM_TAB_GENERAL).into(),
-            ),
-            (
-                BomSidebarTab::Columns,
-                t!(i18n, ids::BOM_TAB_COLUMNS).into(),
-            ),
-            (BomSidebarTab::Rules, t!(i18n, ids::BOM_TAB_RULES).into()),
-        ];
-        let words = t!(i18n, ids::BOM_PROPERTIES).into_string();
-        // raw: catalog text already rendered, then upper-cased for the locale.
-        let heading = text(raw(i18n.upper_for_display(&words)))
-            .size(TS.section)
-            .style(crate::styles::section_label(tokens));
-        let top = column![
-            heading,
-            segmented(tabs, preview.sidebar_tab, segmented_style(tokens), |tab| {
-                Message::BomPreview(BomPreviewMsg::SetSidebarTab(tab))
-            }),
-        ]
-        .spacing(SP.s)
-        .padding(iced::Padding {
-            top: 10.0,
-            right: SP.l,
-            bottom: SP.s,
-            left: SP.l,
-        });
-        let pane: Element<'_, Message> = match preview.sidebar_tab {
-            BomSidebarTab::General => general_pane(preview, i18n, tokens),
-            BomSidebarTab::Columns => columns_pane(preview, i18n, tokens),
-            BomSidebarTab::Rules => self.bom_rules_pane(),
-        };
-        column![
-            top,
-            scrollable(container(pane).padding(iced::Padding {
-                top: 0.0,
-                right: SP.l,
-                bottom: SP.l,
-                left: SP.l,
-            }))
-            .direction(crate::styles::thin_vertical())
-            .style(crate::styles::scrollbar_style(tokens))
-            .width(Length::Fill)
-            .height(Length::Fill),
-        ]
-        .boxed()
+        bom_sidebar(self)
     }
+}
+
+fn bom_sidebar(app: &Signex) -> Element<'_, Message> {
+    let Some(ref preview) = app.document_view.bom_preview else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let tabs: [(BomSidebarTab, Label<'static>); 3] = [
+        (
+            BomSidebarTab::General,
+            t!(i18n, ids::BOM_TAB_GENERAL).into(),
+        ),
+        (
+            BomSidebarTab::Columns,
+            t!(i18n, ids::BOM_TAB_COLUMNS).into(),
+        ),
+        (BomSidebarTab::Rules, t!(i18n, ids::BOM_TAB_RULES).into()),
+    ];
+    let words = t!(i18n, ids::BOM_PROPERTIES).into_string();
+    // raw: catalog text already rendered, then upper-cased for the locale.
+    let heading = text(raw(i18n.upper_for_display(&words)))
+        .size(TS.section)
+        .style(crate::styles::section_label(tokens));
+    let top = column![
+        heading,
+        segmented(tabs, preview.sidebar_tab, segmented_style(tokens), |tab| {
+            Message::BomPreview(BomPreviewMsg::SetSidebarTab(tab))
+        }),
+    ]
+    .spacing(SP.s)
+    .padding(iced::Padding {
+        top: 10.0,
+        right: SP.l,
+        bottom: SP.s,
+        left: SP.l,
+    });
+    let pane: Element<'_, Message> = match preview.sidebar_tab {
+        BomSidebarTab::General => general_pane(preview, i18n, tokens),
+        BomSidebarTab::Columns => columns_pane(preview, i18n, tokens),
+        BomSidebarTab::Rules => app.bom_rules_pane(),
+    };
+    column![
+        top,
+        scrollable(container(pane).padding(iced::Padding {
+            top: 0.0,
+            right: SP.l,
+            bottom: SP.l,
+            left: SP.l,
+        }))
+        .direction(crate::styles::thin_vertical())
+        .style(crate::styles::scrollbar_style(tokens))
+        .width(Length::Fill)
+        .height(Length::Fill),
+    ]
+    .boxed()
 }
 
 /// General: BOM Items (the one not-fitted option), Export Options (the

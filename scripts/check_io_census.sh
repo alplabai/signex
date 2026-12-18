@@ -1317,7 +1317,7 @@ $report" | sort -u)"
       # it), here (`forwarders`).
       impl_methods() {
         command ast-grep scan --rule "$HERE/signex-impl-bodies.yml" --json=stream crates/*/src | tr -d '\r' | jq -r --argjson fwd "$1" '
-          select(($fwd | not) or (.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\))*\\)\\s*\\}\\s*$")))
+          select(($fwd | not) or (.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\)|(?<![A-Za-z0-9_])\\[[A-Za-z0-9_,\\s]*\\])*\\)\\s*\\}\\s*$")))
           | (.text | capture("(^|\\s)fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)") | .n) as $n
           | [(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), $n] | @tsv'
       }
@@ -1572,7 +1572,7 @@ rule:
         function forwarder(i,   f, l, j, m, q, a, name, s, n, ok) {
           f = af[i]; l = al[i]
           if ((f "\t" l) in direct) return 0
-          if (at[i] !~ /^[A-Za-z_][A-Za-z0-9_]*[(]self([ \t,][A-Za-z0-9_, \t()]*)?[)]$/) return 0
+          if (at[i] !~ /^[A-Za-z_][A-Za-z0-9_]*[(]self([ \t,][][A-Za-z0-9_, \t()]*)?[)]$/) return 0
           name = substr(at[i], 1, index(at[i], "(") - 1)
           ok = 0
           for (j = 1; j <= nb[f]; j++) if (bs[f, j] < l && l < be[f, j] && bn[f, j] == name) ok = 1

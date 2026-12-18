@@ -1,5 +1,6 @@
 # ast-grep rule for scripts/check_signex_impl_bodies.sh (#3969): every method
-# of an inherent `impl Signex` block, outside items under `#[cfg(test)]`. The
+# of an inherent `impl Signex` block, the type named plainly or by path
+# (`impl crate::app::Signex`), outside items under `#[cfg(test)]`. The
 # script keeps the ones whose body is more than one forwarding call. Kept out
 # of ast-grep/rules on purpose, like scripts/app-catch-unwind.yml.
 id: signex-impl-bodies
@@ -13,7 +14,7 @@ rule:
           kind: impl_item
           has:
             field: type
-            regex: '^Signex$'
+            regex: '^([A-Za-z_][A-Za-z0-9_]*::)*Signex$'
           not:
             has:
               field: trait

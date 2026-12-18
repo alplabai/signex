@@ -611,168 +611,7 @@ impl Signex {
         id: OverlayId,
         window_id: iced::window::Id,
     ) {
-        match id {
-            OverlayId::ErrorNotice => layers.extend(self.error_notice_overlay()),
-            OverlayId::NetlistIncompletePrompt => {
-                layers.extend(self.netlist_incomplete_prompt_overlay())
-            }
-            OverlayId::PrintPreview => layers.extend(self.print_preview_overlay()),
-            OverlayId::BomPreview => layers.extend(self.bom_preview_overlay()),
-            OverlayId::NetColorCustom => layers.extend(self.net_color_custom_overlay()),
-            // Painted by the Length Matching tab in its page.
-            OverlayId::LengthGroupDeleteConfirm => {}
-            OverlayId::PlacementPaused => layers.extend(self.placement_paused_overlay(window_id)),
-            // Every window paints it (#3320).
-            OverlayId::AgentApproval => layers.extend(self.agent_approval_overlay()),
-            OverlayId::SchematicActiveBar => layers.extend(scoped_to_window(
-                self.schematic_active_bar_overlay(window_id),
-                self.overlay_owner(window_id),
-            )),
-            OverlayId::CanvasZoomPill => layers.extend(scoped_to_window(
-                self.canvas_zoom_pill_overlay(window_id),
-                self.overlay_owner(window_id),
-            )),
-            OverlayId::CanvasOrientation => {
-                layers.extend(self.canvas_orientation_overlay(window_id))
-            }
-            OverlayId::FootprintActiveBar => {
-                layers.extend(self.footprint_active_bar_overlay(window_id))
-            }
-            OverlayId::FootprintContextMenu => {
-                layers.extend(self.footprint_context_menu_overlay(window_id))
-            }
-            OverlayId::FootprintMoveBy => layers.extend(self.footprint_move_by_overlay(window_id)),
-            OverlayId::FootprintAlign => layers.extend(self.footprint_align_overlay(window_id)),
-            OverlayId::SymbolEditorActiveBar => {
-                layers.extend(self.symbol_editor_active_bar_overlay(window_id))
-            }
-            OverlayId::PcbActiveBar => layers.extend(self.pcb_active_bar_overlay(window_id)),
-            OverlayId::SymbolMoveBy => layers.extend(self.symbol_move_by_overlay(window_id)),
-            OverlayId::SymbolContextMenu => {
-                layers.extend(self.symbol_context_menu_overlay(window_id))
-            }
-            OverlayId::TextEdit => {
-                layers.extend(self.text_edit_overlay(window_id));
-                // The rich note editor is the in-place editor of a rich note.
-                layers.extend(self.rich_note_editor_overlay(window_id));
-            }
-            OverlayId::ActiveBarMenu => layers.extend(scoped_to_window(
-                self.active_bar_menu_overlay(window_id),
-                self.overlay_owner(window_id),
-            )),
-            OverlayId::ContextMenu => layers.extend(scoped_to_window(
-                self.context_menu_overlay(window_id),
-                self.overlay_owner(window_id),
-            )),
-            OverlayId::TabContextMenu => layers.extend(self.tab_context_menu_overlay(window_id)),
-            OverlayId::ProjectTreeContextMenu => layers.extend(scoped_to_window(
-                self.project_tree_context_menu_overlay(window_id),
-                self.overlay_document(self.overlay_owner(window_id)),
-            )),
-            OverlayId::ComponentsRowContextMenu => {
-                layers.extend(self.components_row_context_menu_overlay(window_id))
-            }
-            OverlayId::PartMenu => layers.extend(self.part_menu_overlay(window_id)),
-            OverlayId::StartRowContextMenu => {
-                layers.extend(self.start_row_context_menu_overlay(window_id))
-            }
-            OverlayId::LayoutRowMenu => layers.extend(scoped_to_window(
-                self.layout_row_menu_overlay(window_id),
-                self.overlay_document(self.overlay_owner(window_id)),
-            )),
-            OverlayId::LayerTabContextMenu => layers.extend(self.layer_tab_menu_overlay(window_id)),
-            OverlayId::GridPicker => layers.extend(self.grid_picker_overlay(window_id)),
-            OverlayId::PanelList => layers.extend(self.panel_list_overlay()),
-            OverlayId::ZoomPresets => layers.extend(self.zoom_presets_overlay(window_id)),
-            OverlayId::GridSnapPopover => layers.extend(self.grid_snap_popover_overlay(window_id)),
-            OverlayId::BoardStatusPopover => {
-                layers.extend(self.board_status_popover_overlay(window_id))
-            }
-            OverlayId::VariantPopover => layers.extend(self.variant_popover_overlay(window_id)),
-            OverlayId::TitleBarPopover => layers.extend(self.title_bar_popover_overlay(window_id)),
-            OverlayId::PaneMenu => {
-                if self.ui_state.main_window_id == Some(window_id) {
-                    layers.extend(self.pane_menu_overlay());
-                }
-            }
-            OverlayId::DockDragZone => layers.extend(self.dock_drag_zone_overlay()),
-            OverlayId::ComponentsRowDragLabel => {
-                layers.extend(self.components_row_drag_label_overlay(window_id))
-            }
-            OverlayId::FloatingPanels => layers.extend(self.floating_panels_overlay(window_id)),
-            OverlayId::DockDropTargetLabel => layers.extend(self.dock_drop_target_label_overlay()),
-            OverlayId::ShellToasts => layers.extend(self.shell_toasts_overlay(window_id)),
-            OverlayId::Preferences => layers.extend(self.preferences_overlay()),
-            OverlayId::FindReplace => layers.extend(self.find_replace_overlay(window_id)),
-            OverlayId::FindSimilar => layers.extend(self.find_similar_overlay()),
-            OverlayId::PasteArray => layers.extend(self.paste_array_overlay()),
-            OverlayId::PlaceImage => layers.extend(self.place_image_overlay()),
-            OverlayId::UnionPopover => layers.extend(self.union_popover_overlay()),
-            OverlayId::SmartPaste => layers.extend(self.smart_paste_overlay()),
-            OverlayId::VariantPartEdit => layers.extend(self.variant_part_edit_overlay(window_id)),
-            OverlayId::InstalledFontPicker => {
-                layers.extend(self.installed_font_picker_overlay(window_id))
-            }
-            OverlayId::ReuseBlockPicker => layers.extend(self.reuse_block_overlay(window_id)),
-            OverlayId::KeyboardShortcuts => layers.extend(self.keyboard_shortcuts_overlay()),
-            OverlayId::About => layers.extend(self.about_overlay()),
-            OverlayId::PassiveCalculator => layers.extend(self.passive_calculator_overlay()),
-            OverlayId::FirstRunTour => layers.extend(self.first_run_tour_overlay()),
-            OverlayId::AutosaveRecovery => layers.extend(self.autosave_recovery_overlay()),
-            OverlayId::RenameDialog => layers.extend(self.rename_dialog_overlay()),
-            OverlayId::RemoveDialog => layers.extend(self.remove_dialog_overlay()),
-            OverlayId::ProjectCloseConfirm => layers.extend(self.project_close_confirm_overlay()),
-            OverlayId::CreateChildSheetConfirm => {
-                layers.extend(self.create_child_sheet_confirm_overlay())
-            }
-            OverlayId::AppQuitConfirm => layers.extend(self.app_quit_confirm_overlay()),
-            OverlayId::EnableVersionControl => layers.extend(self.enable_version_control_overlay()),
-            OverlayId::GridProperties => layers.extend(self.grid_properties_overlay()),
-            OverlayId::SelectionFilterCustom => {
-                layers.extend(self.selection_filter_custom_overlay())
-            }
-            OverlayId::NewProject => layers.extend(self.new_project_overlay()),
-            OverlayId::SaveProjectAs => layers.extend(self.save_project_as_overlay()),
-            OverlayId::AssignFootprints => layers.extend(self.assign_footprints_overlay()),
-            OverlayId::SheetNumbering => layers.extend(self.sheet_numbering_overlay()),
-            OverlayId::SheetSync => layers.extend(self.sheet_sync_overlay()),
-            OverlayId::DeviceSheetPicker => layers.extend(self.device_sheet_overlay()),
-            OverlayId::BoardReannotate => layers.extend(self.board_reannotate_overlay()),
-            OverlayId::BoardPadShapes => layers.extend(self.board_pad_shapes_overlay()),
-            OverlayId::CreateRooms => layers.extend(self.create_rooms_overlay()),
-            OverlayId::FabOutputs => layers.extend(self.fab_outputs_overlay()),
-            OverlayId::DiffPairClasses => layers.extend(self.diff_pair_classes_overlay()),
-            OverlayId::NotebookGenerate => layers.extend(self.notebook_generate_overlay()),
-            OverlayId::BoardOutput => layers.extend(self.board_output_overlay()),
-            OverlayId::NotebookPdf => layers.extend(self.notebook_pdf_overlay()),
-            OverlayId::BackAnnotate => layers.extend(self.back_annotate_overlay()),
-            OverlayId::CompareBoard => layers.extend(self.compare_board_overlay()),
-            OverlayId::CompareBoardConfirm => {
-                layers.extend(self.compare_board_confirm_overlay());
-            }
-            OverlayId::AnnotateDialog => layers.extend(self.annotate_dialog_overlay()),
-            OverlayId::AnnotateResetConfirm => layers.extend(self.annotate_reset_confirm_overlay()),
-            OverlayId::ReprefixConfirm => layers.extend(self.reprefix_confirm_overlay()),
-            OverlayId::ErcDialog => layers.extend(self.erc_dialog_overlay()),
-            OverlayId::UpdatePcb => layers.extend(self.update_pcb_overlay()),
-            OverlayId::DocumentSetup => layers.extend(self.document_setup_overlay()),
-            OverlayId::ManageLayouts => layers.extend(self.manage_layouts_overlay()),
-            OverlayId::SaveLayout => layers.extend(self.save_layout_overlay()),
-            OverlayId::LibraryPicker => layers.extend(self.library_picker_overlay()),
-            OverlayId::EditRowModal => layers.extend(self.edit_row_modal_overlay()),
-            OverlayId::DeleteConfirm => layers.extend(self.delete_confirm_overlay()),
-            OverlayId::PrimitivePicker => layers.extend(self.primitive_picker_overlay()),
-            OverlayId::DocumentOptions => layers.extend(self.document_options_overlay()),
-            OverlayId::CreateOptions => layers.extend(self.create_options_overlay()),
-            OverlayId::StockCopy => layers.extend(self.stock_copy_overlay()),
-            OverlayId::CloseLibraryConfirm => layers.extend(self.close_library_confirm_overlay()),
-            OverlayId::LibraryRecovery => layers.extend(self.library_recovery_overlay()),
-            OverlayId::SymbolDeleteConfirm => layers.extend(self.symbol_delete_confirm_overlay()),
-            OverlayId::CommandPalette => layers.extend(self.command_palette_overlay(window_id)),
-            OverlayId::HoverTooltip => layers.extend(self.view_hover_tooltip(window_id)),
-            OverlayId::LibraryUpdates => layers.extend(self.library_updates_overlay()),
-            OverlayId::LibraryImport => layers.extend(self.library_import_overlay()),
-        }
+        extend_overlay(self, layers, id, window_id)
     }
 
     /// The open board status popover over a clear click-outside layer:
@@ -781,20 +620,187 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        let card = self.board_popover_card(window_id)?;
-        let dismissed = Message::Ui(UiMsg::StatusBar(StatusBarRequest::BoardPopover(
-            crate::status_bar::BoardPopoverEvent::Dismissed,
-        )));
-        let outside = Self::dismiss_layer_tinted(dismissed, iced::Color::TRANSPARENT);
-        Some(
-            iced::widget::Stack::new()
-                .width(iced::Length::Fill)
-                .height(iced::Length::Fill)
-                .push(outside)
-                .push(card)
-                .boxed(),
-        )
+        board_status_popover_overlay(self, window_id)
     }
+}
+
+fn extend_overlay<'a>(
+    app: &'a Signex,
+    layers: &mut Vec<Element<'a, Message>>,
+    id: OverlayId,
+    window_id: iced::window::Id,
+) {
+    match id {
+        OverlayId::ErrorNotice => layers.extend(app.error_notice_overlay()),
+        OverlayId::NetlistIncompletePrompt => {
+            layers.extend(app.netlist_incomplete_prompt_overlay())
+        }
+        OverlayId::PrintPreview => layers.extend(app.print_preview_overlay()),
+        OverlayId::BomPreview => layers.extend(app.bom_preview_overlay()),
+        OverlayId::NetColorCustom => layers.extend(app.net_color_custom_overlay()),
+        // Painted by the Length Matching tab in its page.
+        OverlayId::LengthGroupDeleteConfirm => {}
+        OverlayId::PlacementPaused => layers.extend(app.placement_paused_overlay(window_id)),
+        // Every window paints it (#3320).
+        OverlayId::AgentApproval => layers.extend(app.agent_approval_overlay()),
+        OverlayId::SchematicActiveBar => layers.extend(scoped_to_window(
+            app.schematic_active_bar_overlay(window_id),
+            app.overlay_owner(window_id),
+        )),
+        OverlayId::CanvasZoomPill => layers.extend(scoped_to_window(
+            app.canvas_zoom_pill_overlay(window_id),
+            app.overlay_owner(window_id),
+        )),
+        OverlayId::CanvasOrientation => layers.extend(app.canvas_orientation_overlay(window_id)),
+        OverlayId::FootprintActiveBar => layers.extend(app.footprint_active_bar_overlay(window_id)),
+        OverlayId::FootprintContextMenu => {
+            layers.extend(app.footprint_context_menu_overlay(window_id))
+        }
+        OverlayId::FootprintMoveBy => layers.extend(app.footprint_move_by_overlay(window_id)),
+        OverlayId::FootprintAlign => layers.extend(app.footprint_align_overlay(window_id)),
+        OverlayId::SymbolEditorActiveBar => {
+            layers.extend(app.symbol_editor_active_bar_overlay(window_id))
+        }
+        OverlayId::PcbActiveBar => layers.extend(app.pcb_active_bar_overlay(window_id)),
+        OverlayId::SymbolMoveBy => layers.extend(app.symbol_move_by_overlay(window_id)),
+        OverlayId::SymbolContextMenu => layers.extend(app.symbol_context_menu_overlay(window_id)),
+        OverlayId::TextEdit => {
+            layers.extend(app.text_edit_overlay(window_id));
+            // The rich note editor is the in-place editor of a rich note.
+            layers.extend(app.rich_note_editor_overlay(window_id));
+        }
+        OverlayId::ActiveBarMenu => layers.extend(scoped_to_window(
+            app.active_bar_menu_overlay(window_id),
+            app.overlay_owner(window_id),
+        )),
+        OverlayId::ContextMenu => layers.extend(scoped_to_window(
+            app.context_menu_overlay(window_id),
+            app.overlay_owner(window_id),
+        )),
+        OverlayId::TabContextMenu => layers.extend(app.tab_context_menu_overlay(window_id)),
+        OverlayId::ProjectTreeContextMenu => layers.extend(scoped_to_window(
+            app.project_tree_context_menu_overlay(window_id),
+            app.overlay_document(app.overlay_owner(window_id)),
+        )),
+        OverlayId::ComponentsRowContextMenu => {
+            layers.extend(app.components_row_context_menu_overlay(window_id))
+        }
+        OverlayId::PartMenu => layers.extend(app.part_menu_overlay(window_id)),
+        OverlayId::StartRowContextMenu => {
+            layers.extend(app.start_row_context_menu_overlay(window_id))
+        }
+        OverlayId::LayoutRowMenu => layers.extend(scoped_to_window(
+            app.layout_row_menu_overlay(window_id),
+            app.overlay_document(app.overlay_owner(window_id)),
+        )),
+        OverlayId::LayerTabContextMenu => layers.extend(app.layer_tab_menu_overlay(window_id)),
+        OverlayId::GridPicker => layers.extend(app.grid_picker_overlay(window_id)),
+        OverlayId::PanelList => layers.extend(app.panel_list_overlay()),
+        OverlayId::ZoomPresets => layers.extend(app.zoom_presets_overlay(window_id)),
+        OverlayId::GridSnapPopover => layers.extend(app.grid_snap_popover_overlay(window_id)),
+        OverlayId::BoardStatusPopover => layers.extend(app.board_status_popover_overlay(window_id)),
+        OverlayId::VariantPopover => layers.extend(app.variant_popover_overlay(window_id)),
+        OverlayId::TitleBarPopover => layers.extend(app.title_bar_popover_overlay(window_id)),
+        OverlayId::PaneMenu => {
+            if app.ui_state.main_window_id == Some(window_id) {
+                layers.extend(app.pane_menu_overlay());
+            }
+        }
+        OverlayId::DockDragZone => layers.extend(app.dock_drag_zone_overlay()),
+        OverlayId::ComponentsRowDragLabel => {
+            layers.extend(app.components_row_drag_label_overlay(window_id))
+        }
+        OverlayId::FloatingPanels => layers.extend(app.floating_panels_overlay(window_id)),
+        OverlayId::DockDropTargetLabel => layers.extend(app.dock_drop_target_label_overlay()),
+        OverlayId::ShellToasts => layers.extend(app.shell_toasts_overlay(window_id)),
+        OverlayId::Preferences => layers.extend(app.preferences_overlay()),
+        OverlayId::FindReplace => layers.extend(app.find_replace_overlay(window_id)),
+        OverlayId::FindSimilar => layers.extend(app.find_similar_overlay()),
+        OverlayId::PasteArray => layers.extend(app.paste_array_overlay()),
+        OverlayId::PlaceImage => layers.extend(app.place_image_overlay()),
+        OverlayId::UnionPopover => layers.extend(app.union_popover_overlay()),
+        OverlayId::SmartPaste => layers.extend(app.smart_paste_overlay()),
+        OverlayId::VariantPartEdit => layers.extend(app.variant_part_edit_overlay(window_id)),
+        OverlayId::InstalledFontPicker => {
+            layers.extend(app.installed_font_picker_overlay(window_id))
+        }
+        OverlayId::ReuseBlockPicker => layers.extend(app.reuse_block_overlay(window_id)),
+        OverlayId::KeyboardShortcuts => layers.extend(app.keyboard_shortcuts_overlay()),
+        OverlayId::About => layers.extend(app.about_overlay()),
+        OverlayId::PassiveCalculator => layers.extend(app.passive_calculator_overlay()),
+        OverlayId::FirstRunTour => layers.extend(app.first_run_tour_overlay()),
+        OverlayId::AutosaveRecovery => layers.extend(app.autosave_recovery_overlay()),
+        OverlayId::RenameDialog => layers.extend(app.rename_dialog_overlay()),
+        OverlayId::RemoveDialog => layers.extend(app.remove_dialog_overlay()),
+        OverlayId::ProjectCloseConfirm => layers.extend(app.project_close_confirm_overlay()),
+        OverlayId::CreateChildSheetConfirm => {
+            layers.extend(app.create_child_sheet_confirm_overlay())
+        }
+        OverlayId::AppQuitConfirm => layers.extend(app.app_quit_confirm_overlay()),
+        OverlayId::EnableVersionControl => layers.extend(app.enable_version_control_overlay()),
+        OverlayId::GridProperties => layers.extend(app.grid_properties_overlay()),
+        OverlayId::SelectionFilterCustom => layers.extend(app.selection_filter_custom_overlay()),
+        OverlayId::NewProject => layers.extend(app.new_project_overlay()),
+        OverlayId::SaveProjectAs => layers.extend(app.save_project_as_overlay()),
+        OverlayId::AssignFootprints => layers.extend(app.assign_footprints_overlay()),
+        OverlayId::SheetNumbering => layers.extend(app.sheet_numbering_overlay()),
+        OverlayId::SheetSync => layers.extend(app.sheet_sync_overlay()),
+        OverlayId::DeviceSheetPicker => layers.extend(app.device_sheet_overlay()),
+        OverlayId::BoardReannotate => layers.extend(app.board_reannotate_overlay()),
+        OverlayId::BoardPadShapes => layers.extend(app.board_pad_shapes_overlay()),
+        OverlayId::CreateRooms => layers.extend(app.create_rooms_overlay()),
+        OverlayId::FabOutputs => layers.extend(app.fab_outputs_overlay()),
+        OverlayId::DiffPairClasses => layers.extend(app.diff_pair_classes_overlay()),
+        OverlayId::NotebookGenerate => layers.extend(app.notebook_generate_overlay()),
+        OverlayId::BoardOutput => layers.extend(app.board_output_overlay()),
+        OverlayId::NotebookPdf => layers.extend(app.notebook_pdf_overlay()),
+        OverlayId::BackAnnotate => layers.extend(app.back_annotate_overlay()),
+        OverlayId::CompareBoard => layers.extend(app.compare_board_overlay()),
+        OverlayId::CompareBoardConfirm => {
+            layers.extend(app.compare_board_confirm_overlay());
+        }
+        OverlayId::AnnotateDialog => layers.extend(app.annotate_dialog_overlay()),
+        OverlayId::AnnotateResetConfirm => layers.extend(app.annotate_reset_confirm_overlay()),
+        OverlayId::ReprefixConfirm => layers.extend(app.reprefix_confirm_overlay()),
+        OverlayId::ErcDialog => layers.extend(app.erc_dialog_overlay()),
+        OverlayId::UpdatePcb => layers.extend(app.update_pcb_overlay()),
+        OverlayId::DocumentSetup => layers.extend(app.document_setup_overlay()),
+        OverlayId::ManageLayouts => layers.extend(app.manage_layouts_overlay()),
+        OverlayId::SaveLayout => layers.extend(app.save_layout_overlay()),
+        OverlayId::LibraryPicker => layers.extend(app.library_picker_overlay()),
+        OverlayId::EditRowModal => layers.extend(app.edit_row_modal_overlay()),
+        OverlayId::DeleteConfirm => layers.extend(app.delete_confirm_overlay()),
+        OverlayId::PrimitivePicker => layers.extend(app.primitive_picker_overlay()),
+        OverlayId::DocumentOptions => layers.extend(app.document_options_overlay()),
+        OverlayId::CreateOptions => layers.extend(app.create_options_overlay()),
+        OverlayId::StockCopy => layers.extend(app.stock_copy_overlay()),
+        OverlayId::CloseLibraryConfirm => layers.extend(app.close_library_confirm_overlay()),
+        OverlayId::LibraryRecovery => layers.extend(app.library_recovery_overlay()),
+        OverlayId::SymbolDeleteConfirm => layers.extend(app.symbol_delete_confirm_overlay()),
+        OverlayId::CommandPalette => layers.extend(app.command_palette_overlay(window_id)),
+        OverlayId::HoverTooltip => layers.extend(app.view_hover_tooltip(window_id)),
+        OverlayId::LibraryUpdates => layers.extend(app.library_updates_overlay()),
+        OverlayId::LibraryImport => layers.extend(app.library_import_overlay()),
+    }
+}
+
+fn board_status_popover_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Element<'_, Message>> {
+    let card = app.board_popover_card(window_id)?;
+    let dismissed = Message::Ui(UiMsg::StatusBar(StatusBarRequest::BoardPopover(
+        crate::status_bar::BoardPopoverEvent::Dismissed,
+    )));
+    let outside = Signex::dismiss_layer_tinted(dismissed, iced::Color::TRANSPARENT);
+    Some(
+        iced::widget::Stack::new()
+            .width(iced::Length::Fill)
+            .height(iced::Length::Fill)
+            .push(outside)
+            .push(card)
+            .boxed(),
+    )
 }
 
 #[cfg(test)]
