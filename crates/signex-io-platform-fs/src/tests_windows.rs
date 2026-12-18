@@ -183,6 +183,55 @@ fn a_reopen_takes_only_the_same_file_and_never_creates() {
     assert!(absent(&a), "nothing made at the removed name");
 }
 
+/// A stream, a device name or a name with a trailing dot or space is refused
+/// as an unsupported name before anything is opened: no base file appears
+/// for a stream, no device is written, no folder is made.
+#[test]
+fn stream_device_and_trailing_names_are_refused_before_any_open() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let root = Root::open(dir.path()).expect("the root opens");
+    let names = [
+        "a.snxsch:x",
+        "CON",
+        "nul.snxsch",
+        "Com1.txt",
+        "LPT9",
+        "AUX .log",
+        "a.snxsch.",
+        "a.snxsch ",
+    ];
+
+    for name in names {
+        let target = dir.path().join(name);
+        let written = root.write(&target, b"x", Landing::New, Links::Refuse);
+        let appended = root.append(&target, b"x");
+        let read = root.read(&target, 64);
+        let made = root.create_folders(&dir.path().join(name).join("inner"));
+
+        assert!(
+            matches!(written, Err(ref e) if matches!(e.cause, ConfineError::UnsupportedName)),
+            "{name}: {written:?}"
+        );
+        assert!(
+            matches!(appended, Err(ConfineError::UnsupportedName)),
+            "{name}: {appended:?}"
+        );
+        assert!(
+            matches!(read, Err(ConfineError::UnsupportedName)),
+            "{name}: {read:?}"
+        );
+        assert!(
+            matches!(made, Err(ConfineError::UnsupportedName)),
+            "{name}: {made:?}"
+        );
+    }
+    assert!(
+        names_in(dir.path()).is_empty(),
+        "{:?}",
+        names_in(dir.path())
+    );
+}
+
 /// Once the file `open_read` returned is dropped, nothing holds the folder.
 #[test]
 fn a_dropped_read_releases_its_folder() {

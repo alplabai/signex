@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use super::{
-    ConfineError, Landing, Links, RenameLanding, Root, keeps_file_ids, makes_no_hard_links,
-    reparse_is_a_link,
+    ConfineError, Landing, Links, RenameLanding, Root, is_plain_windows_name, keeps_file_ids,
+    makes_no_hard_links, reparse_is_a_link,
 };
 
 /// Nothing is at `path`, a link there counted as something: one
@@ -198,6 +198,43 @@ fn only_a_volume_without_hard_links_falls_back_to_the_claim() {
     // ERROR_ALREADY_EXISTS.
     for other in [5, 32, 112, 183] {
         assert!(!makes_no_hard_links(other), "{other}");
+    }
+}
+
+/// The Windows names taken literally under `\\?\` that are not plain file
+/// names: a stream, a device (any case, with or without an extension, with
+/// spaces before the dot), a trailing dot or space, a reserved character.
+#[test]
+fn only_a_plain_windows_name_passes() {
+    for plain in [
+        "a.snxsch",
+        "CONFIG.txt",
+        "console",
+        "COM10",
+        "LPT",
+        "nul1",
+        ".hidden",
+    ] {
+        assert!(is_plain_windows_name(plain), "{plain}");
+    }
+    for refused in [
+        "a.snxsch:x",
+        "a.snxsch::$DATA",
+        "CON",
+        "con.snxsch",
+        "Nul.tar.gz",
+        "AUX ",
+        "prn .txt",
+        "COM1",
+        "com9.log",
+        "LPT3.snxsch",
+        "COM¹",
+        "a.snxsch.",
+        "a.snxsch ",
+        "a?b",
+        "a\u{1}b",
+    ] {
+        assert!(!is_plain_windows_name(refused), "{refused:?}");
     }
 }
 

@@ -174,6 +174,7 @@ impl Root {
     /// bound root no longer at its path, a place outside it or a link out of
     /// it is refused, and anything but a regular file is `NotAFile`.
     pub fn open_read(&self, path: &Path) -> Result<File, ConfineError> {
+        require_plain_names(path)?;
         imp::root_in_place(self)?;
         let resolved = self.resolve_inside(path, ConfineError::NotFound)?;
         let (folder, name) = split(&resolved)?;
@@ -228,6 +229,7 @@ impl Root {
         landing: Landing,
         links: Links,
     ) -> Result<Written, Unwritten> {
+        require_plain_names(target)?;
         imp::root_in_place(self)?;
         let Parent { folder, name, held } = self.hold_parent(target)?;
         match imp::entry(&held, name)? {
@@ -335,6 +337,34 @@ impl Root {
         // Nothing resolved, so nothing is confirmed inside.
         Err(ConfineError::Outside)
     }
+}
+
+/// Windows: refuse `path` (`UnsupportedName`) when one of its names is not a
+/// plain file name (`crate::is_plain_windows_name`): a stream, a device, a
+/// trailing dot or space would be taken literally under `\\?\`. Checked
+/// before anything is opened.
+#[cfg(windows)]
+pub(crate) fn require_plain_names(path: &Path) -> Result<(), ConfineError> {
+    let plain = path.components().all(|part| match part {
+        std::path::Component::Normal(name) => crate::is_plain_windows_name(&name.to_string_lossy()),
+        _ => true,
+    });
+    if plain {
+        Ok(())
+    } else {
+        Err(ConfineError::UnsupportedName)
+    }
+}
+
+/// Elsewhere every name the platform can hold passes (a NUL is refused when
+/// the name is made a C string).
+#[cfg(not(windows))]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "one signature with the Windows twin, which refuses names"
+)]
+pub(crate) fn require_plain_names(_path: &Path) -> Result<(), ConfineError> {
+    Ok(())
 }
 
 /// Whether `path` is a link itself: one `symlink_metadata`, never followed.

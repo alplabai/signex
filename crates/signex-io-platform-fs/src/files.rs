@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::ConfineError;
 use crate::imp;
-use crate::root::{Entry, Parent, Root, Written};
+use crate::root::{Entry, Parent, Root, Written, require_plain_names};
 
 /// What a rename does with a file already at its target name; the caller
 /// decides.
@@ -51,6 +51,7 @@ impl Root {
     /// outside the root, a link or anything but a regular file at the name,
     /// or the platform's IO error.
     pub fn append(&self, target: &Path, bytes: &[u8]) -> Result<(), ConfineError> {
+        require_plain_names(target)?;
         imp::root_in_place(self)?;
         let Parent { folder, name, held } = self.hold_parent(target)?;
         match imp::entry(&held, name)? {
@@ -78,6 +79,8 @@ impl Root {
         to: &Path,
         landing: RenameLanding,
     ) -> Result<Written, ConfineError> {
+        require_plain_names(from)?;
+        require_plain_names(to)?;
         imp::root_in_place(self)?;
         let source = self.hold_parent(from)?;
         match imp::entry(&source.held, source.name)? {

@@ -76,6 +76,40 @@ pub(crate) fn keeps_file_ids(flags: u32, id: &[u8; 16]) -> bool {
     flags & OPEN_BY_FILE_ID != 0 && *id != [0; 16] && *id != [0xFF; 16]
 }
 
+/// Whether `name` is a plain Windows file name, one the `\\?\` namespace
+/// does not take for something else: no stream (`:`), no character Windows
+/// reserves (`<>"|?*`, controls), no trailing dot or space, and no device
+/// (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, the
+/// superscript-digit forms too), whatever the case and with or without an
+/// extension.
+#[cfg(any(windows, test))]
+pub(crate) fn is_plain_windows_name(name: &str) -> bool {
+    const RESERVED: &[char] = &[':', '<', '>', '"', '|', '?', '*'];
+    if name.is_empty()
+        || name.ends_with(['.', ' '])
+        || name
+            .chars()
+            .any(|c| c.is_control() || RESERVED.contains(&c))
+    {
+        return false;
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    let numbered = |prefix: &str| {
+        stem.strip_prefix(prefix).is_some_and(|rest| {
+            matches!(
+                rest,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    };
+    !(matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered("COM") || numbered("LPT"))
+}
+
 /// Whether the Windows error `code` from a hard link means the volume makes
 /// no hard links (FAT and exFAT answer `ERROR_INVALID_FUNCTION`, some
 /// redirectors `ERROR_NOT_SUPPORTED` or `ERROR_CALL_NOT_IMPLEMENTED`;

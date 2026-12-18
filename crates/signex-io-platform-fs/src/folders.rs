@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::ConfineError;
 use crate::imp;
-use crate::root::Root;
+use crate::root::{Root, require_plain_names};
 
 impl Root {
     /// Make the folder `folder` and every missing folder above it, inside
@@ -22,6 +22,7 @@ impl Root {
     /// missing part that is not a plain name, a link or a file at a name, or
     /// the platform's IO error.
     pub fn create_folders(&self, folder: &Path) -> Result<(), ConfineError> {
+        require_plain_names(folder)?;
         imp::root_in_place(self)?;
         let (existing, missing) = split_existing(folder)?;
         self.require_inside(&existing)?;
@@ -46,6 +47,7 @@ impl Root {
     /// system keeps no stable identity (`NoStableIdentity`), or the
     /// platform's IO error.
     pub fn sub_root(&self, folder: &Path) -> Result<Root, ConfineError> {
+        require_plain_names(folder)?;
         imp::root_in_place(self)?;
         let path = self.resolve_inside(folder, ConfineError::MissingParentDir)?;
         self.require_inside(&path)?;
