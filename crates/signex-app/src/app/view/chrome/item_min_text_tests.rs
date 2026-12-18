@@ -63,8 +63,8 @@ impl TitleBarView for Square {
     }
 }
 
-/// The swapping item, then a square neighbour.
-struct MinText(Arc<AtomicBool>);
+/// The swapping item in its shape, then a square neighbour.
+struct MinText(Arc<AtomicBool>, TitleBarItemShape);
 
 impl Extension for MinText {
     fn name(&self) -> &str {
@@ -76,7 +76,7 @@ impl Extension for MinText {
             points.title_bar.add_shaped(
                 "ext.mintext.mode",
                 TIP,
-                shape(),
+                self.1,
                 Swapping(Arc::clone(&self.0)),
             ),
             points.title_bar.add_next("ext.mintext.next", TIP, Square),
@@ -86,9 +86,13 @@ impl Extension for MinText {
 }
 
 fn app() -> (Signex, Arc<AtomicBool>) {
+    app_with(shape())
+}
+
+fn app_with(shape: TitleBarItemShape) -> (Signex, Arc<AtomicBool>) {
     let long = Arc::new(AtomicBool::new(false));
-    let host =
-        ExtensionHost::install(vec![Box::new(MinText(Arc::clone(&long)))]).expect("installs");
+    let host = ExtensionHost::install(vec![Box::new(MinText(Arc::clone(&long), shape))])
+        .expect("installs");
     let (app, _boot) = Signex::new();
     let mut app = app.with_extensions(host);
     app.ui_state.main_window_id = Some(iced::window::Id::unique());
@@ -158,4 +162,28 @@ fn the_collapsed_square_is_unaffected_and_the_budget_holds() {
         }
     }
     assert!(collapsed, "no width collapsed the item to its square");
+}
+
+/// The widest window, to the pixel, at which the item has dropped its text.
+fn collapse_width(app: &mut Signex) -> u32 {
+    (480..=1920)
+        .rev()
+        .find(|&width| {
+            app.ui_state.window_size = (width as f32, 900.0);
+            !app.title_bar_item_sizes(None).with_text()
+        })
+        .expect("some width drops the text")
+}
+
+/// The budget counts the minimum text: showing the short text, the item
+/// drops it at a wider window than the same item without a minimum text.
+#[test]
+fn the_minimum_text_moves_the_collapse_to_a_wider_window() {
+    let (mut with_min, _) = app();
+    let (mut without, _) = app_with(TitleBarItemShape::SQUARE.with_text(SHORT));
+    let (min_w, plain_w) = (collapse_width(&mut with_min), collapse_width(&mut without));
+    assert!(
+        min_w > plain_w,
+        "with the minimum text it collapses below {min_w} px, without below {plain_w} px"
+    );
 }
