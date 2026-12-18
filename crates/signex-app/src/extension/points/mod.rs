@@ -26,7 +26,7 @@ pub use canvas_marks::{CanvasMark, CanvasMarkLayer, CanvasMarks, MarkAnchor, Mar
 pub(crate) use canvas_marks::{DocumentKey, MarksChanged};
 pub use commands::{CatalogCommands, ExtensionCommand};
 pub use error::RegisterError;
-pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces};
+pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces, SurfaceChrome};
 pub use menu_rows::{ActiveBarRow, MenuRoot, MenuRow, MenuRows, PcbBarGroup};
 pub use messages::Messages;
 pub use new_project::{NewProjectClosed, NewProjectDraft, NewProjectSteps};

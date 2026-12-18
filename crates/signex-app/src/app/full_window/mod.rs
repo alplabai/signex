@@ -12,6 +12,8 @@ mod view;
 #[cfg(test)]
 mod canvas_editors_tests;
 #[cfg(test)]
+mod chrome_tests;
+#[cfg(test)]
 mod key_tests;
 #[cfg(test)]
 mod notice_tests;

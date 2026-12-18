@@ -870,6 +870,29 @@ key space with the extension's panels and Start-screen sections.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
 
+#### A surface without the header {#full-window-chrome}
+
+```rust
+let review = points.full_window.add_with(
+    "ext.sample.review",
+    title_id,
+    SurfaceChrome::None,
+    ReviewView::default(),
+)?;
+```
+
+`FullWindowSurfaces::add_with` adds a surface as `add` does, with the same
+refusals, and with a `SurfaceChrome` (#4039): what the host draws around
+it. `SurfaceChrome::Header`, the default and what `add` gives, is the
+header strip above. With `SurfaceChrome::None` the surface's view is drawn
+alone over the whole working area: no title, no Esc hint and no Leave
+button. Esc and the `leave_full_window_surface` command still leave it, and
+nothing else changes. The host adds no other way out, so a surface with no
+header must offer its own: a control, in the surface or in a title bar item
+of the extension, that returns `FullWindowSurfaceKind::leave_message()`.
+`FullWindowSurfaceKind::chrome` reads it back. `SurfaceChrome` is
+`#[non_exhaustive]`.
+
 #### Notices {#full-window-notices}
 
 ```rust
@@ -1336,7 +1359,7 @@ change.
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
 `RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`,
-`TitleBarItemPart`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
+`TitleBarItemPart`, `SurfaceChrome`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
 variant is an addition: a `match` on one of them from another crate needs a
 `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
@@ -1513,6 +1536,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 - Added within version 1 (an addition, so the version stays 1): a split
   item's arrow label (`TitleBarItemShape::{with_menu_label, menu_label}`,
   #4039; see "Items sized to their content, and split items").
+- Added within version 1 (an addition, so the version stays 1): a
+  full-window surface without the header (`FullWindowSurfaces::add_with`,
+  `SurfaceChrome`, `FullWindowSurfaceKind::chrome`, #4039; see "A surface
+  without the header"). `add` behaves as before.
 
 ## Implementation notes (version 1 defaults)
 
