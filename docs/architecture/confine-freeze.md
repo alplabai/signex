@@ -97,13 +97,22 @@ implementations"). The shared scenarios run on both until then.
 
 ## The shared scenarios
 
-`crates/signex-io-platform-fs/tests/scenarios/confine.rs` is one list of
-scenarios over a small `Confined` trait. It runs against the crate's `Root`
-(`tests/scenarios.rs`) and against the frozen copy
-(`crates/signex-app/src/app/document_ids/confine_scenarios_tests.rs`, which
-includes the file by `#[path]`; the app does not depend on the crate). An
-outcome is compared at the level both give the same answer: missing, taken,
-or refused.
+`tests/shared/confine_scenarios.rs`, at the repository root and outside
+every crate's source tree, is one list of scenarios over a small `Confined`
+trait. It holds only test contracts, fixtures and expectations: no
+implementation and no crate-private item. Both implementations include it
+by `#[path]`: the crate's `Root` (`crates/signex-io-platform-fs/tests/scenarios.rs`)
+and the frozen copy
+(`crates/signex-app/src/app/document_ids/confine_scenarios_tests.rs`); the
+app does not depend on the crate. An outcome is compared at the level both
+give the same answer: missing, taken, or refused.
+
+The neutral place is the maintainer's route (decided by Hakan): an include
+by `#[path]`, `include!`, `include_str!` or `include_bytes!` into the source
+tree of a crate the including crate may not depend on (rule 8: only an
+adapter depends on an io-block crate, no adapter on another adapter) is
+refused by `scripts/check_arch_guard.sh` (rule 9); an include from
+`tests/shared/` or within the same crate is not.
 
 On both: a read inside; a missing file; a file outside; the read cap; a
 replace inside leaving no temp file; a write into a missing folder (no folder

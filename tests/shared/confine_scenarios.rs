@@ -1,8 +1,14 @@
-//! The confine scenarios both implementations run: this crate's `Root`
-//! (`tests/scenarios.rs`) and the app's frozen `confined_fs` copy
-//! (`signex-app/src/app/document_ids/confine_scenarios_tests.rs`). Shared
-//! behaviour is checked by the same scenarios until the copy goes
+//! The confine scenarios both implementations run: `signex-io-platform-fs`'s
+//! `Root` (`crates/signex-io-platform-fs/tests/scenarios.rs`) and the app's
+//! frozen `confined_fs` copy
+//! (`crates/signex-app/src/app/document_ids/confine_scenarios_tests.rs`).
+//! Shared behaviour is checked by the same scenarios until the copy goes
 //! (`docs/architecture/confine-freeze.md`; decided 2026-12-17, Hakan).
+//!
+//! This file sits outside every crate's source tree, so including it ties
+//! neither crate to the other (`scripts/check_arch_guard.sh`, rule 9): it
+//! holds only test contracts, fixtures and expectations, never an
+//! implementation or a crate's private item.
 //!
 //! An outcome is compared at the level both give the same answer: a place
 //! that is missing, a name that is taken, or a refusal. Where they differ by

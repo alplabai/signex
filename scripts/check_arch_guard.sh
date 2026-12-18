@@ -41,6 +41,18 @@
 #      `adapter` crate depends on another `adapter` crate, both by any kind
 #      of dependency, dev included; on normal and build dependencies, an
 #      `io-block` crate depends on no workspace crate.
+#   9. No source include across a rule 8 boundary (decided by Hakan; the
+#      shared scenarios of docs/architecture/confine-freeze.md): a
+#      `#[path = "..."]` attribute or a static `include!` /
+#      `include_str!` / `include_bytes!` in a crate is refused when the file
+#      it names lies in the source tree of a crate it may not depend on under
+#      rule 8 (a non-adapter including from an io-block crate, an adapter
+#      from another adapter, an io-block from any other crate). An include
+#      within the same crate, or from outside every crate (the neutral
+#      `tests/shared/`), passes. Read with ast-grep, as syntax. Blind spots:
+#      a path built by a macro (`concat!`, `env!`) is not resolved, and a
+#      `#[path]` inside an inline `mod { }` block is resolved from its file's
+#      folder.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -239,6 +251,67 @@ while IFS=$'\t' read -r from to kind; do
   fi
 done <<<"$io_edges"
 
+# Rule 9: `<crate>\t<folder>` per package with a manifest (a hand-written
+# metadata fixture without one has no sources, so rule 9 has nothing to read).
+crate_dirs="$(jq -r '.packages[] | select(.manifest_path != null)
+  | "\(.name)\t\(.manifest_path | sub("[/\\\\]Cargo\\.toml$"; ""))"' <<<"$META" \
+  | tr -d '\r' | tr '\\' '/')"
+
+# owner_of <absolute path>: the crate whose folder holds it (the deepest
+# one), or nothing.
+owner_of() {
+  awk -F'\t' -v p="$1" '
+    index(p, $2 "/") == 1 && length($2) > best { best = length($2); name = $1 }
+    END { if (name != "") print name }' <<<"$crate_dirs"
+}
+
+# normal_path <path>: `.` and `..` folded away, without touching the disk.
+normal_path() {
+  local part out=() IFS=/
+  for part in $1; do
+    case "$part" in
+      '' | .) ;;
+      ..) [[ ${#out[@]} -gt 0 ]] && unset 'out[${#out[@]}-1]' ;;
+      *) out+=("$part") ;;
+    esac
+  done
+  printf '/%s' "${out[@]}"
+}
+
+# The include sites, as `<file>\t<string literal>` per line.
+include_rule() {
+  printf '%s\n' 'id: arch-guard-include' 'language: rust' 'severity: info' 'message: include' \
+    'rule:' '  any:' \
+    '    - pattern: "#[path = $P]"' \
+    '    - pattern: "include!($P)"' \
+    '    - pattern: "include_str!($P)"' \
+    '    - pattern: "include_bytes!($P)"'
+}
+if [[ -n "$crate_dirs" ]]; then
+  command -v ast-grep >/dev/null || { echo "Arch guard: FAIL — rule 9 needs ast-grep."; exit 2; }
+  dirs=()
+  while IFS= read -r dir; do dirs+=("$dir"); done < <(cut -f2 <<<"$crate_dirs")
+  includes="$(ast-grep scan --inline-rules "$(include_rule)" --json=stream "${dirs[@]}" \
+    | jq -r '[.file, .metaVariables.single.P.text] | @tsv' | tr -d '\r' | tr '\\' '/')"
+  while IFS=$'\t' read -r file literal; do
+    [[ -z "$file" ]] && continue
+    # Only a plain or raw string literal names a file statically.
+    [[ "$literal" =~ ^r?#*\"(.*)\"#*$ ]] || continue
+    target="$(normal_path "$(dirname "$file")/${BASH_REMATCH[1]}")"
+    from="$(owner_of "$file")"
+    to="$(owner_of "$target")"
+    [[ -z "$to" || "$from" == "$to" ]] && continue
+    from_role="$(role_of "$from")"
+    to_role="$(role_of "$to")"
+    if [[ ("$to_role" == io-block && "$from_role" != adapter) \
+      || ("$from_role" == adapter && "$to_role" == adapter) ]]; then
+      echo "Arch guard: '$from' (role '${from_role:-none}') includes '${target#"$ROOT"/}' from the $to_role crate '$to' (${file#"$ROOT"/})."
+      echo "  An include is a dependency in all but name (rule 8); share it from tests/shared/ or reach the code through its port."
+      fail=1
+    fi
+  done <<<"$includes"
+fi
+
 # Rule 5: the declared roles equal the table, crate for crate.
 table_roles="$(table_lines "$ROLE_FILE" | awk '{ print $1 "\t" $2 }' | sort -u)"
 meta_roles="$(awk -F'\t' '$2 != ""' <<<"$role_table" | sort -u)"
@@ -360,6 +433,6 @@ if [[ -n "$growth_ref" ]]; then
 fi
 
 if [[ $fail -eq 0 ]]; then
-  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates; no adapter depends on an adapter, and only adapters depend on an io-block crate, which depends on no workspace crate$growth_note."
+  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates; no adapter depends on an adapter, and only adapters depend on an io-block crate, which depends on no workspace crate; no source is included across those lines$growth_note."
 fi
 exit $fail

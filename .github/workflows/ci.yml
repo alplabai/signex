@@ -1100,6 +1100,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check bans
 
+      # Before the architecture guard: its rule 9 reads source includes with
+      # ast-grep. The structural lint rules below use it too.
+      - name: Install ast-grep
+        id: install-ast-grep
+        if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@v2
+        with:
+          tool: ast-grep@0.51.3
+
       # ADR-0001 D5 (#664): workspace dependency edges are an allow-list in
       # scripts/arch-edges.txt, and domain crates may not depend on the
       # UI/GPU stack; every crate has a role (scripts/arch-roles.txt), and
@@ -1289,13 +1298,8 @@ jobs:
       #   ast-grep test --skip-snapshot-tests && ast-grep scan --error
       # A true false positive takes `// ast-grep-ignore: <rule-id>` with the
       # reason on the line above; narrow the rule first if you can.
-      - name: Install ast-grep
-        id: install-ast-grep
-        if: ${{ !cancelled() }}
-        uses: taiki-e/install-action@v2
-        with:
-          tool: ast-grep@0.51.3
-
+      # ast-grep is installed before the architecture guard, whose rule 9
+      # reads includes with it.
       # Skipped when the install failed: that step has already failed the job.
       - name: ast-grep rules
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}

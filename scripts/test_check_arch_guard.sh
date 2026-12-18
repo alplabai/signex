@@ -303,6 +303,55 @@ app = ["signex_app"]' run_case io_block_missing_from_dylint fail \
   "[$BLOCK, {\"name\": \"signex-app\", \"dependencies\": []}]" \
   "does not list 'signex_io_shared' under 'io-block'"
 
+# --- rule 9: no source included across a rule 8 boundary (decided by Hakan) -
+
+# A fixture tree: an io-block crate, two adapters, an app crate, and the
+# neutral tests/shared/ folder. include_case <name> <fail|pass> <file under
+# the tree> <Rust source> [message] writes the file and runs the gate on the
+# tree's metadata (every package has a manifest_path, so rule 9 reads it).
+INC="$TMP/include-tree"
+include_case() {
+  local name="$1" expect="$2" file="$3" source="$4" want="${5:-}"
+  rm -rf "$INC"
+  mkdir -p "$INC/tests/shared" "$INC/crates/signex-io-shared/src" "$INC/crates/signex-io-fs/src" \
+    "$INC/crates/signex-io-native/src" "$INC/crates/signex-app/src"
+  printf '// scenarios\n' > "$INC/tests/shared/scenarios.rs"
+  printf '// mechanism\n' > "$INC/crates/signex-io-shared/src/lib.rs"
+  printf '// adapter\n' > "$INC/crates/signex-io-fs/src/lib.rs"
+  printf '%s\n' "$source" > "$INC/$file"
+  local pkg packages=()
+  for pkg in "signex-io-shared io-block" "signex-io-fs adapter" "signex-io-native adapter" "signex-app app"; do
+    packages+=("$(printf '{"name": "%s", %s, "manifest_path": "%s/crates/%s/Cargo.toml", "dependencies": []}' \
+      "${pkg% *}" "$(role "${pkg#* }")" "$INC" "${pkg% *}")")
+  done
+  run_case "$name" "$expect" '# no workspace edges' \
+    "[$(IFS=,; echo "${packages[*]}")]" "$want"
+}
+
+include_case app_path_into_io_block fail crates/signex-app/src/lib.rs \
+  '#[path = "../../signex-io-shared/src/lib.rs"]
+mod borrowed;' \
+  "'signex-app' (role 'app') includes"
+
+include_case app_include_str_into_io_block fail crates/signex-app/src/lib.rs \
+  'const TEXT: &str = include_str!("../../signex-io-shared/src/lib.rs");' \
+  "from the io-block crate 'signex-io-shared'"
+
+include_case adapter_include_from_adapter fail crates/signex-io-native/src/lib.rs \
+  'include!("../../signex-io-fs/src/lib.rs");' \
+  "'signex-io-native' (role 'adapter') includes"
+
+include_case app_path_into_tests_shared_passes pass crates/signex-app/src/lib.rs \
+  '#[path = "../../../tests/shared/scenarios.rs"]
+mod scenarios;'
+
+include_case same_crate_path_passes pass crates/signex-io-shared/src/lib.rs \
+  '#[path = "lib.rs"]
+mod again;'
+
+include_case adapter_include_from_io_block_passes pass crates/signex-io-native/src/lib.rs \
+  'const TEXT: &str = include_str!("../../signex-io-shared/src/lib.rs");'
+
 # --- the role table: every role change is a reviewed line ------------------
 
 ROLE_TABLE='signex-types domain' run_case new_mixed_crate_without_table_line fail \

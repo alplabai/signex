@@ -1,7 +1,8 @@
 //! The shared confine scenarios against this crate's `Root`
-//! (`scenarios/confine.rs`; the app's frozen copy runs the same file).
+//! (`tests/shared/confine_scenarios.rs` at the repository root, outside every
+//! crate; the app's frozen copy runs the same file).
 
-#[path = "scenarios/confine.rs"]
+#[path = "../../../tests/shared/confine_scenarios.rs"]
 mod confine;
 
 use std::path::Path;

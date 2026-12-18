@@ -1,6 +1,6 @@
 //! The confined read and write on every platform, with nothing swapped, and
 //! the outcome each gives. The scenarios shared with the app's frozen copy
-//! are in `tests/scenarios/confine.rs`.
+//! are in `tests/shared/confine_scenarios.rs` at the repository root.
 
 use std::path::Path;
 

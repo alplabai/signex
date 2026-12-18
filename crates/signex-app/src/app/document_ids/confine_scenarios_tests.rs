@@ -2,9 +2,10 @@
 //! same file `signex-io-platform-fs` runs against its `Root`, so the two
 //! copies keep one behaviour until this one goes
 //! (`docs/architecture/confine-freeze.md`; decided 2026-12-17, Hakan). The
-//! file is read as source; nothing here depends on that crate.
+//! file lives outside every crate (`tests/shared/` at the repository root)
+//! and is read as source; nothing here depends on that crate.
 
-#[path = "../../../../signex-io-platform-fs/tests/scenarios/confine.rs"]
+#[path = "../../../../../tests/shared/confine_scenarios.rs"]
 mod confine;
 
 use std::io;
