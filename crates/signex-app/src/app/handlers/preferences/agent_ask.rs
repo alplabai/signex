@@ -2,7 +2,8 @@
 //! the person's Turn on turns agent connections on, through the commit and
 //! the `prefs.json` writes Preferences Save uses. Turn on takes no click for
 //! the answer guard's time after the confirm opens, and once the person
-//! cancelled it no extension's ask opens it again this session. See
+//! cancelled it after that time no extension's ask opens it again this
+//! session. See
 //! `docs/EXTENSION_API.md`, "Asking for agent connections".
 
 use iced::{Subscription, Task};
@@ -21,7 +22,7 @@ impl Signex {
 
     /// The person answered the confirm: it closes, and Turn on commits the
     /// preference on as Save would. Turn on does nothing while the answer
-    /// guard is on.
+    /// guard is on; Cancel then closes the confirm but refuses no later ask.
     pub(crate) fn handle_agent_connections_answered(&mut self, turn_on: bool) -> Task<Message> {
         agent_connections_answered(self, turn_on)
     }
@@ -63,11 +64,20 @@ fn agent_connections_requested(app: &mut Signex, from_agent: bool) -> Task<Messa
 
 fn agent_connections_answered(app: &mut Signex, turn_on: bool) -> Task<Message> {
     let pages = &mut app.ui_state.preferences_pages;
-    if turn_on && pages.agent_connections_ask_guard.is_on() {
+    let guarded = pages.agent_connections_ask_guard.is_on();
+    if turn_on && guarded {
         // Too soon after the confirm opened: the button is greyed.
         return Task::none();
     }
     if !std::mem::take(&mut pages.agent_connections_ask_open) {
+        return Task::none();
+    }
+    if !turn_on && guarded {
+        // Cancel closes at once, but a click this soon may have been meant
+        // for what was under the confirm: it refuses no later ask.
+        crate::diagnostics::log_info(
+            "Agent connections ask closed right after it opened; a later ask may open it again",
+        );
         return Task::none();
     }
     if !turn_on {

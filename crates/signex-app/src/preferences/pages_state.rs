@@ -53,9 +53,10 @@ pub struct PreferencesPagesState {
     /// On for a short time after the confirm opens: Turn on takes no click
     /// (#4039, the approval line's guard of #3320).
     pub(crate) agent_connections_ask_guard: crate::app::answer_guard::AnswerGuard,
-    /// The person pressed Cancel (or Esc) on the confirm this session: a
-    /// later ask from any extension opens nothing and only says in Messages
-    /// where the setting is. Turning agent connections on clears it.
+    /// The person pressed Cancel (or Esc) on the confirm this session, after
+    /// its answer guard ran out: a later ask from any extension opens
+    /// nothing and only says in Messages where the setting is. Turning agent
+    /// connections on clears it.
     pub(crate) agent_connections_ask_cancelled: bool,
 }
 

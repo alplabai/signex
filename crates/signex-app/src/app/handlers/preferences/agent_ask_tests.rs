@@ -279,6 +279,44 @@ fn cancel_is_not_guarded() {
     assert!(!ask_open(&app), "Cancel closes at once");
 }
 
+/// #4039: a Cancel that lands while the answer guard is on (a stray second
+/// click) closes the confirm but refuses no later ask; one after the guard
+/// ran out does.
+#[test]
+fn a_cancel_within_the_answer_guard_refuses_no_later_ask() {
+    let mut app = app_with_asker();
+    let task = route(&mut app, Sent::Asked);
+    deliver(&mut app, task);
+    assert!(
+        (app.ui_state.preferences_pages.agent_connections_ask_guard).is_on(),
+        "fixture: within the guard"
+    );
+    let _ = app.update(answered(false));
+    assert!(!ask_open(&app), "Cancel closes at once");
+    assert!(
+        !app.ui_state
+            .preferences_pages
+            .agent_connections_ask_cancelled,
+        "no refusal from a click within the guard"
+    );
+
+    let task = route(&mut app, Sent::Asked);
+    deliver(&mut app, task);
+    assert!(ask_open(&app), "a later ask opens the confirm again");
+
+    // Control: a Cancel after the guard refuses the next ask.
+    guard_passes(&mut app);
+    let _ = app.update(answered(false));
+    assert!(
+        app.ui_state
+            .preferences_pages
+            .agent_connections_ask_cancelled
+    );
+    let task = route(&mut app, Sent::Asked);
+    deliver(&mut app, task);
+    assert!(!ask_open(&app), "refused");
+}
+
 /// The guard's timer runs on the clock port and ends with the confirm's own
 /// message, after the guard's time.
 #[test]
@@ -319,8 +357,7 @@ fn the_guard_ends_through_its_subscription() {
 #[test]
 fn after_cancel_a_later_ask_opens_nothing_and_says_where_the_setting_is() {
     let mut app = app_with_asker();
-    let task = route(&mut app, Sent::Asked);
-    deliver(&mut app, task);
+    ask_and_wait(&mut app);
     let _ = app.update(answered(false));
     assert!(
         app.ui_state
@@ -355,6 +392,7 @@ fn an_ask_that_lands_after_cancel_does_not_reopen_the_confirm() {
     deliver(&mut app, first);
     // A second ask, started while the confirm is open, not yet run.
     let late = route(&mut app, Sent::Asked);
+    guard_passes(&mut app);
     let _ = app.update(answered(false));
 
     deliver(&mut app, late);
@@ -369,9 +407,14 @@ fn an_ask_that_lands_after_cancel_does_not_reopen_the_confirm() {
 fn turning_on_in_preferences_clears_the_refusal() {
     use crate::preferences::PrefMsg;
     let mut app = app_with_asker();
-    let task = route(&mut app, Sent::Asked);
-    deliver(&mut app, task);
+    ask_and_wait(&mut app);
     let _ = app.update(answered(false));
+    assert!(
+        app.ui_state
+            .preferences_pages
+            .agent_connections_ask_cancelled,
+        "fixture: refused"
+    );
 
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     let _ = app.update(Message::Preferences(PreferencesMsg::Inner(

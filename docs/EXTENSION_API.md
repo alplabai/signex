@@ -685,13 +685,15 @@ an extension's task cannot send it: it is withheld like the other
 Preferences messages.
 
 The ask does nothing while agent connections are on or the confirm is open.
-Once the person presses Cancel (or Esc), no extension's ask opens the
-confirm again for the rest of the session: the refusal is for every
-extension, not only the one that asked, since the ask does not say which
+Once the person presses Cancel (or Esc) after those 400 ms, no extension's
+ask opens the confirm again for the rest of the session: the refusal is for
+every extension, not only the one that asked, since the ask does not say which
 extension sent it. Each refused ask adds one line to Messages naming where
 the setting is (Preferences ▸ System ▸ General ▸ Allow agent connections)
 and opens nothing. Turning agent connections on in Preferences clears the
-refusal.
+refusal. Cancel and Esc are never greyed, so they close the confirm at once
+even within the 400 ms; a Cancel that lands then may be a stray second click
+and refuses no later ask, so the next ask opens the confirm again.
 
 The ask is also refused (a log line, no confirm) when the `update` that
 returned it ran for an agent: a command an agent ran on the socket or in a
