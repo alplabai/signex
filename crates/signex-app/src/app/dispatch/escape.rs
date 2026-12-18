@@ -602,7 +602,8 @@ fn editor_popup_escape(app: &Signex) -> Option<Message> {
     if let Some(path) = tab.kind.as_footprint_editor() {
         // #370 — the "Align…" dialog closes and the selection stays; the
         // editor's other popups close through `ToolEscape`, which closes
-        // them before it touches the tool. A paused placement with no
+        // them before it touches the tool (the Active Bar dropdown also
+        // leaves the tool in the same press, as before). A paused placement with no
         // right-click menu resumes in the tool step, as it always did.
         let state = &app.document_state.footprint_editors.get(path)?.gui.state;
         let paused = state.placement_paused && state.context_menu.is_none();

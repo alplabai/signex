@@ -376,7 +376,8 @@ Esc goes, in this order:
    menu, then the table); the same on a board in sketch mode, with its
    Import DXF card and discard question; a symbol's Move Selection By and
    right-click menu. While a footprint's placement is paused with no
-   right-click menu open, only Align… closes here; Esc resumes the
+   right-click menu open, only the Import DXF card and Align… close here
+   (the Active Bar dropdown also leaves the editor tool, as before); Esc resumes the
    placement in step 4, as before. Then the extension panels on screen (see
    `cx.panel_shown`), in install order and then in the order each
    extension added them: the first `Some(message)` takes the Esc, so the
