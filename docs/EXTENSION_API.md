@@ -150,7 +150,9 @@ and, under `PreferencesMsg::Inner`, `PrefMsg::Nav`, `PrefMsg::NavSearchChanged`
 and `PrefMsg::Noop`; it lets no `Message::Agent` through (an approval answer
 among them). Each message withheld becomes the inert message and a log
 line. A Preferences Save, and a connected agent's mode, change nothing
-while Preferences is closed, whoever sends them.
+while Preferences is closed, whoever sends them. This guard is an API
+contract for the messages an extension sends, not a sandbox: extensions are
+trusted code, built into the application.
 
 While a branch switch's checkout runs, every `Message::Extension` is held and
 reaches `update` once the checkout has reported back, in the order it came.

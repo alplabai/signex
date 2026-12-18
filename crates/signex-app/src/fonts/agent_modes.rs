@@ -29,8 +29,9 @@ pub fn read_agent_modes_from(
         .collect()
 }
 
-/// Write the mode of `project` into the user's `prefs.json`.
-pub fn write_agent_mode_pref(project: &Path, mode: AgentPermissionMode) {
+/// Write the mode of `project` into the user's `prefs.json`. Crate-only: an
+/// extension must not change a project's agent mode (#4039).
+pub(crate) fn write_agent_mode_pref(project: &Path, mode: AgentPermissionMode) {
     write_agent_mode_pref_at(&prefs_path(), project, mode);
 }
 

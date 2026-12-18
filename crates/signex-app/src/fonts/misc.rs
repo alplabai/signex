@@ -778,7 +778,8 @@ pub fn read_agent_connections_pref_from(json: Option<&serde_json::Value>) -> boo
         .unwrap_or(false)
 }
 
-pub fn write_agent_connections_pref(enabled: bool) {
+/// Crate-only: an extension must not turn agent connections on (#4039).
+pub(crate) fn write_agent_connections_pref(enabled: bool) {
     write_pref_value(
         &prefs_path(),
         "agent_connections_enabled",
