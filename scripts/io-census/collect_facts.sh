@@ -25,7 +25,8 @@
 #                  keys) means a full run; never a match by name.
 # IO_CENSUS_ROOT=<dir> lints another tree.
 # IO_CENSUS_SHELL_OWN=<file> adds the names under another tree's shell-own
-# list to this tree's: a --no-growth base's facts need the head's list (#3999).
+# list to this tree's: for --no-growth, the base's facts need the head's list
+# and the head's facts the base's (#3999).
 # Needs cargo-dylint and dylint-link (`cargo install cargo-dylint dylint-link`).
 set -euo pipefail
 

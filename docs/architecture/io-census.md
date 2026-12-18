@@ -347,10 +347,11 @@ holds.
   (`resolution_change_into_slack_with_base_facts_fails`). CI produces the
   base's facts cheaply (see "CI"). A local `--no-growth` run needs them too,
   collected on the base's tree with this change's lint, rules and shell-own
-  list:
+  list, and the head's under the base's list as well:
 
   ```
-  bash scripts/io-census/collect_facts.sh -o head.jsonl
+  git show <base>:scripts/io-census/shell-own.txt > /tmp/base-shell-own.txt
+  IO_CENSUS_SHELL_OWN=/tmp/base-shell-own.txt bash scripts/io-census/collect_facts.sh -o head.jsonl
   git worktree add /tmp/census-base <base>
   IO_CENSUS_ROOT=/tmp/census-base IO_CENSUS_SHELL_OWN="$PWD/scripts/io-census/shell-own.txt" \
     bash scripts/io-census/collect_facts.sh -o base.jsonl --reuse head.jsonl
@@ -387,29 +388,44 @@ holds.
   growth and needs no baseline change; a new IO line beside it is growth and
   is named. A path that joins the list drops out of both counts; that is the
   direction that hides IO, so the notice above prints, for each joined path,
-  the base's sites it takes out of the count (`<file>:<line>  <fn>  <kind>`,
-  from `--sites` on the base under the base's list and under this change's)
-  with the counts per kind, then the calls into the joined paths from
-  elsewhere, also out of the count (control `no_growth_scope_join_names_io`).
-  For example:
+  the sites it takes out of the count (`<file>:<line>  <fn>  <kind>`) with
+  the counts per kind, on both sides: of the base (`--sites` on the base
+  tree under the base's list, less under this change's) and of this change
+  (`--sites` on this tree under the base's list, less this run's own
+  sites), so IO a change adds inside a joined path, or in a new file it
+  lists, shows on this change's side. Then the calls into the joined paths
+  from elsewhere, on both sides. `none` is said only of a side that was
+  counted. For example (controls `no_growth_scope_join_names_io`,
+  `no_growth_scope_join_new_io_named`, `no_growth_scope_join_new_file_named`):
 
   ```
-  shell-own path joined: crates/signex-app/src/io_ports/project.rs takes 1 site(s) of HEAD out of the count (file 1):
-    crates/signex-app/src/io_ports/project.rs:1  load  file
-  calls into the joined paths from elsewhere, also out of the count (helper 1):
-    crates/signex-app/src/app.rs:2  g  helper
+  shell-own path joined: crates/signex-app/src/io_ports/project.rs, out of the count:
+    of HEAD: 1 site(s) (file 1):
+      crates/signex-app/src/io_ports/project.rs:1  load  file
+    of this change: 2 site(s) (file 2):
+      crates/signex-app/src/io_ports/project.rs:1  load  file
+      crates/signex-app/src/io_ports/project.rs:2  save  file
+  calls into the joined paths from elsewhere, also out of the count:
+    of HEAD: 1 site(s) (helper 1):
+      crates/signex-app/src/app.rs:2  g  helper
+    of this change: 1 site(s) (helper 1):
+      crates/signex-app/src/app.rs:2  g  helper
   ```
 
-  A list it cannot get fails the gate. The base run reads the list through
-  `IO_CENSUS_SHELL_OWN=<file>`, and a listed path the base lacks is no
+  A side it cannot list fails the gate (control
+  `no_growth_scope_join_unlisted_fails`). The base run reads the list through
+  `IO_CENSUS_SHELL_OWN=<file>`, and a listed path the tree lacks is no
   error there. The list also decides the IO function names the lint reports
-  calls of (`--io-names`), so the base's facts must be collected under the
-  head's list too: CI's base collection passes `IO_CENSUS_SHELL_OWN` to
-  `collect_facts.sh`, which then takes the names under both lists (the
-  joined-path notice counts the base under its own list), and trunk's facts
-  stand in only when the census files, the list among them, are the head's.
-  Base facts collected under the base's own list alone lack the newly counted functions and stop the census (exit 2)
-  rather than undercount the base (control
+  calls of (`--io-names`), so each side's facts carry the names under both
+  lists: `collect_facts.sh` with `IO_CENSUS_SHELL_OWN` set to the other
+  side's list takes the names under that list and under the tree's own. CI
+  collects the base's facts with the head's list and the head's facts with
+  the base's (`git show <base>:scripts/io-census/shell-own.txt`), and
+  trunk's facts stand in for the base's only when the census files, the
+  list among them, are the head's.
+  Base facts collected under the base's own list alone lack the newly
+  counted functions and stop the census (exit 2) rather than undercount the
+  base (control
   `no_growth_scope_move_base_names_stale`; the local run above collects
   them so). The tree key leaves
   `scripts/` out, so the list does not change it. `shell-own.txt` is the one

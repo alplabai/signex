@@ -66,8 +66,9 @@
 # each other (lower it with --generate, now or in a later change). With
 # `--no-growth`, changes to shell-own.txt, the rule files, the lint and its
 # config against <ref> are printed as a notice for review; each path that
-# joins shell-own.txt is printed with the IO of <ref> it takes out of the
-# count (sites and counts, and the calls into it from elsewhere).
+# joins shell-own.txt is printed with the IO it takes out of the count, of
+# <ref> and of this change (sites and counts, and the calls into it from
+# elsewhere); the facts of both sides need the names under both lists.
 # There is no override. `--generate` rewrites the baseline and refuses to add a
 # line or raise a total, so it only shrinks it; it needs the facts of every
 # run (each OS, the cell worker).
@@ -1118,46 +1119,59 @@ base_run() {
   fi
 }
 # joined_io: for each path this change adds to the shell-own list, the IO it
-# takes out of the count: the base's sites (--sites) under its own list that
-# this change's list drops, by path, then the calls into those paths made
-# elsewhere. Joining is the direction that hides IO (#3999); a list it cannot
-# get fails the gate.
+# takes out of the count, on both sides: the sites (--sites) the base's list
+# counts and this change's list drops, on <ref>'s tree and on this tree,
+# by path, then the calls into those paths made elsewhere. Joining is the
+# direction that hides IO (#3999); new IO in a joined path shows only on this
+# tree's side. Either side it cannot list fails the gate.
+# The base's facts and this tree's both need the names under both lists
+# (collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list).
 joined_io() {
-  local joined own_sites head_sites taken
+  local joined base_own="" base_head="" this_base="" err base_taken this_taken
   joined="$(comm -13 <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r' | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' | sort -u) \
     <(printf '%s\n' "$own_paths" | grep -v '^$' | sort -u))"
   [[ -n "$joined" ]] || return 0
   unpack_base
-  if ! own_sites="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>"$base_tree/.census-stderr")" \
-    || ! head_sites="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$base_tree/.census-stderr")"; then
-    fail "--no-growth: the IO the joined shell-own paths take out of the count could not be listed (the base's facts need the names under both lists; collect_facts.sh with IO_CENSUS_SHELL_OWN):"
-    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$base_tree/.census-stderr" <<<"${own_sites:-}${head_sites:-}"
+  err="$base_tree/.census-joined-stderr"
+  if ! base_own="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>"$err")" \
+    || ! base_head="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$err")" \
+    || ! this_base="$(IO_CENSUS_ROOT="$PWD" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$base_tree/$SHELL_OWN" IO_CENSUS_FACTS="$FACTS" bash "$HERE/check_io_census.sh" --sites 2>>"$err")"; then
+    fail "--no-growth: the IO the joined shell-own paths take out of the count could not be listed (the base's facts and this tree's need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list):"
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$err" <<<"$base_own$base_head$this_base"
     return 0
   fi
-  taken="$(comm -23 <(awk 'substr($0, 1, 2) == "S\t" { print substr($0, 3) }' <<<"$own_sites" | sort) \
-    <(awk 'substr($0, 1, 2) == "S\t" { print substr($0, 3) }' <<<"$head_sites" | sort))"
+  base_taken="$(comm -23 <(site_rows <<<"$base_own") <(site_rows <<<"$base_head"))"
+  this_taken="$(comm -23 <(site_rows <<<"$this_base") <(awk -F'\t' -v OFS='\t' 'NF { print $1, $2, $3, $4 }' <<<"$located" | sort))"
   awk -F'\t' -v ref="$growth_ref" '
     FNR == 1 { part++ }
     part == 1 { if (NF) jp[++nj] = $0; next }
     NF {
-      j = 0
+      s = part - 1; j = 0
       for (i = 1; i <= nj; i++) if ($1 == jp[i] || index($1, jp[i] "/") == 1) { j = i; break }
-      site[j] = site[j] "      " $1 ":" $2 "  " $4 "  " $3 "\n"; n[j]++; kinds[j, $3]++; kl[j] = kl[j] (((j, $3) in seen) ? "" : " " $3); seen[j, $3] = 1
+      site[j, s] = site[j, s] "        " $1 ":" $2 "  " $4 "  " $3 "\n"; n[j, s]++
+      if (!((j, s, $3) in kinds)) kl[j, s] = kl[j, s] " " $3
+      kinds[j, s, $3]++
     }
-    function counts(j,   k, m, i, out) {
-      m = split(kl[j], k, " "); out = ""
-      for (i = 1; i <= m; i++) out = out (out == "" ? "" : ", ") k[i] " " kinds[j, k[i]]
-      return out
+    function side(j, s, name,   k, m, i, out) {
+      if (!n[j, s]) { print "      " name ": none"; return }
+      m = split(kl[j, s], k, " "); out = ""
+      for (i = 1; i <= m; i++) out = out (out == "" ? "" : ", ") k[i] " " kinds[j, s, k[i]]
+      print "      " name ": " n[j, s] " site(s) (" out "):"
+      printf "%s", site[j, s]
     }
     END {
       for (i = 1; i <= nj; i++) {
-        if (!n[i]) { print "    shell-own path joined: " jp[i] " takes no IO of " ref " out of the count"; continue }
-        print "    shell-own path joined: " jp[i] " takes " n[i] " site(s) of " ref " out of the count (" counts(i) "):"
-        printf "%s", site[i]
+        print "    shell-own path joined: " jp[i] ", out of the count:"
+        side(i, 1, "of " ref); side(i, 2, "of this change")
       }
-      if (n[0]) { print "    calls into the joined paths from elsewhere, also out of the count (" counts(0) "):"; printf "%s", site[0] }
-    }' <(printf '%s\n' "$joined") <(printf '%s\n' "$taken")
+      if (n[0, 1] || n[0, 2]) {
+        print "    calls into the joined paths from elsewhere, also out of the count:"
+        side(0, 1, "of " ref); side(0, 2, "of this change")
+      }
+    }' <(printf '%s\n' "$joined") <(printf '%s\n' "$base_taken") <(printf '%s\n' "$this_taken")
 }
+# site_rows: the --sites rows of stdin, untagged and sorted.
+site_rows() { awk 'substr($0, 1, 2) == "S\t" { print substr($0, 3) }' | sort; }
 
 # ---- against <ref>: the baseline only shrinks, and a baselined IO line is not edited.
 if [[ -n "$growth_ref" ]]; then
