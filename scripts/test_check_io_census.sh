@@ -1937,6 +1937,65 @@ fn opened(app: &mut Signex) {
 calls "$t" "$LIB 4 4 9 $LIB 8 opened
 $LIB 7 7 29 $LIB 3 opened"
 expect forwarder_run_before_other_line_passes 0 "$t" --no-growth HEAD
+# Own-method pairing only for a free fn some forwarder calls: `opened` here
+# has none, so its `read(app)` must not take the method's `read(self)`
+# (which `shut` keeps) before the plain pairing gives it `other`'s line.
+t="$(pair_repo home_needs_forwarder_passes 'pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        std::fs::read(self);
+    }
+}
+fn other(app: &str) {
+    std::fs::read(app);
+}')"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn shut(&mut self) {
+        if true {
+            std::fs::read(self);
+        }
+    }
+}
+fn opened(app: &str) {
+    if true {
+        std::fs::read(app);
+    }
+}'
+expect home_needs_forwarder_passes 0 "$t" --no-growth HEAD
+# Own-method pairing only for the outermost fn: a fn `closed` nested in
+# `tidy` gets none, so it cannot take the moved `closed` body's line.
+# (tidy's base line sits deeper so git does not keep it in place.)
+t="$(tree home_is_outermost_fn_passes)"
+put "$t" "$LIB" "${TWIN_BASE%%
+fn spare*}"'
+fn tidy() {
+    if true {
+        if true {
+            std::fs::read("same");
+        }
+    }
+}'
+calls "$t" "$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+commit_base "$t"
+put "$t" "$LIB" "$TWIN_HEAD"'
+fn tidy() {
+    fn closed() {
+        std::fs::read("same");
+    }
+}
+fn closed(app: &mut Signex) {
+    std::fs::read("same");
+}
+fn opened(app: &mut Signex) {
+    std::fs::read("same");
+}'
+calls "$t" "$LIB 4 4 9 $LIB 20 opened
+$LIB 7 7 9 $LIB 17 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect home_is_outermost_fn_passes 0 "$t" --no-growth HEAD
 # The `self` reading goes one way, removed to added, and only in code.
 t="$(pair_repo self_app_swap_fails 'pub struct Signex;
 impl Signex {
