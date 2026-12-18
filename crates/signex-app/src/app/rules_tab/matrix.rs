@@ -232,49 +232,19 @@ pub(crate) fn matrix_preview(
 impl Signex {
     /// The net classes of `id`, in table order.
     pub(crate) fn rules_classes(&self, id: ProjectId) -> Vec<NetClass> {
-        #[cfg(test)]
-        super::source::count_rules_copy();
-        self.document_state
-            .project_by_id(id)
-            .map(|p| p.data.net_classes.clone())
-            .unwrap_or_default()
+        rules_classes(self, id)
     }
 
     /// Keep the matrix widget's classes the project's, in table order. A
     /// change of classes drops the widget's pin and edit.
     pub(crate) fn sync_rules_matrix(&mut self, id: ProjectId) {
-        // Borrowed: the names are copied only when they changed.
-        let project_classes: &[NetClass] = self
-            .document_state
-            .project_by_id(id)
-            .map(|p| p.data.net_classes.as_slice())
-            .unwrap_or_default();
-        let tab = &mut self.document_view.project_tabs.entry(id).or_default().rules;
-        let same = tab
-            .matrix
-            .classes()
-            .iter()
-            .map(|c| c.name.as_str())
-            .eq(project_classes.iter().map(|c| c.name.as_str()));
-        if !same {
-            let classes = project_classes
-                .iter()
-                .map(|c| signex_widgets::constraint_grid::MatrixClass {
-                    name: c.name.clone(),
-                })
-                .collect();
-            tab.matrix = signex_widgets::constraint_grid::ClassMatrix::new(classes);
-        }
+        sync_rules_matrix(self, id)
     }
 
     /// The fallback of every cell: resolved on the open board, else from
     /// the classes alone.
     pub(crate) fn rules_matrix_defaults(&self, id: ProjectId) -> MatrixDefaults {
-        let classes = self.rules_classes(id);
-        match (self.rules_resolved(id), self.rules_board(id)) {
-            (Ok(rules), Some((_, board))) => board_defaults(&rules, board, &classes),
-            _ => class_defaults(&classes),
-        }
+        rules_matrix_defaults(self, id)
     }
 
     /// Set the cell at `key` of `id`'s matrix to `value` (empty clears it)
@@ -285,55 +255,110 @@ impl Signex {
         key: &CellKey,
         value: &str,
     ) -> Result<CellChange, String> {
-        let classes = self.rules_classes(id);
-        for class in [&key.a, &key.b] {
-            if !classes.iter().any(|c| &c.name == class) {
-                return Err(format!("the project has no net class '{class}'"));
-            }
-        }
-        let (src, _) = self
-            .rules_text_of(id)
-            .ok_or_else(|| "the project is no longer open".to_string())?;
-        let (text, change) = matrix::set_cell(&src, key, value).map_err(|e| edit_refusal(&e))?;
-        // A stale severity entry must not speak for a new or removed rule.
-        let follows: Vec<WrittenRuleEdit<'_>> = match &change {
-            CellChange::Added(name) | CellChange::Removed(name) => {
-                vec![WrittenRuleEdit::Dropped(name.as_str())]
-            }
-            CellChange::Changed(_) | CellChange::Unchanged => Vec::new(),
-        };
-        if change != CellChange::Unchanged {
-            self.commit_rules_text(id, text, &follows)?;
-        }
-        Ok(change)
+        set_matrix_cell(self, id, key, value)
     }
 
     /// `rules_matrix_get`: the classes, the written cells and every cell's
     /// fallback.
     pub(crate) fn rules_matrix_get(&mut self, args: &CommandArgs) -> Result<Value, String> {
-        let (id, src) = project_text(self, args)?;
-        let rows = signex_drc_dsl::table::table(&src);
-        let cells: Vec<Value> = matrix::cells(&rows).iter().map(cell_json).collect();
-        let defaults: Vec<Value> = self
-            .rules_matrix_defaults(id)
+        rules_matrix_get(self, args)
+    }
+}
+
+fn rules_classes(app: &Signex, id: ProjectId) -> Vec<NetClass> {
+    #[cfg(test)]
+    super::source::count_rules_copy();
+    app.document_state
+        .project_by_id(id)
+        .map(|p| p.data.net_classes.clone())
+        .unwrap_or_default()
+}
+
+fn sync_rules_matrix(app: &mut Signex, id: ProjectId) {
+    // Borrowed: the names are copied only when they changed.
+    let project_classes: &[NetClass] = app
+        .document_state
+        .project_by_id(id)
+        .map(|p| p.data.net_classes.as_slice())
+        .unwrap_or_default();
+    let tab = &mut app.document_view.project_tabs.entry(id).or_default().rules;
+    let same = tab
+        .matrix
+        .classes()
+        .iter()
+        .map(|c| c.name.as_str())
+        .eq(project_classes.iter().map(|c| c.name.as_str()));
+    if !same {
+        let classes = project_classes
             .iter()
-            .map(|((a, b, pair), nm)| {
-                json!({
-                    "class_a": a,
-                    "class_b": b,
-                    "object_pair": pair.map(|at| OBJECT_PAIRS[at].join("-")),
-                    "value_mm": mm(*nm),
-                })
+            .map(|c| signex_widgets::constraint_grid::MatrixClass {
+                name: c.name.clone(),
             })
             .collect();
-        let classes: Vec<String> = self.rules_classes(id).into_iter().map(|c| c.name).collect();
-        Ok(json!({
-            "classes": classes,
-            "cells": cells,
-            "defaults": defaults,
-            "defaults_from_board": self.rules_board(id).is_some(),
-        }))
+        tab.matrix = signex_widgets::constraint_grid::ClassMatrix::new(classes);
     }
+}
+
+fn rules_matrix_defaults(app: &Signex, id: ProjectId) -> MatrixDefaults {
+    let classes = app.rules_classes(id);
+    match (app.rules_resolved(id), app.rules_board(id)) {
+        (Ok(rules), Some((_, board))) => board_defaults(&rules, board, &classes),
+        _ => class_defaults(&classes),
+    }
+}
+
+fn set_matrix_cell(
+    app: &mut Signex,
+    id: ProjectId,
+    key: &CellKey,
+    value: &str,
+) -> Result<CellChange, String> {
+    let classes = app.rules_classes(id);
+    for class in [&key.a, &key.b] {
+        if !classes.iter().any(|c| &c.name == class) {
+            return Err(format!("the project has no net class '{class}'"));
+        }
+    }
+    let (src, _) = app
+        .rules_text_of(id)
+        .ok_or_else(|| "the project is no longer open".to_string())?;
+    let (text, change) = matrix::set_cell(&src, key, value).map_err(|e| edit_refusal(&e))?;
+    // A stale severity entry must not speak for a new or removed rule.
+    let follows: Vec<WrittenRuleEdit<'_>> = match &change {
+        CellChange::Added(name) | CellChange::Removed(name) => {
+            vec![WrittenRuleEdit::Dropped(name.as_str())]
+        }
+        CellChange::Changed(_) | CellChange::Unchanged => Vec::new(),
+    };
+    if change != CellChange::Unchanged {
+        app.commit_rules_text(id, text, &follows)?;
+    }
+    Ok(change)
+}
+
+fn rules_matrix_get(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
+    let (id, src) = project_text(app, args)?;
+    let rows = signex_drc_dsl::table::table(&src);
+    let cells: Vec<Value> = matrix::cells(&rows).iter().map(cell_json).collect();
+    let defaults: Vec<Value> = app
+        .rules_matrix_defaults(id)
+        .iter()
+        .map(|((a, b, pair), nm)| {
+            json!({
+                "class_a": a,
+                "class_b": b,
+                "object_pair": pair.map(|at| OBJECT_PAIRS[at].join("-")),
+                "value_mm": mm(*nm),
+            })
+        })
+        .collect();
+    let classes: Vec<String> = app.rules_classes(id).into_iter().map(|c| c.name).collect();
+    Ok(json!({
+        "classes": classes,
+        "cells": cells,
+        "defaults": defaults,
+        "defaults_from_board": app.rules_board(id).is_some(),
+    }))
 }
 
 /// One written cell.

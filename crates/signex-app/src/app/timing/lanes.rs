@@ -82,54 +82,13 @@ impl Signex {
     /// not read yet (#3575 S4). The one scope of Properties, the
     /// cross-probe, the query and `bind_timing_lane`.
     pub(crate) fn lane_net_names(&self, path: &Path) -> NetNames {
-        let docs = &self.document_state;
-        let Some(engine) = docs.engines.get(path) else {
-            return NetNames::default();
-        };
-        let cache = &self.ui_state.timing.lane_nets;
-        let names_of = |at: &Path, engine: &signex_engine::Engine| {
-            let held = cache.get(at).filter(|(rev, _)| *rev == engine.revision());
-            match held {
-                Some((_, names)) => Arc::clone(names),
-                None => Arc::new(sheet_lane_nets(engine.document())),
-            }
-        };
-        let sheet = names_of(path, engine);
-        let Some(project) = docs.document_project(path) else {
-            return NetNames::new(sheet.iter().cloned(), Vec::new());
-        };
-        let mut project_names: Vec<String> = Vec::new();
-        let walk = self.project_walk(project);
-        for other in walk.open.iter().filter(|other| other.as_path() != path) {
-            let Some(engine) = docs.engines.get(other) else {
-                continue;
-            };
-            project_names.extend(names_of(other.as_path(), engine).iter().cloned());
-        }
-        project_names.extend(walk.closed.names().cloned());
-        let unread = walk.closed.unread;
-        NetNames::new(sheet.iter().cloned(), project_names).with_closed_sheets(unread)
+        lane_net_names(self, path)
     }
 
     /// Read the lane nets of the open sheets whose revision moved; none
     /// while no open sheet holds a timing diagram. Run after every update.
     pub(super) fn sync_lane_net_cache(&mut self) {
-        let docs = &self.document_state;
-        let cache = &mut self.ui_state.timing.lane_nets;
-        let any = (docs.engines.values()).any(|e| e.document().timing_diagrams().next().is_some());
-        if !any {
-            cache.clear();
-            return;
-        }
-        cache.retain(|path, _| docs.engines.contains_key(path));
-        for (path, engine) in &docs.engines {
-            let revision = engine.revision();
-            if cache.get(path).is_some_and(|(held, _)| *held == revision) {
-                continue;
-            }
-            let names = Arc::new(sheet_lane_nets(engine.document()));
-            cache.insert(path.clone(), (revision, names));
-        }
+        sync_lane_net_cache(self)
     }
 
     /// The drawing the canvas shows for `diagram` of the sheet at `sheet`,
@@ -139,7 +98,7 @@ impl Signex {
         sheet: &Path,
         diagram: uuid::Uuid,
     ) -> Option<&TimingDrawing> {
-        self.ui_state.timing.renders.get(sheet, diagram)?.drawing()
+        shown_timing_drawing(self, sheet, diagram)
     }
 
     /// The lanes of `diagram` and their links, on the sheet at `path`.
@@ -148,8 +107,73 @@ impl Signex {
         path: &Path,
         diagram: &SchTimingDiagram,
     ) -> (Vec<(u32, String)>, Vec<LaneLink>) {
-        let lanes = lanes_of(diagram, self.shown_timing_drawing(path, diagram.uuid));
-        let links = links_of(diagram, &lanes, &self.lane_net_names(path));
-        (lanes, links)
+        timing_lane_links(self, path, diagram)
     }
+}
+
+fn lane_net_names(app: &Signex, path: &Path) -> NetNames {
+    let docs = &app.document_state;
+    let Some(engine) = docs.engines.get(path) else {
+        return NetNames::default();
+    };
+    let cache = &app.ui_state.timing.lane_nets;
+    let names_of = |at: &Path, engine: &signex_engine::Engine| {
+        let held = cache.get(at).filter(|(rev, _)| *rev == engine.revision());
+        match held {
+            Some((_, names)) => Arc::clone(names),
+            None => Arc::new(sheet_lane_nets(engine.document())),
+        }
+    };
+    let sheet = names_of(path, engine);
+    let Some(project) = docs.document_project(path) else {
+        return NetNames::new(sheet.iter().cloned(), Vec::new());
+    };
+    let mut project_names: Vec<String> = Vec::new();
+    let walk = app.project_walk(project);
+    for other in walk.open.iter().filter(|other| other.as_path() != path) {
+        let Some(engine) = docs.engines.get(other) else {
+            continue;
+        };
+        project_names.extend(names_of(other.as_path(), engine).iter().cloned());
+    }
+    project_names.extend(walk.closed.names().cloned());
+    let unread = walk.closed.unread;
+    NetNames::new(sheet.iter().cloned(), project_names).with_closed_sheets(unread)
+}
+
+fn sync_lane_net_cache(app: &mut Signex) {
+    let docs = &app.document_state;
+    let cache = &mut app.ui_state.timing.lane_nets;
+    let any = (docs.engines.values()).any(|e| e.document().timing_diagrams().next().is_some());
+    if !any {
+        cache.clear();
+        return;
+    }
+    cache.retain(|path, _| docs.engines.contains_key(path));
+    for (path, engine) in &docs.engines {
+        let revision = engine.revision();
+        if cache.get(path).is_some_and(|(held, _)| *held == revision) {
+            continue;
+        }
+        let names = Arc::new(sheet_lane_nets(engine.document()));
+        cache.insert(path.clone(), (revision, names));
+    }
+}
+
+fn shown_timing_drawing<'app>(
+    app: &'app Signex,
+    sheet: &Path,
+    diagram: uuid::Uuid,
+) -> Option<&'app TimingDrawing> {
+    app.ui_state.timing.renders.get(sheet, diagram)?.drawing()
+}
+
+fn timing_lane_links(
+    app: &Signex,
+    path: &Path,
+    diagram: &SchTimingDiagram,
+) -> (Vec<(u32, String)>, Vec<LaneLink>) {
+    let lanes = lanes_of(diagram, app.shown_timing_drawing(path, diagram.uuid));
+    let links = links_of(diagram, &lanes, &app.lane_net_names(path));
+    (lanes, links)
 }

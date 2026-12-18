@@ -225,93 +225,14 @@ impl Signex {
     /// classes anywhere returns before gathering any input. Reads no file:
     /// the sheets of the projects to resolve are cloned, not loaded.
     pub(crate) fn plan_net_class_refresh(&mut self) -> Option<ClassStyleJob> {
-        let document = &self.document_state;
-        let any_classes = document
-            .projects
-            .iter()
-            .any(|project| !project.data.net_classes.is_empty());
-        if !any_classes && self.ui_state.net_class_styles.is_empty() {
-            return None;
-        }
-        let stamp = connectivity_stamp(document);
-        if !self
-            .ui_state
-            .net_class_styles
-            .needs_refresh(stamp, &document.projects)
-        {
-            return None;
-        }
-
-        let planned = plan_projects(document);
-        let keep: Vec<ProjectId> = planned.iter().map(|p| p.project).collect();
-        let cache = &mut self.ui_state.net_class_styles;
-        let pruned = cache.retain_projects(&keep);
-        let mut snapshot_paths = Vec::new();
-        let mut jobs = Vec::new();
-        for project in planned {
-            if !cache.want(project.project, &project.key) {
-                continue;
-            }
-            if !project.key.classes.is_empty() {
-                snapshot_paths.extend(project.open_paths);
-            }
-            let stitch = self
-                .document_view
-                .net_nav
-                .stitch_share
-                .claim(project.project, &project.key);
-            jobs.push(ProjectJob {
-                project: project.project,
-                seq: cache.request_seq(project.project),
-                key: project.key,
-                project_dir: project.project_dir,
-                naming: project.naming,
-                project_name: project.project_name,
-                stitch,
-            });
-        }
-        if pruned {
-            self.clear_schematic_content_caches();
-        }
-        if jobs.is_empty() {
-            return None;
-        }
-        let open = project_sheets::open_sheets_snapshot_of(&self.document_state, &snapshot_paths);
-        Some(ClassStyleJob {
-            open: Arc::new(open),
-            templates: self.ui_state.sheet_templates.set().clone(),
-            jobs,
-        })
+        plan_net_class_refresh(self)
     }
 
     /// Re-resolve the net-class style of every project whose inputs changed
     /// after an update. Returns the background task that does the disk reads;
     /// the styles already drawn stay until its answer is applied.
     pub(crate) fn refresh_net_class_styles(&mut self) -> Task<Message> {
-        let Some(job) = self.plan_net_class_refresh() else {
-            return Task::none();
-        };
-        if job.needs_no_io() {
-            let resolved = job.run();
-            self.apply_net_class_styles(&Ok(resolved));
-            return Task::none();
-        }
-        let projects = job
-            .jobs
-            .iter()
-            .map(|j| (j.project, j.key.clone()))
-            .collect::<Vec<_>>();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || job.run())
-                    .await
-                    .map_err(|e| ResolveFailed {
-                        projects,
-                        reason: format!("the net-class style task failed: {e}"),
-                    })
-            },
-            |result| Message::Ui(UiMsg::NetClassStylesResolved(Arc::new(result))),
-        )
+        refresh_net_class_styles(self)
     }
 
     /// Apply a finished resolution to the projects it is still the answer for.
@@ -322,97 +243,27 @@ impl Signex {
         &mut self,
         result: &Result<ResolvedStyles, ResolveFailed>,
     ) {
-        let resolved = match result {
-            Ok(resolved) => resolved,
-            Err(failed) => {
-                crate::diagnostics::log_warning(&failed.reason);
-                self.ui_state.net_class_styles.give_up(&failed.projects);
-                return;
-            }
-        };
-        let applied = self.ui_state.net_class_styles.apply(resolved);
-        // The net index stitches the same project: each warning is said once,
-        // whichever of the two meets it first.
-        for warning in &applied.warnings {
-            let owner = resolved
-                .projects
-                .iter()
-                .find(|p| p.warnings.contains(warning))
-                .map(|p| p.project);
-            let reported = &mut self.document_view.net_nav.reported;
-            if owner.is_none_or(|project| reported.claim(project, warning)) {
-                crate::diagnostics::log_warning(warning);
-            }
-        }
-        // Only a project the job stitched says what is currently wrong with
-        // it; one without classes was not, and the index owns its warnings.
-        for entry in resolved
-            .projects
-            .iter()
-            .filter(|e| !e.key.classes.is_empty())
-        {
-            self.document_view
-                .net_nav
-                .reported
-                .settle(entry.project, &entry.warnings);
-        }
-        if applied.styles_changed {
-            self.clear_schematic_content_caches();
-        }
-        if applied.styles_changed || applied.nets_changed {
-            self.refresh_panel_ctx();
-        }
+        apply_net_class_styles(self, result)
     }
 
     /// The class styles the active sheet draws and hit-tests with.
     pub(crate) fn active_class_styles(&self) -> &std::collections::HashMap<Uuid, NetClassStyle> {
-        let placement = self
-            .document_state
-            .active_path
-            .as_deref()
-            .and_then(|path| self.shown_placement(path));
-        self.ui_state.net_class_styles.styles_in(placement.as_ref())
+        active_class_styles(self)
     }
 
     /// [`Self::active_class_styles`]'s revision: moves when they change.
     pub(crate) fn active_class_revision(&self) -> u64 {
-        let placement = self
-            .document_state
-            .active_path
-            .as_deref()
-            .and_then(|path| self.shown_placement(path));
-        self.ui_state
-            .net_class_styles
-            .revision_in(placement.as_ref())
+        active_class_revision(self)
     }
 
     /// The widths wires and buses of the active sheet are drawn, and so hit
     /// and boxed, at: its net classes and its project defaults (#2026).
     pub(crate) fn active_wire_widths(&self) -> crate::schematic_runtime::WireWidths<'_> {
-        crate::schematic_runtime::WireWidths {
-            class_styles: Some(self.active_class_styles()),
-            defaults: self.document_state.active_schematic_defaults(),
-            designator_standard: self
-                .document_state
-                .active_path
-                .as_deref()
-                .and_then(|path| self.document_state.designator_standard_for(path)),
-            special_strings: self
-                .interaction_state
-                .active_canvas()
-                .special_strings
-                .as_ref(),
-            rich_notes: Some(&self.ui_state.rich_notes.renders),
-            variant_values: Some(&self.interaction_state.active_canvas().variant_values),
-            directive_nets: (self.interaction_state.active_canvas().active_render_cache())
-                .map(|c| c.directive_nets()),
-        }
+        active_wire_widths(self)
     }
 
     pub(crate) fn clear_schematic_content_caches(&mut self) {
-        for canvas in self.interaction_state.all_schematic_canvases_mut() {
-            canvas.clear_content_cache();
-        }
+        clear_schematic_content_caches(self)
     }
 
     /// The failure a dead worker would report for `project`'s current request,
@@ -424,23 +275,212 @@ impl Signex {
         project: ProjectId,
         reason: &str,
     ) -> Option<ResolveFailed> {
-        let key = self.ui_state.net_class_styles.wanted_key(project)?.clone();
-        Some(ResolveFailed {
-            projects: vec![(project, key)],
-            reason: reason.to_string(),
-        })
+        net_class_failure_of_current_request(self, project, reason)
     }
 
     /// Resolve and apply the net-class styles on this thread, for a regression
     /// test that has no async runtime to run the spawned task.
     #[doc(hidden)]
     pub fn settle_net_class_styles_blocking(&mut self) {
-        // The update that came before planned a task this test never ran;
-        // treat it as lost so the same inputs are planned again.
-        self.ui_state.net_class_styles.give_up_pending();
-        if let Some(job) = self.plan_net_class_refresh() {
-            let resolved = job.run();
-            self.apply_net_class_styles(&Ok(resolved));
+        settle_net_class_styles_blocking(self)
+    }
+}
+
+fn plan_net_class_refresh(app: &mut Signex) -> Option<ClassStyleJob> {
+    let document = &app.document_state;
+    let any_classes = document
+        .projects
+        .iter()
+        .any(|project| !project.data.net_classes.is_empty());
+    if !any_classes && app.ui_state.net_class_styles.is_empty() {
+        return None;
+    }
+    let stamp = connectivity_stamp(document);
+    if !app
+        .ui_state
+        .net_class_styles
+        .needs_refresh(stamp, &document.projects)
+    {
+        return None;
+    }
+
+    let planned = plan_projects(document);
+    let keep: Vec<ProjectId> = planned.iter().map(|p| p.project).collect();
+    let cache = &mut app.ui_state.net_class_styles;
+    let pruned = cache.retain_projects(&keep);
+    let mut snapshot_paths = Vec::new();
+    let mut jobs = Vec::new();
+    for project in planned {
+        if !cache.want(project.project, &project.key) {
+            continue;
         }
+        if !project.key.classes.is_empty() {
+            snapshot_paths.extend(project.open_paths);
+        }
+        let stitch = app
+            .document_view
+            .net_nav
+            .stitch_share
+            .claim(project.project, &project.key);
+        jobs.push(ProjectJob {
+            project: project.project,
+            seq: cache.request_seq(project.project),
+            key: project.key,
+            project_dir: project.project_dir,
+            naming: project.naming,
+            project_name: project.project_name,
+            stitch,
+        });
+    }
+    if pruned {
+        app.clear_schematic_content_caches();
+    }
+    if jobs.is_empty() {
+        return None;
+    }
+    let open = project_sheets::open_sheets_snapshot_of(&app.document_state, &snapshot_paths);
+    Some(ClassStyleJob {
+        open: Arc::new(open),
+        templates: app.ui_state.sheet_templates.set().clone(),
+        jobs,
+    })
+}
+
+fn refresh_net_class_styles(app: &mut Signex) -> Task<Message> {
+    let Some(job) = app.plan_net_class_refresh() else {
+        return Task::none();
+    };
+    if job.needs_no_io() {
+        let resolved = job.run();
+        app.apply_net_class_styles(&Ok(resolved));
+        return Task::none();
+    }
+    let projects = job
+        .jobs
+        .iter()
+        .map(|j| (j.project, j.key.clone()))
+        .collect::<Vec<_>>();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || job.run())
+                .await
+                .map_err(|e| ResolveFailed {
+                    projects,
+                    reason: format!("the net-class style task failed: {e}"),
+                })
+        },
+        |result| Message::Ui(UiMsg::NetClassStylesResolved(Arc::new(result))),
+    )
+}
+
+fn apply_net_class_styles(app: &mut Signex, result: &Result<ResolvedStyles, ResolveFailed>) {
+    let resolved = match result {
+        Ok(resolved) => resolved,
+        Err(failed) => {
+            crate::diagnostics::log_warning(&failed.reason);
+            app.ui_state.net_class_styles.give_up(&failed.projects);
+            return;
+        }
+    };
+    let applied = app.ui_state.net_class_styles.apply(resolved);
+    // The net index stitches the same project: each warning is said once,
+    // whichever of the two meets it first.
+    for warning in &applied.warnings {
+        let owner = resolved
+            .projects
+            .iter()
+            .find(|p| p.warnings.contains(warning))
+            .map(|p| p.project);
+        let reported = &mut app.document_view.net_nav.reported;
+        if owner.is_none_or(|project| reported.claim(project, warning)) {
+            crate::diagnostics::log_warning(warning);
+        }
+    }
+    // Only a project the job stitched says what is currently wrong with
+    // it; one without classes was not, and the index owns its warnings.
+    for entry in resolved
+        .projects
+        .iter()
+        .filter(|e| !e.key.classes.is_empty())
+    {
+        app.document_view
+            .net_nav
+            .reported
+            .settle(entry.project, &entry.warnings);
+    }
+    if applied.styles_changed {
+        app.clear_schematic_content_caches();
+    }
+    if applied.styles_changed || applied.nets_changed {
+        app.refresh_panel_ctx();
+    }
+}
+
+fn active_class_styles(app: &Signex) -> &std::collections::HashMap<Uuid, NetClassStyle> {
+    let placement = app
+        .document_state
+        .active_path
+        .as_deref()
+        .and_then(|path| app.shown_placement(path));
+    app.ui_state.net_class_styles.styles_in(placement.as_ref())
+}
+
+fn active_class_revision(app: &Signex) -> u64 {
+    let placement = app
+        .document_state
+        .active_path
+        .as_deref()
+        .and_then(|path| app.shown_placement(path));
+    app.ui_state
+        .net_class_styles
+        .revision_in(placement.as_ref())
+}
+
+fn active_wire_widths(app: &Signex) -> crate::schematic_runtime::WireWidths<'_> {
+    crate::schematic_runtime::WireWidths {
+        class_styles: Some(app.active_class_styles()),
+        defaults: app.document_state.active_schematic_defaults(),
+        designator_standard: app
+            .document_state
+            .active_path
+            .as_deref()
+            .and_then(|path| app.document_state.designator_standard_for(path)),
+        special_strings: app
+            .interaction_state
+            .active_canvas()
+            .special_strings
+            .as_ref(),
+        rich_notes: Some(&app.ui_state.rich_notes.renders),
+        variant_values: Some(&app.interaction_state.active_canvas().variant_values),
+        directive_nets: (app.interaction_state.active_canvas().active_render_cache())
+            .map(|c| c.directive_nets()),
+    }
+}
+
+fn clear_schematic_content_caches(app: &mut Signex) {
+    for canvas in app.interaction_state.all_schematic_canvases_mut() {
+        canvas.clear_content_cache();
+    }
+}
+
+fn net_class_failure_of_current_request(
+    app: &Signex,
+    project: ProjectId,
+    reason: &str,
+) -> Option<ResolveFailed> {
+    let key = app.ui_state.net_class_styles.wanted_key(project)?.clone();
+    Some(ResolveFailed {
+        projects: vec![(project, key)],
+        reason: reason.to_string(),
+    })
+}
+
+fn settle_net_class_styles_blocking(app: &mut Signex) {
+    // The update that came before planned a task this test never ran;
+    // treat it as lost so the same inputs are planned again.
+    app.ui_state.net_class_styles.give_up_pending();
+    if let Some(job) = app.plan_net_class_refresh() {
+        let resolved = job.run();
+        app.apply_net_class_styles(&Ok(resolved));
     }
 }

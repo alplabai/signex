@@ -20,12 +20,7 @@ impl crate::app::Signex {
         board: &Path,
         snapshot: &DesignSnapshot,
     ) -> Option<NetClassCommand> {
-        let project = self.document_state.board_project(board, None)?;
-        schematic_class_edit(
-            &project.data.net_classes,
-            &snapshot.schematic_classes,
-            &project.data.schematic_design.diff_pair_classes,
-        )
+        update_pcb_class_edit(self, board, snapshot)
     }
 
     /// Execute's class half: that edit as one step of the table's history.
@@ -35,10 +30,7 @@ impl crate::app::Signex {
         board: &Path,
         snapshot: &DesignSnapshot,
     ) -> Result<(), String> {
-        match self.update_pcb_class_edit(board, snapshot) {
-            Some(edit) => self.edit_board_net_classes(board, edit).map(|_| ()),
-            None => Ok(()),
-        }
+        apply_update_pcb_classes(self, board, snapshot)
     }
 
     /// Would the class half land? The edit is run on a copy of the table,
@@ -48,33 +40,72 @@ impl crate::app::Signex {
         board: &Path,
         snapshot: &DesignSnapshot,
     ) -> Result<(), String> {
-        let Some(edit) = self.update_pcb_class_edit(board, snapshot) else {
-            return Ok(());
-        };
-        let project = self
-            .document_state
-            .board_project(board, None)
-            .ok_or("the board's project is not open")?;
-        let mut table = project.data.net_classes.clone();
-        signex_engine::apply_net_class_command(&mut table, edit).map_err(|e| e.to_string())
+        check_update_pcb_classes(self, board, snapshot)
     }
 
     /// How many net classes Execute adds or changes for the open dialog;
     /// zero before the list is read.
     pub(crate) fn update_pcb_class_count(&self, state: &super::UpdatePcbCore) -> usize {
-        self.update_pcb_class_names(state).len()
+        update_pcb_class_count(self, state)
     }
 
     /// The net classes Execute adds or changes for the open dialog, in
     /// edit order: the `net_classes` of a run from operands' answer.
     pub(crate) fn update_pcb_class_names(&self, state: &super::UpdatePcbCore) -> Vec<String> {
-        let (Some(snapshot), Some(board)) = (state.snapshot.as_deref(), state.board.as_deref())
-        else {
-            return Vec::new();
-        };
-        self.update_pcb_class_edit(board, snapshot)
-            .map_or_else(Vec::new, |edit| classes_in(&edit))
+        update_pcb_class_names(self, state)
     }
+}
+
+fn update_pcb_class_edit(
+    app: &crate::app::Signex,
+    board: &Path,
+    snapshot: &DesignSnapshot,
+) -> Option<NetClassCommand> {
+    let project = app.document_state.board_project(board, None)?;
+    schematic_class_edit(
+        &project.data.net_classes,
+        &snapshot.schematic_classes,
+        &project.data.schematic_design.diff_pair_classes,
+    )
+}
+
+fn apply_update_pcb_classes(
+    app: &mut crate::app::Signex,
+    board: &Path,
+    snapshot: &DesignSnapshot,
+) -> Result<(), String> {
+    match app.update_pcb_class_edit(board, snapshot) {
+        Some(edit) => app.edit_board_net_classes(board, edit).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
+fn check_update_pcb_classes(
+    app: &crate::app::Signex,
+    board: &Path,
+    snapshot: &DesignSnapshot,
+) -> Result<(), String> {
+    let Some(edit) = app.update_pcb_class_edit(board, snapshot) else {
+        return Ok(());
+    };
+    let project = app
+        .document_state
+        .board_project(board, None)
+        .ok_or("the board's project is not open")?;
+    let mut table = project.data.net_classes.clone();
+    signex_engine::apply_net_class_command(&mut table, edit).map_err(|e| e.to_string())
+}
+
+fn update_pcb_class_count(app: &crate::app::Signex, state: &super::UpdatePcbCore) -> usize {
+    app.update_pcb_class_names(state).len()
+}
+
+fn update_pcb_class_names(app: &crate::app::Signex, state: &super::UpdatePcbCore) -> Vec<String> {
+    let (Some(snapshot), Some(board)) = (state.snapshot.as_deref(), state.board.as_deref()) else {
+        return Vec::new();
+    };
+    app.update_pcb_class_edit(board, snapshot)
+        .map_or_else(Vec::new, |edit| classes_in(&edit))
 }
 
 /// The classes `edit` adds or changes, each once, in edit order: the count

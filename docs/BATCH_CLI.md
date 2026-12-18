@@ -60,9 +60,30 @@ with a variant, and the app's netlist export has none.
 
 | Code | Meaning |
 |---|---|
-| 0 | Clean: no unwaived finding at or above `--fail-on`, or the export was written. |
-| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), or an export was refused and nothing was written (for `outjob`: a kind it does not write, Validate stopping, an output that cannot be made). |
-| 2 | A usage error, a project that cannot be read, or a file that cannot be written (for `outjob`: a job that cannot be read, `clear_folder`, or a target folder the run will not write to). |
+| 0 | The operation completed successfully and the required scope is complete. |
+| 1 | An engineering check failed, the result is incomplete, or an export was refused. |
+| 2 | Usage, input or file-system error. |
+
+In detail:
+
+- **1, a check failed:** `erc` found unwaived errors, or warnings with
+  `--fail-on warning`.
+- **1, incomplete:** an `erc`, `bom` or `pdf` result, or an `outjob` output,
+  left part of the requested scope out (see "Incomplete results"). The
+  partial report, BOM, PDF or PNG pages are still written and standard error
+  says what is missing. Neither `--fail-on` nor a waiver turns an incomplete
+  result into exit 0: they decide which findings fail the run, not whether
+  the run covered the design. In an `outjob`, a whole output does not mask an
+  incomplete one, and an enabled, ticked output of a kind this Signex does not
+  know is incomplete too (the others are still made).
+- **1, refused:** an export was refused and nothing was written; a file
+  already at `--out` is left as it was (for `pdf`: a numbered `--pages`
+  selection while a sheet of the project was not read; for `outjob`: `step`
+  or `assembly_pdf`, Validate stopping, an output that cannot be made).
+- **2:** a usage error, a project that cannot be read, or a file that cannot
+  be written (for `outjob`: a job that cannot be read or has no enabled output,
+  `clear_folder`, or a target folder the run will not write to). A partial
+  result that cannot be written exits 2, not 1: the write failure wins.
 
 CI scripts can test these numbers; they are part of the contract.
 
@@ -72,14 +93,97 @@ file is placed more than once and its parts share a designator (netlist), or
 the netlist is incomplete because a child sheet or page is missing or the
 hierarchy has a cycle (netlist). The app offers "Export anyway" for an
 incomplete netlist; a batch run has nobody to ask and always refuses. The PDF
-prints the pages that exist and says what is missing; it is refused only when
-no sheet is printed. A page that nothing prints is refused for `--pages`.
+prints the pages that exist, says what is missing and exits 1 as incomplete;
+it is refused only when no sheet is printed. A page that nothing prints is
+refused for `--pages`.
 
 A sheet that is there but cannot be used (not UTF-8, not parseable, over the
 size cap) exits 2 instead of passing: a check of part of a project must not
 read as a pass. The same exit 2 covers a missing project file, a file that is
 not a `.snxprj`, and a project whose root sheet is missing. A page or a child
-sheet that is merely absent is a finding of the run, not a reason to stop.
+sheet that is merely absent does not stop the run; for `erc`, `bom`, `pdf`
+and `outjob` it makes the result incomplete (below).
+
+### Incomplete results
+
+An `erc`, `bom` or `pdf` run, or an `outjob` output, that leaves part of the
+requested scope out of its result still writes the report, the BOM or the
+pages, says each gap on standard error as before, and exits 1 even when
+nothing else failed (#4014). The last line of standard error says so:
+
+    ERC: incomplete result, exit 1: the ERC did not check the whole design; the lines above say what it left out
+    BOM: incomplete result, exit 1: a sheet of the project was not read
+    PDF: incomplete result, exit 1: a sheet of the project was not read
+    Export Job: incomplete result, exit 1: Doc: a sheet of the project was not read
+
+The gap comes from what the run read (the sheets it did not read, the scope's
+netlist), never from the text of a warning, and a direct command and an
+`outjob` output of the same kind compute it the same way. A write that fails
+still exits 2.
+
+`erc` has a gap when the run leaves a check out:
+
+- a child sheet or declared page that is not there, a declared page that
+  leaves the project folder, or a child reference that escapes its folder;
+- an issue the ERC run's sheet graph reports (two sheet files the project
+  cannot tell apart), said in the Export Job Validate's words (`Netlist: ...`);
+- user rules that did not run: an `erc.dsl` that cannot be read, is not
+  UTF-8, is a link out of the project or does not compile; a stored rule set
+  this build cannot read (the built-in defaults ran); a stored rule entry this
+  build does not know;
+- saved channel naming it cannot read (the project-wide net-name checks are
+  left out);
+- a sheet that draws on a frame template batch cannot find (that sheet's
+  border and title-block checks are left out, see "ERC layout rules");
+- a frame batch cannot be sure of: the app finds a template by the id inside
+  its file, and a project file can replace a built-in of the same id, so while
+  any project template file cannot be read (whatever its name) or the frame
+  folder cannot be listed, every sheet that names a template may be checked
+  on a frame that is not the design's. Such a sheet is still checked, and
+  standard error says so: `ERC: sheet <path> uses frame template '<id>'; batch
+  could not read every project template, so its border and title-block
+  findings may be against the wrong frame`. The run fails closed on these.
+
+A second template file with an id an earlier file has, both read, is said on
+standard error and is no gap: the first is used, as in the app. Here `erc` is
+narrower than an Export Job's Validate, which counts every ERC note as an
+error (docs/DECISIONS.md, 2026-12-12, #3887); Validate is unchanged.
+
+`bom` gaps, each named on the last line:
+
+| Gap | When |
+|---|---|
+| `a sheet of the project was not read` | A child sheet or declared page is not there, a declared page leaves the project folder, or a child reference escapes its folder: its parts are not in the BOM. |
+| `the netlist the BOM is built from is incomplete` | The project netlist has a hole (a missing child or page, a cycle, two sheet files the project cannot tell apart): the BOM's parts come from it, so a sheet's parts can be missing. The `Export: the project netlist is incomplete …` line says the same. |
+| `parts on child sheets are missing` | The project hierarchy could not be derived. |
+| `a computed cell was written empty` | A computed cell failed. `bom` writes the default columns, none computed, so this comes up only once a computed column can be asked for. |
+
+Not gaps, so they keep their exit code: findings, waived findings, BOM
+validation findings, not-fitted and DNP parts, a sheet that waits for symbol
+bodies (it was read; the BOM's rows come from the placed parts, and Validate
+does not count it either), and a library `bom` cannot read (its parts stay in
+the BOM with their quantities; only price, lifecycle and library name are
+blank, as in the app with that library closed).
+
+`pdf` has one gap, `a sheet of the project was not read`: a child sheet or
+declared page that is not there, a declared page outside the project folder,
+or a child reference that escapes its folder, so its pages are not printed.
+It is judged on the pages asked for (Hakan, 2026-12-18): `--pages all`
+prints the pages that exist and exits 1; `--pages current` prints the root
+alone, which a missing child cannot be part of, so it exits 0; a page list
+or range is refused (see `pdf`). A placed image left out, a timing diagram
+that did not draw and a glyph with no font are warnings, not gaps.
+
+An `outjob` output has the gaps of its direct command: a `schematic_pdf` or
+`schematic_png` output those of `pdf` (an Export Job prints every page), a
+`bom` output those of `bom` (the job's BOM writes no computed column). A
+netlist with a hole is refused as before, and a board output is made from the
+saved board, not the sheets. An enabled, ticked output of a kind this Signex
+does not know is a gap too (`<name>: kind '<kind>' is not written by this
+Signex`, see "outjob"). The run exits 1 when any output has a gap, even when
+the others are whole; the last line names each output and its gaps. An output the profile does not tick, a disabled output and the job's
+variant are not asked for and are no gap. With Validate on, an unread sheet
+is an ERC error (#3887), so the run stops at Validate as before.
 
 ## `erc`
 
@@ -87,6 +191,8 @@ Runs the project ERC, the run Tools ▸ Run ERC makes, over every sheet of the
 project, and writes the report. The exit code decides pass or fail:
 `--fail-on error` (the default) fails on an unwaived error, `--fail-on warning`
 also on an unwaived warning. Findings a project waiver hides do not count.
+Neither the threshold nor a waiver passes an incomplete run: it exits 1 (see
+"Incomplete results").
 
 Which rules run:
 
@@ -94,7 +200,8 @@ Which rules run:
   else the built-in default rule set. The machine's preferences are never read,
   so the CLI and the app can differ when a machine's local preferences differ
   from the project's. A stored entry this build does not know is named on
-  standard error.
+  standard error, and the run exits 1 as incomplete; so does a stored rule
+  set this build cannot read.
 - To check with one of your own rule profiles instead, use
   `signex-cli check_erc rules=<name>` (or `rules=user_default`); see
   [CLI.md](CLI.md), "Rule profiles". `signex-batch` has no `--rules` yet: it
@@ -102,7 +209,8 @@ Which rules run:
   refusals.
 - The project's own rules from `erc.dsl` (or `signex.erc.dsl`) in the project
   folder, first found. A file that cannot be read or compiled is said on
-  standard error and the run goes on without those rules. A rule file that is
+  standard error and the run goes on without those rules, and exits 1 as
+  incomplete (see "Incomplete results"). A rule file that is
   a link leading out of the project is not read: `ERC DSL: <path> leads out of
   the project; not read` (#3649).
 - The project's waivers, per finding and per net.
@@ -118,17 +226,22 @@ Which rules run:
   project's `templates/frames` or the built-ins; a sheet naming any template
   id batch can't find (an open library's, a typo, a deleted file) is checked
   with no border or title block, so `object_outside_border` and
-  `title_block_collision` skip it, and standard error names the sheet and the
-  id (see "Differences from the app"). The rules are in
+  `title_block_collision` skip it, standard error names the sheet and the
+  id, and the run exits 1 as incomplete (see "Differences from the app"). The rules are in
   [ERC_RULES.md](ERC_RULES.md), "Layout rules".
 - The layout policy rules (#3666), each a Warning by default:
   `net_policy_direct`, `net_policy_label`, `net_policy_power`,
   `net_policy_port`, `sheet_min_spacing` and `sheet_keepout`. They check the
   project's `rules.layout` and nothing without it. The rules are in
   [ERC_RULES.md](ERC_RULES.md), "Layout policy rules".
+- `local_label_misses_global_net` (#4051, a Warning by default): a local net
+  label that misses the same-name power port, power label or Port of another
+  sheet. It reads the stitched project netlist, so it runs with a project
+  root only. The rule is in [ERC_RULES.md](ERC_RULES.md), "Local labels and
+  global names".
 
 A child sheet reference that escapes the project folder is not followed and is
-named on standard error.
+named on standard error; the run exits 1 as incomplete.
 
 `--format text` writes one line per finding with the rule set in the header.
 `--format json` writes the report below. The shape is the one Tools ▸ Reports ▸
@@ -204,8 +317,10 @@ Footprint, LibRef, Qty), not-fitted and DNP parts left out. `--variant` is the
 dialog's variant pick. The alternates column is filled from the project's own
 alternates.
 
-Validation findings and failed computed cells are said on standard error; they
-do not change the exit code.
+Validation findings and failed computed cells are said on standard error.
+Validation findings do not change the exit code; a failed computed cell is
+written empty and the run exits 1, as does a BOM short of a sheet's parts
+(see "Incomplete results").
 
 ## `pdf`
 
@@ -214,11 +329,24 @@ paper, the net-class styles, the project's schematic defaults, off-sheet cross
 references, each sheet's frame template, the printed variant and placed images.
 A sheet placed N times prints N pages. `--pages current` is the root sheet.
 
+A page number in `--pages` is the sheet number a page prints: placements
+counted in walk order, or the manual number its sheet symbol gives. While a
+sheet of the project is not read (absent, a declared page outside the
+folder, an escaping child reference), the numbers after it can move, so a
+page list or range cannot be checked against the design. Such a run is
+refused: exit 1, nothing written, a file already at `--out` left as it was,
+and standard error ends with `PDF export refused: page numbers cannot be
+verified because a sheet of the project was not read (<sheets>); nothing was
+written. Print --pages all or --pages current, or restore the sheet`. On a
+whole project a numbered selection prints as before. Selecting pages by
+sheet identity rather than number is #4037, not part of #4014.
+
 What the app takes from its own state is fixed here, so a run does not depend
 on a machine: the default theme's palette, 300 DPI, no remembered page setup,
 no watermark and no layer choice. A timing diagram that does not read prints
 greyed, and a glyph no bundled font covers prints as an empty box; both are
-said on standard error.
+said on standard error. A PDF short of a sheet is written and exits 1 (see
+"Incomplete results").
 
 ## `netlist`
 
@@ -235,9 +363,19 @@ size an Export Job reads, and never written: the run keeps no history record.
 
 - **Plan.** The job's default profile (or, with none, every enabled output),
   its variant, and the profile's naming, folder, Validate policy and
-  packaging, from `OutputJob::run_plan`, the function the app's run calls. An
-  output of a kind this Signex does not know is skipped and listed in the
-  report, as the app does.
+  packaging, from `OutputJob::run_plan_listing_unknown`, the app's
+  `run_plan` but for one case (below). An enabled, ticked output of a kind
+  this Signex does not know is skipped and listed in the report, as the app
+  does, and is a gap of the run (#4014, Hakan 2026-12-18): standard error
+  says `Export Job: output '<name>' is of kind '<kind>', which this Signex
+  does not write; it was left out`, the JSON report lists it in `skipped`
+  and, with its kind, in `skipped_kinds` (`[{"name": ..., "kind": ...}]`,
+  absent when empty), the other outputs are made, and the run exits 1. A job
+  whose enabled outputs are all of such kinds makes no folder, writes
+  nothing and exits 1 (the app's `run_plan` refuses it as a job with no
+  enabled output; the app is unchanged). A job with no enabled output at
+  all, or a profile that ticks none, stays exit 2. A disabled output or one
+  the profile does not tick, of any kind, does not change the result.
 - **Outputs.** `schematic_pdf`, `schematic_png`, `bom` and `netlist`, made by
   `signex_output::job` over the scope the other subcommands use, so a BOM or
   netlist is the one `bom` or `netlist` writes (a BOM's format follows its
@@ -346,7 +484,12 @@ What it refuses, with nothing written:
 
 `--format json` prints the `JobReport` the app answers `run_output_job` with
 (job, folder, variant, outputs with their files, skipped, warnings, profile,
-checks, zip); `text` prints the same as lines. Notes go to standard error.
+checks, zip), plus `skipped_kinds` when an output of an unknown kind was
+skipped (batch fills it; the app's answer leaves it out); `text` prints the
+same as lines. Notes go to standard error.
+A run whose outputs are all written and one of them is incomplete exits 1,
+with the report on standard output and the `Export Job: incomplete result,
+exit 1: ...` line last on standard error (see "Incomplete results").
 
 ### Runs at the same time
 
@@ -418,12 +561,14 @@ times.
   title block, so `object_outside_border` and `title_block_collision` skip
   that sheet, where Run ERC checks it on the template it draws (#3665).
   Standard error says so once per such sheet, naming the sheet and the
-  template id. The other layout rules check it as the app does. To confirm
+  template id, and the run exits 1 as incomplete (#4014). The other layout
+  rules check it as the app does. To confirm
   with Caner.
 - **Symbol bodies.** A sheet that keeps its symbol bodies in the project's
   table reads them from that project's own table only. A sheet that still
   waits for bodies the project does not hold is said on standard error and its
-  parts read as missing bodies.
+  parts read as missing bodies. The sheet was read, so this is not a gap and
+  keeps the exit code (see "Incomplete results").
 - **Case folding.** The project's volume is not probed for case rules; the
   host's default applies, as the app does until its probe answers.
 - **Outjobs.** `outjob` runs the schematic and board outputs of an Export Job
@@ -532,7 +677,7 @@ jobs:
       - name: Build signex-batch
         run: cargo build --release -p signex-batch
 
-      # Exit 1 fails the job on an unwaived ERC error.
+      # Exit 1 fails the job on an unwaived ERC error or an incomplete result.
       - name: ERC
         run: |
           mkdir -p out

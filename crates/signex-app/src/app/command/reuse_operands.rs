@@ -155,27 +155,14 @@ impl Signex {
     /// `list_snippets`: the snippets of the project in view and of the
     /// user's library, answered when the folders are read.
     pub(super) fn list_snippets(&mut self, command: &AppCommandId, args: &CommandArgs) -> Ran {
-        self.start_reuse_listing(
-            command,
-            args,
-            vec![ReuseKind::Snippet],
-            ListAnswer::Snippets,
-        )
+        list_snippets(self, command, args)
     }
 
     /// `list_templates [kind=sheet|project]`: the sheet templates of the
     /// project in view and of the library, and the library's project
     /// templates, answered when the folders are read.
     pub(super) fn list_templates(&mut self, command: &AppCommandId, args: &CommandArgs) -> Ran {
-        let kinds = match text_operand(args, "kind").map(str::trim) {
-            None => vec![ReuseKind::SheetTemplate, ReuseKind::ProjectTemplate],
-            Some("sheet") => vec![ReuseKind::SheetTemplate],
-            Some("project") => vec![ReuseKind::ProjectTemplate],
-            Some(other) => {
-                return refused(format!("`kind` is `sheet` or `project`, not `{other}`"));
-            }
-        };
-        self.start_reuse_listing(command, args, kinds, ListAnswer::Templates)
+        list_templates(self, command, args)
     }
 
     /// A command that names a snippet or a sheet template by name (#3756):
@@ -191,16 +178,7 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Option<Ran> {
-        let edits = &self.document_state.agent_edits;
-        let listed_or_inside = edits.reuse_listing.is_some() || edits.reads.is_some();
-        let view_lists = !args.context.from_view || command.as_str() == "save_snippet";
-        if !view_lists || listed_or_inside || edits.target.is_some() {
-            return None;
-        }
-        match named_reuse_kind(self, command, args)? {
-            ReuseKind::Snippet => Some(self.list_snippets(command, args)),
-            _ => Some(self.list_templates(command, args)),
-        }
+        list_reuse_first(self, command, args)
     }
 
     /// The folders a listing for `command` reads (#3756): those in view,
@@ -211,14 +189,56 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Vec<(ReuseScope, PathBuf)> {
-        let mut roots = self.reuse_roots_in_view();
-        for named in named_reuse_roots(self, command, args) {
-            if !roots.contains(&named) {
-                roots.push(named);
-            }
-        }
-        roots
+        reuse_roots_for(self, command, args)
     }
+}
+
+fn list_snippets(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
+    app.start_reuse_listing(
+        command,
+        args,
+        vec![ReuseKind::Snippet],
+        ListAnswer::Snippets,
+    )
+}
+
+fn list_templates(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
+    let kinds = match text_operand(args, "kind").map(str::trim) {
+        None => vec![ReuseKind::SheetTemplate, ReuseKind::ProjectTemplate],
+        Some("sheet") => vec![ReuseKind::SheetTemplate],
+        Some("project") => vec![ReuseKind::ProjectTemplate],
+        Some(other) => {
+            return refused(format!("`kind` is `sheet` or `project`, not `{other}`"));
+        }
+    };
+    app.start_reuse_listing(command, args, kinds, ListAnswer::Templates)
+}
+
+fn list_reuse_first(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Option<Ran> {
+    let edits = &app.document_state.agent_edits;
+    let listed_or_inside = edits.reuse_listing.is_some() || edits.reads.is_some();
+    let view_lists = !args.context.from_view || command.as_str() == "save_snippet";
+    if !view_lists || listed_or_inside || edits.target.is_some() {
+        return None;
+    }
+    match named_reuse_kind(app, command, args)? {
+        ReuseKind::Snippet => Some(app.list_snippets(command, args)),
+        _ => Some(app.list_templates(command, args)),
+    }
+}
+
+fn reuse_roots_for(
+    app: &Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Vec<(ReuseScope, PathBuf)> {
+    let mut roots = app.reuse_roots_in_view();
+    for named in named_reuse_roots(app, command, args) {
+        if !roots.contains(&named) {
+            roots.push(named);
+        }
+    }
+    roots
 }
 
 /// The folders a by-name `command` names its snippet or template in.

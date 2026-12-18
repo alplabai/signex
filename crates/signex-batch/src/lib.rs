@@ -23,6 +23,7 @@ mod error;
 mod exit;
 mod files;
 mod frames;
+mod gaps;
 mod images;
 mod library_columns;
 mod netlist;

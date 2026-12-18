@@ -138,29 +138,7 @@ impl Signex {
     /// ([`Self::project_dir_after_save_as`]) and the re-point of the project
     /// ([`Self::follow_save_as_in_project`]) read (#3275).
     fn save_as_listing(&self, idx: usize, from: &Path, to: &Path) -> SaveAsListing {
-        let project = &self.document_state.projects[idx];
-        let (dir, fold) = (project.dir(), project.case_fold);
-        if !beside_in_project(dir, fold, from, to) {
-            return SaveAsListing::Outside;
-        }
-        let listed = |target: &Path| {
-            (project.data.sheets.iter()).any(|s| entry_resolves_to(dir, &s.filename, target, fold))
-        };
-        if listed(to) {
-            return SaveAsListing::AlreadyListed;
-        }
-        if !listed(from) {
-            return SaveAsListing::NotListed;
-        }
-        // A held project file is not re-pointed (#3076): the new file is a
-        // copy outside the project.
-        if self
-            .lease_refusal_line(&project.path, EditKind::Edit)
-            .is_some()
-        {
-            return SaveAsListing::Held;
-        }
-        SaveAsListing::Lists
+        save_as_listing(self, idx, from, to)
     }
 
     /// The folder of the project that lists `to` once a Save As of `from`
@@ -169,25 +147,12 @@ impl Signex {
     /// the project. Asked when the copies start and again when the write
     /// lands; a project held in between is owed the pictures again there.
     pub(crate) fn project_dir_after_save_as(&self, from: &Path, to: &Path) -> Option<PathBuf> {
-        let id = self.document_state.document_project(from)?.id;
-        let idx = (self.document_state.projects.iter()).position(|p| p.id == id)?;
-        let listing = self.save_as_listing(idx, from, to);
-        (listing == SaveAsListing::Lists)
-            .then(|| self.document_state.projects[idx].dir().to_path_buf())
+        project_dir_after_save_as(self, from, to)
     }
 
     /// Re-point the open parents' references and say what was left behind.
     fn repoint_parents_of_save_as(&mut self, idx: usize, from: &Path, to: &Path) {
-        let left = self.repoint_open_parents_after_save_as(idx, from, to);
-        let mut notes = left.not_rewritten;
-        notes.extend(left.unchecked);
-        if !notes.is_empty() {
-            crate::diagnostics::log_warning(format!(
-                "[save-as] Sheets that may still reference {}: {}",
-                file_label(from),
-                notes.join("; ")
-            ));
-        }
+        repoint_parents_of_save_as(self, idx, from, to)
     }
 
     /// Patch the saved project file on a worker, or, when the file is busy,
@@ -294,91 +259,14 @@ impl Signex {
     /// follow; the project is marked dirty only when the file on disk could
     /// not be updated, so edits the user did not save stay unsaved.
     pub(crate) fn handle_save_as_project_patched(&mut self, done: SaveAsProjectPatched) {
-        let SaveAsProjectPatched {
-            project_id,
-            from,
-            to,
-            result,
-            plan,
-            parent_disk,
-        } = done;
-        self.document_state
-            .pending_path_ops
-            .finish_save_as_sheet(&to);
-        let name = file_label(&to);
-        match result {
-            Ok(EntryPatch::Patched(bytes)) => {
-                self.repoint_in_memory(project_id, &from, &to, false);
-                self.commit_written_parents(
-                    &parent_disk,
-                    &format!("Re-point sheet reference to {name}"),
-                );
-                self.follow_save_as_parents_and_report(&from, &plan, &parent_disk);
-                crate::diagnostics::log_info(format!(
-                    "[save-as] The saved project file now lists {name}"
-                ));
-                let project_file = self
-                    .document_state
-                    .project_by_id(project_id)
-                    .map(|p| p.path.clone());
-                if let Some(project_file) = project_file {
-                    self.document_state.note_project_bytes_on_disk(
-                        &project_file,
-                        bytes.to_vec(),
-                        true,
-                    );
-                    self.commit_bytes_to_project_git(
-                        &project_file,
-                        &format!("Save sheet as {name}"),
-                        crate::app::state::CommitBytes { bytes, sequence: 0 },
-                    );
-                }
-            }
-            Ok(EntryPatch::NotListed) => {
-                self.repoint_parents_in_memory(project_id, &from, &to);
-                // The saved project does not list the sheet, so the in-memory
-                // project is the only one that does: it needs a save.
-                self.repoint_in_memory(project_id, &from, &to, true);
-                crate::diagnostics::log_warning(format!(
-                    "[save-as] The saved project file does not list {}; save the project to \
-                     list {name}",
-                    file_label(&from)
-                ));
-            }
-            Ok(EntryPatch::NoProjectFile) => {
-                self.repoint_parents_in_memory(project_id, &from, &to);
-                self.repoint_in_memory(project_id, &from, &to, true);
-                crate::diagnostics::log_warning(format!(
-                    "[save-as] The project has not been saved yet; save it to list {name}"
-                ));
-            }
-            Ok(EntryPatch::Unreadable(reason)) => {
-                self.repoint_parents_in_memory(project_id, &from, &to);
-                self.repoint_in_memory(project_id, &from, &to, true);
-                crate::diagnostics::log_warning(format!(
-                    "[save-as] The saved project file could not be read ({reason}); save the \
-                     project to list {name}"
-                ));
-            }
-            Err(reason) => {
-                self.repoint_parents_in_memory(project_id, &from, &to);
-                self.repoint_in_memory(project_id, &from, &to, true);
-                self.report_save_failure(
-                    "Save As could not update the project file",
-                    &anyhow::anyhow!("{reason}; the project file was not changed"),
-                );
-            }
-        }
-        self.refresh_panel_ctx();
+        handle_save_as_project_patched(self, done)
     }
 
     /// The project file did not take the new name, so the parents' saved
     /// references stay on the old file: the open ones follow in memory (dirty)
     /// and are saved with the project.
     fn repoint_parents_in_memory(&mut self, id: ProjectId, from: &Path, to: &Path) {
-        if let Some(idx) = self.document_state.projects.iter().position(|p| p.id == id) {
-            self.repoint_parents_of_save_as(idx, from, to);
-        }
+        repoint_parents_in_memory(self, id, from, to)
     }
 
     /// Follow the parents the worker re-pointed on disk and say what was left.
@@ -388,16 +276,7 @@ impl Signex {
         plan: &crate::app::path_ops::ReferencePlan,
         disk: &crate::app::parent_reference_disk::ParentDiskOutcomes,
     ) {
-        let left = self.follow_save_as_parents(plan, disk);
-        let mut notes = left.not_rewritten;
-        notes.extend(left.unchecked);
-        if !notes.is_empty() {
-            crate::diagnostics::log_warning(format!(
-                "[save-as] Sheets that may still reference {}: {}",
-                file_label(from),
-                notes.join("; ")
-            ));
-        }
+        follow_save_as_parents_and_report(self, from, plan, disk)
     }
 
     /// Point the loaded project's entries at the new file name.
@@ -414,5 +293,151 @@ impl Signex {
         if changed && dirty {
             self.document_state.mark_document_dirty(&project_file);
         }
+    }
+}
+
+fn save_as_listing(app: &Signex, idx: usize, from: &Path, to: &Path) -> SaveAsListing {
+    let project = &app.document_state.projects[idx];
+    let (dir, fold) = (project.dir(), project.case_fold);
+    if !beside_in_project(dir, fold, from, to) {
+        return SaveAsListing::Outside;
+    }
+    let listed = |target: &Path| {
+        (project.data.sheets.iter()).any(|s| entry_resolves_to(dir, &s.filename, target, fold))
+    };
+    if listed(to) {
+        return SaveAsListing::AlreadyListed;
+    }
+    if !listed(from) {
+        return SaveAsListing::NotListed;
+    }
+    // A held project file is not re-pointed (#3076): the new file is a
+    // copy outside the project.
+    if app
+        .lease_refusal_line(&project.path, EditKind::Edit)
+        .is_some()
+    {
+        return SaveAsListing::Held;
+    }
+    SaveAsListing::Lists
+}
+
+fn project_dir_after_save_as(app: &Signex, from: &Path, to: &Path) -> Option<PathBuf> {
+    let id = app.document_state.document_project(from)?.id;
+    let idx = (app.document_state.projects.iter()).position(|p| p.id == id)?;
+    let listing = app.save_as_listing(idx, from, to);
+    (listing == SaveAsListing::Lists).then(|| app.document_state.projects[idx].dir().to_path_buf())
+}
+
+fn repoint_parents_of_save_as(app: &mut Signex, idx: usize, from: &Path, to: &Path) {
+    let left = app.repoint_open_parents_after_save_as(idx, from, to);
+    let mut notes = left.not_rewritten;
+    notes.extend(left.unchecked);
+    if !notes.is_empty() {
+        crate::diagnostics::log_warning(format!(
+            "[save-as] Sheets that may still reference {}: {}",
+            file_label(from),
+            notes.join("; ")
+        ));
+    }
+}
+
+fn handle_save_as_project_patched(app: &mut Signex, done: SaveAsProjectPatched) {
+    let SaveAsProjectPatched {
+        project_id,
+        from,
+        to,
+        result,
+        plan,
+        parent_disk,
+    } = done;
+    app.document_state
+        .pending_path_ops
+        .finish_save_as_sheet(&to);
+    let name = file_label(&to);
+    match result {
+        Ok(EntryPatch::Patched(bytes)) => {
+            app.repoint_in_memory(project_id, &from, &to, false);
+            app.commit_written_parents(
+                &parent_disk,
+                &format!("Re-point sheet reference to {name}"),
+            );
+            app.follow_save_as_parents_and_report(&from, &plan, &parent_disk);
+            crate::diagnostics::log_info(format!(
+                "[save-as] The saved project file now lists {name}"
+            ));
+            let project_file = app
+                .document_state
+                .project_by_id(project_id)
+                .map(|p| p.path.clone());
+            if let Some(project_file) = project_file {
+                app.document_state
+                    .note_project_bytes_on_disk(&project_file, bytes.to_vec(), true);
+                app.commit_bytes_to_project_git(
+                    &project_file,
+                    &format!("Save sheet as {name}"),
+                    crate::app::state::CommitBytes { bytes, sequence: 0 },
+                );
+            }
+        }
+        Ok(EntryPatch::NotListed) => {
+            app.repoint_parents_in_memory(project_id, &from, &to);
+            // The saved project does not list the sheet, so the in-memory
+            // project is the only one that does: it needs a save.
+            app.repoint_in_memory(project_id, &from, &to, true);
+            crate::diagnostics::log_warning(format!(
+                "[save-as] The saved project file does not list {}; save the project to \
+                     list {name}",
+                file_label(&from)
+            ));
+        }
+        Ok(EntryPatch::NoProjectFile) => {
+            app.repoint_parents_in_memory(project_id, &from, &to);
+            app.repoint_in_memory(project_id, &from, &to, true);
+            crate::diagnostics::log_warning(format!(
+                "[save-as] The project has not been saved yet; save it to list {name}"
+            ));
+        }
+        Ok(EntryPatch::Unreadable(reason)) => {
+            app.repoint_parents_in_memory(project_id, &from, &to);
+            app.repoint_in_memory(project_id, &from, &to, true);
+            crate::diagnostics::log_warning(format!(
+                "[save-as] The saved project file could not be read ({reason}); save the \
+                     project to list {name}"
+            ));
+        }
+        Err(reason) => {
+            app.repoint_parents_in_memory(project_id, &from, &to);
+            app.repoint_in_memory(project_id, &from, &to, true);
+            app.report_save_failure(
+                "Save As could not update the project file",
+                &anyhow::anyhow!("{reason}; the project file was not changed"),
+            );
+        }
+    }
+    app.refresh_panel_ctx();
+}
+
+fn repoint_parents_in_memory(app: &mut Signex, id: ProjectId, from: &Path, to: &Path) {
+    if let Some(idx) = app.document_state.projects.iter().position(|p| p.id == id) {
+        app.repoint_parents_of_save_as(idx, from, to);
+    }
+}
+
+fn follow_save_as_parents_and_report(
+    app: &mut Signex,
+    from: &Path,
+    plan: &crate::app::path_ops::ReferencePlan,
+    disk: &crate::app::parent_reference_disk::ParentDiskOutcomes,
+) {
+    let left = app.follow_save_as_parents(plan, disk);
+    let mut notes = left.not_rewritten;
+    notes.extend(left.unchecked);
+    if !notes.is_empty() {
+        crate::diagnostics::log_warning(format!(
+            "[save-as] Sheets that may still reference {}: {}",
+            file_label(from),
+            notes.join("; ")
+        ));
     }
 }

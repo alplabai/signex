@@ -6,7 +6,7 @@
 //! `view/overlays/agent_approval.rs`. See `docs/AGENT_SOCKET.md`,
 //! "Permission modes".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -79,6 +79,10 @@ pub(crate) struct PermissionState {
     /// The mode per project, by its `.snxprj` path (`prefs.json`
     /// `agent_permission_modes`); a project not listed is Manual.
     pub(crate) project_modes: BTreeMap<PathBuf, AgentPermissionMode>,
+    /// The projects, by their `.snxprj` path, whose person granted agents
+    /// `network-read` (#3686, `prefs.json` `agent_network_read`); a project
+    /// not listed keeps its agents offline, whatever a client claims.
+    pub(crate) network_read: BTreeSet<PathBuf>,
     /// The connections seen since they opened, each with the mode the person
     /// gave it for this session (`None`: the project's).
     pub(crate) peers: BTreeMap<AgentPeer, Option<AgentPermissionMode>>,
@@ -113,6 +117,11 @@ impl PermissionState {
     /// The person's mode for `project`.
     pub(crate) fn project_mode(&self, project: &Path) -> AgentPermissionMode {
         self.project_modes.get(project).copied().unwrap_or_default()
+    }
+
+    /// Did the person grant agents `network-read` on `project` (#3686)?
+    pub(crate) fn grants_network_read(&self, project: &Path) -> bool {
+        self.network_read.contains(project)
     }
 
     /// The mode a request of `peer` on `project` meets: the connection's own
@@ -226,11 +235,7 @@ impl Signex {
     /// The `document` a request names: its name and its project's file. A
     /// document with no file of its own (a component row) still resolves.
     fn agent_named_document(&mut self, args: &CommandArgs) -> Option<(String, Option<PathBuf>)> {
-        let Some(OperandValue::Document(target)) = args.operand("document") else {
-            return None;
-        };
-        let entry = self.resolve_document_target(target).ok()?;
-        Some((entry.name, entry.project.map(|p| p.path)))
+        agent_named_document(self, args)
     }
 
     /// Admission for an agent's request (ADR-0008 D7, D8): the `subject` the
@@ -250,41 +255,7 @@ impl Signex {
         asked: Option<AgentPermissionMode>,
         let_in: Option<OwedWork>,
     ) -> AgentAdmission {
-        let action = Action::of(self.command_metadata(command));
-        let class = match action {
-            Action::Row {
-                capability: Some(capability),
-                ..
-            } => capability.permission_class(),
-            _ => PermissionClass::Read,
-        };
-        let named = if class == PermissionClass::Read {
-            None
-        } else {
-            self.agent_named_document(args)
-        };
-        let project = named.as_ref().and_then(|(_, project)| project.as_deref());
-        let allowance = (self.agent.permission.allowances.iter()).any(|(actor, who, held)| {
-            Some(actor) == subject.actor() && who == peer && *held == class
-        });
-        let facts = ModeFacts {
-            mode: self.agent.permission.mode_for(peer, project, asked),
-            allowance,
-            answered: match let_in {
-                Some(OwedWork::Answered(proof)) => Some(proof),
-                _ => None,
-            },
-            owed: let_in.and_then(OwedWork::owed_mark),
-        };
-        let decision = self
-            .document_state
-            .admission
-            .decide(subject, &action, Some(&facts));
-        AgentAdmission {
-            class,
-            decision,
-            named,
-        }
+        admit_agent(self, subject, peer, (command, args), asked, let_in)
     }
 
     /// Work of `peer` let in before meets admission again before it runs
@@ -303,12 +274,7 @@ impl Signex {
         (command, args): (&AppCommandId, &CommandArgs),
         let_in: OwedWork,
     ) -> Option<RuleId> {
-        let what = (command, args);
-        let decision = self
-            .admit_agent(subject, peer, what, None, Some(let_in))
-            .decision;
-        self.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
-        (decision.verdict == PermissionVerdict::Refuse).then_some(decision.rule)
+        owed_refusal(self, subject, peer, (command, args), let_in)
     }
 
     /// Admission's gate for a socket request (#2274; ADR-0008 D7), after the
@@ -323,44 +289,7 @@ impl Signex {
         request: &CommandRequest,
         asked: Option<AgentPermissionMode>,
     ) -> Option<(Verdict, Task<Message>)> {
-        let peer = self.agent_peer();
-        let subject = self.agent_subject();
-        let what = (&request.command, &request.args);
-        let AgentAdmission {
-            class,
-            decision,
-            named,
-        } = self.admit_agent(&subject, &peer, what, asked, None);
-        let command = request.command.as_str();
-        let outcome = match (decision.verdict, &named) {
-            (PermissionVerdict::Ask, None) => Decision::deny(decision.rule),
-            _ => decision,
-        };
-        self.journal_decision(&subject, &peer, (command, Some(&request.args)), outcome);
-        match decision.verdict {
-            PermissionVerdict::Allow => None,
-            PermissionVerdict::Refuse => {
-                let why = denial_reason(&request.command, decision.rule);
-                Some(((Status::Refused, Some(why), None), Task::none()))
-            }
-            PermissionVerdict::Ask => {
-                let Some((document, project)) = named else {
-                    let why = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_NO_DOCUMENT)
-                        .arg("command", command);
-                    return Some((refusal(why), Task::none()));
-                };
-                let pending = PendingApproval {
-                    peer,
-                    class,
-                    request: request.clone(),
-                    document,
-                    project,
-                    origin: self.agent.origin.clone(),
-                    subject,
-                };
-                Some(self.park_for_approval(pending))
-            }
-        }
+        permission_gate(self, request, asked)
     }
 
     /// Park `pending` until the person answers: one line in Messages and the
@@ -369,61 +298,20 @@ impl Signex {
     /// ticket's timer ([`Signex::approval_timers`]) refuses it after
     /// [`APPROVAL_TIMEOUT`].
     fn park_for_approval(&mut self, pending: PendingApproval) -> (Verdict, Task<Message>) {
-        let ticket = self.document_state.next_agent_ticket();
-        let asked = t!(
-            self.ui_state.i18n,
-            ids::OVERLAY_AGENT_APPROVAL_ASKED,
-            "client" => agent_peer_label(&pending.peer, &self.ui_state.i18n),
-            "command" => pending.request.command.as_str(),
-            "document" => pending.document.as_str(),
-            "seconds" => APPROVAL_TIMEOUT.as_secs(),
-        );
-        crate::diagnostics::log_info(asked.into_string());
-        let journaled = self.journal_approval(&pending, "approval_asked");
-        self.agent.deferred = Some(DeferredRequest {
-            ticket,
-            if_revision: pending.request.if_revision,
-        });
-        // The Ask opens a consent ticket bound to this very request (D7).
-        let operands = super::consent::consent_operands(&pending.request);
-        let request = ConsentRequest {
-            command: pending.request.command.as_str(),
-            operands: &operands,
-        };
-        let project = pending.project.as_deref();
-        (self.document_state).ask_consent(ticket, &request, project, &pending.subject);
-        self.agent.permission.pending.insert(ticket, pending);
-        // A wait, not a refusal at the gate: no access line for it.
-        self.agent.reached_handler = true;
-        let waiting = refusal(Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_WAITING));
-        (waiting, journaled)
+        park_for_approval(self, pending)
     }
 
     /// One timer per waiting request: it reports the ticket timed out after
     /// [`APPROVAL_TIMEOUT`], and ends with the wait (an answer drops it).
     /// Both timers wait on the app's clock port (#3619).
     pub(super) fn approval_timers(&self) -> Subscription<Message> {
-        let clock = self.ui_state.io.clock;
-        let timeouts = self.agent.permission.pending.keys().map(|ticket| {
-            Subscription::run_with((*ticket, clock), |(ticket, clock)| {
-                let (ticket, clock) = (*ticket, *clock);
-                iced::futures::stream::once(async move {
-                    clock.sleep(APPROVAL_TIMEOUT).await;
-                    Message::Agent(AgentMsg::ApprovalTimedOut { ticket })
-                })
-            })
-        });
-        // The answer guard's end (#3320), while one is on.
-        let guard = (self.agent.permission.answer_guard)
-            .ended("agent-answer-guard", clock)
-            .map(|guard| Message::Agent(AgentMsg::AnswerGuardEnded { guard }));
-        Subscription::batch(timeouts.chain(std::iter::once(guard)))
+        approval_timers(self)
     }
 
     /// The answer guard `guard` ran its time: the waiting request's answers
     /// take clicks again. An older guard's end leaves a newer one on.
     pub(super) fn handle_answer_guard_ended(&mut self, guard: u64) {
-        self.agent.permission.answer_guard.end(guard);
+        handle_answer_guard_ended(self, guard)
     }
 
     /// The person answered the request waiting on `ticket`. An answer to a
@@ -437,71 +325,19 @@ impl Signex {
         ticket: u64,
         answer: ApprovalAnswer,
     ) -> Task<Message> {
-        if self.agent.permission.answer_guard.on().is_some() {
-            return Task::none();
-        }
-        if !self.agent.permission.pending.contains_key(&ticket)
-            || !self.record_window_answer(ticket, answer != ApprovalAnswer::Deny)
-        {
-            return Task::none();
-        }
-        let Some(pending) = self.agent.permission.pending.remove(&ticket) else {
-            return Task::none();
-        };
-        self.agent.permission.answer_guard.arm();
-        let event = match answer {
-            ApprovalAnswer::Deny => {
-                let journaled = self.journal_approval(&pending, "denied");
-                let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_DENIED)
-                    .arg("command", pending.request.command.as_str())
-                    .arg("document", pending.document.as_str());
-                self.answer_parked(ticket, pending.request.command.as_str(), reason);
-                return journaled;
-            }
-            ApprovalAnswer::Allow => "approved",
-            ApprovalAnswer::AllowForSession => {
-                if let Some(actor) = pending.subject.actor() {
-                    let allowance = (actor.clone(), pending.peer.clone(), pending.class);
-                    let allowances = &mut self.agent.permission.allowances;
-                    if !allowances.contains(&allowance) {
-                        allowances.push(allowance);
-                    }
-                }
-                "approved_for_session"
-            }
-        };
-        let journaled = self.journal_approval(&pending, event);
-        let PendingApproval {
-            request,
-            project,
-            origin,
-            ..
-        } = pending;
-        let ran = self.run_after_approval(ticket, request, project, origin);
-        Task::batch([journaled, ran])
+        handle_approval_answered(self, ticket, answer)
     }
 
     /// Nobody answered the request waiting on `ticket` in time: refused, with
     /// nothing changed.
     pub(super) fn handle_approval_timed_out(&mut self, ticket: u64) -> Task<Message> {
-        let Some(pending) = self.agent.permission.pending.remove(&ticket) else {
-            return Task::none();
-        };
-        self.document_state.withdraw_consent(ticket);
-        let journaled = self.journal_approval(&pending, "approval_timed_out");
-        let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_TIMED_OUT)
-            .arg("command", pending.request.command.as_str())
-            .arg("seconds", APPROVAL_TIMEOUT.as_secs());
-        self.answer_parked(ticket, pending.request.command.as_str(), reason);
-        journaled
+        handle_approval_timed_out(self, ticket)
     }
 
     /// Every connection of `pid` closed: its allowances and its own modes
     /// go, and what it left waiting is refused.
     pub(super) fn forget_agent_pid(&mut self, pid: Option<u32>) {
-        for (ticket, pending) in self.agent.permission.forget_pid(pid) {
-            self.refuse_parked_of_closed(ticket, &pending);
-        }
+        forget_agent_pid(self, pid)
     }
 
     /// The connection `connection` closed (#3701): every request of it still
@@ -510,32 +346,17 @@ impl Signex {
     /// is refused now. Keyed on the connection, never on its process and
     /// name, which a new process can take.
     pub(super) fn close_agent_connection(&mut self, connection: &ConnectionId) {
-        let mut parked = Vec::new();
-        for (ticket, waiting) in &mut self.agent.waiting {
-            if waiting.reply.connection() == connection {
-                waiting.closed = true;
-                parked.push(*ticket);
-            }
-        }
-        parked.sort_unstable();
-        for ticket in parked {
-            if let Some(pending) = self.agent.permission.pending.remove(&ticket) {
-                self.refuse_parked_of_closed(ticket, &pending);
-            }
-        }
+        close_agent_connection(self, connection)
     }
 
     /// Refuse `pending`, parked on `ticket`: its connection closed.
     fn refuse_parked_of_closed(&mut self, ticket: u64, pending: &PendingApproval) {
-        self.document_state.withdraw_consent(ticket);
-        let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_CLOSED)
-            .arg("command", pending.request.command.as_str());
-        self.answer_parked(ticket, pending.request.command.as_str(), reason);
+        refuse_parked_of_closed(self, ticket, pending)
     }
 
     /// A connection the person can give a mode of its own.
     pub(super) fn note_agent_peer(&mut self, peer: AgentPeer) {
-        self.agent.permission.peers.entry(peer).or_insert(None);
+        note_agent_peer(self, peer)
     }
 
     /// The person gave `peer` a mode of its own for this session, or (`None`)
@@ -545,59 +366,20 @@ impl Signex {
         peer: AgentPeer,
         mode: Option<AgentPermissionMode>,
     ) -> Task<Message> {
-        let Some(own) = self.agent.permission.peers.get_mut(&peer) else {
-            return Task::none();
-        };
-        if *own == mode {
-            return Task::none();
-        }
-        *own = mode;
-        let open = self.open_project_files();
-        let (pid, client) = peer;
-        let name = mode.map_or("project", AgentPermissionMode::name);
-        self.journal_access_to(&open, |ts, _| {
-            AccessEntry::new(ts, "mode", "socket")
-                .with_peer(pid, client.clone())
-                .with_reason(name)
-        })
+        choose_agent_connection_mode(self, peer, mode)
     }
 
     /// The Preferences draft of the mode of the project in view; `None`
     /// while no project is.
     pub(crate) fn agent_mode_draft(&self) -> Option<AgentModeDraft> {
-        let project = self.document_state.active_document_project()?;
-        let saved = self.agent.permission.project_mode(&project.path);
-        Some(AgentModeDraft {
-            project: project.path.clone(),
-            name: project.data.name.clone(),
-            saved,
-            draft: saved,
-        })
+        agent_mode_draft(self)
     }
 
     /// Preferences Save: the drafted mode becomes the project's, is written
     /// to `prefs.json` off the UI thread and is recorded in the project's
     /// access journal. `None` when the draft did not change it.
     pub(crate) fn commit_agent_mode_draft(&mut self) -> Option<Task<Message>> {
-        let draft = self.ui_state.preferences_pages.agent_mode.as_mut()?;
-        if draft.draft == draft.saved {
-            return None;
-        }
-        draft.saved = draft.draft;
-        let (project, mode) = (draft.project.clone(), draft.draft);
-        self.agent
-            .permission
-            .project_modes
-            .insert(project.clone(), mode);
-        let written = project.clone();
-        let write =
-            crate::fonts::background_pref_write(crate::fonts::AGENT_MODES_PREF_KEY, move || {
-                crate::fonts::write_agent_mode_pref(&written, mode);
-            });
-        let journaled = self.journal_access_to(&[project], |ts, _| {
-            AccessEntry::new(ts, "mode", "socket").with_reason(mode.name())
-        });
-        Some(Task::batch([write, journaled]))
+        commit_agent_mode_draft(self)
     }
 
     /// One access line for `pending` in its project's journal: `event` with
@@ -607,15 +389,338 @@ impl Signex {
         pending: &PendingApproval,
         event: &'static str,
     ) -> Task<Message> {
-        let Some(project) = pending.project.clone() else {
-            return Task::none();
-        };
-        let (pid, client) = pending.peer.clone();
-        let what = format!("{} {}", pending.request.command.as_str(), pending.document);
-        self.journal_access_to(&[project], |ts, _| {
-            AccessEntry::new(ts, event, "socket")
-                .with_peer(pid, client.clone())
-                .with_reason(what.clone())
-        })
+        journal_approval(self, pending, event)
     }
+}
+
+fn agent_named_document(app: &mut Signex, args: &CommandArgs) -> Option<(String, Option<PathBuf>)> {
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return None;
+    };
+    let entry = app.resolve_document_target(target).ok()?;
+    Some((entry.name, entry.project.map(|p| p.path)))
+}
+
+fn admit_agent(
+    app: &mut Signex,
+    subject: &Subject,
+    peer: &AgentPeer,
+    (command, args): (&AppCommandId, &CommandArgs),
+    asked: Option<AgentPermissionMode>,
+    let_in: Option<OwedWork>,
+) -> AgentAdmission {
+    let action = Action::of(app.command_metadata(command));
+    let class = match action {
+        Action::Row {
+            capability: Some(capability),
+            ..
+        } => capability.permission_class(),
+        _ => PermissionClass::Read,
+    };
+    let named = if class == PermissionClass::Read {
+        None
+    } else {
+        app.agent_named_document(args)
+    };
+    let project = named.as_ref().and_then(|(_, project)| project.as_deref());
+    let allowance = (app.agent.permission.allowances.iter())
+        .any(|(actor, who, held)| Some(actor) == subject.actor() && who == peer && *held == class);
+    let facts = ModeFacts {
+        mode: app.agent.permission.mode_for(peer, project, asked),
+        allowance,
+        answered: match let_in {
+            Some(OwedWork::Answered(proof)) => Some(proof),
+            _ => None,
+        },
+        owed: let_in.and_then(OwedWork::owed_mark),
+    };
+    let decision = app
+        .document_state
+        .admission
+        .decide(subject, &action, Some(&facts));
+    AgentAdmission {
+        class,
+        decision,
+        named,
+    }
+}
+
+fn owed_refusal(
+    app: &mut Signex,
+    subject: &Subject,
+    peer: &AgentPeer,
+    (command, args): (&AppCommandId, &CommandArgs),
+    let_in: OwedWork,
+) -> Option<RuleId> {
+    let what = (command, args);
+    let decision = app
+        .admit_agent(subject, peer, what, None, Some(let_in))
+        .decision;
+    app.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
+    (decision.verdict == PermissionVerdict::Refuse).then_some(decision.rule)
+}
+
+fn permission_gate(
+    app: &mut Signex,
+    request: &CommandRequest,
+    asked: Option<AgentPermissionMode>,
+) -> Option<(Verdict, Task<Message>)> {
+    let peer = app.agent_peer();
+    let subject = app.agent_subject();
+    let what = (&request.command, &request.args);
+    let AgentAdmission {
+        class,
+        decision,
+        named,
+    } = app.admit_agent(&subject, &peer, what, asked, None);
+    let command = request.command.as_str();
+    let outcome = match (decision.verdict, &named) {
+        (PermissionVerdict::Ask, None) => Decision::deny(decision.rule),
+        _ => decision,
+    };
+    app.journal_decision(&subject, &peer, (command, Some(&request.args)), outcome);
+    match decision.verdict {
+        PermissionVerdict::Allow => None,
+        PermissionVerdict::Refuse => {
+            let why = denial_reason(&request.command, decision.rule);
+            Some(((Status::Refused, Some(why), None), Task::none()))
+        }
+        PermissionVerdict::Ask => {
+            let Some((document, project)) = named else {
+                let why = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_NO_DOCUMENT)
+                    .arg("command", command);
+                return Some((refusal(why), Task::none()));
+            };
+            let pending = PendingApproval {
+                peer,
+                class,
+                request: request.clone(),
+                document,
+                project,
+                origin: app.agent.origin.clone(),
+                subject,
+            };
+            Some(app.park_for_approval(pending))
+        }
+    }
+}
+
+fn park_for_approval(app: &mut Signex, pending: PendingApproval) -> (Verdict, Task<Message>) {
+    let ticket = app.document_state.next_agent_ticket();
+    let asked = t!(
+        app.ui_state.i18n,
+        ids::OVERLAY_AGENT_APPROVAL_ASKED,
+        "client" => agent_peer_label(&pending.peer, &app.ui_state.i18n),
+        "command" => pending.request.command.as_str(),
+        "document" => pending.document.as_str(),
+        "seconds" => APPROVAL_TIMEOUT.as_secs(),
+    );
+    crate::diagnostics::log_info(asked.into_string());
+    let journaled = app.journal_approval(&pending, "approval_asked");
+    app.agent.deferred = Some(DeferredRequest {
+        ticket,
+        if_revision: pending.request.if_revision,
+    });
+    // The Ask opens a consent ticket bound to this very request (D7).
+    let operands = super::consent::consent_operands(&pending.request);
+    let request = ConsentRequest {
+        command: pending.request.command.as_str(),
+        operands: &operands,
+    };
+    let project = pending.project.as_deref();
+    (app.document_state).ask_consent(ticket, &request, project, &pending.subject);
+    app.agent.permission.pending.insert(ticket, pending);
+    // A wait, not a refusal at the gate: no access line for it.
+    app.agent.reached_handler = true;
+    let waiting = refusal(Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_WAITING));
+    (waiting, journaled)
+}
+
+fn approval_timers(app: &Signex) -> Subscription<Message> {
+    let clock = app.ui_state.io.clock;
+    let timeouts = app.agent.permission.pending.keys().map(|ticket| {
+        Subscription::run_with((*ticket, clock), |(ticket, clock)| {
+            let (ticket, clock) = (*ticket, *clock);
+            iced::futures::stream::once(async move {
+                clock.sleep(APPROVAL_TIMEOUT).await;
+                Message::Agent(AgentMsg::ApprovalTimedOut { ticket })
+            })
+        })
+    });
+    // The answer guard's end (#3320), while one is on.
+    let guard = (app.agent.permission.answer_guard)
+        .ended("agent-answer-guard", clock)
+        .map(|guard| Message::Agent(AgentMsg::AnswerGuardEnded { guard }));
+    Subscription::batch(timeouts.chain(std::iter::once(guard)))
+}
+
+fn handle_answer_guard_ended(app: &mut Signex, guard: u64) {
+    app.agent.permission.answer_guard.end(guard);
+}
+
+fn handle_approval_answered(
+    app: &mut Signex,
+    ticket: u64,
+    answer: ApprovalAnswer,
+) -> Task<Message> {
+    if app.agent.permission.answer_guard.on().is_some() {
+        return Task::none();
+    }
+    if !app.agent.permission.pending.contains_key(&ticket)
+        || !app.record_window_answer(ticket, answer != ApprovalAnswer::Deny)
+    {
+        return Task::none();
+    }
+    let Some(pending) = app.agent.permission.pending.remove(&ticket) else {
+        return Task::none();
+    };
+    app.agent.permission.answer_guard.arm();
+    let event = match answer {
+        ApprovalAnswer::Deny => {
+            let journaled = app.journal_approval(&pending, "denied");
+            let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_DENIED)
+                .arg("command", pending.request.command.as_str())
+                .arg("document", pending.document.as_str());
+            app.answer_parked(ticket, pending.request.command.as_str(), reason);
+            return journaled;
+        }
+        ApprovalAnswer::Allow => "approved",
+        ApprovalAnswer::AllowForSession => {
+            if let Some(actor) = pending.subject.actor() {
+                let allowance = (actor.clone(), pending.peer.clone(), pending.class);
+                let allowances = &mut app.agent.permission.allowances;
+                if !allowances.contains(&allowance) {
+                    allowances.push(allowance);
+                }
+            }
+            "approved_for_session"
+        }
+    };
+    let journaled = app.journal_approval(&pending, event);
+    let PendingApproval {
+        request,
+        project,
+        origin,
+        ..
+    } = pending;
+    let ran = app.run_after_approval(ticket, request, project, origin);
+    Task::batch([journaled, ran])
+}
+
+fn handle_approval_timed_out(app: &mut Signex, ticket: u64) -> Task<Message> {
+    let Some(pending) = app.agent.permission.pending.remove(&ticket) else {
+        return Task::none();
+    };
+    app.document_state.withdraw_consent(ticket);
+    let journaled = app.journal_approval(&pending, "approval_timed_out");
+    let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_TIMED_OUT)
+        .arg("command", pending.request.command.as_str())
+        .arg("seconds", APPROVAL_TIMEOUT.as_secs());
+    app.answer_parked(ticket, pending.request.command.as_str(), reason);
+    journaled
+}
+
+fn forget_agent_pid(app: &mut Signex, pid: Option<u32>) {
+    for (ticket, pending) in app.agent.permission.forget_pid(pid) {
+        app.refuse_parked_of_closed(ticket, &pending);
+    }
+}
+
+fn close_agent_connection(app: &mut Signex, connection: &ConnectionId) {
+    let mut parked = Vec::new();
+    for (ticket, waiting) in &mut app.agent.waiting {
+        if waiting.reply.connection() == connection {
+            waiting.closed = true;
+            parked.push(*ticket);
+        }
+    }
+    parked.sort_unstable();
+    for ticket in parked {
+        if let Some(pending) = app.agent.permission.pending.remove(&ticket) {
+            app.refuse_parked_of_closed(ticket, &pending);
+        }
+    }
+}
+
+fn refuse_parked_of_closed(app: &mut Signex, ticket: u64, pending: &PendingApproval) {
+    app.document_state.withdraw_consent(ticket);
+    let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_CLOSED)
+        .arg("command", pending.request.command.as_str());
+    app.answer_parked(ticket, pending.request.command.as_str(), reason);
+}
+
+fn note_agent_peer(app: &mut Signex, peer: AgentPeer) {
+    app.agent.permission.peers.entry(peer).or_insert(None);
+}
+
+fn choose_agent_connection_mode(
+    app: &mut Signex,
+    peer: AgentPeer,
+    mode: Option<AgentPermissionMode>,
+) -> Task<Message> {
+    let Some(own) = app.agent.permission.peers.get_mut(&peer) else {
+        return Task::none();
+    };
+    if *own == mode {
+        return Task::none();
+    }
+    *own = mode;
+    let open = app.open_project_files();
+    let (pid, client) = peer;
+    let name = mode.map_or("project", AgentPermissionMode::name);
+    app.journal_access_to(&open, |ts, _| {
+        AccessEntry::new(ts, "mode", "socket")
+            .with_peer(pid, client.clone())
+            .with_reason(name)
+    })
+}
+
+fn agent_mode_draft(app: &Signex) -> Option<AgentModeDraft> {
+    let project = app.document_state.active_document_project()?;
+    let saved = app.agent.permission.project_mode(&project.path);
+    Some(AgentModeDraft {
+        project: project.path.clone(),
+        name: project.data.name.clone(),
+        saved,
+        draft: saved,
+    })
+}
+
+fn commit_agent_mode_draft(app: &mut Signex) -> Option<Task<Message>> {
+    let draft = app.ui_state.preferences_pages.agent_mode.as_mut()?;
+    if draft.draft == draft.saved {
+        return None;
+    }
+    draft.saved = draft.draft;
+    let (project, mode) = (draft.project.clone(), draft.draft);
+    app.agent
+        .permission
+        .project_modes
+        .insert(project.clone(), mode);
+    let written = project.clone();
+    let write =
+        crate::fonts::background_pref_write(crate::fonts::AGENT_MODES_PREF_KEY, move || {
+            crate::fonts::write_agent_mode_pref(&written, mode);
+        });
+    let journaled = app.journal_access_to(&[project], |ts, _| {
+        AccessEntry::new(ts, "mode", "socket").with_reason(mode.name())
+    });
+    Some(Task::batch([write, journaled]))
+}
+
+fn journal_approval(
+    app: &mut Signex,
+    pending: &PendingApproval,
+    event: &'static str,
+) -> Task<Message> {
+    let Some(project) = pending.project.clone() else {
+        return Task::none();
+    };
+    let (pid, client) = pending.peer.clone();
+    let what = format!("{} {}", pending.request.command.as_str(), pending.document);
+    app.journal_access_to(&[project], |ts, _| {
+        AccessEntry::new(ts, event, "socket")
+            .with_peer(pid, client.clone())
+            .with_reason(what.clone())
+    })
 }

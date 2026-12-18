@@ -19,50 +19,59 @@ impl Signex {
         line: String,
         text: String,
     ) -> Task<Message> {
-        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        // A snapshot has no project to keep it for.
-        if tab.snapshot.is_some() {
-            return Task::none();
-        }
-        // Enter sends the box's text again unchanged: the typing ends. A box
-        // not typed in shows the built line's overage (`view::pane`), which
-        // a build still running may not have caught up with.
-        let shown = match &tab.sourcing.overage_draft {
-            Some((held, typed)) if *held == line => typed.clone(),
-            _ => {
-                let built = tab
-                    .model()
-                    .and_then(|model| model.lines.iter().find(|shown| shown.id == line))
-                    .map(|shown| shown.overage);
-                let own = tab.line_overage.get(&line).copied();
-                crate::bom_overage::percent_text(built.or(own).unwrap_or(tab.overage))
-            }
-        };
-        if text == shown {
-            self.close_bom_typing(id);
-            return Task::none();
-        }
-        let wanted = if text.trim().is_empty() {
-            Some(None)
-        } else {
-            crate::bom_overage::parse_percent(&text).map(Some)
-        };
-        tab.sourcing.overage_draft = Some((line.clone(), text));
-        let Some(wanted) = wanted.filter(|wanted| *wanted != tab.line_overage.get(&line).copied())
-        else {
-            return Task::none();
-        };
-        match wanted {
-            Some(overage) => tab.line_overage.insert(line.clone(), overage),
-            None => tab.line_overage.remove(&line),
-        };
-        let command = ProjectBomCommand::SetLineOverage {
-            line,
-            overage: wanted.map(|overage| overage.basis_points()),
-        };
-        self.bom_project_edit(id, &command, signex_i18n::ids::BOM_STUDIO_SETTING_REFUSED);
-        self.request_bom_studio_build(id)
+        bom_line_overage_edited(self, id, line, text)
     }
+}
+
+fn bom_line_overage_edited(
+    app: &mut Signex,
+    id: ProjectId,
+    line: String,
+    text: String,
+) -> Task<Message> {
+    let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    // A snapshot has no project to keep it for.
+    if tab.snapshot.is_some() {
+        return Task::none();
+    }
+    // Enter sends the box's text again unchanged: the typing ends. A box
+    // not typed in shows the built line's overage (`view::pane`), which
+    // a build still running may not have caught up with.
+    let shown = match &tab.sourcing.overage_draft {
+        Some((held, typed)) if *held == line => typed.clone(),
+        _ => {
+            let built = tab
+                .model()
+                .and_then(|model| model.lines.iter().find(|shown| shown.id == line))
+                .map(|shown| shown.overage);
+            let own = tab.line_overage.get(&line).copied();
+            crate::bom_overage::percent_text(built.or(own).unwrap_or(tab.overage))
+        }
+    };
+    if text == shown {
+        app.close_bom_typing(id);
+        return Task::none();
+    }
+    let wanted = if text.trim().is_empty() {
+        Some(None)
+    } else {
+        crate::bom_overage::parse_percent(&text).map(Some)
+    };
+    tab.sourcing.overage_draft = Some((line.clone(), text));
+    let Some(wanted) = wanted.filter(|wanted| *wanted != tab.line_overage.get(&line).copied())
+    else {
+        return Task::none();
+    };
+    match wanted {
+        Some(overage) => tab.line_overage.insert(line.clone(), overage),
+        None => tab.line_overage.remove(&line),
+    };
+    let command = ProjectBomCommand::SetLineOverage {
+        line,
+        overage: wanted.map(|overage| overage.basis_points()),
+    };
+    app.bom_project_edit(id, &command, signex_i18n::ids::BOM_STUDIO_SETTING_REFUSED);
+    app.request_bom_studio_build(id)
 }

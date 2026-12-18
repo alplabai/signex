@@ -37,7 +37,7 @@ impl Signex {
         target: PathBuf,
         save_as_from: Option<PathBuf>,
     ) -> Result<Task<Message>> {
-        self.begin_schematic_save_checked(target, save_as_from, DiskCheck::Compare)
+        begin_schematic_save(self, target, save_as_from)
     }
 
     /// A plain save the user chose to run over a changed file: this one write
@@ -46,7 +46,7 @@ impl Signex {
         &mut self,
         target: PathBuf,
     ) -> Result<Task<Message>> {
-        self.begin_schematic_save_checked(target, None, DiskCheck::Skip)
+        begin_schematic_save_unchecked(self, target)
     }
 
     /// File ▸ Save As of the sheet at `from` onto its own file, `target` in
@@ -59,8 +59,7 @@ impl Signex {
         from: PathBuf,
         target: PathBuf,
     ) -> Result<Task<Message>> {
-        let save_as_from = (from != target).then_some(from);
-        self.begin_schematic_save_checked(target, save_as_from, DiskCheck::CompareWritingMissing)
+        begin_schematic_save_onto_own_file(self, from, target)
     }
 
     fn begin_schematic_save_checked(
@@ -69,89 +68,7 @@ impl Signex {
         save_as_from: Option<PathBuf>,
         check: DiskCheck,
     ) -> Result<Task<Message>> {
-        let source = save_as_from.clone().unwrap_or_else(|| target.clone());
-        // A rename or delete still moving either file would recreate it or
-        // lose these bytes (#859).
-        self.refuse_save_while_path_op(&source)?;
-        self.refuse_save_while_path_op(&target)?;
-        self.refuse_while_project_moves(&source, "save")?;
-        self.refuse_while_project_moves(&target, "save")?;
-        // A checkout still running would be raced by the write.
-        self.refuse_during_branch_switch(&source)?;
-        self.refuse_during_branch_switch(&target)?;
-        // A plain save of a project sheet may leave its library symbol
-        // bodies in the project's table (#2212); a Save As embeds them.
-        let refs_only = save_as_from
-            .is_none()
-            .then(|| self.prepare_project_bodies(&source))
-            .flatten();
-        let engine = self
-            .document_state
-            .engines
-            .get(&source)
-            .with_context(|| format!("no open schematic at {}", source.display()))?;
-        let revision = engine.revision();
-        let measure = crate::schematic_runtime::text_width::live_extent_measure();
-        // A Save As makes a new document: the copy is written with an id of
-        // its own, and the document takes it when the write lands (#2172). A
-        // Save As onto another spelling of its own file (a case variant) is
-        // the same document: it keeps its id.
-        let new_document = save_as_from
-            .as_ref()
-            .is_some_and(|from| !self.is_same_document_file(from, &target));
-        let encoded = if new_document {
-            engine.serialize_as_copy_with_extents(
-                signex_types::document_id::DocumentId::new().as_uuid(),
-                measure,
-            )
-        } else {
-            self.encode_sheet_for_save(engine, refs_only.as_ref(), measure)
-        };
-        let bytes = encoded
-            .with_context(|| format!("encode schematic {}", source.display()))?
-            .into_bytes();
-        // Picked images the sheet places are copied into the target's
-        // project before the write (#1116). A copy renamed to a free name
-        // has the sheet encoded again, so the write names it (#3275).
-        let copies_owed = !self.image_copies_for_save(&source, &target).is_empty();
-        // The copies say which were renamed; the write encodes the sheet
-        // again, or is refused when it cannot.
-        let reencode = if !copies_owed {
-            None
-        } else {
-            let refs_only = refs_only.as_ref();
-            Some(self.reencode_for(engine, new_document, &bytes, refs_only, &target))
-        };
-        let renamed = reencode.as_ref().map(Reencode::renamed);
-        // A plain save, or a Save As onto the sheet's own file, is compared
-        // with what the file held when the sheet was loaded or last saved; a
-        // Save As to another file was confirmed by the dialog.
-        let expected = match (check, &save_as_from) {
-            (DiskCheck::Skip, _) | (DiskCheck::Compare, Some(_)) => None,
-            _ => self.document_state.document_saves.baseline(&source),
-        };
-        let mut job = self
-            .document_state
-            .document_saves
-            .begin(target.clone(), bytes)
-            .expecting(expected);
-        if check == DiskCheck::CompareWritingMissing {
-            job = job.writing_a_missing_file();
-            // A twin spelling that is a separate file is not the sheet's
-            // own file to compare (#3301).
-            if let Some(own) = &save_as_from {
-                job = job.onto_a_spelling_of(own.clone());
-            }
-        }
-        let hold = self.document_state.autosave.hold_for_save();
-        // The write's slot holds the quit until the copies and the write
-        // landed, and its completion keeps the sheet unsaved while a copy is
-        // still owed (#3249).
-        let job = ReencodedWrite::new(job, reencode);
-        let image_copies = self.begin_image_copies(&source, &target);
-        let image_copies = Self::noting_renamed_copies(image_copies, renamed);
-        let write = Self::spawn_document_write(job, target, revision, save_as_from, hold);
-        Ok(image_copies.chain(write))
+        begin_schematic_save_checked(self, target, save_as_from, check)
     }
 
     /// Snapshot the board of the PCB at `path` (its tab's, or the one parked
@@ -162,7 +79,7 @@ impl Signex {
     /// (newer minor) is refused with an error. The completion routes through the
     /// same `DocumentSaved` message as a schematic save.
     pub(crate) fn begin_pcb_save(&mut self, path: PathBuf) -> Result<Option<Task<Message>>> {
-        self.begin_pcb_save_checked(path, true)
+        begin_pcb_save(self, path)
     }
 
     /// The PCB twin of [`Self::begin_schematic_save_unchecked`].
@@ -170,7 +87,7 @@ impl Signex {
         &mut self,
         path: PathBuf,
     ) -> Result<Option<Task<Message>>> {
-        self.begin_pcb_save_checked(path, false)
+        begin_pcb_save_unchecked(self, path)
     }
 
     fn begin_pcb_save_checked(
@@ -178,52 +95,7 @@ impl Signex {
         path: PathBuf,
         compare_with_disk: bool,
     ) -> Result<Option<Task<Message>>> {
-        self.refuse_save_while_path_op(&path)?;
-        self.refuse_while_project_moves(&path, "save")?;
-        self.refuse_during_branch_switch(&path)?;
-        if !self.document_state.holds_pcb(&path) {
-            anyhow::bail!("no open PCB at {}", path.display());
-        }
-        if !self.document_state.is_document_dirty(&path) {
-            return Ok(None);
-        }
-        let revision = self
-            .document_state
-            .pcb_revisions
-            .get(&path)
-            .copied()
-            .unwrap_or(0);
-        let board = self.document_state.pcb_board(&path).with_context(|| {
-            format!(
-                "{} could not be re-read after a History restore, so the board in memory \
-                     is stale; close and reopen the tab (saving now would undo the restore)",
-                path.display()
-            )
-        })?;
-        if board.unknown.newer_minor_source.is_some() {
-            anyhow::bail!(
-                "{} opened read-only (newer format) — not saved",
-                path.display()
-            );
-        }
-        let bytes = signex_types::format::SnxPcb::new(board.clone())
-            .write_string()
-            .with_context(|| format!("encode PCB {}", path.display()))?
-            .into_bytes();
-        let expected = compare_with_disk
-            .then(|| self.document_state.document_saves.baseline(&path))
-            .flatten();
-        let job = self
-            .document_state
-            .document_saves
-            .begin(path.clone(), bytes)
-            .expecting(expected);
-        let hold = self.document_state.autosave.hold_for_save();
-        // A board has no pictures to copy, so nothing is re-encoded.
-        let job = ReencodedWrite::new(job, None);
-        Ok(Some(Self::spawn_document_write(
-            job, path, revision, None, hold,
-        )))
+        begin_pcb_save_checked(self, path, compare_with_disk)
     }
 
     /// Run `job` off the UI thread. When the save's copies renamed one, the
@@ -263,113 +135,7 @@ impl Signex {
     /// the document is unchanged since the snapshot; the project git commit
     /// is queued here, after the file is on disk.
     pub(crate) fn handle_document_saved(&mut self, done: DocumentSaveDone) -> Task<Message> {
-        self.document_state.document_saves.finish(&done.path);
-        // A lane scope's read of this file is read again (#3626).
-        self.forget_saved_closed_sheet(&done.path);
-        let outcome_path = done.path.clone();
-        let DocumentSaveDone {
-            path,
-            revision,
-            save_as_from,
-            bytes,
-            sequence,
-            result,
-            // Dropped when this function returns, i.e. after the copy
-            // removal below was registered with the quit barrier.
-            recovery_hold: _recovery_hold,
-        } = done;
-        let saved = crate::app::state::CommitBytes { bytes, sequence };
-        // The copies a Save As landed, released whether or not it wrote.
-        let landed = if save_as_from.is_some() {
-            self.take_save_as_landed(&path)
-        } else {
-            Vec::new()
-        };
-        let reason = match result {
-            Ok(SaveOutcome::Written) => None,
-            // A newer snapshot of this path reached disk first; its own
-            // completion decides dirty/git. Nothing of ours landed.
-            Ok(SaveOutcome::Superseded) if save_as_from.is_none() => {
-                self.document_state.document_saves.defer_superseded(path);
-                self.warn_unwritten_spellings(&outcome_path);
-                return Task::none();
-            }
-            Ok(SaveOutcome::Superseded) => Some(format!(
-                "{} was not written: a newer write to it landed first",
-                path.display()
-            )),
-            // Only a save onto the sheet's own file compares, so a Save As
-            // under another spelling names the document by the key it holds.
-            Ok(SaveOutcome::DiskChanged(drift)) => {
-                self.handle_save_found_disk_drift(save_as_from.unwrap_or(path), drift);
-                return Task::none();
-            }
-            Err(reason) => Some(reason),
-        };
-        if let Some(reason) = reason {
-            let context = if save_as_from.is_some() {
-                "Failed to save active document as"
-            } else {
-                "Failed to save active document"
-            };
-            self.document_state
-                .document_saves
-                .record_failure(path.clone(), reason.clone());
-            self.report_write_failure(&path, context, &anyhow::anyhow!(reason));
-            // The file is unchanged, so an Undo back to the save point that
-            // the write was holding dirty may now read clean.
-            self.document_state.sync_history_dirty(&outcome_path);
-            return Task::none();
-        }
-        self.document_state.document_saves.clear_failure(&path);
-        self.note_written_baseline(&path, &saved);
-        // The real file is now at least as new as any recovery copy of
-        // the document it was saved from (or over).
-        let recovery_keys = [Some(path.clone()), save_as_from.clone()];
-        // Where the sheet's pictures belong, judged before a Save As moves
-        // its project's entry (#3275).
-        let source = save_as_from.as_deref().unwrap_or(path.as_path());
-        let picture_root = self.save_image_root(source, &path);
-        let mut project_write = Task::none();
-        match save_as_from {
-            None if is_pcb_path(&path) => self.mark_pcb_saved(&path, revision, saved),
-            None => self.mark_saved(&path, revision, saved),
-            Some(from) => {
-                self.document_state
-                    .document_saves
-                    .forget_disk_records(&from);
-                self.record_real_path_of(&path);
-                let owner = self.waiver_owner_of(&from);
-                project_write = self.apply_saved_as(&from, path.clone(), revision);
-                // Only when the tab was re-keyed onto the copy; a Save As
-                // that bailed leaves the document, and the id, as they were.
-                let rekeyed = self.document_state.engines.contains_key(&path)
-                    && !self.document_state.engines.contains_key(&from);
-                if rekeyed {
-                    // The document left `from`; a failure recorded for it
-                    // (a save refused over a changed file) is not its own now.
-                    self.document_state.document_saves.clear_failure(&from);
-                    self.adopt_saved_copy_id(&path, &saved, owner);
-                    // A project held since the copies started does not list
-                    // the sheet: its pictures are owed beside it (#3275).
-                    self.owe_landed_copies_at(landed, &picture_root);
-                }
-            }
-        }
-        // A picture the sheet shows whose copy failed (a Save As included).
-        self.keep_unsaved_while_copy_owed_into(&path, &picture_root);
-        self.warn_unwritten_spellings(&outcome_path);
-        self.refresh_panel_ctx();
-        let mut tasks: Vec<Task<Message>> = recovery_keys
-            .iter()
-            .flatten()
-            .map(|key| self.autosave_after_save(key))
-            .collect();
-        tasks.push(project_write);
-        tasks.push(self.refresh_project_thumbnail(&path));
-        // Export Job profiles that run on save (mockup row 114).
-        tasks.push(self.auto_runs_after_save(&path));
-        Task::batch(tasks)
+        handle_document_saved(self, done)
     }
 
     /// The Start screen preview of the project that owns the document just
@@ -378,34 +144,7 @@ impl Signex {
     /// render is kept at once and written to the cache in a task; any other
     /// save leaves the preview as it is.
     pub(crate) fn refresh_project_thumbnail(&mut self, saved: &std::path::Path) -> Task<Message> {
-        let Some(project) = self.owning_project(saved) else {
-            return Task::none();
-        };
-        let fold = project.case_fold;
-        let same = |a: &std::path::Path, b: &std::path::Path| {
-            crate::app::state::scope::path_key_with(a, fold)
-                == crate::app::state::scope::path_key_with(b, fold)
-        };
-        let thumbnail = match Self::project_board(project) {
-            // The first board in project order: a project names one board.
-            Some(board_path) if same(saved, board_path.as_path()) => self
-                .document_state
-                .pcb_board(saved)
-                .map(crate::project_thumbnail::snapshot::board),
-            Some(_) => None,
-            None => crate::app::project_sheets::project_root_sheet_path(project).and_then(|root| {
-                self.document_state
-                    .engines
-                    .iter()
-                    .find(|(path, _)| same(path.as_path(), root.as_path()))
-                    .map(|(_, engine)| crate::project_thumbnail::snapshot::sheet(engine.document()))
-            }),
-        };
-        let project_path = project.path.clone();
-        match thumbnail {
-            Some(thumbnail) => self.keep_project_thumbnail(project_path, thumbnail),
-            None => Task::none(),
-        }
+        refresh_project_thumbnail(self, saved)
     }
 
     /// A Save As landed and the engine now stands for the new file: it takes
@@ -417,23 +156,7 @@ impl Signex {
         saved: &crate::app::state::CommitBytes,
         owner: Option<crate::app::state::ProjectId>,
     ) {
-        let Some(id) = signex_types::format::document_id_in_header("snxsch", &saved.bytes) else {
-            return;
-        };
-        let Some(engine) = self.document_state.engines.get_mut(path) else {
-            return;
-        };
-        let old = engine.document().uuid;
-        engine.reassign_document_id(id.as_uuid());
-        // The project follows the copy; its net waivers name the sheet by id.
-        if !old.is_nil() && old != id.as_uuid() {
-            self.follow_waivers(
-                owner,
-                old,
-                id.as_uuid(),
-                crate::app::document_ids::Follow::Move,
-            );
-        }
+        adopt_saved_copy_id(self, path, saved, owner)
     }
 
     /// Once no write to the file `path` names (under any spelling) is still owed, warn about
@@ -443,35 +166,13 @@ impl Signex {
     /// not listed: its winner's completion has cleaned it by now. Runs from
     /// both completions, so the warning fires in either completion order.
     pub(crate) fn warn_unwritten_spellings(&mut self, path: &std::path::Path) {
-        for path in self.document_state.document_saves.take_superseded(path) {
-            if self.document_state.is_document_dirty(&path) {
-                crate::diagnostics::log_warning(format!(
-                    "[save] {} was not written: a newer write to the same file landed first; \
-                     it stays modified",
-                    path.display()
-                ));
-            }
-        }
+        warn_unwritten_spellings(self, path)
     }
 
     /// Wait for every document write already in flight, then run `next`.
     /// Quit goes through here so the process never exits mid-write.
     pub(crate) fn wait_for_document_saves_then(&mut self, next: Task<Message>) -> Task<Message> {
-        let barrier = self.document_state.document_saves.barrier();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || barrier.wait())
-                    .await
-                    .map_err(|join_error| {
-                        format!("waiting for the document write failed: {join_error}")
-                    })
-            },
-            |result| match result {
-                Ok(()) => Message::noop(),
-                Err(reason) => Message::File(FileMsg::DocumentSaveWaitFailed(reason)),
-            },
-        )
-        .chain(next)
+        wait_for_document_saves_then(self, next)
     }
 
     pub(crate) fn mark_saved(
@@ -480,33 +181,7 @@ impl Signex {
         revision: u64,
         saved: crate::app::state::CommitBytes,
     ) {
-        crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
-        // The file on disk now differs from what any earlier read saw.
-        self.document_state.note_documents_changed();
-        // Whatever revision this was, the file no longer holds what the run
-        // that parked the sheet read: an undo cannot read clean (#2760).
-        self.document_state.forget_parked_mark(path);
-        // No engine backs `path` any more (renamed or closed meanwhile): the
-        // bytes landed, but there is nothing to mark clean or to commit
-        // under a name that no longer describes the document.
-        let Some(engine) = self.document_state.engines.get(path) else {
-            return;
-        };
-        // A different revision means the engine was replaced (History
-        // restore) or edited; "Save X" would mislabel what is committed.
-        if engine.revision() != revision {
-            // The bytes that landed are a snapshot the document has moved
-            // past: no undo or redo step reproduces the file now.
-            // An undo during the write may have cleared the mark against the
-            // old save point: the file holds the snapshot, the document
-            // does not, so it is dirty again.
-            if let Some(engine) = self.document_state.engines.get_mut(path) {
-                engine.forget_save_point();
-            }
-            self.document_state.sync_history_dirty(path);
-            return;
-        }
-        self.finish_clean_save(path, saved);
+        mark_saved(self, path, revision, saved)
     }
 
     /// A PCB write landed. Like `mark_saved`, a changed board revision means
@@ -518,60 +193,24 @@ impl Signex {
         revision: u64,
         saved: crate::app::state::CommitBytes,
     ) {
-        crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
-        // A missing key reads as 0 on both sides (begin uses the same
-        // fallback), so it can never pin a tab dirty.
-        let current = self
-            .document_state
-            .pcb_revisions
-            .get(path)
-            .copied()
-            .unwrap_or(0);
-        if current != revision {
-            // The file now holds a snapshot the board has moved past: no
-            // history step reproduces it, so undo must not read clean.
-            self.document_state.forget_board_save_point(path);
-            self.document_state.sync_history_dirty(path);
-            return;
-        }
-        self.finish_clean_save(path, saved);
+        mark_pcb_saved(self, path, revision, saved)
     }
 
     /// The bytes for `path` landed and match the document: clear its dirty
     /// markers, release a parked engine nothing holds open, and queue the
     /// project git commit.
     fn finish_clean_save(&mut self, path: &std::path::Path, saved: crate::app::state::CommitBytes) {
-        // A picture the sheet shows still owes its copy: the sheet stays
-        // unsaved and its engine stays, so a later save can write it (#3249).
-        let owes_copy = self.sheet_owes_image_copy(path);
-        if !owes_copy {
-            self.document_state.mark_document_clean(path);
-        }
-        // The tab closed mid-save and parked the engine because it was
-        // dirty; now it is clean nothing needs it. A group undo that needed
-        // it is then refused whole (#2760).
-        if !owes_copy && !self.document_is_held_open(path) {
-            self.document_state.remove_engine(path);
-            self.document_state.document_saves.forget_disk_records(path);
-        }
-        let label = crate::app::state::sheet_refs::file_label(path);
-        self.commit_bytes_to_project_git(path, &format!("Save {label}"), saved);
+        finish_clean_save(self, path, saved)
     }
 
     pub(crate) fn document_is_held_open(&self, path: &std::path::Path) -> bool {
-        self.document_state.tabs.iter().any(|tab| tab.path == path)
-            || self.undocked_sheet_paths().contains(path)
+        document_is_held_open(self, path)
     }
 
     /// The documents an undocked window shows: with the tabs, what holds a
     /// document open.
     pub(crate) fn undocked_sheet_paths(&self) -> std::collections::HashSet<PathBuf> {
-        (self.ui_state.windows.values())
-            .filter_map(|kind| match kind {
-                crate::app::state::WindowKind::UndockedTab { path, .. } => Some(path.clone()),
-                _ => None,
-            })
-            .collect()
+        undocked_sheet_paths(self)
     }
 
     /// Save As landed: re-key and retitle the tab, but only if it is still
@@ -582,14 +221,7 @@ impl Signex {
         to: PathBuf,
         revision: u64,
     ) -> Task<Message> {
-        // The window that started the Save As shows the document, whichever
-        // tab the main window has active now (#1794).
-        if let Some(window) = self.undocked_schematic_window(from) {
-            return self.run_in_window_document(window, |app| {
-                app.apply_saved_as_to_active(from, to.clone(), revision)
-            });
-        }
-        self.apply_saved_as_to_active(from, to, revision)
+        apply_saved_as(self, from, to, revision)
     }
 
     fn apply_saved_as_to_active(
@@ -598,56 +230,544 @@ impl Signex {
         to: PathBuf,
         revision: u64,
     ) -> Task<Message> {
-        let still_active = matches!(
-            self.document_state.tabs.get(self.document_state.active_tab),
-            Some(tab) if matches!(tab.kind, TabKind::Schematic) && tab.path == from
+        apply_saved_as_to_active(self, from, to, revision)
+    }
+}
+
+fn begin_schematic_save(
+    app: &mut Signex,
+    target: PathBuf,
+    save_as_from: Option<PathBuf>,
+) -> Result<Task<Message>> {
+    app.begin_schematic_save_checked(target, save_as_from, DiskCheck::Compare)
+}
+
+fn begin_schematic_save_unchecked(app: &mut Signex, target: PathBuf) -> Result<Task<Message>> {
+    app.begin_schematic_save_checked(target, None, DiskCheck::Skip)
+}
+
+fn begin_schematic_save_onto_own_file(
+    app: &mut Signex,
+    from: PathBuf,
+    target: PathBuf,
+) -> Result<Task<Message>> {
+    let save_as_from = (from != target).then_some(from);
+    app.begin_schematic_save_checked(target, save_as_from, DiskCheck::CompareWritingMissing)
+}
+
+fn begin_schematic_save_checked(
+    app: &mut Signex,
+    target: PathBuf,
+    save_as_from: Option<PathBuf>,
+    check: DiskCheck,
+) -> Result<Task<Message>> {
+    let source = save_as_from.clone().unwrap_or_else(|| target.clone());
+    // A rename or delete still moving either file would recreate it or
+    // lose these bytes (#859).
+    app.refuse_save_while_path_op(&source)?;
+    app.refuse_save_while_path_op(&target)?;
+    app.refuse_while_project_moves(&source, "save")?;
+    app.refuse_while_project_moves(&target, "save")?;
+    // A checkout still running would be raced by the write.
+    app.refuse_during_branch_switch(&source)?;
+    app.refuse_during_branch_switch(&target)?;
+    // A plain save of a project sheet may leave its library symbol
+    // bodies in the project's table (#2212); a Save As embeds them.
+    let refs_only = save_as_from
+        .is_none()
+        .then(|| app.prepare_project_bodies(&source))
+        .flatten();
+    let engine = app
+        .document_state
+        .engines
+        .get(&source)
+        .with_context(|| format!("no open schematic at {}", source.display()))?;
+    let revision = engine.revision();
+    let measure = crate::schematic_runtime::text_width::live_extent_measure();
+    // A Save As makes a new document: the copy is written with an id of
+    // its own, and the document takes it when the write lands (#2172). A
+    // Save As onto another spelling of its own file (a case variant) is
+    // the same document: it keeps its id.
+    let new_document = save_as_from
+        .as_ref()
+        .is_some_and(|from| !app.is_same_document_file(from, &target));
+    let encoded = if new_document {
+        engine.serialize_as_copy_with_extents(
+            signex_types::document_id::DocumentId::new().as_uuid(),
+            measure,
+        )
+    } else {
+        app.encode_sheet_for_save(engine, refs_only.as_ref(), measure)
+    };
+    let bytes = encoded
+        .with_context(|| format!("encode schematic {}", source.display()))?
+        .into_bytes();
+    // Picked images the sheet places are copied into the target's
+    // project before the write (#1116). A copy renamed to a free name
+    // has the sheet encoded again, so the write names it (#3275).
+    let copies_owed = !app.image_copies_for_save(&source, &target).is_empty();
+    // The copies say which were renamed; the write encodes the sheet
+    // again, or is refused when it cannot.
+    let reencode = if !copies_owed {
+        None
+    } else {
+        let refs_only = refs_only.as_ref();
+        Some(app.reencode_for(engine, new_document, &bytes, refs_only, &target))
+    };
+    let renamed = reencode.as_ref().map(Reencode::renamed);
+    // A plain save, or a Save As onto the sheet's own file, is compared
+    // with what the file held when the sheet was loaded or last saved; a
+    // Save As to another file was confirmed by the dialog.
+    let expected = match (check, &save_as_from) {
+        (DiskCheck::Skip, _) | (DiskCheck::Compare, Some(_)) => None,
+        _ => app.document_state.document_saves.baseline(&source),
+    };
+    let mut job = app
+        .document_state
+        .document_saves
+        .begin(target.clone(), bytes)
+        .expecting(expected);
+    if check == DiskCheck::CompareWritingMissing {
+        job = job.writing_a_missing_file();
+        // A twin spelling that is a separate file is not the sheet's
+        // own file to compare (#3301).
+        if let Some(own) = &save_as_from {
+            job = job.onto_a_spelling_of(own.clone());
+        }
+    }
+    let hold = app.document_state.autosave.hold_for_save();
+    // The write's slot holds the quit until the copies and the write
+    // landed, and its completion keeps the sheet unsaved while a copy is
+    // still owed (#3249).
+    let job = ReencodedWrite::new(job, reencode);
+    let image_copies = app.begin_image_copies(&source, &target);
+    let image_copies = Signex::noting_renamed_copies(image_copies, renamed);
+    let write = Signex::spawn_document_write(job, target, revision, save_as_from, hold);
+    Ok(image_copies.chain(write))
+}
+
+fn begin_pcb_save(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
+    app.begin_pcb_save_checked(path, true)
+}
+
+fn begin_pcb_save_unchecked(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
+    app.begin_pcb_save_checked(path, false)
+}
+
+fn begin_pcb_save_checked(
+    app: &mut Signex,
+    path: PathBuf,
+    compare_with_disk: bool,
+) -> Result<Option<Task<Message>>> {
+    app.refuse_save_while_path_op(&path)?;
+    app.refuse_while_project_moves(&path, "save")?;
+    app.refuse_during_branch_switch(&path)?;
+    if !app.document_state.holds_pcb(&path) {
+        anyhow::bail!("no open PCB at {}", path.display());
+    }
+    if !app.document_state.is_document_dirty(&path) {
+        return Ok(None);
+    }
+    let revision = app
+        .document_state
+        .pcb_revisions
+        .get(&path)
+        .copied()
+        .unwrap_or(0);
+    let board = app.document_state.pcb_board(&path).with_context(|| {
+        format!(
+            "{} could not be re-read after a History restore, so the board in memory \
+                     is stale; close and reopen the tab (saving now would undo the restore)",
+            path.display()
+        )
+    })?;
+    if board.unknown.newer_minor_source.is_some() {
+        anyhow::bail!(
+            "{} opened read-only (newer format) — not saved",
+            path.display()
         );
-        if !still_active || self.save_as_target_is_other_open_document(&to) {
-            self.report_save_failure(
-                "Failed to save active document as",
-                &anyhow::anyhow!(
-                    "the file was written, but the tab was switched or the target is being \
-                     opened or was opened meanwhile, so the tab stays at {} (written: {})",
-                    super::save::file_label(from),
-                    super::save::file_label(&to)
-                ),
-            );
-            // The panel keeps ~160 bytes of a record, so the consequence gets
-            // its own short line. An open that read `to` before the write
-            // shows the old bytes; saving that tab would overwrite this write.
-            // Only when such a tab exists: a plain tab switch leaves none.
-            if self.save_as_target_is_other_open_document(&to) {
-                crate::diagnostics::log_warning(format!(
-                    "[save-as] A tab for {} may show its previous content, not what was \
-                     just written; do not save it over the Save As result",
-                    super::save::file_label(&to)
-                ));
-            }
+    }
+    let bytes = signex_types::format::SnxPcb::new(board.clone())
+        .write_string()
+        .with_context(|| format!("encode PCB {}", path.display()))?
+        .into_bytes();
+    let expected = compare_with_disk
+        .then(|| app.document_state.document_saves.baseline(&path))
+        .flatten();
+    let job = app
+        .document_state
+        .document_saves
+        .begin(path.clone(), bytes)
+        .expecting(expected);
+    let hold = app.document_state.autosave.hold_for_save();
+    // A board has no pictures to copy, so nothing is re-encoded.
+    let job = ReencodedWrite::new(job, None);
+    Ok(Some(Signex::spawn_document_write(
+        job, path, revision, None, hold,
+    )))
+}
+
+fn handle_document_saved(app: &mut Signex, done: DocumentSaveDone) -> Task<Message> {
+    app.document_state.document_saves.finish(&done.path);
+    // A lane scope's read of this file is read again (#3626).
+    app.forget_saved_closed_sheet(&done.path);
+    let outcome_path = done.path.clone();
+    let DocumentSaveDone {
+        path,
+        revision,
+        save_as_from,
+        bytes,
+        sequence,
+        result,
+        // Dropped when this function returns, i.e. after the copy
+        // removal below was registered with the quit barrier.
+        recovery_hold: _recovery_hold,
+    } = done;
+    let saved = crate::app::state::CommitBytes { bytes, sequence };
+    // The copies a Save As landed, released whether or not it wrote.
+    let landed = if save_as_from.is_some() {
+        app.take_save_as_landed(&path)
+    } else {
+        Vec::new()
+    };
+    let reason = match result {
+        Ok(SaveOutcome::Written) => None,
+        // A newer snapshot of this path reached disk first; its own
+        // completion decides dirty/git. Nothing of ours landed.
+        Ok(SaveOutcome::Superseded) if save_as_from.is_none() => {
+            app.document_state.document_saves.defer_superseded(path);
+            app.warn_unwritten_spellings(&outcome_path);
             return Task::none();
         }
-        // The project that listed the sheet, found while the engine is still
-        // keyed by the old path.
-        let owner = self.document_state.document_project(from).map(|p| p.id);
-        // Saved only if the document has not changed since the snapshot
-        // taken at `revision`.
-        let renamed = self.rekey_active_schematic(to.clone(), |engine| {
-            if engine.revision() == revision {
-                engine.mark_saved();
-                false
-            } else {
-                // The new file holds a snapshot the document has moved past (an
-                // undo back to an older state counts), so no undo or redo step
-                // reproduces it and the document is not saved.
-                engine.forget_save_point();
-                true
-            }
-        });
-        if renamed {
-            crate::diagnostics::log_info(format!("[save-as] Wrote {}", to.display()));
-            return self.follow_save_as_in_project(owner, from, &to);
+        Ok(SaveOutcome::Superseded) => Some(format!(
+            "{} was not written: a newer write to it landed first",
+            path.display()
+        )),
+        // Only a save onto the sheet's own file compares, so a Save As
+        // under another spelling names the document by the key it holds.
+        Ok(SaveOutcome::DiskChanged(drift)) => {
+            app.handle_save_found_disk_drift(save_as_from.unwrap_or(path), drift);
+            return Task::none();
         }
-        Task::none()
+        Err(reason) => Some(reason),
+    };
+    if let Some(reason) = reason {
+        let context = if save_as_from.is_some() {
+            "Failed to save active document as"
+        } else {
+            "Failed to save active document"
+        };
+        app.document_state
+            .document_saves
+            .record_failure(path.clone(), reason.clone());
+        app.report_write_failure(&path, context, &anyhow::anyhow!(reason));
+        // The file is unchanged, so an Undo back to the save point that
+        // the write was holding dirty may now read clean.
+        app.document_state.sync_history_dirty(&outcome_path);
+        return Task::none();
     }
+    app.document_state.document_saves.clear_failure(&path);
+    app.note_written_baseline(&path, &saved);
+    // The real file is now at least as new as any recovery copy of
+    // the document it was saved from (or over).
+    let recovery_keys = [Some(path.clone()), save_as_from.clone()];
+    // Where the sheet's pictures belong, judged before a Save As moves
+    // its project's entry (#3275).
+    let source = save_as_from.as_deref().unwrap_or(path.as_path());
+    let picture_root = app.save_image_root(source, &path);
+    let mut project_write = Task::none();
+    match save_as_from {
+        None if is_pcb_path(&path) => app.mark_pcb_saved(&path, revision, saved),
+        None => app.mark_saved(&path, revision, saved),
+        Some(from) => {
+            app.document_state.document_saves.forget_disk_records(&from);
+            app.record_real_path_of(&path);
+            let owner = app.waiver_owner_of(&from);
+            project_write = app.apply_saved_as(&from, path.clone(), revision);
+            // Only when the tab was re-keyed onto the copy; a Save As
+            // that bailed leaves the document, and the id, as they were.
+            let rekeyed = app.document_state.engines.contains_key(&path)
+                && !app.document_state.engines.contains_key(&from);
+            if rekeyed {
+                // The document left `from`; a failure recorded for it
+                // (a save refused over a changed file) is not its own now.
+                app.document_state.document_saves.clear_failure(&from);
+                app.adopt_saved_copy_id(&path, &saved, owner);
+                // A project held since the copies started does not list
+                // the sheet: its pictures are owed beside it (#3275).
+                app.owe_landed_copies_at(landed, &picture_root);
+            }
+        }
+    }
+    // A picture the sheet shows whose copy failed (a Save As included).
+    app.keep_unsaved_while_copy_owed_into(&path, &picture_root);
+    app.warn_unwritten_spellings(&outcome_path);
+    app.refresh_panel_ctx();
+    let mut tasks: Vec<Task<Message>> = recovery_keys
+        .iter()
+        .flatten()
+        .map(|key| app.autosave_after_save(key))
+        .collect();
+    tasks.push(project_write);
+    tasks.push(app.refresh_project_thumbnail(&path));
+    // Export Job profiles that run on save (mockup row 114).
+    tasks.push(app.auto_runs_after_save(&path));
+    Task::batch(tasks)
+}
+
+fn refresh_project_thumbnail(app: &mut Signex, saved: &std::path::Path) -> Task<Message> {
+    let Some(project) = app.owning_project(saved) else {
+        return Task::none();
+    };
+    let fold = project.case_fold;
+    let same = |a: &std::path::Path, b: &std::path::Path| {
+        crate::app::state::scope::path_key_with(a, fold)
+            == crate::app::state::scope::path_key_with(b, fold)
+    };
+    let thumbnail = match Signex::project_board(project) {
+        // The first board in project order: a project names one board.
+        Some(board_path) if same(saved, board_path.as_path()) => app
+            .document_state
+            .pcb_board(saved)
+            .map(crate::project_thumbnail::snapshot::board),
+        Some(_) => None,
+        None => crate::app::project_sheets::project_root_sheet_path(project).and_then(|root| {
+            app.document_state
+                .engines
+                .iter()
+                .find(|(path, _)| same(path.as_path(), root.as_path()))
+                .map(|(_, engine)| crate::project_thumbnail::snapshot::sheet(engine.document()))
+        }),
+    };
+    let project_path = project.path.clone();
+    match thumbnail {
+        Some(thumbnail) => app.keep_project_thumbnail(project_path, thumbnail),
+        None => Task::none(),
+    }
+}
+
+fn adopt_saved_copy_id(
+    app: &mut Signex,
+    path: &std::path::Path,
+    saved: &crate::app::state::CommitBytes,
+    owner: Option<crate::app::state::ProjectId>,
+) {
+    let Some(id) = signex_types::format::document_id_in_header("snxsch", &saved.bytes) else {
+        return;
+    };
+    let Some(engine) = app.document_state.engines.get_mut(path) else {
+        return;
+    };
+    let old = engine.document().uuid;
+    engine.reassign_document_id(id.as_uuid());
+    // The project follows the copy; its net waivers name the sheet by id.
+    if !old.is_nil() && old != id.as_uuid() {
+        app.follow_waivers(
+            owner,
+            old,
+            id.as_uuid(),
+            crate::app::document_ids::Follow::Move,
+        );
+    }
+}
+
+fn warn_unwritten_spellings(app: &mut Signex, path: &std::path::Path) {
+    for path in app.document_state.document_saves.take_superseded(path) {
+        if app.document_state.is_document_dirty(&path) {
+            crate::diagnostics::log_warning(format!(
+                "[save] {} was not written: a newer write to the same file landed first; \
+                     it stays modified",
+                path.display()
+            ));
+        }
+    }
+}
+
+fn wait_for_document_saves_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
+    let barrier = app.document_state.document_saves.barrier();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || barrier.wait())
+                .await
+                .map_err(|join_error| {
+                    format!("waiting for the document write failed: {join_error}")
+                })
+        },
+        |result| match result {
+            Ok(()) => Message::noop(),
+            Err(reason) => Message::File(FileMsg::DocumentSaveWaitFailed(reason)),
+        },
+    )
+    .chain(next)
+}
+
+fn mark_saved(
+    app: &mut Signex,
+    path: &std::path::Path,
+    revision: u64,
+    saved: crate::app::state::CommitBytes,
+) {
+    crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
+    // The file on disk now differs from what any earlier read saw.
+    app.document_state.note_documents_changed();
+    // Whatever revision this was, the file no longer holds what the run
+    // that parked the sheet read: an undo cannot read clean (#2760).
+    app.document_state.forget_parked_mark(path);
+    // No engine backs `path` any more (renamed or closed meanwhile): the
+    // bytes landed, but there is nothing to mark clean or to commit
+    // under a name that no longer describes the document.
+    let Some(engine) = app.document_state.engines.get(path) else {
+        return;
+    };
+    // A different revision means the engine was replaced (History
+    // restore) or edited; "Save X" would mislabel what is committed.
+    if engine.revision() != revision {
+        // The bytes that landed are a snapshot the document has moved
+        // past: no undo or redo step reproduces the file now.
+        // An undo during the write may have cleared the mark against the
+        // old save point: the file holds the snapshot, the document
+        // does not, so it is dirty again.
+        if let Some(engine) = app.document_state.engines.get_mut(path) {
+            engine.forget_save_point();
+        }
+        app.document_state.sync_history_dirty(path);
+        return;
+    }
+    app.finish_clean_save(path, saved);
+}
+
+fn mark_pcb_saved(
+    app: &mut Signex,
+    path: &std::path::Path,
+    revision: u64,
+    saved: crate::app::state::CommitBytes,
+) {
+    crate::diagnostics::log_info(format!("[save] Wrote {}", path.display()));
+    // A missing key reads as 0 on both sides (begin uses the same
+    // fallback), so it can never pin a tab dirty.
+    let current = app
+        .document_state
+        .pcb_revisions
+        .get(path)
+        .copied()
+        .unwrap_or(0);
+    if current != revision {
+        // The file now holds a snapshot the board has moved past: no
+        // history step reproduces it, so undo must not read clean.
+        app.document_state.forget_board_save_point(path);
+        app.document_state.sync_history_dirty(path);
+        return;
+    }
+    app.finish_clean_save(path, saved);
+}
+
+fn finish_clean_save(
+    app: &mut Signex,
+    path: &std::path::Path,
+    saved: crate::app::state::CommitBytes,
+) {
+    // A picture the sheet shows still owes its copy: the sheet stays
+    // unsaved and its engine stays, so a later save can write it (#3249).
+    let owes_copy = app.sheet_owes_image_copy(path);
+    if !owes_copy {
+        app.document_state.mark_document_clean(path);
+    }
+    // The tab closed mid-save and parked the engine because it was
+    // dirty; now it is clean nothing needs it. A group undo that needed
+    // it is then refused whole (#2760).
+    if !owes_copy && !app.document_is_held_open(path) {
+        app.document_state.remove_engine(path);
+        app.document_state.document_saves.forget_disk_records(path);
+    }
+    let label = crate::app::state::sheet_refs::file_label(path);
+    app.commit_bytes_to_project_git(path, &format!("Save {label}"), saved);
+}
+
+fn document_is_held_open(app: &Signex, path: &std::path::Path) -> bool {
+    app.document_state.tabs.iter().any(|tab| tab.path == path)
+        || app.undocked_sheet_paths().contains(path)
+}
+
+fn undocked_sheet_paths(app: &Signex) -> std::collections::HashSet<PathBuf> {
+    (app.ui_state.windows.values())
+        .filter_map(|kind| match kind {
+            crate::app::state::WindowKind::UndockedTab { path, .. } => Some(path.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn apply_saved_as(
+    app: &mut Signex,
+    from: &std::path::Path,
+    to: PathBuf,
+    revision: u64,
+) -> Task<Message> {
+    // The window that started the Save As shows the document, whichever
+    // tab the main window has active now (#1794).
+    if let Some(window) = app.undocked_schematic_window(from) {
+        return app.run_in_window_document(window, |app| {
+            app.apply_saved_as_to_active(from, to.clone(), revision)
+        });
+    }
+    app.apply_saved_as_to_active(from, to, revision)
+}
+
+fn apply_saved_as_to_active(
+    app: &mut Signex,
+    from: &std::path::Path,
+    to: PathBuf,
+    revision: u64,
+) -> Task<Message> {
+    let still_active = matches!(
+        app.document_state.tabs.get(app.document_state.active_tab),
+        Some(tab) if matches!(tab.kind, TabKind::Schematic) && tab.path == from
+    );
+    if !still_active || app.save_as_target_is_other_open_document(&to) {
+        app.report_save_failure(
+            "Failed to save active document as",
+            &anyhow::anyhow!(
+                "the file was written, but the tab was switched or the target is being \
+                     opened or was opened meanwhile, so the tab stays at {} (written: {})",
+                super::save::file_label(from),
+                super::save::file_label(&to)
+            ),
+        );
+        // The panel keeps ~160 bytes of a record, so the consequence gets
+        // its own short line. An open that read `to` before the write
+        // shows the old bytes; saving that tab would overwrite this write.
+        // Only when such a tab exists: a plain tab switch leaves none.
+        if app.save_as_target_is_other_open_document(&to) {
+            crate::diagnostics::log_warning(format!(
+                "[save-as] A tab for {} may show its previous content, not what was \
+                     just written; do not save it over the Save As result",
+                super::save::file_label(&to)
+            ));
+        }
+        return Task::none();
+    }
+    // The project that listed the sheet, found while the engine is still
+    // keyed by the old path.
+    let owner = app.document_state.document_project(from).map(|p| p.id);
+    // Saved only if the document has not changed since the snapshot
+    // taken at `revision`.
+    let renamed = app.rekey_active_schematic(to.clone(), |engine| {
+        if engine.revision() == revision {
+            engine.mark_saved();
+            false
+        } else {
+            // The new file holds a snapshot the document has moved past (an
+            // undo back to an older state counts), so no undo or redo step
+            // reproduces it and the document is not saved.
+            engine.forget_save_point();
+            true
+        }
+    });
+    if renamed {
+        crate::diagnostics::log_info(format!("[save-as] Wrote {}", to.display()));
+        return app.follow_save_as_in_project(owner, from, &to);
+    }
+    Task::none()
 }
 
 /// Routed by extension, not by an open tab, so a PCB whose tab closed

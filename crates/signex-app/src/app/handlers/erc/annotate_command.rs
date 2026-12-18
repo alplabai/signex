@@ -116,38 +116,50 @@ impl Signex {
         set: &ProjectSheetSet,
         anchor: Option<&Path>,
     ) -> SheetDesignators {
-        let mut found: SheetDesignators = set
-            .sheets
-            .iter()
-            .map(|(path, sheet)| (path.clone(), designators(&sheet.symbols)))
-            .collect();
-        if let Some(anchor) = anchor
-            && !found.contains_key(anchor)
-            && let Some(engine) = self.document_state.engines.get(anchor)
-        {
-            found.insert(
-                anchor.to_path_buf(),
-                designators(&engine.document().symbols),
-            );
-        }
-        found
+        designators_before(self, set, anchor)
     }
 
     /// The designators the sheets of `before` have now: from the engine that
     /// holds each (a sheet the run changed is parked in one), else unchanged.
     pub(super) fn designators_now(&self, before: &SheetDesignators) -> SheetDesignators {
-        before
-            .iter()
-            .map(|(path, was)| {
-                let now = self
-                    .document_state
-                    .engines
-                    .get(path)
-                    .map_or_else(|| was.clone(), |e| designators(&e.document().symbols));
-                (path.clone(), now)
-            })
-            .collect()
+        designators_now(self, before)
     }
+}
+
+fn designators_before(
+    app: &Signex,
+    set: &ProjectSheetSet,
+    anchor: Option<&Path>,
+) -> SheetDesignators {
+    let mut found: SheetDesignators = set
+        .sheets
+        .iter()
+        .map(|(path, sheet)| (path.clone(), designators(&sheet.symbols)))
+        .collect();
+    if let Some(anchor) = anchor
+        && !found.contains_key(anchor)
+        && let Some(engine) = app.document_state.engines.get(anchor)
+    {
+        found.insert(
+            anchor.to_path_buf(),
+            designators(&engine.document().symbols),
+        );
+    }
+    found
+}
+
+fn designators_now(app: &Signex, before: &SheetDesignators) -> SheetDesignators {
+    before
+        .iter()
+        .map(|(path, was)| {
+            let now = app
+                .document_state
+                .engines
+                .get(path)
+                .map_or_else(|| was.clone(), |e| designators(&e.document().symbols));
+            (path.clone(), now)
+        })
+        .collect()
 }
 
 /// A symbol of `sheet` whose designator went from `old` to `new`.

@@ -131,48 +131,17 @@ pub(crate) fn next_port_offset(block: &Block, side: PortSide) -> f64 {
 impl Signex {
     /// The path of the open diagram the `document` operand names.
     pub(crate) fn named_block_diagram(&self, args: &CommandArgs) -> Result<PathBuf, Refusal> {
-        let Some(OperandValue::Document(target)) = args.operand("document") else {
-            return Err(Refusal::NoDocument);
-        };
-        let entry = self
-            .resolve_document_target(target)
-            .map_err(|_| Refusal::NotOpen {
-                file: target.to_string(),
-            })?;
-        if entry.kind != DocumentKind::BlockDiagram {
-            return Err(Refusal::NotADiagram {
-                name: entry.name,
-                kind: entry.kind.as_str(),
-            });
-        }
-        let name = entry.name;
-        entry
-            .path
-            .filter(|path| {
-                self.document_state
-                    .block_diagrams
-                    .editors
-                    .contains_key(path)
-            })
-            .ok_or(Refusal::NotOpen { file: name })
+        named_block_diagram(self, args)
     }
 
     fn diagram_at(&self, path: &Path) -> Option<&BlockDiagram> {
-        self.document_state
-            .block_diagrams
-            .editors
-            .get(path)
-            .map(|editor| &editor.diagram)
+        diagram_at(self, path)
     }
 
     /// Make an empty diagram in the active project's folder and open it,
     /// unsaved: [`Self::new_block_diagram_in`].
     pub(crate) fn new_block_diagram(&mut self, name: Option<&str>) -> Result<PathBuf, Refusal> {
-        let project = self
-            .document_state
-            .active_project
-            .ok_or(Refusal::NoProject)?;
-        self.new_block_diagram_in(project, name)
+        new_block_diagram_body(self, name)
     }
 
     /// Make an empty diagram named `name` in `project`'s folder and open it,
@@ -187,33 +156,7 @@ impl Signex {
         project: crate::app::ProjectId,
         name: Option<&str>,
     ) -> Result<PathBuf, Refusal> {
-        let project = (self.document_state)
-            .project_by_id(project)
-            .ok_or(Refusal::NoProject)?;
-        let stem = name.map_or_else(|| project.data.name.clone(), |n| n.trim().to_string());
-        if stem.is_empty() || stem.contains(['/', '\\']) || stem == "." || stem == ".." {
-            return Err(Refusal::BadName { name: stem });
-        }
-        let path = match name {
-            Some(_) => project
-                .dir()
-                .join(format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}")),
-            None => self.free_diagram_path(project, &stem),
-        };
-        let diagrams = &mut self.document_state.block_diagrams;
-        if diagrams.editors.contains_key(&path) || diagrams.opening.contains(&path) {
-            return Err(Refusal::AlreadyOpen {
-                file: file_name(&path),
-            });
-        }
-        let editor = BlockDiagramEditor::created(BlockDiagram::new());
-        diagrams.editors.insert(path.clone(), editor);
-        // Seen now, as a read diagram is: a copy opened later yields to it.
-        self.document_state.note_block_diagram_seen(&path);
-        super::view_of(&mut self.document_view.block_diagrams, &path);
-        self.document_state.sync_block_diagram_dirty(&path);
-        self.show_block_diagram_tab(&path);
-        Ok(path)
+        new_block_diagram_in(self, project, name)
     }
 
     /// The first of `<stem>.snxblk`, `<stem>-2.snxblk`, `<stem>-3.snxblk`…
@@ -221,29 +164,109 @@ impl Signex {
     /// read, none the folder probe listed. Names compare in the project's
     /// letter case rules. Nothing here reads the disk.
     fn free_diagram_path(&self, project: &crate::app::state::LoadedProject, stem: &str) -> PathBuf {
-        use crate::app::state::scope::path_key_with;
-        let fold = crate::app::state::project_case::fold_of(Some(project));
-        let docs = &self.document_state;
-        let taken: std::collections::HashSet<String> = (docs.block_diagrams.editors.keys())
-            .chain(docs.block_diagrams.opening.iter())
-            .chain(docs.project_fs.facts.diagrams_in(project.dir()).iter())
-            .map(|path| path_key_with(path, fold))
-            .collect();
-        (1usize..)
-            .map(|n| {
-                let name = match n {
-                    1 => format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}"),
-                    n => format!("{stem}-{n}.{BLOCK_DIAGRAM_EXTENSION}"),
-                };
-                project.dir().join(name)
-            })
-            .find(|path| !taken.contains(&path_key_with(path, fold)))
-            .unwrap_or_else(|| {
-                project
-                    .dir()
-                    .join(format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}"))
-            })
+        free_diagram_path(self, project, stem)
     }
+}
+
+fn named_block_diagram(app: &Signex, args: &CommandArgs) -> Result<PathBuf, Refusal> {
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return Err(Refusal::NoDocument);
+    };
+    let entry = app
+        .resolve_document_target(target)
+        .map_err(|_| Refusal::NotOpen {
+            file: target.to_string(),
+        })?;
+    if entry.kind != DocumentKind::BlockDiagram {
+        return Err(Refusal::NotADiagram {
+            name: entry.name,
+            kind: entry.kind.as_str(),
+        });
+    }
+    let name = entry.name;
+    entry
+        .path
+        .filter(|path| app.document_state.block_diagrams.editors.contains_key(path))
+        .ok_or(Refusal::NotOpen { file: name })
+}
+
+fn diagram_at<'app>(app: &'app Signex, path: &Path) -> Option<&'app BlockDiagram> {
+    app.document_state
+        .block_diagrams
+        .editors
+        .get(path)
+        .map(|editor| &editor.diagram)
+}
+
+fn new_block_diagram_body(app: &mut Signex, name: Option<&str>) -> Result<PathBuf, Refusal> {
+    let project = app
+        .document_state
+        .active_project
+        .ok_or(Refusal::NoProject)?;
+    app.new_block_diagram_in(project, name)
+}
+
+fn new_block_diagram_in(
+    app: &mut Signex,
+    project: crate::app::ProjectId,
+    name: Option<&str>,
+) -> Result<PathBuf, Refusal> {
+    let project = (app.document_state)
+        .project_by_id(project)
+        .ok_or(Refusal::NoProject)?;
+    let stem = name.map_or_else(|| project.data.name.clone(), |n| n.trim().to_string());
+    if stem.is_empty() || stem.contains(['/', '\\']) || stem == "." || stem == ".." {
+        return Err(Refusal::BadName { name: stem });
+    }
+    let path = match name {
+        Some(_) => project
+            .dir()
+            .join(format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}")),
+        None => app.free_diagram_path(project, &stem),
+    };
+    let diagrams = &mut app.document_state.block_diagrams;
+    if diagrams.editors.contains_key(&path) || diagrams.opening.contains(&path) {
+        return Err(Refusal::AlreadyOpen {
+            file: file_name(&path),
+        });
+    }
+    let editor = BlockDiagramEditor::created(BlockDiagram::new());
+    diagrams.editors.insert(path.clone(), editor);
+    // Seen now, as a read diagram is: a copy opened later yields to it.
+    app.document_state.note_block_diagram_seen(&path);
+    super::view_of(&mut app.document_view.block_diagrams, &path);
+    app.document_state.sync_block_diagram_dirty(&path);
+    app.show_block_diagram_tab(&path);
+    Ok(path)
+}
+
+fn free_diagram_path(
+    app: &Signex,
+    project: &crate::app::state::LoadedProject,
+    stem: &str,
+) -> PathBuf {
+    use crate::app::state::scope::path_key_with;
+    let fold = crate::app::state::project_case::fold_of(Some(project));
+    let docs = &app.document_state;
+    let taken: std::collections::HashSet<String> = (docs.block_diagrams.editors.keys())
+        .chain(docs.block_diagrams.opening.iter())
+        .chain(docs.project_fs.facts.diagrams_in(project.dir()).iter())
+        .map(|path| path_key_with(path, fold))
+        .collect();
+    (1usize..)
+        .map(|n| {
+            let name = match n {
+                1 => format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}"),
+                n => format!("{stem}-{n}.{BLOCK_DIAGRAM_EXTENSION}"),
+            };
+            project.dir().join(name)
+        })
+        .find(|path| !taken.contains(&path_key_with(path, fold)))
+        .unwrap_or_else(|| {
+            project
+                .dir()
+                .join(format!("{stem}.{BLOCK_DIAGRAM_EXTENSION}"))
+        })
 }
 
 /// `new_block_diagram [name=]`.

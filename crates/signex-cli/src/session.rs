@@ -56,6 +56,8 @@ impl Session {
             None => Signex::boot_headless_hermetic(paths),
         }
         .map_err(|error| error.to_string())?;
+        // Relative library paths are read against this project alone (#4048).
+        app.scope_libraries_to_run(project.clone());
         let mut driver = TaskDriver::new();
         driver
             .settle(&mut app, boot)

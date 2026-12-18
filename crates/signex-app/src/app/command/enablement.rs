@@ -253,103 +253,7 @@ impl Signex {
     /// saves the main window's. Close Document is resolved before this, in
     /// `close_document_in_window` (#1787).
     pub(crate) fn command_context(&self, window: Option<iced::window::Id>) -> CommandContext {
-        let document = &self.document_state;
-        let active_kind = document.tabs.get(document.active_tab).map(|t| &t.kind);
-        let (can_undo, can_redo) = self.undo_availability(&self.undo_target(window));
-        // A command typed in an undocked sheet window runs against that
-        // window's selection, so it is enabled by it (#1966).
-        let (shown_canvas, shown_engine) = match window {
-            Some(id) if self.is_document_window(id) => (
-                self.interaction_state.canvas_for_window(id),
-                document.engine_for_window(id, &self.ui_state),
-            ),
-            _ => (
-                self.interaction_state.active_canvas(),
-                document.active_engine(),
-            ),
-        };
-        let main_has_schematic = document.active_engine().is_some();
-        let has_symbol_editor = matches!(active_kind, Some(TabKind::SymbolEditor(_)));
-        let has_footprint_editor = matches!(active_kind, Some(TabKind::FootprintEditor(_)));
-        let own = self.window_document_kind(
-            window,
-            WindowDocumentKind {
-                is_schematic: main_has_schematic,
-                is_editor: has_symbol_editor || has_footprint_editor,
-                is_dirty_board: document
-                    .tabs
-                    .get(document.active_tab)
-                    .is_some_and(|t| self.board_has_unsaved_work(t)),
-                has_file: true,
-            },
-        );
-        // An undocked sheet window is enabled by the sheet it shows, not by
-        // whatever tab the main window has active.
-        let has_schematic = if window.is_some_and(|id| self.is_document_window(id)) {
-            own.is_schematic
-        } else {
-            main_has_schematic
-        };
-        // So is an undocked editor window, by the document it shows.
-        let shown_kind = match window
-            .filter(|id| self.is_document_window(*id))
-            .and_then(|id| self.ui_state.windows.get(&id))
-        {
-            Some(crate::app::state::WindowKind::UndockedTab { path, .. }) => document
-                .tabs
-                .iter()
-                .find(|t| t.path == *path)
-                .map(|t| &t.kind),
-            _ => active_kind,
-        };
-        CommandContext {
-            has_schematic,
-            // An undocked PCB window is enabled by the board it shows (#2223).
-            has_pcb: self.has_active_pcb()
-                || window.is_some_and(|id| self.undocked_pcb_path(id).is_some()),
-            pcb_view_turned: self.pcb_view_turned_in(window),
-            board_3d_shown: self.board_3d_shown_in(window),
-            undocked_has_canvas: self.undocked_tab_has_canvas(window),
-            document_is_schematic: own.is_schematic,
-            document_is_editor: own.is_editor,
-            document_is_dirty_board: own.is_dirty_board,
-            has_sheets: document.active_project.is_some() || !document.engines.is_empty(),
-            has_symbol_editor: matches!(shown_kind, Some(TabKind::SymbolEditor(_))),
-            has_footprint_editor: matches!(shown_kind, Some(TabKind::FootprintEditor(_))),
-            has_selection: !shown_canvas.selected.is_empty(),
-            selection_all_locked: shown_engine
-                .is_some_and(|engine| engine.all_locked(&shown_canvas.selected)),
-            has_drawing_selection: shown_canvas
-                .selected
-                .iter()
-                .any(|item| item.kind == signex_types::schematic::SelectedKind::Drawing),
-            drawing: self.interaction_state.wire_drawing
-                || !self.interaction_state.polyline_points.is_empty(),
-            can_undo,
-            can_redo,
-            project_dirty: self.active_project_is_dirty(),
-            document_has_file: own.has_file,
-            has_dirty_documents: self.has_unsaved()
-                || (document.engines.values()).any(|e| e.live_edit_drawing().is_some())
-                || self.has_typed_sheet_draft(),
-            has_document: !document.tabs.is_empty(),
-            has_open_project: document.active_project.is_some(),
-            has_parent_sheet: self.active_sheet_has_parent(),
-            has_active_path: document.active_path.is_some(),
-            has_library_editor: self.active_editor_library_root().is_some(),
-            has_open_library: self.library_editor_target().is_some(),
-            has_project_sheet: self.sheet_numbering_project().is_some(),
-            can_tile_windows: self.can_tile_documents()
-                || self.tile_plan(crate::app::TileLayout::SideBySide).is_some(),
-            is_tiled: self.tiled_panes().is_some(),
-            can_remove_part: self.active_symbol_part_is_removable(),
-            pcb: self.pcb_targets(window),
-            turn_in_hand: self.interaction_state.placement.is_some()
-                || self.interaction_state.current_tool == Tool::BusEntry
-                || self.is_drawing_wire_run(),
-            full_window_shown: self.ui_state.full_window.is_some(),
-            documents_hidden: self.surface_hides_documents_of_commands_from(window),
-        }
+        command_context(self, window)
     }
 
     /// What the per-window commands act on in `window`: the window's own tab
@@ -360,104 +264,235 @@ impl Signex {
         window: Option<iced::window::Id>,
         main: WindowDocumentKind,
     ) -> WindowDocumentKind {
-        use super::window_document::WindowDocument;
-        let none = WindowDocumentKind::default();
-        let document = &self.document_state;
-        // The main window, or a detached panel or modal, keeps `main`; a
-        // window whose tab is gone has nothing.
-        let index = match self.document_of_window(window) {
-            None => return main,
-            Some(WindowDocument::Tab(index)) => index,
-            Some(WindowDocument::NoTab) => return none,
-        };
-        let Some(tab) = document.tabs.get(index) else {
-            return none;
-        };
-        WindowDocumentKind {
-            is_schematic: matches!(tab.kind, TabKind::Schematic)
-                && document.engines.contains_key(&tab.path),
-            is_editor: matches!(
-                tab.kind,
-                TabKind::SymbolEditor(_) | TabKind::FootprintEditor(_)
-            ),
-            is_dirty_board: self.board_has_unsaved_work(tab),
-            has_file: !tab.kind.is_component_editor(),
-        }
+        window_document_kind(self, window, main)
     }
 
     /// `tab` is a board with something Save writes: unsaved changes, or a
     /// live sketch not yet applied to it.
     fn board_has_unsaved_work(&self, tab: &crate::app::documents::TabInfo) -> bool {
-        matches!(tab.kind, TabKind::Pcb)
-            && (self.document_state.is_document_dirty(&tab.path)
-                || self.board_sketch_owed().as_deref() == Some(tab.path.as_path()))
+        board_has_unsaved_work(self, tab)
     }
 
     /// Whether the Navigator's hierarchy places the active tab's sheet
     /// below another sheet: one set lookup, since this runs on every menu
     /// draw.
     fn active_sheet_has_parent(&self) -> bool {
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        document.tabs.get(document.active_tab).is_some_and(|tab| {
-            document_view
-                .panel_ctx
-                .navigator
-                .is_placed_below_a_sheet(&tab.path)
-        })
+        active_sheet_has_parent(self)
     }
 
     /// Whether the active symbol editor is on a part Remove Part accepts:
     /// the symbol has several parts and the current one is not the first.
     fn active_symbol_part_is_removable(&self) -> bool {
-        let document = &self.document_state;
-        let Some(TabKind::SymbolEditor(path)) =
-            document.tabs.get(document.active_tab).map(|t| &t.kind)
-        else {
-            return false;
-        };
-        document.symbol_editors.get(path).is_some_and(|editor| {
-            crate::library::editor::symbol::state::max_part_number(editor.primitive()) > 1
-                && editor.draft.active_part > 1
-        })
+        active_symbol_part_is_removable(self)
     }
 
     /// Whether `window` is an undocked tab window showing a schematic or a
     /// PCB.
     pub(super) fn undocked_tab_has_canvas(&self, window: Option<iced::window::Id>) -> bool {
-        let ui = &self.ui_state;
-        window.is_some_and(|id| {
-            ui.main_window_id != Some(id)
-                && matches!(
-                    ui.windows.get(&id),
-                    Some(crate::app::state::WindowKind::UndockedTab { .. })
-                )
-                && (self.document_state.engine_for_window(id, ui).is_some()
-                    || self.pcb_for_window(id).is_some())
-        })
+        undocked_tab_has_canvas(self, window)
     }
 
     /// Whether a stroke typed in `window` belongs to the ERC dialog, which
     /// always opens in its own OS window. A stroke in the main window while
     /// the dialog is open belongs to the sheet.
     pub(crate) fn erc_dialog_takes_input(&self, window: Option<iced::window::Id>) -> bool {
-        use crate::app::dispatch::input::InputTarget;
-        use crate::app::state::ModalId;
-        self.ui_state.erc_dialog_open
-            && self.input_target(window) == InputTarget::DetachedModal(ModalId::ErcDialog)
+        erc_dialog_takes_input(self, window)
     }
 
     /// Whether the active project's `.snxprj` has unsaved changes.
     fn active_project_is_dirty(&self) -> bool {
-        let document = &self.document_state;
-        document.active_project.is_some_and(|id| {
-            document
-                .projects
-                .iter()
-                .find(|p| p.id == id)
-                .is_some_and(|p| document.is_document_dirty(&p.path))
-        })
+        active_project_is_dirty(self)
     }
+}
+
+fn command_context(app: &Signex, window: Option<iced::window::Id>) -> CommandContext {
+    let document = &app.document_state;
+    let active_kind = document.tabs.get(document.active_tab).map(|t| &t.kind);
+    let (can_undo, can_redo) = app.undo_availability(&app.undo_target(window));
+    // A command typed in an undocked sheet window runs against that
+    // window's selection, so it is enabled by it (#1966).
+    let (shown_canvas, shown_engine) = match window {
+        Some(id) if app.is_document_window(id) => (
+            app.interaction_state.canvas_for_window(id),
+            document.engine_for_window(id, &app.ui_state),
+        ),
+        _ => (
+            app.interaction_state.active_canvas(),
+            document.active_engine(),
+        ),
+    };
+    let main_has_schematic = document.active_engine().is_some();
+    let has_symbol_editor = matches!(active_kind, Some(TabKind::SymbolEditor(_)));
+    let has_footprint_editor = matches!(active_kind, Some(TabKind::FootprintEditor(_)));
+    let own = app.window_document_kind(
+        window,
+        WindowDocumentKind {
+            is_schematic: main_has_schematic,
+            is_editor: has_symbol_editor || has_footprint_editor,
+            is_dirty_board: document
+                .tabs
+                .get(document.active_tab)
+                .is_some_and(|t| app.board_has_unsaved_work(t)),
+            has_file: true,
+        },
+    );
+    // An undocked sheet window is enabled by the sheet it shows, not by
+    // whatever tab the main window has active.
+    let has_schematic = if window.is_some_and(|id| app.is_document_window(id)) {
+        own.is_schematic
+    } else {
+        main_has_schematic
+    };
+    // So is an undocked editor window, by the document it shows.
+    let shown_kind = match window
+        .filter(|id| app.is_document_window(*id))
+        .and_then(|id| app.ui_state.windows.get(&id))
+    {
+        Some(crate::app::state::WindowKind::UndockedTab { path, .. }) => document
+            .tabs
+            .iter()
+            .find(|t| t.path == *path)
+            .map(|t| &t.kind),
+        _ => active_kind,
+    };
+    CommandContext {
+        has_schematic,
+        // An undocked PCB window is enabled by the board it shows (#2223).
+        has_pcb: app.has_active_pcb()
+            || window.is_some_and(|id| app.undocked_pcb_path(id).is_some()),
+        pcb_view_turned: app.pcb_view_turned_in(window),
+        board_3d_shown: app.board_3d_shown_in(window),
+        undocked_has_canvas: app.undocked_tab_has_canvas(window),
+        document_is_schematic: own.is_schematic,
+        document_is_editor: own.is_editor,
+        document_is_dirty_board: own.is_dirty_board,
+        has_sheets: document.active_project.is_some() || !document.engines.is_empty(),
+        has_symbol_editor: matches!(shown_kind, Some(TabKind::SymbolEditor(_))),
+        has_footprint_editor: matches!(shown_kind, Some(TabKind::FootprintEditor(_))),
+        has_selection: !shown_canvas.selected.is_empty(),
+        selection_all_locked: shown_engine
+            .is_some_and(|engine| engine.all_locked(&shown_canvas.selected)),
+        has_drawing_selection: shown_canvas
+            .selected
+            .iter()
+            .any(|item| item.kind == signex_types::schematic::SelectedKind::Drawing),
+        drawing: app.interaction_state.wire_drawing
+            || !app.interaction_state.polyline_points.is_empty(),
+        can_undo,
+        can_redo,
+        project_dirty: app.active_project_is_dirty(),
+        document_has_file: own.has_file,
+        has_dirty_documents: app.has_unsaved()
+            || (document.engines.values()).any(|e| e.live_edit_drawing().is_some())
+            || app.has_typed_sheet_draft(),
+        has_document: !document.tabs.is_empty(),
+        has_open_project: document.active_project.is_some(),
+        has_parent_sheet: app.active_sheet_has_parent(),
+        has_active_path: document.active_path.is_some(),
+        has_library_editor: app.active_editor_library_root().is_some(),
+        has_open_library: app.library_editor_target().is_some(),
+        has_project_sheet: app.sheet_numbering_project().is_some(),
+        can_tile_windows: app.can_tile_documents()
+            || app.tile_plan(crate::app::TileLayout::SideBySide).is_some(),
+        is_tiled: app.tiled_panes().is_some(),
+        can_remove_part: app.active_symbol_part_is_removable(),
+        pcb: app.pcb_targets(window),
+        turn_in_hand: app.interaction_state.placement.is_some()
+            || app.interaction_state.current_tool == Tool::BusEntry
+            || app.is_drawing_wire_run(),
+        full_window_shown: app.ui_state.full_window.is_some(),
+        documents_hidden: app.surface_hides_documents_of_commands_from(window),
+    }
+}
+
+fn window_document_kind(
+    app: &Signex,
+    window: Option<iced::window::Id>,
+    main: WindowDocumentKind,
+) -> WindowDocumentKind {
+    use super::window_document::WindowDocument;
+    let none = WindowDocumentKind::default();
+    let document = &app.document_state;
+    // The main window, or a detached panel or modal, keeps `main`; a
+    // window whose tab is gone has nothing.
+    let index = match app.document_of_window(window) {
+        None => return main,
+        Some(WindowDocument::Tab(index)) => index,
+        Some(WindowDocument::NoTab) => return none,
+    };
+    let Some(tab) = document.tabs.get(index) else {
+        return none;
+    };
+    WindowDocumentKind {
+        is_schematic: matches!(tab.kind, TabKind::Schematic)
+            && document.engines.contains_key(&tab.path),
+        is_editor: matches!(
+            tab.kind,
+            TabKind::SymbolEditor(_) | TabKind::FootprintEditor(_)
+        ),
+        is_dirty_board: app.board_has_unsaved_work(tab),
+        has_file: !tab.kind.is_component_editor(),
+    }
+}
+
+fn board_has_unsaved_work(app: &Signex, tab: &crate::app::documents::TabInfo) -> bool {
+    matches!(tab.kind, TabKind::Pcb)
+        && (app.document_state.is_document_dirty(&tab.path)
+            || app.board_sketch_owed().as_deref() == Some(tab.path.as_path()))
+}
+
+fn active_sheet_has_parent(app: &Signex) -> bool {
+    let document = &app.document_state;
+    let document_view = &app.document_view;
+    document.tabs.get(document.active_tab).is_some_and(|tab| {
+        document_view
+            .panel_ctx
+            .navigator
+            .is_placed_below_a_sheet(&tab.path)
+    })
+}
+
+fn active_symbol_part_is_removable(app: &Signex) -> bool {
+    let document = &app.document_state;
+    let Some(TabKind::SymbolEditor(path)) = document.tabs.get(document.active_tab).map(|t| &t.kind)
+    else {
+        return false;
+    };
+    document.symbol_editors.get(path).is_some_and(|editor| {
+        crate::library::editor::symbol::state::max_part_number(editor.primitive()) > 1
+            && editor.draft.active_part > 1
+    })
+}
+
+fn undocked_tab_has_canvas(app: &Signex, window: Option<iced::window::Id>) -> bool {
+    let ui = &app.ui_state;
+    window.is_some_and(|id| {
+        ui.main_window_id != Some(id)
+            && matches!(
+                ui.windows.get(&id),
+                Some(crate::app::state::WindowKind::UndockedTab { .. })
+            )
+            && (app.document_state.engine_for_window(id, ui).is_some()
+                || app.pcb_for_window(id).is_some())
+    })
+}
+
+fn erc_dialog_takes_input(app: &Signex, window: Option<iced::window::Id>) -> bool {
+    use crate::app::dispatch::input::InputTarget;
+    use crate::app::state::ModalId;
+    app.ui_state.erc_dialog_open
+        && app.input_target(window) == InputTarget::DetachedModal(ModalId::ErcDialog)
+}
+
+fn active_project_is_dirty(app: &Signex) -> bool {
+    let document = &app.document_state;
+    document.active_project.is_some_and(|id| {
+        document
+            .projects
+            .iter()
+            .find(|p| p.id == id)
+            .is_some_and(|p| document.is_document_dirty(&p.path))
+    })
 }
 
 #[cfg(test)]

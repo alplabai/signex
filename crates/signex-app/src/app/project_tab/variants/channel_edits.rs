@@ -15,12 +15,7 @@ impl Signex {
     /// Open the row of `part` (the part every channel's copy shares) into
     /// its copies, or close it.
     pub(super) fn toggle_channel_part(&mut self, project_id: ProjectId, part: SymbolLink) {
-        if let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) {
-            let open = &mut tab.variant_manager.open_channel_parts;
-            if !open.remove(&part) {
-                open.insert(part);
-            }
-        }
+        toggle_channel_part(self, project_id, part)
     }
 
     /// Fit or leave out every channel's copy of `part` in `variant`, or let
@@ -33,22 +28,41 @@ impl Signex {
         part: &SymbolLink,
         fitted: Option<bool>,
     ) {
-        let Some(matrix) = self.variant_read(project_id) else {
-            return;
-        };
-        let parts: Vec<PartRef> = matrix
-            .channel_copies(part)
-            .iter()
-            .map(|row| PartRef::new(row.designator.clone(), row.link.clone()))
-            .collect();
-        if parts.is_empty() {
-            return;
-        }
-        let command = ProjectSectionCommand::SetVariantPartsFit {
-            variant,
-            parts,
-            fitted,
-        };
-        self.apply_variant_manager_edit(project_id, &command);
+        pick_channel_part_fit(self, project_id, variant, part, fitted)
     }
+}
+
+fn toggle_channel_part(app: &mut Signex, project_id: ProjectId, part: SymbolLink) {
+    if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
+        let open = &mut tab.variant_manager.open_channel_parts;
+        if !open.remove(&part) {
+            open.insert(part);
+        }
+    }
+}
+
+fn pick_channel_part_fit(
+    app: &mut Signex,
+    project_id: ProjectId,
+    variant: String,
+    part: &SymbolLink,
+    fitted: Option<bool>,
+) {
+    let Some(matrix) = app.variant_read(project_id) else {
+        return;
+    };
+    let parts: Vec<PartRef> = matrix
+        .channel_copies(part)
+        .iter()
+        .map(|row| PartRef::new(row.designator.clone(), row.link.clone()))
+        .collect();
+    if parts.is_empty() {
+        return;
+    }
+    let command = ProjectSectionCommand::SetVariantPartsFit {
+        variant,
+        parts,
+        fitted,
+    };
+    app.apply_variant_manager_edit(project_id, &command);
 }

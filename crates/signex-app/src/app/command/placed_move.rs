@@ -55,14 +55,7 @@ impl Signex {
         keep_wires: bool,
         wiring: DragWiringMode,
     ) -> Result<Value, PlacedRefusal> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-        let command =
-            signex_engine::move_to_command(engine.document(), &item, at, keep_wires, wiring)
-                .ok_or_else(|| PlacedRefusal::new("this object has no position to set"))?;
-        self.apply_reporting_wires(item, command)
+        move_placed(self, item, at, keep_wires, wiring)
     }
 
     /// Run `command` through the drag's gateway and answer for `item` with
@@ -74,31 +67,55 @@ impl Signex {
         item: SelectedItem,
         command: signex_engine::Command,
     ) -> Result<Value, PlacedRefusal> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-        let before = engine.document().wires.clone();
-        if let Some(reason) = engine.lock_refusal(&command) {
-            return Err(PlacedRefusal::new(reason));
-        }
-        let (outcome, reason, notices) = self.apply_engine_command_noticing(command, true, true);
-        if outcome == Applied::Failed {
-            return Err(PlacedRefusal {
-                reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
-                logged: true,
-            });
-        }
-        let mut answer = self.placed_answer(item)?;
-        let after = (self.document_state.edit_engine())
-            .map(|engine| engine.document().wires.clone())
-            .unwrap_or_default();
-        let (moved, removed) = wire_changes(&before, &after);
-        answer["moved_wires"] = json!(moved);
-        answer["removed_wires"] = json!(removed);
-        answer["fallbacks"] = notices.iter().map(fallback).collect();
-        Ok(answer)
+        apply_reporting_wires(self, item, command)
     }
+}
+
+fn move_placed(
+    app: &mut Signex,
+    item: SelectedItem,
+    at: Point,
+    keep_wires: bool,
+    wiring: DragWiringMode,
+) -> Result<Value, PlacedRefusal> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    let command = signex_engine::move_to_command(engine.document(), &item, at, keep_wires, wiring)
+        .ok_or_else(|| PlacedRefusal::new("this object has no position to set"))?;
+    app.apply_reporting_wires(item, command)
+}
+
+fn apply_reporting_wires(
+    app: &mut Signex,
+    item: SelectedItem,
+    command: signex_engine::Command,
+) -> Result<Value, PlacedRefusal> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    let before = engine.document().wires.clone();
+    if let Some(reason) = engine.lock_refusal(&command) {
+        return Err(PlacedRefusal::new(reason));
+    }
+    let (outcome, reason, notices) = app.apply_engine_command_noticing(command, true, true);
+    if outcome == Applied::Failed {
+        return Err(PlacedRefusal {
+            reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
+            logged: true,
+        });
+    }
+    let mut answer = app.placed_answer(item)?;
+    let after = (app.document_state.edit_engine())
+        .map(|engine| engine.document().wires.clone())
+        .unwrap_or_default();
+    let (moved, removed) = wire_changes(&before, &after);
+    answer["moved_wires"] = json!(moved);
+    answer["removed_wires"] = json!(removed);
+    answer["fallbacks"] = notices.iter().map(fallback).collect();
+    Ok(answer)
 }
 
 /// The ids of wires that are new or have other ends, and of wires gone.

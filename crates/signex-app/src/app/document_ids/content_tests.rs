@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::DocumentContent;
 use crate::app::Signex;
-use crate::app::command::queries::tests::answer;
+use crate::app::command::queries::tests::{answer, refusal};
 use crate::app::document::DocumentKey;
 use crate::extension::DocumentReader;
 
@@ -89,6 +89,31 @@ fn read_document_answers_a_symbol_and_a_footprint_whole_with_no_revision() {
             DocumentContent::Symbol(_) | DocumentContent::Footprint(_)
         ));
     }
+}
+
+/// #4047: `kinds` narrows a sheet or a board only. On a symbol, a footprint
+/// or a project, which have no element arrays, it is refused, not answered
+/// as an empty list.
+#[test]
+fn kinds_on_a_symbol_a_footprint_or_a_project_is_refused() {
+    let dir = temp_dir();
+    let mut app = app_with_library_files(dir.path());
+    for (file, kind) in [("a.snxsym", "symbol"), ("a.snxfpt", "footprint")] {
+        let document = format!("document={}", dir.path().join(file).display());
+        let reason = refusal(&mut app, "read_document", &[&document, "kinds=wire"]);
+        assert_eq!(
+            reason,
+            format!("`kinds`: a {kind} has no element kinds; `kinds` narrows a sheet or a board"),
+            "{kind}"
+        );
+    }
+    let mut app = super::tests::app_with_project(dir.path());
+    let document = format!("document={}", dir.path().join("P.snxprj").display());
+    let reason = refusal(&mut app, "read_document", &[&document, "kinds=symbol"]);
+    assert_eq!(
+        reason,
+        "`kinds`: a project has no element kinds; `kinds` narrows a sheet or a board"
+    );
 }
 
 #[test]

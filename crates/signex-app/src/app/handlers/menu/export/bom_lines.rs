@@ -73,23 +73,7 @@ impl Signex {
         source: &Path,
         variant: Option<&str>,
     ) -> Result<Option<String>, String> {
-        let project = self.document_state.document_project(source);
-        let name = match variant {
-            Some(name) => name.trim().to_string(),
-            None => match project.and_then(|p| p.data.active_variant.clone()) {
-                Some(active) => active,
-                None => return Ok(None),
-            },
-        };
-        if signex_types::project::is_base_variant(&name) {
-            return Ok(None);
-        }
-        let defined = project.is_some_and(|p| p.data.variant_definitions.contains(&name));
-        if defined {
-            Ok(Some(name))
-        } else {
-            Err(format!("the project defines no variant `{name}`"))
-        }
+        requested_variant(self, source, variant)
     }
 
     /// The BOM of `source`'s scope, as JSON: with the columns of `template`
@@ -103,69 +87,99 @@ impl Signex {
         variant: Option<&str>,
         grouping: Option<&str>,
     ) -> Result<Value, String> {
-        let columns = requested_columns(template)?;
-        let grouping_name = grouping.map_or("grouped", str::trim);
-        let grouping = requested_grouping(grouping)?;
-        let variant = self.requested_variant(source, variant)?;
-        let Some((ctx, issues)) =
-            super::super::build_bom_export_scope_for_source(&self.document_state, source)
-        else {
-            return Err(format!("{} is not an open schematic", source.display()));
-        };
-        if issues.channel_naming_unreadable {
-            return Err(
-                "the project's channel naming cannot be read, so its designators are not known"
-                    .into(),
-            );
-        }
-        // On the agent channel only the source project's own libraries name
-        // and price it (#3571).
-        let scope = self.project_library_ids(self.document_state.document_project(source));
-        let opts = BomOptions {
-            library_names: self.names_in_scope(scope.as_ref()),
-            columns,
-            grouping,
-            active_variant: variant.clone(),
-            price_book: crate::library::bom_prices::price_book_in(&self.library, scope.as_ref()),
-            lifecycle_book: crate::library::bom_prices::lifecycle_book_in(
-                &self.library,
-                scope.as_ref(),
-            ),
-            board_left_out: self.board_left_out_of_bom(source),
-            alternates: self.bom_alternates_of(source),
-            ..BomOptions::default()
-        };
-        let (table, _) = rollup_with_validation(&ctx, &opts);
-        let lines: Vec<Value> = table
-            .rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| {
-                let cells: Vec<String> = opts.columns.iter().map(|c| cell_text(row, c)).collect();
-                json!({
-                    "line": index + 1,
-                    "references": row.references,
-                    "qty": row.qty,
-                    "fitted_qty": row.fitted_qty,
-                    "cells": cells,
-                    "computed": row.computed,
-                })
-            })
-            .collect();
-        let template = encode_bom_template(&template_of_columns(&opts.columns))
-            .ok()
-            .map(|text| text.replace('\n', OPERAND_LINE_BREAK));
-        Ok(json!({
-            "document": source.display().to_string(),
-            "variant": variant.unwrap_or_else(|| signex_types::project::BASE_VARIANT.to_string()),
-            "grouping": grouping_name,
-            "columns": opts.columns.iter().map(column_entry).collect::<Vec<_>>(),
-            "lines": lines,
-            "issues": computed_issues(&table, &opts.columns),
-            "warnings": issues.messages(),
-            "template": template,
-        }))
+        bom_lines_answer(self, source, template, variant, grouping)
     }
+}
+
+fn requested_variant(
+    app: &Signex,
+    source: &Path,
+    variant: Option<&str>,
+) -> Result<Option<String>, String> {
+    let project = app.document_state.document_project(source);
+    let name = match variant {
+        Some(name) => name.trim().to_string(),
+        None => match project.and_then(|p| p.data.active_variant.clone()) {
+            Some(active) => active,
+            None => return Ok(None),
+        },
+    };
+    if signex_types::project::is_base_variant(&name) {
+        return Ok(None);
+    }
+    let defined = project.is_some_and(|p| p.data.variant_definitions.contains(&name));
+    if defined {
+        Ok(Some(name))
+    } else {
+        Err(format!("the project defines no variant `{name}`"))
+    }
+}
+
+fn bom_lines_answer(
+    app: &Signex,
+    source: &Path,
+    template: Option<&str>,
+    variant: Option<&str>,
+    grouping: Option<&str>,
+) -> Result<Value, String> {
+    let columns = requested_columns(template)?;
+    let grouping_name = grouping.map_or("grouped", str::trim);
+    let grouping = requested_grouping(grouping)?;
+    let variant = app.requested_variant(source, variant)?;
+    let Some((ctx, issues)) =
+        super::super::build_bom_export_scope_for_source(&app.document_state, source)
+    else {
+        return Err(format!("{} is not an open schematic", source.display()));
+    };
+    if issues.channel_naming_unreadable {
+        return Err(
+            "the project's channel naming cannot be read, so its designators are not known".into(),
+        );
+    }
+    // On the agent channel only the source project's own libraries name
+    // and price it (#3571).
+    let scope = app.project_library_ids(app.document_state.document_project(source));
+    let opts = BomOptions {
+        library_names: app.names_in_scope(scope.as_ref()),
+        columns,
+        grouping,
+        active_variant: variant.clone(),
+        price_book: crate::library::bom_prices::price_book_in(&app.library, scope.as_ref()),
+        lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&app.library, scope.as_ref()),
+        board_left_out: app.board_left_out_of_bom(source),
+        alternates: app.bom_alternates_of(source),
+        ..BomOptions::default()
+    };
+    let (table, _) = rollup_with_validation(&ctx, &opts);
+    let lines: Vec<Value> = table
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let cells: Vec<String> = opts.columns.iter().map(|c| cell_text(row, c)).collect();
+            json!({
+                "line": index + 1,
+                "references": row.references,
+                "qty": row.qty,
+                "fitted_qty": row.fitted_qty,
+                "cells": cells,
+                "computed": row.computed,
+            })
+        })
+        .collect();
+    let template = encode_bom_template(&template_of_columns(&opts.columns))
+        .ok()
+        .map(|text| text.replace('\n', OPERAND_LINE_BREAK));
+    Ok(json!({
+        "document": source.display().to_string(),
+        "variant": variant.unwrap_or_else(|| signex_types::project::BASE_VARIANT.to_string()),
+        "grouping": grouping_name,
+        "columns": opts.columns.iter().map(column_entry).collect::<Vec<_>>(),
+        "lines": lines,
+        "issues": computed_issues(&table, &opts.columns),
+        "warnings": issues.messages(),
+        "template": template,
+    }))
 }
 
 #[cfg(test)]

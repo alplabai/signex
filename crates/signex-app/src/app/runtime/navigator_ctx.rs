@@ -34,58 +34,14 @@ impl Signex {
     /// The Navigator model for the current state: `previous`'s cached
     /// hierarchy, with a fresh assembly requested when what it was built from
     /// has changed. Never reads the disk.
-    pub(super) fn next_navigator_model(&mut self, mut previous: NavigatorModel) -> NavigatorModel {
-        let Some((root, pages, fold, project_name)) = self.navigator_project_scope() else {
-            self.document_view.navigator_job.want(None);
-            return NavigatorModel::default();
-        };
-
-        let open: Vec<PathBuf> = self
-            .document_state
-            .tabs
-            .iter()
-            .map(|tab| tab.path.clone())
-            .collect();
-        let active = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .map(|tab| tab.path.clone());
-
-        let fingerprint = self.navigator_fingerprint(&root, &pages, fold, &project_name);
-        let stale = previous.fingerprint != fingerprint || previous.hierarchy.is_none();
-        self.document_view
-            .navigator_job
-            .want(stale.then_some(NavigatorRequest {
-                fingerprint,
-                root,
-                pages,
-                fold,
-                project_name,
-            }));
-        previous.rebuild_tree(active.as_deref(), &open);
-        previous
+    pub(super) fn next_navigator_model(&mut self, previous: NavigatorModel) -> NavigatorModel {
+        next_navigator_model(self, previous)
     }
 
     /// Start the sheet assembly `refresh_panel_ctx` asked for, unless the
     /// wanted one is on screen or already running.
     pub(crate) fn start_navigator_assembly(&mut self) -> Option<Task<Message>> {
-        let applied = self.document_view.panel_ctx.navigator.fingerprint.clone();
-        let (generation, request) = self.document_view.navigator_job.begin(&applied)?;
-        let open = open_sheets_snapshot(&self.document_state);
-        Some(Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || assemble_navigator(&open, request))
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            move |assembly| {
-                Message::Project(ProjectMsg::NavigatorAssembled(
-                    generation,
-                    assembly.map(Box::new),
-                ))
-            },
-        ))
+        start_navigator_assembly(self)
     }
 
     /// Run the wanted assembly inline and apply it, as the Task would. For
@@ -93,20 +49,7 @@ impl Signex {
     /// never calls it, so `update` stays free of disk reads.
     #[doc(hidden)]
     pub fn settle_navigator(&mut self) {
-        self.document_view.navigator_job.abandon_running();
-        self.settle_window_hierarchies();
-        while let Some((generation, request)) = {
-            let applied = self.document_view.panel_ctx.navigator.fingerprint.clone();
-            self.document_view.navigator_job.begin(&applied)
-        } {
-            let open = open_sheets_snapshot(&self.document_state);
-            let assembly = assemble_navigator(&open, request);
-            // A follow-up it started runs inline as the next loop turn instead.
-            let follow_up = self.handle_navigator_assembled(generation, Ok(Box::new(assembly)));
-            if follow_up.units() > 0 {
-                self.document_view.navigator_job.abandon_running();
-            }
-        }
+        settle_navigator(self)
     }
 
     /// Whether the Navigator's hierarchy is the current one and nothing is
@@ -114,9 +57,7 @@ impl Signex {
     /// project, so anything that WRITES on the strength of it ("this sheet is
     /// placed once") must treat the walk as incomplete.
     pub(crate) fn navigator_is_settled(&self) -> bool {
-        self.document_view
-            .navigator_job
-            .is_settled(&self.document_view.panel_ctx.navigator.fingerprint)
+        navigator_is_settled(self)
     }
 
     /// An assembly landed: swap it in if it is still what the Navigator
@@ -126,75 +67,12 @@ impl Signex {
         generation: u64,
         assembly: Result<Box<NavigatorAssembly>, String>,
     ) -> Task<Message> {
-        let fingerprint = assembly.as_ref().ok().map(|a| a.fingerprint.clone());
-        let current = self.document_view.navigator_job.finish(
-            generation,
-            fingerprint.as_deref(),
-            assembly.is_ok(),
-        );
-        let assembly = match assembly {
-            Ok(assembly) if current => *assembly,
-            Ok(_) => return self.start_navigator_assembly().unwrap_or_else(Task::none),
-            Err(reason) => {
-                crate::diagnostics::log_warning(format!(
-                    "Navigator: the sheet hierarchy could not be built ({reason}); \
-                     it keeps its previous state until it is retried"
-                ));
-                if self.document_view.navigator_job.is_exhausted() {
-                    crate::diagnostics::log_warning(
-                        "Navigator: giving up on rebuilding the sheet hierarchy after repeated \
-                         failures; it stays as it was until the project changes",
-                    );
-                }
-                return self.start_navigator_assembly().unwrap_or_else(Task::none);
-            }
-        };
-        // Said once per rebuild, not per refresh: the reason a sheet that
-        // exists could not be read would otherwise only be a bare marker.
-        for (path, why) in &assembly.unreadable {
-            crate::diagnostics::log_warning(format!(
-                "Navigator: sheet {} is unreadable: {why}",
-                path.display()
-            ));
-        }
-        let open: Vec<PathBuf> = self
-            .document_state
-            .tabs
-            .iter()
-            .map(|tab| tab.path.clone())
-            .collect();
-        let active = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .map(|tab| tab.path.clone());
-        let navigator = &mut self.document_view.panel_ctx.navigator;
-        navigator.replace_hierarchy(assembly.hierarchy, active.as_deref(), &open);
-        navigator.numbers = assembly.numbers;
-        navigator.fingerprint = assembly.fingerprint;
-        // The canvas designators are a function of the hierarchy's placements,
-        // and so are its not-fitted parts and the variant values (the part a
-        // value is set on).
-        self.refresh_canvas_designators();
-        self.refresh_canvas_not_fitted();
-        self.refresh_all_variant_values();
-        Task::none()
+        handle_navigator_assembled(self, generation, assembly)
     }
 
     /// The Navigator's filter and empty-state buttons (Graphite mockup #54).
     pub(crate) fn handle_navigator_message(&mut self, msg: NavigatorMsg) -> Task<Message> {
-        let navigator = &mut self.document_view.panel_ctx.navigator;
-        match msg {
-            NavigatorMsg::FilterChanged(filter) => navigator.filter = filter,
-            NavigatorMsg::FilterCleared => navigator.filter.clear(),
-            NavigatorMsg::SheetsToggled => {
-                navigator.sheets_collapsed = !navigator.sheets_collapsed;
-            }
-            NavigatorMsg::OpenProjectPressed => {
-                return Task::done(Message::Menu(MenuMessage::OpenProject));
-            }
-        }
-        Task::none()
+        handle_navigator_message(self, msg)
     }
 
     /// The project the Navigator describes, as `(root sheet, declared pages,
@@ -208,26 +86,14 @@ impl Signex {
     pub(crate) fn navigator_project_scope(
         &self,
     ) -> Option<(PathBuf, Vec<PathBuf>, CaseFold, String)> {
-        let project = self
-            .document_state
-            .active_document_project()
-            .or_else(|| self.document_state.active_loaded_project())?;
-        Self::project_scope_of(project)
+        navigator_project_scope(self)
     }
 
     /// `(root sheet, declared pages, key rules, name)` of `project`.
     pub(super) fn project_scope_of(
         project: &crate::app::state::LoadedProject,
     ) -> Option<(PathBuf, Vec<PathBuf>, CaseFold, String)> {
-        let root = project_root_sheet_path(project)?;
-        let dir = project.dir();
-        let pages = project
-            .data
-            .sheets
-            .iter()
-            .map(|s| dir.join(&s.filename))
-            .collect();
-        Some((root, pages, project.case_fold, project.data.name.clone()))
+        project_scope_of(project)
     }
 
     /// What the hierarchy and its page numbers are built from: the project's
@@ -240,34 +106,218 @@ impl Signex {
         fold: CaseFold,
         project_name: &str,
     ) -> String {
-        let mut lines = vec![
-            format!("root {}", root.display()),
-            format!("fold {fold:?}"),
-            format!("name {project_name}"),
-        ];
-        lines.extend(pages.iter().map(|p| format!("page {}", p.display())));
-        lines.extend(
-            self.document_state
-                .tabs
-                .iter()
-                .map(|t| format!("tab {}", t.path.display())),
-        );
-        let mut engines: Vec<_> = self.document_state.engines.iter().collect();
-        engines.sort_by(|a, b| a.0.cmp(b.0));
-        for (path, engine) in engines {
-            lines.push(format!("sheet {}", path.display()));
-            for child in &engine.document().child_sheets {
-                lines.push(format!(
-                    "  ref {}|{}|{}",
-                    child.name, child.filename, child.uuid
-                ));
-                lines.extend(child.instances.iter().map(|entry| {
-                    format!("    page {}|{}|{}", entry.project, entry.path, entry.page)
-                }));
-            }
-        }
-        lines.join("\n")
+        navigator_fingerprint(self, root, pages, fold, project_name)
     }
+}
+
+fn next_navigator_model(app: &mut Signex, mut previous: NavigatorModel) -> NavigatorModel {
+    let Some((root, pages, fold, project_name)) = app.navigator_project_scope() else {
+        app.document_view.navigator_job.want(None);
+        return NavigatorModel::default();
+    };
+
+    let open: Vec<PathBuf> = app
+        .document_state
+        .tabs
+        .iter()
+        .map(|tab| tab.path.clone())
+        .collect();
+    let active = app
+        .document_state
+        .tabs
+        .get(app.document_state.active_tab)
+        .map(|tab| tab.path.clone());
+
+    let fingerprint = app.navigator_fingerprint(&root, &pages, fold, &project_name);
+    let stale = previous.fingerprint != fingerprint || previous.hierarchy.is_none();
+    app.document_view
+        .navigator_job
+        .want(stale.then_some(NavigatorRequest {
+            fingerprint,
+            root,
+            pages,
+            fold,
+            project_name,
+        }));
+    previous.rebuild_tree(active.as_deref(), &open);
+    previous
+}
+
+fn start_navigator_assembly(app: &mut Signex) -> Option<Task<Message>> {
+    let applied = app.document_view.panel_ctx.navigator.fingerprint.clone();
+    let (generation, request) = app.document_view.navigator_job.begin(&applied)?;
+    let open = open_sheets_snapshot(&app.document_state);
+    Some(Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || assemble_navigator(&open, request))
+                .await
+                .map_err(|error| error.to_string())
+        },
+        move |assembly| {
+            Message::Project(ProjectMsg::NavigatorAssembled(
+                generation,
+                assembly.map(Box::new),
+            ))
+        },
+    ))
+}
+
+fn settle_navigator(app: &mut Signex) {
+    app.document_view.navigator_job.abandon_running();
+    app.settle_window_hierarchies();
+    while let Some((generation, request)) = {
+        let applied = app.document_view.panel_ctx.navigator.fingerprint.clone();
+        app.document_view.navigator_job.begin(&applied)
+    } {
+        let open = open_sheets_snapshot(&app.document_state);
+        let assembly = assemble_navigator(&open, request);
+        // A follow-up it started runs inline as the next loop turn instead.
+        let follow_up = app.handle_navigator_assembled(generation, Ok(Box::new(assembly)));
+        if follow_up.units() > 0 {
+            app.document_view.navigator_job.abandon_running();
+        }
+    }
+}
+
+fn navigator_is_settled(app: &Signex) -> bool {
+    app.document_view
+        .navigator_job
+        .is_settled(&app.document_view.panel_ctx.navigator.fingerprint)
+}
+
+fn handle_navigator_assembled(
+    app: &mut Signex,
+    generation: u64,
+    assembly: Result<Box<NavigatorAssembly>, String>,
+) -> Task<Message> {
+    let fingerprint = assembly.as_ref().ok().map(|a| a.fingerprint.clone());
+    let current = app.document_view.navigator_job.finish(
+        generation,
+        fingerprint.as_deref(),
+        assembly.is_ok(),
+    );
+    let assembly = match assembly {
+        Ok(assembly) if current => *assembly,
+        Ok(_) => return app.start_navigator_assembly().unwrap_or_else(Task::none),
+        Err(reason) => {
+            crate::diagnostics::log_warning(format!(
+                "Navigator: the sheet hierarchy could not be built ({reason}); \
+                     it keeps its previous state until it is retried"
+            ));
+            if app.document_view.navigator_job.is_exhausted() {
+                crate::diagnostics::log_warning(
+                    "Navigator: giving up on rebuilding the sheet hierarchy after repeated \
+                         failures; it stays as it was until the project changes",
+                );
+            }
+            return app.start_navigator_assembly().unwrap_or_else(Task::none);
+        }
+    };
+    // Said once per rebuild, not per refresh: the reason a sheet that
+    // exists could not be read would otherwise only be a bare marker.
+    for (path, why) in &assembly.unreadable {
+        crate::diagnostics::log_warning(format!(
+            "Navigator: sheet {} is unreadable: {why}",
+            path.display()
+        ));
+    }
+    let open: Vec<PathBuf> = app
+        .document_state
+        .tabs
+        .iter()
+        .map(|tab| tab.path.clone())
+        .collect();
+    let active = app
+        .document_state
+        .tabs
+        .get(app.document_state.active_tab)
+        .map(|tab| tab.path.clone());
+    let navigator = &mut app.document_view.panel_ctx.navigator;
+    navigator.replace_hierarchy(assembly.hierarchy, active.as_deref(), &open);
+    navigator.numbers = assembly.numbers;
+    navigator.fingerprint = assembly.fingerprint;
+    // The canvas designators are a function of the hierarchy's placements,
+    // and so are its not-fitted parts and the variant values (the part a
+    // value is set on).
+    app.refresh_canvas_designators();
+    app.refresh_canvas_not_fitted();
+    app.refresh_all_variant_values();
+    Task::none()
+}
+
+fn handle_navigator_message(app: &mut Signex, msg: NavigatorMsg) -> Task<Message> {
+    let navigator = &mut app.document_view.panel_ctx.navigator;
+    match msg {
+        NavigatorMsg::FilterChanged(filter) => navigator.filter = filter,
+        NavigatorMsg::FilterCleared => navigator.filter.clear(),
+        NavigatorMsg::SheetsToggled => {
+            navigator.sheets_collapsed = !navigator.sheets_collapsed;
+        }
+        NavigatorMsg::OpenProjectPressed => {
+            return Task::done(Message::Menu(MenuMessage::OpenProject));
+        }
+    }
+    Task::none()
+}
+
+fn navigator_project_scope(app: &Signex) -> Option<(PathBuf, Vec<PathBuf>, CaseFold, String)> {
+    let project = app
+        .document_state
+        .active_document_project()
+        .or_else(|| app.document_state.active_loaded_project())?;
+    Signex::project_scope_of(project)
+}
+
+fn project_scope_of(
+    project: &crate::app::state::LoadedProject,
+) -> Option<(PathBuf, Vec<PathBuf>, CaseFold, String)> {
+    let root = project_root_sheet_path(project)?;
+    let dir = project.dir();
+    let pages = project
+        .data
+        .sheets
+        .iter()
+        .map(|s| dir.join(&s.filename))
+        .collect();
+    Some((root, pages, project.case_fold, project.data.name.clone()))
+}
+
+fn navigator_fingerprint(
+    app: &Signex,
+    root: &std::path::Path,
+    pages: &[PathBuf],
+    fold: CaseFold,
+    project_name: &str,
+) -> String {
+    let mut lines = vec![
+        format!("root {}", root.display()),
+        format!("fold {fold:?}"),
+        format!("name {project_name}"),
+    ];
+    lines.extend(pages.iter().map(|p| format!("page {}", p.display())));
+    lines.extend(
+        app.document_state
+            .tabs
+            .iter()
+            .map(|t| format!("tab {}", t.path.display())),
+    );
+    let mut engines: Vec<_> = app.document_state.engines.iter().collect();
+    engines.sort_by(|a, b| a.0.cmp(b.0));
+    for (path, engine) in engines {
+        lines.push(format!("sheet {}", path.display()));
+        for child in &engine.document().child_sheets {
+            lines.push(format!(
+                "  ref {}|{}|{}",
+                child.name, child.filename, child.uuid
+            ));
+            lines.extend(
+                child.instances.iter().map(|entry| {
+                    format!("    page {}|{}|{}", entry.project, entry.path, entry.page)
+                }),
+            );
+        }
+    }
+    lines.join("\n")
 }
 
 /// The blocking half of the assembly: read the closed sheets, build the

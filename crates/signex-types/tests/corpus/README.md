@@ -73,9 +73,9 @@ twice, non-empty `instances`, non-default `stroke_color`/`fill_color`).
 
 `project/*.snxprj` are walked by `../round_trip_project_corpus.rs`, which
 loads each with `parse_project`, saves with `write_project`, and requires
-the exact same bytes. `parse_project` rewrites `dir` to the file's real
-location, so fixtures store `"dir": ""` and the harness restores that
-placeholder before comparing. Coverage: `minimal-empty`,
+the exact same bytes. `parse_project` sets `dir` to the file's real
+location in memory and a save writes it as `""` (#4049), so fixtures store
+`"dir": ""` and compare byte for byte. Coverage: `minimal-empty`,
 `two-flat-sheets`, `hierarchical-three-sheets` (the sheet list for the
 hierarchy fixtures: root -> middle -> leaf all resolve in the corpus),
 `full-with-libraries-and-variants`, `unknown-keys-preserved` (unknown keys

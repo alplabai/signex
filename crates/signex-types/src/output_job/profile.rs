@@ -267,6 +267,28 @@ impl OutputJob {
 
     /// What `request` runs, with default files named from `stem`.
     pub fn run_plan(&self, stem: &str, request: &RunRequest<'_>) -> Result<RunPlan, PlanProblem> {
+        self.run_plan_with(stem, request, false)
+    }
+
+    /// [`Self::run_plan`] for a run that reports an enabled output of a kind
+    /// this build does not know as an incomplete result (`signex-batch`,
+    /// #4014): a job whose ticked enabled outputs are all of such kinds
+    /// plans nothing to write, with them skipped, instead of
+    /// [`PlanProblem::Nothing`]. A job with no enabled output still fails.
+    pub fn run_plan_listing_unknown(
+        &self,
+        stem: &str,
+        request: &RunRequest<'_>,
+    ) -> Result<RunPlan, PlanProblem> {
+        self.run_plan_with(stem, request, true)
+    }
+
+    fn run_plan_with(
+        &self,
+        stem: &str,
+        request: &RunRequest<'_>,
+        keep_unknown_only: bool,
+    ) -> Result<RunPlan, PlanProblem> {
         let profile = match request.profile.map(str::trim).filter(|p| !p.is_empty()) {
             Some(name) => Some(
                 self.profile(name)
@@ -275,7 +297,7 @@ impl OutputJob {
             None => self.default_profile(),
         };
         let Some(profile) = profile else {
-            let plan = self.plan_among(stem, request.only, request.among)?;
+            let plan = self.plan_selected(stem, request.only, request.among, keep_unknown_only)?;
             return Ok(RunPlan {
                 profile: None,
                 plan,
@@ -298,7 +320,8 @@ impl OutputJob {
                 .cloned()
                 .collect(),
         };
-        let plan = match self.plan_among(stem, request.only, Some(ticked.as_slice())) {
+        let selected = Some(ticked.as_slice());
+        let plan = match self.plan_selected(stem, request.only, selected, keep_unknown_only) {
             Err(PlanProblem::Nothing) => {
                 return Err(PlanProblem::NothingTicked(profile.name.clone()));
             }

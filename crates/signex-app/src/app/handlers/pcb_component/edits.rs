@@ -40,36 +40,40 @@ impl Signex {
     /// fields to `footprints` on `board`, as one step. The two drafts go only
     /// once it is added, so a refused name can be corrected.
     pub(super) fn add_component_parameter(&mut self, board: &Path, footprints: &[Uuid]) {
-        let typed = |field: &ComponentField| {
-            self.interaction_state
-                .pcb_component
-                .draft
-                .as_ref()
-                .filter(|d| d.is_for(board, footprints))
-                .and_then(|d| d.texts.get(field).cloned())
-                .unwrap_or_default()
-        };
-        let name = typed(&ComponentField::NewParameterName);
-        let value = typed(&ComponentField::NewParameterValue);
-        let what = t!(
-            self.ui_state.i18n,
-            ids::PCB_COMPONENT_PARAMETER_ADDED,
-            "key" => name.trim()
-        )
-        .into_string();
-        let added = self.run_component_edit(board, footprints, &what, |b, ids| {
-            component_edit::add_parameter_commands(b, ids, &name, &value)
-        });
-        if !added {
-            return;
-        }
-        let slot = &mut self.interaction_state.pcb_component.draft;
-        if let Some(draft) = slot.as_mut().filter(|d| d.is_for(board, footprints)) {
-            draft.texts.remove(&ComponentField::NewParameterName);
-            draft.texts.remove(&ComponentField::NewParameterValue);
-        }
-        if slot.as_ref().is_some_and(|d| d.texts.is_empty()) {
-            *slot = None;
-        }
+        add_component_parameter(self, board, footprints)
+    }
+}
+
+fn add_component_parameter(app: &mut Signex, board: &Path, footprints: &[Uuid]) {
+    let typed = |field: &ComponentField| {
+        app.interaction_state
+            .pcb_component
+            .draft
+            .as_ref()
+            .filter(|d| d.is_for(board, footprints))
+            .and_then(|d| d.texts.get(field).cloned())
+            .unwrap_or_default()
+    };
+    let name = typed(&ComponentField::NewParameterName);
+    let value = typed(&ComponentField::NewParameterValue);
+    let what = t!(
+        app.ui_state.i18n,
+        ids::PCB_COMPONENT_PARAMETER_ADDED,
+        "key" => name.trim()
+    )
+    .into_string();
+    let added = app.run_component_edit(board, footprints, &what, |b, ids| {
+        component_edit::add_parameter_commands(b, ids, &name, &value)
+    });
+    if !added {
+        return;
+    }
+    let slot = &mut app.interaction_state.pcb_component.draft;
+    if let Some(draft) = slot.as_mut().filter(|d| d.is_for(board, footprints)) {
+        draft.texts.remove(&ComponentField::NewParameterName);
+        draft.texts.remove(&ComponentField::NewParameterValue);
+    }
+    if slot.as_ref().is_some_and(|d| d.texts.is_empty()) {
+        *slot = None;
     }
 }

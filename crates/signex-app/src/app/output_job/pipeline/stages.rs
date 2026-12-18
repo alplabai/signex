@@ -16,31 +16,7 @@ use crate::app::{Message, Signex};
 impl Signex {
     /// Run the checks of `run` off the UI thread.
     pub(super) fn start_job_validate(&mut self, run: u64) -> Task<Message> {
-        let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
-            return Task::none();
-        };
-        let Some(checks) = job.checks_job.take() else {
-            return self.generate_next_output(run);
-        };
-        if let Some(node) = job.validate.as_mut() {
-            node.state = NodeState::Running;
-        }
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || checks.run()),
-            move |outcome| {
-                let outcome = outcome.unwrap_or_else(|why| {
-                    ValidateOutcome::with_errors(
-                        1,
-                        vec!["validate"],
-                        vec![format!("the checks did not finish: {why}")],
-                    )
-                });
-                Message::from(RunMsg::Validated {
-                    run,
-                    outcome: Arc::new(outcome),
-                })
-            },
-        )
+        start_job_validate(self, run)
     }
 
     /// Validate landed: stop, ask or go on, by the profile's policy. A run
@@ -51,95 +27,18 @@ impl Signex {
         run: u64,
         outcome: ValidateOutcome,
     ) -> Task<Message> {
-        let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
-            return Task::none();
-        };
-        if job.stage != RunStage::Validating {
-            return Task::none();
-        }
-        let can_ask = job.waiting.is_none() && job.trigger == RunTrigger::Manual;
-        if let Some(node) = job.validate.as_mut() {
-            node.state = if outcome.errors > 0 {
-                NodeState::Failed
-            } else if outcome.warnings > 0 {
-                NodeState::Warning
-            } else {
-                NodeState::Done
-            };
-            node.log = outcome.lines.clone();
-        }
-        let summary = outcome.summary();
-        let decision = validate_decision(
-            job.on_errors,
-            job.on_warnings,
-            outcome.errors,
-            outcome.warnings,
-            !can_ask,
-        );
-        job.report.checks = Some(outcome.counts());
-        job.checks = Some(outcome);
-        match decision {
-            ValidateDecision::Ask => {
-                job.stage = RunStage::Asking;
-                Task::none()
-            }
-            ValidateDecision::Stop => {
-                self.stop_job_run(run, AT_VALIDATE, policy_stop_reason(&summary))
-            }
-            ValidateDecision::Continue => self.generate_next_output(run),
-        }
+        job_run_validated(self, run, outcome)
     }
 
     /// The person answered the question Validate raised.
     pub(crate) fn answer_job_run(&mut self, run: u64, go_on: bool) -> Task<Message> {
-        let Some(job) = self.output_jobs().runs.get(run) else {
-            return Task::none();
-        };
-        if job.stage != RunStage::Asking {
-            return Task::none();
-        }
-        if go_on {
-            return self.generate_next_output(run);
-        }
-        let summary = job
-            .checks
-            .as_ref()
-            .map(ValidateOutcome::summary)
-            .unwrap_or_default();
-        self.stop_job_run(run, AT_VALIDATE, question_stop_reason(&summary))
+        answer_job_run(self, run, go_on)
     }
 
     /// Make the next output that has not started off the UI thread, or
     /// package the run when every output is made.
     pub(super) fn generate_next_output(&mut self, run: u64) -> Task<Message> {
-        let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
-            return Task::none();
-        };
-        job.stage = RunStage::Generating;
-        let next = job.work.iter().position(Option::is_some);
-        let Some(node) = next else {
-            return self.package_job_run(run);
-        };
-        let Some(work) = job.work[node].take() else {
-            return Task::none();
-        };
-        if let Some(flow) = job.nodes.get_mut(node) {
-            flow.state = NodeState::Running;
-        }
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || work.render()),
-            move |result| {
-                let result = result
-                    .map_err(|why| format!("the output did not finish: {why}"))
-                    .and_then(|made| made)
-                    .map(|(files, warnings)| Built { files, warnings });
-                Message::from(RunMsg::OutputBuilt {
-                    run,
-                    node,
-                    result: Arc::new(result),
-                })
-            },
-        )
+        generate_next_output(self, run)
     }
 
     /// One output was made: light its node and make the next; a failed one
@@ -150,69 +49,201 @@ impl Signex {
         node: usize,
         result: Result<Built, String>,
     ) -> Task<Message> {
-        let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
-            return Task::none();
-        };
-        if job.stage != RunStage::Generating {
-            return Task::none();
-        }
-        let Some(flow) = job.nodes.get_mut(node) else {
-            return Task::none();
-        };
-        match result {
-            Ok(built) => {
-                flow.files = built.files.len();
-                flow.state = match built.warnings.is_empty() {
-                    true => NodeState::Done,
-                    false => NodeState::Warning,
-                };
-                flow.log = built.warnings.clone();
-                job.report.warnings.extend(built.warnings);
-                job.built.extend(built.files);
-                self.generate_next_output(run)
-            }
-            Err(reason) => {
-                flow.state = NodeState::Failed;
-                flow.log = vec![reason.clone()];
-                let at = flow.name.clone();
-                self.stop_job_run(run, &at, reason)
-            }
-        }
+        job_output_built(self, run, node, result)
     }
 
     /// Stop `run` where it is: nothing more is made and nothing is written.
     pub(crate) fn stop_job_run(&mut self, run: u64, at: &str, reason: String) -> Task<Message> {
-        let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
-            return Task::none();
-        };
-        if !job.is_running() {
-            return Task::none();
-        }
-        job.stopped = Some(Stopped {
-            at: at.to_string(),
-            reason,
-        });
-        job.work.clear();
-        job.built.clear();
-        job.checks_job = None;
-        for node in &mut job.nodes {
-            if matches!(node.state, NodeState::Pending | NodeState::Running) {
-                node.state = NodeState::Pending;
-            }
-        }
-        self.end_job_run(run)
+        stop_job_run(self, run, at, reason)
     }
 
     /// Stop (the toolbar's Stop, `stop_output_job`): the run of `job` going
     /// now ends; a package already writing finishes its files.
     pub(crate) fn stop_job_run_of(&mut self, job: &std::path::Path) -> Task<Message> {
-        let Some(run) = self.output_jobs().runs.running(job) else {
-            return Task::none();
-        };
-        if run.stage == RunStage::Packaging {
-            return Task::none();
-        }
-        let id = run.id;
-        self.stop_job_run(id, AT_STOP, STOPPED_BY_REQUEST.to_string())
+        stop_job_run_of(self, job)
     }
+}
+
+fn start_job_validate(app: &mut Signex, run: u64) -> Task<Message> {
+    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
+        return Task::none();
+    };
+    let Some(checks) = job.checks_job.take() else {
+        return app.generate_next_output(run);
+    };
+    if let Some(node) = job.validate.as_mut() {
+        node.state = NodeState::Running;
+    }
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || checks.run()),
+        move |outcome| {
+            let outcome = outcome.unwrap_or_else(|why| {
+                ValidateOutcome::with_errors(
+                    1,
+                    vec!["validate"],
+                    vec![format!("the checks did not finish: {why}")],
+                )
+            });
+            Message::from(RunMsg::Validated {
+                run,
+                outcome: Arc::new(outcome),
+            })
+        },
+    )
+}
+
+fn job_run_validated(app: &mut Signex, run: u64, outcome: ValidateOutcome) -> Task<Message> {
+    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
+        return Task::none();
+    };
+    if job.stage != RunStage::Validating {
+        return Task::none();
+    }
+    let can_ask = job.waiting.is_none() && job.trigger == RunTrigger::Manual;
+    if let Some(node) = job.validate.as_mut() {
+        node.state = if outcome.errors > 0 {
+            NodeState::Failed
+        } else if outcome.warnings > 0 {
+            NodeState::Warning
+        } else {
+            NodeState::Done
+        };
+        node.log = outcome.lines.clone();
+    }
+    let summary = outcome.summary();
+    let decision = validate_decision(
+        job.on_errors,
+        job.on_warnings,
+        outcome.errors,
+        outcome.warnings,
+        !can_ask,
+    );
+    job.report.checks = Some(outcome.counts());
+    job.checks = Some(outcome);
+    match decision {
+        ValidateDecision::Ask => {
+            job.stage = RunStage::Asking;
+            Task::none()
+        }
+        ValidateDecision::Stop => app.stop_job_run(run, AT_VALIDATE, policy_stop_reason(&summary)),
+        ValidateDecision::Continue => app.generate_next_output(run),
+    }
+}
+
+fn answer_job_run(app: &mut Signex, run: u64, go_on: bool) -> Task<Message> {
+    let Some(job) = app.output_jobs().runs.get(run) else {
+        return Task::none();
+    };
+    if job.stage != RunStage::Asking {
+        return Task::none();
+    }
+    if go_on {
+        return app.generate_next_output(run);
+    }
+    let summary = job
+        .checks
+        .as_ref()
+        .map(ValidateOutcome::summary)
+        .unwrap_or_default();
+    app.stop_job_run(run, AT_VALIDATE, question_stop_reason(&summary))
+}
+
+fn generate_next_output(app: &mut Signex, run: u64) -> Task<Message> {
+    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
+        return Task::none();
+    };
+    job.stage = RunStage::Generating;
+    let next = job.work.iter().position(Option::is_some);
+    let Some(node) = next else {
+        return app.package_job_run(run);
+    };
+    let Some(work) = job.work[node].take() else {
+        return Task::none();
+    };
+    if let Some(flow) = job.nodes.get_mut(node) {
+        flow.state = NodeState::Running;
+    }
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || work.render()),
+        move |result| {
+            let result = result
+                .map_err(|why| format!("the output did not finish: {why}"))
+                .and_then(|made| made)
+                .map(|(files, warnings)| Built { files, warnings });
+            Message::from(RunMsg::OutputBuilt {
+                run,
+                node,
+                result: Arc::new(result),
+            })
+        },
+    )
+}
+
+fn job_output_built(
+    app: &mut Signex,
+    run: u64,
+    node: usize,
+    result: Result<Built, String>,
+) -> Task<Message> {
+    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
+        return Task::none();
+    };
+    if job.stage != RunStage::Generating {
+        return Task::none();
+    }
+    let Some(flow) = job.nodes.get_mut(node) else {
+        return Task::none();
+    };
+    match result {
+        Ok(built) => {
+            flow.files = built.files.len();
+            flow.state = match built.warnings.is_empty() {
+                true => NodeState::Done,
+                false => NodeState::Warning,
+            };
+            flow.log = built.warnings.clone();
+            job.report.warnings.extend(built.warnings);
+            job.built.extend(built.files);
+            app.generate_next_output(run)
+        }
+        Err(reason) => {
+            flow.state = NodeState::Failed;
+            flow.log = vec![reason.clone()];
+            let at = flow.name.clone();
+            app.stop_job_run(run, &at, reason)
+        }
+    }
+}
+
+fn stop_job_run(app: &mut Signex, run: u64, at: &str, reason: String) -> Task<Message> {
+    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
+        return Task::none();
+    };
+    if !job.is_running() {
+        return Task::none();
+    }
+    job.stopped = Some(Stopped {
+        at: at.to_string(),
+        reason,
+    });
+    job.work.clear();
+    job.built.clear();
+    job.checks_job = None;
+    for node in &mut job.nodes {
+        if matches!(node.state, NodeState::Pending | NodeState::Running) {
+            node.state = NodeState::Pending;
+        }
+    }
+    app.end_job_run(run)
+}
+
+fn stop_job_run_of(app: &mut Signex, job: &std::path::Path) -> Task<Message> {
+    let Some(run) = app.output_jobs().runs.running(job) else {
+        return Task::none();
+    };
+    if run.stage == RunStage::Packaging {
+        return Task::none();
+    }
+    let id = run.id;
+    app.stop_job_run(id, AT_STOP, STOPPED_BY_REQUEST.to_string())
 }

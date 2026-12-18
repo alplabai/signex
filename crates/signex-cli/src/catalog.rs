@@ -27,6 +27,8 @@ fn entry(command: &CommandMetadata) -> Value {
         "label": command.label_en_us(),
         "capability": capability_of(command),
         "headless": if command.headless_refusal().is_some() { "gui_only" } else { "runnable" },
+        // #3686: writes the person's own config; a run needs `save` for it.
+        "writes_user_config": command.flags.writes_user_config,
         "operands": operands,
     });
     if let Some(reason) = command.headless_refusal() {
@@ -66,7 +68,27 @@ mod tests {
         for command in listed {
             assert!(command["capability"].is_string(), "{command}");
             assert!(command["operands"].is_array(), "{command}");
+            assert!(command["writes_user_config"].is_boolean(), "{command}");
         }
+    }
+
+    /// #3686: a row that writes the person's own config says so, and keeps
+    /// its own capability; every other row says false.
+    #[test]
+    fn a_user_config_row_lists_the_flag_with_its_own_capability() {
+        let catalog = catalog_json();
+        let delete = find(&catalog, "delete_layer_set");
+        assert_eq!(delete["writes_user_config"], true);
+        assert_eq!(delete["capability"], "read");
+        assert_eq!(
+            find(&catalog, "project_save_checklist_template")["writes_user_config"],
+            true
+        );
+        assert_eq!(
+            find(&catalog, "save_layer_set")["writes_user_config"],
+            false
+        );
+        assert_eq!(find(&catalog, "route_options")["writes_user_config"], false);
     }
 
     #[test]

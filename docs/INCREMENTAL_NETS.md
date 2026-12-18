@@ -17,8 +17,8 @@ The full derive is one union-find over wire ends, dots, labels, pins and ports.
    (those with something on the tip), labels and power ports that land on each
    cluster. A cluster only depends on elements at its own points.
 2. **Nets** (`incremental/merge.rs`): clusters joined by name, with the
-   netlist's rules (`Net` / `Global` / `Power` labels of one text; `Global` /
-   `Power` labels with power ports of one value) and by signal harness joins
+   netlist's rules (`Net` / `Global` / `Power` labels and power ports of one
+   name, #4046) and by signal harness joins
    (see "Signal harnesses" below), then named by the best label or port
    value. This runs over every cluster on each derive: it costs the
    number of clusters, not the geometry.

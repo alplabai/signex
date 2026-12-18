@@ -51,77 +51,14 @@ impl Signex {
         links: &[(String, SymbolLink)],
         footprint: PrimitiveRef,
     ) -> LinkedPlan {
-        let binding = lib_id_of(&footprint);
-        let mut plan = LinkedPlan::default();
-        for (designator, link) in links {
-            let Some((path, part)) = self.linked_part_sheet(link) else {
-                plan.not_updated
-                    .push((designator.clone(), NotUpdated::SheetNotOpen));
-                continue;
-            };
-            let Some(doc) = self.document_state.engines.get(&path).map(|e| e.document()) else {
-                continue;
-            };
-            if doc.is_read_only() {
-                plan.not_updated
-                    .push((designator.clone(), NotUpdated::SheetReadOnly));
-                continue;
-            }
-            if let Some((_, line)) = self.lease_refusal_line(&path, EditKind::Edit) {
-                plan.not_updated
-                    .push((designator.clone(), NotUpdated::HeldElsewhere(line)));
-                continue;
-            }
-            let commands = self
-                .footprint_binding_commands(doc, part, &binding)
-                .unwrap_or_else(|_| {
-                    signex_engine::placed_unit_ids(doc, part)
-                        .into_iter()
-                        .map(|symbol_id| signex_engine::Command::UpdateSymbolFootprint {
-                            symbol_id,
-                            footprint: binding.clone(),
-                        })
-                        .collect()
-                });
-            plan.sheets.entry(path).or_default().extend(commands);
-        }
-        plan
+        plan_linked_footprints(self, links, footprint)
     }
 
     /// The open sheet holding the part `link` names, and the unit found
     /// there. Of several files with the unit (a reused sheet), the one the
     /// link's placement shows.
     pub(super) fn linked_part_sheet(&self, link: &SymbolLink) -> Option<(PathBuf, Uuid)> {
-        let unit_in = |path: &PathBuf| {
-            let doc = self.document_state.engines.get(path)?.document();
-            link.units
-                .iter()
-                .copied()
-                .find(|unit| doc.symbols.iter().any(|s| s.uuid == *unit))
-        };
-        let mut candidates: Vec<(PathBuf, Uuid)> = self
-            .document_state
-            .engines
-            .keys()
-            .filter_map(|path| unit_in(path).map(|unit| (path.clone(), unit)))
-            .collect();
-        candidates.sort();
-        let first = candidates.first()?.clone();
-        let placed: Vec<PathBuf> = self
-            .hierarchy_describing(&first.0)
-            .map(|(h, _)| {
-                h.paths_at(&link.sheet)
-                    .into_iter()
-                    .map(PathBuf::from)
-                    .collect()
-            })
-            .unwrap_or_default();
-        Some(
-            candidates
-                .into_iter()
-                .find(|(path, _)| placed.contains(path))
-                .unwrap_or(first),
-        )
+        linked_part_sheet(self, link)
     }
 
     /// Run each sheet's commands as a step of `group`. A sheet whose step
@@ -133,26 +70,7 @@ impl Signex {
         group: signex_engine::UndoGroupId,
         what: &str,
     ) -> Vec<ChangedSheet> {
-        let mut changed = Vec::new();
-        for (path, commands) in sheets {
-            let Some(engine) = self.document_state.engines.get_mut(&path) else {
-                continue;
-            };
-            let outcome = engine.execute_batch_grouped(commands, Some(group));
-            crate::app::Signex::report_engine_warnings(engine, &self.ui_state.i18n);
-            match outcome {
-                Ok(result) if result.changed => changed.push(ChangedSheet {
-                    path,
-                    patch: result.patch_pair.map(|pair| pair.document),
-                }),
-                Ok(_) => {}
-                Err(error) => crate::diagnostics::log_error(
-                    &format!("{what}: '{}' was not updated", path.display()),
-                    &anyhow::Error::new(error),
-                ),
-            }
-        }
-        changed
+        run_linked_footprints(self, sheets, group, what)
     }
 
     /// Take the group's step back off every changed sheet: the board step
@@ -163,19 +81,7 @@ impl Signex {
         group: signex_engine::UndoGroupId,
         what: &str,
     ) {
-        for sheet in changed {
-            if let Some(engine) = self.document_state.engines.get_mut(&sheet.path) {
-                let discarded = engine.discard_undo_group_top(group);
-                // A discard can leave a notice (typed drawing edit dropped).
-                crate::app::Signex::report_engine_warnings(engine, &self.ui_state.i18n);
-                if let Err(error) = discarded {
-                    crate::diagnostics::log_error(
-                        &format!("{what}: could not put back '{}'", sheet.path.display()),
-                        &anyhow::Error::new(error),
-                    );
-                }
-            }
-        }
+        roll_back_linked_footprints(self, changed, group, what)
     }
 
     /// The changed sheets read unsaved, the one in view is redrawn, and the
@@ -188,28 +94,162 @@ impl Signex {
         board: PathBuf,
         kind: crate::app::UndoGroupKind,
     ) {
-        let active = self.document_state.active_path.clone();
-        let mut recorded = crate::app::UndoGroupSheets {
-            kind,
-            boards: vec![board],
-            ..Default::default()
-        };
-        let (mut in_view, mut members) = (None, Vec::new());
-        for sheet in changed {
-            if active.as_ref() == Some(&sheet.path) {
-                in_view = sheet.patch;
-            } else {
-                let patch = sheet.patch.unwrap_or(signex_engine::DocumentPatch::FULL);
-                members.push((sheet.path.clone(), patch));
-            }
-            recorded.live.push(sheet.path);
-        }
-        let run = crate::app::state::sheet_change::SheetRun {
-            group,
-            recorded,
-            members,
-            notes_edit: true,
-        };
-        self.finish_schematic_mutation(in_view, Some(run), true, true);
+        commit_linked_footprints(self, changed, group, board, kind)
     }
+}
+
+fn plan_linked_footprints(
+    app: &Signex,
+    links: &[(String, SymbolLink)],
+    footprint: PrimitiveRef,
+) -> LinkedPlan {
+    let binding = lib_id_of(&footprint);
+    let mut plan = LinkedPlan::default();
+    for (designator, link) in links {
+        let Some((path, part)) = app.linked_part_sheet(link) else {
+            plan.not_updated
+                .push((designator.clone(), NotUpdated::SheetNotOpen));
+            continue;
+        };
+        let Some(doc) = app.document_state.engines.get(&path).map(|e| e.document()) else {
+            continue;
+        };
+        if doc.is_read_only() {
+            plan.not_updated
+                .push((designator.clone(), NotUpdated::SheetReadOnly));
+            continue;
+        }
+        if let Some((_, line)) = app.lease_refusal_line(&path, EditKind::Edit) {
+            plan.not_updated
+                .push((designator.clone(), NotUpdated::HeldElsewhere(line)));
+            continue;
+        }
+        let commands = app
+            .footprint_binding_commands(doc, part, &binding)
+            .unwrap_or_else(|_| {
+                signex_engine::placed_unit_ids(doc, part)
+                    .into_iter()
+                    .map(|symbol_id| signex_engine::Command::UpdateSymbolFootprint {
+                        symbol_id,
+                        footprint: binding.clone(),
+                    })
+                    .collect()
+            });
+        plan.sheets.entry(path).or_default().extend(commands);
+    }
+    plan
+}
+
+fn linked_part_sheet(app: &Signex, link: &SymbolLink) -> Option<(PathBuf, Uuid)> {
+    let unit_in = |path: &PathBuf| {
+        let doc = app.document_state.engines.get(path)?.document();
+        link.units
+            .iter()
+            .copied()
+            .find(|unit| doc.symbols.iter().any(|s| s.uuid == *unit))
+    };
+    let mut candidates: Vec<(PathBuf, Uuid)> = app
+        .document_state
+        .engines
+        .keys()
+        .filter_map(|path| unit_in(path).map(|unit| (path.clone(), unit)))
+        .collect();
+    candidates.sort();
+    let first = candidates.first()?.clone();
+    let placed: Vec<PathBuf> = app
+        .hierarchy_describing(&first.0)
+        .map(|(h, _)| {
+            h.paths_at(&link.sheet)
+                .into_iter()
+                .map(PathBuf::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(
+        candidates
+            .into_iter()
+            .find(|(path, _)| placed.contains(path))
+            .unwrap_or(first),
+    )
+}
+
+fn run_linked_footprints(
+    app: &mut Signex,
+    sheets: BTreeMap<PathBuf, Vec<signex_engine::Command>>,
+    group: signex_engine::UndoGroupId,
+    what: &str,
+) -> Vec<ChangedSheet> {
+    let mut changed = Vec::new();
+    for (path, commands) in sheets {
+        let Some(engine) = app.document_state.engines.get_mut(&path) else {
+            continue;
+        };
+        let outcome = engine.execute_batch_grouped(commands, Some(group));
+        crate::app::Signex::report_engine_warnings(engine, &app.ui_state.i18n);
+        match outcome {
+            Ok(result) if result.changed => changed.push(ChangedSheet {
+                path,
+                patch: result.patch_pair.map(|pair| pair.document),
+            }),
+            Ok(_) => {}
+            Err(error) => crate::diagnostics::log_error(
+                &format!("{what}: '{}' was not updated", path.display()),
+                &anyhow::Error::new(error),
+            ),
+        }
+    }
+    changed
+}
+
+fn roll_back_linked_footprints(
+    app: &mut Signex,
+    changed: &[ChangedSheet],
+    group: signex_engine::UndoGroupId,
+    what: &str,
+) {
+    for sheet in changed {
+        if let Some(engine) = app.document_state.engines.get_mut(&sheet.path) {
+            let discarded = engine.discard_undo_group_top(group);
+            // A discard can leave a notice (typed drawing edit dropped).
+            crate::app::Signex::report_engine_warnings(engine, &app.ui_state.i18n);
+            if let Err(error) = discarded {
+                crate::diagnostics::log_error(
+                    &format!("{what}: could not put back '{}'", sheet.path.display()),
+                    &anyhow::Error::new(error),
+                );
+            }
+        }
+    }
+}
+
+fn commit_linked_footprints(
+    app: &mut Signex,
+    changed: Vec<ChangedSheet>,
+    group: signex_engine::UndoGroupId,
+    board: PathBuf,
+    kind: crate::app::UndoGroupKind,
+) {
+    let active = app.document_state.active_path.clone();
+    let mut recorded = crate::app::UndoGroupSheets {
+        kind,
+        boards: vec![board],
+        ..Default::default()
+    };
+    let (mut in_view, mut members) = (None, Vec::new());
+    for sheet in changed {
+        if active.as_ref() == Some(&sheet.path) {
+            in_view = sheet.patch;
+        } else {
+            let patch = sheet.patch.unwrap_or(signex_engine::DocumentPatch::FULL);
+            members.push((sheet.path.clone(), patch));
+        }
+        recorded.live.push(sheet.path);
+    }
+    let run = crate::app::state::sheet_change::SheetRun {
+        group,
+        recorded,
+        members,
+        notes_edit: true,
+    };
+    app.finish_schematic_mutation(in_view, Some(run), true, true);
 }

@@ -1,0 +1,215 @@
+//! The open library a `library` operand names (#2944, #4048): its id, or the
+//! path of its `.snxlib` file or folder. A relative path is read against the
+//! base the request gives, and only within the run's scope. Rules:
+//! `docs/CLI.md`, "Library rows"; on the agent channel `docs/AGENT_SOCKET.md`,
+//! "Library scope".
+
+use std::path::{Path, PathBuf};
+
+use uuid::Uuid;
+
+use super::library_scope::agent_channel_scope;
+use super::{CommandArgs, OperandValue};
+use crate::app::Signex;
+use crate::app::document_ids::DocumentTarget;
+use crate::app::project_sheets::lexically_normalize;
+use crate::app::state::LoadedProject;
+use crate::app::state::project_case::fold_of;
+use crate::app::state::scope::path_key_with;
+use crate::library::state::OpenLibrary;
+
+/// What a relative library path is read against.
+enum Base<'a> {
+    /// A project's folder.
+    Project(&'a LoadedProject),
+    /// A loose sheet's own folder.
+    Folder(PathBuf),
+    /// Nothing: a relative path names no library.
+    Nowhere,
+}
+
+impl<'a> Base<'a> {
+    fn project(&self) -> Option<&'a LoadedProject> {
+        match self {
+            Self::Project(project) => Some(project),
+            Self::Folder(_) | Self::Nowhere => None,
+        }
+    }
+
+    fn folder(&self) -> PathBuf {
+        match self {
+            Self::Project(project) => project.dir().to_path_buf(),
+            Self::Folder(folder) => folder.clone(),
+            Self::Nowhere => PathBuf::new(),
+        }
+    }
+}
+
+impl Signex {
+    /// The open library `named` names for the request `args`. Paths are
+    /// compared spelled out (`..` folded) under the project's case rule; no
+    /// file is looked at.
+    pub(crate) fn open_library_named(
+        &self,
+        named: &str,
+        args: &CommandArgs,
+    ) -> Result<&OpenLibrary, String> {
+        open_library_requested(self, named, args)
+    }
+
+    /// [`Self::open_library_named`] for a runner that resolves a row write's
+    /// library before the command runs: a row command takes no `document`.
+    pub(crate) fn open_library_for_runner(&self, named: &str) -> Result<&OpenLibrary, String> {
+        open_library_named(self, named, None, None)
+    }
+}
+
+/// [`Signex::open_library_named`]: the base is the request's `document`.
+fn open_library_requested<'app>(
+    app: &'app Signex,
+    named: &str,
+    args: &CommandArgs,
+) -> Result<&'app OpenLibrary, String> {
+    let document = match args.operand("document") {
+        Some(OperandValue::Document(target)) => Some(target),
+        _ => None,
+    };
+    open_library_named(app, named, document, Some(args))
+}
+
+/// What a relative library path is read against (#4048): the project
+/// `document` names, or the folder of a loose sheet it names; without
+/// `document`, the edited sheet's project (a loose sheet's folder), else,
+/// with no sheet edited, the only open project.
+fn library_base<'app>(app: &'app Signex, document: Option<&DocumentTarget>) -> Base<'app> {
+    let docs = &app.document_state;
+    if let Some(target) = document {
+        if let Ok(project) = app.project_named(target) {
+            return Base::Project(project);
+        }
+        return app
+            .resolve_document_target(target)
+            .ok()
+            .and_then(|entry| entry.path)
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+            .map_or(Base::Nowhere, Base::Folder);
+    }
+    match (docs.edit_path(), docs.projects.as_slice()) {
+        (Some(path), _) => match docs.document_project(path) {
+            Some(project) => Base::Project(project),
+            None => path
+                .parent()
+                .map_or(Base::Nowhere, |folder| Base::Folder(folder.to_path_buf())),
+        },
+        (None, [only]) => Base::Project(only),
+        (None, _) => Base::Nowhere,
+    }
+}
+
+/// Whether a relative path may be read against `base`. On the agent
+/// channel only the request's scoping project ([`agent_channel_scope`],
+/// #3571). In a headless run, the file it was started on
+/// (`agent.run_project`, a project or a loose sheet) decides: a project base
+/// only when it is that project, a loose sheet's folder only inside the run
+/// file's folder. In the window everything.
+fn library_base_in_scope(app: &Signex, base: &Base<'_>, args: Option<&CommandArgs>) -> bool {
+    if let Some(scope) = agent_channel_scope(app, args) {
+        let scope = scope.map(|project| project.id);
+        return scope.is_some() && base.project().map(|p| p.id) == scope;
+    }
+    let Some(run) = &app.agent.run_project else {
+        return true;
+    };
+    match base {
+        Base::Project(project) => lexically_normalize(run) == lexically_normalize(&project.path),
+        Base::Folder(folder) => run
+            .parent()
+            .is_some_and(|home| lexically_normalize(folder).starts_with(lexically_normalize(home))),
+        Base::Nowhere => true,
+    }
+}
+
+/// The plain refusal: it tells nothing of a project outside the run's scope.
+fn not_open(named: &str) -> String {
+    format!("library `{named}` is not open")
+}
+
+fn open_library_named<'app>(
+    app: &'app Signex,
+    named: &str,
+    document: Option<&DocumentTarget>,
+    args: Option<&CommandArgs>,
+) -> Result<&'app OpenLibrary, String> {
+    let named = named.trim();
+    let libraries = &app.library.open_libraries;
+    // An id and an absolute path name a library whatever the base: every
+    // open library, as before #4048 (the agent channel narrows them after).
+    if let Ok(id) = Uuid::parse_str(named) {
+        return libraries
+            .iter()
+            .find(|lib| lib.library_id == id)
+            .ok_or_else(|| not_open_reason(named, true, None, &|_: &Path| false));
+    }
+    let base = library_base(app, document);
+    let in_scope = library_base_in_scope(app, &base, args);
+    let relative = !Path::new(named).is_absolute();
+    // A relative path is read against an out-of-scope base never, and the
+    // refusal tells nothing of it (#4048).
+    if relative && !in_scope {
+        return Err(not_open(named));
+    }
+    let project = base.project();
+    let fold = fold_of(project);
+    let key = |path: &Path| path_key_with(&lexically_normalize(path), fold);
+    let wanted = key(&base.folder().join(named));
+    let same = |path: &Path| key(path) == wanted;
+    let found = libraries
+        .iter()
+        .find(|lib| same(&lib.root) || lib.root.parent().is_some_and(same));
+    // The detailed reason names the base project: only one in scope.
+    let told = project.filter(|_| in_scope);
+    found.ok_or_else(|| not_open_reason(named, false, told, &same))
+}
+
+/// Why no open library is `named`, by what the name was read against
+/// (#4048): an id, a path with no project, or a path the project declares
+/// or does not. `same` is whether a path is the one `named` spells. Only
+/// called for a base in the run's scope.
+fn not_open_reason(
+    named: &str,
+    is_id: bool,
+    project: Option<&LoadedProject>,
+    same: &dyn Fn(&Path) -> bool,
+) -> String {
+    if is_id {
+        return format!(
+            "library `{named}` is not open: no open library has that id; a project's libraries \
+             open with the project"
+        );
+    }
+    let Some(project) = project else {
+        return format!(
+            "library `{named}` is not open: no open library has that path; name an open library \
+             by its id or the path of its .snxlib"
+        );
+    };
+    let project_name = project.path.file_name().map_or_else(
+        || project.path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let declared = project.data.libraries.iter().any(|entry| {
+        let listed = project.dir().join(&entry.path);
+        same(&listed) || listed.parent().is_some_and(same)
+    });
+    if declared {
+        format!(
+            "library `{named}` is not open: {project_name} declares it, but it did not load \
+             when the project opened"
+        )
+    } else {
+        format!(
+            "library `{named}` is not open: it is not declared by {project_name}; name a library \
+             the project lists, or an open library by its id"
+        )
+    }
+}

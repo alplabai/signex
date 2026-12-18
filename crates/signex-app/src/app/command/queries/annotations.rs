@@ -87,21 +87,25 @@ impl Signex {
     /// The notebook files of a `list_annotations` request were read: answer
     /// its caller (the socket, or a headless run).
     pub(crate) fn handle_annotations_listed(&mut self, listed: AnnotationsListed) -> Task<Message> {
-        let AnnotationsListed {
-            waiting,
-            project,
-            query,
-            scan,
-        } = listed;
-        let outcome = match scan.as_ref() {
-            Ok(scan) => CommandOutcome::Answered(annotations_answer(&project, &query, scan)),
-            Err(why) => CommandOutcome::Disabled {
-                reason: Translatable::new(ids::NOTEBOOK_TAB_CMD_FILES_UNREADABLE)
-                    .arg("why", why.clone()),
-            },
-        };
-        self.finish_completed_command(waiting, &project, move |_| outcome)
+        handle_annotations_listed(self, listed)
     }
+}
+
+fn handle_annotations_listed(app: &mut Signex, listed: AnnotationsListed) -> Task<Message> {
+    let AnnotationsListed {
+        waiting,
+        project,
+        query,
+        scan,
+    } = listed;
+    let outcome = match scan.as_ref() {
+        Ok(scan) => CommandOutcome::Answered(annotations_answer(&project, &query, scan)),
+        Err(why) => CommandOutcome::Disabled {
+            reason: Translatable::new(ids::NOTEBOOK_TAB_CMD_FILES_UNREADABLE)
+                .arg("why", why.clone()),
+        },
+    };
+    app.finish_completed_command(waiting, &project, move |_| outcome)
 }
 
 /// The filters of `args`: an `id` that is a typed id, a `kind` that is one

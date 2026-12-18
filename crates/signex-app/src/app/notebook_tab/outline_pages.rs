@@ -57,19 +57,23 @@ impl Signex {
     /// A compile landed: when it is good, read the page of each row of the
     /// outline it compiled.
     pub(super) fn read_notebook_outline_pages(&mut self, id: ProjectId) {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return;
-        };
-        if tab.compile.failed() {
-            return;
-        }
-        let Some(good) = tab.compile.last_good.as_ref() else {
-            return;
-        };
-        let Some(notebook) = good.notebook.as_ref() else {
-            return;
-        };
-        let pages = OutlinePages::of(&good.status.outline, notebook);
-        tab.outline_pages = pages;
+        read_notebook_outline_pages(self, id)
     }
+}
+
+fn read_notebook_outline_pages(app: &mut Signex, id: ProjectId) {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return;
+    };
+    if tab.compile.failed() {
+        return;
+    }
+    let Some(good) = tab.compile.last_good.as_ref() else {
+        return;
+    };
+    let Some(notebook) = good.notebook.as_ref() else {
+        return;
+    };
+    let pages = OutlinePages::of(&good.status.outline, notebook);
+    tab.outline_pages = pages;
 }

@@ -105,14 +105,7 @@ impl Signex {
         project: ProjectId,
         id: &str,
     ) -> Option<StudioLine> {
-        self.document_view
-            .bom_studio_tabs
-            .get(&project)?
-            .model()?
-            .lines
-            .iter()
-            .find(|line| line.id == id)
-            .cloned()
+        bom_edit_line(self, project, id)
     }
 
     /// The symbols of `line`, by the sheet they sit on: each designator's
@@ -122,31 +115,7 @@ impl Signex {
         project: ProjectId,
         line: &StudioLine,
     ) -> BTreeMap<PathBuf, BTreeSet<Uuid>> {
-        let mut by_sheet: BTreeMap<PathBuf, BTreeSet<Uuid>> = BTreeMap::new();
-        let Some(built) = self
-            .document_view
-            .bom_studio_tabs
-            .get(&project)
-            .and_then(|tab| tab.built.as_ref())
-        else {
-            return by_sheet;
-        };
-        for designator in &line.designators {
-            let Some(place) = built.places.get(designator) else {
-                continue;
-            };
-            let symbols = by_sheet.entry(place.path.clone()).or_default();
-            symbols.insert(place.symbol);
-            if let Some(engine) = self.document_state.engines.get(&place.path) {
-                let units = engine
-                    .document()
-                    .symbols
-                    .iter()
-                    .filter(|symbol| symbol.reference == *designator && !symbol.is_power);
-                symbols.extend(units.map(|symbol| symbol.uuid));
-            }
-        }
-        by_sheet
+        bom_line_symbols(self, project, line)
     }
 
     /// Set `field` to `text` on every part of `line`, as one undo step across
@@ -158,117 +127,13 @@ impl Signex {
         field: EditField,
         text: &str,
     ) -> bool {
-        // A part placed from a library row prices by that row, so a sheet MPN
-        // that differs from the row's would show one part and price another.
-        if field == EditField::Mpn && is_library_line(&line.id) {
-            let why = t!(self.ui_state.i18n, ids::BOM_STUDIO_EDIT_MPN_FROM_LIBRARY);
-            crate::diagnostics::log_warning(why.into_string());
-            return false;
-        }
-        let parts = self.bom_line_symbols(project, line);
-        if parts.is_empty() {
-            let why = t!(self.ui_state.i18n, ids::BOM_STUDIO_EDIT_NO_PARTS);
-            crate::diagnostics::log_warning(why.into_string());
-            return false;
-        }
-        // A held sheet refuses the whole line before any sheet changes.
-        for path in parts.keys() {
-            if self.refuse_if_leased(path, EditKind::Edit).is_some() {
-                return false;
-            }
-        }
-        let count: usize = parts.values().map(BTreeSet::len).sum();
-        let by_sheet: BTreeMap<PathBuf, Vec<Command>> = parts
-            .into_iter()
-            .map(|(path, symbols)| {
-                let doc: Option<&SchematicSheet> = self
-                    .document_state
-                    .engines
-                    .get(&path)
-                    .map(|engine| engine.document());
-                let commands = symbols
-                    .into_iter()
-                    .map(|symbol_id| Command::SetSymbolField {
-                        symbol_id,
-                        key: field_key(
-                            doc.and_then(|d| d.symbols.iter().find(|s| s.uuid == symbol_id)),
-                            field,
-                        ),
-                        value: text.to_string(),
-                    })
-                    .collect();
-                (path, commands)
-            })
-            .collect();
-        let sheets = by_sheet.len();
-        if !self.apply_parameter_commands(by_sheet) {
-            return false;
-        }
-        let name = match field {
-            EditField::Mpn => ids::BOM_STUDIO_COL_MPN,
-            EditField::Supplier => ids::BOM_STUDIO_COL_SUPPLIER,
-        };
-        let name = t!(self.ui_state.i18n, name).into_string();
-        let done = t!(
-            self.ui_state.i18n,
-            ids::BOM_STUDIO_EDIT_DONE,
-            "field" => name,
-            "parts" => count,
-            "sheets" => sheets
-        );
-        crate::diagnostics::log_info(done.into_string());
-        true
+        bom_write_line_field(self, project, line, field, text)
     }
 
     /// The Enter of a cell: its text goes to every part of the line. A
     /// refusal leaves the cell open with what was typed.
     pub(super) fn bom_commit_cell(&mut self, project: ProjectId) -> Task<Message> {
-        let Some(edit) = self
-            .document_view
-            .bom_studio_tabs
-            .get(&project)
-            .and_then(|tab| tab.edit.cell.clone())
-        else {
-            return Task::none();
-        };
-        let close = |app: &mut Self| {
-            if let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&project) {
-                tab.edit.cell = None;
-            }
-        };
-        let Some(line) = self.bom_edit_line(project, &edit.line) else {
-            close(self);
-            return Task::none();
-        };
-        let text = edit.text.trim().to_string();
-        let current = match edit.field {
-            EditField::Mpn => line.mpn.clone(),
-            EditField::Supplier => line.supplier.clone(),
-        };
-        if text == current.unwrap_or_default() {
-            close(self);
-            return Task::none();
-        }
-        if !self.bom_write_line_field(project, &line, edit.field, &text) {
-            return Task::none();
-        }
-        close(self);
-        if edit.field == EditField::Mpn
-            && let Some(next) = line_id_after_mpn(&line, &text).filter(|next| *next != line.id)
-        {
-            if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&project) {
-                tab.selected = Some(next.clone());
-            }
-            // The approved list (and the line's overage with it) follows the
-            // MPN: a General step of its own, right after the sheet edit. A
-            // line that changes kind takes only its overage along.
-            if id_after_mpn(&line.id, &text).is_some() {
-                self.bom_follow_mpn(project, &line.id, &next);
-            } else {
-                self.bom_follow_overage(project, &line.id, &next);
-            }
-        }
-        self.request_bom_studio_build(project)
+        bom_commit_cell(self, project)
     }
 
     /// Add each `(line, row)` to its line's approved list as one step of the
@@ -279,26 +144,190 @@ impl Signex {
         project: ProjectId,
         adds: Vec<(String, String)>,
     ) -> bool {
-        let (keyed, unkeyed): (Vec<_>, Vec<_>) =
-            adds.into_iter().partition(|(line, _)| is_keyed(line));
-        if !unkeyed.is_empty() {
-            let why = t!(self.ui_state.i18n, ids::BOM_STUDIO_ADD_NO_KEY);
-            crate::diagnostics::log_warning(why.into_string());
+        bom_add_approved(self, project, adds)
+    }
+}
+
+fn bom_edit_line(app: &Signex, project: ProjectId, id: &str) -> Option<StudioLine> {
+    app.document_view
+        .bom_studio_tabs
+        .get(&project)?
+        .model()?
+        .lines
+        .iter()
+        .find(|line| line.id == id)
+        .cloned()
+}
+
+fn bom_line_symbols(
+    app: &Signex,
+    project: ProjectId,
+    line: &StudioLine,
+) -> BTreeMap<PathBuf, BTreeSet<Uuid>> {
+    let mut by_sheet: BTreeMap<PathBuf, BTreeSet<Uuid>> = BTreeMap::new();
+    let Some(built) = app
+        .document_view
+        .bom_studio_tabs
+        .get(&project)
+        .and_then(|tab| tab.built.as_ref())
+    else {
+        return by_sheet;
+    };
+    for designator in &line.designators {
+        let Some(place) = built.places.get(designator) else {
+            continue;
+        };
+        let symbols = by_sheet.entry(place.path.clone()).or_default();
+        symbols.insert(place.symbol);
+        if let Some(engine) = app.document_state.engines.get(&place.path) {
+            let units = engine
+                .document()
+                .symbols
+                .iter()
+                .filter(|symbol| symbol.reference == *designator && !symbol.is_power);
+            symbols.extend(units.map(|symbol| symbol.uuid));
         }
-        if keyed.is_empty() {
+    }
+    by_sheet
+}
+
+fn bom_write_line_field(
+    app: &mut Signex,
+    project: ProjectId,
+    line: &StudioLine,
+    field: EditField,
+    text: &str,
+) -> bool {
+    // A part placed from a library row prices by that row, so a sheet MPN
+    // that differs from the row's would show one part and price another.
+    if field == EditField::Mpn && is_library_line(&line.id) {
+        let why = t!(app.ui_state.i18n, ids::BOM_STUDIO_EDIT_MPN_FROM_LIBRARY);
+        crate::diagnostics::log_warning(why.into_string());
+        return false;
+    }
+    let parts = app.bom_line_symbols(project, line);
+    if parts.is_empty() {
+        let why = t!(app.ui_state.i18n, ids::BOM_STUDIO_EDIT_NO_PARTS);
+        crate::diagnostics::log_warning(why.into_string());
+        return false;
+    }
+    // A held sheet refuses the whole line before any sheet changes.
+    for path in parts.keys() {
+        if app.refuse_if_leased(path, EditKind::Edit).is_some() {
             return false;
         }
-        match self.apply_bom_alternate(project, &ProjectBomCommand::AddAlternates { adds: keyed }) {
-            Ok(changed) => changed,
-            Err(problem) => {
-                let line = t!(
-                    self.ui_state.i18n,
-                    ids::BOM_STUDIO_ALTERNATES_REFUSED,
-                    "why" => problem.to_string()
-                );
-                crate::diagnostics::log_warning(line.into_string());
-                false
-            }
+    }
+    let count: usize = parts.values().map(BTreeSet::len).sum();
+    let by_sheet: BTreeMap<PathBuf, Vec<Command>> = parts
+        .into_iter()
+        .map(|(path, symbols)| {
+            let doc: Option<&SchematicSheet> = app
+                .document_state
+                .engines
+                .get(&path)
+                .map(|engine| engine.document());
+            let commands = symbols
+                .into_iter()
+                .map(|symbol_id| Command::SetSymbolField {
+                    symbol_id,
+                    key: field_key(
+                        doc.and_then(|d| d.symbols.iter().find(|s| s.uuid == symbol_id)),
+                        field,
+                    ),
+                    value: text.to_string(),
+                })
+                .collect();
+            (path, commands)
+        })
+        .collect();
+    let sheets = by_sheet.len();
+    if !app.apply_parameter_commands(by_sheet) {
+        return false;
+    }
+    let name = match field {
+        EditField::Mpn => ids::BOM_STUDIO_COL_MPN,
+        EditField::Supplier => ids::BOM_STUDIO_COL_SUPPLIER,
+    };
+    let name = t!(app.ui_state.i18n, name).into_string();
+    let done = t!(
+        app.ui_state.i18n,
+        ids::BOM_STUDIO_EDIT_DONE,
+        "field" => name,
+        "parts" => count,
+        "sheets" => sheets
+    );
+    crate::diagnostics::log_info(done.into_string());
+    true
+}
+
+fn bom_commit_cell(app: &mut Signex, project: ProjectId) -> Task<Message> {
+    let Some(edit) = app
+        .document_view
+        .bom_studio_tabs
+        .get(&project)
+        .and_then(|tab| tab.edit.cell.clone())
+    else {
+        return Task::none();
+    };
+    let close = |app: &mut Signex| {
+        if let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&project) {
+            tab.edit.cell = None;
+        }
+    };
+    let Some(line) = app.bom_edit_line(project, &edit.line) else {
+        close(app);
+        return Task::none();
+    };
+    let text = edit.text.trim().to_string();
+    let current = match edit.field {
+        EditField::Mpn => line.mpn.clone(),
+        EditField::Supplier => line.supplier.clone(),
+    };
+    if text == current.unwrap_or_default() {
+        close(app);
+        return Task::none();
+    }
+    if !app.bom_write_line_field(project, &line, edit.field, &text) {
+        return Task::none();
+    }
+    close(app);
+    if edit.field == EditField::Mpn
+        && let Some(next) = line_id_after_mpn(&line, &text).filter(|next| *next != line.id)
+    {
+        if let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&project) {
+            tab.selected = Some(next.clone());
+        }
+        // The approved list (and the line's overage with it) follows the
+        // MPN: a General step of its own, right after the sheet edit. A
+        // line that changes kind takes only its overage along.
+        if id_after_mpn(&line.id, &text).is_some() {
+            app.bom_follow_mpn(project, &line.id, &next);
+        } else {
+            app.bom_follow_overage(project, &line.id, &next);
+        }
+    }
+    app.request_bom_studio_build(project)
+}
+
+fn bom_add_approved(app: &mut Signex, project: ProjectId, adds: Vec<(String, String)>) -> bool {
+    let (keyed, unkeyed): (Vec<_>, Vec<_>) = adds.into_iter().partition(|(line, _)| is_keyed(line));
+    if !unkeyed.is_empty() {
+        let why = t!(app.ui_state.i18n, ids::BOM_STUDIO_ADD_NO_KEY);
+        crate::diagnostics::log_warning(why.into_string());
+    }
+    if keyed.is_empty() {
+        return false;
+    }
+    match app.apply_bom_alternate(project, &ProjectBomCommand::AddAlternates { adds: keyed }) {
+        Ok(changed) => changed,
+        Err(problem) => {
+            let line = t!(
+                app.ui_state.i18n,
+                ids::BOM_STUDIO_ALTERNATES_REFUSED,
+                "why" => problem.to_string()
+            );
+            crate::diagnostics::log_warning(line.into_string());
+            false
         }
     }
 }

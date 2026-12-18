@@ -269,100 +269,108 @@ fn kind_token(kind: LibraryEntryKind) -> &'static str {
 impl Signex {
     /// `project_settings {document}`: every section of the project's tab.
     pub(crate) fn project_settings(&mut self, args: &CommandArgs) -> Result<Value, String> {
-        let id = self.rules_project_named(args)?;
-        let path = self
-            .document_state
-            .project_by_id(id)
-            .map(|p| p.path.display().to_string())
-            .ok_or("the project is no longer open")?;
-        let mut answer = json!({ "project": path });
-        for section in [
-            Section::Sheets,
-            Section::Variants,
-            Section::Libraries,
-            Section::Annotation,
-            Section::VersionControl,
-        ] {
-            if let (Value::Object(all), Value::Object(part)) =
-                (&mut answer, self.project_section_json(id, section))
-            {
-                all.extend(part);
-            }
-        }
-        // #2339: the Requirements section; #1178: the Fonts section.
-        for part in [
-            self.project_requirements_json(id),
-            self.project_fonts_json(id),
-        ] {
-            if let (Value::Object(all), Value::Object(part)) = (&mut answer, part) {
-                all.extend(part);
-            }
-        }
-        Ok(answer)
+        project_settings(self, args)
     }
 
     /// One section of `id` as a JSON object keyed by the section.
     fn project_section_json(&self, id: ProjectId, section: Section) -> Value {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return json!({});
-        };
-        let data = &project.data;
-        match section {
-            Section::Sheets => {
-                let sheets: Vec<Value> = data
-                    .sheets
-                    .iter()
-                    .enumerate()
-                    .map(|(index, s)| json!({ "page": index + 1, "name": s.name, "file": s.filename }))
-                    .collect();
-                json!({ "sheets": sheets })
+        project_section_json(self, id, section)
+    }
+}
+
+fn project_settings(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
+    let id = app.rules_project_named(args)?;
+    let path = app
+        .document_state
+        .project_by_id(id)
+        .map(|p| p.path.display().to_string())
+        .ok_or("the project is no longer open")?;
+    let mut answer = json!({ "project": path });
+    for section in [
+        Section::Sheets,
+        Section::Variants,
+        Section::Libraries,
+        Section::Annotation,
+        Section::VersionControl,
+    ] {
+        if let (Value::Object(all), Value::Object(part)) =
+            (&mut answer, app.project_section_json(id, section))
+        {
+            all.extend(part);
+        }
+    }
+    // #2339: the Requirements section; #1178: the Fonts section.
+    for part in [
+        app.project_requirements_json(id),
+        app.project_fonts_json(id),
+    ] {
+        if let (Value::Object(all), Value::Object(part)) = (&mut answer, part) {
+            all.extend(part);
+        }
+    }
+    Ok(answer)
+}
+
+fn project_section_json(app: &Signex, id: ProjectId, section: Section) -> Value {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return json!({});
+    };
+    let data = &project.data;
+    match section {
+        Section::Sheets => {
+            let sheets: Vec<Value> = data
+                .sheets
+                .iter()
+                .enumerate()
+                .map(|(index, s)| json!({ "page": index + 1, "name": s.name, "file": s.filename }))
+                .collect();
+            json!({ "sheets": sheets })
+        }
+        Section::Variants => json!({
+            "variants": {
+                "defined": data.variant_definitions,
+                "active": data.active_variant_name(),
+                "default": data
+                    .default_variant()
+                    .unwrap_or(signex_types::project::BASE_VARIANT),
             }
-            Section::Variants => json!({
-                "variants": {
-                    "defined": data.variant_definitions,
-                    "active": data.active_variant_name(),
-                    "default": data
-                        .default_variant()
-                        .unwrap_or(signex_types::project::BASE_VARIANT),
-                }
-            }),
-            Section::Libraries => {
-                let rows: Vec<Value> = self
-                    .project_library_rows(project)
-                    .iter()
-                    .map(|row| {
-                        json!({
-                            "name": row.name(),
-                            "path": row.stored.display().to_string(),
-                            "kind": kind_token(row.kind),
-                            "state": row.mount.token(),
-                        })
+        }),
+        Section::Libraries => {
+            let rows: Vec<Value> = app
+                .project_library_rows(project)
+                .iter()
+                .map(|row| {
+                    json!({
+                        "name": row.name(),
+                        "path": row.stored.display().to_string(),
+                        "kind": kind_token(row.kind),
+                        "state": row.mount.token(),
                     })
-                    .collect();
-                json!({ "libraries": rows })
-            }
-            Section::Annotation => {
-                let own = data.annotate_undo();
-                let effective = own.unwrap_or(self.ui_state.annotate_undo);
-                json!({
-                    "annotation": {
-                        "annotate_undo": own.map(AnnotateUndo::token),
-                        "annotate_undo_effective": effective.token(),
-                        "numbering": data.annotate_numbering().token(),
-                        "erc_rules": ErcSource::of(project).token(),
-                    }
                 })
-            }
-            Section::VersionControl => {
-                let facts = self.version_control_facts(project);
-                json!({
-                    "version_control": {
-                        "commit_on_save": data.enable_git,
-                        "repository": facts.repository.token(),
-                        "pending_commits": facts.pending,
-                    }
-                })
-            }
+                .collect();
+            json!({ "libraries": rows })
+        }
+        Section::Annotation => {
+            let own = data.annotate_undo();
+            let effective = own.unwrap_or(app.ui_state.annotate_undo);
+            json!({
+                "annotation": {
+                    "annotate_undo": own.map(AnnotateUndo::token),
+                    "annotate_undo_effective": effective.token(),
+                    "numbering": data.annotate_numbering().token(),
+                    "erc_rules": ErcSource::of(project).token(),
+                }
+            })
+        }
+        Section::VersionControl => {
+            let facts = app.version_control_facts(project);
+            json!({
+                "version_control": {
+                    "commit_on_save": data.enable_git,
+                    "repository": facts.repository.token(),
+                    "pending_commits": facts.pending,
+                }
+            })
         }
     }
 }

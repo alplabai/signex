@@ -166,21 +166,28 @@ impl Signex {
         id: &str,
         args: &CommandArgs,
     ) -> Result<Value, Translatable> {
-        let read_refused =
-            |why: String| Translatable::new(ids::LAYOUT_READ_REFUSED).arg("why", why);
-        let project = self.rules_project_named(args).map_err(read_refused)?;
-        let data = &self
-            .document_state
-            .project_by_id(project)
-            .ok_or_else(|| read_refused("the project is no longer open".to_string()))?
-            .data;
-        if id != "list_modules" {
-            return Ok(layout_answer(data));
-        }
-        let modules = data.layout.as_ref().map(|l| l.modules.as_slice());
-        Ok(json!({
-            "modules": modules_json(modules.unwrap_or_default()),
-            "unreadable": data.has_unreadable_layout(),
-        }))
+        schematic_layout_query(self, id, args)
     }
+}
+
+fn schematic_layout_query(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+) -> Result<Value, Translatable> {
+    let read_refused = |why: String| Translatable::new(ids::LAYOUT_READ_REFUSED).arg("why", why);
+    let project = app.rules_project_named(args).map_err(read_refused)?;
+    let data = &app
+        .document_state
+        .project_by_id(project)
+        .ok_or_else(|| read_refused("the project is no longer open".to_string()))?
+        .data;
+    if id != "list_modules" {
+        return Ok(layout_answer(data));
+    }
+    let modules = data.layout.as_ref().map(|l| l.modules.as_slice());
+    Ok(json!({
+        "modules": modules_json(modules.unwrap_or_default()),
+        "unreadable": data.has_unreadable_layout(),
+    }))
 }

@@ -37,21 +37,7 @@ impl Signex {
         sheet: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> CheckReport + Send + 'static {
-        let (inputs, mut notes) = self.erc_check_inputs(sheet, project);
-        let confine = self.document_read_confinement(project.map(LoadedProject::dir), sheet);
-        let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
-        let mut rule_set = json!({
-            "source": if stores_rules { "project" } else { "machine" },
-            "profile": inputs.rule_set.profile_name,
-            "sha256": inputs.rule_set.sha256,
-        });
-        if let Some(fields) = rule_set.as_object_mut() {
-            notes.extend(self.insert_rule_source(stores_rules, fields));
-        }
-        move || {
-            let report = erc_check_report(inputs, confine.as_deref(), notes);
-            report.with_rule_set(rule_set)
-        }
+        erc_check_job(self, sheet, project)
     }
 
     /// What Run ERC would read for this project, with no tab of its own: the
@@ -62,36 +48,7 @@ impl Signex {
         sheet: &Path,
         project: Option<&LoadedProject>,
     ) -> (ErcRunInputs, Vec<String>) {
-        let (overrides, pin_matrix_overrides, notes) = self.erc_rule_settings_quiet(project);
-        let rules = project.and_then(|p| p.data.rules.as_ref());
-        let inputs = ErcRunInputs {
-            open: open_sheets_snapshot(&self.document_state),
-            tab_paths: Vec::new(),
-            pages: project_pages(project),
-            root: Some(
-                project
-                    .and_then(project_root_sheet_path)
-                    .unwrap_or_else(|| sheet.to_path_buf()),
-            ),
-            project_dir: project.map(|p| p.dir().to_path_buf()),
-            overrides,
-            rule_set: self.rule_set_identity_of(project),
-            // The one config builder Run ERC and `signex-batch erc` use, so
-            // the layout rules (#3666) reach `check_erc` too.
-            config: signex_erc::project_rules::config_for(
-                project.map(|p| &p.data),
-                &pin_matrix_overrides,
-            ),
-            net_waivers: rules.map(|r| r.erc_net_waivers.clone()).unwrap_or_default(),
-            violation_waivers: rules.map(|r| r.erc_waivers.clone()).unwrap_or_default(),
-            channel_naming: project
-                .map(|p| crate::app::saved_channel_naming::SavedChannelNaming::of(&p.data))
-                .unwrap_or_default(),
-            fold: crate::app::state::project_case::fold_of(project),
-            images: self.erc_images(),
-            templates: self.ui_state.sheet_templates.set().clone(),
-        };
-        (inputs, notes)
+        erc_check_inputs(self, sheet, project)
     }
 
     /// The rule settings Run ERC uses for `project`, said nowhere: the
@@ -102,28 +59,91 @@ impl Signex {
         &self,
         project: Option<&LoadedProject>,
     ) -> QuietRuleSettings {
-        match project.and_then(|p| p.data.rules.as_ref()) {
-            Some(rules) => {
-                let resolved = signex_erc::project_rules::resolve(&rules.erc);
-                let notes = resolved
-                    .unrecognised
-                    .iter()
-                    .map(unrecognised_rule_note)
-                    .collect();
-                (resolved.severity, resolved.pin_matrix, notes)
-            }
-            None => {
-                let unreadable = project.is_some_and(|p| p.data.has_unreadable_rules());
-                let notes = unreadable
-                    .then(|| self.unreadable_rules_note())
-                    .into_iter()
-                    .collect();
-                (
-                    self.document_state.machine_rules.severity.clone(),
-                    self.document_state.machine_rules.pin_matrix.clone(),
-                    notes,
-                )
-            }
+        erc_rule_settings_quiet(self, project)
+    }
+}
+
+fn erc_check_job(
+    app: &Signex,
+    sheet: &Path,
+    project: Option<&LoadedProject>,
+) -> impl FnOnce() -> CheckReport + Send + 'static {
+    let (inputs, mut notes) = app.erc_check_inputs(sheet, project);
+    let confine = app.document_read_confinement(project.map(LoadedProject::dir), sheet);
+    let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
+    let mut rule_set = json!({
+        "source": if stores_rules { "project" } else { "machine" },
+        "profile": inputs.rule_set.profile_name,
+        "sha256": inputs.rule_set.sha256,
+    });
+    if let Some(fields) = rule_set.as_object_mut() {
+        notes.extend(app.insert_rule_source(stores_rules, fields));
+    }
+    move || {
+        let report = erc_check_report(inputs, confine.as_deref(), notes);
+        report.with_rule_set(rule_set)
+    }
+}
+
+fn erc_check_inputs(
+    app: &Signex,
+    sheet: &Path,
+    project: Option<&LoadedProject>,
+) -> (ErcRunInputs, Vec<String>) {
+    let (overrides, pin_matrix_overrides, notes) = app.erc_rule_settings_quiet(project);
+    let rules = project.and_then(|p| p.data.rules.as_ref());
+    let inputs = ErcRunInputs {
+        open: open_sheets_snapshot(&app.document_state),
+        tab_paths: Vec::new(),
+        pages: project_pages(project),
+        root: Some(
+            project
+                .and_then(project_root_sheet_path)
+                .unwrap_or_else(|| sheet.to_path_buf()),
+        ),
+        project_dir: project.map(|p| p.dir().to_path_buf()),
+        overrides,
+        rule_set: app.rule_set_identity_of(project),
+        // The one config builder Run ERC and `signex-batch erc` use, so
+        // the layout rules (#3666) reach `check_erc` too.
+        config: signex_erc::project_rules::config_for(
+            project.map(|p| &p.data),
+            &pin_matrix_overrides,
+        ),
+        net_waivers: rules.map(|r| r.erc_net_waivers.clone()).unwrap_or_default(),
+        violation_waivers: rules.map(|r| r.erc_waivers.clone()).unwrap_or_default(),
+        channel_naming: project
+            .map(|p| crate::app::saved_channel_naming::SavedChannelNaming::of(&p.data))
+            .unwrap_or_default(),
+        fold: crate::app::state::project_case::fold_of(project),
+        images: app.erc_images(),
+        templates: app.ui_state.sheet_templates.set().clone(),
+    };
+    (inputs, notes)
+}
+
+fn erc_rule_settings_quiet(app: &Signex, project: Option<&LoadedProject>) -> QuietRuleSettings {
+    match project.and_then(|p| p.data.rules.as_ref()) {
+        Some(rules) => {
+            let resolved = signex_erc::project_rules::resolve(&rules.erc);
+            let notes = resolved
+                .unrecognised
+                .iter()
+                .map(unrecognised_rule_note)
+                .collect();
+            (resolved.severity, resolved.pin_matrix, notes)
+        }
+        None => {
+            let unreadable = project.is_some_and(|p| p.data.has_unreadable_rules());
+            let notes = unreadable
+                .then(|| app.unreadable_rules_note())
+                .into_iter()
+                .collect();
+            (
+                app.document_state.machine_rules.severity.clone(),
+                app.document_state.machine_rules.pin_matrix.clone(),
+                notes,
+            )
         }
     }
 }

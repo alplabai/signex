@@ -46,7 +46,7 @@ fn target(app: &Signex, command: &'static str, args: &CommandArgs) -> Result<Tar
     let Some(part) = operand_str(args, "part") else {
         return Err(needs(command, "part"));
     };
-    let library = app.open_library_named(named).map_err(refused)?;
+    let library = app.open_library_named(named, args).map_err(refused)?;
     let (table, row) = library_row(library, part).map_err(refused)?;
     Ok(Target {
         command,
@@ -102,7 +102,7 @@ pub(super) fn library_add_row(app: &mut Signex, args: &CommandArgs) -> Ran {
             .unwrap_or("library");
         return needs(ID, missing);
     };
-    let library = match app.open_library_named(named) {
+    let library = match app.open_library_named(named, args) {
         Ok(library) => library.root.clone(),
         Err(reason) => return refused(reason),
     };

@@ -1438,7 +1438,10 @@ the gear on the project's card at the top of the panel), then pick a
 component class, for example a diode is `D` under IEEE 315 and `V` under DIN
 40719-2. Power ports and flags keep their `#` references, and a class the
 standard does not name (such as Generic, or a crystal under EN IEC 81346-2)
-uses the symbol's own letters. EN IEC 81346-2 uses its single-letter main
+uses the symbol's own letters. Annotate does not number a power port, so one
+placed in Signex keeps the literal reference `#PWR?` and appears in the
+netlist listing as `#PWR?.1` on its net; that is not a part left
+unannotated. EN IEC 81346-2 uses its single-letter main
 classes. EN IEC 81346-2 (full codes) uses the three-letter class codes, for
 example `QAC` for a transistor, and each code is numbered on its own
 (`QAC1`, `QAC2`). The project stores `QAC1`; the schematic and PCB canvases,

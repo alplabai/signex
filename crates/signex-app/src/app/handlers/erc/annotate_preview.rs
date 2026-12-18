@@ -479,28 +479,13 @@ fn fingerprint(state: &crate::app::state::DocumentState) -> u64 {
 impl Signex {
     /// Symbols the Annotate dialog lists - what All On / All Off act on.
     pub(crate) fn annotate_preview_uuids(&self) -> Vec<uuid::Uuid> {
-        self.ui_state
-            .annotate_preview
-            .entries
-            .iter()
-            .map(|e| e.uuid)
-            .collect()
+        annotate_preview_uuids(self)
     }
 
     /// Re-derive the rows from the cached sheets and the current lock set.
     /// CPU only; called when locks change or a load lands.
     pub(crate) fn recompute_annotate_entries(&mut self) {
-        let cache = &mut self.ui_state.annotate_preview;
-        let proposed = compute_entries(
-            &cache.sheets,
-            &self.ui_state.annotate_locked,
-            self.ui_state.annotate_order,
-            &self.ui_state.annotate_session.unticked,
-        );
-        cache.entries = proposed.entries;
-        cache.starts = proposed.starts;
-        cache.numbering_problem = proposed.numbering_problem;
-        cache.examples = proposed.examples;
+        recompute_annotate_entries(self)
     }
 
     /// Forget the cached sheets so the next refresh reloads them (dialog
@@ -509,89 +494,30 @@ impl Signex {
     /// The rows go too: All Off / lock-all act on the listed uuids, so stale
     /// rows would leave symbols placed since the last load unlocked.
     pub(crate) fn invalidate_annotate_preview(&mut self) {
-        let cache = &mut self.ui_state.annotate_preview;
-        cache.fingerprint = None;
-        cache.sheets = Arc::default();
-        cache.entries.clear();
-        cache.starts.clear();
-        cache.numbering_problem = None;
-        cache.examples.clear();
+        invalidate_annotate_preview(self)
     }
 
     /// The dialog is open and its rows are being reloaded - lock-all and Run
     /// must wait, or they act on a list that no longer matches the project.
     pub(crate) fn annotate_preview_is_loading(&self) -> bool {
-        self.ui_state.annotate_dialog_open && self.ui_state.annotate_preview.loading
+        annotate_preview_is_loading(self)
     }
 
     /// Capture the load's inputs from live state (memory only, no IO).
     fn preview_inputs(&self) -> AnnotatePreviewInputs {
-        let ds = &self.document_state;
-        AnnotatePreviewInputs {
-            open: project_sheets::open_sheets_snapshot(ds),
-            pages: project_sheets::declared_pages(ds),
-            root: ds
-                .active_path
-                .clone()
-                .map(|active| project_sheets::resolve_netlist_root(ds).unwrap_or(active)),
-            fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
-            project_dir: ds
-                .active_document_project()
-                .map(|project| project.dir().to_path_buf()),
-            active_path: ds.active_path.clone(),
-            active_doc: ds.active_engine().map(|e| e.document().clone()),
-            tab_titles: ds
-                .tabs
-                .iter()
-                .map(|t| (t.path.clone(), t.title.clone()))
-                .collect(),
-            scheme: numbering_scheme(ds),
-            project_name: ds
-                .active_document_project()
-                .map(|project| project.data.name.clone())
-                .unwrap_or_default(),
-            sheet_prefixes: StoredSheetPrefixes::of(ds),
-        }
+        preview_inputs(self)
     }
 
     /// If the dialog (or the reset confirm, which counts its scope) is open
     /// and the cache no longer matches the documents, claim a new generation
     /// and return the inputs for a reload.
     fn begin_annotate_preview_load(&mut self) -> Option<(u64, AnnotatePreviewInputs)> {
-        if !(self.ui_state.annotate_dialog_open || self.ui_state.annotate_reset_confirm) {
-            return None;
-        }
-        let fp = fingerprint(&self.document_state);
-        if self.ui_state.annotate_preview.fingerprint == Some(fp) {
-            return None;
-        }
-        let inputs = self.preview_inputs();
-        let cache = &mut self.ui_state.annotate_preview;
-        cache.generation += 1;
-        cache.fingerprint = Some(fp);
-        cache.loading = true;
-        cache.load_failed = false;
-        Some((cache.generation, inputs))
+        begin_annotate_preview_load(self)
     }
 
     /// Reload the preview's sheets off the UI thread when they are stale.
     pub(crate) fn refresh_annotate_preview(&mut self) -> Task<Message> {
-        let Some((generation, inputs)) = self.begin_annotate_preview_load() else {
-            return Task::none();
-        };
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || load_preview_sheets(inputs))
-                    .await
-                    .map_err(|e| format!("Annotate preview worker failed: {e}"))
-            },
-            move |result| {
-                Message::Annotate(AnnotateMsg::PreviewLoaded {
-                    generation,
-                    result: Arc::new(result),
-                })
-            },
-        )
+        refresh_annotate_preview(self)
     }
 
     /// Apply a finished load - unless a newer one superseded it.
@@ -600,25 +526,7 @@ impl Signex {
         generation: u64,
         result: &Result<AnnotatePreviewLoad, String>,
     ) {
-        if generation != self.ui_state.annotate_preview.generation {
-            return;
-        }
-        self.ui_state.annotate_preview.loading = false;
-        match result {
-            Ok(load) => {
-                for warning in &load.warnings {
-                    crate::diagnostics::log_warning(warning);
-                }
-                self.ui_state.annotate_preview.sheets = Arc::clone(&load.sheets);
-                self.recompute_annotate_entries();
-            }
-            Err(why) => {
-                crate::diagnostics::log_warning(format!("Annotate preview failed: {why}"));
-                // Not remembered as loaded: the next refresh retries.
-                self.invalidate_annotate_preview();
-                self.ui_state.annotate_preview.load_failed = true;
-            }
-        }
+        handle_annotate_preview_loaded(self, generation, result)
     }
 
     /// Synchronous load + derive, for tests.
@@ -632,6 +540,134 @@ impl Signex {
             &self.ui_state.annotate_session.unticked,
         )
         .entries
+    }
+}
+
+fn annotate_preview_uuids(app: &Signex) -> Vec<uuid::Uuid> {
+    app.ui_state
+        .annotate_preview
+        .entries
+        .iter()
+        .map(|e| e.uuid)
+        .collect()
+}
+
+fn recompute_annotate_entries(app: &mut Signex) {
+    let cache = &mut app.ui_state.annotate_preview;
+    let proposed = compute_entries(
+        &cache.sheets,
+        &app.ui_state.annotate_locked,
+        app.ui_state.annotate_order,
+        &app.ui_state.annotate_session.unticked,
+    );
+    cache.entries = proposed.entries;
+    cache.starts = proposed.starts;
+    cache.numbering_problem = proposed.numbering_problem;
+    cache.examples = proposed.examples;
+}
+
+fn invalidate_annotate_preview(app: &mut Signex) {
+    let cache = &mut app.ui_state.annotate_preview;
+    cache.fingerprint = None;
+    cache.sheets = Arc::default();
+    cache.entries.clear();
+    cache.starts.clear();
+    cache.numbering_problem = None;
+    cache.examples.clear();
+}
+
+fn annotate_preview_is_loading(app: &Signex) -> bool {
+    app.ui_state.annotate_dialog_open && app.ui_state.annotate_preview.loading
+}
+
+fn preview_inputs(app: &Signex) -> AnnotatePreviewInputs {
+    let ds = &app.document_state;
+    AnnotatePreviewInputs {
+        open: project_sheets::open_sheets_snapshot(ds),
+        pages: project_sheets::declared_pages(ds),
+        root: ds
+            .active_path
+            .clone()
+            .map(|active| project_sheets::resolve_netlist_root(ds).unwrap_or(active)),
+        fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
+        project_dir: ds
+            .active_document_project()
+            .map(|project| project.dir().to_path_buf()),
+        active_path: ds.active_path.clone(),
+        active_doc: ds.active_engine().map(|e| e.document().clone()),
+        tab_titles: ds
+            .tabs
+            .iter()
+            .map(|t| (t.path.clone(), t.title.clone()))
+            .collect(),
+        scheme: numbering_scheme(ds),
+        project_name: ds
+            .active_document_project()
+            .map(|project| project.data.name.clone())
+            .unwrap_or_default(),
+        sheet_prefixes: StoredSheetPrefixes::of(ds),
+    }
+}
+
+fn begin_annotate_preview_load(app: &mut Signex) -> Option<(u64, AnnotatePreviewInputs)> {
+    if !(app.ui_state.annotate_dialog_open || app.ui_state.annotate_reset_confirm) {
+        return None;
+    }
+    let fp = fingerprint(&app.document_state);
+    if app.ui_state.annotate_preview.fingerprint == Some(fp) {
+        return None;
+    }
+    let inputs = app.preview_inputs();
+    let cache = &mut app.ui_state.annotate_preview;
+    cache.generation += 1;
+    cache.fingerprint = Some(fp);
+    cache.loading = true;
+    cache.load_failed = false;
+    Some((cache.generation, inputs))
+}
+
+fn refresh_annotate_preview(app: &mut Signex) -> Task<Message> {
+    let Some((generation, inputs)) = app.begin_annotate_preview_load() else {
+        return Task::none();
+    };
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || load_preview_sheets(inputs))
+                .await
+                .map_err(|e| format!("Annotate preview worker failed: {e}"))
+        },
+        move |result| {
+            Message::Annotate(AnnotateMsg::PreviewLoaded {
+                generation,
+                result: Arc::new(result),
+            })
+        },
+    )
+}
+
+fn handle_annotate_preview_loaded(
+    app: &mut Signex,
+    generation: u64,
+    result: &Result<AnnotatePreviewLoad, String>,
+) {
+    if generation != app.ui_state.annotate_preview.generation {
+        return;
+    }
+    app.ui_state.annotate_preview.loading = false;
+    match result {
+        Ok(load) => {
+            for warning in &load.warnings {
+                crate::diagnostics::log_warning(warning);
+            }
+            app.ui_state.annotate_preview.sheets = Arc::clone(&load.sheets);
+            app.recompute_annotate_entries();
+        }
+        Err(why) => {
+            crate::diagnostics::log_warning(format!("Annotate preview failed: {why}"));
+            // Not remembered as loaded: the next refresh retries.
+            app.invalidate_annotate_preview();
+            app.ui_state.annotate_preview.load_failed = true;
+        }
     }
 }
 
