@@ -29,7 +29,10 @@
 #     <ref>'s baseline; a total above the lower of <ref>'s baseline line and
 #     the total this census finds on <ref>'s tree (`--base-run`), so slack a
 #     shrink left in the baseline is no room for new calls (the functions
-#     whose count rose against <ref> are named); and a hit on a line this
+#     whose count rose against <ref> are named; the base run counts <ref>'s
+#     tree with this change's shell-own.txt, as IO_CENSUS_SHELL_OWN below,
+#     so a scope change that counts IO the base already had is no growth);
+#     and a hit on a line this
 #     change added or modified (ADR-0006: an edited IO site moves behind a
 #     port). An added line is a move, not an edit, only when it pairs 1:1
 #     (same text, only indentation and trailing whitespace ignored, the
@@ -117,6 +120,9 @@
 #        scripts/check_io_census.sh --tree-key         # the key the lint facts must carry
 #        scripts/check_io_census.sh --crate-keys       # a key per crates/ folder and @global (collect_facts.sh --reuse)
 # IO_CENSUS_REQUIRED_RUNS: the runs --no-growth needs (default: all four).
+# IO_CENSUS_SHELL_OWN=<file>: read the shell-own list from <file> (another
+# tree's) instead; a path it lists that this tree lacks is no error. The
+# --no-growth base run and the base's facts (--io-names) use the head's list.
 # --hits, --io-names and --tree-key need no facts.
 # The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
 # bans over the DOMAIN crates and fails on any banned call the census does not
@@ -173,7 +179,7 @@ LAUNCH_ADAPTER="crates/signex-app/src/io_ports/native.rs"
 export LC_ALL=C
 
 # The facts files may be named relative to the caller's folder.
-for var in IO_CENSUS_FACTS IO_CENSUS_BASE_FACTS; do
+for var in IO_CENSUS_FACTS IO_CENSUS_BASE_FACTS IO_CENSUS_SHELL_OWN; do
   if [[ -n "${!var:-}" && "${!var}" != /* && ! "${!var}" =~ ^[A-Za-z]: ]]; then
     printf -v "$var" '%s' "$PWD/${!var}"
   fi
@@ -305,9 +311,11 @@ if [[ "$mode" == crate-keys ]]; then
   exit 0
 fi
 [[ -f "$SHELL_OWN" ]] || stop "no $SHELL_OWN under $ROOT."
+own_list="${IO_CENSUS_SHELL_OWN:-$PWD/$SHELL_OWN}"
+[[ -f "$own_list" ]] || stop "IO_CENSUS_SHELL_OWN=$own_list is not a file."
 
 # ---- shell-own paths: `<path>` lines, each group under a what/evidence/principle block.
-shell_own="$(tr -d '\r' < "$SHELL_OWN" | awk -v file="$SHELL_OWN" '
+shell_own="$(tr -d '\r' < "$own_list" | awk -v file="$SHELL_OWN" '
   /^[[:space:]]*#/ { if (paths) block = ""; paths = 0; block = block " " $0; next }
   /^[[:space:]]*$/ { block = ""; paths = 0; next }
   {
@@ -321,7 +329,8 @@ fail() { printf 'IO census: FAIL — %s\n' "$*"; status=1; }
 while IFS=$'\t' read -r tag rest; do
   case "$tag" in
     BAD) fail "$rest" ;;
-    PATH) [[ -e "$rest" ]] || fail "$SHELL_OWN lists $rest, which does not exist; delete the line." ;;
+    # Another tree's list may name paths this tree lacks.
+    PATH) [[ -e "$rest" || -n "${IO_CENSUS_SHELL_OWN:-}" ]] || fail "$SHELL_OWN lists $rest, which does not exist; delete the line." ;;
   esac
 done <<<"$shell_own"
 own_paths="$(awk -F'\t' '$1 == "PATH" { print $2 }' <<<"$shell_own")"
@@ -856,7 +865,7 @@ fresh="$(awk -F'\t' -v key="$key_now" '
 case "$fresh" in
   NONE) stop "$FACTS holds no lint run (no meta line); collect it with scripts/io-census/collect_facts.sh." ;;
   STALE*) stop "the lint facts in $FACTS come from another tree (runs:${fresh#STALE}); collect them again with scripts/io-census/collect_facts.sh." ;;
-  NAMES*) stop "the lint facts in $FACTS were collected without these IO function names, so their calls are missing:${fresh#NAMES}; collect them again with scripts/io-census/collect_facts.sh." ;;
+  NAMES*) stop "the lint facts in $FACTS were collected without these IO function names, so their calls are missing:${fresh#NAMES}; collect them again with scripts/io-census/collect_facts.sh${IO_CENSUS_SHELL_OWN:+ (with IO_CENSUS_SHELL_OWN=$IO_CENSUS_SHELL_OWN, the list this run counts with)}." ;;
 esac
 # Each OS compiles its own cfg(target_os) code, and the cell worker is a
 # workspace of its own: the facts are complete only with every run.
@@ -1086,11 +1095,12 @@ unpack_base() {
   base_tree="$(mktemp -d)"
   unpack_tree "$growth_ref" "$base_tree" || stop "--no-growth: could not unpack $growth_ref's tree."
 }
-# base_run <args..>: this census, with this script's rules, on <ref>'s tree.
+# base_run <args..>: this census, with this script's rules and this change's
+# shell-own list (like with like, #3999), on <ref>'s tree.
 # Its stdout goes to $base_out; on failure it and stderr are printed.
 base_run() {
   unpack_base
-  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
+  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
     awk 'NF { print "    " $0 }' - "$base_tree/.census-stderr" <<<"$base_out"
     return 1
   fi
@@ -1151,7 +1161,7 @@ $(diff_counts "$cap" "$found")" | sort -u)"
     if [[ -n "$grown_keys" ]]; then
       unpack_base
       # Only a missing list is an error here.
-      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
+      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
         >"$base_tree/.census-stderr" 2>&1 || true
       if [[ ! -f "$base_tree/.census-report" ]]; then
         echo "IO census: the census could not list $growth_ref's functions, so the growth above is not named per function:"
@@ -1189,7 +1199,7 @@ $report" | sort -u)"
         "$SHELL_OWN" "$ADAPTER_USERS" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/io-census/collect_facts.sh scripts/check_io_census.sh scripts/signex-impl-bodies.yml dylint.toml tools/dylint \
       | awk '{ print "    " $0 }')" || stop "git diff against $growth_ref failed."
     if [[ -n "$scope_changes" ]]; then
-      echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO:"
+      echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO ($growth_ref is counted with this change's $SHELL_OWN):"
       printf '%s\n' "$scope_changes"
       git -c core.quotepath=false diff -U0 --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- "$SHELL_OWN" \
         | awk '/^[-+][^-+#]/ { print "    shell-own path " (substr($0, 1, 1) == "+" ? "added: " : "removed: ") substr($0, 2) }'

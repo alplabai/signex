@@ -24,6 +24,8 @@
 #                  Any doubt (another OS, a missing run, @global moved, no
 #                  keys) means a full run; never a match by name.
 # IO_CENSUS_ROOT=<dir> lints another tree.
+# IO_CENSUS_SHELL_OWN=<file> takes the names under another tree's shell-own
+# list: a --no-growth base's facts need the head's list (#3999).
 # Needs cargo-dylint and dylint-link (`cargo install cargo-dylint dylint-link`).
 set -euo pipefail
 
