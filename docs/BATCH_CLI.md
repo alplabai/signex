@@ -74,14 +74,15 @@ In detail:
   says what is missing. Neither `--fail-on` nor a waiver turns an incomplete
   result into exit 0: they decide which findings fail the run, not whether
   the run covered the design. In an `outjob`, a whole output does not mask an
-  incomplete one.
+  incomplete one, and an enabled, ticked output of a kind this Signex does not
+  know is incomplete too (the others are still made).
 - **1, refused:** an export was refused and nothing was written (for
-  `outjob`: a kind it does not write, Validate stopping, an output that cannot
+  `outjob`: `step` or `assembly_pdf`, Validate stopping, an output that cannot
   be made).
 - **2:** a usage error, a project that cannot be read, or a file that cannot
-  be written (for `outjob`: a job that cannot be read, `clear_folder`, or a
-  target folder the run will not write to). A partial result that cannot be
-  written exits 2, not 1: the write failure wins.
+  be written (for `outjob`: a job that cannot be read or has no enabled output,
+  `clear_folder`, or a target folder the run will not write to). A partial
+  result that cannot be written exits 2, not 1: the write failure wins.
 
 CI scripts can test these numbers; they are part of the contract.
 
@@ -176,9 +177,10 @@ An `outjob` output has the gaps of its direct command: a `schematic_pdf` or
 `schematic_png` output those of `pdf` (an Export Job prints every page), a
 `bom` output those of `bom` (the job's BOM writes no computed column). A
 netlist with a hole is refused as before, and a board output is made from the
-saved board, not the sheets. The run exits 1 when any output it made has a
-gap, even when the others are whole; the last line names each output and its
-gaps. An output the profile does not tick, a disabled output and the job's
+saved board, not the sheets. An enabled, ticked output of a kind this Signex
+does not know is a gap too (`<name>: kind '<kind>' is not written by this
+Signex`, see "outjob"). The run exits 1 when any output has a gap, even when
+the others are whole; the last line names each output and its gaps. An output the profile does not tick, a disabled output and the job's
 variant are not asked for and are no gap. With Validate on, an unread sheet
 is an ERC error (#3887), so the run stops at Validate as before.
 
@@ -343,9 +345,19 @@ size an Export Job reads, and never written: the run keeps no history record.
 
 - **Plan.** The job's default profile (or, with none, every enabled output),
   its variant, and the profile's naming, folder, Validate policy and
-  packaging, from `OutputJob::run_plan`, the function the app's run calls. An
-  output of a kind this Signex does not know is skipped and listed in the
-  report, as the app does.
+  packaging, from `OutputJob::run_plan_listing_unknown`, the app's
+  `run_plan` but for one case (below). An enabled, ticked output of a kind
+  this Signex does not know is skipped and listed in the report, as the app
+  does, and is a gap of the run (#4014, Hakan 2026-12-18): standard error
+  says `Export Job: output '<name>' is of kind '<kind>', which this Signex
+  does not write; it was left out`, the JSON report lists it in `skipped`
+  and, with its kind, in `skipped_kinds` (`[{"name": ..., "kind": ...}]`,
+  absent when empty), the other outputs are made, and the run exits 1. A job
+  whose enabled outputs are all of such kinds makes no folder, writes
+  nothing and exits 1 (the app's `run_plan` refuses it as a job with no
+  enabled output; the app is unchanged). A job with no enabled output at
+  all, or a profile that ticks none, stays exit 2. A disabled output or one
+  the profile does not tick, of any kind, does not change the result.
 - **Outputs.** `schematic_pdf`, `schematic_png`, `bom` and `netlist`, made by
   `signex_output::job` over the scope the other subcommands use, so a BOM or
   netlist is the one `bom` or `netlist` writes (a BOM's format follows its
@@ -454,7 +466,9 @@ What it refuses, with nothing written:
 
 `--format json` prints the `JobReport` the app answers `run_output_job` with
 (job, folder, variant, outputs with their files, skipped, warnings, profile,
-checks, zip); `text` prints the same as lines. Notes go to standard error.
+checks, zip), plus `skipped_kinds` when an output of an unknown kind was
+skipped (batch fills it; the app's answer leaves it out); `text` prints the
+same as lines. Notes go to standard error.
 A run whose outputs are all written and one of them is incomplete exits 1,
 with the report on standard output and the `Export Job: incomplete result,
 exit 1: ...` line last on standard error (see "Incomplete results").

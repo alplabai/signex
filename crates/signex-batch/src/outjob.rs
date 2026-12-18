@@ -19,7 +19,8 @@
 //!
 //! Exit codes: 0 written and whole; 1 a refusal that wrote nothing (a kind
 //! not written, Validate stopping, an output that cannot be made), or every
-//! file written and an output incomplete (`gaps.rs`, #4014); 2 a job or
+//! file written and an output incomplete or of a kind this build does not
+//! know (`gaps.rs`, #4014); 2 a job with no enabled output, a job or
 //! project that cannot be read (its board included), a target the run will not
 //! write to, or a write that fails
 //! part way (the files written stay, are listed, and the folder is said to be
@@ -145,12 +146,19 @@ fn execute(
         checks: checks.as_ref().map(ValidateOutcome::counts),
         zip,
         removed: Vec::new(),
+        skipped_kinds: job.skipped_kinds.clone(),
     };
     // An output with a gap fails the run however many others are whole
     // (#4014). Said before the write, as `pdf` and `bom` say it: a write that
     // fails still exits 2.
     let gaps: Vec<&str> = gaps.iter().map(String::as_str).collect();
     let status = status_with_gaps(ExitStatus::Clean, &gaps, "Export Job", &mut notes);
+    // Every enabled output is of a kind this build does not know: nothing to
+    // write, so no folder is made (#4014).
+    if job.run.plan.outputs.is_empty() {
+        let report = report_of(&job.target, Vec::new(), None, warnings);
+        return Ok(report::finished(args.format, &report, status, notes));
+    }
     let packaged = match package::write(files, &job, &scope.project.dir, made, &groups) {
         Ok(packaged) => packaged,
         Err(failure) => {

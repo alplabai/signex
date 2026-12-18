@@ -73,14 +73,40 @@ pub(super) struct Built {
 }
 
 /// What an output of `kind` leaves out of the design, computed as the direct
-/// command of that kind computes it. A netlist with a hole is refused
-/// instead, and a board output is made from the saved board, not the sheets.
+/// command of that kind computes it. Every kind is named, so a new one does
+/// not build until it is classified.
 fn output_gaps(scope: &Scope, kind: OutputKind) -> Vec<&'static str> {
     match kind {
         OutputKind::SchematicPdf | OutputKind::SchematicPng => page_gaps(&scope.sheets),
         // The job's BOM writes no computed column, so no cell can fail.
         OutputKind::Bom => BomGaps::of_scope(&scope.sheets, &scope.issues, &scope.ctx).names(),
-        _ => Vec::new(),
+        // A netlist with a hole is refused instead (`netlist`).
+        OutputKind::Netlist => Vec::new(),
+        // Made from the saved board, not the sheets; `plan::refuse_unsupported`
+        // took the STEP model and the assembly PDF.
+        OutputKind::Gerber
+        | OutputKind::NcDrill
+        | OutputKind::PickAndPlace
+        | OutputKind::TestPoints
+        | OutputKind::Ipc2581
+        | OutputKind::Odb
+        | OutputKind::Step
+        | OutputKind::AssemblyPdf => Vec::new(),
+    }
+}
+
+/// Each enabled output of a kind this build does not know: said on
+/// standard error with its name and kind, and a gap of the run (#4014).
+fn unknown_kind_gaps(job: &Job, notes: &mut Vec<String>, gaps: &mut Vec<String>) {
+    for skipped in &job.skipped_kinds {
+        notes.push(format!(
+            "Export Job: output '{}' is of kind '{}', which this Signex does not write; it was left out",
+            skipped.name, skipped.kind
+        ));
+        gaps.push(format!(
+            "{}: kind '{}' is not written by this Signex",
+            skipped.name, skipped.kind
+        ));
     }
 }
 
@@ -141,6 +167,7 @@ pub(super) fn build(
             Err(reason) => return Err(refused(notes.clone(), reason)),
         }
     }
+    unknown_kind_gaps(job, notes, &mut built.gaps);
     Ok(built)
 }
 

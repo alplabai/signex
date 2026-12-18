@@ -136,6 +136,109 @@ fn a_whole_output_does_not_mask_a_partial_one() {
     assert!(files.get("/work/p/out/doc.pdf").is_some());
 }
 
+/// The same with the partial PDF first and the whole output last: a later
+/// whole output does not clear an earlier gap.
+#[test]
+fn a_whole_output_after_a_partial_one_does_not_mask_it() {
+    let text = job_text(
+        "",
+        &[PDF, GERBER],
+        Some(("\"Doc\", \"Fab\"", "validate = false\n")),
+    );
+    let files = partial_sheets_whole_board(&text);
+
+    let outcome = run_hier(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(outcome.stderr.last().map(String::as_str), Some(DOC_SHORT));
+    let report: Value = serde_json::from_slice(&outcome.stdout).expect("the report is JSON");
+    assert_eq!(report["outputs"][0]["name"], "Doc", "{report}");
+    assert_eq!(report["outputs"][1]["name"], "Fab", "{report}");
+}
+
+/// Two partial outputs are both named on the last line, in the job's order.
+#[test]
+fn two_partial_outputs_are_both_named() {
+    let text = job_text(
+        "",
+        &[PDF, BOM],
+        Some(("\"Doc\", \"Parts\"", "validate = false\n")),
+    );
+    let files = hier_without_stage().with(JOB, text);
+
+    let outcome = run_hier(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(
+        outcome.stderr.last().map(String::as_str),
+        Some(
+            "Export Job: incomplete result, exit 1: Doc: a sheet of the project was not read; \
+             Parts: a sheet of the project was not read; \
+             Parts: the netlist the BOM is built from is incomplete"
+        )
+    );
+}
+
+/// A partial job whose second write fails part way exits 2: the write
+/// failure wins over the gap, which is still said.
+#[test]
+fn a_partial_job_whose_second_write_fails_exits_two() {
+    let text = job_text(
+        "",
+        &[PDF, BOM],
+        Some(("\"Doc\", \"Parts\"", "validate = false\n")),
+    );
+    let files = hier_without_stage().with(JOB, text).failing_write_after(1);
+
+    let outcome = run_hier(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    assert_eq!(files.written().len(), 1, "{:?}", files.written());
+    let said = stderr(&outcome);
+    assert!(said.contains("left partly written"), "{said}");
+    assert!(
+        said.contains("Export Job: incomplete result, exit 1: Doc:"),
+        "{said}"
+    );
+    let report: Value = serde_json::from_slice(&outcome.stdout).expect("the report is JSON");
+    assert_eq!(report["stopped"]["at"], "package", "{report}");
+}
+
+/// With Validate on and `stop`, a job mixing a whole board output and a
+/// partial PDF stops at Validate on the unread sheet and writes nothing.
+#[test]
+fn a_mixed_partial_job_with_validate_on_stops_at_validate() {
+    let text = job_text(
+        "",
+        &[GERBER, PDF],
+        Some((
+            "\"Fab\", \"Doc\"",
+            "validate = true\non_errors = \"stop\"\n",
+        )),
+    );
+    let files = partial_sheets_whole_board(&text);
+
+    let outcome = run_hier(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert!(stderr(&outcome).contains("stopped at validate"));
+    nothing_written(&files);
+}
+
+/// The netlist of a project short of a sheet has a hole, so it is refused
+/// as before: exit 1, nothing written.
+#[test]
+fn a_netlist_of_a_partial_project_is_refused() {
+    let text = job_text("", &[NET], None);
+    let files = hier_without_stage().with(JOB, text);
+
+    let outcome = run_hier(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert!(outcome.stdout.is_empty());
+    nothing_written(&files);
+}
+
 /// An output the profile does not tick is not asked for, so its gap is not
 /// the run's: the same project with the PDF left out exits 0.
 #[test]

@@ -82,9 +82,10 @@ pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles, read: ProjectRea
     // pages that exist are printed, and the run exits 1 (#4014). `current`
     // prints the root alone, which an unread sheet cannot be.
     notes.extend(stitch_notes(&scope));
-    let gaps = match matches!(range, PageRange::Current) {
-        true => Vec::new(),
-        false => page_gaps(&scope.sheets),
+    let gaps = if matches!(range, PageRange::Current) {
+        Vec::new()
+    } else {
+        page_gaps(&scope.sheets)
     };
     let Scope {
         project,

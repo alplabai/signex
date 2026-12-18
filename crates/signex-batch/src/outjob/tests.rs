@@ -748,15 +748,38 @@ fn a_variant_the_project_does_not_define_is_refused() {
     nothing_written(&files);
 }
 
+/// #4014: an enabled output of a kind this Signex does not know is skipped,
+/// the outputs it can make are written, its name and kind are said on
+/// standard error and in the report, and the run exits 1 as incomplete.
 #[test]
 fn an_output_of_a_kind_this_signex_does_not_know_is_skipped_and_reported() {
     let hologram = board("Holo", "hologram");
     let files = flat_with(&job_text("", &[NET, &hologram], None));
 
-    let report = json(&run_flat(&files, None));
+    let outcome = run_flat(&files, None);
 
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    let report: Value = serde_json::from_slice(&outcome.stdout).expect("the report is JSON");
     assert_eq!(report["skipped"], serde_json::json!(["Holo"]));
+    assert_eq!(
+        report["skipped_kinds"],
+        serde_json::json!([{ "name": "Holo", "kind": "hologram" }])
+    );
     assert!(files.get("/work/p/out/flat.NET").is_some());
+    assert!(
+        outcome.stderr.contains(
+            &"Export Job: output 'Holo' is of kind 'hologram', which this Signex does not write; it was left out"
+                .to_string()
+        ),
+        "{:?}",
+        outcome.stderr
+    );
+    assert_eq!(
+        outcome.stderr.last().map(String::as_str),
+        Some(
+            "Export Job: incomplete result, exit 1: Holo: kind 'hologram' is not written by this Signex"
+        )
+    );
 }
 
 #[test]
@@ -851,3 +874,6 @@ mod skipped_sheet;
 
 #[path = "incomplete_tests.rs"]
 mod incomplete;
+
+#[path = "unknown_kind_tests.rs"]
+mod unknown_kind;
