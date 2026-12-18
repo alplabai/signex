@@ -17,20 +17,28 @@ impl Signex {
         target: InputTarget,
         event: &keyboard::Event,
     ) -> Option<Message> {
-        let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
-            return None;
-        };
-        let state = self.ui_state.grid_properties.as_ref()?;
-        let shown_here = if self.modal_detached(ModalId::GridProperties) {
-            target == InputTarget::DetachedModal(ModalId::GridProperties)
-        } else {
-            target.paints_overlay_stack()
-        };
-        if !shown_here {
-            return None;
-        }
-        state
-            .preview_key_message(key, *modifiers)
-            .map(|m| Message::GridProperties(GridPropertiesMsg::PreviewLabelEdited(m)))
+        grid_properties_preview_key(self, target, event)
     }
+}
+
+fn grid_properties_preview_key(
+    app: &Signex,
+    target: InputTarget,
+    event: &keyboard::Event,
+) -> Option<Message> {
+    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        return None;
+    };
+    let state = app.ui_state.grid_properties.as_ref()?;
+    let shown_here = if app.modal_detached(ModalId::GridProperties) {
+        target == InputTarget::DetachedModal(ModalId::GridProperties)
+    } else {
+        target.paints_overlay_stack()
+    };
+    if !shown_here {
+        return None;
+    }
+    state
+        .preview_key_message(key, *modifiers)
+        .map(|m| Message::GridProperties(GridPropertiesMsg::PreviewLabelEdited(m)))
 }

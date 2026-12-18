@@ -4,10 +4,12 @@
 //! written. The STEP model and the assembly drawings are not here; they need
 //! the app's 3D and print code.
 
+use pcb_geom::FailedFill;
 use signex_types::designator::DesignatorStandard;
 use signex_types::output_job::{GerberSettings, OutputKind};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{FabOutputKinds, is_base_variant};
+use uuid::Uuid;
 
 use super::messages::{FabMessage, panel_refused_message, refused_message};
 use super::{FabError, FabExtras, FabFileKind, FabNote, FabOptions, OdbForm, check_job, generate};
@@ -68,6 +70,7 @@ pub struct Built {
 /// are checked even when no fabrication file is chosen, so a caller that
 /// goes on to make documents from [`Built::board`] has a checked board.
 pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built, BuildProblem> {
+    let pours: Vec<Uuid> = board.zones.iter().map(|zone| zone.uuid).collect();
     let board = fab_board(board, request.whole_panel)?;
     let name = check_job(&board, request.name)
         .map_err(BuildProblem::Refused)?
@@ -79,7 +82,8 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        fab_files(&board, &options, &mut files).map_err(BuildProblem::Refused)?
+        fab_files(&board, &options, &mut files)
+            .map_err(|error| BuildProblem::Refused(on_source_board(error, &pours)))?
     } else {
         Vec::new()
     };
@@ -89,6 +93,22 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
         files,
         notes,
     })
+}
+
+/// `error` naming the pours of the board itself, `pours`: a panel's copy of
+/// a pour (#2410) is named by the pour it copies, once (#4012).
+fn on_source_board(error: FabError, pours: &[Uuid]) -> FabError {
+    let FabError::PourFillsFailed(failed) = error else {
+        return error;
+    };
+    let mut named: Vec<FailedFill> = Vec::with_capacity(failed.len());
+    for mut fill in failed {
+        fill.zone = pcb_geom::panel::panel_source_uuid(pours, fill.zone).unwrap_or(fill.zone);
+        if !named.contains(&fill) {
+            named.push(fill);
+        }
+    }
+    FabError::PourFillsFailed(named)
 }
 
 /// The fabrication files of `board` into `made`; their notes.

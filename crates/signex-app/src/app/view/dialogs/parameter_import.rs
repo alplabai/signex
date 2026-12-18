@@ -47,46 +47,7 @@ fn table_row<'a>(cells: [Element<'a, Message>; 4]) -> Element<'a, Message> {
 
 impl Signex {
     pub(in crate::app::view) fn view_parameter_import_body(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.parameter_import.as_deref() else {
-            return Space::new().boxed();
-        };
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let plan = self.parameter_import_plan();
-        let count = plan.as_ref().map_or(0, |plan| plan.changes.len());
-        let body: Element<'_, Message> = match &plan {
-            Some(plan) => self.parameter_import_content(state, plan),
-            None => text(t!(
-                i18n,
-                ids::PARAMETER_IO_PREVIEW_SHEET_GONE,
-                "sheet" => shown_name(&state.sheet)
-            ))
-            .size(TS.body)
-            .boxed(),
-        };
-        // The kit card filling its own window (the native title bar has the
-        // title), the body padded by dialog_body as before, and the D5
-        // footer: Cancel, then Apply with its count.
-        let cancel = io(ParameterIoMsg::PreviewCancelled);
-        let spec = ModalSpec::new(
-            "parameter-import",
-            t!(i18n, ids::PARAMETER_IO_IMPORT_TITLE).into(),
-            ModalSize::Medium,
-            cancel.clone(),
-        )
-        .windowed(true)
-        .own_scroll()
-        .action(
-            FooterKind::Cancel,
-            t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
-            Some(cancel),
-        )
-        .action(
-            FooterKind::Primary,
-            t!(i18n, ids::PARAMETER_IO_APPLY, "count" => count).into(),
-            (count > 0).then(|| io(ParameterIoMsg::PreviewAccepted)),
-        );
-        crate::kit::modal::modal_card(tokens, spec, dialog_body(body), None)
+        view_parameter_import_body(self)
     }
 
     /// The summary, the undo note, the skipped references and the table.
@@ -95,121 +56,178 @@ impl Signex {
         state: &'a ParameterImportState,
         plan: &ImportPlan,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let r = tokens::resolve(&self.document_view.panel_ctx.tokens);
-        let sheet = shown_name(&state.sheet);
-        let mut content: Column<Element<'a, Message>> =
-            column![].spacing(SP.m).height(Length::Fill);
-        if plan.changes.is_empty() {
-            let nothing = if self.is_parameter_import_across_sheets() {
-                t!(i18n, ids::PARAMETER_IO_PREVIEW_NOTHING_ALL)
-            } else {
-                t!(i18n, ids::PARAMETER_IO_PREVIEW_NOTHING, "sheet" => sheet)
-            };
-            content = content.push(text(nothing).size(TS.body).boxed());
-        } else {
-            content = content
-                .push(
-                    text(t!(
-                        i18n,
-                        ids::PARAMETER_IO_PREVIEW_SUMMARY,
-                        "changes" => plan.changes.len(),
-                        "parts" => plan.part_count()
-                    ))
-                    .size(TS.body)
-                    .boxed(),
-                )
-                .push(
-                    text(t!(
-                        i18n,
-                        ids::PARAMETER_IO_PREVIEW_COUNTS,
-                        "added" => plan.added_count(),
-                        "changed" => plan.changed_count()
-                    ))
-                    .size(TS.caption)
-                    .color(r.ink3)
-                    .boxed(),
-                )
-                .push(
-                    text(t!(i18n, ids::PARAMETER_IO_PREVIEW_UNDO))
-                        .size(TS.caption)
-                        .color(r.ink3)
-                        .boxed(),
-                );
-        }
-        if plan.unmatched_lines > 0 {
-            content = content.push(
-                text(t!(
-                    i18n,
-                    ids::PARAMETER_IO_PREVIEW_UNMATCHED,
-                    "count" => plan.unmatched_lines,
-                    "references" => plan.unmatched.join(", ")
-                ))
-                .size(TS.caption)
-                .color(r.ink3)
-                .boxed(),
-            );
-        }
-        if !plan.changes.is_empty() {
-            content = content.push(self.parameter_import_table(&plan.changes));
-        }
-        content.boxed()
+        parameter_import_content(self, state, plan)
     }
 
     /// One line per change: the part, the parameter, its value now (or Not
     /// set) and the value Apply writes.
     fn parameter_import_table<'a>(&'a self, changes: &[ParameterChange]) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let r = tokens::resolve(tokens);
-        let head = |id: MessageId| text(t!(i18n, id)).size(TS.caption).color(r.ink4).boxed();
-        let sunken = r.sunken;
-        let header = container(table_row([
-            head(ids::PARAMETER_IO_COLUMN_PART),
-            head(ids::PARAMETER_IO_COLUMN_PARAMETER),
-            head(ids::PARAMETER_IO_COLUMN_BEFORE),
-            head(ids::PARAMETER_IO_COLUMN_AFTER),
-        ]))
-        .padding([SP.s, SP.m])
-        .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            ..container::Style::default()
-        });
-        let user = |s: &str| text(UserText::new(s.to_string())).size(TS.body);
-        let mut rows: Column<Element<'a, Message>> = column![].width(Length::Fill);
-        for change in changes {
-            let before = match &change.before {
-                Some(value) => user(value).color(r.ink3).boxed(),
-                None => text(t!(i18n, ids::PARAMETER_IO_NOT_SET))
-                    .size(TS.body)
-                    .color(r.ink4)
-                    .boxed(),
-            };
-            rows = rows.push(
-                container(table_row([
-                    user(&change.reference).boxed(),
-                    user(&change.key).boxed(),
-                    before,
-                    user(&change.after).color(r.accent_text).boxed(),
-                ]))
-                .padding([SP.xs, SP.m])
-                .boxed(),
-            );
-        }
-        container(column![
-            header,
-            scrollable(rows)
-                .direction(crate::styles::thin_vertical())
-                .style(crate::styles::scrollbar_style(tokens))
-                .height(Length::Fill),
-        ])
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .clip(true)
-        .style(crate::styles::card(tokens))
-        .boxed()
+        parameter_import_table(self, changes)
     }
+}
+
+fn view_parameter_import_body(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.parameter_import.as_deref() else {
+        return Space::new().boxed();
+    };
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let plan = app.parameter_import_plan();
+    let count = plan.as_ref().map_or(0, |plan| plan.changes.len());
+    let body: Element<'_, Message> = match &plan {
+        Some(plan) => app.parameter_import_content(state, plan),
+        None => text(t!(
+            i18n,
+            ids::PARAMETER_IO_PREVIEW_SHEET_GONE,
+            "sheet" => shown_name(&state.sheet)
+        ))
+        .size(TS.body)
+        .boxed(),
+    };
+    // The kit card filling its own window (the native title bar has the
+    // title), the body padded by dialog_body as before, and the D5
+    // footer: Cancel, then Apply with its count.
+    let cancel = io(ParameterIoMsg::PreviewCancelled);
+    let spec = ModalSpec::new(
+        "parameter-import",
+        t!(i18n, ids::PARAMETER_IO_IMPORT_TITLE).into(),
+        ModalSize::Medium,
+        cancel.clone(),
+    )
+    .windowed(true)
+    .own_scroll()
+    .action(
+        FooterKind::Cancel,
+        t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+        Some(cancel),
+    )
+    .action(
+        FooterKind::Primary,
+        t!(i18n, ids::PARAMETER_IO_APPLY, "count" => count).into(),
+        (count > 0).then(|| io(ParameterIoMsg::PreviewAccepted)),
+    );
+    crate::kit::modal::modal_card(tokens, spec, dialog_body(body), None)
+}
+
+fn parameter_import_content<'a>(
+    app: &'a Signex,
+    state: &'a ParameterImportState,
+    plan: &ImportPlan,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let r = tokens::resolve(&app.document_view.panel_ctx.tokens);
+    let sheet = shown_name(&state.sheet);
+    let mut content: Column<Element<'a, Message>> = column![].spacing(SP.m).height(Length::Fill);
+    if plan.changes.is_empty() {
+        let nothing = if app.is_parameter_import_across_sheets() {
+            t!(i18n, ids::PARAMETER_IO_PREVIEW_NOTHING_ALL)
+        } else {
+            t!(i18n, ids::PARAMETER_IO_PREVIEW_NOTHING, "sheet" => sheet)
+        };
+        content = content.push(text(nothing).size(TS.body).boxed());
+    } else {
+        content = content
+            .push(
+                text(t!(
+                    i18n,
+                    ids::PARAMETER_IO_PREVIEW_SUMMARY,
+                    "changes" => plan.changes.len(),
+                    "parts" => plan.part_count()
+                ))
+                .size(TS.body)
+                .boxed(),
+            )
+            .push(
+                text(t!(
+                    i18n,
+                    ids::PARAMETER_IO_PREVIEW_COUNTS,
+                    "added" => plan.added_count(),
+                    "changed" => plan.changed_count()
+                ))
+                .size(TS.caption)
+                .color(r.ink3)
+                .boxed(),
+            )
+            .push(
+                text(t!(i18n, ids::PARAMETER_IO_PREVIEW_UNDO))
+                    .size(TS.caption)
+                    .color(r.ink3)
+                    .boxed(),
+            );
+    }
+    if plan.unmatched_lines > 0 {
+        content = content.push(
+            text(t!(
+                i18n,
+                ids::PARAMETER_IO_PREVIEW_UNMATCHED,
+                "count" => plan.unmatched_lines,
+                "references" => plan.unmatched.join(", ")
+            ))
+            .size(TS.caption)
+            .color(r.ink3)
+            .boxed(),
+        );
+    }
+    if !plan.changes.is_empty() {
+        content = content.push(app.parameter_import_table(&plan.changes));
+    }
+    content.boxed()
+}
+
+fn parameter_import_table<'a>(
+    app: &'a Signex,
+    changes: &[ParameterChange],
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let r = tokens::resolve(tokens);
+    let head = |id: MessageId| text(t!(i18n, id)).size(TS.caption).color(r.ink4).boxed();
+    let sunken = r.sunken;
+    let header = container(table_row([
+        head(ids::PARAMETER_IO_COLUMN_PART),
+        head(ids::PARAMETER_IO_COLUMN_PARAMETER),
+        head(ids::PARAMETER_IO_COLUMN_BEFORE),
+        head(ids::PARAMETER_IO_COLUMN_AFTER),
+    ]))
+    .padding([SP.s, SP.m])
+    .width(Length::Fill)
+    .style(move |_: &Theme| container::Style {
+        background: Some(Background::Color(sunken)),
+        ..container::Style::default()
+    });
+    let user = |s: &str| text(UserText::new(s.to_string())).size(TS.body);
+    let mut rows: Column<Element<'a, Message>> = column![].width(Length::Fill);
+    for change in changes {
+        let before = match &change.before {
+            Some(value) => user(value).color(r.ink3).boxed(),
+            None => text(t!(i18n, ids::PARAMETER_IO_NOT_SET))
+                .size(TS.body)
+                .color(r.ink4)
+                .boxed(),
+        };
+        rows = rows.push(
+            container(table_row([
+                user(&change.reference).boxed(),
+                user(&change.key).boxed(),
+                before,
+                user(&change.after).color(r.accent_text).boxed(),
+            ]))
+            .padding([SP.xs, SP.m])
+            .boxed(),
+        );
+    }
+    container(column![
+        header,
+        scrollable(rows)
+            .direction(crate::styles::thin_vertical())
+            .style(crate::styles::scrollbar_style(tokens))
+            .height(Length::Fill),
+    ])
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .clip(true)
+    .style(crate::styles::card(tokens))
+    .boxed()
 }
 
 #[cfg(test)]

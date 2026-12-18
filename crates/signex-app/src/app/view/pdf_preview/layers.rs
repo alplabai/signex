@@ -29,58 +29,62 @@ pub(super) fn layer_label(layer: PdfLayer) -> MessageId {
 impl Signex {
     /// The PDF Layers section body.
     pub(super) fn view_pdf_layers<'a>(&'a self, preview: &'a PreviewState) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let look = Look::of(tokens);
-        let layers = &preview.dialog.layers;
-        let watermark_on = preview.dialog.watermark.is_on;
-
-        let mut rows: iced::widget::Column<Element<'a, Message>> =
-            column![caption(t!(i18n, ids::PDF_LAYERS_HELP), &look)]
-                .spacing(SP.xs)
-                .width(Length::Fill);
-        for layer in PdfLayer::ALL.iter().copied() {
-            let note = (layer == PdfLayer::Watermark).then(|| {
-                caption(
-                    t!(
-                        i18n,
-                        if watermark_on {
-                            ids::PDF_LAYER_WATERMARK_LOCKED
-                        } else {
-                            ids::PDF_LAYER_WATERMARK_OFF
-                        }
-                    ),
-                    &look,
-                )
-            });
-            let mut line: iced::widget::Row<Element<'a, Message>> = row![
-                container(check(
-                    t!(i18n, layer_label(layer)),
-                    layers.is_visible(layer),
-                    move |visible| PdfOptionMsg::PdfLayerVisibilityToggled(layer, visible).into(),
-                ))
-                .width(Length::Fill)
-            ]
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center);
-            if let Some(note) = note {
-                line = line.push(note);
-            }
-            rows = rows.push(gated(line.boxed(), preview.layer_row_enabled(layer), &look));
-        }
-
-        let mut body: iced::widget::Column<Element<'a, Message>> = column![switch_section(
-            t!(i18n, ids::PDF_LAYERS_SWITCH),
-            layers.is_on,
-            Message::from(PdfOptionMsg::PdfLayersToggled(!layers.is_on)),
-            rows.boxed(),
-            &look,
-        )]
-        .spacing(SP.xs)
-        .width(Length::Fill);
-        if !layers.is_on {
-            body = body.push(caption(t!(i18n, ids::PDF_LAYERS_OFF), &look));
-        }
-        body.boxed()
+        view_pdf_layers(self, preview)
     }
+}
+
+fn view_pdf_layers<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let look = Look::of(tokens);
+    let layers = &preview.dialog.layers;
+    let watermark_on = preview.dialog.watermark.is_on;
+
+    let mut rows: iced::widget::Column<Element<'a, Message>> =
+        column![caption(t!(i18n, ids::PDF_LAYERS_HELP), &look)]
+            .spacing(SP.xs)
+            .width(Length::Fill);
+    for layer in PdfLayer::ALL.iter().copied() {
+        let note = (layer == PdfLayer::Watermark).then(|| {
+            caption(
+                t!(
+                    i18n,
+                    if watermark_on {
+                        ids::PDF_LAYER_WATERMARK_LOCKED
+                    } else {
+                        ids::PDF_LAYER_WATERMARK_OFF
+                    }
+                ),
+                &look,
+            )
+        });
+        let mut line: iced::widget::Row<Element<'a, Message>> = row![
+            container(check(
+                t!(i18n, layer_label(layer)),
+                layers.is_visible(layer),
+                move |visible| PdfOptionMsg::PdfLayerVisibilityToggled(layer, visible).into(),
+            ))
+            .width(Length::Fill)
+        ]
+        .spacing(SP.m)
+        .align_y(iced::Alignment::Center);
+        if let Some(note) = note {
+            line = line.push(note);
+        }
+        rows = rows.push(gated(line.boxed(), preview.layer_row_enabled(layer), &look));
+    }
+
+    let mut body: iced::widget::Column<Element<'a, Message>> = column![switch_section(
+        t!(i18n, ids::PDF_LAYERS_SWITCH),
+        layers.is_on,
+        Message::from(PdfOptionMsg::PdfLayersToggled(!layers.is_on)),
+        rows.boxed(),
+        &look,
+    )]
+    .spacing(SP.xs)
+    .width(Length::Fill);
+    if !layers.is_on {
+        body = body.push(caption(t!(i18n, ids::PDF_LAYERS_OFF), &look));
+    }
+    body.boxed()
 }

@@ -35,51 +35,66 @@ fn ds(msg: DeviceSheetMsg) -> Message {
 
 impl Signex {
     pub(in crate::app::view) fn view_device_sheet_picker(&self) -> Element<'_, Message> {
-        let Some(picker) = self.ui_state.device_sheet.picker.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let ctx = &self.document_view.panel_ctx;
-        let i18n = self.ui_state.i18n.as_ref();
-        let body = picker_body(picker, i18n, &ctx.tokens, ctx.theme_id);
-        modal(&ctx.tokens, self.device_sheet_spec(picker), body, None)
+        view_device_sheet_picker(self)
     }
 
     /// The picker's Esc (Cancel) and Enter (Place, once a card is picked),
     /// from its own spec. `None` while it is closed.
     pub(crate) fn device_sheet_picker_keys(&self) -> Option<ModalKeys<Message>> {
-        let picker = self.ui_state.device_sheet.picker.as_ref()?;
-        Some(self.device_sheet_spec(picker).keys())
+        device_sheet_picker_keys(self)
     }
 
     fn device_sheet_spec(&self, picker: &DeviceSheetPicker) -> ModalSpec<'_, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let cancel = ds(DeviceSheetMsg::CancelRequested);
-        let place = picker
-            .picked_sheet()
-            .is_some()
-            .then(|| ds(DeviceSheetMsg::PlaceRequested));
-        let spec = ModalSpec::new(
-            "device-sheet-picker",
-            t!(i18n, ids::SHEET_SYNC_DEVICE_TITLE).into(),
-            ModalSize::Small,
-            cancel.clone(),
-        )
-        .sized(WIDTH, None)
-        .hint(t!(i18n, ids::SHEET_SYNC_DEVICE_FOOTER).into())
-        .action(
-            FooterKind::Cancel,
-            t!(i18n, ids::SHEET_SYNC_DEVICE_CANCEL).into(),
-            Some(cancel),
-        )
-        .action(
-            FooterKind::Primary,
-            t!(i18n, ids::SHEET_SYNC_DEVICE_PLACE).into(),
-            place.clone(),
-        );
-        match place {
-            Some(place) => spec.on_enter(place),
-            None => spec,
-        }
+        device_sheet_spec(self, picker)
+    }
+}
+
+fn view_device_sheet_picker(app: &Signex) -> Element<'_, Message> {
+    let Some(picker) = app.ui_state.device_sheet.picker.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let ctx = &app.document_view.panel_ctx;
+    let i18n = app.ui_state.i18n.as_ref();
+    let body = picker_body(picker, i18n, &ctx.tokens, ctx.theme_id);
+    modal(&ctx.tokens, app.device_sheet_spec(picker), body, None)
+}
+
+fn device_sheet_picker_keys(app: &Signex) -> Option<ModalKeys<Message>> {
+    let picker = app.ui_state.device_sheet.picker.as_ref()?;
+    Some(app.device_sheet_spec(picker).keys())
+}
+
+fn device_sheet_spec<'app>(
+    app: &'app Signex,
+    picker: &DeviceSheetPicker,
+) -> ModalSpec<'app, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let cancel = ds(DeviceSheetMsg::CancelRequested);
+    let place = picker
+        .picked_sheet()
+        .is_some()
+        .then(|| ds(DeviceSheetMsg::PlaceRequested));
+    let spec = ModalSpec::new(
+        "device-sheet-picker",
+        t!(i18n, ids::SHEET_SYNC_DEVICE_TITLE).into(),
+        ModalSize::Small,
+        cancel.clone(),
+    )
+    .sized(WIDTH, None)
+    .hint(t!(i18n, ids::SHEET_SYNC_DEVICE_FOOTER).into())
+    .action(
+        FooterKind::Cancel,
+        t!(i18n, ids::SHEET_SYNC_DEVICE_CANCEL).into(),
+        Some(cancel),
+    )
+    .action(
+        FooterKind::Primary,
+        t!(i18n, ids::SHEET_SYNC_DEVICE_PLACE).into(),
+        place.clone(),
+    );
+    match place {
+        Some(place) => spec.on_enter(place),
+        None => spec,
     }
 }
 

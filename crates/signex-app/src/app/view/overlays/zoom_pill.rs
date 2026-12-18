@@ -53,28 +53,12 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        if self.ui_state.main_window_id != Some(window_id) {
-            return None;
-        }
-        self.document_state
-            .engine_for_window(window_id, &self.ui_state)?;
-        let layer = iced::widget::responsive(move |size: iced::Size| {
-            let canvas = self.canvas_bounds_sized(None, (size.width, size.height));
-            let at = pill_origin(canvas);
-            // The `Translate` spans the window; only the pill may take the wheel.
-            signex_widgets::Translate::new(super::scroll_guard(self.zoom_pill(window_id)), at)
-                .boxed()
-        });
-        Some(layer.boxed())
+        canvas_zoom_pill_overlay(self, window_id)
     }
 
     /// The sheet's pill, for the canvas of `window_id`.
     fn zoom_pill(&self, window_id: iced::window::Id) -> Element<'_, Message> {
-        let zoom = self
-            .interaction_state
-            .canvas_for_window(window_id)
-            .zoom_percent();
-        self.zoom_pill_at(zoom, ZoomPillCanvas::Sheet)
+        zoom_pill(self, window_id)
     }
 
     /// The pill reading `zoom` percent on `canvas`. A board's has a plain
@@ -84,55 +68,89 @@ impl Signex {
         zoom: f64,
         canvas: ZoomPillCanvas,
     ) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let on_sheet = canvas == ZoomPillCanvas::Sheet;
-        pill(
-            tokens,
-            PillMessages {
-                zoom_out: Message::Menu(MenuMessage::ZoomOut),
-                zoom_in: Message::Menu(MenuMessage::ZoomIn),
-                fit_all: Message::CanvasEvent(crate::canvas::CanvasEvent::FitAll),
-                presets: on_sheet.then_some(Message::Ui(UiMsg::ZoomPresetsToggled)),
-            },
-            PillText {
-                readout: t!(i18n, menu_ids::ZOOM_PILL_PERCENT, "percent" => format!("{zoom:.0}"))
-                    .into(),
-                fit: t!(i18n, menu_ids::ZOOM_PILL_FIT).into(),
-                hints: [
-                    self.zoom_pill_hint(ZOOM_OUT_COMMAND),
-                    self.zoom_pill_hint(ZOOM_IN_COMMAND),
-                    on_sheet.then(|| t!(i18n, menu_ids::ZOOM_PILL_PRESETS).into()),
-                    self.zoom_pill_hint(FIT_ALL_COMMAND),
-                ],
-            },
-            on_sheet && self.interaction_state.zoom_presets_open,
-        )
+        zoom_pill_at(self, zoom, canvas)
     }
 
     /// Hover hint of a pill control: the command's menu text and, when the
     /// active shortcut profile binds it, its key ("Zoom In · Ctrl+=").
     /// `None` for an id missing from the catalog.
     pub(in crate::app::view) fn zoom_pill_hint(&self, command_id: &str) -> Option<Label<'static>> {
-        let i18n = &self.ui_state.i18n;
-        let action = t!(
-            i18n,
-            crate::command::catalog::metadata_for_str(command_id)?.menu_label_id()
-        );
-        let shortcut = self.keymap_shortcut_label(command_id);
-        if shortcut.is_empty() {
-            return Some(action.into());
-        }
-        Some(
-            t!(
-                i18n,
-                menu_ids::ZOOM_PILL_HINT,
-                "action" => action.into_string(),
-                "shortcut" => shortcut,
-            )
-            .into(),
-        )
+        zoom_pill_hint(self, command_id)
     }
+}
+
+fn canvas_zoom_pill_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Element<'_, Message>> {
+    if app.ui_state.main_window_id != Some(window_id) {
+        return None;
+    }
+    app.document_state
+        .engine_for_window(window_id, &app.ui_state)?;
+    let layer = iced::widget::responsive(move |size: iced::Size| {
+        let canvas = app.canvas_bounds_sized(None, (size.width, size.height));
+        let at = pill_origin(canvas);
+        // The `Translate` spans the window; only the pill may take the wheel.
+        signex_widgets::Translate::new(super::scroll_guard(app.zoom_pill(window_id)), at).boxed()
+    });
+    Some(layer.boxed())
+}
+
+fn zoom_pill(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
+    let zoom = app
+        .interaction_state
+        .canvas_for_window(window_id)
+        .zoom_percent();
+    app.zoom_pill_at(zoom, ZoomPillCanvas::Sheet)
+}
+
+fn zoom_pill_at(app: &Signex, zoom: f64, canvas: ZoomPillCanvas) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let on_sheet = canvas == ZoomPillCanvas::Sheet;
+    pill(
+        tokens,
+        PillMessages {
+            zoom_out: Message::Menu(MenuMessage::ZoomOut),
+            zoom_in: Message::Menu(MenuMessage::ZoomIn),
+            fit_all: Message::CanvasEvent(crate::canvas::CanvasEvent::FitAll),
+            presets: on_sheet.then_some(Message::Ui(UiMsg::ZoomPresetsToggled)),
+        },
+        PillText {
+            readout: t!(i18n, menu_ids::ZOOM_PILL_PERCENT, "percent" => format!("{zoom:.0}"))
+                .into(),
+            fit: t!(i18n, menu_ids::ZOOM_PILL_FIT).into(),
+            hints: [
+                app.zoom_pill_hint(ZOOM_OUT_COMMAND),
+                app.zoom_pill_hint(ZOOM_IN_COMMAND),
+                on_sheet.then(|| t!(i18n, menu_ids::ZOOM_PILL_PRESETS).into()),
+                app.zoom_pill_hint(FIT_ALL_COMMAND),
+            ],
+        },
+        on_sheet && app.interaction_state.zoom_presets_open,
+    )
+}
+
+fn zoom_pill_hint(app: &Signex, command_id: &str) -> Option<Label<'static>> {
+    let i18n = &app.ui_state.i18n;
+    let action = t!(
+        i18n,
+        crate::command::catalog::metadata_for_str(command_id)?.menu_label_id()
+    );
+    let shortcut = app.keymap_shortcut_label(command_id);
+    if shortcut.is_empty() {
+        return Some(action.into());
+    }
+    Some(
+        t!(
+            i18n,
+            menu_ids::ZOOM_PILL_HINT,
+            "action" => action.into_string(),
+            "shortcut" => shortcut,
+        )
+        .into(),
+    )
 }
 
 #[cfg(test)]

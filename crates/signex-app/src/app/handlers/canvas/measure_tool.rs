@@ -12,38 +12,46 @@ impl Signex {
     /// anchors A (dropping the previous result), the second places B, logs the
     /// result and keeps it on the canvas until Esc or the next click.
     pub(super) fn measure_click(&mut self, world_x: f64, world_y: f64) {
-        let point = Point::new(world_x, world_y);
-        let Some(a) = self.interaction_state.shape_anchor.take() else {
-            self.set_shape_anchor(Some((point, ShapePreviewKind::Measure)));
-            self.interaction_state.active_canvas_mut().measure = None;
-            return;
-        };
-        let measurement = Measurement::between(a, point);
-        let canvas = self.interaction_state.active_canvas_mut();
-        canvas.shape_anchor = None;
-        canvas.measure = Some(MeasureOverlay { a, b: point });
-        canvas.clear_overlay_cache();
-        crate::diagnostics::log_info(format!(
-            "Measure: {}",
-            measurement.describe(self.ui_state.unit)
-        ));
+        measure_click(self, world_x, world_y)
     }
 
     /// The status-bar segment for the Measure tool: the prompt for the next
     /// click, or the last result in the current unit.
     pub(crate) fn measure_status(&self, window_id: iced::window::Id) -> Option<String> {
-        if self.interaction_state.current_tool != Tool::Measure {
-            return None;
-        }
-        let canvas = self.interaction_state.canvas_for_window(window_id);
-        let prompt = |id| self.ui_state.i18n.message_plain(id, &[]);
-        Some(match (&canvas.measure, canvas.shape_anchor) {
-            (_, Some(_)) => prompt(signex_i18n::ids::PANELS_STATUS_BAR_MEASURE_SECOND),
-            // The result's dx / dy / dist wording is signex-types' own (#2060).
-            (Some(done), None) => Measurement::between(done.a, done.b).describe(self.ui_state.unit),
-            (None, None) => prompt(signex_i18n::ids::PANELS_STATUS_BAR_MEASURE_FIRST),
-        })
+        measure_status(self, window_id)
     }
+}
+
+fn measure_click(app: &mut Signex, world_x: f64, world_y: f64) {
+    let point = Point::new(world_x, world_y);
+    let Some(a) = app.interaction_state.shape_anchor.take() else {
+        app.set_shape_anchor(Some((point, ShapePreviewKind::Measure)));
+        app.interaction_state.active_canvas_mut().measure = None;
+        return;
+    };
+    let measurement = Measurement::between(a, point);
+    let canvas = app.interaction_state.active_canvas_mut();
+    canvas.shape_anchor = None;
+    canvas.measure = Some(MeasureOverlay { a, b: point });
+    canvas.clear_overlay_cache();
+    crate::diagnostics::log_info(format!(
+        "Measure: {}",
+        measurement.describe(app.ui_state.unit)
+    ));
+}
+
+fn measure_status(app: &Signex, window_id: iced::window::Id) -> Option<String> {
+    if app.interaction_state.current_tool != Tool::Measure {
+        return None;
+    }
+    let canvas = app.interaction_state.canvas_for_window(window_id);
+    let prompt = |id| app.ui_state.i18n.message_plain(id, &[]);
+    Some(match (&canvas.measure, canvas.shape_anchor) {
+        (_, Some(_)) => prompt(signex_i18n::ids::PANELS_STATUS_BAR_MEASURE_SECOND),
+        // The result's dx / dy / dist wording is signex-types' own (#2060).
+        (Some(done), None) => Measurement::between(done.a, done.b).describe(app.ui_state.unit),
+        (None, None) => prompt(signex_i18n::ids::PANELS_STATUS_BAR_MEASURE_FIRST),
+    })
 }
 
 #[cfg(test)]

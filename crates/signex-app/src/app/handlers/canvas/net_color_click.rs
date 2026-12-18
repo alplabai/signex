@@ -128,8 +128,12 @@ impl Signex {
     /// The net under (`hit_x`, `hit_y`) on the active sheet, see
     /// [`net_elements_in`].
     pub(crate) fn net_elements_at(&self, hit_x: f64, hit_y: f64) -> Vec<uuid::Uuid> {
-        self.active_render_snapshot()
-            .map(|snapshot| net_elements_in(snapshot, hit_x, hit_y))
-            .unwrap_or_default()
+        net_elements_at(self, hit_x, hit_y)
     }
+}
+
+fn net_elements_at(app: &Signex, hit_x: f64, hit_y: f64) -> Vec<uuid::Uuid> {
+    app.active_render_snapshot()
+        .map(|snapshot| net_elements_in(snapshot, hit_x, hit_y))
+        .unwrap_or_default()
 }

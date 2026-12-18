@@ -32,115 +32,7 @@ impl Signex {
     /// The palette card: an optional input row, the grouped result list and
     /// the hint footer.
     pub(in crate::app::view) fn view_command_palette_dropdown(&self) -> Element<'_, Message> {
-        use crate::app::command_palette::MAX_RESULTS;
-
-        let palette = &self.ui_state.command_palette;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &*self.ui_state.i18n;
-        let muted_c = crate::styles::ti(tokens.text_secondary);
-
-        // Ranked and grouped in `update` (`refresh_command_palette_results`),
-        // read here.
-        let results = &palette.results;
-        let total = palette.total_matches;
-        let selected = palette.selected_index.min(total.saturating_sub(1));
-
-        let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(MAX_RESULTS.min(total));
-        for (display_idx, entry) in results.iter().enumerate() {
-            let is_active = display_idx == selected;
-            // `results` is already grouped (see `group_for_display`), so a
-            // header goes wherever the source changes.
-            if display_idx == 0 || results[display_idx - 1].source != entry.source {
-                let count = results.iter().filter(|e| e.source == entry.source).count();
-                rows.push(super::group_header(i18n, tokens, entry.source, count));
-            }
-            rows.push(super::result_row(
-                i18n,
-                tokens,
-                entry,
-                &palette.query,
-                is_active,
-                Message::CommandPalette(CommandPaletteMsg::Select(display_idx)),
-            ));
-        }
-
-        // The title-bar field is the main window's input; a palette without
-        // one carries its own input row at the top of the card.
-        let slot = palette.window.is_none().then(|| self.chrome_search_slot());
-        let input: Option<Element<'_, Message>> = match (palette.window, slot) {
-            (Some(window), _) => Some(card_input(
-                tokens,
-                &palette.query,
-                t!(i18n, ids::OVERLAY_PALETTE_WINDOW_SEARCH),
-                COMMAND_PALETTE_WINDOW_INPUT_ID.clone(),
-                move |q| Message::CommandPalette(CommandPaletteMsg::QueryTypedInWindow(window, q)),
-            )),
-            (None, Some(SearchSlot::Button { .. })) => Some(card_input(
-                tokens,
-                &palette.query,
-                t!(i18n, ids::MENU_BAR_SEARCH_PLACEHOLDER),
-                COMMAND_PALETTE_INPUT_ID.clone(),
-                |q| Message::CommandPalette(CommandPaletteMsg::QueryChanged(q)),
-            )),
-            _ => None,
-        };
-
-        let body: Element<'_, Message> = if total == 0 {
-            container(
-                text(t!(i18n, ids::OVERLAY_PALETTE_NO_RESULTS))
-                    .size(TS.label)
-                    .color(muted_c),
-            )
-            .padding([SP.l, crate::kit::metrics::EMPTY_PAD_X])
-            .width(Length::Fill)
-            .boxed()
-        } else {
-            let list = column(rows).spacing(SP.xs).padding(SP.s);
-            // Bound the list so the card keeps room for its input row (when
-            // it has one) and the hint footer.
-            let bars = if input.is_some() { 2.0 } else { 1.0 };
-            let list_cap = CARD_MAX_H - bars * (TS.body * 1.6 + 2.0 * SP.l);
-            scrollable(list)
-                .height(Length::Fit.max(list_cap))
-                .style(super::scrollbar_style(tokens))
-                .boxed()
-        };
-
-        // The footer's right side: how many rows matched ("N results",
-        // mockup row 9, accepted by Caner), or, when rows are cut, how many
-        // more there are.
-        let footer: Element<'_, Message> = if total > 0 {
-            let note = if total > MAX_RESULTS {
-                t!(i18n, ids::OVERLAY_PALETTE_MORE_RESULTS, "count" => (total - MAX_RESULTS) as i64)
-            } else {
-                t!(i18n, ids::OVERLAY_PALETTE_RESULT_COUNT, "count" => total as i64)
-            };
-            super::hint_footer(i18n, tokens, results.get(selected), Some(note))
-        } else {
-            Space::new().height(0).boxed()
-        };
-
-        // The card centres under the same slot the title bar lays the field
-        // or button out with, so it reads as the field's dropdown, including
-        // after a resize. An undocked window has no title-bar field.
-        let (origin, card_w) = match slot {
-            Some(slot) => {
-                let (field_x, field_w) = slot.anchor();
-                let (x, w) = chrome_palette_card(field_x, field_w, self.ui_state.window_size.0);
-                ((x, crate::menu_bar::MENU_BAR_HEIGHT + SP.s), w)
-            }
-            None => ((16.0, 16.0), WINDOW_PALETTE_WIDTH),
-        };
-        let mut content = column![];
-        if let Some(input) = input {
-            content = content.push(super::search_row(i18n, tokens, input));
-        }
-        let card = container(content.push(body).push(footer))
-            .width(card_w)
-            .height(Length::Fit.max(CARD_MAX_H))
-            .padding(iced::Padding::ZERO)
-            .style(crate::styles::modal_card(tokens));
-        signex_widgets::Translate::new(card.boxed(), origin).boxed()
+        view_command_palette_dropdown(self)
     }
 
     /// The palette's click-outside layer in the theme `scrim`. While the
@@ -151,42 +43,158 @@ impl Signex {
         &self,
         scrim: Color,
     ) -> Element<'static, Message> {
-        let close = || Message::CommandPalette(CommandPaletteMsg::Close);
-        let hole = match (
-            self.ui_state.command_palette.window,
-            self.chrome_search_slot(),
-        ) {
-            (None, SearchSlot::Field { x, w }) => field_hole(x, w),
-            _ => return Self::dismiss_layer_tinted(close(), scrim),
-        };
-        let piece = |width: Length, height: Length| -> Element<'static, Message> {
-            container(Self::dismiss_layer_tinted(close(), scrim))
-                .width(width)
-                .height(height)
-                .boxed()
-        };
-        let field = mouse_area(
-            Space::new()
-                .width(Length::Fixed(hole.width))
-                .height(Length::Fill),
+        command_palette_backdrop(self, scrim)
+    }
+}
+
+fn view_command_palette_dropdown(app: &Signex) -> Element<'_, Message> {
+    use crate::app::command_palette::MAX_RESULTS;
+
+    let palette = &app.ui_state.command_palette;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &*app.ui_state.i18n;
+    let muted_c = crate::styles::ti(tokens.text_secondary);
+
+    // Ranked and grouped in `update` (`refresh_command_palette_results`),
+    // read here.
+    let results = &palette.results;
+    let total = palette.total_matches;
+    let selected = palette.selected_index.min(total.saturating_sub(1));
+
+    let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(MAX_RESULTS.min(total));
+    for (display_idx, entry) in results.iter().enumerate() {
+        let is_active = display_idx == selected;
+        // `results` is already grouped (see `group_for_display`), so a
+        // header goes wherever the source changes.
+        if display_idx == 0 || results[display_idx - 1].source != entry.source {
+            let count = results.iter().filter(|e| e.source == entry.source).count();
+            rows.push(super::group_header(i18n, tokens, entry.source, count));
+        }
+        rows.push(super::result_row(
+            i18n,
+            tokens,
+            entry,
+            &palette.query,
+            is_active,
+            Message::CommandPalette(CommandPaletteMsg::Select(display_idx)),
+        ));
+    }
+
+    // The title-bar field is the main window's input; a palette without
+    // one carries its own input row at the top of the card.
+    let slot = palette.window.is_none().then(|| app.chrome_search_slot());
+    let input: Option<Element<'_, Message>> = match (palette.window, slot) {
+        (Some(window), _) => Some(card_input(
+            tokens,
+            &palette.query,
+            t!(i18n, ids::OVERLAY_PALETTE_WINDOW_SEARCH),
+            COMMAND_PALETTE_WINDOW_INPUT_ID.clone(),
+            move |q| Message::CommandPalette(CommandPaletteMsg::QueryTypedInWindow(window, q)),
+        )),
+        (None, Some(SearchSlot::Button { .. })) => Some(card_input(
+            tokens,
+            &palette.query,
+            t!(i18n, ids::MENU_BAR_SEARCH_PLACEHOLDER),
+            COMMAND_PALETTE_INPUT_ID.clone(),
+            |q| Message::CommandPalette(CommandPaletteMsg::QueryChanged(q)),
+        )),
+        _ => None,
+    };
+
+    let body: Element<'_, Message> = if total == 0 {
+        container(
+            text(t!(i18n, ids::OVERLAY_PALETTE_NO_RESULTS))
+                .size(TS.label)
+                .color(muted_c),
         )
-        .on_press(Message::CommandPalette(CommandPaletteMsg::FieldClicked))
-        .interaction(iced::mouse::Interaction::Text)
-        .boxed();
-        column![
-            piece(Length::Fill, Length::Fixed(hole.y)),
-            row![
-                piece(Length::Fixed(hole.x), Length::Fill),
-                field,
-                piece(Length::Fill, Length::Fill),
-            ]
-            .height(Length::Fixed(hole.height)),
+        .padding([SP.l, crate::kit::metrics::EMPTY_PAD_X])
+        .width(Length::Fill)
+        .boxed()
+    } else {
+        let list = column(rows).spacing(SP.xs).padding(SP.s);
+        // Bound the list so the card keeps room for its input row (when
+        // it has one) and the hint footer.
+        let bars = if input.is_some() { 2.0 } else { 1.0 };
+        let list_cap = CARD_MAX_H - bars * (TS.body * 1.6 + 2.0 * SP.l);
+        scrollable(list)
+            .height(Length::Fit.max(list_cap))
+            .style(super::scrollbar_style(tokens))
+            .boxed()
+    };
+
+    // The footer's right side: how many rows matched ("N results",
+    // mockup row 9, accepted by Caner), or, when rows are cut, how many
+    // more there are.
+    let footer: Element<'_, Message> = if total > 0 {
+        let note = if total > MAX_RESULTS {
+            t!(i18n, ids::OVERLAY_PALETTE_MORE_RESULTS, "count" => (total - MAX_RESULTS) as i64)
+        } else {
+            t!(i18n, ids::OVERLAY_PALETTE_RESULT_COUNT, "count" => total as i64)
+        };
+        super::hint_footer(i18n, tokens, results.get(selected), Some(note))
+    } else {
+        Space::new().height(0).boxed()
+    };
+
+    // The card centres under the same slot the title bar lays the field
+    // or button out with, so it reads as the field's dropdown, including
+    // after a resize. An undocked window has no title-bar field.
+    let (origin, card_w) = match slot {
+        Some(slot) => {
+            let (field_x, field_w) = slot.anchor();
+            let (x, w) = chrome_palette_card(field_x, field_w, app.ui_state.window_size.0);
+            ((x, crate::menu_bar::MENU_BAR_HEIGHT + SP.s), w)
+        }
+        None => ((16.0, 16.0), WINDOW_PALETTE_WIDTH),
+    };
+    let mut content = column![];
+    if let Some(input) = input {
+        content = content.push(super::search_row(i18n, tokens, input));
+    }
+    let card = container(content.push(body).push(footer))
+        .width(card_w)
+        .height(Length::Fit.max(CARD_MAX_H))
+        .padding(iced::Padding::ZERO)
+        .style(crate::styles::modal_card(tokens));
+    signex_widgets::Translate::new(card.boxed(), origin).boxed()
+}
+
+fn command_palette_backdrop(app: &Signex, scrim: Color) -> Element<'static, Message> {
+    let close = || Message::CommandPalette(CommandPaletteMsg::Close);
+    let hole = match (
+        app.ui_state.command_palette.window,
+        app.chrome_search_slot(),
+    ) {
+        (None, SearchSlot::Field { x, w }) => field_hole(x, w),
+        _ => return Signex::dismiss_layer_tinted(close(), scrim),
+    };
+    let piece = |width: Length, height: Length| -> Element<'static, Message> {
+        container(Signex::dismiss_layer_tinted(close(), scrim))
+            .width(width)
+            .height(height)
+            .boxed()
+    };
+    let field = mouse_area(
+        Space::new()
+            .width(Length::Fixed(hole.width))
+            .height(Length::Fill),
+    )
+    .on_press(Message::CommandPalette(CommandPaletteMsg::FieldClicked))
+    .interaction(iced::mouse::Interaction::Text)
+    .boxed();
+    column![
+        piece(Length::Fill, Length::Fixed(hole.y)),
+        row![
+            piece(Length::Fixed(hole.x), Length::Fill),
+            field,
             piece(Length::Fill, Length::Fill),
         ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
-    }
+        .height(Length::Fixed(hole.height)),
+        piece(Length::Fill, Length::Fill),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
 }
 
 /// The title-bar field's rectangle in window coordinates: `x`, `w` wide, at

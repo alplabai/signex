@@ -113,44 +113,11 @@ fn glyph<'a>(which: Glyph, side: f32, ink: Color) -> Element<'a, Message> {
 
 impl Signex {
     pub(in crate::app::view) fn view_compare_board_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_compare_board_card(), SIZE)
+        view_compare_board_dialog(self)
     }
 
     fn view_compare_board_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.compare_board.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let report = state.report().filter(|_| state.failure().is_none());
-        let in_sync = report.is_some_and(CompareReport::in_sync) && state.is_ready();
-        let mut body = Column::new().width(Length::Fill).height(Length::Fill);
-        match report {
-            Some(report) if !in_sync => {
-                body = body
-                    .push(chips_bar(state, report, i18n, tokens))
-                    .push(crate::kit::divider::horizontal(tokens));
-                if let Some(line) = self.compare_board_banner(state, tokens) {
-                    body = body.push(line);
-                }
-                body = body.push(table::view(state, report, i18n, tokens));
-            }
-            Some(report) => body = body.push(in_sync_card(report, i18n, tokens)),
-            None => body = body.push(phase_card(state, i18n, tokens)),
-        }
-        let rows = report.filter(|_| !in_sync);
-        // The title bar's X and Esc close the dialog; no Enter is claimed
-        // (Apply writes the board, so it is never a key's default).
-        let spec = self
-            .kit_sized_spec(
-                "compare-board",
-                t!(i18n, ids::COMPARE_BOARD_TITLE).into(),
-                cb(CompareBoardMsg::CloseRequested),
-                SIZE,
-            )
-            .subtitle(subtitle(state, i18n).into())
-            .footer_element(self.compare_board_footer(state, rows, i18n, tokens));
-        crate::kit::modal_card(tokens, spec, body.boxed(), None)
+        view_compare_board_card(self)
     }
 
     /// Why Apply did nothing (or only the board side), else why it cannot
@@ -160,21 +127,7 @@ impl Signex {
         state: &CompareBoardState,
         tokens: &ThemeTokens,
     ) -> Option<Element<'a, Message>> {
-        let (why, ink) = match state.error() {
-            Some(why) => (why.to_string(), tokens::danger(tokens)),
-            None if state.is_ready() => (self.compare_board_apply_block()?, ti(tokens.warning)),
-            None => return None,
-        };
-        Some(
-            container(
-                text(signex_i18n::UserText::new(why))
-                    .size(TS.body)
-                    .color(ink),
-            )
-            .padding([SP.s, SP.l])
-            .width(Length::Fill)
-            .boxed(),
-        )
+        compare_board_banner(self, state, tokens)
     }
 
     /// The kit footer: Compare again, Export report… and the counts at the
@@ -187,42 +140,115 @@ impl Signex {
         i18n: &I18n,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let again = FooterAction {
-            kind: FooterKind::Secondary,
-            label: t!(i18n, ids::COMPARE_BOARD_AGAIN).into(),
-            on_press: (!state.checking).then(|| cb(CompareBoardMsg::CompareAgainRequested)),
-            icon: Some(GLYPHS[Glyph::Refresh as usize].clone()),
-        };
-        let close = FooterAction {
-            kind: FooterKind::Cancel,
-            label: t!(i18n, ids::COMPARE_BOARD_CLOSE).into(),
-            on_press: Some(cb(CompareBoardMsg::CloseRequested)),
-            icon: None,
-        };
-        let Some(report) = report else {
-            return dialog_footer_with(tokens, vec![again, close], None, None);
-        };
-        let ready = state.is_ready() && !state.checking;
-        let counts = report.counts();
-        let can_apply = ready && counts.applied() > 0 && self.compare_board_apply_block().is_none();
-        let apply = FooterAction {
-            kind: FooterKind::Primary,
-            label: t!(i18n, ids::COMPARE_BOARD_APPLY, "count" => counts.applied()).into(),
-            on_press: can_apply.then(|| cb(CompareBoardMsg::ApplyRequested)),
-            icon: None,
-        };
-        // The counts are the footer's left note, after Export report….
-        let caption = text(footer_caption(state, report, i18n))
-            .size(TS.caption)
-            .color(tokens::resolve(tokens).ink3)
-            .boxed();
-        let lead = Row::<Element<'a, Message>>::new()
-            .spacing(DIALOG_FOOTER_GAP)
-            .align_y(Alignment::Center)
-            .push(export_button(i18n, tokens, ready))
-            .push(caption);
-        dialog_footer_with(tokens, vec![again, close, apply], Some(lead.boxed()), None)
+        compare_board_footer(self, state, report, i18n, tokens)
     }
+}
+
+fn view_compare_board_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_compare_board_card(), SIZE)
+}
+
+fn view_compare_board_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.compare_board.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let report = state.report().filter(|_| state.failure().is_none());
+    let in_sync = report.is_some_and(CompareReport::in_sync) && state.is_ready();
+    let mut body = Column::new().width(Length::Fill).height(Length::Fill);
+    match report {
+        Some(report) if !in_sync => {
+            body = body
+                .push(chips_bar(state, report, i18n, tokens))
+                .push(crate::kit::divider::horizontal(tokens));
+            if let Some(line) = app.compare_board_banner(state, tokens) {
+                body = body.push(line);
+            }
+            body = body.push(table::view(state, report, i18n, tokens));
+        }
+        Some(report) => body = body.push(in_sync_card(report, i18n, tokens)),
+        None => body = body.push(phase_card(state, i18n, tokens)),
+    }
+    let rows = report.filter(|_| !in_sync);
+    // The title bar's X and Esc close the dialog; no Enter is claimed
+    // (Apply writes the board, so it is never a key's default).
+    let spec = app
+        .kit_sized_spec(
+            "compare-board",
+            t!(i18n, ids::COMPARE_BOARD_TITLE).into(),
+            cb(CompareBoardMsg::CloseRequested),
+            SIZE,
+        )
+        .subtitle(subtitle(state, i18n).into())
+        .footer_element(app.compare_board_footer(state, rows, i18n, tokens));
+    crate::kit::modal_card(tokens, spec, body.boxed(), None)
+}
+
+fn compare_board_banner<'a>(
+    app: &Signex,
+    state: &CompareBoardState,
+    tokens: &ThemeTokens,
+) -> Option<Element<'a, Message>> {
+    let (why, ink) = match state.error() {
+        Some(why) => (why.to_string(), tokens::danger(tokens)),
+        None if state.is_ready() => (app.compare_board_apply_block()?, ti(tokens.warning)),
+        None => return None,
+    };
+    Some(
+        container(
+            text(signex_i18n::UserText::new(why))
+                .size(TS.body)
+                .color(ink),
+        )
+        .padding([SP.s, SP.l])
+        .width(Length::Fill)
+        .boxed(),
+    )
+}
+
+fn compare_board_footer<'a>(
+    app: &Signex,
+    state: &CompareBoardState,
+    report: Option<&CompareReport>,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let again = FooterAction {
+        kind: FooterKind::Secondary,
+        label: t!(i18n, ids::COMPARE_BOARD_AGAIN).into(),
+        on_press: (!state.checking).then(|| cb(CompareBoardMsg::CompareAgainRequested)),
+        icon: Some(GLYPHS[Glyph::Refresh as usize].clone()),
+    };
+    let close = FooterAction {
+        kind: FooterKind::Cancel,
+        label: t!(i18n, ids::COMPARE_BOARD_CLOSE).into(),
+        on_press: Some(cb(CompareBoardMsg::CloseRequested)),
+        icon: None,
+    };
+    let Some(report) = report else {
+        return dialog_footer_with(tokens, vec![again, close], None, None);
+    };
+    let ready = state.is_ready() && !state.checking;
+    let counts = report.counts();
+    let can_apply = ready && counts.applied() > 0 && app.compare_board_apply_block().is_none();
+    let apply = FooterAction {
+        kind: FooterKind::Primary,
+        label: t!(i18n, ids::COMPARE_BOARD_APPLY, "count" => counts.applied()).into(),
+        on_press: can_apply.then(|| cb(CompareBoardMsg::ApplyRequested)),
+        icon: None,
+    };
+    // The counts are the footer's left note, after Export report….
+    let caption = text(footer_caption(state, report, i18n))
+        .size(TS.caption)
+        .color(tokens::resolve(tokens).ink3)
+        .boxed();
+    let lead = Row::<Element<'a, Message>>::new()
+        .spacing(DIALOG_FOOTER_GAP)
+        .align_y(Alignment::Center)
+        .push(export_button(i18n, tokens, ready))
+        .push(caption);
+    dialog_footer_with(tokens, vec![again, close, apply], Some(lead.boxed()), None)
 }
 
 /// `[n of N shown · ]X to PCB · Y to schematic[ · Z skipped]`.

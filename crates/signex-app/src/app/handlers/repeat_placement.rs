@@ -15,28 +15,12 @@ impl Signex {
     /// A label with `placed` as its text has just been committed: step the
     /// text the next click will use and remember it for Repeat last item.
     pub(crate) fn label_placed(&mut self, placed: &str) {
-        let next = self.stepped_text(placed);
-        if let Some(pre) = self.document_view.panel_ctx.pre_placement.as_mut()
-            && !pre.label_text.trim().is_empty()
-        {
-            pre.label_text = next.clone();
-        }
-        self.interaction_state.last_placement = Some(LastPlacement::Label {
-            port: self.interaction_state.pending_port.clone(),
-            text: next,
-            style: self
-                .document_view
-                .panel_ctx
-                .pre_placement
-                .as_ref()
-                .map(PrePlacementData::style),
-        });
+        label_placed(self, placed)
     }
 
     /// A text note with `placed` as its text has just been committed.
     pub(crate) fn text_note_placed(&mut self, placed: &str) {
-        let text = self.stepped_text(placed);
-        self.interaction_state.last_placement = Some(LastPlacement::Text { text });
+        text_note_placed(self, placed)
     }
 
     fn stepped_text(&self, text: &str) -> String {
@@ -47,29 +31,7 @@ impl Signex {
     /// its stepped text. Says so in the Messages panel when nothing was
     /// placed yet.
     pub(crate) fn handle_repeat_last_item_requested(&mut self) -> Task<Message> {
-        let Some(last) = self.interaction_state.last_placement.clone() else {
-            crate::diagnostics::log_info(
-                "Repeat last item: no label or text has been placed yet, so there is nothing to repeat.",
-            );
-            return self.finish_update();
-        };
-        let (tool, port, kind, text, style) = match last {
-            LastPlacement::Label { port, text, style } => {
-                let kind = match port.as_ref().map(|(label_type, _)| label_type) {
-                    Some(LabelType::Global) => PrePlacementKind::GlobalPort,
-                    Some(LabelType::Hierarchical) => PrePlacementKind::HierPort,
-                    _ => PrePlacementKind::NetLabel,
-                };
-                (Tool::Label, port, kind, text, style)
-            }
-            LastPlacement::Text { text } => {
-                (Tool::Text, None, PrePlacementKind::TextNote, text, None)
-            }
-        };
-        let armed = self.update(Message::Tool(ToolMessage::SelectTool(tool)));
-        self.interaction_state.pending_port = port;
-        self.set_pending_text(kind, text, style);
-        armed
+        handle_repeat_last_item_requested(self)
     }
 
     /// Put `text` where the next click reads it: the pre-placement data. A
@@ -80,20 +42,77 @@ impl Signex {
         text: String,
         style: Option<PrePlacementStyle>,
     ) {
-        let tool_name = format!("{}", self.interaction_state.current_tool);
-        let cursor_mm = (self.ui_state.cursor_x, self.ui_state.cursor_y);
-        if let Some(pre) = self.document_view.panel_ctx.pre_placement.as_mut() {
-            pre.kind = kind;
-            pre.tool_name = tool_name;
-            pre.label_text = text;
-            return;
-        }
-        let mut pre = self
-            .document_state
-            .new_pre_placement(tool_name, kind, text, cursor_mm);
-        if let Some(style) = style {
-            pre.set_style(style);
-        }
-        self.document_view.panel_ctx.pre_placement = Some(pre);
+        set_pending_text(self, kind, text, style)
     }
+}
+
+fn label_placed(app: &mut Signex, placed: &str) {
+    let next = app.stepped_text(placed);
+    if let Some(pre) = app.document_view.panel_ctx.pre_placement.as_mut()
+        && !pre.label_text.trim().is_empty()
+    {
+        pre.label_text = next.clone();
+    }
+    app.interaction_state.last_placement = Some(LastPlacement::Label {
+        port: app.interaction_state.pending_port.clone(),
+        text: next,
+        style: app
+            .document_view
+            .panel_ctx
+            .pre_placement
+            .as_ref()
+            .map(PrePlacementData::style),
+    });
+}
+
+fn text_note_placed(app: &mut Signex, placed: &str) {
+    let text = app.stepped_text(placed);
+    app.interaction_state.last_placement = Some(LastPlacement::Text { text });
+}
+
+fn handle_repeat_last_item_requested(app: &mut Signex) -> Task<Message> {
+    let Some(last) = app.interaction_state.last_placement.clone() else {
+        crate::diagnostics::log_info(
+            "Repeat last item: no label or text has been placed yet, so there is nothing to repeat.",
+        );
+        return app.finish_update();
+    };
+    let (tool, port, kind, text, style) = match last {
+        LastPlacement::Label { port, text, style } => {
+            let kind = match port.as_ref().map(|(label_type, _)| label_type) {
+                Some(LabelType::Global) => PrePlacementKind::GlobalPort,
+                Some(LabelType::Hierarchical) => PrePlacementKind::HierPort,
+                _ => PrePlacementKind::NetLabel,
+            };
+            (Tool::Label, port, kind, text, style)
+        }
+        LastPlacement::Text { text } => (Tool::Text, None, PrePlacementKind::TextNote, text, None),
+    };
+    let armed = app.update(Message::Tool(ToolMessage::SelectTool(tool)));
+    app.interaction_state.pending_port = port;
+    app.set_pending_text(kind, text, style);
+    armed
+}
+
+fn set_pending_text(
+    app: &mut Signex,
+    kind: PrePlacementKind,
+    text: String,
+    style: Option<PrePlacementStyle>,
+) {
+    let tool_name = format!("{}", app.interaction_state.current_tool);
+    let cursor_mm = (app.ui_state.cursor_x, app.ui_state.cursor_y);
+    if let Some(pre) = app.document_view.panel_ctx.pre_placement.as_mut() {
+        pre.kind = kind;
+        pre.tool_name = tool_name;
+        pre.label_text = text;
+        return;
+    }
+    let mut pre = app
+        .document_state
+        .new_pre_placement(tool_name, kind, text, cursor_mm);
+    if let Some(style) = style {
+        pre.set_style(style);
+    }
+    app.document_view.panel_ctx.pre_placement = Some(pre);
 }

@@ -1,5 +1,6 @@
 # impl Signex methods with a body other than one forwarding call, under
 # crates/signex-app/src, counted by scripts/check_signex_impl_bodies.sh
 # (#3969). It may only fall: lower it in the change that moves a body into a
-# free function, never raise it.
-6044
+# free function. It may rise only in a commit that corrects the check
+# itself, and that commit names how much the old check undercounted.
+3850

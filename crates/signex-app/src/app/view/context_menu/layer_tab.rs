@@ -414,56 +414,57 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        if self.interaction_state.pcb_layer_set_menu.is_some() {
-            return self.layer_set_menu_overlay(window_id);
-        }
-        let Some(menu) = self.interaction_state.pcb_layer_tab_menu else {
-            return Vec::new();
-        };
-        if !self.overlay_belongs_to(menu.window, window_id) {
-            return Vec::new();
-        }
-        let view = self.pcb_layer_view_of_window(menu.window);
-        let layer_stack_live =
-            crate::keymap::AppCommandId::new(LAYER_STACK_COMMAND).is_ok_and(|id| {
-                crate::app::command::is_enabled(&id, &self.command_context(menu.window))
-            });
-        let colours_live = crate::keymap::AppCommandId::new("reset_layer_colors").is_ok_and(|id| {
-            crate::app::command::is_enabled(&id, &self.command_context(menu.window))
-        });
-        let board = self.pcb_view_target(menu.window).map(|(_, board)| board);
-        let colours = board.map_or_else(TabColours::default, |board| TabColours {
-            own: board.options.layer_color(menu.layer).is_some(),
-            any: !board.options.layer_colors.is_empty(),
-            read_only: !colours_live,
-        });
-        let layers: &[LayerDef] = board.map(|b| b.layers.as_slice()).unwrap_or_default();
-        let state = TabMenuState {
-            layer: menu.layer,
-            view: &view,
-            prefs: &self.ui_state.layer_strip,
-            submenu: menu.submenu,
-            layer_stack_live,
-            colours,
-            copper: CopperOrder::of_layers(layers),
-        };
-        let i18n = &self.ui_state.i18n;
-        let panel_ctx = &self.document_view.panel_ctx;
-        let (tokens, font) = (&panel_ctx.tokens, &panel_ctx.ui_font_name);
-        let look = TabMenuLook {
-            theme: self.ui_state.effective_theme_id(),
-            tokens,
-        };
-        let rows = layer_tab_menu_rows(i18n, &state, look);
-        let card = super::placement::menu_card(rows, tokens, font);
-        let mut anchored = super::anchored::AnchoredMenu::new(card.element, (menu.x, menu.y));
-        if let (Some(submenu), Some(offset)) = (menu.submenu, card.flyout_offset) {
-            let rows = layer_kind_entries(i18n, submenu, layers, &view);
-            let flyout = super::placement::menu_card(rows, tokens, font);
-            anchored = anchored.flyout(capped_flyout(tokens, flyout.element), offset);
-        }
-        Self::anchored_layers(menu_msg(LayerTabMenuMsg::Dismissed), anchored)
+        layer_tab_menu_overlay(self, window_id)
     }
+}
+
+fn layer_tab_menu_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Element<'_, Message>> {
+    if app.interaction_state.pcb_layer_set_menu.is_some() {
+        return app.layer_set_menu_overlay(window_id);
+    }
+    let Some(menu) = app.interaction_state.pcb_layer_tab_menu else {
+        return Vec::new();
+    };
+    if !app.overlay_belongs_to(menu.window, window_id) {
+        return Vec::new();
+    }
+    let view = app.pcb_layer_view_of_window(menu.window);
+    let layer_stack_live = crate::keymap::AppCommandId::new(LAYER_STACK_COMMAND)
+        .is_ok_and(|id| crate::app::command::is_enabled(&id, &app.command_context(menu.window)));
+    let colours_live = crate::keymap::AppCommandId::new("reset_layer_colors")
+        .is_ok_and(|id| crate::app::command::is_enabled(&id, &app.command_context(menu.window)));
+    let board = app.pcb_view_target(menu.window).map(|(_, board)| board);
+    let colours = board.map_or_else(TabColours::default, |board| TabColours {
+        own: board.options.layer_color(menu.layer).is_some(),
+        any: !board.options.layer_colors.is_empty(),
+        read_only: !colours_live,
+    });
+    let layers: &[LayerDef] = board.map(|b| b.layers.as_slice()).unwrap_or_default();
+    let state = TabMenuState {
+        layer: menu.layer,
+        view: &view,
+        prefs: &app.ui_state.layer_strip,
+        submenu: menu.submenu,
+        layer_stack_live,
+        colours,
+        copper: CopperOrder::of_layers(layers),
+    };
+    let i18n = &app.ui_state.i18n;
+    let panel_ctx = &app.document_view.panel_ctx;
+    let (tokens, font) = (&panel_ctx.tokens, &panel_ctx.ui_font_name);
+    let look = TabMenuLook {
+        theme: app.ui_state.effective_theme_id(),
+        tokens,
+    };
+    let rows = layer_tab_menu_rows(i18n, &state, look);
+    let card = super::placement::menu_card(rows, tokens, font);
+    let mut anchored = super::anchored::AnchoredMenu::new(card.element, (menu.x, menu.y));
+    if let (Some(submenu), Some(offset)) = (menu.submenu, card.flyout_offset) {
+        let rows = layer_kind_entries(i18n, submenu, layers, &view);
+        let flyout = super::placement::menu_card(rows, tokens, font);
+        anchored = anchored.flyout(capped_flyout(tokens, flyout.element), offset);
+    }
+    Signex::anchored_layers(menu_msg(LayerTabMenuMsg::Dismissed), anchored)
 }
 
 /// The flyout card in a scroller that takes its own height and no more than

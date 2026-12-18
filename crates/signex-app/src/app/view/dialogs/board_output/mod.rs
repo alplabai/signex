@@ -29,29 +29,37 @@ fn out(msg: BoardOutputMsg) -> Message {
 
 impl Signex {
     pub(in crate::app::view) fn view_board_output_dialog(&self) -> Element<'_, Message> {
-        let size = match self.ui_state.board_output.dialog.as_deref() {
-            Some(BoardOutputDialog::Print(_)) => sizes::BOARD_PRINT,
-            _ => sizes::BOARD_REPORTS,
-        };
-        self.wrap_centred_dialog(self.view_board_output_card(size), size)
+        view_board_output_dialog(self)
     }
 
     fn view_board_output_card(&self, size: (f32, f32)) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let (spec, body) = match self.ui_state.board_output.dialog.as_deref() {
-            Some(BoardOutputDialog::Reports(state)) => {
-                let unit = crate::panels::pcb_board_properties::shown_unit(self.ui_state.unit);
-                let theme = self.ui_state.effective_theme_id();
-                reports::parts(state, unit, theme, i18n, tokens)
-            }
-            Some(BoardOutputDialog::Print(state)) => {
-                let board = self.document_state.pcb_board(&state.board);
-                print::parts(state, board, i18n, tokens)
-            }
-            None => return container(Space::new()).boxed(),
-        };
-        let width = super::widgets::modal_card_width(self.ui_state.window_size, size.0);
-        crate::kit::modal_card(tokens, spec.sized(width, Some(size.1)), body, None)
+        view_board_output_card(self, size)
     }
+}
+
+fn view_board_output_dialog(app: &Signex) -> Element<'_, Message> {
+    let size = match app.ui_state.board_output.dialog.as_deref() {
+        Some(BoardOutputDialog::Print(_)) => sizes::BOARD_PRINT,
+        _ => sizes::BOARD_REPORTS,
+    };
+    app.wrap_centred_dialog(app.view_board_output_card(size), size)
+}
+
+fn view_board_output_card(app: &Signex, size: (f32, f32)) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let (spec, body) = match app.ui_state.board_output.dialog.as_deref() {
+        Some(BoardOutputDialog::Reports(state)) => {
+            let unit = crate::panels::pcb_board_properties::shown_unit(app.ui_state.unit);
+            let theme = app.ui_state.effective_theme_id();
+            reports::parts(state, unit, theme, i18n, tokens)
+        }
+        Some(BoardOutputDialog::Print(state)) => {
+            let board = app.document_state.pcb_board(&state.board);
+            print::parts(state, board, i18n, tokens)
+        }
+        None => return container(Space::new()).boxed(),
+    };
+    let width = super::widgets::modal_card_width(app.ui_state.window_size, size.0);
+    crate::kit::modal_card(tokens, spec.sized(width, Some(size.1)), body, None)
 }

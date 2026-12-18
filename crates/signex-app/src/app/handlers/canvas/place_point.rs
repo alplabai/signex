@@ -88,8 +88,7 @@ pub(crate) fn junction_command(at: Point) -> signex_engine::Command {
 impl Signex {
     /// Place the power port `net_name` drawn as library symbol `lib_id`.
     pub(crate) fn place_power_at(&mut self, at: Point, net_name: &str, lib_id: &str) -> bool {
-        let commands = power_commands(at, net_name, lib_id, &mut app_ids());
-        self.apply_engine_commands(commands, false, false)
+        place_power_at(self, at, net_name, lib_id)
     }
 
     /// What a power-port click places: [`Self::place_power_at`], its name
@@ -101,22 +100,11 @@ impl Signex {
         net_name: &str,
         lib_id: &str,
     ) -> bool {
-        let mut commands = power_commands(at, net_name, lib_id, &mut app_ids());
-        if let Some(pp) = self.document_view.panel_ctx.pre_placement.as_ref() {
-            let family = self.document_state.placed_font_family_from_form(&pp.font);
-            for command in &mut commands {
-                if let signex_engine::Command::PlaceSymbol { symbol } = command
-                    && let Some(name) = symbol.val_text.as_mut()
-                {
-                    name.font_family = family.clone();
-                }
-            }
-        }
-        self.apply_engine_commands(commands, false, false)
+        place_power_from_form(self, at, net_name, lib_id)
     }
 
     pub(crate) fn place_no_connect_at(&mut self, at: Point) -> bool {
-        self.apply_engine_command(no_connect_command(at), false, false)
+        place_no_connect_at(self, at)
     }
 
     /// A junction dot anywhere: the net builder accepts one off a wire too
@@ -124,60 +112,100 @@ impl Signex {
     /// 1 um key) joins nothing new and would only stack in the file, so it
     /// is not placed.
     pub(crate) fn place_junction_at(&mut self, at: Point) -> bool {
-        let already_there = self.document_state.edit_engine().is_some_and(|engine| {
-            engine
-                .document()
-                .junctions
-                .iter()
-                .any(|j| signex_net::pt_key(&j.position) == signex_net::pt_key(&at))
-        });
-        if already_there {
-            return false;
-        }
-        self.apply_engine_command(junction_command(at), false, false)
+        place_junction_at(self, at)
     }
 
     pub(crate) fn place_no_erc_directive_at(&mut self, at: Point) -> bool {
-        self.place_no_erc_directive(NoErcDirective::new(uuid::Uuid::now_v7(), at))
+        place_no_erc_directive_at(self, at)
     }
 
     /// Place `directive` as it is, its rule list included (#1699).
     pub(crate) fn place_no_erc_directive(&mut self, directive: NoErcDirective) -> bool {
-        self.apply_engine_command(
-            signex_engine::Command::PlaceNoErcDirective { directive },
-            false,
-            false,
-        )
+        place_no_erc_directive(self, directive)
     }
 
     /// A Properties edit of the rules the No-ERC directive `id` silences
     /// (#1699). Each checkbox is one undo step; an empty list silences every
     /// rule.
     pub(crate) fn edit_no_erc_rules(&mut self, id: uuid::Uuid, edit: &NoErcRuleEdit) {
-        let Some(mut rules) = self.document_state.edit_engine().and_then(|engine| {
-            engine
-                .document()
-                .no_erc_directives
-                .iter()
-                .find(|d| d.uuid == id)
-                .map(|d| d.rules.clone())
-        }) else {
-            return;
-        };
-        match edit {
-            NoErcRuleEdit::AllRules => rules.clear(),
-            NoErcRuleEdit::Rule { rule_id, silenced } => {
-                rules.retain(|r| r != rule_id);
-                if *silenced {
-                    rules.push(rule_id.clone());
-                }
+        edit_no_erc_rules(self, id, edit)
+    }
+}
+
+fn place_power_at(app: &mut Signex, at: Point, net_name: &str, lib_id: &str) -> bool {
+    let commands = power_commands(at, net_name, lib_id, &mut app_ids());
+    app.apply_engine_commands(commands, false, false)
+}
+
+fn place_power_from_form(app: &mut Signex, at: Point, net_name: &str, lib_id: &str) -> bool {
+    let mut commands = power_commands(at, net_name, lib_id, &mut app_ids());
+    if let Some(pp) = app.document_view.panel_ctx.pre_placement.as_ref() {
+        let family = app.document_state.placed_font_family_from_form(&pp.font);
+        for command in &mut commands {
+            if let signex_engine::Command::PlaceSymbol { symbol } = command
+                && let Some(name) = symbol.val_text.as_mut()
+            {
+                name.font_family = family.clone();
             }
         }
-        // The gateway logs a refusal itself; an unchanged list is no edit.
-        self.apply_engine_command(
-            signex_engine::Command::SetNoErcRules { id, rules },
-            true,
-            true,
-        );
     }
+    app.apply_engine_commands(commands, false, false)
+}
+
+fn place_no_connect_at(app: &mut Signex, at: Point) -> bool {
+    app.apply_engine_command(no_connect_command(at), false, false)
+}
+
+fn place_junction_at(app: &mut Signex, at: Point) -> bool {
+    let already_there = app.document_state.edit_engine().is_some_and(|engine| {
+        engine
+            .document()
+            .junctions
+            .iter()
+            .any(|j| signex_net::pt_key(&j.position) == signex_net::pt_key(&at))
+    });
+    if already_there {
+        return false;
+    }
+    app.apply_engine_command(junction_command(at), false, false)
+}
+
+fn place_no_erc_directive_at(app: &mut Signex, at: Point) -> bool {
+    app.place_no_erc_directive(NoErcDirective::new(uuid::Uuid::now_v7(), at))
+}
+
+fn place_no_erc_directive(app: &mut Signex, directive: NoErcDirective) -> bool {
+    app.apply_engine_command(
+        signex_engine::Command::PlaceNoErcDirective { directive },
+        false,
+        false,
+    )
+}
+
+fn edit_no_erc_rules(app: &mut Signex, id: uuid::Uuid, edit: &NoErcRuleEdit) {
+    let Some(mut rules) = app.document_state.edit_engine().and_then(|engine| {
+        engine
+            .document()
+            .no_erc_directives
+            .iter()
+            .find(|d| d.uuid == id)
+            .map(|d| d.rules.clone())
+    }) else {
+        return;
+    };
+    match edit {
+        NoErcRuleEdit::AllRules => rules.clear(),
+        NoErcRuleEdit::Rule { rule_id, silenced } => {
+            rules.retain(|r| r != rule_id);
+            if *silenced {
+                rules.push(rule_id.clone());
+            }
+        }
+    }
+    // The gateway logs a refusal itself; an unchanged list is no edit.
+    app.apply_engine_command(
+        signex_engine::Command::SetNoErcRules { id, rules },
+        true,
+        true,
+    );
 }

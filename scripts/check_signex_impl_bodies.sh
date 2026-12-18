@@ -10,12 +10,13 @@
 # fails, and fewer fails until the same change lowers the baseline.
 #
 # The methods come from ast-grep (scripts/signex-impl-bodies.yml): inherent
-# `impl Signex` methods, not under `#[cfg(test)]`. A forwarder is a body that
+# `impl Signex` methods, the type named plainly or by path
+# (`impl crate::app::Signex`), not under `#[cfg(test)]`. A forwarder is a body that
 # is one call of a plain function name with plain arguments, like
-# `route_clicked(self, at)`, or tuples of them, like `page_via(self, via,
-# (from, to))`. Test files (`tests.rs`, `*_tests.rs`, anything
+# `route_clicked(self, at)`, or tuples or arrays of them, like
+# `page_via(self, via, (from, to))`. Test files (`tests.rs`, `*_tests.rs`, anything
 # under a `tests/` or `*_tests/` directory) are skipped. Blind spot: a block
-# naming the type by another path or alias (`impl crate::app::Signex`).
+# naming the type by an alias (`type App = Signex; impl App`).
 #
 # Usage: scripts/check_signex_impl_bodies.sh   (SIGNEX_IMPL_BODIES_ROOT
 # overrides the tree, for scripts/test_check_signex_impl_bodies.sh)
@@ -44,7 +45,7 @@ if ! scan="$(ast-grep scan --rule "$RULE" --json=compact "$SRC")"; then
 fi
 hits="$(printf '%s' "$scan" | jq -r '.[]
   | select(.file | test("(^|/|_)tests/|(^|/|_)tests\\.rs$") | not)
-  | select(.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\))*\\)\\s*\\}\\s*$") | not)
+  | select(.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\)|(?<![A-Za-z0-9_])\\[[A-Za-z0-9_,\\s]*\\])*\\)\\s*\\}\\s*$") | not)
   | "\(.file):\(.range.start.line + 1)"' | sort)"
 found="$(printf '%s\n' "$hits" | grep -c . || true)"
 allowed="$(grep -vE '^[[:space:]]*(#|$)' "$BASELINE" | head -n 1 | tr -d '[:space:]')"

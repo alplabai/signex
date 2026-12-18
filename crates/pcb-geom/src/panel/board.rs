@@ -36,6 +36,17 @@ const HOLE: u128 = 3;
 const V_SCORE: u128 = 4;
 const ROUTE: u128 = 5;
 
+/// Where a copy's index goes in its items' uuids: the top word.
+const COPY_SHIFT: u32 = 96;
+
+/// The uuid among `sources` (the board's own) of the item a panel of the
+/// board names `id`: a copy flips only the top word of its source's uuid.
+/// `None` when no source is one.
+pub fn panel_source_uuid(sources: &[Uuid], id: Uuid) -> Option<Uuid> {
+    let low = (1u128 << COPY_SHIFT) - 1;
+    (sources.iter().copied()).find(|source| (source.as_u128() ^ id.as_u128()) & low == 0)
+}
+
 /// `board` arrayed into `panel`.
 pub fn panel_board(board: &PcbBoard, panel: &BoardPanel) -> Result<PcbBoard, PanelError> {
     let layout = layout(&board.outline, panel)?;
@@ -106,7 +117,7 @@ impl PlacedCopy {
     /// The first copy keeps the board's uuids; the others flip bits in the
     /// top word, so a copy's items stay apart from each other.
     fn uuid(&self, id: Uuid) -> Uuid {
-        Uuid::from_u128(id.as_u128() ^ (u128::from(self.index) << 96))
+        Uuid::from_u128(id.as_u128() ^ (u128::from(self.index) << COPY_SHIFT))
     }
 
     fn add(&self, board: &PcbBoard, out: &mut PcbBoard, sketch: &mut BoardSketch) {

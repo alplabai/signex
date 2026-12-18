@@ -110,50 +110,14 @@ impl Signex {
     /// The drop zones while a floating panel is dragged, or `None` when no
     /// drag (and no drop preview) is in flight.
     pub(super) fn dock_drag_zones(&self) -> Option<[DropZone; 3]> {
-        let ui = &self.ui_state;
-        let dock = &self.document_view.dock;
-        let dragging = dock.floating.iter().any(|fp| fp.dragging);
-        if !dragging && dock.drop_preview.is_none() {
-            return None;
-        }
-        let geometry = dock.drop_geometry(
-            ui.window_size,
-            (ui.left_width, ui.right_width, ui.bottom_height),
-        );
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let top = super::canvas_region::chrome_top(tokens);
-        let bottom = ui.window_size.1 - crate::status_bar::status_bar_height(tokens);
-        Some(drop_zones(&geometry, top, bottom, dock.drop_preview))
+        dock_drag_zones(self)
     }
 
     /// Dock drop preview (mockup row 8): every dock target outlined and named, the
     /// one a release would dock into filled. The target's name is its own
     /// layer, [`Self::dock_drop_target_label_overlay`].
     pub(in crate::app::view) fn dock_drag_zone_overlay(&self) -> Option<Element<'_, Message>> {
-        let zones = self.dock_drag_zones()?;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let r = crate::styles::tokens::resolve(tokens);
-        let outline = crate::styles::dock_zone_outline(tokens);
-        let cards = zones.into_iter().map(|zone| {
-            let card: Element<'_, Message> = if zone.is_target {
-                container(Space::new().boxed())
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(crate::styles::dock_zone_highlight(tokens))
-                    .boxed()
-            } else {
-                let dashes: canvas::Canvas<Outline, Message> =
-                    canvas::Canvas::new(Outline(outline));
-                let name = zone_name(&self.ui_state.i18n, &r, zone.position, false);
-                iced::widget::stack![
-                    dashes.width(Length::Fill).height(Length::Fill).boxed(),
-                    top_left(name),
-                ]
-                .boxed()
-            };
-            (card, zone.bounds)
-        });
-        Some(window_layer(cards))
+        dock_drag_zone_overlay(self)
     }
 
     /// The drop target's name, painted above the floating panels
@@ -163,20 +127,67 @@ impl Signex {
     pub(in crate::app::view) fn dock_drop_target_label_overlay(
         &self,
     ) -> Option<Element<'_, Message>> {
-        let zone = self.dock_drag_zones()?.into_iter().find(|z| z.is_target)?;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let r = crate::styles::tokens::resolve(tokens);
-        let name = zone_name(&self.ui_state.i18n, &r, zone.position, true);
-        let (under, soft) = label_chip_fills(tokens);
-        let chip = container(
-            container(name)
-                .padding([SP.xs, SP.m])
-                .style(chip_fill(soft))
-                .boxed(),
-        )
-        .style(chip_fill(under));
-        Some(window_layer([(top_left(chip.boxed()), zone.bounds)]))
+        dock_drop_target_label_overlay(self)
     }
+}
+
+fn dock_drag_zones(app: &Signex) -> Option<[DropZone; 3]> {
+    let ui = &app.ui_state;
+    let dock = &app.document_view.dock;
+    let dragging = dock.floating.iter().any(|fp| fp.dragging);
+    if !dragging && dock.drop_preview.is_none() {
+        return None;
+    }
+    let geometry = dock.drop_geometry(
+        ui.window_size,
+        (ui.left_width, ui.right_width, ui.bottom_height),
+    );
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let top = super::canvas_region::chrome_top(tokens);
+    let bottom = ui.window_size.1 - crate::status_bar::status_bar_height(tokens);
+    Some(drop_zones(&geometry, top, bottom, dock.drop_preview))
+}
+
+fn dock_drag_zone_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let zones = app.dock_drag_zones()?;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let r = crate::styles::tokens::resolve(tokens);
+    let outline = crate::styles::dock_zone_outline(tokens);
+    let cards = zones.into_iter().map(|zone| {
+        let card: Element<'_, Message> = if zone.is_target {
+            container(Space::new().boxed())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(crate::styles::dock_zone_highlight(tokens))
+                .boxed()
+        } else {
+            let dashes: canvas::Canvas<Outline, Message> = canvas::Canvas::new(Outline(outline));
+            let name = zone_name(&app.ui_state.i18n, &r, zone.position, false);
+            iced::widget::stack![
+                dashes.width(Length::Fill).height(Length::Fill).boxed(),
+                top_left(name),
+            ]
+            .boxed()
+        };
+        (card, zone.bounds)
+    });
+    Some(window_layer(cards))
+}
+
+fn dock_drop_target_label_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let zone = app.dock_drag_zones()?.into_iter().find(|z| z.is_target)?;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let r = crate::styles::tokens::resolve(tokens);
+    let name = zone_name(&app.ui_state.i18n, &r, zone.position, true);
+    let (under, soft) = label_chip_fills(tokens);
+    let chip = container(
+        container(name)
+            .padding([SP.xs, SP.m])
+            .style(chip_fill(soft))
+            .boxed(),
+    )
+    .style(chip_fill(under));
+    Some(window_layer([(top_left(chip.boxed()), zone.bounds)]))
 }
 
 /// A zone's name, the dock tab menu's row for its region: `accent-text`

@@ -20,17 +20,7 @@ impl Signex {
     /// `canvas_bounds()` (a window resize or a dock drag); its canvases
     /// grow or shrink by the difference.
     pub(crate) fn follow_main_canvas_resize(&mut self, before: iced::Rectangle) {
-        let after = self.canvas_bounds();
-        if !has_area(before.size()) || !has_area(after.size()) {
-            return;
-        }
-        let delta = (after.width - before.width, after.height - before.height);
-        if delta == (0.0, 0.0) {
-            return;
-        }
-        let interaction = &mut self.interaction_state;
-        follow_schematic(&mut interaction.canvas, delta);
-        follow_board(&mut interaction.pcb_canvas, delta);
+        follow_main_canvas_resize(self, before)
     }
 
     /// Undocked window `id` goes from its recorded size to `size`; its
@@ -38,20 +28,38 @@ impl Signex {
     /// A window with no recorded size yet, or an empty size on either side,
     /// leaves its cameras alone.
     pub(crate) fn follow_undocked_window_resize(&mut self, id: iced::window::Id, size: (f32, f32)) {
-        let Some(&(w0, h0)) = self.ui_state.undocked_window_sizes.get(&id) else {
-            return;
-        };
-        if !has_area(Size::new(w0, h0)) || !has_area(Size::new(size.0, size.1)) {
-            return;
-        }
-        let delta = (size.0 - w0, size.1 - h0);
-        let interaction = &mut self.interaction_state;
-        if let Some(slot) = interaction.canvases.get_mut(&id) {
-            follow_schematic(slot, delta);
-        }
-        if let Some(pcb) = interaction.pcb_canvases.get_mut(&id) {
-            follow_board(pcb, delta);
-        }
+        follow_undocked_window_resize(self, id, size)
+    }
+}
+
+fn follow_main_canvas_resize(app: &mut Signex, before: iced::Rectangle) {
+    let after = app.canvas_bounds();
+    if !has_area(before.size()) || !has_area(after.size()) {
+        return;
+    }
+    let delta = (after.width - before.width, after.height - before.height);
+    if delta == (0.0, 0.0) {
+        return;
+    }
+    let interaction = &mut app.interaction_state;
+    follow_schematic(&mut interaction.canvas, delta);
+    follow_board(&mut interaction.pcb_canvas, delta);
+}
+
+fn follow_undocked_window_resize(app: &mut Signex, id: iced::window::Id, size: (f32, f32)) {
+    let Some(&(w0, h0)) = app.ui_state.undocked_window_sizes.get(&id) else {
+        return;
+    };
+    if !has_area(Size::new(w0, h0)) || !has_area(Size::new(size.0, size.1)) {
+        return;
+    }
+    let delta = (size.0 - w0, size.1 - h0);
+    let interaction = &mut app.interaction_state;
+    if let Some(slot) = interaction.canvases.get_mut(&id) {
+        follow_schematic(slot, delta);
+    }
+    if let Some(pcb) = interaction.pcb_canvases.get_mut(&id) {
+        follow_board(pcb, delta);
     }
 }
 

@@ -1644,6 +1644,15 @@ t="$(fwd_repo forwarder_tuple_arg_passes)"
 put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, (at, at))' '(at, _b): (u32, u32)')"
 calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
 expect forwarder_tuple_arg_passes 0 "$t" --no-growth HEAD
+# Array arguments of plain names pass, as in the ratchet; an indexed one does not.
+t="$(fwd_repo forwarder_array_arg_passes)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, [at, at])' '[at, _b]: [u32; 2]')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_array_arg_passes 0 "$t" --no-growth HEAD
+t="$(fwd_repo forwarder_indexed_arg_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, xs[0])' 'xs: [u32; 2]')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_indexed_arg_fails 1 "$t" --no-growth HEAD
 t="$(fwd_repo forwarder_into_fails)"
 put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, at).into()')"
 calls "$t" "$LIB 4 4 9 $LIB 8 clicked"

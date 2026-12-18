@@ -24,27 +24,13 @@ impl Signex {
         &self,
         window: iced::window::Id,
     ) -> Option<&LoadedProject> {
-        let tab = self
-            .document_state
-            .tab_shown_in_window(window, &self.ui_state)?;
-        if !matches!(
-            tab.kind,
-            crate::app::TabKind::Schematic | crate::app::TabKind::Pcb
-        ) {
-            return None;
-        }
-        self.document_state.document_project(&tab.path)
+        window_variant_project(self, window)
     }
 
     /// The active variant of `window`'s project as the project spells it;
     /// `None` for Base, or when the window shows no project document.
     fn window_named_variant(&self, window: iced::window::Id) -> Option<&str> {
-        let project = self.window_variant_project(window)?;
-        project
-            .data
-            .active_variant
-            .as_deref()
-            .filter(|name| !signex_types::project::is_base_variant(name))
+        window_named_variant(self, window)
     }
 
     /// What `window`'s Variant segment shows.
@@ -52,19 +38,13 @@ impl Signex {
         &self,
         window: iced::window::Id,
     ) -> Option<VariantReadout> {
-        self.window_variant_project(window)?;
-        Some(VariantReadout {
-            active: self.window_named_variant(window).map(str::to_string),
-        })
+        status_variant(self, window)
     }
 
     /// Whether the Variant popover paints: it is open and its window still
     /// shows a sheet or board of a project. The Esc ladder reads this.
     pub(crate) fn variant_popover_shown(&self) -> bool {
-        self.ui_state
-            .variant_popover
-            .as_deref()
-            .is_some_and(|popover| self.window_variant_project(popover.window).is_some())
+        variant_popover_shown(self)
     }
 
     /// The Variant popover over `window_id`'s status bar: the dismiss layer
@@ -74,60 +54,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let Some(popover) = self.ui_state.variant_popover.as_deref() else {
-            return Vec::new();
-        };
-        if popover.window != window_id {
-            return Vec::new();
-        }
-        let Some(project) = self.window_variant_project(window_id) else {
-            return Vec::new();
-        };
-        let Some(left) = self.variant_popover_left(window_id) else {
-            return Vec::new();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let active = self.window_named_variant(window_id);
-        // Counted only while the parts read holds: never a stale count.
-        let counts = self.current_fitted_counts(project.id);
-        let card = crate::status_bar::variant_popover_view(
-            &project.data.variant_definitions,
-            active,
-            counts.as_ref(),
-            tokens,
-            &self.ui_state.i18n,
-        )
-        .map(|event| Message::Ui(UiMsg::StatusBar(StatusBarRequest::Variant(event))));
-        // The card claims the pointer over itself, so a press on its padding
-        // does not reach the click-outside layer.
-        let card = iced::widget::mouse_area(card).interaction(iced::mouse::Interaction::Idle);
-        let status_h = crate::status_bar::status_bar_height(tokens);
-        let anchored = container(card)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .padding(Padding {
-                top: 0.0,
-                right: 0.0,
-                bottom: status_h + crate::status_bar::POPUP_GAP,
-                left,
-            })
-            .align_x(iced::alignment::Horizontal::Left)
-            .align_y(iced::alignment::Vertical::Bottom)
-            .boxed();
-        let dismissed = Message::Ui(UiMsg::StatusBar(StatusBarRequest::Variant(
-            VariantEvent::Dismissed,
-        )));
-        vec![
-            iced::widget::Stack::new()
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .push(Self::dismiss_layer_tinted(
-                    dismissed,
-                    iced::Color::TRANSPARENT,
-                ))
-                .push(anchored)
-                .boxed(),
-        ]
+        variant_popover_overlay(self, window_id)
     }
 
     /// The tag in the top-left corner of `window_id`'s canvas: the active
@@ -138,10 +65,107 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
-        match self.window_named_variant(window_id) {
-            Some(name) => corner_tag(name, &self.document_view.panel_ctx.tokens),
-            None => iced::widget::Space::new().boxed(),
-        }
+        variant_corner_tag(self, window_id)
+    }
+}
+
+fn window_variant_project(app: &Signex, window: iced::window::Id) -> Option<&LoadedProject> {
+    let tab = app
+        .document_state
+        .tab_shown_in_window(window, &app.ui_state)?;
+    if !matches!(
+        tab.kind,
+        crate::app::TabKind::Schematic | crate::app::TabKind::Pcb
+    ) {
+        return None;
+    }
+    app.document_state.document_project(&tab.path)
+}
+
+fn window_named_variant(app: &Signex, window: iced::window::Id) -> Option<&str> {
+    let project = app.window_variant_project(window)?;
+    project
+        .data
+        .active_variant
+        .as_deref()
+        .filter(|name| !signex_types::project::is_base_variant(name))
+}
+
+fn status_variant(app: &Signex, window: iced::window::Id) -> Option<VariantReadout> {
+    app.window_variant_project(window)?;
+    Some(VariantReadout {
+        active: app.window_named_variant(window).map(str::to_string),
+    })
+}
+
+fn variant_popover_shown(app: &Signex) -> bool {
+    app.ui_state
+        .variant_popover
+        .as_deref()
+        .is_some_and(|popover| app.window_variant_project(popover.window).is_some())
+}
+
+fn variant_popover_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Element<'_, Message>> {
+    let Some(popover) = app.ui_state.variant_popover.as_deref() else {
+        return Vec::new();
+    };
+    if popover.window != window_id {
+        return Vec::new();
+    }
+    let Some(project) = app.window_variant_project(window_id) else {
+        return Vec::new();
+    };
+    let Some(left) = app.variant_popover_left(window_id) else {
+        return Vec::new();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let active = app.window_named_variant(window_id);
+    // Counted only while the parts read holds: never a stale count.
+    let counts = app.current_fitted_counts(project.id);
+    let card = crate::status_bar::variant_popover_view(
+        &project.data.variant_definitions,
+        active,
+        counts.as_ref(),
+        tokens,
+        &app.ui_state.i18n,
+    )
+    .map(|event| Message::Ui(UiMsg::StatusBar(StatusBarRequest::Variant(event))));
+    // The card claims the pointer over itself, so a press on its padding
+    // does not reach the click-outside layer.
+    let card = iced::widget::mouse_area(card).interaction(iced::mouse::Interaction::Idle);
+    let status_h = crate::status_bar::status_bar_height(tokens);
+    let anchored = container(card)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(Padding {
+            top: 0.0,
+            right: 0.0,
+            bottom: status_h + crate::status_bar::POPUP_GAP,
+            left,
+        })
+        .align_x(iced::alignment::Horizontal::Left)
+        .align_y(iced::alignment::Vertical::Bottom)
+        .boxed();
+    let dismissed = Message::Ui(UiMsg::StatusBar(StatusBarRequest::Variant(
+        VariantEvent::Dismissed,
+    )));
+    vec![
+        iced::widget::Stack::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(Signex::dismiss_layer_tinted(
+                dismissed,
+                iced::Color::TRANSPARENT,
+            ))
+            .push(anchored)
+            .boxed(),
+    ]
+}
+
+fn variant_corner_tag(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
+    match app.window_named_variant(window_id) {
+        Some(name) => corner_tag(name, &app.document_view.panel_ctx.tokens),
+        None => iced::widget::Space::new().boxed(),
     }
 }
 

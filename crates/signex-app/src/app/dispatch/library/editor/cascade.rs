@@ -171,10 +171,7 @@ impl Signex {
         path: &std::path::Path,
         rows: &[RowId],
     ) -> iced::Task<crate::app::Message> {
-        match self.cascade_root(path, rows) {
-            Some(root) => self.refresh_editors_in_library(&root, rows),
-            None => iced::Task::none(),
-        }
+        refresh_editors_after_cascade(self, path, rows)
     }
 
     /// The same refresh for rows of the library at `root` (#2004).
@@ -183,10 +180,7 @@ impl Signex {
         root: &std::path::Path,
         rows: &[RowId],
     ) -> iced::Task<crate::app::Message> {
-        iced::Task::batch([
-            self.refresh_clean_editors(root, rows),
-            self.rebase_dirty_editors(root, rows),
-        ])
+        refresh_editors_in_library(self, root, rows)
     }
 
     /// [`Self::refresh_editors_in_library`] on this thread (tests only).
@@ -208,11 +202,7 @@ impl Signex {
         root: &std::path::Path,
         rows: &[RowId],
     ) -> iced::Task<crate::app::Message> {
-        self.library.drift.check_pending = true;
-        iced::Task::batch([
-            self.refresh_library_task(root, crate::library::refresh::RefreshFollowUp::Nothing),
-            self.refresh_editors_in_library(root, rows),
-        ])
+        refresh_cascaded_library(self, root, rows)
     }
 
     /// [`Self::refresh_cascaded_library`] on this thread (tests only).
@@ -240,23 +230,7 @@ impl Signex {
         target: Option<&std::path::Path>,
         mode: ContainerWrite,
     ) -> Vec<(PathBuf, crate::library::writes::Turn)> {
-        if mode != ContainerWrite::Merge {
-            return Vec::new();
-        }
-        let roots: Vec<PathBuf> = self
-            .library
-            .open_libraries
-            .iter()
-            .map(|lib| lib.root.clone())
-            .filter(|root| Some(root.as_path()) != target && !self.library.is_read_only(root))
-            .collect();
-        roots
-            .into_iter()
-            .map(|root| {
-                let turn = self.library.writes.turn(&root);
-                (root, turn)
-            })
-            .collect()
+        other_library_turns(self, target, mode)
     }
 
     /// [`Self::refresh_editors_after_cascade`] on this thread, for the save
@@ -277,13 +251,79 @@ impl Signex {
         path: &std::path::Path,
         rows: &[RowId],
     ) -> Option<std::path::PathBuf> {
-        if rows.is_empty() {
-            return None;
-        }
-        self.library
-            .write_target_library(path, self.identity_fold_for(path))
-            .map(|lib| lib.root.clone())
+        cascade_root(self, path, rows)
     }
+}
+
+fn refresh_editors_after_cascade(
+    app: &mut Signex,
+    path: &std::path::Path,
+    rows: &[RowId],
+) -> iced::Task<crate::app::Message> {
+    match app.cascade_root(path, rows) {
+        Some(root) => app.refresh_editors_in_library(&root, rows),
+        None => iced::Task::none(),
+    }
+}
+
+fn refresh_editors_in_library(
+    app: &mut Signex,
+    root: &std::path::Path,
+    rows: &[RowId],
+) -> iced::Task<crate::app::Message> {
+    iced::Task::batch([
+        app.refresh_clean_editors(root, rows),
+        app.rebase_dirty_editors(root, rows),
+    ])
+}
+
+fn refresh_cascaded_library(
+    app: &mut Signex,
+    root: &std::path::Path,
+    rows: &[RowId],
+) -> iced::Task<crate::app::Message> {
+    app.library.drift.check_pending = true;
+    iced::Task::batch([
+        app.refresh_library_task(root, crate::library::refresh::RefreshFollowUp::Nothing),
+        app.refresh_editors_in_library(root, rows),
+    ])
+}
+
+fn other_library_turns(
+    app: &mut Signex,
+    target: Option<&std::path::Path>,
+    mode: ContainerWrite,
+) -> Vec<(PathBuf, crate::library::writes::Turn)> {
+    if mode != ContainerWrite::Merge {
+        return Vec::new();
+    }
+    let roots: Vec<PathBuf> = app
+        .library
+        .open_libraries
+        .iter()
+        .map(|lib| lib.root.clone())
+        .filter(|root| Some(root.as_path()) != target && !app.library.is_read_only(root))
+        .collect();
+    roots
+        .into_iter()
+        .map(|root| {
+            let turn = app.library.writes.turn(&root);
+            (root, turn)
+        })
+        .collect()
+}
+
+fn cascade_root(
+    app: &Signex,
+    path: &std::path::Path,
+    rows: &[RowId],
+) -> Option<std::path::PathBuf> {
+    if rows.is_empty() {
+        return None;
+    }
+    app.library
+        .write_target_library(path, app.identity_fold_for(path))
+        .map(|lib| lib.root.clone())
 }
 
 /// Patch-bump the version of each changed symbol; returns the new versions.
