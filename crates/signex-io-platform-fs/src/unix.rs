@@ -123,8 +123,7 @@ pub(crate) fn append(
     if !meta.is_file() {
         return Err(ConfineError::NotAFile);
     }
-    // A second name can be a hard link to a file kept outside the root (the
-    // app's journals refuse one too).
+    // A second name can be a hard link to a file kept outside the root.
     if meta.nlink() != 1 {
         return Err(ConfineError::Link);
     }

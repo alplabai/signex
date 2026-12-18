@@ -7,7 +7,7 @@
 //! temporary file is checked the same way before anything is written to it.
 //!
 //! The root is not held between uses, so a bound root never stops the
-//! person from renaming the project folder or its parent (decided
+//! person from renaming the root folder or its parent (decided
 //! 2026-12-17, Hakan). It is bound by its volume serial and 128-bit file id,
 //! taken once when the configurator opened it; each use opens what is at
 //! the root's path (a junction there opened as itself) and refuses it unless
@@ -15,7 +15,7 @@
 //! is not followed. A write checks it again once its folder is held.
 //!
 //! A folder is held only during an active operation (decided 2026-12-17,
-//! Hakan). A rename of the project folder or its parent is free while
+//! Hakan). A rename of the root folder or its parent is free while
 //! nothing is running; it may be refused for the length of one operation
 //! that holds a folder below it (a write, an append, a rename, making
 //! folders, `open_read`'s folder hold); no duration is promised, since a
@@ -194,7 +194,7 @@ pub(crate) fn reopen_same(
 }
 
 /// Refuse a file with more than one name: a hard link can name a file kept
-/// outside the root (as the app's journals refuse one).
+/// outside the root.
 fn require_one_link(file: &File) -> Result<(), ConfineError> {
     let links = information(file)
         .map_err(ConfineError::from_io)?

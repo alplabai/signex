@@ -35,8 +35,8 @@ impl Root {
         Ok(())
     }
 
-    /// Open the folder `folder` inside the root as a root of its own (a kept
-    /// document's folder in a project), bound by its identity as
+    /// Open the folder `folder` inside the root as a root of its own, bound
+    /// by its identity as
     /// [`Root::open`] binds one. It is found through the handles held below
     /// this root, never through `folder`'s path alone.
     ///

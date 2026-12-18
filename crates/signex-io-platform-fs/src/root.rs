@@ -24,21 +24,18 @@ pub enum Landing {
     /// Where the file system has no hard links, the name is claimed first
     /// with an empty file created exclusively and the temporary file is
     /// renamed over the claim: until then a reader can see that empty file.
-    /// An open cannot tell the claim from a document by its bytes, but no
-    /// Signex document is empty, so an empty file at a new document's name
-    /// is a write in progress, never a document (write-ledger.md, B7).
+    /// What an empty file there means is the caller's to decide.
     New,
 }
 
 /// What a write does with a link at its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Links {
-    /// Refuse it (`ConfineError::Link`): caches, sidecars, preferences.
+    /// Refuse it (`ConfineError::Link`).
     Refuse,
     /// Write the file it leads to, in place, when that is a regular file
     /// inside the root; the link is kept. A dangling link, or one that leads
-    /// out of the root, is refused (`Outside`) and nothing is created
-    /// (write-ledger.md, B7: a document write).
+    /// out of the root, is refused (`Outside`) and nothing is created.
     FollowInside,
 }
 
@@ -110,7 +107,7 @@ pub struct Root {
     pub(crate) path: PathBuf,
     /// Unix: the folder itself, held so its inode is not reused while `id`
     /// names it. Windows holds nothing between uses, so a bound root never
-    /// stops the project folder or its parent from being renamed (decided
+    /// stops the folder or its parent from being renamed (decided
     /// 2026-12-17, Hakan); `id` is exact there without a hold.
     #[cfg(unix)]
     #[allow(dead_code, reason = "held, never read: it pins the inode `id` names")]

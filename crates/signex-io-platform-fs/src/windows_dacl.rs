@@ -1,5 +1,5 @@
 //! Windows: the DACL of a replaced file, copied to the file that replaces
-//! it, so a replace keeps who may read and write the document.
+//! it, so a replace keeps who may read and write the file.
 
 use std::fs::File;
 use std::io;
