@@ -375,7 +375,11 @@ Windows tests, run in CI only (`signex-io-platform-fs`,
   `a_reopen_takes_only_the_same_file_and_never_creates`;
 - acting on verified handles:
   `a_temporary_file_cannot_be_renamed_or_deleted_by_name_before_it_lands`,
-  `a_rename_moves_the_file_it_checked`.
+  `a_rename_by_handle_moves_to_a_free_name_and_refuses_a_taken_one`, and on
+  every platform
+  `a_rename_without_replacing_never_replaces_a_file_put_there_after_the_check`
+  (a file put at the target after the check, kept out only by the
+  platform's exclusive rename).
 
 The volume checks themselves are tested as pure functions on every
 platform (`src/tests.rs`: `only_a_volume_with_stable_file_ids_binds_a_root`,

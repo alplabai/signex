@@ -270,10 +270,11 @@ fn a_temporary_file_cannot_be_renamed_or_deleted_by_name_before_it_lands() {
     assert!(absent(&dir.path().join("swapped")));
 }
 
-/// A rename is made on the source's own verified handle: the source opened
-/// is not a link and lies in its folder, and the file renamed is that one.
+/// A rename without replacing, made on the source's own handle, moves the
+/// file to a free name and is then refused at that taken name, the second
+/// source staying where it was.
 #[test]
-fn a_rename_moves_the_file_it_checked() {
+fn a_rename_by_handle_moves_to_a_free_name_and_refuses_a_taken_one() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let (from, to) = (dir.path().join("j.jsonl"), dir.path().join("j.1.jsonl"));
     std::fs::write(&from, b"journal").expect("the file is written");

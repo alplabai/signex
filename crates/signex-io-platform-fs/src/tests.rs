@@ -498,6 +498,34 @@ fn a_rename_refuses_a_read_only_target() {
     assert_eq!(std::fs::read(&from).expect("reads"), b"new");
 }
 
+/// A rename that does not replace keeps that promise itself, past the
+/// check: a file put at the target after the names were checked, right
+/// before the platform's rename, is refused (`AlreadyExists`) and stays, and
+/// the source stays where it was. Only the platform's exclusive rename
+/// (`renameat2`, `renameatx_np`, a no-replace `FileRenameInfo`) holds this.
+#[test]
+fn a_rename_without_replacing_never_replaces_a_file_put_there_after_the_check() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (from, to) = (dir.path().join("j.jsonl"), dir.path().join("j.1.jsonl"));
+    std::fs::write(&from, b"journal").expect("the file is written");
+    let root = root(&dir);
+    let planted = to.clone();
+    crate::root::BEFORE_RENAME.with(|slot| {
+        *slot.borrow_mut() = Some(Box::new(move || {
+            std::fs::write(&planted, b"planted").expect("the file is written");
+        }));
+    });
+
+    let renamed = root.rename(&from, &to, RenameLanding::NoReplace).map(drop);
+
+    assert!(
+        matches!(renamed, Err(ConfineError::AlreadyExists)),
+        "{renamed:?}"
+    );
+    assert_eq!(std::fs::read(&to).expect("reads"), b"planted");
+    assert_eq!(std::fs::read(&from).expect("reads"), b"journal");
+}
+
 /// A rename that does not replace lands where nothing is and refuses a
 /// file at its target, leaving both as they were.
 #[test]

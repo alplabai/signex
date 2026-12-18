@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::ConfineError;
 use crate::imp;
-use crate::root::{Entry, Parent, Root, Written, require_plain_names};
+use crate::root::{Entry, Parent, Root, Written, before_rename, require_plain_names};
 
 /// What a rename does with a file already at its target name; the caller
 /// decides.
@@ -103,6 +103,8 @@ impl Root {
             }
             Entry::File { read_only: false } => {}
         }
+        // Past this point only the platform's rename keeps `NoReplace`.
+        before_rename();
         imp::rename(self, &source, &target, landing)
     }
 }

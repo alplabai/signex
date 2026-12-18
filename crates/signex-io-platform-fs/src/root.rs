@@ -428,6 +428,10 @@ thread_local! {
     /// its first handle closed, so a test can swap the name at that moment.
     pub(crate) static BEFORE_REOPEN: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
+    /// Runs once right before a rename is made, after its names were
+    /// checked, so a test can put a file at the target at that moment.
+    pub(crate) static BEFORE_RENAME: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
     /// Set, the next permission copy to a temporary file (Unix mode,
     /// Windows DACL) fails, so a test can see the replace refused.
     pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<bool> =
@@ -459,6 +463,16 @@ pub(crate) fn permission_copy_fault() -> io::Result<()> {
 pub(crate) fn before_hold() {
     #[cfg(test)]
     BEFORE_HOLD.with(|hook| {
+        if let Some(hook) = hook.borrow_mut().take() {
+            hook();
+        }
+    });
+}
+
+/// The test hook of [`BEFORE_RENAME`]; nothing outside tests.
+pub(crate) fn before_rename() {
+    #[cfg(test)]
+    BEFORE_RENAME.with(|hook| {
         if let Some(hook) = hook.borrow_mut().take() {
             hook();
         }
