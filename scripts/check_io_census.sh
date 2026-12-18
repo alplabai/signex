@@ -881,6 +881,24 @@ if [[ -n "$missing_runs" ]]; then
   fi
   echo "IO census: notice — the lint facts lack these runs:$missing_runs; helper calls in code only they compile are not counted here." >&2
 fi
+# impl_methods <false|true|pure>: `<file>\t<start>\t<end>\t<name>` of each
+# `impl Signex` method; with `true` only those whose body the method-body
+# ratchet takes for a forwarder (its regex, the same text: a control checks
+# it); with `pure` only those of them whose body is `name(self, ..)`, `name`
+# being the method's own name.
+impl_methods() {
+  command ast-grep scan --rule "$HERE/signex-impl-bodies.yml" --json=stream crates/*/src | tr -d '\r' | jq -r --arg mode "$1" '
+    select($mode == "false" or (.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\)|(?<![A-Za-z0-9_])\\[[A-Za-z0-9_,\\s]*\\])*\\)\\s*\\}\\s*$")))
+    | (.text | capture("(^|\\s)fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)") | .n) as $n
+    | select($mode != "pure" or (.text | test("\\{\\s*" + $n + "\\(\\s*self\\b[^{}]*\\}\\s*$")))
+    | [(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), $n] | @tsv'
+}
+# Pure forwarders (#4050): a `pure` impl method whose one call, resolved by
+# type, lands on an IO function k is transparent: a call of the method counts
+# as a helper call of k, and its own call of k is a `link` row, watched by
+# the edit rule but in no total (docs/architecture/io-census.md, "Pure
+# forwarders").
+pure_fwds="$(impl_methods pure)" || stop "ast-grep could not list the forwarder methods."
 # Each call whose callee, or the impl it statically lands on, is an IO
 # function is a `helper` hit, unless it sits inside that IO function
 # (recursion). A `dyn` or generic call of a trait method is a port call: it
@@ -898,29 +916,61 @@ derived="$(awk -F'\t' -v OFS='\t' '
     for (j = 1; j <= m; j++) { x = a[j]; if (iof[x] == f && ios[x] <= l && l <= ioe[x] && (!best || ios[x] >= ios[best])) best = x }
     return best
   }
+  # resolve(c): the IO function call c lands on, by type, or 0.
+  function resolve(c,   k) {
+    k = (cu[c] != "-" && (cu[c] in ioimpl)) ? ioimpl[cu[c]] : 0
+    return k ? k : io_at(cf[c], cl[c], cn[c])
+  }
+  # fwd_at(f, l, n): the pure forwarder named n in file f holding line l, or 0.
+  function fwd_at(f, l, n,   j) {
+    for (j = 1; j <= nfw[f]; j++) if (fws[f, j] <= l && l <= fwe[f, j] && fwn[f, j] == n) return f SUBSEP j
+    return 0
+  }
   FNR == 1 { part++ }
   part == 1 { if (NF) { n = ++nio; iof[n] = $1; ios[n] = $2 + 0; ioe[n] = $3 + 0; ion[n] = $4; byname[$4] = byname[$4] " " n } next }
   part == 2 { if (NF) { nt[$1]++; ts[$1, nt[$1]] = $2 + 0; te[$1, nt[$1]] = $3 + 0 } next }
   part == 3 { if ($1 == "I" && !($2 in ioimpl)) { k = io_at($3, $4 + 0, $5); if (k) ioimpl[$2] = k } next }
+  part == 4 { if (NF) { nfw[$1]++; fws[$1, nfw[$1]] = $2 + 0; fwe[$1, nfw[$1]] = $3 + 0; fwn[$1, nfw[$1]] = $4 } next }
   NF {
     for (i = 1; i <= nt[$1]; i++) if (ts[$1, i] <= $2 + 0 && $2 + 0 <= te[$1, i]) next
-    k = ($8 != "-" && ($8 in ioimpl)) ? ioimpl[$8] : 0
-    if (!k) k = io_at($6, $7 + 0, $5)
-    if (!k || (iof[k] == $1 && ios[k] <= $2 + 0 && $2 + 0 <= ioe[k])) next
     # The lib and test builds, and a macro expanding its argument twice,
     # report one call more than once.
-    if (($1, $2, $4, k) in seen) next
-    seen[$1, $2, $4, k] = 1
-    print "hit", $1, $2, "helper", $3, $4, ion[k], iof[k], ios[k]
-  }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") \
+    if ($0 in dup) next
+    dup[$0] = 1
+    c = ++nc; sf[c] = $1; sl[c] = $2 + 0; se[c] = $3; sc[c] = $4; cn[c] = $5; cf[c] = $6; cl[c] = $7 + 0; cu[c] = $8
+  }
+  END {
+    # A pure forwarder is transparent when its one call (one site) of its
+    # own name lands, by type, on an IO function other than itself.
+    for (c = 1; c <= nc; c++) {
+      m = fwd_at(sf[c], sl[c], cn[c]); if (!m) continue
+      if (!((m, sl[c], sc[c]) in fsite)) { fsite[m, sl[c], sc[c]] = 1; fcalls[m]++ }
+      k = resolve(c)
+      if (k && (m in fk) && fk[m] != k) fcalls[m]++
+      if (k) fk[m] = k
+    }
+    for (m in fk) if (fcalls[m] == 1) alias[m] = fk[m]
+    for (c = 1; c <= nc; c++) {
+      k = resolve(c)
+      if (!k && cu[c] == "-" && (m = fwd_at(cf[c], cl[c], cn[c])) && (m in alias)) k = alias[m]
+      if (!k || (iof[k] == sf[c] && ios[k] <= sl[c] && sl[c] <= ioe[k])) continue
+      if ((sf[c], sl[c], sc[c], k) in seen) continue
+      seen[sf[c], sl[c], sc[c], k] = 1
+      m = fwd_at(sf[c], sl[c], cn[c])
+      tag = (m && (m in alias) && alias[m] == k) ? "link" : "hit"
+      print tag, sf[c], sl[c], "helper", se[c], sc[c], ion[k], iof[k], ios[k]
+    }
+  }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") <(printf '\n%s\n' "$pure_fwds") \
     <(awk -F'\t' -v OFS='\t' '$1 == "C" { $1 = ""; sub(/^\t/, ""); print }' <<<"$facts" | grep -E '^crates/[^/]+/src/' | in_scope code))"
-# Derived rows: `hit\t<file>\t<line>\thelper\t<end>\t<col>\t<IO fn name>\t<IO fn
-# file>\t<IO fn start>`; the last two serve the edit rule's forwarders.
+# Derived rows: `<hit|link>\t<file>\t<line>\thelper\t<end>\t<col>\t<IO fn
+# name>\t<IO fn file>\t<IO fn start>`; the last two serve the edit rule's
+# forwarders. A `link` (a pure forwarder's own call) is watched, never counted.
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"
+links="$(awk -F'\t' -v OFS='\t' '$1 == "link" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")"
 
 # watched_rows: `<file>\t<line>\t<kind>\t<callee name or ->` per line the edit
-# rule watches: each hit's lines from its start to its edit end, without the
+# rule watches: each hit's and link's lines from its start to its edit end, without the
 # inner lines of closure and async-block bodies inside it (their first and
 # last lines stay, where the call goes on).
 watched_rows() {
@@ -946,7 +996,7 @@ rule:
           if (bs[$1, i] >= s && be[$1, i] <= e && bs[$1, i] < l && l < be[$1, i]) skip = 1
         if (!skip) print $1, l, $3, $6
       }
-    }' <(printf '\n%s\n' "$bodies") <(printf '%s\n' "$hits")
+    }' <(printf '\n%s\n' "$bodies") <(printf '%s\n%s\n' "$hits" "$links")
 }
 
 # The watched lines, for the edit rule's run on the base tree. Like --hits,
@@ -1318,16 +1368,6 @@ $report" | sort -u)"
       #     line is such a move; one such forwarder per free fn.
       # The base's watched lines come from the base run above (`--base-run`).
       watched="$(watched_rows)"
-      # `<file>\t<start>\t<end>\t<name>` of each `impl Signex` method, in the
-      # base (`base_methods`) and, those whose body the method-body ratchet
-      # takes for a forwarder (its regex, the same text: a control checks
-      # it), here (`forwarders`).
-      impl_methods() {
-        command ast-grep scan --rule "$HERE/signex-impl-bodies.yml" --json=stream crates/*/src | tr -d '\r' | jq -r --argjson fwd "$1" '
-          select(($fwd | not) or (.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\)|(?<![A-Za-z0-9_])\\[[A-Za-z0-9_,\\s]*\\])*\\)\\s*\\}\\s*$")))
-          | (.text | capture("(^|\\s)fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)") | .n) as $n
-          | [(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), $n] | @tsv'
-      }
       forwarders="$(impl_methods true)" || stop "ast-grep could not list the forwarder methods."
       unpack_base
       base_methods="$(cd "$base_tree" && impl_methods false)" || stop "ast-grep could not list $growth_ref's impl Signex methods."
@@ -1675,7 +1715,7 @@ rule:
           for (i = 1; i <= na; i++) if (bad[i] && xused[ax[i]]) bad[i] = 0
           for (i = 1; i <= na; i++) if (bad[i] && !forwarder(i)) print "    " af[i] ":" al[i] "  " ak[i]
         }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$forwarders") \
-          <(printf '\n%s\n' "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $5, $8, $9 }' <<<"$derived")") \
+          <(printf '\n%s\n' "$(awk -F'\t' -v OFS='\t' '$1 == "hit" || $1 == "link" { print $2, $3, $5, $8, $9 }' <<<"$derived")") \
           <(printf '\n%s\n' "$fns") <(printf '\n%s\n%s\n' "$base_methods" "$base_free") \
           <(printf '\n%s\n%s\n' "$ranges" "$base_ranges") <(printf '%s\n' "$changed") | sort -u)"
       if [[ -n "$edited" ]]; then
