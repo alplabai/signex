@@ -353,8 +353,10 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
         | RuleKind::TitleBlockCollision
         | RuleKind::UnnamedLabel => return crate::layout_fixtures::context_for(kind),
         // These need a sheet rule in the config or a project to run over;
-        // their seeded failures are in `policy_fixtures`.
-        RuleKind::NetPolicyDirect
+        // their seeded failures are in `policy_fixtures`, and the project
+        // pass of `LocalLabelMissesGlobalNet` reads the #4046 fixture.
+        RuleKind::LocalLabelMissesGlobalNet
+        | RuleKind::NetPolicyDirect
         | RuleKind::NetPolicyLabel
         | RuleKind::NetPolicyPower
         | RuleKind::NetPolicyPort
@@ -669,6 +671,13 @@ pub(crate) fn net_of(symbols: &[ErcSymbol]) -> ErcNet {
 pub(crate) fn violations_for(kind: RuleKind) -> Vec<Violation> {
     if is_layout_policy(kind) {
         return crate::policy_fixtures::violations_for(kind);
+    }
+    if kind == RuleKind::LocalLabelMissesGlobalNet {
+        let project = signex_net::test_support::label_port_join::apart_project();
+        return crate::project_local_labels::project_local_labels_off_global_nets(&project.graph())
+            .into_iter()
+            .map(|(_, v)| v)
+            .collect();
     }
     engine::run_all(&context_for(kind))
         .into_iter()

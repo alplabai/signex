@@ -39,6 +39,7 @@ impl RuleId {
             RuleKind::BusLabelOnWire => "builtin::bus_label_on_a_wire",
             RuleKind::NetMultipleNames => "builtin::net_has_multiple_names",
             RuleKind::LocalLabelNameOnOtherSheets => "builtin::local_label_name_on_other_sheets",
+            RuleKind::LocalLabelMissesGlobalNet => "builtin::local_label_misses_global_net",
             RuleKind::PartWithoutFootprint => "builtin::part_without_footprint",
             RuleKind::PartWithoutValue => "builtin::part_without_value",
             RuleKind::PartWithoutMpn => "builtin::part_without_mpn",
@@ -188,7 +189,7 @@ mod tests {
 
     /// Every built-in id string is persisted in saved profiles and project
     /// rule sets, so it must never follow a label rewording.
-    const PINNED_IDS: [(RuleKind, &str); 53] = [
+    const PINNED_IDS: [(RuleKind, &str); 54] = [
         (RuleKind::UnusedPin, "builtin::unused_pin"),
         (
             RuleKind::DuplicateRefDesignator,
@@ -242,6 +243,10 @@ mod tests {
         (
             RuleKind::LocalLabelNameOnOtherSheets,
             "builtin::local_label_name_on_other_sheets",
+        ),
+        (
+            RuleKind::LocalLabelMissesGlobalNet,
+            "builtin::local_label_misses_global_net",
         ),
         (
             RuleKind::PartWithoutFootprint,

@@ -280,6 +280,7 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
         channel_naming.unwrap_or(&default_naming),
         config,
     );
+    passes::add_project_local_labels(&mut by_path, graph, roots, overrides);
     passes::add_project_units_not_placed(&mut by_path, sheets, project_paths, overrides);
     let refused_references = passes::refile_child_sheet_violations(&mut by_path, overrides);
     passes::dedupe_descendant_clashes(&mut by_path);

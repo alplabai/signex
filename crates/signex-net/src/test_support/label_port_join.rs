@@ -4,7 +4,8 @@
 //! `build_netlist`, the incremental derive, the project stitcher and
 //! `flood_net_elements` here, ERC's context in `signex-erc`, and Update PCB's
 //! `diff_board` in `signex-engine`. Rule: `docs/NET_NAMING.md`, "Net scope
-//! (fixed)".
+//! (fixed)". The hierarchical projects at the end feed the ERC rule that
+//! reports a local label missing its global net (#4051).
 //!
 //! Each part has pin 1 five mm left of its origin and pin 2 five mm right of
 //! it; a port's pin tip is its origin.
@@ -12,8 +13,8 @@
 use std::collections::HashMap;
 
 use signex_types::schematic::{
-    Label, LabelType, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, SchematicSheet,
-    Symbol, Wire,
+    ChildSheet, FillType, Label, LabelType, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle,
+    Point, SchematicSheet, SheetPin, Symbol, Wire,
 };
 use uuid::Uuid;
 
@@ -214,6 +215,89 @@ pub fn touching_ports() -> SchematicSheet {
     sheet
 }
 
+/// The key of the top sheet of the hierarchical projects.
+pub const TOP: &str = "top.snxsch";
+/// The key (and file name) of their child sheet.
+pub const CHILD: &str = "ch.snxsch";
+/// The child's part.
+pub const R5: Uuid = id(0x05);
+/// The child's local GND label, on R5.2.
+pub const CHILD_GND: Uuid = id(0x51);
+
+/// A placement of the sheet `filename` at `x` with sheet entries `pins`.
+pub fn place_child(
+    sheet: &mut SchematicSheet,
+    uuid: Uuid,
+    filename: &str,
+    x: f64,
+    pins: Vec<SheetPin>,
+) {
+    sheet.child_sheets.push(ChildSheet {
+        uuid,
+        name: format!("CH{}", sheet.child_sheets.len() + 1),
+        filename: filename.to_string(),
+        position: pt(x, 40.0),
+        size: (20.0, 20.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins,
+        instances: Vec::new(),
+        library_sheet: None,
+    });
+}
+
+/// The child: R5 at (20, 20), pin 1 on a stub, and a local GND label on the
+/// far end of a wire from pin 2, through (35, 20) to (45, 20).
+fn child() -> SchematicSheet {
+    let mut sheet = sheet();
+    part(&mut sheet, R5, "R5", pt(20.0, 20.0));
+    wire(&mut sheet, id(0x53), pt(15.0, 20.0), pt(5.0, 20.0));
+    wire(&mut sheet, id(0x54), pt(25.0, 20.0), pt(35.0, 20.0));
+    wire(&mut sheet, id(0x55), pt(35.0, 20.0), pt(45.0, 20.0));
+    local_label(&mut sheet, CHILD_GND, GND, pt(45.0, 20.0));
+    sheet
+}
+
+/// [`port_sheet`] placing the child twice, with no sheet entry: the child's
+/// local GND misses the top's GND net in both placements.
+#[must_use]
+pub fn twice_placed_project() -> Project {
+    let mut top = port_sheet();
+    place_child(&mut top, id(0x61), CHILD, 60.0, Vec::new());
+    place_child(&mut top, id(0x62), CHILD, 90.0, Vec::new());
+    Project::of_hierarchy(TOP, top, vec![(CHILD, child())])
+}
+
+/// [`port_sheet`] with its GND net wired on to sheet entry `G` of the child,
+/// whose hierarchical label `G` sits on the wire of its local GND label: the
+/// label is on the top's GND net through the sheet entry.
+#[must_use]
+pub fn sheet_entry_project() -> Project {
+    let mut top = port_sheet();
+    wire(&mut top, id(0x63), pt(35.0, 20.0), pt(60.0, 20.0));
+    let entry = SheetPin {
+        uuid: id(0x64),
+        name: "G".to_string(),
+        direction: "input".to_string(),
+        position: pt(60.0, 20.0),
+        rotation: 0.0,
+        auto_generated: false,
+        user_moved: false,
+    };
+    place_child(&mut top, id(0x61), CHILD, 60.0, vec![entry]);
+    let mut child = child();
+    child.labels.push(Label::with_id(
+        id(0x52),
+        "G",
+        pt(35.0, 20.0),
+        LabelType::Hierarchical,
+    ));
+    Project::of_hierarchy(TOP, top, vec![(CHILD, child)])
+}
+
 /// A project of flat pages, owned, for [`Project::graph`].
 #[derive(Debug, Clone)]
 pub struct Project {
@@ -236,6 +320,31 @@ impl Project {
             project.resolved.insert(key.clone(), HashMap::new());
             project.roots.push(ProjectRoot { key: key.clone() });
             project.sheets.insert(key, sheet);
+        }
+        project
+    }
+
+    /// `top`, the one root, over `children` keyed by the file names its
+    /// (and their) sheet symbols give.
+    #[must_use]
+    pub fn of_hierarchy(
+        top: &str,
+        sheet: SchematicSheet,
+        children: Vec<(&str, SchematicSheet)>,
+    ) -> Self {
+        let mut project = Self {
+            sheets: HashMap::new(),
+            resolved: HashMap::new(),
+            roots: vec![ProjectRoot {
+                key: SheetKey::new(top),
+            }],
+        };
+        for (key, sheet) in std::iter::once((top, sheet)).chain(children) {
+            let refs = (sheet.child_sheets.iter())
+                .map(|cs| (cs.filename.clone(), SheetKey::new(cs.filename.clone())))
+                .collect();
+            project.resolved.insert(SheetKey::new(key), refs);
+            project.sheets.insert(SheetKey::new(key), sheet);
         }
         project
     }
