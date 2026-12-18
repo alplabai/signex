@@ -16,23 +16,14 @@ impl Signex {
         &self,
         project_id: ProjectId,
     ) -> Option<&Result<VariantMatrix, PartsReadError>> {
-        let project = self.document_state.project_by_id(project_id)?;
-        let tab = self.document_view.project_tabs.get(&project_id)?;
-        let epoch = self.document_state.sheet_content_epoch;
-        if !parts_read_holds(tab, project, epoch) {
-            return None;
-        }
-        tab.variant_parts.as_deref()
+        current_variant_parts(self, project_id)
     }
 
     /// How many parts Base and each variant of `project_id` fit, in the
     /// Variant Manager's order, out of the parts read, counted as the
     /// Variants panel counts; `None` while no parts read holds.
     pub(crate) fn current_fitted_counts(&self, project_id: ProjectId) -> Option<FittedCounts> {
-        let matrix = self.current_variant_parts(project_id)?.as_ref().ok()?;
-        let data = &self.document_state.project_by_id(project_id)?.data;
-        let shown = matrix.with_settings(&data.variant_settings);
-        Some(shown.fitted_counts(&data.variant_definitions))
+        current_fitted_counts(self, project_id)
     }
 
     /// The parts read of `project_id` the board decides a part on a closed
@@ -46,14 +37,41 @@ impl Signex {
         &self,
         project_id: ProjectId,
     ) -> Option<((u64, bool), &VariantMatrix)> {
-        let project = self.document_state.project_by_id(project_id)?;
-        let tab = self.document_view.project_tabs.get(&project_id)?;
-        let Some(Ok(matrix)) = tab.variant_parts.as_deref() else {
-            return None;
-        };
-        let holds = super::read_for(matrix, &project.data.variant_definitions)
-            && tab.variant_parts_inputs.as_ref() == Some(&PartsReadInputs::of(project));
-        let read = (tab.variant_parts_generation, tab.variant_parts_reading);
-        holds.then_some((read, matrix))
+        closed_sheet_parts(self, project_id)
     }
+}
+
+fn current_variant_parts(
+    app: &Signex,
+    project_id: ProjectId,
+) -> Option<&Result<VariantMatrix, PartsReadError>> {
+    let project = app.document_state.project_by_id(project_id)?;
+    let tab = app.document_view.project_tabs.get(&project_id)?;
+    let epoch = app.document_state.sheet_content_epoch;
+    if !parts_read_holds(tab, project, epoch) {
+        return None;
+    }
+    tab.variant_parts.as_deref()
+}
+
+fn current_fitted_counts(app: &Signex, project_id: ProjectId) -> Option<FittedCounts> {
+    let matrix = app.current_variant_parts(project_id)?.as_ref().ok()?;
+    let data = &app.document_state.project_by_id(project_id)?.data;
+    let shown = matrix.with_settings(&data.variant_settings);
+    Some(shown.fitted_counts(&data.variant_definitions))
+}
+
+fn closed_sheet_parts(
+    app: &Signex,
+    project_id: ProjectId,
+) -> Option<((u64, bool), &VariantMatrix)> {
+    let project = app.document_state.project_by_id(project_id)?;
+    let tab = app.document_view.project_tabs.get(&project_id)?;
+    let Some(Ok(matrix)) = tab.variant_parts.as_deref() else {
+        return None;
+    };
+    let holds = super::read_for(matrix, &project.data.variant_definitions)
+        && tab.variant_parts_inputs.as_ref() == Some(&PartsReadInputs::of(project));
+    let read = (tab.variant_parts_generation, tab.variant_parts_reading);
+    holds.then_some((read, matrix))
 }

@@ -16,21 +16,7 @@ impl Signex {
     /// The project of the sheet at `document`; a sheet in no open project
     /// (or no sheet) is said so in Messages.
     fn font_project_of(&self, document: Option<&Path>) -> Option<ProjectId> {
-        let project = document.and_then(|path| self.document_state.document_project(path));
-        if let Some(project) = project {
-            return Some(project.id);
-        }
-        let name = document
-            .and_then(Path::file_name)
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let line = t!(
-            &self.ui_state.i18n,
-            ids::PROJECT_FONTS_NO_PROJECT,
-            "document" => name
-        );
-        crate::diagnostics::log_warning(line.into_string());
-        None
+        font_project_of(self, document)
     }
 
     /// Locate font files... and the Font list's Add font file...: the Add
@@ -38,10 +24,7 @@ impl Signex {
     /// read, copied into `assets/fonts/` and listed as Add font file... does,
     /// and the texts that asked for its family draw with it once it is loaded.
     pub(crate) fn pick_project_font_for(&mut self, document: Option<&Path>) -> Task<Message> {
-        match self.font_project_of(document) {
-            Some(project_id) => self.pick_project_font(project_id),
-            None => Task::none(),
-        }
+        pick_project_font_for(self, document)
     }
 
     /// Add <family> to project: the installed `family`'s own files copied
@@ -52,37 +35,77 @@ impl Signex {
         document: Option<&Path>,
         family: &str,
     ) -> Task<Message> {
-        match self.font_project_of(document) {
-            Some(project_id) => self.store_installed_family(project_id, family.to_string()),
-            None => Task::none(),
-        }
+        add_installed_font_for(self, document, family)
     }
 
     /// Add installed font...: the picker of this machine's font families
     /// for the project of `document` (Caner, 2026-12-02, #3401 Q13).
     pub(crate) fn pick_installed_font_for(&mut self, document: Option<&Path>) -> Task<Message> {
-        match self.font_project_of(document) {
-            Some(project_id) => self.open_installed_font_picker(project_id),
-            None => Task::none(),
-        }
+        pick_installed_font_for(self, document)
     }
 
     /// Manage project fonts...: the Project tab of the project of
     /// `document`, opened or brought to the front, on its Fonts section.
     pub(crate) fn open_project_fonts_for(&mut self, document: Option<&Path>) -> Task<Message> {
-        let Some(project_id) = self.font_project_of(document) else {
-            return Task::none();
-        };
-        let Some(index) = (self.document_state.projects.iter()).position(|p| p.id == project_id)
-        else {
-            return Task::none();
-        };
-        self.open_project_tab(index);
-        self.dispatch_project_tab_message(ProjectTabMsg::SectionSelected {
-            project_id,
-            section: ProjectSection::Fonts,
-        })
+        open_project_fonts_for(self, document)
     }
+}
+
+fn font_project_of(app: &Signex, document: Option<&Path>) -> Option<ProjectId> {
+    let project = document.and_then(|path| app.document_state.document_project(path));
+    if let Some(project) = project {
+        return Some(project.id);
+    }
+    let name = document
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let line = t!(
+        &app.ui_state.i18n,
+        ids::PROJECT_FONTS_NO_PROJECT,
+        "document" => name
+    );
+    crate::diagnostics::log_warning(line.into_string());
+    None
+}
+
+fn pick_project_font_for(app: &mut Signex, document: Option<&Path>) -> Task<Message> {
+    match app.font_project_of(document) {
+        Some(project_id) => app.pick_project_font(project_id),
+        None => Task::none(),
+    }
+}
+
+fn add_installed_font_for(
+    app: &mut Signex,
+    document: Option<&Path>,
+    family: &str,
+) -> Task<Message> {
+    match app.font_project_of(document) {
+        Some(project_id) => app.store_installed_family(project_id, family.to_string()),
+        None => Task::none(),
+    }
+}
+
+fn pick_installed_font_for(app: &mut Signex, document: Option<&Path>) -> Task<Message> {
+    match app.font_project_of(document) {
+        Some(project_id) => app.open_installed_font_picker(project_id),
+        None => Task::none(),
+    }
+}
+
+fn open_project_fonts_for(app: &mut Signex, document: Option<&Path>) -> Task<Message> {
+    let Some(project_id) = app.font_project_of(document) else {
+        return Task::none();
+    };
+    let Some(index) = (app.document_state.projects.iter()).position(|p| p.id == project_id) else {
+        return Task::none();
+    };
+    app.open_project_tab(index);
+    app.dispatch_project_tab_message(ProjectTabMsg::SectionSelected {
+        project_id,
+        section: ProjectSection::Fonts,
+    })
 }
 
 #[cfg(test)]

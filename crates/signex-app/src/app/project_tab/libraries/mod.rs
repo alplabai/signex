@@ -111,31 +111,11 @@ impl Signex {
     /// The project's libraries in list order, each with its mount state read
     /// from the Model (the mounted set and the last filesystem probe).
     pub(crate) fn project_library_rows(&self, project: &LoadedProject) -> Vec<LibraryRow> {
-        let facts = &self.document_state.project_fs.facts;
-        project
-            .data
-            .libraries
-            .iter()
-            .map(|entry| {
-                let resolved = project.data.resolve_library_path(entry);
-                let mount = self.library_mount(&resolved, facts.is_missing(&resolved));
-                LibraryRow {
-                    stored: entry.path.clone(),
-                    resolved,
-                    kind: entry.kind,
-                    mount,
-                }
-            })
-            .collect()
+        project_library_rows(self, project)
     }
 
     fn library_mount(&self, resolved: &Path, missing: bool) -> LibraryMount {
-        match self.library.library_at(resolved) {
-            Some(_) if self.library.is_read_only(resolved) => LibraryMount::ReadOnly,
-            Some(_) => LibraryMount::Mounted,
-            None if missing => LibraryMount::Missing,
-            None => LibraryMount::NotMounted,
-        }
+        library_mount(self, resolved, missing)
     }
 
     /// Move up / Move down in the Libraries table: one step of its own.
@@ -145,11 +125,7 @@ impl Signex {
         path: PathBuf,
         step: ListMove,
     ) {
-        let command = signex_engine::ProjectSectionCommand::MoveLibrary { path, step };
-        // A move never refuses; at the end of the list it changes nothing.
-        if let Err(problem) = self.apply_project_section(project_id, &command) {
-            crate::diagnostics::log_warning(format!("Project tab: {problem}"));
-        }
+        move_project_library(self, project_id, path, step)
     }
 
     /// Locate… on a Missing row: pick the moved `.snxlib`, off the update
@@ -159,24 +135,7 @@ impl Signex {
         project_id: ProjectId,
         missing: PathBuf,
     ) -> Task<Message> {
-        if self.document_state.project_by_id(project_id).is_none() {
-            return Task::none();
-        }
-        let i18n = &self.ui_state.i18n;
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::FILE_DIALOG_LOCATE_LIBRARY)
-            .filter_in(i18n, ids::FILE_FILTER_LIBRARY, &["snxlib"]);
-        Task::perform(async move { dialog.pick_file().await }, move |picked| {
-            Message::Project(ProjectMsg::Tab(ProjectTabMsg::LibraryLocatePicked {
-                project_id,
-                missing: missing.clone(),
-                picked,
-            }))
-        })
+        pick_located_library(self, project_id, missing)
     }
 
     /// The Locate… picker answered: mount the pick and repoint the entries
@@ -187,12 +146,82 @@ impl Signex {
         missing: &Path,
         picked: Option<PathBuf>,
     ) -> Task<Message> {
-        let Some(picked) = picked else {
-            return Task::none();
-        };
-        if self.document_state.project_by_id(project_id).is_none() {
-            return Task::none();
-        }
-        self.repoint_missing_library(missing, picked)
+        finish_library_locate(self, project_id, missing, picked)
     }
+}
+
+fn project_library_rows(app: &Signex, project: &LoadedProject) -> Vec<LibraryRow> {
+    let facts = &app.document_state.project_fs.facts;
+    project
+        .data
+        .libraries
+        .iter()
+        .map(|entry| {
+            let resolved = project.data.resolve_library_path(entry);
+            let mount = app.library_mount(&resolved, facts.is_missing(&resolved));
+            LibraryRow {
+                stored: entry.path.clone(),
+                resolved,
+                kind: entry.kind,
+                mount,
+            }
+        })
+        .collect()
+}
+
+fn library_mount(app: &Signex, resolved: &Path, missing: bool) -> LibraryMount {
+    match app.library.library_at(resolved) {
+        Some(_) if app.library.is_read_only(resolved) => LibraryMount::ReadOnly,
+        Some(_) => LibraryMount::Mounted,
+        None if missing => LibraryMount::Missing,
+        None => LibraryMount::NotMounted,
+    }
+}
+
+fn move_project_library(app: &mut Signex, project_id: ProjectId, path: PathBuf, step: ListMove) {
+    let command = signex_engine::ProjectSectionCommand::MoveLibrary { path, step };
+    // A move never refuses; at the end of the list it changes nothing.
+    if let Err(problem) = app.apply_project_section(project_id, &command) {
+        crate::diagnostics::log_warning(format!("Project tab: {problem}"));
+    }
+}
+
+fn pick_located_library(
+    app: &mut Signex,
+    project_id: ProjectId,
+    missing: PathBuf,
+) -> Task<Message> {
+    if app.document_state.project_by_id(project_id).is_none() {
+        return Task::none();
+    }
+    let i18n = &app.ui_state.i18n;
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::FILE_DIALOG_LOCATE_LIBRARY)
+        .filter_in(i18n, ids::FILE_FILTER_LIBRARY, &["snxlib"]);
+    Task::perform(async move { dialog.pick_file().await }, move |picked| {
+        Message::Project(ProjectMsg::Tab(ProjectTabMsg::LibraryLocatePicked {
+            project_id,
+            missing: missing.clone(),
+            picked,
+        }))
+    })
+}
+
+fn finish_library_locate(
+    app: &mut Signex,
+    project_id: ProjectId,
+    missing: &Path,
+    picked: Option<PathBuf>,
+) -> Task<Message> {
+    let Some(picked) = picked else {
+        return Task::none();
+    };
+    if app.document_state.project_by_id(project_id).is_none() {
+        return Task::none();
+    }
+    app.repoint_missing_library(missing, picked)
 }

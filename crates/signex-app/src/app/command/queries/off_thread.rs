@@ -25,19 +25,30 @@ impl Signex {
         not_read: fn(String) -> Translatable,
         job: impl FnOnce() -> Result<Value, String> + Send + 'static,
     ) -> (CommandOutcome, Task<Message>) {
-        let waiting = self.wait_for_command(command, args);
-        let ticket = waiting.ticket;
-        let task = Task::perform(
-            crate::app::path_op_jobs::run_blocking(job),
-            move |ran: Result<Result<Value, String>, String>| {
-                let answered = QueryAnswered {
-                    waiting: waiting.clone(),
-                    document: target.clone(),
-                    answer: ran.and_then(|answer| answer).map_err(not_read),
-                };
-                Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)))
-            },
-        );
-        (CommandOutcome::Deferred { ticket }, task)
+        answer_off_thread(self, command, args, target, not_read, job)
     }
+}
+
+fn answer_off_thread(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    target: PathBuf,
+    not_read: fn(String) -> Translatable,
+    job: impl FnOnce() -> Result<Value, String> + Send + 'static,
+) -> (CommandOutcome, Task<Message>) {
+    let waiting = app.wait_for_command(command, args);
+    let ticket = waiting.ticket;
+    let task = Task::perform(
+        crate::app::path_op_jobs::run_blocking(job),
+        move |ran: Result<Result<Value, String>, String>| {
+            let answered = QueryAnswered {
+                waiting: waiting.clone(),
+                document: target.clone(),
+                answer: ran.and_then(|answer| answer).map_err(not_read),
+            };
+            Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)))
+        },
+    );
+    (CommandOutcome::Deferred { ticket }, task)
 }

@@ -15,40 +15,44 @@ use crate::library::state::OpenLibrary;
 
 impl Signex {
     pub(super) fn query_library(&self, args: &CommandArgs) -> Answer {
-        let Some(named) = text_operand(args, "library") else {
-            return Err("`query_library` needs the operand `library`".to_string());
-        };
-        // On the agent channel `document` names the project whose libraries
-        // may be read, and is needed (#3571).
-        if self.agent.serving && args.operand("document").is_none() {
-            return Err(
-                "`query_library` needs the operand `document` on the agent channel: it reads \
+        query_library(self, args)
+    }
+}
+
+fn query_library(app: &Signex, args: &CommandArgs) -> Answer {
+    let Some(named) = text_operand(args, "library") else {
+        return Err("`query_library` needs the operand `library`".to_string());
+    };
+    // On the agent channel `document` names the project whose libraries
+    // may be read, and is needed (#3571).
+    if app.agent.serving && args.operand("document").is_none() {
+        return Err(
+            "`query_library` needs the operand `document` on the agent channel: it reads \
                  only the libraries of that document's project"
-                    .to_string(),
-            );
-        }
-        let library = self.open_library_scoped(named, args)?;
-        let one = match text_operand(args, "part") {
-            Some(part) => Some(library_row(library, part)?),
-            None => None,
-        };
-        let search = text_operand(args, "text").map(str::to_lowercase);
-        let mut tables: Vec<&String> = library.tables.keys().collect();
-        tables.sort_unstable();
-        let mut rows = Vec::new();
-        for table in tables {
-            for row in &library.tables[table] {
-                let wanted = match &one {
-                    Some((t, id)) => t == table && *id == row.row_id,
-                    None => search.as_deref().is_none_or(|text| matches(row, text)),
-                };
-                if wanted {
-                    rows.push(row_json(table, row));
-                }
+                .to_string(),
+        );
+    }
+    let library = app.open_library_scoped(named, args)?;
+    let one = match text_operand(args, "part") {
+        Some(part) => Some(library_row(library, part)?),
+        None => None,
+    };
+    let search = text_operand(args, "text").map(str::to_lowercase);
+    let mut tables: Vec<&String> = library.tables.keys().collect();
+    tables.sort_unstable();
+    let mut rows = Vec::new();
+    for table in tables {
+        for row in &library.tables[table] {
+            let wanted = match &one {
+                Some((t, id)) => t == table && *id == row.row_id,
+                None => search.as_deref().is_none_or(|text| matches(row, text)),
+            };
+            if wanted {
+                rows.push(row_json(table, row));
             }
         }
-        Ok(rows_answer(library_json(library), rows))
     }
+    Ok(rows_answer(library_json(library), rows))
 }
 
 /// The library as an answer names it.

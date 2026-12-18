@@ -291,27 +291,14 @@ impl Signex {
     /// Whether `entry`'s project has a hierarchy walk wanted that has not
     /// landed (or is out of date).
     fn hierarchy_being_read(&self, entry: &DocumentEntry) -> bool {
-        let docs = &self.document_state;
-        entry
-            .project
-            .as_ref()
-            .and_then(|named| docs.projects.iter().find(|p| p.path == named.path))
-            .is_some_and(|p| docs.project_fs.hierarchy_current(p.id) == Some(false))
+        hierarchy_being_read(self, entry)
     }
 
     /// The instance paths `entry`'s sheet is placed at, for naming its parts:
     /// refused while the project's hierarchy is unread. A sheet no walk
     /// reaches is named at the root, as its own netlist is.
     fn pin_instance_paths(&self, entry: &DocumentEntry) -> Result<Vec<InstancePath>, String> {
-        let mut paths = self.instance_paths_of(entry).ok_or_else(|| {
-            "the project's sheet hierarchy is not read yet, so the designators of this sheet \
-             are not known; ask again once the project has loaded"
-                .to_string()
-        })?;
-        if paths.is_empty() {
-            paths.push(InstancePath::root());
-        }
-        Ok(paths)
+        pin_instance_paths(self, entry)
     }
 
     /// The tip of `designator.pin` on the sheet an edit acts on (the agent's
@@ -321,7 +308,7 @@ impl Signex {
         designator: &str,
         pin: &str,
     ) -> Result<Point, String> {
-        self.pin_ref(designator, pin).map(|resolved| resolved.tip)
+        pin_ref_tip(self, designator, pin)
     }
 
     /// [`Self::pin_ref_tip`] with the pin as the netlist names it.
@@ -330,45 +317,76 @@ impl Signex {
         designator: &str,
         pin: &str,
     ) -> Result<PinRefTip, String> {
-        let docs = &self.document_state;
-        let (Some(path), Some(engine)) = (docs.edit_path(), docs.edit_engine()) else {
-            return Err("no schematic is open".to_string());
-        };
-        let entry = self
-            .document_entries()
-            .into_iter()
-            .find(|e| matches!(&e.key, Some(DocumentKey::Schematic(p)) if p == path))
-            .ok_or("the sheet is not one this session lists")?;
-        // Only a reference that is about to edit waits for a hierarchy re-read.
-        if self.hierarchy_being_read(&entry) {
-            return Err(HIERARCHY_BEING_READ.to_string());
-        }
-        let paths = self.pin_instance_paths(&entry)?;
-        ref_tip_of(engine.document(), designator, pin, &paths)
+        pin_ref(self, designator, pin)
     }
 
     /// `query_pins document=<doc> designator=<ref>`.
     pub(super) fn query_pins(&self, args: &CommandArgs) -> Answer {
-        let entry = self.document_operand(args)?;
-        let designator = text_operand(args, "designator").unwrap_or_default().trim();
-        let sheet = match &entry.key {
-            Some(DocumentKey::Schematic(path)) => self
-                .document_state
-                .engines
-                .get(path)
-                .ok_or("the sheet is not loaded")?
-                .document(),
-            None if entry.kind == DocumentKind::Schematic => {
-                return Err("the sheet is not loaded".into());
-            }
-            _ => {
-                return Err(
-                    "`query_pins` reads a schematic sheet; this document is not one".into(),
-                );
-            }
-        };
-        let paths = self.pin_instance_paths(&entry)?;
-        let pins = pins_of(sheet, designator, &paths)?;
-        Ok(json!({ "designator": designator, "count": pins.len(), "pins": pins }))
+        query_pins(self, args)
     }
+}
+
+fn hierarchy_being_read(app: &Signex, entry: &DocumentEntry) -> bool {
+    let docs = &app.document_state;
+    entry
+        .project
+        .as_ref()
+        .and_then(|named| docs.projects.iter().find(|p| p.path == named.path))
+        .is_some_and(|p| docs.project_fs.hierarchy_current(p.id) == Some(false))
+}
+
+fn pin_instance_paths(app: &Signex, entry: &DocumentEntry) -> Result<Vec<InstancePath>, String> {
+    let mut paths = app.instance_paths_of(entry).ok_or_else(|| {
+        "the project's sheet hierarchy is not read yet, so the designators of this sheet \
+             are not known; ask again once the project has loaded"
+            .to_string()
+    })?;
+    if paths.is_empty() {
+        paths.push(InstancePath::root());
+    }
+    Ok(paths)
+}
+
+fn pin_ref_tip(app: &Signex, designator: &str, pin: &str) -> Result<Point, String> {
+    app.pin_ref(designator, pin).map(|resolved| resolved.tip)
+}
+
+fn pin_ref(app: &Signex, designator: &str, pin: &str) -> Result<PinRefTip, String> {
+    let docs = &app.document_state;
+    let (Some(path), Some(engine)) = (docs.edit_path(), docs.edit_engine()) else {
+        return Err("no schematic is open".to_string());
+    };
+    let entry = app
+        .document_entries()
+        .into_iter()
+        .find(|e| matches!(&e.key, Some(DocumentKey::Schematic(p)) if p == path))
+        .ok_or("the sheet is not one this session lists")?;
+    // Only a reference that is about to edit waits for a hierarchy re-read.
+    if app.hierarchy_being_read(&entry) {
+        return Err(HIERARCHY_BEING_READ.to_string());
+    }
+    let paths = app.pin_instance_paths(&entry)?;
+    ref_tip_of(engine.document(), designator, pin, &paths)
+}
+
+fn query_pins(app: &Signex, args: &CommandArgs) -> Answer {
+    let entry = app.document_operand(args)?;
+    let designator = text_operand(args, "designator").unwrap_or_default().trim();
+    let sheet = match &entry.key {
+        Some(DocumentKey::Schematic(path)) => app
+            .document_state
+            .engines
+            .get(path)
+            .ok_or("the sheet is not loaded")?
+            .document(),
+        None if entry.kind == DocumentKind::Schematic => {
+            return Err("the sheet is not loaded".into());
+        }
+        _ => {
+            return Err("`query_pins` reads a schematic sheet; this document is not one".into());
+        }
+    };
+    let paths = app.pin_instance_paths(&entry)?;
+    let pins = pins_of(sheet, designator, &paths)?;
+    Ok(json!({ "designator": designator, "count": pins.len(), "pins": pins }))
 }

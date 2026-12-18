@@ -121,7 +121,7 @@ impl Signex {
     /// Start a project-wide run: refuse what cannot run, register the guard
     /// and return the task that reads the sheets. Nothing is read in `update`.
     pub(super) fn begin_project_run(&mut self, kind: PassKind) -> Task<Message> {
-        self.begin_run(kind, None)
+        begin_project_run(self, kind)
     }
 
     /// [`Self::begin_project_run`], carrying the Re-prefix confirm the run
@@ -131,8 +131,7 @@ impl Signex {
         kind: PassKind,
         reprefix: Option<ReprefixConfirm>,
     ) -> Task<Message> {
-        self.begin_run_at(kind, reprefix, None, None)
-            .unwrap_or_else(|_| Task::none())
+        begin_run(self, kind, reprefix)
     }
 
     /// [`Self::begin_run`] on the project of `anchor` (a sheet a `document`
@@ -145,54 +144,12 @@ impl Signex {
         anchor: Option<PathBuf>,
         waiting: Option<crate::app::agent::WaitingCommand>,
     ) -> Result<Task<Message>, String> {
-        let label = kind.label();
-        if self.ui_state.annotate_runs.job.is_some() {
-            let why = "another Annotate or Reset Duplicate Designators run is still going. \
-                       Try again once it has finished.";
-            self.refuse_run(label, why);
-            return Err(format!("{label}: {why}"));
-        }
-        let Some((read, plan)) = self.capture_sheet_read_at(anchor) else {
-            let line = format!("{label}: no sheet is open, nothing to do");
-            crate::diagnostics::log_info(line.clone());
-            return Err(line);
-        };
-        let mut known: Vec<PathBuf> = plan.pages().to_vec();
-        known.push(plan.root().to_path_buf());
-        if self.refuse_annotate_while_project_moves(known.iter().map(PathBuf::as_path), label)
-            || self.refuse_annotate_while_path_op(known.iter().map(PathBuf::as_path), label)
-        {
-            return Err(self.notice_line(label));
-        }
-        let guard = self.guard_run_paths(&known, plan.fold());
-        let runs = &mut self.ui_state.annotate_runs;
-        runs.generation += 1;
-        let generation = runs.generation;
-        runs.job = Some(Box::new(AnnotateJob {
-            generation,
-            kind,
-            guard,
-            read,
-            reprefix,
-            waiting,
-        }));
-        Ok(Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || SheetsRead(plan.assemble())),
-            move |read| {
-                Message::Annotate(AnnotateMsg::PassSheetsRead {
-                    generation,
-                    result: Arc::new(read),
-                })
-            },
-        ))
+        begin_run_at(self, kind, reprefix, anchor, waiting)
     }
 
     /// The error notice a refusal just raised, as one en-US line.
     pub(super) fn notice_line(&self, label: &str) -> String {
-        self.document_view.error_notice.as_ref().map_or_else(
-            || format!("{label}: nothing was changed"),
-            crate::app::state::ErrorNotice::detail_line_en_us,
-        )
+        notice_line(self, label)
     }
 
     /// What a read of the active project must capture so its result can be
@@ -201,7 +158,7 @@ impl Signex {
     pub(super) fn capture_sheet_read(
         &self,
     ) -> Option<(ReadStage, project_sheets::ProjectSheetPlan)> {
-        self.capture_sheet_read_at(None)
+        capture_sheet_read(self)
     }
 
     /// [`Self::capture_sheet_read`] for the project of `anchor`, else of the
@@ -210,49 +167,23 @@ impl Signex {
         &self,
         anchor: Option<PathBuf>,
     ) -> Option<(ReadStage, project_sheets::ProjectSheetPlan)> {
-        let sheet = anchor
-            .clone()
-            .or_else(|| self.document_state.active_path.clone())?;
-        let plan = project_sheets::plan_project_sheets_for(&self.document_state, &sheet);
-        let stage = ReadStage {
-            epoch: self.document_state.documents_epoch,
-            child_sheets: self.child_sheet_signature(),
-            project: self.document_state.document_project(&sheet).map(|p| p.id),
-            root: plan.root().to_path_buf(),
-            anchor,
-        };
-        Some((stage, plan))
+        capture_sheet_read_at(self, anchor)
     }
 
     /// Register `sheets` (the last one is the root) so a rename, delete or
     /// open of any of them is refused while the run reads them. A save is
     /// allowed and cancels the run instead.
     fn guard_run_paths(&mut self, sheets: &[PathBuf], fold: CaseFold) -> PathOpId {
-        let (primary, rest) = sheets.split_last().expect("a run always has a root sheet");
-        self.document_state.pending_path_ops.begin_with_dependents(
-            PathOpKind::ProjectRead,
-            vec![primary.clone()],
-            rest.to_vec(),
-            fold,
-        )
+        guard_run_paths(self, sheets, fold)
     }
 
     pub(super) fn refuse_run(&mut self, label: &str, why: &str) {
-        let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_REFUSED)
-            .arg("label", label)
-            .arg("reason", why);
-        crate::diagnostics::log_warning(detail.render_en_us());
-        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
+        refuse_run(self, label, why)
     }
 
     /// Take the run's own job when `generation` is the live one.
     fn take_run(&mut self, generation: u64) -> Option<Box<AnnotateJob>> {
-        let job = self.ui_state.annotate_runs.job.take()?;
-        if job.generation == generation {
-            return Some(job);
-        }
-        self.ui_state.annotate_runs.job = Some(job);
-        None
+        take_run(self, generation)
     }
 
     /// The read worker reported. Number the project in this one `update`, or
@@ -262,24 +193,7 @@ impl Signex {
         generation: u64,
         result: &Result<SheetsRead, String>,
     ) -> Task<Message> {
-        let Some(mut job) = self.take_run(generation).map(|job| *job) else {
-            return Task::none();
-        };
-        // Released first: the checks below ask whether ANOTHER operation holds
-        // the sheets, and the run's own registration would answer yes.
-        self.document_state.pending_path_ops.finish(job.guard);
-        let Some(waiting) = job.waiting.take() else {
-            return self.number_read_sheets(job, result).1;
-        };
-        // The operand form (#2470): its caller is answered with each change.
-        let target = job.read.anchor.clone().unwrap_or_default();
-        let mut follow = Task::none();
-        let answered = self.finish_waiting_command(waiting, &target, |app| {
-            let (outcome, task) = app.annotate_and_answer(job, result);
-            follow = task;
-            outcome
-        });
-        Task::batch([answered, follow])
+        handle_annotate_sheets_read(self, generation, result)
     }
 
     /// Number the sheets of `result` as `job` asks, or change nothing and
@@ -287,34 +201,13 @@ impl Signex {
     /// the numbering ran (`None`: it was refused).
     fn number_read_sheets(
         &mut self,
-        mut job: AnnotateJob,
+        job: AnnotateJob,
         result: &Result<SheetsRead, String>,
     ) -> (
         Option<super::annotate_command::SheetDesignators>,
         Task<Message>,
     ) {
-        let label = job.kind.label();
-        let set = match self.accept_read(job.kind, &job.read, result) {
-            Ok(set) => set,
-            Err(Refused::Reported) => return (None, Task::none()),
-            Err(Refused::Because(why)) => {
-                self.refuse_run(label, &format!("{why}. Nothing was changed; run it again."));
-                return (None, Task::none());
-            }
-        };
-        let before = self.designators_before(&set, job.read.anchor.as_deref());
-        let task = match job.kind {
-            PassKind::Annotate(mode) => self.apply_annotate(mode, set, job.read.anchor.as_deref()),
-            PassKind::ResetDuplicates => self.apply_reset_duplicates(set),
-            PassKind::Reprefix => {
-                let Some(confirm) = job.reprefix.take() else {
-                    return (None, Task::none());
-                };
-                self.apply_reprefix(confirm, set)
-            }
-        };
-        let refresh = self.finish_run_view();
-        (Some(before), Task::batch([task, refresh]))
+        number_read_sheets(self, job, result)
     }
 
     /// [`Self::number_read_sheets`] for the operand form (#2470): what its
@@ -325,29 +218,7 @@ impl Signex {
         job: AnnotateJob,
         result: &Result<SheetsRead, String>,
     ) -> (crate::app::command::CommandOutcome, Task<Message>) {
-        use crate::app::command::CommandOutcome;
-        let label = job.kind.label();
-        let mode = match job.kind {
-            PassKind::Annotate(mode) => Some(mode),
-            PassKind::ResetDuplicates | PassKind::Reprefix => None,
-        };
-        let notice = self.document_view.error_notice.clone();
-        let (before, task) = self.number_read_sheets(job, result);
-        let raised = self.document_view.error_notice != notice;
-        let refused = |line: String| super::annotate_command::annotate_refused(line);
-        let Some(before) = before else {
-            return (refused(self.notice_line(label)), task);
-        };
-        let after = self.designators_now(&before);
-        let changes = super::annotate_command::designator_changes(&before, &after);
-        if changes.is_empty() && raised {
-            return (refused(self.notice_line(label)), task);
-        }
-        let mut answer = super::annotate_command::answer(mode, &changes);
-        if raised {
-            answer["notice"] = serde_json::json!(self.notice_line(label));
-        }
-        (CommandOutcome::Answered(answer), task)
+        annotate_and_answer(self, job, result)
     }
 
     /// Everything the numbering relies on must still hold when the sheets
@@ -361,75 +232,292 @@ impl Signex {
         read: &ReadStage,
         result: &Result<SheetsRead, String>,
     ) -> Result<ProjectSheetSet, Refused> {
-        let sheets = match result {
-            Ok(sheets) => &sheets.0,
-            Err(why) => {
-                return Err(Refused::Because(format!(
-                    "the sheets could not be read ({why})"
-                )));
-            }
-        };
-        self.check_unchanged(read)?;
-        let mut set = ProjectSheetSet {
-            sheets: sheets.sheets.clone(),
-            pages_outside_the_hierarchy: sheets.pages_outside_the_hierarchy.clone(),
-            unreadable: sheets.unreadable.clone(),
-            unreadable_causes: sheets.unreadable_causes.clone(),
-            absent: sheets.absent.clone(),
-            refused: sheets.refused.clone(),
-            root: sheets.root.clone(),
-            fold: sheets.fold,
-        };
-        for (path, sheet) in &mut set.sheets {
-            if let Some(engine) = self.document_state.engines.get(path) {
-                *sheet = engine.document().clone();
-            }
-        }
-        let label = kind.label();
-        let paths = || set.sheets.keys().map(PathBuf::as_path);
-        if self.refuse_annotate_while_project_moves(paths(), label)
-            || self.refuse_annotate_while_path_op(paths(), label)
-        {
-            return Err(Refused::Reported);
-        }
-        Ok(set)
+        accept_read(self, kind, read, result)
     }
 
     fn check_unchanged(&self, read: &ReadStage) -> Result<(), Refused> {
-        let ds = &self.document_state;
-        let stale = |why: &str| Err(Refused::Because(why.to_string()));
-        if ds.documents_epoch != read.epoch {
-            return stale(
-                "a document was opened, saved, closed, renamed or deleted while the sheets were \
-                 being read",
-            );
-        }
-        if self.child_sheet_signature() != read.child_sheets {
-            return stale(
-                "a sheet symbol was placed, removed or changed while the sheets were being read",
-            );
-        }
-        // A run a `document` operand named (#2470) follows that sheet, not
-        // the active tab.
-        let active = match (read.anchor.as_deref(), ds.active_path.as_deref()) {
-            (Some(anchor), _) if ds.engines.contains_key(anchor) => anchor,
-            (Some(_), _) => return stale("the sheet the run was named for is no longer open"),
-            (None, Some(active)) => active,
-            (None, None) => return stale("no sheet is open any more"),
-        };
-        let project = ds.document_project(active).map(|p| p.id);
-        if project != read.project
-            || project_sheets::resolve_netlist_root_for(ds, active) != read.root
-        {
-            return stale("the active project changed while the sheets were being read");
-        }
-        Ok(())
+        check_unchanged(self, read)
     }
 
     /// The run is over: the preview rows are stale, so reload them.
     pub(super) fn finish_run_view(&mut self) -> Task<Message> {
-        self.refresh_panel_ctx();
-        self.invalidate_annotate_preview();
-        self.refresh_annotate_preview()
+        finish_run_view(self)
     }
+}
+
+fn begin_project_run(app: &mut Signex, kind: PassKind) -> Task<Message> {
+    app.begin_run(kind, None)
+}
+
+fn begin_run(app: &mut Signex, kind: PassKind, reprefix: Option<ReprefixConfirm>) -> Task<Message> {
+    app.begin_run_at(kind, reprefix, None, None)
+        .unwrap_or_else(|_| Task::none())
+}
+
+fn begin_run_at(
+    app: &mut Signex,
+    kind: PassKind,
+    reprefix: Option<ReprefixConfirm>,
+    anchor: Option<PathBuf>,
+    waiting: Option<crate::app::agent::WaitingCommand>,
+) -> Result<Task<Message>, String> {
+    let label = kind.label();
+    if app.ui_state.annotate_runs.job.is_some() {
+        let why = "another Annotate or Reset Duplicate Designators run is still going. \
+                       Try again once it has finished.";
+        app.refuse_run(label, why);
+        return Err(format!("{label}: {why}"));
+    }
+    let Some((read, plan)) = app.capture_sheet_read_at(anchor) else {
+        let line = format!("{label}: no sheet is open, nothing to do");
+        crate::diagnostics::log_info(line.clone());
+        return Err(line);
+    };
+    let mut known: Vec<PathBuf> = plan.pages().to_vec();
+    known.push(plan.root().to_path_buf());
+    if app.refuse_annotate_while_project_moves(known.iter().map(PathBuf::as_path), label)
+        || app.refuse_annotate_while_path_op(known.iter().map(PathBuf::as_path), label)
+    {
+        return Err(app.notice_line(label));
+    }
+    let guard = app.guard_run_paths(&known, plan.fold());
+    let runs = &mut app.ui_state.annotate_runs;
+    runs.generation += 1;
+    let generation = runs.generation;
+    runs.job = Some(Box::new(AnnotateJob {
+        generation,
+        kind,
+        guard,
+        read,
+        reprefix,
+        waiting,
+    }));
+    Ok(Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || SheetsRead(plan.assemble())),
+        move |read| {
+            Message::Annotate(AnnotateMsg::PassSheetsRead {
+                generation,
+                result: Arc::new(read),
+            })
+        },
+    ))
+}
+
+fn notice_line(app: &Signex, label: &str) -> String {
+    app.document_view.error_notice.as_ref().map_or_else(
+        || format!("{label}: nothing was changed"),
+        crate::app::state::ErrorNotice::detail_line_en_us,
+    )
+}
+
+fn capture_sheet_read(app: &Signex) -> Option<(ReadStage, project_sheets::ProjectSheetPlan)> {
+    app.capture_sheet_read_at(None)
+}
+
+fn capture_sheet_read_at(
+    app: &Signex,
+    anchor: Option<PathBuf>,
+) -> Option<(ReadStage, project_sheets::ProjectSheetPlan)> {
+    let sheet = anchor
+        .clone()
+        .or_else(|| app.document_state.active_path.clone())?;
+    let plan = project_sheets::plan_project_sheets_for(&app.document_state, &sheet);
+    let stage = ReadStage {
+        epoch: app.document_state.documents_epoch,
+        child_sheets: app.child_sheet_signature(),
+        project: app.document_state.document_project(&sheet).map(|p| p.id),
+        root: plan.root().to_path_buf(),
+        anchor,
+    };
+    Some((stage, plan))
+}
+
+fn guard_run_paths(app: &mut Signex, sheets: &[PathBuf], fold: CaseFold) -> PathOpId {
+    let (primary, rest) = sheets.split_last().expect("a run always has a root sheet");
+    app.document_state.pending_path_ops.begin_with_dependents(
+        PathOpKind::ProjectRead,
+        vec![primary.clone()],
+        rest.to_vec(),
+        fold,
+    )
+}
+
+fn refuse_run(app: &mut Signex, label: &str, why: &str) {
+    let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_REFUSED)
+        .arg("label", label)
+        .arg("reason", why);
+    crate::diagnostics::log_warning(detail.render_en_us());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
+}
+
+fn take_run(app: &mut Signex, generation: u64) -> Option<Box<AnnotateJob>> {
+    let job = app.ui_state.annotate_runs.job.take()?;
+    if job.generation == generation {
+        return Some(job);
+    }
+    app.ui_state.annotate_runs.job = Some(job);
+    None
+}
+
+fn handle_annotate_sheets_read(
+    app: &mut Signex,
+    generation: u64,
+    result: &Result<SheetsRead, String>,
+) -> Task<Message> {
+    let Some(mut job) = app.take_run(generation).map(|job| *job) else {
+        return Task::none();
+    };
+    // Released first: the checks below ask whether ANOTHER operation holds
+    // the sheets, and the run's own registration would answer yes.
+    app.document_state.pending_path_ops.finish(job.guard);
+    let Some(waiting) = job.waiting.take() else {
+        return app.number_read_sheets(job, result).1;
+    };
+    // The operand form (#2470): its caller is answered with each change.
+    let target = job.read.anchor.clone().unwrap_or_default();
+    let mut follow = Task::none();
+    let answered = app.finish_waiting_command(waiting, &target, |app| {
+        let (outcome, task) = app.annotate_and_answer(job, result);
+        follow = task;
+        outcome
+    });
+    Task::batch([answered, follow])
+}
+
+fn number_read_sheets(
+    app: &mut Signex,
+    mut job: AnnotateJob,
+    result: &Result<SheetsRead, String>,
+) -> (
+    Option<super::annotate_command::SheetDesignators>,
+    Task<Message>,
+) {
+    let label = job.kind.label();
+    let set = match app.accept_read(job.kind, &job.read, result) {
+        Ok(set) => set,
+        Err(Refused::Reported) => return (None, Task::none()),
+        Err(Refused::Because(why)) => {
+            app.refuse_run(label, &format!("{why}. Nothing was changed; run it again."));
+            return (None, Task::none());
+        }
+    };
+    let before = app.designators_before(&set, job.read.anchor.as_deref());
+    let task = match job.kind {
+        PassKind::Annotate(mode) => app.apply_annotate(mode, set, job.read.anchor.as_deref()),
+        PassKind::ResetDuplicates => app.apply_reset_duplicates(set),
+        PassKind::Reprefix => {
+            let Some(confirm) = job.reprefix.take() else {
+                return (None, Task::none());
+            };
+            app.apply_reprefix(confirm, set)
+        }
+    };
+    let refresh = app.finish_run_view();
+    (Some(before), Task::batch([task, refresh]))
+}
+
+fn annotate_and_answer(
+    app: &mut Signex,
+    job: AnnotateJob,
+    result: &Result<SheetsRead, String>,
+) -> (crate::app::command::CommandOutcome, Task<Message>) {
+    use crate::app::command::CommandOutcome;
+    let label = job.kind.label();
+    let mode = match job.kind {
+        PassKind::Annotate(mode) => Some(mode),
+        PassKind::ResetDuplicates | PassKind::Reprefix => None,
+    };
+    let notice = app.document_view.error_notice.clone();
+    let (before, task) = app.number_read_sheets(job, result);
+    let raised = app.document_view.error_notice != notice;
+    let refused = |line: String| super::annotate_command::annotate_refused(line);
+    let Some(before) = before else {
+        return (refused(app.notice_line(label)), task);
+    };
+    let after = app.designators_now(&before);
+    let changes = super::annotate_command::designator_changes(&before, &after);
+    if changes.is_empty() && raised {
+        return (refused(app.notice_line(label)), task);
+    }
+    let mut answer = super::annotate_command::answer(mode, &changes);
+    if raised {
+        answer["notice"] = serde_json::json!(app.notice_line(label));
+    }
+    (CommandOutcome::Answered(answer), task)
+}
+
+fn accept_read(
+    app: &mut Signex,
+    kind: PassKind,
+    read: &ReadStage,
+    result: &Result<SheetsRead, String>,
+) -> Result<ProjectSheetSet, Refused> {
+    let sheets = match result {
+        Ok(sheets) => &sheets.0,
+        Err(why) => {
+            return Err(Refused::Because(format!(
+                "the sheets could not be read ({why})"
+            )));
+        }
+    };
+    app.check_unchanged(read)?;
+    let mut set = ProjectSheetSet {
+        sheets: sheets.sheets.clone(),
+        pages_outside_the_hierarchy: sheets.pages_outside_the_hierarchy.clone(),
+        unreadable: sheets.unreadable.clone(),
+        unreadable_causes: sheets.unreadable_causes.clone(),
+        absent: sheets.absent.clone(),
+        refused: sheets.refused.clone(),
+        root: sheets.root.clone(),
+        fold: sheets.fold,
+    };
+    for (path, sheet) in &mut set.sheets {
+        if let Some(engine) = app.document_state.engines.get(path) {
+            *sheet = engine.document().clone();
+        }
+    }
+    let label = kind.label();
+    let paths = || set.sheets.keys().map(PathBuf::as_path);
+    if app.refuse_annotate_while_project_moves(paths(), label)
+        || app.refuse_annotate_while_path_op(paths(), label)
+    {
+        return Err(Refused::Reported);
+    }
+    Ok(set)
+}
+
+fn check_unchanged(app: &Signex, read: &ReadStage) -> Result<(), Refused> {
+    let ds = &app.document_state;
+    let stale = |why: &str| Err(Refused::Because(why.to_string()));
+    if ds.documents_epoch != read.epoch {
+        return stale(
+            "a document was opened, saved, closed, renamed or deleted while the sheets were \
+                 being read",
+        );
+    }
+    if app.child_sheet_signature() != read.child_sheets {
+        return stale(
+            "a sheet symbol was placed, removed or changed while the sheets were being read",
+        );
+    }
+    // A run a `document` operand named (#2470) follows that sheet, not
+    // the active tab.
+    let active = match (read.anchor.as_deref(), ds.active_path.as_deref()) {
+        (Some(anchor), _) if ds.engines.contains_key(anchor) => anchor,
+        (Some(_), _) => return stale("the sheet the run was named for is no longer open"),
+        (None, Some(active)) => active,
+        (None, None) => return stale("no sheet is open any more"),
+    };
+    let project = ds.document_project(active).map(|p| p.id);
+    if project != read.project || project_sheets::resolve_netlist_root_for(ds, active) != read.root
+    {
+        return stale("the active project changed while the sheets were being read");
+    }
+    Ok(())
+}
+
+fn finish_run_view(app: &mut Signex) -> Task<Message> {
+    app.refresh_panel_ctx();
+    app.invalidate_annotate_preview();
+    app.refresh_annotate_preview()
 }

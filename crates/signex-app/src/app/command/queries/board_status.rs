@@ -28,108 +28,127 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
-        let (path, status) = match self.board_status_now(args) {
-            Ok(found) => found,
-            Err(why) => {
-                let reason =
-                    signex_i18n::Translatable::new(signex_i18n::ids::BOARD_STATUS_COMMAND_REFUSED)
-                        .arg("why", why);
-                return (CommandOutcome::Disabled { reason }, Task::none());
-            }
-        };
-        let project = self
-            .document_state
-            .board_project(&path, None)
-            .filter(|project| project_root_sheet_path(project).is_some())
-            .map(|project| project.id);
-        let Some(project) = project else {
-            let mut status = status;
-            status["schematic"] = Value::Null;
-            return (CommandOutcome::Answered(status), Task::none());
-        };
-        self.start_compare_job(command, args, (project, path), JobMode::Status(status))
+        board_status_query(self, command, args)
     }
 
     /// The loaded board `args` names and its counters, the board against
     /// the schematic left for the comparison.
     fn board_status_now(&self, args: &CommandArgs) -> Result<(std::path::PathBuf, Value), String> {
-        let Some(OperandValue::Document(target)) = args.operand("document") else {
-            return Err("`board_status` needs the operand `document`".into());
-        };
-        let entry = self.resolve_document_target(target)?;
-        let Some(DocumentKey::Pcb(path)) = &entry.key else {
-            return Err(format!("{} is not an open board", entry.name));
-        };
-        let board = self
-            .document_state
-            .pcb_board(path)
-            .ok_or_else(|| format!("{} is not loaded", entry.name))?;
-        Ok((path.clone(), self.board_status_json(path, board)))
+        board_status_now(self, args)
     }
 
     fn board_status_json(&self, path: &Path, board: &PcbBoard) -> Value {
-        let revision = self.board_revision(path);
-        // The status bar's counts when they were computed for this
-        // revision; else the same functions run now.
-        let counts = match self
-            .interaction_state
-            .pcb_ratsnest
-            .counts_for(path, revision)
-        {
-            Some(counts) => counts.clone(),
-            None => {
-                let fills = pcb_geom::zone_fills(board);
-                pcb_geom::connection_counts(board, &pcb_geom::ratsnest_with_fills(board, &fills))
-            }
-        };
-        let off_board = pcb_geom::off_board_footprints(board).map(|ids| {
-            let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
-            json!({ "count": ids.len(), "ids": ids })
-        });
-        let drc = match self.drc_run_for(path) {
-            None => {
-                json!({ "ran": false, "violations": 0, "waived": 0, "edits_since": Value::Null })
-            }
-            Some(run) => {
-                let done = run.done;
-                // The findings whose rule is on, and those of them the
-                // board's waivers cover, both read from the report itself:
-                // the DRC panel lists at most its first rows (#2986), and
-                // both counts come from the one set (#3044).
-                let report = &done.report;
-                let waivers = &board.options.drc_waivers;
-                let shown: Vec<_> = (report.violations.iter())
-                    .filter(|v| report.severity_of(v).is_some())
-                    .collect();
-                let waived = (shown.iter())
-                    .filter(|v| {
-                        matches!(
-                            signex_drc::waiver_state(waivers, v, board),
-                            signex_drc::WaiverState::Waived(_)
-                        )
-                    })
-                    .count();
-                json!({
-                    "ran": true,
-                    "violations": shown.len(),
-                    "waived": waived,
-                    "edits_since": run.edits_since,
-                    "stale": run.stale,
-                })
-            }
-        };
-        json!({
-            "board": path.display().to_string(),
-            "revision": revision,
-            "parts": { "total": board.footprints.len(), "off_board": off_board },
-            "connections": {
-                "total": counts.total,
-                "routed": counts.routed(),
-                "unrouted": counts.unrouted,
-            },
-            "unrouted_nets": counts.per_net.len(),
-            "drc": drc,
-            "routed_length_mm": pcb_geom::total_routed_length_mm(board),
-        })
+        board_status_json(self, path, board)
     }
+}
+
+fn board_status_query(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    let (path, status) = match app.board_status_now(args) {
+        Ok(found) => found,
+        Err(why) => {
+            let reason =
+                signex_i18n::Translatable::new(signex_i18n::ids::BOARD_STATUS_COMMAND_REFUSED)
+                    .arg("why", why);
+            return (CommandOutcome::Disabled { reason }, Task::none());
+        }
+    };
+    let project = app
+        .document_state
+        .board_project(&path, None)
+        .filter(|project| project_root_sheet_path(project).is_some())
+        .map(|project| project.id);
+    let Some(project) = project else {
+        let mut status = status;
+        status["schematic"] = Value::Null;
+        return (CommandOutcome::Answered(status), Task::none());
+    };
+    app.start_compare_job(command, args, (project, path), JobMode::Status(status))
+}
+
+fn board_status_now(
+    app: &Signex,
+    args: &CommandArgs,
+) -> Result<(std::path::PathBuf, Value), String> {
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return Err("`board_status` needs the operand `document`".into());
+    };
+    let entry = app.resolve_document_target(target)?;
+    let Some(DocumentKey::Pcb(path)) = &entry.key else {
+        return Err(format!("{} is not an open board", entry.name));
+    };
+    let board = app
+        .document_state
+        .pcb_board(path)
+        .ok_or_else(|| format!("{} is not loaded", entry.name))?;
+    Ok((path.clone(), app.board_status_json(path, board)))
+}
+
+fn board_status_json(app: &Signex, path: &Path, board: &PcbBoard) -> Value {
+    let revision = app.board_revision(path);
+    // The status bar's counts when they were computed for this
+    // revision; else the same functions run now.
+    let counts = match app
+        .interaction_state
+        .pcb_ratsnest
+        .counts_for(path, revision)
+    {
+        Some(counts) => counts.clone(),
+        None => {
+            let fills = pcb_geom::zone_fills(board);
+            pcb_geom::connection_counts(board, &pcb_geom::ratsnest_with_fills(board, &fills))
+        }
+    };
+    let off_board = pcb_geom::off_board_footprints(board).map(|ids| {
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        json!({ "count": ids.len(), "ids": ids })
+    });
+    let drc = match app.drc_run_for(path) {
+        None => {
+            json!({ "ran": false, "violations": 0, "waived": 0, "edits_since": Value::Null })
+        }
+        Some(run) => {
+            let done = run.done;
+            // The findings whose rule is on, and those of them the
+            // board's waivers cover, both read from the report itself:
+            // the DRC panel lists at most its first rows (#2986), and
+            // both counts come from the one set (#3044).
+            let report = &done.report;
+            let waivers = &board.options.drc_waivers;
+            let shown: Vec<_> = (report.violations.iter())
+                .filter(|v| report.severity_of(v).is_some())
+                .collect();
+            let waived = (shown.iter())
+                .filter(|v| {
+                    matches!(
+                        signex_drc::waiver_state(waivers, v, board),
+                        signex_drc::WaiverState::Waived(_)
+                    )
+                })
+                .count();
+            json!({
+                "ran": true,
+                "violations": shown.len(),
+                "waived": waived,
+                "edits_since": run.edits_since,
+                "stale": run.stale,
+            })
+        }
+    };
+    json!({
+        "board": path.display().to_string(),
+        "revision": revision,
+        "parts": { "total": board.footprints.len(), "off_board": off_board },
+        "connections": {
+            "total": counts.total,
+            "routed": counts.routed(),
+            "unrouted": counts.unrouted,
+        },
+        "unrouted_nets": counts.per_net.len(),
+        "drc": drc,
+        "routed_length_mm": pcb_geom::total_routed_length_mm(board),
+    })
 }

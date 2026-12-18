@@ -171,15 +171,7 @@ impl Signex {
     /// A prefix field was edited: the text is held until Enter, and a
     /// refusal shown for the field goes.
     pub(crate) fn handle_annotate_sheet_prefix_edited(&mut self, path: PathBuf, text: String) {
-        let session = &mut self.ui_state.annotate_session;
-        if session
-            .prefix_problem
-            .as_ref()
-            .is_some_and(|(refused, _)| *refused == path)
-        {
-            session.prefix_problem = None;
-        }
-        session.prefix_drafts.insert(path, text);
+        handle_annotate_sheet_prefix_edited(self, path, text)
     }
 
     /// Enter in a prefix field: a prefix the check refuses stays in the field
@@ -188,60 +180,80 @@ impl Signex {
     /// refused in Messages. Ignored with no draft, with no project or another
     /// scheme, and while a run holds the sheets.
     pub(crate) fn handle_annotate_sheet_prefix_submitted(&mut self, path: PathBuf) {
-        if self.ui_state.annotate_runs.is_running() {
-            return;
-        }
-        let Some(typed) = self.ui_state.annotate_session.prefix_drafts.get(&path) else {
-            return;
-        };
-        let typed = typed.clone();
-        let Some(project) = sheet_prefix_project(&self.document_state) else {
-            return;
-        };
-        let project_id = project.id;
-        let Some(sheet) = sheet_prefix_key(project.dir(), &path, project.case_fold) else {
-            crate::diagnostics::log_warning(format!(
-                "Annotate: {} is not in the project folder, so it cannot have a sheet prefix; \
-                 nothing was stored.",
-                path.display()
-            ));
-            return;
-        };
-        if let Err(problem) = normalize_sheet_prefix(&typed) {
-            self.ui_state.annotate_session.prefix_problem = Some((path, problem));
-            return;
-        }
-        let command = signex_engine::ProjectSectionCommand::SetAnnotateSheetPrefix {
-            sheet,
-            prefix: typed,
-        };
-        if let Err(problem) = self.apply_project_section(project_id, &command) {
-            crate::diagnostics::log_warning(format!("Annotate: {problem}"));
-            return;
-        }
-        let session = &mut self.ui_state.annotate_session;
-        session.prefix_drafts.remove(&path);
-        session.prefix_problem = None;
+        handle_annotate_sheet_prefix_submitted(self, path)
     }
 
     /// A typed prefix waits for Enter: Accept Changes, the resets and a run
     /// stay off until it is applied or typed back, so a run never ignores
     /// what the field shows. Reads the project in place: no map is copied.
     pub(crate) fn annotate_prefix_drafts_pending(&self) -> bool {
-        let session = &self.ui_state.annotate_session;
-        if session.prefix_drafts.is_empty() {
-            return false;
-        }
-        let Some(project) = sheet_prefix_project(&self.document_state) else {
-            return false;
-        };
-        let (dir, fold) = (project.dir(), project.case_fold);
-        session.prefix_drafts.iter().any(|(path, typed)| {
-            // A refused prefix is pending too: it is not what is stored.
-            match normalize_sheet_prefix(typed) {
-                Ok(typed) => typed != stored_prefix_in(&project.data, dir, fold, path),
-                Err(_) => true,
-            }
-        })
+        annotate_prefix_drafts_pending(self)
     }
+}
+
+fn handle_annotate_sheet_prefix_edited(app: &mut Signex, path: PathBuf, text: String) {
+    let session = &mut app.ui_state.annotate_session;
+    if session
+        .prefix_problem
+        .as_ref()
+        .is_some_and(|(refused, _)| *refused == path)
+    {
+        session.prefix_problem = None;
+    }
+    session.prefix_drafts.insert(path, text);
+}
+
+fn handle_annotate_sheet_prefix_submitted(app: &mut Signex, path: PathBuf) {
+    if app.ui_state.annotate_runs.is_running() {
+        return;
+    }
+    let Some(typed) = app.ui_state.annotate_session.prefix_drafts.get(&path) else {
+        return;
+    };
+    let typed = typed.clone();
+    let Some(project) = sheet_prefix_project(&app.document_state) else {
+        return;
+    };
+    let project_id = project.id;
+    let Some(sheet) = sheet_prefix_key(project.dir(), &path, project.case_fold) else {
+        crate::diagnostics::log_warning(format!(
+            "Annotate: {} is not in the project folder, so it cannot have a sheet prefix; \
+                 nothing was stored.",
+            path.display()
+        ));
+        return;
+    };
+    if let Err(problem) = normalize_sheet_prefix(&typed) {
+        app.ui_state.annotate_session.prefix_problem = Some((path, problem));
+        return;
+    }
+    let command = signex_engine::ProjectSectionCommand::SetAnnotateSheetPrefix {
+        sheet,
+        prefix: typed,
+    };
+    if let Err(problem) = app.apply_project_section(project_id, &command) {
+        crate::diagnostics::log_warning(format!("Annotate: {problem}"));
+        return;
+    }
+    let session = &mut app.ui_state.annotate_session;
+    session.prefix_drafts.remove(&path);
+    session.prefix_problem = None;
+}
+
+fn annotate_prefix_drafts_pending(app: &Signex) -> bool {
+    let session = &app.ui_state.annotate_session;
+    if session.prefix_drafts.is_empty() {
+        return false;
+    }
+    let Some(project) = sheet_prefix_project(&app.document_state) else {
+        return false;
+    };
+    let (dir, fold) = (project.dir(), project.case_fold);
+    session.prefix_drafts.iter().any(|(path, typed)| {
+        // A refused prefix is pending too: it is not what is stored.
+        match normalize_sheet_prefix(typed) {
+            Ok(typed) => typed != stored_prefix_in(&project.data, dir, fold, path),
+            Err(_) => true,
+        }
+    })
 }

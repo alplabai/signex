@@ -100,25 +100,12 @@ impl Signex {
     /// one), a read of it is in flight or a save holds it: an engine parked
     /// now would race that worker's result. The reason leads the Messages line.
     pub(super) fn unopened_write_blocked(&self, pass: &str, path: &std::path::Path) -> bool {
-        let Some(reason) = self.unopened_block_reason(path) else {
-            return false;
-        };
-        let name = sheet_name(path);
-        crate::diagnostics::log_warning(format!("{pass}: {name} was left unchanged, {reason}"));
-        true
+        unopened_write_blocked(self, pass, path)
     }
 
     /// Why a bulk pass cannot change the tab-less sheet at `path` now.
     fn unopened_block_reason(&self, path: &std::path::Path) -> Option<&'static str> {
-        if self.document_state.pending_restores.contains(path) {
-            Some("a History restore of it is still running")
-        } else if self.document_state.pending_opens.contains(path) {
-            Some("a read of it is still in flight")
-        } else if self.document_state.document_saves.is_saving(path) {
-            Some("a save of it is still running")
-        } else {
-            None
-        }
+        unopened_block_reason(self, path)
     }
 
     /// Refuse a Reset & Renumber that would leave a sheet out (#1753): the
@@ -132,16 +119,7 @@ impl Signex {
         ordered_paths: &[std::path::PathBuf],
         read_only: &std::collections::BTreeSet<std::path::PathBuf>,
     ) -> bool {
-        let skipped = self.sheets_a_reset_would_skip(project_set, ordered_paths, read_only);
-        if skipped.is_empty() {
-            return false;
-        }
-        let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_WOULD_SKIP)
-            .arg("label", label)
-            .arg("sheets", skipped.join(", "));
-        crate::diagnostics::log_warning(detail.render_en_us());
-        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
-        true
+        refuse_reset_that_skips(self, label, project_set, ordered_paths, read_only)
     }
 
     /// Refuse a Reset All that could not reach a sheet (#2760): one undo
@@ -152,20 +130,7 @@ impl Signex {
         project_set: &crate::app::project_sheets::ProjectSheetSet,
         ordered_paths: &[std::path::PathBuf],
     ) -> bool {
-        let skipped =
-            self.sheets_a_reset_would_skip(project_set, ordered_paths, &Default::default());
-        if skipped.is_empty() {
-            return false;
-        }
-        self.refuse_run(
-            label,
-            &format!(
-                "it could not reach {}, so the project would be only partly reset. Nothing was \
-                 changed; try again once the sheet is free.",
-                skipped.join(", ")
-            ),
-        );
-        true
+        refuse_reset_all_that_skips(self, label, project_set, ordered_paths)
     }
 
     /// The sheets a reset would leave out, each with why.
@@ -175,35 +140,7 @@ impl Signex {
         ordered_paths: &[std::path::PathBuf],
         read_only: &std::collections::BTreeSet<std::path::PathBuf>,
     ) -> Vec<String> {
-        let mut skipped: Vec<String> = read_only
-            .iter()
-            .map(|path| {
-                format!(
-                    "{} (written by a newer Signex, read-only here)",
-                    sheet_name(path)
-                )
-            })
-            .collect();
-        // A sheet that could not be read is skipped too, and its designators
-        // are missing from the counter's view of the project.
-        skipped.extend(
-            project_set
-                .unreadable
-                .iter()
-                .map(|(path, why)| format!("{} (it could not be read: {why})", sheet_name(path))),
-        );
-        for path in ordered_paths {
-            if self.document_state.engines.contains_key(path)
-                || !project_set.sheets.contains_key(path)
-                || read_only.contains(path)
-            {
-                continue;
-            }
-            if let Some(reason) = self.unopened_block_reason(path) {
-                skipped.push(format!("{} ({reason})", sheet_name(path)));
-            }
-        }
-        skipped
+        sheets_a_reset_would_skip(self, project_set, ordered_paths, read_only)
     }
 
     /// Tell the user which sheets a bulk pass skipped: Messages panel plus a
@@ -213,16 +150,7 @@ impl Signex {
         pass: &str,
         skipped: &std::collections::BTreeSet<std::path::PathBuf>,
     ) {
-        if skipped.is_empty() {
-            return;
-        }
-        let summary = skipped_summary(skipped);
-        crate::diagnostics::log_warning(format!("{pass}: {summary}"));
-        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::sheet_edit(
-            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_SKIPPED_READ_ONLY)
-                .arg("label", pass)
-                .arg("summary", summary),
-        ));
+        report_read_only_skipped(self, pass, skipped)
     }
 
     /// Refuse a project-wide rewrite up front, with a notice, when any of
@@ -233,18 +161,7 @@ impl Signex {
         sheets: impl IntoIterator<Item = &'a std::path::Path>,
         what: &str,
     ) -> bool {
-        let Some(path) = sheets
-            .into_iter()
-            .find(|p| self.path_is_in_moving_project(p))
-        else {
-            return false;
-        };
-        let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_PROJECT_MOVING)
-            .arg("label", what)
-            .arg("path", path.display().to_string());
-        crate::diagnostics::log_worded_warning(detail.render_en_us());
-        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
-        true
+        refuse_annotate_while_project_moves(self, sheets, what)
     }
 
     /// Refuse a project-wide rewrite up front when a rename or delete holds
@@ -256,61 +173,22 @@ impl Signex {
         sheets: impl IntoIterator<Item = &'a std::path::Path>,
         what: &str,
     ) -> bool {
-        let Err(refusal) = self.refuse_project_wide_while_path_op(sheets, "rewritten") else {
-            return false;
-        };
-        let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_REFUSED)
-            .arg("label", what)
-            .arg("reason", refusal.to_string());
-        crate::diagnostics::log_warning(detail.render_en_us());
-        self.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
-        true
+        refuse_annotate_while_path_op(self, sheets, what)
     }
 
     /// Annotate the whole project. The sheets are read and numbered by
     /// [`Self::begin_project_run`]'s two steps; nothing blocks `update`, and
     /// no file changes until the user saves (#2760).
     pub(crate) fn handle_annotate(&mut self, mode: signex_engine::AnnotateMode) -> Task<Message> {
-        // A sheet prefix typed and not applied (#3458) would be ignored by
-        // the run: Accept, both resets and any other route refuse here.
-        if self.annotate_prefix_drafts_pending() {
-            crate::diagnostics::log_warning(
-                "Annotate: press Enter in the prefix field to apply the typed sheet prefix \
-                 first; nothing was changed.",
-            );
-            return Task::none();
-        }
-        self.begin_project_run(PassKind::Annotate(mode))
+        handle_annotate(self, mode)
     }
 
     pub(crate) fn handle_open_annotate_dialog(&mut self) -> Task<Message> {
-        self.ui_state.annotate_dialog_open = true;
-        self.interaction_state.context_menu = None;
-        self.reset_annotate_session();
-        // These big modals live in their own OS window from the moment they
-        // open. `handle_detach_modal` is idempotent, so re-opening while a
-        // window already exists just no-ops.
-        self.handle_detach_modal(super::super::super::state::ModalId::AnnotateDialog)
+        handle_open_annotate_dialog(self)
     }
 
     pub(crate) fn handle_close_annotate_dialog(&mut self) -> Task<Message> {
-        self.ui_state.annotate_dialog_open = false;
-        // The ticks belong to this dialog session: a later run from a menu
-        // covers every sheet.
-        self.reset_annotate_session();
-        // A Re-prefix request belongs to this dialog session: leaving it
-        // makes any lookup in flight and any open confirm stale.
-        self.invalidate_reprefix();
-        let close_confirm = self.drain_reprefix_window_close();
-        // So is an open Reset confirm: without the ticks its Run would
-        // cover every sheet.
-        let close_reset = if self.ui_state.annotate_reset_confirm {
-            self.handle_close_annotate_reset_confirm()
-        } else {
-            Task::none()
-        };
-        let close = self.close_detached_modal(super::super::super::state::ModalId::AnnotateDialog);
-        Task::batch([close, close_confirm, close_reset])
+        handle_close_annotate_dialog(self)
     }
 
     /// Reset Duplicate Designators: find references that
@@ -318,17 +196,14 @@ impl Signex {
     /// those to `{prefix}?`. The project is the one assembler's answer; see
     /// `reset_duplicates.rs` for the numbering half.
     pub(crate) fn handle_reset_duplicate_designators(&mut self) -> Task<Message> {
-        self.begin_project_run(PassKind::ResetDuplicates)
+        handle_reset_duplicate_designators(self)
     }
 
     pub(crate) fn handle_annotate_order_changed(
         &mut self,
         order: super::super::super::state::AnnotateOrder,
     ) -> Task<Message> {
-        self.ui_state.annotate_order = order;
-        // The cached preview rows were ordered under the old setting.
-        self.recompute_annotate_entries();
-        Task::none()
+        handle_annotate_order_changed(self, order)
     }
 
     /// A Page Numbering choice in the dialog (#3159): the same project edit
@@ -338,54 +213,24 @@ impl Signex {
         &mut self,
         scheme: signex_types::designator::NumberingScheme,
     ) {
-        if self.ui_state.annotate_runs.is_running() {
-            return;
-        }
-        let Some(project_id) = self
-            .document_state
-            .active_document_project()
-            .map(|project| project.id)
-        else {
-            return;
-        };
-        let command = signex_engine::ProjectSectionCommand::SetAnnotateNumbering { scheme };
-        if let Err(problem) = self.apply_project_section(project_id, &command) {
-            crate::diagnostics::log_warning(format!("Annotate: {problem}"));
-        }
+        handle_annotate_numbering_picked(self, scheme)
     }
 
     /// Forget the dialog session's view, filter and ticks; the reset the
     /// confirm runs stays, as a confirm may be open over the dialog.
     fn reset_annotate_session(&mut self) {
-        let session = &mut self.ui_state.annotate_session;
-        let reset_mode = session.reset_mode;
-        **session = crate::app::handlers::erc::AnnotateSession {
-            reset_mode,
-            ..Default::default()
-        };
-        self.recompute_annotate_entries();
+        reset_annotate_session(self)
     }
 
     /// A sheet row's tick was clicked: the file joins or leaves the run.
     pub(crate) fn handle_annotate_sheet_tick_toggled(&mut self, path: std::path::PathBuf) {
-        let unticked = &mut self.ui_state.annotate_session.unticked;
-        if !unticked.remove(&path) {
-            unticked.insert(path);
-        }
-        self.recompute_annotate_entries();
+        handle_annotate_sheet_tick_toggled(self, path)
     }
 
     /// The sheets table's header tick: every loaded sheet joins (`true`) or
     /// leaves the run.
     pub(crate) fn handle_annotate_all_sheets_ticked(&mut self, on: bool) {
-        let paths = self.ui_state.annotate_preview.sheet_paths();
-        let unticked = &mut self.ui_state.annotate_session.unticked;
-        if on {
-            unticked.clear();
-        } else {
-            unticked.extend(paths);
-        }
-        self.recompute_annotate_entries();
+        handle_annotate_all_sheets_ticked(self, on)
     }
 
     /// Reset All or Reset & Renumber was asked for: open the confirm for that
@@ -394,16 +239,7 @@ impl Signex {
         &mut self,
         mode: signex_engine::AnnotateMode,
     ) -> Task<Message> {
-        if self.annotate_prefix_drafts_pending() {
-            crate::diagnostics::log_warning(
-                "Annotate: press Enter in the prefix field to apply the typed sheet prefix \
-                 first; nothing was reset.",
-            );
-            return Task::none();
-        }
-        self.ui_state.annotate_session.reset_mode = mode;
-        let open = self.handle_open_annotate_reset_confirm();
-        Task::batch([open, self.refresh_annotate_preview()])
+        handle_annotate_reset_pressed(self, mode)
     }
 
     /// The sheets the dialog's ticks leave out of an Annotate run. Empty
@@ -411,10 +247,286 @@ impl Signex {
     pub(super) fn annotate_unticked_sheets(
         &self,
     ) -> std::collections::BTreeSet<std::path::PathBuf> {
-        if self.ui_state.annotate_dialog_open {
-            self.ui_state.annotate_session.unticked.clone()
-        } else {
-            Default::default()
+        annotate_unticked_sheets(self)
+    }
+}
+
+fn unopened_write_blocked(app: &Signex, pass: &str, path: &std::path::Path) -> bool {
+    let Some(reason) = app.unopened_block_reason(path) else {
+        return false;
+    };
+    let name = sheet_name(path);
+    crate::diagnostics::log_warning(format!("{pass}: {name} was left unchanged, {reason}"));
+    true
+}
+
+fn unopened_block_reason(app: &Signex, path: &std::path::Path) -> Option<&'static str> {
+    if app.document_state.pending_restores.contains(path) {
+        Some("a History restore of it is still running")
+    } else if app.document_state.pending_opens.contains(path) {
+        Some("a read of it is still in flight")
+    } else if app.document_state.document_saves.is_saving(path) {
+        Some("a save of it is still running")
+    } else {
+        None
+    }
+}
+
+fn refuse_reset_that_skips(
+    app: &mut Signex,
+    label: &str,
+    project_set: &crate::app::project_sheets::ProjectSheetSet,
+    ordered_paths: &[std::path::PathBuf],
+    read_only: &std::collections::BTreeSet<std::path::PathBuf>,
+) -> bool {
+    let skipped = app.sheets_a_reset_would_skip(project_set, ordered_paths, read_only);
+    if skipped.is_empty() {
+        return false;
+    }
+    let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_WOULD_SKIP)
+        .arg("label", label)
+        .arg("sheets", skipped.join(", "));
+    crate::diagnostics::log_warning(detail.render_en_us());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
+    true
+}
+
+fn refuse_reset_all_that_skips(
+    app: &mut Signex,
+    label: &str,
+    project_set: &crate::app::project_sheets::ProjectSheetSet,
+    ordered_paths: &[std::path::PathBuf],
+) -> bool {
+    let skipped = app.sheets_a_reset_would_skip(project_set, ordered_paths, &Default::default());
+    if skipped.is_empty() {
+        return false;
+    }
+    app.refuse_run(
+        label,
+        &format!(
+            "it could not reach {}, so the project would be only partly reset. Nothing was \
+                 changed; try again once the sheet is free.",
+            skipped.join(", ")
+        ),
+    );
+    true
+}
+
+fn sheets_a_reset_would_skip(
+    app: &Signex,
+    project_set: &crate::app::project_sheets::ProjectSheetSet,
+    ordered_paths: &[std::path::PathBuf],
+    read_only: &std::collections::BTreeSet<std::path::PathBuf>,
+) -> Vec<String> {
+    let mut skipped: Vec<String> = read_only
+        .iter()
+        .map(|path| {
+            format!(
+                "{} (written by a newer Signex, read-only here)",
+                sheet_name(path)
+            )
+        })
+        .collect();
+    // A sheet that could not be read is skipped too, and its designators
+    // are missing from the counter's view of the project.
+    skipped.extend(
+        project_set
+            .unreadable
+            .iter()
+            .map(|(path, why)| format!("{} (it could not be read: {why})", sheet_name(path))),
+    );
+    for path in ordered_paths {
+        if app.document_state.engines.contains_key(path)
+            || !project_set.sheets.contains_key(path)
+            || read_only.contains(path)
+        {
+            continue;
         }
+        if let Some(reason) = app.unopened_block_reason(path) {
+            skipped.push(format!("{} ({reason})", sheet_name(path)));
+        }
+    }
+    skipped
+}
+
+fn report_read_only_skipped(
+    app: &mut Signex,
+    pass: &str,
+    skipped: &std::collections::BTreeSet<std::path::PathBuf>,
+) {
+    if skipped.is_empty() {
+        return;
+    }
+    let summary = skipped_summary(skipped);
+    crate::diagnostics::log_warning(format!("{pass}: {summary}"));
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::sheet_edit(
+        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_SKIPPED_READ_ONLY)
+            .arg("label", pass)
+            .arg("summary", summary),
+    ));
+}
+
+fn refuse_annotate_while_project_moves<'a>(
+    app: &mut Signex,
+    sheets: impl IntoIterator<Item = &'a std::path::Path>,
+    what: &str,
+) -> bool {
+    let Some(path) = sheets
+        .into_iter()
+        .find(|p| app.path_is_in_moving_project(p))
+    else {
+        return false;
+    };
+    let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_PROJECT_MOVING)
+        .arg("label", what)
+        .arg("path", path.display().to_string());
+    crate::diagnostics::log_worded_warning(detail.render_en_us());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
+    true
+}
+
+fn refuse_annotate_while_path_op<'a>(
+    app: &mut Signex,
+    sheets: impl IntoIterator<Item = &'a std::path::Path>,
+    what: &str,
+) -> bool {
+    let Err(refusal) = app.refuse_project_wide_while_path_op(sheets, "rewritten") else {
+        return false;
+    };
+    let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_REFUSED)
+        .arg("label", what)
+        .arg("reason", refusal.to_string());
+    crate::diagnostics::log_warning(detail.render_en_us());
+    app.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
+    true
+}
+
+fn handle_annotate(app: &mut Signex, mode: signex_engine::AnnotateMode) -> Task<Message> {
+    // A sheet prefix typed and not applied (#3458) would be ignored by
+    // the run: Accept, both resets and any other route refuse here.
+    if app.annotate_prefix_drafts_pending() {
+        crate::diagnostics::log_warning(
+            "Annotate: press Enter in the prefix field to apply the typed sheet prefix \
+                 first; nothing was changed.",
+        );
+        return Task::none();
+    }
+    app.begin_project_run(PassKind::Annotate(mode))
+}
+
+fn handle_open_annotate_dialog(app: &mut Signex) -> Task<Message> {
+    app.ui_state.annotate_dialog_open = true;
+    app.interaction_state.context_menu = None;
+    app.reset_annotate_session();
+    // These big modals live in their own OS window from the moment they
+    // open. `handle_detach_modal` is idempotent, so re-opening while a
+    // window already exists just no-ops.
+    app.handle_detach_modal(super::super::super::state::ModalId::AnnotateDialog)
+}
+
+fn handle_close_annotate_dialog(app: &mut Signex) -> Task<Message> {
+    app.ui_state.annotate_dialog_open = false;
+    // The ticks belong to this dialog session: a later run from a menu
+    // covers every sheet.
+    app.reset_annotate_session();
+    // A Re-prefix request belongs to this dialog session: leaving it
+    // makes any lookup in flight and any open confirm stale.
+    app.invalidate_reprefix();
+    let close_confirm = app.drain_reprefix_window_close();
+    // So is an open Reset confirm: without the ticks its Run would
+    // cover every sheet.
+    let close_reset = if app.ui_state.annotate_reset_confirm {
+        app.handle_close_annotate_reset_confirm()
+    } else {
+        Task::none()
+    };
+    let close = app.close_detached_modal(super::super::super::state::ModalId::AnnotateDialog);
+    Task::batch([close, close_confirm, close_reset])
+}
+
+fn handle_reset_duplicate_designators(app: &mut Signex) -> Task<Message> {
+    app.begin_project_run(PassKind::ResetDuplicates)
+}
+
+fn handle_annotate_order_changed(
+    app: &mut Signex,
+    order: super::super::super::state::AnnotateOrder,
+) -> Task<Message> {
+    app.ui_state.annotate_order = order;
+    // The cached preview rows were ordered under the old setting.
+    app.recompute_annotate_entries();
+    Task::none()
+}
+
+fn handle_annotate_numbering_picked(
+    app: &mut Signex,
+    scheme: signex_types::designator::NumberingScheme,
+) {
+    if app.ui_state.annotate_runs.is_running() {
+        return;
+    }
+    let Some(project_id) = app
+        .document_state
+        .active_document_project()
+        .map(|project| project.id)
+    else {
+        return;
+    };
+    let command = signex_engine::ProjectSectionCommand::SetAnnotateNumbering { scheme };
+    if let Err(problem) = app.apply_project_section(project_id, &command) {
+        crate::diagnostics::log_warning(format!("Annotate: {problem}"));
+    }
+}
+
+fn reset_annotate_session(app: &mut Signex) {
+    let session = &mut app.ui_state.annotate_session;
+    let reset_mode = session.reset_mode;
+    **session = crate::app::handlers::erc::AnnotateSession {
+        reset_mode,
+        ..Default::default()
+    };
+    app.recompute_annotate_entries();
+}
+
+fn handle_annotate_sheet_tick_toggled(app: &mut Signex, path: std::path::PathBuf) {
+    let unticked = &mut app.ui_state.annotate_session.unticked;
+    if !unticked.remove(&path) {
+        unticked.insert(path);
+    }
+    app.recompute_annotate_entries();
+}
+
+fn handle_annotate_all_sheets_ticked(app: &mut Signex, on: bool) {
+    let paths = app.ui_state.annotate_preview.sheet_paths();
+    let unticked = &mut app.ui_state.annotate_session.unticked;
+    if on {
+        unticked.clear();
+    } else {
+        unticked.extend(paths);
+    }
+    app.recompute_annotate_entries();
+}
+
+fn handle_annotate_reset_pressed(
+    app: &mut Signex,
+    mode: signex_engine::AnnotateMode,
+) -> Task<Message> {
+    if app.annotate_prefix_drafts_pending() {
+        crate::diagnostics::log_warning(
+            "Annotate: press Enter in the prefix field to apply the typed sheet prefix \
+                 first; nothing was reset.",
+        );
+        return Task::none();
+    }
+    app.ui_state.annotate_session.reset_mode = mode;
+    let open = app.handle_open_annotate_reset_confirm();
+    Task::batch([open, app.refresh_annotate_preview()])
+}
+
+fn annotate_unticked_sheets(app: &Signex) -> std::collections::BTreeSet<std::path::PathBuf> {
+    if app.ui_state.annotate_dialog_open {
+        app.ui_state.annotate_session.unticked.clone()
+    } else {
+        Default::default()
     }
 }

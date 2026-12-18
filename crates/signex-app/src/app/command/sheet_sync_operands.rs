@@ -106,19 +106,7 @@ impl Signex {
     /// The sheet symbol `key` names on the sheet an edit acts on: by id, else
     /// by its (unique) name.
     pub(super) fn sheet_symbol_by_key(&self, key: &str) -> Result<&ChildSheet, String> {
-        let Ok(id) = uuid::Uuid::parse_str(key.trim()) else {
-            return self.sheet_symbol_named(key);
-        };
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        engine
-            .document()
-            .child_sheets
-            .iter()
-            .find(|c| c.uuid == id)
-            .ok_or_else(|| format!("no sheet symbol `{key}` on this sheet"))
+        sheet_symbol_by_key(self, key)
     }
 
     /// `create_sheet_symbol_from_sheet` from its operands:
@@ -127,17 +115,7 @@ impl Signex {
         &mut self,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
-        let file = sheet_file_operand(args)?;
-        let at = match args.operand("at") {
-            Some(_) => {
-                refuse_pin_ref(args, "at")?;
-                Some(self.grid_point(args, "at")?)
-            }
-            None => None,
-        };
-        let placed = self.place_symbol_from_sheet_file(&file, at, allow_merge)?;
-        Ok(CommandOutcome::Answered(placed.answer()))
+        symbol_from_sheet_from_operands(self, args)
     }
 
     /// Create Sheet Symbol From Sheet on the sheet an edit acts on, for the
@@ -155,56 +133,7 @@ impl Signex {
         at: Option<signex_types::schematic::Point>,
         allow_merge: bool,
     ) -> Result<SymbolFromSheet, String> {
-        let reference = self.child_file_reference(file, allow_merge)?;
-        let (_, path, _) = self.child_file_target(file)?;
-        let child = self
-            .prefetched_sheet(&path)?
-            .ok_or_else(|| format!("there is no file at {}", path.display()))?;
-        let sheet = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?
-            .document();
-        if let Some(other) = signex_engine::other_sheet_symbol_using_file(
-            &sheet.child_sheets,
-            uuid::Uuid::nil(),
-            &reference,
-        ) {
-            return Err(format!(
-                "sheet symbol `{}` already refers to {reference}; one file is placed once",
-                other.name
-            ));
-        }
-        let stem = path
-            .file_stem()
-            .map_or_else(|| "sheet".to_string(), |s| s.to_string_lossy().into_owned());
-        let name = signex_engine::unused_sheet_symbol_name(sheet, &stem);
-        let at = at.unwrap_or_else(|| signex_engine::sheet_symbol_spot(sheet));
-        let symbol = signex_engine::sheet_symbol_from_sheet(
-            &child,
-            &reference,
-            &name,
-            at,
-            &mut crate::app::engine_ids::app_ids(),
-        );
-        let placed = SymbolFromSheet {
-            id: symbol.uuid,
-            name,
-            reference,
-            at,
-            size: symbol.size,
-            entries: symbol.pins.iter().map(|p| p.name.clone()).collect(),
-        };
-        let command = Command::PlaceChildSheet {
-            child_sheet: symbol,
-        };
-        self.refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
-        if !allow_merge {
-            self.refuse_child_names(&command, &path, at)?;
-        }
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], false, true);
-        applied(outcome, reason)?;
-        Ok(placed)
+        place_symbol_from_sheet_file(self, file, at, allow_merge)
     }
 
     /// The dialog's Apply for `direction`, without the dialog: the changes
@@ -213,63 +142,7 @@ impl Signex {
         &mut self,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        let direction = direction_operand(args)?;
-        let symbol = self.sheet_symbol_by_key(&text(args, "symbol")?)?.clone();
-        // Its child is a library sheet, which a sync never writes (#3511).
-        if symbol.library_sheet.is_some() {
-            return Err(format!(
-                "sheet symbol `{}` is a device sheet symbol: its ports come from its library sheet",
-                symbol.name
-            ));
-        }
-        let sheet = self
-            .document_state
-            .edit_path()
-            .ok_or("no schematic is open")?
-            .to_path_buf();
-        let dir = sheet.parent().unwrap_or_else(|| Path::new(""));
-        let child_path = resolve_child_reference_quiet(dir, &symbol.filename).map_err(|_| {
-            format!(
-                "sheet symbol `{}` refers to no usable file (`{}`)",
-                symbol.name, symbol.filename
-            )
-        })?;
-        // The child file was read before the edit ran.
-        let child = self
-            .prefetched_sheet(&child_path)?
-            .ok_or_else(|| format!("child schematic not found: {}", child_path.display()))?;
-        let preview = match direction {
-            SheetSyncDirection::SheetToSymbol => signex_engine::entry_changes_from_sheet(
-                &symbol,
-                &signex_engine::exposed_sheet_ports(&child),
-            ),
-            SheetSyncDirection::SymbolToSheet => {
-                signex_engine::port_changes_from_symbol(&symbol, &child)
-            }
-        };
-        if !preview.is_empty() {
-            match direction {
-                SheetSyncDirection::SheetToSymbol => {
-                    self.sync_entries_to_symbol(&symbol, &child, &preview)?;
-                }
-                SheetSyncDirection::SymbolToSheet => {
-                    self.sync_ports_to_sheet(&symbol, child_path, child, &preview)?;
-                }
-            }
-        }
-        let (added, removed, renamed) = preview_json(&preview);
-        Ok(CommandOutcome::Answered(json!({
-            "symbol": symbol.uuid.to_string(),
-            "name": symbol.name,
-            "file": symbol.filename,
-            "direction": match direction {
-                SheetSyncDirection::SheetToSymbol => "to_symbol",
-                SheetSyncDirection::SymbolToSheet => "to_sheet",
-            },
-            "added": added,
-            "removed": removed,
-            "renamed": renamed,
-        })))
+        sync_sheet_entries_from_operands(self, args)
     }
 
     /// Sheet to symbol: the reconcile with the preview's renames, under the
@@ -280,19 +153,7 @@ impl Signex {
         child: &SchematicSheet,
         preview: &SheetSyncPreview,
     ) -> Result<(), String> {
-        let parent = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?
-            .document();
-        let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
-        let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
-        self.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        if outcome == MutationOutcome::Failed {
-            return Err(reason.unwrap_or_else(|| "the engine refused the sync".into()));
-        }
-        Ok(())
+        sync_entries_to_symbol(self, symbol, child, preview)
     }
 
     /// Symbol to sheet: the port changes on the child sheet, left unsaved (a
@@ -307,35 +168,7 @@ impl Signex {
         child: SchematicSheet,
         preview: &SheetSyncPreview,
     ) -> Result<(), String> {
-        if self
-            .document_state
-            .edit_engine()
-            .is_some_and(|engine| engine.in_transaction())
-        {
-            return self.sync_ports_in_agent_step(symbol, &child_path, &child, preview);
-        }
-        let loaded: HashMap<PathBuf, SchematicSheet> =
-            if self.document_state.engines.contains_key(&child_path) {
-                HashMap::new()
-            } else {
-                HashMap::from([(child_path.clone(), child)])
-            };
-        let write = SheetWrite {
-            label: "sync_sheet_entries",
-            outcome: "synced",
-            kind: UndoGroupKind::SheetEntrySync,
-            loaded: &loaded,
-        };
-        self.write_sheets_as_group(&write, BTreeMap::from([(child_path, ())]), |document, _| {
-            signex_engine::port_sync_commands(
-                document,
-                symbol,
-                preview,
-                &mut crate::app::engine_ids::app_ids(),
-            )
-        })
-        .map(|_| ())
-        .map_err(write_refusal)
+        sync_ports_to_sheet(self, symbol, child_path, child, preview)
     }
 
     /// [`Self::sync_ports_to_sheet`] inside an agent step: the child joins the
@@ -350,26 +183,249 @@ impl Signex {
         child: &SchematicSheet,
         preview: &SheetSyncPreview,
     ) -> Result<(), String> {
-        if self.document_state.agent_edits.target.is_none() {
-            return Err(
-                "direction=to_sheet edits the child sheet, which this edit's undo step does not cover; run it as a command of its own"
-                    .to_string(),
-            );
+        sync_ports_in_agent_step(self, symbol, child_path, child, preview)
+    }
+}
+
+fn sheet_symbol_by_key<'app>(app: &'app Signex, key: &str) -> Result<&'app ChildSheet, String> {
+    let Ok(id) = uuid::Uuid::parse_str(key.trim()) else {
+        return app.sheet_symbol_named(key);
+    };
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    engine
+        .document()
+        .child_sheets
+        .iter()
+        .find(|c| c.uuid == id)
+        .ok_or_else(|| format!("no sheet symbol `{key}` on this sheet"))
+}
+
+fn symbol_from_sheet_from_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
+    let file = sheet_file_operand(args)?;
+    let at = match args.operand("at") {
+        Some(_) => {
+            refuse_pin_ref(args, "at")?;
+            Some(app.grid_point(args, "at")?)
         }
-        let path = self.join_agent_step("sync_sheet_entries", child_path, Some(child))?;
-        let Some(engine) = self.document_state.engines.get_mut(&path) else {
-            return Err(format!("{} could not be loaded", path.display()));
+        None => None,
+    };
+    let placed = app.place_symbol_from_sheet_file(&file, at, allow_merge)?;
+    Ok(CommandOutcome::Answered(placed.answer()))
+}
+
+fn place_symbol_from_sheet_file(
+    app: &mut Signex,
+    file: &str,
+    at: Option<signex_types::schematic::Point>,
+    allow_merge: bool,
+) -> Result<SymbolFromSheet, String> {
+    let reference = app.child_file_reference(file, allow_merge)?;
+    let (_, path, _) = app.child_file_target(file)?;
+    let child = app
+        .prefetched_sheet(&path)?
+        .ok_or_else(|| format!("there is no file at {}", path.display()))?;
+    let sheet = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?
+        .document();
+    if let Some(other) = signex_engine::other_sheet_symbol_using_file(
+        &sheet.child_sheets,
+        uuid::Uuid::nil(),
+        &reference,
+    ) {
+        return Err(format!(
+            "sheet symbol `{}` already refers to {reference}; one file is placed once",
+            other.name
+        ));
+    }
+    let stem = path
+        .file_stem()
+        .map_or_else(|| "sheet".to_string(), |s| s.to_string_lossy().into_owned());
+    let name = signex_engine::unused_sheet_symbol_name(sheet, &stem);
+    let at = at.unwrap_or_else(|| signex_engine::sheet_symbol_spot(sheet));
+    let symbol = signex_engine::sheet_symbol_from_sheet(
+        &child,
+        &reference,
+        &name,
+        at,
+        &mut crate::app::engine_ids::app_ids(),
+    );
+    let placed = SymbolFromSheet {
+        id: symbol.uuid,
+        name,
+        reference,
+        at,
+        size: symbol.size,
+        entries: symbol.pins.iter().map(|p| p.name.clone()).collect(),
+    };
+    let command = Command::PlaceChildSheet {
+        child_sheet: symbol,
+    };
+    app.refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    if !allow_merge {
+        app.refuse_child_names(&command, &path, at)?;
+    }
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], false, true);
+    applied(outcome, reason)?;
+    Ok(placed)
+}
+
+fn sync_sheet_entries_from_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    let direction = direction_operand(args)?;
+    let symbol = app.sheet_symbol_by_key(&text(args, "symbol")?)?.clone();
+    // Its child is a library sheet, which a sync never writes (#3511).
+    if symbol.library_sheet.is_some() {
+        return Err(format!(
+            "sheet symbol `{}` is a device sheet symbol: its ports come from its library sheet",
+            symbol.name
+        ));
+    }
+    let sheet = app
+        .document_state
+        .edit_path()
+        .ok_or("no schematic is open")?
+        .to_path_buf();
+    let dir = sheet.parent().unwrap_or_else(|| Path::new(""));
+    let child_path = resolve_child_reference_quiet(dir, &symbol.filename).map_err(|_| {
+        format!(
+            "sheet symbol `{}` refers to no usable file (`{}`)",
+            symbol.name, symbol.filename
+        )
+    })?;
+    // The child file was read before the edit ran.
+    let child = app
+        .prefetched_sheet(&child_path)?
+        .ok_or_else(|| format!("child schematic not found: {}", child_path.display()))?;
+    let preview = match direction {
+        SheetSyncDirection::SheetToSymbol => signex_engine::entry_changes_from_sheet(
+            &symbol,
+            &signex_engine::exposed_sheet_ports(&child),
+        ),
+        SheetSyncDirection::SymbolToSheet => {
+            signex_engine::port_changes_from_symbol(&symbol, &child)
+        }
+    };
+    if !preview.is_empty() {
+        match direction {
+            SheetSyncDirection::SheetToSymbol => {
+                app.sync_entries_to_symbol(&symbol, &child, &preview)?;
+            }
+            SheetSyncDirection::SymbolToSheet => {
+                app.sync_ports_to_sheet(&symbol, child_path, child, &preview)?;
+            }
+        }
+    }
+    let (added, removed, renamed) = preview_json(&preview);
+    Ok(CommandOutcome::Answered(json!({
+        "symbol": symbol.uuid.to_string(),
+        "name": symbol.name,
+        "file": symbol.filename,
+        "direction": match direction {
+            SheetSyncDirection::SheetToSymbol => "to_symbol",
+            SheetSyncDirection::SymbolToSheet => "to_sheet",
+        },
+        "added": added,
+        "removed": removed,
+        "renamed": renamed,
+    })))
+}
+
+fn sync_entries_to_symbol(
+    app: &mut Signex,
+    symbol: &ChildSheet,
+    child: &SchematicSheet,
+    preview: &SheetSyncPreview,
+) -> Result<(), String> {
+    let parent = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?
+        .document();
+    let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
+    let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
+    app.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
+    if outcome == MutationOutcome::Failed {
+        return Err(reason.unwrap_or_else(|| "the engine refused the sync".into()));
+    }
+    Ok(())
+}
+
+fn sync_ports_to_sheet(
+    app: &mut Signex,
+    symbol: &ChildSheet,
+    child_path: PathBuf,
+    child: SchematicSheet,
+    preview: &SheetSyncPreview,
+) -> Result<(), String> {
+    if app
+        .document_state
+        .edit_engine()
+        .is_some_and(|engine| engine.in_transaction())
+    {
+        return app.sync_ports_in_agent_step(symbol, &child_path, &child, preview);
+    }
+    let loaded: HashMap<PathBuf, SchematicSheet> =
+        if app.document_state.engines.contains_key(&child_path) {
+            HashMap::new()
+        } else {
+            HashMap::from([(child_path.clone(), child)])
         };
-        let batch = signex_engine::port_sync_commands(
-            engine.document(),
+    let write = SheetWrite {
+        label: "sync_sheet_entries",
+        outcome: "synced",
+        kind: UndoGroupKind::SheetEntrySync,
+        loaded: &loaded,
+    };
+    app.write_sheets_as_group(&write, BTreeMap::from([(child_path, ())]), |document, _| {
+        signex_engine::port_sync_commands(
+            document,
             symbol,
             preview,
             &mut crate::app::engine_ids::app_ids(),
-        );
-        // An error leaves the child's transaction failed: the step rolls back.
-        engine
-            .execute_batch(batch)
-            .map(|_| ())
-            .map_err(|error| format!("{} refused the change: {error}", path.display()))
+        )
+    })
+    .map(|_| ())
+    .map_err(write_refusal)
+}
+
+fn sync_ports_in_agent_step(
+    app: &mut Signex,
+    symbol: &ChildSheet,
+    child_path: &Path,
+    child: &SchematicSheet,
+    preview: &SheetSyncPreview,
+) -> Result<(), String> {
+    if app.document_state.agent_edits.target.is_none() {
+        return Err(
+                "direction=to_sheet edits the child sheet, which this edit's undo step does not cover; run it as a command of its own"
+                    .to_string(),
+            );
     }
+    let path = app.join_agent_step("sync_sheet_entries", child_path, Some(child))?;
+    let Some(engine) = app.document_state.engines.get_mut(&path) else {
+        return Err(format!("{} could not be loaded", path.display()));
+    };
+    let batch = signex_engine::port_sync_commands(
+        engine.document(),
+        symbol,
+        preview,
+        &mut crate::app::engine_ids::app_ids(),
+    );
+    // An error leaves the child's transaction failed: the step rolls back.
+    engine
+        .execute_batch(batch)
+        .map(|_| ())
+        .map_err(|error| format!("{} refused the change: {error}", path.display()))
 }

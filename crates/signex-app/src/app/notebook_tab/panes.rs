@@ -89,14 +89,7 @@ pub(super) fn folded(width: f32, view: ViewMode, has_lane: bool, sizes: PaneWidt
 impl Signex {
     /// The folded lane's toggle: hide it, or show it again over the page.
     pub(super) fn notebook_lane_fold_toggled(&mut self, id: ProjectId) {
-        if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
-            let shows = LaneShows::of(tab);
-            tab.panes.lane_hidden = if tab.panes.lane_hidden.as_ref() == Some(&shows) {
-                None
-            } else {
-                Some(shows)
-            };
-        }
+        notebook_lane_fold_toggled(self, id)
     }
 
     /// A button of the folded side panel's strip: open that panel over the
@@ -106,12 +99,27 @@ impl Signex {
         id: ProjectId,
         panel: SidePanel,
     ) -> Task<Message> {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        tab.panes.side_open = !(tab.panes.side_open && tab.panel == panel);
-        self.notebook_panel_picked(id, panel)
+        notebook_side_strip_picked(self, id, panel)
     }
+}
+
+fn notebook_lane_fold_toggled(app: &mut Signex, id: ProjectId) {
+    if let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) {
+        let shows = LaneShows::of(tab);
+        tab.panes.lane_hidden = if tab.panes.lane_hidden.as_ref() == Some(&shows) {
+            None
+        } else {
+            Some(shows)
+        };
+    }
+}
+
+fn notebook_side_strip_picked(app: &mut Signex, id: ProjectId, panel: SidePanel) -> Task<Message> {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    tab.panes.side_open = !(tab.panes.side_open && tab.panel == panel);
+    app.notebook_panel_picked(id, panel)
 }
 
 #[cfg(test)]

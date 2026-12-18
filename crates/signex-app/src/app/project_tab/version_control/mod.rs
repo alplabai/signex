@@ -56,27 +56,7 @@ impl Signex {
     /// The section's facts for `project`, read from the Model: the last
     /// probe of its folder and the commit queue.
     pub(crate) fn version_control_facts(&self, project: &LoadedProject) -> VersionControlFacts {
-        // The folder the tree's Enable Version Control probes and inits.
-        let folder = project.path.parent().unwrap_or(Path::new(""));
-        let dir = Path::new(&project.data.dir);
-        let facts = &self.document_state.project_fs.facts;
-        let repository = if facts.lacks_git(folder) {
-            Repository::Absent
-        } else if facts.knows_present(&git_marker(folder)) {
-            Repository::Present
-        } else {
-            Repository::Unknown
-        };
-        let pending = self
-            .document_state
-            .inflight_git_commits
-            .iter()
-            .filter(|(root, _)| root.as_path() == dir)
-            .count();
-        VersionControlFacts {
-            repository,
-            pending,
-        }
+        version_control_facts(self, project)
     }
 
     /// Why "Commit every save" may not be turned on for `project_id` now.
@@ -85,23 +65,12 @@ impl Signex {
         project_id: ProjectId,
         on: bool,
     ) -> Option<String> {
-        let project = self.document_state.project_by_id(project_id)?;
-        let lacks = self.version_control_facts(project).repository == Repository::Absent;
-        (on && lacks && !project.data.enable_git).then(|| {
-            "the project folder has no Git repository: run Enable Version Control first".to_string()
-        })
+        version_control_refusal(self, project_id, on)
     }
 
     /// The Commit every save check: one General step.
     pub(super) fn toggle_project_version_control(&mut self, project_id: ProjectId, on: bool) {
-        if let Some(reason) = self.version_control_refusal(project_id, on) {
-            crate::diagnostics::log_warning(format!("Project tab: {reason}"));
-            return;
-        }
-        let command = signex_engine::ProjectSectionCommand::SetVersionControl { on };
-        if let Err(problem) = self.apply_project_section(project_id, &command) {
-            crate::diagnostics::log_warning(format!("Project tab: {problem}"));
-        }
+        toggle_project_version_control(self, project_id, on)
     }
 
     /// Enable Version Control…: the project tree's dialog for this project.
@@ -109,19 +78,69 @@ impl Signex {
         &mut self,
         project_id: ProjectId,
     ) -> iced::Task<crate::app::Message> {
-        match self
-            .document_state
-            .projects
-            .iter()
-            .position(|p| p.id == project_id)
-        {
-            Some(idx) => self.open_enable_version_control_dialog(vec![idx]),
-            None => {
-                crate::diagnostics::log_warning(
-                    "Project tab: the project was closed; nothing to put under version control",
-                );
-                iced::Task::none()
-            }
+        open_version_control_from_tab(self, project_id)
+    }
+}
+
+fn version_control_facts(app: &Signex, project: &LoadedProject) -> VersionControlFacts {
+    // The folder the tree's Enable Version Control probes and inits.
+    let folder = project.path.parent().unwrap_or(Path::new(""));
+    let dir = Path::new(&project.data.dir);
+    let facts = &app.document_state.project_fs.facts;
+    let repository = if facts.lacks_git(folder) {
+        Repository::Absent
+    } else if facts.knows_present(&git_marker(folder)) {
+        Repository::Present
+    } else {
+        Repository::Unknown
+    };
+    let pending = app
+        .document_state
+        .inflight_git_commits
+        .iter()
+        .filter(|(root, _)| root.as_path() == dir)
+        .count();
+    VersionControlFacts {
+        repository,
+        pending,
+    }
+}
+
+fn version_control_refusal(app: &Signex, project_id: ProjectId, on: bool) -> Option<String> {
+    let project = app.document_state.project_by_id(project_id)?;
+    let lacks = app.version_control_facts(project).repository == Repository::Absent;
+    (on && lacks && !project.data.enable_git).then(|| {
+        "the project folder has no Git repository: run Enable Version Control first".to_string()
+    })
+}
+
+fn toggle_project_version_control(app: &mut Signex, project_id: ProjectId, on: bool) {
+    if let Some(reason) = app.version_control_refusal(project_id, on) {
+        crate::diagnostics::log_warning(format!("Project tab: {reason}"));
+        return;
+    }
+    let command = signex_engine::ProjectSectionCommand::SetVersionControl { on };
+    if let Err(problem) = app.apply_project_section(project_id, &command) {
+        crate::diagnostics::log_warning(format!("Project tab: {problem}"));
+    }
+}
+
+fn open_version_control_from_tab(
+    app: &mut Signex,
+    project_id: ProjectId,
+) -> iced::Task<crate::app::Message> {
+    match app
+        .document_state
+        .projects
+        .iter()
+        .position(|p| p.id == project_id)
+    {
+        Some(idx) => app.open_enable_version_control_dialog(vec![idx]),
+        None => {
+            crate::diagnostics::log_warning(
+                "Project tab: the project was closed; nothing to put under version control",
+            );
+            iced::Task::none()
         }
     }
 }
