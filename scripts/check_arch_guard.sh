@@ -50,16 +50,21 @@
 #      io-block crate, an adapter from another adapter, an io-block from any
 #      other crate. Rust source outside every crate (a `#[path]` or
 #      `include!`, or any `.rs` file) may be included only from the neutral
-#      `tests/shared/` folder, and only by test code (a file under a crate's
-#      `tests/`, or named `tests.rs`, `*_tests.rs` or `tests_*.rs`); a data
-#      file outside every crate (an asset, a fixture, a table) read with
-#      `include_str!` / `include_bytes!` is not code and passes. An absolute
-#      path is refused. An include within the same crate passes. Read with
-#      ast-grep, as syntax. Blind spots: a path built by a macro (`concat!`,
-#      `env!`) is not resolved; a `#[path]` inside an inline `mod { }` block
-#      is resolved from its file's folder; test code in an inline
-#      `#[cfg(test)]` module of a production file is not told apart, so its
-#      include of Rust source from `tests/shared/` is refused.
+#      `tests/shared/` folder, and only by test code: a file under a crate's
+#      `tests/`, or a `src/` file named `tests.rs`, `*_tests.rs` or
+#      `tests_*.rs` whose `mod` line carries `#[cfg(test)]`. A data file
+#      outside every crate (an asset, a fixture, a table) read with
+#      `include_str!` / `include_bytes!` is not code and passes. A `#[path]`
+#      or `include!` whose argument is not a plain string (`concat!`,
+#      `env!`) cannot be checked and is refused; data read that way passes.
+#      The files in `tests/shared/` are read too and include nothing: a
+#      `#[path]` or `include!` there is refused. An absolute path is refused.
+#      An include within the same crate passes. Read with ast-grep, as
+#      syntax. Blind spots: a `#[path]` inside an inline `mod { }` block is
+#      resolved from its file's folder; test code in an inline
+#      `#[cfg(test)]` module of a production file, or declared under
+#      `#[cfg(all(test, ..))]`, is not told apart, so its include of Rust
+#      source from `tests/shared/` is refused.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -291,9 +296,9 @@ include_rule() {
   printf '%s\n' 'id: arch-guard-include' 'language: rust' 'severity: info' 'message: include' \
     'rule:' '  any:' \
     '    - pattern: "#[path = $P]"' \
-    '    - pattern: "include!($P)"' \
-    '    - pattern: "include_str!($P)"' \
-    '    - pattern: "include_bytes!($P)"' \
+    '    - pattern: "include!($$$P)"' \
+    '    - pattern: "include_str!($$$P)"' \
+    '    - pattern: "include_bytes!($$$P)"' \
     '    - all:' \
     '        - kind: attribute_item' \
     '        - regex: "^#\\[cfg_attr"' \
@@ -314,20 +319,57 @@ include_rule() {
 # controls' fixture tree).
 SHARED="${ARCH_GUARD_SHARED:-$ROOT/tests/shared}"
 
-# is_test_file <file> <its crate's folder>: test code by place or name.
-is_test_file() {
-  local name
-  name="$(basename "$1")"
-  [[ "$1" == "$2/tests/"* || "$name" == tests.rs || "$name" == *_tests.rs || "$name" == tests_*.rs ]]
+# The `#[cfg(test)] mod <name>;` declarations, as `<file>\t<name>` per line:
+# what makes a `src/` file named like a test file test code.
+test_mod_rule() {
+  printf '%s\n' 'id: arch-guard-test-mod' 'language: rust' 'severity: info' 'message: test mod' \
+    'rule:' \
+    '  kind: mod_item' \
+    '  not:' \
+    '    has:' \
+    '      kind: declaration_list' \
+    '  follows:' \
+    '    stopBy:' \
+    '      not:' \
+    '        kind: attribute_item' \
+    '    kind: attribute_item' \
+    '    regex: "^#\\[cfg\\(test\\)\\]$"'
 }
 
-# include_refusal <file> <code|data> <literal>: why the include is refused,
+# is_test_file <file> <its crate's folder>: test code. A file under the
+# crate's `tests/` is; a `src/` file named `tests.rs`, `*_tests.rs` or
+# `tests_*.rs` is only when the module that declares it does so under
+# `#[cfg(test)]` (in `mod.rs`, `lib.rs` or `main.rs` beside it, or in the
+# file named after its folder).
+is_test_file() {
+  local file="$1" crate_dir="$2" name stem dir
+  [[ "$file" == "$crate_dir/tests/"* ]] && return 0
+  name="$(basename "$file")"
+  [[ "$name" == tests.rs || "$name" == *_tests.rs || "$name" == tests_*.rs ]] || return 1
+  stem="${name%.rs}"
+  dir="$(dirname "$file")"
+  awk -F'\t' -v s="$stem" -v a="$dir/mod.rs" -v b="$dir/lib.rs" -v c="$dir/main.rs" -v d="$dir.rs" '
+    $2 == s && ($1 == a || $1 == b || $1 == c || $1 == d) { found = 1 }
+    END { exit found ? 0 : 1 }' <<<"$test_mods"
+}
+
+# include_refusal <file> <code|data> <argument>: why the include is refused,
 # or nothing. `code` is a `#[path]` or `include!` (Rust source compiled into
 # the crate); `data` an `include_str!` / `include_bytes!`.
 include_refusal() {
   local file="$1" kind="$2" literal="$3" from to target from_role to_role from_dir
-  # Only a plain or raw string literal names a file statically.
-  [[ "$literal" =~ ^r?#*\"(.*)\"#*$ ]] || return 0
+  # A shared file holds test contracts only and stands alone.
+  if [[ "$file" == "$SHARED/"* && "$kind" == code ]]; then
+    echo "source from a file in tests/shared/, which must stand alone"
+    return 0
+  fi
+  # Only a plain or raw string literal names a file statically. Code named
+  # any other way (`concat!`, `env!`) cannot be checked, so it is refused;
+  # data read that way stays allowed.
+  if ! [[ "$literal" =~ ^r?#*\"(.*)\"#*$ ]]; then
+    [[ "$kind" == code ]] && echo "source named by '$literal', not a plain string"
+    return 0
+  fi
   local named="${BASH_REMATCH[1]}"
   if [[ "$named" == /* || "$named" == \\* || "$named" =~ ^[A-Za-z]: ]]; then
     echo "an absolute path, '$named'"
@@ -362,15 +404,21 @@ if [[ -n "$crate_dirs" ]]; then
   command -v ast-grep >/dev/null || { echo "Arch guard: FAIL — rule 9 needs ast-grep."; exit 2; }
   dirs=()
   while IFS= read -r dir; do dirs+=("$dir"); done < <(cut -f2 <<<"$crate_dirs")
+  # The shared folder is read too: a shared file may include nothing.
+  [[ -d "$SHARED" ]] && dirs+=("$SHARED")
   includes="$(ast-grep scan --inline-rules "$(include_rule)" --json=stream "${dirs[@]}" \
     | jq -r '[.file, (if (.text | test("^include_(str|bytes)!")) then "data" else "code" end),
-        .metaVariables.single.P.text] | @tsv' | tr -d '\r' | tr '\\' '/')"
+        (.metaVariables.single.P.text // ([.metaVariables.multi.P[]?.text] | join("")))]
+        | @tsv' | tr -d '\r' | tr '\\' '/')"
+  test_mods="$(ast-grep scan --inline-rules "$(test_mod_rule)" --json=stream "${dirs[@]}" \
+    | jq -r '[.file, (.text | capture("mod\\s+(?<n>[A-Za-z0-9_]+)").n)] | @tsv' \
+    | tr -d '\r' | tr '\\' '/')"
   while IFS=$'\t' read -r file kind literal; do
     [[ -z "$file" ]] && continue
     why="$(include_refusal "$file" "$kind" "$literal")"
     [[ -z "$why" ]] && continue
     from="$(owner_of "$file")"
-    echo "Arch guard: '$from' (role '$(role_of "$from")') includes $why (${file#"$ROOT"/})."
+    echo "Arch guard: '${from:-tests/shared}' (role '$(role_of "$from")') includes $why (${file#"$ROOT"/})."
     echo "  An include is a dependency in all but name (rule 8); share test contracts from tests/shared/ in test code, or reach the code through its port."
     fail=1
   done <<<"$includes"
