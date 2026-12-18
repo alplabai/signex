@@ -807,8 +807,8 @@ fn open_schematic_resolved(app: &mut Signex, path: PathBuf) -> Result<iced::Task
         .file_stem()
         .map(|stem| stem.to_string_lossy().to_string())
         .unwrap_or_else(|| "Schematic".to_string());
-    // Parked-engine restore — same Altium-parity rule as the
-    // project-tree open path. Reparsing from disk would discard
+    // Parked-engine restore — the same rule as the project-tree
+    // open path. Reparsing from disk would discard
     // edits the user made before closing the tab.
     if app.document_state.engines.contains_key(&path) && app.document_state.is_document_dirty(&path)
     {
