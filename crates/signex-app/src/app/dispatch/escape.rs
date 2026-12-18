@@ -82,8 +82,9 @@ impl Signex {
 
     /// The close of a dialog, card or menu the primitive editor in front
     /// paints, outside the overlay ladder: the footprint's Import DXF card,
-    /// Align… and right-click menu, the symbol's Move Selection By and
-    /// right-click menu. `None` while none is open.
+    /// Align… and its other popups (`FootprintEditorState::has_open_popup`),
+    /// the same on a board in sketch mode, the symbol's Move Selection By
+    /// and right-click menu. `None` while none is open.
     fn editor_popup_escape(&self) -> Option<Message> {
         editor_popup_escape(self)
     }
@@ -519,9 +520,10 @@ fn escape_editor_or_tool_reset(
         .and_then(|t| t.kind.as_footprint_editor())
         .cloned();
     if let Some(path) = footprint_path {
-        // Its Align… dialog and right-click menu closed first
-        // (`editor_popup_escape`). A paused placement goes back to placing
-        // (#2529); any other footprint Esc leaves the tool.
+        // Relies on `editor_popup_escape` running first: it closed Align…
+        // and the right-click menu, so the old `context_menu.is_none()`
+        // guard is gone. A paused placement goes back to placing (#2529);
+        // any other footprint Esc goes to `ToolEscape`.
         let editor = app.document_state.footprint_editors.get(&path);
         if editor.is_some_and(|ed| ed.gui.state.placement_paused) {
             return app.resume_placement_without_edits();
@@ -599,12 +601,14 @@ fn editor_popup_escape(app: &Signex) -> Option<Message> {
     let tab = app.document_state.tabs.get(app.document_state.active_tab)?;
     if let Some(path) = tab.kind.as_footprint_editor() {
         // #370 — the "Align…" dialog closes and the selection stays; the
-        // right-click menu closes through `ToolEscape`, which closes it
-        // first and stops there.
+        // editor's other popups close through `ToolEscape`, which closes
+        // them before it touches the tool. A paused placement with no
+        // right-click menu resumes in the tool step, as it always did.
         let state = &app.document_state.footprint_editors.get(path)?.gui.state;
+        let paused = state.placement_paused && state.context_menu.is_none();
         let msg = if state.align_modal.is_some() {
             FootprintEditorMsg::AlignCancel
-        } else if state.context_menu.is_some() {
+        } else if !paused && state.has_open_popup() {
             FootprintEditorMsg::ToolEscape
         } else {
             return None;

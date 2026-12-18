@@ -9,7 +9,7 @@ pub(in crate::app) mod detached_panel_menu;
 mod document;
 mod escape;
 #[cfg(test)]
-mod escape_popup_tests;
+pub(in crate::app) mod escape_popup_tests;
 #[cfg(test)]
 mod first_run_tour_tests;
 #[cfg(test)]

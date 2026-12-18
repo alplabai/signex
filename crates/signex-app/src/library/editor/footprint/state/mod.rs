@@ -46,6 +46,7 @@ mod pad_source;
 pub mod pad_thermal;
 pub mod placement;
 mod polar_sweep;
+mod popups;
 pub mod properties_view;
 pub mod selection;
 pub mod selection_filter;

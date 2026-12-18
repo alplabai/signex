@@ -202,8 +202,9 @@ impl Signex {
     }
 
     /// The part of [`Self::board_sketch_escape`] that closes something
-    /// open over the sketch: the Import DXF card, the discard question, a
-    /// right-click or Active Bar menu. `None` while none is open (#4039).
+    /// open over the sketch: the Import DXF card, the discard question, or
+    /// a popup of the sketch editor (`FootprintEditorState::has_open_popup`).
+    /// `None` while none is open (#4039).
     pub(crate) fn board_sketch_popup_escape(&self) -> Option<Message> {
         board_sketch_popup_escape(self)
     }
@@ -651,8 +652,9 @@ fn board_sketch_popup_escape(app: &Signex) -> Option<Message> {
             BoardSketchMsg::DiscardCancelled,
         )));
     }
-    // A menu closes through the sketch's own Esc, which closes it first.
-    (state.context_menu.is_some() || state.active_bar_menu.is_some()).then(|| {
+    // A menu, edit box or the parameters table closes through the sketch's
+    // own Esc, the message the busy branch below sends too.
+    state.has_open_popup().then(|| {
         Message::Library(LibraryMessage::PrimitiveEditorEvent {
             path: session.board_path.clone(),
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToolEscape),
@@ -741,6 +743,10 @@ fn board_sketch_command(
 #[cfg(test)]
 #[path = "board_sketch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "board_sketch_escape_tests.rs"]
+mod escape_tests;
 
 #[cfg(test)]
 #[path = "board_sketch_parameter_tests.rs"]

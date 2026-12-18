@@ -369,10 +369,15 @@ Esc goes, in this order:
 2. The full-window surface on screen, if any: `Some(message)` sends that
    message instead of leaving the surface; `None` goes on.
 3. With a surface on screen, the leave. With none, first the host's panel
-   menus and the editor's own dialogs, cards and menus (a footprint's
-   Import DXF card, Align… and right-click menu, a symbol's Move Selection
-   By and right-click menu, a board sketch's Import DXF card, discard
-   question and menus), then the extension panels on screen (see
+   menus and the editor's own dialogs, cards, menus and edit boxes: a
+   footprint's Import DXF card, Align…, right-click menu, Active Bar
+   dropdown, Guides + menu, sketch constraint menu and value edit, and
+   parameters table (its import card, delete question, rename box and row
+   menu, then the table); the same on a board in sketch mode, with its
+   Import DXF card and discard question; a symbol's Move Selection By and
+   right-click menu. While a footprint's placement is paused with no
+   right-click menu open, only Align… closes here; Esc resumes the
+   placement in step 4, as before. Then the extension panels on screen (see
    `cx.panel_shown`), in install order and then in the order each
    extension added them: the first `Some(message)` takes the Esc, so the
    editor's tool and the canvas tool are left as they are. Only the panels

@@ -19,9 +19,11 @@ use crate::extension::{
     Extension, ExtensionHost, ExtensionId, ExtensionMsg, ExtensionPoints, ExtensionView,
     ViewContext,
 };
+use crate::library::editor::footprint::parameters_table::ParametersTableState;
 use crate::library::editor::footprint::state::context_menu::{
     FootprintContextMenuState, FootprintContextTarget,
 };
+use crate::library::editor::footprint::state::sketch_overlay::{CanvasMenu, MenuTarget};
 use crate::library::editor::footprint::{EditorMode, PadsTool, SketchTool};
 use crate::library::editor::symbol::canvas::SymbolTool;
 use crate::library::editor::symbol::state::{SymbolContextMenuState, SymbolContextTarget};
@@ -156,16 +158,20 @@ fn esc_closes_the_footprint_align_dialog_and_leaves_the_tool() {
     assert_eq!(state.pads_tool, PadsTool::PlacePad, "the tool stays");
 }
 
-#[test]
-fn esc_closes_the_footprint_context_menu_and_leaves_the_tool() {
-    let (mut app, path) = footprint_app(plain());
-    let editor = app.document_state.footprint_editors.get_mut(&path).unwrap();
+fn open_footprint_menu(app: &mut Signex, path: &PathBuf) {
+    let editor = app.document_state.footprint_editors.get_mut(path).unwrap();
     editor.gui.state.context_menu = Some(FootprintContextMenuState {
         x: 1.0,
         y: 2.0,
         target: FootprintContextTarget::Empty,
         submenu: None,
     });
+}
+
+#[test]
+fn esc_closes_the_footprint_context_menu_and_leaves_the_tool() {
+    let (mut app, path) = footprint_app(plain());
+    open_footprint_menu(&mut app, &path);
     esc(&mut app);
     let state = &footprint(&app, &path).gui.state;
     assert!(state.context_menu.is_none(), "the menu closed");
@@ -203,7 +209,7 @@ fn esc_closes_the_symbol_context_menu_and_leaves_the_tool() {
 #[derive(Debug)]
 struct Taken;
 
-type Count = Arc<Mutex<usize>>;
+pub(in crate::app) type Count = Arc<Mutex<usize>>;
 
 struct Answers {
     owner: ExtensionId,
@@ -251,19 +257,31 @@ impl Extension for Ext {
     }
 }
 
-/// An app with the answering panel open in front.
-fn with_panel() -> (Signex, Count) {
+/// Install the answering panel's extension in `app` and open the panel in
+/// front; what counts the answers it receives.
+pub(in crate::app) fn add_answering_panel(app: &mut Signex) -> Count {
     let taken = Count::default();
     let host = ExtensionHost::install(vec![Box::new(Ext(Arc::clone(&taken)))]).expect("installs");
-    let (app, _boot) = Signex::new();
-    let mut app = app.with_extensions(host);
-    app.ui_state.first_run_tour_open = false;
+    app.install_extensions(host);
     let kind = app.extensions().panel(PANEL).expect("registered");
     let _ = app.update(kind.open_message());
+    assert!(
+        app.extension_panel_escape().is_some(),
+        "fixture: the panel is shown and answers"
+    );
+    taken
+}
+
+/// An app with the answering panel open in front.
+fn with_panel() -> (Signex, Count) {
+    let (mut app, _boot) = Signex::new();
+    app.ui_state.first_run_tour_open = false;
+    let taken = add_answering_panel(&mut app);
     (app, taken)
 }
 
-fn taken(count: &Count) -> usize {
+/// How many answers the panel received.
+pub(in crate::app) fn taken(count: &Count) -> usize {
     *count.lock().expect("taken")
 }
 
@@ -297,4 +315,68 @@ fn move_by_closes_before_an_answering_extension_panel() {
     esc(&mut app);
     assert_eq!(taken(&count), 1, "then the panel");
     assert_eq!(symbol(&app, &path).gui.tool, SymbolTool::AddPin);
+}
+
+#[test]
+fn the_footprint_context_menu_closes_before_an_answering_extension_panel() {
+    let (app, count) = with_panel();
+    let (mut app, path) = footprint_app(app);
+    open_footprint_menu(&mut app, &path);
+    esc(&mut app);
+    let state = &footprint(&app, &path).gui.state;
+    assert!(state.context_menu.is_none(), "the menu closed");
+    assert_eq!(state.pads_tool, PadsTool::PlacePad, "the tool stays");
+    assert_eq!(taken(&count), 0, "the host's menu took the Esc");
+}
+
+#[test]
+fn the_parameters_tables_row_menu_closes_before_an_answering_extension_panel() {
+    let (app, count) = with_panel();
+    let (mut app, path) = footprint_app(app);
+    {
+        let state = &mut app
+            .document_state
+            .footprint_editors
+            .get_mut(&path)
+            .unwrap()
+            .gui
+            .state;
+        state.mode = EditorMode::Sketch;
+        state.parameters_table = Some(Box::new(ParametersTableState {
+            menu: Some("d".to_string()),
+            ..ParametersTableState::default()
+        }));
+    }
+    esc(&mut app);
+    let table = footprint(&app, &path).gui.state.parameters_table.as_ref();
+    assert!(
+        table.is_some_and(|table| table.menu.is_none()),
+        "the row menu closed and the table stays: {table:?}"
+    );
+    assert_eq!(taken(&count), 0, "the host's menu took the Esc");
+}
+
+#[test]
+fn the_sketch_overlays_menu_closes_before_an_answering_extension_panel() {
+    let (app, count) = with_panel();
+    let (mut app, path) = footprint_app(app);
+    {
+        let state = &mut app
+            .document_state
+            .footprint_editors
+            .get_mut(&path)
+            .unwrap()
+            .gui
+            .state;
+        state.mode = EditorMode::Sketch;
+        state.sketch_overlay.menu = Some(CanvasMenu {
+            target: MenuTarget::Constraint(signex_sketch::id::ConstraintId::new()),
+            x: 10.0,
+            y: 10.0,
+        });
+    }
+    esc(&mut app);
+    let state = &footprint(&app, &path).gui.state;
+    assert!(state.sketch_overlay.menu.is_none(), "the menu closed");
+    assert_eq!(taken(&count), 0, "the host's menu took the Esc");
 }
