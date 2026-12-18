@@ -2,7 +2,9 @@
 //! installed extension added, in install order and then each extension's
 //! own order (#3892), after the theme toggle and before the window
 //! controls, and the popover the open one shows below it. With no item the
-//! title bar is the built-in one: no square, no width, no layer.
+//! title bar is the built-in one: no square, no width, no layer. An item
+//! sized to its content or split (#4039) is drawn by `item_faces`, at the
+//! width `item_sizes` gives it.
 
 use iced::widget::{Row, Space, container, mouse_area};
 use iced::{Alignment, Background, Border, Color, Element, Length, Widget as _};
@@ -10,7 +12,7 @@ use signex_i18n::t;
 use signex_widgets::button;
 
 use super::SP;
-use super::graphite::{CLUSTER_PAD, THEME_W, chrome_tooltip};
+use super::graphite::{THEME_W, chrome_tooltip};
 use crate::app::{Message, Signex, UiMsg};
 use crate::extension::{DocumentReader, TitleBarItem, ViewContext};
 use crate::styles::{ChromeMetrics, Radii, ti};
@@ -22,15 +24,19 @@ pub(super) const ITEM_GAP: f32 = SP.s;
 /// Gap between the title bar and a popover.
 const POPOVER_GAP: f32 = SP.xs;
 
-/// Width `count` items take in the right cluster.
+/// Width `count` square items take in the right cluster
+/// (`item_sizes::ItemSizes::total` of squares).
+#[cfg(test)]
 pub(super) fn items_width(count: usize) -> f32 {
     count as f32 * (ITEM_W + ITEM_GAP)
 }
 
-/// Distance from the window's right edge to the right edge of item `index`
-/// of `count`, with `trailing_w` of window controls.
+/// Distance from the window's right edge to the right edge of square item
+/// `index` of `count`, with `trailing_w` of window controls
+/// (`item_sizes::ItemSizes::right_inset` of squares).
+#[cfg(test)]
 pub(super) fn item_right_inset(index: usize, count: usize, trailing_w: f32) -> f32 {
-    trailing_w + CLUSTER_PAD + items_width(count.saturating_sub(index + 1))
+    trailing_w + super::graphite::CLUSTER_PAD + items_width(count.saturating_sub(index + 1))
 }
 
 impl Signex {
@@ -68,12 +74,18 @@ fn title_bar_items_row(app: &Signex, ink: Color) -> Option<Element<'_, Message>>
         return None;
     }
     let open = app.extensions.open_title_bar_item();
+    let sizes = app.title_bar_item_sizes(app.unsaved_pill_size());
     let mut strip: Row<Element<'_, Message>> = Row::new().align_y(Alignment::Center);
-    for item in items {
+    for (index, item) in items.into_iter().enumerate() {
         let is_open = open == Some(item.key);
-        strip = strip
-            .push(Space::new().width(ITEM_GAP).boxed())
-            .push(app.title_bar_item(item, is_open, ink));
+        // An item whose text is dropped, and not split, is its square.
+        let square = !item.shape.is_split() && (item.shape.text().is_none() || !sizes.with_text());
+        let face = if square {
+            app.title_bar_item(item, is_open, ink)
+        } else {
+            app.title_bar_shaped_item(item, is_open, ink, sizes.width(index), sizes.with_text())
+        };
+        strip = strip.push(Space::new().width(ITEM_GAP).boxed()).push(face);
     }
     Some(strip.boxed())
 }
@@ -133,7 +145,6 @@ fn title_bar_popover_overlay(
     }
     let open = app.extensions.open_title_bar_item()?;
     let items = app.extensions.title_bar_items();
-    let count = items.len();
     let (index, item) = items
         .into_iter()
         .enumerate()
@@ -155,7 +166,9 @@ fn title_bar_popover_overlay(
         .height(Length::Fill)
         .padding(iced::Padding {
             top: crate::menu_bar::MENU_BAR_HEIGHT + POPOVER_GAP,
-            right: item_right_inset(index, count, trailing_w),
+            right: app
+                .title_bar_item_sizes(app.unsaved_pill_size())
+                .right_inset(index, trailing_w),
             bottom: 0.0,
             left: 0.0,
         })

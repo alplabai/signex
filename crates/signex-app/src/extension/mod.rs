@@ -25,6 +25,7 @@ mod shown;
 mod slots;
 mod surfaces;
 mod task_guard;
+mod title_bar_press;
 mod view;
 
 pub use context::{
@@ -37,13 +38,14 @@ pub use lease::{EditKind, EditRequest, LeaseRefused};
 pub use message::ExtensionMsg;
 pub use points::{
     ExtensionCommand, ExtensionPoints, NewProjectClosed, NewProjectDraft, PreferenceValues,
-    RegisterError,
+    RegisterError, TitleBarItemShape,
 };
 pub use prefs::PreferenceSaved;
 pub use requests::agent_connections_request;
 pub use signex_i18n::{ExtensionMessages, MessageId};
 pub(crate) use slots::TitleBarItem;
 pub use surfaces::PreferencePage;
+pub use title_bar_press::{TitleBarBodyPressed, TitleBarItemInvoked, TitleBarItemPart};
 pub use view::{ExtensionView, ProjectDataView, TitleBarView, ViewContext};
 // The one extension id rule, the catalog row types a command is added with,
 // and its handler's refusal.
@@ -142,6 +144,8 @@ mod slot_tests;
 mod surface_tests;
 #[cfg(test)]
 pub(crate) mod test_extension;
+#[cfg(test)]
+mod title_bar_press_tests;
 #[cfg(test)]
 pub(crate) mod test_project_data;
 #[cfg(test)]

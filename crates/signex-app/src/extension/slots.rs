@@ -7,7 +7,10 @@ use iced::{Element, Task};
 use signex_i18n::MessageId;
 
 use super::points::{NewProjectClosed, NewProjectDraft};
-use super::{ExtensionHost, ExtensionId, ExtensionMsg, ProjectDataView, TitleBarView, ViewContext};
+use super::{
+    ExtensionHost, ExtensionId, ExtensionMsg, ProjectDataView, TitleBarBodyPressed,
+    TitleBarItemShape, TitleBarView, ViewContext,
+};
 use crate::app::Message;
 
 /// The press of a title bar item's square: opens its popover, or closes it
@@ -26,6 +29,8 @@ pub(crate) struct TitleBarItem<'a> {
     pub key: &'static str,
     /// The control's tooltip.
     pub label: MessageId,
+    /// How the title bar draws it (#4039).
+    pub shape: TitleBarItemShape,
     view: &'a dyn TitleBarView,
 }
 
@@ -46,6 +51,16 @@ impl<'a> TitleBarItem<'a> {
             self.owner.clone(),
             self.key,
             ItemPressed,
+        ))
+    }
+
+    /// What a press on a split item's body sends: [`TitleBarBodyPressed`]
+    /// to the item's `update`.
+    pub fn body_pressed(self) -> Message {
+        Message::Extension(ExtensionMsg::for_view(
+            self.owner.clone(),
+            self.key,
+            TitleBarBodyPressed,
         ))
     }
 
@@ -100,10 +115,11 @@ impl ExtensionHost {
                     .points
                     .title_bar
                     .items()
-                    .map(|(key, label, view)| TitleBarItem {
+                    .map(|(key, label, shape, view)| TitleBarItem {
                         owner: &entry.id,
                         key,
                         label,
+                        shape,
                         view,
                     })
             })

@@ -189,7 +189,8 @@ impl ExtensionHost {
     }
 
     /// Hand `message` to the one extension it names: a title bar item's
-    /// press opens or closes its popover, a mark layer's change goes to the
+    /// press opens or closes its popover (from a command too, through
+    /// `TitleBarItemInvoked`), a mark layer's change goes to the
     /// layer, a message for a panel, a Start-screen section or the title
     /// bar item to it, else to the extension itself. A message for an id
     /// that is not installed is dropped. `document_key` keys a document a
@@ -203,6 +204,11 @@ impl ExtensionHost {
             return Task::none();
         }
         let from_agent = self.agent_origin;
+        // A command's press of one of the extension's items (#4039). Its
+        // update's task passes the same guard as any other.
+        if let Some(task) = self.invoke_title_bar_item(&message) {
+            return guard(task, from_agent);
+        }
         let Some(entry) = self
             .installed
             .iter_mut()

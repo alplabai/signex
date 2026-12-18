@@ -18,6 +18,10 @@ mod edition_tests;
 mod graphite;
 #[cfg(test)]
 mod hardware_acceleration_tests;
+mod item_faces;
+mod item_sizes;
+#[cfg(test)]
+mod item_sizes_tests;
 mod items;
 #[cfg(test)]
 mod items_tests;
@@ -78,6 +82,12 @@ impl Signex {
     /// and only clamps to clear it.
     fn search_slot_beside(&self, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
         search_slot_beside(self, pill)
+    }
+
+    /// The extension items' widths with `pill` in the right cluster: with
+    /// their text while the search field keeps its widest (#4039).
+    fn title_bar_item_sizes(&self, pill: Option<unsaved_pill::PillSize>) -> item_sizes::ItemSizes {
+        title_bar_item_sizes(self, pill)
     }
 
     /// The UI font the chrome's labels are drawn in, for measuring them.
@@ -179,13 +189,13 @@ fn unsaved_pill_size(app: &Signex) -> Option<unsaved_pill::PillSize> {
     )
 }
 
-fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
+/// What the search shares the strip with, the extension items aside:
+/// `(leading_w, trailing_w, menu_w)`, the trailing width being the window
+/// controls and `pill`.
+fn chrome_room(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> (f32, f32, f32) {
     let fullscreen = app.ui_state.main_window_is_fullscreen();
     let (leading_w, controls_w) =
         buttons::extents_for(&app.window_controls_layout(), fullscreen, true);
-    // Extension items sit between the toggle and the controls (#3072):
-    // the search clears them as it clears the controls.
-    let trailing_w = controls_w + items::items_width(app.extensions.title_bar_items().len());
     let menu_w = if app.native_menu.hides_in_window_menu() {
         0.0
     } else {
@@ -195,8 +205,42 @@ fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> Sea
             app.ui_state.branding.edition(),
         )
     };
-    let trailing_w = trailing_w + unsaved_pill::PillSize::room(pill);
-    graphite::search_geometry(app.ui_state.window_size.0, leading_w, trailing_w, menu_w)
+    let trailing_w = controls_w + unsaved_pill::PillSize::room(pill);
+    (leading_w, trailing_w, menu_w)
+}
+
+fn title_bar_item_sizes(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+) -> item_sizes::ItemSizes {
+    let (leading_w, trailing_w, menu_w) = chrome_room(app, pill);
+    let font = app.chrome_ui_font();
+    let measures: Vec<_> = app
+        .extensions
+        .title_bar_items()
+        .iter()
+        .map(|item| item_sizes::ItemMeasure::of(item, &app.ui_state.i18n, font))
+        .collect();
+    item_sizes::ItemSizes::fit(
+        &measures,
+        app.ui_state.window_size.0,
+        leading_w,
+        trailing_w,
+        menu_w,
+    )
+}
+
+fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
+    let (leading_w, trailing_w, menu_w) = chrome_room(app, pill);
+    // Extension items sit between the toggle and the controls (#3072):
+    // the search clears them as it clears the controls.
+    let items_w = title_bar_item_sizes(app, pill).total();
+    graphite::search_geometry(
+        app.ui_state.window_size.0,
+        leading_w,
+        trailing_w + items_w,
+        menu_w,
+    )
 }
 
 fn chrome_ui_font(app: &Signex) -> iced::Font {

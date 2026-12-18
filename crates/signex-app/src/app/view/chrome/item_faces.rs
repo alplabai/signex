@@ -1,0 +1,121 @@
+//! A title bar item sized to its content or split (#4039): the extension's
+//! control in its square, then the item's text while the title bar has room
+//! for it, and a split item's menu arrow after that body. A split item's
+//! body press goes to the item's `update`; its arrow, like a whole square,
+//! opens and closes the popover.
+
+use iced::widget::{container, row};
+use iced::{Alignment, Color, Element, Length, Widget as _};
+use signex_i18n::t;
+use signex_widgets::{button, text};
+
+use super::TS;
+use super::graphite::chrome_tooltip;
+use super::item_sizes::{ARROW_W, ITEM_TEXT_SIZE};
+use super::items::ITEM_W;
+use crate::app::{Message, Signex, UiMsg};
+use crate::extension::{DocumentReader, TitleBarItem, ViewContext};
+use crate::styles::{ChromeMetrics, Radii, ti};
+
+impl Signex {
+    /// The item `width` wide: its control, its text when `with_text`, and a
+    /// split item's arrow, with its label as the tooltip.
+    pub(super) fn title_bar_shaped_item<'a>(
+        &'a self,
+        item: TitleBarItem<'a>,
+        is_open: bool,
+        ink: Color,
+        width: f32,
+        with_text: bool,
+    ) -> Element<'a, Message> {
+        title_bar_shaped_item(self, item, is_open, ink, width, with_text)
+    }
+}
+
+/// A part's face, as the square's: no fill until hovered, pressed or `lit`.
+fn part_style(
+    ink: Color,
+    hover: Color,
+    lit: bool,
+) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
+    let corners = iced::border::rounded(Radii::GRAPHITE.control);
+    crate::kit::button::lit(
+        crate::kit::note_face::hover_row(hover, ink, corners),
+        lit,
+        hover,
+        ink,
+    )
+}
+
+fn title_bar_shaped_item<'a>(
+    app: &'a Signex,
+    item: TitleBarItem<'a>,
+    is_open: bool,
+    ink: Color,
+    width: f32,
+    with_text: bool,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let hover = ti(tokens.hover);
+    let border = ti(tokens.border);
+    let height = ChromeMetrics::DEFAULT.field;
+    // The control's own presses are not delivered (`TitleBarView`).
+    let face = item
+        .control(ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(app)))
+        .map(|_| Message::Ui(UiMsg::Noop));
+    let icon = container(face)
+        .width(ITEM_W)
+        .height(Length::Fill)
+        .center_x(ITEM_W)
+        .center_y(Length::Fill)
+        .clip(true);
+    let mut content = row![icon].align_y(Alignment::Center);
+    if with_text && let Some(id) = item.shape.text() {
+        content = content.push(
+            text(t!(i18n, id))
+                .size(ITEM_TEXT_SIZE)
+                .color(ink)
+                .font(app.chrome_ui_font())
+                .wrapping(iced::widget::text::Wrapping::None),
+        );
+    }
+    let split = item.shape.is_split();
+    let body_w = if split { width - ARROW_W } else { width };
+    let body_press = if split {
+        item.body_pressed()
+    } else {
+        item.pressed()
+    };
+    let body = button(container(content).height(Length::Fill).clip(true))
+        .width(body_w)
+        .height(height)
+        .padding(iced::Padding::ZERO)
+        .on_press(body_press)
+        .style(part_style(ink, hover, is_open && !split));
+    let control: Element<'a, Message> = if split {
+        let chevron = signex_widgets::chevron::chevron(true, TS.caption, ink);
+        let arrow = button(
+            container(chevron)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .center_x(Length::Fill)
+                .center_y(Length::Fill),
+        )
+        .width(ARROW_W)
+        .height(height)
+        .padding(iced::Padding::ZERO)
+        .on_press(item.pressed())
+        .style(part_style(ink, hover, is_open));
+        row![body, arrow].align_y(Alignment::Center).boxed()
+    } else {
+        body.boxed()
+    };
+    chrome_tooltip(
+        container(control).width(width).clip(true).boxed(),
+        t!(i18n, item.label),
+        hover,
+        border,
+        ink,
+    )
+}

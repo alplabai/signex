@@ -463,6 +463,80 @@ item is refused with `RegisterError::SlotTaken`, as before. An extension with
 one item, added with `add`, behaves as it did. `TitleBarItems::keys` lists
 the keys in order; `TitleBarItems::key` is the first.
 
+#### Items sized to their content, and split items {#title-bar-item-shapes}
+
+```rust
+use signex_app::extension::TitleBarItemShape;
+
+let mode = TitleBarItemShape::SQUARE.with_text(mode_text);
+points.title_bar.add_shaped("ext.sample.mode", mode_label, mode, ModeItem::default())?;
+let run = TitleBarItemShape::SQUARE.with_text(run_text).split();
+points.title_bar.add_next_shaped("ext.sample.run", run_label, run, RunItem::default())?;
+```
+
+`add_shaped` and `add_next_shaped` add an item as `add` and `add_next` do,
+with the same refusals, drawn in a `TitleBarItemShape` (#4039).
+`TitleBarItemShape::SQUARE` is the fixed square `add` and `add_next` give,
+so those two behave as before.
+
+- **Sized to its content.** `with_text(id)` draws the control in its square,
+  then the catalog message `id` at the body size in the title bar's ink; the
+  item is as wide as both. The label stays the tooltip.
+- **Split.** `split()` adds a menu arrow right of the item's body. A press on
+  the body sends `TitleBarBodyPressed` to the item's `update` (with the
+  item's key as the message's view key) and leaves the popover as it is; a
+  press on the arrow opens the popover, and the arrow, a press outside or Esc
+  closes it, as for a square. An item that is not split opens its popover
+  on a press anywhere on it.
+- **Narrow windows.** The title bar spends its width in this order: the
+  items sized to their content first drop their text, all of them together,
+  and fall back to their squares (a split item keeps its arrow); then the
+  search field shrinks; and only below its minimum does it collapse to the
+  search button. So an item shows its text only while the search field keeps
+  its widest (400 px) beside it. On a 1400 px window and wider, two such
+  items with a short text each keep their text and the search field. The
+  items stay inside the strip down to a 480 px window.
+
+`TitleBarItems::shape(key)` returns an item's shape.
+
+#### Split items and the keyboard {#title-bar-item-keys}
+
+The title bar's items take no keyboard focus: Tab does not reach them. An
+extension puts an item on the keyboard with its own catalog commands, which
+the palette lists and a key can be bound to (see "Catalog commands"). A
+handler that returns `TitleBarItemInvoked` presses an item of the extension:
+
+```rust
+static RUN_PRESS: CommandMetadata = CommandMetadata {
+    id: "ext.sample.run",
+    category: "sample",
+    flags: CommandFlags::GUI_ONLY,
+    ..CommandMetadata::DEFAULT
+};
+static RUN_MENU: CommandMetadata = CommandMetadata {
+    id: "ext.sample.run_menu",
+    category: "sample",
+    flags: CommandFlags::GUI_ONLY,
+    ..CommandMetadata::DEFAULT
+};
+
+points.commands.add(&RUN_PRESS, |_| Ok(TitleBarItemInvoked::body("ext.sample.run")))?;
+points.commands.add(&RUN_MENU, |_| Ok(TitleBarItemInvoked::menu("ext.sample.run")))?;
+```
+
+- `TitleBarItemInvoked::body(key)` acts as a press on the item's body: a
+  split item's `update` receives `TitleBarBodyPressed`, exactly as from the
+  mouse; any other item opens or closes its popover.
+- `TitleBarItemInvoked::menu(key)` opens the item's popover, or closes it
+  when it is open.
+- The host acts on the payload and does not hand it to the extension's
+  `update`. A key the extension did not add as a title bar item is dropped,
+  with a warning in the log. `TitleBarItemInvoked::{key, part}` and
+  `TitleBarItemPart` (`Body`, `Menu`; `#[non_exhaustive]`) read it back.
+- Name the commands after what the item does, with the item's label, for
+  example "Run checks" and "Run checks options"; register them
+  `CommandFlags::GUI_ONLY`, since the title bar exists only in a window.
+
 ### New Project steps and Project Options sections
 
 ```rust
@@ -1191,8 +1265,8 @@ change.
 
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
-`RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`, the
-canvas mark enums) and `DocumentContent`, which it re-exports, so a new
+`RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`,
+`TitleBarItemPart`, the canvas mark enums) and `DocumentContent`, which it re-exports, so a new
 variant is an addition: a `match` on one of them from another crate needs a
 `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
@@ -1344,6 +1418,14 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   label" under "Implementation notes"), and `menu_bar::view_with_edition`,
   the menu row with the label; `menu_bar::view` draws it without one, as
   before.
+- Added within version 1 (an addition, so the version stays 1): title bar
+  items sized to their content and split items
+  (`TitleBarItems::{add_shaped, add_next_shaped, shape}`,
+  `TitleBarItemShape` with `SQUARE`, `with_text`, `split`, `text` and
+  `is_split`, `TitleBarBodyPressed`), and the keyboard path to an item's
+  parts (`TitleBarItemInvoked` with `body`, `menu`, `key` and `part`,
+  `TitleBarItemPart`), #4039; see "Items sized to their content, and split
+  items". `add` and `add_next` behave as before.
 
 ## Implementation notes (version 1 defaults)
 

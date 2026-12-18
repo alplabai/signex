@@ -140,6 +140,9 @@ pub trait ExtensionView: Send + 'static {
 /// draws over the built-in chrome. The popover is drawn below the item
 /// while it is open and may hold controls of its own, whose messages reach
 /// [`Self::update`] through [`ExtensionMsg::for_view`] and the item's key.
+/// An item added with a `TitleBarItemShape` may also show a text after the
+/// square, and a split item's body press reaches [`Self::update`] as
+/// `TitleBarBodyPressed` (#4039).
 pub trait TitleBarView: Send + 'static {
     /// Draw the inside of the control's square. Pure: no IO and no
     /// mutation. Its own presses are not delivered: the square's press

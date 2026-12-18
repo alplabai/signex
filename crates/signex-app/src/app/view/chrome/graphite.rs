@@ -23,7 +23,7 @@ pub(super) const THEME_W: f32 = 28.0;
 /// Padding after the theme toggle (and any extension item after it).
 pub(super) const CLUSTER_PAD: f32 = 6.0;
 /// Widest the search field gets (mockup row 4: 400 px with eight menu roots).
-const SEARCH_MAX_W: f32 = 400.0;
+pub(super) const SEARCH_MAX_W: f32 = 400.0;
 /// Height of the "Ctrl K" key cap.
 const KEY_CAP_H: f32 = 18.0;
 /// Side of the square search button that replaces the field on a narrow

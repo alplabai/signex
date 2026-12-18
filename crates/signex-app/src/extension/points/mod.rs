@@ -34,7 +34,7 @@ pub use panels::{ExtensionPanelKind, Panels};
 pub use preferences::{PreferenceTexts, PreferenceValues, Preferences};
 pub use project_options::ProjectOptionsSections;
 pub use start_screen::{StartScreenSections, StartScreenSlot};
-pub use title_bar::TitleBarItems;
+pub use title_bar::{TitleBarItemShape, TitleBarItems};
 
 use super::{ExtensionId, ExtensionView};
 
