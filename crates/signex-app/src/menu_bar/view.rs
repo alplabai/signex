@@ -41,7 +41,7 @@ pub fn view_with_edition(
     if let Some(label) = edition {
         bar = bar.push(graphite::edition_label(label, mc));
     }
-    iced::advanced::Widget::_boxed(bar.push(mb))
+    iced::advanced::Widget::_boxed(bar.push(mb.into()))
 }
 
 fn render_menu_bar(
