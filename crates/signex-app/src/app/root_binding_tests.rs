@@ -9,8 +9,8 @@ use iced::Task;
 use signex_commands::admission::ScopeTarget;
 use signex_commands::capability::Capability;
 use signex_io::{
-    BindEpoch, BindOutcome, BindRefusal, DocumentWrite, Expect, Failure, StoreKey, VersionToken,
-    WriteOutcome,
+    ActorId, BindEpoch, BindOutcome, BindRefusal, DocumentWrite, Expect, Failure, StoreKey,
+    VersionToken, WriteOutcome,
 };
 
 use super::root_binding::{folder_key, refused_message, run_effect};
@@ -448,4 +448,101 @@ fn the_configured_entry_cannot_bypass_the_security_checks() {
         dir.path(),
         "a.snxsch"
     )));
+}
+
+/// Close `project` while the window's person is not a member, so its
+/// release cannot be stamped and stays owed.
+fn close_with_its_release_refused(app: &mut Signex, project: ProjectId) {
+    let person = app.configured_person.clone();
+    app.configured_person = ActorId::opaque("not-a-member").expect("an id");
+    app.document_state.projects.retain(|p| p.id != project);
+    let release = app.release_project_root(project).expect("a bound root");
+    settle(app, release);
+    app.configured_person = person;
+}
+
+/// Bind a new project at `dir` and settle it: its id.
+fn opened(app: &mut Signex, dir: &Path) -> ProjectId {
+    let project = loaded(app, dir);
+    let bind = app.bind_project_root(project, dir);
+    settle(app, bind);
+    project
+}
+
+/// Move `dir` aside and put another folder at its path: binding that path
+/// works only when no bind still holds the folder that was there.
+fn another_folder_at(dir: &Path) {
+    std::fs::rename(dir, dir.with_extension("aside")).expect("moved aside");
+    std::fs::create_dir(dir).expect("another folder in its place");
+}
+
+/// A closed project's folder leaves every reach at once, even when the
+/// release of its bind cannot be stamped: a save admitted after the close
+/// does not land there.
+#[test]
+fn after_a_refused_release_no_scope_reaches_the_closed_folder() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (closed, other) = (base.path().join("closed"), base.path().join("other"));
+    std::fs::create_dir(&closed).expect("made");
+    std::fs::create_dir(&other).expect("made");
+    let mut app = configured();
+    let gone = opened(&mut app, &closed);
+    let open = opened(&mut app, &other);
+
+    close_with_its_release_refused(&mut app, gone);
+
+    assert_eq!(bound_root(&app, gone), None);
+    let refused = save_into(&app, open, &closed, "a.snxsch");
+    assert_eq!(refused, WriteOutcome::Failed(Failure::RefusedReference));
+    assert!(!closed.join("a.snxsch").exists());
+}
+
+/// The person's next action stamps the owed release, and the key can then
+/// be bound again, even to another folder at the same path.
+#[test]
+fn a_later_person_action_releases_the_owed_bind() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (closed, other) = (base.path().join("closed"), base.path().join("other"));
+    std::fs::create_dir(&closed).expect("made");
+    std::fs::create_dir(&other).expect("made");
+    let mut app = configured();
+    let gone = opened(&mut app, &closed);
+    let open = opened(&mut app, &other);
+    close_with_its_release_refused(&mut app, gone);
+
+    app.document_state.projects.retain(|p| p.id != open);
+    let close = app.release_project_root(open).expect("a bound root");
+    settle(&mut app, close);
+    another_folder_at(&closed);
+    let again = opened(&mut app, &closed);
+
+    assert_eq!(bound_root(&app, again), folder_key(&closed));
+}
+
+/// A new bind of a folder whose release is still owed waits for that
+/// release: refused while it cannot be stamped, run after it once it can,
+/// so the folder is never held by two binds.
+#[test]
+fn a_bind_while_its_release_is_owed_does_not_double_hold() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = configured();
+    let gone = opened(&mut app, dir.path());
+    close_with_its_release_refused(&mut app, gone);
+
+    let person = app.configured_person.clone();
+    app.configured_person = ActorId::opaque("not-a-member").expect("an id");
+    let refused = opened(&mut app, dir.path());
+    app.configured_person = person;
+    assert_eq!(bound_root(&app, refused), None, "refused while owed");
+
+    let reopened = opened(&mut app, dir.path());
+    assert_eq!(bound_root(&app, reopened), folder_key(dir.path()));
+    // Closing the reopened project leaves no bind behind: another folder at
+    // the path binds.
+    app.document_state.projects.retain(|p| p.id != reopened);
+    let close = app.release_project_root(reopened).expect("a bound root");
+    settle(&mut app, close);
+    another_folder_at(dir.path());
+    let fresh = opened(&mut app, dir.path());
+    assert_eq!(bound_root(&app, fresh), folder_key(dir.path()));
 }

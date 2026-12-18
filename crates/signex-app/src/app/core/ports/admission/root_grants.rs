@@ -90,29 +90,58 @@ impl Admission {
         match recorded {
             Recorded::Bound => BindRecorded::Bound,
             Recorded::Stale => {
-                BindRecorded::Stale(Box::new(self.issue_release(subject, root, epoch)))
+                self.roots.owe_release(root.clone(), epoch);
+                BindRecorded::Stale(Box::new(self.stamp_owed_release(subject, root, epoch)))
             }
         }
     }
 
     /// `project` closed: release its bind (its root, and the release), or
-    /// `None` when no bind of it was recorded. The binding is forgotten only
-    /// once its release is stamped: a release `subject` may not stamp keeps
-    /// the record, so the bind it names is never left held with no record.
+    /// `None` when no bind of it was recorded. Its root leaves every confine
+    /// at once. A release `subject` may not stamp stays owed (out of every
+    /// confine, still held by the store) until [`Self::retry_owed_releases`]
+    /// stamps it, so the bind is never left held with nothing naming it.
     pub(crate) fn close_project_root(
         &mut self,
         subject: &Subject,
         project: ProjectId,
     ) -> Option<(StoreKey, Result<Issued, NotAdmitted>)> {
-        let (root, epoch) = self
-            .roots
-            .project_binding(project)
-            .map(|(root, epoch)| (root.clone(), epoch))?;
+        let (root, epoch) = self.roots.begin_closing(project)?;
+        Some((root.clone(), self.stamp_owed_release(subject, root, epoch)))
+    }
+
+    /// Stamp every release still owed that `subject` may stamp now; those
+    /// stay owed that it may not. Each owed root, and its release.
+    pub(crate) fn retry_owed_releases(
+        &mut self,
+        subject: &Subject,
+    ) -> Vec<(StoreKey, Result<Issued, NotAdmitted>)> {
+        self.roots
+            .owed_releases()
+            .into_iter()
+            .map(|(root, epoch)| (root.clone(), self.stamp_owed_release(subject, root, epoch)))
+            .collect()
+    }
+
+    /// Whether a release of a bind of `root` is still owed: a new bind of
+    /// `root` waits until it is stamped.
+    pub(crate) fn is_release_owed(&self, root: &StoreKey) -> bool {
+        self.roots.is_release_owed(root)
+    }
+
+    /// The release of the owed bind of `root` at `epoch`, owed no longer
+    /// once it is stamped.
+    fn stamp_owed_release(
+        &mut self,
+        subject: &Subject,
+        root: StoreKey,
+        epoch: BindEpoch,
+    ) -> Result<Issued, NotAdmitted> {
         let release = self.issue_release(subject, root.clone(), epoch);
         if release.is_ok() {
-            self.roots.project_closed(project);
+            self.roots.released(&root, epoch);
         }
-        Some((root, release))
+        release
     }
 
     /// Record a run's folder and allowed roots, bound at its start.

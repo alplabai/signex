@@ -40,6 +40,9 @@ pub(crate) struct BoundRoots {
     loose: BTreeMap<StoreKey, BindEpoch>,
     run_folder: Option<StoreKey>,
     allow: BTreeSet<StoreKey>,
+    /// Closed projects' binds whose release is still owed: out of every
+    /// confine, held by the store until their release is stamped.
+    closing: Vec<(StoreKey, BindEpoch)>,
 }
 
 impl BoundRoots {
@@ -81,12 +84,37 @@ impl BoundRoots {
         Recorded::Bound
     }
 
-    /// `project` closed: its binding goes, and the root to release with it
-    /// and the epoch of its bind.
-    pub(super) fn project_closed(&mut self, project: ProjectId) -> Option<(StoreKey, BindEpoch)> {
-        self.projects
-            .remove(&project)
-            .map(|binding| (binding.root, binding.epoch))
+    /// `project` closed: its binding leaves every confine at once and waits
+    /// as a release still owed until [`Self::released`]. The root and the
+    /// epoch of its bind.
+    pub(super) fn begin_closing(&mut self, project: ProjectId) -> Option<(StoreKey, BindEpoch)> {
+        let binding = self.projects.remove(&project)?;
+        self.owe_release(binding.root.clone(), binding.epoch);
+        Some((binding.root, binding.epoch))
+    }
+
+    /// The bind of `root` at `epoch` is to be released (its project closed,
+    /// or it landed stale): owed until [`Self::released`].
+    pub(super) fn owe_release(&mut self, root: StoreKey, epoch: BindEpoch) {
+        self.closing.push((root, epoch));
+    }
+
+    /// The release of the bind of `root` at `epoch` was stamped: it is owed
+    /// no longer.
+    pub(super) fn released(&mut self, root: &StoreKey, epoch: BindEpoch) {
+        self.closing
+            .retain(|(owed, at)| !(owed == root && *at == epoch));
+    }
+
+    /// The releases still owed: closed projects' binds whose release could
+    /// not be stamped yet. No confine reaches them.
+    pub(super) fn owed_releases(&self) -> Vec<(StoreKey, BindEpoch)> {
+        self.closing.clone()
+    }
+
+    /// Whether a release of a bind of `root` is still owed.
+    pub(super) fn is_release_owed(&self, root: &StoreKey) -> bool {
+        self.closing.iter().any(|(owed, _)| owed == root)
     }
 
     /// The folder of a document in no project, bound at its trusted open.

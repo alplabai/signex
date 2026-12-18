@@ -237,33 +237,34 @@ fn a_bind_completion_is_recorded_at_its_epoch() {
     assert_eq!(admission.roots.epoch(), BindEpoch::new(7));
 }
 
-/// Closing a project releases its bind, and forgets the binding only once
-/// that release is stamped: an agent's close stamps no release and keeps
-/// the record, so the bind is never left held with nothing naming it; the
-/// person's close then releases it and forgets it, and a second close finds
+/// Closing a project takes its root out of every confine at once. A release
+/// the closer may not stamp (an agent's) stays owed, so the bind is never
+/// left held with nothing naming it, and no scope reaches the root
+/// meanwhile; the person's next retry stamps it, and a second close finds
 /// nothing.
 #[test]
 fn closing_a_project_releases_its_bind() {
     let (mut admission, person) = desktop_with_roots();
     let project = ProjectId::test_id(1);
     let agent = Subject::agent(person.clone());
+    let proj = key("/proj");
 
     let (root, release) = admission
         .close_project_root(&agent, project)
         .expect("a binding was recorded");
-    assert_eq!(root, key("/proj"));
+    assert_eq!(root, proj);
     assert!(release.is_err(), "an agent stamps no release");
-    assert_eq!(
-        admission.roots.project_root(project),
-        Some(&key("/proj")),
-        "a release not stamped keeps the record"
-    );
-
-    let (_, release) = admission
-        .close_project_root(&Subject::person(person), project)
-        .expect("the binding is still recorded");
-    assert!(release.is_ok());
     assert_eq!(admission.roots.project_root(project), None);
+    assert!(
+        !admission.roots.confine_roots(None).store.contains(&proj),
+        "a closed project's root leaves every confine at once"
+    );
+    assert!(admission.is_release_owed(&proj), "its release stays owed");
+
+    let retried = admission.retry_owed_releases(&Subject::person(person));
+    assert!(matches!(retried.as_slice(), [(root, Ok(_))] if *root == proj));
+    assert!(!admission.is_release_owed(&proj));
+    assert!(admission.retry_owed_releases(&agent).is_empty());
     let again = admission.close_project_root(&agent, project);
     assert!(again.is_none(), "closed once");
 }

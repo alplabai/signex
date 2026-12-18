@@ -57,12 +57,36 @@ impl Signex {
             ));
             return Task::none();
         };
+        // A person's open is the next chance to stamp the releases still owed;
+        // they run before this bind, so a key is never held twice for long.
+        let owed = self.retry_owed_releases().unwrap_or_else(Task::none);
+        if self.document_state.admission.is_release_owed(&root) {
+            crate::diagnostics::log_warning(format!(
+                "{root} was not bound: the release of its last bind could not be stamped yet"
+            ));
+            return owed;
+        }
         let issued = self.document_state.admission.issue_bind(
             &self.window_subject(),
             root.clone(),
             BindHolder::Project(project),
         );
-        self.bind_off_thread(project, &root, issued)
+        owed.chain(self.bind_off_thread(project, &root, issued))
+    }
+
+    /// Stamp and run the releases still owed for closed projects, as the
+    /// window's person; a release that still cannot be stamped is said in
+    /// Messages and stays owed. `None` when no release is owed.
+    fn retry_owed_releases(&mut self) -> Option<Task<Message>> {
+        let subject = self.window_subject();
+        let owed = self.document_state.admission.retry_owed_releases(&subject);
+        if owed.is_empty() {
+            return None;
+        }
+        Some(Task::batch(
+            owed.into_iter()
+                .map(|(root, release)| self.release(&root, release)),
+        ))
     }
 
     /// The project `project`'s folder moved to `to` in a rename the person
@@ -272,14 +296,20 @@ impl Signex {
         }
     }
 
-    /// The project `project` closed: release its store root.
+    /// The project `project` closed: release its store root, and stamp the
+    /// releases still owed. `None` when there is nothing to release.
     pub(crate) fn release_project_root(&mut self, project: ProjectId) -> Option<Task<Message>> {
         self.effect_ports.as_ref()?;
-        let (root, release) = self
+        let owed = self.retry_owed_releases();
+        let closed = self
             .document_state
             .admission
-            .close_project_root(&self.window_subject(), project)?;
-        Some(self.release(&root, release))
+            .close_project_root(&self.window_subject(), project)
+            .map(|(root, release)| self.release(&root, release));
+        if owed.is_none() && closed.is_none() {
+            return None;
+        }
+        Some(Task::batch(owed.into_iter().chain(closed)))
     }
 
     /// Run `release` of `root` on the blocking pool; what it came to is said
@@ -289,7 +319,9 @@ impl Signex {
         let issued = match release {
             Ok(issued) => issued,
             Err(refused) => {
-                crate::diagnostics::log_warning(format!("{root} was not released: {refused}"));
+                crate::diagnostics::log_warning(format!(
+                    "{root} was not released: {refused}; no project reaches it now, and its release is tried again at the next open or close"
+                ));
                 return Task::none();
             }
         };
