@@ -3629,11 +3629,14 @@ the edited sheet's project (a loose sheet's own folder), or, before any sheet
 is opened, the only open project (#4048). The library row commands below take
 no `document`, so they read a relative path the second way. A path that names
 no open library is refused saying whether that project declares it. The
-run's scope comes first: a headless run reads against the project it was
-started on alone, so a path read against any other project it opened is
-refused with only "library `X` is not open", and nothing of that project is
-looked up or told. On the agent channel the base is the request's scoping
-project alone (see [AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
+run's scope comes first, for a relative path only: a headless run reads one
+against the project it was started on, or a loose sheet's folder inside the
+folder of the file it was started on, and nothing else. A relative path read
+against any other project it opened (or a loose sheet elsewhere) is refused
+with only "library `X` is not open", and nothing of that project is looked up
+or told. An id or an absolute path still names any open library. On the agent
+channel the base is the request's scoping project alone (see
+[AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 Without `part` or `text` every row is listed, table by table in name order;
 `part` narrows the answer to the row with that id or the one row with that
 part number (internal or manufacturer), and `text` to the rows whose part

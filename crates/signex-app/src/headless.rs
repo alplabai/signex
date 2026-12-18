@@ -399,9 +399,12 @@ impl Signex {
             .map(|library| library.root.clone())
     }
 
-    /// The headless run started on `project` reads relative library paths
-    /// against that project alone: another project it opens is out of its
-    /// scope, never read against, and a refusal tells nothing of it (#4048).
+    /// The headless run started on `project` (a project file or a loose
+    /// sheet) reads relative library paths against that project alone, or a
+    /// loose sheet's folder inside the run file's folder. Another project it
+    /// opens is out of that scope for a relative path: never read against,
+    /// and the refusal tells nothing of it (#4048). An id or an absolute path
+    /// still names any open library.
     pub fn scope_libraries_to_run(&mut self, project: PathBuf) {
         self.agent.run_project = Some(project);
     }
