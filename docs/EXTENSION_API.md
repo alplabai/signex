@@ -363,13 +363,17 @@ Esc goes, in this order:
    before.
 2. The full-window surface on screen, if any: `Some(message)` sends that
    message instead of leaving the surface; `None` goes on.
-3. With a surface on screen, the leave. With none, the extension panels on
-   screen (see `cx.panel_shown`), in install order and then in the order
-   each extension added them, after the host's panel menus: the first
-   `Some(message)` takes the Esc, so the canvas tool reset does not run.
-   A panel not on screen, docked behind another tab or under a full-window
-   surface, is not asked.
-4. The canvas tool reset.
+3. With a surface on screen, the leave. With none, first the host's panel
+   menus and the editor's own dialogs, cards and menus (a footprint's
+   Import DXF card, Align… and right-click menu, a symbol's Move Selection
+   By and right-click menu, a board sketch's Import DXF card, discard
+   question and menus), then the extension panels on screen (see
+   `cx.panel_shown`), in install order and then in the order each
+   extension added them: the first `Some(message)` takes the Esc, so the
+   editor's tool and the canvas tool are left as they are. A panel not on
+   screen, docked behind another tab or under a full-window surface, is
+   not asked.
+4. The editor's tool, then the canvas tool reset.
 
 The message is routed as one the view sent: make it with
 `ExtensionMsg::for_view(owner, key, payload)` to reach the surface's own

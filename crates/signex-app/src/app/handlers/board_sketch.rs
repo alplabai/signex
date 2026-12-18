@@ -201,6 +201,13 @@ impl Signex {
         board_sketch_escape(self)
     }
 
+    /// The part of [`Self::board_sketch_escape`] that closes something
+    /// open over the sketch: the Import DXF card, the discard question, a
+    /// right-click or Active Bar menu. `None` while none is open (#4039).
+    pub(crate) fn board_sketch_popup_escape(&self) -> Option<Message> {
+        board_sketch_popup_escape(self)
+    }
+
     /// `(can_undo, can_redo)` of the working copy when the board at `path`
     /// is in sketch mode: Undo steps the sketch, not the board, until the
     /// mode is left. Neither while the Import DXF card holds the sketch.
@@ -632,17 +639,34 @@ fn apply_board_sketch_edit(app: &mut Signex, msg: FootprintEditorMsg) -> Task<Me
     Task::batch([solve, redundancy])
 }
 
-fn board_sketch_escape(app: &Signex) -> Option<Message> {
+fn board_sketch_popup_escape(app: &Signex) -> Option<Message> {
     let session = app.board_sketch_in_view()?;
     let state = &session.editor.gui.state;
-    let sketch = |event| Some(Message::Pcb(PcbMsg::Sketch(event)));
     if session.dxf_dialog.is_some() {
         let target = crate::app::state::DxfSketchTarget::Board(session.board_path.clone());
         return Some(super::pcb_dxf_sketch::dialog_cancelled(target));
     }
     if state.sketch_exit.confirming_discard {
-        return sketch(BoardSketchMsg::DiscardCancelled);
+        return Some(Message::Pcb(PcbMsg::Sketch(
+            BoardSketchMsg::DiscardCancelled,
+        )));
     }
+    // A menu closes through the sketch's own Esc, which closes it first.
+    (state.context_menu.is_some() || state.active_bar_menu.is_some()).then(|| {
+        Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            path: session.board_path.clone(),
+            msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToolEscape),
+        })
+    })
+}
+
+fn board_sketch_escape(app: &Signex) -> Option<Message> {
+    if let Some(popup) = board_sketch_popup_escape(app) {
+        return Some(popup);
+    }
+    let session = app.board_sketch_in_view()?;
+    let state = &session.editor.gui.state;
+    let sketch = |event| Some(Message::Pcb(PcbMsg::Sketch(event)));
     let busy = state.active_tool != SketchTool::Select
         || !matches!(state.tool_pending, ToolPending::Idle)
         || state.context_menu.is_some()

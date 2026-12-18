@@ -80,9 +80,18 @@ impl Signex {
         dock_tab_menu_escape(self)
     }
 
-    /// v0.15 — the main window's post-ladder Esc: if its active tab is a
-    /// primitive editor, cancel that editor's state; otherwise fall back
-    /// to the schematic tool reset.
+    /// The close of a dialog, card or menu the primitive editor in front
+    /// paints, outside the overlay ladder: the footprint's Import DXF card,
+    /// Align… and right-click menu, the symbol's Move Selection By and
+    /// right-click menu. `None` while none is open.
+    fn editor_popup_escape(&self) -> Option<Message> {
+        editor_popup_escape(self)
+    }
+
+    /// v0.15 — the main window's post-ladder Esc once no editor popup is
+    /// open ([`Self::editor_popup_escape`]): if its active tab is a
+    /// primitive editor, leave that editor's tool; otherwise fall back to
+    /// the schematic tool reset.
     fn escape_editor_or_tool_reset(&mut self, window: Option<iced::window::Id>) -> Task<Message> {
         escape_editor_or_tool_reset(self, window)
     }
@@ -334,7 +343,12 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
                 let answer = app.full_window_escape().unwrap_or_else(leave);
                 return app.update(answer);
             }
-            if let Some(dismiss) = app.panel_menu_escape() {
+            // The host's panel menus, then the editor's own dialog, card
+            // or menu, before any extension panel is asked.
+            if let Some(dismiss) = app
+                .panel_menu_escape()
+                .or_else(|| app.editor_popup_escape())
+            {
                 return app.update(dismiss);
             }
             // A shown extension panel's own menu closes before the tool
@@ -494,13 +508,6 @@ fn escape_editor_or_tool_reset(
     if let Some(msg) = app.board_sketch_escape() {
         return app.update(msg);
     }
-    // A footprint's Import DXF card answers Esc first (mockup row 219).
-    if let Some(footprint) = app.footprint_dxf_in_view() {
-        let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
-        return app.update(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
-            target,
-        ));
-    }
     let footprint_path = app
         .document_state
         .tabs
@@ -508,30 +515,16 @@ fn escape_editor_or_tool_reset(
         .and_then(|t| t.kind.as_footprint_editor())
         .cloned();
     if let Some(path) = footprint_path {
-        // #370 — when the "Align…" dialog is open, Esc just
-        // dismisses it (leaving the selection intact) rather than
-        // falling through to `ToolEscape`, which would also clear the
-        // selected pad. Any other footprint Esc keeps the tool-reset
-        // behaviour.
+        // Its Align… dialog and right-click menu closed first
+        // (`editor_popup_escape`). A paused placement goes back to placing
+        // (#2529); any other footprint Esc leaves the tool.
         let editor = app.document_state.footprint_editors.get(&path);
-        let align_open = editor.is_some_and(|ed| ed.gui.state.align_modal.is_some());
-        // A paused placement goes back to placing, after an open menu
-        // has closed (#2529).
-        let paused = editor
-            .is_some_and(|ed| ed.gui.state.placement_paused && ed.gui.state.context_menu.is_none());
-        if !align_open && paused {
+        if editor.is_some_and(|ed| ed.gui.state.placement_paused) {
             return app.resume_placement_without_edits();
         }
-        let esc_msg = if align_open {
-            crate::library::messages::FootprintEditorMsg::AlignCancel
-        } else {
-            crate::library::messages::FootprintEditorMsg::ToolEscape
-        };
-        return app.update(Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path,
-                msg: crate::library::messages::PrimitiveEdit::Footprint(esc_msg),
-            },
+        return app.update(footprint_event(
+            path,
+            crate::library::messages::FootprintEditorMsg::ToolEscape,
         ));
     }
 
@@ -542,36 +535,89 @@ fn escape_editor_or_tool_reset(
         .and_then(|t| t.kind.as_symbol_editor())
         .cloned();
     if let Some(path) = symbol_path {
-        // Symbol editor tab: Esc closes an open dialog or right-click
-        // context menu first, otherwise leaves the active placement tool
-        // (an in-flight gesture was already cancelled by the canvas,
-        // which only claims the key while one exists).
+        // Symbol editor tab: its dialog and right-click menu closed first
+        // (`editor_popup_escape`); Esc leaves the active placement tool (an
+        // in-flight gesture was already cancelled by the canvas, which only
+        // claims the key while one exists).
         let Some(editor) = app.document_state.symbol_editors.get(&path) else {
             return Task::none();
         };
-        // The Move Selection By dialog closes first (#2602).
-        let msg = if editor.gui.move_by.is_some() {
-            crate::library::messages::SymbolEditorMsg::MoveBy(
-                crate::library::editor::move_by::MoveByEvent::Cancelled,
-            )
-        } else if editor.gui.context_menu.is_some() {
-            crate::library::messages::SymbolEditorMsg::CloseContextMenu
-        } else if editor.gui.tool != crate::library::editor::symbol::canvas::SymbolTool::Select {
-            crate::library::messages::SymbolEditorMsg::SetTool(
-                crate::library::messages::SymbolToolMsg::Select,
-            )
-        } else {
+        if editor.gui.tool == crate::library::editor::symbol::canvas::SymbolTool::Select {
             return Task::none();
-        };
-        return app.update(Message::Library(
-            crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
-                path,
-                msg: crate::library::messages::PrimitiveEdit::Symbol(msg),
-            },
-        ));
+        }
+        let select = crate::library::messages::SymbolEditorMsg::SetTool(
+            crate::library::messages::SymbolToolMsg::Select,
+        );
+        return app.update(symbol_event(path, select));
     }
 
     app.escape_tool_reset(window)
+}
+
+fn footprint_event(
+    path: std::path::PathBuf,
+    msg: crate::library::messages::FootprintEditorMsg,
+) -> Message {
+    Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path,
+            msg: crate::library::messages::PrimitiveEdit::Footprint(msg),
+        },
+    )
+}
+
+fn symbol_event(
+    path: std::path::PathBuf,
+    msg: crate::library::messages::SymbolEditorMsg,
+) -> Message {
+    Message::Library(
+        crate::library::messages::LibraryMessage::PrimitiveEditorEvent {
+            path,
+            msg: crate::library::messages::PrimitiveEdit::Symbol(msg),
+        },
+    )
+}
+
+/// The editor popups `escape_editor_or_tool_reset` closed first, in its
+/// order. A board in sketch mode answers before any editor tab, as there.
+fn editor_popup_escape(app: &Signex) -> Option<Message> {
+    use crate::library::messages::{FootprintEditorMsg, SymbolEditorMsg};
+    if app.board_sketch_in_view().is_some() {
+        return app.board_sketch_popup_escape();
+    }
+    // A footprint's Import DXF card answers Esc first (mockup row 219).
+    if let Some(footprint) = app.footprint_dxf_in_view() {
+        let target = crate::app::state::DxfSketchTarget::Footprint(footprint);
+        return Some(crate::app::handlers::pcb_dxf_sketch::dialog_cancelled(
+            target,
+        ));
+    }
+    let tab = app.document_state.tabs.get(app.document_state.active_tab)?;
+    if let Some(path) = tab.kind.as_footprint_editor() {
+        // #370 — the "Align…" dialog closes and the selection stays; the
+        // right-click menu closes through `ToolEscape`, which closes it
+        // first and stops there.
+        let state = &app.document_state.footprint_editors.get(path)?.gui.state;
+        let msg = if state.align_modal.is_some() {
+            FootprintEditorMsg::AlignCancel
+        } else if state.context_menu.is_some() {
+            FootprintEditorMsg::ToolEscape
+        } else {
+            return None;
+        };
+        return Some(footprint_event(path.clone(), msg));
+    }
+    let path = tab.kind.as_symbol_editor()?;
+    let gui = &app.document_state.symbol_editors.get(path)?.gui;
+    // The Move Selection By dialog closes first (#2602).
+    let msg = if gui.move_by.is_some() {
+        SymbolEditorMsg::MoveBy(crate::library::editor::move_by::MoveByEvent::Cancelled)
+    } else if gui.context_menu.is_some() {
+        SymbolEditorMsg::CloseContextMenu
+    } else {
+        return None;
+    };
+    Some(symbol_event(path.clone(), msg))
 }
 
 fn escape_tool_reset(app: &mut Signex, window: Option<iced::window::Id>) -> Task<Message> {
