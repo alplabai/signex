@@ -106,15 +106,21 @@ fn an_item_reported_on_takes_the_selected_fill() {
         .chain([WIDTH - sizes.right_inset(1, controls) - ARROW_W + 3.0])
         .collect();
 
+    // The strip in the gap before the first item. A split item draws the
+    // field fill while off (#4039), so the selected fill is laid over the
+    // strip, not over what the item showed off.
+    let first_left = WIDTH - sizes.right_inset(0, controls) - sizes.width(0);
+    let gap = first_left - super::items::ITEM_GAP / 2.0;
+
     let off = pixels(&app);
     on.store(true, Ordering::SeqCst);
     let lit = pixels(&app);
     let selected = resolve(&app.document_view.panel_ctx.tokens).selected;
+    let bar = at(&off, gap, y);
+    let expected = composite_over(selected, iced::Color::from_rgb8(bar[0], bar[1], bar[2]));
     for x in spots {
-        let bar = at(&off, x, y);
-        let expected = composite_over(selected, iced::Color::from_rgb8(bar[0], bar[1], bar[2]));
         let got = at(&lit, x, y);
-        assert_ne!(got, bar, "unchanged at {x}");
+        assert_ne!(got, at(&off, x, y), "unchanged at {x}");
         assert!(
             near(got, rgb(expected)),
             "at {x}: {got:?}, expected the selected fill {:?}",

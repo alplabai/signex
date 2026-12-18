@@ -20,6 +20,8 @@ mod graphite;
 mod hardware_acceleration_tests;
 mod item_faces;
 #[cfg(test)]
+mod item_frame_tests;
+#[cfg(test)]
 mod item_menu_label_tests;
 #[cfg(test)]
 mod item_min_text_tests;

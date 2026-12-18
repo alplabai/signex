@@ -581,6 +581,12 @@ so those two behave as before.
   width budget below counts the wider width, so such an item drops its text
   at the width its widest text would. `TitleBarItemShape::min_text` reads
   it back.
+- **Look.** An item drawn with its text, or split, is one framed control
+  24 px tall, like a text field: the field fill inside a 1 px border of the
+  field border colour, corner radius 6. A split item's body and arrow share
+  that one fill and outline, with a 1 px line between them; each part shows
+  its own hover and press inside it. A square item, and an item dropped back
+  to its square, has no frame or fill at rest.
 - **Narrow windows.** The title bar spends its width in this order: the
   items sized to their content first drop their text, all of them together,
   and fall back to their squares (a split item keeps its arrow); then the
@@ -615,9 +621,9 @@ what its `ViewContext` reads (#4039). Each is pure, like `control`.
   or shows again at the next update after what it reads changes.
 - **On.** An item that is on, for a mode that is on, is drawn in the
   theme's selected fill and ink (`selected`, `selected_ink`), the look of a
-  selected chip or tab: the square, or every part of an item sized to its
-  content or split, its text and arrow in the selected ink. Off, the
-  default, it is drawn as before.
+  selected chip or tab: the square, or the one frame of an item sized to
+  its content or split, its text and arrow in the selected ink. Off, the
+  default, a square has no fill and a framed item the field fill.
 
 #### Split items and the keyboard {#title-bar-item-keys}
 
