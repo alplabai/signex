@@ -624,12 +624,61 @@ impl Signex {
     }
 }
 
+impl OverlayId {
+    /// An overlay that belongs to an editor canvas: its bars, pills, menus
+    /// and in-place editors. A full-window surface hides the canvas, so
+    /// these are not built over it (#4039).
+    pub(crate) const fn is_canvas_overlay(self) -> bool {
+        matches!(
+            self,
+            Self::SchematicActiveBar
+                | Self::CanvasZoomPill
+                | Self::CanvasOrientation
+                | Self::FootprintActiveBar
+                | Self::FootprintContextMenu
+                | Self::FootprintMoveBy
+                | Self::FootprintAlign
+                | Self::SymbolEditorActiveBar
+                | Self::PcbActiveBar
+                | Self::SymbolMoveBy
+                | Self::SymbolContextMenu
+                | Self::TextEdit
+                | Self::PlacementPaused
+                | Self::ActiveBarMenu
+                | Self::GridPicker
+                | Self::ZoomPresets
+        )
+    }
+}
+
+impl Signex {
+    /// Whether a full-window surface stands in place of the documents of
+    /// `window_id`: the main window while a surface is entered.
+    pub(crate) fn surface_covers_canvas(&self, window_id: iced::window::Id) -> bool {
+        self.ui_state.main_window_id == Some(window_id) && self.full_window_surface().is_some()
+    }
+
+    /// How many layers overlay `id` adds to `window_id` now.
+    #[cfg(test)]
+    pub(crate) fn overlay_layer_count(&self, id: OverlayId, window_id: iced::window::Id) -> usize {
+        let mut layers = Vec::new();
+        extend_overlay(self, &mut layers, id, window_id);
+        layers.len()
+    }
+}
+
 fn extend_overlay<'a>(
     app: &'a Signex,
     layers: &mut Vec<Element<'a, Message>>,
     id: OverlayId,
     window_id: iced::window::Id,
 ) {
+    // A canvas overlay over a full-window surface would paint and take
+    // presses over a canvas that is not shown. Nothing is changed, so the
+    // overlay comes back as it was when the surface is left.
+    if id.is_canvas_overlay() && app.surface_covers_canvas(window_id) {
+        return;
+    }
     match id {
         OverlayId::ErrorNotice => layers.extend(app.error_notice_overlay()),
         OverlayId::NetlistIncompletePrompt => {

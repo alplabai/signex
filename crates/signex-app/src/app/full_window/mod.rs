@@ -13,6 +13,8 @@ mod key_tests;
 #[cfg(test)]
 mod notice_tests;
 #[cfg(test)]
+mod overlay_tests;
+#[cfg(test)]
 mod route_tests;
 #[cfg(test)]
 mod tests;
