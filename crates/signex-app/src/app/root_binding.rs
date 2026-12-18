@@ -153,7 +153,7 @@ impl Signex {
                 crate::diagnostics::log_info(format!(
                     "{root} was bound after its project closed or moved; the bind is released"
                 ));
-                let released = self.release(root, release);
+                let released = self.release(root, *release);
                 // The project is still open in another folder: bind that one.
                 match current {
                     Some(folder) if current_key.as_ref() != Some(root) => {

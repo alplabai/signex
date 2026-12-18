@@ -23,7 +23,7 @@ pub(crate) enum BindRecorded {
     NotBound,
     /// The project closed, its folder moved, or a newer bind of it landed
     /// while this one ran: nothing is recorded, and this releases the bind.
-    Stale(Result<Issued, NotAdmitted>),
+    Stale(Box<Result<Issued, NotAdmitted>>),
 }
 
 impl Admission {
@@ -77,7 +77,9 @@ impl Admission {
         };
         match recorded {
             Recorded::Bound => BindRecorded::Bound,
-            Recorded::Stale => BindRecorded::Stale(self.issue_release(subject, root, epoch)),
+            Recorded::Stale => {
+                BindRecorded::Stale(Box::new(self.issue_release(subject, root, epoch)))
+            }
         }
     }
 

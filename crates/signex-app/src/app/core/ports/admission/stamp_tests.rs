@@ -193,7 +193,7 @@ fn a_stale_bind_completion_changes_no_binding_and_releases_its_bind() {
 
     for recorded in [behind, closed, moved] {
         assert!(
-            matches!(recorded, BindRecorded::Stale(Ok(_))),
+            matches!(&recorded, BindRecorded::Stale(release) if release.is_ok()),
             "a stale bind is released"
         );
     }
