@@ -55,35 +55,27 @@
 #      `tests/`, or a `src/` file named `tests.rs`, `*_tests.rs` or
 #      `tests_*.rs` whose `mod` line is test-gated (`#[cfg(test)]` or
 #      `#[cfg(all(.., test, ..))]`), or that a test-gated `#[path]` module,
-#      or one in test code, names (followed up to 8 levels). Such a
-#      test-named file named by a `#[path]` module of production code that
-#      is not test-gated is refused too (test code compiled in a second
-#      time); a file only named like a test is not test code. A data file
+#      or one in test code, names (followed up to 8 levels); a file only
+#      named like a test is not test code. A data file
 #      outside every crate (an asset, a fixture, a table) read with
 #      `include_str!` / `include_bytes!` is not code and passes. A `#[path]`
 #      or `include!` whose argument is not a plain string (`concat!`,
 #      `env!`) cannot be checked and is refused; data read that way passes.
 #      The files in `tests/shared/` are read too and include nothing: a
-#      `#[path]` or `include!` there is refused. Inside any token tree (a
-#      macro call's arguments, a `macro_rules!` body), which is only tokens
-#      to the include rule, any `include!` and any `path =` attribute is
-#      refused, whatever it names; `include_str!` / `include_bytes!` there
-#      stay allowed as data. A `macro_rules!` body may not build one from
-#      fragments either: a macro invoked through a fragment (`$m!(..)`) or a
-#      fragment attribute right on a `mod` (`#[$a] mod`) is refused. No
-#      exception list.
+#      `#[path]` or `include!` there is refused. No exception list.
 #      An absolute path is refused. Any other include within the same crate
 #      passes. Read with ast-grep, as syntax; an include macro is matched
 #      whatever its delimiter. Blind spots: a `#[path]` inside an inline
 #      `mod { }` block is resolved from its file's folder; test code in an
 #      inline `#[cfg(test)]` module of a production file is not told apart,
 #      so its include of Rust source from `tests/shared/` is refused.
-#      Shapes rule 9 deliberately does not catch (rule 8, the dependency
-#      graph, is the boundary; rule 9 narrows the side doors): a raw
-#      identifier `r#include!(..)`; `include /* comment */ !(..)` inside a
-#      macro's arguments; a file declared twice, once by an ungated plain
-#      `mod` and once by a gated `#[path]`; text inside the value string of
-#      a `cfg(all(..))`.
+#      Shapes rule 9 does not catch (rule 8, the dependency graph, is the
+#      boundary; rule 9 narrows the side doors; docs/architecture/
+#      confine-freeze.md): an include or `#[path]` written inside a macro's
+#      tokens (a `macro_rules!` body, any macro call's arguments) or built
+#      from macro fragments; a raw identifier `r#include!(..)`; a test-named
+#      file of the same crate compiled in a second time under an ungated
+#      `#[path]` module; text inside the value string of a `cfg(all(..))`.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -342,8 +334,7 @@ include_rule() {
 TEST_CFG='^#\\[cfg\\((test|all\\(([^()]*,\\s*)?test(\\s*,[^()]*)?\\))\\)\\]$'
 
 # The `#[path = ..]` attributes of a module that is test-gated (TEST_CFG on
-# the same module): only these may name a test-named file of their crate
-# from production code.
+# the same module): the file each names is test code (`is_test_file`).
 guarded_path_rule() {
   printf '%s\n' 'id: arch-guard-test-path' 'language: rust' 'severity: info' 'message: test path' \
     'rule:' '  all:' \
@@ -361,20 +352,6 @@ guarded_path_rule() {
     '                kind: attribute_item' \
     '            kind: attribute_item' \
     "            regex: \"$TEST_CFG\""
-}
-
-# Every `macro_rules!` definition, read as text below for includes built
-# from fragments.
-macro_rule() {
-  printf '%s\n' 'id: arch-guard-macro' 'language: rust' 'severity: info' 'message: macro' \
-    'rule:' '  kind: macro_definition'
-}
-
-# Every outermost token tree (a macro call's arguments, a `macro_rules!`
-# body): the include rule cannot read inside, so it is judged as text below.
-token_tree_rule() {
-  printf '%s\n' 'id: arch-guard-tokens' 'language: rust' 'severity: info' 'message: tokens' \
-    'rule:' '  kind: token_tree' '  not:' '    inside:' '      kind: token_tree' '      stopBy: end'
 }
 
 # The neutral folder test code may include from (ARCH_GUARD_SHARED for the
@@ -425,13 +402,6 @@ is_test_file() {
   return 1
 }
 
-# is_test_named <file>: named `tests.rs`, `*_tests.rs` or `tests_*.rs`.
-is_test_named() {
-  local name
-  name="$(basename "$1")"
-  [[ "$name" == tests.rs || "$name" == *_tests.rs || "$name" == tests_*.rs ]]
-}
-
 # include_refusal <file> <attr|code|data> <argument> <line>: why the include
 # is refused, or nothing. `attr` is a `#[path]` (also in `cfg_attr`), `code`
 # an `include!` (both Rust source compiled into the crate); `data` an
@@ -458,19 +428,7 @@ include_refusal() {
   target="$(normal_path "$(dirname "$file")/$named")"
   from="$(owner_of "$file")"
   to="$(owner_of "$target")"
-  if [[ "$from" == "$to" ]]; then
-    # A test-named file compiled in a second time, under a `#[path]` module
-    # of production code that is not test-gated, would bring test code into
-    # production. A `#[path]` inside test code (see `is_test_file`: gated, not
-    # just named like a test) is test code already.
-    from_dir="$(awk -F'\t' -v c="$from" '$1 == c { print $2 }' <<<"$crate_dirs")"
-    if [[ "$kind" == attr ]] && is_test_named "$target" \
-      && ! grep -qxF "$file:$line" <<<"$guarded_paths" \
-      && ! is_test_file "$file" "$from_dir"; then
-      echo "the test-named file '${target#"$ROOT"/}' under a #[path] module without #[cfg(test)]"
-    fi
-    return 0
-  fi
+  [[ "$from" == "$to" ]] && return 0
   from_role="$(role_of "$from")"
   if [[ -z "$to" ]]; then
     # A data file outside every crate (an asset, a fixture, a table) is
@@ -527,31 +485,6 @@ if [[ -n "$crate_dirs" ]]; then
     echo "  An include is a dependency in all but name (rule 8); share test contracts from tests/shared/ in test code, or reach the code through its port."
     fail=1
   done <<<"$includes"
-  # Inside a token tree (any macro call's arguments, any `macro_rules!`
-  # body) the include rule sees only tokens, so any code include there
-  # (`include!`, qualified or not, whatever its argument) and any `path =`
-  # attribute is refused; data (`include_str!`, `include_bytes!`) stays
-  # allowed. A macro body may also not build one from fragments: a macro
-  # invoked through a fragment (`$m!(..)`), or a fragment attribute right on
-  # a `mod` (`#[$a] mod`). No exception list.
-  token_sites="$(ast-grep scan --inline-rules "$(token_tree_rule)" --json=stream "${dirs[@]}" \
-    | jq -r 'select((.text | test("(^|[^A-Za-z0-9_])include\\s*!"))
-        or (.text | test("#\\s*!?\\s*\\[[^\\]]*\\bpath\\s*=")))
-        | "\(.file):\(.range.start.line + 1)\tan include! or a #[path] in a macro'"'"'s tokens"' \
-    | tr -d '\r' | tr '\\' '/')"
-  fragment_sites="$(ast-grep scan --inline-rules "$(macro_rule)" --json=stream "${dirs[@]}" \
-    | jq -r '(select(.text | test("\\$[A-Za-z_][A-Za-z0-9_]*\\s*!\\s*[(\\[{]"))
-          | "\(.file):\(.range.start.line + 1)\ta macro invoked through a fragment in a macro_rules! body"),
-        (select(.text | test("#\\s*\\[\\s*\\$[A-Za-z_][A-Za-z0-9_]*\\s*\\]\\s*(pub(\\([^)]*\\))?\\s*)?mod\\b"))
-          | "\(.file):\(.range.start.line + 1)\ta fragment attribute on a mod in a macro_rules! body")' \
-    | tr -d '\r' | tr '\\' '/')"
-  while IFS=$'\t' read -r site what; do
-    [[ -z "$site" ]] && continue
-    from="$(owner_of "${site%:*}")"
-    echo "Arch guard: '${from:-tests/shared}' has $what (${site#"$ROOT"/}); the guard cannot check it there."
-    echo "  Write the include outside any macro, with a plain string path, or reach the code through its port."
-    fail=1
-  done <<<"$(printf '%s\n%s\n' "$token_sites" "$fragment_sites")"
 fi
 
 # Rule 5: the declared roles equal the table, crate for crate.

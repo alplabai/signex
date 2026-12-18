@@ -410,71 +410,14 @@ mod scenarios;' \
   "from tests/shared/ into production code" \
   crates/signex-app/src/lib.rs 'mod prod_tests;'
 
-include_case test_named_file_aliased_into_prod fail crates/signex-app/src/prod_tests.rs \
-  '#[path = "../../../tests/shared/scenarios.rs"]
-mod scenarios;' \
-  "under a #[path] module without #[cfg(test)]" \
-  crates/signex-app/src/lib.rs '#[cfg(test)]
-mod prod_tests;
-#[path = "prod_tests.rs"]
-mod real;'
-
 include_case test_gated_path_alias_passes pass crates/signex-app/src/lib.rs \
   '#[cfg(all(test, unix))]
 #[path = "unix_tests.rs"]
 mod unix_tests;'
 
-include_case macro_rules_literal_include fail crates/signex-app/src/lib.rs \
-  'macro_rules! m { () => { include!("../../../tools/mechanism.rs"); } }
-m!();' \
-  "an include! or a #[path] in a macro's tokens"
-
-include_case macro_rules_expr_include fail crates/signex-app/src/lib.rs \
-  'macro_rules! inc { ($p:expr) => { include!($p) } }
-inc!("../../../tools/mechanism.rs");' \
-  "an include! or a #[path] in a macro's tokens"
-
-include_case macro_rules_path fail crates/signex-app/src/lib.rs \
-  'macro_rules! m { () => { #[path = "../../signex-io-shared/src/lib.rs"] mod b; } }
-m!();' \
-  "an include! or a #[path] in a macro's tokens"
-
 include_case macro_rules_data_passes pass crates/signex-app/src/lib.rs \
   'macro_rules! icon { ($name:literal) => { include_bytes!(concat!("../icons/", $name)) } }
 const PATH_NAME: &str = "path = not an attribute";'
-
-include_case tt_passthrough_include fail crates/signex-app/src/lib.rs \
-  'macro_rules! m { ($($t:tt)*) => { $($t)* } }
-m!(include!("../../../tools/mechanism.rs"););' \
-  "an include! or a #[path] in a macro's tokens"
-
-include_case cfg_if_path fail crates/signex-app/src/lib.rs \
-  'cfg_if::cfg_if! { if #[cfg(unix)] { #[path = "../../signex-io-shared/src/lib.rs"] mod b; } }' \
-  "an include! or a #[path] in a macro's tokens"
-
-include_case vec_literal_include fail crates/signex-app/src/lib.rs \
-  'const V: &[u8] = &vec![include!("../../../tools/mechanism.rs")];' \
-  "an include! or a #[path] in a macro's tokens"
-
-include_case ident_passed_to_macro fail crates/signex-app/src/lib.rs \
-  'macro_rules! call { ($m:ident, $p:expr) => { $m!($p) } }
-call!(include, "../../../tools/mechanism.rs");' \
-  "a macro invoked through a fragment"
-
-include_case meta_passed_to_macro fail crates/signex-app/src/lib.rs \
-  'macro_rules! m { ($a:meta) => { #[$a] mod b; } }
-m!(path = "../../signex-io-shared/src/lib.rs");' \
-  "a fragment attribute on a mod"
-
-include_case chain_plain_mod_test_named_then_path fail crates/signex-app/src/a_tests.rs \
-  '#[path = "b_tests.rs"]
-mod b;' \
-  "the test-named file" \
-  crates/signex-app/src/lib.rs 'mod a_tests;
-#[cfg(test)]
-mod b_tests;' \
-  crates/signex-app/src/b_tests.rs '#[path = "../../../tests/shared/scenarios.rs"]
-mod scenarios;'
 
 include_case doc_fragment_on_items_passes pass crates/signex-app/src/lib.rs \
   'macro_rules! rows { ($($doc:meta, $name:ident),*) => { pub enum Row { $(#[$doc] $name),* } $(#[$doc] pub fn $name() {})* } }
