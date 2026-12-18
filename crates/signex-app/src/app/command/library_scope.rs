@@ -120,12 +120,22 @@ fn library_scope_project<'app>(
     }
 }
 
+/// On the agent channel, the project that scopes the request `args`
+/// (`Some(None)` when none does, or without `args`); `None` off the channel.
+pub(super) fn agent_channel_scope<'app>(
+    app: &'app Signex,
+    args: Option<&CommandArgs>,
+) -> Option<Option<&'app LoadedProject>> {
+    app.agent
+        .serving
+        .then(|| args.and_then(|args| library_scope_project(app, args)))
+}
+
 fn library_in_scope(app: &Signex, library: &OpenLibrary, args: &CommandArgs) -> bool {
-    if !app.agent.serving {
-        return true;
+    match agent_channel_scope(app, Some(args)) {
+        None => true,
+        Some(scope) => scope.is_some_and(|project| project_lists(project, library)),
     }
-    app.library_scope_project(args)
-        .is_some_and(|project| project_lists(project, library))
 }
 
 fn open_library_scoped<'app>(

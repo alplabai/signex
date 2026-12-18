@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
+use super::library_scope::agent_channel_scope;
 use super::{CommandArgs, OperandValue};
 use crate::app::Signex;
 use crate::app::document_ids::DocumentTarget;
@@ -53,11 +54,7 @@ impl Signex {
         named: &str,
         args: &CommandArgs,
     ) -> Result<&OpenLibrary, String> {
-        let document = match args.operand("document") {
-            Some(OperandValue::Document(target)) => Some(target),
-            _ => None,
-        };
-        open_library_named(self, named, document, Some(args))
+        open_library_requested(self, named, args)
     }
 
     /// [`Self::open_library_named`] for a runner that resolves a row write's
@@ -65,61 +62,70 @@ impl Signex {
     pub(crate) fn open_library_for_runner(&self, named: &str) -> Result<&OpenLibrary, String> {
         open_library_named(self, named, None, None)
     }
+}
 
-    /// What a relative library path is read against (#4048): the project
-    /// `document` names, or the folder of a loose sheet it names; without
-    /// `document`, the edited sheet's project (a loose sheet's folder), else,
-    /// with no sheet edited, the only open project.
-    fn library_base(&self, document: Option<&DocumentTarget>) -> Base<'_> {
-        let docs = &self.document_state;
-        if let Some(target) = document {
-            if let Ok(project) = self.project_named(target) {
-                return Base::Project(project);
-            }
-            return self
-                .resolve_document_target(target)
-                .ok()
-                .and_then(|entry| entry.path)
-                .and_then(|path| path.parent().map(Path::to_path_buf))
-                .map_or(Base::Nowhere, Base::Folder);
+/// [`Signex::open_library_named`]: the base is the request's `document`.
+fn open_library_requested<'app>(
+    app: &'app Signex,
+    named: &str,
+    args: &CommandArgs,
+) -> Result<&'app OpenLibrary, String> {
+    let document = match args.operand("document") {
+        Some(OperandValue::Document(target)) => Some(target),
+        _ => None,
+    };
+    open_library_named(app, named, document, Some(args))
+}
+
+/// What a relative library path is read against (#4048): the project
+/// `document` names, or the folder of a loose sheet it names; without
+/// `document`, the edited sheet's project (a loose sheet's folder), else,
+/// with no sheet edited, the only open project.
+fn library_base<'app>(app: &'app Signex, document: Option<&DocumentTarget>) -> Base<'app> {
+    let docs = &app.document_state;
+    if let Some(target) = document {
+        if let Ok(project) = app.project_named(target) {
+            return Base::Project(project);
         }
-        match (docs.edit_path(), docs.projects.as_slice()) {
-            (Some(path), _) => match docs.document_project(path) {
-                Some(project) => Base::Project(project),
-                None => path
-                    .parent()
-                    .map_or(Base::Nowhere, |folder| Base::Folder(folder.to_path_buf())),
-            },
-            (None, [only]) => Base::Project(only),
-            (None, _) => Base::Nowhere,
-        }
+        return app
+            .resolve_document_target(target)
+            .ok()
+            .and_then(|entry| entry.path)
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+            .map_or(Base::Nowhere, Base::Folder);
     }
+    match (docs.edit_path(), docs.projects.as_slice()) {
+        (Some(path), _) => match docs.document_project(path) {
+            Some(project) => Base::Project(project),
+            None => path
+                .parent()
+                .map_or(Base::Nowhere, |folder| Base::Folder(folder.to_path_buf())),
+        },
+        (None, [only]) => Base::Project(only),
+        (None, _) => Base::Nowhere,
+    }
+}
 
-    /// Whether a relative path may be read against `base`. On the agent
-    /// channel only the request's scoping project
-    /// ([`Self::library_scope_project`], #3571). In a headless run, the file
-    /// it was started on (`agent.run_project`, a project or a loose sheet)
-    /// decides: a project base only when it is that project, a loose sheet's
-    /// folder only inside the run file's folder. In the window everything.
-    fn library_base_in_scope(&self, base: &Base<'_>, args: Option<&CommandArgs>) -> bool {
-        if self.agent.serving {
-            let scope = args
-                .and_then(|args| self.library_scope_project(args))
-                .map(|project| project.id);
-            return scope.is_some() && base.project().map(|p| p.id) == scope;
-        }
-        let Some(run) = &self.agent.run_project else {
-            return true;
-        };
-        match base {
-            Base::Project(project) => {
-                lexically_normalize(run) == lexically_normalize(&project.path)
-            }
-            Base::Folder(folder) => run.parent().is_some_and(|home| {
-                lexically_normalize(folder).starts_with(lexically_normalize(home))
-            }),
-            Base::Nowhere => true,
-        }
+/// Whether a relative path may be read against `base`. On the agent
+/// channel only the request's scoping project ([`agent_channel_scope`],
+/// #3571). In a headless run, the file it was started on
+/// (`agent.run_project`, a project or a loose sheet) decides: a project base
+/// only when it is that project, a loose sheet's folder only inside the run
+/// file's folder. In the window everything.
+fn library_base_in_scope(app: &Signex, base: &Base<'_>, args: Option<&CommandArgs>) -> bool {
+    if let Some(scope) = agent_channel_scope(app, args) {
+        let scope = scope.map(|project| project.id);
+        return scope.is_some() && base.project().map(|p| p.id) == scope;
+    }
+    let Some(run) = &app.agent.run_project else {
+        return true;
+    };
+    match base {
+        Base::Project(project) => lexically_normalize(run) == lexically_normalize(&project.path),
+        Base::Folder(folder) => run
+            .parent()
+            .is_some_and(|home| lexically_normalize(folder).starts_with(lexically_normalize(home))),
+        Base::Nowhere => true,
     }
 }
 
@@ -144,8 +150,8 @@ fn open_library_named<'app>(
             .find(|lib| lib.library_id == id)
             .ok_or_else(|| not_open_reason(named, true, None, &|_: &Path| false));
     }
-    let base = app.library_base(document);
-    let in_scope = app.library_base_in_scope(&base, args);
+    let base = library_base(app, document);
+    let in_scope = library_base_in_scope(app, &base, args);
     let relative = !Path::new(named).is_absolute();
     // A relative path is read against an out-of-scope base never, and the
     // refusal tells nothing of it (#4048).

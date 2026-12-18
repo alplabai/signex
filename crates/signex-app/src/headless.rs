@@ -406,7 +406,7 @@ impl Signex {
     /// and the refusal tells nothing of it (#4048). An id or an absolute path
     /// still names any open library.
     pub fn scope_libraries_to_run(&mut self, project: PathBuf) {
-        self.agent.run_project = Some(project);
+        scope_libraries_to_run(self, project)
     }
 
     /// Where a write to the open library `text` names lands: a local library
@@ -583,4 +583,8 @@ impl Signex {
         self.sync_undo_depth();
         result
     }
+}
+
+fn scope_libraries_to_run(app: &mut Signex, project: PathBuf) {
+    app.agent.run_project = Some(project);
 }
