@@ -77,7 +77,7 @@ pub(crate) fn into_root(folder: Folder, path: PathBuf) -> Result<Root, ConfineEr
 /// Make the folder `name` in `folder` (found at `path`; kept when it is
 /// there) and open it, never through a link: a link at the name is refused.
 /// As a write does, it first checks the held folder is still at `path`,
-/// inside the root.
+/// inside the root; a move after that check is not seen (module doc, B6).
 pub(crate) fn create_folder(
     root: &Root,
     folder: &Folder,
@@ -367,7 +367,10 @@ pub(crate) fn entry(folder: &Folder, name: &OsStr) -> Result<Entry, ConfineError
 }
 
 /// Write `bytes` to `name` in `folder` (found at `path`) through a temporary
-/// file: renamed over the name, or with `new` linked in without replacing.
+/// file: renamed over the name, or with `new` put in by a create-only
+/// primitive (`link_new`). The held folder is checked to be still at `path`
+/// right before it lands; a move after that check still lands the file in
+/// the moved folder (module doc, B6).
 pub(crate) fn write(
     root: &Root,
     folder: &Folder,

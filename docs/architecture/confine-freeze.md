@@ -61,8 +61,14 @@ is a line of `scripts/confine-freeze-baseline.txt` under its `what:`,
   the line is lowered or deleted in the same change, so no slack is left to
   spend later;
 - a line lacks its justification block;
-- with `--no-growth <base>`, a line is new against the base's baseline or
-  higher than there.
+- with `--no-growth <base>`, the baseline's total is above the base's total.
+  The total, not each line, so a file renamed or split (its sites moved to
+  other lines) passes and only more sites in all fail; a base that is not a
+  commit fails;
+- a file a private wrapper is listed for (`FILE_WRAPPERS`) no longer exists.
+
+The standard library's `ptr::write_bytes` is not counted (a name reached
+through `ptr::`).
 
 At the start the baseline holds 139 sites in 36 files. One of them is the
 shared scenario runner below, which uses the frozen copy on purpose; two are
@@ -117,32 +123,38 @@ io-block crate, no adapter on another adapter) is refused by
 - any include from an io-block crate into another crate, and an absolute
   include path;
 - a `#[path]` or `include!` whose argument is not a plain string;
-- any `include!` or `path =` attribute inside a token tree (any macro
-  call's arguments, any `macro_rules!` body), whatever it names, with no
-  exception list (the guard sees only tokens there); `include_str!` /
-  `include_bytes!` there stay allowed as data;
-- in a `macro_rules!` body, a macro invoked through a fragment (`$m!(..)`)
-  or a fragment attribute right on a `mod` (`#[$a] mod`), from which an
-  include could be built;
 - any include inside `tests/shared/` itself (shared files stand alone);
 - Rust source from outside every crate unless it comes from `tests/shared/`
   into test code: a file under a crate's `tests/`, a `src/` file named like
   a test file whose `mod` line is test-gated (`#[cfg(test)]` or
   `#[cfg(all(.., test, ..))]`), or a file a test-gated `#[path]` module, or
-  one in test code, names;
-- a test-named file named by a `#[path]` module of production code that is
-  not test-gated (test code compiled into production a second time); a
-  file only named like a test is not test code.
+  one in test code, names; a file only named like a test is not test code.
 
 An include from `tests/shared/` in test code, or any other include within
 the same crate, is not. An include macro is matched whatever its delimiter
-(`include!(..)`, `include![..]`, `include!{..}`, qualified or not).
+(`include!(..)`, `include![..]`, `include!{..}`, qualified or not). There is
+no exception list.
 
-Shapes rule 9 deliberately does not catch, since rule 8 (the dependency
-graph) is the boundary and rule 9 only narrows the side doors: a raw
-identifier `r#include!(..)`; `include /* comment */ !(..)` inside a macro's
-arguments; a file declared twice, once by an ungated plain `mod` and once by
-a gated `#[path]`; text inside the value string of a `cfg(all(..))`.
+What rule 9 does not catch. Rule 8, the dependency graph, is the boundary;
+rule 9 is a syntax check over written include sites, and it narrows the side
+doors without closing all of them (simplified after the PR 1 review, item
+14, decided by Hakan on 2026-12-18: the earlier token-tree, macro-fragment
+and same-crate alias checks were dropped; the crate-boundary and
+`tests/shared/` checks above stay):
+
+- an include or `path =` attribute written inside a macro's tokens (a
+  `macro_rules!` body, the arguments of any macro call such as `cfg_if!`),
+  or built from macro fragments (`$m!(..)`, `#[$a] mod`): the guard reads
+  only syntax outside token trees, so such an include, across a crate
+  boundary included, passes;
+- a raw identifier `r#include!(..)`;
+- a test-named file of the same crate compiled in a second time under a
+  `#[path]` module that is not test-gated (test code in production; within
+  one crate, so no rule 8 line is crossed);
+- text inside the value string of a `cfg(all(..))`.
+
+Review catches these: an include across a crate line written through a
+macro is as visible in a diff as one written plainly.
 
 On both: a read inside; a missing file; a file outside; the read cap; a
 replace inside leaving no temp file; a write into a missing folder (no folder
@@ -217,13 +229,30 @@ its callers move instead (above).
   binding stays.
 - **Temporary files private from the start.** Unix: created `0o600`, given
   the final mode (the replaced file's, or what a plain create in that folder
-  gives, read from an empty probe file) once all bytes are in. Windows:
+  gives, read from an empty probe file) once all bytes are in. A replace
+  keeps the permission bits (`mode & 0o777`) only, as `atomic_io` does:
+  not the owner, the group, ACLs or extended attributes, and not setuid,
+  setgid or sticky; the mode is taken only from a regular file (a name
+  swapped for a link or anything else meanwhile is refused). Windows:
   opened with no sharing, so no other process opens it before its DACL and
   bytes are in (Windows test
   `a_temporary_file_cannot_be_opened_while_it_is_written`).
 - **The Windows DACL kept.** A replace copies the replaced file's DACL to
-  the temporary file before any byte is written; a DACL that cannot be kept
-  fails the write (`ConfineError::PermissionsNotKept`).
+  the temporary file before any byte is written and reads it back; a DACL
+  that cannot be kept exactly (an inheritable entry of a wider folder would
+  join it, say) fails the write (`ConfineError::PermissionsNotKept`) and the
+  old file stays, so access is never widened (Windows test
+  `a_save_that_would_change_the_dacl_is_refused`, a file moved from a
+  private folder into a shared one).
+- **A new file never replaces one.** Unix: a new file lands through a
+  create-only primitive only, the platform's rename that never replaces
+  (Linux `renameat2(RENAME_NOREPLACE)`, macOS `renameatx_np(RENAME_EXCL)`),
+  else a hard link (`linkat`, which fails on any name there). Where neither
+  exists the write is refused with `NoReplaceUnsupported`; there is no
+  claim-then-rename fallback. A temporary name is removed only while it
+  still holds the write's own file (same device and inode), so a file
+  another program put there is never deleted. Tests in
+  `src/unix_landing_tests.rs`.
 - **No default permissions on a replace.** When a regular file is at the
   target and its Unix mode or Windows DACL cannot be read or copied, the
   replace is refused with `PermissionsNotKept` and the old file stays as it
@@ -261,7 +290,9 @@ decides no policy.
 - **Append and rename inside the root** (what a journal needs).
   `Root::append` adds to a regular file with one name (a hard-linked file is
   refused), created owner-only (Unix `0o600`) when missing, never through a
-  link, and syncs it; `Root::rename` moves a regular file to a name inside
+  link, and syncs it (on Unix a file it creates also has its folder synced).
+  An append is not atomic: when writing or syncing fails, part of the bytes
+  may already be in the file. `Root::rename` moves a regular file to a name inside
   the root with both folders held, as the caller's `RenameLanding` says:
   `Replace` (a read-only target refused, as a write refuses it) or
   `NoReplace`, the platform's exclusive rename, failing closed with
@@ -332,7 +363,8 @@ later (#4025); what cannot be verified fails closed.
 
 Platform errors keep their class as well: `Busy` (a sharing or lock
 violation, a cloud file in use or under a property lock), `Unavailable`
-(a network share gone, a cloud file provider not running or timed out),
+(a device not ready, a network share gone or timed out, a cloud file
+provider not running or timed out),
 `PermissionNeeded`, `ReadOnly`; the other cloud file codes (corruption,
 not supported, pinned, ..) stay `Io` with their cause. A replace refused
 because another process holds the target open comes back from Windows as
@@ -341,38 +373,51 @@ told apart, so it answers `PermissionNeeded`.
 
 ### Windows: every file-system call
 
-Every call the crate makes on Windows, after the PR 1 review (Hakan): what
-it acts on, whether it can change anything before the check on the opened
-handle runs, and what stops a swap between check and use. A folder held
-for an operation is opened without delete sharing, so neither it nor an
-ancestor can be renamed or replaced while it is held; the names below are
-all inside such a held folder unless the row says otherwise.
+Every call the crate makes on Windows, after the PR 1 review (Hakan;
+Caner's review items 1 to 3): what it acts on, whether it can change
+anything before the check on the opened handle runs, and what stops a swap
+between check and use. A folder held for an operation is opened without
+delete sharing, so neither it nor an ancestor can be renamed while it is
+held. Every name below a held folder is opened, created and renamed
+relative to that folder's handle (`NtCreateFile` and `NtSetInformationFile`
+with `RootDirectory`, `windows_nt.rs`), one plain name at a time (a
+separator, `.` or `..` is refused before the call), so no path to a file or
+a child folder is ever built.
 
 | Call | Path or handle | Changes before its check | What stops a swap |
 |---|---|---|---|
-| `root_in_place`: open the root's path, read attributes, file id, volume GUID | path, read only | nothing | compared with the bound identity on the handle |
-| `open_folder`: open a folder (links followed), final path | path, read only | nothing | the handle's final path must lie in the root; then held |
-| `open_file` (read): open the name as itself; a non-link reparse point reopened | path, read only, never creates | nothing | link refused on the handle; the reopen must be the same file id; final path in the held folder |
-| `entry`, `not_at_path`, `folder_is_not_a_file`: `symlink_metadata` | path, read only | nothing | advisory only; every change is decided again on a handle |
-| `replaced_dacl`: open the target as itself for `READ_CONTROL` | path, read only | nothing | link refused on the handle; final path in the held folder |
-| `create_temp`: create a new temporary name (`CREATE_NEW`, as itself, unshared, `DELETE` access) | path | creates an empty file under a fresh name, in the held folder | create-new never follows or replaces; final path checked before any byte or DACL |
-| write landing (replace and new): `FileRenameInfo` | the temporary file's handle | renames that file, replacing only for a replace | the handle is unshared, so nobody renames, deletes or swaps the temporary name meanwhile |
+| `root_in_place`: open the root's path as itself, read attributes, file id, volume GUID | path, read only, delete sharing | nothing | compared with the bound identity on the handle |
+| `open_folder`: open a folder (links followed), final path | path, read only | nothing | the root checked again once held; the handle's final path must be exactly the resolved folder (a folder swapped for a link before the hold is refused), inside the root |
+| `entry`, `real_name`, `folder_is_not_a_file`: open the name as itself for attributes | held folder handle + name, read only | nothing | advisory; every change is decided again on a handle |
+| `open_file` (read): open the name as itself; a non-link reparse point reopened | held folder handle + name, never creates | nothing | link refused on the handle; the reopen must be the same file id; final path in the held folder |
+| `replaced`: open the target as itself for `READ_CONTROL` (its DACL and its long name) | held folder handle + name, read only | nothing | link refused on the handle; final path in the held folder |
+| `create_temp`: create a new temporary name (`FILE_CREATE`, as itself, unshared, `DELETE` access) | held folder handle + name | creates an empty file under a fresh name in the held folder | create-only never follows or replaces; final path checked before any byte or DACL |
+| write landing (replace and new): `FileRenameInformation` with `RootDirectory` | the temporary file's handle into the held folder handle | renames that file, replacing only for a replace | the temporary handle is unshared; the target is a plain name in the held folder, the long name for a replace through an 8.3 alias |
 | temporary file removal (failure, cancellation, the drop guard): `FileDispositionInfo` | the temporary file's handle | deletes that file only | as above; nothing is deleted by name |
-| `append`: open the name as itself with open-always; a non-link reparse point reopened | path | may create an empty file at the name, in the held folder | create opens a link as itself (never its target); final path, link count 1 and, for a reopen, the same file id are checked before any byte |
-| `rename`: open the source as itself (`DELETE`, never creating), then `FileRenameInfo` | handle | nothing before the check; then renames that handle | the source is checked on its own handle (not a link or folder, final path in its held folder); the target folder is held |
-| `create_folder`: `CreateDirectoryW` at the name, then open it as itself | path | may create an empty folder at the name, in the held folder | an existing name (a link included) is not followed; the opened folder must not be a link and its final path must lie in the held folder |
+| `append`: open the name as itself with `FILE_OPEN_IF`; a non-link reparse point reopened | held folder handle + name | may create an empty file at the name in the held folder | create opens a link as itself (never its target); final path, link count 1 and, for a reopen, the same file id are checked before any byte |
+| `rename`: open the source as itself (`DELETE`, never creating), then `FileRenameInformation` with `RootDirectory` | handles | nothing before the check; then renames that handle into the held target folder | the source is checked on its own handle (not a link or folder, final path in its held folder) |
+| `create_folder`: open the name as a folder, itself, with `FILE_OPEN_IF` | held folder handle + name | may create an empty folder at the name in the held folder | an existing link is opened as itself and refused; the folder's final path must lie in the held folder |
 | `into_root` (`sub_root`): identity of the held folder | handle, read only | nothing | the folder was found through `open_folder` |
 
-Nothing is created, renamed or deleted outside the root before its check:
-the only calls that create by path (`create_temp`, `append`,
-`create_folder`) create inside a held folder at a name that is not
-followed, and every rename and delete now acts on a verified handle. The
-path-based opens rely on the held folder for their place; a model that
-opens each name relative to the held folder's handle (`NtCreateFile` with
-`RootDirectory`) would also cover them (`open_folder`, `open_file`,
-`replaced_dacl`, `create_temp`, `append`, `create_folder`,
-`root_in_place`). That belongs to the separate FAT/exFAT compatibility PR,
-not PR 1.
+What this guarantees: nothing is created, renamed or deleted outside the
+root. The creating calls (`create_temp`, `append`, `create_folder`) create
+only a plain name relative to a held folder's handle, a link at the name is
+opened as itself and never followed, and every rename and delete acts on a
+verified handle. A held folder that is empty can still be turned into a
+junction in place (a junction is set on a folder, not by renaming it);
+since every lookup is made relative to the held handle, nothing is then
+opened, created or renamed outside the root through it (Windows tests in
+`windows_link_tests.rs`, below).
+
+What it does not: the folder itself is opened by its resolved path, before
+it is held, so what that path leads to is checked after the open (the final
+path must be exactly the folder resolved, inside the root), and what is
+refused there is a typed refusal, never a fallback to a path-based call.
+`OBJ_DONT_REPARSE` is not used: names are opened as themselves
+(`FILE_OPEN_REPARSE_POINT`) and a link is refused on its handle, but an
+ancestor of the root that is a junction or a mount point is followed as
+the root's own path is. B6 (write-ledger.md) is not loosened: no handle
+that blocks a rename of the root is held between operations.
 
 ### Platform support
 
@@ -430,7 +475,19 @@ Windows tests, run in CI only (`signex-io-platform-fs`,
   every platform
   `a_rename_without_replacing_never_replaces_a_file_put_there_after_the_check`
   (a file put at the target after the check, kept out only by the
-  platform's exclusive rename).
+  platform's exclusive rename);
+- links and junctions (`src/windows_link_tests.rs`):
+  `a_junction_at_the_name_is_refused`,
+  `a_link_that_stays_inside_is_followed`,
+  `a_root_replaced_by_a_junction_is_refused`,
+  `a_junction_swapped_before_the_hold_and_repointed_outside_lands_nothing`,
+  and a held empty folder turned into a junction mid-operation:
+  `a_held_target_folder_turned_into_a_junction_gets_no_rename_outside`,
+  `a_held_folder_turned_into_a_junction_gets_no_append_outside`,
+  `a_held_folder_turned_into_a_junction_gets_no_folder_outside`;
+- the DACL and names: `a_save_that_would_change_the_dacl_is_refused`,
+  `a_save_through_a_short_name_keeps_the_long_name` (skipped, with a
+  message, on a volume that makes no 8.3 names).
 
 The volume checks themselves are tested as pure functions on every
 platform (`src/tests.rs`: `only_a_volume_with_stable_file_ids_binds_a_root`,
