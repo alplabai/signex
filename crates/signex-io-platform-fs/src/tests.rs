@@ -238,6 +238,20 @@ fn only_a_plain_windows_name_passes() {
     }
 }
 
+/// Reading a folder answers `NotAFile` on every platform.
+#[test]
+fn reading_a_folder_is_not_a_file() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    std::fs::create_dir(dir.path().join("sheets")).expect("the folder is made");
+    let root = root(&dir);
+
+    let read = root.read(&dir.path().join("sheets"), 64);
+    let head = root.read_head(&dir.path().join("sheets"), 64);
+
+    assert!(matches!(read, Err(ConfineError::NotAFile)), "{read:?}");
+    assert!(matches!(head, Err(ConfineError::NotAFile)), "{head:?}");
+}
+
 #[test]
 fn a_head_read_cuts_a_longer_file_and_keeps_a_shorter_one() {
     let dir = tempfile::tempdir().expect("a temp folder");

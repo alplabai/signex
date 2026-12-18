@@ -315,10 +315,13 @@ pub(crate) fn open_file(folder: &Folder, name: &OsStr) -> Result<File, ConfineEr
         .clone()
         .custom_flags(OPEN_REPARSE_POINT)
         .open(&path)
-        .map_err(ConfineError::from_io)?;
+        .map_err(|error| folder_is_not_a_file(&path, error))?;
     let (attributes, tag) = attribute_tag(&itself).map_err(ConfineError::from_io)?;
-    if attributes & FILE_ATTRIBUTE_DIRECTORY != 0 || reparse_is_a_link(attributes, tag) {
+    if reparse_is_a_link(attributes, tag) {
         return Err(ConfineError::Link);
+    }
+    if attributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
+        return Err(ConfineError::NotAFile);
     }
     let file = if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
         itself
@@ -327,6 +330,21 @@ pub(crate) fn open_file(folder: &Folder, name: &OsStr) -> Result<File, ConfineEr
     };
     require_in(folder, &file)?;
     Ok(file)
+}
+
+/// A file open of a folder fails as access denied (no backup semantics are
+/// asked for, so no privilege can widen the open): a folder link there is
+/// `Link`, a plain folder `NotAFile`, as on Unix. Any other failure keeps its
+/// own kind.
+fn folder_is_not_a_file(path: &Path, error: io::Error) -> ConfineError {
+    if error.kind() != io::ErrorKind::PermissionDenied {
+        return ConfineError::from_io(error);
+    }
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => ConfineError::Link,
+        Ok(meta) if meta.is_dir() => ConfineError::NotAFile,
+        _ => ConfineError::from_io(error),
+    }
 }
 
 /// What is at `name` in `folder`, the link itself if it is one.
