@@ -24,46 +24,7 @@ impl Signex {
         &'a self,
         preview: &'a PreviewState,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let options = &preview.pdf_options;
-        let order = segmented(
-            [
-                (PartBookmarkOrder::BySheet, ids::PDF_BOOKMARK_GROUP_SHEET),
-                (PartBookmarkOrder::Alphabetical, ids::PDF_BOOKMARK_GROUP_AZ),
-            ]
-            .map(|(order, label)| (order, Label::from(t!(i18n, label)))),
-            options.part_bookmark_order,
-            look.segmented(),
-            |order| Message::from(PdfOptionMsg::PartBookmarkOrderPicked(order)),
-        );
-        column![
-            check(
-                t!(i18n, ids::PDF_BOOKMARK_SHEETS),
-                options.bookmark_sheets,
-                |on| PdfOptionMsg::BookmarkSheetsToggled(on).into(),
-            ),
-            check_with_help(
-                t!(i18n, ids::PDF_BOOKMARK_PARTS),
-                t!(i18n, ids::PDF_BOOKMARK_PARTS_HELP),
-                options.bookmark_parts,
-                |on| PdfOptionMsg::BookmarkPartsToggled(on).into(),
-                &look,
-            ),
-            gated(
-                indented(form_row(t!(i18n, ids::PDF_BOOKMARK_GROUP), &look, order)),
-                preview.part_order_enabled(),
-                &look,
-            ),
-            check(
-                t!(i18n, ids::PDF_BOOKMARK_NETS),
-                options.generate_nets_info,
-                PrintPreviewMsg::SetGenerateNetsInfo,
-            ),
-        ]
-        .spacing(SP.xs)
-        .width(Length::Fill)
-        .boxed()
+        view_pdf_bookmarks(self, preview)
     }
 
     /// The Bookmarks and Nets section body: the jump zoom, what a net
@@ -72,30 +33,80 @@ impl Signex {
         &'a self,
         preview: &'a PreviewState,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let options = &preview.pdf_options;
-        let zoom = row![
-            caption(t!(i18n, ids::PDF_ZOOM_FAR), &look),
-            slider(0.0_f32..=1.0, options.bookmark_zoom, |v| {
-                Message::PrintPreview(PrintPreviewMsg::SetBookmarkZoom(v))
-            })
-            .step(ZOOM_STEP)
-            .width(Length::Fill),
-            caption(t!(i18n, ids::PDF_ZOOM_CLOSE), &look),
-        ]
-        .spacing(SP.s)
-        .align_y(iced::Alignment::Center);
-        let mut body: iced::widget::Column<Element<'a, Message>> = column![
-            caption(t!(i18n, ids::PDF_ZOOM_HELP), &look),
-            zoom,
-            caption(t!(i18n, ids::PDF_NET_BOOKMARKS_HELP), &look),
-        ]
-        .spacing(SP.xs)
-        .width(Length::Fill);
-        for row in checklist(&net_bookmarks(), options, i18n) {
-            body = body.push(row);
-        }
-        body.boxed()
+        view_pdf_bookmarks_and_nets(self, preview)
     }
+}
+
+fn view_pdf_bookmarks<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let options = &preview.pdf_options;
+    let order = segmented(
+        [
+            (PartBookmarkOrder::BySheet, ids::PDF_BOOKMARK_GROUP_SHEET),
+            (PartBookmarkOrder::Alphabetical, ids::PDF_BOOKMARK_GROUP_AZ),
+        ]
+        .map(|(order, label)| (order, Label::from(t!(i18n, label)))),
+        options.part_bookmark_order,
+        look.segmented(),
+        |order| Message::from(PdfOptionMsg::PartBookmarkOrderPicked(order)),
+    );
+    column![
+        check(
+            t!(i18n, ids::PDF_BOOKMARK_SHEETS),
+            options.bookmark_sheets,
+            |on| PdfOptionMsg::BookmarkSheetsToggled(on).into(),
+        ),
+        check_with_help(
+            t!(i18n, ids::PDF_BOOKMARK_PARTS),
+            t!(i18n, ids::PDF_BOOKMARK_PARTS_HELP),
+            options.bookmark_parts,
+            |on| PdfOptionMsg::BookmarkPartsToggled(on).into(),
+            &look,
+        ),
+        gated(
+            indented(form_row(t!(i18n, ids::PDF_BOOKMARK_GROUP), &look, order)),
+            preview.part_order_enabled(),
+            &look,
+        ),
+        check(
+            t!(i18n, ids::PDF_BOOKMARK_NETS),
+            options.generate_nets_info,
+            PrintPreviewMsg::SetGenerateNetsInfo,
+        ),
+    ]
+    .spacing(SP.xs)
+    .width(Length::Fill)
+    .boxed()
+}
+
+fn view_pdf_bookmarks_and_nets<'a>(
+    app: &'a Signex,
+    preview: &'a PreviewState,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let options = &preview.pdf_options;
+    let zoom = row![
+        caption(t!(i18n, ids::PDF_ZOOM_FAR), &look),
+        slider(0.0_f32..=1.0, options.bookmark_zoom, |v| {
+            Message::PrintPreview(PrintPreviewMsg::SetBookmarkZoom(v))
+        })
+        .step(ZOOM_STEP)
+        .width(Length::Fill),
+        caption(t!(i18n, ids::PDF_ZOOM_CLOSE), &look),
+    ]
+    .spacing(SP.s)
+    .align_y(iced::Alignment::Center);
+    let mut body: iced::widget::Column<Element<'a, Message>> = column![
+        caption(t!(i18n, ids::PDF_ZOOM_HELP), &look),
+        zoom,
+        caption(t!(i18n, ids::PDF_NET_BOOKMARKS_HELP), &look),
+    ]
+    .spacing(SP.xs)
+    .width(Length::Fill);
+    for row in checklist(&net_bookmarks(), options, i18n) {
+        body = body.push(row);
+    }
+    body.boxed()
 }

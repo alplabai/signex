@@ -139,16 +139,14 @@ impl Signex {
         &self,
         dir: &std::path::Path,
     ) -> bool {
-        self.document_state.project_fs.facts.lacks_git(dir)
+        offers_enable_version_control(self, dir)
     }
 
     /// The directory of the project the tree row at `path` belongs to:
     /// multi-project gates read the *clicked* project, not the active one
     /// (#54).
     fn clicked_project_dir(&self, path: &[usize]) -> Option<&std::path::Path> {
-        path.first()
-            .and_then(|idx| self.document_state.projects.get(*idx))
-            .and_then(|p| p.path.parent())
+        clicked_project_dir(self, path)
     }
 
     /// Build the Projects-panel tree-view right-click menu. The item set
@@ -162,17 +160,7 @@ impl Signex {
         &self,
         ctx: &crate::app::ProjectTreeContextMenuState,
     ) -> super::placement::MenuCard<'_> {
-        let panel_ctx = &self.document_view.panel_ctx;
-        // No entries (an empty-area click, or a row that no longer exists)
-        // renders an empty placeholder so the overlay layer above has
-        // something to render into.
-        let Some(v) = self.project_tree_entries(ctx) else {
-            return super::placement::MenuCard {
-                element: container(iced::widget::Space::new()).boxed(),
-                flyout_offset: None,
-            };
-        };
-        super::placement::menu_card(v, &panel_ctx.tokens, &panel_ctx.ui_font_name)
+        view_project_tree_context_menu(self, ctx)
     }
 
     /// The pure row data behind [`Self::view_project_tree_context_menu`]:
@@ -181,66 +169,98 @@ impl Signex {
         &self,
         ctx: &crate::app::ProjectTreeContextMenuState,
     ) -> Option<Vec<DropdownEntry<Message>>> {
-        use crate::app::ProjectTreeAction as A;
-        use signex_widgets::tree_view::{get_node, resolve_path};
-
-        // The tree the menu was opened on: the window's own in an undocked
-        // window, else the main window's.
-        let panel_ctx = ctx
-            .window
-            .map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
-        let i18n = &*self.ui_state.i18n;
-
-        // An empty-area click offers New Project (#2232), the dialog every
-        // other New Project entry opens.
-        let Some(key) = ctx.key.as_ref() else {
-            return Some(vec![dd_msg(
-                None,
-                &signex_i18n::t!(
-                    self.ui_state.i18n,
-                    signex_i18n::ids::DIALOG_NEW_PROJECT_ENTRY_ROW
-                )
-                .into_string(),
-                &self.keymap_shortcut_label("new_document"),
-                Message::Menu(crate::menu_bar::MenuMessage::NewProject),
-            )]);
-        };
-        // Resolve the stored key against the tree as it is NOW, so the
-        // actions below carry indices of the row the user right-clicked
-        // even if the tree was rebuilt since. A row that no longer exists
-        // yields no menu rather than a menu for whatever took its place.
-        let path = resolve_path(panel_ctx.project_tree.as_slice(), key)?;
-        let node = get_node(panel_ctx.project_tree.as_slice(), &path)?;
-
-        let rows = match tree_node_role(&node.icon, path.len(), !node.children.is_empty()) {
-            TreeNodeRole::Root => self.project_root_rows(ctx, key, &path),
-            TreeNodeRole::Library => self.library_node_rows(key, &path, node.expanded),
-            TreeNodeRole::OpenableLeaf => {
-                self.document_leaf_rows(key, &path, panel_ctx.has_schematic)
-            }
-            // Source Documents / Libraries / Settings folders: the tree's
-            // own expand and collapse, then Refresh.
-            TreeNodeRole::Container => vec![
-                toggle_row(i18n, key, node.expanded),
-                dd_msg(
-                    None,
-                    &text(i18n, menu_ids::CTX_TREE_EXPAND_ALL),
-                    "",
-                    Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(A::ExpandAll)),
-                ),
-                dd_msg(
-                    None,
-                    &text(i18n, menu_ids::CTX_TREE_COLLAPSE_ALL),
-                    "",
-                    Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(A::CollapseAll)),
-                ),
-                DropdownEntry::Separator,
-                refresh_row(i18n, None),
-            ],
-            // Unknown role: at least Refresh, so a stale tree can be rebuilt
-            // without restarting.
-            TreeNodeRole::Unknown => vec![refresh_row(i18n, None)],
-        };
-        Some(rows)
+        project_tree_entries(self, ctx)
     }
+}
+
+fn offers_enable_version_control(app: &Signex, dir: &std::path::Path) -> bool {
+    app.document_state.project_fs.facts.lacks_git(dir)
+}
+
+fn clicked_project_dir<'app>(app: &'app Signex, path: &[usize]) -> Option<&'app std::path::Path> {
+    path.first()
+        .and_then(|idx| app.document_state.projects.get(*idx))
+        .and_then(|p| p.path.parent())
+}
+
+fn view_project_tree_context_menu<'app>(
+    app: &'app Signex,
+    ctx: &crate::app::ProjectTreeContextMenuState,
+) -> super::placement::MenuCard<'app> {
+    let panel_ctx = &app.document_view.panel_ctx;
+    // No entries (an empty-area click, or a row that no longer exists)
+    // renders an empty placeholder so the overlay layer above has
+    // something to render into.
+    let Some(v) = app.project_tree_entries(ctx) else {
+        return super::placement::MenuCard {
+            element: container(iced::widget::Space::new()).boxed(),
+            flyout_offset: None,
+        };
+    };
+    super::placement::menu_card(v, &panel_ctx.tokens, &panel_ctx.ui_font_name)
+}
+
+fn project_tree_entries(
+    app: &Signex,
+    ctx: &crate::app::ProjectTreeContextMenuState,
+) -> Option<Vec<DropdownEntry<Message>>> {
+    use crate::app::ProjectTreeAction as A;
+    use signex_widgets::tree_view::{get_node, resolve_path};
+
+    // The tree the menu was opened on: the window's own in an undocked
+    // window, else the main window's.
+    let panel_ctx = ctx
+        .window
+        .map_or(&app.document_view.panel_ctx, |w| app.panel_ctx_for(w));
+    let i18n = &*app.ui_state.i18n;
+
+    // An empty-area click offers New Project (#2232), the dialog every
+    // other New Project entry opens.
+    let Some(key) = ctx.key.as_ref() else {
+        return Some(vec![dd_msg(
+            None,
+            &signex_i18n::t!(
+                app.ui_state.i18n,
+                signex_i18n::ids::DIALOG_NEW_PROJECT_ENTRY_ROW
+            )
+            .into_string(),
+            &app.keymap_shortcut_label("new_document"),
+            Message::Menu(crate::menu_bar::MenuMessage::NewProject),
+        )]);
+    };
+    // Resolve the stored key against the tree as it is NOW, so the
+    // actions below carry indices of the row the user right-clicked
+    // even if the tree was rebuilt since. A row that no longer exists
+    // yields no menu rather than a menu for whatever took its place.
+    let path = resolve_path(panel_ctx.project_tree.as_slice(), key)?;
+    let node = get_node(panel_ctx.project_tree.as_slice(), &path)?;
+
+    let rows = match tree_node_role(&node.icon, path.len(), !node.children.is_empty()) {
+        TreeNodeRole::Root => app.project_root_rows(ctx, key, &path),
+        TreeNodeRole::Library => app.library_node_rows(key, &path, node.expanded),
+        TreeNodeRole::OpenableLeaf => app.document_leaf_rows(key, &path, panel_ctx.has_schematic),
+        // Source Documents / Libraries / Settings folders: the tree's
+        // own expand and collapse, then Refresh.
+        TreeNodeRole::Container => vec![
+            toggle_row(i18n, key, node.expanded),
+            dd_msg(
+                None,
+                &text(i18n, menu_ids::CTX_TREE_EXPAND_ALL),
+                "",
+                Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(A::ExpandAll)),
+            ),
+            dd_msg(
+                None,
+                &text(i18n, menu_ids::CTX_TREE_COLLAPSE_ALL),
+                "",
+                Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(A::CollapseAll)),
+            ),
+            DropdownEntry::Separator,
+            refresh_row(i18n, None),
+        ],
+        // Unknown role: at least Refresh, so a stale tree can be rebuilt
+        // without restarting.
+        TreeNodeRole::Unknown => vec![refresh_row(i18n, None)],
+    };
+    Some(rows)
 }

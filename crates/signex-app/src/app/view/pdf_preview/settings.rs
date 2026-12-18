@@ -63,260 +63,277 @@ impl Signex {
         &'a self,
         preview: &'a PreviewState,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let look = Look::of(tokens);
-        let options = &preview.pdf_options;
-        let (sheets_on, sheets_all) = sheets_summary(preview);
-        let summary_of = |on: usize, all: usize| -> Option<Label<'a>> {
-            Some(t!(i18n, ids::PDF_SUMMARY_OF, "on" => on, "all" => all).into())
-        };
-        let structure = if options.use_physical_structure {
-            ids::PDF_STRUCTURE_PHYSICAL
-        } else {
-            ids::PDF_STRUCTURE_LOGICAL
-        };
-        let nets_on = ticked(&net_bookmarks(), options);
-        let include = schematics_include();
-        let sections = column![
-            self.pdf_section(
-                preview,
-                PdfSection::Sheets,
-                ids::PDF_SECTION_SHEETS,
-                summary_of(sheets_on, sheets_all),
-                || self.view_pdf_sheets(preview),
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::Pages,
-                ids::PDF_SECTION_PAGES,
-                None,
-                || { self.view_pdf_pages(preview) }
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::PageSetup,
-                ids::PDF_SECTION_PAGE_SETUP,
-                None,
-                || self.view_pdf_page_setup(preview),
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::Output,
-                ids::PDF_SECTION_OUTPUT,
-                None,
-                || { self.view_pdf_output(preview) }
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::Variant,
-                ids::PDF_SECTION_VARIANT,
-                None,
-                || self.view_pdf_variant(preview),
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::Structure,
-                ids::PDF_SECTION_STRUCTURE,
-                Some(t!(i18n, structure).into()),
-                || self.view_pdf_structure(preview),
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::Watermark,
-                ids::PDF_SECTION_WATERMARK,
-                None,
-                || self.view_pdf_watermark(preview),
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::PdfLayers,
-                ids::PDF_SECTION_LAYERS,
-                None,
-                || self.view_pdf_layers(preview),
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::Bookmarks,
-                ids::PDF_SECTION_BOOKMARKS,
-                None,
-                || self.view_pdf_bookmarks(preview),
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::BookmarksAndNets,
-                ids::PDF_SECTION_BOOKMARKS_NETS,
-                Some(t!(i18n, ids::PDF_SUMMARY_ON, "count" => nets_on).into()),
-                || self.view_pdf_bookmarks_and_nets(preview),
-            ),
-            self.pdf_section(
-                preview,
-                PdfSection::SchematicsInclude,
-                ids::PDF_SECTION_SCHEMATICS_INCLUDE,
-                summary_of(ticked(&include, options), include.len()),
-                || column(checklist(&include, options, i18n))
-                    .spacing(SP.xs)
-                    .boxed(),
-            ),
-        ]
-        .width(Length::Fill)
-        .padding(iced::Padding {
-            top: SP.xs,
-            right: SP.m,
-            bottom: SP.l,
-            left: SP.m,
-        });
-        container(
-            scrollable(sections)
-                .direction(crate::styles::thin_vertical())
-                .style(crate::styles::scrollbar_style(tokens))
-                .height(Length::Fill),
-        )
-        .width(SIDE_W)
-        .height(Length::Fill)
-        .style(crate::kit::surface::fill(Some(look.panel)))
-        .boxed()
+        view_pdf_settings_column(self, preview)
     }
 
     /// Output: the schematic and PCB colour modes, the quality and the title
     /// block, in one place.
     fn view_pdf_output<'a>(&'a self, preview: &'a PreviewState) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let options = &preview.pdf_options;
-        let modes = || {
-            [
-                (ColourMode::Colour, ids::PDF_COLOR_MODE_COLOR),
-                (ColourMode::Grayscale, ids::PDF_COLOR_MODE_GREYSCALE),
-                (ColourMode::BlackAndWhite, ids::PDF_COLOR_MODE_MONOCHROME),
-            ]
-            .map(|(mode, label)| (mode, Label::from(t!(i18n, label))))
-        };
-        let qualities = Choice::named(
-            &[
-                PdfQuality::Draft72,
-                PdfQuality::Medium300,
-                PdfQuality::High600,
-            ],
-            PdfQuality::label,
-            i18n,
-        );
-        let quality_chosen = crate::choice::chosen(&qualities, &preview.quality);
-        let quality = pick_list(quality_chosen, qualities, |q: &Choice<PdfQuality>| {
-            q.label.clone()
-        })
-        .graphite()
-        .text_size(TS.body)
-        .width(Length::Fill)
-        .on_select(|q: Choice<PdfQuality>| {
-            Message::PrintPreview(PrintPreviewMsg::SetQuality(q.value))
-        });
-        column![
-            form_row(
-                t!(i18n, ids::PDF_SCHEMATICS),
-                &look,
-                segmented(modes(), options.colour_mode, look.segmented(), |m| {
-                    Message::PrintPreview(PrintPreviewMsg::SetColourMode(m))
-                }),
-            ),
-            form_row(
-                t!(i18n, ids::PDF_PCB),
-                &look,
-                segmented(modes(), options.pcb_colour_mode, look.segmented(), |m| {
-                    Message::PrintPreview(PrintPreviewMsg::SetPcbColourMode(m))
-                }),
-            ),
-            form_row(t!(i18n, ids::PDF_QUALITY), &look, quality.boxed()),
-            check(
-                t!(i18n, ids::PDF_TITLE_BLOCK),
-                options.include_title_block,
-                PrintPreviewMsg::SetIncludeTitleBlock,
-            ),
-        ]
-        .spacing(SP.s + SP.xs)
-        .width(Length::Fill)
-        .boxed()
+        view_pdf_output(self, preview)
     }
 
     /// Variant: one variant per PDF, a single select.
     fn view_pdf_variant<'a>(&'a self, preview: &'a PreviewState) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let (variant_options, variant_chosen) = variant_choices(
-            &preview.variants,
-            preview.pdf_options.variant.as_deref(),
-            i18n,
-        );
-        let picker = pick_list(
-            Some(variant_chosen),
-            variant_options,
-            |c: &VariantChoice| c.label.clone(),
-        )
-        .graphite()
-        .text_size(TS.body)
-        .width(Length::Fill)
-        .on_select(|c: VariantChoice| Message::PrintPreview(PrintPreviewMsg::SetVariant(c.value)));
-        column![
-            form_row(t!(i18n, ids::PDF_VARIANT), &look, picker.boxed()),
-            caption(t!(i18n, ids::PDF_VARIANT_HELP), &look),
-        ]
-        .spacing(SP.xs)
-        .width(Length::Fill)
-        .boxed()
+        view_pdf_variant(self, preview)
     }
 
     /// Structure: Use Physical Structure, and the expanded names it gates.
     fn view_pdf_structure<'a>(&'a self, preview: &'a PreviewState) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let options = &preview.pdf_options;
-        let names = column![
-            caption(t!(i18n, ids::PDF_EXPANDED_NAMES), &look),
-            check(
-                t!(i18n, ids::PDF_PHYSICAL_DESIGNATORS),
-                options.physical_designators,
-                PrintPreviewMsg::SetPhysicalDesignators,
-            ),
-            check(
-                t!(i18n, ids::PDF_PHYSICAL_NET_LABELS),
-                options.physical_net_labels,
-                PrintPreviewMsg::SetPhysicalNetLabels,
-            ),
-            check(
-                t!(i18n, ids::PDF_PHYSICAL_PORTS),
-                options.physical_ports,
-                PrintPreviewMsg::SetPhysicalPorts,
-            ),
-            check(
-                t!(i18n, ids::PDF_PHYSICAL_SHEET_NUMBER),
-                options.physical_sheet_number,
-                PrintPreviewMsg::SetPhysicalSheetNumber,
-            ),
-            check(
-                t!(i18n, ids::PDF_PHYSICAL_DOCUMENT_NUMBER),
-                options.physical_document_number,
-                PrintPreviewMsg::SetPhysicalDocumentNumber,
-            ),
-        ]
-        .spacing(SP.xs);
-        column![
-            check_with_help(
-                t!(i18n, ids::PDF_USE_PHYSICAL),
-                t!(i18n, ids::PDF_USE_PHYSICAL_HELP),
-                options.use_physical_structure,
-                PrintPreviewMsg::SetUsePhysicalStructure,
-                &look,
-            ),
-            gated(
-                indented(names.boxed()),
-                preview.physical_options_enabled(),
-                &look
-            ),
-        ]
-        .spacing(SP.xs)
-        .width(Length::Fill)
-        .boxed()
+        view_pdf_structure(self, preview)
     }
+}
+
+fn view_pdf_settings_column<'a>(
+    app: &'a Signex,
+    preview: &'a PreviewState,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let look = Look::of(tokens);
+    let options = &preview.pdf_options;
+    let (sheets_on, sheets_all) = sheets_summary(preview);
+    let summary_of = |on: usize, all: usize| -> Option<Label<'a>> {
+        Some(t!(i18n, ids::PDF_SUMMARY_OF, "on" => on, "all" => all).into())
+    };
+    let structure = if options.use_physical_structure {
+        ids::PDF_STRUCTURE_PHYSICAL
+    } else {
+        ids::PDF_STRUCTURE_LOGICAL
+    };
+    let nets_on = ticked(&net_bookmarks(), options);
+    let include = schematics_include();
+    let sections = column![
+        app.pdf_section(
+            preview,
+            PdfSection::Sheets,
+            ids::PDF_SECTION_SHEETS,
+            summary_of(sheets_on, sheets_all),
+            || app.view_pdf_sheets(preview),
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::Pages,
+            ids::PDF_SECTION_PAGES,
+            None,
+            || { app.view_pdf_pages(preview) }
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::PageSetup,
+            ids::PDF_SECTION_PAGE_SETUP,
+            None,
+            || app.view_pdf_page_setup(preview),
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::Output,
+            ids::PDF_SECTION_OUTPUT,
+            None,
+            || { app.view_pdf_output(preview) }
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::Variant,
+            ids::PDF_SECTION_VARIANT,
+            None,
+            || app.view_pdf_variant(preview),
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::Structure,
+            ids::PDF_SECTION_STRUCTURE,
+            Some(t!(i18n, structure).into()),
+            || app.view_pdf_structure(preview),
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::Watermark,
+            ids::PDF_SECTION_WATERMARK,
+            None,
+            || app.view_pdf_watermark(preview),
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::PdfLayers,
+            ids::PDF_SECTION_LAYERS,
+            None,
+            || app.view_pdf_layers(preview),
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::Bookmarks,
+            ids::PDF_SECTION_BOOKMARKS,
+            None,
+            || app.view_pdf_bookmarks(preview),
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::BookmarksAndNets,
+            ids::PDF_SECTION_BOOKMARKS_NETS,
+            Some(t!(i18n, ids::PDF_SUMMARY_ON, "count" => nets_on).into()),
+            || app.view_pdf_bookmarks_and_nets(preview),
+        ),
+        app.pdf_section(
+            preview,
+            PdfSection::SchematicsInclude,
+            ids::PDF_SECTION_SCHEMATICS_INCLUDE,
+            summary_of(ticked(&include, options), include.len()),
+            || column(checklist(&include, options, i18n))
+                .spacing(SP.xs)
+                .boxed(),
+        ),
+    ]
+    .width(Length::Fill)
+    .padding(iced::Padding {
+        top: SP.xs,
+        right: SP.m,
+        bottom: SP.l,
+        left: SP.m,
+    });
+    container(
+        scrollable(sections)
+            .direction(crate::styles::thin_vertical())
+            .style(crate::styles::scrollbar_style(tokens))
+            .height(Length::Fill),
+    )
+    .width(SIDE_W)
+    .height(Length::Fill)
+    .style(crate::kit::surface::fill(Some(look.panel)))
+    .boxed()
+}
+
+fn view_pdf_output<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let options = &preview.pdf_options;
+    let modes = || {
+        [
+            (ColourMode::Colour, ids::PDF_COLOR_MODE_COLOR),
+            (ColourMode::Grayscale, ids::PDF_COLOR_MODE_GREYSCALE),
+            (ColourMode::BlackAndWhite, ids::PDF_COLOR_MODE_MONOCHROME),
+        ]
+        .map(|(mode, label)| (mode, Label::from(t!(i18n, label))))
+    };
+    let qualities = Choice::named(
+        &[
+            PdfQuality::Draft72,
+            PdfQuality::Medium300,
+            PdfQuality::High600,
+        ],
+        PdfQuality::label,
+        i18n,
+    );
+    let quality_chosen = crate::choice::chosen(&qualities, &preview.quality);
+    let quality = pick_list(quality_chosen, qualities, |q: &Choice<PdfQuality>| {
+        q.label.clone()
+    })
+    .graphite()
+    .text_size(TS.body)
+    .width(Length::Fill)
+    .on_select(|q: Choice<PdfQuality>| Message::PrintPreview(PrintPreviewMsg::SetQuality(q.value)));
+    column![
+        form_row(
+            t!(i18n, ids::PDF_SCHEMATICS),
+            &look,
+            segmented(modes(), options.colour_mode, look.segmented(), |m| {
+                Message::PrintPreview(PrintPreviewMsg::SetColourMode(m))
+            }),
+        ),
+        form_row(
+            t!(i18n, ids::PDF_PCB),
+            &look,
+            segmented(modes(), options.pcb_colour_mode, look.segmented(), |m| {
+                Message::PrintPreview(PrintPreviewMsg::SetPcbColourMode(m))
+            }),
+        ),
+        form_row(t!(i18n, ids::PDF_QUALITY), &look, quality.boxed()),
+        check(
+            t!(i18n, ids::PDF_TITLE_BLOCK),
+            options.include_title_block,
+            PrintPreviewMsg::SetIncludeTitleBlock,
+        ),
+    ]
+    .spacing(SP.s + SP.xs)
+    .width(Length::Fill)
+    .boxed()
+}
+
+fn view_pdf_variant<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let (variant_options, variant_chosen) = variant_choices(
+        &preview.variants,
+        preview.pdf_options.variant.as_deref(),
+        i18n,
+    );
+    let picker = pick_list(
+        Some(variant_chosen),
+        variant_options,
+        |c: &VariantChoice| c.label.clone(),
+    )
+    .graphite()
+    .text_size(TS.body)
+    .width(Length::Fill)
+    .on_select(|c: VariantChoice| Message::PrintPreview(PrintPreviewMsg::SetVariant(c.value)));
+    column![
+        form_row(t!(i18n, ids::PDF_VARIANT), &look, picker.boxed()),
+        caption(t!(i18n, ids::PDF_VARIANT_HELP), &look),
+    ]
+    .spacing(SP.xs)
+    .width(Length::Fill)
+    .boxed()
+}
+
+fn view_pdf_structure<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let options = &preview.pdf_options;
+    let names = column![
+        caption(t!(i18n, ids::PDF_EXPANDED_NAMES), &look),
+        check(
+            t!(i18n, ids::PDF_PHYSICAL_DESIGNATORS),
+            options.physical_designators,
+            PrintPreviewMsg::SetPhysicalDesignators,
+        ),
+        check(
+            t!(i18n, ids::PDF_PHYSICAL_NET_LABELS),
+            options.physical_net_labels,
+            PrintPreviewMsg::SetPhysicalNetLabels,
+        ),
+        check(
+            t!(i18n, ids::PDF_PHYSICAL_PORTS),
+            options.physical_ports,
+            PrintPreviewMsg::SetPhysicalPorts,
+        ),
+        check(
+            t!(i18n, ids::PDF_PHYSICAL_SHEET_NUMBER),
+            options.physical_sheet_number,
+            PrintPreviewMsg::SetPhysicalSheetNumber,
+        ),
+        check(
+            t!(i18n, ids::PDF_PHYSICAL_DOCUMENT_NUMBER),
+            options.physical_document_number,
+            PrintPreviewMsg::SetPhysicalDocumentNumber,
+        ),
+    ]
+    .spacing(SP.xs);
+    column![
+        check_with_help(
+            t!(i18n, ids::PDF_USE_PHYSICAL),
+            t!(i18n, ids::PDF_USE_PHYSICAL_HELP),
+            options.use_physical_structure,
+            PrintPreviewMsg::SetUsePhysicalStructure,
+            &look,
+        ),
+        gated(
+            indented(names.boxed()),
+            preview.physical_options_enabled(),
+            &look
+        ),
+    ]
+    .spacing(SP.xs)
+    .width(Length::Fill)
+    .boxed()
 }
 
 #[cfg(test)]

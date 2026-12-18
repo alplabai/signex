@@ -73,16 +73,20 @@ impl Signex {
     /// The first selected sheet symbol on the sheet `window_id` shows, when
     /// it is a device sheet symbol.
     pub(super) fn device_sheet_rows(&self, window_id: iced::window::Id) -> Option<DeviceSheetRows> {
-        let canvas = self.interaction_state.canvas_for_window(window_id);
-        let item = (canvas.selected.iter()).find(|item| item.kind == SelectedKind::ChildSheet)?;
-        let docs = &self.document_state;
-        let sheet = docs.sheet_path_for_window(window_id, &self.ui_state)?;
-        let facts = self.device_sheet_facts(sheet, item.uuid)?;
-        Some(DeviceSheetRows {
-            symbol: facts.symbol,
-            update_blocked: facts.update_blocked,
-        })
+        device_sheet_rows(self, window_id)
     }
+}
+
+fn device_sheet_rows(app: &Signex, window_id: iced::window::Id) -> Option<DeviceSheetRows> {
+    let canvas = app.interaction_state.canvas_for_window(window_id);
+    let item = (canvas.selected.iter()).find(|item| item.kind == SelectedKind::ChildSheet)?;
+    let docs = &app.document_state;
+    let sheet = docs.sheet_path_for_window(window_id, &app.ui_state)?;
+    let facts = app.device_sheet_facts(sheet, item.uuid)?;
+    Some(DeviceSheetRows {
+        symbol: facts.symbol,
+        update_blocked: facts.update_blocked,
+    })
 }
 
 #[cfg(test)]
