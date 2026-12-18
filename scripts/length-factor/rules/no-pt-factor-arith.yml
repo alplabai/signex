@@ -14,14 +14,23 @@ utils:
       - {kind: integer_literal, regex: '^72$'}
   inch-mm:
     kind: float_literal
-    regex: '^25\.4(_?f(32|64))?$'
-  top-level-arith:
+    regex: '^25\.40*(_?f(32|64))?$'
+  mul-div:
     kind: binary_expression
     has: {field: operator, regex: '^[*/]$'}
+  # The outermost `*` / `/` of a product chain, wherever the chain sits
+  # (`10.0 + mm * 72.0 / 25.4`, a comparison): only a `*` / `/` reached
+  # through `*` / `/` and parentheses encloses it.
+  top-level-arith:
+    matches: mul-div
     not:
       inside:
-        stopBy: end
-        kind: binary_expression
+        stopBy:
+          not:
+            any:
+              - kind: parenthesized_expression
+              - matches: mul-div
+        matches: mul-div
 rule:
   any:
     # The two factors in one expression: `72.0 / 25.4`, `x * 72.0 / 25.4`.

@@ -1,8 +1,8 @@
 # Length-factor ratchet baseline (scripts/check_length_factors.sh, epic #4001 A5).
 # `<rule>\t<file>\t<matched text>`, one site per line, no line numbers. It equals the
 # sites: a new site fails, and so does a gone site until the PR that removes it
-# (A2/A4 of #4001) removes its line too. Every
-# site has a `# what; evidence; principle` line right above it.
+# (A2/A4 of #4001) removes its line too. Every site has a
+# `# what: ..; evidence: ..; principle: ..` line right above it.
 # Rules and counts: docs/architecture/length-factors.md.
 
 # what: footprint editor status bar shows a length in mil; evidence: status.rs length(), Unit::Mil arm; principle: display conversion belongs to signex_types::measure, migrate in A2/A4.

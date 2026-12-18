@@ -27,7 +27,35 @@ valid:
     mod tests {
         fn t(mm: f64) -> f64 { mm * 0.0254 }
     }
+  - |
+    #[cfg(any(test, feature = "__internal_tests"))]
+    mod probe {
+        fn t(mm: f64) -> f64 { mm / 25.4 }
+    }
+  - |
+    #[cfg(all(unix, test))]
+    fn t(mm: f64) -> f64 { mm / 25.4 }
+  - |
+    #[tokio::test]
+    async fn t() { let _ = 2.0 * 25.4; }
+  # Known gap: an exponent spelling.
+  - 'fn f(mm: f64) -> f64 { mm / 2.54e1 }'
 invalid:
+  # A cfg that also compiles outside tests is production.
+  - |
+    #[cfg(any(test, feature = "foo"))]
+    pub fn a(mm: f64) -> f64 { mm / 25.4 }
+  - |
+    #[cfg(all(not(test), unix))]
+    fn a(mm: f64) -> f64 { mm / 25.4 }
+  - |
+    #[cfg(not(test))]
+    fn a(mm: f64) -> f64 { mm / 25.4 }
+  # Other spellings of the factor.
+  - 'fn f(mm: f64) -> f64 { mm / 25.40 }'
+  - 'fn f(mm: f64) -> f64 { mm / (25.4) }'
+  - 'fn f(mm: f64) -> f64 { mm * ((0.02540)) }'
+  - 'fn f(ft: f64) -> f64 { ft * 304.80 }'
   # The real shapes on trunk.
   - 'fn f(mm: f64) -> f64 { mm / 25.4 }'
   - 'fn f(mm: f64) -> f64 { mm / 0.0254 }'

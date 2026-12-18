@@ -24,3 +24,10 @@ invalid:
   - 'fn f(size_pt: f64) -> f64 { size_pt / 72.0 }'
   - 'fn f(px: f64) -> f64 { px * 72 }'
   - 'fn f(s: S) -> f64 { s.dpi / 72.0_f64 }'
+  # A product chain inside a larger expression, other spellings.
+  - 'fn f(mm: f64) -> f64 { 10.0 + mm * 72.0 / 25.4 }'
+  - 'fn f(mm: f64, w: f64) -> bool { w < mm * 72.0 / 25.4 }'
+  - 'fn f(mm: f64) -> f64 { (mm * 72.0) / (25.40) }'
+  - |
+    #[cfg(any(test, feature = "foo"))]
+    fn a() -> f64 { 72.0 / 25.4 }

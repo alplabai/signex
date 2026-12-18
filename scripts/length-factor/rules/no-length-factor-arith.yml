@@ -10,18 +10,24 @@ message: Inch/foot factor written as arithmetic; convert through signex_types::m
 utils:
   length-factor:
     kind: float_literal
-    regex: '^(25\.4|0\.0254|304\.8|39\.37[0-9]*|0\.03937[0-9]*)(_?f(32|64))?$'
+    regex: '^(25\.40*|0\.02540*|304\.80*|39\.37[0-9]*|0\.03937[0-9]*)(_?f(32|64))?$'
+  # The factor, also in parentheses: `mm / (25.4)`, `mm / ((25.4))`.
+  factor-operand:
+    any:
+      - matches: length-factor
+      - kind: parenthesized_expression
+        has: {matches: factor-operand}
 rule:
   any:
     - kind: binary_expression
       has: {field: operator, regex: '^[*/]$'}
       any:
-        - has: {field: left, matches: length-factor}
-        - has: {field: right, matches: length-factor}
+        - has: {field: left, matches: factor-operand}
+        - has: {field: right, matches: factor-operand}
     - kind: compound_assignment_expr
       has: {field: operator, regex: '^[*/]=$'}
       all:
-        - has: {field: right, matches: length-factor}
+        - has: {field: right, matches: factor-operand}
   not:
     matches: in-test-code
 ignores:
