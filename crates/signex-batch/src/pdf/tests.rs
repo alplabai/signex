@@ -8,7 +8,9 @@ use crate::args::PdfArgs;
 use crate::exit::ExitStatus;
 use crate::outcome::Outcome;
 use crate::project::read_project;
-use crate::testing::{MemoryFiles, flat_fixture, hier_fixture, variant_fixture};
+use crate::testing::{
+    MemoryFiles, flat_fixture, hier_fixture, hier_without_stage, shown, variant_fixture,
+};
 
 /// `pdf` over the project read as `run` reads it.
 fn run_pdf(args: &PdfArgs, files: &MemoryFiles) -> Outcome {
@@ -167,4 +169,71 @@ fn a_write_that_fails_exits_two() {
 
     assert_eq!(outcome.status, ExitStatus::Usage);
     assert!(outcome.stderr.join("\n").contains("cannot write"));
+}
+
+/// The last line of a PDF short of a sheet (#4014).
+const INCOMPLETE: &str = "PDF: incomplete result, exit 1: a sheet of the project was not read";
+
+/// #4014: a PDF short of a child sheet prints the pages that exist, says
+/// what is missing and exits 1; the whole project exits 0.
+#[test]
+fn a_partial_pdf_is_written_said_and_exits_one() {
+    let files = hier_without_stage();
+    let whole = hier_fixture();
+
+    let outcome = run_pdf(&args("p/hier.snxprj", None, None, Some("h.pdf")), &files);
+    let control = run_pdf(&args("p/hier.snxprj", None, None, Some("h.pdf")), &whole);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(outcome.stderr.last().map(String::as_str), Some(INCOMPLETE));
+    assert!(
+        outcome.stderr.contains(&format!(
+            "PDF: sheet {} was not found",
+            shown("/work/p/stage.snxsch")
+        )),
+        "{:?}",
+        outcome.stderr
+    );
+    let pdf = files
+        .get("/work/h.pdf")
+        .expect("the partial PDF is written");
+    assert!(pdf.starts_with(b"%PDF-"));
+    assert_eq!(control.status, ExitStatus::Clean, "{:?}", control.stderr);
+}
+
+/// #4014: a write failure of a partial PDF exits 2: nothing usable was made.
+#[test]
+fn a_partial_pdf_that_cannot_be_written_exits_two() {
+    let files = hier_without_stage().read_only();
+
+    let outcome = run_pdf(&args("p/hier.snxprj", None, None, Some("h.pdf")), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    assert!(files.written().is_empty());
+    assert!(outcome.stderr.iter().any(|line| line == INCOMPLETE));
+    let last = outcome.stderr.last().map_or("", String::as_str);
+    assert!(last.starts_with("cannot write "), "{:?}", outcome.stderr);
+}
+
+/// #4014: the gap is judged on the pages asked for. `current` prints the
+/// root alone, which a missing child cannot be part of, so it exits 0; a
+/// page number may have moved with the missing sheet, so a list fails
+/// closed.
+#[test]
+fn a_page_selection_is_judged_on_the_pages_it_asks_for() {
+    let files = hier_without_stage();
+
+    let current = run_pdf(
+        &args("p/hier.snxprj", Some("current"), None, Some("c.pdf")),
+        &files,
+    );
+    let first = run_pdf(
+        &args("p/hier.snxprj", Some("1"), None, Some("1.pdf")),
+        &files,
+    );
+
+    assert_eq!(current.status, ExitStatus::Clean, "{:?}", current.stderr);
+    assert!(!current.stderr.iter().any(|line| line == INCOMPLETE));
+    assert_eq!(first.status, ExitStatus::Failed, "{:?}", first.stderr);
+    assert_eq!(first.stderr.last().map(String::as_str), Some(INCOMPLETE));
 }

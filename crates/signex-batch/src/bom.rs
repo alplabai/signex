@@ -27,7 +27,7 @@ use crate::clock::document_facts;
 use crate::erc::deliver;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
-use crate::gaps::{self as gap, has_unread_sheet, status_with_gaps};
+use crate::gaps::{BomGaps, status_with_gaps};
 use crate::library_columns::read_library_columns;
 use crate::outcome::Outcome;
 use crate::project::ProjectRead;
@@ -67,22 +67,8 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles, read: ProjectRea
     if let Some(reason) = channel_naming_refusal(&scope) {
         return refused(notes, format!("BOM export refused: {reason}"));
     }
-    let Scope {
-        project,
-        ctx,
-        issues,
-        sheets,
-        ..
-    } = scope;
-    let mut gaps = BomGaps {
-        sheet_unread: has_unread_sheet(&sheets),
-        // The parts come from `ctx.netlist_sheets`: a hole drops a sheet's.
-        netlist_incomplete: issues.netlist_is_incomplete(),
-        // A project whose hierarchy could not be derived falls back to the
-        // printed pages, so child-sheet parts would be missing.
-        hierarchy_missing: ctx.netlist_sheets.is_empty(),
-        cell_failed: false,
-    };
+    let mut gaps = BomGaps::of_scope(&scope.sheets, &scope.issues, &scope.ctx);
+    let Scope { project, ctx, .. } = scope;
     if gaps.hierarchy_missing {
         notes.push(
             "BOM: project hierarchy could not be derived - parts on child sheets are not included"
@@ -120,30 +106,4 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles, read: ProjectRea
     gaps.cell_failed = !output.computed_issues.is_empty();
     let status = status_with_gaps(ExitStatus::Clean, &gaps.names(), "BOM", &mut notes);
     deliver(args.out.as_deref(), output.bytes, status, notes, files)
-}
-
-/// What the BOM left out (`gaps.rs`). `bom` writes no computed column and
-/// its root is always assembled, so the last two only come up once either
-/// changes.
-#[derive(Debug, Default)]
-struct BomGaps {
-    sheet_unread: bool,
-    netlist_incomplete: bool,
-    hierarchy_missing: bool,
-    cell_failed: bool,
-}
-
-impl BomGaps {
-    /// The name of each gap, in a fixed order.
-    fn names(&self) -> Vec<&'static str> {
-        [
-            (self.sheet_unread, gap::UNREAD_SHEET),
-            (self.netlist_incomplete, gap::NETLIST_INCOMPLETE),
-            (self.hierarchy_missing, gap::CHILD_PARTS_MISSING),
-            (self.cell_failed, gap::COMPUTED_CELL_EMPTY),
-        ]
-        .into_iter()
-        .filter_map(|(missing, gap)| missing.then_some(gap))
-        .collect()
-    }
 }

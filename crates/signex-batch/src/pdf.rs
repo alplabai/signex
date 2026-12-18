@@ -39,6 +39,7 @@ use crate::clock::document_facts;
 use crate::erc::deliver;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
+use crate::gaps::{page_gaps, status_with_gaps};
 use crate::images::{read_job_images, read_placed_images};
 use crate::outcome::Outcome;
 use crate::project::{Project, ProjectRead};
@@ -77,9 +78,14 @@ pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles, read: ProjectRea
     if let Some(reason) = channel_naming_refusal(&scope) {
         return refused(notes, format!("PDF export refused: {reason}"));
     }
-    // Human-consumed: a partial PDF beats a refusal, so a hole is said and
-    // the pages that exist are printed.
+    // Human-consumed: a partial PDF beats a refusal, so a hole is said, the
+    // pages that exist are printed, and the run exits 1 (#4014). `current`
+    // prints the root alone, which an unread sheet cannot be.
     notes.extend(stitch_notes(&scope));
+    let gaps = match matches!(range, PageRange::Current) {
+        true => Vec::new(),
+        false => page_gaps(&scope.sheets),
+    };
     let Scope {
         project,
         mut ctx,
@@ -102,7 +108,8 @@ pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles, read: ProjectRea
         Err(error) => return refused(notes, format!("PDF export failed: {error}")),
     };
     notes.extend(output_notes(&output));
-    deliver(Some(out), output.bytes, ExitStatus::Clean, notes, files)
+    let status = status_with_gaps(ExitStatus::Clean, &gaps, "PDF", &mut notes);
+    deliver(Some(out), output.bytes, status, notes, files)
 }
 
 /// `--pages` as the Pages field takes it: `all`, `current`, or sheet numbers

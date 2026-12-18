@@ -470,8 +470,9 @@ pub(crate) fn flat_fixture() -> MemoryFiles {
         )
 }
 
-/// The `hier` fixture: one child file placed twice, at `/work/p/`.
-pub(crate) fn hier_fixture() -> MemoryFiles {
+/// The `hier` fixture with its child file `stage.snxsch` gone: the top sheet
+/// is printed, the two placements of the child are not (#4014).
+pub(crate) fn hier_without_stage() -> MemoryFiles {
     MemoryFiles::new()
         .with(
             "/work/p/hier.snxprj",
@@ -481,10 +482,14 @@ pub(crate) fn hier_fixture() -> MemoryFiles {
             "/work/p/top.snxsch",
             include_bytes!("../tests/fixtures/hier/top.snxsch"),
         )
-        .with(
-            "/work/p/stage.snxsch",
-            include_bytes!("../tests/fixtures/hier/stage.snxsch"),
-        )
+}
+
+/// The `hier` fixture: one child file placed twice, at `/work/p/`.
+pub(crate) fn hier_fixture() -> MemoryFiles {
+    hier_without_stage().with(
+        "/work/p/stage.snxsch",
+        include_bytes!("../tests/fixtures/hier/stage.snxsch"),
+    )
 }
 
 /// The `variant` fixture: variant `Lite` drops R2 and makes R1 47k.

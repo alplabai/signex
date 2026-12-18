@@ -17,8 +17,9 @@
 //! nothing); keep a history record or touch the job file; write into a folder
 //! that already holds files.
 //!
-//! Exit codes: 0 written; 1 a refusal that wrote nothing (a kind not written,
-//! Validate stopping, an output that cannot be made); 2 a job or
+//! Exit codes: 0 written and whole; 1 a refusal that wrote nothing (a kind
+//! not written, Validate stopping, an output that cannot be made), or every
+//! file written and an output incomplete (`gaps.rs`, #4014); 2 a job or
 //! project that cannot be read (its board included), a target the run will not
 //! write to, or a write that fails
 //! part way (the files written stay, are listed, and the folder is said to be
@@ -47,7 +48,9 @@ use signex_types::output_job::{
 
 use crate::args::OutjobArgs;
 use crate::clock::document_facts;
+use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
+use crate::gaps::status_with_gaps;
 use crate::outcome::Outcome;
 use crate::project::ProjectRead;
 use crate::scope::{channel_naming_refusal, refused, scope_from, stitch_notes};
@@ -88,6 +91,7 @@ fn execute(
         mut warnings,
         bom_errors,
         bom_warnings,
+        gaps,
     } = work::build(files, &scope, &job, board.as_ref(), &mut notes)?;
 
     // The app runs DRC in Validate only for a run that makes a board output.
@@ -142,6 +146,11 @@ fn execute(
         zip,
         removed: Vec::new(),
     };
+    // An output with a gap fails the run however many others are whole
+    // (#4014). Said before the write, as `pdf` and `bom` say it: a write that
+    // fails still exits 2.
+    let gaps: Vec<&str> = gaps.iter().map(String::as_str).collect();
+    let status = status_with_gaps(ExitStatus::Clean, &gaps, "Export Job", &mut notes);
     let packaged = match package::write(files, &job, &scope.project.dir, made, &groups) {
         Ok(packaged) => packaged,
         Err(failure) => {
@@ -159,5 +168,5 @@ fn execute(
         }
     };
     let report = report_of(&packaged.folder, packaged.outputs, packaged.zip, warnings);
-    Ok(report::finished(args.format, &report, notes))
+    Ok(report::finished(args.format, &report, status, notes))
 }

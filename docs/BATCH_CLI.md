@@ -68,18 +68,20 @@ In detail:
 
 - **1, a check failed:** `erc` found unwaived errors, or warnings with
   `--fail-on warning`.
-- **1, incomplete:** an `erc` or `bom` result left part of the design out
-  (see "Incomplete results"). The partial report or BOM is still written and
-  standard error says what is missing. Neither `--fail-on` nor a waiver turns
-  an incomplete result into exit 0: they decide which findings fail the run,
-  not whether the run covered the design.
+- **1, incomplete:** an `erc`, `bom` or `pdf` result, or an `outjob` output,
+  left part of the requested scope out (see "Incomplete results"). The
+  partial report, BOM, PDF or PNG pages are still written and standard error
+  says what is missing. Neither `--fail-on` nor a waiver turns an incomplete
+  result into exit 0: they decide which findings fail the run, not whether
+  the run covered the design. In an `outjob`, a whole output does not mask an
+  incomplete one.
 - **1, refused:** an export was refused and nothing was written (for
   `outjob`: a kind it does not write, Validate stopping, an output that cannot
   be made).
 - **2:** a usage error, a project that cannot be read, or a file that cannot
   be written (for `outjob`: a job that cannot be read, `clear_folder`, or a
-  target folder the run will not write to). A partial `erc` report or `bom`
-  that cannot be written exits 2, not 1: nothing usable was produced.
+  target folder the run will not write to). A partial result that cannot be
+  written exits 2, not 1: the write failure wins.
 
 CI scripts can test these numbers; they are part of the contract.
 
@@ -89,25 +91,33 @@ file is placed more than once and its parts share a designator (netlist), or
 the netlist is incomplete because a child sheet or page is missing or the
 hierarchy has a cycle (netlist). The app offers "Export anyway" for an
 incomplete netlist; a batch run has nobody to ask and always refuses. The PDF
-prints the pages that exist and says what is missing; it is refused only when
-no sheet is printed. A page that nothing prints is refused for `--pages`.
+prints the pages that exist, says what is missing and exits 1 as incomplete;
+it is refused only when no sheet is printed. A page that nothing prints is
+refused for `--pages`.
 
 A sheet that is there but cannot be used (not UTF-8, not parseable, over the
 size cap) exits 2 instead of passing: a check of part of a project must not
 read as a pass. The same exit 2 covers a missing project file, a file that is
 not a `.snxprj`, and a project whose root sheet is missing. A page or a child
-sheet that is merely absent does not stop the run; for `erc` and `bom` it
-makes the result incomplete (below).
+sheet that is merely absent does not stop the run; for `erc`, `bom`, `pdf`
+and `outjob` it makes the result incomplete (below).
 
 ### Incomplete results
 
-An `erc` or `bom` run that leaves part of the project out of its result still
-writes the report or the BOM, says each gap on standard error as before, and
-exits 1 even when nothing else failed (#4014). The last line of standard error
-says so:
+An `erc`, `bom` or `pdf` run, or an `outjob` output, that leaves part of the
+requested scope out of its result still writes the report, the BOM or the
+pages, says each gap on standard error as before, and exits 1 even when
+nothing else failed (#4014). The last line of standard error says so:
 
     ERC: incomplete result, exit 1: the ERC did not check the whole design; the lines above say what it left out
     BOM: incomplete result, exit 1: a sheet of the project was not read
+    PDF: incomplete result, exit 1: a sheet of the project was not read
+    Export Job: incomplete result, exit 1: Doc: a sheet of the project was not read
+
+The gap comes from what the run read (the sheets it did not read, the scope's
+netlist), never from the text of a warning, and a direct command and an
+`outjob` output of the same kind compute it the same way. A write that fails
+still exits 2.
 
 `erc` has a gap when the run leaves a check out:
 
@@ -152,6 +162,25 @@ bodies (it was read; the BOM's rows come from the placed parts, and Validate
 does not count it either), and a library `bom` cannot read (its parts stay in
 the BOM with their quantities; only price, lifecycle and library name are
 blank, as in the app with that library closed).
+
+`pdf` has one gap, `a sheet of the project was not read`: a child sheet or
+declared page that is not there, a declared page outside the project folder,
+or a child reference that escapes its folder, so its pages are not printed.
+The gap is judged on the pages asked for: `--pages current` prints the root
+alone, which a missing child cannot be part of, so it exits 0; a page list
+or range fails closed, as a page number may have moved with the missing
+sheet. A placed image left out, a timing diagram that did not draw and a
+glyph with no font are warnings, not gaps.
+
+An `outjob` output has the gaps of its direct command: a `schematic_pdf` or
+`schematic_png` output those of `pdf` (an Export Job prints every page), a
+`bom` output those of `bom` (the job's BOM writes no computed column). A
+netlist with a hole is refused as before, and a board output is made from the
+saved board, not the sheets. The run exits 1 when any output it made has a
+gap, even when the others are whole; the last line names each output and its
+gaps. An output the profile does not tick, a disabled output and the job's
+variant are not asked for and are no gap. With Validate on, an unread sheet
+is an ERC error (#3887), so the run stops at Validate as before.
 
 ## `erc`
 
@@ -296,7 +325,8 @@ What the app takes from its own state is fixed here, so a run does not depend
 on a machine: the default theme's palette, 300 DPI, no remembered page setup,
 no watermark and no layer choice. A timing diagram that does not read prints
 greyed, and a glyph no bundled font covers prints as an empty box; both are
-said on standard error.
+said on standard error. A PDF short of a sheet is written and exits 1 (see
+"Incomplete results").
 
 ## `netlist`
 
@@ -425,6 +455,9 @@ What it refuses, with nothing written:
 `--format json` prints the `JobReport` the app answers `run_output_job` with
 (job, folder, variant, outputs with their files, skipped, warnings, profile,
 checks, zip); `text` prints the same as lines. Notes go to standard error.
+A run whose outputs are all written and one of them is incomplete exits 1,
+with the report on standard output and the `Export Job: incomplete result,
+exit 1: ...` line last on standard error (see "Incomplete results").
 
 ### Runs at the same time
 
@@ -612,7 +645,7 @@ jobs:
       - name: Build signex-batch
         run: cargo build --release -p signex-batch
 
-      # Exit 1 fails the job on an unwaived ERC error.
+      # Exit 1 fails the job on an unwaived ERC error or an incomplete result.
       - name: ERC
         run: |
           mkdir -p out
