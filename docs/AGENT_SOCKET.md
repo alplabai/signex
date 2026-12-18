@@ -922,9 +922,12 @@ channel), `place_component` (also inside `apply_edits`), `change_component`,
 of `query_footprint_assignments`, and the library sweeps of `check_drc`,
 `query_part_heights` and the DRC fixes. A library outside the project, and a
 library that does not exist, get one refusal: "library `X` is not a library of
-the document's project". The window and the headless CLI keep every open
-library (#3571). A relative library path is read only against that project's
-folder; with no project in scope nothing is looked up (#4048).
+the document's project". The window keeps every open library (#3571). On the
+channel a relative library path is read only against that project's folder;
+with no project in scope nothing is looked up (#4048). The headless CLI names
+any open library by its id or absolute path, and reads a relative path only
+against the project or sheet the run was started on ([CLI.md](CLI.md),
+"Library rows").
 
 The reads that take a whole library set use the same scope: `search_parts`
 (which takes `document`, needed on the channel), the prices of `query_bom`,

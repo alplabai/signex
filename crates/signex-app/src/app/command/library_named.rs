@@ -78,10 +78,15 @@ fn open_library_requested<'app>(
 }
 
 /// What a relative library path is read against (#4048): the project
-/// `document` names, or the folder of a loose sheet it names; without
-/// `document`, the edited sheet's project (a loose sheet's folder), else,
-/// with no sheet edited, the only open project.
-fn library_base<'app>(app: &'app Signex, document: Option<&DocumentTarget>) -> Base<'app> {
+/// `document` names, or the folder of a loose sheet it names. Without
+/// `document`: in a headless run the file it was started on, `run`, whichever
+/// sheet is edited; else the edited sheet's project (a loose sheet's folder),
+/// else, with no sheet edited, the only open project.
+fn library_base<'app>(
+    app: &'app Signex,
+    document: Option<&DocumentTarget>,
+    run: Option<&Path>,
+) -> Base<'app> {
     let docs = &app.document_state;
     if let Some(target) = document {
         if let Ok(project) = app.project_named(target) {
@@ -94,6 +99,9 @@ fn library_base<'app>(app: &'app Signex, document: Option<&DocumentTarget>) -> B
             .and_then(|path| path.parent().map(Path::to_path_buf))
             .map_or(Base::Nowhere, Base::Folder);
     }
+    if let Some(run) = run {
+        return run_base(app, run);
+    }
     match (docs.edit_path(), docs.projects.as_slice()) {
         (Some(path), _) => match docs.document_project(path) {
             Some(project) => Base::Project(project),
@@ -103,6 +111,19 @@ fn library_base<'app>(app: &'app Signex, document: Option<&DocumentTarget>) -> B
         },
         (None, [only]) => Base::Project(only),
         (None, _) => Base::Nowhere,
+    }
+}
+
+/// The base a headless run started on `run` gives: that project, or the folder
+/// of a loose sheet.
+fn run_base<'app>(app: &'app Signex, run: &Path) -> Base<'app> {
+    let started = lexically_normalize(run);
+    let mut projects = app.document_state.projects.iter();
+    match projects.find(|project| lexically_normalize(&project.path) == started) {
+        Some(project) => Base::Project(project),
+        None => run
+            .parent()
+            .map_or(Base::Nowhere, |home| Base::Folder(home.to_path_buf())),
     }
 }
 
@@ -129,9 +150,18 @@ fn library_base_in_scope(app: &Signex, base: &Base<'_>, args: Option<&CommandArg
     }
 }
 
-/// The plain refusal: it tells nothing of a project outside the run's scope.
-fn not_open(named: &str) -> String {
-    format!("library `{named}` is not open")
+/// The refusal of a relative path read against a base out of scope. It looks
+/// nothing up, so it tells nothing of what that base holds. In a headless run
+/// the library may well be open, so it does not say that it is not (#4048).
+fn out_of_scope(named: &str, on_channel: bool) -> String {
+    if on_channel {
+        return format!("library `{named}` is not open");
+    }
+    format!(
+        "library `{named}` is not a library of the run's project; a relative path names only a \
+         library of the project or sheet the run was started on, so name an open library by its \
+         id or the absolute path of its .snxlib"
+    )
 }
 
 fn open_library_named<'app>(
@@ -150,13 +180,17 @@ fn open_library_named<'app>(
             .find(|lib| lib.library_id == id)
             .ok_or_else(|| not_open_reason(named, true, None, &|_: &Path| false));
     }
-    let base = library_base(app, document);
-    let in_scope = library_base_in_scope(app, &base, args);
     let relative = !Path::new(named).is_absolute();
+    let on_channel = agent_channel_scope(app, args).is_some();
+    // An absolute path takes only its case rule and its reason from the base,
+    // so the run's file does not move it.
+    let run = (app.agent.run_project.as_deref()).filter(|_| relative && !on_channel);
+    let base = library_base(app, document, run);
+    let in_scope = library_base_in_scope(app, &base, args);
     // A relative path is read against an out-of-scope base never, and the
     // refusal tells nothing of it (#4048).
     if relative && !in_scope {
-        return Err(not_open(named));
+        return Err(out_of_scope(named, on_channel));
     }
     let project = base.project();
     let fold = fold_of(project);

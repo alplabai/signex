@@ -3634,17 +3634,18 @@ holds them: no file is read and no library server is reached. `library`
 names it as `place_component` does (its id, or the path of its `.snxlib`).
 A relative path, such as the one the project file lists, is read against the
 folder of the project `document` names (a sheet's project, or the project
-itself), or the folder of a loose sheet it names; without `document`, against
-the edited sheet's project (a loose sheet's own folder), or, before any sheet
-is opened, the only open project (#4048). The library row commands below take
-no `document`, so they read a relative path the second way. A path that names
-no open library is refused saying whether that project declares it. The
-run's scope comes first, for a relative path only: a headless run reads one
-against the project it was started on, or a loose sheet's folder inside the
-folder of the file it was started on, and nothing else. A relative path read
-against any other project it opened (or a loose sheet elsewhere) is refused
-with only "library `X` is not open", and nothing of that project is looked up
-or told. An id or an absolute path still names any open library. On the agent
+itself), or the folder of a loose sheet it names. Without `document`, a
+headless run reads it against the project it was started on (a loose sheet's
+own folder), whichever sheet is edited; the window reads it against the edited
+sheet's project (a loose sheet's own folder), or, with no sheet open, the only
+open project (#4048). The library row commands below take no `document`, so
+they read a relative path the second way. A path that names no open library is
+refused saying whether that project declares it. In a headless run a `document`
+in any other project it opened, or a loose sheet outside the folder of the file
+it was started on, is out of scope for a relative path: the refusal says
+"library `X` is not a library of the run's project", and nothing of the other
+project is looked up or told. An id or an absolute path still names any open
+library; the scope is not an access limit. On the agent
 channel the base is the request's scoping project alone (see
 [AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 Without `part` or `text` every row is listed, table by table in name order;
