@@ -1038,6 +1038,31 @@ mod tests {
         assert_eq!(saves.failure(Path::new("b.snxsym")), Some("disk full"));
     }
 
+    /// #3835: an agent's ask stays on the follow-up a later ask of the same
+    /// editor coalesces into, and only a new fact counts as a change.
+    #[test]
+    fn an_agents_follow_up_stays_the_agents_when_the_person_asks_again() {
+        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let path = PathBuf::from("a.snxfpt");
+        assert!(saves.queue_follow_up_asked(path.clone(), 1, false));
+        assert!(
+            saves.queue_follow_up_asked(path.clone(), 1, true),
+            "the agent's ask is new: a change"
+        );
+        assert!(
+            !saves.queue_follow_up_asked(path.clone(), 1, false),
+            "the person's repeat changes nothing"
+        );
+        assert_eq!(
+            saves.take_asked_follow_ups(&path),
+            vec![FollowUp {
+                path,
+                generation: 1,
+                agent_asked: true,
+            }]
+        );
+    }
+
     #[test]
     fn the_barrier_waits_for_an_unfinished_job() {
         let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));

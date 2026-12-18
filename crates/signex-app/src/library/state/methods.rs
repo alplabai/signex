@@ -357,7 +357,7 @@ impl LibraryState {
     /// file name sorts first by raw bytes: the order `enclosing_library_file`
     /// (the write lock's pick) uses, so both name one library. A nested library
     /// that is not open is invisible here; the worker settles it from disk and
-    /// reports the library it wrote through (`SaveLibrary::resolve`, #1972).
+    /// reports the library it wrote through (`SaveLibrary::locate`, #1972).
     pub fn write_target_library(&self, path: &Path, fold: CaseFold) -> Option<&OpenLibrary> {
         self.deepest_libraries(path, fold)
             .into_iter()
