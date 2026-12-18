@@ -103,112 +103,14 @@ impl Signex {
         menu_row: Option<Element<'a, Message>>,
         tokens: &signex_types::theme::ThemeTokens,
     ) -> Element<'a, Message> {
-        let theme_id = self.ui_state.effective_theme_id();
-        let r = resolve(tokens);
-        let ink3 = r.ink3;
-        let palette = buttons::Palette {
-            theme_id,
-            text: ink3,
-            hover: ti(tokens.hover),
-            close_hover: Color::from_rgba(0.78, 0.22, 0.22, 1.0),
-            graphite: true,
-        };
-        let layout = self.window_controls_layout();
-        let fullscreen = self.ui_state.main_window_is_fullscreen();
-        let leading_controls = buttons::leading(&layout, palette, fullscreen);
-        let trailing_controls = buttons::trailing(&layout, palette);
-
-        let menu_padded = menu_row.map(|row| {
-            container(row).padding(iced::Padding {
-                left: 10.0,
-                ..iced::Padding::ZERO
-            })
-        });
-        let hint = self.palette_key_hint();
-        // Mockup row 4: the unsaved pill sits just left of the theme toggle.
-        // Measured once: the slot counts its room, so the field stays clear.
-        let pill = self.unsaved_pill_size();
-        let slot = self.search_slot_beside(pill);
-        let search_btn = matches!(slot, SearchSlot::Button { .. })
-            .then(|| search_button(tokens, &self.ui_state.i18n, theme_id, &hint, ink3));
-
-        let drag_zone = || -> Element<'static, Message> {
-            mouse_area(
-                container(Space::new())
-                    .width(Length::Fill)
-                    .height(Length::Fill),
-            )
-            .on_press(Message::Window(WindowMsg::StartMainWindowDrag))
-            .on_double_click(Message::Window(WindowMsg::ToggleMaximizeMainWindow))
-            .boxed()
-        };
-        let dark = is_dark(tokens.toolbar_bg);
-        let toggle = theme_toggle(
-            tokens,
-            &self.ui_state.i18n,
-            theme_id.light_dark_counterpart(),
-            dark,
-            ink3,
-        );
-        let mut cluster_row = row![].align_y(Alignment::Center);
-        if let Some(search_btn) = search_btn {
-            cluster_row = cluster_row
-                .push(search_btn)
-                .push(Space::new().width(SEARCH_BUTTON_GAP).boxed());
-        }
-        if let Some(pill) = unsaved_pill::unsaved_pill(tokens, &self.ui_state.i18n, pill) {
-            cluster_row = cluster_row
-                .push(pill)
-                .push(Space::new().width(unsaved_pill::PILL_GAP).boxed());
-        }
-        cluster_row = cluster_row.push(toggle);
-        // Extension items sit after the toggle, before the window controls.
-        if let Some(items) = self.title_bar_items_row(ink3) {
-            cluster_row = cluster_row.push(items);
-        }
-        let cluster = container(cluster_row).padding(iced::Padding {
-            right: CLUSTER_PAD,
-            ..iced::Padding::ZERO
-        });
-
-        // The roots sit in the row, so the search button can never overlap
-        // them; the field floats over the drag zones at its own x.
-        let strip = row![leading_controls]
-            .push(menu_padded.boxed())
-            .push(drag_zone())
-            .push(drag_zone())
-            .push(cluster.boxed())
-            .push(trailing_controls)
-            .width(Length::Fill)
-            .align_y(Alignment::Center);
-        let mut inner = iced::widget::Stack::new().push(strip.boxed());
-        if let SearchSlot::Field { x, w } = slot {
-            let field = container(self.graphite_search_field(tokens, w, hint))
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .padding(iced::Padding {
-                    left: x,
-                    ..iced::Padding::ZERO
-                })
-                .align_y(iced::alignment::Vertical::Center);
-            inner = inner.push(field.boxed());
-        }
-        container(inner)
-            .width(Length::Fill)
-            .height(crate::menu_bar::MENU_BAR_HEIGHT)
-            .style(styles::toolbar_strip(tokens))
-            .boxed()
+        view_graphite_window_chrome(self, menu_row, tokens)
     }
 
     /// The palette's key binding as the live keymap writes it, empty when
     /// nothing binds it. The key cap and the search button's tooltip name it,
     /// so they never promise a chord the keymap does not have.
     fn palette_key_hint(&self) -> String {
-        self.ui_state.active_keymap.shortcut_label_preferring(
-            "open_command_palette",
-            "Ctrl+K",
-            &self.ui_state.i18n,
-        )
+        palette_key_hint(self)
     }
 
     /// The command-palette field: icon, input and a key cap, on the `field`
@@ -221,73 +123,196 @@ impl Signex {
         width: f32,
         hint: String,
     ) -> Element<'a, Message> {
-        let r = resolve(tokens);
-        let (ink, ink4) = (ti(tokens.text), r.ink4);
-        // The glyph is as tall as title text (13 px at the default base).
-        let icon = styles::tinted_glyph(
-            crate::icons::icon_chrome_search(self.ui_state.effective_theme_id()),
-            TS.title,
-            ink4,
-        );
-        let palette = &self.ui_state.command_palette;
-        let open_here = palette.open && palette.window.is_none();
-        let query: &'a str = if palette.window.is_none() {
-            &palette.query
-        } else {
-            ""
-        };
-        let input = text_input(
-            t!(self.ui_state.i18n, ids::MENU_BAR_SEARCH_PLACEHOLDER),
-            query,
-        )
-        .id(crate::app::command_palette::COMMAND_PALETTE_INPUT_ID.clone())
-        .on_input(|q| Message::CommandPalette(CommandPaletteMsg::QueryChanged(q)))
-        .on_submit(Message::CommandPalette(CommandPaletteMsg::ExecuteSelected))
-        .padding(iced::Padding::ZERO)
-        .size(TS.dense)
-        .width(Length::Fill)
-        .style(move |_: &iced::Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..ink },
-        });
-        let mut content = row![icon, input].spacing(SP.l).align_y(Alignment::Center);
-        let cap_label = if open_here {
-            Some(signex_widgets::Label::from(t!(
-                self.ui_state.i18n,
-                shortcut_ids::PALETTE_KEY_ESC
-            )))
-        } else if hint.is_empty() {
-            None
-        } else {
-            // raw: the key chord, already rendered for the locale by the keymap.
-            Some(raw(hint))
-        };
-        if let Some(label) = cap_label {
-            let cap = container(text(label).size(TS.caption).font(
-                crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT),
-            ))
-            .padding(crate::kit::inset::horizontal(SP.m))
-            .height(KEY_CAP_H)
-            .align_y(iced::alignment::Vertical::Center)
-            .style(styles::key_cap(tokens));
-            content = content.push(cap.boxed());
-        }
-        container(content)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: 6.0,
-                bottom: 0.0,
-                left: 10.0,
-            })
-            .width(width)
-            .height(ChromeMetrics::DEFAULT.field)
-            .align_y(iced::alignment::Vertical::Center)
-            .style(styles::field(tokens, open_here))
-            .boxed()
+        graphite_search_field(self, tokens, width, hint)
     }
+}
+
+fn view_graphite_window_chrome<'a>(
+    app: &'a Signex,
+    menu_row: Option<Element<'a, Message>>,
+    tokens: &signex_types::theme::ThemeTokens,
+) -> Element<'a, Message> {
+    let theme_id = app.ui_state.effective_theme_id();
+    let r = resolve(tokens);
+    let ink3 = r.ink3;
+    let palette = buttons::Palette {
+        theme_id,
+        text: ink3,
+        hover: ti(tokens.hover),
+        close_hover: Color::from_rgba(0.78, 0.22, 0.22, 1.0),
+        graphite: true,
+    };
+    let layout = app.window_controls_layout();
+    let fullscreen = app.ui_state.main_window_is_fullscreen();
+    let leading_controls = buttons::leading(&layout, palette, fullscreen);
+    let trailing_controls = buttons::trailing(&layout, palette);
+
+    let menu_padded = menu_row.map(|row| {
+        container(row).padding(iced::Padding {
+            left: 10.0,
+            ..iced::Padding::ZERO
+        })
+    });
+    let hint = app.palette_key_hint();
+    // Mockup row 4: the unsaved pill sits just left of the theme toggle.
+    // Measured once: the slot counts its room, so the field stays clear.
+    let pill = app.unsaved_pill_size();
+    let slot = app.search_slot_beside(pill);
+    let search_btn = matches!(slot, SearchSlot::Button { .. })
+        .then(|| search_button(tokens, &app.ui_state.i18n, theme_id, &hint, ink3));
+
+    let drag_zone = || -> Element<'static, Message> {
+        mouse_area(
+            container(Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .on_press(Message::Window(WindowMsg::StartMainWindowDrag))
+        .on_double_click(Message::Window(WindowMsg::ToggleMaximizeMainWindow))
+        .boxed()
+    };
+    let dark = is_dark(tokens.toolbar_bg);
+    let toggle = theme_toggle(
+        tokens,
+        &app.ui_state.i18n,
+        theme_id.light_dark_counterpart(),
+        dark,
+        ink3,
+    );
+    let mut cluster_row = row![].align_y(Alignment::Center);
+    if let Some(search_btn) = search_btn {
+        cluster_row = cluster_row
+            .push(search_btn)
+            .push(Space::new().width(SEARCH_BUTTON_GAP).boxed());
+    }
+    if let Some(pill) = unsaved_pill::unsaved_pill(tokens, &app.ui_state.i18n, pill) {
+        cluster_row = cluster_row
+            .push(pill)
+            .push(Space::new().width(unsaved_pill::PILL_GAP).boxed());
+    }
+    cluster_row = cluster_row.push(toggle);
+    // Extension items sit after the toggle, before the window controls.
+    if let Some(items) = app.title_bar_items_row(ink3) {
+        cluster_row = cluster_row.push(items);
+    }
+    let cluster = container(cluster_row).padding(iced::Padding {
+        right: CLUSTER_PAD,
+        ..iced::Padding::ZERO
+    });
+
+    // The roots sit in the row, so the search button can never overlap
+    // them; the field floats over the drag zones at its own x.
+    let strip = row![leading_controls]
+        .push(menu_padded.boxed())
+        .push(drag_zone())
+        .push(drag_zone())
+        .push(cluster.boxed())
+        .push(trailing_controls)
+        .width(Length::Fill)
+        .align_y(Alignment::Center);
+    let mut inner = iced::widget::Stack::new().push(strip.boxed());
+    if let SearchSlot::Field { x, w } = slot {
+        let field = container(app.graphite_search_field(tokens, w, hint))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(iced::Padding {
+                left: x,
+                ..iced::Padding::ZERO
+            })
+            .align_y(iced::alignment::Vertical::Center);
+        inner = inner.push(field.boxed());
+    }
+    container(inner)
+        .width(Length::Fill)
+        .height(crate::menu_bar::MENU_BAR_HEIGHT)
+        .style(styles::toolbar_strip(tokens))
+        .boxed()
+}
+
+fn palette_key_hint(app: &Signex) -> String {
+    app.ui_state.active_keymap.shortcut_label_preferring(
+        "open_command_palette",
+        "Ctrl+K",
+        &app.ui_state.i18n,
+    )
+}
+
+fn graphite_search_field<'a>(
+    app: &'a Signex,
+    tokens: &signex_types::theme::ThemeTokens,
+    width: f32,
+    hint: String,
+) -> Element<'a, Message> {
+    let r = resolve(tokens);
+    let (ink, ink4) = (ti(tokens.text), r.ink4);
+    // The glyph is as tall as title text (13 px at the default base).
+    let icon = styles::tinted_glyph(
+        crate::icons::icon_chrome_search(app.ui_state.effective_theme_id()),
+        TS.title,
+        ink4,
+    );
+    let palette = &app.ui_state.command_palette;
+    let open_here = palette.open && palette.window.is_none();
+    let query: &'a str = if palette.window.is_none() {
+        &palette.query
+    } else {
+        ""
+    };
+    let input = text_input(
+        t!(app.ui_state.i18n, ids::MENU_BAR_SEARCH_PLACEHOLDER),
+        query,
+    )
+    .id(crate::app::command_palette::COMMAND_PALETTE_INPUT_ID.clone())
+    .on_input(|q| Message::CommandPalette(CommandPaletteMsg::QueryChanged(q)))
+    .on_submit(Message::CommandPalette(CommandPaletteMsg::ExecuteSelected))
+    .padding(iced::Padding::ZERO)
+    .size(TS.dense)
+    .width(Length::Fill)
+    .style(move |_: &iced::Theme, _| text_input::Style {
+        background: Background::Color(Color::TRANSPARENT),
+        border: Border::default(),
+        placeholder: ink4,
+        value: ink,
+        selection: Color { a: 0.4, ..ink },
+    });
+    let mut content = row![icon, input].spacing(SP.l).align_y(Alignment::Center);
+    let cap_label = if open_here {
+        Some(signex_widgets::Label::from(t!(
+            app.ui_state.i18n,
+            shortcut_ids::PALETTE_KEY_ESC
+        )))
+    } else if hint.is_empty() {
+        None
+    } else {
+        // raw: the key chord, already rendered for the locale by the keymap.
+        Some(raw(hint))
+    };
+    if let Some(label) = cap_label {
+        let cap = container(
+            text(label)
+                .size(TS.caption)
+                .font(crate::fonts::iced_font_for_family(
+                    crate::fonts::CHROME_MONO_FONT,
+                )),
+        )
+        .padding(crate::kit::inset::horizontal(SP.m))
+        .height(KEY_CAP_H)
+        .align_y(iced::alignment::Vertical::Center)
+        .style(styles::key_cap(tokens));
+        content = content.push(cap.boxed());
+    }
+    container(content)
+        .padding(iced::Padding {
+            top: 0.0,
+            right: 6.0,
+            bottom: 0.0,
+            left: 10.0,
+        })
+        .width(width)
+        .height(ChromeMetrics::DEFAULT.field)
+        .align_y(iced::alignment::Vertical::Center)
+        .style(styles::field(tokens, open_here))
+        .boxed()
 }
 
 /// The square search button a narrow window shows instead of the field:

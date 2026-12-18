@@ -513,3 +513,64 @@ fn a_body_rule_with_validate_off_reads_no_model_and_still_writes() {
     assert!(!files_of(&json(&outcome)).is_empty());
     assert!(files.asked_models().is_empty());
 }
+
+const FAILED_POUR: u128 = 0x4012;
+
+/// [`bare_board`] with a pour hatched finer than the fill draws: its fill
+/// fails with the reason `hatch` (#4012, #4013).
+fn failed_pour_board() -> PcbBoard {
+    let mut board = bare_board();
+    board.zones = vec![
+        serde_json::from_value(json!({
+            "uuid": Uuid::from_u128(FAILED_POUR), "net": 0, "layer": "TopCopper",
+            "fill_type": "pour", "fill_mode": "hatched",
+            "hatch_width": 0.000_001, "hatch_gap": 0.000_001,
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": 9.0, "y": 9.0}],
+        }))
+        .expect("a pour"),
+    ];
+    board
+}
+
+/// #4012: a Gerber output of a board with a failed fill is refused, names
+/// the pour and its reason, and writes nothing.
+#[test]
+fn a_board_with_a_failed_fill_is_refused_naming_the_pour() {
+    let files = on_board(&job_text("", &[&fab("gerber")], None), &failed_pour_board());
+
+    let outcome = run_p(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    let said = stderr(&outcome).replace(['\u{2068}', '\u{2069}'], "");
+    assert!(said.contains("Fab: "), "{said}");
+    // The pour by id, its reason in the catalog's words (#4012 review).
+    let named = format!("pour {}", Uuid::from_u128(FAILED_POUR));
+    assert!(said.contains(&named), "{said}");
+    assert!(
+        said.contains("its hatch is finer than the board geometry can draw"),
+        "{said}"
+    );
+    nothing_written(&files);
+}
+
+/// #4013: Validate's DRC over a board with a failed fill did not cover the
+/// board, an error: a job that stops on errors stops and says the pour.
+#[test]
+fn a_failed_fill_fails_validate_and_stops_the_job() {
+    let text = job_text(
+        "",
+        &[&fab("pick_and_place")],
+        Some(("\"Fab\"", "validate = true\non_errors = \"stop\"\n")),
+    );
+    let board = board_file(&failed_pour_board());
+    let files = project_with_board(&board, Some(only_drc(None))).with(JOB, text);
+
+    let outcome = run_p(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    let said = stderr(&outcome);
+    let named = format!("pour {} was not checked", Uuid::from_u128(FAILED_POUR));
+    assert!(said.contains(&named), "{said}");
+    assert!(said.contains("stopped at validate"), "{said}");
+    nothing_written(&files);
+}

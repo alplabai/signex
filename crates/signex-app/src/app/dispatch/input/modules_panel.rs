@@ -17,27 +17,31 @@ impl Signex {
         target: InputTarget,
         event: &keyboard::Event,
     ) -> Claim {
-        let state = &self.ui_state.schematic_layout.modules;
-        let shown = self.document_view.dock.is_frontmost(PanelKind::Modules);
-        if !matches!(target, InputTarget::Main)
-            || !shown
-            || !state.pointer_inside
-            || state.rename.is_some()
-        {
-            return Claim::Pass;
-        }
-        let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
-            return Claim::Pass;
-        };
-        let f2 = keyboard::Key::Named(keyboard::key::Named::F2);
-        if !modifiers.is_empty() || *key != f2 {
-            return Claim::Pass;
-        }
-        match state.picked.clone() {
-            Some(id) => Claim::consume(Message::Edit(EditMsg::Modules(ModulesMsg::RenameStarted(
-                id,
-            )))),
-            None => Claim::Pass,
-        }
+        claim_modules_panel(self, target, event)
+    }
+}
+
+fn claim_modules_panel(app: &Signex, target: InputTarget, event: &keyboard::Event) -> Claim {
+    let state = &app.ui_state.schematic_layout.modules;
+    let shown = app.document_view.dock.is_frontmost(PanelKind::Modules);
+    if !matches!(target, InputTarget::Main)
+        || !shown
+        || !state.pointer_inside
+        || state.rename.is_some()
+    {
+        return Claim::Pass;
+    }
+    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        return Claim::Pass;
+    };
+    let f2 = keyboard::Key::Named(keyboard::key::Named::F2);
+    if !modifiers.is_empty() || *key != f2 {
+        return Claim::Pass;
+    }
+    match state.picked.clone() {
+        Some(id) => Claim::consume(Message::Edit(EditMsg::Modules(ModulesMsg::RenameStarted(
+            id,
+        )))),
+        None => Claim::Pass,
     }
 }

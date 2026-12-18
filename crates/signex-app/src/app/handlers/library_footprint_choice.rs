@@ -30,41 +30,7 @@ impl Signex {
         &self,
         symbol: &signex_types::schematic::Symbol,
     ) -> Vec<FootprintChoiceItem> {
-        let Some((_, _, row)) = self.row_of_placed_symbol(symbol) else {
-            return Vec::new();
-        };
-        let bindings = row.footprint_bindings();
-        if bindings.len() < 2 {
-            return Vec::new();
-        }
-        let current = chosen_footprint(symbol).or(row.footprint_ref);
-        let mut items: Vec<FootprintChoiceItem> = bindings
-            .iter()
-            .map(|b| FootprintChoiceItem {
-                binding: lib_id_of(&b.footprint),
-                label: self.footprint_label(&b.footprint),
-                selected: Some(b.footprint) == current,
-            })
-            .collect();
-        let selected = items.iter().position(|i| i.selected);
-        match (selected, current) {
-            (None, Some(gone)) => items.push(FootprintChoiceItem {
-                binding: lib_id_of(&gone),
-                label: signex_library::NO_LONGER_OFFERED_LABEL.to_string(),
-                selected: true,
-            }),
-            (Some(at), Some(reference)) if self.footprint_typed_over(symbol, &reference) => {
-                let held = symbol.footprint.trim();
-                items[at].selected = false;
-                items.push(FootprintChoiceItem {
-                    binding: String::new(),
-                    label: format!("{held} (edited)"),
-                    selected: true,
-                });
-            }
-            _ => {}
-        }
-        items
+        footprint_choices_for(self, symbol)
     }
 
     /// Whether the part's own footprint text was typed over the footprint
@@ -75,10 +41,7 @@ impl Signex {
         symbol: &signex_types::schematic::Symbol,
         reference: &PrimitiveRef,
     ) -> bool {
-        let held = symbol.footprint.trim();
-        self.library
-            .footprint_name(reference)
-            .is_some_and(|name| !held.is_empty() && held != name)
+        footprint_typed_over(self, symbol, reference)
     }
 
     /// The library footprint the placed part is built with: the binding in
@@ -88,8 +51,7 @@ impl Signex {
         &self,
         symbol: &signex_types::schematic::Symbol,
     ) -> Option<PrimitiveRef> {
-        let (_, _, row) = self.row_of_placed_symbol(symbol)?;
-        chosen_footprint(symbol).or(row.footprint_ref)
+        bound_footprint_of(self, symbol)
     }
 
     /// Build `symbol_id` with the footprint `binding` names.
@@ -98,23 +60,7 @@ impl Signex {
         symbol_id: Uuid,
         binding: &str,
     ) -> Task<Message> {
-        let Some(doc) = self.document_state.active_engine().map(|e| e.document()) else {
-            return Task::none();
-        };
-        // The "(edited)" entry has no binding of its own: picking it is a no-op.
-        if split_lib_id(binding).is_none() || !doc.symbols.iter().any(|s| s.uuid == symbol_id) {
-            return Task::none();
-        }
-        match self.footprint_binding_commands(doc, symbol_id, binding) {
-            Ok(commands) => {
-                // An engine error is already logged by the gateway.
-                self.apply_engine_commands(commands, true, true);
-            }
-            Err(FootprintChoiceRefusal { reference, why }) => {
-                self.report_footprint_choice_failure(symbol_id, &reference, why);
-            }
-        }
-        Task::none()
+        handle_switch_footprint_choice(self, symbol_id, binding)
     }
 
     /// The commands that build the part `symbol_id` of `doc` (every placed
@@ -127,43 +73,7 @@ impl Signex {
         symbol_id: Uuid,
         binding: &str,
     ) -> Result<Vec<signex_engine::Command>, FootprintChoiceRefusal> {
-        let symbol =
-            doc.symbols
-                .iter()
-                .find(|s| s.uuid == symbol_id)
-                .ok_or(FootprintChoiceRefusal {
-                    reference: String::new(),
-                    why: "the part is no longer on its sheet",
-                })?;
-        let refuse = |why| FootprintChoiceRefusal {
-            reference: symbol.reference.clone(),
-            why,
-        };
-        let (library, footprint) =
-            split_lib_id(binding).ok_or_else(|| refuse("the footprint is not a library one"))?;
-        let chosen = PrimitiveRef::new(library, footprint);
-        let (_, _, row) = self
-            .row_of_placed_symbol(symbol)
-            .ok_or_else(|| refuse("its library row is not open"))?;
-        if !row.binds_footprint(&chosen) {
-            return Err(refuse("its row does not offer it"));
-        }
-        let is_default = row.footprint_ref == Some(chosen);
-        let name = self
-            .library
-            .footprint_name(&chosen)
-            .ok_or_else(|| refuse("the library does not list its name; refresh the library"))?;
-        let binding = (!is_default).then(|| lib_id_of(&chosen));
-        Ok(signex_engine::placed_unit_ids(doc, symbol_id)
-            .into_iter()
-            .map(
-                |symbol_id| signex_engine::Command::SetSymbolFootprintBinding {
-                    symbol_id,
-                    footprint: name.clone(),
-                    binding: binding.clone(),
-                },
-            )
-            .collect())
+        footprint_binding_commands(self, doc, symbol_id, binding)
     }
 
     /// The footprints every selected part's library row offers, in the
@@ -173,83 +83,231 @@ impl Signex {
         &self,
         items: &[signex_types::schematic::SelectedItem],
     ) -> Vec<FootprintChoiceItem> {
-        let Some(doc) = self.document_state.active_engine().map(|e| e.document()) else {
-            return Vec::new();
-        };
-        let parts = signex_engine::selected_symbols(doc, items);
-        if items.len() < 2 || parts.is_empty() {
-            return Vec::new();
-        }
-        let mut rows = parts.iter().map(|part| {
-            self.row_of_placed_symbol(part)
-                .map(|(_, _, row)| row.footprint_bindings())
-        });
-        let Some(Some(first)) = rows.next() else {
-            return Vec::new();
-        };
-        let mut common: Vec<PrimitiveRef> = first.iter().map(|b| b.footprint).collect();
-        for row in rows {
-            let Some(bindings) = row else {
-                return Vec::new();
-            };
-            common.retain(|f| bindings.iter().any(|b| b.footprint == *f));
-        }
-        common
-            .iter()
-            .map(|footprint| FootprintChoiceItem {
-                binding: lib_id_of(footprint),
-                label: self.footprint_label(footprint),
-                selected: false,
-            })
-            .collect()
+        common_footprint_choices(self, items)
     }
 
     /// Build every selected part with the footprint `binding` names, as one
     /// undo step. If any part refuses, none changes and the reason is logged.
     pub(crate) fn apply_common_footprint(&mut self, binding: &str) {
-        let items = self.interaction_state.active_canvas().selected.clone();
-        let Some(doc) = self.document_state.active_engine().map(|e| e.document()) else {
-            return;
-        };
-        let mut covered = std::collections::HashSet::new();
-        let mut commands = Vec::new();
-        for part in signex_engine::selected_symbols(doc, &items) {
-            if !covered.insert(part.uuid) {
-                continue;
-            }
-            covered.extend(signex_engine::placed_unit_ids(doc, part.uuid));
-            match self.footprint_binding_commands(doc, part.uuid, binding) {
-                Ok(part_commands) => commands.extend(part_commands),
-                Err(FootprintChoiceRefusal { reference, why }) => {
-                    self.report_footprint_choice_failure(part.uuid, &reference, why);
-                    return;
-                }
-            }
-        }
-        if !commands.is_empty() {
-            self.apply_engine_commands(commands, true, true);
-        }
+        apply_common_footprint(self, binding)
     }
 
     /// The footprint's listed name, else a short id.
     fn footprint_label(&self, reference: &PrimitiveRef) -> String {
-        self.library.footprint_name(reference).unwrap_or_else(|| {
-            let id = reference.uuid.simple().to_string();
-            format!("Footprint {}", &id[..8])
-        })
+        footprint_label(self, reference)
     }
 
     /// The Messages line names the active sheet, and the part while it is
     /// still there for Show to select (mockup row 86).
     fn report_footprint_choice_failure(&self, symbol_id: Uuid, reference: &str, detail: &str) {
-        let line = format!("Could not switch {reference} to another footprint: {detail}.");
-        match self.document_state.active_path.clone() {
-            Some(sheet) => {
-                let object = self.placed_part_item(&sheet, symbol_id);
-                crate::diagnostics::log_warning_at(line, sheet, object);
-            }
-            None => crate::diagnostics::log_warning(line),
+        report_footprint_choice_failure(self, symbol_id, reference, detail)
+    }
+}
+
+fn footprint_choices_for(
+    app: &Signex,
+    symbol: &signex_types::schematic::Symbol,
+) -> Vec<FootprintChoiceItem> {
+    let Some((_, _, row)) = app.row_of_placed_symbol(symbol) else {
+        return Vec::new();
+    };
+    let bindings = row.footprint_bindings();
+    if bindings.len() < 2 {
+        return Vec::new();
+    }
+    let current = chosen_footprint(symbol).or(row.footprint_ref);
+    let mut items: Vec<FootprintChoiceItem> = bindings
+        .iter()
+        .map(|b| FootprintChoiceItem {
+            binding: lib_id_of(&b.footprint),
+            label: app.footprint_label(&b.footprint),
+            selected: Some(b.footprint) == current,
+        })
+        .collect();
+    let selected = items.iter().position(|i| i.selected);
+    match (selected, current) {
+        (None, Some(gone)) => items.push(FootprintChoiceItem {
+            binding: lib_id_of(&gone),
+            label: signex_library::NO_LONGER_OFFERED_LABEL.to_string(),
+            selected: true,
+        }),
+        (Some(at), Some(reference)) if app.footprint_typed_over(symbol, &reference) => {
+            let held = symbol.footprint.trim();
+            items[at].selected = false;
+            items.push(FootprintChoiceItem {
+                binding: String::new(),
+                label: format!("{held} (edited)"),
+                selected: true,
+            });
         }
+        _ => {}
+    }
+    items
+}
+
+fn footprint_typed_over(
+    app: &Signex,
+    symbol: &signex_types::schematic::Symbol,
+    reference: &PrimitiveRef,
+) -> bool {
+    let held = symbol.footprint.trim();
+    app.library
+        .footprint_name(reference)
+        .is_some_and(|name| !held.is_empty() && held != name)
+}
+
+fn bound_footprint_of(
+    app: &Signex,
+    symbol: &signex_types::schematic::Symbol,
+) -> Option<PrimitiveRef> {
+    let (_, _, row) = app.row_of_placed_symbol(symbol)?;
+    chosen_footprint(symbol).or(row.footprint_ref)
+}
+
+fn handle_switch_footprint_choice(
+    app: &mut Signex,
+    symbol_id: Uuid,
+    binding: &str,
+) -> Task<Message> {
+    let Some(doc) = app.document_state.active_engine().map(|e| e.document()) else {
+        return Task::none();
+    };
+    // The "(edited)" entry has no binding of its own: picking it is a no-op.
+    if split_lib_id(binding).is_none() || !doc.symbols.iter().any(|s| s.uuid == symbol_id) {
+        return Task::none();
+    }
+    match app.footprint_binding_commands(doc, symbol_id, binding) {
+        Ok(commands) => {
+            // An engine error is already logged by the gateway.
+            app.apply_engine_commands(commands, true, true);
+        }
+        Err(FootprintChoiceRefusal { reference, why }) => {
+            app.report_footprint_choice_failure(symbol_id, &reference, why);
+        }
+    }
+    Task::none()
+}
+
+fn footprint_binding_commands(
+    app: &Signex,
+    doc: &signex_types::schematic::SchematicSheet,
+    symbol_id: Uuid,
+    binding: &str,
+) -> Result<Vec<signex_engine::Command>, FootprintChoiceRefusal> {
+    let symbol =
+        doc.symbols
+            .iter()
+            .find(|s| s.uuid == symbol_id)
+            .ok_or(FootprintChoiceRefusal {
+                reference: String::new(),
+                why: "the part is no longer on its sheet",
+            })?;
+    let refuse = |why| FootprintChoiceRefusal {
+        reference: symbol.reference.clone(),
+        why,
+    };
+    let (library, footprint) =
+        split_lib_id(binding).ok_or_else(|| refuse("the footprint is not a library one"))?;
+    let chosen = PrimitiveRef::new(library, footprint);
+    let (_, _, row) = app
+        .row_of_placed_symbol(symbol)
+        .ok_or_else(|| refuse("its library row is not open"))?;
+    if !row.binds_footprint(&chosen) {
+        return Err(refuse("its row does not offer it"));
+    }
+    let is_default = row.footprint_ref == Some(chosen);
+    let name = app
+        .library
+        .footprint_name(&chosen)
+        .ok_or_else(|| refuse("the library does not list its name; refresh the library"))?;
+    let binding = (!is_default).then(|| lib_id_of(&chosen));
+    Ok(signex_engine::placed_unit_ids(doc, symbol_id)
+        .into_iter()
+        .map(
+            |symbol_id| signex_engine::Command::SetSymbolFootprintBinding {
+                symbol_id,
+                footprint: name.clone(),
+                binding: binding.clone(),
+            },
+        )
+        .collect())
+}
+
+fn common_footprint_choices(
+    app: &Signex,
+    items: &[signex_types::schematic::SelectedItem],
+) -> Vec<FootprintChoiceItem> {
+    let Some(doc) = app.document_state.active_engine().map(|e| e.document()) else {
+        return Vec::new();
+    };
+    let parts = signex_engine::selected_symbols(doc, items);
+    if items.len() < 2 || parts.is_empty() {
+        return Vec::new();
+    }
+    let mut rows = parts.iter().map(|part| {
+        app.row_of_placed_symbol(part)
+            .map(|(_, _, row)| row.footprint_bindings())
+    });
+    let Some(Some(first)) = rows.next() else {
+        return Vec::new();
+    };
+    let mut common: Vec<PrimitiveRef> = first.iter().map(|b| b.footprint).collect();
+    for row in rows {
+        let Some(bindings) = row else {
+            return Vec::new();
+        };
+        common.retain(|f| bindings.iter().any(|b| b.footprint == *f));
+    }
+    common
+        .iter()
+        .map(|footprint| FootprintChoiceItem {
+            binding: lib_id_of(footprint),
+            label: app.footprint_label(footprint),
+            selected: false,
+        })
+        .collect()
+}
+
+fn apply_common_footprint(app: &mut Signex, binding: &str) {
+    let items = app.interaction_state.active_canvas().selected.clone();
+    let Some(doc) = app.document_state.active_engine().map(|e| e.document()) else {
+        return;
+    };
+    let mut covered = std::collections::HashSet::new();
+    let mut commands = Vec::new();
+    for part in signex_engine::selected_symbols(doc, &items) {
+        if !covered.insert(part.uuid) {
+            continue;
+        }
+        covered.extend(signex_engine::placed_unit_ids(doc, part.uuid));
+        match app.footprint_binding_commands(doc, part.uuid, binding) {
+            Ok(part_commands) => commands.extend(part_commands),
+            Err(FootprintChoiceRefusal { reference, why }) => {
+                app.report_footprint_choice_failure(part.uuid, &reference, why);
+                return;
+            }
+        }
+    }
+    if !commands.is_empty() {
+        app.apply_engine_commands(commands, true, true);
+    }
+}
+
+fn footprint_label(app: &Signex, reference: &PrimitiveRef) -> String {
+    app.library.footprint_name(reference).unwrap_or_else(|| {
+        let id = reference.uuid.simple().to_string();
+        format!("Footprint {}", &id[..8])
+    })
+}
+
+fn report_footprint_choice_failure(app: &Signex, symbol_id: Uuid, reference: &str, detail: &str) {
+    let line = format!("Could not switch {reference} to another footprint: {detail}.");
+    match app.document_state.active_path.clone() {
+        Some(sheet) => {
+            let object = app.placed_part_item(&sheet, symbol_id);
+            crate::diagnostics::log_warning_at(line, sheet, object);
+        }
+        None => crate::diagnostics::log_warning(line),
     }
 }
 

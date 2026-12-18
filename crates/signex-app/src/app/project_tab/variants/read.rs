@@ -87,51 +87,7 @@ impl Signex {
         project_id: ProjectId,
         force: bool,
     ) -> Task<Message> {
-        let epoch = self.document_state.sheet_content_epoch;
-        let shown = self.variant_manager_is_open(project_id);
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return Task::none();
-        };
-        let current = self
-            .document_view
-            .project_tabs
-            .get(&project_id)
-            .is_none_or(|tab| {
-                !shown
-                    || tab.variant_parts.as_deref().is_some_and(|parts| {
-                        parts
-                            .as_ref()
-                            .is_ok_and(|matrix| super::read_holds(tab, matrix, project, epoch))
-                    })
-            });
-        if current && !force {
-            return Task::none();
-        }
-        let inputs = PartsReadInputs::of(project);
-        let read = self.parts_read_of(project);
-        let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) else {
-            return Task::none();
-        };
-        tab.variant_parts_inputs = Some(inputs);
-        tab.variant_parts_generation += 1;
-        tab.variant_parts_reading = true;
-        let generation = tab.variant_parts_generation;
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || read_parts(read))
-                    .await
-                    .map_err(|error| PartsReadError::Interrupted(error.to_string()))
-                    .and_then(|parts| parts)
-            },
-            move |parts| {
-                tab_message(ProjectTabMsg::VariantPartsRead {
-                    project_id,
-                    generation,
-                    epoch,
-                    parts: Arc::new(parts),
-                })
-            },
-        )
+        read_variant_parts(self, project_id, force)
     }
 
     /// A parts read landed: keep it when it is the newest one started. A
@@ -144,16 +100,7 @@ impl Signex {
         epoch: u64,
         parts: Arc<Result<VariantMatrix, PartsReadError>>,
     ) {
-        let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) else {
-            return;
-        };
-        if tab.variant_parts_generation != generation {
-            return;
-        }
-        tab.variant_parts = Some(parts);
-        tab.variant_parts_epoch = epoch;
-        tab.variant_parts_reading = false;
-        self.refresh_board_not_fitted();
+        install_variant_parts(self, project_id, generation, epoch, parts)
     }
 
     /// The project's parts as the Variant Manager reads them, read now: the
@@ -168,20 +115,91 @@ impl Signex {
 
     /// What a parts read of `project` needs, captured from memory.
     fn parts_read_of(&self, project: &crate::app::state::LoadedProject) -> PartsRead {
-        let mut metadata = export_metadata_with(Some(project), &HashMap::new());
-        // The clock and file times the computed tokens print, as the BOM
-        // export reads them.
-        metadata.document_facts = self.document_state.times.facts();
-        PartsRead {
-            open: open_sheets_snapshot(&self.document_state),
-            pages: project_pages(Some(project)),
-            root: project_root_sheet_path(project),
-            dir: project.dir().to_path_buf(),
-            fold: crate::app::state::project_case::fold_of(Some(project)),
-            variants: project.data.variant_definitions.clone(),
-            metadata,
-            naming: SavedChannelNaming::of(&project.data),
-        }
+        parts_read_of(self, project)
+    }
+}
+
+fn read_variant_parts(app: &mut Signex, project_id: ProjectId, force: bool) -> Task<Message> {
+    let epoch = app.document_state.sheet_content_epoch;
+    let shown = app.variant_manager_is_open(project_id);
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return Task::none();
+    };
+    let current = app
+        .document_view
+        .project_tabs
+        .get(&project_id)
+        .is_none_or(|tab| {
+            !shown
+                || tab.variant_parts.as_deref().is_some_and(|parts| {
+                    parts
+                        .as_ref()
+                        .is_ok_and(|matrix| super::read_holds(tab, matrix, project, epoch))
+                })
+        });
+    if current && !force {
+        return Task::none();
+    }
+    let inputs = PartsReadInputs::of(project);
+    let read = app.parts_read_of(project);
+    let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) else {
+        return Task::none();
+    };
+    tab.variant_parts_inputs = Some(inputs);
+    tab.variant_parts_generation += 1;
+    tab.variant_parts_reading = true;
+    let generation = tab.variant_parts_generation;
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || read_parts(read))
+                .await
+                .map_err(|error| PartsReadError::Interrupted(error.to_string()))
+                .and_then(|parts| parts)
+        },
+        move |parts| {
+            tab_message(ProjectTabMsg::VariantPartsRead {
+                project_id,
+                generation,
+                epoch,
+                parts: Arc::new(parts),
+            })
+        },
+    )
+}
+
+fn install_variant_parts(
+    app: &mut Signex,
+    project_id: ProjectId,
+    generation: u64,
+    epoch: u64,
+    parts: Arc<Result<VariantMatrix, PartsReadError>>,
+) {
+    let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) else {
+        return;
+    };
+    if tab.variant_parts_generation != generation {
+        return;
+    }
+    tab.variant_parts = Some(parts);
+    tab.variant_parts_epoch = epoch;
+    tab.variant_parts_reading = false;
+    app.refresh_board_not_fitted();
+}
+
+fn parts_read_of(app: &Signex, project: &crate::app::state::LoadedProject) -> PartsRead {
+    let mut metadata = export_metadata_with(Some(project), &HashMap::new());
+    // The clock and file times the computed tokens print, as the BOM
+    // export reads them.
+    metadata.document_facts = app.document_state.times.facts();
+    PartsRead {
+        open: open_sheets_snapshot(&app.document_state),
+        pages: project_pages(Some(project)),
+        root: project_root_sheet_path(project),
+        dir: project.dir().to_path_buf(),
+        fold: crate::app::state::project_case::fold_of(Some(project)),
+        variants: project.data.variant_definitions.clone(),
+        metadata,
+        naming: SavedChannelNaming::of(&project.data),
     }
 }
 

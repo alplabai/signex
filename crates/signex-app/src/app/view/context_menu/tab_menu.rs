@@ -20,41 +20,7 @@ impl Signex {
         &self,
         ctx: &crate::app::TabContextMenuState,
     ) -> Element<'_, Message> {
-        let Some(tab) = self.document_state.tabs.get(ctx.tab_idx) else {
-            {
-                use iced::widget::Widget as _;
-                return container(iced::widget::Space::new().boxed()).boxed();
-            }
-        };
-        // A tab can be undocked iff it's not already living in its own OS
-        // window. Single-tab workspaces still show the row: undocking a
-        // sole tab leaves the main window empty.
-        let already_undocked = self.tab_is_undocked(&tab.path);
-        let close_shortcut = self.keymap_shortcut_label("close_active_document");
-        let entries = tab_menu_entries(
-            &self.ui_state.i18n,
-            self.ui_state.effective_theme_id(),
-            &TabMenuFacts {
-                title: crate::tab_bar::overflow::display_name(tab),
-                tab_idx: ctx.tab_idx,
-                total_tabs: self.document_state.tabs.len(),
-                strip_tabs_to_the_right: !self.strip_tabs_right_of(ctx.tab_idx).is_empty(),
-                // A Project tab stays docked (#1202): an undocked window
-                // would take the main window's shortcuts.
-                // The Gerber Viewer draws in the main window only.
-                undock_unavailable: already_undocked
-                    || tab.kind.is_project_page()
-                    || tab.kind.is_gerber_viewer()
-                    || tab.kind.is_output_job()
-                    || tab.kind.is_block_diagram(),
-                has_file: crate::tab_bar::tab_file_path(tab).is_some(),
-                in_project: self.project_tree_key_of_file(&tab.path).is_some(),
-                close_shortcut: &close_shortcut,
-                pin: tab.kind.as_project().map(|_| self.is_pinned_tab(tab)),
-            },
-        );
-        let panel_ctx = &self.document_view.panel_ctx;
-        super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
+        view_tab_context_menu(self, ctx)
     }
 
     /// The marks of the tab strip in `window_id`. The strip and its "+N"
@@ -66,34 +32,7 @@ impl Signex {
         dirty_paths: &'p std::collections::HashSet<std::path::PathBuf>,
         read_only_paths: &'p std::collections::HashSet<std::path::PathBuf>,
     ) -> crate::tab_bar::TabMarks<'p> {
-        let ui = &self.ui_state;
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        let is_main = ui.main_window_id == Some(window_id);
-        let overflow_open = is_main && ui.tab_overflow_menu_open;
-        // Find a tab (mockup row 5): typed in the "+N" menu, filters the
-        // main strip only.
-        let query = ui.tab_find.query.as_str();
-        let find_query = (is_main && !query.is_empty()).then_some(query);
-        crate::tab_bar::TabMarks {
-            dirty_paths,
-            read_only_paths,
-            // A tooltip hangs below the tab and would cover an open menu.
-            tooltips_enabled: self.interaction_state.tab_context_menu.is_none() && !overflow_open,
-            project_name: document
-                .active_document_project()
-                .map(|p| p.data.name.as_str()),
-            i18n: &ui.i18n,
-            projects: &document.projects,
-            ui_font: crate::fonts::iced_font_for_family(&document_view.panel_ctx.ui_font_name),
-            theme_id: ui.effective_theme_id(),
-            strip_width: ui.size_of_window(window_id).0,
-            overflow_open,
-            find_query,
-            pinned_tabs: (0..document.tabs.len())
-                .filter(|&i| self.is_pinned_tab(&document.tabs[i]))
-                .collect(),
-        }
+        tab_strip_marks(self, window_id, dirty_paths, read_only_paths)
     }
 
     /// The tab strip's "+N" menu (mockup row 5): the click-outside layer, then the
@@ -103,83 +42,158 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let ui = &self.ui_state;
-        let Some(main) = ui.main_window_id.filter(|main| *main == window_id) else {
-            return Vec::new();
-        };
-        if !ui.tab_overflow_menu_open {
-            return Vec::new();
-        }
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        let tabs = &document.tabs;
-        let visible = self.main_strip_tab_indices();
-        let dirty = crate::tab_bar::dirty_tab_paths(self, tabs);
-        let read_only = crate::tab_bar::read_only_tab_paths(tabs, &document.engines);
-        let marks = self.tab_strip_marks(window_id, &dirty, &read_only);
-        // The strip shows only the tabs Find a tab matches; so does the menu.
-        let visible = match marks.find_query {
-            Some(query) => crate::tab_bar::find::filter_tabs(
-                tabs,
-                &visible,
-                query,
-                &document.projects,
-                &ui.i18n,
-            ),
-            None => visible,
-        };
-        let fit =
-            crate::tab_bar::overflow::strip_split(tabs, &visible, document.active_tab, &marks);
-        // A filter that matches only shown tabs keeps the menu open, so the
-        // field the user is typing in stays.
-        if fit.hidden.is_empty() && marks.find_query.is_none() {
-            return Vec::new();
-        }
-        let tokens = &document_view.panel_ctx.tokens;
-        let titled = (tabs.as_slice(), document.projects.as_slice());
-        use iced::Widget as _;
-        let find = crate::tab_bar::find::find_row(
-            ui.tab_find.query.as_str(),
-            marks.theme_id,
-            tokens,
-            &ui.i18n,
-        )
-        .map(move |msg| Message::Tab {
-            window_id: main,
-            msg,
-        })
-        .boxed();
-        let entries = crate::tab_bar::overflow::hidden_tab_entries(
-            titled,
-            &fit.hidden,
-            &ui.i18n,
-            tokens,
-            |i| Message::Tab {
-                window_id: main,
-                msg: crate::tab_bar::TabMessage::OverflowTabPicked(i),
-            },
-            find,
-        );
-        let width = crate::tab_bar::overflow::hidden_menu_width(
-            titled,
-            &fit.hidden,
-            &ui.i18n,
-            marks.ui_font,
-        );
-        let anchor = (
-            crate::tab_bar::overflow::button_left(fit.hidden.len(), &marks),
-            super::super::canvas_region::chrome_top(tokens),
-        );
-        let card = signex_widgets::active_bar_dropdown::view(entries, tokens, Some(width));
-        Self::menu_overlay(
-            Message::Tab {
-                window_id: main,
-                msg: crate::tab_bar::TabMessage::OverflowMenuDismissed,
-            },
-            card,
-            anchor,
-        )
+        tab_overflow_menu_overlay(self, window_id)
     }
+}
+
+fn view_tab_context_menu<'app>(
+    app: &'app Signex,
+    ctx: &crate::app::TabContextMenuState,
+) -> Element<'app, Message> {
+    let Some(tab) = app.document_state.tabs.get(ctx.tab_idx) else {
+        {
+            use iced::widget::Widget as _;
+            return container(iced::widget::Space::new().boxed()).boxed();
+        }
+    };
+    // A tab can be undocked iff it's not already living in its own OS
+    // window. Single-tab workspaces still show the row: undocking a
+    // sole tab leaves the main window empty.
+    let already_undocked = app.tab_is_undocked(&tab.path);
+    let close_shortcut = app.keymap_shortcut_label("close_active_document");
+    let entries = tab_menu_entries(
+        &app.ui_state.i18n,
+        app.ui_state.effective_theme_id(),
+        &TabMenuFacts {
+            title: crate::tab_bar::overflow::display_name(tab),
+            tab_idx: ctx.tab_idx,
+            total_tabs: app.document_state.tabs.len(),
+            strip_tabs_to_the_right: !app.strip_tabs_right_of(ctx.tab_idx).is_empty(),
+            // A Project tab stays docked (#1202): an undocked window
+            // would take the main window's shortcuts.
+            // The Gerber Viewer draws in the main window only.
+            undock_unavailable: already_undocked
+                || tab.kind.is_project_page()
+                || tab.kind.is_gerber_viewer()
+                || tab.kind.is_output_job()
+                || tab.kind.is_block_diagram(),
+            has_file: crate::tab_bar::tab_file_path(tab).is_some(),
+            in_project: app.project_tree_key_of_file(&tab.path).is_some(),
+            close_shortcut: &close_shortcut,
+            pin: tab.kind.as_project().map(|_| app.is_pinned_tab(tab)),
+        },
+    );
+    let panel_ctx = &app.document_view.panel_ctx;
+    super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
+}
+
+fn tab_strip_marks<'p>(
+    app: &'p Signex,
+    window_id: iced::window::Id,
+    dirty_paths: &'p std::collections::HashSet<std::path::PathBuf>,
+    read_only_paths: &'p std::collections::HashSet<std::path::PathBuf>,
+) -> crate::tab_bar::TabMarks<'p> {
+    let ui = &app.ui_state;
+    let document = &app.document_state;
+    let document_view = &app.document_view;
+    let is_main = ui.main_window_id == Some(window_id);
+    let overflow_open = is_main && ui.tab_overflow_menu_open;
+    // Find a tab (mockup row 5): typed in the "+N" menu, filters the
+    // main strip only.
+    let query = ui.tab_find.query.as_str();
+    let find_query = (is_main && !query.is_empty()).then_some(query);
+    crate::tab_bar::TabMarks {
+        dirty_paths,
+        read_only_paths,
+        // A tooltip hangs below the tab and would cover an open menu.
+        tooltips_enabled: app.interaction_state.tab_context_menu.is_none() && !overflow_open,
+        project_name: document
+            .active_document_project()
+            .map(|p| p.data.name.as_str()),
+        i18n: &ui.i18n,
+        projects: &document.projects,
+        ui_font: crate::fonts::iced_font_for_family(&document_view.panel_ctx.ui_font_name),
+        theme_id: ui.effective_theme_id(),
+        strip_width: ui.size_of_window(window_id).0,
+        overflow_open,
+        find_query,
+        pinned_tabs: (0..document.tabs.len())
+            .filter(|&i| app.is_pinned_tab(&document.tabs[i]))
+            .collect(),
+    }
+}
+
+fn tab_overflow_menu_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let ui = &app.ui_state;
+    let Some(main) = ui.main_window_id.filter(|main| *main == window_id) else {
+        return Vec::new();
+    };
+    if !ui.tab_overflow_menu_open {
+        return Vec::new();
+    }
+    let document = &app.document_state;
+    let document_view = &app.document_view;
+    let tabs = &document.tabs;
+    let visible = app.main_strip_tab_indices();
+    let dirty = crate::tab_bar::dirty_tab_paths(app, tabs);
+    let read_only = crate::tab_bar::read_only_tab_paths(tabs, &document.engines);
+    let marks = app.tab_strip_marks(window_id, &dirty, &read_only);
+    // The strip shows only the tabs Find a tab matches; so does the menu.
+    let visible = match marks.find_query {
+        Some(query) => {
+            crate::tab_bar::find::filter_tabs(tabs, &visible, query, &document.projects, &ui.i18n)
+        }
+        None => visible,
+    };
+    let fit = crate::tab_bar::overflow::strip_split(tabs, &visible, document.active_tab, &marks);
+    // A filter that matches only shown tabs keeps the menu open, so the
+    // field the user is typing in stays.
+    if fit.hidden.is_empty() && marks.find_query.is_none() {
+        return Vec::new();
+    }
+    let tokens = &document_view.panel_ctx.tokens;
+    let titled = (tabs.as_slice(), document.projects.as_slice());
+    use iced::Widget as _;
+    let find = crate::tab_bar::find::find_row(
+        ui.tab_find.query.as_str(),
+        marks.theme_id,
+        tokens,
+        &ui.i18n,
+    )
+    .map(move |msg| Message::Tab {
+        window_id: main,
+        msg,
+    })
+    .boxed();
+    let entries = crate::tab_bar::overflow::hidden_tab_entries(
+        titled,
+        &fit.hidden,
+        &ui.i18n,
+        tokens,
+        |i| Message::Tab {
+            window_id: main,
+            msg: crate::tab_bar::TabMessage::OverflowTabPicked(i),
+        },
+        find,
+    );
+    let width =
+        crate::tab_bar::overflow::hidden_menu_width(titled, &fit.hidden, &ui.i18n, marks.ui_font);
+    let anchor = (
+        crate::tab_bar::overflow::button_left(fit.hidden.len(), &marks),
+        super::super::canvas_region::chrome_top(tokens),
+    );
+    let card = signex_widgets::active_bar_dropdown::view(entries, tokens, Some(width));
+    Signex::menu_overlay(
+        Message::Tab {
+            window_id: main,
+            msg: crate::tab_bar::TabMessage::OverflowMenuDismissed,
+        },
+        card,
+        anchor,
+    )
 }
 
 /// What the document-tab menu is built from: the clicked tab and the facts

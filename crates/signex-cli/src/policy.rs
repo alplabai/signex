@@ -9,7 +9,9 @@ use signex_app::command::catalog::{CatalogTextExt, CommandMetadata, OperandKind,
 use signex_app::headless::is_agent_window_command;
 use signex_app::keymap::AppCommandId;
 
-use signex_app::keymap::capability::{Capability, capability_of, reaches_network};
+use signex_app::keymap::capability::{
+    Capability, capability_of, reaches_network, user_config_grant,
+};
 use signex_app::keymap::permission::AgentPermissionMode;
 
 use crate::confine::confine;
@@ -148,6 +150,11 @@ impl Policy {
         };
         if !self.capabilities.contains(&needed) {
             return Err(needs_capability(meta.id, needed, self.mode));
+        }
+        if let Some(grant) = user_config_grant(meta)
+            && !self.capabilities.contains(&grant)
+        {
+            return Err(writes_user_config(meta.id, grant, self.mode));
         }
         if reaches_network(meta) && !self.capabilities.contains(&Capability::NetworkRead) {
             return Err(needs_capability(
@@ -344,6 +351,24 @@ fn refuse_link(path: &Path) -> Result<(), String> {
 /// The refusal for a command whose capability the run in `mode` does not
 /// hold, naming the flag that gives it (#2274).
 pub fn needs_capability(command: &str, needed: Capability, mode: AgentPermissionMode) -> String {
+    format!(
+        "`{command}` needs the `{needed}` capability; {}",
+        way_out(needed, mode)
+    )
+}
+
+/// Why a row that writes the person's own config is refused to a run that
+/// does not hold `needed` (#3686), with the way out.
+fn writes_user_config(command: &str, needed: Capability, mode: AgentPermissionMode) -> String {
+    format!(
+        "`{command}` writes the person's own config, shared by all their projects, so it needs the `{needed}` capability; {}",
+        way_out(needed, mode)
+    )
+}
+
+/// The run's mode, when it is why `needed` is not held, and the flag that
+/// gives it.
+fn way_out(needed: Capability, mode: AgentPermissionMode) -> String {
     let flag = match needed {
         Capability::Save => "--save (--mode full-auto)".to_string(),
         Capability::Edit => "--mode auto-edit".to_string(),
@@ -356,7 +381,7 @@ pub fn needs_capability(command: &str, needed: Capability, mode: AgentPermission
         }
         AgentPermissionMode::AutoEdit | AgentPermissionMode::FullAuto => "",
     };
-    format!("`{command}` needs the `{needed}` capability; {why}pass {flag}")
+    format!("{why}pass {flag}")
 }
 
 #[cfg(test)]
@@ -510,6 +535,42 @@ mod tests {
             .authorize_attached(&request("save_document", &[]), &fx.root, roots)
             .unwrap_err();
         assert!(why.ends_with("pass --save (--mode full-auto)"), "{why}");
+    }
+
+    /// #3686 (the issue's repro): a row that writes the person's own config
+    /// keeps `read` as its group, yet a run holds it only with `save`, so a
+    /// read-only or Plan run is refused with a reason that names the
+    /// person's config, and an Auto-edit run granted `save` passes.
+    #[test]
+    fn a_user_config_write_needs_save_whatever_its_group() {
+        let fx = fixture();
+        let set = request("delete_layer_set", &["name=X"]);
+        let plan = Policy {
+            mode: AgentPermissionMode::Plan,
+            ..policy(&[Capability::Read])
+        };
+        let why = authorize(&plan, &fx, &set).unwrap_err();
+        assert_eq!(
+            why,
+            "`delete_layer_set` writes the person's own config, shared by all their projects, so it needs the `save` capability; the run's mode is plan, which only reads; pass --save (--mode full-auto)"
+        );
+        let why = authorize(&policy(&DEFAULT), &fx, &set).unwrap_err();
+        assert!(why.contains("the person's own config"), "{why}");
+        let granted = policy(&[Capability::Read, Capability::Edit, Capability::Save]);
+        assert!(authorize(&granted, &fx, &set).is_ok());
+        for (id, args) in [
+            ("set_layer_tab_names", &["style=long"][..]),
+            ("toggle_live_erc", &["enabled=false"][..]),
+            ("apply_layout_board", &[][..]),
+        ] {
+            let meta = metadata_for(&AppCommandId::new(id).unwrap()).unwrap();
+            assert_eq!(user_config_grant(meta), Some(Capability::Save), "{id}");
+            if meta.headless_refusal().is_none() {
+                let why = authorize(&policy(&DEFAULT), &fx, &request(id, args)).unwrap_err();
+                assert!(why.contains("the person's own config"), "{id}: {why}");
+                assert!(authorize(&granted, &fx, &request(id, args)).is_ok(), "{id}");
+            }
+        }
     }
 
     #[test]

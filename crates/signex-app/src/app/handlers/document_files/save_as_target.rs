@@ -18,20 +18,24 @@ impl Signex {
     /// no path comparison (and no second case-fold rule) is involved.
     /// Nothing has been written when this errs, and the document stays dirty.
     pub(super) fn refuse_save_as_target(&self, target: &Path, ext: &str) -> Result<()> {
-        if has_extension(target, "snxprj") {
-            anyhow::bail!(
-                "that file is a project file; nothing was written: {}",
-                file_label(target)
-            );
-        }
-        if !has_extension(target, ext) {
-            // A dotted name ("v1.2") has an extension the app does not know.
-            anyhow::bail!(
-                "a Save As target must be a .{ext} file (add .{ext} to the name); nothing \
-                 was written: {}",
-                file_label(target)
-            );
-        }
-        Ok(())
+        refuse_save_as_target(self, target, ext)
     }
+}
+
+fn refuse_save_as_target(_app: &Signex, target: &Path, ext: &str) -> Result<()> {
+    if has_extension(target, "snxprj") {
+        anyhow::bail!(
+            "that file is a project file; nothing was written: {}",
+            file_label(target)
+        );
+    }
+    if !has_extension(target, ext) {
+        // A dotted name ("v1.2") has an extension the app does not know.
+        anyhow::bail!(
+            "a Save As target must be a .{ext} file (add .{ext} to the name); nothing \
+                 was written: {}",
+            file_label(target)
+        );
+    }
+    Ok(())
 }

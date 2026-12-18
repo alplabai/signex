@@ -106,24 +106,7 @@ fn names(list: &[String], keep: impl Fn(&String) -> bool) -> Vec<String> {
 impl Signex {
     /// The one sheet symbol named `name` on the sheet an edit acts on.
     pub(super) fn sheet_symbol_named(&self, name: &str) -> Result<&ChildSheet, String> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        let found: Vec<&ChildSheet> = engine
-            .document()
-            .child_sheets
-            .iter()
-            .filter(|c| c.name == name)
-            .collect();
-        match found.as_slice() {
-            [only] => Ok(only),
-            [] => Err(format!("no sheet symbol `{name}` on this sheet")),
-            many => Err(format!(
-                "{} sheet symbols on this sheet are named `{name}`; rename one first",
-                many.len()
-            )),
-        }
+        sheet_symbol_named(self, name)
     }
 
     /// The child file `file` names from the sheet's folder, checked without a
@@ -133,17 +116,7 @@ impl Signex {
         &self,
         file: &str,
     ) -> Result<(PathBuf, PathBuf, String), String> {
-        let docs = &self.document_state;
-        let sheet = docs.edit_path().ok_or("no schematic is open")?;
-        let parent_dir = sheet.parent().unwrap_or_else(|| Path::new(""));
-        let project = docs.document_project(sheet);
-        let project_dir: PathBuf =
-            project.map_or_else(|| parent_dir.to_path_buf(), |p| p.dir().to_path_buf());
-        let fold = crate::app::state::project_case::fold_of(project);
-        let path = resolve_new_sheet_path(parent_dir, &project_dir, file, fold)
-            .map_err(|why| format!("`file`: {why}"))?;
-        let reference = reference_from(parent_dir, &path, fold);
-        Ok((project_dir, path, reference))
+        child_file_target(self, file)
     }
 
     /// The child file reference `file`: [`Self::child_file_target`], then the
@@ -156,9 +129,7 @@ impl Signex {
         file: &str,
         allow_merge: bool,
     ) -> Result<String, String> {
-        let (_, path, reference) = self.child_file_target(file)?;
-        self.check_sheet_symbol_file(&path, allow_merge)?;
-        Ok(reference)
+        child_file_reference(self, file, allow_merge)
     }
 
     /// The keys of the sheets above `sheet`: in its project's hierarchy built
@@ -170,31 +141,14 @@ impl Signex {
         sheet: &Path,
         fold: CaseFold,
     ) -> Result<HashSet<String>, String> {
-        let mut above = self.sheets_above_known(sheet, fold);
-        if self.document_state.document_project(sheet).is_none() {
-            return Ok(above);
-        }
-        let set = self.edit_project_set(sheet)?;
-        let docs = &self.document_state;
-        let root = crate::app::project_sheets::resolve_netlist_root_for(docs, sheet);
-        let hierarchy = crate::app::sheet_hierarchy::build_sheet_hierarchy(
-            &set.sheets,
-            &set.unreadable,
-            &root,
-            &set.pages_outside_the_hierarchy,
-            set.fold,
-        );
-        above.extend(hierarchy.sheets_above(sheet, fold));
-        Ok(above)
+        sheets_above_edited(self, sheet, fold)
     }
 
     /// The keys of the sheets above `sheet` in the hierarchy a window already
     /// holds for it (the Navigator's, built off the UI thread): no read. The
     /// first half of [`Self::sheets_above_edited`].
     fn sheets_above_known(&self, sheet: &Path, fold: CaseFold) -> HashSet<String> {
-        self.hierarchy_describing(sheet)
-            .map(|(h, _)| h.sheets_above(sheet, fold))
-            .unwrap_or_default()
+        sheets_above_known(self, sheet, fold)
     }
 
     /// The sheet symbol the operands describe, checked: corners, name and
@@ -204,124 +158,220 @@ impl Signex {
         args: &CommandArgs,
         allow_merge: bool,
     ) -> Result<ChildSheet, String> {
-        refuse_pin_ref(args, "start")?;
-        refuse_pin_ref(args, "end")?;
-        let (start, end) = (
-            self.grid_point(args, "start")?,
-            self.grid_point(args, "end")?,
-        );
-        let name = text(args, "name")?.trim().to_string();
-        let filename = self.child_file_reference(&text(args, "file")?, allow_merge)?;
-        let sheet = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?
-            .document();
-        if sheet.child_sheets.iter().any(|c| c.name == name) {
-            return Err(format!("a sheet symbol `{name}` is already on this sheet"));
-        }
-        if let Some(other) = signex_engine::other_sheet_symbol_using_file(
-            &sheet.child_sheets,
-            uuid::Uuid::nil(),
-            &filename,
-        ) {
-            return Err(format!(
-                "sheet symbol `{}` already refers to {filename}; one file is placed once",
-                other.name
-            ));
-        }
-        let Some(child_sheet) =
-            signex_engine::child_sheet_from_corners(start, end, &name, &mut app_ids())
-        else {
-            return Err(format!(
-                "each edge must be at least {} mm",
-                signex_engine::MIN_CHILD_SHEET_EDGE_MM
-            ));
-        };
-        Ok(ChildSheet {
-            filename,
-            ..child_sheet
-        })
+        new_sheet_symbol(self, args, allow_merge)
     }
 
     fn place_sheet_symbol_from_operands(
         &mut self,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
-        let child_sheet = self.new_sheet_symbol(args, allow_merge)?;
-        let (id, at, size) = (child_sheet.uuid, child_sheet.position, child_sheet.size);
-        let (name, filename) = (child_sheet.name.clone(), child_sheet.filename.clone());
-        let command = Command::PlaceChildSheet { child_sheet };
-        self.refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
-        if !allow_merge {
-            let (_, path, _) = self.child_file_target(&text(args, "file")?)?;
-            self.refuse_child_names(&command, &path, at)?;
-        }
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], false, true);
-        applied(outcome, reason)?;
-        Ok(CommandOutcome::Answered(json!({
-            "id": id.to_string(),
-            "name": name,
-            "file": filename,
-            "at": [at.x, at.y],
-            "size": [size.0, size.1],
-        })))
+        place_sheet_symbol_from_operands(self, args)
     }
 
     fn place_sheet_entry_from_operands(
         &mut self,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        refuse_pin_ref(args, "at")?;
-        let at = self.grid_point(args, "at")?;
-        let sheet_name = text(args, "sheet")?;
-        let name = text(args, "name")?;
-        let direction = text(args, "direction").ok();
-        let symbol = self.sheet_symbol_named(&sheet_name)?;
-        let pin = checked_entry(symbol, at, &name, direction.as_deref(), &sheet_name)?;
-        let entry = json!({
-            "sheet": sheet_name,
-            "name": pin.name,
-            "direction": pin.direction,
-            "at": [pin.position.x, pin.position.y],
-        });
-        let command = Command::PlaceSheetPin {
-            sheet_id: symbol.uuid,
-            pin,
-        };
-        self.refuse_contacts(std::slice::from_ref(&command), "sheet entry")?;
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], false, true);
-        applied(outcome, reason)?;
-        Ok(CommandOutcome::Answered(entry))
+        place_sheet_entry_from_operands(self, args)
     }
 
     fn sync_sheet_pins_from_operands(
         &mut self,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        let sheet_name = text(args, "sheet")?;
-        let filename = self.sheet_symbol_named(&sheet_name)?.filename.clone();
-        // The child file was read before the edit ran.
-        let load = |path: &Path| self.prefetched_sheet(path);
-        let sync = self.prepare_child_file_sync(&filename, &load)?;
-        let command = sync.command();
-        self.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        let before = sync.names_before.clone();
-        let after = self.pin_names_for(&filename);
-        match outcome {
-            Applied::Failed => {
-                return Err(reason.unwrap_or_else(|| "the engine refused the sync".into()));
-            }
-            Applied::Changed | Applied::Unchanged => self.report_file_sync(&sync),
-        }
-        Ok(CommandOutcome::Answered(json!({
-            "sheet": sheet_name,
-            "file": filename,
-            "added": names(&after, |n| !before.contains(n)),
-            "removed": names(&before, |n| !after.contains(n)),
-            "kept": names(&after, |n| before.contains(n)),
-        })))
+        sync_sheet_pins_from_operands(self, args)
     }
+}
+
+fn sheet_symbol_named<'app>(app: &'app Signex, name: &str) -> Result<&'app ChildSheet, String> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    let found: Vec<&ChildSheet> = engine
+        .document()
+        .child_sheets
+        .iter()
+        .filter(|c| c.name == name)
+        .collect();
+    match found.as_slice() {
+        [only] => Ok(only),
+        [] => Err(format!("no sheet symbol `{name}` on this sheet")),
+        many => Err(format!(
+            "{} sheet symbols on this sheet are named `{name}`; rename one first",
+            many.len()
+        )),
+    }
+}
+
+fn child_file_target(app: &Signex, file: &str) -> Result<(PathBuf, PathBuf, String), String> {
+    let docs = &app.document_state;
+    let sheet = docs.edit_path().ok_or("no schematic is open")?;
+    let parent_dir = sheet.parent().unwrap_or_else(|| Path::new(""));
+    let project = docs.document_project(sheet);
+    let project_dir: PathBuf =
+        project.map_or_else(|| parent_dir.to_path_buf(), |p| p.dir().to_path_buf());
+    let fold = crate::app::state::project_case::fold_of(project);
+    let path = resolve_new_sheet_path(parent_dir, &project_dir, file, fold)
+        .map_err(|why| format!("`file`: {why}"))?;
+    let reference = reference_from(parent_dir, &path, fold);
+    Ok((project_dir, path, reference))
+}
+
+fn child_file_reference(app: &Signex, file: &str, allow_merge: bool) -> Result<String, String> {
+    let (_, path, reference) = app.child_file_target(file)?;
+    app.check_sheet_symbol_file(&path, allow_merge)?;
+    Ok(reference)
+}
+
+fn sheets_above_edited(
+    app: &Signex,
+    sheet: &Path,
+    fold: CaseFold,
+) -> Result<HashSet<String>, String> {
+    let mut above = app.sheets_above_known(sheet, fold);
+    if app.document_state.document_project(sheet).is_none() {
+        return Ok(above);
+    }
+    let set = app.edit_project_set(sheet)?;
+    let docs = &app.document_state;
+    let root = crate::app::project_sheets::resolve_netlist_root_for(docs, sheet);
+    let hierarchy = crate::app::sheet_hierarchy::build_sheet_hierarchy(
+        &set.sheets,
+        &set.unreadable,
+        &root,
+        &set.pages_outside_the_hierarchy,
+        set.fold,
+    );
+    above.extend(hierarchy.sheets_above(sheet, fold));
+    Ok(above)
+}
+
+fn sheets_above_known(app: &Signex, sheet: &Path, fold: CaseFold) -> HashSet<String> {
+    app.hierarchy_describing(sheet)
+        .map(|(h, _)| h.sheets_above(sheet, fold))
+        .unwrap_or_default()
+}
+
+fn new_sheet_symbol(
+    app: &Signex,
+    args: &CommandArgs,
+    allow_merge: bool,
+) -> Result<ChildSheet, String> {
+    refuse_pin_ref(args, "start")?;
+    refuse_pin_ref(args, "end")?;
+    let (start, end) = (app.grid_point(args, "start")?, app.grid_point(args, "end")?);
+    let name = text(args, "name")?.trim().to_string();
+    let filename = app.child_file_reference(&text(args, "file")?, allow_merge)?;
+    let sheet = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?
+        .document();
+    if sheet.child_sheets.iter().any(|c| c.name == name) {
+        return Err(format!("a sheet symbol `{name}` is already on this sheet"));
+    }
+    if let Some(other) = signex_engine::other_sheet_symbol_using_file(
+        &sheet.child_sheets,
+        uuid::Uuid::nil(),
+        &filename,
+    ) {
+        return Err(format!(
+            "sheet symbol `{}` already refers to {filename}; one file is placed once",
+            other.name
+        ));
+    }
+    let Some(child_sheet) =
+        signex_engine::child_sheet_from_corners(start, end, &name, &mut app_ids())
+    else {
+        return Err(format!(
+            "each edge must be at least {} mm",
+            signex_engine::MIN_CHILD_SHEET_EDGE_MM
+        ));
+    };
+    Ok(ChildSheet {
+        filename,
+        ..child_sheet
+    })
+}
+
+fn place_sheet_symbol_from_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    let allow_merge = matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)));
+    let child_sheet = app.new_sheet_symbol(args, allow_merge)?;
+    let (id, at, size) = (child_sheet.uuid, child_sheet.position, child_sheet.size);
+    let (name, filename) = (child_sheet.name.clone(), child_sheet.filename.clone());
+    let command = Command::PlaceChildSheet { child_sheet };
+    app.refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    if !allow_merge {
+        let (_, path, _) = app.child_file_target(&text(args, "file")?)?;
+        app.refuse_child_names(&command, &path, at)?;
+    }
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], false, true);
+    applied(outcome, reason)?;
+    Ok(CommandOutcome::Answered(json!({
+        "id": id.to_string(),
+        "name": name,
+        "file": filename,
+        "at": [at.x, at.y],
+        "size": [size.0, size.1],
+    })))
+}
+
+fn place_sheet_entry_from_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    refuse_pin_ref(args, "at")?;
+    let at = app.grid_point(args, "at")?;
+    let sheet_name = text(args, "sheet")?;
+    let name = text(args, "name")?;
+    let direction = text(args, "direction").ok();
+    let symbol = app.sheet_symbol_named(&sheet_name)?;
+    let pin = checked_entry(symbol, at, &name, direction.as_deref(), &sheet_name)?;
+    let entry = json!({
+        "sheet": sheet_name,
+        "name": pin.name,
+        "direction": pin.direction,
+        "at": [pin.position.x, pin.position.y],
+    });
+    let command = Command::PlaceSheetPin {
+        sheet_id: symbol.uuid,
+        pin,
+    };
+    app.refuse_contacts(std::slice::from_ref(&command), "sheet entry")?;
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], false, true);
+    applied(outcome, reason)?;
+    Ok(CommandOutcome::Answered(entry))
+}
+
+fn sync_sheet_pins_from_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    let sheet_name = text(args, "sheet")?;
+    let filename = app.sheet_symbol_named(&sheet_name)?.filename.clone();
+    // The child file was read before the edit ran.
+    let load = |path: &Path| app.prefetched_sheet(path);
+    let sync = app.prepare_child_file_sync(&filename, &load)?;
+    let command = sync.command();
+    app.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
+    let before = sync.names_before.clone();
+    let after = app.pin_names_for(&filename);
+    match outcome {
+        Applied::Failed => {
+            return Err(reason.unwrap_or_else(|| "the engine refused the sync".into()));
+        }
+        Applied::Changed | Applied::Unchanged => app.report_file_sync(&sync),
+    }
+    Ok(CommandOutcome::Answered(json!({
+        "sheet": sheet_name,
+        "file": filename,
+        "added": names(&after, |n| !before.contains(n)),
+        "removed": names(&before, |n| !after.contains(n)),
+        "kept": names(&after, |n| before.contains(n)),
+    })))
 }

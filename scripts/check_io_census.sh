@@ -29,15 +29,36 @@
 #     <ref>'s baseline; a total above the lower of <ref>'s baseline line and
 #     the total this census finds on <ref>'s tree (`--base-run`), so slack a
 #     shrink left in the baseline is no room for new calls (the functions
-#     whose count rose against <ref> are named); and a hit on a line this
+#     whose count rose against <ref> are named). When this change edits
+#     shell-own.txt, both move by the scope delta: <ref>'s tree counted with
+#     this change's list (IO_CENSUS_SHELL_OWN below) less with its own, per
+#     total; a rise raises the line and the cap, a fall lowers the cap
+#     (#3999). And a hit on a line this
 #     change added or modified (ADR-0006: an edited IO site moves behind a
 #     port). An added line is a move, not an edit, only when it pairs 1:1
-#     (same text, only indentation and trailing whitespace ignored) with a
-#     removed line that held a hit in <ref> (this census run on <ref>'s tree,
-#     with <ref>'s facts in IO_CENSUS_BASE_FACTS, which --no-growth needs);
-#     a line moved and changed
-#     is an edit. A hit covers its call's every line except the inner lines
-#     of closure and async-block bodies (a thread call: its start line only).
+#     (same text, only indentation and trailing whitespace ignored, the
+#     removed text's words `self`/`Self` also read as `app`/`Signex` outside
+#     literals and comments) with a removed line that held a hit in <ref>
+#     (this census run on <ref>'s tree, with <ref>'s facts in
+#     IO_CENSUS_BASE_FACTS, which --no-growth needs), or when its run of up
+#     to 4 lines pairs so with a run of up to 4 removed lines, whitespace
+#     dropped where it parts no two word characters and no two operator
+#     characters, and trailing commas ignored where they change no tokens
+#     (never before `)` in a group holding `<` or `|`; a `)` closing a
+#     group opened before the run keeps its comma) (rustfmt joining or
+#     splitting a moved statement); a line inside a multi-line string pairs
+#     only as the same bytes, one inside a block comment only up to
+#     indentation, and neither joins a run; a line moved and changed
+#     otherwise is an edit.
+#     The one other added line that is no edit is an `impl Signex` forwarder
+#     (#3969): `name(self, ..)` as the whole body of the method `name`,
+#     calling the free fn `name` of its file whose watched lines all paired,
+#     one at least as a move from the base's method `name` of that file
+#     (and all of them, when the base had that free fn). A line or run in
+#     such a forwarded free fn `name` (the outermost fn holding it) pairs
+#     with that method's line or run before any other. A hit covers its
+#     call's every line except the inner lines of closure and async-block
+#     bodies (a thread call: its start line only).
 #     When a crate's totals fall, the fns this change edited there are
 #     printed as a review notice, since a counted call may have left through
 #     an uncounted shape (a notice: a total cannot say which call left);
@@ -47,7 +68,10 @@
 # failure: two queued changes that each lower one total would otherwise eject
 # each other (lower it with --generate, now or in a later change). With
 # `--no-growth`, changes to shell-own.txt, the rule files, the lint and its
-# config against <ref> are printed as a notice for review.
+# config against <ref> are printed as a notice for review; each path that
+# joins shell-own.txt is printed with the IO it takes out of the count, of
+# <ref> and of this change (sites and counts, and the calls into it from
+# elsewhere); the facts of both sides need the names under both lists.
 # There is no override. `--generate` rewrites the baseline and refuses to add a
 # line or raise a total, so it only shrinks it; it needs the facts of every
 # run (each OS, the cell worker).
@@ -85,9 +109,10 @@
 # (a safe over-count: test calls are left out by test item ranges, and a
 # statement is no item). In --report, two fns with one name in one file
 # share a key. The edit rule compares lines, so it cannot tell a reformat
-# inside a line from a change, and a moved line whose text changed beyond
-# indentation counts as edited; so renaming an IO function or moving it to
-# another module (`a::save(` to `b::save(`) fails on each call line.
+# inside a literal or a comment from a change, and a moved line whose text
+# changed beyond the rules above counts as edited; so renaming an IO
+# function or moving it to another module (`a::save(` to `b::save(`) fails
+# on each call line.
 #
 # Usage: IO_CENSUS_FACTS=<facts> scripts/check_io_census.sh  # check
 #        scripts/check_io_census.sh --no-growth <ref>  # check, and the <ref> rules above (CI; IO_CENSUS_BASE_FACTS)
@@ -95,12 +120,16 @@
 #        scripts/check_io_census.sh --report [file]    # per-function list, not gated
 #        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per direct hit
 #        scripts/check_io_census.sh --hits-all         # print the lines the edit rule watches (also in --base-run)
+#        scripts/check_io_census.sh --sites            # print `S\t<file>\t<line>\t<kind>\t<fn>` per counted hit
 #        scripts/check_io_census.sh --base-run         # the --no-growth base run: `T <crate> <kind> <count>` per total
 #                                                      # found (the cap) and `W\t<watched row>` (as --hits-all)
 #        scripts/check_io_census.sh --io-names         # the IO function names the lint reports calls of
 #        scripts/check_io_census.sh --tree-key         # the key the lint facts must carry
 #        scripts/check_io_census.sh --crate-keys       # a key per crates/ folder and @global (collect_facts.sh --reuse)
 # IO_CENSUS_REQUIRED_RUNS: the runs --no-growth needs (default: all four).
+# IO_CENSUS_SHELL_OWN=<file>: read the shell-own list from <file> (another
+# tree's) instead; a path it lists that this tree lacks is no error. The
+# --no-growth base run and the base's facts (--io-names) use the head's list.
 # --hits, --io-names and --tree-key need no facts.
 # The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
 # bans over the DOMAIN crates and fails on any banned call the census does not
@@ -125,6 +154,7 @@ while (( $# )); do
     --hits) mode=hits ;;
     --hits-all) mode=hits-all ;;
     --base-run) mode=base-run ;;
+    --sites) mode=sites ;;
     --io-names) mode=io-names ;;
     --tree-key) mode=tree-key ;;
     --crate-keys) mode=crate-keys ;;
@@ -157,7 +187,7 @@ LAUNCH_ADAPTER="crates/signex-app/src/io_ports/native.rs"
 export LC_ALL=C
 
 # The facts files may be named relative to the caller's folder.
-for var in IO_CENSUS_FACTS IO_CENSUS_BASE_FACTS; do
+for var in IO_CENSUS_FACTS IO_CENSUS_BASE_FACTS IO_CENSUS_SHELL_OWN; do
   if [[ -n "${!var:-}" && "${!var}" != /* && ! "${!var}" =~ ^[A-Za-z]: ]]; then
     printf -v "$var" '%s' "$PWD/${!var}"
   fi
@@ -289,9 +319,11 @@ if [[ "$mode" == crate-keys ]]; then
   exit 0
 fi
 [[ -f "$SHELL_OWN" ]] || stop "no $SHELL_OWN under $ROOT."
+own_list="${IO_CENSUS_SHELL_OWN:-$PWD/$SHELL_OWN}"
+[[ -f "$own_list" ]] || stop "IO_CENSUS_SHELL_OWN=$own_list is not a file."
 
 # ---- shell-own paths: `<path>` lines, each group under a what/evidence/principle block.
-shell_own="$(tr -d '\r' < "$SHELL_OWN" | awk -v file="$SHELL_OWN" '
+shell_own="$(tr -d '\r' < "$own_list" | awk -v file="$SHELL_OWN" '
   /^[[:space:]]*#/ { if (paths) block = ""; paths = 0; block = block " " $0; next }
   /^[[:space:]]*$/ { block = ""; paths = 0; next }
   {
@@ -305,7 +337,8 @@ fail() { printf 'IO census: FAIL — %s\n' "$*"; status=1; }
 while IFS=$'\t' read -r tag rest; do
   case "$tag" in
     BAD) fail "$rest" ;;
-    PATH) [[ -e "$rest" ]] || fail "$SHELL_OWN lists $rest, which does not exist; delete the line." ;;
+    # Another tree's list may name paths this tree lacks.
+    PATH) [[ -e "$rest" || -n "${IO_CENSUS_SHELL_OWN:-}" ]] || fail "$SHELL_OWN lists $rest, which does not exist; delete the line." ;;
   esac
 done <<<"$shell_own"
 own_paths="$(awk -F'\t' '$1 == "PATH" { print $2 }' <<<"$shell_own")"
@@ -840,7 +873,7 @@ fresh="$(awk -F'\t' -v key="$key_now" '
 case "$fresh" in
   NONE) stop "$FACTS holds no lint run (no meta line); collect it with scripts/io-census/collect_facts.sh." ;;
   STALE*) stop "the lint facts in $FACTS come from another tree (runs:${fresh#STALE}); collect them again with scripts/io-census/collect_facts.sh." ;;
-  NAMES*) stop "the lint facts in $FACTS were collected without these IO function names, so their calls are missing:${fresh#NAMES}; collect them again with scripts/io-census/collect_facts.sh." ;;
+  NAMES*) stop "the lint facts in $FACTS were collected without these IO function names, so their calls are missing:${fresh#NAMES}; collect them again with scripts/io-census/collect_facts.sh${IO_CENSUS_SHELL_OWN:+ (with IO_CENSUS_SHELL_OWN=$IO_CENSUS_SHELL_OWN, the list this run counts with)}." ;;
 esac
 # Each OS compiles its own cfg(target_os) code, and the cell worker is a
 # workspace of its own: the facts are complete only with every run.
@@ -893,9 +926,11 @@ derived="$(awk -F'\t' -v OFS='\t' '
     # report one call more than once.
     if (($1, $2, $4, k) in seen) next
     seen[$1, $2, $4, k] = 1
-    print "hit", $1, $2, "helper", $3, $4, ion[k]
+    print "hit", $1, $2, "helper", $3, $4, ion[k], iof[k], ios[k]
   }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") \
     <(awk -F'\t' -v OFS='\t' '$1 == "C" { $1 = ""; sub(/^\t/, ""); print }' <<<"$facts" | grep -E '^crates/[^/]+/src/' | in_scope code))"
+# Derived rows: `hit\t<file>\t<line>\thelper\t<end>\t<col>\t<IO fn name>\t<IO fn
+# file>\t<IO fn start>`; the last two serve the edit rule's forwarders.
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"
 
@@ -957,6 +992,14 @@ per_fn_rows() {
   awk -F'\t' 'NF { split($1, p, "/"); path = substr($1, length(p[1]) + length(p[2]) + 3); print p[2] " " path "::" $4 " " $3 }' <<<"$located" \
     | sort | uniq -c | awk '{ print $2, $3, $4, $1 }'
 }
+# --sites: `S\t<file>\t<line>\t<kind>\t<fn>` per counted hit (the
+# joined-path notice of --no-growth; the tag parts them from notices).
+if [[ "$mode" == sites ]]; then
+  awk -F'\t' -v OFS='\t' 'NF { print "S", $1, $2, $3, $4 }' <<<"$located" | sort
+  verdict=ok
+  (( status )) && exit 1
+  exit 0
+fi
 if [[ "$mode" == report ]]; then
   per_fn="$(per_fn_rows)"
   if [[ -n "$report_file" ]]; then printf '%s\n' "$per_fn" > "$report_file"; else printf '%s\n' "$per_fn"; fi
@@ -1068,15 +1111,111 @@ unpack_base() {
   base_tree="$(mktemp -d)"
   unpack_tree "$growth_ref" "$base_tree" || stop "--no-growth: could not unpack $growth_ref's tree."
 }
-# base_run <args..>: this census, with this script's rules, on <ref>'s tree.
+# base_run <args..>: this census, with this script's rules and this change's
+# shell-own list (like with like, #3999), on <ref>'s tree.
 # Its stdout goes to $base_out; on failure it and stderr are printed.
 base_run() {
   unpack_base
-  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
+  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
     awk 'NF { print "    " $0 }' - "$base_tree/.census-stderr" <<<"$base_out"
     return 1
   fi
 }
+# joined_io: for each path this change adds to the shell-own list, the IO it
+# takes out of the count, on both sides: the sites (--sites) the base's list
+# counts and this change's list drops, on <ref>'s tree and on this tree,
+# by path, then the calls into those paths made elsewhere. Joining is the
+# direction that hides IO (#3999); new IO in a joined path shows only on this
+# tree's side. Either side it cannot list fails the gate.
+# The base's facts and this tree's both need the names under both lists
+# (collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list).
+joined_io() {
+  local joined base_own="" base_head="" this_base="" err base_taken this_taken
+  # Listed paths hold no whitespace; a base without shell-own.txt stops earlier, in the base run.
+  joined="$(comm -13 <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r' | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' | sort -u) \
+    <(printf '%s\n' "$own_paths" | grep -v '^$' | sort -u))"
+  [[ -n "$joined" ]] || return 0
+  unpack_base
+  err="$base_tree/.census-joined-stderr"
+  : > "$err"
+  # The base under its own list: scope_delta's run when it got one.
+  [[ -n "$base_own_ok" ]] && base_own="$base_own_sites"
+  if { [[ -z "$base_own_ok" ]] && ! base_own="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$err")"; } \
+    || ! base_head="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$err")" \
+    || ! this_base="$(IO_CENSUS_ROOT="$PWD" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$base_tree/$SHELL_OWN" IO_CENSUS_FACTS="$FACTS" bash "$HERE/check_io_census.sh" --sites 2>>"$err")"; then
+    fail "--no-growth: the IO the joined shell-own paths take out of the count could not be listed (the base's facts and this tree's need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list):"
+    # One output per line: $(..) drops each one's last newline, and a message
+    # glued to a site row would be dropped with it.
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$err" <<<"$base_own"$'\n'"$base_head"$'\n'"$this_base"
+    return 0
+  fi
+  base_taken="$(comm -23 <(site_rows <<<"$base_own") <(site_rows <<<"$base_head"))"
+  this_taken="$(comm -23 <(site_rows <<<"$this_base") <(awk -F'\t' -v OFS='\t' 'NF { print $1, $2, $3, $4 }' <<<"$located" | sort))"
+  awk -F'\t' -v ref="$growth_ref" '
+    FNR == 1 { part++ }
+    part == 1 { if (NF) jp[++nj] = $0; next }
+    NF {
+      s = part - 1; j = 0
+      for (i = 1; i <= nj; i++) if ($1 == jp[i] || index($1, jp[i] "/") == 1) { j = i; break }
+      site[j, s] = site[j, s] "        " $1 ":" $2 "  " $4 "  " $3 "\n"; n[j, s]++
+      if (!((j, s, $3) in kinds)) kl[j, s] = kl[j, s] " " $3
+      kinds[j, s, $3]++
+    }
+    function side(j, s, name,   k, m, i, out) {
+      if (!n[j, s]) { print "      " name ": none"; return }
+      m = split(kl[j, s], k, " "); out = ""
+      for (i = 1; i <= m; i++) out = out (out == "" ? "" : ", ") k[i] " " kinds[j, s, k[i]]
+      print "      " name ": " n[j, s] " site(s) (" out "):"
+      printf "%s", site[j, s]
+    }
+    END {
+      for (i = 1; i <= nj; i++) {
+        print "    shell-own path joined: " jp[i] ", out of the count:"
+        side(i, 1, "of " ref); side(i, 2, "of this change")
+      }
+      if (n[0, 1] || n[0, 2]) {
+        print "    calls into the joined paths from elsewhere, also out of the count:"
+        side(0, 1, "of " ref); side(0, 2, "of this change")
+      }
+    }' <(printf '%s\n' "$joined") <(printf '%s\n' "$base_taken") <(printf '%s\n' "$this_taken")
+}
+# scope_delta: with shell-own.txt changed against <ref>, <ref>'s tree is
+# counted under its own list too (--sites, kept for joined_io): own_totals,
+# and delta, `<crate> <kind> <d>` per total whose count under this change's
+# list (base_totals) differs (#3999; io-census.md, "The scope delta"). A
+# count it cannot get fails the gate and moves nothing.
+own_totals=""
+delta=""
+base_own_ok=""
+base_own_sites=""
+scope_delta() {
+  own_totals="$base_totals"
+  # The list the counts use ($own_list, IO_CENSUS_SHELL_OWN may name it)
+  # against <ref>'s, line endings dropped.
+  cmp -s <(tr -d '\r' < "$own_list") <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r') && return 0
+  unpack_base
+  if ! base_own_sites="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>"$base_tree/.census-own-stderr")"; then
+    fail "--no-growth: $growth_ref's tree could not be counted under its own $SHELL_OWN, so the scope change moves no baseline line or cap (the base's facts need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN):"
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$base_tree/.census-own-stderr" <<<"$base_own_sites"
+    base_own_sites=""
+    return 0
+  fi
+  base_own_ok=1
+  own_totals="$(site_rows <<<"$base_own_sites" | awk -F'\t' 'NF { split($1, p, "/"); print p[2] " " $3 }' | sort | uniq -c | awk '{ print $2, $3, $1 }')"
+  delta="$(awk '
+    FNR == NR { if (NF == 3) o[$1 " " $2] = $3; next }
+    NF == 3 { h[$1 " " $2] = $3 }
+    END {
+      for (k in h) if (h[k] != ((k in o) ? o[k] : 0)) print k, h[k] - ((k in o) ? o[k] : 0)
+      for (k in o) if (!(k in h)) print k, -o[k]
+    }' <(printf '%s\n' "$own_totals") <(printf '%s\n' "$base_totals") | sort)"
+  if [[ -n "$delta" ]]; then
+    echo "IO census: notice — this change's $SHELL_OWN counts $growth_ref's tree differently; its baseline lines rise and its caps move by that scope delta (crate, kind, delta; a fall moves only the cap):"
+    awk '{ printf "    %s %s %+d\n", $1, $2, $3 }' <<<"$delta"
+  fi
+}
+# site_rows: the --sites rows of stdin, untagged and sorted.
+site_rows() { awk 'substr($0, 1, 2) == "S\t" { print substr($0, 3) }' | sort; }
 
 # ---- against <ref>: the baseline only shrinks, and a baselined IO line is not edited.
 if [[ -n "$growth_ref" ]]; then
@@ -1090,7 +1229,19 @@ if [[ -n "$growth_ref" ]]; then
     fi
   else
     was="$(parse_baseline "$growth_ref:$BASELINE" <<<"$old" | grep -v '^BAD ' || true)"
-    base_diff="$(diff_counts "$was" "$listed")"
+    # One base run serves the scope delta, the cap and the edit rule below.
+    [[ -n "$base_facts" ]] || stop "--no-growth needs IO_CENSUS_BASE_FACTS, the lint facts of $growth_ref's tree (collect_facts.sh on it, --reuse makes it cheap); the census does not match the base's calls by text instead."
+    base_run --base-run || stop "--no-growth: the census could not run on $growth_ref's tree (its output is above)."
+    base_totals="$(awk '$1 == "T" { print $2, $3, $4 }' <<<"$base_out")"
+    base_hits="$(awk 'substr($0, 1, 2) == "W\t" { print substr($0, 3) }' <<<"$base_out")"
+    scope_delta
+    # A positive scope delta raises the base's lines: existing IO newly
+    # counted. A negative one only lowers the cap below.
+    was_moved="$(awk '
+      FNR == NR { if (NF == 3) d[$1 " " $2] = $3; next }
+      NF == 3 { k = $1 " " $2; print k, $3 + ((k in d && d[k] > 0) ? d[k] : 0); seen[k] = 1 }
+      END { for (k in d) if (!(k in seen) && d[k] > 0) print k, d[k] }' <(printf '%s\n' "$delta") <(printf '%s\n' "$was"))"
+    base_diff="$(diff_counts "$was_moved" "$listed")"
     grown_rows="$(awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " in the base, " $5 " now)" }' <<<"$base_diff")"
     grew="$(awk '/^D/ { print substr($0, 2) }' <<<"$grown_rows")"
     if [[ -n "$grew" ]]; then
@@ -1104,17 +1255,40 @@ if [[ -n "$growth_ref" ]]; then
     fi
     # Slack: a shrink is only a notice, so a baseline line can sit above the
     # tree. The cap per crate and kind is the lower of <ref>'s baseline line
-    # and the total this census finds on <ref>'s tree (with these rules), so
-    # a later change cannot spend the slack on new IO or helper calls.
-    # One base run serves the cap and the edit rule below.
-    [[ -n "$base_facts" ]] || stop "--no-growth needs IO_CENSUS_BASE_FACTS, the lint facts of $growth_ref's tree (collect_facts.sh on it, --reuse makes it cheap); the census does not match the base's calls by text instead."
-    base_run --base-run || stop "--no-growth: the census could not run on $growth_ref's tree (its output is above)."
-    base_totals="$(awk '$1 == "T" { print $2, $3, $4 }' <<<"$base_out")"
-    base_hits="$(awk 'substr($0, 1, 2) == "W\t" { print substr($0, 3) }' <<<"$base_out")"
+    # and the total this census finds on <ref>'s tree under <ref>'s own
+    # shell-own list (with these rules), moved by the scope delta, never
+    # below 0; so a later change cannot spend the slack on new IO or helper
+    # calls, and a scope change hands none out.
     cap="$(awk '
-      FNR == NR { if (NF == 3) b[$1 " " $2] = $3; next }
-      NF == 3 { k = $1 " " $2; print k, ((k in b) ? (b[k] < $3 ? b[k] : $3) : 0); seen[k] = 1 }
-      END { for (k in b) if (!(k in seen)) print k, 0 }' <(printf '%s\n' "$base_totals") <(printf '%s\n' "$was"))"
+      FNR == 1 { part++ }
+      part == 1 { if (NF == 3) o[$1 " " $2] = $3; next }
+      part == 2 { if (NF == 3) d[$1 " " $2] = $3; next }
+      NF == 3 { w[$1 " " $2] = $3 }
+      END {
+        for (k in o) keys[k] = 1; for (k in d) keys[k] = 1; for (k in w) keys[k] = 1
+        for (k in keys) {
+          l = (k in w) ? w[k] : 0; c = (k in o) ? o[k] : 0
+          m = (l < c ? l : c) + ((k in d) ? d[k] : 0)
+          print k, (m > 0 ? m : 0)
+        }
+      }' <(printf '%s\n' "$own_totals") <(printf '%s\n' "$delta") <(printf '%s\n' "$was"))"
+    # A fall leaves the baseline line standing above this tree's count: a
+    # notice with both numbers, for a later --generate (the cap holds).
+    leftover="$(awk '
+      FNR == 1 { part++ }
+      part == 1 { if (NF == 3 && $3 < 0) fell_by[$1 " " $2] = 1; next }
+      part == 2 { if (NF == 3) line[$1 " " $2] = $3; next }
+      NF == 3 { now[$1 " " $2] = $3 }
+      END {
+        for (k in fell_by) {
+          c = (k in now) ? now[k] : 0
+          if ((k in line) && line[k] > c) { split(k, p, " "); print "    " p[1] " " p[2] ": baseline line " line[k] ", could drop to " c }
+        }
+      }' <(printf '%s\n' "$delta") <(printf '%s\n' "$listed") <(printf '%s\n' "$found") | sort)"
+    if [[ -n "$leftover" ]]; then
+      echo "IO census: notice — the scope delta lowered these caps; their baseline lines stay above this tree's count, lower them with \`bash scripts/check_io_census.sh --generate\`, in this change or a later one:"
+      printf '%s\n' "$leftover"
+    fi
     spent="$(diff_counts "$cap" "$found" | awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " on " ref ", " $5 " now)" }' ref="$growth_ref")"
     if grep -q '^D' <<<"$spent"; then
       fail "more IO than $growth_ref held (the lower of its baseline line and its tree's count; a total a shrink left above the tree is no room for new IO). Move the new IO behind a port:"
@@ -1133,7 +1307,7 @@ $(diff_counts "$cap" "$found")" | sort -u)"
     if [[ -n "$grown_keys" ]]; then
       unpack_base
       # Only a missing list is an error here.
-      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
+      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
         >"$base_tree/.census-stderr" 2>&1 || true
       if [[ ! -f "$base_tree/.census-report" ]]; then
         echo "IO census: the census could not list $growth_ref's functions, so the growth above is not named per function:"
@@ -1168,13 +1342,14 @@ $report" | sort -u)"
     # the base is shown for review (CODEOWNERS covers these files, but an
     # admin merge bypasses it).
     scope_changes="$(git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv --name-status "$growth_ref" -- \
-        "$SHELL_OWN" "$ADAPTER_USERS" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/io-census/collect_facts.sh scripts/check_io_census.sh dylint.toml tools/dylint \
+        "$SHELL_OWN" "$ADAPTER_USERS" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/io-census/collect_facts.sh scripts/check_io_census.sh scripts/signex-impl-bodies.yml dylint.toml tools/dylint \
       | awk '{ print "    " $0 }')" || stop "git diff against $growth_ref failed."
     if [[ -n "$scope_changes" ]]; then
-      echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO:"
+      echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO ($growth_ref is counted with this change's $SHELL_OWN):"
       printf '%s\n' "$scope_changes"
       git -c core.quotepath=false diff -U0 --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- "$SHELL_OWN" \
         | awk '/^[-+][^-+#]/ { print "    shell-own path " (substr($0, 1, 1) == "+" ? "added: " : "removed: ") substr($0, 2) }'
+      joined_io
     fi
     # Declaring an adapter or an io-block crate takes all its IO out of the
     # census, so only a crate new against <ref> may join either list: one
@@ -1258,27 +1433,406 @@ $report" | sort -u)"
     if [[ -n "$changed" ]]; then
       # An added line the rule watches (`watched_rows`: a hit's whole call,
       # closure and async-block bodies left out, the start line only for a
-      # thread call) fails, unless the line is a move: it pairs 1:1, on text
-      # with only leading and trailing whitespace ignored (an indentation
-      # change), with a removed line the rule watched in the base. The base's
-      # watched lines come from the base run above (`--base-run`).
+      # thread call) fails, unless (#3969: an `impl Signex` body moved into a
+      # free fn `name(app: &mut Signex, ..)`, the method left forwarding)
+      #   - it is a move: it pairs 1:1 with a removed line the rule watched in
+      #     the base whose text, leading and trailing whitespace ignored (an
+      #     indentation change), is the added text as it is, or is it once
+      #     the removed text's whole words `self` and `Self` read as `app` and
+      #     `Signex` outside string and char literals and comments (one way:
+      #     the added text is never rewritten); a line in a forwarded free
+      #     fn `name` (the outermost fn holding it, `name` also a forwarder
+      #     candidate here) pairs with a line or run of the base method
+      #     `name` of its file before any other (two moved methods may share
+      #     a line). A line inside a multi-line string or raw string (after
+      #     its first line) pairs only as the same bytes, one inside a block
+      #     comment only up to indentation;
+      #     the first line of a multi-line string keeps its trailing
+      #     whitespace;
+      #   - it is in a run move: a run of up to 4 consecutive added lines,
+      #     none paired yet nor inside a multi-line literal or block comment,
+      #     equals such a run of up to 4 removed lines, one at least watched
+      #     in the base, once each is joined by spaces and squeezed (squeeze():
+      #     whitespace dropped where it parts no two word characters and no
+      #     two operator characters, trailing commas ignored where they
+      #     change no tokens) and the same one-way
+      #     `self` reading is allowed on the removed run (rustfmt joining or
+      #     splitting a moved statement), with every hit kind and callee
+      #     watched in the added run also watched in the removed run; runs
+      #     pair 1:1, after the single lines (in a forwarded free fn, its own
+      #     lines, then its own runs, come before any other pairing); or
+      #   - it is a forwarder: alone on its line as `name(self, ..)`, the
+      #     body of a method `name` of an inherent `impl Signex` that
+      #     scripts/check_signex_impl_bodies.sh counts as a forwarder (its
+      #     rule and regex; here also with `self` first), its every hit a
+      #     helper call of the free fn `name` of the same file; that fn holds
+      #     no unpaired watched line and one at least that paired as a move,
+      #     and each removed line those moves paired with lies in the method
+      #     `name` of the same file's `impl Signex` in the base; when the base
+      #     file already had a top-level free fn `name`, its every watched
+      #     line is such a move; one such forwarder per free fn.
+      # The base's watched lines come from the base run above (`--base-run`).
       watched="$(watched_rows)"
+      # `<file>\t<start>\t<end>\t<name>` of each `impl Signex` method, in the
+      # base (`base_methods`) and, those whose body the method-body ratchet
+      # takes for a forwarder (its regex, the same text: a control checks
+      # it), here (`forwarders`).
+      impl_methods() {
+        command ast-grep scan --rule "$HERE/signex-impl-bodies.yml" --json=stream crates/*/src | tr -d '\r' | jq -r --argjson fwd "$1" '
+          select(($fwd | not) or (.text | test("\\{\\s*[A-Za-z_][A-Za-z0-9_]*\\(\\s*([A-Za-z0-9_,\\s]|(?<![A-Za-z0-9_])\\([A-Za-z0-9_,\\s]*\\)|(?<![A-Za-z0-9_])\\[[A-Za-z0-9_,\\s]*\\])*\\)\\s*\\}\\s*$")))
+          | (.text | capture("(^|\\s)fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)") | .n) as $n
+          | [(.file | gsub("\\\\"; "/")), (.range.start.line + 1), (.range.end.line + 1), $n] | @tsv'
+      }
+      forwarders="$(impl_methods true)" || stop "ast-grep could not list the forwarder methods."
+      unpack_base
+      base_methods="$(cd "$base_tree" && impl_methods false)" || stop "ast-grep could not list $growth_ref's impl Signex methods."
+      # The base's top-level free fns: `<file>\t<start>\t<end>\t<name>\tfree`.
+      base_free="$(cd "$base_tree" && gh_scan '
+id: census-base-free-fn
+language: rust
+severity: info
+message: $NAME
+rule:
+  kind: function_item
+  has: {field: name, pattern: $NAME}
+  inside: {kind: source_file}' | awk -F'\t' -v OFS='\t' '{ print $1, $2, $3, $4, "free" }')" \
+        || stop "ast-grep could not list $growth_ref's free fns."
+      # Multi-line string and raw-string literals (`x`) and block comments
+      # (`c`), here (`N`) and in the base (`B`): `<tag>\t<file>\t<start>\t<end>\t<x|c>`.
+      text_ranges() {
+        gh_scan '
+id: census-text-range
+language: rust
+severity: info
+message: x
+rule:
+  any: [{kind: string_literal}, {kind: raw_string_literal}]
+---
+id: census-comment-range
+language: rust
+severity: info
+message: c
+rule:
+  kind: block_comment' | awk -F'\t' -v OFS='\t' -v tag="$1" '$3 + 0 > $2 + 0 { print tag, $1, $2, $3, $4 }'
+      }
+      ranges="$(text_ranges N)" || stop "ast-grep could not list the multi-line literals."
+      base_ranges="$(cd "$base_tree" && text_ranges B)" || stop "ast-grep could not list $growth_ref's multi-line literals."
       edited="$(awk -F'\t' -v OFS='\t' '
         function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
         # text <first field>: the line text, tabs inside it kept.
         function text(first,   i, t) { t = $first; for (i = first + 1; i <= NF; i++) t = t "\t" $i; return t }
+        function word(c) { return c ~ /[A-Za-z0-9_]/ || c > "\177" }
+        # word_sub <s> <from> <to>: <from> as a whole word replaced by <to>.
+        function word_sub(s, from, to,   out, i, n, b) {
+          out = ""; n = length(from)
+          while ((i = index(s, from)) > 0) {
+            b = (i > 1) ? substr(s, i - 1, 1) : substr(out, length(out), 1)
+            if (!word(b) && !word(substr(s, i + n, 1))) out = out substr(s, 1, i - 1) to
+            else out = out substr(s, 1, i - 1 + n)
+            s = substr(s, i + n)
+          }
+          return out s
+        }
+        function ltrim(s) { sub(/^[ \t]+/, "", s); return s }
+        # code <s> <norm>: a code stretch, `self`/`Self` read as
+        # `app`/`Signex` with <norm>.
+        function code(s, norm) {
+          if (norm) s = word_sub(word_sub(s, "self", "app"), "Self", "Signex")
+          return s
+        }
+        # read_line <s> <mark> <norm>: <s> with code() applied outside string,
+        # raw string, byte string and char literals and comments, which are
+        # kept as they are (marked with \001..\002 under <mark>, so squeeze()
+        # leaves them and a run cannot move text in or out of them). A line
+        # inside a multi-line literal or block comment never comes here
+        # (`cls`); a literal or comment left open at the line end runs to it.
+        function read_line(s, mark, norm,   out, run, n, i, j, k, c, d, p, depth, h, cl) {
+          out = ""; run = ""; n = length(s); i = 1
+          while (i <= n) {
+            c = substr(s, i, 1); d = substr(s, i + 1, 1); j = 0
+            p = (i > 1) ? substr(s, i - 1, 1) : ""
+            if (c == "/" && d == "/") j = n + 1
+            else if (c == "/" && d == "*") {
+              depth = 1; j = i + 2
+              while (j <= n && depth > 0) {
+                if (substr(s, j, 2) == "/*") { depth++; j += 2 }
+                else if (substr(s, j, 2) == "*/") { depth--; j += 2 }
+                else j++
+              }
+            } else if (c == "r" && (!word(p) || ((p == "b" || p == "c") && !word(substr(s, i - 2, 1)))) && match(substr(s, i + 1), /^#*"/)) {
+              h = RLENGTH; cl = "\"" substr(substr(s, i + 1), 1, h - 1)
+              k = index(substr(s, i + 1 + h), cl)
+              j = k ? i + h + k + length(cl) : n + 1
+            } else if (c == "\"") {
+              j = i + 1
+              while (j <= n && substr(s, j, 1) != "\"") j += (substr(s, j, 1) == "\\") ? 2 : 1
+              j++
+            } else if (c == "'"'"'") {
+              # A char literal; a lifetime (`'"'"'a`) is code.
+              if (d == "\\") { j = i + 3; while (j <= n && substr(s, j, 1) != "'"'"'") j++; j++ }
+              else if (substr(s, i + 2, 1) == "'"'"'") j = i + 3
+              else if (d > "\177") { for (k = i + 2; k <= i + 5 && k <= n; k++) if (substr(s, k, 1) == "'"'"'") { j = k + 1; break } }
+            }
+            if (j) {
+              if (j > n + 1) j = n + 1
+              out = out code(run, norm) (mark ? "\001" substr(s, i, j - i) "\002" : substr(s, i, j - i))
+              run = ""; i = j
+            } else { run = run c; i++ }
+          }
+          return out code(run, norm)
+        }
+        # squeeze <s>: read_line() output (marked) with whitespace outside the
+        # marks dropped, but one space kept between two word characters or
+        # two operator characters, and a trailing comma dropped before `]` or
+        # `}`, and before `)` when its group holds another top-level comma
+        # and no `<` or `|` (`(a,)` keeps it); a `)` closing a group opened
+        # before the run keeps its comma.
+        function punct(c) { return c != "" && index("&|.:<>=!+-*/%^", c) > 0 }
+        function squeeze(s,   out, n, i, c, b, lit, ws, depth, cnt, odd) {
+          out = ""; n = length(s); lit = 0; ws = 0; depth = 0; cnt[0] = 0; odd[0] = 0
+          for (i = 1; i <= n; i++) {
+            c = substr(s, i, 1)
+            if (lit) { out = out c; if (c == "\002") lit = 0; continue }
+            if (c == " " || c == "\t") { ws = 1; continue }
+            # One space stays between two word characters and between two
+            # operator characters (`& &` is not `&&`, `: :` not `::`).
+            b = substr(out, length(out), 1)
+            if (ws && ((word(b) && word(c)) || (punct(b) && punct(c)))) out = out " "
+            ws = 0
+            if (c == "\001") { lit = 1; out = out c; continue }
+            # `odd`: a `<` or `|` at the group depth (generics, closures),
+            # whose commas are no top-level commas of the group.
+            if (c == "(" || c == "[" || c == "{") { depth++; cnt[depth] = 0; odd[depth] = 0 }
+            else if (c == ",") cnt[depth]++
+            else if (c == "<" || c == "|") odd[depth] = 1
+            else if (c == ")" || c == "]" || c == "}") {
+              # A `)` closing a group opened before the run (depth 0) keeps
+              # its comma: the run cannot see that group whole.
+              if (substr(out, length(out), 1) == "," && (c != ")" || (depth > 0 && cnt[depth] >= 2 && !odd[depth]))) out = substr(out, 1, length(out) - 1)
+              if (depth > 0) depth--; else { cnt[0] = 0; odd[0] = 0 }
+            }
+            out = out c
+          }
+          return out
+        }
+        # take <pool> <text>: pop an unpaired removed line pooled under
+        # <text>, or 0.
+        function take(P, t,   m, a, j) {
+          m = split(P[t], a, " ")
+          for (j = 1; j <= m; j++) if (!rused[a[j]]) { rused[a[j]] = 1; return a[j] + 0 }
+          return 0
+        }
+        # pair_text <class> <text>: the text a line of <class> pairs on: as it
+        # is inside a multi-line literal (`x`), indentation off at a literal
+        # left open at the line end (`s`), else trailing whitespace off too.
+        function pair_text(k, s) { return k == "x" ? s : k == "s" ? ltrim(s) : trim(s) }
+        # group <class>: the pool a line of <class> pairs in: a line inside a
+        # multi-line literal or block comment pairs only with its own kind.
+        function group(k) { return k == "x" ? "x:" : k == "c" ? "c:" : "n:" }
+        # in_block <class>: a line inside a multi-line literal or block
+        # comment, which no run takes.
+        function in_block(k) { return k == "x" || k == "c" }
+        BEGIN { rank["s"] = 1; rank["c"] = 2; rank["x"] = 3 }
         FNR == 1 { part++ }
         # Watched lines now and in the base: `<file> <line> <kind> <name>`.
-        part == 1 { if (NF && !(($1 "\t" $2) in nowc)) nowc[$1 "\t" $2] = $3; next }
-        part == 2 { if (NF) was[$1 "\t" $2] = 1; next }
-        $1 == "R" { if (($2 "\t" $3) in was) free[trim(text(7))]++; next }
-        $1 == "A" && (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3; ak[na] = nowc[$2 "\t" $3]; at[na] = trim(text(5)) }
-        END {
-          for (i = 1; i <= na; i++) {
-            if (free[at[i]] > 0) { free[at[i]]--; continue }
-            print "    " af[i] ":" al[i] "  " ak[i]
+        part == 1 { if (NF) { if (!(($1 "\t" $2) in nowc)) nowc[$1 "\t" $2] = $3; if ($3 != "helper") direct[$1 "\t" $2] = 1; nowkn[$1 "\t" $2] = nowkn[$1 "\t" $2] SUBSEP $3 " " $4 } next }
+        part == 2 { if (NF) { was[$1 "\t" $2] = 1; waskn[$1 "\t" $2] = waskn[$1 "\t" $2] SUBSEP $3 " " $4 } next }
+        # Forwarder methods here: `<file> <start> <end> <name>`.
+        part == 3 { if (NF) { nb[$1]++; bs[$1, nb[$1]] = $2 + 0; be[$1, nb[$1]] = $3 + 0; bn[$1, nb[$1]] = $4; fwdn[$1, $4] = 1 } next }
+        # Helper calls: `<file> <start> <end> <IO fn file> <IO fn start>`.
+        part == 4 { if (NF) { nh[$1]++; hs[$1, nh[$1]] = $2 + 0; he[$1, nh[$1]] = $3 + 0; hf[$1, nh[$1]] = $4; ht[$1, nh[$1]] = $5 + 0 } next }
+        # Every fn: `<file> <start> <end> <name> <owner>`, owner `-` for a
+        # free fn of the file module (`fend`, `fname`); all by file for home().
+        part == 5 {
+          if (!NF) next
+          nfn[$1]++; fat[$1, nfn[$1]] = $2 + 0; fto[$1, nfn[$1]] = $3 + 0; fown[$1, nfn[$1]] = $5; fnm[$1, nfn[$1]] = $4
+          if ($5 == "-") { fend[$1, $2 + 0] = $3 + 0; fname[$1, $2 + 0] = $4 }
+          next
+        }
+        # `impl Signex` methods in the base: `<file> <start> <end> <name>`.
+        # and the top-level free fns of the base: `<file> <start> <end> <name> free`.
+        part == 6 {
+          if (NF == 5 && $5 == "free") basefree[$1, $4] = 1
+          else if (NF) { nm[$1, $4]++; ms[$1, $4, nm[$1, $4]] = $2 + 0; me[$1, $4, nm[$1, $4]] = $3 + 0 }
+          next
+        }
+        # Multi-line literals and block comments, here (N) and in the base
+        # (B): the class of each line (`cls`): `x` after the first line of a
+        # string or raw string, `c` after the first line of a block comment,
+        # `s` the first line of a string; the higher rank wins.
+        part == 7 {
+          if (!NF) next
+          for (l = $3 + 0; l <= $4 + 0; l++) {
+            k = (l == $3 + 0) ? ($5 == "x" ? "s" : "") : $5
+            if (k != "" && rank[k] > rank[cls[$1, $2 "\t" l]]) cls[$1, $2 "\t" l] = k
           }
-        }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '%s\n' "$changed") | sort -u)"
+          next
+        }
+        # Every removed line (`rw`: watched in the base; pooled by its class
+        # under its text and, outside multi-line literals and comments, under
+        # that text with the `self` reading) and added line, by place.
+        $1 == "R" {
+          nr++; rf[nr] = $2; rl[nr] = $3 + 0; rt[nr] = text(7); rid[$2 "\t" rl[nr]] = nr
+          rk[nr] = cls["B", $2 "\t" $3]
+          if (($2 "\t" $3) in was) {
+            rw[nr] = 1; t1 = group(rk[nr]) pair_text(rk[nr], rt[nr])
+            pool[t1] = pool[t1] " " nr
+            if (rk[nr] == "" || rk[nr] == "s") {
+              t2 = group(rk[nr]) read_line(pair_text(rk[nr], rt[nr]), 0, 1)
+              if (t2 != t1) pool[t2] = pool[t2] " " nr
+            }
+          }
+          next
+        }
+        $1 == "A" {
+          nadd++; xf[nadd] = $2; xl[nadd] = $3 + 0; xt[nadd] = text(5); xid[$2 "\t" xl[nadd]] = nadd
+          xk[nadd] = cls["N", $2 "\t" $3]
+          if (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3 + 0; ak[na] = nowc[$2 "\t" $3]; at[na] = trim(text(5)); ax[na] = nadd; wix[nadd] = na }
+        }
+        # covered <added ids> <removed ids>: each hit kind and callee watched
+        # on those added lines is watched on one of those removed lines.
+        function covered(xs, rs,   a, b, m, q, i, j, have, all) {
+          m = split(rs, a, " "); all = ""
+          for (i = 1; i <= m; i++) all = all waskn[rf[a[i]] "\t" rl[a[i]]]
+          q = split(all, b, SUBSEP); for (j = 2; j <= q; j++) have[b[j]] = 1
+          m = split(xs, a, " ")
+          for (i = 1; i <= m; i++) {
+            q = split(nowkn[xf[a[i]] "\t" xl[a[i]]], b, SUBSEP)
+            for (j = 2; j <= q; j++) if (!(b[j] in have)) return 0
+          }
+          return 1
+        }
+        # run_move <i> <own>: pair the run holding watched added line i, if
+        # any; with <own>, only an added run wholly in the home() fn of line
+        # i, with a removed run wholly in the base method of that name.
+        function run_move(i, own,   x, f, l, s, len, m, ids, rs, kk, cand, c, r, rlen, ok, t, y, ya, h) {
+          x = ax[i]; f = xf[x]; l = xl[x]
+          if (own && (h = home(f, l)) == "") return 0
+          for (s = l - 3; s <= l; s++) for (len = l - s + 1; len <= 4; len++) {
+            ids = ""; kk = ""; ok = 1
+            for (m = s; m < s + len && ok; m++) {
+              y = xid[f "\t" m]
+              if (y == "" || xused[y] || in_block(xk[y]) || (own && home(f, m) != h)) ok = 0; else { ids = ids " " y; kk = kk " " read_line(xt[y], 1, 0) }
+            }
+            if (!ok) continue
+            kk = squeeze(kk)
+            if (!(kk in runs)) continue
+            c = split(runs[kk], cand, " ")
+            for (t = 1; t <= c; t++) {
+              split(cand[t], r, ":"); rlen = r[2] + 0; rs = ""; ok = 1
+              for (m = 0; m < rlen && ok; m++) { if (rused[r[1] + m] || (own && !in_base_method(f, h, r[1] + m))) ok = 0; else rs = rs " " (r[1] + m) }
+              if (!ok || !covered(ids, rs)) continue
+              for (m = 0; m < rlen; m++) rused[r[1] + m] = 1
+              split(ids, ya, " ")
+              for (m in ya) { xused[ya[m]] = 1; if (ya[m] in wix) partner[wix[ya[m]]] = rs }
+              return 1
+            }
+          }
+          return 0
+        }
+        # in_base_method <file> <name> <removed id>: the removed line lies in
+        # the base method <name> of <file>.
+        function in_base_method(f, name, r,   j) {
+          if (!((f, name) in nm) || rf[r] != f) return 0
+          for (j = 1; j <= nm[f, name]; j++) if (ms[f, name, j] <= rl[r] && rl[r] <= me[f, name, j]) return 1
+          return 0
+        }
+        # home <file> <line>: the name of the outermost fn of <file> holding
+        # <line>, if it is a free fn of the file module named as a base
+        # method of <file> and as a forwarder candidate here; else "".
+        function home(f, l,   j, b, n) {
+          if ((f, l) in homec) return homec[f, l]
+          b = 0
+          for (j = 1; j <= nfn[f]; j++)
+            if (fat[f, j] <= l && l <= fto[f, j] && (!b || fat[f, j] < fat[f, b] || (fat[f, j] == fat[f, b] && fto[f, j] > fto[f, b]))) b = j
+          n = (b && fown[f, b] == "-" && ((f, fnm[f, b]) in nm) && ((f, fnm[f, b]) in fwdn)) ? fnm[f, b] : ""
+          homec[f, l] = n
+          return n
+        }
+        # take_own <pool> <text> <file> <name>: take() limited to removed
+        # lines of the base method <name> of <file>.
+        function take_own(P, t, f, name,   m, a, j) {
+          m = split(P[t], a, " ")
+          for (j = 1; j <= m; j++) if (!rused[a[j]] && in_base_method(f, name, a[j])) { rused[a[j]] = 1; return a[j] + 0 }
+          return 0
+        }
+        # forwarder <i>: added line i is the one forwarder of a free fn whose
+        # watched lines all paired, one at least as a move, each with a
+        # removed line of the base method of the same name and file.
+        function forwarder(i,   f, l, j, m, q, a, name, s, n, ok) {
+          f = af[i]; l = al[i]
+          if ((f "\t" l) in direct) return 0
+          if (at[i] !~ /^[A-Za-z_][A-Za-z0-9_]*[(]self([ \t,][][A-Za-z0-9_, \t()]*)?[)]$/) return 0
+          name = substr(at[i], 1, index(at[i], "(") - 1)
+          ok = 0
+          for (j = 1; j <= nb[f]; j++) if (bs[f, j] < l && l < be[f, j] && bn[f, j] == name) ok = 1
+          if (!ok) return 0
+          s = 0; n = 0
+          for (j = 1; j <= nh[f]; j++) {
+            if (hs[f, j] > l || l > he[f, j]) continue
+            if (hf[f, j] != f || fname[f, ht[f, j]] != name || (s && s != ht[f, j])) return 0
+            s = ht[f, j]; n++
+          }
+          if (!n || ((f, s) in forwarded)) return 0
+          n = 0
+          for (j = 1; j <= na; j++) {
+            if (af[j] != f || al[j] < s || al[j] > fend[f, s]) continue
+            if (bad[j] || !(j in partner)) return 0
+            q = split(partner[j], a, " ")
+            for (m = 1; m <= q; m++) if (!in_base_method(f, name, a[m])) return 0
+            n++
+          }
+          if (!n) return 0
+          # A free fn `name` the base already had: its every watched line is
+          # an added line paired as a move, none stayed.
+          if ((f, name) in basefree)
+            for (m = s; m <= fend[f, s]; m++)
+              if (((f "\t" m) in nowc) && (!((f "\t" m) in xid) || !xused[xid[f "\t" m]])) return 0
+          forwarded[f, s] = 1
+          return 1
+        }
+        END {
+          # Own single lines first: a line in its home() fn `name` takes a
+          # removed line of the base method `name` of its file before any
+          # other, so identical lines of two moved methods each pair in
+          # their own.
+          for (i = 1; i <= na; i++) {
+            x = ax[i]; h = home(af[i], al[i])
+            if (h != "" && (r = take_own(pool, group(xk[x]) pair_text(xk[x], xt[x]), af[i], h))) { xused[x] = 1; partner[i] = " " r }
+          }
+          # Runs: every run of up to 4 consecutive removed lines, none
+          # inside a multi-line literal or block comment and one at least
+          # watched in the base, by its squeezed text (lines joined by a
+          # space), as it is and with the `self` reading.
+          for (r = 1; r <= nr; r++) {
+            k1 = ""; k2 = ""; w = 0
+            for (len = 1; len <= 4; len++) {
+              y = rid[rf[r] "\t" (rl[r] + len - 1)]
+              if (y == "" || in_block(rk[y])) break
+              k1 = k1 " " read_line(rt[y], 1, 0); k2 = k2 " " read_line(rt[y], 1, 1); w = w || rw[y]
+              if (!w) continue
+              s1 = squeeze(k1); s2 = squeeze(k2)
+              runs[s1] = runs[s1] " " r ":" len
+              if (s2 != s1) runs[s2] = runs[s2] " " r ":" len
+            }
+          }
+          # Own runs before any line pairs elsewhere: an identical removed
+          # line outside the method must not take a line whose own partner
+          # is a run of its method.
+          for (i = 1; i <= na; i++) if (!xused[ax[i]]) run_move(i, 1)
+          # Then the rest: single lines, then runs, with any partner.
+          for (i = 1; i <= na; i++) {
+            x = ax[i]; if (xused[x]) continue
+            r = take(pool, group(xk[x]) pair_text(xk[x], xt[x]))
+            if (r) { xused[x] = 1; partner[i] = " " r } else bad[i] = 1
+          }
+          for (i = 1; i <= na; i++) if (bad[i] && !xused[ax[i]] && run_move(i, 0)) bad[i] = 0
+          for (i = 1; i <= na; i++) if (bad[i] && xused[ax[i]]) bad[i] = 0
+          for (i = 1; i <= na; i++) if (bad[i] && !forwarder(i)) print "    " af[i] ":" al[i] "  " ak[i]
+        }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$forwarders") \
+          <(printf '\n%s\n' "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $5, $8, $9 }' <<<"$derived")") \
+          <(printf '\n%s\n' "$fns") <(printf '\n%s\n%s\n' "$base_methods" "$base_free") \
+          <(printf '\n%s\n%s\n' "$ranges" "$base_ranges") <(printf '%s\n' "$changed") | sort -u)"
       if [[ -n "$edited" ]]; then
         fail "this change adds or edits IO lines; an edited site moves behind a port (ADR-0006, no override):"
         printf '%s\n' "$edited"

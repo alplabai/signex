@@ -39,99 +39,7 @@ impl Signex {
         &mut self,
         msg: ParameterManagerMsg,
     ) -> Task<Message> {
-        match msg {
-            ParameterManagerMsg::Open => {
-                // Already open: keep the filter, the half-typed column name
-                // and the session.
-                if !self.ui_state.parameter_manager_open {
-                    *self.ui_state.parameter_table = Default::default();
-                }
-                self.ui_state.parameter_manager_open = true;
-                self.handle_detach_modal(ModalId::ParameterManager)
-            }
-            ParameterManagerMsg::Close => self.close_parameter_manager(),
-            ParameterManagerMsg::Edit {
-                sheet,
-                symbol_uuid,
-                key,
-                value,
-            } => self.handle_parameter_manager_edit(
-                ParameterCell {
-                    sheet: Some(sheet),
-                    symbol: symbol_uuid,
-                    key,
-                },
-                value,
-            ),
-            ParameterManagerMsg::CellSubmitted => {
-                self.end_parameter_edit_runs();
-                Task::none()
-            }
-            ParameterManagerMsg::ParameterRemoved { key } => self.handle_parameter_removed(&key),
-            ParameterManagerMsg::NewKeyChanged(key) => {
-                self.ui_state.parameter_table.new_key = key;
-                Task::none()
-            }
-            ParameterManagerMsg::ColumnAdded => self.handle_parameter_column_added(),
-            ParameterManagerMsg::ScopePicked(scope) => {
-                self.ui_state.parameter_table.scope = scope;
-                if scope == ParameterScope::AllSheets {
-                    return self.read_closed_parameter_sheets();
-                }
-                Task::none()
-            }
-            ParameterManagerMsg::ClosedSheetsRead {
-                generation,
-                sheets,
-                unread,
-            } => {
-                self.handle_closed_parameter_sheets_read(generation, sheets, unread);
-                Task::none()
-            }
-            ParameterManagerMsg::ClosedSheetPressed { sheet } => {
-                self.open_closed_parameter_sheet(sheet)
-            }
-            ParameterManagerMsg::FilterChanged(filter) => {
-                self.ui_state.parameter_table.filter = filter;
-                Task::none()
-            }
-            ParameterManagerMsg::FilterCleared => {
-                self.ui_state.parameter_table.filter.clear();
-                Task::none()
-            }
-            ParameterManagerMsg::SessionReverted => self.handle_parameter_session_reverted(),
-            ParameterManagerMsg::ColumnHeaderHovered { key, is_hovered } => {
-                let hovered = &mut self.ui_state.parameter_table.hovered_column;
-                if is_hovered {
-                    *hovered = Some(key);
-                } else if hovered.as_deref() == Some(key.as_str()) {
-                    *hovered = None;
-                }
-                Task::none()
-            }
-            ParameterManagerMsg::CellFocused {
-                sheet,
-                symbol_uuid,
-                key,
-                is_focused,
-            } => {
-                let cell = ParameterCell {
-                    sheet: Some(sheet.to_path_buf()),
-                    symbol: symbol_uuid,
-                    key: key.to_string(),
-                };
-                let editing = &mut self.ui_state.parameter_table.editing;
-                if is_focused {
-                    *editing = Some(cell);
-                } else if editing.as_ref() == Some(&cell) {
-                    *editing = None;
-                }
-                Task::none()
-            }
-            ParameterManagerMsg::TableScrolled { pane, x, y } => follow_table_scroll(pane, x, y),
-            ParameterManagerMsg::Io(msg) => self.dispatch_parameter_io(msg),
-            ParameterManagerMsg::PinImport(msg) => self.dispatch_pin_import(msg),
-        }
+        dispatch_parameter_manager_message(self, msg)
     }
 
     /// The sheets the table lists, the active one first: with Active sheet
@@ -140,61 +48,32 @@ impl Signex {
     /// one), by path, then the closed sheets of the project read for it, by
     /// path. Empty without an active schematic.
     pub(crate) fn parameter_sheets(&self) -> Vec<PathBuf> {
-        self.parameter_sheets_listing(&self.listed_closed_sheets())
+        parameter_sheets(self)
     }
 
     /// [`Self::parameter_sheets`] with `listed`, the closed sheets read for
     /// All sheets the caller took.
     fn parameter_sheets_listing(&self, listed: &[(&Path, &SchematicSheet)]) -> Vec<PathBuf> {
-        let docs = &self.document_state;
-        let Some(active) = docs.active_path.clone() else {
-            return Vec::new();
-        };
-        if !docs.engines.contains_key(&active) {
-            return Vec::new();
-        }
-        if self.ui_state.parameter_table.scope == ParameterScope::ActiveSheet {
-            return vec![active];
-        }
-        let closed: Vec<PathBuf> = (listed.iter())
-            .map(|(path, _)| path.to_path_buf())
-            .collect();
-        let mut sheets = self.open_project_sheets(&active);
-        sheets.extend(closed);
-        sheets
+        parameter_sheets_listing(self, listed)
     }
 
     /// `anchor` first, then every other open sheet of its project (for a
     /// sheet outside any project, every other open sheet outside one), by
     /// path.
     pub(crate) fn open_project_sheets(&self, anchor: &Path) -> Vec<PathBuf> {
-        let docs = &self.document_state;
-        let project_of = |path: &Path| docs.document_project(path).map(|p| p.id);
-        let owner = project_of(anchor);
-        let mut others: Vec<PathBuf> = docs
-            .engines
-            .keys()
-            .filter(|path| path.as_path() != anchor && project_of(path) == owner)
-            .cloned()
-            .collect();
-        others.sort();
-        std::iter::once(anchor.to_path_buf())
-            .chain(others)
-            .collect()
+        open_project_sheets(self, anchor)
     }
 
     /// [`Self::parameter_sheets`] with each sheet's live document, its name
     /// and how its canvas draws designators.
     pub(crate) fn parameter_documents(&self) -> Vec<ParameterSheet<'_>> {
-        self.parameter_documents_in(&self.shown_closed_pages())
+        parameter_documents(self)
     }
 
     /// [`Self::parameter_documents`] for the
     /// [`Self::shown_closed_pages`] the caller took (#3736).
     pub(crate) fn parameter_documents_in(&self, pages: &[PathBuf]) -> Vec<ParameterSheet<'_>> {
-        let listed = self.listed_closed_sheets_among(pages);
-        let sheets = self.parameter_sheets_listing(&listed);
-        self.parameter_documents_listing(&sheets, &listed)
+        parameter_documents_in(self, pages)
     }
 
     /// The sheets of `paths` as the table lists them, named among
@@ -202,7 +81,7 @@ impl Signex {
     /// file name. An open sheet's live document, else the closed copy read
     /// for All sheets; a path with neither is left out.
     pub(crate) fn parameter_documents_of(&self, paths: &[PathBuf]) -> Vec<ParameterSheet<'_>> {
-        self.parameter_documents_listing(paths, &self.listed_closed_sheets())
+        parameter_documents_of(self, paths)
     }
 
     /// [`Self::parameter_documents_of`] with `closed`, the closed sheets
@@ -212,30 +91,7 @@ impl Signex {
         paths: &[PathBuf],
         closed: &[(&'a Path, &'a SchematicSheet)],
     ) -> Vec<ParameterSheet<'a>> {
-        let docs = &self.document_state;
-        let held: Vec<(&Path, &SchematicSheet, bool)> = (paths.iter())
-            .filter_map(|path| match docs.engines.get_key_value(path) {
-                Some((path, engine)) => Some((path.as_path(), engine.document(), false)),
-                None => (closed.iter())
-                    .find(|(closed, _)| *closed == path.as_path())
-                    .map(|(path, doc)| (*path, *doc, true)),
-            })
-            .collect();
-        let dir = (paths.first())
-            .and_then(|first| docs.document_project(first))
-            .and_then(|project| project.path.parent());
-        let paths: Vec<&Path> = held.iter().map(|(path, ..)| *path).collect();
-        let names = parameter_sheet_names(&paths, dir);
-        (held.into_iter().zip(names))
-            .map(|((path, doc, is_closed), name)| ParameterSheet {
-                path,
-                doc,
-                name,
-                placement: self.shown_placement(path),
-                standard: docs.designator_standard_for(path),
-                is_closed,
-            })
-            .collect()
+        parameter_documents_listing(self, paths, closed)
     }
 
     /// With All sheets, how many sheets the active sheet's project lists
@@ -258,57 +114,7 @@ impl Signex {
         cell: ParameterCell,
         value: String,
     ) -> Task<Message> {
-        let Some(sheet) = cell.sheet.clone() else {
-            return Task::none();
-        };
-        // A closed sheet is listed read-only: an edit opens it and writes
-        // nothing.
-        if (self.listed_closed_sheets().iter()).any(|(path, _)| *path == sheet.as_path()) {
-            return self.open_closed_parameter_sheet(sheet);
-        }
-        // A run belongs to one document: moving to another sheet ends the
-        // previous sheet's, so coming back never folds into an old step.
-        if self.ui_state.parameter_table.run_path.as_ref() != Some(&sheet) {
-            self.end_parameter_edit_runs();
-            self.ui_state.parameter_table.run_path = Some(sheet.clone());
-        }
-        // The value before the session's first edit of this cell, for the
-        // changed mark and Revert changes. A symbol the sheet lacks is not
-        // a cell; the edit below changes nothing either.
-        let before = self.document_state.engines.get(&sheet).and_then(|engine| {
-            engine
-                .document()
-                .symbols
-                .iter()
-                .find(|s| s.uuid == cell.symbol)
-                .map(|s| s.fields.get(&cell.key).cloned())
-        });
-        let command = Command::SetSymbolField {
-            symbol_id: cell.symbol,
-            key: cell.key.clone(),
-            value,
-        };
-        if let Some(before) = before {
-            self.ui_state.parameter_table.session.record(cell, before);
-        }
-        if self.document_state.active_path.as_deref() == Some(sheet.as_path()) {
-            // Same reasoning as `handle_move_selection_apply` (#585): the
-            // gateway clears the content cache, syncs the canvas and
-            // refreshes the panel context; the overlay cache and the
-            // selection info are not touched.
-            self.apply_engine_command(command, false, false);
-        } else if self.refuse_if_read_only_at(&sheet).is_none()
-            && self.refuse_if_channel_view_at(&sheet).is_none()
-            && let Err(reason) = self.execute_on_sheet(&sheet, command)
-        {
-            let line = t!(
-                self.ui_state.i18n,
-                ids::DIALOG_PARAMETER_MANAGER_CELL_REFUSED,
-                "reason" => reason
-            );
-            crate::diagnostics::log_warning(line.into_string());
-        }
-        Task::none()
+        handle_parameter_manager_edit(self, cell, value)
     }
 
     /// Close every engine's cell-typing run, so the next edit of the same
@@ -318,97 +124,33 @@ impl Signex {
     /// that position would order the engine edit after the step recorded
     /// later.
     pub(crate) fn end_parameter_edit_runs(&mut self) {
-        for engine in self.document_state.engines.values_mut() {
-            engine.end_field_edit_run();
-        }
+        end_parameter_edit_runs(self)
     }
 
     /// The cells of the listed sheets edited since the dialog opened whose
     /// value now differs from before, each with that earlier value. It
     /// reads the documents, so Undo and Redo move the count too.
     pub(crate) fn parameter_session_changes(&self) -> Vec<(ParameterCell, Option<String>)> {
-        let session = &self.ui_state.parameter_table.session;
-        let mut changes = Vec::new();
-        for ParameterSheet { path, doc, .. } in self.parameter_documents() {
-            let changed = session.cells_on(Some(path)).filter(|(cell, before)| {
-                doc.symbols
-                    .iter()
-                    .find(|s| s.uuid == cell.symbol)
-                    .is_some_and(|s| s.fields.get(&cell.key) != before.as_ref())
-            });
-            changes.extend(changed.map(|(cell, before)| (cell.clone(), before.clone())));
-        }
-        changes
+        parameter_session_changes(self)
     }
 
     /// Put every changed cell of the session back, as one undo step across
     /// the sheets it touches, so one Undo brings the edits back.
     pub(crate) fn handle_parameter_session_reverted(&mut self) -> Task<Message> {
-        let mut by_sheet: BTreeMap<PathBuf, Vec<Command>> = BTreeMap::new();
-        for (cell, before) in self.parameter_session_changes() {
-            let Some(sheet) = cell.sheet else {
-                continue;
-            };
-            let command = match before {
-                Some(value) => Command::SetSymbolField {
-                    symbol_id: cell.symbol,
-                    key: cell.key,
-                    value,
-                },
-                None => Command::RemoveSymbolField {
-                    symbol_id: cell.symbol,
-                    key: cell.key,
-                },
-            };
-            by_sheet.entry(sheet).or_default().push(command);
-        }
-        // An open typing run would fold the revert into the last cell's step.
-        self.end_parameter_edit_runs();
-        self.apply_parameter_commands(by_sheet);
-        Task::none()
+        handle_parameter_session_reverted(self)
     }
 
     /// Delete parameter `key` from every listed non-power symbol that
     /// carries it (the table hides power symbols), as one undo step.
     pub(crate) fn handle_parameter_removed(&mut self, key: &str) -> Task<Message> {
-        let by_sheet = self.parameter_commands_by_sheet(|doc| {
-            (doc.symbols.iter())
-                .filter(|s| !s.is_power && s.fields.contains_key(key))
-                .map(|s| Command::RemoveSymbolField {
-                    symbol_id: s.uuid,
-                    key: key.to_string(),
-                })
-                .collect()
-        });
-        self.apply_parameter_commands(by_sheet);
-        if self.ui_state.parameter_table.hovered_column.as_deref() == Some(key) {
-            self.ui_state.parameter_table.hovered_column = None;
-        }
-        Task::none()
+        handle_parameter_removed(self, key)
     }
 
     /// Add the typed name as a parameter on every listed non-power symbol,
     /// empty, as one undo step. A blank or reserved name adds nothing; a
     /// symbol that already carries the name keeps its value.
     pub(crate) fn handle_parameter_column_added(&mut self) -> Task<Message> {
-        let key = self.ui_state.parameter_table.new_key.trim().to_string();
-        if key.is_empty() || signex_engine::is_reserved_symbol_key(&key) {
-            return Task::none();
-        }
-        let by_sheet = self.parameter_commands_by_sheet(|doc| {
-            (doc.symbols.iter())
-                .filter(|s| !s.is_power && !s.fields.contains_key(&key))
-                .map(|s| Command::SetSymbolField {
-                    symbol_id: s.uuid,
-                    key: key.clone(),
-                    value: String::new(),
-                })
-                .collect()
-        });
-        if self.apply_parameter_commands(by_sheet) {
-            self.ui_state.parameter_table.new_key.clear();
-        }
-        Task::none()
+        handle_parameter_column_added(self)
     }
 
     /// `commands` of each listed sheet's live document, by sheet.
@@ -416,10 +158,7 @@ impl Signex {
         &self,
         commands: impl Fn(&SchematicSheet) -> Vec<Command>,
     ) -> BTreeMap<PathBuf, Vec<Command>> {
-        self.parameter_documents()
-            .into_iter()
-            .map(|sheet| (sheet.path.to_path_buf(), commands(sheet.doc)))
-            .collect()
+        parameter_commands_by_sheet(self, commands)
     }
 
     /// Run each sheet's commands as one undo step: through the gateway when
@@ -430,84 +169,435 @@ impl Signex {
         &mut self,
         by_sheet: BTreeMap<PathBuf, Vec<Command>>,
     ) -> bool {
-        self.apply_sheet_commands(by_sheet, "Parameter Manager", UndoGroupKind::Parameters)
+        apply_parameter_commands(self, by_sheet)
     }
 
     /// [`Self::apply_parameter_commands`] for a run that names its own undo
     /// group: `label` and `kind` are what the group is called (Pin import).
     pub(crate) fn apply_sheet_commands(
         &mut self,
-        mut by_sheet: BTreeMap<PathBuf, Vec<Command>>,
+        by_sheet: BTreeMap<PathBuf, Vec<Command>>,
         label: &'static str,
         kind: UndoGroupKind,
     ) -> bool {
-        by_sheet.retain(|_, commands| !commands.is_empty());
-        // A closed sheet is opened before it is edited: change nothing and
-        // name the ones to open.
-        if self.refuse_closed_parameter_sheets(by_sheet.keys()) {
-            return false;
-        }
-        let active = self.document_state.active_path.clone();
-        let has_active = active
-            .as_ref()
-            .is_some_and(|path| by_sheet.contains_key(path));
-        if by_sheet.is_empty() || (has_active && by_sheet.len() == 1) {
-            let commands = by_sheet.into_values().next().unwrap_or_default();
-            return self.apply_engine_commands(commands, false, false);
-        }
-        // A channel tab of a repeated sheet is a compiled view (#1279), on
-        // whichever listed sheet shows one.
-        let paths: Vec<PathBuf> = by_sheet.keys().cloned().collect();
-        if paths
-            .iter()
-            .any(|path| self.refuse_if_channel_view_at(path).is_some())
-        {
-            return false;
-        }
-        // An open typing run would fold this step into the last cell's.
-        self.end_parameter_edit_runs();
-        let loaded = HashMap::new();
-        let write = SheetWrite {
-            label,
-            outcome: "edited",
-            kind,
-            loaded: &loaded,
-        };
-        match self.write_sheets_as_group(&write, by_sheet, |_, commands| commands.clone()) {
-            Ok(sheets) => sheets > 0,
-            Err(refusal) => {
-                self.log_parameter_refusal(&refusal);
-                false
-            }
-        }
+        apply_sheet_commands(self, by_sheet, label, kind)
     }
 
     /// Say in Messages why an edit across sheets changed nothing.
     fn log_parameter_refusal(&self, refusal: &SheetWriteRefusal) {
-        let (id, path) = match refusal {
-            SheetWriteRefusal::Busy(path) => (ids::DIALOG_PARAMETER_MANAGER_REFUSED_BUSY, path),
-            SheetWriteRefusal::ReadOnly(path) => {
-                (ids::DIALOG_PARAMETER_MANAGER_REFUSED_READ_ONLY, path)
-            }
-            SheetWriteRefusal::NotLoaded(path) | SheetWriteRefusal::NotChanged(path) => {
-                (ids::DIALOG_PARAMETER_MANAGER_REFUSED_FAILED, path)
-            }
-        };
-        let sheet = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        let line = t!(self.ui_state.i18n, id, "sheet" => sheet).into_string();
-        crate::diagnostics::log_warning(line);
+        log_parameter_refusal(self, refusal)
     }
 
     /// Close the manager's window and mark it closed; the session ends.
     pub(crate) fn close_parameter_manager(&mut self) -> Task<Message> {
-        self.end_parameter_edit_runs();
-        self.ui_state.parameter_manager_open = false;
-        *self.ui_state.parameter_table = Default::default();
-        self.close_detached_modal(ModalId::ParameterManager)
+        close_parameter_manager(self)
     }
+}
+
+fn dispatch_parameter_manager_message(app: &mut Signex, msg: ParameterManagerMsg) -> Task<Message> {
+    match msg {
+        ParameterManagerMsg::Open => {
+            // Already open: keep the filter, the half-typed column name
+            // and the session.
+            if !app.ui_state.parameter_manager_open {
+                *app.ui_state.parameter_table = Default::default();
+            }
+            app.ui_state.parameter_manager_open = true;
+            app.handle_detach_modal(ModalId::ParameterManager)
+        }
+        ParameterManagerMsg::Close => app.close_parameter_manager(),
+        ParameterManagerMsg::Edit {
+            sheet,
+            symbol_uuid,
+            key,
+            value,
+        } => app.handle_parameter_manager_edit(
+            ParameterCell {
+                sheet: Some(sheet),
+                symbol: symbol_uuid,
+                key,
+            },
+            value,
+        ),
+        ParameterManagerMsg::CellSubmitted => {
+            app.end_parameter_edit_runs();
+            Task::none()
+        }
+        ParameterManagerMsg::ParameterRemoved { key } => app.handle_parameter_removed(&key),
+        ParameterManagerMsg::NewKeyChanged(key) => {
+            app.ui_state.parameter_table.new_key = key;
+            Task::none()
+        }
+        ParameterManagerMsg::ColumnAdded => app.handle_parameter_column_added(),
+        ParameterManagerMsg::ScopePicked(scope) => {
+            app.ui_state.parameter_table.scope = scope;
+            if scope == ParameterScope::AllSheets {
+                return app.read_closed_parameter_sheets();
+            }
+            Task::none()
+        }
+        ParameterManagerMsg::ClosedSheetsRead {
+            generation,
+            sheets,
+            unread,
+        } => {
+            app.handle_closed_parameter_sheets_read(generation, sheets, unread);
+            Task::none()
+        }
+        ParameterManagerMsg::ClosedSheetPressed { sheet } => app.open_closed_parameter_sheet(sheet),
+        ParameterManagerMsg::FilterChanged(filter) => {
+            app.ui_state.parameter_table.filter = filter;
+            Task::none()
+        }
+        ParameterManagerMsg::FilterCleared => {
+            app.ui_state.parameter_table.filter.clear();
+            Task::none()
+        }
+        ParameterManagerMsg::SessionReverted => app.handle_parameter_session_reverted(),
+        ParameterManagerMsg::ColumnHeaderHovered { key, is_hovered } => {
+            let hovered = &mut app.ui_state.parameter_table.hovered_column;
+            if is_hovered {
+                *hovered = Some(key);
+            } else if hovered.as_deref() == Some(key.as_str()) {
+                *hovered = None;
+            }
+            Task::none()
+        }
+        ParameterManagerMsg::CellFocused {
+            sheet,
+            symbol_uuid,
+            key,
+            is_focused,
+        } => {
+            let cell = ParameterCell {
+                sheet: Some(sheet.to_path_buf()),
+                symbol: symbol_uuid,
+                key: key.to_string(),
+            };
+            let editing = &mut app.ui_state.parameter_table.editing;
+            if is_focused {
+                *editing = Some(cell);
+            } else if editing.as_ref() == Some(&cell) {
+                *editing = None;
+            }
+            Task::none()
+        }
+        ParameterManagerMsg::TableScrolled { pane, x, y } => follow_table_scroll(pane, x, y),
+        ParameterManagerMsg::Io(msg) => app.dispatch_parameter_io(msg),
+        ParameterManagerMsg::PinImport(msg) => app.dispatch_pin_import(msg),
+    }
+}
+
+fn parameter_sheets(app: &Signex) -> Vec<PathBuf> {
+    app.parameter_sheets_listing(&app.listed_closed_sheets())
+}
+
+fn parameter_sheets_listing(app: &Signex, listed: &[(&Path, &SchematicSheet)]) -> Vec<PathBuf> {
+    let docs = &app.document_state;
+    let Some(active) = docs.active_path.clone() else {
+        return Vec::new();
+    };
+    if !docs.engines.contains_key(&active) {
+        return Vec::new();
+    }
+    if app.ui_state.parameter_table.scope == ParameterScope::ActiveSheet {
+        return vec![active];
+    }
+    let closed: Vec<PathBuf> = (listed.iter())
+        .map(|(path, _)| path.to_path_buf())
+        .collect();
+    let mut sheets = app.open_project_sheets(&active);
+    sheets.extend(closed);
+    sheets
+}
+
+fn open_project_sheets(app: &Signex, anchor: &Path) -> Vec<PathBuf> {
+    let docs = &app.document_state;
+    let project_of = |path: &Path| docs.document_project(path).map(|p| p.id);
+    let owner = project_of(anchor);
+    let mut others: Vec<PathBuf> = docs
+        .engines
+        .keys()
+        .filter(|path| path.as_path() != anchor && project_of(path) == owner)
+        .cloned()
+        .collect();
+    others.sort();
+    std::iter::once(anchor.to_path_buf())
+        .chain(others)
+        .collect()
+}
+
+fn parameter_documents(app: &Signex) -> Vec<ParameterSheet<'_>> {
+    app.parameter_documents_in(&app.shown_closed_pages())
+}
+
+fn parameter_documents_in<'app>(app: &'app Signex, pages: &[PathBuf]) -> Vec<ParameterSheet<'app>> {
+    let listed = app.listed_closed_sheets_among(pages);
+    let sheets = app.parameter_sheets_listing(&listed);
+    app.parameter_documents_listing(&sheets, &listed)
+}
+
+fn parameter_documents_of<'app>(app: &'app Signex, paths: &[PathBuf]) -> Vec<ParameterSheet<'app>> {
+    app.parameter_documents_listing(paths, &app.listed_closed_sheets())
+}
+
+fn parameter_documents_listing<'a>(
+    app: &'a Signex,
+    paths: &[PathBuf],
+    closed: &[(&'a Path, &'a SchematicSheet)],
+) -> Vec<ParameterSheet<'a>> {
+    let docs = &app.document_state;
+    let held: Vec<(&Path, &SchematicSheet, bool)> = (paths.iter())
+        .filter_map(|path| match docs.engines.get_key_value(path) {
+            Some((path, engine)) => Some((path.as_path(), engine.document(), false)),
+            None => (closed.iter())
+                .find(|(closed, _)| *closed == path.as_path())
+                .map(|(path, doc)| (*path, *doc, true)),
+        })
+        .collect();
+    let dir = (paths.first())
+        .and_then(|first| docs.document_project(first))
+        .and_then(|project| project.path.parent());
+    let paths: Vec<&Path> = held.iter().map(|(path, ..)| *path).collect();
+    let names = parameter_sheet_names(&paths, dir);
+    (held.into_iter().zip(names))
+        .map(|((path, doc, is_closed), name)| ParameterSheet {
+            path,
+            doc,
+            name,
+            placement: app.shown_placement(path),
+            standard: docs.designator_standard_for(path),
+            is_closed,
+        })
+        .collect()
+}
+
+fn handle_parameter_manager_edit(
+    app: &mut Signex,
+    cell: ParameterCell,
+    value: String,
+) -> Task<Message> {
+    let Some(sheet) = cell.sheet.clone() else {
+        return Task::none();
+    };
+    // A closed sheet is listed read-only: an edit opens it and writes
+    // nothing.
+    if (app.listed_closed_sheets().iter()).any(|(path, _)| *path == sheet.as_path()) {
+        return app.open_closed_parameter_sheet(sheet);
+    }
+    // A run belongs to one document: moving to another sheet ends the
+    // previous sheet's, so coming back never folds into an old step.
+    if app.ui_state.parameter_table.run_path.as_ref() != Some(&sheet) {
+        app.end_parameter_edit_runs();
+        app.ui_state.parameter_table.run_path = Some(sheet.clone());
+    }
+    // The value before the session's first edit of this cell, for the
+    // changed mark and Revert changes. A symbol the sheet lacks is not
+    // a cell; the edit below changes nothing either.
+    let before = app.document_state.engines.get(&sheet).and_then(|engine| {
+        engine
+            .document()
+            .symbols
+            .iter()
+            .find(|s| s.uuid == cell.symbol)
+            .map(|s| s.fields.get(&cell.key).cloned())
+    });
+    let command = Command::SetSymbolField {
+        symbol_id: cell.symbol,
+        key: cell.key.clone(),
+        value,
+    };
+    if let Some(before) = before {
+        app.ui_state.parameter_table.session.record(cell, before);
+    }
+    if app.document_state.active_path.as_deref() == Some(sheet.as_path()) {
+        // Same reasoning as `handle_move_selection_apply` (#585): the
+        // gateway clears the content cache, syncs the canvas and
+        // refreshes the panel context; the overlay cache and the
+        // selection info are not touched.
+        app.apply_engine_command(command, false, false);
+    } else if app.refuse_if_read_only_at(&sheet).is_none()
+        && app.refuse_if_channel_view_at(&sheet).is_none()
+        && let Err(reason) = app.execute_on_sheet(&sheet, command)
+    {
+        let line = t!(
+            app.ui_state.i18n,
+            ids::DIALOG_PARAMETER_MANAGER_CELL_REFUSED,
+            "reason" => reason
+        );
+        crate::diagnostics::log_warning(line.into_string());
+    }
+    Task::none()
+}
+
+fn end_parameter_edit_runs(app: &mut Signex) {
+    for engine in app.document_state.engines.values_mut() {
+        engine.end_field_edit_run();
+    }
+}
+
+fn parameter_session_changes(app: &Signex) -> Vec<(ParameterCell, Option<String>)> {
+    let session = &app.ui_state.parameter_table.session;
+    let mut changes = Vec::new();
+    for ParameterSheet { path, doc, .. } in app.parameter_documents() {
+        let changed = session.cells_on(Some(path)).filter(|(cell, before)| {
+            doc.symbols
+                .iter()
+                .find(|s| s.uuid == cell.symbol)
+                .is_some_and(|s| s.fields.get(&cell.key) != before.as_ref())
+        });
+        changes.extend(changed.map(|(cell, before)| (cell.clone(), before.clone())));
+    }
+    changes
+}
+
+fn handle_parameter_session_reverted(app: &mut Signex) -> Task<Message> {
+    let mut by_sheet: BTreeMap<PathBuf, Vec<Command>> = BTreeMap::new();
+    for (cell, before) in app.parameter_session_changes() {
+        let Some(sheet) = cell.sheet else {
+            continue;
+        };
+        let command = match before {
+            Some(value) => Command::SetSymbolField {
+                symbol_id: cell.symbol,
+                key: cell.key,
+                value,
+            },
+            None => Command::RemoveSymbolField {
+                symbol_id: cell.symbol,
+                key: cell.key,
+            },
+        };
+        by_sheet.entry(sheet).or_default().push(command);
+    }
+    // An open typing run would fold the revert into the last cell's step.
+    app.end_parameter_edit_runs();
+    app.apply_parameter_commands(by_sheet);
+    Task::none()
+}
+
+fn handle_parameter_removed(app: &mut Signex, key: &str) -> Task<Message> {
+    let by_sheet = app.parameter_commands_by_sheet(|doc| {
+        (doc.symbols.iter())
+            .filter(|s| !s.is_power && s.fields.contains_key(key))
+            .map(|s| Command::RemoveSymbolField {
+                symbol_id: s.uuid,
+                key: key.to_string(),
+            })
+            .collect()
+    });
+    app.apply_parameter_commands(by_sheet);
+    if app.ui_state.parameter_table.hovered_column.as_deref() == Some(key) {
+        app.ui_state.parameter_table.hovered_column = None;
+    }
+    Task::none()
+}
+
+fn handle_parameter_column_added(app: &mut Signex) -> Task<Message> {
+    let key = app.ui_state.parameter_table.new_key.trim().to_string();
+    if key.is_empty() || signex_engine::is_reserved_symbol_key(&key) {
+        return Task::none();
+    }
+    let by_sheet = app.parameter_commands_by_sheet(|doc| {
+        (doc.symbols.iter())
+            .filter(|s| !s.is_power && !s.fields.contains_key(&key))
+            .map(|s| Command::SetSymbolField {
+                symbol_id: s.uuid,
+                key: key.clone(),
+                value: String::new(),
+            })
+            .collect()
+    });
+    if app.apply_parameter_commands(by_sheet) {
+        app.ui_state.parameter_table.new_key.clear();
+    }
+    Task::none()
+}
+
+fn parameter_commands_by_sheet(
+    app: &Signex,
+    commands: impl Fn(&SchematicSheet) -> Vec<Command>,
+) -> BTreeMap<PathBuf, Vec<Command>> {
+    app.parameter_documents()
+        .into_iter()
+        .map(|sheet| (sheet.path.to_path_buf(), commands(sheet.doc)))
+        .collect()
+}
+
+fn apply_parameter_commands(app: &mut Signex, by_sheet: BTreeMap<PathBuf, Vec<Command>>) -> bool {
+    app.apply_sheet_commands(by_sheet, "Parameter Manager", UndoGroupKind::Parameters)
+}
+
+fn apply_sheet_commands(
+    app: &mut Signex,
+    mut by_sheet: BTreeMap<PathBuf, Vec<Command>>,
+    label: &'static str,
+    kind: UndoGroupKind,
+) -> bool {
+    by_sheet.retain(|_, commands| !commands.is_empty());
+    // A closed sheet is opened before it is edited: change nothing and
+    // name the ones to open.
+    if app.refuse_closed_parameter_sheets(by_sheet.keys()) {
+        return false;
+    }
+    let active = app.document_state.active_path.clone();
+    let has_active = active
+        .as_ref()
+        .is_some_and(|path| by_sheet.contains_key(path));
+    if by_sheet.is_empty() || (has_active && by_sheet.len() == 1) {
+        let commands = by_sheet.into_values().next().unwrap_or_default();
+        return app.apply_engine_commands(commands, false, false);
+    }
+    // A channel tab of a repeated sheet is a compiled view (#1279), on
+    // whichever listed sheet shows one.
+    let paths: Vec<PathBuf> = by_sheet.keys().cloned().collect();
+    if paths
+        .iter()
+        .any(|path| app.refuse_if_channel_view_at(path).is_some())
+    {
+        return false;
+    }
+    // An open typing run would fold this step into the last cell's.
+    app.end_parameter_edit_runs();
+    let loaded = HashMap::new();
+    let write = SheetWrite {
+        label,
+        outcome: "edited",
+        kind,
+        loaded: &loaded,
+    };
+    match app.write_sheets_as_group(&write, by_sheet, |_, commands| commands.clone()) {
+        Ok(sheets) => sheets > 0,
+        Err(refusal) => {
+            app.log_parameter_refusal(&refusal);
+            false
+        }
+    }
+}
+
+fn log_parameter_refusal(app: &Signex, refusal: &SheetWriteRefusal) {
+    let (id, path) = match refusal {
+        SheetWriteRefusal::Busy(path) => (ids::DIALOG_PARAMETER_MANAGER_REFUSED_BUSY, path),
+        SheetWriteRefusal::ReadOnly(path) => {
+            (ids::DIALOG_PARAMETER_MANAGER_REFUSED_READ_ONLY, path)
+        }
+        SheetWriteRefusal::NotLoaded(path) | SheetWriteRefusal::NotChanged(path) => {
+            (ids::DIALOG_PARAMETER_MANAGER_REFUSED_FAILED, path)
+        }
+    };
+    let sheet = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let line = t!(app.ui_state.i18n, id, "sheet" => sheet).into_string();
+    crate::diagnostics::log_warning(line);
+}
+
+fn close_parameter_manager(app: &mut Signex) -> Task<Message> {
+    app.end_parameter_edit_runs();
+    app.ui_state.parameter_manager_open = false;
+    *app.ui_state.parameter_table = Default::default();
+    app.close_detached_modal(ModalId::ParameterManager)
 }
 
 /// Scroll the other panes to where `pane` went: the header row follows the

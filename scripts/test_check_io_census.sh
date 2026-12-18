@@ -55,12 +55,19 @@ put() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; }
 # commit_base keeps the base's calls in .census-base-calls.
 # calls <tree> <rows>: set the tree's calls.
 calls() { printf '%s\n' "$2" > "$1/.census-calls"; }
-# facts_of <root> <calls file> <out>: the facts collect_facts.sh would write
-# for <root>, with every run (each OS and the cell worker) covered.
+# facts_of <root> <calls file> <out> [shell-own list [only]]: the facts
+# collect_facts.sh would write for <root>, with every run (each OS and the
+# cell worker) covered; with [shell-own list], the names under it join the
+# names under <root>'s own list (CI collects --no-growth facts so), or with
+# [only] replace them.
 facts_of() {
-  local key names
+  local key names=""
   key="$(IO_CENSUS_ROOT="$1" bash "$GATE" --tree-key 2>/dev/null)"
-  names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
+  [[ -n "${5:-}" ]] || names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
+  if [[ -n "${4:-}" ]]; then
+    names+=$'\n'"$(cd "$1" && IO_CENSUS_ROOT="$1" IO_CENSUS_SHELL_OWN="$4" bash "$GATE" --io-names 2>/dev/null || true)"
+    names="$(printf '%s\n' "$names" | sort -u)"
+  fi
   {
     for os in linux macos windows; do
       runs='["workspace"]'
@@ -84,14 +91,23 @@ gate() {
   shift
   for a in "$@"; do [[ "$prev" == --no-growth ]] && ref="$a"; prev="$a"; done
   if [[ -f "$t/.census-default-roles" ]]; then default_roles "$t"; fi
-  facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl"
+  local head_list=""
   if [[ -n "$ref" ]] && git -C "$t" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
     rm -rf "$t/.census-base-tree"
     mkdir "$t/.census-base-tree"
     # The files the census unpacks for its base run.
     (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --unpack-tree "$ref" "$t/.census-base-tree" >/dev/null 2>&1)
-    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl"
+    # The base's names under its own list and this tree's, as CI collects
+    # them; BASE_OWN_NAMES=1: under the base's own list only;
+    # BASE_HEAD_NAMES_ONLY=1: under this tree's list only.
+    local list="$t/scripts/io-census/shell-own.txt"
+    [[ -n "${BASE_OWN_NAMES:-}" ]] && list=""
+    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl" "$list" "${BASE_HEAD_NAMES_ONLY:-}"
+    # This tree's names under its own list and the base's, as CI collects
+    # them; HEAD_OWN_NAMES=1: under its own list only.
+    [[ -f "$t/.census-base-tree/scripts/io-census/shell-own.txt" && -z "${HEAD_OWN_NAMES:-}" ]] && head_list="$t/.census-base-tree/scripts/io-census/shell-own.txt"
   fi
+  facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl" "$head_list"
   # NO_BASE_FACTS=1: the base has no lint facts (as in PR CI, which lints
   # the head only).
   local base_facts="$t/.census-base-facts.jsonl"
@@ -204,6 +220,116 @@ put "$t" "$LIB" 'mod fixtures;'
 put "$t" crates/demo/src/fixtures.rs 'pub fn f() { std::fs::read("a"); }'
 expect outline_mod_not_test 1 "$t"
 
+# ---- a #[path] belongs to the outline module right after it, through other
+# attributes and comments, and to no module declared later
+PLAT='#[cfg(unix)]
+#[path = "unix.rs"]
+mod imp;
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod imp;'
+# plat_tree <name> <plat/mod.rs body after PLAT>: lib.rs declares plat; each
+# platform file holds production IO.
+plat_tree() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" 'mod plat;'
+  put "$t" crates/demo/src/plat/mod.rs "$PLAT
+$2"
+  put "$t" crates/demo/src/plat/unix.rs 'pub fn u() { std::fs::read("u"); }'
+  put "$t" crates/demo/src/plat/windows.rs 'pub fn w() { std::fs::read("w"); }'
+  printf '%s\n' "$t"
+}
+t="$(plat_tree path_consecutive_platform_mods '#[cfg(test)]
+mod tests;
+#[cfg(all(test, unix))]
+mod tests_unix;')"
+put "$t" crates/demo/src/plat/tests.rs 'fn t() { std::fs::read("t"); }'
+put "$t" crates/demo/src/plat/tests_unix.rs 'fn tu() { std::fs::read("tu"); }'
+printf '%s\n' 'demo file 2' > "$t/scripts/io-census-baseline.txt"
+expect path_consecutive_platform_mods 0 "$t"
+reported path_consecutive_platform_mods 'demo src/plat/unix.rs::u file 1'
+reported path_consecutive_platform_mods 'demo src/plat/windows.rs::w file 1'
+not_reported path_consecutive_platform_mods 'demo src/plat/tests.rs::t'
+not_reported path_consecutive_platform_mods 'demo src/plat/tests_unix.rs::tu'
+# An independent test module and a production module after the pair: the
+# test module's file is test code, the production module's file is counted.
+t="$(plat_tree path_then_independent_modules '#[cfg(test)]
+mod tests;
+mod prod;')"
+put "$t" crates/demo/src/plat/tests.rs 'fn t() { std::fs::read("t"); }'
+put "$t" crates/demo/src/plat/prod.rs 'pub fn p() { std::fs::read("p"); }'
+printf '%s\n' 'demo file 2' > "$t/scripts/io-census-baseline.txt"
+expect path_then_independent_modules 1 "$t"
+reported path_then_independent_modules 'demo src/plat/prod.rs::p file 1'
+not_reported path_then_independent_modules 'demo src/plat/tests.rs::t'
+# Negative control: a production module right after a test #[path] module is
+# production, and the test module's file stays test code.
+t="$(tree path_prod_after_test_path)"
+put "$t" "$LIB" '#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod tests;
+mod prod;'
+put "$t" crates/demo/src/lib_tests.rs 'fn t() { std::fs::read("t"); }'
+put "$t" crates/demo/src/prod.rs 'pub fn p() { std::fs::read("p"); }'
+expect path_prod_after_test_path 1 "$t"
+reported path_prod_after_test_path 'demo src/prod.rs::p file 1'
+not_reported path_prod_after_test_path 'demo src/lib_tests.rs::t'
+# Comments and other attributes between a #[path] and its module, and before
+# the next module.
+t="$(tree path_with_comments_and_attributes)"
+put "$t" "$LIB" '#[cfg(test)]
+// the fixtures live beside the module
+#[allow(dead_code)]
+/* one more */
+#[path = "fixture_impl.rs"]
+#[cfg_attr(test, allow(unused))]
+mod fixtures;
+#[cfg(test)]
+/// The unit tests.
+#[allow(clippy::all)]
+mod tests;'
+put "$t" crates/demo/src/fixture_impl.rs 'pub fn f() { std::fs::read("f"); }'
+put "$t" crates/demo/src/tests.rs 'fn t() { std::fs::read("t"); }'
+expect path_with_comments_and_attributes 0 "$t"
+# One file reached by a production and a test module, in either order, is
+# production.
+for order in prod_first test_first; do
+  t="$(tree "path_same_file_$order")"
+  prod_decl='#[path = "shared_impl.rs"]
+mod imp;'
+  test_decl='#[cfg(test)]
+#[path = "shared_impl.rs"]
+mod imp_in_tests;'
+  if [[ "$order" == prod_first ]]; then
+    put "$t" "$LIB" "$prod_decl
+$test_decl"
+  else
+    put "$t" "$LIB" "$test_decl
+$prod_decl"
+  fi
+  put "$t" crates/demo/src/shared_impl.rs 'pub fn s() { std::fs::read("s"); }'
+  expect "path_same_file_$order" 1 "$t"
+  reported "path_same_file_$order" 'demo src/shared_impl.rs::s file 1'
+done
+# Test modules nested under a test module, with #[path] modules on each level.
+t="$(tree path_nested_test_modules)"
+put "$t" "$LIB" '#[cfg(unix)]
+#[path = "sys_unix.rs"]
+mod sys;
+#[cfg(test)]
+mod tests;'
+put "$t" crates/demo/src/sys_unix.rs 'pub fn s() {}'
+put "$t" crates/demo/src/tests.rs '#[cfg(unix)]
+#[path = "unix_cases.rs"]
+mod unix_cases;
+mod helpers;'
+put "$t" crates/demo/src/unix_cases.rs 'fn u() { std::fs::read("u"); }'
+put "$t" crates/demo/src/tests/helpers.rs 'mod deep;
+fn h() { std::fs::read("h"); }'
+put "$t" crates/demo/src/tests/helpers/deep.rs 'fn d() { std::fs::read("d"); }'
+expect path_nested_test_modules 0 "$t"
+
 # ---- shell-own paths
 case_one shell_own_path 0 "$APP/keymap/storage.rs" 'fn f() { std::fs::read("a"); }'
 case_one beside_shell_own 1 "$APP/keymapper.rs" 'fn f() { std::fs::read("a"); }'
@@ -263,6 +389,16 @@ case_one launch_macro_in_adapter 0 "$APP/io_ports/native.rs" 'fn f() { vec![rfd:
 said() {
   if ! grep -qF -- "$2" "$TMP/$1.out"; then
     echo "FAIL  $1 — output does not say: $2"
+    failures=$((failures + 1))
+  fi
+}
+# said_lines <case> <lines>: the case's output holds <lines>, in a row (grep
+# -F reads a multi-line pattern as one pattern per line).
+# An unanchored substring match: it relies on the block's fixed leading indentation.
+said_lines() {
+  if [[ "$(<"$TMP/$1.out")" != *"$2"* ]]; then
+    echo "FAIL  $1 — output does not say, in a row:"
+    printf '%s\n' "$2"
     failures=$((failures + 1))
   fi
 }
@@ -1083,6 +1219,222 @@ printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports" >>
 expect no_growth_shell_own_changed 0 "$t" --no-growth HEAD
 said no_growth_shell_own_changed 'notice — this change edits the census scope or rules'
 said no_growth_shell_own_changed "shell-own path added: $APP/io_ports"
+# The base is counted with this change's shell-own list (#3999): IO the base
+# already had, counted once its path leaves the list, is no growth; a new IO
+# line beside it still is. The base's baseline lines have slack above its
+# counts, as trunk's had.
+# scope_repo <name>: base with $APP/io_ports/project.rs (one read) shell-own,
+# a counted read and a call of project.rs's load in $APP/app.rs, and
+# `signex-app file 3` and `signex-app helper 1` on its baseline.
+scope_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' 'signex-app file 3' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  # The head: project.rs leaves the shell-own list.
+  printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+    > "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$t"
+}
+t="$(scope_repo no_growth_scope_move_passes)"
+expect no_growth_scope_move_passes 0 "$t" --no-growth HEAD
+said no_growth_scope_move_passes "shell-own path removed: $APP/io_ports/project.rs"
+# Base facts collected under the base's own list lack load's calls: the
+# census stops rather than undercount the base.
+t="$(scope_repo no_growth_scope_move_base_names_stale)"
+BASE_OWN_NAMES=1 expect no_growth_scope_move_base_names_stale 2 "$t" --no-growth HEAD
+said no_growth_scope_move_base_names_stale 'collected without these IO function names, so their calls are missing: load'
+t="$(scope_repo no_growth_scope_move_with_new_io_fails)"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect no_growth_scope_move_with_new_io_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_move_with_new_io_fails 'signex-app file (2 on HEAD, 3 now)'
+said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs::save file (0 in the base, 1 now)'
+said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs:2  file'
+# A path that joins the list hides IO there: the notice names each joined
+# path with the sites and counts it takes out of the count, of the base and
+# of this change (new IO in it shows only there), and the calls into it from
+# elsewhere.
+# join_repo <name> [base baseline]: base with a counted
+# $APP/io_ports/project.rs (one read) that $APP/app.rs's g calls, baseline
+# `signex-app file 2` and `signex-app helper 1` unless given; the head lists
+# project.rs as shell-own.
+join_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' "${2:-signex-app file 2
+signex-app helper 1}" > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$t"
+}
+t="$(join_repo no_growth_scope_join_names_io)"
+expect no_growth_scope_join_names_io 0 "$t" --no-growth HEAD
+said_lines no_growth_scope_join_names_io "    shell-own path joined: $APP/io_ports/project.rs, out of the count:
+      of HEAD: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+      of this change: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+    calls into the joined paths from elsewhere, also out of the count:
+      of HEAD: 1 site(s) (helper 1):
+        $APP/app.rs:2  g  helper
+      of this change: 1 site(s) (helper 1):
+        $APP/app.rs:2  g  helper"
+# The join's negative delta leaves the lines above the tree: named, a notice.
+said_lines no_growth_scope_join_names_io "    signex-app file: baseline line 2, could drop to 1
+    signex-app helper: baseline line 1, could drop to 0"
+# A joined file that gains IO in this change: the new site shows on this
+# change's side.
+t="$(join_repo no_growth_scope_join_new_io_named)"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect no_growth_scope_join_new_io_named 0 "$t" --no-growth HEAD
+said_lines no_growth_scope_join_new_io_named "      of HEAD: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+      of this change: 2 site(s) (file 2):
+        $APP/io_ports/project.rs:1  load  file
+        $APP/io_ports/project.rs:2  save  file"
+# A new IO file listed as shell-own in the same change: nothing of the base,
+# its IO on this change's side.
+t="$(repo no_growth_scope_join_new_file_named)"
+put "$t" "$APP/io_ports/foo.rs" 'pub fn save() { std::fs::write("p", ""); }'
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/foo.rs" >> "$t/scripts/io-census/shell-own.txt"
+expect no_growth_scope_join_new_file_named 0 "$t" --no-growth HEAD
+said_lines no_growth_scope_join_new_file_named "    shell-own path joined: $APP/io_ports/foo.rs, out of the count:
+      of HEAD: none
+      of this change: 1 site(s) (file 1):
+        $APP/io_ports/foo.rs:1  save  file"
+# Base facts without the names under the base's own list: the joined IO
+# cannot be listed, and the gate fails.
+t="$(join_repo no_growth_scope_join_unlisted_fails)"
+BASE_HEAD_NAMES_ONLY=1 expect no_growth_scope_join_unlisted_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_join_unlisted_fails 'the IO the joined shell-own paths take out of the count could not be listed'
+said no_growth_scope_join_unlisted_fails 'collected without these IO function names, so their calls are missing: load'
+# The same on this change's side: head facts without the base-list names
+# (CI when the base's list cannot be read).
+t="$(join_repo no_growth_scope_join_head_unlisted_fails)"
+HEAD_OWN_NAMES=1 expect no_growth_scope_join_head_unlisted_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_join_head_unlisted_fails 'the IO the joined shell-own paths take out of the count could not be listed'
+said no_growth_scope_join_head_unlisted_fails 'collected without these IO function names, so their calls are missing: load'
+# The scope delta (#3999): with shell-own.txt changed, each base line and
+# cap moves by the base tree counted under this change's list less under its
+# own. A rise raises the line and the cap by exactly that; the slack between
+# a line and the tree is not handed out; a fall lowers the cap.
+# delta_repo <name> <base baseline> <head baseline> [extra base list path]:
+# base with app.rs's read and g's call of project.rs's load, project.rs
+# (one read) shell-own; the head drops project.rs from the list (delta:
+# file +1, helper +1). [extra base list path] joins the base's list too.
+delta_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  [[ -z "${4:-}" ]] || printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$4" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$2" > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+    > "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$3" > "$t/scripts/io-census-baseline.txt"
+  printf '%s\n' "$t"
+}
+t="$(delta_repo scope_delta_line_raised_passes 'signex-app file 1' $'signex-app file 2\nsignex-app helper 1')"
+expect scope_delta_line_raised_passes 0 "$t" --no-growth HEAD
+said scope_delta_line_raised_passes '    signex-app file +1'
+said scope_delta_line_raised_passes '    signex-app helper +1'
+t="$(delta_repo scope_delta_line_past_delta_fails 'signex-app file 1' $'signex-app file 3\nsignex-app helper 1')"
+expect scope_delta_line_past_delta_fails 1 "$t" --no-growth HEAD
+said scope_delta_line_past_delta_fails 'signex-app file (2 in the base, 3 now)'
+t="$(delta_repo scope_delta_with_new_io_fails 'signex-app file 1' $'signex-app file 2\nsignex-app helper 1')"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect scope_delta_with_new_io_fails 1 "$t" --no-growth HEAD
+said scope_delta_with_new_io_fails 'signex-app file (2 on HEAD, 3 now)'
+# Line 5 over a tree of 1: the cap is min(5, 1) + 1 = 2, not 5 + 1.
+t="$(delta_repo scope_delta_slack_not_handed_out 'signex-app file 5' $'signex-app file 5\nsignex-app helper 1')"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect scope_delta_slack_not_handed_out 1 "$t" --no-growth HEAD
+said scope_delta_slack_not_handed_out 'signex-app file (2 on HEAD, 3 now)'
+# A base line under its own tree (line 1, tree 2 by f's and k's reads): the
+# cap is min(1, 2) + 1 = 2, not the recount under this change's list (3),
+# so the head's 3 fails on the cap with no new IO. (It also exceeds its own
+# line 2, the most the line check allows: 1 + 1.)
+t="$(tree scope_delta_recount_not_the_cap)"
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn k() { std::fs::read("c"); }'
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+cp "$t/.census-calls" "$t/.census-base-calls"
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+printf '%s\n' 'signex-app file 1' > "$t/scripts/io-census-baseline.txt"
+git -C "$t" init -q
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+  > "$t/scripts/io-census/shell-own.txt"
+printf '%s\n' 'signex-app file 2' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+expect scope_delta_recount_not_the_cap 1 "$t" --no-growth HEAD
+said scope_delta_recount_not_the_cap 'signex-app file (2 on HEAD, 3 now)'
+# Fail closed: a base the census cannot count under its own list (here its
+# list names a path it lacks) fails the gate and moves nothing; without the
+# failure the totals would pass (lines 2 and 1, base under this change's list
+# 2 and 1, found 2 and 1).
+t="$(delta_repo scope_delta_own_count_fails_closed $'signex-app file 2\nsignex-app helper 1' $'signex-app file 2\nsignex-app helper 1' "$APP/gone.rs")"
+expect scope_delta_own_count_fails_closed 1 "$t" --no-growth HEAD
+said scope_delta_own_count_fails_closed "could not be counted under its own"
+# A path joins the list (delta file -1, helper -1) on a base whose line 3
+# sits over its own tree of 2: the cap falls to min(3, 2) - 1 = 1, so a new
+# read in app.rs fails. Rules out a line + delta cap (3 - 1 = 2, which would
+# pass); on a base whose line is at or over its own count a negative delta
+# gives the same cap as min(line, the base under this change's list).
+t="$(join_repo scope_delta_negative_lowers_cap $'signex-app file 3\nsignex-app helper 1')"
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn h() { std::fs::read("b"); }'
+expect scope_delta_negative_lowers_cap 1 "$t" --no-growth HEAD
+said scope_delta_negative_lowers_cap '    signex-app file -1'
+said scope_delta_negative_lowers_cap 'signex-app file (1 on HEAD, 2 now)'
+# The leftover cannot be spent one change later: the join has landed (base
+# line file 2 over a base tree of 1), and a change with no scope edit that
+# adds one IO site fails on the cap, min(2, 1) = 1.
+t="$(join_repo no_growth_leftover_line_not_spent)"
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'join landed, baseline kept'
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn h() { std::fs::read("b"); }'
+expect no_growth_leftover_line_not_spent 1 "$t" --no-growth HEAD
+said no_growth_leftover_line_not_spent 'signex-app file (1 on HEAD, 2 now)'
+if grep -qF 'scope delta' "$TMP/no_growth_leftover_line_not_spent.out"; then
+  echo "FAIL  no_growth_leftover_line_not_spent — a scope delta with no scope edit"
+  failures=$((failures + 1))
+fi
+# A path this change adds to the list need not exist on the base.
+t="$(repo no_growth_scope_new_path_passes)"
+put "$t" "$APP/io_ports/picker.rs" 'pub fn pick() {}'
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/picker.rs" >> "$t/scripts/io-census/shell-own.txt"
+expect no_growth_scope_new_path_passes 0 "$t" --no-growth HEAD
 # A `++ x` line inside a string reads `+++ x` in the diff; it is no file
 # header, so the IO line below it is still watched.
 t="$(pair_repo diff_header_in_hunk 'fn f() {
@@ -1410,6 +1762,762 @@ fn heading() { let f = &load; f(1); }'
 calls "$t" ""
 expect call_left_notice 0 "$t" --no-growth HEAD
 said call_left_notice 'src/lib.rs::heading'
+
+# ---- an `impl Signex` body moved into a free fn of its module (#3969): the
+# moved lines pair with `self`/`Self` read as `app`/`Signex`, and the
+# method left as `name(self, ..)` is no edit when `name` is the same file's
+# free fn and its watched lines all moved. Nothing else is.
+MOVE_BASE='pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        std::fs::read(self.name(at));
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}'
+MOVE_HEAD='pub struct Signex;
+impl Signex {
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+t="$(pair_repo self_to_app_move_passes "$MOVE_BASE")"
+put "$t" "$LIB" "$MOVE_HEAD"
+expect self_to_app_move_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo self_type_to_signex_move_passes "${MOVE_BASE/self.name(at)/Self::name(self, at)}")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/Signex::name(app, at)}"
+expect self_type_to_signex_move_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo self_to_app_move_extra_arg_fails "$MOVE_BASE")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/app.name(at, 1)}"
+expect self_to_app_move_extra_arg_fails 1 "$t" --no-growth HEAD
+said self_to_app_move_extra_arg_fails 'src/lib.rs:6  file'
+t="$(pair_repo self_to_app_move_other_callee_fails "$MOVE_BASE")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/app.title(at)}"
+expect self_to_app_move_other_callee_fails 1 "$t" --no-growth HEAD
+said self_to_app_move_other_callee_fails 'src/lib.rs:6  file'
+# Whole words only: `selfish` is no `self`.
+t="$(pair_repo self_inside_a_word_kept "${MOVE_BASE/self.name(at)/selfish(at)}")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/appish(at)}"
+expect self_inside_a_word_kept 1 "$t" --no-growth HEAD
+said self_inside_a_word_kept 'src/lib.rs:6  file'
+# The forwarders. The base's `caller` calls the IO method; in the head the
+# method forwards, so the helper total stays 1. `spare` gives the extra-IO
+# cases room in the file total, so only the edit rule can fail them.
+FWD_BASE='pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        std::fs::read(self.name(at));
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn spare() { std::fs::read("z"); }'
+FWD_HEAD='pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn spare() { std::fs::read("z"); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+# fwd_repo <name>: FWD_BASE committed with its caller's helper call.
+fwd_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "$FWD_BASE"
+  calls "$t" "$LIB 8 8 29 $LIB 3 clicked"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(fwd_repo forwarder_same_file_passes)"
+put "$t" "$LIB" "$FWD_HEAD"
+calls "$t" "$LIB 4 4 9 $LIB 10 clicked
+$LIB 8 8 29 $LIB 3 clicked"
+expect forwarder_same_file_passes 0 "$t" --no-growth HEAD
+t="$(fwd_repo forwarder_into_edited_fn_fails)"
+put "$t" "$LIB" "${FWD_HEAD/app.name(at)/app.name(at + 1)}"
+calls "$t" "$LIB 4 4 9 $LIB 10 clicked
+$LIB 8 8 29 $LIB 3 clicked"
+expect forwarder_into_edited_fn_fails 1 "$t" --no-growth HEAD
+said forwarder_into_edited_fn_fails 'src/lib.rs:11  file'
+said forwarder_into_edited_fn_fails 'src/lib.rs:4  helper'
+t="$(fwd_repo forwarder_other_file_fails)"
+put "$t" "$LIB" "mod other;
+use other::clicked;
+${FWD_HEAD%%
+fn clicked*}"
+put "$t" crates/demo/src/other.rs 'use crate::Signex;
+pub fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+calls "$t" "$LIB 6 6 9 crates/demo/src/other.rs 2 clicked
+$LIB 10 10 29 $LIB 5 clicked"
+expect forwarder_other_file_fails 1 "$t" --no-growth HEAD
+said forwarder_other_file_fails 'src/lib.rs:6  helper'
+# fwd_extra_head <body line> [<free fn parameter>]: the method's body is
+# <body line>; caller and spare are gone, so the totals match the base's.
+fwd_extra_head() {
+  printf '%s\n' 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {' "        $1" '    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}' "fn clicked(app: &mut Signex, ${2:-at: u32}) {" '    std::fs::read(app.name(at));
+}'
+}
+t="$(fwd_repo forwarder_then_io_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, at); std::fs::read("x");')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_then_io_fails 1 "$t" --no-growth HEAD
+said forwarder_then_io_fails 'adds or edits IO lines'
+said forwarder_then_io_fails 'src/lib.rs:4  file'
+t="$(fwd_repo forwarder_io_arg_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, std::fs::read("x"))')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_io_arg_fails 1 "$t" --no-growth HEAD
+said forwarder_io_arg_fails 'adds or edits IO lines'
+said forwarder_io_arg_fails 'src/lib.rs:4  file'
+# The method-body ratchet's forwarder shape, `self` first: tuple arguments
+# pass, `.into()` does not.
+t="$(fwd_repo forwarder_tuple_arg_passes)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, (at, at))' '(at, _b): (u32, u32)')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_tuple_arg_passes 0 "$t" --no-growth HEAD
+# Array arguments of plain names pass, as in the ratchet; an indexed one does not.
+t="$(fwd_repo forwarder_array_arg_passes)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, [at, at])' '[at, _b]: [u32; 2]')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_array_arg_passes 0 "$t" --no-growth HEAD
+t="$(fwd_repo forwarder_indexed_arg_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, xs[0])' 'xs: [u32; 2]')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_indexed_arg_fails 1 "$t" --no-growth HEAD
+t="$(fwd_repo forwarder_into_fails)"
+put "$t" "$LIB" "$(fwd_extra_head 'clicked(self, at).into()')"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked"
+expect forwarder_into_fails 1 "$t" --no-growth HEAD
+said forwarder_into_fails 'src/lib.rs:4  helper'
+# The census takes the forwarder regex from the ratchet as the same text.
+re_ratchet="$(grep -o 'test("[^"]*")' "$ROOT/scripts/check_signex_impl_bodies.sh" | grep -F 'A-Za-z0-9_,' | head -n 1)"
+if [[ -n "$re_ratchet" ]] && grep -qF -- "$re_ratchet" "$GATE"; then
+  echo "ok    forwarder_regex_is_the_ratchets"
+else
+  echo "FAIL  forwarder_regex_is_the_ratchets — the census forwarder regex is not scripts/check_signex_impl_bodies.sh's"; failures=$((failures + 1))
+fi
+# not_said <case> <text>: the case's output does not name <text>.
+not_said() {
+  if grep -qF -- "$2" "$TMP/$1.out"; then
+    echo "FAIL  $1 — output says: $2"
+    failures=$((failures + 1))
+  fi
+}
+# A forwarder needs moved lines in its free fn: a new method forwarding to
+# an unchanged free fn is a new IO path. `old` gives the helper total room.
+t="$(tree forwarder_to_unchanged_fn_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn name(&self) -> u32 { 1 }
+}
+fn save(app: &mut Signex) {
+    std::fs::read(app.name().to_string());
+}
+fn old(s: &mut Signex) { save(s); }'
+calls "$t" "$LIB 8 8 26 $LIB 5 save"
+commit_base "$t"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn name(&self) -> u32 { 1 }
+    pub fn save(&mut self) {
+        save(self)
+    }
+}
+fn save(app: &mut Signex) {
+    std::fs::read(app.name().to_string());
+}
+fn old(s: &mut Signex) { let _ = s; }'
+calls "$t" "$LIB 5 5 9 $LIB 8 save"
+expect forwarder_to_unchanged_fn_fails 1 "$t" --no-growth HEAD
+said forwarder_to_unchanged_fn_fails 'src/lib.rs:5  helper'
+# One forwarder per moved fn, named as the base method it came from. The
+# base's `other` gives the helper total room for the second one.
+FWD2_BASE="$FWD_BASE"
+FWD2_BASE="${FWD2_BASE%%
+fn spare*}
+fn other(s: &mut Signex) { s.clicked(2); }"
+# fwd2_repo <name>: FWD2_BASE committed with both callers' helper calls.
+fwd2_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "$FWD2_BASE"
+  calls "$t" "$LIB 8 8 29 $LIB 3 clicked
+$LIB 9 9 28 $LIB 3 clicked"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(fwd2_repo forwarder_new_method_name_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn clicked_again(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+calls "$t" "$LIB 4 4 9 $LIB 12 clicked
+$LIB 7 7 9 $LIB 12 clicked
+$LIB 11 11 29 $LIB 3 clicked"
+expect forwarder_new_method_name_fails 1 "$t" --no-growth HEAD
+said forwarder_new_method_name_fails 'src/lib.rs:7  helper'
+not_said forwarder_new_method_name_fails 'src/lib.rs:4  '
+t="$(fwd2_repo second_forwarder_to_same_fn_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+calls "$t" "$LIB 4 4 9 $LIB 14 clicked
+$LIB 10 10 9 $LIB 14 clicked
+$LIB 13 13 29 $LIB 3 clicked"
+expect second_forwarder_to_same_fn_fails 1 "$t" --no-growth HEAD
+said second_forwarder_to_same_fn_fails 'src/lib.rs:10  helper'
+not_said second_forwarder_to_same_fn_fails 'src/lib.rs:4  '
+# The forwarder's free fn holds the body of the base method of its name,
+# not another method's.
+t="$(tree forwarder_body_from_other_method_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        std::fs::read(self.name(at));
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+    pub fn pressed(&mut self, at: u32) {
+    }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }'
+calls "$t" "$LIB 10 10 29 $LIB 3 clicked"
+commit_base "$t"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+    pub fn pressed(&mut self, at: u32) {
+        pressed(self, at)
+    }
+}
+fn caller(s: &mut Signex) { s.pressed(1); }
+fn pressed(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+}'
+calls "$t" "$LIB 5 5 9 $LIB 9 pressed
+$LIB 8 8 29 $LIB 4 pressed"
+expect forwarder_body_from_other_method_fails 1 "$t" --no-growth HEAD
+said forwarder_body_from_other_method_fails 'src/lib.rs:5  helper'
+# Two moved methods sharing an IO line, their free fns in the other order:
+# each moved line pairs in its own method, not the first identical one.
+TWIN_BASE='pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        std::fs::read("same");
+    }
+    pub fn closed(&mut self) {
+        std::fs::read("same");
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); }
+fn other(s: &mut Signex) { s.closed(); }
+fn spare() { std::fs::read("z"); }'
+TWIN_HEAD='pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        opened(self)
+    }
+    pub fn closed(&mut self) {
+        closed(self)
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); }
+fn other(s: &mut Signex) { s.closed(); }'
+# twin_repo <name>: TWIN_BASE committed with both callers' helper calls.
+twin_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "$TWIN_BASE"
+  calls "$t" "$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(twin_repo forwarders_with_shared_line_pass)"
+put "$t" "$LIB" "$TWIN_HEAD
+fn spare() { std::fs::read(\"z\"); }
+fn closed(app: &mut Signex) {
+    std::fs::read(\"same\");
+}
+fn opened(app: &mut Signex) {
+    std::fs::read(\"same\");
+}"
+calls "$t" "$LIB 4 4 9 $LIB 16 opened
+$LIB 7 7 9 $LIB 13 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect forwarders_with_shared_line_pass 0 "$t" --no-growth HEAD
+# The same, with a new IO line in one free fn (spare gone, so the file
+# total stays): the edit rule still fails it.
+t="$(twin_repo forwarders_with_shared_line_new_io_fails)"
+put "$t" "$LIB" "$TWIN_HEAD
+fn closed(app: &mut Signex) {
+    std::fs::read(\"same\");
+}
+fn opened(app: &mut Signex) {
+    std::fs::read(\"same\");
+    std::fs::read(\"same\");
+}"
+calls "$t" "$LIB 4 4 9 $LIB 15 opened
+$LIB 7 7 9 $LIB 12 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect forwarders_with_shared_line_new_io_fails 1 "$t" --no-growth HEAD
+said forwarders_with_shared_line_new_io_fails 'src/lib.rs:17  file'
+said forwarders_with_shared_line_new_io_fails 'src/lib.rs:4  helper'
+not_said forwarders_with_shared_line_new_io_fails 'src/lib.rs:7  '
+# The same for a run: each method holds one statement over 3 lines that its
+# free fn joins on one line, which no single line equals, so only the run
+# pass can pair it.
+RUN3='std::fs::read("same")
+            .map(|b| b.len())
+            .unwrap_or(0);'
+RUN1='std::fs::read("same").map(|b| b.len()).unwrap_or(0);'
+# twin_run_repo <name>: TWIN_BASE with the run in both methods, committed.
+twin_run_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "${TWIN_BASE//std::fs::read(\"same\");/$RUN3}"
+  calls "$t" "$LIB 14 14 29 $LIB 3 opened
+$LIB 15 15 28 $LIB 8 closed"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(twin_run_repo forwarders_with_shared_run_pass)"
+put "$t" "$LIB" "$TWIN_HEAD
+fn spare() { std::fs::read(\"z\"); }
+fn closed(app: &mut Signex) {
+    $RUN1
+}
+fn opened(app: &mut Signex) {
+    $RUN1
+}"
+calls "$t" "$LIB 4 4 9 $LIB 16 opened
+$LIB 7 7 9 $LIB 13 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect forwarders_with_shared_run_pass 0 "$t" --no-growth HEAD
+t="$(twin_run_repo forwarders_with_shared_run_new_io_fails)"
+put "$t" "$LIB" "$TWIN_HEAD
+fn closed(app: &mut Signex) {
+    $RUN1
+}
+fn opened(app: &mut Signex) {
+    $RUN1
+    $RUN1
+}"
+calls "$t" "$LIB 4 4 9 $LIB 15 opened
+$LIB 7 7 9 $LIB 12 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect forwarders_with_shared_run_new_io_fails 1 "$t" --no-growth HEAD
+said forwarders_with_shared_run_new_io_fails 'src/lib.rs:17  file'
+said forwarders_with_shared_run_new_io_fails 'src/lib.rs:4  helper'
+not_said forwarders_with_shared_run_new_io_fails 'src/lib.rs:7  '
+not_said forwarders_with_shared_run_new_io_fails 'src/lib.rs:16  '
+# A moved line whose own partner is a run pairs with that run, not with an
+# identical single line of a deleted fn (`legacy`, the line indented
+# deeper so git does not keep it in place).
+t="$(tree forwarder_run_before_other_line_passes)"
+put "$t" "$LIB" "pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        $RUN3
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); }
+fn legacy() {
+    if true {
+        $RUN1
+    }
+}"
+calls "$t" "$LIB 9 9 29 $LIB 3 opened"
+commit_base "$t"
+put "$t" "$LIB" "pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        opened(self)
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); }
+fn opened(app: &mut Signex) {
+    $RUN1
+}"
+calls "$t" "$LIB 4 4 9 $LIB 8 opened
+$LIB 7 7 29 $LIB 3 opened"
+expect forwarder_run_before_other_line_passes 0 "$t" --no-growth HEAD
+# Own-method pairing only for a free fn some forwarder calls: `opened` here
+# has none, so its `read(app)` must not take the method's `read(self)`
+# (which `shut` keeps) before the plain pairing gives it `other`'s line.
+t="$(pair_repo home_needs_forwarder_passes 'pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        std::fs::read(self);
+    }
+}
+fn other(app: &str) {
+    std::fs::read(app);
+}')"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn shut(&mut self) {
+        if true {
+            std::fs::read(self);
+        }
+    }
+}
+fn opened(app: &str) {
+    if true {
+        std::fs::read(app);
+    }
+}'
+expect home_needs_forwarder_passes 0 "$t" --no-growth HEAD
+# Own-method pairing only for the outermost fn: a fn `closed` nested in
+# `tidy` gets none, so it cannot take the moved `closed` body's line.
+# (tidy's base line sits deeper so git does not keep it in place.)
+t="$(tree home_is_outermost_fn_passes)"
+put "$t" "$LIB" "${TWIN_BASE%%
+fn spare*}"'
+fn tidy() {
+    if true {
+        if true {
+            std::fs::read("same");
+        }
+    }
+}'
+calls "$t" "$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+commit_base "$t"
+put "$t" "$LIB" "$TWIN_HEAD"'
+fn tidy() {
+    fn closed() {
+        std::fs::read("same");
+    }
+}
+fn closed(app: &mut Signex) {
+    std::fs::read("same");
+}
+fn opened(app: &mut Signex) {
+    std::fs::read("same");
+}'
+calls "$t" "$LIB 4 4 9 $LIB 20 opened
+$LIB 7 7 9 $LIB 17 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect home_is_outermost_fn_passes 0 "$t" --no-growth HEAD
+# The `self` reading goes one way, removed to added, and only in code.
+t="$(pair_repo self_app_swap_fails 'pub struct Signex;
+impl Signex {
+    pub fn f(&self, app: &str) {
+        std::fs::copy(app, self);
+    }
+}')"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn f(&self, app: &str) {
+        std::fs::copy(self, app);
+    }
+}'
+expect self_app_swap_fails 1 "$t" --no-growth HEAD
+said self_app_swap_fails 'src/lib.rs:4  file'
+t="$(pair_repo app_to_self_reverse_fails 'pub struct Signex;
+fn f(app: &str) {
+    std::fs::read(app);
+}')"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    fn f(&self) {
+        std::fs::read(self);
+    }
+}'
+expect app_to_self_reverse_fails 1 "$t" --no-growth HEAD
+said app_to_self_reverse_fails 'src/lib.rs:4  file'
+QS='"self"'; QA='"app"'
+t="$(pair_repo self_in_a_string_kept "${MOVE_BASE/self.name(at)/$QS}")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at)/$QA}"
+expect self_in_a_string_kept 1 "$t" --no-growth HEAD
+said self_in_a_string_kept 'src/lib.rs:6  file'
+t="$(pair_repo self_in_a_comment_kept "${MOVE_BASE/self.name(at));/self.name(at)); // self}")"
+put "$t" "$LIB" "${MOVE_HEAD/app.name(at));/app.name(at)); // app}"
+expect self_in_a_comment_kept 1 "$t" --no-growth HEAD
+said self_in_a_comment_kept 'src/lib.rs:6  file'
+
+# ---- runs: a moved statement rustfmt joins or splits (up to 4 lines) is a
+# move when its tokens are the same; whitespace inside a literal counts.
+RUN_SPLIT='fn f(b: u32) {
+    let x =
+        std::fs::write("a", b);
+}'
+RUN_JOINED='fn f(b: u32) {
+    let x = std::fs::write("a", b);
+}'
+t="$(pair_repo run_join_passes "$RUN_SPLIT")"
+put "$t" "$LIB" "$RUN_JOINED"
+expect run_join_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo run_split_passes "$RUN_JOINED")"
+put "$t" "$LIB" "$RUN_SPLIT"
+expect run_split_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo run_join_extra_arg_fails "$RUN_SPLIT")"
+put "$t" "$LIB" "${RUN_JOINED/b);/b, 1);}"
+expect run_join_extra_arg_fails 1 "$t" --no-growth HEAD
+said run_join_extra_arg_fails 'src/lib.rs:2  file'
+t="$(pair_repo run_join_dropped_arg_fails "$RUN_SPLIT")"
+put "$t" "$LIB" "${RUN_JOINED/, b);/);}"
+expect run_join_dropped_arg_fails 1 "$t" --no-growth HEAD
+said run_join_dropped_arg_fails 'src/lib.rs:2  file'
+t="$(pair_repo run_join_string_space_fails "$RUN_SPLIT")"
+put "$t" "$LIB" "${RUN_JOINED/\"a\"/\"a \"}"
+expect run_join_string_space_fails 1 "$t" --no-growth HEAD
+said run_join_string_space_fails 'src/lib.rs:2  file'
+# A run pairs only with removed lines that held the same hits in the base: a
+# call that was no IO there (another `use`) joined into an IO call fails.
+t="$(tree run_unwatched_base_fails)"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use theme::resolve;
+fn w() {
+    let x =
+        resolve(0);
+}
+fn y() { confine::resolve(9); }'
+calls "$t" "$LIB 6 6 9 $LIB 1 resolve
+$LIB 8 8 10 $LIB 2 resolve"
+commit_base "$t"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use confine::resolve;
+fn w() {
+    let x = resolve(0);
+}
+fn y() {}'
+calls "$t" "$LIB 5 5 13 $LIB 2 resolve"
+expect run_unwatched_base_fails 1 "$t" --no-growth HEAD
+said run_unwatched_base_fails 'src/lib.rs:5  helper'
+# Whitespace is dropped only beside a non-word character: `mut f` is not
+# `mutf`, on one line or joined from two.
+t="$(pair_repo token_merge_fails 'fn f(p: &str) {
+    let mut f = std::fs::File::create(p);
+}')"
+put "$t" "$LIB" 'fn f(p: &str) {
+    let mutf = std::fs::File::create(p);
+}'
+expect token_merge_fails 1 "$t" --no-growth HEAD
+said token_merge_fails 'src/lib.rs:2  file'
+TOKEN_SPLIT='fn f(p: &str) {
+    let mut
+        f = std::fs::File::create(p);
+}'
+t="$(pair_repo token_run_join_passes "$TOKEN_SPLIT")"
+put "$t" "$LIB" 'fn f(p: &str) {
+    let mut f = std::fs::File::create(p);
+}'
+expect token_run_join_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo token_run_merge_fails "$TOKEN_SPLIT")"
+put "$t" "$LIB" 'fn f(p: &str) {
+    let mutf = std::fs::File::create(p);
+}'
+expect token_run_merge_fails 1 "$t" --no-growth HEAD
+said token_run_merge_fails 'src/lib.rs:2  file'
+# A trailing comma before `]` or `}` is no token for a run, nor before `)`
+# when the group has another comma; `(p,)` to `(p)` stays an edit.
+t="$(pair_repo trailing_comma_join_passes 'fn f(b: u32) {
+    std::fs::write(
+        "a",
+        b,
+    );
+}')"
+put "$t" "$LIB" 'fn f(b: u32) {
+    std::fs::write("a", b);
+}'
+expect trailing_comma_join_passes 0 "$t" --no-growth HEAD
+t="$(pair_repo single_trailing_comma_fails 'fn f(p: &str) {
+    std::fs::read(
+        p,
+    );
+}')"
+put "$t" "$LIB" 'fn f(p: &str) {
+    std::fs::read(p);
+}'
+expect single_trailing_comma_fails 1 "$t" --no-growth HEAD
+said single_trailing_comma_fails 'src/lib.rs:2  file'
+t="$(pair_repo bracket_trailing_comma_passes 'fn f() {
+    std::fs::write("a", [1, 2,]);
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("a", [1, 2]);
+}'
+expect bracket_trailing_comma_passes 0 "$t" --no-growth HEAD
+# Two operator characters keep their space: `& &` (and of a reference) is
+# not `&&`, on one line or joined from two.
+t="$(pair_repo punct_merge_fails 'fn f(a: bool, p: &str) -> bool {
+    a & &std::fs::remove_file(p).is_ok()
+}')"
+put "$t" "$LIB" 'fn f(a: bool, p: &str) -> bool {
+    a && std::fs::remove_file(p).is_ok()
+}'
+expect punct_merge_fails 1 "$t" --no-growth HEAD
+said punct_merge_fails 'src/lib.rs:2  file'
+t="$(pair_repo punct_run_merge_fails 'fn f(a: bool, p: &str) -> bool {
+    a &
+        &std::fs::remove_file(p).is_ok()
+}')"
+put "$t" "$LIB" 'fn f(a: bool, p: &str) -> bool {
+    a && std::fs::remove_file(p).is_ok()
+}'
+expect punct_run_merge_fails 1 "$t" --no-growth HEAD
+said punct_run_merge_fails 'src/lib.rs:2  file'
+# A group holding `<` or `|` never drops its `,)`: the commas of generics
+# or closure parameters are not the group's own.
+t="$(pair_repo tuple_generic_comma_fails 'fn f() {
+    std::fs::write("p", format!("{:?}", (g::<A, B>(1),)));
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("p", format!("{:?}", (g::<A, B>(1))));
+}'
+expect tuple_generic_comma_fails 1 "$t" --no-growth HEAD
+said tuple_generic_comma_fails 'src/lib.rs:2  file'
+t="$(pair_repo tuple_closure_comma_fails 'fn f() {
+    std::fs::write("p", format!("{:?}", (|a, b| a + b,).0(1, 2)));
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("p", format!("{:?}", (|a, b| a + b).0(1, 2)));
+}'
+expect tuple_closure_comma_fails 1 "$t" --no-growth HEAD
+said tuple_closure_comma_fails 'src/lib.rs:2  file'
+# A `)` closing a group opened before the run keeps its comma: here the
+# `(` and the generic's `<` sit on the unchanged first line.
+t="$(pair_repo depth0_tuple_comma_fails 'fn f() {
+    std::fs::write("p", format!("{:?}", (g::<A,
+        B, C>(1),
+    )));
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("p", format!("{:?}", (g::<A,
+        B, C>(1))));
+}'
+expect depth0_tuple_comma_fails 1 "$t" --no-growth HEAD
+said depth0_tuple_comma_fails 'src/lib.rs:3  file'
+
+# ---- a line inside a multi-line string or raw string pairs only as the
+# same bytes, indentation included; its first line (code, then the open
+# literal) may re-indent and take the `self` reading in its code.
+ML_BASE='fn f() {
+    std::fs::write("p", "one
+two  three
+/srv/self/data
+");
+}'
+t="$(pair_repo ml_string_space_fails "$ML_BASE")"
+put "$t" "$LIB" "${ML_BASE/two  three/two three}"
+expect ml_string_space_fails 1 "$t" --no-growth HEAD
+said ml_string_space_fails 'src/lib.rs:3  file'
+t="$(pair_repo ml_string_self_fails "$ML_BASE")"
+put "$t" "$LIB" "${ML_BASE/self\/data/app\/data}"
+expect ml_string_self_fails 1 "$t" --no-growth HEAD
+said ml_string_self_fails 'src/lib.rs:4  file'
+t="$(pair_repo ml_string_reindented_fails "$ML_BASE")"
+put "$t" "$LIB" "${ML_BASE/
+two  three/
+    two  three}"
+expect ml_string_reindented_fails 1 "$t" --no-growth HEAD
+said ml_string_reindented_fails 'src/lib.rs:3  file'
+t="$(pair_repo ml_raw_string_space_fails 'fn f() {
+    std::fs::write("p", r#"a
+x  y
+"#);
+}')"
+put "$t" "$LIB" 'fn f() {
+    std::fs::write("p", r#"a
+xy
+"#);
+}'
+expect ml_raw_string_space_fails 1 "$t" --no-growth HEAD
+said ml_raw_string_space_fails 'src/lib.rs:3  file'
+# A body moved into a free fn with its multi-line string unchanged passes.
+t="$(pair_repo ml_string_in_moved_body_passes 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self) {
+        std::fs::write(self.name(), "one
+two
+");
+    }
+    pub fn name(&self) -> String { String::new() }
+}')"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn name(&self) -> String { String::new() }
+}
+fn clicked(app: &mut Signex) {
+    std::fs::write(app.name(), "one
+two
+");
+}'
+expect ml_string_in_moved_body_passes 0 "$t" --no-growth HEAD
+# ---- a forwarder into a free fn the base already had, whose IO stays,
+# fails: the fn is no moved body.
+t="$(tree forwarder_into_existing_fn_fails)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        std::fs::read(self.name(at));
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::write(app.name(at), "");
+}'
+calls "$t" "$LIB 8 8 29 $LIB 3 clicked"
+commit_base "$t"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self, at: u32) {
+        clicked(self, at)
+    }
+    pub fn name(&self, at: u32) -> String { at.to_string() }
+}
+fn caller(s: &mut Signex) { s.clicked(1); }
+fn clicked(app: &mut Signex, at: u32) {
+    std::fs::read(app.name(at));
+    std::fs::write(app.name(at), "");
+}'
+calls "$t" "$LIB 4 4 9 $LIB 9 clicked
+$LIB 8 8 29 $LIB 3 clicked"
+expect forwarder_into_existing_fn_fails 1 "$t" --no-growth HEAD
+said forwarder_into_existing_fn_fails 'src/lib.rs:4  helper'
 
 # ---- --no-growth needs the base's facts: without them it stops (exit 2),
 # never matching the base's calls by text instead.

@@ -41,100 +41,108 @@ pub(super) fn pages_field_text<'a>(range: &PageRange, typed: &'a str) -> &'a str
 impl Signex {
     /// The Sheets section body: the links, then one checkbox per sheet.
     pub(super) fn view_pdf_sheets<'a>(&'a self, preview: &'a PreviewState) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        if preview.sheet_files.is_empty() {
-            return caption(t!(i18n, ids::PDF_NO_SHEETS), &look);
-        }
-        let link = |label: MessageId, msg: PrintPreviewMsg| -> Element<'a, Message> {
-            let ink = look.accent_text;
-            signex_widgets::button(text(t!(i18n, label)).size(TS.body).color(ink))
-                .padding(iced::Padding::ZERO)
-                .on_press(Message::PrintPreview(msg))
-                .style(move |_: &iced::Theme, _| signex_widgets::button::Style {
-                    text_color: ink,
-                    ..signex_widgets::button::Style::default()
-                })
-                .boxed()
-        };
-        let mut list = column![
-            row![
-                link(ids::PDF_SELECT_ALL, PrintPreviewMsg::SelectAllFiles),
-                caption(t!(i18n, ids::PDF_LINK_SEPARATOR), &look),
-                link(ids::PDF_CLEAR, PrintPreviewMsg::ClearAllFiles),
-            ]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Center),
-        ]
-        .spacing(SP.xs)
-        .width(Length::Fill);
-        for (page, _name) in &preview.sheet_files {
-            let file = page.0.file_name().map_or_else(
-                || page.0.display().to_string(),
-                |f| f.to_string_lossy().into_owned(),
-            );
-            let key = page.clone();
-            list = list.push(check(
-                signex_i18n::UserText::new(file),
-                preview.selected_files.contains(page),
-                move |_| PrintPreviewMsg::ToggleFile(key.clone()),
-            ));
-        }
-        list.boxed()
+        view_pdf_sheets(self, preview)
     }
 
     /// The Pages section body: All / Current / Specific and the page field,
     /// which takes input only for Specific.
     pub(super) fn view_pdf_pages<'a>(&'a self, preview: &'a PreviewState) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let current = match preview.pdf_options.page_range {
-            PageRange::All => PagesChoice::All,
-            PageRange::Current => PagesChoice::Current,
-            // A range is a list of specific pages; the dialog never sets one.
-            PageRange::Specific(_) | PageRange::Range(..) => PagesChoice::Specific,
-        };
-        let options = [
-            (PagesChoice::All, ids::PDF_PAGES_ALL),
-            (PagesChoice::Current, ids::PDF_PAGES_CURRENT),
-            (PagesChoice::Specific, ids::PDF_PAGES_SPECIFIC),
-        ]
-        .map(|(choice, label)| (choice, Label::from(t!(i18n, label))));
-        let switch = segmented(options, current, look.segmented(), |choice| {
-            Message::PrintPreview(match choice {
-                PagesChoice::All => PrintPreviewMsg::SetPageRangeAll,
-                PagesChoice::Current => PrintPreviewMsg::SetPageRangeCurrent,
-                PagesChoice::Specific => PrintPreviewMsg::SetPageRangeSpecific,
-            })
-        });
-        let refused = current == PagesChoice::Specific
-            && crate::app::handlers::menu::export::page_list::parse_page_list(
-                &preview.specific_page_input,
-            )
-            .is_none();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let field = text_input(
-            t!(i18n, ids::PLACEHOLDER_PDF_PAGE),
-            pages_field_text(
-                &preview.pdf_options.page_range,
-                &preview.specific_page_input,
-            ),
-        )
-        .padding([SP.s, SP.m])
-        .size(TS.body)
-        .width(Length::Fill);
-        let field = if current == PagesChoice::Specific {
-            field
-                .style(crate::panels::form_look::refusable_input_style(
-                    refused.then(|| crate::styles::ti(tokens.error)),
-                ))
-                .on_input(|v| Message::PrintPreview(PrintPreviewMsg::SetSpecificPageInput(v)))
-        } else {
-            field.style(crate::panels::form_look::greyable_input_style)
-        };
-        column![switch, field]
-            .spacing(SP.s)
-            .width(Length::Fill)
-            .boxed()
+        view_pdf_pages(self, preview)
     }
+}
+
+fn view_pdf_sheets<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    if preview.sheet_files.is_empty() {
+        return caption(t!(i18n, ids::PDF_NO_SHEETS), &look);
+    }
+    let link = |label: MessageId, msg: PrintPreviewMsg| -> Element<'a, Message> {
+        let ink = look.accent_text;
+        signex_widgets::button(text(t!(i18n, label)).size(TS.body).color(ink))
+            .padding(iced::Padding::ZERO)
+            .on_press(Message::PrintPreview(msg))
+            .style(move |_: &iced::Theme, _| signex_widgets::button::Style {
+                text_color: ink,
+                ..signex_widgets::button::Style::default()
+            })
+            .boxed()
+    };
+    let mut list = column![
+        row![
+            link(ids::PDF_SELECT_ALL, PrintPreviewMsg::SelectAllFiles),
+            caption(t!(i18n, ids::PDF_LINK_SEPARATOR), &look),
+            link(ids::PDF_CLEAR, PrintPreviewMsg::ClearAllFiles),
+        ]
+        .spacing(SP.s)
+        .align_y(iced::Alignment::Center),
+    ]
+    .spacing(SP.xs)
+    .width(Length::Fill);
+    for (page, _name) in &preview.sheet_files {
+        let file = page.0.file_name().map_or_else(
+            || page.0.display().to_string(),
+            |f| f.to_string_lossy().into_owned(),
+        );
+        let key = page.clone();
+        list = list.push(check(
+            signex_i18n::UserText::new(file),
+            preview.selected_files.contains(page),
+            move |_| PrintPreviewMsg::ToggleFile(key.clone()),
+        ));
+    }
+    list.boxed()
+}
+
+fn view_pdf_pages<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let current = match preview.pdf_options.page_range {
+        PageRange::All => PagesChoice::All,
+        PageRange::Current => PagesChoice::Current,
+        // A range is a list of specific pages; the dialog never sets one.
+        PageRange::Specific(_) | PageRange::Range(..) => PagesChoice::Specific,
+    };
+    let options = [
+        (PagesChoice::All, ids::PDF_PAGES_ALL),
+        (PagesChoice::Current, ids::PDF_PAGES_CURRENT),
+        (PagesChoice::Specific, ids::PDF_PAGES_SPECIFIC),
+    ]
+    .map(|(choice, label)| (choice, Label::from(t!(i18n, label))));
+    let switch = segmented(options, current, look.segmented(), |choice| {
+        Message::PrintPreview(match choice {
+            PagesChoice::All => PrintPreviewMsg::SetPageRangeAll,
+            PagesChoice::Current => PrintPreviewMsg::SetPageRangeCurrent,
+            PagesChoice::Specific => PrintPreviewMsg::SetPageRangeSpecific,
+        })
+    });
+    let refused = current == PagesChoice::Specific
+        && crate::app::handlers::menu::export::page_list::parse_page_list(
+            &preview.specific_page_input,
+        )
+        .is_none();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let field = text_input(
+        t!(i18n, ids::PLACEHOLDER_PDF_PAGE),
+        pages_field_text(
+            &preview.pdf_options.page_range,
+            &preview.specific_page_input,
+        ),
+    )
+    .padding([SP.s, SP.m])
+    .size(TS.body)
+    .width(Length::Fill);
+    let field = if current == PagesChoice::Specific {
+        field
+            .style(crate::panels::form_look::refusable_input_style(
+                refused.then(|| crate::styles::ti(tokens.error)),
+            ))
+            .on_input(|v| Message::PrintPreview(PrintPreviewMsg::SetSpecificPageInput(v)))
+    } else {
+        field.style(crate::panels::form_look::greyable_input_style)
+    };
+    column![switch, field]
+        .spacing(SP.s)
+        .width(Length::Fill)
+        .boxed()
 }

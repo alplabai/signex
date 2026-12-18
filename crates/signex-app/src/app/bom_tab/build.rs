@@ -26,65 +26,7 @@ impl Signex {
     /// Build the model of `id`'s tab again. The answer comes back as
     /// `BomStudioMsg::Built`; an earlier request still running is superseded.
     pub(crate) fn request_bom_studio_build(&mut self, id: ProjectId) -> Task<Message> {
-        let epoch = self.document_state.sheet_content_epoch;
-        let Some(tab) = self.document_view.bom_studio_tabs.get(&id) else {
-            return Task::none();
-        };
-        // A snapshot is read from its file and never built again.
-        if tab.snapshot.is_some() {
-            return Task::none();
-        }
-        let (variant, boards, overage, currency) = (
-            tab.variant.clone(),
-            tab.boards,
-            tab.overage,
-            tab.currency.clone(),
-        );
-        let line_overage = tab.line_overage.clone();
-        let gathered = self.gather_bom_inputs(id, variant, boards);
-        let alternates = self.project_bom_alternates(id);
-        let facts = self.approved_row_facts(id);
-        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        tab.build.generation += 1;
-        tab.build.epoch = Some(epoch);
-        tab.build.alternates_seen = alternates;
-        let generation = tab.build.generation;
-        let (ctx, opts) = match gathered {
-            Ok(inputs) => inputs,
-            Err(why) => {
-                // Nothing to build: the tab says why.
-                tab.build.pending = false;
-                tab.build.error = Some(why);
-                tab.built = None;
-                return Task::none();
-            }
-        };
-        tab.build.pending = true;
-        let settings = StudioSettings {
-            build_quantity: boards,
-            overage,
-            line_overage,
-            currency,
-        };
-        let newest = BuildExtras {
-            newest: newest_price(&self.library),
-            facts,
-        };
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || build_studio(ctx, opts, settings, newest))
-                    .await
-            },
-            move |result| {
-                Message::from(BomStudioMsg::Built {
-                    project_id: id,
-                    generation,
-                    result: Box::new(result),
-                })
-            },
-        )
+        request_bom_studio_build(self, id)
     }
 
     /// What the roll-up reads: the project's sheets as the BOM export reads
@@ -96,78 +38,13 @@ impl Signex {
         variant: Option<String>,
         boards: u32,
     ) -> Result<(ExportContext, BomOptions), String> {
-        let words = |key: signex_i18n::MessageId| t!(self.ui_state.i18n, key).into_string();
-        let project = self
-            .document_state
-            .project_by_id(id)
-            .ok_or_else(|| words(ids::BOM_STUDIO_NO_PROJECT_TITLE))?;
-        let source = self
-            .project_bom_source(id)
-            .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
-        let (ctx, issues) = build_bom_export_scope_for_source(&self.document_state, &source)
-            .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
-        if issues.channel_naming_unreadable {
-            return Err(words(ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE));
-        }
-        // On the agent channel only the project's own libraries name and
-        // price it (#3571).
-        let scope = self.project_library_ids(Some(project));
-        let opts = BomOptions {
-            library_names: self.names_in_scope(scope.as_ref()),
-            grouping: BomGrouping::Grouped,
-            // The DNP chip counts the parts a variant leaves out.
-            include_not_fitted: true,
-            active_variant: variant.filter(|name| !signex_types::project::is_base_variant(name)),
-            price_book: crate::library::bom_prices::price_book_in(&self.library, scope.as_ref()),
-            board_left_out: self.board_left_out_of_bom(&source),
-            alternates: self.bom_alternates_of(&source),
-            lifecycle_book: crate::library::bom_prices::lifecycle_book_in(
-                &self.library,
-                scope.as_ref(),
-            ),
-            boards,
-            ..BomOptions::default()
-        };
-        Ok((ctx, opts))
+        gather_bom_inputs(self, id, variant, boards)
     }
 
     /// Ask again for the shown tab when the sheets changed since its last
     /// build; none while a build runs. Runs after every update.
     pub(crate) fn sync_bom_studio(&mut self) -> Task<Message> {
-        let docs = &self.document_state;
-        let Some(id) = docs
-            .tabs
-            .get(docs.active_tab)
-            .and_then(|tab| tab.kind.as_bom_studio())
-        else {
-            return Task::none();
-        };
-        let epoch = docs.sheet_content_epoch;
-        // An undo of the Build qty or an overage: the tab follows the
-        // project, and the build running for the old numbers is superseded.
-        if self.follow_project_bom_settings(id) {
-            return self.request_bom_studio_build(id);
-        }
-        // An edit or an undo of an alternate or a pick changes the project,
-        // not its sheets.
-        let alternates = self.project_bom_alternates(id);
-        let stale = self
-            .document_view
-            .bom_studio_tabs
-            .get(&id)
-            .is_some_and(|tab| {
-                let moved = tab
-                    .build
-                    .alternates_seen
-                    .as_ref()
-                    .is_some_and(|seen| Some(seen) != alternates.as_ref());
-                !tab.build.pending && (tab.build.epoch != Some(epoch) || moved)
-            });
-        if stale {
-            self.request_bom_studio_build(id)
-        } else {
-            Task::none()
-        }
+        sync_bom_studio(self)
     }
 
     /// A build finished: kept when it answers the latest request.
@@ -177,23 +54,169 @@ impl Signex {
         generation: u64,
         result: Result<StudioBuilt, String>,
     ) {
-        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-            return;
-        };
-        if tab.build.generation != generation {
-            return;
+        bom_studio_built(self, id, generation, result)
+    }
+}
+
+fn request_bom_studio_build(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let epoch = app.document_state.sheet_content_epoch;
+    let Some(tab) = app.document_view.bom_studio_tabs.get(&id) else {
+        return Task::none();
+    };
+    // A snapshot is read from its file and never built again.
+    if tab.snapshot.is_some() {
+        return Task::none();
+    }
+    let (variant, boards, overage, currency) = (
+        tab.variant.clone(),
+        tab.boards,
+        tab.overage,
+        tab.currency.clone(),
+    );
+    let line_overage = tab.line_overage.clone();
+    let gathered = app.gather_bom_inputs(id, variant, boards);
+    let alternates = app.project_bom_alternates(id);
+    let facts = app.approved_row_facts(id);
+    let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    tab.build.generation += 1;
+    tab.build.epoch = Some(epoch);
+    tab.build.alternates_seen = alternates;
+    let generation = tab.build.generation;
+    let (ctx, opts) = match gathered {
+        Ok(inputs) => inputs,
+        Err(why) => {
+            // Nothing to build: the tab says why.
+            tab.build.pending = false;
+            tab.build.error = Some(why);
+            tab.built = None;
+            return Task::none();
         }
-        tab.build.pending = false;
-        match result {
-            Ok(built) => {
-                tab.build.error = None;
-                tab.apply_built(built);
-                self.bom_note_stranded(id);
-            }
-            Err(why) => {
-                tab.build.error = Some(why);
-                tab.built = None;
-            }
+    };
+    tab.build.pending = true;
+    let settings = StudioSettings {
+        build_quantity: boards,
+        overage,
+        line_overage,
+        currency,
+    };
+    let newest = BuildExtras {
+        newest: newest_price(&app.library),
+        facts,
+    };
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || build_studio(ctx, opts, settings, newest))
+                .await
+        },
+        move |result| {
+            Message::from(BomStudioMsg::Built {
+                project_id: id,
+                generation,
+                result: Box::new(result),
+            })
+        },
+    )
+}
+
+fn gather_bom_inputs(
+    app: &Signex,
+    id: ProjectId,
+    variant: Option<String>,
+    boards: u32,
+) -> Result<(ExportContext, BomOptions), String> {
+    let words = |key: signex_i18n::MessageId| t!(app.ui_state.i18n, key).into_string();
+    let project = app
+        .document_state
+        .project_by_id(id)
+        .ok_or_else(|| words(ids::BOM_STUDIO_NO_PROJECT_TITLE))?;
+    let source = app
+        .project_bom_source(id)
+        .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
+    let (ctx, issues) = build_bom_export_scope_for_source(&app.document_state, &source)
+        .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
+    if issues.channel_naming_unreadable {
+        return Err(words(ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE));
+    }
+    // On the agent channel only the project's own libraries name and
+    // price it (#3571).
+    let scope = app.project_library_ids(Some(project));
+    let opts = BomOptions {
+        library_names: app.names_in_scope(scope.as_ref()),
+        grouping: BomGrouping::Grouped,
+        // The DNP chip counts the parts a variant leaves out.
+        include_not_fitted: true,
+        active_variant: variant.filter(|name| !signex_types::project::is_base_variant(name)),
+        price_book: crate::library::bom_prices::price_book_in(&app.library, scope.as_ref()),
+        board_left_out: app.board_left_out_of_bom(&source),
+        alternates: app.bom_alternates_of(&source),
+        lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&app.library, scope.as_ref()),
+        boards,
+        ..BomOptions::default()
+    };
+    Ok((ctx, opts))
+}
+
+fn sync_bom_studio(app: &mut Signex) -> Task<Message> {
+    let docs = &app.document_state;
+    let Some(id) = docs
+        .tabs
+        .get(docs.active_tab)
+        .and_then(|tab| tab.kind.as_bom_studio())
+    else {
+        return Task::none();
+    };
+    let epoch = docs.sheet_content_epoch;
+    // An undo of the Build qty or an overage: the tab follows the
+    // project, and the build running for the old numbers is superseded.
+    if app.follow_project_bom_settings(id) {
+        return app.request_bom_studio_build(id);
+    }
+    // An edit or an undo of an alternate or a pick changes the project,
+    // not its sheets.
+    let alternates = app.project_bom_alternates(id);
+    let stale = app
+        .document_view
+        .bom_studio_tabs
+        .get(&id)
+        .is_some_and(|tab| {
+            let moved = tab
+                .build
+                .alternates_seen
+                .as_ref()
+                .is_some_and(|seen| Some(seen) != alternates.as_ref());
+            !tab.build.pending && (tab.build.epoch != Some(epoch) || moved)
+        });
+    if stale {
+        app.request_bom_studio_build(id)
+    } else {
+        Task::none()
+    }
+}
+
+fn bom_studio_built(
+    app: &mut Signex,
+    id: ProjectId,
+    generation: u64,
+    result: Result<StudioBuilt, String>,
+) {
+    let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
+        return;
+    };
+    if tab.build.generation != generation {
+        return;
+    }
+    tab.build.pending = false;
+    match result {
+        Ok(built) => {
+            tab.build.error = None;
+            tab.apply_built(built);
+            app.bom_note_stranded(id);
+        }
+        Err(why) => {
+            tab.build.error = Some(why);
+            tab.built = None;
         }
     }
 }
@@ -222,18 +245,26 @@ pub(super) struct BuildExtras {
 impl Signex {
     /// The project's BOM alternates and picks as stored.
     pub(super) fn project_bom_alternates(&self, id: ProjectId) -> Option<Vec<BomLineAlternates>> {
-        let project = self.document_state.project_by_id(id)?;
-        Some(project.data.bom_alternates.clone())
+        project_bom_alternates(self, id)
     }
 
     /// The library's facts about the rows `id`'s alternates may name.
     fn approved_row_facts(&self, id: ProjectId) -> RowFactsBook {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return RowFactsBook::new();
-        };
-        let scope = self.project_library_ids(Some(project));
-        crate::library::bom_prices::row_facts_in(&self.library, scope.as_ref())
+        approved_row_facts(self, id)
     }
+}
+
+fn project_bom_alternates(app: &Signex, id: ProjectId) -> Option<Vec<BomLineAlternates>> {
+    let project = app.document_state.project_by_id(id)?;
+    Some(project.data.bom_alternates.clone())
+}
+
+fn approved_row_facts(app: &Signex, id: ProjectId) -> RowFactsBook {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return RowFactsBook::new();
+    };
+    let scope = app.project_library_ids(Some(project));
+    crate::library::bom_prices::row_facts_in(&app.library, scope.as_ref())
 }
 
 /// The roll-up and the model: runs on the worker port.

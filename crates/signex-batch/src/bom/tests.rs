@@ -2,7 +2,10 @@
 //! changes, and the exits for a bad variant, a binary format without `--out`,
 //! a project that cannot be read and a write that fails.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use signex_types::schematic::{ChildSheet, FillType, Point, SchematicSheet};
+use uuid::Uuid;
 
 use crate::args::{BomArgs, BomFormat};
 use crate::exit::ExitStatus;
@@ -10,7 +13,10 @@ use crate::files::FileError;
 use crate::library_columns::fixture::{LIBRARY_FILE, bom_lib_files, conformance};
 use crate::outcome::Outcome;
 use crate::project::read_project;
-use crate::testing::{MemoryFiles, flat_fixture, missing_child_project, variant_fixture};
+use crate::testing::{
+    MemoryFiles, flat_fixture, missing_child_project, one_part_project, project_file, sheet_file,
+    valueless_part, variant_fixture,
+};
 
 /// `bom` over the project read as `run` reads it.
 fn run_bom(args: &BomArgs, files: &MemoryFiles) -> Outcome {
@@ -171,15 +177,235 @@ fn a_write_that_fails_exits_two() {
     assert!(outcome.stderr.join("\n").contains("cannot write"));
 }
 
+/// The last line of a BOM short of a declared page's parts (#4014).
+const SHEET_UNREAD: &str = "BOM: incomplete result, exit 1: a sheet of the project was not read";
+/// The last line of a BOM short of a child's parts: the netlist the parts
+/// come from has the child's hole too.
+const CHILD_UNREAD: &str = "BOM: incomplete result, exit 1: a sheet of the project was not read; \
+                            the netlist the BOM is built from is incomplete";
+
+/// #4014: the BOM was still written, said `last` last and exits 1.
+fn assert_sheet_unread(outcome: &Outcome, last: &str) {
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(outcome.stderr.last().map(String::as_str), Some(last));
+    assert!(
+        text(&outcome.stdout).contains("R1"),
+        "the BOM is still written"
+    );
+}
+
+/// #4014: a missing child's parts are not in the BOM, so it is said, the
+/// BOM is still written, and the run exits 1.
 #[test]
-fn a_missing_child_is_said_but_the_bom_is_still_written() {
+fn a_missing_child_is_said_the_bom_written_and_the_run_exits_one() {
     let files = missing_child_project();
 
     let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
 
-    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert_sheet_unread(&outcome, CHILD_UNREAD);
     let said = outcome.stderr.join("\n");
     assert!(said.contains("could not be found"), "{said}");
+}
+
+/// #4014: a partial BOM that cannot be written exits 2, not 1: nothing
+/// usable was produced, so the write failure wins over the gap.
+#[test]
+fn a_partial_bom_that_cannot_be_written_exits_two() {
+    let files = missing_child_project().read_only();
+
+    let outcome = run_bom(
+        &args("p/p.snxprj", BomFormat::Csv, None, Some("bom.csv")),
+        &files,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    assert!(outcome.stdout.is_empty());
+    assert!(files.written().is_empty());
+    assert!(
+        outcome.stderr.iter().any(|line| line == CHILD_UNREAD),
+        "the gap is still said: {:?}",
+        outcome.stderr
+    );
+    let last = outcome.stderr.last().map_or("", String::as_str);
+    assert!(
+        last.starts_with("cannot write ") && last.ends_with("the target is read-only"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: a declared page outside the project folder is not read, so its
+/// parts are not in the BOM and the run exits 1.
+#[test]
+fn a_refused_page_exits_one() {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", "../other/page.snxsch"], None),
+        )
+        .with("/work/p/root.snxsch", sheet_file(&valueless_part()))
+        .with("/work/other/page.snxsch", sheet_file(&valueless_part()));
+
+    let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
+
+    assert_sheet_unread(&outcome, SHEET_UNREAD);
+}
+
+/// #4014: a child reference that escapes the project folder is not
+/// followed, so its parts are not in the BOM and the run exits 1.
+#[test]
+fn an_escaping_child_reference_exits_one() {
+    let escaping = ChildSheet {
+        uuid: Uuid::from_u128(0x4014_0010),
+        name: "outside".to_string(),
+        filename: "../outside.snxsch".to_string(),
+        position: Point::new(0.0, 0.0),
+        size: (10.0, 10.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: Vec::new(),
+        instances: Vec::new(),
+        library_sheet: None,
+    };
+    let root = SchematicSheet {
+        child_sheets: vec![escaping],
+        ..valueless_part()
+    };
+    let files = MemoryFiles::new()
+        .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
+        .with("/work/p/root.snxsch", sheet_file(&root))
+        .with("/work/outside.snxsch", sheet_file(&valueless_part()));
+
+    let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
+
+    assert_sheet_unread(&outcome, CHILD_UNREAD);
+    assert!(
+        outcome.stderr.iter().any(|l| l.contains("escapes")),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: validation findings about part data are not a gap; the BOM is
+/// whole and exits 0.
+#[test]
+fn validation_findings_keep_exit_zero() {
+    let files = one_part_project(None);
+
+    let outcome = run_bom(&args("p/p.snxprj", BomFormat::Csv, None, None), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.starts_with("BOM: validation found")),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: a sheet waiting for symbol bodies keeps every part in the BOM
+/// (its rows come from the placed parts), so it is no gap.
+#[test]
+fn a_sheet_waiting_for_symbol_bodies_keeps_exit_zero() {
+    let files = one_part_project(None);
+    let read = read_project(&files, Path::new("p/p.snxprj")).map(|(project, mut set)| {
+        set.bodies_pending
+            .push(PathBuf::from("/work/p/root.snxsch"));
+        (project, set)
+    });
+
+    let outcome = super::run_bom(
+        &args("p/p.snxprj", BomFormat::Csv, None, None),
+        &files,
+        read,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.contains("waits for symbol bodies")),
+        "{:?}",
+        outcome.stderr
+    );
+    assert!(
+        text(&outcome.stdout).contains("R1"),
+        "the part is still listed"
+    );
+}
+
+/// #4014: two sheet files the project cannot tell apart leave one of them out
+/// of the netlist the BOM is built from, so its parts are missing: the run
+/// still writes the BOM and exits 1.
+#[test]
+fn two_sheet_files_the_project_cannot_tell_apart_exit_one() {
+    let files = one_part_project(None);
+    let read = read_project(&files, Path::new("p/p.snxprj")).map(|(mut project, mut set)| {
+        project.fold = signex_types::path_key::CaseFold::FOLD;
+        let root = set.assembled.sheets[&PathBuf::from("/work/p/root.snxsch")].clone();
+        set.assembled
+            .sheets
+            .insert(PathBuf::from("/work/p/ROOT.snxsch"), root);
+        (project, set)
+    });
+
+    let outcome = super::run_bom(
+        &args("p/p.snxprj", BomFormat::Csv, None, None),
+        &files,
+        read,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(
+        outcome.stderr.last().map(String::as_str),
+        Some("BOM: incomplete result, exit 1: the netlist the BOM is built from is incomplete")
+    );
+    assert!(
+        text(&outcome.stdout).contains("R1"),
+        "the BOM is still written"
+    );
+}
+
+/// #4014: each gap `bom` can have, in order; none is no gap. `bom` writes no
+/// computed column and always derives its hierarchy today, so those two are
+/// pinned here, not end to end.
+#[test]
+fn the_bom_gaps_are_each_condition_in_order() {
+    use super::BomGaps;
+    use crate::gaps::{CHILD_PARTS_MISSING, COMPUTED_CELL_EMPTY, NETLIST_INCOMPLETE, UNREAD_SHEET};
+
+    assert!(BomGaps::default().names().is_empty());
+    let hierarchy = BomGaps {
+        hierarchy_missing: true,
+        ..BomGaps::default()
+    };
+    assert_eq!(hierarchy.names(), [CHILD_PARTS_MISSING]);
+    let cell = BomGaps {
+        cell_failed: true,
+        ..BomGaps::default()
+    };
+    assert_eq!(cell.names(), [COMPUTED_CELL_EMPTY]);
+    let all = BomGaps {
+        sheet_unread: true,
+        netlist_incomplete: true,
+        hierarchy_missing: true,
+        cell_failed: true,
+    };
+    assert_eq!(
+        all.names(),
+        [
+            UNREAD_SHEET,
+            NETLIST_INCOMPLETE,
+            CHILD_PARTS_MISSING,
+            COMPUTED_CELL_EMPTY
+        ]
+    );
 }
 
 /// #3639: the LibRef column names a library part by its library and symbol,

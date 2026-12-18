@@ -50,34 +50,7 @@ impl Signex {
         sheet: &Path,
         name: Option<&str>,
     ) -> Option<NamedNetPins> {
-        let project = self.project_of_sheet(sheet);
-        let data = project.and_then(|p| self.document_view.net_nav.index.latest(p));
-        let (preview, pins) = match (project, data, name) {
-            (Some(project), Some(data), Some(name)) => {
-                let pins = net_named(&data, name)
-                    .and_then(|net| data.index.hover(net, &data.classes))
-                    .map(|hover| NamedNetPins {
-                        pins: hover
-                            .pins
-                            .iter()
-                            .map(|p| format!("{} {}", p.reference, p.pin))
-                            .collect(),
-                    });
-                (named_highlight(project, &data, name), pins)
-            }
-            _ => (None, None),
-        };
-        let nav = &mut self.document_view.net_nav;
-        let same = match (&nav.lane_preview, &preview) {
-            (None, None) => true,
-            (Some(a), Some(b)) => a.project == b.project && a.name == b.name,
-            _ => false,
-        };
-        if !same {
-            nav.lane_preview = preview;
-            self.sync_net_highlight_to_canvases();
-        }
-        pins
+        preview_net_named(self, sheet, name)
     }
 
     /// Highlight net `name` of the project of `sheet` on every sheet, as a
@@ -85,40 +58,79 @@ impl Signex {
     /// project's board by the same name. An index still building is
     /// started; the click is not kept for it.
     pub(crate) fn highlight_net_named(&mut self, sheet: &Path, name: &str) -> Task<Message> {
-        let Some(project) = self.project_of_sheet(sheet) else {
-            crate::diagnostics::log_info(messages::no_project("net highlight"));
-            return Task::none();
-        };
-        self.document_view.net_nav.index.clear_failed(project);
-        let data = match self.net_index_lookup(project) {
-            IndexLookup::Ready(data) => data,
-            IndexLookup::Building(build) => return build,
-            IndexLookup::Unavailable => {
-                crate::diagnostics::log_warning(messages::index_unavailable());
-                return Task::none();
-            }
-        };
-        match net_named(&data, name).and_then(|net| Some((net, data.index.anchor_of(net)?))) {
-            Some((net, anchor)) => {
-                self.set_net_highlight(project, &data, net, name.to_string(), anchor);
-            }
-            None => crate::diagnostics::log_info(messages::on_no_net()),
-        }
-        if self.interaction_state.cross_select.enabled {
-            self.highlight_board_net_named(sheet, name);
-        }
-        Task::none()
+        highlight_net_named(self, sheet, name)
     }
 
     /// The project's board keeps net `name` bright, when it is open.
     fn highlight_board_net_named(&mut self, sheet: &Path, name: &str) {
-        let board = self
-            .document_state
-            .document_project(sheet)
-            .and_then(Signex::project_board);
-        if let Some(board) = board {
-            self.highlight_length_member(&board, name);
+        highlight_board_net_named(self, sheet, name)
+    }
+}
+
+fn preview_net_named(app: &mut Signex, sheet: &Path, name: Option<&str>) -> Option<NamedNetPins> {
+    let project = app.project_of_sheet(sheet);
+    let data = project.and_then(|p| app.document_view.net_nav.index.latest(p));
+    let (preview, pins) = match (project, data, name) {
+        (Some(project), Some(data), Some(name)) => {
+            let pins = net_named(&data, name)
+                .and_then(|net| data.index.hover(net, &data.classes))
+                .map(|hover| NamedNetPins {
+                    pins: hover
+                        .pins
+                        .iter()
+                        .map(|p| format!("{} {}", p.reference, p.pin))
+                        .collect(),
+                });
+            (named_highlight(project, &data, name), pins)
         }
+        _ => (None, None),
+    };
+    let nav = &mut app.document_view.net_nav;
+    let same = match (&nav.lane_preview, &preview) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.project == b.project && a.name == b.name,
+        _ => false,
+    };
+    if !same {
+        nav.lane_preview = preview;
+        app.sync_net_highlight_to_canvases();
+    }
+    pins
+}
+
+fn highlight_net_named(app: &mut Signex, sheet: &Path, name: &str) -> Task<Message> {
+    let Some(project) = app.project_of_sheet(sheet) else {
+        crate::diagnostics::log_info(messages::no_project("net highlight"));
+        return Task::none();
+    };
+    app.document_view.net_nav.index.clear_failed(project);
+    let data = match app.net_index_lookup(project) {
+        IndexLookup::Ready(data) => data,
+        IndexLookup::Building(build) => return build,
+        IndexLookup::Unavailable => {
+            crate::diagnostics::log_warning(messages::index_unavailable());
+            return Task::none();
+        }
+    };
+    match net_named(&data, name).and_then(|net| Some((net, data.index.anchor_of(net)?))) {
+        Some((net, anchor)) => {
+            app.set_net_highlight(project, &data, net, name.to_string(), anchor);
+        }
+        None => crate::diagnostics::log_info(messages::on_no_net()),
+    }
+    if app.interaction_state.cross_select.enabled {
+        app.highlight_board_net_named(sheet, name);
+    }
+    Task::none()
+}
+
+fn highlight_board_net_named(app: &mut Signex, sheet: &Path, name: &str) {
+    let board = app
+        .document_state
+        .document_project(sheet)
+        .and_then(Signex::project_board);
+    if let Some(board) = board {
+        app.highlight_length_member(&board, name);
     }
 }
 

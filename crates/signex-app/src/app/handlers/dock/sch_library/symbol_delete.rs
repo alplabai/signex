@@ -14,95 +14,11 @@ use crate::panels::SymbolDeleteRebind;
 
 impl Signex {
     pub(super) fn sch_library_delete_symbol(&mut self, idx: usize) -> Task<Message> {
-        let Some(editor) = self.active_symbol_editor_mut() else {
-            crate::diagnostics::log_warning(
-                "SCH Library: delete fired without an active Symbol editor",
-            );
-            return Task::none();
-        };
-        // A file that opened repaired takes no edit until it is saved (#3129).
-        if editor.draft.is_read_only() {
-            crate::library::editor::symbol::refuse_read_only(editor);
-            self.refresh_panel_ctx();
-            return Task::none();
-        }
-        if editor.draft.file.symbols.len() <= 1 {
-            crate::diagnostics::log_warning(format!(
-                "{}: refused to delete the last symbol in the file",
-                editor.path.display()
-            ));
-            return Task::none();
-        }
-        if idx >= editor.draft.file.symbols.len() {
-            crate::diagnostics::log_warning(format!(
-                "{}: symbol delete index {idx} is out of range ({} symbols)",
-                editor.path.display(),
-                editor.draft.file.symbols.len()
-            ));
-            return Task::none();
-        }
-        let (path, symbol) = (editor.path.clone(), editor.draft.file.symbols[idx].uuid);
-        let history = editor.draft.history_generation;
-        let name = editor.draft.file.symbols[idx].name.clone();
-        let (usage, target) = self.symbol_usage_lines(&path, symbol);
-        let plan = self.closed_scan_plan();
-        let checking = plan.has_work();
-        if usage.is_empty() && !checking {
-            crate::diagnostics::log_info(if self.document_state.projects.is_empty() {
-                format!(
-                    "{name} deleted. Not used by open sheets or mounted libraries; closed sheets were not checked (no project is open)."
-                )
-            } else {
-                format!(
-                    "{name} deleted. Not used by open sheets or mounted libraries; closed sheets of open projects checked, other projects not."
-                )
-            });
-            self.delete_symbol_from_container(&path, idx, symbol);
-            return Task::none();
-        }
-        self.library.symbol_delete_serial += 1;
-        let serial = self.library.symbol_delete_serial;
-        let subject = PendingSubject {
-            path,
-            symbol,
-            history,
-            serial,
-            idx,
-            name,
-        };
-        self.library.pending_symbol_delete =
-            Some(PendingSymbolDelete::new(subject, usage, checking));
-        self.refresh_panel_ctx();
-        if !checking {
-            return Task::none();
-        }
-        Self::spawn_closed_scan(serial, plan, target)
+        sch_library_delete_symbol(self, idx)
     }
 
     fn spawn_closed_scan(serial: u64, plan: ScanPlan, target: SymbolMatch) -> Task<Message> {
-        let asked = plan.clone();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || scan_closed_sheets(&plan, target))
-                    .await
-                    .unwrap_or_else(|e| {
-                        crate::diagnostics::log_error(
-                            "SCH Library: closed-sheet scan worker failed",
-                            &anyhow::anyhow!("{e}"),
-                        );
-                        ClosedSheetScan::unfinished(&e.to_string())
-                    })
-            },
-            move |scan| {
-                Message::Library(LibraryMessage::SymbolDeleteClosedSheetsScanned(Box::new(
-                    ClosedSheetsReport {
-                        serial,
-                        scan,
-                        plan: asked,
-                    },
-                )))
-            },
-        )
+        spawn_closed_scan(serial, plan, target)
     }
 
     /// The closed-sheet scan answered. A result for a warning that was
@@ -112,53 +28,7 @@ impl Signex {
         &mut self,
         report: ClosedSheetsReport,
     ) -> Task<Message> {
-        let Some(pending) = self.library.pending_symbol_delete.as_ref() else {
-            return Task::none();
-        };
-        if pending.serial != report.serial {
-            return Task::none();
-        }
-        let (path, symbol) = (pending.path.clone(), pending.symbol);
-        if !self.symbol_delete_is_current(&path) {
-            return self.drop_stale_symbol_delete();
-        }
-        let mut scan = report.scan;
-        self.note_unscanned(&mut scan, &report.plan);
-        for line in &scan.unreadable {
-            crate::diagnostics::log_warning(format!(
-                "SCH Library delete: closed sheet not checked: {line}"
-            ));
-        }
-        // Rows and open sheets may have changed while the disk was read.
-        let (usage, _) = self.symbol_usage_lines(&path, symbol);
-        let Some(pending) = self.library.pending_symbol_delete.as_mut() else {
-            return Task::none();
-        };
-        pending.apply_closed_scan(usage, &scan);
-        if pending.warning.entries.is_empty() && !scan.stamps.is_empty() {
-            // Clean so far. A sheet can have been written after the worker
-            // read it, so state the files again on a worker before deleting.
-            pending.warning.checking = true;
-            let (serial, stamps) = (pending.serial, scan.stamps);
-            self.refresh_panel_ctx();
-            return Task::perform(
-                async move {
-                    let changed =
-                        crate::io_ports::worker::run_job(move || changed_since_read(&stamps))
-                            .await
-                            .unwrap_or_else(|e| {
-                                vec![format!("closed sheets could not be re-checked ({e})")]
-                            });
-                    ClosedSheetsVerdict { serial, changed }
-                },
-                |verdict| {
-                    Message::Library(LibraryMessage::SymbolDeleteClosedSheetsVerified(Box::new(
-                        verdict,
-                    )))
-                },
-            );
-        }
-        self.finish_closed_check()
+        handle_symbol_delete_closed_sheets_scanned(self, report)
     }
 
     /// The files a clean scan read were stated again.
@@ -166,164 +36,39 @@ impl Signex {
         &mut self,
         verdict: ClosedSheetsVerdict,
     ) -> Task<Message> {
-        let Some(pending) = self.library.pending_symbol_delete.as_ref() else {
-            return Task::none();
-        };
-        if pending.serial != verdict.serial {
-            return Task::none();
-        }
-        let (path, symbol) = (pending.path.clone(), pending.symbol);
-        if !self.symbol_delete_is_current(&path) {
-            return self.drop_stale_symbol_delete();
-        }
-        for line in &verdict.changed {
-            crate::diagnostics::log_warning(format!("SCH Library delete: {line}"));
-        }
-        let scan = ClosedSheetScan {
-            unreadable: verdict.changed,
-            ..Default::default()
-        };
-        let (usage, _) = self.symbol_usage_lines(&path, symbol);
-        if let Some(pending) = self.library.pending_symbol_delete.as_mut() {
-            pending.apply_closed_scan(usage, &scan);
-        }
-        self.finish_closed_check()
+        handle_symbol_delete_closed_sheets_verified(self, verdict)
     }
 
     /// The pending warning still describes the open container at `path`.
     fn symbol_delete_is_current(&self, path: &std::path::Path) -> bool {
-        let pending = self.library.pending_symbol_delete.as_ref();
-        let editor = self.document_state.symbol_editors.get(path);
-        matches!((pending, editor), (Some(p), Some(e)) if p.is_current(e))
+        symbol_delete_is_current(self, path)
     }
 
     fn drop_stale_symbol_delete(&mut self) -> Task<Message> {
-        if let Some(pending) = self.library.pending_symbol_delete.take() {
-            crate::diagnostics::log_warning(format!(
-                "{} changed since the warning; press Delete again.",
-                pending.warning.name
-            ));
-        }
-        self.refresh_panel_ctx();
-        Task::none()
+        drop_stale_symbol_delete(self)
     }
 
     /// Run the Delete when the check found nothing and left nothing
     /// unchecked; otherwise leave the warning for the user. After a Re-bind
     /// the user answers it: the confirm stays up with the new count.
     fn finish_closed_check(&mut self) -> Task<Message> {
-        let Some(pending) = self.library.pending_symbol_delete.as_ref() else {
-            return Task::none();
-        };
-        if pending.warning.entries.is_empty() && !pending.rebound {
-            let pending = self.library.pending_symbol_delete.take().expect("pending");
-            crate::diagnostics::log_info(format!(
-                "{} deleted from {}. Not used by open sheets or mounted libraries; closed sheets of open projects checked, other projects not.",
-                pending.warning.name,
-                crate::app::state::sheet_refs::file_label(&pending.path)
-            ));
-            self.delete_symbol_from_container(&pending.path, pending.warning.idx, pending.symbol);
-            return Task::none();
-        }
-        self.refresh_panel_ctx();
-        Task::none()
+        finish_closed_check(self)
     }
 
     /// What changed while the scan ran, as unchecked entries: a sheet that was
     /// open and has been closed (its saved copy was never read), and any
     /// sheet or child reference the plan now has that the scan never reached.
     fn note_unscanned(&self, scan: &mut ClosedSheetScan, asked: &ScanPlan) {
-        let name = crate::app::state::sheet_refs::file_label;
-        for sheet in &asked.open {
-            if !self.document_state.engines.contains_key(sheet) {
-                scan.unreadable
-                    .push(format!("{} was closed while the check ran", name(sheet)));
-            }
-        }
-        // A dead worker already marked everything unchecked; per-seed lines
-        // would only mislabel the sheets as "added".
-        if scan.unfinished {
-            return;
-        }
-        let now = self.closed_scan_plan();
-        for (path, fold) in &now.seeds {
-            let key = crate::app::project_sheets::fold_key(path, *fold);
-            // A page that was open when the scan began is reported as closed.
-            let was_open = asked
-                .open
-                .iter()
-                .any(|o| crate::app::project_sheets::fold_key(o, *fold) == key);
-            if !was_open && !scan.visited.contains(&key) {
-                scan.unreadable.push(format!(
-                    "{} was added while the check ran and was not read",
-                    name(path)
-                ));
-            }
-        }
-        for entry in &now.unresolved {
-            if !asked.unresolved.contains(entry) {
-                scan.unreadable.push(entry.clone());
-            }
-        }
+        note_unscanned(self, scan, asked)
     }
 
     /// The user answered "Delete anyway" to the in-use warning.
     pub(super) fn sch_library_confirm_delete_symbol(&mut self, idx: usize) -> bool {
-        let Some(pending) = self.library.pending_symbol_delete.take() else {
-            return true;
-        };
-        // The container changed under the warning: nothing is deleted.
-        let unchanged = pending.warning.idx == idx
-            && self
-                .active_symbol_editor_mut()
-                .is_some_and(|e| pending.is_current(e));
-        if !unchanged {
-            crate::diagnostics::log_warning(format!(
-                "{} changed since the warning; press Delete again.",
-                pending.warning.name
-            ));
-            self.refresh_panel_ctx();
-            return true;
-        }
-        let name = &pending.warning.name;
-        let unchecked = pending.unchecked;
-        let skipped = if pending.warning.checking {
-            " Closed sheets were not checked."
-        } else {
-            ""
-        };
-        let sheets = if pending.closed > 0 {
-            format!(
-                "{} open sheet(s) and {} closed sheet(s)",
-                pending.sheets, pending.closed
-            )
-        } else {
-            format!("{} open sheet(s)", pending.sheets)
-        };
-        crate::diagnostics::log_warning(if pending.warning.only_unknown && unchecked == 0 {
-            format!("{name} deleted.{skipped}")
-        } else if pending.warning.only_unknown {
-            format!(
-                "{name} deleted; {unchecked} table(s), table list(s) or sheet(s) could not be read, so whether anything used it is unknown.{skipped}"
-            )
-        } else if unchecked > 0 {
-            format!(
-                "{name} deleted: {} component row(s) and {sheets} now point at a missing library symbol, plus {unchecked} table(s), table list(s) or sheet(s) that could not be read.{skipped}",
-                pending.rows
-            )
-        } else {
-            format!(
-                "{name} deleted: {} component row(s) and {sheets} now point at a missing library symbol.{skipped}",
-                pending.rows
-            )
-        });
-        self.delete_symbol_from_container(&pending.path, idx, pending.symbol)
+        sch_library_confirm_delete_symbol(self, idx)
     }
 
     pub(super) fn sch_library_cancel_delete_symbol(&mut self) -> bool {
-        self.library.pending_symbol_delete = None;
-        self.refresh_panel_ctx();
-        true
+        sch_library_cancel_delete_symbol(self)
     }
 
     /// Re-bind rows… (#2572): open the symbol picker for every affected row
@@ -335,42 +80,12 @@ impl Signex {
         &mut self,
         scope: SymbolDeleteRebind,
     ) -> Task<Message> {
-        use crate::library::state::PrimitivePickerTarget;
-        let Some(pending) = self.library.pending_symbol_delete.as_ref() else {
-            return Task::none();
-        };
-        let (path, symbol) = (pending.path.clone(), pending.symbol);
-        if !self.symbol_delete_is_current(&path) {
-            return self.drop_stale_symbol_delete();
-        }
-        let Some(replacing) = self.library_symbol_ref(&path, symbol) else {
-            return Task::none();
-        };
-        let Some(pending) = self.library.pending_symbol_delete.as_mut() else {
-            return Task::none();
-        };
-        let rows = match scope {
-            SymbolDeleteRebind::AllRows => pending.affected.clone(),
-            SymbolDeleteRebind::Row(i) => pending.affected.get(i).cloned().into_iter().collect(),
-        };
-        if rows.is_empty() {
-            return Task::none();
-        }
-        pending.rebound = true;
-        let target = PrimitivePickerTarget::BrowserRows { rows, replacing };
-        Task::done(Message::Library(LibraryMessage::OpenPrimitivePicker {
-            kind: signex_library::PrimitiveKind::Symbol,
-            target,
-        }))
+        sch_library_rebind_delete_rows(self, scope)
     }
 
     /// Show all: the Component rows cell lists every affected row.
     pub(super) fn sch_library_show_all_delete_rows(&mut self) -> bool {
-        if let Some(pending) = self.library.pending_symbol_delete.as_mut() {
-            pending.warning.show_all_rows = true;
-        }
-        self.refresh_panel_ctx();
-        true
+        sch_library_show_all_delete_rows(self)
     }
 
     /// Count the warning's users again from memory after a library's rows
@@ -378,18 +93,7 @@ impl Signex {
     /// what the closed-sheet scan found. A stale warning is left for its
     /// answer to drop.
     pub(crate) fn recount_symbol_delete(&mut self) {
-        let Some(pending) = self.library.pending_symbol_delete.as_ref() else {
-            return;
-        };
-        let (path, symbol) = (pending.path.clone(), pending.symbol);
-        if !self.symbol_delete_is_current(&path) {
-            return;
-        }
-        let (usage, _) = self.symbol_usage_lines(&path, symbol);
-        if let Some(pending) = self.library.pending_symbol_delete.as_mut() {
-            pending.recount(usage);
-        }
-        self.refresh_panel_ctx();
+        recount_symbol_delete(self)
     }
 
     /// Rows and open sheets that use `symbol` of the container at `path`.
@@ -400,28 +104,7 @@ impl Signex {
         path: &std::path::Path,
         symbol: uuid::Uuid,
     ) -> (SymbolUsage, SymbolMatch) {
-        use crate::library::symbol_delete::{usage_lines, usage_outside_library};
-        let sheets = self
-            .document_state
-            .engines
-            .iter()
-            .map(|(p, e)| (p.as_path(), e.document()));
-        let fold = self.identity_fold_for(path);
-        match self.library_symbol_ref(path, symbol) {
-            Some(reference) => {
-                let usage = usage_lines(&self.library.open_libraries, sheets, &reference);
-                (usage, SymbolMatch::InLibrary(reference.library_id, symbol))
-            }
-            None => (
-                usage_outside_library(
-                    path,
-                    sheets,
-                    symbol,
-                    self.library.libraries_share_folder_of(path, fold),
-                ),
-                SymbolMatch::AnyLibrary(symbol),
-            ),
-        }
+        symbol_usage_lines(self, path, symbol)
     }
 
     /// `symbol` of the container at `path` as rows bind it; `None` for a
@@ -431,10 +114,7 @@ impl Signex {
         path: &std::path::Path,
         symbol: uuid::Uuid,
     ) -> Option<signex_library::PrimitiveRef> {
-        let fold = self.identity_fold_for(path);
-        self.library
-            .containing_library_with(path, fold)
-            .map(|lib| signex_library::PrimitiveRef::new(lib.library_id, symbol))
+        library_symbol_ref(self, path, symbol)
     }
 
     /// Where the disk scan starts (#1903): every declared page and root of
@@ -442,50 +122,7 @@ impl Signex {
     /// hierarchical child is reached only through a `child_sheets` reference.
     /// Open sheets are skipped; memory already answers for them.
     fn closed_scan_plan(&self) -> ScanPlan {
-        use crate::app::project_sheets::{
-            ChildReferenceRefusal, project_root_sheet_path, resolve_child_reference_quiet,
-        };
-        let engines = &self.document_state.engines;
-        let mut seeds: Vec<(std::path::PathBuf, CaseFold)> = Vec::new();
-        let mut unresolved = Vec::new();
-        for project in &self.document_state.projects {
-            let dir = project.dir();
-            let fold = project.case_fold;
-            seeds.extend(
-                project
-                    .data
-                    .sheets
-                    .iter()
-                    .map(|s| (dir.join(&s.filename), fold)),
-            );
-            seeds.extend(project_root_sheet_path(project).map(|p| (p, fold)));
-        }
-        for (path, engine) in engines {
-            let dir = path.parent().unwrap_or_else(|| std::path::Path::new(""));
-            let fold = self
-                .document_state
-                .document_project(path)
-                .map_or_else(CaseFold::host_default, |p| p.case_fold);
-            for child in &engine.document().child_sheets {
-                match resolve_child_reference_quiet(dir, &child.filename) {
-                    Ok(resolved) => seeds.push((resolved, fold)),
-                    Err(ChildReferenceRefusal::Empty) => {}
-                    Err(ChildReferenceRefusal::Escapes { reference, .. }) => {
-                        unresolved.push(format!(
-                            "child sheet {reference} of an open sheet is outside its parent sheet's folder"
-                        ))
-                    }
-                }
-            }
-        }
-        seeds.retain(|(p, _)| !engines.contains_key(p));
-        seeds.sort_by(|a, b| a.0.cmp(&b.0));
-        seeds.dedup_by(|a, b| a.0 == b.0);
-        ScanPlan {
-            seeds,
-            open: engines.keys().cloned().collect(),
-            unresolved,
-        }
+        closed_scan_plan(self)
     }
 
     /// Delete the symbol `symbol` at slot `idx` of the container `path`, and
@@ -497,38 +134,484 @@ impl Signex {
         idx: usize,
         symbol: uuid::Uuid,
     ) -> bool {
-        let Some(editor) = self.document_state.symbol_editors.get_mut(path) else {
-            return true;
-        };
-        if editor.draft.is_read_only()
-            || editor.draft.file.symbols.len() <= 1
-            || editor.draft.file.symbols.get(idx).map(|s| s.uuid) != Some(symbol)
-        {
-            return true;
-        }
-        // The delete is its own undo step (#760): snapshot the whole
-        // container first so Undo restores the deleted symbol and leaves
-        // the previous edit alone.
-        let snapshot = editor.snapshot();
-        editor.commit_history(snapshot);
-        editor.draft.file.symbols.remove(idx);
-        editor.draft.file.updated = chrono::Utc::now();
-        // A sibling before the active one shifted it down a slot: follow
-        // it. Deleting the active symbol lands on the one that took its
-        // slot (or the last, when the tail went).
-        let active_moved = idx <= editor.draft.active_idx;
-        if idx < editor.draft.active_idx {
-            editor.draft.active_idx -= 1;
-        } else if editor.draft.active_idx >= editor.draft.file.symbols.len() {
-            editor.draft.active_idx = editor.draft.file.symbols.len() - 1;
-        }
-        if active_moved {
-            editor.reset_view_for_symbol_switch();
-        }
-        self.document_state.mark_document_dirty(path);
-        self.refresh_panel_ctx();
-        true
+        delete_symbol_from_container(self, path, idx, symbol)
     }
+}
+
+fn sch_library_delete_symbol(app: &mut Signex, idx: usize) -> Task<Message> {
+    let Some(editor) = app.active_symbol_editor_mut() else {
+        crate::diagnostics::log_warning(
+            "SCH Library: delete fired without an active Symbol editor",
+        );
+        return Task::none();
+    };
+    // A file that opened repaired takes no edit until it is saved (#3129).
+    if editor.draft.is_read_only() {
+        crate::library::editor::symbol::refuse_read_only(editor);
+        app.refresh_panel_ctx();
+        return Task::none();
+    }
+    if editor.draft.file.symbols.len() <= 1 {
+        crate::diagnostics::log_warning(format!(
+            "{}: refused to delete the last symbol in the file",
+            editor.path.display()
+        ));
+        return Task::none();
+    }
+    if idx >= editor.draft.file.symbols.len() {
+        crate::diagnostics::log_warning(format!(
+            "{}: symbol delete index {idx} is out of range ({} symbols)",
+            editor.path.display(),
+            editor.draft.file.symbols.len()
+        ));
+        return Task::none();
+    }
+    let (path, symbol) = (editor.path.clone(), editor.draft.file.symbols[idx].uuid);
+    let history = editor.draft.history_generation;
+    let name = editor.draft.file.symbols[idx].name.clone();
+    let (usage, target) = app.symbol_usage_lines(&path, symbol);
+    let plan = app.closed_scan_plan();
+    let checking = plan.has_work();
+    if usage.is_empty() && !checking {
+        crate::diagnostics::log_info(if app.document_state.projects.is_empty() {
+            format!(
+                "{name} deleted. Not used by open sheets or mounted libraries; closed sheets were not checked (no project is open)."
+            )
+        } else {
+            format!(
+                "{name} deleted. Not used by open sheets or mounted libraries; closed sheets of open projects checked, other projects not."
+            )
+        });
+        app.delete_symbol_from_container(&path, idx, symbol);
+        return Task::none();
+    }
+    app.library.symbol_delete_serial += 1;
+    let serial = app.library.symbol_delete_serial;
+    let subject = PendingSubject {
+        path,
+        symbol,
+        history,
+        serial,
+        idx,
+        name,
+    };
+    app.library.pending_symbol_delete = Some(PendingSymbolDelete::new(subject, usage, checking));
+    app.refresh_panel_ctx();
+    if !checking {
+        return Task::none();
+    }
+    Signex::spawn_closed_scan(serial, plan, target)
+}
+
+fn spawn_closed_scan(serial: u64, plan: ScanPlan, target: SymbolMatch) -> Task<Message> {
+    let asked = plan.clone();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || scan_closed_sheets(&plan, target))
+                .await
+                .unwrap_or_else(|e| {
+                    crate::diagnostics::log_error(
+                        "SCH Library: closed-sheet scan worker failed",
+                        &anyhow::anyhow!("{e}"),
+                    );
+                    ClosedSheetScan::unfinished(&e.to_string())
+                })
+        },
+        move |scan| {
+            Message::Library(LibraryMessage::SymbolDeleteClosedSheetsScanned(Box::new(
+                ClosedSheetsReport {
+                    serial,
+                    scan,
+                    plan: asked,
+                },
+            )))
+        },
+    )
+}
+
+fn handle_symbol_delete_closed_sheets_scanned(
+    app: &mut Signex,
+    report: ClosedSheetsReport,
+) -> Task<Message> {
+    let Some(pending) = app.library.pending_symbol_delete.as_ref() else {
+        return Task::none();
+    };
+    if pending.serial != report.serial {
+        return Task::none();
+    }
+    let (path, symbol) = (pending.path.clone(), pending.symbol);
+    if !app.symbol_delete_is_current(&path) {
+        return app.drop_stale_symbol_delete();
+    }
+    let mut scan = report.scan;
+    app.note_unscanned(&mut scan, &report.plan);
+    for line in &scan.unreadable {
+        crate::diagnostics::log_warning(format!(
+            "SCH Library delete: closed sheet not checked: {line}"
+        ));
+    }
+    // Rows and open sheets may have changed while the disk was read.
+    let (usage, _) = app.symbol_usage_lines(&path, symbol);
+    let Some(pending) = app.library.pending_symbol_delete.as_mut() else {
+        return Task::none();
+    };
+    pending.apply_closed_scan(usage, &scan);
+    if pending.warning.entries.is_empty() && !scan.stamps.is_empty() {
+        // Clean so far. A sheet can have been written after the worker
+        // read it, so state the files again on a worker before deleting.
+        pending.warning.checking = true;
+        let (serial, stamps) = (pending.serial, scan.stamps);
+        app.refresh_panel_ctx();
+        return Task::perform(
+            async move {
+                let changed = crate::io_ports::worker::run_job(move || changed_since_read(&stamps))
+                    .await
+                    .unwrap_or_else(|e| {
+                        vec![format!("closed sheets could not be re-checked ({e})")]
+                    });
+                ClosedSheetsVerdict { serial, changed }
+            },
+            |verdict| {
+                Message::Library(LibraryMessage::SymbolDeleteClosedSheetsVerified(Box::new(
+                    verdict,
+                )))
+            },
+        );
+    }
+    app.finish_closed_check()
+}
+
+fn handle_symbol_delete_closed_sheets_verified(
+    app: &mut Signex,
+    verdict: ClosedSheetsVerdict,
+) -> Task<Message> {
+    let Some(pending) = app.library.pending_symbol_delete.as_ref() else {
+        return Task::none();
+    };
+    if pending.serial != verdict.serial {
+        return Task::none();
+    }
+    let (path, symbol) = (pending.path.clone(), pending.symbol);
+    if !app.symbol_delete_is_current(&path) {
+        return app.drop_stale_symbol_delete();
+    }
+    for line in &verdict.changed {
+        crate::diagnostics::log_warning(format!("SCH Library delete: {line}"));
+    }
+    let scan = ClosedSheetScan {
+        unreadable: verdict.changed,
+        ..Default::default()
+    };
+    let (usage, _) = app.symbol_usage_lines(&path, symbol);
+    if let Some(pending) = app.library.pending_symbol_delete.as_mut() {
+        pending.apply_closed_scan(usage, &scan);
+    }
+    app.finish_closed_check()
+}
+
+fn symbol_delete_is_current(app: &Signex, path: &std::path::Path) -> bool {
+    let pending = app.library.pending_symbol_delete.as_ref();
+    let editor = app.document_state.symbol_editors.get(path);
+    matches!((pending, editor), (Some(p), Some(e)) if p.is_current(e))
+}
+
+fn drop_stale_symbol_delete(app: &mut Signex) -> Task<Message> {
+    if let Some(pending) = app.library.pending_symbol_delete.take() {
+        crate::diagnostics::log_warning(format!(
+            "{} changed since the warning; press Delete again.",
+            pending.warning.name
+        ));
+    }
+    app.refresh_panel_ctx();
+    Task::none()
+}
+
+fn finish_closed_check(app: &mut Signex) -> Task<Message> {
+    let Some(pending) = app.library.pending_symbol_delete.as_ref() else {
+        return Task::none();
+    };
+    if pending.warning.entries.is_empty() && !pending.rebound {
+        let pending = app.library.pending_symbol_delete.take().expect("pending");
+        crate::diagnostics::log_info(format!(
+            "{} deleted from {}. Not used by open sheets or mounted libraries; closed sheets of open projects checked, other projects not.",
+            pending.warning.name,
+            crate::app::state::sheet_refs::file_label(&pending.path)
+        ));
+        app.delete_symbol_from_container(&pending.path, pending.warning.idx, pending.symbol);
+        return Task::none();
+    }
+    app.refresh_panel_ctx();
+    Task::none()
+}
+
+fn note_unscanned(app: &Signex, scan: &mut ClosedSheetScan, asked: &ScanPlan) {
+    let name = crate::app::state::sheet_refs::file_label;
+    for sheet in &asked.open {
+        if !app.document_state.engines.contains_key(sheet) {
+            scan.unreadable
+                .push(format!("{} was closed while the check ran", name(sheet)));
+        }
+    }
+    // A dead worker already marked everything unchecked; per-seed lines
+    // would only mislabel the sheets as "added".
+    if scan.unfinished {
+        return;
+    }
+    let now = app.closed_scan_plan();
+    for (path, fold) in &now.seeds {
+        let key = crate::app::project_sheets::fold_key(path, *fold);
+        // A page that was open when the scan began is reported as closed.
+        let was_open = asked
+            .open
+            .iter()
+            .any(|o| crate::app::project_sheets::fold_key(o, *fold) == key);
+        if !was_open && !scan.visited.contains(&key) {
+            scan.unreadable.push(format!(
+                "{} was added while the check ran and was not read",
+                name(path)
+            ));
+        }
+    }
+    for entry in &now.unresolved {
+        if !asked.unresolved.contains(entry) {
+            scan.unreadable.push(entry.clone());
+        }
+    }
+}
+
+fn sch_library_confirm_delete_symbol(app: &mut Signex, idx: usize) -> bool {
+    let Some(pending) = app.library.pending_symbol_delete.take() else {
+        return true;
+    };
+    // The container changed under the warning: nothing is deleted.
+    let unchanged = pending.warning.idx == idx
+        && app
+            .active_symbol_editor_mut()
+            .is_some_and(|e| pending.is_current(e));
+    if !unchanged {
+        crate::diagnostics::log_warning(format!(
+            "{} changed since the warning; press Delete again.",
+            pending.warning.name
+        ));
+        app.refresh_panel_ctx();
+        return true;
+    }
+    let name = &pending.warning.name;
+    let unchecked = pending.unchecked;
+    let skipped = if pending.warning.checking {
+        " Closed sheets were not checked."
+    } else {
+        ""
+    };
+    let sheets = if pending.closed > 0 {
+        format!(
+            "{} open sheet(s) and {} closed sheet(s)",
+            pending.sheets, pending.closed
+        )
+    } else {
+        format!("{} open sheet(s)", pending.sheets)
+    };
+    crate::diagnostics::log_warning(if pending.warning.only_unknown && unchecked == 0 {
+        format!("{name} deleted.{skipped}")
+    } else if pending.warning.only_unknown {
+        format!(
+            "{name} deleted; {unchecked} table(s), table list(s) or sheet(s) could not be read, so whether anything used it is unknown.{skipped}"
+        )
+    } else if unchecked > 0 {
+        format!(
+            "{name} deleted: {} component row(s) and {sheets} now point at a missing library symbol, plus {unchecked} table(s), table list(s) or sheet(s) that could not be read.{skipped}",
+            pending.rows
+        )
+    } else {
+        format!(
+            "{name} deleted: {} component row(s) and {sheets} now point at a missing library symbol.{skipped}",
+            pending.rows
+        )
+    });
+    app.delete_symbol_from_container(&pending.path, idx, pending.symbol)
+}
+
+fn sch_library_cancel_delete_symbol(app: &mut Signex) -> bool {
+    app.library.pending_symbol_delete = None;
+    app.refresh_panel_ctx();
+    true
+}
+
+fn sch_library_rebind_delete_rows(app: &mut Signex, scope: SymbolDeleteRebind) -> Task<Message> {
+    use crate::library::state::PrimitivePickerTarget;
+    let Some(pending) = app.library.pending_symbol_delete.as_ref() else {
+        return Task::none();
+    };
+    let (path, symbol) = (pending.path.clone(), pending.symbol);
+    if !app.symbol_delete_is_current(&path) {
+        return app.drop_stale_symbol_delete();
+    }
+    let Some(replacing) = app.library_symbol_ref(&path, symbol) else {
+        return Task::none();
+    };
+    let Some(pending) = app.library.pending_symbol_delete.as_mut() else {
+        return Task::none();
+    };
+    let rows = match scope {
+        SymbolDeleteRebind::AllRows => pending.affected.clone(),
+        SymbolDeleteRebind::Row(i) => pending.affected.get(i).cloned().into_iter().collect(),
+    };
+    if rows.is_empty() {
+        return Task::none();
+    }
+    pending.rebound = true;
+    let target = PrimitivePickerTarget::BrowserRows { rows, replacing };
+    Task::done(Message::Library(LibraryMessage::OpenPrimitivePicker {
+        kind: signex_library::PrimitiveKind::Symbol,
+        target,
+    }))
+}
+
+fn sch_library_show_all_delete_rows(app: &mut Signex) -> bool {
+    if let Some(pending) = app.library.pending_symbol_delete.as_mut() {
+        pending.warning.show_all_rows = true;
+    }
+    app.refresh_panel_ctx();
+    true
+}
+
+fn recount_symbol_delete(app: &mut Signex) {
+    let Some(pending) = app.library.pending_symbol_delete.as_ref() else {
+        return;
+    };
+    let (path, symbol) = (pending.path.clone(), pending.symbol);
+    if !app.symbol_delete_is_current(&path) {
+        return;
+    }
+    let (usage, _) = app.symbol_usage_lines(&path, symbol);
+    if let Some(pending) = app.library.pending_symbol_delete.as_mut() {
+        pending.recount(usage);
+    }
+    app.refresh_panel_ctx();
+}
+
+fn symbol_usage_lines(
+    app: &Signex,
+    path: &std::path::Path,
+    symbol: uuid::Uuid,
+) -> (SymbolUsage, SymbolMatch) {
+    use crate::library::symbol_delete::{usage_lines, usage_outside_library};
+    let sheets = app
+        .document_state
+        .engines
+        .iter()
+        .map(|(p, e)| (p.as_path(), e.document()));
+    let fold = app.identity_fold_for(path);
+    match app.library_symbol_ref(path, symbol) {
+        Some(reference) => {
+            let usage = usage_lines(&app.library.open_libraries, sheets, &reference);
+            (usage, SymbolMatch::InLibrary(reference.library_id, symbol))
+        }
+        None => (
+            usage_outside_library(
+                path,
+                sheets,
+                symbol,
+                app.library.libraries_share_folder_of(path, fold),
+            ),
+            SymbolMatch::AnyLibrary(symbol),
+        ),
+    }
+}
+
+fn library_symbol_ref(
+    app: &Signex,
+    path: &std::path::Path,
+    symbol: uuid::Uuid,
+) -> Option<signex_library::PrimitiveRef> {
+    let fold = app.identity_fold_for(path);
+    app.library
+        .containing_library_with(path, fold)
+        .map(|lib| signex_library::PrimitiveRef::new(lib.library_id, symbol))
+}
+
+fn closed_scan_plan(app: &Signex) -> ScanPlan {
+    use crate::app::project_sheets::{
+        ChildReferenceRefusal, project_root_sheet_path, resolve_child_reference_quiet,
+    };
+    let engines = &app.document_state.engines;
+    let mut seeds: Vec<(std::path::PathBuf, CaseFold)> = Vec::new();
+    let mut unresolved = Vec::new();
+    for project in &app.document_state.projects {
+        let dir = project.dir();
+        let fold = project.case_fold;
+        seeds.extend(
+            project
+                .data
+                .sheets
+                .iter()
+                .map(|s| (dir.join(&s.filename), fold)),
+        );
+        seeds.extend(project_root_sheet_path(project).map(|p| (p, fold)));
+    }
+    for (path, engine) in engines {
+        let dir = path.parent().unwrap_or_else(|| std::path::Path::new(""));
+        let fold = app
+            .document_state
+            .document_project(path)
+            .map_or_else(CaseFold::host_default, |p| p.case_fold);
+        for child in &engine.document().child_sheets {
+            match resolve_child_reference_quiet(dir, &child.filename) {
+                Ok(resolved) => seeds.push((resolved, fold)),
+                Err(ChildReferenceRefusal::Empty) => {}
+                Err(ChildReferenceRefusal::Escapes { reference, .. }) => unresolved.push(format!(
+                    "child sheet {reference} of an open sheet is outside its parent sheet's folder"
+                )),
+            }
+        }
+    }
+    seeds.retain(|(p, _)| !engines.contains_key(p));
+    seeds.sort_by(|a, b| a.0.cmp(&b.0));
+    seeds.dedup_by(|a, b| a.0 == b.0);
+    ScanPlan {
+        seeds,
+        open: engines.keys().cloned().collect(),
+        unresolved,
+    }
+}
+
+fn delete_symbol_from_container(
+    app: &mut Signex,
+    path: &std::path::Path,
+    idx: usize,
+    symbol: uuid::Uuid,
+) -> bool {
+    let Some(editor) = app.document_state.symbol_editors.get_mut(path) else {
+        return true;
+    };
+    if editor.draft.is_read_only()
+        || editor.draft.file.symbols.len() <= 1
+        || editor.draft.file.symbols.get(idx).map(|s| s.uuid) != Some(symbol)
+    {
+        return true;
+    }
+    // The delete is its own undo step (#760): snapshot the whole
+    // container first so Undo restores the deleted symbol and leaves
+    // the previous edit alone.
+    let snapshot = editor.snapshot();
+    editor.commit_history(snapshot);
+    editor.draft.file.symbols.remove(idx);
+    editor.draft.file.updated = chrono::Utc::now();
+    // A sibling before the active one shifted it down a slot: follow
+    // it. Deleting the active symbol lands on the one that took its
+    // slot (or the last, when the tail went).
+    let active_moved = idx <= editor.draft.active_idx;
+    if idx < editor.draft.active_idx {
+        editor.draft.active_idx -= 1;
+    } else if editor.draft.active_idx >= editor.draft.file.symbols.len() {
+        editor.draft.active_idx = editor.draft.file.symbols.len() - 1;
+    }
+    if active_moved {
+        editor.reset_view_for_symbol_switch();
+    }
+    app.document_state.mark_document_dirty(path);
+    app.refresh_panel_ctx();
+    true
 }
 
 /// Mockup row 137: a Delete of a symbol that may still be in use asks in

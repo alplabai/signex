@@ -32,64 +32,7 @@ type VariantChoice = Choice<Option<String>>;
 
 impl Signex {
     pub(super) fn bom_toolbar(&self) -> Element<'_, Message> {
-        let Some(ref preview) = self.document_view.bom_preview else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let r = resolve(tokens);
-
-        let (variants, chosen) = variant_choices(
-            &preview.variants,
-            preview.options.active_variant.as_deref(),
-            i18n,
-        );
-        let variant_picker =
-            iced::widget::pick_list(Some(chosen), variants, |c: &VariantChoice| c.label.clone())
-                .graphite()
-                .on_select(|c: VariantChoice| {
-                    Message::BomPreview(BomPreviewMsg::SetVariant(c.value))
-                })
-                .width(VARIANT_W);
-
-        let groupings: [(BomGrouping, Label<'static>); 3] = [
-            (
-                BomGrouping::Grouped,
-                t!(i18n, ids::BOM_GROUPING_GROUPED).into(),
-            ),
-            (
-                BomGrouping::Ungrouped,
-                t!(i18n, ids::BOM_GROUPING_UNGROUPED).into(),
-            ),
-            (BomGrouping::Flat, t!(i18n, ids::BOM_GROUPING_FLAT).into()),
-        ];
-        let grouping = container(segmented(
-            groupings,
-            preview.options.grouping,
-            super::sidebar::segmented_style(tokens),
-            |g| Message::BomPreview(BomPreviewMsg::SetGrouping(g)),
-        ))
-        .width(GROUPING_W);
-
-        let mut bar: Row<Element<'_, Message>> = row![
-            self.bom_filter_field(&preview.filter, tokens),
-            text(t!(i18n, ids::BOM_VARIANT))
-                .size(TS.caption)
-                .color(r.ink4),
-            variant_picker,
-            grouping,
-            Space::new().width(Length::Fill),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center);
-        let theme = self.ui_state.effective_theme_id();
-        for issue_chip in issue_chips(&preview.validation_report, theme, tokens, i18n) {
-            bar = bar.push(issue_chip);
-        }
-        container(bar)
-            .padding([SP.m, SP.l])
-            .width(Length::Fill)
-            .boxed()
+        bom_toolbar(self)
     }
 
     /// The filter field: search glyph and input on the field fill.
@@ -98,31 +41,98 @@ impl Signex {
         value: &'a str,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let r = resolve(tokens);
-        let (ink, ink4) = (ti(tokens.text), r.ink4);
-        let icon = crate::styles::tinted_glyph(
-            crate::icons::icon_chrome_search(self.ui_state.effective_theme_id()),
-            SEARCH_ICON,
-            ink4,
-        );
-        let input = text_input(t!(self.ui_state.i18n, ids::BOM_FILTER_PLACEHOLDER), value)
-            .on_input(|text| Message::BomPreview(BomPreviewMsg::FilterChanged(text)))
-            .padding(iced::Padding::ZERO)
-            .size(TS.body)
-            .width(Length::Fill)
-            .style(frameless_input(ink4, ink, ink));
-        container(
-            row![icon, input]
-                .spacing(SP.s)
-                .align_y(iced::Alignment::Center),
-        )
-        .padding(crate::kit::inset::horizontal(SP.m))
-        .width(FILTER_W)
-        .height(ChromeMetrics::DEFAULT.field)
-        .align_y(iced::alignment::Vertical::Center)
-        .style(crate::styles::field(tokens, false))
-        .boxed()
+        bom_filter_field(self, value, tokens)
     }
+}
+
+fn bom_toolbar(app: &Signex) -> Element<'_, Message> {
+    let Some(ref preview) = app.document_view.bom_preview else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let r = resolve(tokens);
+
+    let (variants, chosen) = variant_choices(
+        &preview.variants,
+        preview.options.active_variant.as_deref(),
+        i18n,
+    );
+    let variant_picker =
+        iced::widget::pick_list(Some(chosen), variants, |c: &VariantChoice| c.label.clone())
+            .graphite()
+            .on_select(|c: VariantChoice| Message::BomPreview(BomPreviewMsg::SetVariant(c.value)))
+            .width(VARIANT_W);
+
+    let groupings: [(BomGrouping, Label<'static>); 3] = [
+        (
+            BomGrouping::Grouped,
+            t!(i18n, ids::BOM_GROUPING_GROUPED).into(),
+        ),
+        (
+            BomGrouping::Ungrouped,
+            t!(i18n, ids::BOM_GROUPING_UNGROUPED).into(),
+        ),
+        (BomGrouping::Flat, t!(i18n, ids::BOM_GROUPING_FLAT).into()),
+    ];
+    let grouping = container(segmented(
+        groupings,
+        preview.options.grouping,
+        super::sidebar::segmented_style(tokens),
+        |g| Message::BomPreview(BomPreviewMsg::SetGrouping(g)),
+    ))
+    .width(GROUPING_W);
+
+    let mut bar: Row<Element<'_, Message>> = row![
+        app.bom_filter_field(&preview.filter, tokens),
+        text(t!(i18n, ids::BOM_VARIANT))
+            .size(TS.caption)
+            .color(r.ink4),
+        variant_picker,
+        grouping,
+        Space::new().width(Length::Fill),
+    ]
+    .spacing(SP.m)
+    .align_y(iced::Alignment::Center);
+    let theme = app.ui_state.effective_theme_id();
+    for issue_chip in issue_chips(&preview.validation_report, theme, tokens, i18n) {
+        bar = bar.push(issue_chip);
+    }
+    container(bar)
+        .padding([SP.m, SP.l])
+        .width(Length::Fill)
+        .boxed()
+}
+
+fn bom_filter_field<'a>(
+    app: &'a Signex,
+    value: &'a str,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let r = resolve(tokens);
+    let (ink, ink4) = (ti(tokens.text), r.ink4);
+    let icon = crate::styles::tinted_glyph(
+        crate::icons::icon_chrome_search(app.ui_state.effective_theme_id()),
+        SEARCH_ICON,
+        ink4,
+    );
+    let input = text_input(t!(app.ui_state.i18n, ids::BOM_FILTER_PLACEHOLDER), value)
+        .on_input(|text| Message::BomPreview(BomPreviewMsg::FilterChanged(text)))
+        .padding(iced::Padding::ZERO)
+        .size(TS.body)
+        .width(Length::Fill)
+        .style(frameless_input(ink4, ink, ink));
+    container(
+        row![icon, input]
+            .spacing(SP.s)
+            .align_y(iced::Alignment::Center),
+    )
+    .padding(crate::kit::inset::horizontal(SP.m))
+    .width(FILTER_W)
+    .height(ChromeMetrics::DEFAULT.field)
+    .align_y(iced::alignment::Vertical::Center)
+    .style(crate::styles::field(tokens, false))
+    .boxed()
 }
 
 /// Base, then each variant the project defines (a variant named "Base" is

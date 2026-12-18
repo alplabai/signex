@@ -27,31 +27,35 @@ impl Signex {
     /// Frame the active sheet's selection. Nothing selected is a no-op that
     /// says so in the Messages panel.
     pub(crate) fn fit_selection(&mut self) {
-        if !self.has_active_schematic() {
-            crate::diagnostics::log_info("Zoom to selection works on schematic sheets");
-            return;
-        }
-        let selected = self.interaction_state.active_canvas().selected.clone();
-        if selected.is_empty() {
-            crate::diagnostics::log_info("Zoom to selection: nothing is selected");
-            return;
-        }
-        let bounds = self.active_render_snapshot().and_then(|snapshot| {
-            crate::schematic_runtime::selection::selection_bounds(
-                snapshot,
-                &selected,
-                &self.interaction_state.active_canvas().designators,
-                self.active_wire_widths(),
-            )
-        });
-        let Some(b) = bounds else {
-            crate::diagnostics::log_info("Zoom to selection: the selection has no extent here");
-            return;
-        };
-        self.interaction_state
-            .active_canvas_mut()
-            .pending_fit
-            .set(Some(fit_rect([b.min_x, b.min_y, b.max_x, b.max_y])));
-        self.clear_active_camera_caches();
+        fit_selection(self)
     }
+}
+
+fn fit_selection(app: &mut Signex) {
+    if !app.has_active_schematic() {
+        crate::diagnostics::log_info("Zoom to selection works on schematic sheets");
+        return;
+    }
+    let selected = app.interaction_state.active_canvas().selected.clone();
+    if selected.is_empty() {
+        crate::diagnostics::log_info("Zoom to selection: nothing is selected");
+        return;
+    }
+    let bounds = app.active_render_snapshot().and_then(|snapshot| {
+        crate::schematic_runtime::selection::selection_bounds(
+            snapshot,
+            &selected,
+            &app.interaction_state.active_canvas().designators,
+            app.active_wire_widths(),
+        )
+    });
+    let Some(b) = bounds else {
+        crate::diagnostics::log_info("Zoom to selection: the selection has no extent here");
+        return;
+    };
+    app.interaction_state
+        .active_canvas_mut()
+        .pending_fit
+        .set(Some(fit_rect([b.min_x, b.min_y, b.max_x, b.max_y])));
+    app.clear_active_camera_caches();
 }

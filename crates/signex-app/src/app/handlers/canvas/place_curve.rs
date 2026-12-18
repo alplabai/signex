@@ -47,25 +47,7 @@ pub(super) fn hint_id(tool: CurveTool, step: usize) -> MessageId {
 
 impl Signex {
     pub(super) fn curve_tool_point(&mut self, tool: CurveTool, p: Point) {
-        self.drop_curve_of_another_window();
-        let acting_window = self.interaction_state.acting_window;
-        let state = &mut self.interaction_state.annotation_tool;
-        if state.points.is_empty() {
-            state.first_point_window = acting_window;
-        }
-        let points = &mut state.points;
-        points.push(p);
-        let clicked = if points.len() >= tool.clicks() {
-            std::mem::take(points)
-        } else {
-            Vec::new()
-        };
-        // A shape with no visible size is not placed; the tool starts over.
-        if let Some(shape) = tool.placed(&clicked) {
-            let (width, fill) = pre_placement_shape(&self.document_state, &self.document_view);
-            self.place_curve_at(shape, width, fill);
-        }
-        self.sync_annotation_draft();
+        curve_tool_point(self, tool, p)
     }
 
     /// A curve belongs to the window of its first click, as a dimension does
@@ -74,17 +56,7 @@ impl Signex {
     /// Main's own slot is out of reach while a window acts:
     /// `end_main_canvas_work` clears it.
     fn drop_curve_of_another_window(&mut self) {
-        let state = &mut self.interaction_state;
-        if !state.are_points_held_elsewhere() {
-            return;
-        }
-        let tool = &mut state.annotation_tool;
-        let owner = tool.first_point_window;
-        tool.points.clear();
-        if let Some(slot) = owner.and_then(|id| state.canvases.get_mut(&id)) {
-            slot.annotation_draft = None;
-            slot.clear_overlay_cache();
-        }
+        drop_curve_of_another_window(self)
     }
 
     /// Place `shape` as one drawing and one undo step: the id it got, or
@@ -95,18 +67,63 @@ impl Signex {
         width: f64,
         fill: FillType,
     ) -> Option<uuid::Uuid> {
-        let mut curve = SchCurve::new(uuid::Uuid::now_v7(), shape, width);
-        if shape.is_closed() {
-            curve.fill = fill;
-        }
-        let id = curve.uuid;
-        self.apply_engine_command(
-            signex_engine::Command::PlaceSchDrawing {
-                drawing: SchDrawing::Curve(curve),
-            },
-            false,
-            false,
-        )
-        .then_some(id)
+        place_curve_at(self, shape, width, fill)
     }
+}
+
+fn curve_tool_point(app: &mut Signex, tool: CurveTool, p: Point) {
+    app.drop_curve_of_another_window();
+    let acting_window = app.interaction_state.acting_window;
+    let state = &mut app.interaction_state.annotation_tool;
+    if state.points.is_empty() {
+        state.first_point_window = acting_window;
+    }
+    let points = &mut state.points;
+    points.push(p);
+    let clicked = if points.len() >= tool.clicks() {
+        std::mem::take(points)
+    } else {
+        Vec::new()
+    };
+    // A shape with no visible size is not placed; the tool starts over.
+    if let Some(shape) = tool.placed(&clicked) {
+        let (width, fill) = pre_placement_shape(&app.document_state, &app.document_view);
+        app.place_curve_at(shape, width, fill);
+    }
+    app.sync_annotation_draft();
+}
+
+fn drop_curve_of_another_window(app: &mut Signex) {
+    let state = &mut app.interaction_state;
+    if !state.are_points_held_elsewhere() {
+        return;
+    }
+    let tool = &mut state.annotation_tool;
+    let owner = tool.first_point_window;
+    tool.points.clear();
+    if let Some(slot) = owner.and_then(|id| state.canvases.get_mut(&id)) {
+        slot.annotation_draft = None;
+        slot.clear_overlay_cache();
+    }
+}
+
+fn place_curve_at(
+    app: &mut Signex,
+    shape: CurveShape,
+    width: f64,
+    fill: FillType,
+) -> Option<uuid::Uuid> {
+    let mut curve = SchCurve::new(uuid::Uuid::now_v7(), shape, width);
+    if shape.is_closed() {
+        curve.fill = fill;
+    }
+    let id = curve.uuid;
+    app.apply_engine_command(
+        signex_engine::Command::PlaceSchDrawing {
+            drawing: SchDrawing::Curve(curve),
+        },
+        false,
+        false,
+    )
+    .then_some(id)
 }

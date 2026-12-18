@@ -250,53 +250,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        if self.ui_state.main_window_id != Some(window_id) {
-            return None;
-        }
-        let session = self.board_3d_in_view()?;
-        let built = self.board_3d_scene()?;
-        let selected = self
-            .interaction_state
-            .pcb_selection
-            .selection()
-            .footprints();
-        let program = Board3dProgram {
-            highlights: built.scene.highlight_ranges(&selected),
-            scene: built.scene.clone(),
-            generation: built.generation,
-            camera: session.camera,
-            highlight: board_3d_highlight(),
-            viewport: session.viewport,
-            origin: session.origin,
-            lighting: session.lighting,
-        };
-        // The backdrop follows the lighting preset only, the same in both
-        // themes (DECISIONS, the 2026-11-19 board 3D view toolbar row). A
-        // transparent screenshot draws its passes over black and white.
-        let fill = match session.matte_backdrop() {
-            Some(MatteBackdrop::Black) => Background::Color(iced::Color::BLACK),
-            Some(MatteBackdrop::White) => Background::Color(iced::Color::WHITE),
-            None => backdrop_fill(session.lighting, 1.0),
-        };
-        let backdrop = container(Space::new())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(crate::kit::view_faces::backed(fill, 0.0));
-        // A screenshot hides the chrome; the stack keeps its three layers.
-        let chrome = if session.is_capturing() {
-            Space::new().boxed()
-        } else {
-            self.board_3d_chrome(session, &built)
-        };
-        // The 3D view has no CPU drawing: where the renderer drops shaders,
-        // a card says why the scene is missing (#3711).
-        if !self.ui_state.schematic_gpu.draws_3d() {
-            let look = Look::of(&self.document_view.panel_ctx.tokens);
-            let card = overlays::needs_graphics_card(&self.ui_state.i18n, &look);
-            return Some(stack![backdrop, card, chrome].boxed());
-        }
-        let scene = shader(program).width(Length::Fill).height(Length::Fill);
-        Some(stack![backdrop, scene, chrome].boxed())
+        board_3d_view(self, window_id)
     }
 
     /// Everything drawn over the scene: the status pill and the warn toast
@@ -307,68 +261,122 @@ impl Signex {
         session: &Board3dSession,
         built: &BuiltScene,
     ) -> Element<'_, Message> {
-        let i18n = &self.ui_state.i18n;
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let board = self.document_state.pcb_board(&session.board_path);
-
-        let mut corner = column![].spacing(CORNER_GAP);
-        if let Some(toast) = overlays::unread_toast(i18n, session, &look) {
-            corner = corner.push(toast);
-        }
-        corner = corner.push(overlays::status_pill(
-            i18n,
-            session,
-            &built.scene,
-            board,
-            &look,
-        ));
-        let bottom_left = container(corner)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Horizontal::Left)
-            .align_y(Vertical::Bottom)
-            .padding(Padding {
-                left: M.pill_left,
-                bottom: M.pill_bottom,
-                ..Padding::ZERO
-            });
-        let hint = container(overlays::hint(i18n))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Horizontal::Right)
-            .align_y(Vertical::Bottom)
-            .padding(Padding {
-                right: M.hint_right,
-                bottom: M.hint_bottom,
-                ..Padding::ZERO
-            });
-        let cube = cube_corner(i18n, session, &look);
-
-        let keys = Board3dKeys::of(&self.ui_state.active_keymap);
-        let bar = toolbar::toolbar(i18n, session, &keys, &look);
-        // The popovers hang under their own buttons (the toolbar draws
-        // them); with neither open, the lighting toast is centred under it.
-        let top: Element<'_, Message> =
-            if !session.is_popover_open() && session.lighting_toast.is_some() {
-                let toast = overlays::lighting_toast(i18n, session.lighting, &keys.lighting, &look);
-                column![bar, toast]
-                    .spacing(M.toast_gap)
-                    .align_x(Alignment::Center)
-                    .boxed()
-            } else {
-                bar
-            };
-        let top = container(top)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Horizontal::Center)
-            .align_y(Vertical::Top)
-            .padding(Padding {
-                top: M.bar_top,
-                ..Padding::ZERO
-            });
-        stack![bottom_left, hint, cube, top].boxed()
+        board_3d_chrome(self, session, built)
     }
+}
+
+fn board_3d_view(app: &Signex, window_id: iced::window::Id) -> Option<Element<'_, Message>> {
+    if app.ui_state.main_window_id != Some(window_id) {
+        return None;
+    }
+    let session = app.board_3d_in_view()?;
+    let built = app.board_3d_scene()?;
+    let selected = app.interaction_state.pcb_selection.selection().footprints();
+    let program = Board3dProgram {
+        highlights: built.scene.highlight_ranges(&selected),
+        scene: built.scene.clone(),
+        generation: built.generation,
+        camera: session.camera,
+        highlight: board_3d_highlight(),
+        viewport: session.viewport,
+        origin: session.origin,
+        lighting: session.lighting,
+    };
+    // The backdrop follows the lighting preset only, the same in both
+    // themes (DECISIONS, the 2026-11-19 board 3D view toolbar row). A
+    // transparent screenshot draws its passes over black and white.
+    let fill = match session.matte_backdrop() {
+        Some(MatteBackdrop::Black) => Background::Color(iced::Color::BLACK),
+        Some(MatteBackdrop::White) => Background::Color(iced::Color::WHITE),
+        None => backdrop_fill(session.lighting, 1.0),
+    };
+    let backdrop = container(Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(crate::kit::view_faces::backed(fill, 0.0));
+    // A screenshot hides the chrome; the stack keeps its three layers.
+    let chrome = if session.is_capturing() {
+        Space::new().boxed()
+    } else {
+        app.board_3d_chrome(session, &built)
+    };
+    // The 3D view has no CPU drawing: where the renderer drops shaders,
+    // a card says why the scene is missing (#3711).
+    if !app.ui_state.schematic_gpu.draws_3d() {
+        let look = Look::of(&app.document_view.panel_ctx.tokens);
+        let card = overlays::needs_graphics_card(&app.ui_state.i18n, &look);
+        return Some(stack![backdrop, card, chrome].boxed());
+    }
+    let scene = shader(program).width(Length::Fill).height(Length::Fill);
+    Some(stack![backdrop, scene, chrome].boxed())
+}
+
+fn board_3d_chrome<'app>(
+    app: &'app Signex,
+    session: &Board3dSession,
+    built: &BuiltScene,
+) -> Element<'app, Message> {
+    let i18n = &app.ui_state.i18n;
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let board = app.document_state.pcb_board(&session.board_path);
+
+    let mut corner = column![].spacing(CORNER_GAP);
+    if let Some(toast) = overlays::unread_toast(i18n, session, &look) {
+        corner = corner.push(toast);
+    }
+    corner = corner.push(overlays::status_pill(
+        i18n,
+        session,
+        &built.scene,
+        board,
+        &look,
+    ));
+    let bottom_left = container(corner)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Horizontal::Left)
+        .align_y(Vertical::Bottom)
+        .padding(Padding {
+            left: M.pill_left,
+            bottom: M.pill_bottom,
+            ..Padding::ZERO
+        });
+    let hint = container(overlays::hint(i18n))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Horizontal::Right)
+        .align_y(Vertical::Bottom)
+        .padding(Padding {
+            right: M.hint_right,
+            bottom: M.hint_bottom,
+            ..Padding::ZERO
+        });
+    let cube = cube_corner(i18n, session, &look);
+
+    let keys = Board3dKeys::of(&app.ui_state.active_keymap);
+    let bar = toolbar::toolbar(i18n, session, &keys, &look);
+    // The popovers hang under their own buttons (the toolbar draws
+    // them); with neither open, the lighting toast is centred under it.
+    let top: Element<'_, Message> =
+        if !session.is_popover_open() && session.lighting_toast.is_some() {
+            let toast = overlays::lighting_toast(i18n, session.lighting, &keys.lighting, &look);
+            column![bar, toast]
+                .spacing(M.toast_gap)
+                .align_x(Alignment::Center)
+                .boxed()
+        } else {
+            bar
+        };
+    let top = container(top)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Top)
+        .padding(Padding {
+            top: M.bar_top,
+            ..Padding::ZERO
+        });
+    stack![bottom_left, hint, cube, top].boxed()
 }
 
 /// The top right corner: the view cube under the toolbar's band, and the

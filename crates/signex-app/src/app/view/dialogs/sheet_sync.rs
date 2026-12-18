@@ -45,49 +45,57 @@ fn body_padding() -> f32 {
 
 impl Signex {
     pub(in crate::app::view) fn view_sheet_sync_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_sheet_sync_card(), sizes::SHEET_SYNC)
+        view_sheet_sync_dialog(self)
     }
 
     fn view_sheet_sync_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.sheet_sync.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let cancel = ss(SheetSyncMsg::CancelRequested);
-        let subtitle = t!(
-            i18n,
-            ids::SHEET_SYNC_SUBTITLE,
-            "symbol" => state.symbol_name.as_str(),
-            "file" => state.child_filename.as_str()
-        );
-        let (width, height) =
-            super::widgets::fit_modal_size(self.ui_state.window_size, sizes::SHEET_SYNC);
-        let inner = width - 2.0 * body_padding();
-        let content = container(body(state, inner, i18n, tokens))
-            .padding([SP.xl, body_padding()])
-            .width(Length::Fill);
-        let scroller = scrollable(content)
-            .direction(crate::styles::thin_vertical())
-            .style(crate::styles::scrollbar_style(tokens))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .boxed();
-        // The kit card at the design size: the title bar with the subtitle,
-        // the body in its own scroller (its padding sets the preview width),
-        // and the D5 footer.
-        let mut spec = ModalSpec::new(
-            "sheet-sync",
-            t!(i18n, ids::SHEET_SYNC_TITLE).into(),
-            ModalSize::Medium,
-            cancel.clone(),
-        )
-        .sized(width, Some(height))
-        .subtitle(subtitle.into())
-        .own_scroll();
-        spec.actions = footer_actions(state, Some(cancel), i18n);
-        crate::kit::modal::modal_card(tokens, spec, scroller, None)
+        view_sheet_sync_card(self)
     }
+}
+
+fn view_sheet_sync_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_sheet_sync_card(), sizes::SHEET_SYNC)
+}
+
+fn view_sheet_sync_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.sheet_sync.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let cancel = ss(SheetSyncMsg::CancelRequested);
+    let subtitle = t!(
+        i18n,
+        ids::SHEET_SYNC_SUBTITLE,
+        "symbol" => state.symbol_name.as_str(),
+        "file" => state.child_filename.as_str()
+    );
+    let (width, height) =
+        super::widgets::fit_modal_size(app.ui_state.window_size, sizes::SHEET_SYNC);
+    let inner = width - 2.0 * body_padding();
+    let content = container(body(state, inner, i18n, tokens))
+        .padding([SP.xl, body_padding()])
+        .width(Length::Fill);
+    let scroller = scrollable(content)
+        .direction(crate::styles::thin_vertical())
+        .style(crate::styles::scrollbar_style(tokens))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed();
+    // The kit card at the design size: the title bar with the subtitle,
+    // the body in its own scroller (its padding sets the preview width),
+    // and the D5 footer.
+    let mut spec = ModalSpec::new(
+        "sheet-sync",
+        t!(i18n, ids::SHEET_SYNC_TITLE).into(),
+        ModalSize::Medium,
+        cancel.clone(),
+    )
+    .sized(width, Some(height))
+    .subtitle(subtitle.into())
+    .own_scroll();
+    spec.actions = footer_actions(state, Some(cancel), i18n);
+    crate::kit::modal::modal_card(tokens, spec, scroller, None)
 }
 
 /// Cancel, and Apply with its count.

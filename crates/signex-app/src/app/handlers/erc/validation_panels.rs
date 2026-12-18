@@ -17,56 +17,25 @@ impl Signex {
     /// The panels' view state as the panel context shows it, with the Run
     /// ERC key of the active keymap.
     pub(crate) fn validation_panels_view(&self) -> ValidationPanels {
-        let mut view = (*self.ui_state.validation_panels).clone();
-        view.run_erc_key = self.ui_state.active_keymap.shortcut_label_for_id("run_erc");
-        view
+        validation_panels_view(self)
     }
 
     /// Copy only the panels' view state into the panel context: a tile,
     /// group or hover change touches nothing else the context holds.
     fn sync_validation_panels(&mut self) {
-        self.document_view.panel_ctx.validation = self.validation_panels_view();
-        self.refresh_window_panel_ctxs(None);
+        sync_validation_panels(self)
     }
 
     /// A tile, group heading or row hover in the ERC panel.
     pub(crate) fn handle_erc_panel_view(&mut self, msg: ErcPanelMsg) {
-        let has_findings = self
-            .document_state
-            .erc
-            .violations_by_path
-            .values()
-            .any(|list| !list.is_empty());
-        self.ui_state.validation_panels.erc.apply(msg, has_findings);
-        self.sync_validation_panels();
+        handle_erc_panel_view(self, msg)
     }
 
     /// A chip, dropdown or filter edit in the Messages panel; Copy writes
     /// the rows the panel shows to the clipboard; a row's Show opens the
     /// sheet it names and selects its object (mockup row 86).
     pub(crate) fn handle_messages_panel(&mut self, msg: MessagesPanelMsg) -> Task<Message> {
-        if let MessagesPanelMsg::ShowPressed { document, object } = msg {
-            return self.show_message_target(document, object);
-        }
-        let ctx = &self.document_view.panel_ctx;
-        let task = match msg {
-            MessagesPanelMsg::Copied => {
-                let verbose = crate::panels::is_verbose(&ctx.diagnostics_level);
-                let rows = crate::panels::messages_shown(
-                    &ctx.diagnostics,
-                    &self.ui_state.validation_panels.messages,
-                    verbose,
-                    &self.ui_state.i18n,
-                );
-                let text = crate::panels::messages_copy_text(&rows, &self.ui_state.i18n);
-                iced::clipboard::write(text).discard()
-            }
-            _ => Task::none(),
-        };
-        let newest = ctx.diagnostics.last().map(|entry| entry.id);
-        self.ui_state.validation_panels.messages.apply(msg, newest);
-        self.sync_validation_panels();
-        task
+        handle_messages_panel(self, msg)
     }
 
     /// Open `document` and select `object` where it is now. A sheet nobody
@@ -78,54 +47,117 @@ impl Signex {
         document: PathBuf,
         object: Option<SelectedItem>,
     ) -> Task<Message> {
-        let open = SheetOpen::plain().then(AfterOpen::Reveal { item: object });
-        if self.interaction_state.acting_window.is_some() {
-            return Task::done(Message::Project(
-                crate::app::ProjectMsg::SheetOpenRequested {
-                    path: document,
-                    open: Box::new(open),
-                },
-            ));
-        }
-        self.open_sheet(document, open)
+        show_message_target(self, document, object)
     }
 
     /// Ask who the user is, once: the answer arrives as
     /// [`PanelMsg::WaiverIdentityResolved`] and is cached for every form.
     pub(crate) fn ask_user_identity(&mut self) -> Task<Message> {
-        if !self.ui_state.validation_panels.identity.needs_asking() {
-            return Task::none();
-        }
-        self.ui_state.validation_panels.identity = UserIdentity::Asking;
-        Task::future(async {
-            let name = crate::io_ports::worker::run_job(user_identity_name)
-                .await
-                .ok()
-                .flatten();
-            Message::Dock(DockMessage::Panel(PanelMsg::WaiverIdentityResolved(name)))
-        })
+        ask_user_identity(self)
     }
 
     /// Cache the identity, give it to a form opened while asking, and let
     /// that form's Waive go ahead.
     pub(crate) fn handle_waiver_identity_resolved(&mut self, name: Option<String>) {
-        let identity = UserIdentity::resolved(name);
-        let author = identity.author();
-        self.ui_state.validation_panels.identity = identity;
-        if let Some(draft) = self.ui_state.erc_waive_draft.as_mut() {
-            draft.awaits_identity = false;
-            if draft.author.trim().is_empty() {
-                draft.author.clone_from(&author);
-            }
-        }
-        if let Some(draft) = self.interaction_state.pcb_drc_waive_draft.as_mut() {
-            draft.awaits_identity = false;
-            if draft.author.trim().is_empty() {
-                draft.author = author;
-            }
-        }
-        self.refresh_panel_ctx();
+        handle_waiver_identity_resolved(self, name)
     }
+}
+
+fn validation_panels_view(app: &Signex) -> ValidationPanels {
+    let mut view = (*app.ui_state.validation_panels).clone();
+    view.run_erc_key = app.ui_state.active_keymap.shortcut_label_for_id("run_erc");
+    view
+}
+
+fn sync_validation_panels(app: &mut Signex) {
+    app.document_view.panel_ctx.validation = app.validation_panels_view();
+    app.refresh_window_panel_ctxs(None);
+}
+
+fn handle_erc_panel_view(app: &mut Signex, msg: ErcPanelMsg) {
+    let has_findings = app
+        .document_state
+        .erc
+        .violations_by_path
+        .values()
+        .any(|list| !list.is_empty());
+    app.ui_state.validation_panels.erc.apply(msg, has_findings);
+    app.sync_validation_panels();
+}
+
+fn handle_messages_panel(app: &mut Signex, msg: MessagesPanelMsg) -> Task<Message> {
+    if let MessagesPanelMsg::ShowPressed { document, object } = msg {
+        return app.show_message_target(document, object);
+    }
+    let ctx = &app.document_view.panel_ctx;
+    let task = match msg {
+        MessagesPanelMsg::Copied => {
+            let verbose = crate::panels::is_verbose(&ctx.diagnostics_level);
+            let rows = crate::panels::messages_shown(
+                &ctx.diagnostics,
+                &app.ui_state.validation_panels.messages,
+                verbose,
+                &app.ui_state.i18n,
+            );
+            let text = crate::panels::messages_copy_text(&rows, &app.ui_state.i18n);
+            iced::clipboard::write(text).discard()
+        }
+        _ => Task::none(),
+    };
+    let newest = ctx.diagnostics.last().map(|entry| entry.id);
+    app.ui_state.validation_panels.messages.apply(msg, newest);
+    app.sync_validation_panels();
+    task
+}
+
+fn show_message_target(
+    app: &mut Signex,
+    document: PathBuf,
+    object: Option<SelectedItem>,
+) -> Task<Message> {
+    let open = SheetOpen::plain().then(AfterOpen::Reveal { item: object });
+    if app.interaction_state.acting_window.is_some() {
+        return Task::done(Message::Project(
+            crate::app::ProjectMsg::SheetOpenRequested {
+                path: document,
+                open: Box::new(open),
+            },
+        ));
+    }
+    app.open_sheet(document, open)
+}
+
+fn ask_user_identity(app: &mut Signex) -> Task<Message> {
+    if !app.ui_state.validation_panels.identity.needs_asking() {
+        return Task::none();
+    }
+    app.ui_state.validation_panels.identity = UserIdentity::Asking;
+    Task::future(async {
+        let name = crate::io_ports::worker::run_job(user_identity_name)
+            .await
+            .ok()
+            .flatten();
+        Message::Dock(DockMessage::Panel(PanelMsg::WaiverIdentityResolved(name)))
+    })
+}
+
+fn handle_waiver_identity_resolved(app: &mut Signex, name: Option<String>) {
+    let identity = UserIdentity::resolved(name);
+    let author = identity.author();
+    app.ui_state.validation_panels.identity = identity;
+    if let Some(draft) = app.ui_state.erc_waive_draft.as_mut() {
+        draft.awaits_identity = false;
+        if draft.author.trim().is_empty() {
+            draft.author.clone_from(&author);
+        }
+    }
+    if let Some(draft) = app.interaction_state.pcb_drc_waive_draft.as_mut() {
+        draft.awaits_identity = false;
+        if draft.author.trim().is_empty() {
+            draft.author = author;
+        }
+    }
+    app.refresh_panel_ctx();
 }
 
 /// The git author name (environment, then config); `None` when git has no

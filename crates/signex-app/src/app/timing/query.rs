@@ -40,25 +40,29 @@ fn kind_word(kind: signex_wavedrom::DiagramKind) -> &'static str {
 impl Signex {
     /// The answer for the open sheet at `path`.
     pub(crate) fn query_timing_diagrams(&self, path: &Path) -> Result<Value, String> {
-        let engine = self
-            .document_state
-            .engines
-            .get(path)
-            .ok_or_else(|| format!("{} is not open", path.display()))?;
-        let nets = self.lane_net_names(path);
-        let text_mm = self.timing_text_mm(path);
-        let diagrams: Vec<Value> = engine
-            .document()
-            .timing_diagrams()
-            .enumerate()
-            .map(|(index, diagram)| diagram_json(diagram, index, &nets, text_mm))
-            .collect();
-        Ok(json!({
-            "document": path.display().to_string(),
-            "closed_project_sheets": nets.closed_sheets,
-            "diagrams": diagrams,
-        }))
+        query_timing_diagrams(self, path)
     }
+}
+
+fn query_timing_diagrams(app: &Signex, path: &Path) -> Result<Value, String> {
+    let engine = app
+        .document_state
+        .engines
+        .get(path)
+        .ok_or_else(|| format!("{} is not open", path.display()))?;
+    let nets = app.lane_net_names(path);
+    let text_mm = app.timing_text_mm(path);
+    let diagrams: Vec<Value> = engine
+        .document()
+        .timing_diagrams()
+        .enumerate()
+        .map(|(index, diagram)| diagram_json(diagram, index, &nets, text_mm))
+        .collect();
+    Ok(json!({
+        "document": path.display().to_string(),
+        "closed_project_sheets": nets.closed_sheets,
+        "diagrams": diagrams,
+    }))
 }
 
 /// `diagram`, the `index`-th of its sheet, its frame laid out with the text

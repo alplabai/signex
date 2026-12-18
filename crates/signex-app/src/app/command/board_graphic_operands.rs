@@ -72,15 +72,7 @@ impl Signex {
         &self,
         args: &CommandArgs,
     ) -> Result<std::path::PathBuf, String> {
-        let path = self.named_output_board(args)?;
-        let engine = self
-            .document_state
-            .board_engine(&path)
-            .ok_or("the board is not open")?;
-        if engine.board().unknown.newer_minor_source.is_some() {
-            return Err(t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
-        }
-        Ok(path)
+        editable_named_board(self, args)
     }
 
     /// Run `command` on the board at `path` as one undo step labelled
@@ -92,24 +84,46 @@ impl Signex {
         label: &str,
         id: Uuid,
     ) -> Result<Value, String> {
-        let revision = self
-            .document_state
-            .board_engine(path)
-            .map(|engine| engine.revision())
-            .ok_or("the board is not open")?;
-        let step = CheckedStep {
-            label,
-            expected_revision: revision,
-        };
-        self.execute_board_commands(path, vec![command], Some(step))
-            .map_err(|error| error.to_string())?;
-        let engine = self
-            .document_state
-            .board_engine(path)
-            .ok_or("the board is not open")?;
-        let graphic = gfx::graphic_of(engine.board(), id).ok_or("the drawing is gone")?;
-        Ok(answer(path, graphic, engine.revision()))
+        run_graphic_command(self, path, command, label, id)
     }
+}
+
+fn editable_named_board(app: &Signex, args: &CommandArgs) -> Result<std::path::PathBuf, String> {
+    let path = app.named_output_board(args)?;
+    let engine = app
+        .document_state
+        .board_engine(&path)
+        .ok_or("the board is not open")?;
+    if engine.board().unknown.newer_minor_source.is_some() {
+        return Err(t!(app.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+    }
+    Ok(path)
+}
+
+fn run_graphic_command(
+    app: &mut Signex,
+    path: &std::path::Path,
+    command: signex_engine::pcb::BoardCommand,
+    label: &str,
+    id: Uuid,
+) -> Result<Value, String> {
+    let revision = app
+        .document_state
+        .board_engine(path)
+        .map(|engine| engine.revision())
+        .ok_or("the board is not open")?;
+    let step = CheckedStep {
+        label,
+        expected_revision: revision,
+    };
+    app.execute_board_commands(path, vec![command], Some(step))
+        .map_err(|error| error.to_string())?;
+    let engine = app
+        .document_state
+        .board_engine(path)
+        .ok_or("the board is not open")?;
+    let graphic = gfx::graphic_of(engine.board(), id).ok_or("the drawing is gone")?;
+    Ok(answer(path, graphic, engine.revision()))
 }
 
 /// The drawing the operands of `add_board_graphic` make on `board`.

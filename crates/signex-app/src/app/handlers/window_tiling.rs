@@ -140,75 +140,87 @@ impl Signex {
     /// The windows Tile arranges: the main window, then every undocked
     /// document window in path order (stable whatever order they opened in).
     fn tiled_windows(&self) -> Vec<iced::window::Id> {
-        let mut undocked: Vec<(&std::path::Path, iced::window::Id)> = self
-            .ui_state
-            .windows
-            .iter()
-            .filter_map(|(id, kind)| match kind {
-                WindowKind::UndockedTab { path, .. } => Some((path.as_path(), *id)),
-                _ => None,
-            })
-            .collect();
-        undocked.sort_by(|a, b| a.0.cmp(b.0));
-        self.ui_state
-            .main_window_id
-            .into_iter()
-            .chain(undocked.into_iter().map(|(_, id)| id))
-            .collect()
+        tiled_windows(self)
     }
 
     /// The plan for `layout`, or `None` when the main window's monitor has not
     /// been read yet or there is no undocked window to tile with it.
     #[must_use]
     pub fn tile_plan(&self, layout: TileLayout) -> Option<TilePlan> {
-        let main = self.ui_state.main_window_id?;
-        let (monitor_index, area) = self.ui_state.window_geometry.monitor_of(main)?;
-        let windows = self.tiled_windows();
-        if windows.len() < 2 {
-            return None;
-        }
-        let placed = tiles(windows.len(), area, layout);
-        Some(TilePlan {
-            monitor_index,
-            area,
-            windows: windows.into_iter().zip(placed).collect(),
-        })
+        tile_plan(self, layout)
     }
 
     /// Run Tile: un-maximize, resize and move every window of the plan.
     pub(crate) fn tile_windows(&mut self, layout: TileLayout) -> Task<Message> {
-        let Some(plan) = self.tile_plan(layout) else {
-            crate::diagnostics::log_warning(
-                "Tile: needs an undocked document window and a main window whose screen is \
-                 known; nothing was moved.",
-            );
-            return Task::none();
-        };
-        let (width, height) = plan.area;
-        crate::diagnostics::log_info(format!(
-            "Tile: arranged {} windows {} on the {width} x {height} screen",
-            plan.windows.len(),
-            match layout {
-                TileLayout::SideBySide => "side by side",
-                TileLayout::Stacked => "one above the other",
-                TileLayout::Grid => "in a grid",
-            }
-        ));
-        let monitor = Some(iced::window::MonitorIndex(plan.monitor_index));
-        Task::batch(plan.windows.into_iter().flat_map(|(id, tile)| {
-            [
-                iced::window::maximize(id, false),
-                iced::window::resize(id, iced::Size::new(tile.size.0, tile.size.1)),
-                iced::window::move_to(
-                    id,
-                    iced::window::PositionOnMonitor {
-                        monitor_index: monitor,
-                        position: iced::Point::new(tile.position.0, tile.position.1),
-                    },
-                ),
-            ]
-        }))
+        tile_windows(self, layout)
     }
+}
+
+fn tiled_windows(app: &Signex) -> Vec<iced::window::Id> {
+    let mut undocked: Vec<(&std::path::Path, iced::window::Id)> = app
+        .ui_state
+        .windows
+        .iter()
+        .filter_map(|(id, kind)| match kind {
+            WindowKind::UndockedTab { path, .. } => Some((path.as_path(), *id)),
+            _ => None,
+        })
+        .collect();
+    undocked.sort_by(|a, b| a.0.cmp(b.0));
+    app.ui_state
+        .main_window_id
+        .into_iter()
+        .chain(undocked.into_iter().map(|(_, id)| id))
+        .collect()
+}
+
+fn tile_plan(app: &Signex, layout: TileLayout) -> Option<TilePlan> {
+    let main = app.ui_state.main_window_id?;
+    let (monitor_index, area) = app.ui_state.window_geometry.monitor_of(main)?;
+    let windows = app.tiled_windows();
+    if windows.len() < 2 {
+        return None;
+    }
+    let placed = tiles(windows.len(), area, layout);
+    Some(TilePlan {
+        monitor_index,
+        area,
+        windows: windows.into_iter().zip(placed).collect(),
+    })
+}
+
+fn tile_windows(app: &mut Signex, layout: TileLayout) -> Task<Message> {
+    let Some(plan) = app.tile_plan(layout) else {
+        crate::diagnostics::log_warning(
+            "Tile: needs an undocked document window and a main window whose screen is \
+                 known; nothing was moved.",
+        );
+        return Task::none();
+    };
+    let (width, height) = plan.area;
+    crate::diagnostics::log_info(format!(
+        "Tile: arranged {} windows {} on the {width} x {height} screen",
+        plan.windows.len(),
+        match layout {
+            TileLayout::SideBySide => "side by side",
+            TileLayout::Stacked => "one above the other",
+            TileLayout::Grid => "in a grid",
+        }
+    ));
+    let monitor = Some(iced::window::MonitorIndex(plan.monitor_index));
+    Task::batch(plan.windows.into_iter().flat_map(|(id, tile)| {
+        [
+            iced::window::maximize(id, false),
+            iced::window::resize(id, iced::Size::new(tile.size.0, tile.size.1)),
+            iced::window::move_to(
+                id,
+                iced::window::PositionOnMonitor {
+                    monitor_index: monitor,
+                    position: iced::Point::new(tile.position.0, tile.position.1),
+                },
+            ),
+        ]
+    }))
 }
 
 #[cfg(test)]

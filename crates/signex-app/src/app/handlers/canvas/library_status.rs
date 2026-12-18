@@ -14,66 +14,70 @@ use crate::library::state::EditorAddress;
 impl Signex {
     /// The summary for `window_id`, `None` on any other tab.
     pub(crate) fn library_status(&self, window_id: iced::window::Id) -> Option<Localized> {
-        let tab = self
-            .document_state
-            .tab_shown_in_window(window_id, &self.ui_state)?;
-        let i18n = &self.ui_state.i18n;
-        if let Some(path) = tab.kind.as_library_browser() {
-            let lib = self.library.library_at(path)?;
-            let browser = self.library.library_browsers.get(path)?;
-            let status = crate::library::browser::browser_status(&self.library, lib, browser, i18n);
-            let mut text = t!(
-                i18n,
-                ids::LIBRARY_STATUS_SUMMARY,
-                "table" => status.table.as_str(),
-                "shown" => status.shown,
-                "total" => status.total
-            );
-            if browser.selected_row.is_some() {
-                text = t!(
-                    i18n,
-                    ids::LIBRARY_STATUS_SELECTED,
-                    "summary" => text.to_string(),
-                    "selected" => 1usize
-                );
-            }
-            if status.filtered {
-                text = t!(i18n, ids::LIBRARY_STATUS_FILTERED, "summary" => text.to_string());
-            }
-            return Some(text);
-        }
-        let editor = tab.kind.as_component_editor()?;
-        let address = EditorAddress::new(
-            editor.library_path.clone(),
-            editor.table.clone(),
-            editor.row_id,
-        );
-        // The open editor's draft, which the header shows; else the saved
-        // row, before the editor has loaded.
-        let (pn, state, checks) = match self.row_editor(&address) {
-            Some(open) => (
-                open.draft.row.internal_pn.as_str().to_owned(),
-                open.draft.row.state,
-                crate::library::editor::check_counts(open, &self.library, &editor.library_path),
-            ),
-            None => {
-                let row = self
-                    .library
-                    .library_at(&editor.library_path)?
-                    .tables
-                    .get(&editor.table)?
-                    .iter()
-                    .find(|row| RowId::from_uuid(row.row_id) == editor.row_id)?;
-                (
-                    row.internal_pn.as_str().to_owned(),
-                    row.state,
-                    CheckCounts::default(),
-                )
-            }
-        };
-        let lifecycle = crate::library::editor::kit::lifecycle_text(i18n, state);
-        Some(component_summary(i18n, &pn, &lifecycle.to_string(), checks))
+        library_status(self, window_id)
     }
+}
+
+fn library_status(app: &Signex, window_id: iced::window::Id) -> Option<Localized> {
+    let tab = app
+        .document_state
+        .tab_shown_in_window(window_id, &app.ui_state)?;
+    let i18n = &app.ui_state.i18n;
+    if let Some(path) = tab.kind.as_library_browser() {
+        let lib = app.library.library_at(path)?;
+        let browser = app.library.library_browsers.get(path)?;
+        let status = crate::library::browser::browser_status(&app.library, lib, browser, i18n);
+        let mut text = t!(
+            i18n,
+            ids::LIBRARY_STATUS_SUMMARY,
+            "table" => status.table.as_str(),
+            "shown" => status.shown,
+            "total" => status.total
+        );
+        if browser.selected_row.is_some() {
+            text = t!(
+                i18n,
+                ids::LIBRARY_STATUS_SELECTED,
+                "summary" => text.to_string(),
+                "selected" => 1usize
+            );
+        }
+        if status.filtered {
+            text = t!(i18n, ids::LIBRARY_STATUS_FILTERED, "summary" => text.to_string());
+        }
+        return Some(text);
+    }
+    let editor = tab.kind.as_component_editor()?;
+    let address = EditorAddress::new(
+        editor.library_path.clone(),
+        editor.table.clone(),
+        editor.row_id,
+    );
+    // The open editor's draft, which the header shows; else the saved
+    // row, before the editor has loaded.
+    let (pn, state, checks) = match app.row_editor(&address) {
+        Some(open) => (
+            open.draft.row.internal_pn.as_str().to_owned(),
+            open.draft.row.state,
+            crate::library::editor::check_counts(open, &app.library, &editor.library_path),
+        ),
+        None => {
+            let row = app
+                .library
+                .library_at(&editor.library_path)?
+                .tables
+                .get(&editor.table)?
+                .iter()
+                .find(|row| RowId::from_uuid(row.row_id) == editor.row_id)?;
+            (
+                row.internal_pn.as_str().to_owned(),
+                row.state,
+                CheckCounts::default(),
+            )
+        }
+    };
+    let lifecycle = crate::library::editor::kit::lifecycle_text(i18n, state);
+    Some(component_summary(i18n, &pn, &lifecycle.to_string(), checks))
 }
 
 /// A component editor tab's summary: the part and its lifecycle, then the

@@ -29,92 +29,14 @@ type Ran = (CommandOutcome, Task<Message>);
 
 impl Signex {
     pub(crate) fn handle_dxf_import(&mut self, event: DxfImportMsg) -> Task<Message> {
-        match event {
-            // In board sketch the outline import goes through the dialog
-            // and into the sketch (mockup row 179c).
-            DxfImportMsg::Requested { outline: true } if self.board_sketch_in_view().is_some() => {
-                self.request_sketch_dxf_file()
-            }
-            DxfImportMsg::Requested { outline } => self.request_dxf_file(outline),
-            DxfImportMsg::SketchPicked { path: None, .. } => Task::none(),
-            DxfImportMsg::SketchPicked {
-                target,
-                path: Some(path),
-            } => super::pcb_dxf_sketch::read_sketch_dxf(target, path),
-            DxfImportMsg::SketchRead {
-                target,
-                path,
-                source,
-            } => {
-                self.open_sketch_dxf(target, &path, source);
-                Task::none()
-            }
-            DxfImportMsg::SketchDialog { target, event } => self.apply_sketch_dxf(target, event),
-            DxfImportMsg::Picked {
-                board,
-                target,
-                path: Some(path),
-            } => read_dxf(board, target, path, None),
-            DxfImportMsg::Picked { path: None, .. } => Task::none(),
-            DxfImportMsg::Read {
-                board,
-                target,
-                path,
-                text,
-                waiting: None,
-            } => {
-                self.import_dxf_text(&board, target, &path, text)
-                    .ignore("the dialog has no caller to answer; the outcome is in Messages");
-                Task::none()
-            }
-            DxfImportMsg::Read {
-                board,
-                target,
-                path,
-                text,
-                waiting: Some(waiting),
-            } => self.finish_waiting_command(waiting, &board, |app| {
-                answer(app.import_dxf_text(&board, target, &path, text))
-            }),
-        }
+        handle_dxf_import(self, event)
     }
 
     /// The command without operands: the file dialog for the board in view,
     /// aimed at its active layer or its outline. A copper active layer is
     /// refused before the dialog opens.
     fn request_dxf_file(&mut self, outline: bool) -> Task<Message> {
-        if !self.has_active_pcb() {
-            return Task::none();
-        }
-        let Some(board) = self.active_tab_path() else {
-            return Task::none();
-        };
-        let target = if outline {
-            DxfTarget::Outline
-        } else {
-            DxfTarget::Layer(self.pcb_layer_view(&board).active())
-        };
-        let i18n = &self.ui_state.i18n;
-        if let Err(why) = check_dxf_target(target) {
-            let line = t!(i18n, ids::PCB_DXF_LAYER_REFUSED, "why" => why.to_string());
-            crate::diagnostics::log_warning(line.into_string());
-            return Task::none();
-        }
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::FILE_DIALOG_IMPORT_DXF)
-            .filter_in(i18n, ids::FILE_FILTER_DXF, &["dxf"])
-            .filter_in(i18n, ids::FILE_FILTER_ALL_FILES, &["*"]);
-        Task::perform(dialog.pick_file(), move |path| {
-            Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::Picked {
-                board,
-                target,
-                path,
-            }))
-        })
+        request_dxf_file(self, outline)
     }
 
     /// Import the read `text` of `path` onto `board` as one undo step. The
@@ -126,48 +48,7 @@ impl Signex {
         path: &Path,
         text: Result<String, String>,
     ) -> Result<DxfImportSummary, String> {
-        let file = file_label(path);
-        let result = self.run_dxf_import(board, target, text);
-        let i18n = &self.ui_state.i18n;
-        let order = self
-            .document_state
-            .pcb_board(board)
-            .map(|b| b.copper_order())
-            .unwrap_or_default();
-        match &result {
-            Ok(summary) => {
-                let line = match target {
-                    DxfTarget::Layer(layer) => t!(
-                        i18n,
-                        ids::PCB_DXF_IMPORTED_LAYER,
-                        "count" => summary.graphics,
-                        "file" => file.clone(),
-                        "layer" => layer_style::layer_name(i18n, &order, layer).into_string()
-                    ),
-                    DxfTarget::Outline => t!(
-                        i18n,
-                        ids::PCB_DXF_IMPORTED_OUTLINE,
-                        "count" => summary.outline_points,
-                        "file" => file.clone()
-                    ),
-                };
-                crate::diagnostics::log_info(line.into_string());
-                if summary.skipped > 0 {
-                    let line = t!(
-                        i18n,
-                        ids::PCB_DXF_SKIPPED,
-                        "count" => summary.skipped,
-                        "file" => file
-                    );
-                    crate::diagnostics::log_info(line.into_string());
-                }
-            }
-            Err(why) => {
-                let line = t!(i18n, ids::PCB_DXF_REFUSED, "file" => file, "why" => why.clone());
-                crate::diagnostics::log_warning(line.into_string());
-            }
-        }
-        result
+        import_dxf_text(self, board, target, path, text)
     }
 
     fn run_dxf_import(
@@ -176,31 +57,177 @@ impl Signex {
         target: DxfTarget,
         text: Result<String, String>,
     ) -> Result<DxfImportSummary, String> {
-        let text = text?;
-        let i18n = &self.ui_state.i18n;
-        let label = t!(i18n, ids::PCB_DXF_IMPORT_STEP).into_string();
-        let Some(engine) = self.document_state.board_engine(board) else {
-            return Err(t!(i18n, ids::PCB_PRIM_BOARD_GONE, "what" => label.clone()).into_string());
-        };
-        if engine.board().unknown.newer_minor_source.is_some() {
-            return Err(t!(i18n, ids::PCB_PRIM_READ_ONLY).into_string());
-        }
-        let revision = engine.revision();
-        let (command, summary) = dxf_import_command(
-            engine.board(),
-            &text,
-            target,
-            &mut crate::app::engine_ids::app_ids(),
-        )
-        .map_err(|e| e.to_string())?;
-        let step = CheckedStep {
-            label: &label,
-            expected_revision: revision,
-        };
-        self.execute_board_commands(board, vec![command], Some(step))
-            .map_err(|e| e.to_string())?;
-        Ok(summary)
+        run_dxf_import(self, board, target, text)
     }
+}
+
+fn handle_dxf_import(app: &mut Signex, event: DxfImportMsg) -> Task<Message> {
+    match event {
+        // In board sketch the outline import goes through the dialog
+        // and into the sketch (mockup row 179c).
+        DxfImportMsg::Requested { outline: true } if app.board_sketch_in_view().is_some() => {
+            app.request_sketch_dxf_file()
+        }
+        DxfImportMsg::Requested { outline } => app.request_dxf_file(outline),
+        DxfImportMsg::SketchPicked { path: None, .. } => Task::none(),
+        DxfImportMsg::SketchPicked {
+            target,
+            path: Some(path),
+        } => super::pcb_dxf_sketch::read_sketch_dxf(target, path),
+        DxfImportMsg::SketchRead {
+            target,
+            path,
+            source,
+        } => {
+            app.open_sketch_dxf(target, &path, source);
+            Task::none()
+        }
+        DxfImportMsg::SketchDialog { target, event } => app.apply_sketch_dxf(target, event),
+        DxfImportMsg::Picked {
+            board,
+            target,
+            path: Some(path),
+        } => read_dxf(board, target, path, None),
+        DxfImportMsg::Picked { path: None, .. } => Task::none(),
+        DxfImportMsg::Read {
+            board,
+            target,
+            path,
+            text,
+            waiting: None,
+        } => {
+            app.import_dxf_text(&board, target, &path, text)
+                .ignore("the dialog has no caller to answer; the outcome is in Messages");
+            Task::none()
+        }
+        DxfImportMsg::Read {
+            board,
+            target,
+            path,
+            text,
+            waiting: Some(waiting),
+        } => app.finish_waiting_command(waiting, &board, |app| {
+            answer(app.import_dxf_text(&board, target, &path, text))
+        }),
+    }
+}
+
+fn request_dxf_file(app: &mut Signex, outline: bool) -> Task<Message> {
+    if !app.has_active_pcb() {
+        return Task::none();
+    }
+    let Some(board) = app.active_tab_path() else {
+        return Task::none();
+    };
+    let target = if outline {
+        DxfTarget::Outline
+    } else {
+        DxfTarget::Layer(app.pcb_layer_view(&board).active())
+    };
+    let i18n = &app.ui_state.i18n;
+    if let Err(why) = check_dxf_target(target) {
+        let line = t!(i18n, ids::PCB_DXF_LAYER_REFUSED, "why" => why.to_string());
+        crate::diagnostics::log_warning(line.into_string());
+        return Task::none();
+    }
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::FILE_DIALOG_IMPORT_DXF)
+        .filter_in(i18n, ids::FILE_FILTER_DXF, &["dxf"])
+        .filter_in(i18n, ids::FILE_FILTER_ALL_FILES, &["*"]);
+    Task::perform(dialog.pick_file(), move |path| {
+        Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::Picked {
+            board,
+            target,
+            path,
+        }))
+    })
+}
+
+fn import_dxf_text(
+    app: &mut Signex,
+    board: &Path,
+    target: DxfTarget,
+    path: &Path,
+    text: Result<String, String>,
+) -> Result<DxfImportSummary, String> {
+    let file = file_label(path);
+    let result = app.run_dxf_import(board, target, text);
+    let i18n = &app.ui_state.i18n;
+    let order = app
+        .document_state
+        .pcb_board(board)
+        .map(|b| b.copper_order())
+        .unwrap_or_default();
+    match &result {
+        Ok(summary) => {
+            let line = match target {
+                DxfTarget::Layer(layer) => t!(
+                    i18n,
+                    ids::PCB_DXF_IMPORTED_LAYER,
+                    "count" => summary.graphics,
+                    "file" => file.clone(),
+                    "layer" => layer_style::layer_name(i18n, &order, layer).into_string()
+                ),
+                DxfTarget::Outline => t!(
+                    i18n,
+                    ids::PCB_DXF_IMPORTED_OUTLINE,
+                    "count" => summary.outline_points,
+                    "file" => file.clone()
+                ),
+            };
+            crate::diagnostics::log_info(line.into_string());
+            if summary.skipped > 0 {
+                let line = t!(
+                    i18n,
+                    ids::PCB_DXF_SKIPPED,
+                    "count" => summary.skipped,
+                    "file" => file
+                );
+                crate::diagnostics::log_info(line.into_string());
+            }
+        }
+        Err(why) => {
+            let line = t!(i18n, ids::PCB_DXF_REFUSED, "file" => file, "why" => why.clone());
+            crate::diagnostics::log_warning(line.into_string());
+        }
+    }
+    result
+}
+
+fn run_dxf_import(
+    app: &mut Signex,
+    board: &Path,
+    target: DxfTarget,
+    text: Result<String, String>,
+) -> Result<DxfImportSummary, String> {
+    let text = text?;
+    let i18n = &app.ui_state.i18n;
+    let label = t!(i18n, ids::PCB_DXF_IMPORT_STEP).into_string();
+    let Some(engine) = app.document_state.board_engine(board) else {
+        return Err(t!(i18n, ids::PCB_PRIM_BOARD_GONE, "what" => label.clone()).into_string());
+    };
+    if engine.board().unknown.newer_minor_source.is_some() {
+        return Err(t!(i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+    }
+    let revision = engine.revision();
+    let (command, summary) = dxf_import_command(
+        engine.board(),
+        &text,
+        target,
+        &mut crate::app::engine_ids::app_ids(),
+    )
+    .map_err(|e| e.to_string())?;
+    let step = CheckedStep {
+        label: &label,
+        expected_revision: revision,
+    };
+    app.execute_board_commands(board, vec![command], Some(step))
+        .map_err(|e| e.to_string())?;
+    Ok(summary)
 }
 
 /// The outcome a command run with operands answers with: the summary, or

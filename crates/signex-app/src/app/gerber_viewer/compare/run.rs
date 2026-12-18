@@ -10,8 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_gerber::{
-    CompareOptions, Comparison, FileFunction, Package, board_layers, compare_with_board,
+    CompareOptions, CompareRefusal, Comparison, FileFunction, Package, board_layers,
+    compare_with_board,
 };
+use signex_i18n::{Translatable, ids};
 use signex_types::format::SnxPcb;
 use signex_types::pcb::PcbBoard;
 
@@ -71,6 +73,21 @@ pub enum CompareFailure {
     NotABoard { path: PathBuf, why: String },
     /// The worker failed.
     Worker(String),
+    /// The board has pours whose fill could not be computed (#4012): its
+    /// copper cannot be drawn, so nothing is compared.
+    PourFillsFailed {
+        path: PathBuf,
+        failed: Vec<pcb_geom::FailedFill>,
+    },
+}
+
+/// The sentence for [`CompareFailure::PourFillsFailed`]: the board, then
+/// each pour with its reason in the catalog's words.
+pub(super) fn pours_failure(path: &Path, failed: &[pcb_geom::FailedFill]) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_POURS)
+        .arg("board", super::state::file_name(path))
+        .arg("count", failed.len())
+        .arg("pours", signex_output::fab::failed_fills_list(failed))
 }
 
 /// Run `job`. Blocking.
@@ -82,7 +99,13 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     let options = CompareOptions {
         tolerance_nm: job.tolerance_nm,
     };
-    let comparison = compare_with_board(&job.package, &board.board, &options, &job.by_hand);
+    let comparison = compare_with_board(&job.package, &board.board, &options, &job.by_hand)
+        .map_err(
+            |CompareRefusal::PourFillsFailed(failed)| CompareFailure::PourFillsFailed {
+                path: board.path.clone(),
+                failed,
+            },
+        )?;
     Ok(CompareRun {
         board,
         comparison: Arc::new(comparison),

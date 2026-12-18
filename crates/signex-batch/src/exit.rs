@@ -5,7 +5,8 @@
 pub enum ExitStatus {
     /// Nothing to report: no unwaived finding at or above the threshold.
     Clean = 0,
-    /// Unwaived ERC findings at or above `--fail-on`, or an export refused.
+    /// Unwaived ERC findings at or above `--fail-on`, an export refused, or
+    /// an `erc` or `bom` result with a gap (`gaps.rs`).
     Failed = 1,
     /// A usage error or an unreadable project.
     Usage = 2,

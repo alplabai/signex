@@ -14,39 +14,14 @@ impl Signex {
     /// land in [`ProjectMsg::AddExistingFilePicked`]; the handler copies
     /// any outside the project directory in turn and opens each.
     pub(crate) fn add_existing_to_project(&mut self, tree_path: Vec<usize>) -> iced::Task<Message> {
-        let Some(project_id) = self.project_id_for_tree_path(&tree_path) else {
-            return iced::Task::none();
-        };
-        let i18n = &self.ui_state.i18n;
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::FILE_DIALOG_ADD_EXISTING)
-            .filter_in(
-                i18n,
-                ids::FILE_FILTER_ALL_SUPPORTED,
-                &["snxsch", "snxpcb", "snxlib", "snxsym", "snxfpt"],
-            )
-            .filter_in(i18n, ids::FILE_FILTER_SCHEMATIC, &["snxsch"])
-            .filter_in(i18n, ids::FILE_FILTER_PCB, &["snxpcb"])
-            .filter_in(i18n, ids::FILE_FILTER_LIBRARY, &["snxlib"])
-            .filter_in(i18n, ids::FILE_FILTER_SYMBOL, &["snxsym"])
-            .filter_in(i18n, ids::FILE_FILTER_FOOTPRINT, &["snxfpt"]);
-        iced::Task::perform(async move { dialog.pick_files().await }, move |paths| {
-            Message::Project(ProjectMsg::AddExistingFilePicked { project_id, paths })
-        })
+        add_existing_to_project(self, tree_path)
     }
 
     /// `Add New ▸ Schematic` — the New Schematic setup dialog (#2232) for
     /// the project; its Create opens the file dialog
     /// ([`Self::pick_new_schematic_path`]).
     pub(crate) fn add_new_schematic(&mut self, tree_path: Vec<usize>) -> iced::Task<Message> {
-        let Some(project_id) = self.project_id_for_tree_path(&tree_path) else {
-            return iced::Task::none();
-        };
-        self.open_document_setup(crate::app::SetupKind::Sheet, Some(project_id))
+        add_new_schematic(self, tree_path)
     }
 
     /// `Add New ▸ Schematic from template...` — the New Schematic dialog
@@ -55,10 +30,7 @@ impl Signex {
         &mut self,
         tree_path: Vec<usize>,
     ) -> iced::Task<Message> {
-        let Some(project_id) = self.project_id_for_tree_path(&tree_path) else {
-            return iced::Task::none();
-        };
-        self.open_sheet_template_setup(project_id)
+        add_new_schematic_from_template(self, tree_path)
     }
 
     /// Save-As dialog scoped to the project directory; the result returns
@@ -71,36 +43,7 @@ impl Signex {
         project_id: ProjectId,
         choice: crate::app::SheetChoice,
     ) -> iced::Task<Message> {
-        let project_dir = match self
-            .document_state
-            .project_by_id(project_id)
-            .and_then(|p| p.path.parent().map(|d| d.to_path_buf()))
-        {
-            Some(d) => d,
-            None => return iced::Task::none(),
-        };
-        let default_name = unique_name_in(&project_dir, "Sheet", "snxsch");
-        let picker = self.ui_state.io.picker.clone();
-        let i18n = self.ui_state.i18n.clone();
-        iced::Task::perform(
-            async move {
-                picker
-                    .dialog()
-                    .title_in(&i18n, ids::FILE_DIALOG_ADD_NEW_SCHEMATIC)
-                    .set_directory(&project_dir)
-                    .set_file_name(&default_name)
-                    .filter_in(&i18n, ids::FILE_FILTER_SCHEMATIC, &["snxsch"])
-                    .save_file()
-                    .await
-            },
-            move |path| {
-                Message::Project(ProjectMsg::AddNewSchematicPicked {
-                    project_id,
-                    path,
-                    choice: Some(choice.clone()),
-                })
-            },
-        )
+        pick_new_schematic_path(self, project_id, choice)
     }
 
     /// `Add New ▸ Symbol Library` — Save-As dialog scoped to the
@@ -111,41 +54,7 @@ impl Signex {
         &mut self,
         tree_path: Vec<usize>,
     ) -> iced::Task<Message> {
-        let Some(project_id) = self.project_id_for_tree_path(&tree_path) else {
-            return iced::Task::none();
-        };
-        let project_dir = match self
-            .document_state
-            .project_by_id(project_id)
-            .and_then(|p| p.path.parent().map(|d| d.to_path_buf()))
-        {
-            Some(d) => d,
-            None => return iced::Task::none(),
-        };
-        let default_name = unique_name_in(&project_dir, "SymbolLibrary", "snxsym");
-        let picker = self.ui_state.io.picker.clone();
-        let i18n = self.ui_state.i18n.clone();
-        iced::Task::perform(
-            async move {
-                picker
-                    .dialog()
-                    .title_in(&i18n, ids::FILE_DIALOG_NEW_SYMBOL_LIBRARY)
-                    .set_directory(&project_dir)
-                    .set_file_name(&default_name)
-                    .filter_in(&i18n, ids::FILE_FILTER_SYMBOL_LIBRARY, &["snxsym"])
-                    .save_file()
-                    .await
-            },
-            move |picked| match picked {
-                Some(path) => {
-                    Message::Library(crate::library::LibraryMessage::AddLibrarySymbolFilePicked {
-                        project_id,
-                        path,
-                    })
-                }
-                None => Message::noop(),
-            },
-        )
+        add_project_symbol_library(self, tree_path)
     }
 
     /// `Add New ▸ PCB Library` — counterpart to
@@ -154,41 +63,7 @@ impl Signex {
         &mut self,
         tree_path: Vec<usize>,
     ) -> iced::Task<Message> {
-        let Some(project_id) = self.project_id_for_tree_path(&tree_path) else {
-            return iced::Task::none();
-        };
-        let project_dir = match self
-            .document_state
-            .project_by_id(project_id)
-            .and_then(|p| p.path.parent().map(|d| d.to_path_buf()))
-        {
-            Some(d) => d,
-            None => return iced::Task::none(),
-        };
-        let default_name = unique_name_in(&project_dir, "FootprintLibrary", "snxfpt");
-        let picker = self.ui_state.io.picker.clone();
-        let i18n = self.ui_state.i18n.clone();
-        iced::Task::perform(
-            async move {
-                picker
-                    .dialog()
-                    .title_in(&i18n, ids::FILE_DIALOG_NEW_PCB_LIBRARY)
-                    .set_directory(&project_dir)
-                    .set_file_name(&default_name)
-                    .filter_in(&i18n, ids::FILE_FILTER_FOOTPRINT_LIBRARY, &["snxfpt"])
-                    .save_file()
-                    .await
-            },
-            move |picked| match picked {
-                Some(path) => Message::Library(
-                    crate::library::LibraryMessage::AddLibraryFootprintFilePicked {
-                        project_id,
-                        path,
-                    },
-                ),
-                None => Message::noop(),
-            },
-        )
+        add_project_footprint_library(self, tree_path)
     }
 
     pub(crate) fn handle_add_new_schematic_picked(
@@ -328,32 +203,11 @@ impl Signex {
         project_id: ProjectId,
         standard: signex_types::designator::DesignatorStandard,
     ) {
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return;
-        };
-        let current = project
-            .data
-            .designator_standard()
-            .unwrap_or(signex_types::project::DEFAULT_DESIGNATORS);
-        if current == standard {
-            return;
-        }
-        let defaults = project.data.project_defaults.clone();
-        self.apply_project_general(
-            project_id,
-            signex_engine::ProjectGeneralCommand::SetProjectDefaults {
-                defaults,
-                designators: Some(standard),
-                typing: None,
-            },
-        );
+        apply_sheet_designators(self, project_id, standard)
     }
 
     fn refuse_add_while_project_saving(&self) {
-        crate::diagnostics::log_warning(
-            "Add New Schematic refused: the project file is still being saved; try again in a \
-             moment.",
-        );
+        refuse_add_while_project_saving(self)
     }
 
     /// Completion of the sheet job: register the sheet on the project the
@@ -370,19 +224,7 @@ impl Signex {
         result: Result<EntryPatch, String>,
         designators: Option<signex_types::designator::DesignatorStandard>,
     ) {
-        self.end_project_write(&path);
-        self.document_state.pending_path_ops.finish_add_sheet(&path);
-        let patch = match result {
-            Ok(patch) => patch,
-            Err(e) => {
-                crate::diagnostics::log_error("Add New Schematic", &anyhow::anyhow!("{e}"));
-                return;
-            }
-        };
-        self.register_written_schematic(project_id, &path, patch);
-        if let Some(standard) = designators {
-            self.apply_sheet_designators(project_id, standard);
-        }
+        handle_add_new_schematic_written(self, project_id, path, result, designators)
     }
 
     fn register_written_schematic(
@@ -457,17 +299,7 @@ impl Signex {
         file_path: &std::path::Path,
         fold: crate::app::CaseFold,
     ) -> Result<String, fn(&std::path::Path)> {
-        use crate::app::state::library_entry::library_entry_location;
-        let (rel, kind) = library_entry_location(project_dir, file_path, fold);
-        match kind {
-            signex_types::project::LibraryEntryKind::ProjectLocal => rel
-                .components()
-                .map(|c| c.as_os_str().to_str())
-                .collect::<Option<Vec<&str>>>()
-                .map(|parts| parts.join("/"))
-                .ok_or(Self::log_non_utf8_refusal),
-            _ => Err(Self::log_outside_project_refusal),
-        }
+        project_entry_name(project_dir, file_path, fold)
     }
 
     pub(crate) fn handle_add_existing_file_picked(
@@ -475,52 +307,7 @@ impl Signex {
         project_id: ProjectId,
         paths: Option<Vec<std::path::PathBuf>>,
     ) -> iced::Task<Message> {
-        let Some(paths) = paths else {
-            return iced::Task::none();
-        };
-        let Some((project_dir, _)) = self.project_dir_and_path(project_id, "Add Existing", &[])
-        else {
-            return iced::Task::none();
-        };
-        // A read-only project cannot list the files: copy nothing (#2904).
-        if self.refuse_file_list_change(
-            project_id,
-            crate::app::read_only_project::FileListChange::AddExisting(&paths),
-        ) {
-            return iced::Task::none();
-        }
-        if self.refuse_with_notice_while_project_moves(
-            &project_dir,
-            "add files to",
-            crate::app::state::ErrorNotice::create,
-        ) {
-            return iced::Task::none();
-        }
-        let fold =
-            crate::app::state::project_case::fold_of(self.document_state.project_by_id(project_id));
-        let plans: Vec<_> = paths
-            .into_iter()
-            .map(|p| add_io::plan_existing(&project_dir, p, fold))
-            .collect();
-        self.begin_project_write(&project_dir);
-        iced::Task::perform(
-            async move {
-                add_io::on_blocking_pool(move || {
-                    Ok(plans
-                        .into_iter()
-                        .map(add_io::run_existing)
-                        .collect::<Vec<_>>())
-                })
-                .await
-            },
-            move |results| {
-                Message::Project(ProjectMsg::AddExistingFilesCopied {
-                    project_id,
-                    project_dir: project_dir.clone(),
-                    results,
-                })
-            },
-        )
+        handle_add_existing_file_picked(self, project_id, paths)
     }
 
     /// Completion of the Add Existing copies: report each failure, register
@@ -586,23 +373,7 @@ impl Signex {
         &mut self,
         paths: Vec<std::path::PathBuf>,
     ) -> iced::Task<Message> {
-        use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
-        let mut cold = Vec::new();
-        let mut tasks = Vec::new();
-        for path in paths {
-            match self.library.request_mount(&path, MountIntent::Silent) {
-                MountRequest::Spawn => cold.push(path),
-                // Already mounted: rescan it the way project open does, so
-                // primitive files written by another process show up.
-                MountRequest::AlreadyMounted => tasks.push(self.refresh_library_task(
-                    &path,
-                    crate::library::refresh::RefreshFollowUp::Nothing,
-                )),
-                MountRequest::InFlight => {}
-            }
-        }
-        tasks.push(spawn_pending_mounts(cold));
-        iced::Task::batch(tasks)
+        mount_added_libraries(self, paths)
     }
 
     /// The project a project-tree path points into, as a stable id. The tree
@@ -610,8 +381,7 @@ impl Signex {
     /// good until the next await, so it is resolved to an id before any dialog
     /// opens and the completion looks the project up again (#833).
     fn project_id_for_tree_path(&self, tree_path: &[usize]) -> Option<ProjectId> {
-        let &project_idx = tree_path.first()?;
-        self.document_state.projects.get(project_idx).map(|p| p.id)
+        project_id_for_tree_path(self, tree_path)
     }
 
     /// Resolve a completion's project at completion time: its directory and
@@ -623,59 +393,26 @@ impl Signex {
         action: &str,
         on_disk: &[std::path::PathBuf],
     ) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
-        let resolved = self.document_state.project_by_id(project_id).and_then(|p| {
-            p.path
-                .parent()
-                .map(|dir| (dir.to_path_buf(), p.path.clone()))
-        });
-        if resolved.is_none() {
-            if on_disk.is_empty() {
-                crate::diagnostics::log_warning(format!(
-                    "{action}: the target project ({project_id}) was closed before the dialog \
-                     finished; nothing was added"
-                ));
-            } else {
-                let files = on_disk
-                    .iter()
-                    .map(|p| p.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                crate::diagnostics::log_warning(format!(
-                    "{action}: the target project ({project_id}) was closed before the write \
-                     finished. The file(s) are already on disk but are not in any project: \
-                     {files}. Use Add Existing from inside the project to add them."
-                ));
-            }
-        }
-        resolved
+        project_dir_and_path(self, project_id, action, on_disk)
     }
 
     fn log_already_listed(file_path: &std::path::Path, entry: &str) {
-        crate::diagnostics::log_warning(format!(
-            "Add Existing: {} is already in the project as {entry}; not added again",
-            file_path.display()
-        ));
+        log_already_listed(file_path, entry)
     }
 
     fn entry_or_refuse(
         filename: Result<String, fn(&std::path::Path)>,
         file_path: &std::path::Path,
     ) -> Option<String> {
-        filename.map_err(|refuse| refuse(file_path)).ok()
+        entry_or_refuse(filename, file_path)
     }
 
     fn log_outside_project_refusal(file_path: &std::path::Path) {
-        crate::diagnostics::log_warning(format!(
-            "Add Existing: not added, {} is not inside the project directory",
-            file_path.display()
-        ));
+        log_outside_project_refusal(file_path)
     }
 
     fn log_non_utf8_refusal(file_path: &std::path::Path) {
-        crate::diagnostics::log_warning(format!(
-            "Add Existing: not added, the path is not valid UTF-8: {}",
-            file_path.display()
-        ));
+        log_non_utf8_refusal(file_path)
     }
 
     /// Push a freshly added file into the project's in-memory model so
@@ -787,6 +524,366 @@ impl Signex {
             }
         }
     }
+}
+
+fn add_existing_to_project(app: &mut Signex, tree_path: Vec<usize>) -> iced::Task<Message> {
+    let Some(project_id) = app.project_id_for_tree_path(&tree_path) else {
+        return iced::Task::none();
+    };
+    let i18n = &app.ui_state.i18n;
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::FILE_DIALOG_ADD_EXISTING)
+        .filter_in(
+            i18n,
+            ids::FILE_FILTER_ALL_SUPPORTED,
+            &["snxsch", "snxpcb", "snxlib", "snxsym", "snxfpt"],
+        )
+        .filter_in(i18n, ids::FILE_FILTER_SCHEMATIC, &["snxsch"])
+        .filter_in(i18n, ids::FILE_FILTER_PCB, &["snxpcb"])
+        .filter_in(i18n, ids::FILE_FILTER_LIBRARY, &["snxlib"])
+        .filter_in(i18n, ids::FILE_FILTER_SYMBOL, &["snxsym"])
+        .filter_in(i18n, ids::FILE_FILTER_FOOTPRINT, &["snxfpt"]);
+    iced::Task::perform(async move { dialog.pick_files().await }, move |paths| {
+        Message::Project(ProjectMsg::AddExistingFilePicked { project_id, paths })
+    })
+}
+
+fn add_new_schematic(app: &mut Signex, tree_path: Vec<usize>) -> iced::Task<Message> {
+    let Some(project_id) = app.project_id_for_tree_path(&tree_path) else {
+        return iced::Task::none();
+    };
+    app.open_document_setup(crate::app::SetupKind::Sheet, Some(project_id))
+}
+
+fn add_new_schematic_from_template(app: &mut Signex, tree_path: Vec<usize>) -> iced::Task<Message> {
+    let Some(project_id) = app.project_id_for_tree_path(&tree_path) else {
+        return iced::Task::none();
+    };
+    app.open_sheet_template_setup(project_id)
+}
+
+fn pick_new_schematic_path(
+    app: &mut Signex,
+    project_id: ProjectId,
+    choice: crate::app::SheetChoice,
+) -> iced::Task<Message> {
+    let project_dir = match app
+        .document_state
+        .project_by_id(project_id)
+        .and_then(|p| p.path.parent().map(|d| d.to_path_buf()))
+    {
+        Some(d) => d,
+        None => return iced::Task::none(),
+    };
+    let default_name = unique_name_in(&project_dir, "Sheet", "snxsch");
+    let picker = app.ui_state.io.picker.clone();
+    let i18n = app.ui_state.i18n.clone();
+    iced::Task::perform(
+        async move {
+            picker
+                .dialog()
+                .title_in(&i18n, ids::FILE_DIALOG_ADD_NEW_SCHEMATIC)
+                .set_directory(&project_dir)
+                .set_file_name(&default_name)
+                .filter_in(&i18n, ids::FILE_FILTER_SCHEMATIC, &["snxsch"])
+                .save_file()
+                .await
+        },
+        move |path| {
+            Message::Project(ProjectMsg::AddNewSchematicPicked {
+                project_id,
+                path,
+                choice: Some(choice.clone()),
+            })
+        },
+    )
+}
+
+fn add_project_symbol_library(app: &mut Signex, tree_path: Vec<usize>) -> iced::Task<Message> {
+    let Some(project_id) = app.project_id_for_tree_path(&tree_path) else {
+        return iced::Task::none();
+    };
+    let project_dir = match app
+        .document_state
+        .project_by_id(project_id)
+        .and_then(|p| p.path.parent().map(|d| d.to_path_buf()))
+    {
+        Some(d) => d,
+        None => return iced::Task::none(),
+    };
+    let default_name = unique_name_in(&project_dir, "SymbolLibrary", "snxsym");
+    let picker = app.ui_state.io.picker.clone();
+    let i18n = app.ui_state.i18n.clone();
+    iced::Task::perform(
+        async move {
+            picker
+                .dialog()
+                .title_in(&i18n, ids::FILE_DIALOG_NEW_SYMBOL_LIBRARY)
+                .set_directory(&project_dir)
+                .set_file_name(&default_name)
+                .filter_in(&i18n, ids::FILE_FILTER_SYMBOL_LIBRARY, &["snxsym"])
+                .save_file()
+                .await
+        },
+        move |picked| match picked {
+            Some(path) => {
+                Message::Library(crate::library::LibraryMessage::AddLibrarySymbolFilePicked {
+                    project_id,
+                    path,
+                })
+            }
+            None => Message::noop(),
+        },
+    )
+}
+
+fn add_project_footprint_library(app: &mut Signex, tree_path: Vec<usize>) -> iced::Task<Message> {
+    let Some(project_id) = app.project_id_for_tree_path(&tree_path) else {
+        return iced::Task::none();
+    };
+    let project_dir = match app
+        .document_state
+        .project_by_id(project_id)
+        .and_then(|p| p.path.parent().map(|d| d.to_path_buf()))
+    {
+        Some(d) => d,
+        None => return iced::Task::none(),
+    };
+    let default_name = unique_name_in(&project_dir, "FootprintLibrary", "snxfpt");
+    let picker = app.ui_state.io.picker.clone();
+    let i18n = app.ui_state.i18n.clone();
+    iced::Task::perform(
+        async move {
+            picker
+                .dialog()
+                .title_in(&i18n, ids::FILE_DIALOG_NEW_PCB_LIBRARY)
+                .set_directory(&project_dir)
+                .set_file_name(&default_name)
+                .filter_in(&i18n, ids::FILE_FILTER_FOOTPRINT_LIBRARY, &["snxfpt"])
+                .save_file()
+                .await
+        },
+        move |picked| match picked {
+            Some(path) => Message::Library(
+                crate::library::LibraryMessage::AddLibraryFootprintFilePicked { project_id, path },
+            ),
+            None => Message::noop(),
+        },
+    )
+}
+
+fn apply_sheet_designators(
+    app: &mut Signex,
+    project_id: ProjectId,
+    standard: signex_types::designator::DesignatorStandard,
+) {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return;
+    };
+    let current = project
+        .data
+        .designator_standard()
+        .unwrap_or(signex_types::project::DEFAULT_DESIGNATORS);
+    if current == standard {
+        return;
+    }
+    let defaults = project.data.project_defaults.clone();
+    app.apply_project_general(
+        project_id,
+        signex_engine::ProjectGeneralCommand::SetProjectDefaults {
+            defaults,
+            designators: Some(standard),
+            typing: None,
+        },
+    );
+}
+
+fn refuse_add_while_project_saving(_app: &Signex) {
+    crate::diagnostics::log_warning(
+        "Add New Schematic refused: the project file is still being saved; try again in a \
+             moment.",
+    );
+}
+
+fn handle_add_new_schematic_written(
+    app: &mut Signex,
+    project_id: ProjectId,
+    path: std::path::PathBuf,
+    result: Result<EntryPatch, String>,
+    designators: Option<signex_types::designator::DesignatorStandard>,
+) {
+    app.end_project_write(&path);
+    app.document_state.pending_path_ops.finish_add_sheet(&path);
+    let patch = match result {
+        Ok(patch) => patch,
+        Err(e) => {
+            crate::diagnostics::log_error("Add New Schematic", &anyhow::anyhow!("{e}"));
+            return;
+        }
+    };
+    app.register_written_schematic(project_id, &path, patch);
+    if let Some(standard) = designators {
+        app.apply_sheet_designators(project_id, standard);
+    }
+}
+
+fn project_entry_name(
+    project_dir: &std::path::Path,
+    file_path: &std::path::Path,
+    fold: crate::app::CaseFold,
+) -> Result<String, fn(&std::path::Path)> {
+    use crate::app::state::library_entry::library_entry_location;
+    let (rel, kind) = library_entry_location(project_dir, file_path, fold);
+    match kind {
+        signex_types::project::LibraryEntryKind::ProjectLocal => rel
+            .components()
+            .map(|c| c.as_os_str().to_str())
+            .collect::<Option<Vec<&str>>>()
+            .map(|parts| parts.join("/"))
+            .ok_or(Signex::log_non_utf8_refusal),
+        _ => Err(Signex::log_outside_project_refusal),
+    }
+}
+
+fn handle_add_existing_file_picked(
+    app: &mut Signex,
+    project_id: ProjectId,
+    paths: Option<Vec<std::path::PathBuf>>,
+) -> iced::Task<Message> {
+    let Some(paths) = paths else {
+        return iced::Task::none();
+    };
+    let Some((project_dir, _)) = app.project_dir_and_path(project_id, "Add Existing", &[]) else {
+        return iced::Task::none();
+    };
+    // A read-only project cannot list the files: copy nothing (#2904).
+    if app.refuse_file_list_change(
+        project_id,
+        crate::app::read_only_project::FileListChange::AddExisting(&paths),
+    ) {
+        return iced::Task::none();
+    }
+    if app.refuse_with_notice_while_project_moves(
+        &project_dir,
+        "add files to",
+        crate::app::state::ErrorNotice::create,
+    ) {
+        return iced::Task::none();
+    }
+    let fold =
+        crate::app::state::project_case::fold_of(app.document_state.project_by_id(project_id));
+    let plans: Vec<_> = paths
+        .into_iter()
+        .map(|p| add_io::plan_existing(&project_dir, p, fold))
+        .collect();
+    app.begin_project_write(&project_dir);
+    iced::Task::perform(
+        async move {
+            add_io::on_blocking_pool(move || {
+                Ok(plans
+                    .into_iter()
+                    .map(add_io::run_existing)
+                    .collect::<Vec<_>>())
+            })
+            .await
+        },
+        move |results| {
+            Message::Project(ProjectMsg::AddExistingFilesCopied {
+                project_id,
+                project_dir: project_dir.clone(),
+                results,
+            })
+        },
+    )
+}
+
+fn mount_added_libraries(app: &mut Signex, paths: Vec<std::path::PathBuf>) -> iced::Task<Message> {
+    use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
+    let mut cold = Vec::new();
+    let mut tasks = Vec::new();
+    for path in paths {
+        match app.library.request_mount(&path, MountIntent::Silent) {
+            MountRequest::Spawn => cold.push(path),
+            // Already mounted: rescan it the way project open does, so
+            // primitive files written by another process show up.
+            MountRequest::AlreadyMounted => tasks.push(
+                app.refresh_library_task(&path, crate::library::refresh::RefreshFollowUp::Nothing),
+            ),
+            MountRequest::InFlight => {}
+        }
+    }
+    tasks.push(spawn_pending_mounts(cold));
+    iced::Task::batch(tasks)
+}
+
+fn project_id_for_tree_path(app: &Signex, tree_path: &[usize]) -> Option<ProjectId> {
+    let &project_idx = tree_path.first()?;
+    app.document_state.projects.get(project_idx).map(|p| p.id)
+}
+
+fn project_dir_and_path(
+    app: &Signex,
+    project_id: ProjectId,
+    action: &str,
+    on_disk: &[std::path::PathBuf],
+) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let resolved = app.document_state.project_by_id(project_id).and_then(|p| {
+        p.path
+            .parent()
+            .map(|dir| (dir.to_path_buf(), p.path.clone()))
+    });
+    if resolved.is_none() {
+        if on_disk.is_empty() {
+            crate::diagnostics::log_warning(format!(
+                "{action}: the target project ({project_id}) was closed before the dialog \
+                     finished; nothing was added"
+            ));
+        } else {
+            let files = on_disk
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            crate::diagnostics::log_warning(format!(
+                "{action}: the target project ({project_id}) was closed before the write \
+                     finished. The file(s) are already on disk but are not in any project: \
+                     {files}. Use Add Existing from inside the project to add them."
+            ));
+        }
+    }
+    resolved
+}
+
+fn log_already_listed(file_path: &std::path::Path, entry: &str) {
+    crate::diagnostics::log_warning(format!(
+        "Add Existing: {} is already in the project as {entry}; not added again",
+        file_path.display()
+    ));
+}
+
+fn entry_or_refuse(
+    filename: Result<String, fn(&std::path::Path)>,
+    file_path: &std::path::Path,
+) -> Option<String> {
+    filename.map_err(|refuse| refuse(file_path)).ok()
+}
+
+fn log_outside_project_refusal(file_path: &std::path::Path) {
+    crate::diagnostics::log_warning(format!(
+        "Add Existing: not added, {} is not inside the project directory",
+        file_path.display()
+    ));
+}
+
+fn log_non_utf8_refusal(file_path: &std::path::Path) {
+    crate::diagnostics::log_warning(format!(
+        "Add Existing: not added, the path is not valid UTF-8: {}",
+        file_path.display()
+    ));
 }
 
 /// Pick a filename under `dir` that doesn't collide with anything on

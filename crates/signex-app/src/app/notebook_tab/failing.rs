@@ -68,54 +68,59 @@ impl Signex {
     /// each failing Measurement that opens none (see the module), and say
     /// so in Messages.
     pub(super) fn open_failing_measurements_in_tab(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(today) = super::compile::today() else {
-            return Task::none();
-        };
-        let i18n = self.ui_state.i18n.clone();
-        let Some((doc, tab)) = self.notebook_parts(id) else {
-            return Task::none();
-        };
-        let Some(text) = &tab.text else {
-            return Task::none();
-        };
-        let landed = tab.compile.last.as_ref().is_some_and(|outcome| {
+        open_failing_measurements_in_tab(self, id)
+    }
+}
+
+fn open_failing_measurements_in_tab(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(today) = super::compile::today() else {
+        return Task::none();
+    };
+    let i18n = app.ui_state.i18n.clone();
+    let Some((doc, tab)) = app.notebook_parts(id) else {
+        return Task::none();
+    };
+    let Some(text) = &tab.text else {
+        return Task::none();
+    };
+    let landed =
+        tab.compile.last.as_ref().is_some_and(|outcome| {
             outcome.status.compiled && outcome.generation == text.generation
         });
-        if doc.is_read_only() || !landed || tab.compile.running.is_some() {
-            return Task::none();
-        }
-        let Some(Ok(file_text)) = doc.written_text() else {
-            return Task::none();
-        };
-        let cursor = doc.file_line(text.cursor().0);
-        let title = |measurement: &Annotation| issue_title(&i18n, measurement);
-        let Some((written, opened)) =
-            issues_to_write(&file_text, cursor, &tab.opened_failures, today, title)
-        else {
-            return Task::none();
-        };
-        if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
-            tab.opened_failures
-                .extend(opened.iter().map(|(measurement, _)| measurement.clone()));
-        }
-        match self.replace_notebook_tab_file_text(id, &written) {
-            Ok(task) => {
-                for (measurement, issue) in &opened {
-                    crate::diagnostics::log_info(
-                        t!(
-                            i18n, ids::NOTEBOOK_FAILING_OPENED,
-                            "measurement" => measurement.to_string(),
-                            "issue" => issue.to_string()
-                        )
-                        .into_string(),
-                    );
-                }
-                task
+    if doc.is_read_only() || !landed || tab.compile.running.is_some() {
+        return Task::none();
+    }
+    let Some(Ok(file_text)) = doc.written_text() else {
+        return Task::none();
+    };
+    let cursor = doc.file_line(text.cursor().0);
+    let title = |measurement: &Annotation| issue_title(&i18n, measurement);
+    let Some((written, opened)) =
+        issues_to_write(&file_text, cursor, &tab.opened_failures, today, title)
+    else {
+        return Task::none();
+    };
+    if let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) {
+        tab.opened_failures
+            .extend(opened.iter().map(|(measurement, _)| measurement.clone()));
+    }
+    match app.replace_notebook_tab_file_text(id, &written) {
+        Ok(task) => {
+            for (measurement, issue) in &opened {
+                crate::diagnostics::log_info(
+                    t!(
+                        i18n, ids::NOTEBOOK_FAILING_OPENED,
+                        "measurement" => measurement.to_string(),
+                        "issue" => issue.to_string()
+                    )
+                    .into_string(),
+                );
             }
-            Err(why) => {
-                crate::diagnostics::log_info(why.localized(&i18n).into_string());
-                Task::none()
-            }
+            task
+        }
+        Err(why) => {
+            crate::diagnostics::log_info(why.localized(&i18n).into_string());
+            Task::none()
         }
     }
 }

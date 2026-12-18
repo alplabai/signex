@@ -18,66 +18,12 @@ use crate::panels::pcb_primitive_properties::{PrimitiveField, PrimitiveTarget, V
 
 impl Signex {
     pub(super) fn handle_via_msg(&mut self, msg: &ViaMsg) {
-        let panel = &mut self.interaction_state.pcb_primitive;
-        match msg {
-            ViaMsg::TypePicked { target, key } => {
-                let key = *key;
-                self.run_via_type_step(target, ids::PCB_PRIM_VIA_TYPE, |board, items| {
-                    let types = via_types(board);
-                    let Some(t) = types.iter().find(|t| t.key() == key) else {
-                        return Ok(Vec::new());
-                    };
-                    apply_type_commands(board, items, t)
-                });
-            }
-            ViaMsg::SizeReset { target, field } => {
-                let field = *field;
-                let what = if field == PrimitiveField::Diameter {
-                    ids::PCB_PRIM_DIAMETER
-                } else {
-                    ids::PCB_PRIM_DRILL
-                };
-                self.run_via_type_step(target, what, |board, items| {
-                    per_type(board, items, |board, items, t| {
-                        let edit = if field == PrimitiveField::Diameter {
-                            ViaEdit::Diameter(t.diameter)
-                        } else {
-                            ViaEdit::HoleSize(t.drill)
-                        };
-                        Ok(via_edit_command(board, &via_ids(items), edit)?
-                            .into_iter()
-                            .collect())
-                    })
-                });
-            }
-            ViaMsg::ViewLayerPicked(layer) => panel.via_view_layer = Some(*layer),
-            ViaMsg::ProtectionTypePicked { target, class } => {
-                // II and Custom have no one set of settings: nothing to set.
-                if let Some(preset) = class.preset() {
-                    let edit = ViaEdit::Protection(preset);
-                    self.run_via_edit(target, ids::PCB_PRIM_PROTECTION, edit);
-                }
-            }
-            ViaMsg::FillPicked { target, fill } => {
-                self.run_via_edit(target, ids::PCB_PRIM_FILL, ViaEdit::Fill(*fill));
-            }
-            ViaMsg::PlugFromPicked { target, side } => {
-                self.run_via_edit(target, ids::PCB_PRIM_PLUG_FROM, ViaEdit::PlugFrom(*side));
-            }
-            ViaMsg::CapPicked { target, capped } => {
-                self.run_via_edit(target, ids::PCB_PRIM_CAP, ViaEdit::Capped(*capped));
-            }
-            ViaMsg::ViaTypesOpened => self.open_via_types_tab(),
-        }
+        handle_via_msg(self, msg)
     }
 
     /// Set `edit` on the target's vias as one labelled step.
     fn run_via_edit(&mut self, target: &PrimitiveTarget, what: MessageId, edit: ViaEdit) {
-        self.run_via_type_step(target, what, |board, items| {
-            Ok(via_edit_command(board, &via_ids(items), edit)?
-                .into_iter()
-                .collect())
-        });
+        run_via_edit(self, target, what, edit)
     }
 
     /// Run the commands `build` makes for the target's vias as one labelled
@@ -88,11 +34,82 @@ impl Signex {
         what: MessageId,
         build: impl FnOnce(&PcbBoard, &[ItemRef]) -> Result<Vec<BoardCommand>, PrimitiveEditRefusal>,
     ) {
-        if target.is_placement() {
-            return;
-        }
-        self.run_guarded_board_step(&target.board, what, |board| build(board, &target.items));
+        run_via_type_step(self, target, what, build)
     }
+}
+
+fn handle_via_msg(app: &mut Signex, msg: &ViaMsg) {
+    let panel = &mut app.interaction_state.pcb_primitive;
+    match msg {
+        ViaMsg::TypePicked { target, key } => {
+            let key = *key;
+            app.run_via_type_step(target, ids::PCB_PRIM_VIA_TYPE, |board, items| {
+                let types = via_types(board);
+                let Some(t) = types.iter().find(|t| t.key() == key) else {
+                    return Ok(Vec::new());
+                };
+                apply_type_commands(board, items, t)
+            });
+        }
+        ViaMsg::SizeReset { target, field } => {
+            let field = *field;
+            let what = if field == PrimitiveField::Diameter {
+                ids::PCB_PRIM_DIAMETER
+            } else {
+                ids::PCB_PRIM_DRILL
+            };
+            app.run_via_type_step(target, what, |board, items| {
+                per_type(board, items, |board, items, t| {
+                    let edit = if field == PrimitiveField::Diameter {
+                        ViaEdit::Diameter(t.diameter)
+                    } else {
+                        ViaEdit::HoleSize(t.drill)
+                    };
+                    Ok(via_edit_command(board, &via_ids(items), edit)?
+                        .into_iter()
+                        .collect())
+                })
+            });
+        }
+        ViaMsg::ViewLayerPicked(layer) => panel.via_view_layer = Some(*layer),
+        ViaMsg::ProtectionTypePicked { target, class } => {
+            // II and Custom have no one set of settings: nothing to set.
+            if let Some(preset) = class.preset() {
+                let edit = ViaEdit::Protection(preset);
+                app.run_via_edit(target, ids::PCB_PRIM_PROTECTION, edit);
+            }
+        }
+        ViaMsg::FillPicked { target, fill } => {
+            app.run_via_edit(target, ids::PCB_PRIM_FILL, ViaEdit::Fill(*fill));
+        }
+        ViaMsg::PlugFromPicked { target, side } => {
+            app.run_via_edit(target, ids::PCB_PRIM_PLUG_FROM, ViaEdit::PlugFrom(*side));
+        }
+        ViaMsg::CapPicked { target, capped } => {
+            app.run_via_edit(target, ids::PCB_PRIM_CAP, ViaEdit::Capped(*capped));
+        }
+        ViaMsg::ViaTypesOpened => app.open_via_types_tab(),
+    }
+}
+
+fn run_via_edit(app: &mut Signex, target: &PrimitiveTarget, what: MessageId, edit: ViaEdit) {
+    app.run_via_type_step(target, what, |board, items| {
+        Ok(via_edit_command(board, &via_ids(items), edit)?
+            .into_iter()
+            .collect())
+    });
+}
+
+fn run_via_type_step(
+    app: &mut Signex,
+    target: &PrimitiveTarget,
+    what: MessageId,
+    build: impl FnOnce(&PcbBoard, &[ItemRef]) -> Result<Vec<BoardCommand>, PrimitiveEditRefusal>,
+) {
+    if target.is_placement() {
+        return;
+    }
+    app.run_guarded_board_step(&target.board, what, |board| build(board, &target.items));
 }
 
 /// `build` run once per via type among the vias of `items`, each on the

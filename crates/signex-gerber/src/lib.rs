@@ -27,8 +27,8 @@ pub mod problem;
 pub mod source;
 
 pub use compare::{
-    BoardOverlay, CompareOptions, Comparison, DEFAULT_TOLERANCE_NM, Difference, DifferenceKind,
-    Figure, LayerMatch, OverlayKeepout, board_layers, compare_with_board,
+    BoardOverlay, CompareOptions, CompareRefusal, Comparison, DEFAULT_TOLERANCE_NM, Difference,
+    DifferenceKind, Figure, LayerMatch, OverlayKeepout, board_layers, compare_with_board,
 };
 pub use excellon::read_excellon;
 pub use file_function::{CopperSide, DrillKind, FileFunction, Side};

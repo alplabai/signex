@@ -1060,10 +1060,9 @@ impl Signex {
                 ..Default::default()
             },
             native_menu: Default::default(),
-            // The person's agent permission mode per project (#2274).
-            agent: crate::app::agent::AgentState::with_permission_modes(
-                crate::fonts::read_agent_modes_from(prefs),
-            ),
+            // The person's agent permission mode and grants per project
+            // (#2274, #3686).
+            agent: crate::app::agent::AgentState::with_person_grants(prefs),
             benches: Default::default(),
             extensions: Default::default(),
             configured_person,

@@ -80,87 +80,30 @@ pub(crate) fn refusal_line(why: SplitRefusal) -> MessageId {
 impl Signex {
     /// The main window's tabs (indices in strip order) and their pane keys.
     pub(super) fn docked_pane_tabs(&self) -> (Vec<usize>, Vec<PaneTab>) {
-        let tabs = &self.document_state.tabs;
-        self.docked_tab_indices()
-            .into_iter()
-            .filter_map(|index| tabs.get(index).map(|tab| (index, pane_tab(tab))))
-            .unzip()
+        docked_pane_tabs(self)
     }
 
     pub(super) fn active_pane_tab(&self) -> Option<PaneTab> {
-        let active = self.document_state.active_tab;
-        self.document_state.tabs.get(active).map(pane_tab)
+        active_pane_tab(self)
     }
 
     /// The `.snxprj` of the active tab's project; a loose file has none.
     fn active_project_file(&self) -> Option<PathBuf> {
-        let tab = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)?;
-        let project = self.document_state.project_by_id(tab.project_id?)?;
-        Some(project.path.clone())
+        active_project_file(self)
     }
 
     /// The panes the main window draws: one per docked tab under View ▸
     /// Window ▸ Tile, the split's panes after a drop. `None` unless two
     /// panes or more show, the active tab among them.
     pub(crate) fn tiled_pane_view(&self) -> Option<TiledPanes> {
-        let layout = self.ui_state.document_tiling?;
-        let active = self.document_state.active_tab;
-        let Some(split) = self.ui_state.workspace_layouts.panes.split.as_ref() else {
-            let tabs = self.docked_tab_indices();
-            let focused = tabs.iter().position(|&tab| tab == active)?;
-            return (tabs.len() >= 2).then(|| TiledPanes {
-                layout,
-                ids: vec![None; tabs.len()],
-                tabs,
-                focused,
-                focused_id: None,
-            });
-        };
-        let (docked, keys) = self.docked_pane_tabs();
-        let at = docked.iter().position(|&tab| tab == active)?;
-        let shown = split.resolve(&keys);
-        if shown.len() < 2 {
-            return None;
-        }
-        let focused = split.focused_of(&shown, at)?;
-        let tabs = split
-            .drawn_tabs(&keys, &shown, focused, at)
-            .into_iter()
-            .map(|position| docked[position])
-            .collect();
-        Some(TiledPanes {
-            layout: split.direction,
-            tabs,
-            focused,
-            focused_id: split.id_of(shown[focused].pane),
-            ids: shown.iter().map(|pane| split.id_of(pane.pane)).collect(),
-        })
+        tiled_pane_view(self)
     }
 
     /// The tabs of each pane the main window draws, as tab indices in strip
     /// order: a split's lists, else the one tab of each pane. Empty when not
     /// tiled. In the order of [`Self::tiled_pane_view`]'s panes.
     pub(crate) fn pane_tab_lists(&self) -> Vec<Vec<usize>> {
-        let Some(view) = self.tiled_pane_view() else {
-            return Vec::new();
-        };
-        let Some(split) = self.ui_state.workspace_layouts.panes.split.as_ref() else {
-            return view.tabs.iter().map(|&tab| vec![tab]).collect();
-        };
-        let (docked, keys) = self.docked_pane_tabs();
-        split
-            .resolve(&keys)
-            .into_iter()
-            .map(|pane| {
-                pane.tabs
-                    .into_iter()
-                    .filter_map(|at| docked.get(at).copied())
-                    .collect()
-            })
-            .collect()
+        pane_tab_lists(self)
     }
 
     /// The tab a document-tab drag carries past the strip's drag threshold
@@ -168,30 +111,7 @@ impl Signex {
     /// off the document area, or on an edge the split refuses (across its
     /// panes, or past four).
     pub(crate) fn pane_drop_target(&self) -> Option<(usize, DropEdge)> {
-        let (tab, ox, oy) = self.ui_state.tab_dragging?;
-        let (mx, my) = self.interaction_state.last_mouse_pos;
-        let threshold = crate::app::view::TAB_DRAG_THRESHOLD_PX;
-        if (mx - ox).powi(2) + (my - oy).powi(2) <= threshold * threshold {
-            return None;
-        }
-        if !self.docked_tab_indices().contains(&tab) {
-            return None;
-        }
-        let area = self.document_area_in(None);
-        let target = drop_target((area.x, area.y, area.width, area.height), (mx, my))?;
-        let DropTarget::Edge(edge) = target else {
-            return None;
-        };
-        let refused = self
-            .ui_state
-            .workspace_layouts
-            .panes
-            .split
-            .as_ref()
-            .is_some_and(|split| {
-                split.direction != edge.direction() || split.panes.len() >= MAX_PANES
-            });
-        (!refused).then_some((tab, edge))
+        pane_drop_target(self)
     }
 
     /// Split tab `tab` into a new pane on `edge`: moved there, or with
@@ -204,40 +124,7 @@ impl Signex {
         edge: DropEdge,
         second_view: bool,
     ) -> Result<(), SplitRefusal> {
-        let (docked, keys) = self.docked_pane_tabs();
-        if !docked.contains(&tab) {
-            return Err(SplitRefusal::NotDocked);
-        }
-        let before = self.canvas_bounds();
-        let key = self
-            .document_state
-            .tabs
-            .get(tab)
-            .map(pane_tab)
-            .ok_or(SplitRefusal::NotDocked)?;
-        let active = self.active_pane_tab().unwrap_or_else(|| key.clone());
-        let panes = &mut self.ui_state.workspace_layouts.panes;
-        let split = match panes.split.take() {
-            Some(mut split) => {
-                let added = split.add(&keys, &key, edge, second_view);
-                panes.split = Some(split);
-                added?;
-                panes.split.take()
-            }
-            None => Some(PaneSplit::first(&keys, &key, &active, edge, second_view)?),
-        };
-        let direction = split.as_ref().map_or(edge.direction(), |s| s.direction);
-        self.ui_state.workspace_layouts.panes.split = split;
-        self.ui_state.document_tiling = Some(direction);
-        if tab == self.document_state.active_tab {
-            self.settle_document_tiling();
-        } else {
-            self.park_active_schematic_session();
-            self.document_state.active_tab = tab;
-            self.sync_active_tab();
-        }
-        self.follow_main_canvas_resize(before);
-        Ok(())
+        split_document_pane(self, tab, edge, second_view)
     }
 
     /// View ▸ Window ▸ Split Right / Split Down / Open Second View: the
@@ -248,9 +135,7 @@ impl Signex {
         edge: DropEdge,
         second_view: bool,
     ) -> Task<Message> {
-        let tab = self.document_state.active_tab;
-        self.split_and_keep(tab, edge, second_view)
-            .unwrap_or_else(|why| self.say_split_refused(why))
+        split_active_document_pane(self, edge, second_view)
     }
 
     /// [`Self::split_document_pane`], then the split kept for its project.
@@ -260,15 +145,11 @@ impl Signex {
         edge: DropEdge,
         second_view: bool,
     ) -> Result<Task<Message>, SplitRefusal> {
-        self.split_document_pane(tab, edge, second_view)?;
-        Ok(self.keep_document_panes())
+        split_and_keep(self, tab, edge, second_view)
     }
 
     pub(super) fn say_split_refused(&mut self, why: SplitRefusal) -> Task<Message> {
-        let line = t!(self.ui_state.i18n, refusal_line(why));
-        log_warning(line.into_string());
-        self.sync_diagnostics_panel_ctx();
-        Task::none()
+        say_split_refused(self, why)
     }
 
     /// A document tab let go over the main window (`released_in`): on an
@@ -279,12 +160,7 @@ impl Signex {
         &self,
         released_in: iced::window::Id,
     ) -> Option<(usize, DropEdge, bool)> {
-        if self.ui_state.main_window_id != Some(released_in) {
-            return None;
-        }
-        let (tab, edge) = self.pane_drop_target()?;
-        let second_view = self.ui_state.workspace_layouts.panes.second_view_held;
-        Some((tab, edge, second_view))
+        pane_drop_on_release(self, released_in)
     }
 
     /// Make the split a release asked for (`pane_drop_on_release`).
@@ -292,8 +168,7 @@ impl Signex {
         &mut self,
         (tab, edge, second_view): (usize, DropEdge, bool),
     ) -> Task<Message> {
-        self.split_and_keep(tab, edge, second_view)
-            .unwrap_or_else(|why| self.say_split_refused(why))
+        drop_tab_on_pane_edge(self, (tab, edge, second_view))
     }
 
     /// Before the tiling settles (a tab switch, close, undock or open): the
@@ -301,60 +176,13 @@ impl Signex {
     /// under two panes; with no tiling, the split kept for the active tab's
     /// project may come back. Whether a split shows now.
     pub(crate) fn settle_document_panes(&mut self) -> bool {
-        let (_, keys) = self.docked_pane_tabs();
-        let active = self.active_pane_tab();
-        let panes = &mut self.ui_state.workspace_layouts.panes;
-        if let Some(split) = panes.split.as_mut() {
-            if split.prune(&keys) {
-                if let Some(active) = &active {
-                    split.follow_active(&keys, active);
-                }
-                return true;
-            }
-            // Closing down to one pane ends the split; what is kept for
-            // the project stays, so a reopened project gets it back.
-            panes.split = None;
-            self.ui_state.document_tiling = None;
-            return false;
-        }
-        if self.ui_state.document_tiling.is_none() {
-            self.restore_kept_panes(&keys, active.as_ref());
-        }
-        self.ui_state.workspace_layouts.panes.split.is_some()
+        settle_document_panes(self)
     }
 
     /// The split kept for the active tab's project, brought back once per
     /// session as soon as two of its panes have a document open.
     fn restore_kept_panes(&mut self, keys: &[PaneTab], active: Option<&PaneTab>) {
-        let Some(project) = self.active_project_file() else {
-            return;
-        };
-        let panes = &self.ui_state.workspace_layouts.panes;
-        if panes.restored.contains(&project) {
-            return;
-        }
-        let Some(entry) = panes.kept.get(&project_key(&project)) else {
-            return;
-        };
-        let Some(mut split) = store::split_from_json(entry, project_folder(&project)) else {
-            return;
-        };
-        // Sizes made for the panes as kept; a pane gone since makes them equal.
-        let shares = store::shares_from_json(entry)
-            .and_then(|kept| PaneShares::from_per_mille(split.direction, split.panes.len(), &kept));
-        if !split.prune(keys) {
-            return;
-        }
-        if let Some(active) = active {
-            split.follow_active(keys, active);
-        }
-        let before = self.canvas_bounds();
-        self.ui_state.document_tiling = Some(split.direction);
-        let panes = &mut self.ui_state.workspace_layouts.panes;
-        panes.restored.insert(project);
-        panes.split = Some(split);
-        panes.shares = shares;
-        self.follow_main_canvas_resize(before);
+        restore_kept_panes(self, keys, active)
     }
 
     /// Keep the split for the active tab's project, or forget the kept one
@@ -362,51 +190,12 @@ impl Signex {
     /// no project and keeps nothing; forgetting what was never kept writes
     /// nothing.
     pub(crate) fn keep_document_panes(&mut self) -> Task<Message> {
-        let Some(project) = self.active_project_file() else {
-            return Task::none();
-        };
-        let key = project_key(&project);
-        let folder = project_folder(&project).to_path_buf();
-        let panes = &mut self.ui_state.workspace_layouts.panes;
-        panes.restored.insert(project);
-        match &panes.split {
-            Some(split) => {
-                let shares = panes
-                    .shares
-                    .as_ref()
-                    .filter(|s| !s.for_view(split.direction, split.panes.len()).is_empty())
-                    .map(PaneShares::per_mille);
-                let entry = store::split_to_json(split, &folder, panes.kept.get(&key));
-                let entry = store::with_shares(entry, shares.as_deref());
-                panes.kept.insert(key, entry);
-            }
-            None => {
-                if panes.kept.remove(&key).is_none() {
-                    return Task::none();
-                }
-            }
-        }
-        let value = store::kept_to_json(&panes.kept);
-        let sink = Arc::clone(&panes.store);
-        crate::fonts::background_pref_merge(
-            store::PREFS_KEY,
-            move || sink.write(&value),
-            |result| Message::Window(WindowMsg::Pane(PaneMsg::Kept(result))),
-        )
+        keep_document_panes(self)
     }
 
     /// The kept panes' write finished; a failure is said in Messages.
     pub(crate) fn document_panes_kept(&mut self, result: Result<(), String>) -> Task<Message> {
-        if let Err(why) = result {
-            let line = t!(
-                self.ui_state.i18n,
-                ids::WORKSPACE_LAYOUTS_PANES_NOT_KEPT,
-                "why" => why
-            );
-            log_error_line(line.into_string());
-            self.sync_diagnostics_panel_ctx();
-        }
-        Task::none()
+        document_panes_kept(self, result)
     }
 
     /// The split ends by the user's hand (Untile, or Tile's one pane per
@@ -414,26 +203,324 @@ impl Signex {
     /// tiles again, and the project forgets the split. `Task::none()` when
     /// there was no split.
     pub(crate) fn forget_document_split(&mut self) -> Task<Message> {
-        let panes = &mut self.ui_state.workspace_layouts.panes;
-        panes.shares = None;
-        if panes.split.take().is_none() {
-            return Task::none();
-        }
-        self.ui_state.document_tiling = None;
-        self.keep_document_panes()
+        forget_document_split(self)
     }
 
     /// A press on shown pane `pane`: it takes the focus. With a split this
     /// is the pane, not the tab, so the two views of one document each
     /// take it. The tab it draws, to make active.
     pub(crate) fn focus_split_pane(&mut self, pane: usize) -> Option<usize> {
-        let (docked, keys) = self.docked_pane_tabs();
-        let active = self.document_state.active_tab;
-        let at = docked.iter().position(|&tab| tab == active)?;
-        let split = self.ui_state.workspace_layouts.panes.split.as_mut()?;
-        let target = split.focus(&keys, pane, at)?;
-        docked.get(target).copied()
+        focus_split_pane(self, pane)
     }
+}
+
+fn docked_pane_tabs(app: &Signex) -> (Vec<usize>, Vec<PaneTab>) {
+    let tabs = &app.document_state.tabs;
+    app.docked_tab_indices()
+        .into_iter()
+        .filter_map(|index| tabs.get(index).map(|tab| (index, pane_tab(tab))))
+        .unzip()
+}
+
+fn active_pane_tab(app: &Signex) -> Option<PaneTab> {
+    let active = app.document_state.active_tab;
+    app.document_state.tabs.get(active).map(pane_tab)
+}
+
+fn active_project_file(app: &Signex) -> Option<PathBuf> {
+    let tab = app.document_state.tabs.get(app.document_state.active_tab)?;
+    let project = app.document_state.project_by_id(tab.project_id?)?;
+    Some(project.path.clone())
+}
+
+fn tiled_pane_view(app: &Signex) -> Option<TiledPanes> {
+    let layout = app.ui_state.document_tiling?;
+    let active = app.document_state.active_tab;
+    let Some(split) = app.ui_state.workspace_layouts.panes.split.as_ref() else {
+        let tabs = app.docked_tab_indices();
+        let focused = tabs.iter().position(|&tab| tab == active)?;
+        return (tabs.len() >= 2).then(|| TiledPanes {
+            layout,
+            ids: vec![None; tabs.len()],
+            tabs,
+            focused,
+            focused_id: None,
+        });
+    };
+    let (docked, keys) = app.docked_pane_tabs();
+    let at = docked.iter().position(|&tab| tab == active)?;
+    let shown = split.resolve(&keys);
+    if shown.len() < 2 {
+        return None;
+    }
+    let focused = split.focused_of(&shown, at)?;
+    let tabs = split
+        .drawn_tabs(&keys, &shown, focused, at)
+        .into_iter()
+        .map(|position| docked[position])
+        .collect();
+    Some(TiledPanes {
+        layout: split.direction,
+        tabs,
+        focused,
+        focused_id: split.id_of(shown[focused].pane),
+        ids: shown.iter().map(|pane| split.id_of(pane.pane)).collect(),
+    })
+}
+
+fn pane_tab_lists(app: &Signex) -> Vec<Vec<usize>> {
+    let Some(view) = app.tiled_pane_view() else {
+        return Vec::new();
+    };
+    let Some(split) = app.ui_state.workspace_layouts.panes.split.as_ref() else {
+        return view.tabs.iter().map(|&tab| vec![tab]).collect();
+    };
+    let (docked, keys) = app.docked_pane_tabs();
+    split
+        .resolve(&keys)
+        .into_iter()
+        .map(|pane| {
+            pane.tabs
+                .into_iter()
+                .filter_map(|at| docked.get(at).copied())
+                .collect()
+        })
+        .collect()
+}
+
+fn pane_drop_target(app: &Signex) -> Option<(usize, DropEdge)> {
+    let (tab, ox, oy) = app.ui_state.tab_dragging?;
+    let (mx, my) = app.interaction_state.last_mouse_pos;
+    let threshold = crate::app::view::TAB_DRAG_THRESHOLD_PX;
+    if (mx - ox).powi(2) + (my - oy).powi(2) <= threshold * threshold {
+        return None;
+    }
+    if !app.docked_tab_indices().contains(&tab) {
+        return None;
+    }
+    let area = app.document_area_in(None);
+    let target = drop_target((area.x, area.y, area.width, area.height), (mx, my))?;
+    let DropTarget::Edge(edge) = target else {
+        return None;
+    };
+    let refused = app
+        .ui_state
+        .workspace_layouts
+        .panes
+        .split
+        .as_ref()
+        .is_some_and(|split| split.direction != edge.direction() || split.panes.len() >= MAX_PANES);
+    (!refused).then_some((tab, edge))
+}
+
+fn split_document_pane(
+    app: &mut Signex,
+    tab: usize,
+    edge: DropEdge,
+    second_view: bool,
+) -> Result<(), SplitRefusal> {
+    let (docked, keys) = app.docked_pane_tabs();
+    if !docked.contains(&tab) {
+        return Err(SplitRefusal::NotDocked);
+    }
+    let before = app.canvas_bounds();
+    let key = app
+        .document_state
+        .tabs
+        .get(tab)
+        .map(pane_tab)
+        .ok_or(SplitRefusal::NotDocked)?;
+    let active = app.active_pane_tab().unwrap_or_else(|| key.clone());
+    let panes = &mut app.ui_state.workspace_layouts.panes;
+    let split = match panes.split.take() {
+        Some(mut split) => {
+            let added = split.add(&keys, &key, edge, second_view);
+            panes.split = Some(split);
+            added?;
+            panes.split.take()
+        }
+        None => Some(PaneSplit::first(&keys, &key, &active, edge, second_view)?),
+    };
+    let direction = split.as_ref().map_or(edge.direction(), |s| s.direction);
+    app.ui_state.workspace_layouts.panes.split = split;
+    app.ui_state.document_tiling = Some(direction);
+    if tab == app.document_state.active_tab {
+        app.settle_document_tiling();
+    } else {
+        app.park_active_schematic_session();
+        app.document_state.active_tab = tab;
+        app.sync_active_tab();
+    }
+    app.follow_main_canvas_resize(before);
+    Ok(())
+}
+
+fn split_active_document_pane(
+    app: &mut Signex,
+    edge: DropEdge,
+    second_view: bool,
+) -> Task<Message> {
+    let tab = app.document_state.active_tab;
+    app.split_and_keep(tab, edge, second_view)
+        .unwrap_or_else(|why| app.say_split_refused(why))
+}
+
+fn split_and_keep(
+    app: &mut Signex,
+    tab: usize,
+    edge: DropEdge,
+    second_view: bool,
+) -> Result<Task<Message>, SplitRefusal> {
+    app.split_document_pane(tab, edge, second_view)?;
+    Ok(app.keep_document_panes())
+}
+
+fn say_split_refused(app: &mut Signex, why: SplitRefusal) -> Task<Message> {
+    let line = t!(app.ui_state.i18n, refusal_line(why));
+    log_warning(line.into_string());
+    app.sync_diagnostics_panel_ctx();
+    Task::none()
+}
+
+fn pane_drop_on_release(
+    app: &Signex,
+    released_in: iced::window::Id,
+) -> Option<(usize, DropEdge, bool)> {
+    if app.ui_state.main_window_id != Some(released_in) {
+        return None;
+    }
+    let (tab, edge) = app.pane_drop_target()?;
+    let second_view = app.ui_state.workspace_layouts.panes.second_view_held;
+    Some((tab, edge, second_view))
+}
+
+fn drop_tab_on_pane_edge(
+    app: &mut Signex,
+    (tab, edge, second_view): (usize, DropEdge, bool),
+) -> Task<Message> {
+    app.split_and_keep(tab, edge, second_view)
+        .unwrap_or_else(|why| app.say_split_refused(why))
+}
+
+fn settle_document_panes(app: &mut Signex) -> bool {
+    let (_, keys) = app.docked_pane_tabs();
+    let active = app.active_pane_tab();
+    let panes = &mut app.ui_state.workspace_layouts.panes;
+    if let Some(split) = panes.split.as_mut() {
+        if split.prune(&keys) {
+            if let Some(active) = &active {
+                split.follow_active(&keys, active);
+            }
+            return true;
+        }
+        // Closing down to one pane ends the split; what is kept for
+        // the project stays, so a reopened project gets it back.
+        panes.split = None;
+        app.ui_state.document_tiling = None;
+        return false;
+    }
+    if app.ui_state.document_tiling.is_none() {
+        app.restore_kept_panes(&keys, active.as_ref());
+    }
+    app.ui_state.workspace_layouts.panes.split.is_some()
+}
+
+fn restore_kept_panes(app: &mut Signex, keys: &[PaneTab], active: Option<&PaneTab>) {
+    let Some(project) = app.active_project_file() else {
+        return;
+    };
+    let panes = &app.ui_state.workspace_layouts.panes;
+    if panes.restored.contains(&project) {
+        return;
+    }
+    let Some(entry) = panes.kept.get(&project_key(&project)) else {
+        return;
+    };
+    let Some(mut split) = store::split_from_json(entry, project_folder(&project)) else {
+        return;
+    };
+    // Sizes made for the panes as kept; a pane gone since makes them equal.
+    let shares = store::shares_from_json(entry)
+        .and_then(|kept| PaneShares::from_per_mille(split.direction, split.panes.len(), &kept));
+    if !split.prune(keys) {
+        return;
+    }
+    if let Some(active) = active {
+        split.follow_active(keys, active);
+    }
+    let before = app.canvas_bounds();
+    app.ui_state.document_tiling = Some(split.direction);
+    let panes = &mut app.ui_state.workspace_layouts.panes;
+    panes.restored.insert(project);
+    panes.split = Some(split);
+    panes.shares = shares;
+    app.follow_main_canvas_resize(before);
+}
+
+fn keep_document_panes(app: &mut Signex) -> Task<Message> {
+    let Some(project) = app.active_project_file() else {
+        return Task::none();
+    };
+    let key = project_key(&project);
+    let folder = project_folder(&project).to_path_buf();
+    let panes = &mut app.ui_state.workspace_layouts.panes;
+    panes.restored.insert(project);
+    match &panes.split {
+        Some(split) => {
+            let shares = panes
+                .shares
+                .as_ref()
+                .filter(|s| !s.for_view(split.direction, split.panes.len()).is_empty())
+                .map(PaneShares::per_mille);
+            let entry = store::split_to_json(split, &folder, panes.kept.get(&key));
+            let entry = store::with_shares(entry, shares.as_deref());
+            panes.kept.insert(key, entry);
+        }
+        None => {
+            if panes.kept.remove(&key).is_none() {
+                return Task::none();
+            }
+        }
+    }
+    let value = store::kept_to_json(&panes.kept);
+    let sink = Arc::clone(&panes.store);
+    crate::fonts::background_pref_merge(
+        store::PREFS_KEY,
+        move || sink.write(&value),
+        |result| Message::Window(WindowMsg::Pane(PaneMsg::Kept(result))),
+    )
+}
+
+fn document_panes_kept(app: &mut Signex, result: Result<(), String>) -> Task<Message> {
+    if let Err(why) = result {
+        let line = t!(
+            app.ui_state.i18n,
+            ids::WORKSPACE_LAYOUTS_PANES_NOT_KEPT,
+            "why" => why
+        );
+        log_error_line(line.into_string());
+        app.sync_diagnostics_panel_ctx();
+    }
+    Task::none()
+}
+
+fn forget_document_split(app: &mut Signex) -> Task<Message> {
+    let panes = &mut app.ui_state.workspace_layouts.panes;
+    panes.shares = None;
+    if panes.split.take().is_none() {
+        return Task::none();
+    }
+    app.ui_state.document_tiling = None;
+    app.keep_document_panes()
+}
+
+fn focus_split_pane(app: &mut Signex, pane: usize) -> Option<usize> {
+    let (docked, keys) = app.docked_pane_tabs();
+    let active = app.document_state.active_tab;
+    let at = docked.iter().position(|&tab| tab == active)?;
+    let split = app.ui_state.workspace_layouts.panes.split.as_mut()?;
+    let target = split.focus(&keys, pane, at)?;
+    docked.get(target).copied()
 }
 
 /// The key a project's split is kept under: its project file.

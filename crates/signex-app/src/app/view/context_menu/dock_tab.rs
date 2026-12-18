@@ -114,20 +114,7 @@ impl Signex {
     /// The open dock tab or title-bar ⋯ menu, or an empty element when none
     /// is open.
     pub(in crate::app::view) fn view_dock_tab_context_menu(&self) -> Element<'_, Message> {
-        let Some(menu) = self.document_view.dock.tab_menu else {
-            return iced::widget::Space::new().boxed();
-        };
-        let panel_ctx = &self.document_view.panel_ctx;
-        let i18n = &self.ui_state.i18n;
-        let tid = self.ui_state.effective_theme_id();
-        let entries = match menu.rows {
-            DockMenuRows::Tab(position) => dock_tab_menu_entries(i18n, tid, position),
-            DockMenuRows::Title => {
-                let facts = self.title_menu_facts(menu.kind, menu.window);
-                title_menu_entries(i18n, tid, menu.kind, &facts)
-            }
-        };
-        super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
+        view_dock_tab_context_menu(self)
     }
 
     /// [`TitleMenuFacts`] of `kind` in `window` (`None`: the main window):
@@ -139,30 +126,55 @@ impl Signex {
         kind: PanelKind,
         window: Option<iced::window::Id>,
     ) -> TitleMenuFacts {
-        use crate::panels::compiled_design::CompiledStatus;
-        let ctx = window.map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
-        let (command, applies, can_fold) = match kind {
-            PanelKind::CompiledDesign => {
-                let status = ctx.compiled_design.panel.status;
-                (
-                    "compile_project",
-                    status != CompiledStatus::NoProject,
-                    status == CompiledStatus::Ready,
-                )
-            }
-            PanelKind::Unions => (
-                "create_union",
-                ctx.unions.has_sheet && ctx.unions.can_create,
-                ctx.unions.groups.iter().any(|g| g.title.is_some()),
-            ),
-            _ => return TitleMenuFacts::default(),
-        };
-        let allowed = crate::keymap::AppCommandId::new(command)
-            .is_ok_and(|id| crate::app::command::is_enabled(&id, &self.command_context(window)));
-        TitleMenuFacts {
-            command_live: applies && allowed,
-            can_fold,
-            hint: self.keymap_shortcut_label(command),
+        title_menu_facts(self, kind, window)
+    }
+}
+
+fn view_dock_tab_context_menu(app: &Signex) -> Element<'_, Message> {
+    let Some(menu) = app.document_view.dock.tab_menu else {
+        return iced::widget::Space::new().boxed();
+    };
+    let panel_ctx = &app.document_view.panel_ctx;
+    let i18n = &app.ui_state.i18n;
+    let tid = app.ui_state.effective_theme_id();
+    let entries = match menu.rows {
+        DockMenuRows::Tab(position) => dock_tab_menu_entries(i18n, tid, position),
+        DockMenuRows::Title => {
+            let facts = app.title_menu_facts(menu.kind, menu.window);
+            title_menu_entries(i18n, tid, menu.kind, &facts)
         }
+    };
+    super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
+}
+
+fn title_menu_facts(
+    app: &Signex,
+    kind: PanelKind,
+    window: Option<iced::window::Id>,
+) -> TitleMenuFacts {
+    use crate::panels::compiled_design::CompiledStatus;
+    let ctx = window.map_or(&app.document_view.panel_ctx, |w| app.panel_ctx_for(w));
+    let (command, applies, can_fold) = match kind {
+        PanelKind::CompiledDesign => {
+            let status = ctx.compiled_design.panel.status;
+            (
+                "compile_project",
+                status != CompiledStatus::NoProject,
+                status == CompiledStatus::Ready,
+            )
+        }
+        PanelKind::Unions => (
+            "create_union",
+            ctx.unions.has_sheet && ctx.unions.can_create,
+            ctx.unions.groups.iter().any(|g| g.title.is_some()),
+        ),
+        _ => return TitleMenuFacts::default(),
+    };
+    let allowed = crate::keymap::AppCommandId::new(command)
+        .is_ok_and(|id| crate::app::command::is_enabled(&id, &app.command_context(window)));
+    TitleMenuFacts {
+        command_live: applies && allowed,
+        can_fold,
+        hint: app.keymap_shortcut_label(command),
     }
 }

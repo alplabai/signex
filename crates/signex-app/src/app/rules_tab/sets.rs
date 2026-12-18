@@ -54,26 +54,7 @@ impl Signex {
         set: NamedRuleSet,
         text: String,
     ) -> Result<(), String> {
-        let old = before.map(written).unwrap_or_default();
-        let new = written(&set);
-        let dropped: Vec<String> = old.symmetric_difference(&new).cloned().collect();
-        let now = signex_drc_dsl::table::table(&text);
-        self.commit_drc_section(id, |drc| {
-            let was = signex_drc_dsl::table::table(drc.dsl.as_deref().unwrap_or_default());
-            let severity = |rows: &signex_drc_dsl::table::RuleTable, rule: &str| {
-                rows.row(rule).map(|row| row.severity)
-            };
-            for rule in old.intersection(&new) {
-                if severity(&was, rule) != severity(&now, rule) {
-                    signex_drc::follow_written_rule_edit(drc, WrittenRuleEdit::SeveritySet(rule));
-                }
-            }
-            for rule in &dropped {
-                signex_drc::follow_written_rule_edit(drc, WrittenRuleEdit::Dropped(rule));
-            }
-            drc.dsl = (!text.trim().is_empty()).then_some(text);
-            drc.sets.insert(name.to_string(), set);
-        })
+        commit_set(self, id, name, before, set, text)
     }
 
     /// A new set `name` of `values` (`min_clearance=0.8mm, ...`), applied
@@ -85,20 +66,7 @@ impl Signex {
         values: &str,
         severity: Option<&str>,
     ) -> Result<NamedRuleSet, String> {
-        let name = name.trim();
-        if !sets::is_set_name(name) {
-            return Err("a set name is letters, digits and _, not starting with a digit".into());
-        }
-        let drc = self
-            .rules_drc_of(id)
-            .ok_or("the project is no longer open")?;
-        if drc.sets.contains_key(name) {
-            return Err(format!("a constraint set called '{name}' already exists"));
-        }
-        let set = sets::new_set(values, severity).map_err(|e| edit_refusal(&e))?;
-        let text = drc.dsl.clone().unwrap_or_default();
-        self.commit_set(id, name, None, set.clone(), text)?;
-        Ok(set)
+        create_rule_set(self, id, name, values, severity)
     }
 
     /// Give set `name` new limits and severity: every rule it wrote follows.
@@ -109,23 +77,7 @@ impl Signex {
         values: &str,
         severity: Option<&str>,
     ) -> Result<NamedRuleSet, String> {
-        let drc = self
-            .rules_drc_of(id)
-            .ok_or("the project is no longer open")?;
-        let held = drc
-            .sets
-            .get(name)
-            .ok_or_else(|| format!("no constraint set is called '{name}'"))?;
-        let mut fresh = sets::new_set(values, severity).map_err(|e| edit_refusal(&e))?;
-        // No severity given keeps the set's own.
-        if severity.is_none_or(|s| s.trim().is_empty()) {
-            fresh.severity = held.severity.clone();
-        }
-        let src = drc.dsl.clone().unwrap_or_default();
-        let (text, set) = sets::sync_set(&src, name, &sets::redefined(held, fresh))
-            .map_err(|e| edit_refusal(&e))?;
-        self.commit_set(id, name, Some(held), set.clone(), text)?;
-        Ok(set)
+        redefine_rule_set(self, id, name, values, severity)
     }
 
     /// Apply set `name` to `scope` (`class == "HV"`): one rule per kind it
@@ -136,18 +88,106 @@ impl Signex {
         name: &str,
         scope: &str,
     ) -> Result<NamedRuleSet, String> {
-        let drc = self
-            .rules_drc_of(id)
-            .ok_or("the project is no longer open")?;
-        let held = drc
-            .sets
-            .get(name)
-            .ok_or_else(|| format!("no constraint set is called '{name}'"))?;
-        let src = drc.dsl.clone().unwrap_or_default();
-        let (text, set) = sets::apply_set(&src, name, held, scope).map_err(|e| edit_refusal(&e))?;
-        self.commit_set(id, name, Some(held), set.clone(), text)?;
-        Ok(set)
+        apply_rule_set(self, id, name, scope)
     }
+}
+
+fn commit_set(
+    app: &mut Signex,
+    id: ProjectId,
+    name: &str,
+    before: Option<&NamedRuleSet>,
+    set: NamedRuleSet,
+    text: String,
+) -> Result<(), String> {
+    let old = before.map(written).unwrap_or_default();
+    let new = written(&set);
+    let dropped: Vec<String> = old.symmetric_difference(&new).cloned().collect();
+    let now = signex_drc_dsl::table::table(&text);
+    app.commit_drc_section(id, |drc| {
+        let was = signex_drc_dsl::table::table(drc.dsl.as_deref().unwrap_or_default());
+        let severity = |rows: &signex_drc_dsl::table::RuleTable, rule: &str| {
+            rows.row(rule).map(|row| row.severity)
+        };
+        for rule in old.intersection(&new) {
+            if severity(&was, rule) != severity(&now, rule) {
+                signex_drc::follow_written_rule_edit(drc, WrittenRuleEdit::SeveritySet(rule));
+            }
+        }
+        for rule in &dropped {
+            signex_drc::follow_written_rule_edit(drc, WrittenRuleEdit::Dropped(rule));
+        }
+        drc.dsl = (!text.trim().is_empty()).then_some(text);
+        drc.sets.insert(name.to_string(), set);
+    })
+}
+
+fn create_rule_set(
+    app: &mut Signex,
+    id: ProjectId,
+    name: &str,
+    values: &str,
+    severity: Option<&str>,
+) -> Result<NamedRuleSet, String> {
+    let name = name.trim();
+    if !sets::is_set_name(name) {
+        return Err("a set name is letters, digits and _, not starting with a digit".into());
+    }
+    let drc = app
+        .rules_drc_of(id)
+        .ok_or("the project is no longer open")?;
+    if drc.sets.contains_key(name) {
+        return Err(format!("a constraint set called '{name}' already exists"));
+    }
+    let set = sets::new_set(values, severity).map_err(|e| edit_refusal(&e))?;
+    let text = drc.dsl.clone().unwrap_or_default();
+    app.commit_set(id, name, None, set.clone(), text)?;
+    Ok(set)
+}
+
+fn redefine_rule_set(
+    app: &mut Signex,
+    id: ProjectId,
+    name: &str,
+    values: &str,
+    severity: Option<&str>,
+) -> Result<NamedRuleSet, String> {
+    let drc = app
+        .rules_drc_of(id)
+        .ok_or("the project is no longer open")?;
+    let held = drc
+        .sets
+        .get(name)
+        .ok_or_else(|| format!("no constraint set is called '{name}'"))?;
+    let mut fresh = sets::new_set(values, severity).map_err(|e| edit_refusal(&e))?;
+    // No severity given keeps the set's own.
+    if severity.is_none_or(|s| s.trim().is_empty()) {
+        fresh.severity = held.severity.clone();
+    }
+    let src = drc.dsl.clone().unwrap_or_default();
+    let (text, set) =
+        sets::sync_set(&src, name, &sets::redefined(held, fresh)).map_err(|e| edit_refusal(&e))?;
+    app.commit_set(id, name, Some(held), set.clone(), text)?;
+    Ok(set)
+}
+
+fn apply_rule_set(
+    app: &mut Signex,
+    id: ProjectId,
+    name: &str,
+    scope: &str,
+) -> Result<NamedRuleSet, String> {
+    let drc = app
+        .rules_drc_of(id)
+        .ok_or("the project is no longer open")?;
+    let held = drc
+        .sets
+        .get(name)
+        .ok_or_else(|| format!("no constraint set is called '{name}'"))?;
+    let src = drc.dsl.clone().unwrap_or_default();
+    let (text, set) = sets::apply_set(&src, name, held, scope).map_err(|e| edit_refusal(&e))?;
+    app.commit_set(id, name, Some(held), set.clone(), text)?;
+    Ok(set)
 }
 
 /// `rules_set_create {document, name, values, severity?}`.

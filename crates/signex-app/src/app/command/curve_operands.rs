@@ -80,19 +80,26 @@ impl Signex {
     /// Place `shape` with the project's shape width and fill, answering with
     /// its id and kind; refused when it has no visible size or no sweep.
     fn place_curve_from_operands(&mut self, shape: CurveShape) -> Result<CommandOutcome, String> {
-        if shape.is_degenerate() {
-            return Err(format!(
-                "the {} has no visible size or sweeps no angle",
-                shape.kind_name().replace('_', " ")
-            ));
-        }
-        let (width, fill) = default_shape(&self.document_state);
-        let id = self
-            .place_curve_at(shape, width, fill)
-            .ok_or_else(|| "nothing was placed".to_string())?;
-        Ok(CommandOutcome::Answered(json!({
-            "id": id.to_string(),
-            "kind": shape.kind_name(),
-        })))
+        place_curve_from_operands(self, shape)
     }
+}
+
+fn place_curve_from_operands(
+    app: &mut Signex,
+    shape: CurveShape,
+) -> Result<CommandOutcome, String> {
+    if shape.is_degenerate() {
+        return Err(format!(
+            "the {} has no visible size or sweeps no angle",
+            shape.kind_name().replace('_', " ")
+        ));
+    }
+    let (width, fill) = default_shape(&app.document_state);
+    let id = app
+        .place_curve_at(shape, width, fill)
+        .ok_or_else(|| "nothing was placed".to_string())?;
+    Ok(CommandOutcome::Answered(json!({
+        "id": id.to_string(),
+        "kind": shape.kind_name(),
+    })))
 }

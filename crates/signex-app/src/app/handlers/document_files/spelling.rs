@@ -23,41 +23,20 @@ impl Signex {
     /// or board already holds for the file `path` names, `path` itself when that is
     /// the held spelling, `None` when no document holds the file.
     pub(crate) fn held_spelling(&self, path: &Path) -> Option<PathBuf> {
-        let fold = self.identity_fold_for(path);
-        let key = path_key_with(path, fold);
-        let document_state = &self.document_state;
-        let parked_dirty = document_state
-            .engines
-            .keys()
-            .filter(|held| document_state.is_document_dirty(held));
-        document_state
-            .tabs
-            .iter()
-            .map(|tab| &tab.path)
-            .chain(document_state.pending_opens.paths())
-            // A restore still running (even a cancelled one) holds its file's
-            // spelling too, so a reopen under another spelling meets the same
-            // save refusal.
-            .chain(document_state.pending_restores.paths())
-            .chain(parked_dirty)
-            // A board parked when its dirty tab closed holds its file too.
-            .chain(document_state.parked_pcb_boards.keys())
-            .find(|held| path_key_with(held, fold) == key)
-            .cloned()
+        held_spelling(self, path)
     }
 
     /// `path` re-spelled as the document that already holds the file, or
     /// unchanged when none does. The first call of every open route.
     pub(crate) fn resolve_held_spelling(&self, path: PathBuf) -> PathBuf {
-        self.held_spelling(&path).unwrap_or(path)
+        resolve_held_spelling(self, path)
     }
 
     /// Whether `to` names the file the document at `from` already is, under
     /// the identity rule open and Ctrl+S use (case, NFC / NFD, `.` and `..`).
     /// Folds while the directory's rule is undecided, as open does.
     pub(crate) fn is_same_document_file(&self, from: &Path, to: &Path) -> bool {
-        let fold = self.identity_fold_for(from);
-        path_key_with(from, fold) == path_key_with(to, fold)
+        is_same_document_file(self, from, to)
     }
 
     /// Whether File ▸ Save As of the document at `from` onto `to` is a save
@@ -67,12 +46,7 @@ impl Signex {
     /// or the #3197 merge, never the replacing write, so another spelling of
     /// the file can never replace another program's change to it.
     pub(crate) fn is_save_as_onto_own_file(&self, from: &Path, to: &Path) -> bool {
-        let every_spelling = crate::app::state::scope::CaseFold {
-            fold_case: true,
-            normalize_unicode: true,
-            ..crate::app::state::scope::CaseFold::host_default()
-        };
-        from == to || path_key_with(from, every_spelling) == path_key_with(to, every_spelling)
+        is_save_as_onto_own_file(self, from, to)
     }
 
     /// Settle an open request against the documents already held. A path that
@@ -81,34 +55,84 @@ impl Signex {
     /// parked (and marked in flight so a repeat open is blocked) until the
     /// probe answers, then opened again by `handle_dir_case_probed`.
     pub(crate) fn gate_open(&mut self, path: PathBuf) -> OpenGate {
-        let probe = self.probe_dir_case_if_unknown(&path);
-        if self.document_state.dir_case.is_deferred_open(&path) {
-            return OpenGate::Deferred(probe);
-        }
-        let Some(held) = self.held_spelling(&path) else {
-            return OpenGate::Proceed { path, probe };
-        };
-        if held == path || self.identity_answer(&path).is_some() {
-            return OpenGate::Proceed { path: held, probe };
-        }
-        self.document_state.pending_opens.insert(path.clone());
-        self.document_state.dir_case.defer_open(path);
-        OpenGate::Deferred(probe)
+        gate_open(self, path)
     }
 
     /// [`Self::resolve_held_spelling`] for a route that cannot wait for the
     /// probe: while the directory's rule is unknown it folds, and says so once.
     pub(crate) fn resolve_held_spelling_now(&mut self, path: PathBuf) -> PathBuf {
-        let held = self.resolve_held_spelling(path.clone());
-        if held != path
-            && self.identity_answer(&path).is_none()
-            && let Some(dir) = path.parent()
-            && self.document_state.dir_case.note_assumed_once(dir)
-        {
-            crate::diagnostics::log_info(assumed_fold_message(&path, &held));
-        }
-        held
+        resolve_held_spelling_now(self, path)
     }
+}
+
+fn held_spelling(app: &Signex, path: &Path) -> Option<PathBuf> {
+    let fold = app.identity_fold_for(path);
+    let key = path_key_with(path, fold);
+    let document_state = &app.document_state;
+    let parked_dirty = document_state
+        .engines
+        .keys()
+        .filter(|held| document_state.is_document_dirty(held));
+    document_state
+        .tabs
+        .iter()
+        .map(|tab| &tab.path)
+        .chain(document_state.pending_opens.paths())
+        // A restore still running (even a cancelled one) holds its file's
+        // spelling too, so a reopen under another spelling meets the same
+        // save refusal.
+        .chain(document_state.pending_restores.paths())
+        .chain(parked_dirty)
+        // A board parked when its dirty tab closed holds its file too.
+        .chain(document_state.parked_pcb_boards.keys())
+        .find(|held| path_key_with(held, fold) == key)
+        .cloned()
+}
+
+fn resolve_held_spelling(app: &Signex, path: PathBuf) -> PathBuf {
+    app.held_spelling(&path).unwrap_or(path)
+}
+
+fn is_same_document_file(app: &Signex, from: &Path, to: &Path) -> bool {
+    let fold = app.identity_fold_for(from);
+    path_key_with(from, fold) == path_key_with(to, fold)
+}
+
+fn is_save_as_onto_own_file(_app: &Signex, from: &Path, to: &Path) -> bool {
+    let every_spelling = crate::app::state::scope::CaseFold {
+        fold_case: true,
+        normalize_unicode: true,
+        ..crate::app::state::scope::CaseFold::host_default()
+    };
+    from == to || path_key_with(from, every_spelling) == path_key_with(to, every_spelling)
+}
+
+fn gate_open(app: &mut Signex, path: PathBuf) -> OpenGate {
+    let probe = app.probe_dir_case_if_unknown(&path);
+    if app.document_state.dir_case.is_deferred_open(&path) {
+        return OpenGate::Deferred(probe);
+    }
+    let Some(held) = app.held_spelling(&path) else {
+        return OpenGate::Proceed { path, probe };
+    };
+    if held == path || app.identity_answer(&path).is_some() {
+        return OpenGate::Proceed { path: held, probe };
+    }
+    app.document_state.pending_opens.insert(path.clone());
+    app.document_state.dir_case.defer_open(path);
+    OpenGate::Deferred(probe)
+}
+
+fn resolve_held_spelling_now(app: &mut Signex, path: PathBuf) -> PathBuf {
+    let held = app.resolve_held_spelling(path.clone());
+    if held != path
+        && app.identity_answer(&path).is_none()
+        && let Some(dir) = path.parent()
+        && app.document_state.dir_case.note_assumed_once(dir)
+    {
+        crate::diagnostics::log_info(assumed_fold_message(&path, &held));
+    }
+    held
 }
 
 /// What an open request does about the documents already held (#1447).

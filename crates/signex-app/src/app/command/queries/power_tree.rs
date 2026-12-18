@@ -20,22 +20,30 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
-        let id = match self.rules_project_named(args) {
-            Ok(id) => id,
-            Err(reason) => return refused(format!("`query_power_tree` {reason}")),
-        };
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return refused("`query_power_tree`: the project is no longer open".into());
-        };
-        let named = text_operand(args, "variant");
-        let variant = match crate::app::power_tree::power_tree_variant(project, named) {
-            Ok(variant) => variant,
-            Err(reason) => return refused(format!("`query_power_tree`: {reason}")),
-        };
-        let job = self.power_tree_job(project, variant);
-        let target = project.path.clone();
-        self.answer_off_thread(command, args, target, power_tree_unread, move || job.run())
+        query_power_tree(self, command, args)
     }
+}
+
+fn query_power_tree(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    let id = match app.rules_project_named(args) {
+        Ok(id) => id,
+        Err(reason) => return refused(format!("`query_power_tree` {reason}")),
+    };
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return refused("`query_power_tree`: the project is no longer open".into());
+    };
+    let named = text_operand(args, "variant");
+    let variant = match crate::app::power_tree::power_tree_variant(project, named) {
+        Ok(variant) => variant,
+        Err(reason) => return refused(format!("`query_power_tree`: {reason}")),
+    };
+    let job = app.power_tree_job(project, variant);
+    let target = project.path.clone();
+    app.answer_off_thread(command, args, target, power_tree_unread, move || job.run())
 }
 
 /// Why the run gave no power tree, as the tab words it.
