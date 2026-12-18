@@ -471,8 +471,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   on disk, and when the project does not list that library as
   project-local, an agent's save is refused with the reason in Messages.
   A person's save goes through, with a warning in Messages. The save
-  reads the ambient origin for this until SS-1 threads the subject into
-  saves. A footprint that is not open in a tab is not
+  reads the ambient origin for this when it is asked for, and a save
+  queued behind a running write of the file keeps it, until SS-1 threads
+  the subject into saves. A footprint that is not open in a tab is not
   opened for the request. Its project's lease and fence cover its writes and commits
   (ADR-0008 D11). A headless run reaches them all. The other library dialog commands
   take a file path or name no document, so they stay off the channel, as do

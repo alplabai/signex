@@ -52,7 +52,12 @@ impl ProjectLocalCheck {
 
 /// The check for a footprint save at `path` whose owning project is open;
 /// `None` for a symbol and for a footprint no open project owns.
-pub(super) fn project_local_check(app: &Signex, path: &Path) -> Option<ProjectLocalCheck> {
+/// `agent_asked` comes from the ask, read where the save was asked for.
+pub(super) fn project_local_check(
+    app: &Signex,
+    path: &Path,
+    agent_asked: bool,
+) -> Option<ProjectLocalCheck> {
     if !app.document_state.footprint_editors.contains_key(path) {
         return None;
     }
@@ -66,8 +71,6 @@ pub(super) fn project_local_check(app: &Signex, path: &Path) -> Option<ProjectLo
         project: project.data.name.clone(),
         listed,
         fold,
-        // The one ambient-origin read of the save path; SS-1 removes it when
-        // it threads the subject into saves (ADR-0008 D3).
-        by_agent: app.agent.origin.is_agent(),
+        by_agent: agent_asked,
     })
 }

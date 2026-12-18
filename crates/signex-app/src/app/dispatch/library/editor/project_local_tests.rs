@@ -149,3 +149,52 @@ fn a_listed_project_local_library_saves_for_an_agent_and_a_person() {
         assert!(!messages_name_unlisted(&app, &library), "agent: {agent}");
     }
 }
+
+/// The completion a container save task emits.
+fn completion(task: iced::Task<crate::app::Message>) -> crate::persist::PrimitiveSaveDone {
+    match outputs(task).pop() {
+        Some(crate::app::Message::File(crate::app::FileMsg::PrimitiveSaved(done))) => *done,
+        other => panic!("expected a container save completion, got {other:?}"),
+    }
+}
+
+/// An agent's save asked while the person's write of the file still runs is
+/// queued and runs after the agent's request returned: it is still the
+/// agent's, and refused.
+#[test]
+fn an_agent_save_queued_behind_a_running_write_is_refused_when_it_runs() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path, library) = project_with_library_footprint(dir.path(), false);
+    let running = app
+        .save_primitive_tab_explicitly(&path)
+        .expect("save starts");
+    let editor = (app.document_state.footprint_editors.get_mut(&path)).expect("editor");
+    editor.draft.file.footprints[0].description = "agent edit".into();
+    editor.mark_dirty();
+    app.document_state.mark_document_dirty(&path);
+
+    let queued = app
+        .with_origin(Origin::agent(Some(7)), |app| {
+            app.save_primitive_tab_at(&path)
+        })
+        .expect("queued, not refused");
+    assert_eq!(queued.units(), 0, "nothing starts yet");
+    let follow_up = app.handle_primitive_saved(completion(running));
+    assert_eq!(follow_up.units(), 1, "the agent's follow-up starts");
+    let settled = app.handle_primitive_saved(completion(follow_up));
+    land(&mut app, settled);
+
+    assert_eq!(
+        description_on_disk(&path),
+        "edited",
+        "only the person's save"
+    );
+    assert!(app.document_state.is_document_dirty(&path));
+    assert!(
+        (app.document_view.panel_ctx.diagnostics.iter()).any(|entry| {
+            entry.message.contains(&library) && entry.message.contains("an agent may not save")
+        }),
+        "the refusal must reach the Messages panel"
+    );
+}

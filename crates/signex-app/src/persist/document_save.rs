@@ -441,6 +441,18 @@ impl DocumentSaveJob {
     }
 }
 
+/// A save asked for while its file's write was running.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FollowUp {
+    /// The spelling that asked.
+    pub path: PathBuf,
+    /// The save generation of the editor that asked.
+    pub generation: u64,
+    /// Whether an agent asked (#3835): the follow-up runs after the agent's
+    /// request returned, so the ask carries it. Sticky once set.
+    pub agent_asked: bool,
+}
+
 /// UI-thread bookkeeping for document writes.
 pub struct DocumentSaves {
     sink: Arc<dyn DocumentSink>,
@@ -456,7 +468,7 @@ pub struct DocumentSaves {
     /// Saves asked for while their file's write was running, per ledger
     /// key: one follow-up per asking spelling (a sibling spelling may be a
     /// different file with its own editor), run when the write completes.
-    follow_ups: HashMap<String, Vec<(PathBuf, u64)>>,
+    follow_ups: HashMap<String, Vec<FollowUp>>,
     /// Spellings whose snapshot was skipped as superseded, per ledger key,
     /// until the last write under the key reports back.
     superseded: HashMap<String, Vec<PathBuf>>,
@@ -616,7 +628,7 @@ impl DocumentSaves {
     pub fn record_paths(&self) -> impl Iterator<Item = &Path> {
         self.failures
             .keys()
-            .chain(self.follow_ups.values().flatten().map(|(path, _)| path))
+            .chain(self.follow_ups.values().flatten().map(|ask| &ask.path))
             .chain(self.baselines.keys())
             .chain(self.real_paths.keys())
             .map(PathBuf::as_path)
@@ -699,15 +711,33 @@ impl DocumentSaves {
     /// Repeats by the same editor coalesce; `false` when one was already
     /// queued for that editor.
     pub fn queue_follow_up(&mut self, path: PathBuf, generation: u64) -> bool {
+        self.queue_follow_up_asked(path, generation, false)
+    }
+
+    /// [`Self::queue_follow_up`], noting whether an agent asked. An agent's
+    /// ask stays on the queued follow-up when a later ask coalesces into it,
+    /// so the follow-up never runs as the person's.
+    pub fn queue_follow_up_asked(
+        &mut self,
+        path: PathBuf,
+        generation: u64,
+        agent_asked: bool,
+    ) -> bool {
         let asked = self.follow_ups.entry(order_key(&path)).or_default();
-        match asked.iter_mut().find(|(asking, _)| *asking == path) {
-            Some((_, queued)) if *queued == generation => false,
-            Some((_, queued)) => {
-                *queued = generation;
-                true
+        match asked.iter_mut().find(|ask| ask.path == path) {
+            Some(queued) => {
+                let was_agent = queued.agent_asked;
+                queued.agent_asked |= agent_asked;
+                let changed = queued.generation != generation || was_agent != queued.agent_asked;
+                queued.generation = generation;
+                changed
             }
             None => {
-                asked.push((path, generation));
+                asked.push(FollowUp {
+                    path,
+                    generation,
+                    agent_asked,
+                });
                 true
             }
         }
@@ -716,6 +746,13 @@ impl DocumentSaves {
     /// Take every follow-up queued under `path`'s key: each asking spelling
     /// with the generation of the editor that asked, oldest ask first.
     pub fn take_follow_ups(&mut self, path: &Path) -> Vec<(PathBuf, u64)> {
+        (self.take_asked_follow_ups(path).into_iter())
+            .map(|ask| (ask.path, ask.generation))
+            .collect()
+    }
+
+    /// [`Self::take_follow_ups`] with whether an agent asked each one.
+    pub fn take_asked_follow_ups(&mut self, path: &Path) -> Vec<FollowUp> {
         self.follow_ups.remove(&order_key(path)).unwrap_or_default()
     }
 
@@ -724,7 +761,7 @@ impl DocumentSaves {
     pub fn discard_follow_up(&mut self, path: &Path) {
         let key = order_key(path);
         if let Some(asked) = self.follow_ups.get_mut(&key) {
-            asked.retain(|(asking, _)| asking != path);
+            asked.retain(|ask| ask.path != path);
             if asked.is_empty() {
                 self.follow_ups.remove(&key);
             }
@@ -736,7 +773,7 @@ impl DocumentSaves {
     pub fn forget_where(&mut self, gone: impl Fn(&Path) -> bool) {
         self.failures.retain(|path, _| !gone(path));
         for asked in self.follow_ups.values_mut() {
-            asked.retain(|(path, _)| !gone(path));
+            asked.retain(|ask| !gone(&ask.path));
         }
         self.follow_ups.retain(|_, asked| !asked.is_empty());
     }
