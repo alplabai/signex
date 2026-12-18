@@ -68,27 +68,7 @@ fn count(n: usize) -> u32 {
 impl Signex {
     /// Write every made file off the UI thread.
     pub(super) fn package_job_run(&mut self, run: u64) -> Task<Message> {
-        let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
-            return Task::none();
-        };
-        job.stage = RunStage::Packaging;
-        job.package = NodeState::Running;
-        let files = std::mem::take(&mut job.built);
-        let layout = job.layout.clone();
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || write_package(&layout, files)),
-            move |result| {
-                let result = result
-                    .map_err(|why| {
-                        Translatable::new(ids::OUTPUT_JOB_PACKAGE_UNFINISHED).arg("error", why)
-                    })
-                    .and_then(|packaged| packaged);
-                Message::from(RunMsg::Packaged {
-                    run,
-                    result: Arc::new(result),
-                })
-            },
-        )
+        package_job_run(self, run)
     }
 
     /// Package landed: the run is complete, or nothing was written.
@@ -97,73 +77,13 @@ impl Signex {
         run: u64,
         result: Result<Packaged, Translatable>,
     ) -> Task<Message> {
-        // The reason is kept in the run's history as text, in the language
-        // of the run.
-        let result = result.map_err(|why| why.render(&self.ui_state.i18n));
-        let warnings: Vec<String> = result.as_ref().map_or_else(
-            |_| Vec::new(),
-            |packaged| {
-                let i18n = &self.ui_state.i18n;
-                packaged
-                    .warnings
-                    .iter()
-                    .map(|why| why.render(i18n))
-                    .collect()
-            },
-        );
-        let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
-            return Task::none();
-        };
-        if job.stage != RunStage::Packaging {
-            return Task::none();
-        }
-        match result {
-            Ok(packaged) => {
-                job.package = NodeState::Done;
-                job.report.folder = packaged.folder.display().to_string();
-                job.report.outputs = packaged.outputs;
-                job.report.zip = packaged.zip;
-                job.report.removed = packaged.removed;
-                job.viewable = packaged.viewable;
-                job.report.warnings.extend(warnings);
-            }
-            Err(reason) => {
-                job.package = NodeState::Failed;
-                job.stopped = Some(Stopped {
-                    at: AT_PACKAGE.to_string(),
-                    reason,
-                });
-            }
-        }
-        self.end_job_run(run)
+        job_run_packaged(self, run, result)
     }
 
     /// The run ended, complete or stopped: time it, say so, keep it in the
     /// history (a run from the window) and answer its caller.
     pub(super) fn end_job_run(&mut self, run: u64) -> Task<Message> {
-        let Some(job) = self.output_jobs_mut().runs.get_mut(run) else {
-            return Task::none();
-        };
-        job.stage = RunStage::Done;
-        job.seconds = count(job.started_at.elapsed().as_secs() as usize);
-        let job_path = job.job.clone();
-        let waiting = job.waiting.take();
-        let trigger = job.trigger;
-        let record = record_of(job);
-        let written: Vec<String> = job.report.outputs.iter().map(|o| o.name.clone()).collect();
-        let result: Result<JobReport, String> = match &job.stopped {
-            None => Ok(job.report.clone()),
-            Some(stopped) => Err(stopped_text(&stopped.at, &stopped.reason)),
-        };
-        self.end_project_write(&job_path);
-        self.note_job_outputs_written(&job_path, &written);
-        self.show_run_end(&job_path, result.is_ok());
-        let mut tasks = Vec::new();
-        if waiting.is_none() && trigger != RunTrigger::Command {
-            tasks.push(self.record_job_run(&job_path, record));
-        }
-        tasks.push(self.say_run_ended(job_path, trigger, waiting, result));
-        Task::batch(tasks)
+        end_job_run(self, run)
     }
 
     /// A run that could not start: nothing was written.
@@ -174,7 +94,7 @@ impl Signex {
         waiting: Option<WaitingCommand>,
         reason: String,
     ) -> Task<Message> {
-        self.say_run_ended(job, trigger, waiting, Err(reason))
+        finish_unstarted_run(self, job, trigger, waiting, reason)
     }
 
     /// Messages, the notice card for a run the person started with no tab
@@ -186,35 +106,7 @@ impl Signex {
         waiting: Option<WaitingCommand>,
         result: Result<JobReport, String>,
     ) -> Task<Message> {
-        let by_person = matches!(trigger, RunTrigger::Manual | RunTrigger::Selected);
-        match &result {
-            Ok(report) => super::super::run::log_report(WHAT, report),
-            Err(reason) if waiting.is_none() && by_person && !self.has_output_job_tab(&job) => {
-                self.refuse_output_job(&job, reason);
-            }
-            Err(reason) => crate::diagnostics::log_warning(format!(
-                "{WHAT} {} wrote nothing: {reason}",
-                job.display()
-            )),
-        }
-        let Some(waiting) = waiting else {
-            return Task::none();
-        };
-        // Only a run that wrote its files reports them past a closed agent
-        // gate (#3700); a run that wrote nothing, unstarted ones included,
-        // is still turned away there.
-        match result {
-            Ok(report) => {
-                let outcome = CommandOutcome::Answered(
-                    serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
-                );
-                self.finish_written_command(waiting, &job, move |_| outcome)
-            }
-            Err(reason) => {
-                let outcome = super::super::operands::job_refusal(&job, reason);
-                self.finish_completed_command(waiting, &job, move |_| outcome)
-            }
-        }
+        say_run_ended(self, job, trigger, waiting, result)
     }
 
     /// Keep `record` in the history of `job`: in its open draft, and in the
@@ -224,37 +116,185 @@ impl Signex {
     /// after it writes the record: the file is written by one save at a
     /// time, so neither write reads as an outside change to the other.
     fn record_job_run(&mut self, job: &Path, record: RunRecord) -> Task<Message> {
-        // The job's run history is part of the document (ADR-0008 D7).
-        self.document_state.note_document_changed(job);
-        let dirty = self.document_state.is_document_dirty(job);
-        if let Some(draft) = self.document_state.output_jobs.get_mut(job) {
-            draft.record_run(record.clone());
-            if dirty {
-                return Task::none();
-            }
-            if let Some(slot) = self.output_jobs_mut().saves.get_mut(job)
-                && slot.in_flight
-            {
-                slot.again = true;
-                return Task::none();
-            }
-        }
-        self.output_jobs_mut().begin_recording(job);
-        let path = job.to_path_buf();
-        let reported = job.to_path_buf();
-        let lock = self.output_jobs().file_lock.clone();
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || {
-                append_run_record(&lock, &path, record).map_err(|e| e.to_string())
-            }),
-            move |result| {
-                Message::from(RunMsg::Recorded {
-                    job: reported,
-                    result: result
-                        .and_then(|written| written)
-                        .map(|write| (write.before, write.after)),
-                })
-            },
-        )
+        record_job_run(self, job, record)
     }
+}
+
+fn package_job_run(app: &mut Signex, run: u64) -> Task<Message> {
+    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
+        return Task::none();
+    };
+    job.stage = RunStage::Packaging;
+    job.package = NodeState::Running;
+    let files = std::mem::take(&mut job.built);
+    let layout = job.layout.clone();
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || write_package(&layout, files)),
+        move |result| {
+            let result = result
+                .map_err(|why| {
+                    Translatable::new(ids::OUTPUT_JOB_PACKAGE_UNFINISHED).arg("error", why)
+                })
+                .and_then(|packaged| packaged);
+            Message::from(RunMsg::Packaged {
+                run,
+                result: Arc::new(result),
+            })
+        },
+    )
+}
+
+fn job_run_packaged(
+    app: &mut Signex,
+    run: u64,
+    result: Result<Packaged, Translatable>,
+) -> Task<Message> {
+    // The reason is kept in the run's history as text, in the language
+    // of the run.
+    let result = result.map_err(|why| why.render(&app.ui_state.i18n));
+    let warnings: Vec<String> = result.as_ref().map_or_else(
+        |_| Vec::new(),
+        |packaged| {
+            let i18n = &app.ui_state.i18n;
+            packaged
+                .warnings
+                .iter()
+                .map(|why| why.render(i18n))
+                .collect()
+        },
+    );
+    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
+        return Task::none();
+    };
+    if job.stage != RunStage::Packaging {
+        return Task::none();
+    }
+    match result {
+        Ok(packaged) => {
+            job.package = NodeState::Done;
+            job.report.folder = packaged.folder.display().to_string();
+            job.report.outputs = packaged.outputs;
+            job.report.zip = packaged.zip;
+            job.report.removed = packaged.removed;
+            job.viewable = packaged.viewable;
+            job.report.warnings.extend(warnings);
+        }
+        Err(reason) => {
+            job.package = NodeState::Failed;
+            job.stopped = Some(Stopped {
+                at: AT_PACKAGE.to_string(),
+                reason,
+            });
+        }
+    }
+    app.end_job_run(run)
+}
+
+fn end_job_run(app: &mut Signex, run: u64) -> Task<Message> {
+    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
+        return Task::none();
+    };
+    job.stage = RunStage::Done;
+    job.seconds = count(job.started_at.elapsed().as_secs() as usize);
+    let job_path = job.job.clone();
+    let waiting = job.waiting.take();
+    let trigger = job.trigger;
+    let record = record_of(job);
+    let written: Vec<String> = job.report.outputs.iter().map(|o| o.name.clone()).collect();
+    let result: Result<JobReport, String> = match &job.stopped {
+        None => Ok(job.report.clone()),
+        Some(stopped) => Err(stopped_text(&stopped.at, &stopped.reason)),
+    };
+    app.end_project_write(&job_path);
+    app.note_job_outputs_written(&job_path, &written);
+    app.show_run_end(&job_path, result.is_ok());
+    let mut tasks = Vec::new();
+    if waiting.is_none() && trigger != RunTrigger::Command {
+        tasks.push(app.record_job_run(&job_path, record));
+    }
+    tasks.push(app.say_run_ended(job_path, trigger, waiting, result));
+    Task::batch(tasks)
+}
+
+fn finish_unstarted_run(
+    app: &mut Signex,
+    job: PathBuf,
+    trigger: RunTrigger,
+    waiting: Option<WaitingCommand>,
+    reason: String,
+) -> Task<Message> {
+    app.say_run_ended(job, trigger, waiting, Err(reason))
+}
+
+fn say_run_ended(
+    app: &mut Signex,
+    job: PathBuf,
+    trigger: RunTrigger,
+    waiting: Option<WaitingCommand>,
+    result: Result<JobReport, String>,
+) -> Task<Message> {
+    let by_person = matches!(trigger, RunTrigger::Manual | RunTrigger::Selected);
+    match &result {
+        Ok(report) => super::super::run::log_report(WHAT, report),
+        Err(reason) if waiting.is_none() && by_person && !app.has_output_job_tab(&job) => {
+            app.refuse_output_job(&job, reason);
+        }
+        Err(reason) => crate::diagnostics::log_warning(format!(
+            "{WHAT} {} wrote nothing: {reason}",
+            job.display()
+        )),
+    }
+    let Some(waiting) = waiting else {
+        return Task::none();
+    };
+    // Only a run that wrote its files reports them past a closed agent
+    // gate (#3700); a run that wrote nothing, unstarted ones included,
+    // is still turned away there.
+    match result {
+        Ok(report) => {
+            let outcome = CommandOutcome::Answered(
+                serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
+            );
+            app.finish_written_command(waiting, &job, move |_| outcome)
+        }
+        Err(reason) => {
+            let outcome = super::super::operands::job_refusal(&job, reason);
+            app.finish_completed_command(waiting, &job, move |_| outcome)
+        }
+    }
+}
+
+fn record_job_run(app: &mut Signex, job: &Path, record: RunRecord) -> Task<Message> {
+    // The job's run history is part of the document (ADR-0008 D7).
+    app.document_state.note_document_changed(job);
+    let dirty = app.document_state.is_document_dirty(job);
+    if let Some(draft) = app.document_state.output_jobs.get_mut(job) {
+        draft.record_run(record.clone());
+        if dirty {
+            return Task::none();
+        }
+        if let Some(slot) = app.output_jobs_mut().saves.get_mut(job)
+            && slot.in_flight
+        {
+            slot.again = true;
+            return Task::none();
+        }
+    }
+    app.output_jobs_mut().begin_recording(job);
+    let path = job.to_path_buf();
+    let reported = job.to_path_buf();
+    let lock = app.output_jobs().file_lock.clone();
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || {
+            append_run_record(&lock, &path, record).map_err(|e| e.to_string())
+        }),
+        move |result| {
+            Message::from(RunMsg::Recorded {
+                job: reported,
+                result: result
+                    .and_then(|written| written)
+                    .map(|write| (write.before, write.after)),
+            })
+        },
+    )
 }

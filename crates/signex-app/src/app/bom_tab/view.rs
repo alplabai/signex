@@ -114,46 +114,50 @@ impl Signex {
     /// The BOM Studio tab of `project_id`. Pure: reads the tab's state and
     /// the theme. A project that is gone reads as "No project open".
     pub(crate) fn view_bom_studio_tab(&self, project_id: ProjectId) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let style = DocTabShellStyle::from_tokens(tokens, TS.body);
-        let project = self.document_state.project_by_id(project_id);
-        let tab = self.document_view.bom_studio_tabs.get(&project_id);
-        // A tab opened from a `.snxbom` has no project behind it.
-        let is_snapshot = tab.is_some_and(|tab| tab.snapshot.is_some());
-        let (Some(tab), true) = (tab, project.is_some() || is_snapshot) else {
-            let nothing = Footer::new(t!(i18n, ids::BOM_STUDIO_FOOTER_NOTHING));
-            return DocTabShell::new(empty::no_project(tokens, i18n), style)
-                .footer(nothing)
-                .view();
-        };
-        let studio = Studio {
-            project_id,
-            tab,
-            tokens,
-            i18n,
-            variants: project
-                .map(|project| project.data.variant_definitions.as_slice())
-                .unwrap_or_default(),
-            // A snapshot tab has no project, so no approved lists.
-            alternates: project
-                .map(|project| project.data.bom_alternates.as_slice())
-                .unwrap_or_default(),
-        };
-        let body = Column::<Element<'_, Message>>::new()
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .push(toolbar::filter_row(&studio))
-            .push(super::edit::selection_bar(&studio))
-            .push(content(&studio));
-        // The row menu opens at the pointer, in window points.
-        let area = self.document_area_in(None);
-        let body = super::edit::layers(&studio, (area.x, area.y), body.boxed());
-        DocTabShell::new(body, style)
-            .toolbar(toolbar::top_row(&studio))
-            .footer(footer(&studio))
-            .view()
+        view_bom_studio_tab(self, project_id)
     }
+}
+
+fn view_bom_studio_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let style = DocTabShellStyle::from_tokens(tokens, TS.body);
+    let project = app.document_state.project_by_id(project_id);
+    let tab = app.document_view.bom_studio_tabs.get(&project_id);
+    // A tab opened from a `.snxbom` has no project behind it.
+    let is_snapshot = tab.is_some_and(|tab| tab.snapshot.is_some());
+    let (Some(tab), true) = (tab, project.is_some() || is_snapshot) else {
+        let nothing = Footer::new(t!(i18n, ids::BOM_STUDIO_FOOTER_NOTHING));
+        return DocTabShell::new(empty::no_project(tokens, i18n), style)
+            .footer(nothing)
+            .view();
+    };
+    let studio = Studio {
+        project_id,
+        tab,
+        tokens,
+        i18n,
+        variants: project
+            .map(|project| project.data.variant_definitions.as_slice())
+            .unwrap_or_default(),
+        // A snapshot tab has no project, so no approved lists.
+        alternates: project
+            .map(|project| project.data.bom_alternates.as_slice())
+            .unwrap_or_default(),
+    };
+    let body = Column::<Element<'_, Message>>::new()
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .push(toolbar::filter_row(&studio))
+        .push(super::edit::selection_bar(&studio))
+        .push(content(&studio));
+    // The row menu opens at the pointer, in window points.
+    let area = app.document_area_in(None);
+    let body = super::edit::layers(&studio, (area.x, area.y), body.boxed());
+    DocTabShell::new(body, style)
+        .toolbar(toolbar::top_row(&studio))
+        .footer(footer(&studio))
+        .view()
 }
 
 /// The table and the details column over the Sourcing pane, or why there is

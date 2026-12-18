@@ -112,76 +112,7 @@ impl Signex {
     /// one PART holds it across the whole project; units of one multi-unit
     /// part sharing a designator are not (#691).
     pub(super) fn apply_reset_duplicates(&mut self, set: ProjectSheetSet) -> Task<Message> {
-        // The project, not "every open engine plus the declared pages": a loose
-        // tab from another project must not collide with this project's R1,
-        // and a hierarchical child missing from `data.sheets` must count (#406).
-        // A file placed twice counts once per placement, each under the
-        // designators it resolves to there (#1835).
-        let placed = multi_placed_files(
-            &set,
-            project_base_dir(&self.document_state, &set).as_deref(),
-        );
-        let duplicates: HashSet<String> = {
-            let mut paths: Vec<PathBuf> = set.sheets.keys().cloned().collect();
-            paths.sort();
-            let walk = WalkDocs::new(
-                &paths,
-                |path| set.sheets.get(path).map_or(&[], |s| s.symbols.as_slice()),
-                &placed,
-            );
-            signex_types::schematic::duplicate_designators(
-                walk.docs.iter().flat_map(|doc| doc.iter()),
-            )
-        };
-        let mut read_only = read_only_sheets(&self.document_state, &set);
-        read_only.extend(self.leased_sheets(set.sheets.keys()));
-        for (path, why) in &set.unreadable {
-            crate::diagnostics::log_info(format!("{LABEL}: sheet '{}' {why}", path.display()));
-        }
-        // A sheet it cannot reach may hold the other half of a duplicate, and
-        // one undo could not restore a project only partly reset.
-        let mut paths: Vec<PathBuf> = set.sheets.keys().cloned().collect();
-        paths.sort();
-        if self.refuse_reset_all_that_skips(LABEL, &set, &paths) {
-            return Task::none();
-        }
-        if duplicates.is_empty() {
-            crate::diagnostics::log_info(format!("{LABEL}: no duplicates found"));
-            self.report_read_only_skipped(LABEL, &read_only);
-            return Task::none();
-        }
-        // Under the sheet prefix scheme only (#3458): its stored prefixes.
-        let prefixes = super::annotate_sheet_prefix::StoredSheetPrefixes::of(&self.document_state)
-            .map(|stored| stored.known());
-        let prefixes = prefixes.as_ref();
-        let edits = self.reset_targets(&set, &read_only, &duplicates, &placed, prefixes);
-        let result = if edits.is_empty() {
-            Ok(0)
-        } else {
-            let write = SheetWrite {
-                label: LABEL,
-                outcome: "reset",
-                kind: UndoGroupKind::Annotate,
-                loaded: &set.sheets,
-            };
-            self.write_sheets_as_group(&write, edits, |document, places| {
-                let mut sheet = document.clone();
-                reset_in(&mut sheet, &duplicates, places, prefixes);
-                vec![signex_engine::Command::ReplaceDocument {
-                    document: Box::new(sheet),
-                }]
-            })
-        };
-        match result {
-            Ok(sheets) => crate::diagnostics::log_info(format!(
-                "{LABEL}: {} duplicate reference(s) found project-wide; reset on {sheets} \
-                 sheet(s) in memory, nothing is written until you save",
-                duplicates.len(),
-            )),
-            Err(refusal) => self.refuse_run(LABEL, &refusal_reason(&refusal)),
-        }
-        self.report_read_only_skipped(LABEL, &read_only);
-        Task::none()
+        apply_reset_duplicates(self, set)
     }
 
     /// The writable sheets the reset changes, each with its placements.
@@ -193,18 +124,97 @@ impl Signex {
         placed: &Placed,
         prefixes: Option<&SheetPrefixes>,
     ) -> BTreeMap<PathBuf, Vec<InstancePath>> {
-        let mut edits = BTreeMap::new();
-        for (path, sheet) in &set.sheets {
-            if read_only.contains(path) {
-                continue;
-            }
-            let places = placements_of(placed, path);
-            if reset_in(&mut sheet.clone(), duplicates, places, prefixes) {
-                edits.insert(path.clone(), places.to_vec());
-            }
-        }
-        edits
+        reset_targets(self, set, read_only, duplicates, placed, prefixes)
     }
+}
+
+fn apply_reset_duplicates(app: &mut Signex, set: ProjectSheetSet) -> Task<Message> {
+    // The project, not "every open engine plus the declared pages": a loose
+    // tab from another project must not collide with this project's R1,
+    // and a hierarchical child missing from `data.sheets` must count (#406).
+    // A file placed twice counts once per placement, each under the
+    // designators it resolves to there (#1835).
+    let placed = multi_placed_files(&set, project_base_dir(&app.document_state, &set).as_deref());
+    let duplicates: HashSet<String> = {
+        let mut paths: Vec<PathBuf> = set.sheets.keys().cloned().collect();
+        paths.sort();
+        let walk = WalkDocs::new(
+            &paths,
+            |path| set.sheets.get(path).map_or(&[], |s| s.symbols.as_slice()),
+            &placed,
+        );
+        signex_types::schematic::duplicate_designators(walk.docs.iter().flat_map(|doc| doc.iter()))
+    };
+    let mut read_only = read_only_sheets(&app.document_state, &set);
+    read_only.extend(app.leased_sheets(set.sheets.keys()));
+    for (path, why) in &set.unreadable {
+        crate::diagnostics::log_info(format!("{LABEL}: sheet '{}' {why}", path.display()));
+    }
+    // A sheet it cannot reach may hold the other half of a duplicate, and
+    // one undo could not restore a project only partly reset.
+    let mut paths: Vec<PathBuf> = set.sheets.keys().cloned().collect();
+    paths.sort();
+    if app.refuse_reset_all_that_skips(LABEL, &set, &paths) {
+        return Task::none();
+    }
+    if duplicates.is_empty() {
+        crate::diagnostics::log_info(format!("{LABEL}: no duplicates found"));
+        app.report_read_only_skipped(LABEL, &read_only);
+        return Task::none();
+    }
+    // Under the sheet prefix scheme only (#3458): its stored prefixes.
+    let prefixes = super::annotate_sheet_prefix::StoredSheetPrefixes::of(&app.document_state)
+        .map(|stored| stored.known());
+    let prefixes = prefixes.as_ref();
+    let edits = app.reset_targets(&set, &read_only, &duplicates, &placed, prefixes);
+    let result = if edits.is_empty() {
+        Ok(0)
+    } else {
+        let write = SheetWrite {
+            label: LABEL,
+            outcome: "reset",
+            kind: UndoGroupKind::Annotate,
+            loaded: &set.sheets,
+        };
+        app.write_sheets_as_group(&write, edits, |document, places| {
+            let mut sheet = document.clone();
+            reset_in(&mut sheet, &duplicates, places, prefixes);
+            vec![signex_engine::Command::ReplaceDocument {
+                document: Box::new(sheet),
+            }]
+        })
+    };
+    match result {
+        Ok(sheets) => crate::diagnostics::log_info(format!(
+            "{LABEL}: {} duplicate reference(s) found project-wide; reset on {sheets} \
+                 sheet(s) in memory, nothing is written until you save",
+            duplicates.len(),
+        )),
+        Err(refusal) => app.refuse_run(LABEL, &refusal_reason(&refusal)),
+    }
+    app.report_read_only_skipped(LABEL, &read_only);
+    Task::none()
+}
+
+fn reset_targets(
+    _app: &Signex,
+    set: &ProjectSheetSet,
+    read_only: &BTreeSet<PathBuf>,
+    duplicates: &HashSet<String>,
+    placed: &Placed,
+    prefixes: Option<&SheetPrefixes>,
+) -> BTreeMap<PathBuf, Vec<InstancePath>> {
+    let mut edits = BTreeMap::new();
+    for (path, sheet) in &set.sheets {
+        if read_only.contains(path) {
+            continue;
+        }
+        let places = placements_of(placed, path);
+        if reset_in(&mut sheet.clone(), duplicates, places, prefixes) {
+            edits.insert(path.clone(), places.to_vec());
+        }
+    }
+    edits
 }
 
 #[cfg(test)]

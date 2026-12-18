@@ -177,14 +177,23 @@ impl Signex {
         path: &std::path::Path,
         answer: &Result<Value, Translatable>,
     ) -> Task<Message> {
-        let outcome = match answer {
-            Ok(value) => CommandOutcome::Answered(value.clone()),
-            Err(why) => CommandOutcome::Disabled {
-                reason: why.clone(),
-            },
-        };
-        self.finish_completed_command(waiting, path, |_| outcome)
+        notebook_command_compiled(self, waiting, path, answer)
     }
+}
+
+fn notebook_command_compiled(
+    app: &mut Signex,
+    waiting: WaitingCommand,
+    path: &std::path::Path,
+    answer: &Result<Value, Translatable>,
+) -> Task<Message> {
+    let outcome = match answer {
+        Ok(value) => CommandOutcome::Answered(value.clone()),
+        Err(why) => CommandOutcome::Disabled {
+            reason: why.clone(),
+        },
+    };
+    app.finish_completed_command(waiting, path, |_| outcome)
 }
 
 /// The insertion `kind` (and `name`, for a reference) names.

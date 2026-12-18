@@ -232,19 +232,7 @@ impl Signex {
         advisory: Option<ErrorNotice>,
         warnings: Vec<String>,
     ) -> Task<Message> {
-        if self.refuse_with_notice_while_project_moves(&path, "export to", ErrorNotice::export) {
-            return Task::none();
-        }
-        self.begin_project_write(&path);
-        write_export_task(
-            path,
-            bytes,
-            what,
-            success_log,
-            advisory,
-            warnings,
-            WriteRule::dialog(),
-        )
+        write_export(self, path, bytes, what, success_log, advisory, warnings)
     }
 
     /// [`Self::write_export`] of a command's file (#2470), with no notice
@@ -259,8 +247,7 @@ impl Signex {
         success_log: String,
         warnings: Vec<String>,
     ) -> Task<Message> {
-        self.begin_project_write(&path);
-        write_export_task(path, bytes, what, success_log, None, warnings, rule)
+        write_command_export(self, rule, path, bytes, what, success_log, warnings)
     }
 
     /// [`export_pdf_task`], refused like [`Self::write_export`] while the
@@ -272,69 +259,132 @@ impl Signex {
         path: PathBuf,
         source: PathBuf,
     ) -> Task<Message> {
-        if self.refuse_with_notice_while_project_moves(&path, "export to", ErrorNotice::export) {
-            return Task::none();
-        }
-        // Held like any export write, so a folder rename waits for it.
-        self.begin_project_write(&path);
-        let images = self.export_image_reads(&ctx);
-        export_pdf_task(ctx, options, path, source, images)
+        export_pdf(self, ctx, options, path, source)
     }
 
     /// An export failed for real (building or writing the file): the notice
     /// card plus an error line in the Messages panel, so the failure outlives
     /// the card.
     pub(crate) fn report_export_failure(&mut self, detail: impl Into<Translatable>) {
-        let detail = detail.into();
-        log::error!("{}", detail.render_en_us());
-        self.document_view.error_notice = Some(ErrorNotice::export(detail));
+        report_export_failure(self, detail)
     }
 
     /// An export was refused up front (a precondition or an input of the
     /// user's): the notice card plus a warning line in the Messages panel.
     pub(crate) fn refuse_export(&mut self, reason: impl Into<Translatable>) {
-        let reason = reason.into();
-        crate::diagnostics::log_warning(reason.render_en_us());
-        self.document_view.error_notice = Some(ErrorNotice::export(reason));
+        refuse_export(self, reason)
     }
 
     /// Refuse an output of `issues`' scope when its channel names are not the
     /// project's, with the unreadable-settings banner; nothing is written.
     pub(super) fn refused_for_channel_naming(&mut self, issues: &super::ExportIssues) -> bool {
-        if issues.channel_naming_unreadable {
-            self.refuse_export(signex_i18n::ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE);
-        }
-        issues.channel_naming_unreadable
+        refused_for_channel_naming(self, issues)
     }
 
     pub(crate) fn handle_export_written(&mut self, outcome: ExportWriteOutcome) -> Task<Message> {
-        self.end_project_write(&outcome.path);
-        if let Some(preview) = self.document_view.preview.as_mut()
-            && outcome.preview_source.as_ref() == Some(&preview.source)
-        {
-            preview.export_status = Some(export_status_line(&outcome.path, &outcome.result));
-        }
-        match outcome.result {
-            Ok(()) => {
-                log::info!("{}", outcome.success_log);
-                if let Some(notice) = outcome.advisory {
-                    if self.document_view.card_slot_free() {
-                        self.document_view.error_notice = Some(notice);
-                    } else {
-                        crate::diagnostics::log_warning(format!(
-                            "Export advisory dropped, a notice is already showing: {}",
-                            notice.detail.render_en_us()
-                        ));
-                    }
-                }
-                for warning in outcome.warnings {
-                    crate::diagnostics::log_warning(warning);
-                }
-            }
-            Err(e) => {
-                self.report_export_failure(crate::app::state::untranslated(e));
-            }
-        }
-        Task::none()
+        handle_export_written(self, outcome)
     }
+}
+
+fn write_export(
+    app: &mut Signex,
+    path: PathBuf,
+    bytes: Vec<u8>,
+    what: &'static str,
+    success_log: String,
+    advisory: Option<ErrorNotice>,
+    warnings: Vec<String>,
+) -> Task<Message> {
+    if app.refuse_with_notice_while_project_moves(&path, "export to", ErrorNotice::export) {
+        return Task::none();
+    }
+    app.begin_project_write(&path);
+    write_export_task(
+        path,
+        bytes,
+        what,
+        success_log,
+        advisory,
+        warnings,
+        WriteRule::dialog(),
+    )
+}
+
+fn write_command_export(
+    app: &mut Signex,
+    rule: WriteRule,
+    path: PathBuf,
+    bytes: Vec<u8>,
+    what: &'static str,
+    success_log: String,
+    warnings: Vec<String>,
+) -> Task<Message> {
+    app.begin_project_write(&path);
+    write_export_task(path, bytes, what, success_log, None, warnings, rule)
+}
+
+fn export_pdf(
+    app: &mut Signex,
+    ctx: signex_output::ExportContext,
+    options: signex_output::PdfOptions,
+    path: PathBuf,
+    source: PathBuf,
+) -> Task<Message> {
+    if app.refuse_with_notice_while_project_moves(&path, "export to", ErrorNotice::export) {
+        return Task::none();
+    }
+    // Held like any export write, so a folder rename waits for it.
+    app.begin_project_write(&path);
+    let images = app.export_image_reads(&ctx);
+    export_pdf_task(ctx, options, path, source, images)
+}
+
+fn report_export_failure(app: &mut Signex, detail: impl Into<Translatable>) {
+    let detail = detail.into();
+    log::error!("{}", detail.render_en_us());
+    app.document_view.error_notice = Some(ErrorNotice::export(detail));
+}
+
+fn refuse_export(app: &mut Signex, reason: impl Into<Translatable>) {
+    let reason = reason.into();
+    crate::diagnostics::log_warning(reason.render_en_us());
+    app.document_view.error_notice = Some(ErrorNotice::export(reason));
+}
+
+fn refused_for_channel_naming(app: &mut Signex, issues: &super::ExportIssues) -> bool {
+    if issues.channel_naming_unreadable {
+        app.refuse_export(signex_i18n::ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE);
+    }
+    issues.channel_naming_unreadable
+}
+
+fn handle_export_written(app: &mut Signex, outcome: ExportWriteOutcome) -> Task<Message> {
+    app.end_project_write(&outcome.path);
+    if let Some(preview) = app.document_view.preview.as_mut()
+        && outcome.preview_source.as_ref() == Some(&preview.source)
+    {
+        preview.export_status = Some(export_status_line(&outcome.path, &outcome.result));
+    }
+    match outcome.result {
+        Ok(()) => {
+            log::info!("{}", outcome.success_log);
+            if let Some(notice) = outcome.advisory {
+                if app.document_view.card_slot_free() {
+                    app.document_view.error_notice = Some(notice);
+                } else {
+                    crate::diagnostics::log_warning(format!(
+                        "Export advisory dropped, a notice is already showing: {}",
+                        notice.detail.render_en_us()
+                    ));
+                }
+            }
+            for warning in outcome.warnings {
+                crate::diagnostics::log_warning(warning);
+            }
+        }
+        Err(e) => {
+            app.report_export_failure(crate::app::state::untranslated(e));
+        }
+    }
+    Task::none()
 }

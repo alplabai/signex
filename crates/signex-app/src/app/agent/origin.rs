@@ -9,9 +9,13 @@ impl Signex {
     /// the previous one back when it returns, on every return path of `f`. A
     /// panic is not covered.
     pub(crate) fn with_origin<R>(&mut self, origin: Origin, f: impl FnOnce(&mut Self) -> R) -> R {
-        let previous = std::mem::replace(&mut self.agent.origin, origin);
-        let result = f(self);
-        self.agent.origin = previous;
-        result
+        with_origin(self, origin, f)
     }
+}
+
+fn with_origin<R>(app: &mut Signex, origin: Origin, f: impl FnOnce(&mut Signex) -> R) -> R {
+    let previous = std::mem::replace(&mut app.agent.origin, origin);
+    let result = f(app);
+    app.agent.origin = previous;
+    result
 }

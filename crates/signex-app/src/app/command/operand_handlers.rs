@@ -913,51 +913,53 @@ impl Signex {
     /// full-window surface (#3175); any other is behind the same enablement
     /// gate as a dispatch.
     pub(crate) fn run_operands(&mut self, command: &AppCommandId, args: &CommandArgs) -> Ran {
-        let Some(handler) = operand_handler(command) else {
-            return refused("operands are declared but not run yet (#1934)");
-        };
-        if names_its_document(command) || args.operand("document").is_some() {
-            self.reconcile_document_ids();
-        } else if picks_its_own_project(command) {
-            if let Some(refusal) = self.surface_refusal(command, None) {
-                return (refusal, Task::none());
-            }
-        } else if let Some(reason) =
-            enablement::disabled_reason(command, &self.command_context(None))
-        {
-            let outcome = CommandOutcome::Disabled {
-                reason: reason.into(),
-            };
-            return (outcome, Task::none());
-        }
-        // A snippet or template named by name is looked up in a listing
-        // read first; the command runs again on it (#3756).
-        if let Some(listing) = self.list_reuse_first(command, args) {
-            return listing;
-        }
-        // What its checks read from disk is read off the UI thread first, and
-        // the command runs when that lands (#2199).
-        if let Some(deferred) = self.defer_for_reads(command, args) {
-            return deferred;
-        }
-        self.document_state.agent_edits.project_wanted.set(false);
-        // The socket only: a headless run has no person, and its own `undo`
-        // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
-        let ran = if self.agent.serving && agent::runs_as_one_step(command) {
-            agent::run_as_one_step(self, command, args, handler)
-        } else {
-            handler(self, args)
-        };
-        // A check found that it needs the project's closed sheets: it refused
-        // with nothing applied; read them and run the command again.
-        if self.document_state.agent_edits.project_wanted.take()
-            && matches!(ran.0, CommandOutcome::Disabled { .. })
-            && let Some(deferred) = self.defer_for_project(command, args)
-        {
-            return deferred;
-        }
-        ran
+        run_operands(self, command, args)
     }
+}
+
+fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
+    let Some(handler) = operand_handler(command) else {
+        return refused("operands are declared but not run yet (#1934)");
+    };
+    if names_its_document(command) || args.operand("document").is_some() {
+        app.reconcile_document_ids();
+    } else if picks_its_own_project(command) {
+        if let Some(refusal) = app.surface_refusal(command, None) {
+            return (refusal, Task::none());
+        }
+    } else if let Some(reason) = enablement::disabled_reason(command, &app.command_context(None)) {
+        let outcome = CommandOutcome::Disabled {
+            reason: reason.into(),
+        };
+        return (outcome, Task::none());
+    }
+    // A snippet or template named by name is looked up in a listing
+    // read first; the command runs again on it (#3756).
+    if let Some(listing) = app.list_reuse_first(command, args) {
+        return listing;
+    }
+    // What its checks read from disk is read off the UI thread first, and
+    // the command runs when that lands (#2199).
+    if let Some(deferred) = app.defer_for_reads(command, args) {
+        return deferred;
+    }
+    app.document_state.agent_edits.project_wanted.set(false);
+    // The socket only: a headless run has no person, and its own `undo`
+    // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
+    let ran = if app.agent.serving && agent::runs_as_one_step(command) {
+        agent::run_as_one_step(app, command, args, handler)
+    } else {
+        handler(app, args)
+    };
+    // A check found that it needs the project's closed sheets: it refused
+    // with nothing applied; read them and run the command again.
+    if app.document_state.agent_edits.project_wanted.take()
+        && matches!(ran.0, CommandOutcome::Disabled { .. })
+        && let Some(deferred) = app.defer_for_project(command, args)
+    {
+        return deferred;
+    }
+    ran
 }
 
 pub(crate) fn refused(reason: impl Into<String>) -> Ran {

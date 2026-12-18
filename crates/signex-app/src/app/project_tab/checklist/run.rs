@@ -78,39 +78,7 @@ impl Signex {
         project_id: ProjectId,
         only: Option<String>,
     ) -> Task<Message> {
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return Task::none();
-        };
-        if self
-            .checklist_tab_ref(project_id)
-            .is_some_and(|tab| tab.running)
-        {
-            return Task::none();
-        }
-        let entries = run_entries(&project.data, only.as_deref());
-        let run_ids = only
-            .as_deref()
-            .map(|item| item_run_ids(&project.data, item));
-        let job = self.requirements_job_over(project, entries, false, None);
-        self.checklist_tab(project_id).running = true;
-        Task::perform(
-            async move {
-                let ran = crate::io_ports::worker::run_job(job)
-                    .await
-                    .map_err(|error| format!("the check did not finish: {error}"));
-                ChecklistRun {
-                    report: ran.map(|(report, _)| report),
-                    finished_at: Utc::now(),
-                }
-            },
-            move |run| {
-                let msg = ChecklistMsg::RunFinished {
-                    run: Arc::new(run),
-                    only: run_ids,
-                };
-                message(project_id, msg)
-            },
-        )
+        run_checklist_in_tab(self, project_id, only)
     }
 
     /// A run landed: it is the tab's last run; a one-item run keeps what the
@@ -121,15 +89,64 @@ impl Signex {
         run: Arc<ChecklistRun>,
         only: Option<Vec<String>>,
     ) {
-        let tab = self.checklist_tab(project_id);
-        tab.running = false;
-        let merged = match (&only, run.report.as_ref()) {
-            (Some(ids), Ok(report)) => Some(ChecklistRun {
-                report: Ok(merge_link_run(tab.report(), report.clone(), ids)),
-                finished_at: run.finished_at,
-            }),
-            _ => None,
-        };
-        tab.last_run = Some(merged.map(Arc::new).unwrap_or(run));
+        checklist_run_finished(self, project_id, run, only)
     }
+}
+
+fn run_checklist_in_tab(
+    app: &mut Signex,
+    project_id: ProjectId,
+    only: Option<String>,
+) -> Task<Message> {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return Task::none();
+    };
+    if app
+        .checklist_tab_ref(project_id)
+        .is_some_and(|tab| tab.running)
+    {
+        return Task::none();
+    }
+    let entries = run_entries(&project.data, only.as_deref());
+    let run_ids = only
+        .as_deref()
+        .map(|item| item_run_ids(&project.data, item));
+    let job = app.requirements_job_over(project, entries, false, None);
+    app.checklist_tab(project_id).running = true;
+    Task::perform(
+        async move {
+            let ran = crate::io_ports::worker::run_job(job)
+                .await
+                .map_err(|error| format!("the check did not finish: {error}"));
+            ChecklistRun {
+                report: ran.map(|(report, _)| report),
+                finished_at: Utc::now(),
+            }
+        },
+        move |run| {
+            let msg = ChecklistMsg::RunFinished {
+                run: Arc::new(run),
+                only: run_ids,
+            };
+            message(project_id, msg)
+        },
+    )
+}
+
+fn checklist_run_finished(
+    app: &mut Signex,
+    project_id: ProjectId,
+    run: Arc<ChecklistRun>,
+    only: Option<Vec<String>>,
+) {
+    let tab = app.checklist_tab(project_id);
+    tab.running = false;
+    let merged = match (&only, run.report.as_ref()) {
+        (Some(ids), Ok(report)) => Some(ChecklistRun {
+            report: Ok(merge_link_run(tab.report(), report.clone(), ids)),
+            finished_at: run.finished_at,
+        }),
+        _ => None,
+    };
+    tab.last_run = Some(merged.map(Arc::new).unwrap_or(run));
 }

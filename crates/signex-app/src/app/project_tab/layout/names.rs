@@ -51,35 +51,39 @@ impl Signex {
     /// Also what the Layout page's Add lists and the Modules panel's
     /// unassigned count read.
     pub(crate) fn layout_known_names(&self, id: ProjectId) -> KnownNames {
-        let docs = &self.document_state;
-        let mut names = KnownNames {
-            nets: BTreeSet::new(),
-            classes: BTreeSet::new(),
-            parts: BTreeSet::new(),
-        };
-        if let Some(project) = docs.project_by_id(id) {
-            let classes = project.data.net_classes.iter();
-            names.classes = classes.map(|class| class.name.clone()).collect();
-        }
-        for (path, engine) in &docs.engines {
-            if docs.document_project(path).is_some_and(|p| p.id == id) {
-                add_sheet(&mut names, engine.document());
-            }
-        }
-        // The last index built for the project, however old: a hint for the
-        // note, never a reason to refuse.
-        if let Some(data) = self.document_view.net_nav.index.latest(id) {
-            let index = &data.index;
-            let nets = (0..index.net_count()).filter_map(|i| index.net(i));
-            names.nets.extend(
-                nets.map(|net| net.name.clone())
-                    .filter(|name| !name.is_empty()),
-            );
-            let placed = index.placed_symbols().iter();
-            names
-                .parts
-                .extend(placed.map(|symbol| symbol.designator.clone()));
-        }
-        names
+        layout_known_names(self, id)
     }
+}
+
+fn layout_known_names(app: &Signex, id: ProjectId) -> KnownNames {
+    let docs = &app.document_state;
+    let mut names = KnownNames {
+        nets: BTreeSet::new(),
+        classes: BTreeSet::new(),
+        parts: BTreeSet::new(),
+    };
+    if let Some(project) = docs.project_by_id(id) {
+        let classes = project.data.net_classes.iter();
+        names.classes = classes.map(|class| class.name.clone()).collect();
+    }
+    for (path, engine) in &docs.engines {
+        if docs.document_project(path).is_some_and(|p| p.id == id) {
+            add_sheet(&mut names, engine.document());
+        }
+    }
+    // The last index built for the project, however old: a hint for the
+    // note, never a reason to refuse.
+    if let Some(data) = app.document_view.net_nav.index.latest(id) {
+        let index = &data.index;
+        let nets = (0..index.net_count()).filter_map(|i| index.net(i));
+        names.nets.extend(
+            nets.map(|net| net.name.clone())
+                .filter(|name| !name.is_empty()),
+        );
+        let placed = index.placed_symbols().iter();
+        names
+            .parts
+            .extend(placed.map(|symbol| symbol.designator.clone()));
+    }
+    names
 }

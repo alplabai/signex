@@ -38,31 +38,7 @@ impl Signex {
         path: &Path,
         event: ReviewEvent,
     ) -> Task<Message> {
-        if event == ReviewEvent::ApplyPressed {
-            // Apply finishes the Re-sync: the status is checked again
-            // (#3179), or it would still count the unlinks just made.
-            let toast = self.apply_review(path);
-            return Task::batch([toast, self.check_block_diagram_sync(path)]);
-        }
-        let Some(tab) = self.open_diagram_view_mut(path) else {
-            return Task::none();
-        };
-        let Some(review) = tab.review.as_mut() else {
-            return Task::none();
-        };
-        match event {
-            ReviewEvent::RowToggled(block, on) => {
-                if let Some(row) = review.unlink.iter_mut().find(|row| row.block == block) {
-                    row.checked = on;
-                }
-            }
-            ReviewEvent::AllToggled(on) => {
-                review.unlink.iter_mut().for_each(|row| row.checked = on);
-            }
-            ReviewEvent::RowHovered(block) => review.hovered = block,
-            ReviewEvent::Closed | ReviewEvent::ApplyPressed => tab.review = None,
-        }
-        Task::none()
+        block_diagram_review_event(self, path, event)
     }
 
     /// Unlink the checked blocks as one undo step and close the review; a
@@ -123,4 +99,32 @@ impl Signex {
             Translatable::new(ids::BLOCK_DIAGRAM_REVIEW_APPLIED_TOAST).arg("blocks", checked.len());
         self.show_undo_toast(said, step)
     }
+}
+
+fn block_diagram_review_event(app: &mut Signex, path: &Path, event: ReviewEvent) -> Task<Message> {
+    if event == ReviewEvent::ApplyPressed {
+        // Apply finishes the Re-sync: the status is checked again
+        // (#3179), or it would still count the unlinks just made.
+        let toast = app.apply_review(path);
+        return Task::batch([toast, app.check_block_diagram_sync(path)]);
+    }
+    let Some(tab) = app.open_diagram_view_mut(path) else {
+        return Task::none();
+    };
+    let Some(review) = tab.review.as_mut() else {
+        return Task::none();
+    };
+    match event {
+        ReviewEvent::RowToggled(block, on) => {
+            if let Some(row) = review.unlink.iter_mut().find(|row| row.block == block) {
+                row.checked = on;
+            }
+        }
+        ReviewEvent::AllToggled(on) => {
+            review.unlink.iter_mut().for_each(|row| row.checked = on);
+        }
+        ReviewEvent::RowHovered(block) => review.hovered = block,
+        ReviewEvent::Closed | ReviewEvent::ApplyPressed => tab.review = None,
+    }
+    Task::none()
 }

@@ -28,20 +28,7 @@ impl Signex {
     /// and a copy as it is in memory. `Err` when the project names none or
     /// it is not open.
     pub(crate) fn job_board(&self, source: &Path) -> Result<(PathBuf, PcbBoard), String> {
-        let project = self
-            .document_state
-            .document_project(source)
-            .ok_or_else(|| {
-                "the job's sheet belongs to no open project, so it has no board".to_string()
-            })?;
-        let path = Self::project_board(project)
-            .ok_or_else(|| format!("the project {} names no board", project.data.name))?;
-        let board = self
-            .document_state
-            .pcb_board_shown(&path)
-            .map(std::borrow::Cow::into_owned)
-            .ok_or_else(|| format!("the board {} is not open: open it first", path.display()))?;
-        Ok((path, board))
+        job_board(self, source)
     }
 
     /// The work of the board output `output` in `variant`.
@@ -51,67 +38,94 @@ impl Signex {
         output: &PlannedOutput,
         variant: &str,
     ) -> Result<JobWork, String> {
-        if let Some(refusal) = variant_refusal(output.kind, &output.name, variant) {
-            return Err(refusal);
-        }
-        let (path, board) = self.job_board(source)?;
-        let name = output.file.clone();
-        let kinds = kinds_of(output.kind, output.odb_folder);
-        let pdf = kinds.assembly_pdf.then(|| {
-            let options = assembly_pdf_options(&self.ui_state.board_output.print_options);
-            let title = path
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let text = crate::app::board_output::print_text(&self.ui_state.i18n, &title);
-            (options, text)
-        });
-        let step = kinds.step.then(|| {
-            self.step_context(
-                &board,
-                step_file_name(&name),
-                name.clone(),
-                StepSchema::default(),
-            )
-        });
-        let whole_panel = board.options.panel.is_some();
-        let not_fitted = self.job_not_fitted(&path, variant);
-        let job = GenerateJob {
-            board,
-            whole_panel,
-            name,
-            kinds,
-            documents: DocumentsJob {
-                pdf,
-                svg: false,
-                step,
-                not_fitted,
-            },
-            folder: PathBuf::new(),
-            designator_standard: self.document_state.designator_standard_for(&path),
-            gerber: output.gerber.clone(),
-            stop: None,
-        };
-        Ok(JobWork::Board {
-            output: output.name.clone(),
-            i18n: self.ui_state.i18n.clone(),
-            job: Box::new(job),
-        })
+        board_job_work(self, source, output, variant)
     }
 
     /// The footprints the job's assembly drawings cross out (#3376): the
     /// board view's, which follow the active variant, so only while the job
     /// writes that variant; none for another.
     fn job_not_fitted(&self, path: &Path, variant: &str) -> HashSet<Uuid> {
-        let project = self.document_state.document_project(path);
-        let active = project.map_or(BASE_VARIANT, |p| p.data.active_variant_name());
-        let same = active.eq_ignore_ascii_case(variant.trim())
-            || (is_base_variant(active) && is_base_variant(variant));
-        if same {
-            self.printed_not_fitted(path)
-        } else {
-            HashSet::new()
-        }
+        job_not_fitted(self, path, variant)
+    }
+}
+
+fn job_board(app: &Signex, source: &Path) -> Result<(PathBuf, PcbBoard), String> {
+    let project = app.document_state.document_project(source).ok_or_else(|| {
+        "the job's sheet belongs to no open project, so it has no board".to_string()
+    })?;
+    let path = Signex::project_board(project)
+        .ok_or_else(|| format!("the project {} names no board", project.data.name))?;
+    let board = app
+        .document_state
+        .pcb_board_shown(&path)
+        .map(std::borrow::Cow::into_owned)
+        .ok_or_else(|| format!("the board {} is not open: open it first", path.display()))?;
+    Ok((path, board))
+}
+
+fn board_job_work(
+    app: &Signex,
+    source: &Path,
+    output: &PlannedOutput,
+    variant: &str,
+) -> Result<JobWork, String> {
+    if let Some(refusal) = variant_refusal(output.kind, &output.name, variant) {
+        return Err(refusal);
+    }
+    let (path, board) = app.job_board(source)?;
+    let name = output.file.clone();
+    let kinds = kinds_of(output.kind, output.odb_folder);
+    let pdf = kinds.assembly_pdf.then(|| {
+        let options = assembly_pdf_options(&app.ui_state.board_output.print_options);
+        let title = path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let text = crate::app::board_output::print_text(&app.ui_state.i18n, &title);
+        (options, text)
+    });
+    let step = kinds.step.then(|| {
+        app.step_context(
+            &board,
+            step_file_name(&name),
+            name.clone(),
+            StepSchema::default(),
+        )
+    });
+    let whole_panel = board.options.panel.is_some();
+    let not_fitted = app.job_not_fitted(&path, variant);
+    let job = GenerateJob {
+        board,
+        whole_panel,
+        name,
+        kinds,
+        documents: DocumentsJob {
+            pdf,
+            svg: false,
+            step,
+            not_fitted,
+        },
+        folder: PathBuf::new(),
+        designator_standard: app.document_state.designator_standard_for(&path),
+        gerber: output.gerber.clone(),
+        stop: None,
+    };
+    Ok(JobWork::Board {
+        output: output.name.clone(),
+        i18n: app.ui_state.i18n.clone(),
+        job: Box::new(job),
+    })
+}
+
+fn job_not_fitted(app: &Signex, path: &Path, variant: &str) -> HashSet<Uuid> {
+    let project = app.document_state.document_project(path);
+    let active = project.map_or(BASE_VARIANT, |p| p.data.active_variant_name());
+    let same = active.eq_ignore_ascii_case(variant.trim())
+        || (is_base_variant(active) && is_base_variant(variant));
+    if same {
+        app.printed_not_fitted(path)
+    } else {
+        HashSet::new()
     }
 }
 

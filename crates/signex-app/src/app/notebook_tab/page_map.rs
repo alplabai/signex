@@ -143,39 +143,12 @@ impl Signex {
     /// it is not the page shown. The next edit or cursor move follows
     /// again after a page was stepped by hand.
     pub(super) fn notebook_follow_cursor(&mut self, id: ProjectId) -> Task<Message> {
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return Task::none();
-        };
-        tab.preview.held = false;
-        let Some(spot) = cursor_spot(doc, tab) else {
-            return Task::none();
-        };
-        let shown = tab.page;
-        let target = tab
-            .compile
-            .last_good
-            .as_ref()
-            .and_then(|good| good.notebook.as_ref())
-            .and_then(|notebook| notebook.page_of(&spot))
-            .map(|at| at.page)
-            .filter(|page| *page != shown);
-        match target {
-            Some(page) => self.draw_notebook_page(id, page),
-            None => Task::none(),
-        }
+        notebook_follow_cursor(self, id)
     }
 
     /// The zoom changed: draw the page shown at its scale.
     pub(super) fn notebook_zoom_picked(&mut self, id: ProjectId, zoom: Zoom) -> Task<Message> {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        if tab.preview.zoom == zoom {
-            return Task::none();
-        }
-        tab.preview.zoom = zoom;
-        let page = tab.page;
-        self.draw_notebook_page(id, page)
+        notebook_zoom_picked(self, id, zoom)
     }
 
     /// The pointer moved on the page (`None`: it left). Resting on a
@@ -185,46 +158,13 @@ impl Signex {
         id: ProjectId,
         at: Option<PagePoint>,
     ) -> Task<Message> {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        tab.preview.pointer = at;
-        let under = at.and_then(|at| reference_at(tab, at));
-        let Some(under) = under else {
-            tab.preview.hover = None;
-            return Task::none();
-        };
-        let same = tab
-            .preview
-            .hover
-            .as_ref()
-            .is_some_and(|(hovered, _)| hovered.reference == under.reference);
-        if same {
-            return Task::none();
-        }
-        tab.preview.serial += 1;
-        let serial = tab.preview.serial;
-        tab.preview.hover = Some((under, serial));
-        Task::perform(crate::io_ports::sleep(HOVER_DELAY), move |()| {
-            Message::from(NotebookMsg::PageHoverSettled {
-                project_id: id,
-                serial,
-            })
-        })
+        notebook_page_hovered(self, id, at)
     }
 
     /// A wait ended: when the pointer still rests on the same reference,
     /// its card opens level with it.
     pub(super) fn notebook_page_hover_settled(&mut self, id: ProjectId, serial: u64) {
-        let hovered = self
-            .ui_state
-            .notebook_tabs
-            .get(&id)
-            .and_then(|tab| tab.preview.hover.clone())
-            .filter(|(_, waited)| *waited == serial);
-        if let Some((found, _)) = hovered {
-            self.show_page_reference(id, &found);
-        }
+        notebook_page_hover_settled(self, id, serial)
     }
 
     /// A click on the page: a reference opens its card, text moves the
@@ -233,56 +173,14 @@ impl Signex {
     /// holds it in a tab of its own with it selected (#3212); the notebook
     /// tab stays open.
     pub(super) fn notebook_page_clicked(&mut self, id: ProjectId) -> Task<Message> {
-        let command = self.ui_state.notebook_tabs.command_held;
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        tab.preview.menu = None;
-        tab.timing.figure_menu = None;
-        tab.preview.has_keys = true;
-        let hit = tab.preview.pointer.and_then(|at| {
-            let good = tab.compile.last_good.as_ref()?;
-            good.notebook.as_ref()?.hit(at)
-        });
-        match hit {
-            Some(PageHit::Reference(found)) if command => self.jump_to_reference(&found.reference),
-            Some(PageHit::Reference(found)) => {
-                self.show_page_reference(id, &found);
-                Task::none()
-            }
-            Some(PageHit::Source(spot)) if spot.file == MAIN_FILE => {
-                self.notebook_line_picked(id, spot.line);
-                Task::none()
-            }
-            // #3522: a timing figure, Show in source as its menu's row.
-            Some(PageHit::Timing { label }) => self.timing_block_shown(id, &label),
-            Some(PageHit::Source(_)) | None => Task::none(),
-        }
+        notebook_page_clicked(self, id)
     }
 
     /// A right-click on the page: the menu of the reference under the
     /// pointer opens, or a timing figure's (#3522); off both an open one
     /// closes.
     pub(super) fn notebook_page_menu_requested(&mut self, id: ProjectId) {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return;
-        };
-        tab.timing.figure_menu = None;
-        tab.preview.menu = tab.preview.pointer.and_then(|at| reference_at(tab, at));
-        if tab.preview.menu.is_some() {
-            return;
-        }
-        let Some(at) = tab.preview.pointer else {
-            return;
-        };
-        let hit = tab
-            .compile
-            .last_good
-            .as_ref()
-            .and_then(|good| good.notebook.as_ref()?.hit(at));
-        if let Some(PageHit::Timing { label }) = hit {
-            self.open_timing_figure_menu(id, label, at);
-        }
+        notebook_page_menu_requested(self, id)
     }
 
     /// A row of the reference menu: the menu closes and the action runs
@@ -292,32 +190,166 @@ impl Signex {
         id: ProjectId,
         action: CardAction,
     ) -> Task<Message> {
-        let Some(found) = self
-            .ui_state
-            .notebook_tabs
-            .get_mut(&id)
-            .and_then(|tab| tab.preview.menu.take())
-        else {
-            return Task::none();
-        };
-        // Show in source belongs to this tab (question 19).
-        if action == CardAction::ShowInSource {
-            return self.notebook_show_in_source(id, &found.reference);
-        }
-        self.handle_notebook_reference_message(
-            crate::app::notebook_references::NotebookReferenceMsg::CardActionPicked {
-                reference: found.reference,
-                action,
-            },
-        )
+        notebook_page_menu_picked(self, id, action)
     }
 
     /// Open the card of the reference `found` on the page, level with it.
     pub(super) fn show_page_reference(&mut self, id: ProjectId, found: &PageReference) {
-        self.notebook_reference_shown(id, Some(&found.reference));
-        if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
-            tab.preview.card_anchor = tab.card.is_some().then_some(found.rect);
+        show_page_reference(self, id, found)
+    }
+}
+
+fn notebook_follow_cursor(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
+    };
+    tab.preview.held = false;
+    let Some(spot) = cursor_spot(doc, tab) else {
+        return Task::none();
+    };
+    let shown = tab.page;
+    let target = tab
+        .compile
+        .last_good
+        .as_ref()
+        .and_then(|good| good.notebook.as_ref())
+        .and_then(|notebook| notebook.page_of(&spot))
+        .map(|at| at.page)
+        .filter(|page| *page != shown);
+    match target {
+        Some(page) => app.draw_notebook_page(id, page),
+        None => Task::none(),
+    }
+}
+
+fn notebook_zoom_picked(app: &mut Signex, id: ProjectId, zoom: Zoom) -> Task<Message> {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    if tab.preview.zoom == zoom {
+        return Task::none();
+    }
+    tab.preview.zoom = zoom;
+    let page = tab.page;
+    app.draw_notebook_page(id, page)
+}
+
+fn notebook_page_hovered(app: &mut Signex, id: ProjectId, at: Option<PagePoint>) -> Task<Message> {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    tab.preview.pointer = at;
+    let under = at.and_then(|at| reference_at(tab, at));
+    let Some(under) = under else {
+        tab.preview.hover = None;
+        return Task::none();
+    };
+    let same = tab
+        .preview
+        .hover
+        .as_ref()
+        .is_some_and(|(hovered, _)| hovered.reference == under.reference);
+    if same {
+        return Task::none();
+    }
+    tab.preview.serial += 1;
+    let serial = tab.preview.serial;
+    tab.preview.hover = Some((under, serial));
+    Task::perform(crate::io_ports::sleep(HOVER_DELAY), move |()| {
+        Message::from(NotebookMsg::PageHoverSettled {
+            project_id: id,
+            serial,
+        })
+    })
+}
+
+fn notebook_page_hover_settled(app: &mut Signex, id: ProjectId, serial: u64) {
+    let hovered = app
+        .ui_state
+        .notebook_tabs
+        .get(&id)
+        .and_then(|tab| tab.preview.hover.clone())
+        .filter(|(_, waited)| *waited == serial);
+    if let Some((found, _)) = hovered {
+        app.show_page_reference(id, &found);
+    }
+}
+
+fn notebook_page_clicked(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let command = app.ui_state.notebook_tabs.command_held;
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    tab.preview.menu = None;
+    tab.timing.figure_menu = None;
+    tab.preview.has_keys = true;
+    let hit = tab.preview.pointer.and_then(|at| {
+        let good = tab.compile.last_good.as_ref()?;
+        good.notebook.as_ref()?.hit(at)
+    });
+    match hit {
+        Some(PageHit::Reference(found)) if command => app.jump_to_reference(&found.reference),
+        Some(PageHit::Reference(found)) => {
+            app.show_page_reference(id, &found);
+            Task::none()
         }
+        Some(PageHit::Source(spot)) if spot.file == MAIN_FILE => {
+            app.notebook_line_picked(id, spot.line);
+            Task::none()
+        }
+        // #3522: a timing figure, Show in source as its menu's row.
+        Some(PageHit::Timing { label }) => app.timing_block_shown(id, &label),
+        Some(PageHit::Source(_)) | None => Task::none(),
+    }
+}
+
+fn notebook_page_menu_requested(app: &mut Signex, id: ProjectId) {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return;
+    };
+    tab.timing.figure_menu = None;
+    tab.preview.menu = tab.preview.pointer.and_then(|at| reference_at(tab, at));
+    if tab.preview.menu.is_some() {
+        return;
+    }
+    let Some(at) = tab.preview.pointer else {
+        return;
+    };
+    let hit = tab
+        .compile
+        .last_good
+        .as_ref()
+        .and_then(|good| good.notebook.as_ref()?.hit(at));
+    if let Some(PageHit::Timing { label }) = hit {
+        app.open_timing_figure_menu(id, label, at);
+    }
+}
+
+fn notebook_page_menu_picked(app: &mut Signex, id: ProjectId, action: CardAction) -> Task<Message> {
+    let Some(found) = app
+        .ui_state
+        .notebook_tabs
+        .get_mut(&id)
+        .and_then(|tab| tab.preview.menu.take())
+    else {
+        return Task::none();
+    };
+    // Show in source belongs to this tab (question 19).
+    if action == CardAction::ShowInSource {
+        return app.notebook_show_in_source(id, &found.reference);
+    }
+    app.handle_notebook_reference_message(
+        crate::app::notebook_references::NotebookReferenceMsg::CardActionPicked {
+            reference: found.reference,
+            action,
+        },
+    )
+}
+
+fn show_page_reference(app: &mut Signex, id: ProjectId, found: &PageReference) {
+    app.notebook_reference_shown(id, Some(&found.reference));
+    if let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) {
+        tab.preview.card_anchor = tab.card.is_some().then_some(found.rect);
     }
 }
 

@@ -37,14 +37,18 @@ impl Signex {
     /// Explore: the project's folder in the file manager, as the project
     /// tree's Explore shows it. A project closed meanwhile shows nothing.
     pub(in crate::app::project_tab) fn explore_project_folder(&self, project_id: ProjectId) {
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return;
-        };
-        if let Err(err) = self.ui_state.io.opener.reveal(project.dir()) {
-            crate::diagnostics::log_error(
-                "Failed to reveal in file manager",
-                &anyhow::anyhow!("{err}"),
-            );
-        }
+        explore_project_folder(self, project_id)
+    }
+}
+
+fn explore_project_folder(app: &Signex, project_id: ProjectId) {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return;
+    };
+    if let Err(err) = app.ui_state.io.opener.reveal(project.dir()) {
+        crate::diagnostics::log_error(
+            "Failed to reveal in file manager",
+            &anyhow::anyhow!("{err}"),
+        );
     }
 }

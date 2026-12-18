@@ -98,49 +98,61 @@ impl Signex {
         at: Point,
         source: String,
     ) -> SchTimingDiagram {
-        let text_mm = self.timing_text_mm(target);
-        let size_of = |text: &str| signex_output::timing::timing_size_mm(text, text_mm);
-        let size = size_of(&source)
-            .or_else(|_| size_of(SHEET_TIMING_SKELETON))
-            .unwrap_or([0.0, 0.0]);
-        SchTimingDiagram::new(app_ids().next_id(), at, source, size)
+        new_timing_diagram(self, target, at, source)
     }
 
     /// The sheet a new diagram lands on: the active schematic, when it
     /// takes an edit. Says why not in the Messages panel.
     fn timing_target(&mut self) -> Option<PathBuf> {
-        if !self.has_active_schematic() {
-            crate::diagnostics::log_warning(
-                t!(self.ui_state.i18n, ids::TIMING_PLACE_NOT_ON_SHEET).into_string(),
-            );
-            return None;
-        }
-        if let Some(reason) = self.refuse_if_active_read_only() {
-            crate::diagnostics::log_warning(reason);
-            return None;
-        }
-        self.document_state.active_path.clone()
+        timing_target(self)
     }
 
     /// Place ▸ Timing Diagram: the skeleton on the cursor, its top-left
     /// corner on the pointer. One click places it as one undo step.
     pub(super) fn timing_place_requested(&mut self) {
-        let Some(target) = self.timing_target() else {
-            return;
-        };
-        let at = Point::new(0.0, 0.0);
-        let diagram = self.new_timing_diagram(&target, at, SHEET_TIMING_SKELETON.to_string());
-        let fragment = SchematicSheet {
-            uuid: app_ids().next_id(),
-            drawings: vec![SchDrawing::TimingDiagram(diagram)],
-            ..SchematicSheet::default()
-        };
-        self.interaction_state.placement_epoch += 1;
-        self.arm_placement_session(
-            PlacementPayload::new(fragment),
-            &target,
-            PlacementKind::Paste,
-        );
-        self.refresh_paste_ghost();
+        timing_place_requested(self)
     }
+}
+
+fn new_timing_diagram(app: &Signex, target: &Path, at: Point, source: String) -> SchTimingDiagram {
+    let text_mm = app.timing_text_mm(target);
+    let size_of = |text: &str| signex_output::timing::timing_size_mm(text, text_mm);
+    let size = size_of(&source)
+        .or_else(|_| size_of(SHEET_TIMING_SKELETON))
+        .unwrap_or([0.0, 0.0]);
+    SchTimingDiagram::new(app_ids().next_id(), at, source, size)
+}
+
+fn timing_target(app: &mut Signex) -> Option<PathBuf> {
+    if !app.has_active_schematic() {
+        crate::diagnostics::log_warning(
+            t!(app.ui_state.i18n, ids::TIMING_PLACE_NOT_ON_SHEET).into_string(),
+        );
+        return None;
+    }
+    if let Some(reason) = app.refuse_if_active_read_only() {
+        crate::diagnostics::log_warning(reason);
+        return None;
+    }
+    app.document_state.active_path.clone()
+}
+
+fn timing_place_requested(app: &mut Signex) {
+    let Some(target) = app.timing_target() else {
+        return;
+    };
+    let at = Point::new(0.0, 0.0);
+    let diagram = app.new_timing_diagram(&target, at, SHEET_TIMING_SKELETON.to_string());
+    let fragment = SchematicSheet {
+        uuid: app_ids().next_id(),
+        drawings: vec![SchDrawing::TimingDiagram(diagram)],
+        ..SchematicSheet::default()
+    };
+    app.interaction_state.placement_epoch += 1;
+    app.arm_placement_session(
+        PlacementPayload::new(fragment),
+        &target,
+        PlacementKind::Paste,
+    );
+    app.refresh_paste_ghost();
 }

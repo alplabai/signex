@@ -249,7 +249,7 @@ impl Signex {
     /// One undo or redo step of the diagram at `path`; `false` with none,
     /// or when a lease hook refuses it (the line is in Messages).
     pub(crate) fn step_block_diagram(&mut self, path: &Path, undo: bool) -> bool {
-        self.try_step_block_diagram(path, undo).unwrap_or(false)
+        step_block_diagram(self, path, undo)
     }
 
     /// [`Self::step_block_diagram`], with a lease hook's refusal as the
@@ -282,4 +282,8 @@ impl Signex {
         self.document_state.sync_block_diagram_dirty(path);
         Ok(true)
     }
+}
+
+fn step_block_diagram(app: &mut Signex, path: &Path, undo: bool) -> bool {
+    app.try_step_block_diagram(path, undo).unwrap_or(false)
 }

@@ -74,74 +74,13 @@ impl Signex {
     /// library: the library by id, path or name, the footprint by id or
     /// name, found in the library's own listing.
     pub(super) fn footprint_operand(&self, args: &CommandArgs) -> Result<PrimitiveRef, String> {
-        let named = text(args, "footprint")
-            .ok_or("needs the operand `footprint`, written <library>:<footprint>")?;
-        let (library, footprint) = named
-            .rsplit_once(':')
-            .ok_or_else(|| format!("`footprint` {named} is not <library>:<footprint>"))?;
-        // The id, path or display name finds the library; on the agent
-        // channel it must also be one of the document's project (#3571), and
-        // the refusal is the same whether the library exists or not.
-        let found = self.open_library_named(library).or_else(|why| {
-            let mut by_name = self.library.open_libraries.iter();
-            by_name
-                .find(|lib| lib.display_name == library.trim())
-                .ok_or(why)
-        });
-        let library = match found {
-            Ok(lib) if self.library_in_scope(lib, args) => lib,
-            Err(why) if !self.agent.serving => return Err(why),
-            _ => return Err(super::library_scope::outside_project(library)),
-        };
-        let footprint = footprint.trim();
-        let id = Uuid::parse_str(footprint).ok();
-        let mut found = library
-            .cached_footprints
-            .iter()
-            .filter(|s| Some(s.uuid) == id || s.name == footprint);
-        match (found.next(), found.next()) {
-            (Some(one), None) => Ok(PrimitiveRef::new(library.library_id, one.uuid)),
-            (None, _) => Err(format!(
-                "library {} has no footprint {footprint}",
-                library.display_name
-            )),
-            (Some(_), Some(_)) => Err(format!(
-                "library {} has several footprints named {footprint}; name it by its id",
-                library.display_name
-            )),
-        }
+        footprint_operand(self, args)
     }
 
     /// The parts on `sheet` an assignment names: `ids` (placed parts by
     /// uuid), `id` or `designator`, exactly one of them.
     fn named_parts(&self, sheet: &Path, args: &CommandArgs) -> Result<Vec<Uuid>, String> {
-        let given = ["ids", "id", "designator"]
-            .into_iter()
-            .filter(|name| args.operand(name).is_some())
-            .count();
-        if given != 1 {
-            return Err("name the parts once: `id`, `designator` or `ids`".into());
-        }
-        let doc = (self.document_state.engines.get(sheet))
-            .map(|engine| engine.document())
-            .ok_or("the sheet is not open")?;
-        let wanted: Vec<Uuid> = if let Some(list) = args.targets("ids") {
-            list.to_vec()
-        } else if let Some(id) = text(args, "id") {
-            vec![Uuid::parse_str(id.trim()).map_err(|_| format!("`id` {id} is not a uuid"))?]
-        } else {
-            let typed = text(args, "designator").unwrap_or_default().trim();
-            let named = |s: &&Symbol| s.reference == typed && !s.is_power;
-            let unit = (doc.symbols.iter().find(named))
-                .ok_or_else(|| format!("no part on the sheet is named {typed}"))?;
-            vec![unit.uuid]
-        };
-        for id in &wanted {
-            if !doc.symbols.iter().any(|s| s.uuid == *id && !s.is_power) {
-                return Err(format!("{id} is not a part on the sheet"));
-            }
-        }
-        Ok(wanted)
+        named_parts(self, sheet, args)
     }
 
     /// `query_footprint_assignments document=<project or sheet>`: every
@@ -149,76 +88,153 @@ impl Signex {
     /// library footprint it is built with and whether that footprint is in
     /// an open library. A project's sheets that are not open are listed.
     pub(super) fn query_footprint_assignments(&self, args: &CommandArgs) -> Result<Value, String> {
-        let entry = match args.operand("document") {
-            Some(OperandValue::Document(target)) => self.resolve_document_target(target)?,
-            _ => return Err("`document` is needed".to_string()),
-        };
-        let docs = &self.document_state;
-        let (sheets, closed): (Vec<PathBuf>, Vec<PathBuf>) = match &entry.key {
-            Some(DocumentKey::Schematic(path)) => (vec![path.clone()], Vec::new()),
-            Some(DocumentKey::Project(id)) => {
-                let project = docs.projects.iter().find(|p| p.id == *id);
-                let pages = crate::app::project_sheets::project_pages(project);
-                let mut open: Vec<PathBuf> = (docs.engines.keys())
-                    .filter(|path| docs.document_project(path).map(|p| p.id) == Some(*id))
-                    .cloned()
-                    .collect();
-                open.sort();
-                let closed = pages.into_iter().filter(|p| !open.contains(p)).collect();
-                (open, closed)
-            }
-            _ => return Err("names a project or a schematic sheet".to_string()),
-        };
-        let mut parts = Vec::new();
-        let mut seen = BTreeSet::new();
-        for path in &sheets {
-            let Some(doc) = docs.engines.get(path).map(|engine| engine.document()) else {
-                continue;
-            };
-            for symbol in doc.symbols.iter().filter(|s| !s.is_power) {
-                if !seen.insert(symbol.reference.clone()) && !symbol.reference.ends_with('?') {
-                    continue;
-                }
-                parts.push(self.assignment_answer(path, symbol, args));
-            }
-        }
-        Ok(json!({
-            "document": entry.name,
-            "parts": parts,
-            "sheets_not_open": closed.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
-        }))
+        query_footprint_assignments(self, args)
     }
 
     /// One part as the assignment query answers it.
     fn assignment_answer(&self, sheet: &Path, symbol: &Symbol, args: &CommandArgs) -> Value {
-        // On the agent channel only the document's project's libraries
-        // count (#3571): a part whose row is in another project's library has
-        // no binding, and another project's footprint does not resolve.
-        let in_scope = symbol
-            .library_id
-            .is_some_and(|library| self.library_id_in_scope(library, args));
-        let binding = if in_scope {
-            self.footprint_offers(symbol).1
-        } else {
-            None
-        };
-        let resolves = binding
-            .as_deref()
-            .and_then(PrimitiveRef::parse_key)
-            .is_some_and(|address| {
-                self.library_id_in_scope(address.library_id, args)
-                    && self.library.footprint_name(&address).is_some()
-            });
-        json!({
-            "id": symbol.uuid,
-            "sheet": sheet.display().to_string(),
-            "designator": symbol.reference,
-            "value": symbol.value,
-            "footprint": symbol.footprint,
-            "binding": binding,
-            "resolves": resolves,
-        })
+        assignment_answer(self, sheet, symbol, args)
     }
+}
+
+fn footprint_operand(app: &Signex, args: &CommandArgs) -> Result<PrimitiveRef, String> {
+    let named = text(args, "footprint")
+        .ok_or("needs the operand `footprint`, written <library>:<footprint>")?;
+    let (library, footprint) = named
+        .rsplit_once(':')
+        .ok_or_else(|| format!("`footprint` {named} is not <library>:<footprint>"))?;
+    // The id, path or display name finds the library; on the agent
+    // channel it must also be one of the document's project (#3571), and
+    // the refusal is the same whether the library exists or not.
+    let found = app.open_library_named(library).or_else(|why| {
+        let mut by_name = app.library.open_libraries.iter();
+        by_name
+            .find(|lib| lib.display_name == library.trim())
+            .ok_or(why)
+    });
+    let library = match found {
+        Ok(lib) if app.library_in_scope(lib, args) => lib,
+        Err(why) if !app.agent.serving => return Err(why),
+        _ => return Err(super::library_scope::outside_project(library)),
+    };
+    let footprint = footprint.trim();
+    let id = Uuid::parse_str(footprint).ok();
+    let mut found = library
+        .cached_footprints
+        .iter()
+        .filter(|s| Some(s.uuid) == id || s.name == footprint);
+    match (found.next(), found.next()) {
+        (Some(one), None) => Ok(PrimitiveRef::new(library.library_id, one.uuid)),
+        (None, _) => Err(format!(
+            "library {} has no footprint {footprint}",
+            library.display_name
+        )),
+        (Some(_), Some(_)) => Err(format!(
+            "library {} has several footprints named {footprint}; name it by its id",
+            library.display_name
+        )),
+    }
+}
+
+fn named_parts(app: &Signex, sheet: &Path, args: &CommandArgs) -> Result<Vec<Uuid>, String> {
+    let given = ["ids", "id", "designator"]
+        .into_iter()
+        .filter(|name| args.operand(name).is_some())
+        .count();
+    if given != 1 {
+        return Err("name the parts once: `id`, `designator` or `ids`".into());
+    }
+    let doc = (app.document_state.engines.get(sheet))
+        .map(|engine| engine.document())
+        .ok_or("the sheet is not open")?;
+    let wanted: Vec<Uuid> = if let Some(list) = args.targets("ids") {
+        list.to_vec()
+    } else if let Some(id) = text(args, "id") {
+        vec![Uuid::parse_str(id.trim()).map_err(|_| format!("`id` {id} is not a uuid"))?]
+    } else {
+        let typed = text(args, "designator").unwrap_or_default().trim();
+        let named = |s: &&Symbol| s.reference == typed && !s.is_power;
+        let unit = (doc.symbols.iter().find(named))
+            .ok_or_else(|| format!("no part on the sheet is named {typed}"))?;
+        vec![unit.uuid]
+    };
+    for id in &wanted {
+        if !doc.symbols.iter().any(|s| s.uuid == *id && !s.is_power) {
+            return Err(format!("{id} is not a part on the sheet"));
+        }
+    }
+    Ok(wanted)
+}
+
+fn query_footprint_assignments(app: &Signex, args: &CommandArgs) -> Result<Value, String> {
+    let entry = match args.operand("document") {
+        Some(OperandValue::Document(target)) => app.resolve_document_target(target)?,
+        _ => return Err("`document` is needed".to_string()),
+    };
+    let docs = &app.document_state;
+    let (sheets, closed): (Vec<PathBuf>, Vec<PathBuf>) = match &entry.key {
+        Some(DocumentKey::Schematic(path)) => (vec![path.clone()], Vec::new()),
+        Some(DocumentKey::Project(id)) => {
+            let project = docs.projects.iter().find(|p| p.id == *id);
+            let pages = crate::app::project_sheets::project_pages(project);
+            let mut open: Vec<PathBuf> = (docs.engines.keys())
+                .filter(|path| docs.document_project(path).map(|p| p.id) == Some(*id))
+                .cloned()
+                .collect();
+            open.sort();
+            let closed = pages.into_iter().filter(|p| !open.contains(p)).collect();
+            (open, closed)
+        }
+        _ => return Err("names a project or a schematic sheet".to_string()),
+    };
+    let mut parts = Vec::new();
+    let mut seen = BTreeSet::new();
+    for path in &sheets {
+        let Some(doc) = docs.engines.get(path).map(|engine| engine.document()) else {
+            continue;
+        };
+        for symbol in doc.symbols.iter().filter(|s| !s.is_power) {
+            if !seen.insert(symbol.reference.clone()) && !symbol.reference.ends_with('?') {
+                continue;
+            }
+            parts.push(app.assignment_answer(path, symbol, args));
+        }
+    }
+    Ok(json!({
+        "document": entry.name,
+        "parts": parts,
+        "sheets_not_open": closed.iter().map(|p| p.display().to_string()).collect::<Vec<_>>(),
+    }))
+}
+
+fn assignment_answer(app: &Signex, sheet: &Path, symbol: &Symbol, args: &CommandArgs) -> Value {
+    // On the agent channel only the document's project's libraries
+    // count (#3571): a part whose row is in another project's library has
+    // no binding, and another project's footprint does not resolve.
+    let in_scope = symbol
+        .library_id
+        .is_some_and(|library| app.library_id_in_scope(library, args));
+    let binding = if in_scope {
+        app.footprint_offers(symbol).1
+    } else {
+        None
+    };
+    let resolves = binding
+        .as_deref()
+        .and_then(PrimitiveRef::parse_key)
+        .is_some_and(|address| {
+            app.library_id_in_scope(address.library_id, args)
+                && app.library.footprint_name(&address).is_some()
+        });
+    json!({
+        "id": symbol.uuid,
+        "sheet": sheet.display().to_string(),
+        "designator": symbol.reference,
+        "value": symbol.value,
+        "footprint": symbol.footprint,
+        "binding": binding,
+        "resolves": resolves,
+    })
 }
 
 /// `assign_footprint document=<sheet> id=<part> footprint=<library>:<fp>`

@@ -126,24 +126,7 @@ impl Signex {
     /// The open symbol `document` names. Refused when it names none, names
     /// another kind, or the symbol is not open in an editor.
     fn named_symbol(&self, args: &CommandArgs) -> Result<PathBuf, String> {
-        let Some(OperandValue::Document(named)) = args.operand("document") else {
-            return Err("needs the operand `document`".to_string());
-        };
-        let entry = self.resolve_document_target(named)?;
-        if entry.kind != DocumentKind::Symbol {
-            return Err(format!(
-                "{} is a {}, not a symbol",
-                entry.name,
-                entry.kind.as_str()
-            ));
-        }
-        let path = entry
-            .path
-            .ok_or_else(|| format!("{} has no file", entry.name))?;
-        if !self.document_state.symbol_editors.contains_key(&path) {
-            return Err(format!("{} is not open: open the symbol first", entry.name));
-        }
-        Ok(path)
+        named_symbol(self, args)
     }
 
     /// Build the shape from `args` and place it on the named symbol as one
@@ -153,28 +136,57 @@ impl Signex {
         args: &CommandArgs,
         shape: impl FnOnce(&CommandArgs) -> Result<SymbolGraphicKind, String>,
     ) -> Ran {
-        let path = match self.named_symbol(args) {
-            Ok(path) => path,
-            Err(reason) => return refused(reason),
-        };
-        let kind = match shape(args) {
-            Ok(kind) => kind,
-            Err(reason) => return refused(reason),
-        };
-        let Some(editor) = self.document_state.symbol_editors.get_mut(&path) else {
-            return refused_with(signex_i18n::Translatable::new(
-                signex_i18n::ids::EDITORS_SYMBOL_NOT_OPEN,
-            ));
-        };
-        let index = match place_shape(editor, kind) {
-            Ok(index) => index,
-            Err(refusal) => return refused(refusal.reason()),
-        };
-        let answer = shape_answer(editor, index, &path);
-        // The Properties panel reads the editor's graphics, as after a click.
-        self.refresh_panel_ctx();
-        (CommandOutcome::Answered(answer), Task::none())
+        run_symbol_shape(self, args, shape)
     }
+}
+
+fn named_symbol(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+    let Some(OperandValue::Document(named)) = args.operand("document") else {
+        return Err("needs the operand `document`".to_string());
+    };
+    let entry = app.resolve_document_target(named)?;
+    if entry.kind != DocumentKind::Symbol {
+        return Err(format!(
+            "{} is a {}, not a symbol",
+            entry.name,
+            entry.kind.as_str()
+        ));
+    }
+    let path = entry
+        .path
+        .ok_or_else(|| format!("{} has no file", entry.name))?;
+    if !app.document_state.symbol_editors.contains_key(&path) {
+        return Err(format!("{} is not open: open the symbol first", entry.name));
+    }
+    Ok(path)
+}
+
+fn run_symbol_shape(
+    app: &mut Signex,
+    args: &CommandArgs,
+    shape: impl FnOnce(&CommandArgs) -> Result<SymbolGraphicKind, String>,
+) -> Ran {
+    let path = match app.named_symbol(args) {
+        Ok(path) => path,
+        Err(reason) => return refused(reason),
+    };
+    let kind = match shape(args) {
+        Ok(kind) => kind,
+        Err(reason) => return refused(reason),
+    };
+    let Some(editor) = app.document_state.symbol_editors.get_mut(&path) else {
+        return refused_with(signex_i18n::Translatable::new(
+            signex_i18n::ids::EDITORS_SYMBOL_NOT_OPEN,
+        ));
+    };
+    let index = match place_shape(editor, kind) {
+        Ok(index) => index,
+        Err(refusal) => return refused(refusal.reason()),
+    };
+    let answer = shape_answer(editor, index, &path);
+    // The Properties panel reads the editor's graphics, as after a click.
+    app.refresh_panel_ctx();
+    (CommandOutcome::Answered(answer), Task::none())
 }
 
 /// The graphic at `index` as the answer carries it.

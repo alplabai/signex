@@ -275,37 +275,17 @@ impl Signex {
 
     /// The reset of the built-in `template`, its items worded now.
     pub(super) fn reset_command(&self, template: ChecklistTemplate) -> ProjectChecklistCommand {
-        ProjectChecklistCommand::Reset {
-            template: template.key().to_string(),
-            items: self.template_items(template),
-            stamp: self.checklist_stamp(),
-        }
+        reset_command(self, template)
     }
 
     /// The start from the saved `template`.
     pub(super) fn saved_start_command(&self, template: &SavedTemplate) -> ProjectChecklistCommand {
-        ProjectChecklistCommand::Start {
-            template: Some(template.key()),
-            items: template.new_items(),
-            stamp: self.checklist_stamp(),
-        }
+        saved_start_command(self, template)
     }
 
     /// The template project `id`'s checklist started from.
     fn checklist_template_ref(&self, id: ProjectId) -> Result<TemplateRef, ChecklistProblem> {
-        let project = self
-            .document_state
-            .project_by_id(id)
-            .ok_or(ChecklistProblem::NotStarted)?;
-        let checklist = project
-            .data
-            .design_checklist()?
-            .ok_or(ChecklistProblem::NotStarted)?;
-        checklist
-            .template
-            .as_deref()
-            .and_then(TemplateRef::parse)
-            .ok_or(ChecklistProblem::NoTemplate)
+        checklist_template_ref(self, id)
     }
 
     /// Project `id`'s checklist as a template called `name`.
@@ -314,46 +294,17 @@ impl Signex {
         id: ProjectId,
         name: &str,
     ) -> Result<SavedTemplate, ChecklistProblem> {
-        let project = self
-            .document_state
-            .project_by_id(id)
-            .ok_or(ChecklistProblem::NotStarted)?;
-        let checklist = project
-            .data
-            .design_checklist()?
-            .ok_or(ChecklistProblem::NotStarted)?;
-        checklist.to_saved_template(name, Some(&project.data.name))
+        checklist_as_template(self, id, name)
     }
 
     /// More ▸ Save as template…: the name box opens with the project's name.
     pub(super) fn start_template_name(&mut self, project_id: ProjectId) {
-        let name = self
-            .document_state
-            .project_by_id(project_id)
-            .map(|project| project.data.name.clone())
-            .unwrap_or_default();
-        let tab = self.checklist_tab(project_id);
-        tab.more_open = false;
-        tab.template_name = Some(name);
+        start_template_name(self, project_id)
     }
 
     /// The name box's Save: the checklist is written to the library.
     pub(super) fn save_template_from_tab(&mut self, project_id: ProjectId) -> Task<Message> {
-        let name = self
-            .checklist_tab(project_id)
-            .template_name
-            .clone()
-            .unwrap_or_default();
-        match self.checklist_as_template(project_id, &name) {
-            Ok(template) => {
-                self.checklist_tab(project_id).problem = None;
-                save_template(project_id, template, None)
-            }
-            Err(problem) => {
-                self.checklist_tab(project_id).problem = Some(problem);
-                Task::none()
-            }
-        }
+        save_template_from_tab(self, project_id)
     }
 
     /// The library was written, or not: the tab's list and notice, and the
@@ -365,22 +316,7 @@ impl Signex {
         name: String,
         waiting: Option<WaitingCommand>,
     ) -> Task<Message> {
-        let tab = self.checklist_tab(project_id);
-        let outcome = match saved {
-            Ok(list) => {
-                let answer = saved_answer(&name, &list);
-                tab.saved = SavedTemplates::Read(list);
-                tab.template_name = None;
-                tab.notice = Some(ChecklistNotice::TemplateSaved(name));
-                CommandOutcome::Answered(answer)
-            }
-            Err(why) => {
-                self.checklist_failed(project_id, ChecklistNotice::TemplateNotSaved(why.clone()));
-                not_saved(why)
-            }
-        };
-        // The library was written on the worker: the answer reports it.
-        self.answer_checklist_wait(project_id, waiting, OwedWork::Done, move |_| outcome)
+        checklist_template_saved(self, project_id, saved, name, waiting)
     }
 
     /// A late `msg` for a project closed meanwhile (#3250): the command
@@ -390,68 +326,7 @@ impl Signex {
     /// is logged as dropped. No `_` arm: a new message with a ticket must be
     /// routed here.
     pub(super) fn answer_closed_checklist_wait(&mut self, msg: ChecklistMsg) -> Task<Message> {
-        let (waiting, outcome) = match msg {
-            ChecklistMsg::TemplateSaved {
-                saved,
-                name,
-                waiting,
-            } => {
-                let outcome = match saved {
-                    Ok(list) => CommandOutcome::Answered(saved_answer(&name, &list)),
-                    Err(why) => {
-                        self.say_checklist_failure(&ChecklistNotice::TemplateNotSaved(why.clone()));
-                        not_saved(why)
-                    }
-                };
-                (waiting, outcome)
-            }
-            ChecklistMsg::LibraryRead { waiting, .. }
-            | ChecklistMsg::ImportRead { waiting, .. } => {
-                log_closed_drop();
-                let reason = Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED);
-                (waiting, CommandOutcome::Disabled { reason })
-            }
-            // The document a link opened does not need its project.
-            ChecklistMsg::LinkOpenLanded(landed) => return self.checklist_link_landed(*landed),
-            ChecklistMsg::TemplatePicked(_)
-            | ChecklistMsg::StartPressed
-            | ChecklistMsg::AddPressed
-            | ChecklistMsg::FilterPicked(_)
-            | ChecklistMsg::SearchEdited(_)
-            | ChecklistMsg::ItemSelected(_)
-            | ChecklistMsg::DetailClosed
-            | ChecklistMsg::FieldEdited { .. }
-            | ChecklistMsg::FieldSubmitted { .. }
-            | ChecklistMsg::StagePicked { .. }
-            | ChecklistMsg::StatePicked { .. }
-            | ChecklistMsg::WaiveStarted { .. }
-            | ChecklistMsg::ReasonEdited(_)
-            | ChecklistMsg::WaiveSubmitted
-            | ChecklistMsg::Removed { .. }
-            | ChecklistMsg::RunPressed
-            | ChecklistMsg::ItemRunPressed { .. }
-            | ChecklistMsg::RunFinished { .. }
-            | ChecklistMsg::MoreToggled
-            | ChecklistMsg::SaveTemplateStarted
-            | ChecklistMsg::TemplateNameEdited(_)
-            | ChecklistMsg::SaveTemplateCancelled
-            | ChecklistMsg::SaveTemplateSubmitted
-            | ChecklistMsg::ResetPressed
-            | ChecklistMsg::ExportPressed
-            | ChecklistMsg::ExportPicked(_)
-            | ChecklistMsg::ImportPressed
-            | ChecklistMsg::LinkOpenPressed { .. }
-            | ChecklistMsg::LinkPickerToggled { .. }
-            | ChecklistMsg::LinkQueryEdited(_)
-            | ChecklistMsg::LinkPicked { .. } => {
-                log_closed_drop();
-                return Task::none();
-            }
-        };
-        let Some(waiting) = waiting else {
-            return Task::none();
-        };
-        self.finish_completed_command(waiting, std::path::Path::new(""), move |_| outcome)
+        answer_closed_checklist_wait(self, msg)
     }
 
     /// The library was read: the tab's list, then what the read was for.
@@ -462,108 +337,24 @@ impl Signex {
         then: LibraryUse,
         waiting: Option<WaitingCommand>,
     ) -> Task<Message> {
-        let tab = self.checklist_tab(project_id);
-        let list = match read {
-            Ok(list) => {
-                tab.saved = SavedTemplates::Read(list.clone());
-                list
-            }
-            Err(why) => {
-                tab.saved = SavedTemplates::Unreadable(why.clone());
-                self.checklist_failed(project_id, ChecklistNotice::LibraryUnreadable(why.clone()));
-                let reason =
-                    Translatable::new(ids::CHECKLIST_REFUSAL_LIBRARY_UNREADABLE).arg("reason", why);
-                return self.answer_checklist_wait(
-                    project_id,
-                    waiting,
-                    OwedWork::Done,
-                    move |_| CommandOutcome::Disabled { reason },
-                );
-            }
-        };
-        let (name, reset) = match then {
-            LibraryUse::Show => return Task::none(),
-            LibraryUse::List => {
-                let answer = templates_json(&list);
-                return self.answer_checklist_wait(
-                    project_id,
-                    waiting,
-                    OwedWork::Done,
-                    move |_| CommandOutcome::Answered(answer),
-                );
-            }
-            LibraryUse::Start(name) => (name, false),
-            LibraryUse::Reset(name) => (name, true),
-        };
-        let found = list.into_iter().find(|template| template.name == name);
-        // Starting or resetting from the template changes the checklist now.
-        let owed = OwedWork::NotStarted;
-        self.answer_checklist_wait(project_id, waiting, owed, move |app| {
-            let Some(template) = found else {
-                let problem = ChecklistProblem::UnknownSavedTemplate(name);
-                let reason = problem_refusal(&problem);
-                app.checklist_tab(project_id).problem = Some(problem);
-                return CommandOutcome::Disabled { reason };
-            };
-            let command = if reset {
-                ProjectChecklistCommand::Reset {
-                    template: template.key(),
-                    items: template.new_items(),
-                    stamp: app.checklist_stamp(),
-                }
-            } else {
-                app.saved_start_command(&template)
-            };
-            edit_in_tab(app, project_id, &command)
-        })
+        checklist_library_read(self, project_id, read, then, waiting)
     }
 
     /// More ▸ Reset from template: the template's items back, as one undo
     /// step. A saved template is taken from the list the tab read.
     pub(super) fn reset_from_tab(&mut self, project_id: ProjectId) {
-        self.checklist_tab(project_id).more_open = false;
-        let command = match self.checklist_template_ref(project_id) {
-            Ok(TemplateRef::Builtin(template)) => self.reset_command(template),
-            Ok(TemplateRef::Saved(name)) => {
-                let found = self
-                    .checklist_tab_ref(project_id)
-                    .and_then(|tab| tab.saved.list().iter().find(|t| t.name == name).cloned());
-                match found {
-                    Some(template) => ProjectChecklistCommand::Reset {
-                        template: template.key(),
-                        items: template.new_items(),
-                        stamp: self.checklist_stamp(),
-                    },
-                    None => {
-                        let problem = ChecklistProblem::UnknownSavedTemplate(name);
-                        self.checklist_tab(project_id).problem = Some(problem);
-                        return;
-                    }
-                }
-            }
-            Err(problem) => {
-                self.checklist_tab(project_id).problem = Some(problem);
-                return;
-            }
-        };
-        if self.edit_checklist_from_tab(project_id, &command).is_ok() {
-            let tab = self.checklist_tab(project_id);
-            tab.selected = None;
-            tab.drafts.clear();
-        }
+        reset_from_tab(self, project_id)
     }
 
     /// A failed file action's `notice`: kept for the tab and said in
     /// Messages, since the tab may sit unseen in another pane (#3250).
     pub(super) fn checklist_failed(&mut self, project_id: ProjectId, notice: ChecklistNotice) {
-        self.say_checklist_failure(&notice);
-        self.checklist_tab(project_id).notice = Some(notice);
+        checklist_failed(self, project_id, notice)
     }
 
     /// The catalog words of a failed file action's `notice`, in Messages.
     fn say_checklist_failure(&self, notice: &ChecklistNotice) {
-        let (words, _) = super::words::notice_words(notice, &self.ui_state.i18n);
-        crate::diagnostics::log_warning(words.into_string());
+        say_checklist_failure(self, notice)
     }
 
     /// Run `run` for the command `waiting` stands for and answer it; from the
@@ -576,19 +367,295 @@ impl Signex {
         owed: OwedWork,
         run: impl FnOnce(&mut Self) -> CommandOutcome,
     ) -> Task<Message> {
-        match waiting {
-            Some(waiting) => {
-                let target = self
-                    .document_state
-                    .project_by_id(project_id)
-                    .map(|project| project.path.clone())
-                    .unwrap_or_default();
-                self.finish_owed_command(waiting, &target, owed, run)
+        answer_checklist_wait(self, project_id, waiting, owed, run)
+    }
+}
+
+fn reset_command(app: &Signex, template: ChecklistTemplate) -> ProjectChecklistCommand {
+    ProjectChecklistCommand::Reset {
+        template: template.key().to_string(),
+        items: app.template_items(template),
+        stamp: app.checklist_stamp(),
+    }
+}
+
+fn saved_start_command(app: &Signex, template: &SavedTemplate) -> ProjectChecklistCommand {
+    ProjectChecklistCommand::Start {
+        template: Some(template.key()),
+        items: template.new_items(),
+        stamp: app.checklist_stamp(),
+    }
+}
+
+fn checklist_template_ref(app: &Signex, id: ProjectId) -> Result<TemplateRef, ChecklistProblem> {
+    let project = app
+        .document_state
+        .project_by_id(id)
+        .ok_or(ChecklistProblem::NotStarted)?;
+    let checklist = project
+        .data
+        .design_checklist()?
+        .ok_or(ChecklistProblem::NotStarted)?;
+    checklist
+        .template
+        .as_deref()
+        .and_then(TemplateRef::parse)
+        .ok_or(ChecklistProblem::NoTemplate)
+}
+
+fn checklist_as_template(
+    app: &Signex,
+    id: ProjectId,
+    name: &str,
+) -> Result<SavedTemplate, ChecklistProblem> {
+    let project = app
+        .document_state
+        .project_by_id(id)
+        .ok_or(ChecklistProblem::NotStarted)?;
+    let checklist = project
+        .data
+        .design_checklist()?
+        .ok_or(ChecklistProblem::NotStarted)?;
+    checklist.to_saved_template(name, Some(&project.data.name))
+}
+
+fn start_template_name(app: &mut Signex, project_id: ProjectId) {
+    let name = app
+        .document_state
+        .project_by_id(project_id)
+        .map(|project| project.data.name.clone())
+        .unwrap_or_default();
+    let tab = app.checklist_tab(project_id);
+    tab.more_open = false;
+    tab.template_name = Some(name);
+}
+
+fn save_template_from_tab(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
+    let name = app
+        .checklist_tab(project_id)
+        .template_name
+        .clone()
+        .unwrap_or_default();
+    match app.checklist_as_template(project_id, &name) {
+        Ok(template) => {
+            app.checklist_tab(project_id).problem = None;
+            save_template(project_id, template, None)
+        }
+        Err(problem) => {
+            app.checklist_tab(project_id).problem = Some(problem);
+            Task::none()
+        }
+    }
+}
+
+fn checklist_template_saved(
+    app: &mut Signex,
+    project_id: ProjectId,
+    saved: Result<Vec<SavedTemplate>, String>,
+    name: String,
+    waiting: Option<WaitingCommand>,
+) -> Task<Message> {
+    let tab = app.checklist_tab(project_id);
+    let outcome = match saved {
+        Ok(list) => {
+            let answer = saved_answer(&name, &list);
+            tab.saved = SavedTemplates::Read(list);
+            tab.template_name = None;
+            tab.notice = Some(ChecklistNotice::TemplateSaved(name));
+            CommandOutcome::Answered(answer)
+        }
+        Err(why) => {
+            app.checklist_failed(project_id, ChecklistNotice::TemplateNotSaved(why.clone()));
+            not_saved(why)
+        }
+    };
+    // The library was written on the worker: the answer reports it.
+    app.answer_checklist_wait(project_id, waiting, OwedWork::Done, move |_| outcome)
+}
+
+fn answer_closed_checklist_wait(app: &mut Signex, msg: ChecklistMsg) -> Task<Message> {
+    let (waiting, outcome) = match msg {
+        ChecklistMsg::TemplateSaved {
+            saved,
+            name,
+            waiting,
+        } => {
+            let outcome = match saved {
+                Ok(list) => CommandOutcome::Answered(saved_answer(&name, &list)),
+                Err(why) => {
+                    app.say_checklist_failure(&ChecklistNotice::TemplateNotSaved(why.clone()));
+                    not_saved(why)
+                }
+            };
+            (waiting, outcome)
+        }
+        ChecklistMsg::LibraryRead { waiting, .. } | ChecklistMsg::ImportRead { waiting, .. } => {
+            log_closed_drop();
+            let reason = Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED);
+            (waiting, CommandOutcome::Disabled { reason })
+        }
+        // The document a link opened does not need its project.
+        ChecklistMsg::LinkOpenLanded(landed) => return app.checklist_link_landed(*landed),
+        ChecklistMsg::TemplatePicked(_)
+        | ChecklistMsg::StartPressed
+        | ChecklistMsg::AddPressed
+        | ChecklistMsg::FilterPicked(_)
+        | ChecklistMsg::SearchEdited(_)
+        | ChecklistMsg::ItemSelected(_)
+        | ChecklistMsg::DetailClosed
+        | ChecklistMsg::FieldEdited { .. }
+        | ChecklistMsg::FieldSubmitted { .. }
+        | ChecklistMsg::StagePicked { .. }
+        | ChecklistMsg::StatePicked { .. }
+        | ChecklistMsg::WaiveStarted { .. }
+        | ChecklistMsg::ReasonEdited(_)
+        | ChecklistMsg::WaiveSubmitted
+        | ChecklistMsg::Removed { .. }
+        | ChecklistMsg::RunPressed
+        | ChecklistMsg::ItemRunPressed { .. }
+        | ChecklistMsg::RunFinished { .. }
+        | ChecklistMsg::MoreToggled
+        | ChecklistMsg::SaveTemplateStarted
+        | ChecklistMsg::TemplateNameEdited(_)
+        | ChecklistMsg::SaveTemplateCancelled
+        | ChecklistMsg::SaveTemplateSubmitted
+        | ChecklistMsg::ResetPressed
+        | ChecklistMsg::ExportPressed
+        | ChecklistMsg::ExportPicked(_)
+        | ChecklistMsg::ImportPressed
+        | ChecklistMsg::LinkOpenPressed { .. }
+        | ChecklistMsg::LinkPickerToggled { .. }
+        | ChecklistMsg::LinkQueryEdited(_)
+        | ChecklistMsg::LinkPicked { .. } => {
+            log_closed_drop();
+            return Task::none();
+        }
+    };
+    let Some(waiting) = waiting else {
+        return Task::none();
+    };
+    app.finish_completed_command(waiting, std::path::Path::new(""), move |_| outcome)
+}
+
+fn checklist_library_read(
+    app: &mut Signex,
+    project_id: ProjectId,
+    read: Result<Vec<SavedTemplate>, String>,
+    then: LibraryUse,
+    waiting: Option<WaitingCommand>,
+) -> Task<Message> {
+    let tab = app.checklist_tab(project_id);
+    let list = match read {
+        Ok(list) => {
+            tab.saved = SavedTemplates::Read(list.clone());
+            list
+        }
+        Err(why) => {
+            tab.saved = SavedTemplates::Unreadable(why.clone());
+            app.checklist_failed(project_id, ChecklistNotice::LibraryUnreadable(why.clone()));
+            let reason =
+                Translatable::new(ids::CHECKLIST_REFUSAL_LIBRARY_UNREADABLE).arg("reason", why);
+            return app.answer_checklist_wait(project_id, waiting, OwedWork::Done, move |_| {
+                CommandOutcome::Disabled { reason }
+            });
+        }
+    };
+    let (name, reset) = match then {
+        LibraryUse::Show => return Task::none(),
+        LibraryUse::List => {
+            let answer = templates_json(&list);
+            return app.answer_checklist_wait(project_id, waiting, OwedWork::Done, move |_| {
+                CommandOutcome::Answered(answer)
+            });
+        }
+        LibraryUse::Start(name) => (name, false),
+        LibraryUse::Reset(name) => (name, true),
+    };
+    let found = list.into_iter().find(|template| template.name == name);
+    // Starting or resetting from the template changes the checklist now.
+    let owed = OwedWork::NotStarted;
+    app.answer_checklist_wait(project_id, waiting, owed, move |app| {
+        let Some(template) = found else {
+            let problem = ChecklistProblem::UnknownSavedTemplate(name);
+            let reason = problem_refusal(&problem);
+            app.checklist_tab(project_id).problem = Some(problem);
+            return CommandOutcome::Disabled { reason };
+        };
+        let command = if reset {
+            ProjectChecklistCommand::Reset {
+                template: template.key(),
+                items: template.new_items(),
+                stamp: app.checklist_stamp(),
             }
-            None => {
-                let _ = run(self);
-                Task::none()
+        } else {
+            app.saved_start_command(&template)
+        };
+        edit_in_tab(app, project_id, &command)
+    })
+}
+
+fn reset_from_tab(app: &mut Signex, project_id: ProjectId) {
+    app.checklist_tab(project_id).more_open = false;
+    let command = match app.checklist_template_ref(project_id) {
+        Ok(TemplateRef::Builtin(template)) => app.reset_command(template),
+        Ok(TemplateRef::Saved(name)) => {
+            let found = app
+                .checklist_tab_ref(project_id)
+                .and_then(|tab| tab.saved.list().iter().find(|t| t.name == name).cloned());
+            match found {
+                Some(template) => ProjectChecklistCommand::Reset {
+                    template: template.key(),
+                    items: template.new_items(),
+                    stamp: app.checklist_stamp(),
+                },
+                None => {
+                    let problem = ChecklistProblem::UnknownSavedTemplate(name);
+                    app.checklist_tab(project_id).problem = Some(problem);
+                    return;
+                }
             }
+        }
+        Err(problem) => {
+            app.checklist_tab(project_id).problem = Some(problem);
+            return;
+        }
+    };
+    if app.edit_checklist_from_tab(project_id, &command).is_ok() {
+        let tab = app.checklist_tab(project_id);
+        tab.selected = None;
+        tab.drafts.clear();
+    }
+}
+
+fn checklist_failed(app: &mut Signex, project_id: ProjectId, notice: ChecklistNotice) {
+    app.say_checklist_failure(&notice);
+    app.checklist_tab(project_id).notice = Some(notice);
+}
+
+fn say_checklist_failure(app: &Signex, notice: &ChecklistNotice) {
+    let (words, _) = super::words::notice_words(notice, &app.ui_state.i18n);
+    crate::diagnostics::log_warning(words.into_string());
+}
+
+fn answer_checklist_wait(
+    app: &mut Signex,
+    project_id: ProjectId,
+    waiting: Option<WaitingCommand>,
+    owed: OwedWork,
+    run: impl FnOnce(&mut Signex) -> CommandOutcome,
+) -> Task<Message> {
+    match waiting {
+        Some(waiting) => {
+            let target = app
+                .document_state
+                .project_by_id(project_id)
+                .map(|project| project.path.clone())
+                .unwrap_or_default();
+            app.finish_owed_command(waiting, &target, owed, run)
+        }
+        None => {
+            let _ = run(app);
+            Task::none()
         }
     }
 }

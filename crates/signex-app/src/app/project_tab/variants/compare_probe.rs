@@ -30,17 +30,7 @@ impl Signex {
         link: Option<SymbolLink>,
         channel: Option<RowChannel>,
     ) -> Task<Message> {
-        if let Some(task) = self.reveal_variant_part(project_id, link.as_ref(), channel.as_ref()) {
-            return task;
-        }
-        let line = t!(
-            self.ui_state.i18n,
-            ids::VARIANT_MANAGER_COMPARE_PART_GONE,
-            "designator" => designator
-        );
-        // A warning, as the Variants panel's: the click did nothing.
-        crate::diagnostics::log_warning(line.into_string());
-        Task::none()
+        probe_compared_part(self, project_id, designator, link, channel)
     }
 
     /// Open the sheet of the placed part `link` of `project_id`, select it
@@ -55,24 +45,7 @@ impl Signex {
         link: Option<&SymbolLink>,
         channel: Option<&RowChannel>,
     ) -> Option<Task<Message>> {
-        // A channel's copy is placed on the repeated sheet's own placement.
-        let placement = match (channel, link) {
-            (Some(channel), _) => channel.part.sheet.clone(),
-            (None, Some(link)) => link.sheet.clone(),
-            (None, None) => return None,
-        };
-        let placed = link.or(channel.map(|channel| &channel.part))?;
-        let unit = placed.units.first().copied()?;
-        let path = self.compared_part_sheet(project_id, &placement, unit)?;
-        let index =
-            channel.and_then(|channel| channel_tab_of(&self.sheet_channels(&path), &channel.name));
-        self.set_shown_channel(path.clone(), index);
-        let open = match index {
-            Some(_) => SheetOpen::plain(),
-            None => SheetOpen::at(Some(placement)),
-        };
-        let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
-        Some(self.open_sheet(path, open.then(AfterOpen::Reveal { item })))
+        reveal_variant_part(self, project_id, link, channel)
     }
 
     /// The sheet file of the part with the unit `unit` placed at
@@ -84,24 +57,79 @@ impl Signex {
         placement: &InstancePath,
         unit: Uuid,
     ) -> Option<PathBuf> {
-        let docs = &self.document_state;
-        let project = docs.project_by_id(project_id)?;
-        let walked = (!placement.is_root())
-            .then(|| docs.project_fs.facts.hierarchy_of(project_id))
-            .flatten()
-            .and_then(|hierarchy| hierarchy.sheet_path_at(placement));
-        let holds_unit = |path: &PathBuf| {
-            docs.engines
-                .get(path)
-                .is_some_and(|engine| engine.document().symbols.iter().any(|s| s.uuid == unit))
-        };
-        walked
-            .or_else(|| project_pages(Some(project)).into_iter().find(holds_unit))
-            .or_else(|| {
-                placement
-                    .is_root()
-                    .then(|| project_root_sheet_path(project))
-                    .flatten()
-            })
+        compared_part_sheet(self, project_id, placement, unit)
     }
+}
+
+fn probe_compared_part(
+    app: &mut Signex,
+    project_id: ProjectId,
+    designator: &str,
+    link: Option<SymbolLink>,
+    channel: Option<RowChannel>,
+) -> Task<Message> {
+    if let Some(task) = app.reveal_variant_part(project_id, link.as_ref(), channel.as_ref()) {
+        return task;
+    }
+    let line = t!(
+        app.ui_state.i18n,
+        ids::VARIANT_MANAGER_COMPARE_PART_GONE,
+        "designator" => designator
+    );
+    // A warning, as the Variants panel's: the click did nothing.
+    crate::diagnostics::log_warning(line.into_string());
+    Task::none()
+}
+
+fn reveal_variant_part(
+    app: &mut Signex,
+    project_id: ProjectId,
+    link: Option<&SymbolLink>,
+    channel: Option<&RowChannel>,
+) -> Option<Task<Message>> {
+    // A channel's copy is placed on the repeated sheet's own placement.
+    let placement = match (channel, link) {
+        (Some(channel), _) => channel.part.sheet.clone(),
+        (None, Some(link)) => link.sheet.clone(),
+        (None, None) => return None,
+    };
+    let placed = link.or(channel.map(|channel| &channel.part))?;
+    let unit = placed.units.first().copied()?;
+    let path = app.compared_part_sheet(project_id, &placement, unit)?;
+    let index =
+        channel.and_then(|channel| channel_tab_of(&app.sheet_channels(&path), &channel.name));
+    app.set_shown_channel(path.clone(), index);
+    let open = match index {
+        Some(_) => SheetOpen::plain(),
+        None => SheetOpen::at(Some(placement)),
+    };
+    let item = Some(SelectedItem::new(unit, SelectedKind::Symbol));
+    Some(app.open_sheet(path, open.then(AfterOpen::Reveal { item })))
+}
+
+fn compared_part_sheet(
+    app: &Signex,
+    project_id: ProjectId,
+    placement: &InstancePath,
+    unit: Uuid,
+) -> Option<PathBuf> {
+    let docs = &app.document_state;
+    let project = docs.project_by_id(project_id)?;
+    let walked = (!placement.is_root())
+        .then(|| docs.project_fs.facts.hierarchy_of(project_id))
+        .flatten()
+        .and_then(|hierarchy| hierarchy.sheet_path_at(placement));
+    let holds_unit = |path: &PathBuf| {
+        docs.engines
+            .get(path)
+            .is_some_and(|engine| engine.document().symbols.iter().any(|s| s.uuid == unit))
+    };
+    walked
+        .or_else(|| project_pages(Some(project)).into_iter().find(holds_unit))
+        .or_else(|| {
+            placement
+                .is_root()
+                .then(|| project_root_sheet_path(project))
+                .flatten()
+        })
 }

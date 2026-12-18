@@ -116,19 +116,12 @@ pub(super) fn net_of_hover(
 impl Signex {
     /// Pixels per mm of the focused schematic canvas.
     pub(crate) fn schematic_px_per_mm(&self) -> f64 {
-        self.interaction_state.active_canvas().zoom_percent() / 100.0
-            * f64::from(signex_types::schematic::SCHEMATIC_ZOOM_100_SCALE)
+        schematic_px_per_mm(self)
     }
 
     /// Whether `item` is a power port on the sheet at `sheet`.
     pub(crate) fn is_power_port(&self, sheet: &std::path::Path, item: &SelectedItem) -> bool {
-        item.kind == SelectedKind::Symbol
-            && self.document_state.engines.get(sheet).is_some_and(|e| {
-                e.document()
-                    .symbols
-                    .iter()
-                    .any(|s| s.uuid == item.uuid && s.is_power)
-            })
+        is_power_port(self, sheet, item)
     }
 
     /// The pin of the placed symbol `item` that the point `at` picks on the
@@ -140,12 +133,7 @@ impl Signex {
         item: &SelectedItem,
         at: Point,
     ) -> Option<String> {
-        if item.kind != SelectedKind::Symbol {
-            return None;
-        }
-        let doc = self.document_state.engines.get(sheet)?.document();
-        let tolerance = signex_types::schematic::pin_pick_tolerance_mm(self.schematic_px_per_mm());
-        signex_types::schematic::symbol_pin_at(doc, item.uuid, at, tolerance).map(|p| p.key)
+        pin_under(self, sheet, item, at)
     }
 
     /// The net of the wire or bus `id` on the sheet at `sheet`, in the
@@ -156,22 +144,7 @@ impl Signex {
         sheet: &std::path::Path,
         id: uuid::Uuid,
     ) -> Option<crate::panels::RunNet> {
-        let project = self.project_of_sheet(sheet)?;
-        let data = self.ready_net_data(project)?;
-        let key = data.key_of(sheet)?;
-        let occurrence = self.net_occurrence(&data, sheet);
-        let net = *data.index.nets_in(&key, id, occurrence.as_ref()).first()?;
-        let net = data.index.net(net)?;
-        if net.name.is_empty() {
-            return None;
-        }
-        let named_by = naming_member(&net.members, &net.name).map(|member| {
-            signex_net::NetAnchor::new(member.sheet.clone(), member.id, member.occurrence.clone())
-        });
-        Some(crate::panels::RunNet {
-            name: net.name.clone(),
-            named_by,
-        })
+        run_net_of(self, sheet, id)
     }
 
     /// The net name of each of `pins` (keys) of the placed symbol `symbol` on
@@ -184,68 +157,28 @@ impl Signex {
         symbol: uuid::Uuid,
         pins: &[String],
     ) -> Vec<(String, String)> {
-        let Some(project) = self.project_of_sheet(sheet) else {
-            return Vec::new();
-        };
-        let Some(data) = self.ready_net_data(project) else {
-            return Vec::new();
-        };
-        let Some(key) = data.key_of(sheet) else {
-            return Vec::new();
-        };
-        let occurrence = self.net_occurrence(&data, sheet);
-        pins.iter()
-            .filter_map(|pin| {
-                let net = pin_net(&data, &key, symbol, pin, occurrence.as_ref())?;
-                Some((pin.clone(), data.index.net(net)?.name.clone()))
-            })
-            .collect()
+        pin_net_names(self, sheet, symbol, pins)
     }
 
     /// The object under `(x, y)` on the focused sheet.
     pub(crate) fn item_hit_at(&self, x: f64, y: f64) -> Option<SelectedItem> {
-        self.interaction_state.active_canvas().hit_item_at(
-            x,
-            y,
-            self.active_wire_widths(),
-            self.active_class_revision(),
-        )
+        item_hit_at(self, x, y)
     }
 
     /// The object the cursor rests on, on the focused sheet.
     pub(super) fn target_under_cursor(&self) -> Option<NetTarget> {
-        let (x, y) = self.cursor_world_now()?;
-        self.target_at(x, y)
+        target_under_cursor(self)
     }
 
     /// The object on a net at the world point (`x`, `y`) of the focused
     /// sheet.
     pub(super) fn target_at(&self, x: f64, y: f64) -> Option<NetTarget> {
-        let item = self.item_hit_at(x, y).filter(|i| is_net_kind(i.kind))?;
-        let sheet = self.document_state.active_path.clone()?;
-        Some(NetTarget {
-            sheet,
-            item,
-            at: Point::new(x, y),
-        })
+        target_at(self, x, y)
     }
 
     /// The one selected object of the focused sheet, when it sits on a net.
     pub(super) fn target_from_selection(&self) -> Option<NetTarget> {
-        let canvas = self.interaction_state.active_canvas();
-        let [item] = canvas.selected.as_slice() else {
-            return None;
-        };
-        if !is_net_kind(item.kind) {
-            return None;
-        }
-        let at = canvas.active_snapshot()?.item_anchor(item)?;
-        let sheet = self.document_state.active_path.clone()?;
-        Some(NetTarget {
-            sheet,
-            item: *item,
-            at,
-        })
+        target_from_selection(self)
     }
 
     /// The placement the net index is read through for the sheet at `path`:
@@ -259,11 +192,7 @@ impl Signex {
         data: &ProjectNetData,
         path: &std::path::Path,
     ) -> Option<InstancePath> {
-        if let Some(shown) = self.shown_placement(path) {
-            return Some(shown);
-        }
-        let live = data.index.placements(&data.key_of(path)?);
-        crate::app::state::default_placement(live.iter().cloned())
+        net_occurrence(self, data, path)
     }
 
     /// The project that owns the sheet at `path`.
@@ -271,8 +200,141 @@ impl Signex {
         &self,
         path: &std::path::Path,
     ) -> Option<crate::app::state::ProjectId> {
-        self.document_state.document_project(path).map(|p| p.id)
+        project_of_sheet(self, path)
     }
+}
+
+fn schematic_px_per_mm(app: &Signex) -> f64 {
+    app.interaction_state.active_canvas().zoom_percent() / 100.0
+        * f64::from(signex_types::schematic::SCHEMATIC_ZOOM_100_SCALE)
+}
+
+fn is_power_port(app: &Signex, sheet: &std::path::Path, item: &SelectedItem) -> bool {
+    item.kind == SelectedKind::Symbol
+        && app.document_state.engines.get(sheet).is_some_and(|e| {
+            e.document()
+                .symbols
+                .iter()
+                .any(|s| s.uuid == item.uuid && s.is_power)
+        })
+}
+
+fn pin_under(
+    app: &Signex,
+    sheet: &std::path::Path,
+    item: &SelectedItem,
+    at: Point,
+) -> Option<String> {
+    if item.kind != SelectedKind::Symbol {
+        return None;
+    }
+    let doc = app.document_state.engines.get(sheet)?.document();
+    let tolerance = signex_types::schematic::pin_pick_tolerance_mm(app.schematic_px_per_mm());
+    signex_types::schematic::symbol_pin_at(doc, item.uuid, at, tolerance).map(|p| p.key)
+}
+
+fn run_net_of(
+    app: &Signex,
+    sheet: &std::path::Path,
+    id: uuid::Uuid,
+) -> Option<crate::panels::RunNet> {
+    let project = app.project_of_sheet(sheet)?;
+    let data = app.ready_net_data(project)?;
+    let key = data.key_of(sheet)?;
+    let occurrence = app.net_occurrence(&data, sheet);
+    let net = *data.index.nets_in(&key, id, occurrence.as_ref()).first()?;
+    let net = data.index.net(net)?;
+    if net.name.is_empty() {
+        return None;
+    }
+    let named_by = naming_member(&net.members, &net.name).map(|member| {
+        signex_net::NetAnchor::new(member.sheet.clone(), member.id, member.occurrence.clone())
+    });
+    Some(crate::panels::RunNet {
+        name: net.name.clone(),
+        named_by,
+    })
+}
+
+fn pin_net_names(
+    app: &Signex,
+    sheet: &std::path::Path,
+    symbol: uuid::Uuid,
+    pins: &[String],
+) -> Vec<(String, String)> {
+    let Some(project) = app.project_of_sheet(sheet) else {
+        return Vec::new();
+    };
+    let Some(data) = app.ready_net_data(project) else {
+        return Vec::new();
+    };
+    let Some(key) = data.key_of(sheet) else {
+        return Vec::new();
+    };
+    let occurrence = app.net_occurrence(&data, sheet);
+    pins.iter()
+        .filter_map(|pin| {
+            let net = pin_net(&data, &key, symbol, pin, occurrence.as_ref())?;
+            Some((pin.clone(), data.index.net(net)?.name.clone()))
+        })
+        .collect()
+}
+
+fn item_hit_at(app: &Signex, x: f64, y: f64) -> Option<SelectedItem> {
+    app.interaction_state.active_canvas().hit_item_at(
+        x,
+        y,
+        app.active_wire_widths(),
+        app.active_class_revision(),
+    )
+}
+
+fn target_under_cursor(app: &Signex) -> Option<NetTarget> {
+    let (x, y) = app.cursor_world_now()?;
+    app.target_at(x, y)
+}
+
+fn target_at(app: &Signex, x: f64, y: f64) -> Option<NetTarget> {
+    let item = app.item_hit_at(x, y).filter(|i| is_net_kind(i.kind))?;
+    let sheet = app.document_state.active_path.clone()?;
+    Some(NetTarget {
+        sheet,
+        item,
+        at: Point::new(x, y),
+    })
+}
+
+fn target_from_selection(app: &Signex) -> Option<NetTarget> {
+    let canvas = app.interaction_state.active_canvas();
+    let [item] = canvas.selected.as_slice() else {
+        return None;
+    };
+    if !is_net_kind(item.kind) {
+        return None;
+    }
+    let at = canvas.active_snapshot()?.item_anchor(item)?;
+    let sheet = app.document_state.active_path.clone()?;
+    Some(NetTarget {
+        sheet,
+        item: *item,
+        at,
+    })
+}
+
+fn net_occurrence(
+    app: &Signex,
+    data: &ProjectNetData,
+    path: &std::path::Path,
+) -> Option<InstancePath> {
+    if let Some(shown) = app.shown_placement(path) {
+        return Some(shown);
+    }
+    let live = data.index.placements(&data.key_of(path)?);
+    crate::app::state::default_placement(live.iter().cloned())
+}
+
+fn project_of_sheet(app: &Signex, path: &std::path::Path) -> Option<crate::app::state::ProjectId> {
+    app.document_state.document_project(path).map(|p| p.id)
 }
 
 #[cfg(test)]

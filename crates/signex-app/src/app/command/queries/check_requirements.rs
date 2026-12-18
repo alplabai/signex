@@ -29,49 +29,57 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
-        let Some(OperandValue::Document(named)) = args.operand("document") else {
-            let reason = "`check_requirements` needs the operand `document`".to_string();
-            return (CommandOutcome::disabled(reason), Task::none());
-        };
-        let entry = match self.resolve_document_target(named) {
-            Ok(entry) => entry,
-            Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
-        };
-        let path = match entry.kind {
-            DocumentKind::Project => entry.path.clone(),
-            _ => entry.project.as_ref().map(|project| project.path.clone()),
-        };
-        let project = path.and_then(|path| {
-            self.document_state
-                .projects
-                .iter()
-                .find(|project| project.path == path)
-        });
-        let Some(project) = project else {
-            let reason = format!(
-                "`check_requirements` checks a project, and {} is not part of an open one",
-                entry.name
-            );
-            return (CommandOutcome::disabled(reason), Task::none());
-        };
-        let only = match text_operand(args, "id").map(str::trim) {
-            None => None,
-            Some(id) => match project.data.requirement_index(id) {
-                Ok(_) => Some(id.to_string()),
-                Err(problem) => {
-                    let reason = id_refusal(&problem, id);
-                    return (CommandOutcome::Disabled { reason }, Task::none());
-                }
-            },
-        };
-        let target = CheckTarget {
-            check: REQUIREMENTS_CHECK,
-            document: entry.path.unwrap_or_else(|| project.path.clone()),
-            scope: run_scope(&project.path, only.as_deref()),
-        };
-        let job = self.requirements_check_job(project, only);
-        self.start_check(command, args, target, job)
+        check_requirements(self, command, args)
     }
+}
+
+fn check_requirements(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    let Some(OperandValue::Document(named)) = args.operand("document") else {
+        let reason = "`check_requirements` needs the operand `document`".to_string();
+        return (CommandOutcome::disabled(reason), Task::none());
+    };
+    let entry = match app.resolve_document_target(named) {
+        Ok(entry) => entry,
+        Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
+    };
+    let path = match entry.kind {
+        DocumentKind::Project => entry.path.clone(),
+        _ => entry.project.as_ref().map(|project| project.path.clone()),
+    };
+    let project = path.and_then(|path| {
+        app.document_state
+            .projects
+            .iter()
+            .find(|project| project.path == path)
+    });
+    let Some(project) = project else {
+        let reason = format!(
+            "`check_requirements` checks a project, and {} is not part of an open one",
+            entry.name
+        );
+        return (CommandOutcome::disabled(reason), Task::none());
+    };
+    let only = match text_operand(args, "id").map(str::trim) {
+        None => None,
+        Some(id) => match project.data.requirement_index(id) {
+            Ok(_) => Some(id.to_string()),
+            Err(problem) => {
+                let reason = id_refusal(&problem, id);
+                return (CommandOutcome::Disabled { reason }, Task::none());
+            }
+        },
+    };
+    let target = CheckTarget {
+        check: REQUIREMENTS_CHECK,
+        document: entry.path.unwrap_or_else(|| project.path.clone()),
+        scope: run_scope(&project.path, only.as_deref()),
+    };
+    let job = app.requirements_check_job(project, only);
+    app.start_check(command, args, target, job)
 }
 
 /// Why the `id` operand names no one requirement: two or more share it, or

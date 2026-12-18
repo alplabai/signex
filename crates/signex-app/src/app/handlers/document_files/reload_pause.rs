@@ -17,18 +17,24 @@ impl Signex {
         restored_bytes: Option<crate::persist::SharedBytes>,
         commit: bool,
     ) -> (Task<Message>, bool, bool) {
-        let path = self
-            .document_state
-            .tabs
-            .get(idx)
-            .map(|tab| tab.path.clone());
-        let is_dropped = matches!(outcome, Err(RestoreFailure::NotReloaded { .. }));
-        let (task, installed, repaired) =
-            self.install_reload_outcome(idx, outcome, restored_bytes, commit);
-        let ended = match path {
-            Some(path) if installed || is_dropped => self.end_pause_on_sheet(|sheet| sheet == path),
-            _ => Task::none(),
-        };
-        (Task::batch([task, ended]), installed, repaired)
+        apply_reloaded_reporting(self, idx, outcome, restored_bytes, commit)
     }
+}
+
+fn apply_reloaded_reporting(
+    app: &mut Signex,
+    idx: usize,
+    outcome: Result<RestoreJobDocument, RestoreFailure>,
+    restored_bytes: Option<crate::persist::SharedBytes>,
+    commit: bool,
+) -> (Task<Message>, bool, bool) {
+    let path = app.document_state.tabs.get(idx).map(|tab| tab.path.clone());
+    let is_dropped = matches!(outcome, Err(RestoreFailure::NotReloaded { .. }));
+    let (task, installed, repaired) =
+        app.install_reload_outcome(idx, outcome, restored_bytes, commit);
+    let ended = match path {
+        Some(path) if installed || is_dropped => app.end_pause_on_sheet(|sheet| sheet == path),
+        _ => Task::none(),
+    };
+    (Task::batch([task, ended]), installed, repaired)
 }

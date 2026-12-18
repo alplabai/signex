@@ -175,193 +175,7 @@ pub(crate) enum PrimitiveEdit {
 
 impl Signex {
     pub(crate) fn handle_pcb_primitive(&mut self, msg: &PcbPrimitiveMsg) {
-        use PcbPrimitiveMsg as M;
-        let panel = &mut self.interaction_state.pcb_primitive;
-        match msg {
-            M::FieldTyped {
-                target,
-                field,
-                text,
-            } => {
-                if panel.draft_target.as_ref() != Some(target) {
-                    panel.draft_target = Some(target.clone());
-                    panel.drafts.clear();
-                }
-                panel.drafts.insert(*field, text.clone());
-            }
-            M::FieldSubmitted { target, field } => {
-                let typed = (panel.draft_target.as_ref() == Some(target))
-                    .then(|| panel.drafts.remove(field))
-                    .flatten();
-                if panel.drafts.is_empty() {
-                    panel.draft_target = None;
-                }
-                if let Some(text) = typed {
-                    self.submit_primitive_text(target, *field, &text);
-                }
-                // Enter in the paused form goes on placing (#2393).
-                if target.is_placement() && self.is_board_tool_paused() {
-                    self.resume_board_tool();
-                }
-            }
-            M::FrameTextActed { target, action } => {
-                self.act_on_frame_text(target, action.clone());
-            }
-            M::LayerPicked { target, layer } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::Layer(*layer),
-                    ids::PCB_PRIM_LAYER,
-                );
-            }
-            M::AreaLayerPicked { target, layer } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::AreaLayer(*layer),
-                    ids::PCB_PRIM_LAYER,
-                );
-            }
-            M::NetPicked { target, net } => {
-                self.apply_primitive_edit(target, PrimitiveEdit::Net(*net), ids::PCB_PRIM_NET);
-            }
-            M::DeadIslandsToggled { target, on } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::DeadIslands(*on),
-                    ids::PCB_PRIM_REMOVE_DEAD_ISLANDS,
-                );
-            }
-            M::PourCornersPicked { target, corners } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::PourCorners(*corners),
-                    ids::PCB_PRIM_POUR_CORNERS,
-                );
-            }
-            M::PourFillPicked { target, fill } => self.pick_pour_fill(target, *fill),
-            M::EndCapPicked { target, cap } => {
-                self.apply_primitive_edit(target, PrimitiveEdit::EndCap(*cap), ids::PCB_PRIM_ENDS);
-            }
-            M::ThermalReliefToggled { target, on } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::ThermalRelief(*on),
-                    ids::PCB_PRIM_POUR_THERMAL,
-                );
-            }
-            M::ShapePicked { target, shape } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::Shape(*shape),
-                    ids::PCB_PRIM_SHAPE,
-                );
-            }
-            M::MaskModePicked {
-                target,
-                field,
-                manual,
-            } => {
-                let edit = match pad_mask::mask_kind(*field) {
-                    Some(kind) if pad_mask::is_pad_target(target) => {
-                        if *manual {
-                            PrimitiveEdit::PadMaskManual(kind)
-                        } else {
-                            PrimitiveEdit::PadMask(kind, None)
-                        }
-                    }
-                    _ if *manual => PrimitiveEdit::Mask(*field, MaskExpansion::Manual { mm: 0.0 }),
-                    _ => PrimitiveEdit::Mask(*field, MaskExpansion::Rule),
-                };
-                self.apply_primitive_edit(target, edit, field_name(*field));
-            }
-            M::FlagToggled { target, flag, on } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::Flag(*flag, *on),
-                    flag_name(*flag),
-                );
-            }
-            M::NetPickStarted { target } => {
-                panel.net_pick = if panel.net_pick.as_ref() == Some(target) {
-                    None
-                } else {
-                    Some(target.clone())
-                };
-                // Measure would take the pick's click (#2403).
-                if panel.net_pick.is_some() {
-                    self.interaction_state.pcb_query.measure = None;
-                }
-            }
-            M::NetLinkPressed { board, net } => self.select_pcb_net(board, *net),
-            M::ClassLinkPressed { board, class } => self.select_pcb_net_class(board, class),
-            M::ShowMoreToggled => panel.show_more = !panel.show_more,
-            M::SearchTyped(text) => panel.search = text.clone(),
-            M::LockToggled { target, locked } => {
-                let items = super::pcb_item_edits::lock_targets(&target.items);
-                if let Err(why) = self.set_items_locked(&target.board, &items, *locked) {
-                    self.refuse_primitive_edit(ids::PCB_PRIM_LOCK, why);
-                }
-            }
-            M::SpanPicked {
-                target,
-                top,
-                bottom,
-            } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::Span(*top, *bottom),
-                    ids::PCB_PRIM_VIA_NAME,
-                );
-            }
-            M::StackModePicked { target, mode } => {
-                let what = match target.items.first() {
-                    Some(ItemRef::Pad { .. }) => ids::PCB_PRIM_PAD_STACK,
-                    _ => ids::PCB_PRIM_VIA_STACK,
-                };
-                self.apply_primitive_edit(target, PrimitiveEdit::Mode(*mode), what);
-            }
-            // Only the hover changes: patch the shown facts instead of
-            // rebuilding the board summary on every pointer crossing.
-            M::IllustrationHovered(hover) => {
-                panel.hover.update(hover.clone());
-                let hover = panel.hover.clone();
-                let shown = self.document_view.panel_ctx.pcb_board.as_mut();
-                if let Some(facts) = shown.and_then(|b| b.primitive.as_mut()) {
-                    facts.common_mut().hover = hover;
-                }
-                return;
-            }
-            M::UnstoredToggled => panel.unstored_open = !panel.unstored_open,
-            M::ValuePicked {
-                target,
-                field,
-                value,
-            } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::Number(*field, *value),
-                    field_name(*field),
-                );
-            }
-            M::DimensionStylePicked { target, edit } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::DimensionStyle(edit.clone()),
-                    dimension_style::edit_name(edit),
-                );
-            }
-            M::DatumAxisPicked { target, axis } => {
-                self.apply_primitive_edit(
-                    target,
-                    PrimitiveEdit::DatumAxis(*axis),
-                    ids::PCB_PRIM_DIM_AXIS,
-                );
-            }
-            M::ArcModePicked(mode) => self.pick_arc_mode(*mode),
-            M::Via(m) => self.handle_via_msg(m),
-            M::Pour(m) => self.handle_pour_msg(m),
-        }
-        self.sync_pcb_board_summary();
+        handle_pcb_primitive(self, msg)
     }
 
     /// Enter in `field`: read the typed text and apply it.
@@ -371,63 +185,7 @@ impl Signex {
         field: PrimitiveField,
         text: &str,
     ) {
-        let what = field_name(field);
-        let edit = if field == PrimitiveField::Text {
-            // A text frame reads a typed `\n` as a line break (#2424); a string
-            // keeps the text as typed (#2373).
-            let frame = match target.items.first() {
-                Some(item) => matches!(item, ItemRef::Graphic { .. }),
-                None => self
-                    .interaction_state
-                    .pcb_tool
-                    .as_ref()
-                    .is_some_and(|s| s.tool.graphic_kind().is_some()),
-            };
-            if frame {
-                PrimitiveEdit::Text(signex_types::pcb_graphic::text_from_field(text))
-            } else {
-                PrimitiveEdit::Text(text.to_string())
-            }
-        } else if let Some(words) = dimension_style::words_edit(field, text) {
-            PrimitiveEdit::DimensionStyle(words)
-        } else if field.is_text() {
-            PrimitiveEdit::Designator(text.to_string())
-        } else if let Some(kind) =
-            pad_mask::mask_kind(field).filter(|_| pad_mask::is_pad_target(target))
-        {
-            match self.typed_pad_mask(target, kind, text) {
-                Some(edit) => edit,
-                None => {
-                    let line = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
-                    self.refuse_primitive_edit(what, line.into_string());
-                    return;
-                }
-            }
-        } else {
-            match self.typed_number(target, field, text) {
-                Some(value) if field == PrimitiveField::TuneLength => {
-                    self.tune_track_length(target, value);
-                    return;
-                }
-                // #2585: a pair's Width reaches both tracks of the pair.
-                Some(value) if field == PrimitiveField::Width => {
-                    if self.widen_pair_tracks(target, value) {
-                        return;
-                    }
-                    PrimitiveEdit::Number(field, value)
-                }
-                Some(value) if field.is_mask() => {
-                    PrimitiveEdit::Mask(field, MaskExpansion::Manual { mm: value })
-                }
-                Some(value) => PrimitiveEdit::Number(field, value),
-                None => {
-                    let line = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
-                    self.refuse_primitive_edit(what, line.into_string());
-                    return;
-                }
-            }
-        };
-        self.apply_primitive_edit(target, edit, what);
+        submit_primitive_text(self, target, field, text)
     }
 
     /// A number typed into `field`, in mm or degrees; a dimension's lengths
@@ -439,17 +197,7 @@ impl Signex {
         field: PrimitiveField,
         text: &str,
     ) -> Option<f64> {
-        let is_dimension = match target.items.first() {
-            Some(item) => matches!(item, ItemRef::Dimension(_)),
-            None => self.interaction_state.pcb_tool.as_ref().is_some_and(|s| {
-                matches!(s.tool, crate::app::pcb_tools::BoardPlaceTool::Dimension(_))
-            }),
-        };
-        if is_dimension && is_dimension_length(field) {
-            typed_length_mm(text, self.ui_state.unit)
-        } else {
-            parse_number(text)
-        }
+        typed_number(self, target, field, text)
     }
 
     /// Run `edit` on the target's items as one labelled step, or say why not.
@@ -459,21 +207,7 @@ impl Signex {
         edit: PrimitiveEdit,
         what: MessageId,
     ) {
-        let plating = (self.document_state.pcb_board(&target.board))
-            .map(|board| self.board_via_plating(&target.board, board));
-        let edit = match plating {
-            Some(plating) => drill_of_finished_hole(edit, plating),
-            None => edit,
-        };
-        if target.is_placement() {
-            self.edit_board_tool_value(&edit, what);
-            return;
-        }
-        self.run_guarded_board_step(&target.board, what, |board| {
-            Ok(primitive_command(board, &target.items, &edit)?
-                .into_iter()
-                .collect())
-        });
+        apply_primitive_edit(self, target, edit, what)
     }
 
     /// Run the commands `build` makes from the board at `path` as one undo
@@ -486,47 +220,346 @@ impl Signex {
         what: MessageId,
         build: impl FnOnce(&PcbBoard) -> Result<Vec<BoardCommand>, PrimitiveEditRefusal>,
     ) {
-        let Some(engine) = self.document_state.board_engine(path) else {
-            let name = t!(self.ui_state.i18n, what).into_string();
-            let line = t!(self.ui_state.i18n, ids::PCB_PRIM_BOARD_GONE, "what" => name);
-            crate::diagnostics::log_warning(line.into_string());
-            return;
-        };
-        if engine.board().unknown.newer_minor_source.is_some() {
-            let why = t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string();
-            self.refuse_primitive_edit(what, why);
-            return;
-        }
-        let revision = engine.revision();
-        let commands = match build(engine.board()) {
-            Ok(commands) if commands.is_empty() => return,
-            Ok(commands) => commands,
-            Err(refusal) => {
-                self.refuse_primitive_edit(what, refusal.to_string());
-                return;
-            }
-        };
-        let label = t!(self.ui_state.i18n, what).into_string();
-        let step = CheckedStep {
-            label: &label,
-            expected_revision: revision,
-        };
-        self.ui_state.command_replay.mark_board_properties_edit();
-        if let Err(error) = self.execute_board_commands(path, commands, Some(step)) {
-            self.refuse_primitive_edit(what, error.to_string());
-        }
+        run_guarded_board_step(self, path, what, build)
     }
 
     pub(crate) fn refuse_primitive_edit(&self, what: MessageId, why: String) {
-        let name = t!(self.ui_state.i18n, what).into_string();
-        let line = t!(
-            self.ui_state.i18n,
-            ids::PCB_PRIM_REFUSED,
-            "what" => name,
-            "why" => why
-        );
-        crate::diagnostics::log_warning(line.into_string());
+        refuse_primitive_edit(self, what, why)
     }
+}
+
+fn handle_pcb_primitive(app: &mut Signex, msg: &PcbPrimitiveMsg) {
+    use PcbPrimitiveMsg as M;
+    let panel = &mut app.interaction_state.pcb_primitive;
+    match msg {
+        M::FieldTyped {
+            target,
+            field,
+            text,
+        } => {
+            if panel.draft_target.as_ref() != Some(target) {
+                panel.draft_target = Some(target.clone());
+                panel.drafts.clear();
+            }
+            panel.drafts.insert(*field, text.clone());
+        }
+        M::FieldSubmitted { target, field } => {
+            let typed = (panel.draft_target.as_ref() == Some(target))
+                .then(|| panel.drafts.remove(field))
+                .flatten();
+            if panel.drafts.is_empty() {
+                panel.draft_target = None;
+            }
+            if let Some(text) = typed {
+                app.submit_primitive_text(target, *field, &text);
+            }
+            // Enter in the paused form goes on placing (#2393).
+            if target.is_placement() && app.is_board_tool_paused() {
+                app.resume_board_tool();
+            }
+        }
+        M::FrameTextActed { target, action } => {
+            app.act_on_frame_text(target, action.clone());
+        }
+        M::LayerPicked { target, layer } => {
+            app.apply_primitive_edit(target, PrimitiveEdit::Layer(*layer), ids::PCB_PRIM_LAYER);
+        }
+        M::AreaLayerPicked { target, layer } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::AreaLayer(*layer),
+                ids::PCB_PRIM_LAYER,
+            );
+        }
+        M::NetPicked { target, net } => {
+            app.apply_primitive_edit(target, PrimitiveEdit::Net(*net), ids::PCB_PRIM_NET);
+        }
+        M::DeadIslandsToggled { target, on } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::DeadIslands(*on),
+                ids::PCB_PRIM_REMOVE_DEAD_ISLANDS,
+            );
+        }
+        M::PourCornersPicked { target, corners } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::PourCorners(*corners),
+                ids::PCB_PRIM_POUR_CORNERS,
+            );
+        }
+        M::PourFillPicked { target, fill } => app.pick_pour_fill(target, *fill),
+        M::EndCapPicked { target, cap } => {
+            app.apply_primitive_edit(target, PrimitiveEdit::EndCap(*cap), ids::PCB_PRIM_ENDS);
+        }
+        M::ThermalReliefToggled { target, on } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::ThermalRelief(*on),
+                ids::PCB_PRIM_POUR_THERMAL,
+            );
+        }
+        M::ShapePicked { target, shape } => {
+            app.apply_primitive_edit(target, PrimitiveEdit::Shape(*shape), ids::PCB_PRIM_SHAPE);
+        }
+        M::MaskModePicked {
+            target,
+            field,
+            manual,
+        } => {
+            let edit = match pad_mask::mask_kind(*field) {
+                Some(kind) if pad_mask::is_pad_target(target) => {
+                    if *manual {
+                        PrimitiveEdit::PadMaskManual(kind)
+                    } else {
+                        PrimitiveEdit::PadMask(kind, None)
+                    }
+                }
+                _ if *manual => PrimitiveEdit::Mask(*field, MaskExpansion::Manual { mm: 0.0 }),
+                _ => PrimitiveEdit::Mask(*field, MaskExpansion::Rule),
+            };
+            app.apply_primitive_edit(target, edit, field_name(*field));
+        }
+        M::FlagToggled { target, flag, on } => {
+            app.apply_primitive_edit(target, PrimitiveEdit::Flag(*flag, *on), flag_name(*flag));
+        }
+        M::NetPickStarted { target } => {
+            panel.net_pick = if panel.net_pick.as_ref() == Some(target) {
+                None
+            } else {
+                Some(target.clone())
+            };
+            // Measure would take the pick's click (#2403).
+            if panel.net_pick.is_some() {
+                app.interaction_state.pcb_query.measure = None;
+            }
+        }
+        M::NetLinkPressed { board, net } => app.select_pcb_net(board, *net),
+        M::ClassLinkPressed { board, class } => app.select_pcb_net_class(board, class),
+        M::ShowMoreToggled => panel.show_more = !panel.show_more,
+        M::SearchTyped(text) => panel.search = text.clone(),
+        M::LockToggled { target, locked } => {
+            let items = super::pcb_item_edits::lock_targets(&target.items);
+            if let Err(why) = app.set_items_locked(&target.board, &items, *locked) {
+                app.refuse_primitive_edit(ids::PCB_PRIM_LOCK, why);
+            }
+        }
+        M::SpanPicked {
+            target,
+            top,
+            bottom,
+        } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::Span(*top, *bottom),
+                ids::PCB_PRIM_VIA_NAME,
+            );
+        }
+        M::StackModePicked { target, mode } => {
+            let what = match target.items.first() {
+                Some(ItemRef::Pad { .. }) => ids::PCB_PRIM_PAD_STACK,
+                _ => ids::PCB_PRIM_VIA_STACK,
+            };
+            app.apply_primitive_edit(target, PrimitiveEdit::Mode(*mode), what);
+        }
+        // Only the hover changes: patch the shown facts instead of
+        // rebuilding the board summary on every pointer crossing.
+        M::IllustrationHovered(hover) => {
+            panel.hover.update(hover.clone());
+            let hover = panel.hover.clone();
+            let shown = app.document_view.panel_ctx.pcb_board.as_mut();
+            if let Some(facts) = shown.and_then(|b| b.primitive.as_mut()) {
+                facts.common_mut().hover = hover;
+            }
+            return;
+        }
+        M::UnstoredToggled => panel.unstored_open = !panel.unstored_open,
+        M::ValuePicked {
+            target,
+            field,
+            value,
+        } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::Number(*field, *value),
+                field_name(*field),
+            );
+        }
+        M::DimensionStylePicked { target, edit } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::DimensionStyle(edit.clone()),
+                dimension_style::edit_name(edit),
+            );
+        }
+        M::DatumAxisPicked { target, axis } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::DatumAxis(*axis),
+                ids::PCB_PRIM_DIM_AXIS,
+            );
+        }
+        M::ArcModePicked(mode) => app.pick_arc_mode(*mode),
+        M::Via(m) => app.handle_via_msg(m),
+        M::Pour(m) => app.handle_pour_msg(m),
+    }
+    app.sync_pcb_board_summary();
+}
+
+fn submit_primitive_text(
+    app: &mut Signex,
+    target: &PrimitiveTarget,
+    field: PrimitiveField,
+    text: &str,
+) {
+    let what = field_name(field);
+    let edit = if field == PrimitiveField::Text {
+        // A text frame reads a typed `\n` as a line break (#2424); a string
+        // keeps the text as typed (#2373).
+        let frame = match target.items.first() {
+            Some(item) => matches!(item, ItemRef::Graphic { .. }),
+            None => app
+                .interaction_state
+                .pcb_tool
+                .as_ref()
+                .is_some_and(|s| s.tool.graphic_kind().is_some()),
+        };
+        if frame {
+            PrimitiveEdit::Text(signex_types::pcb_graphic::text_from_field(text))
+        } else {
+            PrimitiveEdit::Text(text.to_string())
+        }
+    } else if let Some(words) = dimension_style::words_edit(field, text) {
+        PrimitiveEdit::DimensionStyle(words)
+    } else if field.is_text() {
+        PrimitiveEdit::Designator(text.to_string())
+    } else if let Some(kind) =
+        pad_mask::mask_kind(field).filter(|_| pad_mask::is_pad_target(target))
+    {
+        match app.typed_pad_mask(target, kind, text) {
+            Some(edit) => edit,
+            None => {
+                let line = t!(app.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
+                app.refuse_primitive_edit(what, line.into_string());
+                return;
+            }
+        }
+    } else {
+        match app.typed_number(target, field, text) {
+            Some(value) if field == PrimitiveField::TuneLength => {
+                app.tune_track_length(target, value);
+                return;
+            }
+            // #2585: a pair's Width reaches both tracks of the pair.
+            Some(value) if field == PrimitiveField::Width => {
+                if app.widen_pair_tracks(target, value) {
+                    return;
+                }
+                PrimitiveEdit::Number(field, value)
+            }
+            Some(value) if field.is_mask() => {
+                PrimitiveEdit::Mask(field, MaskExpansion::Manual { mm: value })
+            }
+            Some(value) => PrimitiveEdit::Number(field, value),
+            None => {
+                let line = t!(app.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
+                app.refuse_primitive_edit(what, line.into_string());
+                return;
+            }
+        }
+    };
+    app.apply_primitive_edit(target, edit, what);
+}
+
+fn typed_number(
+    app: &Signex,
+    target: &PrimitiveTarget,
+    field: PrimitiveField,
+    text: &str,
+) -> Option<f64> {
+    let is_dimension =
+        match target.items.first() {
+            Some(item) => matches!(item, ItemRef::Dimension(_)),
+            None => app.interaction_state.pcb_tool.as_ref().is_some_and(|s| {
+                matches!(s.tool, crate::app::pcb_tools::BoardPlaceTool::Dimension(_))
+            }),
+        };
+    if is_dimension && is_dimension_length(field) {
+        typed_length_mm(text, app.ui_state.unit)
+    } else {
+        parse_number(text)
+    }
+}
+
+fn apply_primitive_edit(
+    app: &mut Signex,
+    target: &PrimitiveTarget,
+    edit: PrimitiveEdit,
+    what: MessageId,
+) {
+    let plating = (app.document_state.pcb_board(&target.board))
+        .map(|board| app.board_via_plating(&target.board, board));
+    let edit = match plating {
+        Some(plating) => drill_of_finished_hole(edit, plating),
+        None => edit,
+    };
+    if target.is_placement() {
+        app.edit_board_tool_value(&edit, what);
+        return;
+    }
+    app.run_guarded_board_step(&target.board, what, |board| {
+        Ok(primitive_command(board, &target.items, &edit)?
+            .into_iter()
+            .collect())
+    });
+}
+
+fn run_guarded_board_step(
+    app: &mut Signex,
+    path: &Path,
+    what: MessageId,
+    build: impl FnOnce(&PcbBoard) -> Result<Vec<BoardCommand>, PrimitiveEditRefusal>,
+) {
+    let Some(engine) = app.document_state.board_engine(path) else {
+        let name = t!(app.ui_state.i18n, what).into_string();
+        let line = t!(app.ui_state.i18n, ids::PCB_PRIM_BOARD_GONE, "what" => name);
+        crate::diagnostics::log_warning(line.into_string());
+        return;
+    };
+    if engine.board().unknown.newer_minor_source.is_some() {
+        let why = t!(app.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string();
+        app.refuse_primitive_edit(what, why);
+        return;
+    }
+    let revision = engine.revision();
+    let commands = match build(engine.board()) {
+        Ok(commands) if commands.is_empty() => return,
+        Ok(commands) => commands,
+        Err(refusal) => {
+            app.refuse_primitive_edit(what, refusal.to_string());
+            return;
+        }
+    };
+    let label = t!(app.ui_state.i18n, what).into_string();
+    let step = CheckedStep {
+        label: &label,
+        expected_revision: revision,
+    };
+    app.ui_state.command_replay.mark_board_properties_edit();
+    if let Err(error) = app.execute_board_commands(path, commands, Some(step)) {
+        app.refuse_primitive_edit(what, error.to_string());
+    }
+}
+
+fn refuse_primitive_edit(app: &Signex, what: MessageId, why: String) {
+    let name = t!(app.ui_state.i18n, what).into_string();
+    let line = t!(
+        app.ui_state.i18n,
+        ids::PCB_PRIM_REFUSED,
+        "what" => name,
+        "why" => why
+    );
+    crate::diagnostics::log_warning(line.into_string());
 }
 
 /// The catalog name of `field`, for undo labels and notices.

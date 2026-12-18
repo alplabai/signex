@@ -239,53 +239,61 @@ impl Signex {
         window: iced::window::Id,
         event: &keyboard::Event,
     ) -> Option<Message> {
-        let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
-            return None;
-        };
-        let shown = self
-            .document_state
-            .tab_shown_in_window(window, &self.ui_state)?;
-        let id = shown.kind.as_notebook()?;
-        let tab = self.ui_state.notebook_tabs.get(&id)?;
-        // Esc also closes the page's menu, the find bar, the side panel
-        // open over the editor and the badge banner (decision Q12).
-        let at = KeySituation {
-            picker: tab.picker.is_some(),
-            block_menu: tab.block_menu,
-            closable: tab.block_menu
-                || tab.timing.completion.is_some()
-                || tab.timing.figure_menu.is_some()
-                || tab.preview.menu.is_some()
-                || tab.find.is_some()
-                || tab.panes.side_open
-                || tab.from_schematic.origin.is_some(),
-            find_open: tab.find.is_some(),
-            // #2977: Shift+Enter runs a cell only with the cursor in one;
-            // elsewhere the editor types a line break (Caner 2026-11-28).
-            in_cell: self
-                .document_state
-                .notebooks
-                .get(&id)
-                .is_some_and(|doc| tab.cursor_in_cell(doc)),
-            running: tab.cells.is_running(),
-            overlay: self.escape_overlay_message().is_some(),
-            page_keys: tab.preview.has_keys && tab.view.shows_preview(),
-            focused: tab.preview.focus.is_some(),
-            completion: tab.timing.completion.is_some(),
-        };
-        let project_id = id;
-        Some(match route_key(key, *modifiers, at)? {
-            RoutedKey::Tab(found) => Message::from(found.message(project_id)),
-            RoutedKey::Cell(found) => {
-                use crate::app::notebook_cells::NotebookCellsMsg as C;
-                Message::from(match found {
-                    CellKey::RunCell => C::RunCellPressed { project_id },
-                    CellKey::RunAll => C::RunAllPressed { project_id },
-                    CellKey::Stop => C::StopPressed { project_id },
-                })
-            }
-        })
+        notebook_key(self, window, event)
     }
+}
+
+fn notebook_key(
+    app: &Signex,
+    window: iced::window::Id,
+    event: &keyboard::Event,
+) -> Option<Message> {
+    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        return None;
+    };
+    let shown = app
+        .document_state
+        .tab_shown_in_window(window, &app.ui_state)?;
+    let id = shown.kind.as_notebook()?;
+    let tab = app.ui_state.notebook_tabs.get(&id)?;
+    // Esc also closes the page's menu, the find bar, the side panel
+    // open over the editor and the badge banner (decision Q12).
+    let at = KeySituation {
+        picker: tab.picker.is_some(),
+        block_menu: tab.block_menu,
+        closable: tab.block_menu
+            || tab.timing.completion.is_some()
+            || tab.timing.figure_menu.is_some()
+            || tab.preview.menu.is_some()
+            || tab.find.is_some()
+            || tab.panes.side_open
+            || tab.from_schematic.origin.is_some(),
+        find_open: tab.find.is_some(),
+        // #2977: Shift+Enter runs a cell only with the cursor in one;
+        // elsewhere the editor types a line break (Caner 2026-11-28).
+        in_cell: app
+            .document_state
+            .notebooks
+            .get(&id)
+            .is_some_and(|doc| tab.cursor_in_cell(doc)),
+        running: tab.cells.is_running(),
+        overlay: app.escape_overlay_message().is_some(),
+        page_keys: tab.preview.has_keys && tab.view.shows_preview(),
+        focused: tab.preview.focus.is_some(),
+        completion: tab.timing.completion.is_some(),
+    };
+    let project_id = id;
+    Some(match route_key(key, *modifiers, at)? {
+        RoutedKey::Tab(found) => Message::from(found.message(project_id)),
+        RoutedKey::Cell(found) => {
+            use crate::app::notebook_cells::NotebookCellsMsg as C;
+            Message::from(match found {
+                CellKey::RunCell => C::RunCellPressed { project_id },
+                CellKey::RunAll => C::RunAllPressed { project_id },
+                CellKey::Stop => C::StopPressed { project_id },
+            })
+        }
+    })
 }
 
 #[cfg(test)]

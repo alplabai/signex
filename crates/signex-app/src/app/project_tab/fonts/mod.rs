@@ -186,71 +186,7 @@ impl Signex {
         project_id: ProjectId,
         msg: ProjectFontsMsg,
     ) -> Task<Message> {
-        // A late message for a closed project must not recreate its state.
-        if self.document_state.project_by_id(project_id).is_none() {
-            return self.drop_closed_fonts_message(project_id, msg);
-        }
-        match msg {
-            ProjectFontsMsg::AddRequested => return self.pick_project_font(project_id),
-            ProjectFontsMsg::FilePicked(None) => {}
-            ProjectFontsMsg::FilePicked(Some(source)) => {
-                match self.begin_font_store(project_id, source.clone(), None) {
-                    Ok(task) => return task,
-                    Err(reason) => self.note_font_refusal(project_id, &source, reason),
-                }
-            }
-            ProjectFontsMsg::FileStored {
-                source,
-                stored,
-                waiting,
-            } => return self.finish_font_store(project_id, &source, &stored, waiting),
-            ProjectFontsMsg::InstalledFilesStored { family, stored } => {
-                return self.finish_installed_store(project_id, &family, &stored);
-            }
-            ProjectFontsMsg::Removed { family } => {
-                self.edit_fonts_from_tab(project_id, &ProjectFontCommand::Remove { family })
-                    .ignore("the refusal is kept in the tab and shown under the table");
-                return self.load_project_fonts_task(project_id);
-            }
-            ProjectFontsMsg::FontsRead(read) => {
-                return self.finish_project_fonts_read(project_id, read);
-            }
-            ProjectFontsMsg::CopyRemoved => {
-                let tab = self.fonts_tab(project_id);
-                tab.removals = tab.removals.saturating_sub(1);
-            }
-            ProjectFontsMsg::FaceLoaded { loaded } => self.finish_project_face_load(loaded),
-            ProjectFontsMsg::UsesRead { epoch, uses } => {
-                self.install_font_uses(project_id, epoch, uses);
-            }
-            ProjectFontsMsg::SetSchematicDefault { family } => {
-                self.set_family_as_schematic_default(project_id, family);
-            }
-            ProjectFontsMsg::SetBoardDefault { family } => {
-                let command = ProjectFontCommand::SetBoardTextFont { family };
-                self.edit_fonts_from_tab(project_id, &command)
-                    .ignore("the refusal is kept in the tab and shown under the table");
-            }
-            ProjectFontsMsg::LicenseEdited { family, text } => {
-                let tab = self.fonts_tab(project_id);
-                tab.license_drafts.insert(draft_key(&family), text);
-                tab.problem = None;
-            }
-            ProjectFontsMsg::LicenseSubmitted { family } => {
-                let key = draft_key(&family);
-                let Some(text) = self.fonts_tab(project_id).license_drafts.get(&key) else {
-                    return Task::none();
-                };
-                let command = ProjectFontCommand::SetLicense {
-                    family,
-                    license: text.clone(),
-                };
-                if self.edit_fonts_from_tab(project_id, &command).is_ok() {
-                    self.fonts_tab(project_id).license_drafts.remove(&key);
-                }
-            }
-        }
-        Task::none()
+        dispatch_project_fonts(self, project_id, msg)
     }
 
     /// A late message for a closed project (#3743). An add waiting on its
@@ -261,59 +197,16 @@ impl Signex {
         project_id: ProjectId,
         msg: ProjectFontsMsg,
     ) -> Task<Message> {
-        match msg {
-            ProjectFontsMsg::CopyRemoved => Task::none(),
-            ProjectFontsMsg::FileStored {
-                source,
-                stored,
-                waiting,
-            } => {
-                let answered = match waiting {
-                    Some(waiting) => self.finish_completed_command(*waiting, &source, |_| {
-                        CommandOutcome::Disabled {
-                            reason: Translatable::new(ids::PROJECT_FONTS_PROJECT_GONE),
-                        }
-                    }),
-                    None => Task::none(),
-                };
-                let removal = self.discard_unlisted_copy(project_id, &stored);
-                Task::batch([answered, removal])
-            }
-            _ => {
-                crate::diagnostics::log_warning(
-                    "Project tab: the project was closed; the fonts edit was dropped",
-                );
-                Task::none()
-            }
-        }
+        drop_closed_fonts_message(self, project_id, msg)
     }
 
     fn fonts_tab(&mut self, project_id: ProjectId) -> &mut FontsTabState {
-        &mut self
-            .document_view
-            .project_tabs
-            .entry(project_id)
-            .or_default()
-            .fonts
+        fonts_tab(self, project_id)
     }
 
     /// The file picker of Add font file..., for fonts only.
     fn pick_project_font(&mut self, project_id: ProjectId) -> Task<Message> {
-        let i18n = &self.ui_state.i18n;
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::PROJECT_FONTS_DIALOG_TITLE)
-            .filter_in(
-                i18n,
-                ids::PROJECT_FONTS_FILTER,
-                &signex_types::project::PROJECT_FONT_EXTENSIONS,
-            );
-        Task::perform(dialog.pick_file(), move |path| {
-            message(project_id, ProjectFontsMsg::FilePicked(path))
-        })
+        pick_project_font(self, project_id)
     }
 
     /// Start the off-thread read, check and copy of `source` into project
@@ -326,31 +219,7 @@ impl Signex {
         source: PathBuf,
         waiting: Option<Box<WaitingCommand>>,
     ) -> Result<Task<Message>, Translatable> {
-        let (dir, listed) = self.font_store_dir(project_id)?;
-        self.fonts_tab(project_id).adding = true;
-        let reading = source.clone();
-        Ok(Task::perform(
-            async move {
-                // ast-grep-ignore: no-raw-blocking-spawn (store_font_file does file IO itself; census edit rule)
-                tokio::task::spawn_blocking(move || store::store_font_file(&reading, &dir, &listed))
-                    .await
-                    .unwrap_or_else(|error| {
-                        Err(Translatable::new(ids::PROJECT_FONTS_IO)
-                            .arg("file", String::new())
-                            .arg("why", error.to_string()))
-                    })
-            },
-            move |stored| {
-                message(
-                    project_id,
-                    ProjectFontsMsg::FileStored {
-                        source,
-                        stored: Arc::new(stored),
-                        waiting,
-                    },
-                )
-            },
-        ))
+        begin_font_store(self, project_id, source, waiting)
     }
 
     /// The folder of project `project_id` an add copies into, with the font
@@ -360,29 +229,7 @@ impl Signex {
         &mut self,
         project_id: ProjectId,
     ) -> Result<(PathBuf, HashSet<String>), Translatable> {
-        let project = self
-            .document_state
-            .project_by_id(project_id)
-            .ok_or_else(|| Translatable::new(ids::PROJECT_FONTS_PROJECT_GONE))?;
-        if project.data.unknown.newer_minor_source.is_some() {
-            return Err(Translatable::new(ids::PROJECT_FONTS_READ_ONLY));
-        }
-        let listed = match listed_font_paths(&project.data) {
-            Ok(listed) => listed,
-            Err(problem) => return Err(problem_words(&problem)),
-        };
-        let project_path = project.path.clone();
-        let dir = project.dir().to_path_buf();
-        if self
-            .refuse_while_project_moves(&project_path, "add a font to")
-            .is_err()
-        {
-            return Err(Translatable::new(ids::PROJECT_FONTS_PROJECT_MOVING));
-        }
-        if let Some(reason) = self.held_project_refusal(&project_path) {
-            return Err(reason);
-        }
-        Ok((dir, listed))
+        font_store_dir(self, project_id)
     }
 
     /// The copy landed: list the file, or keep why not, and answer the
@@ -394,24 +241,7 @@ impl Signex {
         stored: &Result<StoredFont, Translatable>,
         waiting: Option<Box<WaitingCommand>>,
     ) -> Task<Message> {
-        let Some(waiting) = waiting else {
-            self.list_stored_font(project_id, source, stored)
-                .ignore("the outcome is in Messages and the tab");
-            let discard = self.discard_unlisted_copy(project_id, stored);
-            return Task::batch([discard, self.load_project_fonts_task(project_id)]);
-        };
-        let target = self
-            .document_state
-            .project_by_id(project_id)
-            .map_or_else(|| source.to_path_buf(), |project| project.path.clone());
-        let answered = self.finish_waiting_command(*waiting, &target, |app| {
-            match app.list_stored_font(project_id, source, stored) {
-                Ok(answer) => CommandOutcome::Answered(answer),
-                Err(reason) => CommandOutcome::Disabled { reason },
-            }
-        });
-        let discard = self.discard_unlisted_copy(project_id, stored);
-        Task::batch([answered, discard, self.load_project_fonts_task(project_id)])
+        finish_font_store(self, project_id, source, stored, waiting)
     }
 
     /// A file this add copied that the project then did not list (refused
@@ -427,15 +257,7 @@ impl Signex {
         project_id: ProjectId,
         stored: &Result<StoredFont, Translatable>,
     ) -> Task<Message> {
-        let removal = self.unlisted_copy_removal(project_id, stored);
-        if self.document_state.project_by_id(project_id).is_none() {
-            return removal;
-        }
-        self.fonts_tab(project_id).removals += 1;
-        removal.chain(Task::done(message(
-            project_id,
-            ProjectFontsMsg::CopyRemoved,
-        )))
+        discard_unlisted_copy(self, project_id, stored)
     }
 
     /// The worker that removes the copy, or nothing to do. A project that
@@ -446,30 +268,12 @@ impl Signex {
         project_id: ProjectId,
         stored: &Result<StoredFont, Translatable>,
     ) -> Task<Message> {
-        let Ok(font) = stored else {
-            return Task::none();
-        };
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return match font.copied {
-                true => self.remove_copy_from(&ClosedProjectDir(&font.dir), font),
-                false => Task::none(),
-            };
-        };
-        // A list that cannot be read may name it: left alone.
-        let listed = match listed_font_paths(&project.data) {
-            Ok(paths) => paths.contains(&font.path),
-            Err(_) => true,
-        };
-        if !font.copied || listed {
-            return Task::none();
-        }
-        self.remove_copy_from(project, font)
+        unlisted_copy_removal(self, project_id, stored)
     }
 
     /// Remove `font`'s copy from the folder `project` names.
     fn remove_copy_from(&self, project: &impl ProjectFolder, font: &StoredFont) -> Task<Message> {
-        let dir = project.dir().to_path_buf();
-        store::remove_unlisted_copy(dir, font.path.clone(), Arc::clone(&self.ui_state.i18n))
+        remove_copy_from(self, project, font)
     }
 
     /// List a copied file under its families as one General step and say so
@@ -481,95 +285,25 @@ impl Signex {
         source: &Path,
         stored: &Result<StoredFont, Translatable>,
     ) -> Result<Value, Translatable> {
-        self.fonts_tab(project_id).adding = false;
-        let font = match stored {
-            Ok(font) => font,
-            Err(reason) => {
-                self.note_font_refusal(project_id, source, reason.clone());
-                return Err(reason.clone());
-            }
-        };
-        let command = ProjectFontCommand::AddFile {
-            path: font.path.clone(),
-            faces: font.info.faces.clone(),
-            embedding: font.info.embedding,
-        };
-        // Held since the copy began: the file is not listed.
-        let held = (self.document_state.project_by_id(project_id))
-            .and_then(|project| self.held_project_refusal(&project.path));
-        if let Some(reason) = held {
-            self.note_font_refusal(project_id, source, reason.clone());
-            return Err(reason);
-        }
-        let changed = match self.apply_project_font(project_id, &command) {
-            Ok(changed) => changed,
-            Err(problem) => {
-                let reason = problem_words(&problem);
-                self.note_font_refusal(project_id, source, reason.clone());
-                return Err(reason);
-            }
-        };
-        self.fonts_tab(project_id).problem = None;
-        self.log_added_font(font);
-        let mut answer = self.project_fonts_json(project_id);
-        if let Value::Object(map) = &mut answer {
-            map.insert("changed".into(), json!(changed));
-            map.insert("added".into(), added_json(font));
-        }
-        Ok(answer)
+        list_stored_font(self, project_id, source, stored)
     }
 
     /// The Messages lines of a listed font: what it was added as, and the
     /// license it names.
     fn log_added_font(&self, font: &StoredFont) {
-        let i18n = &self.ui_state.i18n;
-        let families = family_names(font).join(", ");
-        let embedding = t!(i18n, embedding_word(font.info.embedding)).into_string();
-        let line = t!(
-            i18n,
-            ids::PROJECT_FONTS_ADDED,
-            "file" => font.file_name.clone(),
-            "families" => families,
-            "embedding" => embedding,
-            "path" => font.path.clone()
-        );
-        crate::diagnostics::log_info(line.into_string());
-        if let Some(license) = &font.info.license_hint {
-            let line = t!(
-                i18n,
-                ids::PROJECT_FONTS_LICENSE_HINT,
-                "file" => font.file_name.clone(),
-                "license" => license.clone()
-            );
-            crate::diagnostics::log_info(line.into_string());
-        }
+        log_added_font(self, font)
     }
 
     /// Why an add may not change the held project file at `project_path`
     /// (#3076), for the add's own refusal line; `None` when it may.
     fn held_project_refusal(&self, project_path: &Path) -> Option<Translatable> {
-        let edit = crate::extension::EditKind::Edit;
-        let (_, line) = self.lease_refusal_line(project_path, edit)?;
-        Some(crate::app::state::untranslated(line))
+        held_project_refusal(self, project_path)
     }
 
     /// A refused add: the Messages line, kept whole since a reason can name
     /// a project font path, and the reason kept for the tab.
     fn note_font_refusal(&mut self, project_id: ProjectId, source: &Path, reason: Translatable) {
-        let file = source
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| source.display().to_string());
-        let line = t!(
-            &self.ui_state.i18n,
-            ids::PROJECT_FONTS_REFUSED,
-            "file" => file,
-            "why" => reason.render(&*self.ui_state.i18n)
-        );
-        crate::diagnostics::log_worded_warning(line.into_string());
-        let tab = self.fonts_tab(project_id);
-        tab.adding = false;
-        tab.problem = Some(reason);
+        note_font_refusal(self, project_id, source, reason)
     }
 
     /// Apply `command` from the tab and keep its refusal for the section.
@@ -578,9 +312,7 @@ impl Signex {
         project_id: ProjectId,
         command: &ProjectFontCommand,
     ) -> Result<bool, ProjectFontProblem> {
-        let outcome = self.apply_project_font(project_id, command);
-        self.fonts_tab(project_id).problem = outcome.as_ref().err().map(problem_words);
-        outcome
+        edit_fonts_from_tab(self, project_id, command)
     }
 
     /// Apply one Fonts edit to the project's data as one step of its General
@@ -617,15 +349,390 @@ impl Signex {
     /// The fonts of project `id` as stored, and whether the list can be
     /// read.
     pub(crate) fn project_fonts_json(&self, id: ProjectId) -> Value {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return json!({});
-        };
-        let data = &project.data;
-        json!({
-            "fonts": data.project_fonts_raw().cloned().unwrap_or_else(|| json!([])),
-            "fonts_unreadable": data.project_fonts().is_err(),
-        })
+        project_fonts_json(self, id)
     }
+}
+
+fn dispatch_project_fonts(
+    app: &mut Signex,
+    project_id: ProjectId,
+    msg: ProjectFontsMsg,
+) -> Task<Message> {
+    // A late message for a closed project must not recreate its state.
+    if app.document_state.project_by_id(project_id).is_none() {
+        return app.drop_closed_fonts_message(project_id, msg);
+    }
+    match msg {
+        ProjectFontsMsg::AddRequested => return app.pick_project_font(project_id),
+        ProjectFontsMsg::FilePicked(None) => {}
+        ProjectFontsMsg::FilePicked(Some(source)) => {
+            match app.begin_font_store(project_id, source.clone(), None) {
+                Ok(task) => return task,
+                Err(reason) => app.note_font_refusal(project_id, &source, reason),
+            }
+        }
+        ProjectFontsMsg::FileStored {
+            source,
+            stored,
+            waiting,
+        } => return app.finish_font_store(project_id, &source, &stored, waiting),
+        ProjectFontsMsg::InstalledFilesStored { family, stored } => {
+            return app.finish_installed_store(project_id, &family, &stored);
+        }
+        ProjectFontsMsg::Removed { family } => {
+            app.edit_fonts_from_tab(project_id, &ProjectFontCommand::Remove { family })
+                .ignore("the refusal is kept in the tab and shown under the table");
+            return app.load_project_fonts_task(project_id);
+        }
+        ProjectFontsMsg::FontsRead(read) => {
+            return app.finish_project_fonts_read(project_id, read);
+        }
+        ProjectFontsMsg::CopyRemoved => {
+            let tab = app.fonts_tab(project_id);
+            tab.removals = tab.removals.saturating_sub(1);
+        }
+        ProjectFontsMsg::FaceLoaded { loaded } => app.finish_project_face_load(loaded),
+        ProjectFontsMsg::UsesRead { epoch, uses } => {
+            app.install_font_uses(project_id, epoch, uses);
+        }
+        ProjectFontsMsg::SetSchematicDefault { family } => {
+            app.set_family_as_schematic_default(project_id, family);
+        }
+        ProjectFontsMsg::SetBoardDefault { family } => {
+            let command = ProjectFontCommand::SetBoardTextFont { family };
+            app.edit_fonts_from_tab(project_id, &command)
+                .ignore("the refusal is kept in the tab and shown under the table");
+        }
+        ProjectFontsMsg::LicenseEdited { family, text } => {
+            let tab = app.fonts_tab(project_id);
+            tab.license_drafts.insert(draft_key(&family), text);
+            tab.problem = None;
+        }
+        ProjectFontsMsg::LicenseSubmitted { family } => {
+            let key = draft_key(&family);
+            let Some(text) = app.fonts_tab(project_id).license_drafts.get(&key) else {
+                return Task::none();
+            };
+            let command = ProjectFontCommand::SetLicense {
+                family,
+                license: text.clone(),
+            };
+            if app.edit_fonts_from_tab(project_id, &command).is_ok() {
+                app.fonts_tab(project_id).license_drafts.remove(&key);
+            }
+        }
+    }
+    Task::none()
+}
+
+fn drop_closed_fonts_message(
+    app: &mut Signex,
+    project_id: ProjectId,
+    msg: ProjectFontsMsg,
+) -> Task<Message> {
+    match msg {
+        ProjectFontsMsg::CopyRemoved => Task::none(),
+        ProjectFontsMsg::FileStored {
+            source,
+            stored,
+            waiting,
+        } => {
+            let answered = match waiting {
+                Some(waiting) => {
+                    app.finish_completed_command(*waiting, &source, |_| CommandOutcome::Disabled {
+                        reason: Translatable::new(ids::PROJECT_FONTS_PROJECT_GONE),
+                    })
+                }
+                None => Task::none(),
+            };
+            let removal = app.discard_unlisted_copy(project_id, &stored);
+            Task::batch([answered, removal])
+        }
+        _ => {
+            crate::diagnostics::log_warning(
+                "Project tab: the project was closed; the fonts edit was dropped",
+            );
+            Task::none()
+        }
+    }
+}
+
+fn fonts_tab(app: &mut Signex, project_id: ProjectId) -> &mut FontsTabState {
+    &mut app
+        .document_view
+        .project_tabs
+        .entry(project_id)
+        .or_default()
+        .fonts
+}
+
+fn pick_project_font(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
+    let i18n = &app.ui_state.i18n;
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::PROJECT_FONTS_DIALOG_TITLE)
+        .filter_in(
+            i18n,
+            ids::PROJECT_FONTS_FILTER,
+            &signex_types::project::PROJECT_FONT_EXTENSIONS,
+        );
+    Task::perform(dialog.pick_file(), move |path| {
+        message(project_id, ProjectFontsMsg::FilePicked(path))
+    })
+}
+
+fn begin_font_store(
+    app: &mut Signex,
+    project_id: ProjectId,
+    source: PathBuf,
+    waiting: Option<Box<WaitingCommand>>,
+) -> Result<Task<Message>, Translatable> {
+    let (dir, listed) = app.font_store_dir(project_id)?;
+    app.fonts_tab(project_id).adding = true;
+    let reading = source.clone();
+    Ok(Task::perform(
+        async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (store_font_file does file IO itself; census edit rule)
+            tokio::task::spawn_blocking(move || store::store_font_file(&reading, &dir, &listed))
+                .await
+                .unwrap_or_else(|error| {
+                    Err(Translatable::new(ids::PROJECT_FONTS_IO)
+                        .arg("file", String::new())
+                        .arg("why", error.to_string()))
+                })
+        },
+        move |stored| {
+            message(
+                project_id,
+                ProjectFontsMsg::FileStored {
+                    source,
+                    stored: Arc::new(stored),
+                    waiting,
+                },
+            )
+        },
+    ))
+}
+
+fn font_store_dir(
+    app: &mut Signex,
+    project_id: ProjectId,
+) -> Result<(PathBuf, HashSet<String>), Translatable> {
+    let project = app
+        .document_state
+        .project_by_id(project_id)
+        .ok_or_else(|| Translatable::new(ids::PROJECT_FONTS_PROJECT_GONE))?;
+    if project.data.unknown.newer_minor_source.is_some() {
+        return Err(Translatable::new(ids::PROJECT_FONTS_READ_ONLY));
+    }
+    let listed = match listed_font_paths(&project.data) {
+        Ok(listed) => listed,
+        Err(problem) => return Err(problem_words(&problem)),
+    };
+    let project_path = project.path.clone();
+    let dir = project.dir().to_path_buf();
+    if app
+        .refuse_while_project_moves(&project_path, "add a font to")
+        .is_err()
+    {
+        return Err(Translatable::new(ids::PROJECT_FONTS_PROJECT_MOVING));
+    }
+    if let Some(reason) = app.held_project_refusal(&project_path) {
+        return Err(reason);
+    }
+    Ok((dir, listed))
+}
+
+fn finish_font_store(
+    app: &mut Signex,
+    project_id: ProjectId,
+    source: &Path,
+    stored: &Result<StoredFont, Translatable>,
+    waiting: Option<Box<WaitingCommand>>,
+) -> Task<Message> {
+    let Some(waiting) = waiting else {
+        app.list_stored_font(project_id, source, stored)
+            .ignore("the outcome is in Messages and the tab");
+        let discard = app.discard_unlisted_copy(project_id, stored);
+        return Task::batch([discard, app.load_project_fonts_task(project_id)]);
+    };
+    let target = app
+        .document_state
+        .project_by_id(project_id)
+        .map_or_else(|| source.to_path_buf(), |project| project.path.clone());
+    let answered = app.finish_waiting_command(*waiting, &target, |app| {
+        match app.list_stored_font(project_id, source, stored) {
+            Ok(answer) => CommandOutcome::Answered(answer),
+            Err(reason) => CommandOutcome::Disabled { reason },
+        }
+    });
+    let discard = app.discard_unlisted_copy(project_id, stored);
+    Task::batch([answered, discard, app.load_project_fonts_task(project_id)])
+}
+
+fn discard_unlisted_copy(
+    app: &mut Signex,
+    project_id: ProjectId,
+    stored: &Result<StoredFont, Translatable>,
+) -> Task<Message> {
+    let removal = app.unlisted_copy_removal(project_id, stored);
+    if app.document_state.project_by_id(project_id).is_none() {
+        return removal;
+    }
+    app.fonts_tab(project_id).removals += 1;
+    removal.chain(Task::done(message(
+        project_id,
+        ProjectFontsMsg::CopyRemoved,
+    )))
+}
+
+fn unlisted_copy_removal(
+    app: &Signex,
+    project_id: ProjectId,
+    stored: &Result<StoredFont, Translatable>,
+) -> Task<Message> {
+    let Ok(font) = stored else {
+        return Task::none();
+    };
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return match font.copied {
+            true => app.remove_copy_from(&ClosedProjectDir(&font.dir), font),
+            false => Task::none(),
+        };
+    };
+    // A list that cannot be read may name it: left alone.
+    let listed = match listed_font_paths(&project.data) {
+        Ok(paths) => paths.contains(&font.path),
+        Err(_) => true,
+    };
+    if !font.copied || listed {
+        return Task::none();
+    }
+    app.remove_copy_from(project, font)
+}
+
+fn remove_copy_from(
+    app: &Signex,
+    project: &impl ProjectFolder,
+    font: &StoredFont,
+) -> Task<Message> {
+    let dir = project.dir().to_path_buf();
+    store::remove_unlisted_copy(dir, font.path.clone(), Arc::clone(&app.ui_state.i18n))
+}
+
+fn list_stored_font(
+    app: &mut Signex,
+    project_id: ProjectId,
+    source: &Path,
+    stored: &Result<StoredFont, Translatable>,
+) -> Result<Value, Translatable> {
+    app.fonts_tab(project_id).adding = false;
+    let font = match stored {
+        Ok(font) => font,
+        Err(reason) => {
+            app.note_font_refusal(project_id, source, reason.clone());
+            return Err(reason.clone());
+        }
+    };
+    let command = ProjectFontCommand::AddFile {
+        path: font.path.clone(),
+        faces: font.info.faces.clone(),
+        embedding: font.info.embedding,
+    };
+    // Held since the copy began: the file is not listed.
+    let held = (app.document_state.project_by_id(project_id))
+        .and_then(|project| app.held_project_refusal(&project.path));
+    if let Some(reason) = held {
+        app.note_font_refusal(project_id, source, reason.clone());
+        return Err(reason);
+    }
+    let changed = match app.apply_project_font(project_id, &command) {
+        Ok(changed) => changed,
+        Err(problem) => {
+            let reason = problem_words(&problem);
+            app.note_font_refusal(project_id, source, reason.clone());
+            return Err(reason);
+        }
+    };
+    app.fonts_tab(project_id).problem = None;
+    app.log_added_font(font);
+    let mut answer = app.project_fonts_json(project_id);
+    if let Value::Object(map) = &mut answer {
+        map.insert("changed".into(), json!(changed));
+        map.insert("added".into(), added_json(font));
+    }
+    Ok(answer)
+}
+
+fn log_added_font(app: &Signex, font: &StoredFont) {
+    let i18n = &app.ui_state.i18n;
+    let families = family_names(font).join(", ");
+    let embedding = t!(i18n, embedding_word(font.info.embedding)).into_string();
+    let line = t!(
+        i18n,
+        ids::PROJECT_FONTS_ADDED,
+        "file" => font.file_name.clone(),
+        "families" => families,
+        "embedding" => embedding,
+        "path" => font.path.clone()
+    );
+    crate::diagnostics::log_info(line.into_string());
+    if let Some(license) = &font.info.license_hint {
+        let line = t!(
+            i18n,
+            ids::PROJECT_FONTS_LICENSE_HINT,
+            "file" => font.file_name.clone(),
+            "license" => license.clone()
+        );
+        crate::diagnostics::log_info(line.into_string());
+    }
+}
+
+fn held_project_refusal(app: &Signex, project_path: &Path) -> Option<Translatable> {
+    let edit = crate::extension::EditKind::Edit;
+    let (_, line) = app.lease_refusal_line(project_path, edit)?;
+    Some(crate::app::state::untranslated(line))
+}
+
+fn note_font_refusal(app: &mut Signex, project_id: ProjectId, source: &Path, reason: Translatable) {
+    let file = source
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| source.display().to_string());
+    let line = t!(
+        &app.ui_state.i18n,
+        ids::PROJECT_FONTS_REFUSED,
+        "file" => file,
+        "why" => reason.render(&*app.ui_state.i18n)
+    );
+    crate::diagnostics::log_worded_warning(line.into_string());
+    let tab = app.fonts_tab(project_id);
+    tab.adding = false;
+    tab.problem = Some(reason);
+}
+
+fn edit_fonts_from_tab(
+    app: &mut Signex,
+    project_id: ProjectId,
+    command: &ProjectFontCommand,
+) -> Result<bool, ProjectFontProblem> {
+    let outcome = app.apply_project_font(project_id, command);
+    app.fonts_tab(project_id).problem = outcome.as_ref().err().map(problem_words);
+    outcome
+}
+
+fn project_fonts_json(app: &Signex, id: ProjectId) -> Value {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return json!({});
+    };
+    let data = &project.data;
+    json!({
+        "fonts": data.project_fonts_raw().cloned().unwrap_or_else(|| json!([])),
+        "fonts_unreadable": data.project_fonts().is_err(),
+    })
 }
 
 /// The font file paths the project's list names: an add's copy at one of
