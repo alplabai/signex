@@ -232,6 +232,66 @@ fn stream_device_and_trailing_names_are_refused_before_any_open() {
     );
 }
 
+/// A write lands its temporary file by a rename on the temporary file's own
+/// handle: until then nobody can rename or delete it by its name (the
+/// handle is unshared), so the file that lands is the one written and
+/// checked, for a replace and for a new file.
+#[test]
+fn a_temporary_file_cannot_be_renamed_or_deleted_by_name_before_it_lands() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let file = dir.path().join("a.snxsch");
+    std::fs::write(&file, b"old").expect("the file is written");
+    let root = Root::open(dir.path()).expect("the root opens");
+    let new = dir.path().join("b.snxsch");
+    for (target, landing) in [(&file, Landing::Replace), (&new, Landing::New)] {
+        let tried = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = std::rc::Rc::clone(&tried);
+        let folder = dir.path().to_path_buf();
+        BEFORE_LAND.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(move || {
+                for name in names_in(&folder)
+                    .into_iter()
+                    .filter(|name| name.to_string_lossy().ends_with(".tmp"))
+                {
+                    let temp = folder.join(name);
+                    let renamed = std::fs::rename(&temp, folder.join("swapped")).is_ok();
+                    let removed = std::fs::remove_file(&temp).is_ok();
+                    seen.borrow_mut().push((renamed, removed));
+                }
+            }));
+        });
+
+        root.write(target, b"new", landing, Links::Refuse)
+            .expect("written");
+
+        assert_eq!(*tried.borrow(), vec![(false, false)], "{target:?}");
+        assert_eq!(std::fs::read(target).expect("reads"), b"new");
+    }
+    assert!(absent(&dir.path().join("swapped")));
+}
+
+/// A rename is made on the source's own verified handle: the source opened
+/// is not a link and lies in its folder, and the file renamed is that one.
+#[test]
+fn a_rename_moves_the_file_it_checked() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (from, to) = (dir.path().join("j.jsonl"), dir.path().join("j.1.jsonl"));
+    std::fs::write(&from, b"journal").expect("the file is written");
+    let root = Root::open(dir.path()).expect("the root opens");
+
+    root.rename(&from, &to, RenameLanding::NoReplace)
+        .expect("renamed");
+    std::fs::write(&from, b"next").expect("the file is written");
+    let refused = root.rename(&from, &to, RenameLanding::NoReplace).map(drop);
+
+    assert_eq!(std::fs::read(&to).expect("reads"), b"journal");
+    assert!(
+        matches!(refused, Err(ConfineError::AlreadyExists)),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read(&from).expect("reads"), b"next");
+}
+
 /// Once the file `open_read` returned is dropped, nothing holds the folder.
 #[test]
 fn a_dropped_read_releases_its_folder() {

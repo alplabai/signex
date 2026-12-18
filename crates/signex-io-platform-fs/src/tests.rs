@@ -6,8 +6,7 @@ use std::path::Path;
 
 use super::{
     ConfineError, Landing, Links, RenameLanding, Root, is_plain_windows_name, keeps_file_ids,
-    keeps_object_ids, makes_no_hard_links, opens_by_file_id, query_unsupported, reparse_is_a_link,
-    volume_of,
+    keeps_object_ids, opens_by_file_id, query_unsupported, reparse_is_a_link, volume_of,
 };
 
 /// Nothing is at `path`, a link there counted as something: one
@@ -134,6 +133,35 @@ fn a_read_only_file_is_refused_as_read_only() {
     assert_eq!(std::fs::read(&file).expect("the file reads"), b"kept");
 }
 
+/// A new file that finds its name taken at the moment it lands (after the
+/// check) is refused by the landing itself, which never replaces: the file
+/// put there stays, and the temporary file goes.
+#[test]
+fn a_new_write_never_replaces_a_file_put_there_after_the_check() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let target = dir.path().join("new.snxsch");
+    let root = root(&dir);
+    let planted = target.clone();
+    crate::root::BEFORE_LAND.with(|slot| {
+        *slot.borrow_mut() = Some(Box::new(move || {
+            std::fs::write(&planted, b"planted").expect("the file is written");
+        }));
+    });
+
+    let written = root.write(&target, b"mine", Landing::New, Links::Refuse);
+
+    assert!(
+        matches!(written, Err(ref e) if matches!(e.cause, ConfineError::AlreadyExists)),
+        "{written:?}"
+    );
+    assert_eq!(std::fs::read(&target).expect("reads"), b"planted");
+    assert_eq!(
+        names_in(dir.path()),
+        ["new.snxsch"],
+        "no temporary file left"
+    );
+}
+
 #[test]
 fn a_new_write_lands_once_and_leaves_no_temporary_file() {
     let dir = tempfile::tempdir().expect("a temp folder");
@@ -222,21 +250,6 @@ fn the_volume_guid_is_read_from_a_guid_final_path() {
     assert_eq!(volume_of(guid), Some(guid));
     assert_eq!(volume_of(r"\\?\C:\Users\a"), None);
     assert_eq!(volume_of(r"\\?\Volume{unterminated\x"), None);
-}
-
-/// On Windows only the errors that mean the volume makes no hard links fall
-/// back to claiming the name with an empty file; any other error (access
-/// denied, a sharing violation, a full disk, the name taken) fails the write.
-#[test]
-fn only_a_volume_without_hard_links_falls_back_to_the_claim() {
-    // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED: no hard links there.
-    assert!(makes_no_hard_links(1));
-    assert!(makes_no_hard_links(50));
-    // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_DISK_FULL,
-    // ERROR_ALREADY_EXISTS.
-    for other in [5, 32, 112, 183] {
-        assert!(!makes_no_hard_links(other), "{other}");
-    }
 }
 
 /// The Windows names taken literally under `\\?\` that are not plain file

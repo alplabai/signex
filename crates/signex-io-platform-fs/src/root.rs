@@ -19,12 +19,14 @@ pub enum Landing {
     /// create the file.
     Replace,
     /// Only where nothing is (`AlreadyExists` when something is): the bytes
-    /// are written in full to a temporary file first and then linked in under
-    /// the name without replacing, so a reader never sees a partial file.
-    /// Where the file system has no hard links, the name is claimed first
-    /// with an empty file created exclusively and the temporary file is
-    /// renamed over the claim: until then a reader can see that empty file.
-    /// What an empty file there means is the caller's to decide.
+    /// are written in full to a temporary file first and then put under the
+    /// name without replacing, so a reader never sees a partial file.
+    /// Windows renames the temporary file's own handle to the name, refusing
+    /// to replace. Unix links it in (`linkat`); where the file system has no
+    /// hard links, the name is claimed first with an empty file created
+    /// exclusively and the temporary file is renamed over the claim: until
+    /// then a reader can see that empty file. What an empty file there means
+    /// is the caller's to decide.
     New,
 }
 

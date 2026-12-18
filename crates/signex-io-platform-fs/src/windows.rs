@@ -47,15 +47,13 @@ use crate::root::{
 };
 use crate::windows_dacl::Dacl;
 use crate::windows_handle::{
-    BACKUP_SEMANTICS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_READ_ATTRIBUTES,
-    FILE_SHARE_DELETE, FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_WRITE,
-    OPEN_REPARSE_POINT, READ_CONTROL, WRITE_DAC, attribute_tag, file_id, final_path, information,
-    move_no_replace, volume_flags, volume_guid,
+    BACKUP_SEMANTICS, DELETE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+    FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    GENERIC_WRITE, OPEN_REPARSE_POINT, READ_CONTROL, WRITE_DAC, attribute_tag, delete_by_handle,
+    file_id, final_path, information, rename_by_handle, volume_flags, volume_guid,
 };
 use crate::{ConfineError, RenameLanding};
-use crate::{
-    keeps_file_ids, makes_no_hard_links, opens_by_file_id, query_unsupported, reparse_is_a_link,
-};
+use crate::{keeps_file_ids, opens_by_file_id, query_unsupported, reparse_is_a_link};
 
 /// An opened folder that was found inside the root, held while it is used.
 pub(crate) struct Folder {
@@ -252,19 +250,33 @@ fn require_one_link(file: &File) -> Result<(), ConfineError> {
 }
 
 /// Rename `from`'s name to `to`'s while both folders are held, so neither
-/// can be moved under the rename (no moved-folder check needed, unlike Unix).
+/// can be moved under the rename (no moved-folder check needed, unlike
+/// Unix). The source is opened as itself, never created, and verified (not
+/// a link or a folder, inside its held folder) before the rename is made on
+/// that handle, so the file renamed is the one checked.
 pub(crate) fn rename(
     _root: &Root,
     from: &Parent<'_>,
     to: &Parent<'_>,
     landing: RenameLanding,
 ) -> Result<Written, ConfineError> {
-    let (old, new) = (from.held.path.join(from.name), to.held.path.join(to.name));
-    match landing {
-        RenameLanding::Replace => std::fs::rename(old, new),
-        RenameLanding::NoReplace => move_no_replace(&old, &new),
+    let source = OpenOptions::new()
+        .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(OPEN_REPARSE_POINT)
+        .open(from.held.path.join(from.name))
+        .map_err(ConfineError::from_io)?;
+    let (attributes, tag) = attribute_tag(&source).map_err(ConfineError::from_io)?;
+    if reparse_is_a_link(attributes, tag) {
+        return Err(ConfineError::Link);
     }
-    .map_err(ConfineError::from_io)?;
+    if attributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
+        return Err(ConfineError::NotAFile);
+    }
+    require_in(&from.held, &source)?;
+    let replace = landing == RenameLanding::Replace;
+    rename_by_handle(&source, &to.held.path.join(to.name), replace)
+        .map_err(ConfineError::from_io)?;
     Ok(Written::default())
 }
 
@@ -406,9 +418,11 @@ pub(crate) fn entry(folder: &Folder, name: &OsStr) -> Result<Entry, ConfineError
     }
 }
 
-/// Write `bytes` to `name` in `folder` through a temporary file: renamed over
-/// the name, or with `new` hard-linked in without replacing. The held folder
-/// cannot be moved, so there is no moved-folder check here.
+/// Write `bytes` to `name` in `folder` through a temporary file, landed by a
+/// rename on its own verified handle: over the name, or with `new` only
+/// where nothing is (the rename refuses to replace, so a reader never sees
+/// the name empty or partial). The held folder cannot be moved, so there is
+/// no moved-folder check here.
 pub(crate) fn write(
     _root: &Root,
     folder: &Folder,
@@ -426,14 +440,9 @@ pub(crate) fn write(
     };
     let temp = write_temp(folder, name, bytes, dacl.as_ref(), &mut notes)?;
     before_land();
-    let landed = if new {
-        link_new(folder, temp.path(), &target, &mut notes)
-    } else {
-        std::fs::rename(temp.path(), &target).map_err(ConfineError::from_io)
-    };
-    // A replace renamed the temporary file away. A new name is a second link
-    // to it, and a failed write leaves it: either way it goes.
-    if landed.is_ok() && !new {
+    let landed = rename_by_handle(temp.file(), &target, !new).map_err(ConfineError::from_io);
+    // Landed, the temporary file is the target; else it goes.
+    if landed.is_ok() {
         temp.landed();
     } else if let Err(error) = temp.remove() {
         notes.push(error);
@@ -479,14 +488,16 @@ fn write_temp(
     dacl: Option<&Dacl>,
     notes: &mut Vec<io::Error>,
 ) -> Result<Temp, Unwritten> {
-    let (mut file, temp) = create_temp(folder, name)?;
+    let temp = create_temp(folder, name)?;
     temp_created();
+    let mut file = temp.file();
     // Before anything is written to it: it must lie in the held folder, and
-    // carry the replaced file's DACL.
-    let written = require_in(folder, &file)
+    // carry the replaced file's DACL. The handle stays open, unshared, until
+    // it lands or is removed.
+    let written = require_in(folder, file)
         .and_then(|()| match dacl {
             Some(dacl) => permission_copy_fault()
-                .and_then(|()| dacl.apply(&file))
+                .and_then(|()| dacl.apply(file))
                 .map_err(ConfineError::PermissionsNotKept),
             None => Ok(()),
         })
@@ -495,7 +506,6 @@ fn write_temp(
                 .and_then(|()| file.sync_all())
                 .map_err(ConfineError::from_io)
         });
-    drop(file);
     if let Err(cause) = written {
         if let Err(stray) = temp.remove() {
             notes.push(stray);
@@ -508,61 +518,29 @@ fn write_temp(
     Ok(temp)
 }
 
-/// Hard-link `temp` in as `target` without replacing anything there; where
-/// the volume has no hard links, claim the name with an exclusive create and
-/// rename over the claim.
-fn link_new(
-    folder: &Folder,
-    temp: &Path,
-    target: &Path,
-    notes: &mut Vec<io::Error>,
-) -> Result<(), ConfineError> {
-    let error = match std::fs::hard_link(temp, target) {
-        Ok(()) => return Ok(()),
-        Err(error) => error,
-    };
-    if !error.raw_os_error().is_some_and(makes_no_hard_links) {
-        return Err(ConfineError::from_io(error));
-    }
-    let claim = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .custom_flags(OPEN_REPARSE_POINT)
-        .open(target)
-        .map_err(ConfineError::from_io)?;
-    let landed = require_in(folder, &claim).and_then(|()| {
-        drop(claim);
-        std::fs::rename(temp, target).map_err(ConfineError::from_io)
-    });
-    if landed.is_err()
-        && let Err(error) = std::fs::remove_file(target)
-    {
-        notes.push(error);
-    }
-    landed
-}
-
-/// A temporary file in a held folder, removed when dropped unless it landed
-/// or was removed: a write that returns early or unwinds leaves none behind.
+/// A temporary file's own handle (unshared, with `DELETE` access): it lands
+/// by a rename on this handle, and is otherwise deleted through it when
+/// dropped, so a write that returns early or unwinds leaves none behind and
+/// never deletes by name.
 struct Temp {
-    path: PathBuf,
+    file: File,
     armed: bool,
 }
 
 impl Temp {
-    fn path(&self) -> &Path {
-        &self.path
+    fn file(&self) -> &File {
+        &self.file
     }
 
-    /// It was renamed over its target: nothing is left to remove.
+    /// It was renamed over its target: the handle closes, nothing to remove.
     fn landed(mut self) {
         self.armed = false;
     }
 
-    /// Remove it now, the failure for the caller to note.
+    /// Delete it now through its handle, the failure for the caller to note.
     fn remove(mut self) -> io::Result<()> {
         self.armed = false;
-        std::fs::remove_file(&self.path)
+        delete_by_handle(&self.file)
     }
 }
 
@@ -571,31 +549,26 @@ impl Drop for Temp {
         if self.armed {
             // Best effort on an early return or an unwind: there is no
             // caller left to note a failure to.
-            let _removed = std::fs::remove_file(&self.path);
+            let _deleted = delete_by_handle(&self.file);
         }
     }
 }
 
-fn create_temp(folder: &Folder, name: &OsStr) -> Result<(File, Temp), ConfineError> {
+fn create_temp(folder: &Folder, name: &OsStr) -> Result<Temp, ConfineError> {
     for _ in 0..TEMP_ATTEMPTS {
         let temp = folder.path.join(temp_name(name));
         // No sharing: nobody else can open the temporary file while it gets
-        // its DACL and its bytes; it is closed only once both are in.
+        // its DACL and its bytes, or until it lands or is deleted through
+        // this handle (`DELETE` access for both).
         let opened = OpenOptions::new()
             .write(true)
-            .access_mode(GENERIC_WRITE | WRITE_DAC)
+            .access_mode(GENERIC_WRITE | WRITE_DAC | DELETE)
             .share_mode(FILE_SHARE_NONE)
             .create_new(true)
             .custom_flags(OPEN_REPARSE_POINT)
             .open(&temp);
         match opened {
-            Ok(file) => {
-                let temp = Temp {
-                    path: temp,
-                    armed: true,
-                };
-                return Ok((file, temp));
-            }
+            Ok(file) => return Ok(Temp { file, armed: true }),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(ConfineError::from_io(error)),
         }

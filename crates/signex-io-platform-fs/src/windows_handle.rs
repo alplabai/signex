@@ -7,20 +7,74 @@ use std::path::{Path, PathBuf};
 
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_TAG_INFO, FILE_ID_INFO, FileAttributeTagInfo,
-    FileIdInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
-    GetFinalPathNameByHandleW, GetVolumeInformationByHandleW, MoveFileExW,
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_TAG_INFO, FILE_DISPOSITION_INFO, FILE_ID_INFO,
+    FILE_RENAME_INFO, FileAttributeTagInfo, FileDispositionInfo, FileIdInfo, FileRenameInfo,
+    GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
+    GetVolumeInformationByHandleW, SetFileInformationByHandle,
 };
 
-/// Rename `from` to `to` without replacing anything there (`MoveFileExW`
-/// with no flags: no `MOVEFILE_REPLACE_EXISTING`, no copy across volumes).
-pub(crate) fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+/// Give the opened, verified `file` the name `to` (a full path; its folder
+/// is held by the caller), replacing a file there only when `replace`
+/// (`FileRenameInfo` on the handle, so the file renamed is the one checked,
+/// whatever its old name now points at). The handle needs `DELETE` access.
+/// Without `replace`, a file at `to` is `ERROR_ALREADY_EXISTS`.
+pub(crate) fn rename_by_handle(file: &File, to: &Path, replace: bool) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt as _;
-    let wide = |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain([0]).collect() };
-    let (from, to) = (wide(from), wide(to));
-    // SAFETY: both names are NUL-terminated wide strings that outlive the
-    // call.
-    let done = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
+    let name: Vec<u16> = to.as_os_str().encode_wide().collect();
+    let name_bytes = u32::try_from(name.len() * 2).map_err(io::Error::other)?;
+    let offset = std::mem::offset_of!(FILE_RENAME_INFO, FileName);
+    // The name runs past the struct's one-element array; u64 words keep the
+    // buffer aligned for the struct, the trailing zero ends the name.
+    let size = offset + name.len() * 2 + 2;
+    let mut buffer = vec![0_u64; size.div_ceil(8)];
+    let info: *mut FILE_RENAME_INFO = buffer.as_mut_ptr().cast();
+    // SAFETY: `buffer` is zeroed, aligned for `FILE_RENAME_INFO` and large
+    // enough for its fixed part and `name.len() + 1` UTF-16 units from
+    // `FileName` on.
+    unsafe {
+        (*info).Anonymous.ReplaceIfExists = replace;
+        (*info).RootDirectory = std::ptr::null_mut();
+        (*info).FileNameLength = name_bytes;
+        std::ptr::copy_nonoverlapping(
+            name.as_ptr(),
+            (&raw mut (*info).FileName).cast::<u16>(),
+            name.len(),
+        );
+    }
+    let bytes = u32::try_from(buffer.len() * 8).map_err(io::Error::other)?;
+    // SAFETY: the handle is open and `buffer` holds a whole
+    // `FILE_RENAME_INFO` of `bytes` bytes.
+    let done = unsafe {
+        SetFileInformationByHandle(
+            file.as_raw_handle() as HANDLE,
+            FileRenameInfo,
+            buffer.as_ptr().cast(),
+            bytes,
+        )
+    };
+    if done == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+/// Mark the opened `file` for deletion when its last handle closes
+/// (`FileDispositionInfo` on the handle, so the file deleted is the one
+/// created, whatever its name now points at). The handle needs `DELETE`
+/// access.
+pub(crate) fn delete_by_handle(file: &File) -> io::Result<()> {
+    let info = FILE_DISPOSITION_INFO { DeleteFile: true };
+    let size = size_of_u32::<FILE_DISPOSITION_INFO>()?;
+    // SAFETY: the handle is open and `info` is readable for `size`.
+    let done = unsafe {
+        SetFileInformationByHandle(
+            file.as_raw_handle() as HANDLE,
+            FileDispositionInfo,
+            (&raw const info).cast(),
+            size,
+        )
+    };
     if done == 0 {
         Err(io::Error::last_os_error())
     } else {
@@ -41,6 +95,8 @@ pub(crate) const FILE_SHARE_DELETE: u32 = 0x4;
 pub(crate) const READ_CONTROL: u32 = 0x0002_0000;
 pub(crate) const WRITE_DAC: u32 = 0x0004_0000;
 pub(crate) const GENERIC_WRITE: u32 = 0x4000_0000;
+/// Access right to rename or delete the file through its handle.
+pub(crate) const DELETE: u32 = 0x0001_0000;
 /// Access right enough to ask a handle what object it is.
 pub(crate) const FILE_READ_ATTRIBUTES: u32 = 0x80;
 /// No sharing: nobody else opens the file while this handle is open.
