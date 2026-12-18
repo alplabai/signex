@@ -1,7 +1,7 @@
 //! macOS: whether the volume of a held root says its object ids persist
 //! (`VOL_CAP_FMT_PERSISTENTOBJECTIDS`, read with `fgetattrlist` on the held
 //! handle). The capability decides, never the file system's name: a volume
-//! that does not say so, or whose answer cannot be read, binds no root.
+//! that does not say so, or that does not support the query, binds no root.
 
 use std::fs::File;
 use std::io;
@@ -12,9 +12,21 @@ use crate::ConfineError;
 /// Refuse (`NoStableIdentity`) unless the volume `handle` lies on reports
 /// persistent object ids, valid and set.
 pub(crate) fn require_persistent_ids(handle: &File) -> Result<(), ConfineError> {
-    match format_capabilities(handle) {
+    decide(format_capabilities(handle))
+}
+
+/// What a capability answer means: persistent ids valid and set bind; a
+/// volume without them, or one that does not support the query (`ENOTSUP`,
+/// `EINVAL`), is `NoStableIdentity`; any other failure (`EIO`, `EINTR`, ..)
+/// keeps its own kind and cause, as the Windows identity query does.
+pub(crate) fn decide(answer: io::Result<(u32, u32)>) -> Result<(), ConfineError> {
+    match answer {
         Ok((valid, set)) if crate::keeps_object_ids(valid, set) => Ok(()),
-        _ => Err(ConfineError::NoStableIdentity),
+        Ok(_) => Err(ConfineError::NoStableIdentity),
+        Err(error) if matches!(error.raw_os_error(), Some(libc::ENOTSUP | libc::EINVAL)) => {
+            Err(ConfineError::NoStableIdentity)
+        }
+        Err(error) => Err(ConfineError::from_io(error)),
     }
 }
 

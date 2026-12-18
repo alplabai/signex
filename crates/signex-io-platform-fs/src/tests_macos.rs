@@ -78,3 +78,31 @@ fn a_volume_with_persistent_object_ids_binds() {
     let dir = tempfile::tempdir().expect("a temp folder");
     Root::open(dir.path()).expect("the root opens");
 }
+
+/// Only a query the volume does not support (`ENOTSUP`, `EINVAL`) is
+/// `NoStableIdentity`; another failure keeps its kind and cause, so a
+/// transient error is never taken for an unsupported volume.
+#[test]
+fn only_an_unsupported_capability_query_is_no_stable_identity() {
+    use crate::macos_volume::decide;
+    let failed = |code| decide(Err(std::io::Error::from_raw_os_error(code)));
+    assert!(matches!(
+        failed(libc::ENOTSUP),
+        Err(ConfineError::NoStableIdentity)
+    ));
+    assert!(matches!(
+        failed(libc::EINVAL),
+        Err(ConfineError::NoStableIdentity)
+    ));
+    assert!(matches!(failed(libc::EIO), Err(ConfineError::Io(_))));
+    assert!(matches!(failed(libc::EBUSY), Err(ConfineError::Busy(_))));
+    assert!(matches!(
+        failed(libc::EACCES),
+        Err(ConfineError::PermissionNeeded(_))
+    ));
+    assert!(matches!(
+        decide(Ok((1, 0))),
+        Err(ConfineError::NoStableIdentity)
+    ));
+    assert!(decide(Ok((1, 1))).is_ok());
+}
