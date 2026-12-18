@@ -107,11 +107,16 @@ fn a_row_command_takes_and_releases_the_lock_where_the_server_requires_locks() {
     );
 }
 
+/// A runner whose scope holds every project.
+fn anywhere(_: &std::path::Path) -> bool {
+    true
+}
+
 #[test]
 fn the_runner_resolves_a_library_server_library_to_its_server() {
     let (app, id, file, _log, _dir) = app_on_server(Policy::default());
     match app
-        .library_write_target(&id.to_string(), None)
+        .library_write_target(&id.to_string(), None, &anywhere)
         .expect("resolves")
     {
         LibraryWriteTarget::Server {
@@ -135,12 +140,12 @@ fn the_runner_still_resolves_a_local_library_to_its_file_and_fails_closed() {
     let file = mount_local(&mut app.library, dir.path());
     let id = app.library.library_at(&file).expect("mounted").library_id;
     assert_eq!(
-        app.library_write_target(&id.to_string(), None)
+        app.library_write_target(&id.to_string(), None, &anywhere)
             .expect("resolves"),
         LibraryWriteTarget::LocalFile(file)
     );
     let reason = app
-        .library_write_target(&Uuid::now_v7().to_string(), None)
+        .library_write_target(&Uuid::now_v7().to_string(), None, &anywhere)
         .expect_err("not open");
     assert!(reason.contains("is not open"), "{reason}");
 }

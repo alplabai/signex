@@ -161,7 +161,8 @@ impl Signex {
     /// file or folder. A relative path is read from the folder of
     /// [`Self::library_base_project`] for the request's `document` operand.
     /// Paths are compared spelled out (`..` folded) under the project's case
-    /// rule; no file is looked at.
+    /// rule; no file is looked at. On the agent channel only the request's
+    /// scoping project ([`Self::library_scope_project`], #3571) is in scope.
     pub(crate) fn open_library_named(
         &self,
         named: &str,
@@ -171,17 +172,28 @@ impl Signex {
             Some(OperandValue::Document(target)) => Some(target),
             _ => None,
         };
-        open_library_named(self, named, document)
+        if !self.agent.serving {
+            return open_library_named(self, named, document, &|_: Option<&LoadedProject>| true);
+        }
+        let scope = self.library_scope_project(args).map(|project| project.id);
+        let in_scope =
+            |project: Option<&LoadedProject>| scope.is_some() && project.map(|p| p.id) == scope;
+        open_library_named(self, named, document, &in_scope)
     }
 
     /// [`Self::open_library_named`] with the `document` operand given as a
     /// target, for a runner that resolves a library before the command runs.
+    /// `in_scope` judges a project by its file: a relative path is never read
+    /// against one outside, and the refusal then tells nothing of it.
     pub(crate) fn open_library_named_for(
         &self,
         named: &str,
         document: Option<&DocumentTarget>,
+        in_scope: &dyn Fn(&Path) -> bool,
     ) -> Result<&OpenLibrary, String> {
-        open_library_named(self, named, document)
+        let judged =
+            |project: Option<&LoadedProject>| project.is_none_or(|p| in_scope(p.path.as_path()));
+        open_library_named(self, named, document, &judged)
     }
 
     /// The project a relative library path is read against (#4048): the one
@@ -242,15 +254,28 @@ impl Signex {
     }
 }
 
+/// Whether the run may read against a base project (`None`: no project).
+type InScope<'a> = &'a dyn Fn(Option<&LoadedProject>) -> bool;
+
+/// The plain refusal: it tells nothing of a project outside the run's scope.
+fn not_open(named: &str) -> String {
+    format!("library `{named}` is not open")
+}
+
 fn open_library_named<'app>(
     app: &'app Signex,
     named: &str,
     document: Option<&DocumentTarget>,
+    in_scope: InScope<'_>,
 ) -> Result<&'app OpenLibrary, String> {
     let named = named.trim();
     let id = Uuid::parse_str(named).ok();
     let docs = &app.document_state;
     let project = app.library_base_project(document);
+    // Outside the run's scope nothing is resolved, and nothing told (#4048).
+    if !in_scope(project) {
+        return Err(not_open(named));
+    }
     let fold = crate::app::state::project_case::fold_of(project);
     // A loose sheet's relative paths are read from its own folder.
     let base = project

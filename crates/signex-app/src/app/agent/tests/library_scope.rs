@@ -404,11 +404,77 @@ fn a_declared_relative_library_path_names_the_open_library() {
             assert_eq!(found, Ok(id), "{named} with {document:?}");
         }
         assert_eq!(
-            app.library_path(&by_file, document.as_deref()),
+            app.library_path(&by_file, document.as_deref(), &|_: &Path| true),
             Ok(file.clone()),
             "{document:?}"
         );
     }
+}
+
+/// #4048: a runner's scope decides what a relative path is read against.
+/// Outside it the refusal is exactly the plain one, whether the library is
+/// open, declared and not loaded, or not declared; inside it the reason is
+/// the detailed one.
+#[test]
+fn a_project_outside_the_runners_scope_is_never_read_against_or_told_of() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = project_with_a_relative_library(dir.path());
+    app.document_state.active_path = None;
+    let sheet = doc(dir.path());
+    let sheet = Some(sheet.as_str());
+    let outside = |_: &Path| false;
+    for named in ["libs/Parts", "libs/Gone", "libs/Other"] {
+        assert_eq!(
+            app.library_path(named, sheet, &outside),
+            Err(format!("library `{named}` is not open")),
+            "{named}"
+        );
+    }
+    let own = dir.path().join("P.snxprj");
+    let inside = |project: &Path| project == own.as_path();
+    let unloaded = app.library_path("libs/Gone", sheet, &inside).unwrap_err();
+    assert!(
+        unloaded.contains("P.snxprj declares it, but it did not load"),
+        "{unloaded}"
+    );
+    let undeclared = app.library_path("libs/Other", sheet, &inside).unwrap_err();
+    assert!(
+        undeclared.contains("is not declared by P.snxprj"),
+        "{undeclared}"
+    );
+}
+
+/// #4048 on the agent channel: the request's scoping project (#3571) is the
+/// only base. With no `document` and no edit list running nothing is in
+/// scope, so even a declared path is refused with the plain text; named by
+/// the project's sheet it resolves, and the detailed reason is the project's.
+#[test]
+fn on_the_channel_a_relative_path_is_read_only_against_the_scoping_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = project_with_a_relative_library(dir.path());
+    app.agent.serving = true;
+    let library = "library=libs/Parts".to_string();
+    let in_p = format!("document={}", doc(dir.path()));
+    let (_, scoped) = args_of("query_library", &[library.clone(), in_p]);
+    let (_, bare) = args_of("query_library", &[library]);
+
+    for named in ["libs/Parts", "libs/Gone"] {
+        assert_eq!(
+            app.open_library_named(named, &bare).map(|l| l.library_id),
+            Err(format!("library `{named}` is not open")),
+            "{named}"
+        );
+    }
+    assert_eq!(
+        app.open_library_named("libs/Parts", &scoped)
+            .map(|l| l.library_id),
+        Ok(id)
+    );
+    let unloaded = app.open_library_named("libs/Gone", &scoped).unwrap_err();
+    assert!(
+        unloaded.contains("P.snxprj declares it, but it did not load"),
+        "{unloaded}"
+    );
 }
 
 /// #4048: with two projects open and no sheet edited, a relative path is read

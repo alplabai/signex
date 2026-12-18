@@ -48,7 +48,7 @@ impl Signex {
     /// The project that scopes a request: the one the `document` operand
     /// names, else, while an agent's edit list runs, the one that owns its
     /// target sheet. Never the person's active tab.
-    fn library_scope_project(&self, args: &CommandArgs) -> Option<&LoadedProject> {
+    pub(super) fn library_scope_project(&self, args: &CommandArgs) -> Option<&LoadedProject> {
         library_scope_project(self, args)
     }
 
