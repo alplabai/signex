@@ -10,7 +10,7 @@ use signex_types::schematic::{Aabb, Label, LabelType, Point, SchematicSheet};
 use uuid::Uuid;
 
 use super::erc_layouts;
-use crate::testing::MemoryFiles;
+use crate::testing::{MemoryFiles, shown};
 
 /// A template `id` with a 40 mm margin, as its `.snxsht` file.
 fn wide_file(id: &str) -> String {
@@ -184,7 +184,7 @@ fn a_skipped_frame_check_exits_one() {
     assert_eq!(
         skipped_run.stderr,
         [
-            skipped("/work/p/root.snxsch", "acme_wide"),
+            skipped(&shown("/work/p/root.snxsch"), "acme_wide"),
             "ERC: incomplete result, exit 1: the ERC did not check the whole design; \
              the lines above say what it left out"
                 .to_string(),
@@ -288,7 +288,7 @@ fn any_unreadable_template_marks_a_named_frame_unsure() {
     assert_frame_gap(
         &outcome,
         "cannot be used",
-        &unsure("/work/p/root.snxsch", "iso_a4_landscape"),
+        &unsure(&shown("/work/p/root.snxsch"), "iso_a4_landscape"),
     );
 }
 
@@ -307,7 +307,7 @@ fn a_broken_template_shadowing_a_built_in_id_exits_one() {
     assert_frame_gap(
         &outcome,
         "cannot be used",
-        &unsure("/work/p/root.snxsch", "iso_a4_landscape"),
+        &unsure(&shown("/work/p/root.snxsch"), "iso_a4_landscape"),
     );
 }
 
@@ -322,7 +322,7 @@ fn a_broken_renamed_copy_marks_the_frame_unsure() {
     assert_frame_gap(
         &outcome,
         "cannot be used",
-        &unsure("/work/p/root.snxsch", "iso_a4_landscape"),
+        &unsure(&shown("/work/p/root.snxsch"), "iso_a4_landscape"),
     );
 }
 
@@ -338,11 +338,11 @@ fn an_unlistable_frame_folder_is_a_gap_for_any_named_template() {
     assert_frame_gap(
         &builtin,
         "cannot be listed",
-        &unsure("/work/p/root.snxsch", "iso_a4_landscape"),
+        &unsure(&shown("/work/p/root.snxsch"), "iso_a4_landscape"),
     );
     assert_frame_gap(
         &project,
         "cannot be listed",
-        &skipped("/work/p/root.snxsch", "acme_wide"),
+        &skipped(&shown("/work/p/root.snxsch"), "acme_wide"),
     );
 }
