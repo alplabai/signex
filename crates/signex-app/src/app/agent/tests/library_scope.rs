@@ -509,17 +509,13 @@ fn a_headless_run_reads_a_relative_library_path_only_against_its_own_project() {
     // library: they do not depend on what a relative path is read against.
     let p_root = root_of(&app, id_p);
     let p_absolute = p_root.display().to_string();
-    for named in [id_p.to_string(), p_absolute.clone()] {
+    for (named, part) in [(id_p.to_string(), "R-10"), (p_absolute.clone(), "R-11")] {
         assert_eq!(app.library_path(&named), Ok(p_root.clone()), "{named}");
         let operand = format!("library={named}");
-        let write = run_headless(
-            &mut app,
-            "library_add_row",
-            &[&operand, "table=R", "part=R-10"],
-        );
+        let part = format!("part={part}");
+        let write = run_headless(&mut app, "library_add_row", &[&operand, "table=R", &part]);
         assert!(
-            !matches!(&write, CommandOutcome::Disabled { reason }
-                if reason.render_en_us().contains("is not open")),
+            !matches!(&write, CommandOutcome::Disabled { .. }),
             "{named}: {write:?}"
         );
     }
@@ -609,6 +605,45 @@ fn a_loose_sheet_run_reads_relative_paths_only_in_its_own_folder() {
     // A loose sheet outside the run's folder: out of scope too.
     activate(&mut app, &elsewhere);
     assert_eq!(app.library_path("libs/Mine"), plain("libs/Mine"));
+}
+
+/// #4048: an absolute path that names nothing is refused without the base
+/// project's reasons when that project is outside the run's scope: Q declares
+/// `libs/Gone`, which did not load, and a run scoped to P is not told so. A
+/// run on Q is.
+#[test]
+fn an_absolute_path_out_of_scope_is_refused_without_the_projects_reasons() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, _) = project_with_a_relative_library(a.path());
+    add_project_q(&mut app, b.path());
+    let q = app.document_state.projects.len() - 1;
+    app.document_state.projects[q]
+        .data
+        .libraries
+        .push(entry("libs/Gone", Uuid::now_v7()));
+    let gone = b.path().join("libs/Gone").display().to_string();
+
+    app.scope_libraries_to_run(a.path().join("P.snxprj"));
+    let reason = app.library_path(&gone).unwrap_err();
+    assert_eq!(
+        reason,
+        format!(
+            "library `{gone}` is not open: no open library has that path; name an open \
+             library by its id or the path of its .snxlib"
+        )
+    );
+    for leaked in ["Q.snxprj", "declare"] {
+        assert!(!reason.contains(leaked), "{leaked} leaked: {reason}");
+    }
+
+    app.scope_libraries_to_run(b.path().join("Q.snxprj"));
+    assert_eq!(
+        app.library_path(&gone),
+        Err(format!(
+            "library `{gone}` is not open: Q.snxprj declares it, but it did not load when \
+             the project opened"
+        ))
+    );
 }
 
 /// #4048 on the agent channel: the request's scoping project (#3571) is the
