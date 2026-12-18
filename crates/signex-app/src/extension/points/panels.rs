@@ -53,8 +53,8 @@ impl ExtensionPanelKind {
     /// The message that hides the panel wherever it is (#4039): closed in
     /// the dock, in front or behind another tab, docked or floating; nothing
     /// when it is not open. A panel in a window of its own has that window
-    /// closed, as the person's close does, which docks it again. An
-    /// extension returns it from its `update` as a `Task::done`.
+    /// closed and is not docked again: it is hidden there too. An extension
+    /// returns it from its `update` as a `Task::done`.
     pub fn close_message(self) -> Message {
         Message::Overlay(OverlayMsg::PanelCloseRequested(PanelKind::Extension(self)))
     }

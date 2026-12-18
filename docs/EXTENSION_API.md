@@ -355,8 +355,7 @@ extension returns it from `update` as `Task::done(kind.open_message())`.
 `ExtensionPanelKind::close_message` hides it wherever it is (#4039): closed
 in the dock whether it is the front tab or behind another one, docked or
 floating, and nothing when it is not open. A panel in a window of its own
-has that window closed, as the person's close of it does, which docks the
-panel again in its home region.
+has that window closed and is not docked again, so it is hidden there too.
 
 Every installed extension's panels are listed in the status bar's panel
 list, in an Extensions group after the built-in groups, and in the View menu,

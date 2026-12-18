@@ -423,8 +423,16 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                     // The `windows.remove` above already dropped
                     // this window, so the dock call is the whole
                     // job — no detached copy is left to focus.
+                    // One an extension's `close_message` closed stays
+                    // closed, wherever it was (#4039).
                     WindowKind::DetachedPanel(kind) => {
-                        app.document_view.dock.show_panel(kind);
+                        let closing = &mut app.ui_state.panels_closed_with_window;
+                        if let Some(at) = closing.iter().position(|k| *k == kind) {
+                            closing.remove(at);
+                            app.document_view.dock.close_panel(kind);
+                        } else {
+                            app.document_view.dock.show_panel(kind);
+                        }
                         layout_persist = app.persist_dock_layout_soon();
                     }
                     // The Component Preview lives as a tab in the

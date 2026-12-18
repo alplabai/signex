@@ -183,6 +183,12 @@ fn toggle_panel(app: &mut Signex, kind: PanelKind) -> Task<Message> {
 
 fn close_panel_anywhere(app: &mut Signex, kind: PanelKind) -> Task<Message> {
     if let Some(window_id) = app.detached_panel_window(kind) {
+        // The window's close would dock the panel again: it is closed in
+        // the dock once the window is gone (`SecondaryWindowClosed`).
+        let closing = &mut app.ui_state.panels_closed_with_window;
+        if !closing.contains(&kind) {
+            closing.push(kind);
+        }
         return iced::window::close(window_id);
     }
     if !app.document_view.dock.close_panel(kind) {

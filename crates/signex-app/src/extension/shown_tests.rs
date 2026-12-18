@@ -179,6 +179,40 @@ fn close_message_closes_a_detached_panels_window() {
     );
 }
 
+/// #4039: once the OS reports the closed window gone, the panel is not
+/// docked again: hidden wherever it was. The person's close of a detached
+/// panel's window still docks it again.
+#[test]
+fn close_message_on_a_detached_panel_leaves_it_hidden_after_the_window_closes() {
+    use crate::app::WindowMsg;
+    let (mut app, _) = app_with_watcher();
+    let watched = kind(&app);
+    app.document_view.dock.close_panel(watched);
+    let id = iced::window::Id::unique();
+    app.ui_state
+        .windows
+        .insert(id, crate::app::WindowKind::DetachedPanel(watched));
+    close(&mut app);
+    send(
+        &mut app,
+        Message::Window(WindowMsg::SecondaryWindowClosed(id)),
+    );
+    assert!(!is_open(&app), "hidden, not docked again");
+    assert!(app.document_view.dock.locate(watched).is_none());
+    assert!(app.ui_state.panels_closed_with_window.is_empty());
+
+    // Control: the person's own close of the window docks it again.
+    let id = iced::window::Id::unique();
+    app.ui_state
+        .windows
+        .insert(id, crate::app::WindowKind::DetachedPanel(watched));
+    send(
+        &mut app,
+        Message::Window(WindowMsg::SecondaryWindowClosed(id)),
+    );
+    assert!(is_open(&app), "docked again after the person's close");
+}
+
 #[test]
 fn a_view_reads_whether_the_panel_is_shown_and_the_surface_on_screen() {
     let (mut app, seen) = app_with_watcher();

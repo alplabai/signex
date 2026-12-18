@@ -243,7 +243,7 @@ pub enum OverlayMsg {
     PanelToggled(crate::panels::PanelKind),
     /// Hide a panel wherever it is (#4039): closed in the dock, docked or
     /// floating, in front or not; a panel in a window of its own has that
-    /// window closed, as the person's close does.
+    /// window closed and is not docked again.
     PanelCloseRequested(crate::panels::PanelKind),
     /// Open the Find modal (replace row hidden).
     OpenFind,
