@@ -1,10 +1,12 @@
 //! The key a store names a document by (ADR-0006, "Native IO", `StoreKey`):
 //! a root plus name components, held as bytes so a name that is not UTF-8
 //! (or a WTF-16 name carried as WTF-8) survives. The core applies only
-//! lexical operations to a key and never resolves it against a file system;
-//! `Path` conversion lives in the `signex-io-<env>` adapters.
+//! lexical operations to a key and never resolves it against a file system.
+//! The one `Path` conversion, [`StoreKey::join_path`], is lexical too: the
+//! host's separator rule comes in as data (ADR-0006, host facts, #3707).
 
 use std::fmt;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +31,9 @@ pub enum StoreKeyError {
     InvalidRoot,
     /// A name component is empty, `.`, `..`, or holds `/` or NUL.
     InvalidName(Vec<u8>),
+    /// A host name holds a byte the host's [`SeparatorRule`] splits at (`/`
+    /// on every host, `\` on a Windows host).
+    SeparatorInName(Vec<u8>),
     /// A serialized `{"hex": ..}` part is not lowercase hex, two digits a byte.
     InvalidHex(String),
     /// A serialized `{"hex": ..}` part holds UTF-8, which is written as a string.
@@ -42,6 +47,11 @@ impl fmt::Display for StoreKeyError {
             Self::InvalidName(name) => write!(
                 f,
                 "store key name {:?} is empty, `.`, `..`, or holds `/` or NUL",
+                String::from_utf8_lossy(name)
+            ),
+            Self::SeparatorInName(name) => write!(
+                f,
+                "store key name {:?} holds a path separator of this host",
                 String::from_utf8_lossy(name)
             ),
             Self::InvalidHex(hex) => {
@@ -87,11 +97,11 @@ impl StoreKey {
     }
 
     /// A new key one name below this one. Refuses an empty name, `.`, `..`,
-    /// and a name holding `/` or NUL. Only `/` is a separator here: the host's
-    /// separator rule is configurator data, so the Windows `Path`→`StoreKey`
-    /// conversion must refuse `\` inside a name (#3707), and the adapters'
-    /// on-disk confine check (ADR-0006, "Admission and confine") stays the
-    /// backstop.
+    /// and a name holding `/` or NUL. Only `/` is a separator here, so `\` is
+    /// a name byte as on POSIX. A path or name from a host goes through
+    /// [`StoreKey::join_path`] or [`StoreKey::join_host_name`], which apply the
+    /// host's [`SeparatorRule`] (#3707); the adapters' on-disk confine check
+    /// (ADR-0006, "Admission and confine") stays the backstop.
     pub fn join(&self, name: impl Into<Vec<u8>>) -> Result<Self, StoreKeyError> {
         let name = name.into();
         if !is_name(&name) {
@@ -103,6 +113,42 @@ impl StoreKey {
             root: self.root.clone(),
             names,
         })
+    }
+
+    /// A new key one host name below this one: [`StoreKey::join`], and on top
+    /// a name holding a byte `separators` splits at is refused, so on a
+    /// Windows host `..\..\x` cannot pass as one name.
+    pub fn join_host_name(
+        &self,
+        name: impl Into<Vec<u8>>,
+        separators: SeparatorRule,
+    ) -> Result<Self, StoreKeyError> {
+        let name = name.into();
+        if name.iter().any(|&byte| separators.is_separator(byte)) {
+            return Err(StoreKeyError::SeparatorInName(name));
+        }
+        self.join(name)
+    }
+
+    /// The one `Path` → `StoreKey` conversion: `relative` below this key,
+    /// split at every byte `separators` names. An empty path is this key; an
+    /// empty, `.` or `..` component (a leading, doubled or trailing
+    /// separator included) is refused, as [`StoreKey::join`] refuses it.
+    /// Pure bytes: the path is never resolved against a file system.
+    pub fn join_path(
+        &self,
+        relative: &Path,
+        separators: SeparatorRule,
+    ) -> Result<Self, StoreKeyError> {
+        let bytes = relative.as_os_str().as_encoded_bytes();
+        if bytes.is_empty() {
+            return Ok(self.clone());
+        }
+        bytes
+            .split(|&byte| separators.is_separator(byte))
+            .try_fold(self.clone(), |key, name| {
+                key.join_host_name(name, separators)
+            })
     }
 
     /// The root's bytes.
@@ -122,6 +168,24 @@ impl StoreKey {
     }
 }
 
+/// The bytes a host splits a path at (ADR-0006, host facts). The configurator
+/// supplies it; it is never read from the build target, so a test on any OS
+/// can name either rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SeparatorRule {
+    /// Only `/` separates; `\` is a name byte (POSIX hosts).
+    Slash,
+    /// `/` and `\` both separate (Windows hosts).
+    SlashAndBackslash,
+}
+
+impl SeparatorRule {
+    /// Does this host split a path at `byte`?
+    pub fn is_separator(self, byte: u8) -> bool {
+        byte == b'/' || (self == Self::SlashAndBackslash && byte == b'\\')
+    }
+}
+
 fn is_name(name: &[u8]) -> bool {
     !name.is_empty()
         && name != b"."
@@ -129,6 +193,8 @@ fn is_name(name: &[u8]) -> bool {
         && !name.iter().any(|&byte| byte == b'/' || byte == 0)
 }
 
+#[cfg(test)]
+mod host_path_tests;
 #[cfg(test)]
 mod tests;
 mod wire;

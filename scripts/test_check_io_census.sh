@@ -55,12 +55,19 @@ put() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; }
 # commit_base keeps the base's calls in .census-base-calls.
 # calls <tree> <rows>: set the tree's calls.
 calls() { printf '%s\n' "$2" > "$1/.census-calls"; }
-# facts_of <root> <calls file> <out>: the facts collect_facts.sh would write
-# for <root>, with every run (each OS and the cell worker) covered.
+# facts_of <root> <calls file> <out> [shell-own list [only]]: the facts
+# collect_facts.sh would write for <root>, with every run (each OS and the
+# cell worker) covered; with [shell-own list], the names under it join the
+# names under <root>'s own list (CI collects --no-growth facts so), or with
+# [only] replace them.
 facts_of() {
-  local key names
+  local key names=""
   key="$(IO_CENSUS_ROOT="$1" bash "$GATE" --tree-key 2>/dev/null)"
-  names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
+  [[ -n "${5:-}" ]] || names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
+  if [[ -n "${4:-}" ]]; then
+    names+=$'\n'"$(cd "$1" && IO_CENSUS_ROOT="$1" IO_CENSUS_SHELL_OWN="$4" bash "$GATE" --io-names 2>/dev/null || true)"
+    names="$(printf '%s\n' "$names" | sort -u)"
+  fi
   {
     for os in linux macos windows; do
       runs='["workspace"]'
@@ -84,14 +91,23 @@ gate() {
   shift
   for a in "$@"; do [[ "$prev" == --no-growth ]] && ref="$a"; prev="$a"; done
   if [[ -f "$t/.census-default-roles" ]]; then default_roles "$t"; fi
-  facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl"
+  local head_list=""
   if [[ -n "$ref" ]] && git -C "$t" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
     rm -rf "$t/.census-base-tree"
     mkdir "$t/.census-base-tree"
     # The files the census unpacks for its base run.
     (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --unpack-tree "$ref" "$t/.census-base-tree" >/dev/null 2>&1)
-    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl"
+    # The base's names under its own list and this tree's, as CI collects
+    # them; BASE_OWN_NAMES=1: under the base's own list only;
+    # BASE_HEAD_NAMES_ONLY=1: under this tree's list only.
+    local list="$t/scripts/io-census/shell-own.txt"
+    [[ -n "${BASE_OWN_NAMES:-}" ]] && list=""
+    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl" "$list" "${BASE_HEAD_NAMES_ONLY:-}"
+    # This tree's names under its own list and the base's, as CI collects
+    # them; HEAD_OWN_NAMES=1: under its own list only.
+    [[ -f "$t/.census-base-tree/scripts/io-census/shell-own.txt" && -z "${HEAD_OWN_NAMES:-}" ]] && head_list="$t/.census-base-tree/scripts/io-census/shell-own.txt"
   fi
+  facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl" "$head_list"
   # NO_BASE_FACTS=1: the base has no lint facts (as in PR CI, which lints
   # the head only).
   local base_facts="$t/.census-base-facts.jsonl"
@@ -373,6 +389,16 @@ case_one launch_macro_in_adapter 0 "$APP/io_ports/native.rs" 'fn f() { vec![rfd:
 said() {
   if ! grep -qF -- "$2" "$TMP/$1.out"; then
     echo "FAIL  $1 — output does not say: $2"
+    failures=$((failures + 1))
+  fi
+}
+# said_lines <case> <lines>: the case's output holds <lines>, in a row (grep
+# -F reads a multi-line pattern as one pattern per line).
+# An unanchored substring match: it relies on the block's fixed leading indentation.
+said_lines() {
+  if [[ "$(<"$TMP/$1.out")" != *"$2"* ]]; then
+    echo "FAIL  $1 — output does not say, in a row:"
+    printf '%s\n' "$2"
     failures=$((failures + 1))
   fi
 }
@@ -1193,6 +1219,222 @@ printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports" >>
 expect no_growth_shell_own_changed 0 "$t" --no-growth HEAD
 said no_growth_shell_own_changed 'notice — this change edits the census scope or rules'
 said no_growth_shell_own_changed "shell-own path added: $APP/io_ports"
+# The base is counted with this change's shell-own list (#3999): IO the base
+# already had, counted once its path leaves the list, is no growth; a new IO
+# line beside it still is. The base's baseline lines have slack above its
+# counts, as trunk's had.
+# scope_repo <name>: base with $APP/io_ports/project.rs (one read) shell-own,
+# a counted read and a call of project.rs's load in $APP/app.rs, and
+# `signex-app file 3` and `signex-app helper 1` on its baseline.
+scope_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' 'signex-app file 3' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  # The head: project.rs leaves the shell-own list.
+  printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+    > "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$t"
+}
+t="$(scope_repo no_growth_scope_move_passes)"
+expect no_growth_scope_move_passes 0 "$t" --no-growth HEAD
+said no_growth_scope_move_passes "shell-own path removed: $APP/io_ports/project.rs"
+# Base facts collected under the base's own list lack load's calls: the
+# census stops rather than undercount the base.
+t="$(scope_repo no_growth_scope_move_base_names_stale)"
+BASE_OWN_NAMES=1 expect no_growth_scope_move_base_names_stale 2 "$t" --no-growth HEAD
+said no_growth_scope_move_base_names_stale 'collected without these IO function names, so their calls are missing: load'
+t="$(scope_repo no_growth_scope_move_with_new_io_fails)"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect no_growth_scope_move_with_new_io_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_move_with_new_io_fails 'signex-app file (2 on HEAD, 3 now)'
+said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs::save file (0 in the base, 1 now)'
+said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs:2  file'
+# A path that joins the list hides IO there: the notice names each joined
+# path with the sites and counts it takes out of the count, of the base and
+# of this change (new IO in it shows only there), and the calls into it from
+# elsewhere.
+# join_repo <name> [base baseline]: base with a counted
+# $APP/io_ports/project.rs (one read) that $APP/app.rs's g calls, baseline
+# `signex-app file 2` and `signex-app helper 1` unless given; the head lists
+# project.rs as shell-own.
+join_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' "${2:-signex-app file 2
+signex-app helper 1}" > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$t"
+}
+t="$(join_repo no_growth_scope_join_names_io)"
+expect no_growth_scope_join_names_io 0 "$t" --no-growth HEAD
+said_lines no_growth_scope_join_names_io "    shell-own path joined: $APP/io_ports/project.rs, out of the count:
+      of HEAD: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+      of this change: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+    calls into the joined paths from elsewhere, also out of the count:
+      of HEAD: 1 site(s) (helper 1):
+        $APP/app.rs:2  g  helper
+      of this change: 1 site(s) (helper 1):
+        $APP/app.rs:2  g  helper"
+# The join's negative delta leaves the lines above the tree: named, a notice.
+said_lines no_growth_scope_join_names_io "    signex-app file: baseline line 2, could drop to 1
+    signex-app helper: baseline line 1, could drop to 0"
+# A joined file that gains IO in this change: the new site shows on this
+# change's side.
+t="$(join_repo no_growth_scope_join_new_io_named)"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect no_growth_scope_join_new_io_named 0 "$t" --no-growth HEAD
+said_lines no_growth_scope_join_new_io_named "      of HEAD: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+      of this change: 2 site(s) (file 2):
+        $APP/io_ports/project.rs:1  load  file
+        $APP/io_ports/project.rs:2  save  file"
+# A new IO file listed as shell-own in the same change: nothing of the base,
+# its IO on this change's side.
+t="$(repo no_growth_scope_join_new_file_named)"
+put "$t" "$APP/io_ports/foo.rs" 'pub fn save() { std::fs::write("p", ""); }'
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/foo.rs" >> "$t/scripts/io-census/shell-own.txt"
+expect no_growth_scope_join_new_file_named 0 "$t" --no-growth HEAD
+said_lines no_growth_scope_join_new_file_named "    shell-own path joined: $APP/io_ports/foo.rs, out of the count:
+      of HEAD: none
+      of this change: 1 site(s) (file 1):
+        $APP/io_ports/foo.rs:1  save  file"
+# Base facts without the names under the base's own list: the joined IO
+# cannot be listed, and the gate fails.
+t="$(join_repo no_growth_scope_join_unlisted_fails)"
+BASE_HEAD_NAMES_ONLY=1 expect no_growth_scope_join_unlisted_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_join_unlisted_fails 'the IO the joined shell-own paths take out of the count could not be listed'
+said no_growth_scope_join_unlisted_fails 'collected without these IO function names, so their calls are missing: load'
+# The same on this change's side: head facts without the base-list names
+# (CI when the base's list cannot be read).
+t="$(join_repo no_growth_scope_join_head_unlisted_fails)"
+HEAD_OWN_NAMES=1 expect no_growth_scope_join_head_unlisted_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_join_head_unlisted_fails 'the IO the joined shell-own paths take out of the count could not be listed'
+said no_growth_scope_join_head_unlisted_fails 'collected without these IO function names, so their calls are missing: load'
+# The scope delta (#3999): with shell-own.txt changed, each base line and
+# cap moves by the base tree counted under this change's list less under its
+# own. A rise raises the line and the cap by exactly that; the slack between
+# a line and the tree is not handed out; a fall lowers the cap.
+# delta_repo <name> <base baseline> <head baseline> [extra base list path]:
+# base with app.rs's read and g's call of project.rs's load, project.rs
+# (one read) shell-own; the head drops project.rs from the list (delta:
+# file +1, helper +1). [extra base list path] joins the base's list too.
+delta_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  [[ -z "${4:-}" ]] || printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$4" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$2" > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+    > "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$3" > "$t/scripts/io-census-baseline.txt"
+  printf '%s\n' "$t"
+}
+t="$(delta_repo scope_delta_line_raised_passes 'signex-app file 1' $'signex-app file 2\nsignex-app helper 1')"
+expect scope_delta_line_raised_passes 0 "$t" --no-growth HEAD
+said scope_delta_line_raised_passes '    signex-app file +1'
+said scope_delta_line_raised_passes '    signex-app helper +1'
+t="$(delta_repo scope_delta_line_past_delta_fails 'signex-app file 1' $'signex-app file 3\nsignex-app helper 1')"
+expect scope_delta_line_past_delta_fails 1 "$t" --no-growth HEAD
+said scope_delta_line_past_delta_fails 'signex-app file (2 in the base, 3 now)'
+t="$(delta_repo scope_delta_with_new_io_fails 'signex-app file 1' $'signex-app file 2\nsignex-app helper 1')"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect scope_delta_with_new_io_fails 1 "$t" --no-growth HEAD
+said scope_delta_with_new_io_fails 'signex-app file (2 on HEAD, 3 now)'
+# Line 5 over a tree of 1: the cap is min(5, 1) + 1 = 2, not 5 + 1.
+t="$(delta_repo scope_delta_slack_not_handed_out 'signex-app file 5' $'signex-app file 5\nsignex-app helper 1')"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect scope_delta_slack_not_handed_out 1 "$t" --no-growth HEAD
+said scope_delta_slack_not_handed_out 'signex-app file (2 on HEAD, 3 now)'
+# A base line under its own tree (line 1, tree 2 by f's and k's reads): the
+# cap is min(1, 2) + 1 = 2, not the recount under this change's list (3),
+# so the head's 3 fails on the cap with no new IO. (It also exceeds its own
+# line 2, the most the line check allows: 1 + 1.)
+t="$(tree scope_delta_recount_not_the_cap)"
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn k() { std::fs::read("c"); }'
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+cp "$t/.census-calls" "$t/.census-base-calls"
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+printf '%s\n' 'signex-app file 1' > "$t/scripts/io-census-baseline.txt"
+git -C "$t" init -q
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+  > "$t/scripts/io-census/shell-own.txt"
+printf '%s\n' 'signex-app file 2' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+expect scope_delta_recount_not_the_cap 1 "$t" --no-growth HEAD
+said scope_delta_recount_not_the_cap 'signex-app file (2 on HEAD, 3 now)'
+# Fail closed: a base the census cannot count under its own list (here its
+# list names a path it lacks) fails the gate and moves nothing; without the
+# failure the totals would pass (lines 2 and 1, base under this change's list
+# 2 and 1, found 2 and 1).
+t="$(delta_repo scope_delta_own_count_fails_closed $'signex-app file 2\nsignex-app helper 1' $'signex-app file 2\nsignex-app helper 1' "$APP/gone.rs")"
+expect scope_delta_own_count_fails_closed 1 "$t" --no-growth HEAD
+said scope_delta_own_count_fails_closed "could not be counted under its own"
+# A path joins the list (delta file -1, helper -1) on a base whose line 3
+# sits over its own tree of 2: the cap falls to min(3, 2) - 1 = 1, so a new
+# read in app.rs fails. Rules out a line + delta cap (3 - 1 = 2, which would
+# pass); on a base whose line is at or over its own count a negative delta
+# gives the same cap as min(line, the base under this change's list).
+t="$(join_repo scope_delta_negative_lowers_cap $'signex-app file 3\nsignex-app helper 1')"
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn h() { std::fs::read("b"); }'
+expect scope_delta_negative_lowers_cap 1 "$t" --no-growth HEAD
+said scope_delta_negative_lowers_cap '    signex-app file -1'
+said scope_delta_negative_lowers_cap 'signex-app file (1 on HEAD, 2 now)'
+# The leftover cannot be spent one change later: the join has landed (base
+# line file 2 over a base tree of 1), and a change with no scope edit that
+# adds one IO site fails on the cap, min(2, 1) = 1.
+t="$(join_repo no_growth_leftover_line_not_spent)"
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'join landed, baseline kept'
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn h() { std::fs::read("b"); }'
+expect no_growth_leftover_line_not_spent 1 "$t" --no-growth HEAD
+said no_growth_leftover_line_not_spent 'signex-app file (1 on HEAD, 2 now)'
+if grep -qF 'scope delta' "$TMP/no_growth_leftover_line_not_spent.out"; then
+  echo "FAIL  no_growth_leftover_line_not_spent — a scope delta with no scope edit"
+  failures=$((failures + 1))
+fi
+# A path this change adds to the list need not exist on the base.
+t="$(repo no_growth_scope_new_path_passes)"
+put "$t" "$APP/io_ports/picker.rs" 'pub fn pick() {}'
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/picker.rs" >> "$t/scripts/io-census/shell-own.txt"
+expect no_growth_scope_new_path_passes 0 "$t" --no-growth HEAD
 # A `++ x` line inside a string reads `+++ x` in the diff; it is no file
 # header, so the IO line below it is still watched.
 t="$(pair_repo diff_header_in_hunk 'fn f() {

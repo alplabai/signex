@@ -231,7 +231,7 @@ pub(super) const CHECKLIST: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::NONE,
+        flags: CommandFlags::WRITES_USER_CONFIG,
         operands: SAVE_TEMPLATE,
         ..CommandMetadata::DEFAULT
     },

@@ -47,7 +47,7 @@ Trunk assumes one person in these places:
 | A forgotten stamp is the person | `Origin` derives `Default`, with `#[default] Person` (`app/core/origin.rs:7-11`). ADR-0006 l.378 says it has none. | The default is the most trusted origin. |
 | Request content picks a permission key | The pid comes from the transport (`app/agent/handler.rs:492`); the client name comes from the request (`handler.rs:672-677`). Together they key modes and allowances (`app/agent/permission.rs:35-37, 75-89`). | A client chooses its own key. |
 | A write can be classified as a read | `capability_of` derives a capability for every row, and its last arm is `Read` (`crates/signex-commands/src/capability.rs:122-136`). Only 39 of the 647 catalog rows name one. A row that writes something other than a document, without `mutates_doc`, derives as `Read`. The permission gate also passes a command that has no catalog row (`app/agent/permission.rs:213`); today the allowlist, which runs first, refuses unknown ids (`allow.rs:111-116`). | A non-document write can be admitted as a read. |
-| An agent grants itself network access | `network_refusal` reads the request's own `grants` (`app/agent/allow.rs:163-171`) | A self-claim widens rights. |
+| An agent grants itself network access | `network_refusal` read only the request's own `grants`. Since #3686 (2026-12-18) `network-read` is the person's grant per project, and the request's `grants` only narrow it. | A self-claim widens rights. |
 | One person's modes and answers | The mode per project is in `prefs.json`, keyed by project path (`app/agent/permission.rs:75-77`). "An answer in any window answers it"; modes are per client process (`docs/DECISIONS.md:1934`). | It is unclear whose mode applies and whose answer counts. |
 | One git identity per process | Environment, then repo config, then global config (`crates/signex-library/src/git_identity.rs:13-15, 19-21, 34-57`) | Every member's commit carries one name. |
 | Rules that assume one actor | A drag batch rewinds to its anchor, and a rejected solve restores its redo stack and dirty flag (ADR-0003 l.89-90). One actor's unfinished change is settled before the next command (ADR-0006 l.728, #3194). The person's draft lands as its own step before an agent's edit (`docs/DECISIONS.md:1936`, #3577). | One member's rewind, settle or draft landing changes another member's work. |
@@ -79,7 +79,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 | Multi-user editing, presence and authorisation are out of scope for the core's records (ADR-0007 D7, l.110; ADR-0006 l.686) | **Reversed** | This record decides the core's part: the subject, admission, leases and per-member undo. Policy stays with the shell's policy source and enforcement is the core's (D6). Presence stays with the shell. |
 | Agent modes and session allowances are per client process (`docs/DECISIONS.md:1934`) | **Changed** | Per connection (D3, SS-1, #3607). On the desktop every window still answers an Ask. |
 | A document lease is released when the holder's last `Person` connection closes (this record, decided 2026-12-08) | **Amended** 2026-12-09 | A disconnect only stops renewal; the lease ends when its time-to-live runs out, and a reconnect within it loses nothing (D11). |
-| Network read is granted by the request's own `grants` field (`app/agent/allow.rs:163-171`) | **Changed** | Network read is a person's grant in `Grants` (D8, SS-2, #3065). A request's claim only narrows. |
+| Network read is granted by the request's own `grants` field (`network_refusal`) | **Changed** | Network read is a person's grant (D8, SS-2, #3065): since #3686 the person's per-project `agent_network_read`, which `network_refusal` reads. A request's claim only narrows. |
 
 ## Decisions
 
@@ -285,12 +285,12 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 - **No self-escalation, even in `full-auto`.** An agent cannot:
   - change its own mode;
   - answer its own Ask;
-  - write `Grants` or user config (`allow.rs:64-66`);
+  - write `Grants` or user config (a catalog row with the `writes_user_config` flag, #3686);
   - add trusted library origins;
   - turn on "agents may run cells".
 - **Running cells is its own grant** (`Capability::RunCells`, `capability.rs:36-38`).
 - **Effective rights are min(user ceiling, mode, client claim, the rest of the chain)** (D3; `permission.rs:68-73`; `app/agent/permission.rs:116-126`).
-- **Network read becomes a person's grant** in `Grants` (SS-2). That slice changes `a_network_command_needs_the_network_read_grant` (`allow.rs:180`). A test (`allow.rs:199-202`) pins that no catalog command reaches the network on the channel today.
+- **Network read is a person's grant** (SS-2). Since #3686 (2026-12-18) it is the person's per-project `agent_network_read`, kept with the agent modes until `Grants` lands; `network_refusal` reads it, and the request's `grants` only narrow it. `a_network_command_needs_the_network_read_grant` and its siblings in the allowlist tests pin it, and that test also pins that no catalog command reaches the network on the channel today.
 
 ### D9. Owed work and revocation
 

@@ -96,14 +96,28 @@ impl SaveLibrary {
     /// library whose directory holds it, if any. The nearest `.snxlib` above
     /// the file wins over it: a library nested in the mounted one's folder
     /// and not mounted owns the file, as it does the write lock, so the
-    /// write, the commit and the lock follow it (#1972). Reads disk: call it
-    /// from the worker, not from `update`.
-    pub(super) fn resolve(path: &std::path::Path, mounted: Option<&std::path::Path>) -> Self {
+    /// write, the commit and the lock follow it (#1972). Returns its
+    /// `.snxlib` and whether it is the mounted one; nothing is opened, so a
+    /// save can be refused before the library is touched (#3835). Reads
+    /// disk: call it from the worker, not from `update`.
+    pub(super) fn locate(
+        path: &std::path::Path,
+        mounted: Option<&std::path::Path>,
+    ) -> Option<(PathBuf, bool)> {
         let (library, is_mounted) = match (mounted, signex_library::enclosing_library_file(path)) {
             (Some(open), Some(nearest)) if !same_library_file(open, &nearest) => (nearest, false),
             (Some(open), _) => (open.to_path_buf(), true),
             (None, Some(nearest)) => (nearest, false),
-            (None, None) => return Self::None,
+            (None, None) => return None,
+        };
+        Some((library, is_mounted))
+    }
+
+    /// Open the library [`Self::locate`] found. Opening may write its Git
+    /// settings, so only a save that may go through opens it.
+    pub(super) fn open(located: Option<(PathBuf, bool)>) -> Self {
+        let Some((library, is_mounted)) = located else {
+            return Self::None;
         };
         match crate::library::read_open::open_local(&library) {
             Ok(adapter) if is_mounted => Self::Mounted(Box::new(adapter)),

@@ -134,9 +134,9 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_DELETE_LAYER_SET),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::NONE,
+        // Writes only the person's preferences (#3686).
+        flags: CommandFlags::WRITES_USER_CONFIG,
         operands: super::operands::LAYER_SET_NAME,
-        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -195,9 +195,9 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SET_LAYER_TAB_NAMES),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::NONE,
+        // Writes only the person's preferences (#3686).
+        flags: CommandFlags::WRITES_USER_CONFIG,
         operands: super::operands::LAYER_TAB_NAMES,
-        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -412,7 +412,8 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::NONE,
         operands: super::operands::OBJECT_TRANSPARENCY,
-        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
+        // Writes the person's preferences, yet stays on the agent channel and
+        // unflagged; #4032 decides whether it moves to the project's settings.
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
