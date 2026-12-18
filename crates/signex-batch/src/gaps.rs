@@ -37,9 +37,9 @@ pub(crate) fn has_unread_sheet(set: &SheetSet) -> bool {
 pub(crate) fn unread_sheet_names(set: &SheetSet) -> Vec<String> {
     let absent = (set.assembled.absent.iter()).map(|path| path.display().to_string());
     let pages = (set.refused_pages.iter()).map(|refusal| refusal.entry.clone());
-    let escapes = set.refusals.iter().filter_map(|refusal| match refusal {
-        ChildReferenceRefusal::Escapes { reference, .. } => Some(reference.clone()),
-        ChildReferenceRefusal::Empty => Some("an empty child reference".to_owned()),
+    let escapes = set.refusals.iter().map(|refusal| match refusal {
+        ChildReferenceRefusal::Escapes { reference, .. } => reference.clone(),
+        ChildReferenceRefusal::Empty => "an empty child reference".to_owned(),
     });
     absent.chain(pages).chain(escapes).collect()
 }
