@@ -36,6 +36,7 @@ Scope: design rule check (DRC), electrical rule check (ERC), connectivity and ne
 - An engine MUST NOT present an incomplete analysis as successful and complete. A run that skipped items, rules, sheets or layers says so in the same place it says "passed".
 - A refusal is an acceptable result. Refusing to produce an output (no outline, an unreadable sheet) is better than producing one that is quietly wrong.
 - Every consumer of a result (the GUI, the batch CLI, an agent, an export job) MUST carry the completeness of the result through to its own output: a summary line, an exit status, a JSON field. A note on a side channel that the consumer's success signal ignores is not enough.
+- Disabling validation MUST NOT suppress the reporting of incomplete results. Every consumer MUST preserve the completeness status of the results it consumes. A switch that turns engineering checks off (an export job's Validate step, a DRC or ERC rule set left off) decides which checks run, never whether an incomplete result is reported as one: the batch `signex-batch outjob` exiting 0 on a partial PDF, BOM or PNG with Validate off (#4014) is the case that made this rule explicit.
 
 Rationale: an engineer can work around a known gap. An unknown gap is indistinguishable from a correct result until hardware fails.
 
