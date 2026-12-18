@@ -195,7 +195,7 @@ fn a_bind_of_another_folder_at_a_held_key_is_refused() {
     let base = tempfile::tempdir().expect("a temp folder");
     let (project, aside) = (base.path().join("project"), base.path().join("aside"));
     std::fs::create_dir(&project).expect("the folder is made");
-    let fs = ScopedFs::default();
+    let fs = Arc::new(ScopedFs::default());
     let first = fs.bind(root_key(&project)).expect("binds");
     std::fs::rename(&project, &aside).expect("moved aside");
     std::fs::create_dir(&project).expect("another folder in its place");
@@ -203,8 +203,15 @@ fn a_bind_of_another_folder_at_a_held_key_is_refused() {
     let refused = fs.bind(root_key(&project)).map(drop);
 
     assert!(
-        matches!(refused, Err(ref e) if e.failure == Failure::RefusedReference),
+        matches!(refused, Err(ref e) if e.another_folder),
         "{refused:?}"
+    );
+    let roots = NativeRoots::new(Arc::clone(&fs));
+    let answered = bind(&roots, &scope_for(&project), root_key(&project));
+    assert_eq!(
+        answered,
+        Ok(BindOutcome::Refused(BindRefusal::AnotherFolder)),
+        "the port names it as another folder, not as out of reach"
     );
     // The held root is still the moved folder: a write by its path lands in
     // neither folder.
@@ -267,6 +274,7 @@ fn a_root_without_stable_identity_is_refused_as_one() {
         key: root_key(dir.path()),
         failure: Failure::Io("the volume keeps no file ids".into()),
         cause: Some(ConfineKind::NoStableIdentity),
+        another_folder: false,
     };
     assert_eq!(
         crate::roots::refusal(&refused),

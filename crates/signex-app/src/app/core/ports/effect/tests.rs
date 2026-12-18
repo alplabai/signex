@@ -13,7 +13,8 @@ use super::{
     Effect, EffectResult, InstalledPorts, MissingPort, PortSet, RequiredPort, SAVE_OVERDUE_AFTER,
     perform, save_deadline,
 };
-use crate::app::core::ports::admission::{Admitted, BindCompletion};
+use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder};
+use crate::app::core::project_id::ProjectId;
 
 /// A root store that binds every root at epoch 1 and records nothing.
 struct AnyRoots;
@@ -260,8 +261,14 @@ fn run_root_effect(ports: &InstalledPorts, effect: Effect) -> Vec<Seen> {
 fn a_root_bind_and_release_complete_with_the_root_stores_answer() {
     let ports = probe_ports(None);
     let root = StoreKey::root("/").expect("a root");
-    let bound = run_root_effect(&ports, Effect::BindRoot(root.clone()));
+    let holder = BindHolder::Project(ProjectId::test_id(1));
+    let bind = Effect::BindRoot {
+        root: root.clone(),
+        holder,
+    };
+    let bound = run_root_effect(&ports, bind);
     let completion = BindCompletion::for_tests(
+        holder,
         root.clone(),
         BindOutcome::Bound {
             epoch: BindEpoch::new(1),
@@ -280,11 +287,15 @@ fn a_root_effect_issues_only_under_a_root_grant() {
     let root = StoreKey::root("/").expect("a root");
     let root_effects = || {
         [
-            Effect::BindRoot(root.clone()),
+            Effect::BindRoot {
+                root: root.clone(),
+                holder: BindHolder::Run,
+            },
             Effect::ReleaseRoot(root.clone()),
             Effect::RebindRoot {
                 from: root.clone(),
                 to: root.clone(),
+                project: ProjectId::test_id(1),
             },
         ]
     };

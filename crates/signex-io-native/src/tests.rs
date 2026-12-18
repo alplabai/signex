@@ -235,6 +235,7 @@ fn a_rebind_to_another_folder_is_refused() {
             key: root_key(&new),
             failure: Failure::RefusedReference,
             cause: None,
+            another_folder: false,
         })
     );
     assert_eq!(

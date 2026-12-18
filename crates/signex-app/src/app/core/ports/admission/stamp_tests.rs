@@ -10,7 +10,7 @@ use signex_io::{ActorId, BindEpoch, BindOutcome, BindRefusal, OriginClass, Store
 
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
-use super::{Action, Admission, BindCompletion, BindRecorded, Purpose};
+use super::{Action, Admission, BindCompletion, BindHolder, BindRecorded, Purpose};
 use crate::app::core::ports::effect::Effect;
 use crate::app::core::project_id::ProjectId;
 
@@ -150,10 +150,11 @@ fn only_a_person_binds_a_root_and_only_that_root() {
     assert_eq!(grant.scope().confine().read(), &[key("/new")].into());
     assert_eq!(grant.capability(), Capability::Read);
     assert_eq!(grant.purpose(), Purpose::RootLifecycle);
-    assert!(admission.issue_bind(&person, key("/new")).is_ok());
+    let holder = BindHolder::Project(ProjectId::test_id(3));
+    assert!(admission.issue_bind(&person, key("/new"), holder).is_ok());
 
     let agent = Subject::agent(person.actor().expect("an actor").clone());
-    let refused = admission.issue_bind(&agent, key("/new")).err();
+    let refused = admission.issue_bind(&agent, key("/new"), holder).err();
     let Some(NotAdmitted::Decided(decision)) = refused else {
         panic!("an agent never binds: {refused:?}");
     };
@@ -162,13 +163,15 @@ fn only_a_person_binds_a_root_and_only_that_root() {
     let stranger = ActorId::opaque("stranger").expect("an id");
     assert!(
         admission
-            .issue_bind(&Subject::person(stranger), key("/new"))
+            .issue_bind(&Subject::person(stranger), key("/new"), holder)
             .is_err()
     );
 }
 
-fn bound(root: &str, epoch: u64) -> BindCompletion {
+/// `project`'s bind of `root`, bound at `epoch`.
+fn bound(project: ProjectId, root: &str, epoch: u64) -> BindCompletion {
     BindCompletion::for_tests(
+        BindHolder::Project(project),
         key(root),
         BindOutcome::Bound {
             epoch: BindEpoch::new(epoch),
@@ -186,10 +189,12 @@ fn a_stale_bind_completion_changes_no_binding_and_releases_its_bind() {
     let project = ProjectId::test_id(1);
     let proj = key("/proj");
 
-    let behind = admission.record_project_bind(&person, project, &bound("/proj", 2), Some(&proj));
-    let closed =
-        admission.record_project_bind(&person, ProjectId::test_id(9), &bound("/gone", 9), None);
-    let moved = admission.record_project_bind(&person, project, &bound("/old", 8), Some(&proj));
+    let gone = ProjectId::test_id(9);
+    let behind =
+        admission.record_project_bind(&person, project, &bound(project, "/proj", 2), Some(&proj));
+    let closed = admission.record_project_bind(&person, gone, &bound(gone, "/gone", 9), None);
+    let moved =
+        admission.record_project_bind(&person, project, &bound(project, "/old", 8), Some(&proj));
 
     for recorded in [behind, closed, moved] {
         assert!(
@@ -213,6 +218,7 @@ fn a_bind_completion_is_recorded_at_its_epoch() {
     let project = ProjectId::test_id(2);
     let other = key("/other");
     let refused = BindCompletion::for_tests(
+        BindHolder::Project(project),
         other.clone(),
         BindOutcome::Refused(BindRefusal::NoStableIdentity),
     );
@@ -221,7 +227,8 @@ fn a_bind_completion_is_recorded_at_its_epoch() {
     assert!(matches!(not, BindRecorded::NotBound));
     assert_eq!(admission.roots.project_root(project), None);
 
-    let ok = admission.record_project_bind(&person, project, &bound("/other", 7), Some(&other));
+    let ok =
+        admission.record_project_bind(&person, project, &bound(project, "/other", 7), Some(&other));
     assert!(matches!(ok, BindRecorded::Bound));
     assert_eq!(
         admission.roots.project_binding(project),
@@ -230,8 +237,11 @@ fn a_bind_completion_is_recorded_at_its_epoch() {
     assert_eq!(admission.roots.epoch(), BindEpoch::new(7));
 }
 
-/// Closing a project forgets its binding and releases that bind alone; an
-/// agent's close stamps no release, and a second close finds nothing.
+/// Closing a project releases its bind, and forgets the binding only once
+/// that release is stamped: an agent's close stamps no release and keeps
+/// the record, so the bind is never left held with nothing naming it; the
+/// person's close then releases it and forgets it, and a second close finds
+/// nothing.
 #[test]
 fn closing_a_project_releases_its_bind() {
     let (mut admission, person) = desktop_with_roots();
@@ -243,13 +253,44 @@ fn closing_a_project_releases_its_bind() {
         .expect("a binding was recorded");
     assert_eq!(root, key("/proj"));
     assert!(release.is_err(), "an agent stamps no release");
+    assert_eq!(
+        admission.roots.project_root(project),
+        Some(&key("/proj")),
+        "a release not stamped keeps the record"
+    );
 
-    let (mut admission, _) = desktop_with_roots();
     let (_, release) = admission
         .close_project_root(&Subject::person(person), project)
-        .expect("a binding was recorded");
+        .expect("the binding is still recorded");
     assert!(release.is_ok());
     assert_eq!(admission.roots.project_root(project), None);
     let again = admission.close_project_root(&agent, project);
     assert!(again.is_none(), "closed once");
+}
+
+/// A completion is recorded only for the holder it was issued for: one
+/// project's bind, or a run's, is never recorded as another project's.
+#[test]
+fn a_completion_for_another_holder_is_not_recorded() {
+    let (mut admission, person) = desktop_with_roots();
+    let person = Subject::person(person);
+    let (mine, theirs) = (ProjectId::test_id(4), ProjectId::test_id(5));
+    let folder = key("/shared");
+    let run = BindCompletion::for_tests(
+        BindHolder::Run,
+        folder.clone(),
+        BindOutcome::Bound {
+            epoch: BindEpoch::new(6),
+        },
+    );
+
+    let other =
+        admission.record_project_bind(&person, mine, &bound(theirs, "/shared", 6), Some(&folder));
+    let runs = admission.record_project_bind(&person, mine, &run, Some(&folder));
+
+    assert!(matches!(other, BindRecorded::NotThisProjects));
+    assert!(matches!(runs, BindRecorded::NotThisProjects));
+    assert_eq!(admission.roots.project_root(mine), None);
+    let projects = [bound(mine, "/shared", 6)];
+    assert!(admission.record_run_binds(&run, &projects).is_err());
 }

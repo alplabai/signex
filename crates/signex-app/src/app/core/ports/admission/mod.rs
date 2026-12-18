@@ -26,7 +26,7 @@ use signex_io::OriginClass;
 
 pub use admitted::Admitted;
 pub(crate) use admitted::Purpose;
-pub(crate) use bind_completion::BindCompletion;
+pub(crate) use bind_completion::{BindCompletion, BindHolder};
 pub(crate) use bound_roots::BoundRoots;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
 pub(crate) use root_grants::BindRecorded;

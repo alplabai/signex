@@ -14,7 +14,7 @@ use signex_io::{
 };
 
 use super::root_binding::{folder_key, refused_message, run_effect};
-use crate::app::core::ports::admission::{Action, BindCompletion};
+use crate::app::core::ports::admission::{Action, BindCompletion, BindHolder};
 use crate::app::core::ports::effect::{Effect, EffectResult, Issued};
 use crate::app::{LoadedProject, Message, ProjectId, Signex};
 use crate::configure::native::native_ports;
@@ -137,6 +137,32 @@ fn a_renamed_project_folder_is_rebound() {
     assert!(app.document_state.admission.roots().epoch() > first);
 }
 
+/// A rebind the root store refuses (the folder at the new path is not the
+/// one bound) leaves no record at the old path: the old bind is released
+/// and the folder the project is in now is bound.
+#[test]
+fn a_refused_rebind_binds_the_folder_the_project_is_in() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (old, new) = (base.path().join("old"), base.path().join("new"));
+    std::fs::create_dir(&old).expect("the folder is made");
+    std::fs::create_dir(&new).expect("another folder is made");
+    let mut app = configured();
+    let project = loaded(&mut app, &old);
+    let bind = app.bind_project_root(project, &old);
+    settle(&mut app, bind);
+    for loaded in &mut app.document_state.projects {
+        if loaded.id == project {
+            loaded.path = new.join("p.snxprj");
+        }
+    }
+
+    let rebind = app.rebind_project_root(project, &new);
+    settle(&mut app, rebind);
+
+    assert_eq!(bound_root(&app, project), folder_key(&new));
+    assert!(is_written(&save_into(&app, project, &new, "a.snxsch")));
+}
+
 /// A bind that lands after its project's folder moved is released, and the
 /// folder the project is in now is bound instead.
 #[test]
@@ -202,8 +228,11 @@ fn a_volume_without_stable_identity_points_at_a_local_copy() {
 
     let mut app = configured();
     let project = loaded(&mut app, Path::new("/share"));
-    let refused =
-        BindCompletion::for_tests(root, BindOutcome::Refused(BindRefusal::NoStableIdentity));
+    let refused = BindCompletion::for_tests(
+        BindHolder::Project(project),
+        root,
+        BindOutcome::Refused(BindRefusal::NoStableIdentity),
+    );
     let after = app.handle_root_bound(project, Ok(refused));
     TaskDriver::new()
         .settle(&mut app, after)
@@ -393,10 +422,14 @@ fn the_configured_entry_cannot_bypass_the_security_checks() {
         .expect("an agent's read is admitted");
     for effect in [
         Effect::ReleaseRoot(root.clone()),
-        Effect::BindRoot(root.clone()),
+        Effect::BindRoot {
+            root: root.clone(),
+            holder: BindHolder::Project(project),
+        },
         Effect::RebindRoot {
             from: root.clone(),
             to: root.clone(),
+            project,
         },
     ] {
         assert!(
@@ -405,7 +438,8 @@ fn the_configured_entry_cannot_bypass_the_security_checks() {
         );
     }
     let admission = &app.document_state.admission;
-    assert!(admission.issue_bind(&agent, root.clone()).is_err());
+    let holder = BindHolder::Project(project);
+    assert!(admission.issue_bind(&agent, root.clone(), holder).is_err());
     assert!(admission.issue_rebind(&agent, project, root).is_err());
 
     assert!(is_written(&save_into(

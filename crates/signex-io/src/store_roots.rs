@@ -38,6 +38,9 @@ pub enum BindRefusal {
     /// The key lies outside the scope the bind was admitted for, or the
     /// folder at a rename's new key is not the bound one.
     RefusedReference,
+    /// Another open project holds this key, and a different folder now sits
+    /// at it than the one held.
+    AnotherFolder,
     /// This platform cannot name the key.
     UnsupportedKey,
     /// Any other failure; the platform's words.
@@ -54,6 +57,9 @@ impl fmt::Display for BindRefusal {
             Self::NotAFolder => f.write_str("it is not a folder"),
             Self::PermissionNeeded(cause) => write!(f, "access is not permitted: {cause}"),
             Self::RefusedReference => f.write_str("it lies outside what this open may reach"),
+            Self::AnotherFolder => {
+                f.write_str("a different folder now sits where an open project's folder was")
+            }
             Self::UnsupportedKey => f.write_str("this system cannot name it"),
             Self::Io(cause) => f.write_str(cause),
         }

@@ -65,7 +65,7 @@ impl Held {
         if let Some(held) = self.roots.iter().find(|held| held.key == key)
             && !held.root.is_same_folder(&root)
         {
-            return Err(RootRefused::new(key, Failure::RefusedReference));
+            return Err(RootRefused::another_folder(key));
         }
         self.last += 1;
         let epoch = BindEpoch::new(self.last);
@@ -113,6 +113,9 @@ pub struct RootRefused {
     /// The block's own kind when it refused the folder, kept typed where
     /// `failure` has no variant for it (`NoStableIdentity`, `NotAFile`, ..).
     pub cause: Option<ConfineKind>,
+    /// Another holder holds this key, and a different folder now sits at
+    /// it than the one held.
+    pub another_folder: bool,
 }
 
 impl RootRefused {
@@ -121,6 +124,15 @@ impl RootRefused {
             key,
             failure,
             cause: None,
+            another_folder: false,
+        }
+    }
+
+    /// A different folder at a key another holder holds.
+    fn another_folder(key: StoreKey) -> Self {
+        Self {
+            another_folder: true,
+            ..Self::new(key, Failure::RefusedReference)
         }
     }
 }
@@ -292,6 +304,7 @@ fn open_root(key: &StoreKey) -> Result<Root, RootRefused> {
         key: key.clone(),
         cause: Some(error.kind()),
         failure: failure_of(error),
+        another_folder: false,
     })
 }
 

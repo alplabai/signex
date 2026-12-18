@@ -57,6 +57,9 @@ fn outcome(bound: Result<signex_io::BindEpoch, RootRefused>) -> BindOutcome {
 /// kind decides first, so a volume without stable identity is named as one
 /// whatever its file system is called.
 pub(crate) fn refusal(refused: &RootRefused) -> BindRefusal {
+    if refused.another_folder {
+        return BindRefusal::AnotherFolder;
+    }
     match refused.cause {
         Some(ConfineKind::NoStableIdentity) => BindRefusal::NoStableIdentity,
         Some(ConfineKind::NotAFile) => BindRefusal::NotAFolder,

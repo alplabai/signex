@@ -13,7 +13,7 @@ use std::sync::Arc;
 use iced::Task;
 use signex_io::{BindRefusal, Lost, Reply, SeparatorRule, StoreKey};
 
-use crate::app::core::ports::admission::{BindCompletion, BindRecorded, NotAdmitted};
+use crate::app::core::ports::admission::{BindCompletion, BindHolder, BindRecorded, NotAdmitted};
 use crate::app::core::ports::effect::{
     EffectResult, InstalledPorts, Issued, MissingPort, PortSet, perform,
 };
@@ -57,10 +57,11 @@ impl Signex {
             ));
             return Task::none();
         };
-        let issued = self
-            .document_state
-            .admission
-            .issue_bind(&self.window_subject(), root.clone());
+        let issued = self.document_state.admission.issue_bind(
+            &self.window_subject(),
+            root.clone(),
+            BindHolder::Project(project),
+        );
         self.bind_off_thread(project, &root, issued)
     }
 
@@ -147,6 +148,12 @@ impl Signex {
                     |refusal| refused_message(root, refusal),
                 );
                 crate::diagnostics::log_warning(line);
+                self.bind_where_the_project_is(project, current, current_key)
+            }
+            BindRecorded::NotThisProjects => {
+                crate::diagnostics::log_warning(format!(
+                    "a bind of {root} answered for another holder was not recorded"
+                ));
                 Task::none()
             }
             BindRecorded::Stale(release) => {
@@ -163,6 +170,34 @@ impl Signex {
                 }
             }
         }
+    }
+
+    /// After a refused bind or rebind: when the root recorded for `project`
+    /// is not the folder it is in now (a rebind after an authorised rename
+    /// was refused), release the recorded bind and bind the current folder.
+    /// Nothing when no root is recorded, so a refused first bind is not
+    /// tried again.
+    fn bind_where_the_project_is(
+        &mut self,
+        project: ProjectId,
+        current: Option<PathBuf>,
+        current_key: Option<StoreKey>,
+    ) -> Task<Message> {
+        let recorded = self.document_state.admission.project_root(project).cloned();
+        let (Some(recorded), Some(folder)) = (recorded, current) else {
+            return Task::none();
+        };
+        if current_key.as_ref() == Some(&recorded) {
+            return Task::none();
+        }
+        crate::diagnostics::log_info(format!(
+            "{recorded} could not be moved with its project; {} is bound instead",
+            folder.display()
+        ));
+        let released = self
+            .release_project_root(project)
+            .unwrap_or_else(Task::none);
+        Task::batch([released, self.bind_project_root(project, &folder)])
     }
 
     /// The folder of the open project `project`.
@@ -213,7 +248,7 @@ impl Signex {
         let issued = self
             .document_state
             .admission
-            .issue_bind(&self.window_subject(), root.clone())
+            .issue_bind(&self.window_subject(), root.clone(), BindHolder::Run)
             .map_err(|refused| format!("{root} was not bound: {refused}"))?;
         let (answer, answered) = std::sync::mpsc::channel();
         perform(

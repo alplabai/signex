@@ -13,7 +13,8 @@ use signex_io::{
     DocumentStore, DocumentWrite, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
 };
 
-use super::admission::{Admitted, BindCompletion, Purpose, effect_refusal};
+use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
+use crate::app::core::project_id::ProjectId;
 
 /// How long a document save may go unanswered before the runner posts
 /// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan).
@@ -41,12 +42,16 @@ pub(crate) enum Effect {
         expect(dead_code, reason = "Stage C's save command issues the first write")
     )]
     WriteDocument(DocumentWrite),
-    /// Bind a store root at a trusted open or a run's start.
-    BindRoot(StoreKey),
+    /// Bind a store root for `holder` at a trusted open or a run's start.
+    BindRoot { root: StoreKey, holder: BindHolder },
     /// Release a store root when what bound it closes.
     ReleaseRoot(StoreKey),
-    /// Move a store root after a rename the person authorised.
-    RebindRoot { from: StoreKey, to: StoreKey },
+    /// Move `project`'s store root after a rename the person authorised.
+    RebindRoot {
+        from: StoreKey,
+        to: StoreKey,
+        project: ProjectId,
+    },
     #[cfg(test)]
     Probe(u32),
     /// The probe as a write, so the issuing check has a write to refuse.
@@ -173,7 +178,9 @@ impl Effect {
         match *self {
             Self::WriteDocument(_) => Capability::Save,
             // Holding a folder open reads nothing and writes nothing.
-            Self::BindRoot(_) | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => Capability::Read,
+            Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
+                Capability::Read
+            }
             #[cfg(test)]
             Self::Probe(_) => Capability::Read,
             #[cfg(test)]
@@ -186,7 +193,7 @@ impl Effect {
     /// command's stamp.
     const fn purpose(&self) -> Purpose {
         match *self {
-            Self::BindRoot(_) | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
+            Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
                 Purpose::RootLifecycle
             }
             Self::WriteDocument(_) => Purpose::Command,
@@ -226,10 +233,8 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 .document_store
                 .write(scope, write, reply.map(EffectResult::WriteDocument));
         }
-        Effect::BindRoot(root) => {
-            let answered = root.clone();
-            let reply = reply
-                .map(move |outcome| EffectResult::RootBound(BindCompletion::of(answered, outcome)));
+        Effect::BindRoot { root, holder } => {
+            let reply = bind_reply(reply, holder, root.clone());
             ports.store_roots.bind(scope, root, reply);
         }
         Effect::ReleaseRoot(root) => {
@@ -237,10 +242,8 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 .store_roots
                 .release(scope, root, reply.map(EffectResult::RootReleased));
         }
-        Effect::RebindRoot { from, to } => {
-            let answered = to.clone();
-            let reply = reply
-                .map(move |outcome| EffectResult::RootBound(BindCompletion::of(answered, outcome)));
+        Effect::RebindRoot { from, to, project } => {
+            let reply = bind_reply(reply, BindHolder::Project(project), to.clone());
             ports.store_roots.rebind(scope, from, to, reply);
         }
         #[cfg(test)]
@@ -249,6 +252,16 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
     }
+}
+
+/// The reply a root store answers a bind of `root` for `holder` through:
+/// its answer becomes `perform`'s completion.
+fn bind_reply(
+    reply: Reply<EffectResult>,
+    holder: BindHolder,
+    root: StoreKey,
+) -> Reply<signex_io::BindOutcome> {
+    reply.map(move |outcome| EffectResult::RootBound(BindCompletion::of(holder, root, outcome)))
 }
 
 // `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.

@@ -8,7 +8,7 @@
 use signex_commands::admission::{Decision, RootRole, RuleId, ScopeRefusal, Subject};
 use signex_io::{BindEpoch, Confine, EffectScope, OriginClass, StoreKey};
 
-use super::bind_completion::BindCompletion;
+use super::bind_completion::{BindCompletion, BindHolder};
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
 use super::{Admission, Admitted};
@@ -21,6 +21,9 @@ pub(crate) enum BindRecorded {
     Bound,
     /// The store did not bind it; nothing is recorded.
     NotBound,
+    /// The completion was issued for another holder: nothing is recorded or
+    /// released here, since the bind is that holder's.
+    NotThisProjects,
     /// The project closed, its folder moved, or a newer bind of it landed
     /// while this one ran: nothing is recorded, and this releases the bind.
     Stale(Box<Result<Issued, NotAdmitted>>),
@@ -34,9 +37,10 @@ impl Admission {
         &self,
         subject: &Subject,
         root: StoreKey,
+        holder: BindHolder,
     ) -> Result<Issued, NotAdmitted> {
         let stamp = self.lifecycle_stamp(subject, [root.clone()], self.roots.epoch())?;
-        issue(Effect::BindRoot(root), &stamp)
+        issue(Effect::BindRoot { root, holder }, &stamp)
     }
 
     /// The rebind of `project`'s root to `to` after a rename the person
@@ -54,7 +58,12 @@ impl Admission {
         };
         let from = from.clone();
         let stamp = self.lifecycle_stamp(subject, [from.clone(), to.clone()], epoch)?;
-        issue(Effect::RebindRoot { from, to }, &stamp)
+        issue(Effect::RebindRoot { from, to, project }, &stamp)
+    }
+
+    /// The root recorded for `project`, if a bind of it was recorded.
+    pub(crate) fn project_root(&self, project: ProjectId) -> Option<&StoreKey> {
+        self.roots.project_root(project)
     }
 
     /// Record the bind `completion` of `project`, whose folder's key is now
@@ -66,6 +75,9 @@ impl Admission {
         completion: &BindCompletion,
         current: Option<&StoreKey>,
     ) -> BindRecorded {
+        if completion.holder() != BindHolder::Project(project) {
+            return BindRecorded::NotThisProjects;
+        }
         let Some(epoch) = completion.epoch() else {
             return BindRecorded::NotBound;
         };
@@ -83,15 +95,23 @@ impl Admission {
         }
     }
 
-    /// `project` closed: forget its binding and release its bind (its root,
-    /// and the release), or `None` when no bind of it was recorded.
+    /// `project` closed: release its bind (its root, and the release), or
+    /// `None` when no bind of it was recorded. The binding is forgotten only
+    /// once its release is stamped: a release `subject` may not stamp keeps
+    /// the record, so the bind it names is never left held with no record.
     pub(crate) fn close_project_root(
         &mut self,
         subject: &Subject,
         project: ProjectId,
     ) -> Option<(StoreKey, Result<Issued, NotAdmitted>)> {
-        let (root, epoch) = self.roots.project_closed(project)?;
+        let (root, epoch) = self
+            .roots
+            .project_binding(project)
+            .map(|(root, epoch)| (root.clone(), epoch))?;
         let release = self.issue_release(subject, root.clone(), epoch);
+        if release.is_ok() {
+            self.roots.project_closed(project);
+        }
         Some((root, release))
     }
 
@@ -107,6 +127,9 @@ impl Admission {
     ) -> Result<(), &'a BindCompletion> {
         let mut newest = BindEpoch::NONE;
         for completion in std::iter::once(run).chain(allow) {
+            if completion.holder() != BindHolder::Run {
+                return Err(completion);
+            }
             newest = newest.max(completion.epoch().ok_or(completion)?);
         }
         let allow = allow.iter().map(|completion| completion.root().clone());
