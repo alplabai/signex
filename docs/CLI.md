@@ -329,7 +329,8 @@ to keep. A sheet takes `symbol`, `wire`, `bus`, `bus_entry`, `junction`,
 `label`, `no_connect`, `text`, `sheet_entry`, `drawing`, `no_erc` and
 `directive`; a board takes `footprint`, `track`, `via`, `zone`, `graphic` and
 `text`. A word that is not a kind of the document read (`no_connects`, say, or
-`track` on a sheet) is refused with the valid list, and `kinds` on a symbol,
+`track` on a sheet), or a list that names no kind (`kinds=,`), is refused with
+the valid list, and `kinds` on a symbol,
 footprint or project is refused: those have no element kinds.
 `open_document` and `new_document` answer with the new document's
 `{id, path, kind}`. A wire or bus run from operands also answers (see "Wire
