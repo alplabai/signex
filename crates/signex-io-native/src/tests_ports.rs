@@ -110,7 +110,11 @@ fn the_root_port_binds_only_a_root_of_its_scope() {
     let epoch =
         bound(bind(&roots, &scope_for(dir.path()), root_key(dir.path())).expect("answered"));
     assert!(epoch > BindEpoch::NONE);
-    let released = answer(|reply| roots.release(root_key(dir.path()), reply));
+    let outside =
+        answer(|reply| roots.release(&scope_for(other.path()), root_key(dir.path()), reply));
+    assert_eq!(outside, Ok(false), "a root outside the scope stays held");
+    let released =
+        answer(|reply| roots.release(&scope_for(dir.path()), root_key(dir.path()), reply));
     assert_eq!(released, Ok(true));
 }
 

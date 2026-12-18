@@ -29,8 +29,9 @@ impl StoreRoots for NativeRoots {
         reply.send(outcome(self.fs.bind(root)));
     }
 
-    fn release(&self, root: StoreKey, reply: Reply<bool>) {
-        reply.send(self.fs.release(&root));
+    fn release(&self, scope: &EffectScope, root: StoreKey, reply: Reply<bool>) {
+        let inside = scope.confine().read().contains(&root);
+        reply.send(inside && self.fs.release(&root));
     }
 
     fn rebind(&self, scope: &EffectScope, from: StoreKey, to: StoreKey, reply: Reply<BindOutcome>) {

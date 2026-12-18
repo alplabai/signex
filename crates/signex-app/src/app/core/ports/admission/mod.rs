@@ -7,7 +7,10 @@
 //! [`is_journaled`]; the golden table (`testdata/admission.golden.tsv`) and
 //! the monotonicity test pin the decision over its closed fact space.
 
+mod admitted;
+mod bound_roots;
 mod consent;
+mod stamp;
 mod tickets;
 
 use signex_commands::admission::{
@@ -19,6 +22,8 @@ use signex_commands::catalog::CommandMetadata;
 use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdict};
 use signex_io::OriginClass;
 
+pub use admitted::Admitted;
+pub(crate) use bound_roots::{BoundRoots, Recorded};
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
 pub(crate) use tickets::ConsentTickets;
 
@@ -33,6 +38,8 @@ pub(crate) struct Admission {
     /// Where each subject's reads may reach (N12): configurator input, only
     /// ever narrowed after construction.
     confine: ConfineRule,
+    /// The store roots bound so far, which scopes are stamped over.
+    roots: BoundRoots,
 }
 
 /// What admission reads of the command asked for (D7).
@@ -102,6 +109,7 @@ impl Admission {
             membership: Some(membership),
             service,
             confine,
+            roots: BoundRoots::default(),
         };
         (admission, handle)
     }
@@ -255,10 +263,6 @@ fn mode_decision(ceiling: &Ceiling, capability: Capability, facts: &ModeFacts) -
 /// capability `row` is refused when issued (`Effect::issue`). A read is
 /// within every row; any other group only within its own row, so a write
 /// from a `read` row, or a disk write from an `edit` row, is refused.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the first 5a effect issues through Effect::issue")
-)]
 pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleId> {
     (needs != Capability::Read && needs != row).then_some(RuleId::EffectExceedsCapability)
 }
@@ -275,5 +279,7 @@ mod golden_tests;
 mod monotonicity_tests;
 #[cfg(test)]
 mod refusal_table_tests;
+#[cfg(test)]
+mod stamp_tests;
 #[cfg(test)]
 mod tests;

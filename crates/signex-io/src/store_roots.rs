@@ -66,9 +66,10 @@ pub trait StoreRoots: Send + Sync {
     /// of any binding it had.
     fn bind(&self, scope: &EffectScope, root: StoreKey, reply: Reply<BindOutcome>);
 
-    /// Stop holding `root`: later access under it is refused. Whether it was
-    /// held.
-    fn release(&self, root: StoreKey, reply: Reply<bool>);
+    /// Stop holding `root`, which must be a read root of `scope`: later
+    /// access under it is refused. Whether it was held; `false` too for a
+    /// root outside the scope, which stays held.
+    fn release(&self, scope: &EffectScope, root: StoreKey, reply: Reply<bool>);
 
     /// After a rename the person authorised, hold the folder now at `to`
     /// only when it is the folder bound at `from`; `from` is released. `to`

@@ -132,7 +132,7 @@ impl Confine {
 /// before its own epoch, so work admitted before a root was bound again (a
 /// project closed and reopened, a device plugged back in, a rename) never
 /// reaches the new binding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BindEpoch(u64);
 
 impl BindEpoch {
