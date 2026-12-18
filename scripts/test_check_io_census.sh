@@ -1857,6 +1857,55 @@ expect forwarders_with_shared_line_new_io_fails 1 "$t" --no-growth HEAD
 said forwarders_with_shared_line_new_io_fails 'src/lib.rs:17  file'
 said forwarders_with_shared_line_new_io_fails 'src/lib.rs:4  helper'
 not_said forwarders_with_shared_line_new_io_fails 'src/lib.rs:7  '
+# The same for a run: each method holds one statement over 3 lines that its
+# free fn joins on one line, which no single line equals, so only the run
+# pass can pair it.
+RUN3='std::fs::read("same")
+            .map(|b| b.len())
+            .unwrap_or(0);'
+RUN1='std::fs::read("same").map(|b| b.len()).unwrap_or(0);'
+# twin_run_repo <name>: TWIN_BASE with the run in both methods, committed.
+twin_run_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "${TWIN_BASE//std::fs::read(\"same\");/$RUN3}"
+  calls "$t" "$LIB 14 14 29 $LIB 3 opened
+$LIB 15 15 28 $LIB 8 closed"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(twin_run_repo forwarders_with_shared_run_pass)"
+put "$t" "$LIB" "$TWIN_HEAD
+fn spare() { std::fs::read(\"z\"); }
+fn closed(app: &mut Signex) {
+    $RUN1
+}
+fn opened(app: &mut Signex) {
+    $RUN1
+}"
+calls "$t" "$LIB 4 4 9 $LIB 16 opened
+$LIB 7 7 9 $LIB 13 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect forwarders_with_shared_run_pass 0 "$t" --no-growth HEAD
+t="$(twin_run_repo forwarders_with_shared_run_new_io_fails)"
+put "$t" "$LIB" "$TWIN_HEAD
+fn closed(app: &mut Signex) {
+    $RUN1
+}
+fn opened(app: &mut Signex) {
+    $RUN1
+    $RUN1
+}"
+calls "$t" "$LIB 4 4 9 $LIB 15 opened
+$LIB 7 7 9 $LIB 12 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect forwarders_with_shared_run_new_io_fails 1 "$t" --no-growth HEAD
+said forwarders_with_shared_run_new_io_fails 'src/lib.rs:17  file'
+said forwarders_with_shared_run_new_io_fails 'src/lib.rs:4  helper'
+not_said forwarders_with_shared_run_new_io_fails 'src/lib.rs:7  '
+not_said forwarders_with_shared_run_new_io_fails 'src/lib.rs:16  '
 # The `self` reading goes one way, removed to added, and only in code.
 t="$(pair_repo self_app_swap_fails 'pub struct Signex;
 impl Signex {

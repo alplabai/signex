@@ -50,8 +50,9 @@
 #     (#3969): `name(self, ..)` as the whole body of the method `name`,
 #     calling the free fn `name` of its file whose watched lines all paired,
 #     one at least as a move from the base's method `name` of that file
-#     (and all of them, when the base had that free fn); a line in a free
-#     fn `name` pairs with that method's line before any other. A
+#     (and all of them, when the base had that free fn); a line or run in
+#     a free fn `name` pairs with that method's line or run before any
+#     other. A
 #     hit covers its call's every line except the inner lines of closure and
 #     async-block bodies (a thread call: its start line only).
 #     When a crate's totals fall, the fns this change edited there are
@@ -1301,7 +1302,8 @@ $report" | sort -u)"
       #     `self` reading is allowed on the removed run (rustfmt joining or
       #     splitting a moved statement), with every hit kind and callee
       #     watched in the added run also watched in the removed run; runs
-      #     pair 1:1, after the single lines; or
+      #     pair 1:1, after the single lines, a run in a free fn `name` with
+      #     one of the base method `name` of its file first; or
       #   - it is a forwarder: alone on its line as `name(self, ..)`, the
       #     body of a method `name` of an inherent `impl Signex` that
       #     scripts/check_signex_impl_bodies.sh counts as a forwarder (its
@@ -1537,9 +1539,12 @@ rule:
           }
           return 1
         }
-        # run_move <i>: pair the run holding watched added line i, if any.
-        function run_move(i,   x, f, l, s, len, m, ids, rs, kk, cand, c, r, rlen, ok, t, y, ya) {
+        # run_move <i> <own>: pair the run holding watched added line i, if
+        # any; with <own>, only with a removed run inside the base method
+        # named as the free fn holding line i (home()).
+        function run_move(i, own,   x, f, l, s, len, m, ids, rs, kk, cand, c, r, rlen, ok, t, y, ya, h) {
           x = ax[i]; f = xf[x]; l = xl[x]
+          if (own && (h = home(f, l)) == "") return 0
           for (s = l - 3; s <= l; s++) for (len = l - s + 1; len <= 4; len++) {
             ids = ""; kk = ""; ok = 1
             for (m = s; m < s + len && ok; m++) {
@@ -1552,7 +1557,7 @@ rule:
             c = split(runs[kk], cand, " ")
             for (t = 1; t <= c; t++) {
               split(cand[t], r, ":"); rlen = r[2] + 0; rs = ""; ok = 1
-              for (m = 0; m < rlen && ok; m++) { if (rused[r[1] + m]) ok = 0; else rs = rs " " (r[1] + m) }
+              for (m = 0; m < rlen && ok; m++) { if (rused[r[1] + m] || (own && !in_base_method(f, h, r[1] + m))) ok = 0; else rs = rs " " (r[1] + m) }
               if (!ok || !covered(ids, rs)) continue
               for (m = 0; m < rlen; m++) rused[r[1] + m] = 1
               split(ids, ya, " ")
@@ -1650,7 +1655,9 @@ rule:
               if (s2 != s1) runs[s2] = runs[s2] " " r ":" len
             }
           }
-          for (i = 1; i <= na; i++) if (bad[i] && !xused[ax[i]] && run_move(i)) bad[i] = 0
+          # Runs inside a free fn take a run of their own method first, as above.
+          for (i = 1; i <= na; i++) if (bad[i] && !xused[ax[i]] && run_move(i, 1)) bad[i] = 0
+          for (i = 1; i <= na; i++) if (bad[i] && !xused[ax[i]] && run_move(i, 0)) bad[i] = 0
           for (i = 1; i <= na; i++) if (bad[i] && xused[ax[i]]) bad[i] = 0
           for (i = 1; i <= na; i++) if (bad[i] && !forwarder(i)) print "    " af[i] ":" al[i] "  " ak[i]
         }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$forwarders") \
