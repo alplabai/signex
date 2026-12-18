@@ -29,10 +29,11 @@
 #     <ref>'s baseline; a total above the lower of <ref>'s baseline line and
 #     the total this census finds on <ref>'s tree (`--base-run`), so slack a
 #     shrink left in the baseline is no room for new calls (the functions
-#     whose count rose against <ref> are named; the base run counts <ref>'s
-#     tree with this change's shell-own.txt, as IO_CENSUS_SHELL_OWN below,
-#     so a scope change that counts IO the base already had is no growth);
-#     and a hit on a line this
+#     whose count rose against <ref> are named). When this change edits
+#     shell-own.txt, both move by the scope delta: <ref>'s tree counted with
+#     this change's list (IO_CENSUS_SHELL_OWN below) less with its own, per
+#     total; a rise raises the line and the cap, a fall lowers the cap
+#     (#3999). And a hit on a line this
 #     change added or modified (ADR-0006: an edited IO site moves behind a
 #     port). An added line is a move, not an edit, only when it pairs 1:1
 #     (same text, only indentation and trailing whitespace ignored, the
@@ -1134,11 +1135,16 @@ joined_io() {
   [[ -n "$joined" ]] || return 0
   unpack_base
   err="$base_tree/.census-joined-stderr"
-  if ! base_own="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>"$err")" \
+  : > "$err"
+  # The base under its own list: scope_delta's run when it got one.
+  [[ -n "$base_own_ok" ]] && base_own="$base_own_sites"
+  if { [[ -z "$base_own_ok" ]] && ! base_own="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$err")"; } \
     || ! base_head="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$err")" \
     || ! this_base="$(IO_CENSUS_ROOT="$PWD" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$base_tree/$SHELL_OWN" IO_CENSUS_FACTS="$FACTS" bash "$HERE/check_io_census.sh" --sites 2>>"$err")"; then
     fail "--no-growth: the IO the joined shell-own paths take out of the count could not be listed (the base's facts and this tree's need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list):"
-    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$err" <<<"$base_own$base_head$this_base"
+    # One output per line: $(..) drops each one's last newline, and a message
+    # glued to a site row would be dropped with it.
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$err" <<<"$base_own"$'\n'"$base_head"$'\n'"$this_base"
     return 0
   fi
   base_taken="$(comm -23 <(site_rows <<<"$base_own") <(site_rows <<<"$base_head"))"
@@ -1171,6 +1177,41 @@ joined_io() {
       }
     }' <(printf '%s\n' "$joined") <(printf '%s\n' "$base_taken") <(printf '%s\n' "$this_taken")
 }
+# scope_delta: with shell-own.txt changed against <ref>, <ref>'s tree is
+# counted under its own list too (--sites, kept for joined_io): own_totals,
+# and delta, `<crate> <kind> <d>` per total whose count under this change's
+# list (base_totals) differs (#3999; io-census.md, "The scope delta"). A
+# count it cannot get fails the gate and moves nothing.
+own_totals=""
+delta=""
+base_own_ok=""
+base_own_sites=""
+scope_delta() {
+  own_totals="$base_totals"
+  # The list the counts use ($own_list, IO_CENSUS_SHELL_OWN may name it)
+  # against <ref>'s, line endings dropped.
+  cmp -s <(tr -d '\r' < "$own_list") <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r') && return 0
+  unpack_base
+  if ! base_own_sites="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>"$base_tree/.census-own-stderr")"; then
+    fail "--no-growth: $growth_ref's tree could not be counted under its own $SHELL_OWN, so the scope change moves no baseline line or cap (the base's facts need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN):"
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$base_tree/.census-own-stderr" <<<"$base_own_sites"
+    base_own_sites=""
+    return 0
+  fi
+  base_own_ok=1
+  own_totals="$(site_rows <<<"$base_own_sites" | awk -F'\t' 'NF { split($1, p, "/"); print p[2] " " $3 }' | sort | uniq -c | awk '{ print $2, $3, $1 }')"
+  delta="$(awk '
+    FNR == NR { if (NF == 3) o[$1 " " $2] = $3; next }
+    NF == 3 { h[$1 " " $2] = $3 }
+    END {
+      for (k in h) if (h[k] != ((k in o) ? o[k] : 0)) print k, h[k] - ((k in o) ? o[k] : 0)
+      for (k in o) if (!(k in h)) print k, -o[k]
+    }' <(printf '%s\n' "$own_totals") <(printf '%s\n' "$base_totals") | sort)"
+  if [[ -n "$delta" ]]; then
+    echo "IO census: notice — this change's $SHELL_OWN counts $growth_ref's tree differently; its baseline lines rise and its caps move by that scope delta (crate, kind, delta; a fall moves only the cap):"
+    awk '{ printf "    %s %s %+d\n", $1, $2, $3 }' <<<"$delta"
+  fi
+}
 # site_rows: the --sites rows of stdin, untagged and sorted.
 site_rows() { awk 'substr($0, 1, 2) == "S\t" { print substr($0, 3) }' | sort; }
 
@@ -1186,7 +1227,19 @@ if [[ -n "$growth_ref" ]]; then
     fi
   else
     was="$(parse_baseline "$growth_ref:$BASELINE" <<<"$old" | grep -v '^BAD ' || true)"
-    base_diff="$(diff_counts "$was" "$listed")"
+    # One base run serves the scope delta, the cap and the edit rule below.
+    [[ -n "$base_facts" ]] || stop "--no-growth needs IO_CENSUS_BASE_FACTS, the lint facts of $growth_ref's tree (collect_facts.sh on it, --reuse makes it cheap); the census does not match the base's calls by text instead."
+    base_run --base-run || stop "--no-growth: the census could not run on $growth_ref's tree (its output is above)."
+    base_totals="$(awk '$1 == "T" { print $2, $3, $4 }' <<<"$base_out")"
+    base_hits="$(awk 'substr($0, 1, 2) == "W\t" { print substr($0, 3) }' <<<"$base_out")"
+    scope_delta
+    # A positive scope delta raises the base's lines: existing IO newly
+    # counted. A negative one only lowers the cap below.
+    was_moved="$(awk '
+      FNR == NR { if (NF == 3) d[$1 " " $2] = $3; next }
+      NF == 3 { k = $1 " " $2; print k, $3 + ((k in d && d[k] > 0) ? d[k] : 0); seen[k] = 1 }
+      END { for (k in d) if (!(k in seen) && d[k] > 0) print k, d[k] }' <(printf '%s\n' "$delta") <(printf '%s\n' "$was"))"
+    base_diff="$(diff_counts "$was_moved" "$listed")"
     grown_rows="$(awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " in the base, " $5 " now)" }' <<<"$base_diff")"
     grew="$(awk '/^D/ { print substr($0, 2) }' <<<"$grown_rows")"
     if [[ -n "$grew" ]]; then
@@ -1200,17 +1253,40 @@ if [[ -n "$growth_ref" ]]; then
     fi
     # Slack: a shrink is only a notice, so a baseline line can sit above the
     # tree. The cap per crate and kind is the lower of <ref>'s baseline line
-    # and the total this census finds on <ref>'s tree (with these rules), so
-    # a later change cannot spend the slack on new IO or helper calls.
-    # One base run serves the cap and the edit rule below.
-    [[ -n "$base_facts" ]] || stop "--no-growth needs IO_CENSUS_BASE_FACTS, the lint facts of $growth_ref's tree (collect_facts.sh on it, --reuse makes it cheap); the census does not match the base's calls by text instead."
-    base_run --base-run || stop "--no-growth: the census could not run on $growth_ref's tree (its output is above)."
-    base_totals="$(awk '$1 == "T" { print $2, $3, $4 }' <<<"$base_out")"
-    base_hits="$(awk 'substr($0, 1, 2) == "W\t" { print substr($0, 3) }' <<<"$base_out")"
+    # and the total this census finds on <ref>'s tree under <ref>'s own
+    # shell-own list (with these rules), moved by the scope delta, never
+    # below 0; so a later change cannot spend the slack on new IO or helper
+    # calls, and a scope change hands none out.
     cap="$(awk '
-      FNR == NR { if (NF == 3) b[$1 " " $2] = $3; next }
-      NF == 3 { k = $1 " " $2; print k, ((k in b) ? (b[k] < $3 ? b[k] : $3) : 0); seen[k] = 1 }
-      END { for (k in b) if (!(k in seen)) print k, 0 }' <(printf '%s\n' "$base_totals") <(printf '%s\n' "$was"))"
+      FNR == 1 { part++ }
+      part == 1 { if (NF == 3) o[$1 " " $2] = $3; next }
+      part == 2 { if (NF == 3) d[$1 " " $2] = $3; next }
+      NF == 3 { w[$1 " " $2] = $3 }
+      END {
+        for (k in o) keys[k] = 1; for (k in d) keys[k] = 1; for (k in w) keys[k] = 1
+        for (k in keys) {
+          l = (k in w) ? w[k] : 0; c = (k in o) ? o[k] : 0
+          m = (l < c ? l : c) + ((k in d) ? d[k] : 0)
+          print k, (m > 0 ? m : 0)
+        }
+      }' <(printf '%s\n' "$own_totals") <(printf '%s\n' "$delta") <(printf '%s\n' "$was"))"
+    # A fall leaves the baseline line standing above this tree's count: a
+    # notice with both numbers, for a later --generate (the cap holds).
+    leftover="$(awk '
+      FNR == 1 { part++ }
+      part == 1 { if (NF == 3 && $3 < 0) fell_by[$1 " " $2] = 1; next }
+      part == 2 { if (NF == 3) line[$1 " " $2] = $3; next }
+      NF == 3 { now[$1 " " $2] = $3 }
+      END {
+        for (k in fell_by) {
+          c = (k in now) ? now[k] : 0
+          if ((k in line) && line[k] > c) { split(k, p, " "); print "    " p[1] " " p[2] ": baseline line " line[k] ", could drop to " c }
+        }
+      }' <(printf '%s\n' "$delta") <(printf '%s\n' "$listed") <(printf '%s\n' "$found") | sort)"
+    if [[ -n "$leftover" ]]; then
+      echo "IO census: notice — the scope delta lowered these caps; their baseline lines stay above this tree's count, lower them with \`bash scripts/check_io_census.sh --generate\`, in this change or a later one:"
+      printf '%s\n' "$leftover"
+    fi
     spent="$(diff_counts "$cap" "$found" | awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " on " ref ", " $5 " now)" }' ref="$growth_ref")"
     if grep -q '^D' <<<"$spent"; then
       fail "more IO than $growth_ref held (the lower of its baseline line and its tree's count; a total a shrink left above the tree is no room for new IO). Move the new IO behind a port:"
