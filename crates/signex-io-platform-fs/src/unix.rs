@@ -382,11 +382,11 @@ pub(crate) fn write(
     let target = c_name(name)?;
     let mut notes = Vec::new();
     let mut warnings = Vec::new();
+    before_mode();
     #[allow(
         clippy::useless_conversion,
         reason = "mode_t is u32 on Linux and u16 on macOS"
     )]
-    before_mode();
     let mode = match stat_at(folder, &target).map_err(ConfineError::from_io)? {
         // Kept only from a regular file: a name swapped since the check for
         // a link (whose mode reads 0o777) or anything else is refused.
@@ -482,12 +482,12 @@ fn default_mode(
     name: &OsStr,
     notes: &mut Vec<io::Error>,
 ) -> Result<u32, ConfineError> {
-    let (probe, probe_name) = create_temp(folder, name, 0o666)?;
+    let probe = create_temp(folder, name, 0o666)?;
     let mode = probe
+        .file
         .metadata()
         .map(|meta| meta.permissions().mode() & 0o7777);
-    drop(probe);
-    if let Err(error) = probe_name.remove() {
+    if let Err(error) = probe.remove() {
         notes.push(error);
     }
     mode.map_err(ConfineError::from_io)
@@ -495,11 +495,17 @@ fn default_mode(
 
 /// A temporary file in a held folder, removed when dropped unless it landed
 /// or was removed: a write that returns early or unwinds leaves none behind.
-/// Only a name that is still this file (same device and inode) is removed,
-/// so a file another process put at the name is never deleted.
+/// Only a name that is still this file (same device and inode) is removed;
+/// the file stays open until then, so its inode cannot be reused meanwhile.
+/// Limit: the check and the unlink are two calls, so a file another process
+/// renames onto this random temporary name between them is deleted. The
+/// target name is never at risk: a new file lands create-only, a replace by
+/// rename.
 struct Temp<'a> {
     folder: &'a Folder,
     name: CString,
+    /// Open until the name is removed or landed (fields drop after `drop`).
+    file: File,
     /// The device and inode the file had when it was created.
     id: Identity,
     armed: bool,
@@ -563,14 +569,14 @@ fn write_temp<'a>(
     notes: &mut Vec<io::Error>,
     warnings: &mut Vec<WriteWarning>,
 ) -> Result<Temp<'a>, Unwritten> {
-    let (mut file, temp) = create_temp(folder, name, PRIVATE)?;
+    let mut temp = create_temp(folder, name, PRIVATE)?;
     temp_created();
-    let written = file
+    let written = temp
+        .file
         .write_all(bytes)
         .map_err(ConfineError::from_io)
-        .and_then(|()| give_mode(&file, mode, warnings))
-        .and_then(|()| file.sync_all().map_err(ConfineError::from_io));
-    drop(file);
+        .and_then(|()| give_mode(&temp.file, mode, warnings))
+        .and_then(|()| temp.file.sync_all().map_err(ConfineError::from_io));
     if let Err(cause) = written {
         if let Err(stray) = temp.remove() {
             notes.push(stray);
@@ -679,7 +685,7 @@ fn create_temp<'a>(
     folder: &'a Folder,
     name: &OsStr,
     mode: libc::c_uint,
-) -> Result<(File, Temp<'a>), ConfineError> {
+) -> Result<Temp<'a>, ConfineError> {
     let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
     for _ in 0..TEMP_ATTEMPTS {
         let temp = c_name(&temp_name(name))?;
@@ -693,13 +699,13 @@ fn create_temp<'a>(
                         return Err(cause);
                     }
                 };
-                let temp = Temp {
+                return Ok(Temp {
                     folder,
                     name: temp,
+                    file,
                     id,
                     armed: true,
-                };
-                return Ok((file, temp));
+                });
             }
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(ConfineError::from_io(error)),

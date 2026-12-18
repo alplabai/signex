@@ -249,10 +249,13 @@ its callers move instead (above).
   (Linux `renameat2(RENAME_NOREPLACE)`, macOS `renameatx_np(RENAME_EXCL)`),
   else a hard link (`linkat`, which fails on any name there). Where neither
   exists the write is refused with `NoReplaceUnsupported`; there is no
-  claim-then-rename fallback. A temporary name is removed only while it
-  still holds the write's own file (same device and inode), so a file
-  another program put there is never deleted. Tests in
-  `src/unix_landing_tests.rs`.
+  claim-then-rename fallback, and the target name is never deleted or
+  replaced by a new file. A temporary name is removed only while it still
+  holds the write's own file (same device and inode; the file is kept open
+  until then, so its inode cannot be reused). Limit: the check and the
+  unlink are two calls, so a file another program renames onto this
+  write's random temporary name between them is deleted; that name is the
+  only one at risk. Tests in `src/unix_landing_tests.rs`.
 - **No default permissions on a replace.** When a regular file is at the
   target and its Unix mode or Windows DACL cannot be read or copied, the
   replace is refused with `PermissionsNotKept` and the old file stays as it

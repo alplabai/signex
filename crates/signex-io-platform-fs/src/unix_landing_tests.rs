@@ -105,9 +105,10 @@ fn temp_names(folder: &Path) -> Vec<std::ffi::OsString> {
         .collect()
 }
 
-/// A temporary name that another program has put its own file at is never
-/// removed: the cleanup removes only this write's own file (item 8), and says
-/// it left the name alone.
+/// A temporary name that another program has put its own file at before the
+/// cleanup checks it is not removed: the cleanup removes only this write's
+/// own file (item 8), and says it left the name alone. (A file put there
+/// between the check and the unlink is the stated limit, `Temp`.)
 #[test]
 fn a_cleanup_never_removes_another_programs_file_at_the_temporary_name() {
     let dir = tempfile::tempdir().expect("a temp folder");
