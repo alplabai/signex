@@ -1,0 +1,50 @@
+id: no-length-factor-arith
+valid:
+  # A 25.4 as a value, not an operation (HEADING_AT, a note height const).
+  - 'const HEADING_AT: Point = Point::new(25.4, 25.4);'
+  - 'const DEFAULT_NOTE_HEIGHT_MM: f64 = 25.4;'
+  # The 2.54 mm pin pitch is no inch factor.
+  - 'fn f(n: f64) -> f64 { n * 2.54 }'
+  - 'fn f(mm: f64) -> f64 { mm / 2.54 }'
+  # A sum is no unit conversion.
+  - 'fn f(mm: f64) -> f64 { mm + 25.4 }'
+  # A 72.0 alone is rule no-pt-factor-arith's business, not this one's.
+  - 'fn f(ts: Ts) -> f64 { ts.body * 72.0 }'
+  # Known gap: format! arguments are a token tree, not parsed.
+  - 'fn f(mm: f64) -> String { format!("{:.0} mil", mm / 0.0254) }'
+  # Test code.
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn t(mm: f64) -> f64 { mm / 25.4 }
+    }
+  - |
+    #[test]
+    fn inch() { let _ = 1.0 * 25.4; }
+  - |
+    #[cfg(test)]
+    #[allow(clippy::float_cmp)]
+    mod tests {
+        fn t(mm: f64) -> f64 { mm * 0.0254 }
+    }
+invalid:
+  # The real shapes on trunk.
+  - 'fn f(mm: f64) -> f64 { mm / 25.4 }'
+  - 'fn f(mm: f64) -> f64 { mm / 0.0254 }'
+  - 'const PT_PER_MM: f64 = 72.0 / 25.4;'
+  - 'fn f(dpi: f64) -> f64 { dpi / 25.4 }'
+  - 'fn f(px: u32) -> f64 { f64::from(px) * 25.4 / IMAGE_FILE_DPI }'
+  - 'fn f(u: Unit, mm: f64) -> (f64, u8) { match u { Unit::Inch => (mm / 25.4, 4), _ => (mm, 2) } }'
+  # Suffixes, the factor on the left, compound assignment, feet, 1/25.4.
+  - 'fn f(inch: f64) -> f64 { 25.4_f64 * inch }'
+  - 'fn f(inch: f32) -> f32 { inch * 25.4f32 }'
+  - 'fn f(mut v: f64) { v *= 25.4; }'
+  - 'fn f(mut v: f64) { v /= 0.0254; }'
+  - 'fn f(ft: f64) -> f64 { ft * 304.8 }'
+  - 'fn f(m: f64) -> f64 { m * 39.3701 }'
+  - 'fn f(mm: f64) -> f64 { mm * 0.0393701 }'
+  # Next to a test module is still production.
+  - |
+    #[cfg(test)]
+    mod tests {}
+    fn f(mm: f64) -> f64 { mm / 25.4 }

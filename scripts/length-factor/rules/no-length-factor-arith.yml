@@ -1,0 +1,47 @@
+# An inch or foot factor written as arithmetic: `x * 25.4`, `x / 0.0254`,
+# `v *= 25.4`, `mm * 39.37`. The length authority is signex_types::measure;
+# a hand-written factor is a second copy of it. Only the operation counts:
+# a 25.4 as a value (`Point::new(25.4, 25.4)`, a const of 25.4 mm) and the
+# 2.54 mm pin pitch do not. Ratchet: docs/architecture/length-factors.md.
+id: no-length-factor-arith
+language: rust
+severity: warning
+message: Inch/foot factor written as arithmetic; convert through signex_types::measure.
+utils:
+  length-factor:
+    kind: float_literal
+    regex: '^(25\.4|0\.0254|304\.8|39\.37[0-9]*|0\.03937[0-9]*)(_?f(32|64))?$'
+rule:
+  any:
+    - kind: binary_expression
+      has: {field: operator, regex: '^[*/]$'}
+      any:
+        - has: {field: left, matches: length-factor}
+        - has: {field: right, matches: length-factor}
+    - kind: compound_assignment_expr
+      has: {field: operator, regex: '^[*/]=$'}
+      all:
+        - has: {field: right, matches: length-factor}
+  not:
+    matches: in-test-code
+ignores:
+  # The length authority itself: the one place the factors belong.
+  - crates/signex-types/src/measure.rs
+  - crates/signex-types/src/measure/**
+  - crates/signex-types/src/coord.rs
+  - crates/signex-types/src/format/units.rs
+  - crates/pcb-geom/src/units.rs
+  # Test code by name; check_test_mod_cfg.sh proves these compile only under test.
+  - '**/tests.rs'
+  - '**/tests_*.rs'
+  - '**/*_tests.rs'
+  - '**/tests/**'
+  - '**/*_tests/**'
+  # Test-only files gated from their parent (`#[cfg(test)] mod x;`): their
+  # names do not say test, so the path rules above miss them.
+  - crates/signex-erc/src/waivers/violation/identity_guard.rs # cfg(test) in violation.rs
+  - crates/signex-batch/src/testing.rs # cfg(test) in lib.rs
+  - crates/signex-app/src/test_adapter/** # cfg(any(test, __internal_tests)) in lib.rs
+  - crates/signex-app/src/test_gui/** # cfg(any(test, __internal_tests)) in lib.rs
+  - crates/signex-app/src/app/images/tests_copy.rs # cfg(test) in images/mod.rs
+  - crates/pcb-geom/src/route/test_board.rs # cfg(test) in route/mod.rs

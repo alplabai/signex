@@ -1,0 +1,22 @@
+# Code compiled only under test: inside a `mod` or `fn` whose attributes
+# (any of the run right above it) include `#[cfg(test)]`,
+# `#[cfg(any(test, ..))]`, `#[cfg(all(test, ..))]` or a `#[test]`-like
+# attribute. A file gated from its parent (`#[cfg(test)] mod x;`) is not seen
+# here; the rules' `ignores` list those files.
+id: in-test-code
+language: rust
+rule:
+  inside:
+    stopBy: end
+    any:
+      - kind: mod_item
+      - kind: function_item
+    follows:
+      stopBy:
+        not:
+          any:
+            - kind: attribute_item
+            - kind: line_comment
+            - kind: block_comment
+      kind: attribute_item
+      regex: '^#\[\s*((cfg\s*\(\s*((any|all)\s*\(\s*)?test\b)|(\w+::)*test\s*\])'
