@@ -650,3 +650,22 @@ fn a_library_row_write_naming_another_projects_library_is_refused() {
         );
     }
 }
+
+/// #3686: the layer strip's per-user rows write the person's preferences, so
+/// the channel refuses them as the person's own config and nothing changes.
+#[test]
+fn the_layer_strips_preference_writes_are_refused_as_the_persons_config() {
+    let mut app = app_at_work();
+    for (id, args) in [
+        ("delete_layer_set", json!({"name": "Signal"})),
+        ("set_layer_tab_names", json!({"style": "long"})),
+    ] {
+        let request = line(&app, id, args);
+        refused_with(
+            &mut app,
+            Input::Line(request),
+            &format!("`{id}`"),
+            "writes the person's own config",
+        );
+    }
+}

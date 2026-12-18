@@ -48,9 +48,9 @@ pub(super) const ERC: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_LIVE_ERC),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::NONE,
+        // Writes only the person's preferences (#3686).
+        flags: CommandFlags::WRITES_USER_CONFIG,
         operands: operands::TOGGLE_LIVE_ERC,
-        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

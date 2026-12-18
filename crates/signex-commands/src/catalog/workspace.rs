@@ -353,8 +353,11 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_RESET_WORKSPACE_LAYOUT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
-        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
+        // Writes only the person's workspace layouts (#3686).
+        flags: CommandFlags {
+            writes_user_config: true,
+            ..CommandFlags::GUI_ONLY
+        },
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

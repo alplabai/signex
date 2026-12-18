@@ -4380,7 +4380,8 @@ is enforced before the app sees a command.
   that do (`open_library_browser`, `open_datasheet`) are refused as window
   only and keep `read` in `commands --json`. An attached run sends the grant,
   and the agent socket refuses such a command when the request's `grants`
-  lack `network-read` (`docs/AGENT_SOCKET.md`). An `apply_edits` list never
+  lack `network-read` or the person has not granted it on the project
+  (#3686; the grant only narrows the person's, `docs/AGENT_SOCKET.md`). An `apply_edits` list never
   carries such a command: it runs as its own request with the grant. The
   row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on
   a database-mode library write over HTTP to its server (#3425), so they

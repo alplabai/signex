@@ -87,9 +87,13 @@ Two optional request fields name the client for the agent journals (#2253,
 apply on top. The client name is also the `client` of the origin, a label
 only: a socket request's undo steps and Command Log row are the socket's
 whatever name it gives, `signex-cli` included (#3685). One grant
-is read as an opt-in (#3065): a command whose catalog row declares the network
-(`needs_network`) is refused unless `grants` names `network-read`, so a
-client that names nothing stays offline. No command on the allowlist reaches
+is read as an opt-in (#3065), and only to narrow the person's: `network-read`
+is the person's grant (#3686), given per project in `prefs.json`
+(`agent_network_read`, a list of project file paths; off by default). A
+command whose catalog row declares the network (`needs_network`) is refused
+unless the person granted `network-read` on the named document's project
+and `grants` names it too, so a client cannot widen what the person gave,
+and a client that names nothing stays offline. No command on the allowlist reaches
 the network yet. An `apply_edits` list never carries such a command, whatever
 the grants: it runs as its own request. A third field, `"mode"`, names the
 client's own permission mode; it can only make the person's stricter
@@ -484,8 +488,11 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   project's history, and a start or reset from a saved template only reads
   the person's template library. `project_save_checklist_template` is not:
   it writes that library, shared by all the person's projects, so an agent
-  could replace a template of theirs whatever its grant (#3250, in
-  `WRITES_USER_CONFIG`). The Fonts section's `project_remove_font` and
+  could replace a template of theirs whatever its grant (#3250). Its catalog
+  row sets the `writes_user_config` flag, as do the other rows that write
+  only the person's own config (`delete_layer_set`, `set_layer_tab_names`,
+  `toggle_live_erc`, `reset_workspace_layout`; #3686): a row with the flag is
+  never on the channel. The Fonts section's `project_remove_font` and
   `project_set_font_license` (#1178; `project_add_font` takes a file path)
   and the sheet query `query_cross_references` (#1273) are on it too, as
   are the timing lane commands `bind_timing_lane` and

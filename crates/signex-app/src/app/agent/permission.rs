@@ -6,7 +6,7 @@
 //! `view/overlays/agent_approval.rs`. See `docs/AGENT_SOCKET.md`,
 //! "Permission modes".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -83,6 +83,10 @@ pub(crate) struct PermissionState {
     /// The mode per project, by its `.snxprj` path (`prefs.json`
     /// `agent_permission_modes`); a project not listed is Manual.
     pub(crate) project_modes: BTreeMap<PathBuf, AgentPermissionMode>,
+    /// The projects, by their `.snxprj` path, whose person granted agents
+    /// `network-read` (#3686, `prefs.json` `agent_network_read`); a project
+    /// not listed keeps its agents offline, whatever a client claims.
+    pub(crate) network_read: BTreeSet<PathBuf>,
     /// The connections seen since they opened, each with the mode the person
     /// gave it for this session (`None`: the project's).
     pub(crate) peers: BTreeMap<AgentPeer, Option<AgentPermissionMode>>,
@@ -117,6 +121,11 @@ impl PermissionState {
     /// The person's mode for `project`.
     pub(crate) fn project_mode(&self, project: &Path) -> AgentPermissionMode {
         self.project_modes.get(project).copied().unwrap_or_default()
+    }
+
+    /// Did the person grant agents `network-read` on `project` (#3686)?
+    pub(crate) fn grants_network_read(&self, project: &Path) -> bool {
+        self.network_read.contains(project)
     }
 
     /// The mode a request of `peer` on `project` meets: the connection's own

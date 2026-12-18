@@ -87,7 +87,7 @@ project_run_checklist	validation	Run the checks the design checklist links to	-	
 project_reset_checklist	design	Reset the design checklist from its template	-	General	-	-	Always	mutates_doc,undoable	document:document	edit
 project_import_checklist	design	Start the design checklist from another project's checklist	-	General	-	-	Always	mutates_doc,undoable	document:document,path:path	edit
 project_checklist_templates	design	List the design checklist templates	-	General	-	-	Always	-	document:document	read
-project_save_checklist_template	design	Save the design checklist as a template	-	General	-	-	Always	-	document:document,name:text	save
+project_save_checklist_template	design	Save the design checklist as a template	-	General	-	-	Always	writes_user_config	document:document,name:text	save
 project_export_checklist_csv	reports	Export the design checklist as a CSV file	-	General	-	-	Always	-	document:document,path:path,overwrite:bool?	export
 project_checklist_link_choices	design	List what a design checklist item can link to	-	General	-	-	Always	-	document:document	read
 project_open_checklist_link	design	Show what a design checklist item links to	-	General	-	-	Always	-	document:document,item:text	read
@@ -341,7 +341,7 @@ back_annotate_schematics	pcb_sync	Back-annotate the board's designators and valu
 run_erc	validation	Run electrical rules check	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	runs_headless	-	read
 check_erc	validation	Check electrical rules	-	General	-	-	Always	-	document:document,baseline:text?	read
 open_erc_dialog	validation	Open electrical rules check dialog	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
-toggle_live_erc	validation	Turn live electrical rules checking on or off	Live ERC	General	-	-	Always	-	enabled:bool?	read
+toggle_live_erc	validation	Turn live electrical rules checking on or off	Live ERC	General	-	-	Always	writes_user_config	enabled:bool?	read
 repair_pin_junctions	validation	Add a junction where a pin end touches a wire	Repair Pin Junctions	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?	edit
 run_drc	pcb	Run the design rule check on the board	Design Rule Check	PCB	-	-	RequiresDocument(Pcb)	runs_headless	-	read
 check_drc	validation	Check design rules	-	General	-	-	Always	-	document:document,baseline:text?,libraries:text?	read
@@ -418,12 +418,12 @@ toggle_layers_panel	view	Show or hide the Layers panel	Layers	PCB	-	-	Always	gui
 toggle_ratsnest	view	Show or hide the ratsnest	Toggle Ratsnest	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	read
 save_layer_set	view	Save the shown layers as a layer set	Save Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	save
-delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text	read
+delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	writes_user_config	name:text	read
 hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
 highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
 hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
 show_layer_group	view	Show every layer of one kind	Show Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
-set_layer_tab_names	view	Name the layer tabs short, medium or long	Layer Tab Names	PCB	-	-	RequiresDocument(Pcb)	-	style:text	read
+set_layer_tab_names	view	Name the layer tabs short, medium or long	Layer Tab Names	PCB	-	-	RequiresDocument(Pcb)	writes_user_config	style:text	read
 toggle_layer_numbers	view	Show or hide the numbers on the layer tabs	Show Layer Numbers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 board_layer_stack	design	Open the layer stack manager of the board	Layer Stack Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 set_layer_stack	design	Replace the layer stack of a board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,stack:text	edit
@@ -592,7 +592,7 @@ apply_layout_review	window	Workspace layout: Review	Review	General	-	-	Always	gu
 apply_layout_notebook	window	Workspace layout: Notebook	Notebook	General	-	-	Always	gui_only	-	read
 save_workspace_layout	window	Save the panel arrangement as a workspace layout	Save Layout…	General	-	-	Always	gui_only	-	save
 manage_workspace_layouts	window	Manage workspace layouts	Manage Layouts…	General	-	-	Always	gui_only	-	read
-reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset Layout	General	-	-	Always	gui_only	-	read
+reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset Layout	General	-	-	Always	gui_only,writes_user_config	-	read
 keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-	read
 restore_workspace_snapshot	window	Restore the saved workspace snapshot	Restore Workspace Snapshot	General	-	-	Always	gui_only	-	read
 leave_full_window_surface	window	Leave the full-window view	Leave Full-Window View	General	-	-	Always	gui_only	-	read
