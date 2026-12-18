@@ -207,6 +207,33 @@ fn a_missing_child_is_said_the_bom_written_and_the_run_exits_one() {
     assert!(said.contains("could not be found"), "{said}");
 }
 
+/// #4014: a partial BOM that cannot be written exits 2, not 1: nothing
+/// usable was produced, so the write failure wins over the gap.
+#[test]
+fn a_partial_bom_that_cannot_be_written_exits_two() {
+    let files = missing_child_project().read_only();
+
+    let outcome = run_bom(
+        &args("p/p.snxprj", BomFormat::Csv, None, Some("bom.csv")),
+        &files,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    assert!(outcome.stdout.is_empty());
+    assert!(files.written().is_empty());
+    assert!(
+        outcome.stderr.iter().any(|line| line == CHILD_UNREAD),
+        "the gap is still said: {:?}",
+        outcome.stderr
+    );
+    let last = outcome.stderr.last().map_or("", String::as_str);
+    assert!(
+        last.starts_with("cannot write ") && last.ends_with("the target is read-only"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
 /// #4014: a declared page outside the project folder is not read, so its
 /// parts are not in the BOM and the run exits 1.
 #[test]

@@ -60,9 +60,26 @@ with a variant, and the app's netlist export has none.
 
 | Code | Meaning |
 |---|---|
-| 0 | Clean: no unwaived finding at or above `--fail-on`, or the export was written. |
-| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), an `erc` or `bom` result is incomplete (see "Incomplete results"; the report is still written), or an export was refused and nothing was written (for `outjob`: a kind it does not write, Validate stopping, an output that cannot be made). |
-| 2 | A usage error, a project that cannot be read, or a file that cannot be written (for `outjob`: a job that cannot be read, `clear_folder`, or a target folder the run will not write to). |
+| 0 | The operation completed successfully and the required scope is complete. |
+| 1 | An engineering check failed, the result is incomplete, or an export was refused. |
+| 2 | Usage, input or file-system error. |
+
+In detail:
+
+- **1, a check failed:** `erc` found unwaived errors, or warnings with
+  `--fail-on warning`.
+- **1, incomplete:** an `erc` or `bom` result left part of the design out
+  (see "Incomplete results"). The partial report or BOM is still written and
+  standard error says what is missing. Neither `--fail-on` nor a waiver turns
+  an incomplete result into exit 0: they decide which findings fail the run,
+  not whether the run covered the design.
+- **1, refused:** an export was refused and nothing was written (for
+  `outjob`: a kind it does not write, Validate stopping, an output that cannot
+  be made).
+- **2:** a usage error, a project that cannot be read, or a file that cannot
+  be written (for `outjob`: a job that cannot be read, `clear_folder`, or a
+  target folder the run will not write to). A partial `erc` report or `bom`
+  that cannot be written exits 2, not 1: nothing usable was produced.
 
 CI scripts can test these numbers; they are part of the contract.
 
@@ -142,6 +159,8 @@ Runs the project ERC, the run Tools ▸ Run ERC makes, over every sheet of the
 project, and writes the report. The exit code decides pass or fail:
 `--fail-on error` (the default) fails on an unwaived error, `--fail-on warning`
 also on an unwaived warning. Findings a project waiver hides do not count.
+Neither the threshold nor a waiver passes an incomplete run: it exits 1 (see
+"Incomplete results").
 
 Which rules run:
 

@@ -783,3 +783,80 @@ fn a_sheet_waiting_for_symbol_bodies_keeps_exit_zero() {
     assert_eq!(outcome.stderr.len(), 1, "{:?}", outcome.stderr);
     assert!(outcome.stderr[0].contains("waits for symbol bodies"));
 }
+
+/// #4014: a partial report that cannot be written exits 2, not 1: nothing
+/// usable was produced, so the write failure wins over the gap.
+#[test]
+fn a_partial_report_that_cannot_be_written_exits_two() {
+    let files = missing_child_no_rules().read_only();
+
+    let outcome = run_erc(
+        &args(ErcFormat::Text, FailOn::Error, Some("out/erc.txt")),
+        &files,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    assert!(outcome.stdout.is_empty());
+    assert!(files.written().is_empty());
+    assert!(
+        outcome.stderr.iter().any(|line| line == INCOMPLETE),
+        "the gap is still said: {:?}",
+        outcome.stderr
+    );
+    let last = outcome.stderr.last().map_or("", String::as_str);
+    assert!(
+        last.starts_with("cannot write ") && last.ends_with("the target is read-only"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: no `--fail-on` threshold, the least strict included, turns an
+/// incomplete run into exit 0.
+#[test]
+fn no_fail_on_threshold_passes_an_incomplete_run() {
+    for fail_on in [FailOn::Error, FailOn::Warning] {
+        let outcome = text(&missing_child_no_rules(), fail_on);
+
+        assert_incomplete(&outcome);
+    }
+}
+
+/// `erc` in JSON over a project whose one finding is waived, its root sheet
+/// `root`, with `add` applied to its files.
+fn waived_run(root: &SchematicSheet, add: impl FnOnce(MemoryFiles) -> MemoryFiles) -> Outcome {
+    let mut rules = only_part_without_value(Severity::Error);
+    rules["erc_waivers"] = json!([waiver_of_the_finding()]);
+    let files = add(MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch"], Some(rules)),
+        )
+        .with("/work/p/root.snxsch", sheet_file(root)));
+    run_erc(&args(ErcFormat::Json, FailOn::Error, None), &files)
+}
+
+/// #4014: waivers cannot pass a run that left a check out: every finding
+/// waived, and an `erc.dsl` that did not run or a frame template batch
+/// cannot find still exits 1.
+#[test]
+fn waivers_do_not_pass_an_incomplete_run() {
+    let unframed = SchematicSheet {
+        page_template: Some("acme_missing".to_string()),
+        ..valueless_part()
+    };
+
+    let complete = waived_run(&valueless_part(), |files| files);
+    let no_dsl = waived_run(&valueless_part(), |files| {
+        files.with("/work/p/erc.dsl", vec![0xff, 0xfe, 0x00])
+    });
+    let no_frame = waived_run(&unframed, |files| files);
+
+    assert_eq!(complete.status, ExitStatus::Clean, "{:?}", complete.stderr);
+    for outcome in [no_dsl, no_frame] {
+        assert_incomplete(&outcome);
+        let report: Value = serde_json::from_slice(&outcome.stdout).expect("JSON");
+        assert_eq!(report["summary"]["errors"], 0, "{report}");
+        assert_eq!(report["summary"]["waived"], 1, "{report}");
+    }
+}
