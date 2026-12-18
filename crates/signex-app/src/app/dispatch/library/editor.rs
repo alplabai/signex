@@ -413,8 +413,8 @@ fn handle_symbol_primitive_edit(
     // Per-library display settings (sheet color, grid, unit)
     // mutate `OpenLibrary.display` rather than the per-tab editor
     // state — every primitive editor opened from the same
-    // `.snxlib` shares the same view settings (Altium "Document
-    // Options" parity). Run these before the editor-level
+    // `.snxlib` shares the same view settings, as one set of document
+    // options per library. Run these before the editor-level
     // dispatch so the editor closure doesn't see them.
     let fold = app.identity_fold_for(&path);
     match &msg {

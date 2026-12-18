@@ -199,7 +199,7 @@ fn dispatch_ui_message(app: &mut Signex, message: UiMsg) -> Task<Message> {
         }
         UiMsg::DragMove(x, y) => {
             app.handle_layout_drag_moved(x, y);
-            // Altium parity: cursor leaving the main window during a
+            // The cursor leaving the main window during a
             // modal, floating-panel, or tab drag hands the content
             // off to the OS by spawning a detached window.
             let modal_detach = app.check_modal_auto_detach(x, y);

@@ -340,8 +340,8 @@ fn dispatch_tool_message(app: &mut Signex, message: ToolMessage) -> Task<Message
             }
             app.interaction_state.current_tool = tool;
             // Re-label the floating cursor tag so the user sees which
-            // placement mode they're in. Altium shows the tool name near
-            // the crosshair until the first click.
+            // placement mode they're in: the tool name shows near the
+            // crosshair until the first click.
             app.interaction_state.active_canvas_mut().tool_preview = match tool {
                 Tool::Wire => Some("Wire".to_string()),
                 Tool::Bus => Some("Bus".to_string()),
