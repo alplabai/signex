@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::root::{BEFORE_LAND, FAIL_PERMISSION_COPY, TEMP_CREATED};
 use crate::tests::absent;
-use crate::{ConfineError, Landing, Links, Root, WriteWarning};
+use crate::{ConfineError, Landing, Links, RenameLanding, Root, WriteWarning};
 
 /// A project with `sheets/a.snxsch`, and a folder outside it holding a file
 /// of the same name.
@@ -285,7 +285,11 @@ fn an_append_a_rename_and_a_new_folder_into_a_moved_folder_change_nothing() {
     let moved = moving(&scene);
     let renamed = scene
         .root()
-        .rename(&scene.file(), &scene.dir().join("sheets/b.snxsch"))
+        .rename(
+            &scene.file(),
+            &scene.dir().join("sheets/b.snxsch"),
+            RenameLanding::Replace,
+        )
         .map(drop);
     assert!(
         matches!(renamed, Err(ConfineError::MissingParentDir)),
@@ -672,7 +676,11 @@ fn a_rename_refuses_a_link() {
     let root = scene.root();
 
     let renamed = root
-        .rename(&link, &scene.dir().join("sheets/b.snxsch"))
+        .rename(
+            &link,
+            &scene.dir().join("sheets/b.snxsch"),
+            RenameLanding::Replace,
+        )
         .map(drop);
 
     assert!(matches!(renamed, Err(ConfineError::Link)), "{renamed:?}");

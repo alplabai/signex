@@ -48,6 +48,7 @@ mod tests_unix;
 mod tests_windows;
 
 pub use error::{ConfineError, ConfineKind};
+pub use files::RenameLanding;
 pub use root::{Landing, Links, Root, Unwritten, WriteWarning, Written};
 
 /// Whether a Windows handle opened as itself (`FILE_FLAG_OPEN_REPARSE_POINT`)

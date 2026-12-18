@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::root::{BEFORE_HOLD, BEFORE_LAND, BEFORE_REOPEN, FAIL_PERMISSION_COPY, TEMP_CREATED};
 use crate::tests::{absent, names_in};
-use crate::{ConfineError, Landing, Links, Root};
+use crate::{ConfineError, Landing, Links, RenameLanding, Root};
 
 /// A project at `<temp>/parent/project` holding `a.snxsch`, with its parent.
 fn nested() -> (tempfile::TempDir, PathBuf, PathBuf) {
@@ -122,6 +122,7 @@ fn folders_appends_and_renames_release_their_handles() {
     root.rename(
         &project.join("logs/j.jsonl"),
         &project.join("logs/old/j.jsonl"),
+        RenameLanding::Replace,
     )
     .expect("renamed");
     let head = root

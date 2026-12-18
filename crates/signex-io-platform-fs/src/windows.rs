@@ -41,7 +41,6 @@ use std::io::{self, Write as _};
 use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::ConfineError;
 use crate::root::{
     Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
     before_reopen, permission_copy_fault, temp_created, temp_name,
@@ -51,8 +50,9 @@ use crate::windows_handle::{
     BACKUP_SEMANTICS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_READ_ATTRIBUTES,
     FILE_SHARE_DELETE, FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_WRITE,
     OPEN_REPARSE_POINT, READ_CONTROL, WRITE_DAC, attribute_tag, file_id, final_path, information,
-    volume_flags,
+    move_no_replace, volume_flags,
 };
+use crate::{ConfineError, RenameLanding};
 use crate::{keeps_file_ids, reparse_is_a_link};
 
 /// An opened folder that was found inside the root, held while it is used.
@@ -212,9 +212,14 @@ pub(crate) fn rename(
     _root: &Root,
     from: &Parent<'_>,
     to: &Parent<'_>,
+    landing: RenameLanding,
 ) -> Result<Written, ConfineError> {
-    std::fs::rename(from.held.path.join(from.name), to.held.path.join(to.name))
-        .map_err(ConfineError::from_io)?;
+    let (old, new) = (from.held.path.join(from.name), to.held.path.join(to.name));
+    match landing {
+        RenameLanding::Replace => std::fs::rename(old, new),
+        RenameLanding::NoReplace => move_no_replace(&old, &new),
+    }
+    .map_err(ConfineError::from_io)?;
     Ok(Written::default())
 }
 

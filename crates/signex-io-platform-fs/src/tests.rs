@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use super::{ConfineError, Landing, Links, Root, keeps_file_ids, reparse_is_a_link};
+use super::{ConfineError, Landing, Links, RenameLanding, Root, keeps_file_ids, reparse_is_a_link};
 
 /// Nothing is at `path`, a link there counted as something: one
 /// `symlink_metadata`, which neither follows a link nor hides an error
@@ -348,10 +348,58 @@ fn a_rename_inside_moves_the_file_and_replaces_one_there() {
     std::fs::write(&to, b"older").expect("the file is written");
     let root = root(&dir);
 
-    root.rename(&from, &to).expect("renamed");
+    root.rename(&from, &to, RenameLanding::Replace)
+        .expect("renamed");
 
     assert!(absent(&from));
     assert_eq!(std::fs::read(&to).expect("reads"), b"new");
+}
+
+/// A rename refuses a read-only file at its target, as a write does, and
+/// keeps both files.
+#[test]
+fn a_rename_refuses_a_read_only_target() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (from, to) = (dir.path().join("j.jsonl"), dir.path().join("j.1.jsonl"));
+    std::fs::write(&from, b"new").expect("the file is written");
+    std::fs::write(&to, b"kept").expect("the file is written");
+    let mut permissions = std::fs::metadata(&to).expect("stats").permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&to, permissions).expect("the mode is set");
+    let root = root(&dir);
+
+    let renamed = root.rename(&from, &to, RenameLanding::Replace).map(drop);
+
+    assert!(
+        matches!(renamed, Err(ConfineError::ReadOnly(_))),
+        "{renamed:?}"
+    );
+    assert_eq!(std::fs::read(&to).expect("reads"), b"kept");
+    assert_eq!(std::fs::read(&from).expect("reads"), b"new");
+}
+
+/// A rename that does not replace lands where nothing is and refuses a
+/// file at its target, leaving both as they were.
+#[test]
+fn a_rename_without_replacing_lands_only_where_nothing_is() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (from, to) = (dir.path().join("j.jsonl"), dir.path().join("j.1.jsonl"));
+    std::fs::write(&from, b"new").expect("the file is written");
+    std::fs::write(&to, b"kept").expect("the file is written");
+    let root = root(&dir);
+    let free = dir.path().join("j.2.jsonl");
+
+    let refused = root.rename(&from, &to, RenameLanding::NoReplace).map(drop);
+    root.rename(&from, &free, RenameLanding::NoReplace)
+        .expect("renamed where nothing is");
+
+    assert!(
+        matches!(refused, Err(ConfineError::AlreadyExists)),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read(&to).expect("reads"), b"kept");
+    assert_eq!(std::fs::read(&free).expect("reads"), b"new");
+    assert!(absent(&from));
 }
 
 #[test]
@@ -363,12 +411,22 @@ fn a_rename_out_of_the_root_or_of_nothing_is_refused() {
     let root = root(&dir);
 
     let out = root
-        .rename(&from, &outside.path().join("j.jsonl"))
+        .rename(
+            &from,
+            &outside.path().join("j.jsonl"),
+            RenameLanding::Replace,
+        )
         .map(drop);
     let nothing = root
-        .rename(&dir.path().join("gone.jsonl"), &dir.path().join("x"))
+        .rename(
+            &dir.path().join("gone.jsonl"),
+            &dir.path().join("x"),
+            RenameLanding::Replace,
+        )
         .map(drop);
-    let into = root.rename(&outside.path().join("x"), &from).map(drop);
+    let into = root
+        .rename(&outside.path().join("x"), &from, RenameLanding::Replace)
+        .map(drop);
 
     assert!(matches!(out, Err(ConfineError::Outside)), "{out:?}");
     assert!(

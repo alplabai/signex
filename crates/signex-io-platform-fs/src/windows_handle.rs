@@ -3,14 +3,30 @@
 use std::fs::File;
 use std::io;
 use std::os::windows::io::AsRawHandle as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_TAG_INFO, FILE_ID_INFO, FileAttributeTagInfo,
     FileIdInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
-    GetFinalPathNameByHandleW, GetVolumeInformationByHandleW,
+    GetFinalPathNameByHandleW, GetVolumeInformationByHandleW, MoveFileExW,
 };
+
+/// Rename `from` to `to` without replacing anything there (`MoveFileExW`
+/// with no flags: no `MOVEFILE_REPLACE_EXISTING`, no copy across volumes).
+pub(crate) fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt as _;
+    let wide = |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain([0]).collect() };
+    let (from, to) = (wide(from), wide(to));
+    // SAFETY: both names are NUL-terminated wide strings that outlive the
+    // call.
+    let done = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
+    if done == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
 
 /// `FILE_FLAG_OPEN_REPARSE_POINT`: open a link itself, not what it points at.
 pub(crate) const OPEN_REPARSE_POINT: u32 = 0x0020_0000;

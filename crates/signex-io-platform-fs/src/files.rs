@@ -1,14 +1,29 @@
 //! The file mechanisms past a whole read and a crash-safe write: the head of
-//! a file read up to a cap, an append, and a rename inside the root (what a
-//! journal needs). Each decides on the folder handles held below the root,
-//! as [`Root::write`] does.
+//! a file read up to a cap, an append, and a rename inside the root. Each
+//! decides on the folder handles held below the root, as [`Root::write`]
+//! does.
 
-use std::io::Read as _;
+use std::io::{self, Read as _};
 use std::path::Path;
 
 use crate::ConfineError;
 use crate::imp;
 use crate::root::{Entry, Parent, Root, Written};
+
+/// What a rename does with a file already at its target name; the caller
+/// decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenameLanding {
+    /// Replace a regular file there (a read-only one is refused, as a write
+    /// refuses it).
+    Replace,
+    /// Only where nothing is: the platform's rename that never replaces
+    /// (Linux `renameat2(RENAME_NOREPLACE)`, macOS
+    /// `renameatx_np(RENAME_EXCL)`, Windows `MoveFileExW` without
+    /// `MOVEFILE_REPLACE_EXISTING`); `AlreadyExists` when something is, and
+    /// `NoReplaceUnsupported` where the platform or file system has none.
+    NoReplace,
+}
 
 impl Root {
     /// Read the first `max_bytes` of the regular file at `path`, opened as
@@ -45,17 +60,24 @@ impl Root {
         }
     }
 
-    /// Rename the regular file at `from` to `to`, both inside the root,
-    /// replacing a regular file at `to`. The folders must exist; a link at
-    /// either name is refused.
+    /// Rename the regular file at `from` to `to`, both inside the root, as
+    /// `landing` says. The folders must exist; a link at either name is
+    /// refused.
     ///
     /// # Errors
     ///
     /// `NotFound` when nothing is at `from`; the bound root no longer at its
     /// path, a missing folder, a place outside the root, a link or anything
-    /// but a regular file at either name, or the platform's IO error.
+    /// but a regular file at either name, a read-only file at `to`,
+    /// `AlreadyExists` or `NoReplaceUnsupported` for
+    /// [`RenameLanding::NoReplace`], or the platform's IO error.
     /// [`Written::notes`] carries a failed sync of the new name.
-    pub fn rename(&self, from: &Path, to: &Path) -> Result<Written, ConfineError> {
+    pub fn rename(
+        &self,
+        from: &Path,
+        to: &Path,
+        landing: RenameLanding,
+    ) -> Result<Written, ConfineError> {
         imp::root_in_place(self)?;
         let source = self.hold_parent(from)?;
         match imp::entry(&source.held, source.name)? {
@@ -66,10 +88,18 @@ impl Root {
         }
         let target = self.hold_parent(to)?;
         match imp::entry(&target.held, target.name)? {
-            Entry::Nothing | Entry::File { .. } => {}
+            Entry::Nothing => {}
             Entry::Link => return Err(ConfineError::Link),
             Entry::Other => return Err(ConfineError::NotAFile),
+            _ if landing == RenameLanding::NoReplace => return Err(ConfineError::AlreadyExists),
+            Entry::File { read_only: true } => {
+                return Err(ConfineError::ReadOnly(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "the file is read-only",
+                )));
+            }
+            Entry::File { read_only: false } => {}
         }
-        imp::rename(self, &source, &target)
+        imp::rename(self, &source, &target, landing)
     }
 }

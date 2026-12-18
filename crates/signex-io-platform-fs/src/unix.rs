@@ -21,12 +21,12 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
-use crate::ConfineError;
 use crate::handle::openat;
 use crate::root::{
     Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land,
     permission_copy_fault, temp_created, temp_name,
 };
+use crate::{ConfineError, RenameLanding};
 
 /// A folder's device and inode.
 pub(crate) type Identity = (u64, u64);
@@ -140,22 +140,22 @@ pub(crate) fn rename(
     root: &Root,
     from: &Parent<'_>,
     to: &Parent<'_>,
+    landing: RenameLanding,
 ) -> Result<Written, ConfineError> {
     let (old, new) = (c_name(from.name)?, c_name(to.name)?);
     still_in_place(root, &from.held, &from.folder)?;
     still_in_place(root, &to.held, &to.folder)?;
-    // SAFETY: both folder handles are open and both names are valid C
-    // strings.
-    let done = unsafe {
-        libc::renameat(
-            from.held.handle.as_raw_fd(),
-            old.as_ptr(),
-            to.held.handle.as_raw_fd(),
-            new.as_ptr(),
-        )
-    };
-    if done != 0 {
-        return Err(ConfineError::from_io(io::Error::last_os_error()));
+    let (from_fd, to_fd) = (from.held.handle.as_raw_fd(), to.held.handle.as_raw_fd());
+    match landing {
+        RenameLanding::Replace => {
+            // SAFETY: both folder handles are open and both names are valid
+            // C strings.
+            let done = unsafe { libc::renameat(from_fd, old.as_ptr(), to_fd, new.as_ptr()) };
+            if done != 0 {
+                return Err(ConfineError::from_io(io::Error::last_os_error()));
+            }
+        }
+        RenameLanding::NoReplace => rename_no_replace(from_fd, &old, to_fd, &new)?,
     }
     let mut written = Written::default();
     for folder in [&to.held, &from.held] {
@@ -164,6 +164,90 @@ pub(crate) fn rename(
         }
     }
     Ok(written)
+}
+
+/// The errors that mean the file system cannot rename without replacing.
+const NO_RENAME_EXCL: [libc::c_int; 4] =
+    [libc::EINVAL, libc::ENOSYS, libc::ENOTSUP, libc::EOPNOTSUPP];
+
+/// The rename that never replaces: `EEXIST` is `AlreadyExists`, and a file
+/// system that cannot do it is `NoReplaceUnsupported`.
+fn rename_no_replace(
+    from_fd: libc::c_int,
+    old: &CStr,
+    to_fd: libc::c_int,
+    new: &CStr,
+) -> Result<(), ConfineError> {
+    match renameat_excl(from_fd, old, to_fd, new) {
+        None => Err(ConfineError::NoReplaceUnsupported),
+        Some(0) => Ok(()),
+        Some(_) => {
+            let error = io::Error::last_os_error();
+            if error
+                .raw_os_error()
+                .is_some_and(|code| NO_RENAME_EXCL.contains(&code))
+            {
+                Err(ConfineError::NoReplaceUnsupported)
+            } else {
+                Err(ConfineError::from_io(error))
+            }
+        }
+    }
+}
+
+/// The platform's exclusive rename relative to two folder handles, its
+/// return value; `None` where the platform has none.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "one signature with the twin of a platform that has none"
+)]
+fn renameat_excl(
+    from_fd: libc::c_int,
+    old: &CStr,
+    to_fd: libc::c_int,
+    new: &CStr,
+) -> Option<libc::c_int> {
+    // SAFETY: both folder handles are open and both names are valid C
+    // strings.
+    Some(unsafe {
+        libc::renameat2(
+            from_fd,
+            old.as_ptr(),
+            to_fd,
+            new.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    })
+}
+
+#[cfg(target_os = "macos")]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "one signature with the twin of a platform that has none"
+)]
+fn renameat_excl(
+    from_fd: libc::c_int,
+    old: &CStr,
+    to_fd: libc::c_int,
+    new: &CStr,
+) -> Option<libc::c_int> {
+    // SAFETY: both folder handles are open and both names are valid C
+    // strings.
+    Some(unsafe {
+        libc::renameatx_np(
+            from_fd,
+            old.as_ptr(),
+            to_fd,
+            new.as_ptr(),
+            libc::RENAME_EXCL,
+        )
+    })
+}
+
+#[cfg(not(any(all(target_os = "linux", target_env = "gnu"), target_os = "macos")))]
+fn renameat_excl(_: libc::c_int, _: &CStr, _: libc::c_int, _: &CStr) -> Option<libc::c_int> {
+    None
 }
 
 /// Open the root folder at `path` (already resolved), never through a link.
