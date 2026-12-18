@@ -42,6 +42,8 @@ mod keymap_page_tests;
 #[cfg(test)]
 mod keymap_reload_banner_tests;
 #[cfg(test)]
+mod launch_font_tests;
+#[cfg(test)]
 mod preferences_graphite_tests;
 #[cfg(test)]
 mod preferences_text_tests;
@@ -257,8 +259,11 @@ fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> Sea
     )
 }
 
-fn chrome_ui_font(app: &Signex) -> iced::Font {
-    crate::fonts::iced_font_for_family(&app.document_view.panel_ctx.ui_font_name)
+/// The font the title bar draws and measures its items in: the one the app
+/// launched with, not the saved preference, since a changed UI font applies
+/// after a restart (`signex_widgets::ui_font`).
+fn chrome_ui_font(_app: &Signex) -> iced::Font {
+    signex_widgets::ui_font::regular()
 }
 
 fn view_preferences_body(app: &Signex) -> Element<'_, Message> {
