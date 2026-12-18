@@ -28,35 +28,87 @@ impl Class {
 /// A Windows error code's class.
 #[cfg(any(windows, test))]
 pub(crate) fn windows(code: i32) -> Class {
+    use win::*;
     match code {
-        // ERROR_ACCESS_DENIED, ERROR_CLOUD_FILE_ACCESS_DENIED.
-        5 | 395 => Class::Permission,
-        // ERROR_WRITE_PROTECT, ERROR_CLOUD_FILE_READ_ONLY_VOLUME.
-        19 | 381 => Class::ReadOnly,
-        // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
-        32 | 33 => Class::Busy,
-        // ERROR_INVALID_NAME.
-        123 => Class::BadName,
-        // ERROR_CANT_RESOLVE_FILENAME: too many links to follow.
-        1921 => Class::Loop,
-        // ERROR_REM_NOT_LIST, ERROR_BAD_NETPATH, ERROR_NETWORK_BUSY,
-        // ERROR_DEV_NOT_EXIST, ERROR_UNEXP_NET_ERR, ERROR_NETNAME_DELETED,
-        // ERROR_BAD_NET_NAME, ERROR_NETWORK_UNREACHABLE,
-        // ERROR_HOST_UNREACHABLE, and the ERROR_CLOUD_FILE_* codes.
-        51 | 53 | 54 | 55 | 59 | 64 | 67 | 1231 | 1232 => Class::Unavailable,
-        code if is_cloud_file(code) => Class::Unavailable,
+        ERROR_ACCESS_DENIED | ERROR_CLOUD_FILE_ACCESS_DENIED => Class::Permission,
+        ERROR_WRITE_PROTECT | ERROR_CLOUD_FILE_READ_ONLY_VOLUME => Class::ReadOnly,
+        ERROR_SHARING_VIOLATION
+        | ERROR_LOCK_VIOLATION
+        | ERROR_CLOUD_FILE_IN_USE
+        | ERROR_CLOUD_FILE_PROPERTY_LOCK_CONFLICT => Class::Busy,
+        ERROR_INVALID_NAME | ERROR_FILENAME_EXCED_RANGE => Class::BadName,
+        ERROR_CANT_RESOLVE_FILENAME => Class::Loop,
+        // The network or a cloud file provider did not answer, for now.
+        ERROR_REM_NOT_LIST
+        | ERROR_BAD_NETPATH
+        | ERROR_NETWORK_BUSY
+        | ERROR_DEV_NOT_EXIST
+        | ERROR_UNEXP_NET_ERR
+        | ERROR_NETNAME_DELETED
+        | ERROR_BAD_NET_NAME
+        | ERROR_NETWORK_UNREACHABLE
+        | ERROR_HOST_UNREACHABLE
+        | ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING
+        | ERROR_CLOUD_FILE_INSUFFICIENT_RESOURCES
+        | ERROR_CLOUD_FILE_NETWORK_UNAVAILABLE
+        | ERROR_CLOUD_FILE_REQUEST_ABORTED
+        | ERROR_CLOUD_FILE_REQUEST_CANCELED
+        | ERROR_CLOUD_FILE_PROVIDER_TERMINATED
+        | ERROR_CLOUD_FILE_REQUEST_TIMEOUT
+        | ERROR_CLOUD_FILE_US_MESSAGE_TIMEOUT => Class::Unavailable,
+        // The other cloud file codes (corruption, not supported, failed
+        // validation, pinned, ..) are not transient: `Io`, with the cause.
         _ => Class::Other,
     }
 }
 
-/// The `ERROR_CLOUD_FILE_*` codes (Windows SDK, `winerror.h`).
+/// The Windows error codes classified here, named as in the Windows SDK
+/// (`winerror.h`); `windows_sys` is not built off Windows, so the Windows
+/// test checks each value against it.
 #[cfg(any(windows, test))]
-fn is_cloud_file(code: i32) -> bool {
-    const CLOUD_FILE: &[i32] = &[
-        358, 362, 363, 364, 365, 366, 374, 375, 377, 378, 379, 380, 381, 382, 383, 386, 387, 388,
-        389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 404, 426, 434, 475,
-    ];
-    CLOUD_FILE.contains(&code)
+#[allow(
+    dead_code,
+    reason = "the codes left to `Io` are named for the table test and the SDK check"
+)]
+pub(crate) mod win {
+    pub(crate) const ERROR_ACCESS_DENIED: i32 = 5;
+    pub(crate) const ERROR_WRITE_PROTECT: i32 = 19;
+    pub(crate) const ERROR_SHARING_VIOLATION: i32 = 32;
+    pub(crate) const ERROR_LOCK_VIOLATION: i32 = 33;
+    pub(crate) const ERROR_REM_NOT_LIST: i32 = 51;
+    pub(crate) const ERROR_BAD_NETPATH: i32 = 53;
+    pub(crate) const ERROR_NETWORK_BUSY: i32 = 54;
+    pub(crate) const ERROR_DEV_NOT_EXIST: i32 = 55;
+    pub(crate) const ERROR_UNEXP_NET_ERR: i32 = 59;
+    pub(crate) const ERROR_NETNAME_DELETED: i32 = 64;
+    pub(crate) const ERROR_BAD_NET_NAME: i32 = 67;
+    pub(crate) const ERROR_INVALID_NAME: i32 = 123;
+    pub(crate) const ERROR_FILENAME_EXCED_RANGE: i32 = 206;
+    pub(crate) const ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING: i32 = 362;
+    pub(crate) const ERROR_CLOUD_FILE_METADATA_CORRUPT: i32 = 363;
+    pub(crate) const ERROR_CLOUD_FILE_PROPERTY_BLOB_CHECKSUM_MISMATCH: i32 = 366;
+    pub(crate) const ERROR_CLOUD_FILE_PROPERTY_VERSION_NOT_SUPPORTED: i32 = 375;
+    pub(crate) const ERROR_CLOUD_FILE_NOT_SUPPORTED: i32 = 379;
+    pub(crate) const ERROR_CLOUD_FILE_READ_ONLY_VOLUME: i32 = 381;
+    pub(crate) const ERROR_CLOUD_FILE_VALIDATION_FAILED: i32 = 383;
+    pub(crate) const ERROR_CLOUD_FILE_AUTHENTICATION_FAILED: i32 = 386;
+    pub(crate) const ERROR_CLOUD_FILE_INSUFFICIENT_RESOURCES: i32 = 387;
+    pub(crate) const ERROR_CLOUD_FILE_NETWORK_UNAVAILABLE: i32 = 388;
+    pub(crate) const ERROR_CLOUD_FILE_IN_USE: i32 = 391;
+    pub(crate) const ERROR_CLOUD_FILE_PINNED: i32 = 392;
+    pub(crate) const ERROR_CLOUD_FILE_REQUEST_ABORTED: i32 = 393;
+    pub(crate) const ERROR_CLOUD_FILE_PROPERTY_CORRUPT: i32 = 394;
+    pub(crate) const ERROR_CLOUD_FILE_ACCESS_DENIED: i32 = 395;
+    pub(crate) const ERROR_CLOUD_FILE_INCOMPATIBLE_HARDLINKS: i32 = 396;
+    pub(crate) const ERROR_CLOUD_FILE_PROPERTY_LOCK_CONFLICT: i32 = 397;
+    pub(crate) const ERROR_CLOUD_FILE_REQUEST_CANCELED: i32 = 398;
+    pub(crate) const ERROR_CLOUD_FILE_PROVIDER_TERMINATED: i32 = 404;
+    pub(crate) const ERROR_CLOUD_FILE_REQUEST_TIMEOUT: i32 = 426;
+    pub(crate) const ERROR_CLOUD_FILE_DEHYDRATION_DISALLOWED: i32 = 434;
+    pub(crate) const ERROR_CLOUD_FILE_US_MESSAGE_TIMEOUT: i32 = 475;
+    pub(crate) const ERROR_NETWORK_UNREACHABLE: i32 = 1231;
+    pub(crate) const ERROR_HOST_UNREACHABLE: i32 = 1232;
+    pub(crate) const ERROR_CANT_RESOLVE_FILENAME: i32 = 1921;
 }
 
 /// A Unix `errno`'s class.
