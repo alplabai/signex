@@ -211,16 +211,28 @@ decides no policy.
   the held folder above it, opening it without following a link; a link at
   a name being made is refused, and a part that is not a plain name
   (`..`) is refused before anything is made.
-- **A sub-root.** `Root::sub_root` opens a folder inside the root (a kept
-  document's folder in a project) through the held handles and binds it as a
-  root of its own, as `Root::open` binds one.
+- **A sub-root.** `Root::sub_root` opens a folder inside the root (for the
+  adapter, a kept document's folder in a project) through the held handles
+  and binds it as a root of its own, as `Root::open` binds one.
 - **Identity.** `Root::is_same_folder` compares two bindings; the rebind
   above is its caller.
 - **Append and rename inside the root** (what a journal needs).
-  `Root::append` adds to a regular file, created owner-only (Unix `0o600`)
-  when missing, never through a link, and syncs it; `Root::rename` moves a
-  regular file to a name inside the root, replacing a regular file there,
-  with both folders held.
+  `Root::append` adds to a regular file with one name (a hard-linked file is
+  refused), created owner-only (Unix `0o600`) when missing, never through a
+  link, and syncs it; `Root::rename` moves a regular file to a name inside
+  the root with both folders held, as the caller's `RenameLanding` says:
+  `Replace` (a read-only target refused, as a write refuses it) or
+  `NoReplace`, the platform's exclusive rename, failing closed with
+  `NoReplaceUnsupported` where there is none. On Unix both, and making
+  folders, check the held folder is still in place right before they change
+  anything, as a write does.
+- **Containment before existence.** A place that does not resolve is judged
+  by the deepest part of it that does: under a part outside the root, or a
+  link that does not resolve, it is `Outside` whatever the error there, so
+  a refusal says nothing about paths outside the root.
+- **No temporary file left.** A write's temporary file (and the Unix mode
+  probe) is removed by a drop guard unless it landed, also when the write
+  returns early or its thread unwinds.
 - **A capped head read.** `Root::read_head` reads the first bytes of a file
   up to a cap and cuts the rest, where `Root::read` refuses a file over it.
 
@@ -256,8 +268,19 @@ and made again at the same place can carry the id the root was bound to.
 There `Root::open` and `Root::sub_root` fail closed with
 `ConfineError::NoStableIdentity`, and a zero or invalid id is refused the
 same way; no root is bound on such a volume, so nothing is read or written
-there through this crate. Unix binds device and inode and holds the root
-folder, so the inode is not reused while it is bound.
+there through this crate. `FILE_SUPPORTS_OPEN_BY_FILE_ID` is treated as a
+necessary condition, not as proof of a persistent identity, and whether
+these volumes are supported is decided before PR 2 wires the block into
+the app. `NoStableIdentity` stays its own typed kind, never folded into a
+transient IO or permission error (`ConfineKind::NoStableIdentity`, kept in
+`RootRefused::cause`); there is no weaker mode (decided by Hakan). Unix
+binds device and inode and holds the root folder, so the inode is not
+reused while it is bound.
+
+Windows names: under `\\?\` a stream (`name:x`), a device (`CON`, `NUL`,
+`COM1`, ..., with or without an extension) or a name ending in a dot or a
+space is taken literally, so every name of a path the block is given must
+be a plain file name; anything else is `UnsupportedName` before any open.
 
 Windows tests, run in CI only (`signex-io-platform-fs`,
 `src/tests_windows.rs`):
@@ -276,7 +299,9 @@ Windows tests, run in CI only (`signex-io-platform-fs`,
   `a_root_renamed_and_replaced_after_it_was_opened_moves_nothing`,
   `a_root_swapped_before_its_folder_is_held_moves_nothing`;
 - the hold during an operation: `an_ancestor_of_a_held_folder_cannot_be_renamed`,
-  `a_live_read_handle_keeps_its_folder_in_place`.
+  `a_live_read_handle_keeps_its_folder_in_place`;
+- names and reopens: `stream_device_and_trailing_names_are_refused_before_any_open`,
+  `a_reopen_takes_only_the_same_file_and_never_creates`.
 
 The volume check itself is `only_a_volume_with_stable_file_ids_binds_a_root`
 (`src/tests.rs`, every platform); CI has no FAT volume to bind.
