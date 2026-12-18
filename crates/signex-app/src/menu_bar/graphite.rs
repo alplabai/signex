@@ -56,9 +56,33 @@ const ROOT_PAD_Y: f32 = 5.0;
 /// Left padding of the bar, before the mark.
 const BAR_LEFT_PAD: f32 = 10.0;
 
+/// Size of the edition label beside the mark: the caption step.
+const EDITION_SIZE: f32 = TS.caption;
+/// Width one character of the edition label is counted at (a slight
+/// overestimate at the caption size, so the search field always clears it).
+const EDITION_PX_PER_CHAR: f32 = 7.5;
+
 /// The mark.
 pub(super) fn mark<'a, M: 'a>() -> Element<'a, M> {
     svg(MARK.clone()).width(MARK_SIZE).height(MARK_SIZE).boxed()
+}
+
+/// The edition label a binary's branding names (#4039), drawn after the
+/// mark in secondary ink at the caption size, semibold.
+pub(super) fn edition_label(label: &str, mc: MenuColors) -> Element<'static, MenuMessage> {
+    text(signex_i18n::UserText::new(label.to_owned()))
+        .size(EDITION_SIZE)
+        .font(signex_widgets::ui_font::at(iced::font::Weight::Semibold))
+        .color(mc.text_muted)
+        .boxed()
+}
+
+/// Room the edition label takes in the menu row, its gap included; none
+/// without a label.
+pub fn approx_edition_width(edition: Option<&str>) -> f32 {
+    edition.map_or(0.0, |label| {
+        label.chars().count() as f32 * EDITION_PX_PER_CHAR + MARK_GAP
+    })
 }
 
 /// Flat root button: radius 6, no border, padding 0 8; lit while hovered or
@@ -335,6 +359,12 @@ pub fn approx_menu_bar_width(i18n: &signex_i18n::I18n) -> f32 {
         .map(|l| l.chars().count() as f32 * PX_PER_CHAR + 2.0 * ROOT_PAD_X)
         .sum();
     BAR_LEFT_PAD + MARK_SIZE + MARK_GAP + labels
+}
+
+/// [`approx_menu_bar_width`] with the edition label `edition` beside the
+/// mark (#4039); the same width without one.
+pub fn approx_menu_bar_width_with_edition(i18n: &signex_i18n::I18n, edition: Option<&str>) -> f32 {
+    approx_menu_bar_width(i18n) + approx_edition_width(edition)
 }
 
 #[cfg(test)]

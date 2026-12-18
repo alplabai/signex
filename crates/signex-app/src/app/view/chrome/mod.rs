@@ -13,6 +13,8 @@ const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 mod buttons;
+#[cfg(test)]
+mod edition_tests;
 mod graphite;
 #[cfg(test)]
 mod hardware_acceleration_tests;
@@ -187,7 +189,11 @@ fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> Sea
     let menu_w = if app.native_menu.hides_in_window_menu() {
         0.0
     } else {
-        crate::menu_bar::approx_graphite_menu_bar_width(&app.ui_state.i18n)
+        // The edition label beside the mark widens the row (#4039).
+        crate::menu_bar::approx_menu_bar_width_with_edition(
+            &app.ui_state.i18n,
+            app.ui_state.branding.edition(),
+        )
     };
     let trailing_w = trailing_w + unsaved_pill::PillSize::room(pill);
     graphite::search_geometry(app.ui_state.window_size.0, leading_w, trailing_w, menu_w)

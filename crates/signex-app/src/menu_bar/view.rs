@@ -18,17 +18,30 @@ pub fn view(
     ui_font: &str,
     ctx: MenuContext<'_>,
 ) -> Element<'static, MenuMessage> {
+    view_with_edition(tokens, ui_font, ctx, None)
+}
+
+/// [`view`] with `edition`, the label the branding draws beside the mark
+/// (#4039); with `None` the row is the mark and the roots alone.
+pub fn view_with_edition(
+    tokens: &ThemeTokens,
+    ui_font: &str,
+    ctx: MenuContext<'_>,
+    edition: Option<&str>,
+) -> Element<'static, MenuMessage> {
     let mc = MenuColors::from_tokens(tokens);
     let planned = ctx
         .i18n
         .message(signex_i18n::menu_ids::MENU_PLANNED_TOOLTIP, &[]);
     let mb = render_menu_bar(&menu_bar_model(&ctx), mc, ui_font, &planned);
 
-    iced::advanced::Widget::_boxed(
-        row![graphite::mark(), mb]
-            .spacing(graphite::MARK_GAP)
-            .align_y(iced::Alignment::Center),
-    )
+    let mut bar = row![graphite::mark()]
+        .spacing(graphite::MARK_GAP)
+        .align_y(iced::Alignment::Center);
+    if let Some(label) = edition {
+        bar = bar.push(graphite::edition_label(label, mc));
+    }
+    iced::advanced::Widget::_boxed(bar.push(mb))
 }
 
 fn render_menu_bar(

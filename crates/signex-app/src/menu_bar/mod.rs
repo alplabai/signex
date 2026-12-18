@@ -482,7 +482,8 @@ mod parameter_manager_tests;
 mod planned_tests;
 
 pub use graphite::approx_menu_bar_width as approx_graphite_menu_bar_width;
-pub use view::view;
+pub use graphite::{approx_edition_width, approx_menu_bar_width_with_edition};
+pub use view::{view, view_with_edition};
 
 /// Menu-display label for `command_id`, sourced from the command table's
 /// terse `menu_label` (which falls back to the descriptive `label`). The

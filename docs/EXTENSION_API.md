@@ -1337,6 +1337,13 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   extension hides its panel (`ExtensionPanelKind::close_message`), and its
   views read which panels and which full-window surface are on screen
   (`ViewContext::panel_shown`, `ViewContext::surface`; #4039).
+- Added within version 1 (an addition, so the version stays 1): the edition
+  label beside the title bar's mark (`Branding::with_edition`,
+  `Branding::edition`, `menu_bar::approx_edition_width`,
+  `menu_bar::approx_menu_bar_width_with_edition`, #4039; see "Edition
+  label" under "Implementation notes"), and `menu_bar::view_with_edition`,
+  the menu row with the label; `menu_bar::view` draws it without one, as
+  before.
 
 ## Implementation notes (version 1 defaults)
 
@@ -1425,3 +1432,14 @@ rule.
   the Signex defaults. A blank name falls back to the default. An extension's
   messages cannot define `-brand-name`: registration refuses it, and the
   launch's product name is the only override.
+- **Edition label.** `Branding::with_edition(label)` names
+  a short label the title bar draws right of the mark, before the first menu
+  root, at the caption size, semibold, in the theme's secondary ink
+  (`text_secondary`), so it reads in the light and the dark theme alike
+  (#4039). `Branding::edition` returns it. A blank label sets none, and
+  without one the title bar is the built-in one, pixel for pixel. The label
+  is not a catalog message: it is shown as given, in every language. The
+  search field counts the label as part of the menu row
+  (`menu_bar::approx_menu_bar_width_with_edition`), so it never slides under
+  it. Where the macOS system menu bar carries the menus, the in-window row,
+  mark and label included, is not drawn.
