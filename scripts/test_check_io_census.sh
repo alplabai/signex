@@ -1325,6 +1325,58 @@ t="$(join_repo no_growth_scope_join_head_unlisted_fails)"
 HEAD_OWN_NAMES=1 expect no_growth_scope_join_head_unlisted_fails 1 "$t" --no-growth HEAD
 said no_growth_scope_join_head_unlisted_fails 'the IO the joined shell-own paths take out of the count could not be listed'
 said no_growth_scope_join_head_unlisted_fails 'collected without these IO function names, so their calls are missing: load'
+# The scope delta (#3999): with shell-own.txt changed, each base line and
+# cap moves by the base tree counted under this change's list less under its
+# own. A rise raises the line and the cap by exactly that; the slack between
+# a line and the tree is not handed out; a fall lowers the cap.
+# delta_repo <name> <base baseline> <head baseline>: base with app.rs's read
+# and g's call of project.rs's load, project.rs (one read) shell-own; the
+# head drops project.rs from the list (delta: file +1, helper +1).
+delta_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$2" > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+    > "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$3" > "$t/scripts/io-census-baseline.txt"
+  printf '%s\n' "$t"
+}
+t="$(delta_repo scope_delta_line_raised_passes 'signex-app file 1' $'signex-app file 2\nsignex-app helper 1')"
+expect scope_delta_line_raised_passes 0 "$t" --no-growth HEAD
+said scope_delta_line_raised_passes '    signex-app file +1'
+said scope_delta_line_raised_passes '    signex-app helper +1'
+t="$(delta_repo scope_delta_line_past_delta_fails 'signex-app file 1' $'signex-app file 3\nsignex-app helper 1')"
+expect scope_delta_line_past_delta_fails 1 "$t" --no-growth HEAD
+said scope_delta_line_past_delta_fails 'signex-app file (2 in the base, 3 now)'
+t="$(delta_repo scope_delta_with_new_io_fails 'signex-app file 1' $'signex-app file 2\nsignex-app helper 1')"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect scope_delta_with_new_io_fails 1 "$t" --no-growth HEAD
+said scope_delta_with_new_io_fails 'signex-app file (2 on HEAD, 3 now)'
+# Line 5 over a tree of 1: the cap is min(5, 1) + 1 = 2, not 5 + 1.
+t="$(delta_repo scope_delta_slack_not_handed_out 'signex-app file 5' $'signex-app file 5\nsignex-app helper 1')"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect scope_delta_slack_not_handed_out 1 "$t" --no-growth HEAD
+said scope_delta_slack_not_handed_out 'signex-app file (2 on HEAD, 3 now)'
+# A path joins the list (delta file -1, helper -1): the cap falls to
+# min(2, 2) - 1 = 1, so a new read in app.rs, within the old cap of 2, fails.
+t="$(join_repo scope_delta_negative_lowers_cap)"
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn h() { std::fs::read("b"); }'
+expect scope_delta_negative_lowers_cap 1 "$t" --no-growth HEAD
+said scope_delta_negative_lowers_cap '    signex-app file -1'
+said scope_delta_negative_lowers_cap 'signex-app file (1 on HEAD, 2 now)'
 # A path this change adds to the list need not exist on the base.
 t="$(repo no_growth_scope_new_path_passes)"
 put "$t" "$APP/io_ports/picker.rs" 'pub fn pick() {}'

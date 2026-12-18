@@ -383,10 +383,12 @@ holds.
   sees a scope change that lowers totals (CODEOWNERS covers these files; an
   admin merge does not).
 - With `--no-growth`, the base is counted with this change's
-  `shell-own.txt`, like with like (#3999). A path that leaves the list
-  brings the IO the base already had there into both counts, so it is no
-  growth and needs no baseline change; a new IO line beside it is growth and
-  is named. A path that joins the list drops out of both counts; that is the
+  `shell-own.txt`, like with like (#3999), and its lines and caps move by
+  the scope delta (see "The scope delta" below). A path that leaves the list
+  brings the IO the base already had there into the count: the base's line
+  and cap rise by exactly that IO, so the change may raise its baseline line
+  by that much and no more; a new IO line beside it is growth and is named.
+  A path that joins the list drops out of the count and lowers the cap; that is the
   direction that hides IO, so the notice above prints, for each joined path,
   the sites it takes out of the count (`<file>:<line>  <fn>  <kind>`) with
   the counts per kind, on both sides: of the base (`--sites` on the base
@@ -530,11 +532,34 @@ notice, not a failure, and the merge queue does not eject the second PR. The
 next PR that runs `--generate` (or a scheduled one) lowers the line. The
 slack is no room for new calls: with `--no-growth`, each total is also
 capped at the lower of the base's baseline line and the total the census
-finds on the base's tree (`--base-run`, with this change's rules and
-shell-own list),
+finds on the base's tree (with this change's rules, under the base's own
+shell-own list, moved by the scope delta below),
 so a PR that adds a call where an earlier PR left slack fails, with the
 function named. Each queued PR's base is its own merge-group base, so two
 PRs that each lower a total still pass.
+
+**The scope delta** (#3999, ruling of 2026-12-18). When a change edits
+`shell-own.txt`, the base is counted twice per total (crate and kind,
+`helper` included): under this change's list (the base run) and under its
+own (`--sites` on the base tree). The difference is the scope delta, and the
+base moves by exactly it:
+
+- cap = max(0, min(base's baseline line, base tree under its own list) +
+  delta). The recount under this change's list never replaces the cap, so
+  the slack between a line and the tree is not handed out (control
+  `scope_delta_slack_not_handed_out`).
+- A positive delta (existing IO newly counted) also raises the base's line
+  for the "baseline grew" check: the change may raise its own line by
+  exactly the delta (`scope_delta_line_raised_passes`), not one more
+  (`scope_delta_line_past_delta_fails`), and new IO beside it still fails
+  (`scope_delta_with_new_io_fails`).
+- A negative delta (a path joins the list) lowers the cap the same way, so
+  new IO up to the old cap fails (`scope_delta_negative_lowers_cap`); the
+  line it leaves above the tree is a notice, as for any shrink.
+- With no change to `shell-own.txt`, nothing moves. The delta is printed as
+  a notice; a base the census cannot count under its own list fails the gate
+  and moves nothing. The base's facts carry the names under both lists for
+  this (see "Rules").
 
 ## CI
 
