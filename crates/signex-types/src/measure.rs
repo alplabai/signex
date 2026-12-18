@@ -65,14 +65,11 @@ pub const MM_PER_MIL: f64 = 0.0254;
 /// Micrometres per millimetre (SI prefix ratio).
 pub const UM_PER_MM: f64 = 1000.0;
 
-/// Millimetres per typographic point: 1/72 inch, the PDF user space unit
-/// (ISO 32000-1) and the Typst `pt`. NOT the schematic text point, which is
-/// 0.127 mm ([`crate::schematic::SCHEMATIC_PT_TO_MM`]).
-pub const MM_PER_TYPOGRAPHIC_POINT: f64 = MM_PER_INCH / 72.0;
-
-/// Typographic points per millimetre, computed as `72.0 / 25.4` like the
-/// PDF and notebook exporters do; not the reciprocal of
-/// [`MM_PER_TYPOGRAPHIC_POINT`], which may differ in the last bit.
+/// Typographic points per millimetre. A typographic point is 1/72 inch, the
+/// PDF user space unit (ISO 32000-1) and the Typst `pt`; NOT the schematic
+/// text point, which is 0.127 mm ([`crate::schematic::SCHEMATIC_PT_TO_MM`]).
+/// Written as `72.0 / 25.4`, the operation the PDF and notebook sites use,
+/// so moving them onto it keeps their operation order.
 pub const TYPOGRAPHIC_POINTS_PER_MM: f64 = 72.0 / MM_PER_INCH;
 
 /// Millimetres per display unit.
@@ -272,10 +269,6 @@ mod tests {
         assert_eq!(MM_PER_INCH.to_bits(), 25.4_f64.to_bits());
         assert_eq!(MM_PER_MIL.to_bits(), 0.0254_f64.to_bits());
         assert_eq!(UM_PER_MM.to_bits(), 1000.0_f64.to_bits());
-        assert_eq!(
-            MM_PER_TYPOGRAPHIC_POINT.to_bits(),
-            (25.4_f64 / 72.0).to_bits()
-        );
         assert_eq!(
             TYPOGRAPHIC_POINTS_PER_MM.to_bits(),
             (72.0_f64 / 25.4).to_bits()
