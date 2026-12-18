@@ -627,6 +627,8 @@ what its `ViewContext` reads (#4039). Each is pure, like `control`.
   pressed or with its popover open, a part of a framed item that is on
   takes the theme's hover for a selected fill (`selected_hover`) over the
   selected fill, so its ink stays legible; off, the plain hover colour.
+  Where a theme's selected hover is the selected fill itself, an item that
+  is on shows no hover, as a square item that is on.
 
 #### Split items and the keyboard {#title-bar-item-keys}
 

@@ -332,6 +332,15 @@ fn hover_and_press(id: ThemeId, look: SelectedSegmentLook, lit: bool, part: Part
         Part::Arrow => (arrow, body),
     };
     let what = format!("{id:?} {look:?} on {lit} at {part:?}");
+    // By design an on item whose selected hover is its own fill (the accent
+    // look) shows no hover, as a square item that is on: the pixel checks
+    // below then only show the plain hover is gone, and the press check
+    // carries the case.
+    let shows_hover = !near(hover, fill);
+    assert!(
+        shows_hover || lit,
+        "{what}: an off item must show its hover"
+    );
     let left = iced::mouse::Button::Left;
     let mut capture = Capture::new(chrome(&app), Size::new(WIDTH, HEIGHT));
     let _ = capture.move_to(iced::Point::new(pointer as f32 + 0.5, y as f32 + 0.5));
@@ -379,6 +388,16 @@ fn an_on_items_open_arrow_takes_the_selected_hover() {
             // The look under test, whatever the update synced.
             app.document_view.panel_ctx.tokens = tokens;
             let open = rgb(composite_over(part_hover(&tokens, true), color_of(fill)));
+            // In the accent look the selected hover is the fill itself: an
+            // open arrow on an on item shows no change, by design.
+            if near(open, fill) {
+                let got = at(&strip_pixels(&app), x, y);
+                assert!(
+                    near(got, fill),
+                    "{id:?} {look:?}: the open arrow is {got:?}"
+                );
+                continue;
+            }
             let got = at(&strip_pixels(&app), x, y);
             assert!(
                 near(got, open),
