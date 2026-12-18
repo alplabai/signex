@@ -730,6 +730,15 @@ fn read_document_refuses_a_kinds_word_it_does_not_know() {
         "{board_word}"
     );
 
+    // A list of separators only names no kind: refused, not answered as none.
+    for empty in ["kinds=,", "kinds= , ,"] {
+        let reason = refusal(&mut app, "read_document", &[&by_id, empty]);
+        assert!(
+            reason.starts_with("`kinds` names no kind; a sheet takes symbol, wire"),
+            "{empty}: {reason}"
+        );
+    }
+
     let both = answer(&mut app, "read_document", &[&by_id, "kinds=wire,label"]);
     assert_eq!(both["total"], 5);
     assert_eq!(both["elements"]["wires"].as_array().unwrap().len(), 3);

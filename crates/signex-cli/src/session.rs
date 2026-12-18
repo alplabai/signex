@@ -4,7 +4,7 @@
 
 use signex_i18n::RenderTranslatable;
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::Value;
 use signex_app::app::Signex;
@@ -56,6 +56,8 @@ impl Session {
             None => Signex::boot_headless_hermetic(paths),
         }
         .map_err(|error| error.to_string())?;
+        // Relative library paths are read against this project alone (#4048).
+        app.scope_libraries_to_run(project.clone());
         let mut driver = TaskDriver::new();
         driver
             .settle(&mut app, boot)
@@ -172,14 +174,6 @@ impl Session {
             Ok(paths) => paths,
             Err(reason) => return (Status::Refused, Some(reason), None),
         };
-        // An id names its file only through the app, so every `document`
-        // operand, id or path, is resolved and checked as the file it names,
-        // before a library is read against its project (#4048).
-        let named = match self.named_document_paths(&approved) {
-            Ok(named) => named,
-            Err(reason) => return (Status::Refused, Some(reason), None),
-        };
-        named_by_call.extend(named.iter().cloned());
         if let Err(reason) = self.pin_library_write(&mut approved) {
             return (Status::Refused, Some(reason), None);
         }
@@ -191,6 +185,13 @@ impl Session {
         if let Err(reason) = self.policy.recheck(&approved, &self.roots) {
             return (Status::Refused, Some(reason), None);
         }
+        // An id names its file only through the app, so every `document`
+        // operand, id or path, is resolved and checked as the file it names.
+        let named = match self.named_document_paths(&approved) {
+            Ok(named) => named,
+            Err(reason) => return (Status::Refused, Some(reason), None),
+        };
+        named_by_call.extend(named.iter().cloned());
         // A command that writes also writes files no operand names. One that
         // names its document writes that document (not whatever is active)
         // and what saving it writes besides: its project file, the sheets a
@@ -310,13 +311,6 @@ impl Session {
             return Ok(());
         }
         let command = approved.command.as_str().to_string();
-        // A relative library path is read against the `document`'s project,
-        // as the command reads it (#4048).
-        let document = approved
-            .operands
-            .iter()
-            .find(|(name, _)| name == "document")
-            .map(|(_, text)| text.clone());
         let Some((_, named)) = approved
             .operands
             .iter_mut()
@@ -324,16 +318,7 @@ impl Session {
         else {
             return Err(format!("{command}: a library write must name its library"));
         };
-        // A project whose file is outside the run's folders is out of its
-        // scope: never read against, and not told of in a refusal (#4048).
-        let inside = |project: &Path| {
-            self.policy
-                .check_resolved(project, &self.roots, false)
-                .is_ok()
-        };
-        let target = self
-            .app
-            .library_write_target(named, document.as_deref(), &inside)?;
+        let target = self.app.library_write_target(named)?;
         let file = confine_library_target(&self.policy, &self.roots, &command, target)?;
         *named = file
             .to_str()

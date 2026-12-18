@@ -7,15 +7,18 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
+use signex_i18n::RenderTranslatable;
 use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
 use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
 use signex_library::{InternalPn, LibraryAdapter, PrimitiveRef};
 use signex_types::project::{LibraryEntry, LibraryEntryKind};
+use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
 use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, call_settled, line};
-use crate::app::command::CommandArgs;
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::editing_commands::net_color_driver::{activate, add_sheet_with};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::library::component_preview::test_row;
@@ -403,45 +406,144 @@ fn a_declared_relative_library_path_names_the_open_library() {
             let found = app.open_library_named(named, &args).map(|l| l.library_id);
             assert_eq!(found, Ok(id), "{named} with {document:?}");
         }
-        assert_eq!(
-            app.library_path(&by_file, document.as_deref(), &|_: &Path| true),
-            Ok(file.clone()),
-            "{document:?}"
-        );
     }
+    // The runner reads a row write's name as the command does.
+    assert_eq!(app.library_path(&by_file), Ok(file));
 }
 
-/// #4048: a runner's scope decides what a relative path is read against.
-/// Outside it the refusal is exactly the plain one, whether the library is
-/// open, declared and not loaded, or not declared; inside it the reason is
-/// the detailed one.
+/// #4048: `document` naming a loose sheet (no project) reads a relative path
+/// against that sheet's own folder, never against an open project's.
 #[test]
-fn a_project_outside_the_runners_scope_is_never_read_against_or_told_of() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut app, _) = project_with_a_relative_library(dir.path());
+fn a_loose_sheet_document_reads_against_its_own_folder() {
+    let (a, loose) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, _) = project_with_a_relative_library(a.path());
+    std::fs::create_dir_all(loose.path().join("libs")).expect("libs folder");
+    let id = library_on_disk(&loose.path().join("libs/Mine"));
+    app.library
+        .open_library(loose.path().join("libs/Mine"))
+        .expect("Mine");
+    let sheet = loose.path().join("loose.snxsch");
+    add_sheet_with(&mut app, &sheet, SchematicSheet::default());
     app.document_state.active_path = None;
-    let sheet = doc(dir.path());
-    let sheet = Some(sheet.as_str());
-    let outside = |_: &Path| false;
-    for named in ["libs/Parts", "libs/Gone", "libs/Other"] {
-        assert_eq!(
-            app.library_path(named, sheet, &outside),
-            Err(format!("library `{named}` is not open")),
-            "{named}"
-        );
+    let on_loose = format!("document={}", sheet.display());
+    let (_, args) = args_of("query_library", &["library=x".into(), on_loose]);
+    assert_eq!(
+        app.open_library_named("libs/Mine", &args)
+            .map(|l| l.library_id),
+        Ok(id)
+    );
+    // The only open project's library is not reached through it.
+    let why = app.open_library_named("libs/Parts", &args).unwrap_err();
+    assert!(why.contains("no open library has that path"), "{why}");
+}
+
+/// Project Q at `dir` beside the fixture's P: its sheet `q` is open and is
+/// the one edited, and it declares the library mounted from `dir/libs/Parts`
+/// by that relative path. Returns that library's id.
+fn add_project_q(app: &mut Signex, dir: &Path) -> Uuid {
+    std::fs::create_dir_all(dir.join("libs")).expect("libs folder");
+    let id = library_on_disk(&dir.join("libs/Parts"));
+    app.library
+        .open_library(dir.join("libs/Parts"))
+        .expect("Q's Parts");
+    let mut q = app.document_state.projects[0].clone();
+    q.id = app.document_state.mint_project_id();
+    q.data.document_id = Some(signex_types::document_id::DocumentId::new());
+    q.path = dir.join("Q.snxprj");
+    q.data.name = "Q".into();
+    q.data.dir = dir.to_string_lossy().into_owned();
+    q.data.sheets = vec![super::sheet_entry("q")];
+    q.data.schematic_root = Some("q.snxsch".into());
+    q.data.libraries = vec![entry("libs/Parts", id)];
+    app.document_state.projects.push(q);
+    add_sheet_with(app, &dir.join("q.snxsch"), SchematicSheet::default());
+    activate(app, &dir.join("q.snxsch"));
+    id
+}
+
+/// Every file under `dir` with its bytes.
+fn folder_bytes(dir: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("a folder").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(folder_bytes(&path));
+        } else {
+            out.push((path.clone(), std::fs::read(&path).expect("a file")));
+        }
     }
-    let own = dir.path().join("P.snxprj");
-    let inside = |project: &Path| project == own.as_path();
-    let unloaded = app.library_path("libs/Gone", sheet, &inside).unwrap_err();
+    out.sort();
+    out
+}
+
+/// A row command run as a headless run runs it.
+fn run_headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+    let command = AppCommandId::new(id).expect("a catalog id");
+    let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
+    app.run_headless_command_in_test(&command, args).0
+}
+
+/// #4048: a headless run started on P reads relative library paths against
+/// P alone. With Q open and its sheet edited, a row write and a read by Q's
+/// relative path get exactly the plain refusal, whether the path is Q's open
+/// library or nothing, and Q's files keep their bytes. Inside the scope the
+/// reasons are the detailed ones, and a run started on Q reaches Q's library.
+#[test]
+fn a_headless_run_reads_a_relative_library_path_only_against_its_own_project() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_p) = project_with_a_relative_library(a.path());
+    let id_q = add_project_q(&mut app, b.path());
+    app.scope_libraries_to_run(a.path().join("P.snxprj"));
+    let before = folder_bytes(b.path());
+    let plain = |named: &str| format!("library `{named}` is not open");
+
+    let write = run_headless(
+        &mut app,
+        "library_add_row",
+        &["library=libs/Parts", "table=R", "part=R-9"],
+    );
+    let CommandOutcome::Disabled { reason } = write else {
+        panic!("not refused: {write:?}");
+    };
+    assert_eq!(reason.render_en_us(), plain("libs/Parts"));
+    for named in ["libs/Parts", "libs/Gone", "libs/Other"] {
+        assert_eq!(app.library_path(named), Err(plain(named)), "{named}");
+    }
+    let on_q = format!("document={}", b.path().join("Q.snxprj").display());
+    let (_, read) = args_of("query_library", &["library=libs/Parts".into(), on_q]);
+    assert_eq!(
+        app.open_library_named("libs/Parts", &read)
+            .map(|l| l.library_id),
+        Err(plain("libs/Parts"))
+    );
+    assert_eq!(folder_bytes(b.path()), before, "Q's files are untouched");
+
+    // P's own sheet edited: P is in scope.
+    let root_of = |app: &Signex, id: Uuid| {
+        let library = app
+            .library
+            .open_libraries
+            .iter()
+            .find(|l| l.library_id == id);
+        library.expect("mounted").root.clone()
+    };
+    activate(&mut app, &a.path().join("a.snxsch"));
+    assert_eq!(app.library_path("libs/Parts"), Ok(root_of(&app, id_p)));
+    let unloaded = app.library_path("libs/Gone").unwrap_err();
     assert!(
         unloaded.contains("P.snxprj declares it, but it did not load"),
         "{unloaded}"
     );
-    let undeclared = app.library_path("libs/Other", sheet, &inside).unwrap_err();
+    let undeclared = app.library_path("libs/Other").unwrap_err();
     assert!(
         undeclared.contains("is not declared by P.snxprj"),
         "{undeclared}"
     );
+
+    // A run started on Q, Q's sheet edited: Q's library.
+    app.scope_libraries_to_run(b.path().join("Q.snxprj"));
+    activate(&mut app, &b.path().join("q.snxsch"));
+    assert_eq!(app.library_path("libs/Parts"), Ok(root_of(&app, id_q)));
 }
 
 /// #4048 on the agent channel: the request's scoping project (#3571) is the

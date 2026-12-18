@@ -129,8 +129,9 @@ impl Narrowing {
         })
     }
 
-    /// Refuses a `kinds` word that selects none of `arrays`, so a misspelt
-    /// kind is not answered as "none there" (#4047).
+    /// Refuses a `kinds` list that names no kind (`kinds=,`) or a word that
+    /// selects none of `arrays`, so neither is answered as "none there"
+    /// (#4047).
     fn check_kinds(&self, arrays: &[(&str, &str)], document: &str) -> Result<(), String> {
         let Some(kinds) = &self.kinds else {
             return Ok(());
@@ -140,17 +141,24 @@ impl Narrowing {
                 "`kinds`: a {document} has no element kinds; `kinds` narrows a sheet or a board"
             ));
         }
+        let valid = || {
+            let words: Vec<&str> = arrays.iter().map(|(kind, _)| *kind).collect();
+            words.join(", ")
+        };
+        if kinds.is_empty() {
+            return Err(format!(
+                "`kinds` names no kind; a {document} takes {}",
+                valid()
+            ));
+        }
         match kinds
             .iter()
             .find(|word| !arrays.iter().any(|(kind, _)| kind == word))
         {
-            Some(word) => {
-                let valid: Vec<&str> = arrays.iter().map(|(kind, _)| *kind).collect();
-                Err(format!(
-                    "`kinds`: `{word}` is not a kind of {document} element; a {document} takes {}",
-                    valid.join(", ")
-                ))
-            }
+            Some(word) => Err(format!(
+                "`kinds`: `{word}` is not a kind of {document} element; a {document} takes {}",
+                valid()
+            )),
             None => Ok(()),
         }
     }

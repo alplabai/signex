@@ -31,7 +31,7 @@ fn sheet_entry(name: &str) -> SheetEntry {
 }
 
 /// A project of two sheets and a board, none loaded.
-fn app_with_project(dir: &Path) -> Signex {
+pub(super) fn app_with_project(dir: &Path) -> Signex {
     let (mut app, _task) = Signex::new();
     let id = app.document_state.mint_project_id();
     app.document_state.projects.push(LoadedProject {

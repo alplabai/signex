@@ -126,50 +126,33 @@ fn a_library_outside_the_allowed_folders_is_refused_and_writes_nothing() {
     assert_eq!(snapshot(&other), before);
 }
 
-/// #4048: a relative library path is read against the run's own project. A
-/// project B outside the run's folders, with a library at that same relative
-/// path, is out of scope: naming its sheet as `document` is refused for a
-/// read and a row write alike, no refusal tells of B's library, and B's files
-/// keep their bytes.
+/// #4048: a row write's relative library path is read against the run's own
+/// project, which the run's scope keeps: `libs/Parts` is the run's library
+/// and is written. Project B outside the run, with a library at that same
+/// relative path, is never reached and keeps its bytes. (A second project
+/// open inside one run, out of its scope, is pinned in signex-app:
+/// `agent::tests::library_scope`.)
 #[test]
-fn another_projects_relative_library_is_neither_read_nor_written() {
+fn a_relative_library_path_writes_the_runs_own_library_and_no_other() {
     let (_guard, root) = temp_root();
     let fx = fixture(&root);
+    std::fs::create_dir_all(fx.dir.join("libs")).unwrap();
+    let library = fx.dir.join("libs/Parts");
+    library_at(&library);
+    list_libraries(&fx, &[library.as_path()]);
     let (_other_guard, other) = temp_root();
-    let b = other.join("B");
-    std::fs::create_dir_all(b.join("libs")).unwrap();
-    library_at(&b.join("libs/Parts"));
-    std::fs::write(
-        b.join("B.snxprj"),
-        json!({"name": "B", "dir": "", "schematic_root": "b.snxsch", "pcb_file": null,
-            "sheets": [{"name": "b", "filename": "b.snxsch"}],
-            "libraries": [{"kind": "project_local", "path": "libs/Parts"}]})
-        .to_string(),
-    )
-    .unwrap();
-    let b_sheet = b.join("b.snxsch").display().to_string();
+    std::fs::create_dir_all(other.join("libs")).unwrap();
+    library_at(&other.join("libs/Parts"));
     let before = snapshot(&other);
     let project = fx.project.to_str().unwrap();
     let out = run_cli(
-        &["run", project, "--keep-going", "--allow", "library-write"],
-        jsonl(&[
-            json!({"id": "query_library",
-                "args": {"library": "libs/Parts", "part": "R-1", "document": b_sheet}}),
-            json!({"id": "library_add_row", "args": {"library": "libs/Parts", "table": "R",
-                "part": "R-9", "document": b_sheet}}),
-            json!({"id": "library_add_row",
-                "args": {"library": "libs/Parts", "table": "R", "part": "R-9"}}),
-        ]),
+        &["run", project, "--allow", "library-write"],
+        jsonl(&[json!({"id": "library_set_state",
+            "args": {"library": "libs/Parts", "part": "R-1", "state": "released"}})]),
     );
-    assert_eq!(out.lines.len(), 3, "{}", out.stdout);
-    for line in &out.lines {
-        assert_eq!(line["status"], "refused", "{}", out.stdout);
-    }
-    for line in &out.lines[..2] {
-        let reason = line["reason"].as_str().unwrap_or_default();
-        assert!(!reason.contains("declare"), "{reason}");
-    }
-    assert_eq!(snapshot(&other), before, "B's files are untouched");
+    assert_eq!(out.lines[0]["status"], "answered", "{}", out.stdout);
+    assert_eq!(out.lines[0]["data"]["rows"][0]["state"], "released");
+    assert_eq!(snapshot(&other), before, "B's library is untouched");
 }
 
 #[test]
