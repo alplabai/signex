@@ -67,10 +67,18 @@ pub(crate) fn into_root(folder: Folder, path: PathBuf) -> Result<Root, ConfineEr
     })
 }
 
-/// Make the folder `name` in `folder` (kept when it is there) and open it,
-/// never through a link: a link at the name is refused.
-pub(crate) fn create_folder(folder: &Folder, name: &OsStr) -> Result<Folder, ConfineError> {
+/// Make the folder `name` in `folder` (found at `path`; kept when it is
+/// there) and open it, never through a link: a link at the name is refused.
+/// As a write does, it first checks the held folder is still at `path`,
+/// inside the root.
+pub(crate) fn create_folder(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+) -> Result<Folder, ConfineError> {
     let c = c_name(name)?;
+    still_in_place(root, folder, path)?;
     // SAFETY: the folder handle is open and `c` is a valid C string.
     let made = unsafe { libc::mkdirat(folder.handle.as_raw_fd(), c.as_ptr(), 0o777) };
     if made != 0 {
@@ -93,9 +101,17 @@ pub(crate) fn create_folder(folder: &Folder, name: &OsStr) -> Result<Folder, Con
     }
 }
 
-/// Append `bytes` to `name` in `folder`, created `0o600` when missing,
-/// never through a link, and sync them.
-pub(crate) fn append(folder: &Folder, name: &OsStr, bytes: &[u8]) -> Result<(), ConfineError> {
+/// Append `bytes` to `name` in `folder` (found at `path`), created `0o600`
+/// when missing, never through a link, and sync them; the held folder is
+/// first checked to be still at `path`, inside the root.
+pub(crate) fn append(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+    bytes: &[u8],
+) -> Result<(), ConfineError> {
+    still_in_place(root, folder, path)?;
     let flags = libc::O_WRONLY
         | libc::O_APPEND
         | libc::O_CREAT
@@ -117,10 +133,17 @@ pub(crate) fn append(folder: &Folder, name: &OsStr, bytes: &[u8]) -> Result<(), 
         .map_err(ConfineError::from_io)
 }
 
-/// Rename `from`'s name to `to`'s, relative to their held folders, and make
-/// the new name durable (best effort: a failed sync is a note).
-pub(crate) fn rename(from: &Parent<'_>, to: &Parent<'_>) -> Result<Written, ConfineError> {
+/// Rename `from`'s name to `to`'s, relative to their held folders, once both
+/// are checked to be still at their paths inside the root, and make the new
+/// name durable (best effort: a failed sync is a note).
+pub(crate) fn rename(
+    root: &Root,
+    from: &Parent<'_>,
+    to: &Parent<'_>,
+) -> Result<Written, ConfineError> {
     let (old, new) = (c_name(from.name)?, c_name(to.name)?);
+    still_in_place(root, &from.held, &from.folder)?;
+    still_in_place(root, &to.held, &to.folder)?;
     // SAFETY: both folder handles are open and both names are valid C
     // strings.
     let done = unsafe {

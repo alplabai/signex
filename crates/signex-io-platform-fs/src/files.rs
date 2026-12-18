@@ -37,9 +37,9 @@ impl Root {
     /// or the platform's IO error.
     pub fn append(&self, target: &Path, bytes: &[u8]) -> Result<(), ConfineError> {
         imp::root_in_place(self)?;
-        let Parent { name, held, .. } = self.hold_parent(target)?;
+        let Parent { folder, name, held } = self.hold_parent(target)?;
         match imp::entry(&held, name)? {
-            Entry::Nothing | Entry::File { .. } => imp::append(&held, name, bytes),
+            Entry::Nothing | Entry::File { .. } => imp::append(self, &held, &folder, name, bytes),
             Entry::Link => Err(ConfineError::Link),
             Entry::Other => Err(ConfineError::NotAFile),
         }
@@ -70,6 +70,6 @@ impl Root {
             Entry::Link => return Err(ConfineError::Link),
             Entry::Other => return Err(ConfineError::NotAFile),
         }
-        imp::rename(&source, &target)
+        imp::rename(self, &source, &target)
     }
 }

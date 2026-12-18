@@ -219,6 +219,50 @@ fn a_place_through_a_link_out_is_outside_whether_or_not_it_exists() {
     );
 }
 
+/// An append, a rename and making a folder each check, as a write does, that
+/// the held folder was not moved before they change anything: moved, they
+/// answer `MissingParentDir` and nothing lands in the moved folder.
+#[test]
+fn an_append_a_rename_and_a_new_folder_into_a_moved_folder_change_nothing() {
+    let moving = |scene: &Scene| {
+        let (from, to) = (scene.dir().join("sheets"), scene.dir().join("moved"));
+        on_land(move || std::fs::rename(from, to).expect("the rename succeeds"));
+        scene.dir().join("moved")
+    };
+
+    let scene = Scene::new();
+    let moved = moving(&scene);
+    let appended = scene
+        .root()
+        .append(&scene.dir().join("sheets/j.jsonl"), b"x");
+    assert!(
+        matches!(appended, Err(ConfineError::MissingParentDir)),
+        "{appended:?}"
+    );
+    assert_eq!(Scene::names(&moved), ["a.snxsch"]);
+
+    let scene = Scene::new();
+    let moved = moving(&scene);
+    let renamed = scene
+        .root()
+        .rename(&scene.file(), &scene.dir().join("sheets/b.snxsch"))
+        .map(drop);
+    assert!(
+        matches!(renamed, Err(ConfineError::MissingParentDir)),
+        "{renamed:?}"
+    );
+    assert_eq!(Scene::names(&moved), ["a.snxsch"]);
+
+    let scene = Scene::new();
+    let moved = moving(&scene);
+    let made = scene.root().create_folders(&scene.dir().join("sheets/new"));
+    assert!(
+        matches!(made, Err(ConfineError::MissingParentDir)),
+        "{made:?}"
+    );
+    assert_eq!(Scene::names(&moved), ["a.snxsch"]);
+}
+
 /// A write cancelled right before it lands (its thread unwinds) leaves no
 /// temporary file, for a replace and for a new file, and the old file as it
 /// was.

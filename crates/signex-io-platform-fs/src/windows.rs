@@ -90,8 +90,14 @@ pub(crate) fn into_root(folder: Folder, path: PathBuf) -> Result<Root, ConfineEr
 
 /// Make the folder `name` in `folder` (kept when it is there), then open and
 /// hold it as itself: a link at the name is refused, and its final path must
-/// lie in `folder`.
-pub(crate) fn create_folder(folder: &Folder, name: &OsStr) -> Result<Folder, ConfineError> {
+/// lie in `folder`. The held folder cannot be renamed while held, so there
+/// is no moved-folder check here (Unix needs one).
+pub(crate) fn create_folder(
+    _root: &Root,
+    folder: &Folder,
+    _path: &Path,
+    name: &OsStr,
+) -> Result<Folder, ConfineError> {
     let path = folder.path.join(name);
     match std::fs::create_dir(&path) {
         Ok(()) => {}
@@ -128,7 +134,13 @@ pub(crate) fn create_folder(folder: &Folder, name: &OsStr) -> Result<Folder, Con
 /// (`FILE_FLAG_OPEN_REPARSE_POINT`), may create, and it creates in the held
 /// folder, which cannot be renamed while held; that handle is checked to lie
 /// in the folder before anything else happens.
-pub(crate) fn append(folder: &Folder, name: &OsStr, bytes: &[u8]) -> Result<(), ConfineError> {
+pub(crate) fn append(
+    _root: &Root,
+    folder: &Folder,
+    _path: &Path,
+    name: &OsStr,
+    bytes: &[u8],
+) -> Result<(), ConfineError> {
     let path = folder.path.join(name);
     let mut options = OpenOptions::new();
     options.append(true).share_mode(FILE_SHARE_READ);
@@ -195,8 +207,12 @@ fn require_one_link(file: &File) -> Result<(), ConfineError> {
 }
 
 /// Rename `from`'s name to `to`'s while both folders are held, so neither
-/// can be moved under the rename.
-pub(crate) fn rename(from: &Parent<'_>, to: &Parent<'_>) -> Result<Written, ConfineError> {
+/// can be moved under the rename (no moved-folder check needed, unlike Unix).
+pub(crate) fn rename(
+    _root: &Root,
+    from: &Parent<'_>,
+    to: &Parent<'_>,
+) -> Result<Written, ConfineError> {
     std::fs::rename(from.held.path.join(from.name), to.held.path.join(to.name))
         .map_err(ConfineError::from_io)?;
     Ok(Written::default())

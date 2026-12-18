@@ -26,8 +26,10 @@ impl Root {
         let (existing, missing) = split_existing(folder)?;
         self.require_inside(&existing)?;
         let mut held = imp::open_folder(self, &existing)?;
+        let mut path = existing;
         for name in missing {
-            held = imp::create_folder(&held, name)?;
+            held = imp::create_folder(self, &held, &path, name)?;
+            path.push(name);
         }
         Ok(())
     }
