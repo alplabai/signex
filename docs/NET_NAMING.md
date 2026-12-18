@@ -146,7 +146,8 @@ does not show the split: a pin that still matches a sheet entry of the child is
 not reported.) The warnings compare the component pins of the project netlist
 before and after the rename, so a net that only got another name is not
 reported. A sheet that is missing or refused, or that a loose sheet places, is
-not in the comparison, and a warning names it.
+not in the comparison, and a warning names it. A net without a component pin,
+and anything under a Compile Mask, is not compared, and no warning says so.
 
 A child sheet placed twice is two placements of one file. A sheet entry `X` in
 it joins whatever the parent wires to `X` on each placement, so the two

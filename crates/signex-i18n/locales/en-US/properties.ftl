@@ -138,8 +138,8 @@ properties-rail-rename-dropped = Rail rename { $old } → { $new } on { $sheet }
 # $nets is, for a join, the old names of each group of nets that are one now,
 # groups parted by "; "; for a split, properties-rail-split-net entries.
 # $left is a list of properties-rail-left-* entries.
-properties-rail-joined-nets = Properties: renaming the power rail { $old } to { $new } joined nets that were separate: { $nets }. Undo if you did not mean to join them.
-properties-rail-split-nets = Properties: renaming the power rail { $old } to { $new } split a net: { $nets }. Undo if you did not mean to split it.
+properties-rail-joined-nets = Properties: renaming the power rail { $old } to { $new } joined nets that were separate: { $nets }. Undo the rename if you did not mean to join them.
+properties-rail-split-nets = Properties: renaming the power rail { $old } to { $new } split a net: { $nets }. Undo the rename if you did not mean to split it.
 properties-rail-split-nets-left = Properties: renaming the power rail { $old } to { $new } split a net: { $nets }. Still named { $old }: { $left }.
 # $net is the net's old name, $nets the names of the nets it is now.
 properties-rail-split-net = { $net } is now { $nets }
