@@ -103,6 +103,8 @@ pub use project::{
     with_page_number,
 };
 pub use project::{CrossRefPartner, PortCrossRef};
+/// The nets an edit joined or split, by their component pins.
+pub use project::{NetJoin, NetRegroups, NetSplit, project_net_regroups};
 
 mod compiled;
 #[cfg(test)]

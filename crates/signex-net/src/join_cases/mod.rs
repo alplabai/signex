@@ -2,3 +2,4 @@
 //! the `test-support` feature. Not for production code.
 
 pub mod label_port_join;
+pub mod rail_names;

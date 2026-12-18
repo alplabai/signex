@@ -11,8 +11,8 @@ use signex_types::schematic::{Label, LabelType, Point, SchDirective, SchematicSh
 use uuid::Uuid;
 
 use super::{CLOSED_PORT, PORT, power_port, project, read_sheet, rename, value, write_sheet};
-use crate::app::Signex;
 use crate::app::rail_rename::rail_commands;
+use crate::app::{EditMsg, Message, Signex};
 
 const NEW: &str = "AGND";
 
@@ -162,6 +162,27 @@ fn a_closed_sheet_on_the_rail_through_a_port_label_is_renamed() {
         assert_eq!(label_text(sheet, id), "+3V3_MCU");
     }
     assert_eq!(value(&app, &child, CLOSED_PORT), "+5V");
+}
+
+/// The closed sheet's labels change in the rename's one undo step, so one
+/// undo puts the sheet back to its file.
+#[test]
+fn one_undo_takes_back_the_labels_of_a_closed_sheet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let at = Point::new(80.0, 80.0);
+    let port = Label::with_id(PORT_LABEL, "+3V3", at, LabelType::Global);
+    let (mut app, child) = project_with_child_labels(&dir, vec![port, local_label()]);
+    let top = dir.path().join("top.snxsch");
+    let on_disk = std::fs::read(&child).expect("child");
+    rename(&mut app, "+3V3_MCU");
+    assert!(app.document_state.is_document_dirty(&child));
+
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+
+    assert_eq!(value(&app, &top, PORT), "+3V3");
+    assert!(!app.document_state.engines[&top].can_undo(), "one step");
+    assert!(!app.document_state.engines.contains_key(&child), "closed");
+    assert_eq!(std::fs::read(&child).expect("child"), on_disk);
 }
 
 /// A closed sheet with only a local label of the name is not on the rail: the

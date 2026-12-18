@@ -16,6 +16,7 @@ use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, PlacedEditMsg};
 
 mod members;
+mod nets;
 mod refusals;
 
 const PORT: Uuid = Uuid::from_u128(0x71);
@@ -64,14 +65,23 @@ fn project(dir: &tempfile::TempDir, closed: Symbol) -> (Signex, PathBuf, PathBuf
 }
 
 fn select_port(app: &mut Signex) {
-    let item = SelectedItem::new(PORT, SelectedKind::Symbol);
+    select(app, PORT);
+}
+
+fn select(app: &mut Signex, port: Uuid) {
+    let item = SelectedItem::new(port, SelectedKind::Symbol);
     app.interaction_state.active_canvas_mut().selected = vec![item];
     app.update_selection_info();
 }
 
 /// Type `name` into the port's Name box, press Enter and run the reads.
 fn rename(app: &mut Signex, name: &str) {
-    let item = SelectedItem::new(PORT, SelectedKind::Symbol);
+    rename_port(app, PORT, name);
+}
+
+/// [`rename`] on the selected port `port`.
+fn rename_port(app: &mut Signex, port: Uuid, name: &str) {
+    let item = SelectedItem::new(port, SelectedKind::Symbol);
     let panel = |msg| Message::Dock(DockMessage::Panel(PanelMsg::PlacedEdit(msg)));
     let mut driver = crate::task_driver::TaskDriver::new();
     let typed = PlacedEditMsg::PortNameTyped {

@@ -12,11 +12,15 @@
 //! `write_sheets_as_group` changes every sheet in one `update`, all or nothing.
 //! A closed sheet is left unsaved in a tabless engine; nothing is written to
 //! disk. A sheet that cannot be read refuses the rename, because it may hold a
-//! part of the rail.
+//! part of the rail. After the write, `nets` compares the project's nets off
+//! the UI thread and warns when the rename joined or split any.
 
 mod apply;
+mod nets;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use nets::start_rail_net_checks;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -27,7 +31,7 @@ use signex_i18n::{MessageId, ids};
 use signex_types::schematic::{LabelType, SchematicSheet, net_join_key, same_net_name};
 
 use crate::app::Message;
-pub(crate) use crate::app::core::rail_rename::{RailRead, RailRename, RunningRename};
+pub(crate) use crate::app::core::rail_rename::{RailCheck, RailRead, RailRename, RunningRename};
 use crate::app::project_sheets::{ProjectSheetPlan, fold_key};
 use crate::app::sheet_write::SheetWriteRefusal;
 
@@ -47,6 +51,19 @@ pub enum RailRenameMsg {
         job: u64,
         result: Result<Vec<PathBuf>, String>,
     },
+    /// The nets before and after a finished rename were compared.
+    NetsCompared(Arc<RailNets>),
+}
+
+/// What a finished rename did to the project's nets.
+#[derive(Debug)]
+pub struct RailNets {
+    rename: RailRename,
+    /// Sheets the comparison could not read.
+    missing: Vec<String>,
+    /// The file name of each sheet compared.
+    sheet_names: HashMap<signex_net::SheetKey, String>,
+    regroups: Result<signex_net::NetRegroups, String>,
 }
 
 impl From<RailRenameMsg> for Message {
@@ -144,24 +161,31 @@ fn holds_rail(sheet: &SchematicSheet, old: &str) -> bool {
     !rail_commands(sheet, old, old).is_empty()
 }
 
-/// The disk half: the project's sheets, and copies of the closed ones holding
-/// the rail with the stamps they were read at.
+/// The disk half: the project's sheets, copies of the closed ones holding the
+/// rail with the stamps they were read at, and what the net check needs.
 fn read_rail(plan: &ProjectSheetPlan, open: &HashSet<PathBuf>, old: &str) -> RailRead {
     let fold = plan.fold();
     let held: HashMap<String, &PathBuf> = open.iter().map(|p| (fold_key(p, fold), p)).collect();
     let (set, mut read_stamps) = plan.assemble_stamped_by_fold();
+    let absent = set.absent.iter().map(|path| nets::file_name(path));
+    let refused = set.refused.iter().map(|child| child.reference.clone());
     let mut read = RailRead {
         unreadable: set.unreadable,
+        pages_outside: set.pages_outside_the_hierarchy,
+        missing: absent.chain(refused).collect(),
         ..RailRead::default()
     };
     for (path, sheet) in set.sheets {
         // The engine's spelling: the walk has the sheet symbol's.
         if let Some(held_path) = held.get(&fold_key(&path, fold)) {
             read.open.push((*held_path).clone());
+            read.listed.insert((*held_path).clone(), path);
         } else if holds_rail(&sheet, old) {
             let stamp = read_stamps.remove(&path).flatten();
             read.stamps.insert(path.clone(), stamp);
             read.loaded.insert(path, sheet);
+        } else {
+            read.others.insert(path, sheet);
         }
     }
     read

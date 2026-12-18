@@ -76,6 +76,7 @@ pub(crate) mod project_hierarchy;
 mod project_modules;
 mod project_task;
 mod quit_wait_unsaved;
+mod rail_checks;
 mod reference_policy;
 mod revisions;
 mod row_retable;

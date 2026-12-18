@@ -132,12 +132,21 @@ by name, in one undo step, so the net does not split (#4071): every power port,
 power label and Port of the name on the project's sheets, closed ones included,
 and the net labels of the name on each sheet that has one of those. Names
 compare without their surrounding whitespace. A net label on a sheet without
-one is that sheet's own net and keeps its name. So do a sheet entry and the pin
-on the parent's sheet symbol: if the pin was bound to a Port of the old name,
-ERC reports that it has no matching label. The rename does not check whether
-the new name is already in use: a Port, power label or power port of that name
-anywhere, and a net label of that name on a sheet of the rail, join the renamed
-net.
+one is that sheet's own net and keeps its name. So do a sheet entry, the pin on
+the parent's sheet symbol and the member names of a bus.
+
+A rename can still change which pins are one net. It joins two nets when the
+new name is in use: a Port, power label or power port of that name anywhere, or
+a net label of that name on a sheet of the rail. It splits the net when part of
+it hung on a name that stayed: a sheet pin bound to a Port of the old name, or a
+bus member. The rename goes through either way, as one undo step, and Messages
+warns: one line names the nets it joined, one the nets it split and the sheet
+pins, sheet entries and net labels that still have the old name. (ERC alone
+does not show the split: a pin that still matches a sheet entry of the child is
+not reported.) The warnings compare the component pins of the project netlist
+before and after the rename, so a net that only got another name is not
+reported. A sheet that is missing or refused, or that a loose sheet places, is
+not in the comparison, and a warning names it.
 
 A child sheet placed twice is two placements of one file. A sheet entry `X` in
 it joins whatever the parent wires to `X` on each placement, so the two
