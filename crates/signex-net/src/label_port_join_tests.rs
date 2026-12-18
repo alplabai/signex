@@ -7,9 +7,12 @@ use signex_types::net::{Net, Netlist};
 use uuid::Uuid;
 
 use crate::join_cases::label_port_join::{
-    self as fixture, GND, R1, R2, R3, R4, WIRE_PIN1_A, WIRE_PIN1_B, WIRE_R1_2, WIRE_R2_2, WIRE_R3_2,
+    self as fixture, GND, PWR1, R1, R2, R3, R4, WIRE_PIN1_A, WIRE_PIN1_B, WIRE_R1_2, WIRE_R2_2,
+    WIRE_R3_2,
 };
-use crate::{NetBase, build_netlist, build_project_netlist, flood_net_elements, net_signatures};
+use crate::{
+    NetBase, StitchIssue, build_netlist, build_project_netlist, flood_net_elements, net_signatures,
+};
 
 /// The net holding pin `pin` of `symbol`.
 fn net_of<'a>(netlist: &'a Netlist, symbol: Uuid, pin: &str) -> &'a Net {
@@ -74,8 +77,11 @@ fn the_incremental_derive_joins_them_as_the_full_derive_does() {
     );
     assert_eq!(base.derive(&sheet), full, "labels added");
 
-    // The port added to a sheet that has the labels.
-    let base = NetBase::new(&fixture::labels_only());
+    // The port added to a sheet that has the labels. The base is the sheet
+    // without it, so the two share their library symbols as an edit's do.
+    let mut portless = sheet.clone();
+    portless.symbols.retain(|symbol| symbol.uuid != PWR1);
+    let base = NetBase::new(&portless);
     assert!(
         base.derives_incrementally(&sheet),
         "fell back to the full derive"
@@ -124,7 +130,11 @@ fn a_local_label_reaches_another_sheets_port_through_its_own_sheets_port() {
 fn a_local_label_never_reaches_a_port_only_on_another_sheet() {
     let project = fixture::apart_project();
     let stitched = build_project_netlist(&project.graph());
-    assert!(stitched.issues.is_empty(), "{:?}", stitched.issues);
+    // Two separate nets both want GND: the stitcher suffixes one and says so.
+    assert_eq!(
+        stitched.issues,
+        [StitchIssue::NameCollision { name: GND.into() }]
+    );
     let labelled = net_of(&stitched.netlist, R2, "2");
     assert!(holds(labelled, R3, "2"), "{:?}", stitched.netlist);
     assert!(

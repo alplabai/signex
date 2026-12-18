@@ -63,25 +63,49 @@ fn update_pcb_lists_the_join_of_a_local_label_and_its_port_for_review() {
     assert_eq!(net_of(&design.board, "R2", "2"), Some(TWIN));
     assert!(design.diff().rows.is_empty(), "synced to the split nets");
 
+    // Net sync keeps the board net holding most of the joined pads (the
+    // twin, two of three), renames it GND and removes the old GND net.
     design.netlist = joined();
+    let gnd = number_of(&design.board, GND);
     let twin = number_of(&design.board, TWIN);
     let list = design.diff();
-    for reference in ["R2", "R3"] {
+    let pad_row = |reference: &str| {
         let row = list
             .row(&pad_key(&design.board, reference, "2"))
             .unwrap_or_else(|| panic!("no row for {reference}.2: {}", report_text(&list)));
+        &row.change
+    };
+    for reference in ["R2", "R3"] {
         assert!(
             matches!(
-                &row.change,
+                pad_row(reference),
                 EcoChange::PadNet { from: Some(f), to: Some(t), .. }
-                    if f.name == TWIN && t.name == GND
+                    if f.number == twin && f.name == TWIN && t.number == twin && t.name == GND
             ),
             "{}",
             report_text(&list)
         );
     }
     assert!(
-        list.row(&EcoKey::RemoveNet(twin)).is_some(),
+        matches!(
+            pad_row("R1"),
+            EcoChange::PadNet { from: Some(f), to: Some(t), .. }
+                if f.number == gnd && f.name == GND && t.number == twin && t.name == GND
+        ),
+        "{}",
+        report_text(&list)
+    );
+    let renamed = list.row(&EcoKey::RenameNet(twin)).map(|row| &row.change);
+    assert!(
+        matches!(
+            renamed,
+            Some(EcoChange::RenameNet { from, to, .. }) if from == TWIN && to == GND
+        ),
+        "{}",
+        report_text(&list)
+    );
+    assert!(
+        list.row(&EcoKey::RemoveNet(gnd)).is_some(),
         "{}",
         report_text(&list)
     );
