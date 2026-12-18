@@ -103,8 +103,9 @@ gate() {
     local list="$t/scripts/io-census/shell-own.txt"
     [[ -n "${BASE_OWN_NAMES:-}" ]] && list=""
     facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl" "$list" "${BASE_HEAD_NAMES_ONLY:-}"
-    # This tree's names under its own list and the base's, as CI collects them.
-    [[ -f "$t/.census-base-tree/scripts/io-census/shell-own.txt" ]] && head_list="$t/.census-base-tree/scripts/io-census/shell-own.txt"
+    # This tree's names under its own list and the base's, as CI collects
+    # them; HEAD_OWN_NAMES=1: under its own list only.
+    [[ -f "$t/.census-base-tree/scripts/io-census/shell-own.txt" && -z "${HEAD_OWN_NAMES:-}" ]] && head_list="$t/.census-base-tree/scripts/io-census/shell-own.txt"
   fi
   facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl" "$head_list"
   # NO_BASE_FACTS=1: the base has no lint facts (as in PR CI, which lints
@@ -393,6 +394,7 @@ said() {
 }
 # said_lines <case> <lines>: the case's output holds <lines>, in a row (grep
 # -F reads a multi-line pattern as one pattern per line).
+# An unanchored substring match: it relies on the block's fixed leading indentation.
 said_lines() {
   if [[ "$(<"$TMP/$1.out")" != *"$2"* ]]; then
     echo "FAIL  $1 — output does not say, in a row:"
@@ -1317,6 +1319,12 @@ t="$(join_repo no_growth_scope_join_unlisted_fails)"
 BASE_HEAD_NAMES_ONLY=1 expect no_growth_scope_join_unlisted_fails 1 "$t" --no-growth HEAD
 said no_growth_scope_join_unlisted_fails 'the IO the joined shell-own paths take out of the count could not be listed'
 said no_growth_scope_join_unlisted_fails 'collected without these IO function names, so their calls are missing: load'
+# The same on this change's side: head facts without the base-list names
+# (CI when the base's list cannot be read).
+t="$(join_repo no_growth_scope_join_head_unlisted_fails)"
+HEAD_OWN_NAMES=1 expect no_growth_scope_join_head_unlisted_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_join_head_unlisted_fails 'the IO the joined shell-own paths take out of the count could not be listed'
+said no_growth_scope_join_head_unlisted_fails 'collected without these IO function names, so their calls are missing: load'
 # A path this change adds to the list need not exist on the base.
 t="$(repo no_growth_scope_new_path_passes)"
 put "$t" "$APP/io_ports/picker.rs" 'pub fn pick() {}'
