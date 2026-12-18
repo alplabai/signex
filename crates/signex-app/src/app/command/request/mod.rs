@@ -109,11 +109,7 @@ impl Signex {
         subject: Subject,
         request: CommandRequest,
     ) -> (RequestOutcome, Task<Message>) {
-        let (outcome, task) = self.run_admitted_request(surface, &subject, request);
-        // A request run outside `update` starts the board job it owes, as
-        // the end of `update` does (#3971).
-        let follow = [self.start_admission_lines(), self.sync_board_work()];
-        (outcome, Task::batch([task].into_iter().chain(follow)))
+        run_command_request(self, surface, subject, request)
     }
 
     fn run_admitted_request(
@@ -122,37 +118,7 @@ impl Signex {
         subject: &Subject,
         request: CommandRequest,
     ) -> (RequestOutcome, Task<Message>) {
-        let CommandRequest {
-            command,
-            args,
-            if_revision,
-        } = request;
-        let (peer, origin) = self.request_source(surface);
-        let rule = match self.request_admission((&command, &args), surface, subject, &peer) {
-            Ok(rule) => rule,
-            Err(refusal) => return (refusal, Task::none()),
-        };
-        if let Some(expected) = if_revision
-            && let Some(refusal) = self.revision_refusal(&args, expected)
-        {
-            return (refusal, Task::none());
-        }
-        // Every step the request records carries its command (#3067) and
-        // the rule admission let it go on by (D7), and its client's name.
-        let provenance = step_provenance(&command, &args, (origin, &peer), rule);
-        let watch = self.watch_run();
-        let (outcome, task) = self.stamped(&provenance, |app| match surface {
-            RequestSurface::Gui { window } => {
-                let (outcome, task) = app.dispatch_command_reporting(&command, args, window);
-                (RequestOutcome::of(command.as_str(), outcome), task)
-            }
-            RequestSurface::Headless => {
-                let (outcome, task) = app.dispatch_command_headless(&command, args);
-                (RequestOutcome::of(command.as_str(), outcome), task)
-            }
-            RequestSurface::Agent(_) => app.run_agent_request(&command, &args),
-        });
-        (self.with_landed_group(outcome, watch, surface), task)
+        run_admitted_request(self, surface, subject, request)
     }
 
     /// One tick of a canvas sketch drag, as the window's `command`
@@ -164,20 +130,7 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Task<Message> {
-        let surface = RequestSurface::Gui { window: None };
-        let person = self.window_subject();
-        let (peer, origin) = self.request_source(surface);
-        let Ok(rule) = self.request_admission((command, args), surface, &person, &peer) else {
-            return Task::none();
-        };
-        let provenance = step_provenance(command, args, (origin, &peer), rule);
-        self.stamped(&provenance, |app| {
-            let person = crate::app::agent::Origin::Person;
-            let (_, task) = app.logged_drag_tick(command, args, |app| {
-                app.with_origin(person, |app| app.run_operands(command, args))
-            });
-            task
-        })
+        run_window_drag_tick(self, command, args)
     }
 
     /// The agent channel's runner: a window-layout command runs as its menu
@@ -188,26 +141,7 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (RequestOutcome, Task<Message>) {
-        if crate::app::agent::is_window_layout(command) {
-            let (outcome, task) = self.run_agent_window_layout(command, args);
-            return (RequestOutcome::of(command.as_str(), outcome), task);
-        }
-        self.settle_person_edit_before_save(command, args);
-        self.settle_person_timing_drafts(command, args);
-        self.agent.serving = true;
-        let ran = if is_query(command) {
-            self.run_query_headless(command, args)
-        } else {
-            Some(self.journaled(command, args, |app| app.run_operands(command, args)))
-        };
-        self.agent.serving = false;
-        match ran {
-            Some((outcome, task)) => (RequestOutcome::of(command.as_str(), outcome), task),
-            None => (
-                RequestOutcome::refused("not a query", RefusalCause::NotAvailable),
-                Task::none(),
-            ),
-        }
+        run_agent_request(self, command, args)
     }
 
     /// The GUI step ADR-0006 runs before a boundary command: a drawing value
@@ -216,14 +150,7 @@ impl Signex {
     /// plans no reads, so it never reaches the deferred re-runs; Save As is
     /// refused at the channel's gate (it takes a path).
     fn settle_person_edit_before_save(&mut self, command: &AppCommandId, args: &CommandArgs) {
-        if command.as_str() != "save_document" {
-            return;
-        }
-        if let Ok(entry) = super::document_operands::named(self, args)
-            && let Some(path) = entry.path
-        {
-            self.commit_live_drawing_edit_where(|sheet| sheet == path);
-        }
+        settle_person_edit_before_save(self, command, args)
     }
 
     /// The person's typed timing source on the sheet an agent saves or edits
@@ -231,15 +158,7 @@ impl Signex {
     /// step, so the agent's edit is what the sheet keeps (#3522). Without a
     /// named document the edit acts on the sheet in view.
     fn settle_person_timing_drafts(&mut self, command: &AppCommandId, args: &CommandArgs) {
-        if !super::timing_operands::lands_timing_drafts_first(command) {
-            return;
-        }
-        let named = super::document_operands::named(self, args).ok();
-        let target = (named.and_then(|entry| entry.path))
-            .or_else(|| self.document_state.active_path.clone());
-        if let Some(path) = target {
-            self.commit_timing_drafts_where(&|sheet: &std::path::Path| sheet == path);
-        }
+        settle_person_timing_drafts(self, command, args)
     }
 
     /// Why a request with `if_revision` = `expected` may not run, if it may
@@ -250,26 +169,152 @@ impl Signex {
         args: &CommandArgs,
         expected: u64,
     ) -> Option<RequestOutcome> {
-        let refused =
-            |reason: String| Some(RequestOutcome::refused(reason, RefusalCause::Revision));
-        let Some(OperandValue::Document(target)) = args.operand("document") else {
-            return refused("`if_revision` needs the operand `document`".to_string());
-        };
-        self.reconcile_document_ids();
-        let entry = match self.resolve_document_target(target) {
-            Ok(entry) => entry,
-            Err(why) => return refused(why),
-        };
-        match self.document_revision(&entry) {
-            Some(now) if now == expected => None,
-            Some(now) => refused(format!(
-                "{} changed since revision {expected} (it is at {now}); read it again and retry. Nothing ran",
-                entry.name
-            )),
-            None => refused(format!(
-                "{} has no revision for `if_revision` to compare",
-                entry.name
-            )),
+        revision_refusal(self, args, expected)
+    }
+}
+
+fn run_command_request(
+    app: &mut Signex,
+    surface: RequestSurface,
+    subject: Subject,
+    request: CommandRequest,
+) -> (RequestOutcome, Task<Message>) {
+    let (outcome, task) = app.run_admitted_request(surface, &subject, request);
+    // A request run outside `update` starts the board job it owes, as
+    // the end of `update` does (#3971).
+    let follow = [app.start_admission_lines(), app.sync_board_work()];
+    (outcome, Task::batch([task].into_iter().chain(follow)))
+}
+
+fn run_admitted_request(
+    app: &mut Signex,
+    surface: RequestSurface,
+    subject: &Subject,
+    request: CommandRequest,
+) -> (RequestOutcome, Task<Message>) {
+    let CommandRequest {
+        command,
+        args,
+        if_revision,
+    } = request;
+    let (peer, origin) = app.request_source(surface);
+    let rule = match app.request_admission((&command, &args), surface, subject, &peer) {
+        Ok(rule) => rule,
+        Err(refusal) => return (refusal, Task::none()),
+    };
+    if let Some(expected) = if_revision
+        && let Some(refusal) = app.revision_refusal(&args, expected)
+    {
+        return (refusal, Task::none());
+    }
+    // Every step the request records carries its command (#3067) and
+    // the rule admission let it go on by (D7), and its client's name.
+    let provenance = step_provenance(&command, &args, (origin, &peer), rule);
+    let watch = app.watch_run();
+    let (outcome, task) = app.stamped(&provenance, |app| match surface {
+        RequestSurface::Gui { window } => {
+            let (outcome, task) = app.dispatch_command_reporting(&command, args, window);
+            (RequestOutcome::of(command.as_str(), outcome), task)
         }
+        RequestSurface::Headless => {
+            let (outcome, task) = app.dispatch_command_headless(&command, args);
+            (RequestOutcome::of(command.as_str(), outcome), task)
+        }
+        RequestSurface::Agent(_) => app.run_agent_request(&command, &args),
+    });
+    (app.with_landed_group(outcome, watch, surface), task)
+}
+
+fn run_window_drag_tick(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Task<Message> {
+    let surface = RequestSurface::Gui { window: None };
+    let person = app.window_subject();
+    let (peer, origin) = app.request_source(surface);
+    let Ok(rule) = app.request_admission((command, args), surface, &person, &peer) else {
+        return Task::none();
+    };
+    let provenance = step_provenance(command, args, (origin, &peer), rule);
+    app.stamped(&provenance, |app| {
+        let person = crate::app::agent::Origin::Person;
+        let (_, task) = app.logged_drag_tick(command, args, |app| {
+            app.with_origin(person, |app| app.run_operands(command, args))
+        });
+        task
+    })
+}
+
+fn run_agent_request(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (RequestOutcome, Task<Message>) {
+    if crate::app::agent::is_window_layout(command) {
+        let (outcome, task) = app.run_agent_window_layout(command, args);
+        return (RequestOutcome::of(command.as_str(), outcome), task);
+    }
+    app.settle_person_edit_before_save(command, args);
+    app.settle_person_timing_drafts(command, args);
+    app.agent.serving = true;
+    let ran = if is_query(command) {
+        app.run_query_headless(command, args)
+    } else {
+        Some(app.journaled(command, args, |app| app.run_operands(command, args)))
+    };
+    app.agent.serving = false;
+    match ran {
+        Some((outcome, task)) => (RequestOutcome::of(command.as_str(), outcome), task),
+        None => (
+            RequestOutcome::refused("not a query", RefusalCause::NotAvailable),
+            Task::none(),
+        ),
+    }
+}
+
+fn settle_person_edit_before_save(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) {
+    if command.as_str() != "save_document" {
+        return;
+    }
+    if let Ok(entry) = super::document_operands::named(app, args)
+        && let Some(path) = entry.path
+    {
+        app.commit_live_drawing_edit_where(|sheet| sheet == path);
+    }
+}
+
+fn settle_person_timing_drafts(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) {
+    if !super::timing_operands::lands_timing_drafts_first(command) {
+        return;
+    }
+    let named = super::document_operands::named(app, args).ok();
+    let target =
+        (named.and_then(|entry| entry.path)).or_else(|| app.document_state.active_path.clone());
+    if let Some(path) = target {
+        app.commit_timing_drafts_where(&|sheet: &std::path::Path| sheet == path);
+    }
+}
+
+fn revision_refusal(app: &mut Signex, args: &CommandArgs, expected: u64) -> Option<RequestOutcome> {
+    let refused = |reason: String| Some(RequestOutcome::refused(reason, RefusalCause::Revision));
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return refused("`if_revision` needs the operand `document`".to_string());
+    };
+    app.reconcile_document_ids();
+    let entry = match app.resolve_document_target(target) {
+        Ok(entry) => entry,
+        Err(why) => return refused(why),
+    };
+    match app.document_revision(&entry) {
+        Some(now) if now == expected => None,
+        Some(now) => refused(format!(
+            "{} changed since revision {expected} (it is at {now}); read it again and retry. Nothing ran",
+            entry.name
+        )),
+        None => refused(format!(
+            "{} has no revision for `if_revision` to compare",
+            entry.name
+        )),
     }
 }

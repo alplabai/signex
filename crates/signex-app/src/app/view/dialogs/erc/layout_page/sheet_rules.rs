@@ -41,33 +41,7 @@ impl Signex {
     /// sizes of the project's open sheets, then the standard sizes, less
     /// the ones listed.
     fn addable_scopes(&self, page: &LayoutPage) -> Vec<SheetRuleScope> {
-        let listed = page.scopes();
-        let docs = &self.document_state;
-        let mut scopes: Vec<SheetRuleScope> = Vec::new();
-        for (path, engine) in &docs.engines {
-            if docs.document_project(path).map(|p| p.id) != Some(page.project) {
-                continue;
-            }
-            let sheet = engine.document();
-            if let Some(id) = sheet
-                .page_template
-                .as_deref()
-                .filter(|id| !id.trim().is_empty())
-            {
-                scopes.push(SheetRuleScope::Template(id.trim().to_string()));
-            }
-            scopes.push(SheetRuleScope::Size(SheetRuleScope::size_token(
-                &sheet.paper_size,
-            )));
-        }
-        scopes.extend(STANDARD_SIZES.map(|size| SheetRuleScope::Size(size.to_string())));
-        let mut offered: Vec<SheetRuleScope> = Vec::new();
-        for scope in scopes {
-            if !listed.contains(&scope) && !offered.contains(&scope) {
-                offered.push(scope);
-            }
-        }
-        offered
+        addable_scopes(self, page)
     }
 
     pub(super) fn view_sheet_rules<'a>(
@@ -75,78 +49,7 @@ impl Signex {
         page: &'a LayoutPage,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let i18n: &I18n = &self.ui_state.i18n;
-        let heading =
-            |id| super::super::super::rule_editor::section_heading::<Message>(i18n, id, tokens);
-        let mut scopes: Column<Element<'a, Message>> = Column::new().spacing(SP.xs);
-        for scope in page.scopes() {
-            let picked = scope == page.scope;
-            scopes = scopes.push(
-                button(text(scope_label(i18n, &scope)).size(TS.body))
-                    .width(Length::Fill)
-                    .padding([SP.s, SP.m])
-                    .on_press(lm(LayoutRulesMsg::ScopePicked(scope)))
-                    .style(crate::kit::button::list_row(tokens, picked))
-                    .boxed(),
-            );
-        }
-        let addable: Vec<DropdownItem<'a, SheetRuleScope>> = self
-            .addable_scopes(page)
-            .into_iter()
-            .map(|scope| {
-                let label = scope_label(i18n, &scope);
-                DropdownItem::entry(scope, label)
-            })
-            .collect();
-        let add = dropdown_menu(
-            tokens,
-            DropdownMenu {
-                items: addable,
-                shown: t!(i18n, ids::DIALOG_ERC_LAYOUT_ADD_SCOPE).into(),
-                is_open: page.menu == Some(LayoutMenu::AddScope),
-                on_toggle: lm(LayoutRulesMsg::MenuToggled(LayoutMenu::AddScope)),
-                on_close: lm(LayoutRulesMsg::MenuClosed),
-            },
-            |scope| lm(LayoutRulesMsg::ScopeAdded(scope)),
-        );
-        let applies = column![
-            heading(ids::DIALOG_ERC_LAYOUT_COL_APPLIES),
-            scopes,
-            add,
-            caption(i18n, ids::DIALOG_ERC_LAYOUT_SCOPE_NOTE, tokens),
-        ]
-        .spacing(SP.m)
-        .width(Length::Fixed(SCOPES_W));
-        let rule = column![
-            heading(ids::DIALOG_ERC_LAYOUT_MIN_SPACING),
-            container(self.sheet_cell(page, tokens, SheetCell::Spacing))
-                .width(Length::Fixed(CELL_W * 1.5)),
-            heading(ids::DIALOG_ERC_LAYOUT_KEEPOUTS),
-            self.keepout_table(page, tokens),
-            row![
-                glyph_button(
-                    tokens,
-                    GlyphButtonKind::Regular,
-                    Some(crate::icons::icon_plus(self.ui_state.effective_theme_id())),
-                    t!(i18n, ids::DIALOG_ERC_LAYOUT_KEEPOUT_ADD),
-                    Some(lm(LayoutRulesMsg::KeepoutAdded)),
-                ),
-                glyph_button(
-                    tokens,
-                    GlyphButtonKind::Regular,
-                    None,
-                    t!(i18n, ids::DIALOG_ERC_LAYOUT_KEEPOUT_DRAW),
-                    Some(lm(LayoutRulesMsg::DrawOnSheetRequested)),
-                ),
-            ]
-            .spacing(SP.s),
-            caption(i18n, ids::DIALOG_ERC_LAYOUT_KEEPOUT_NOTE, tokens),
-            heading(ids::DIALOG_ERC_LAYOUT_PREVIEW),
-            self.view_layout_preview(page, tokens),
-        ]
-        .spacing(SP.m)
-        .width(Length::Fill);
-        row![applies, rule].spacing(SP.l).boxed()
+        view_sheet_rules(self, page, tokens)
     }
 
     /// One typed cell of the picked rule, drawn refused while it holds a
@@ -157,21 +60,7 @@ impl Signex {
         tokens: &ThemeTokens,
         cell: SheetCell,
     ) -> Element<'a, Message> {
-        let i18n: &I18n = &self.ui_state.i18n;
-        let value = cell_text(page, cell);
-        let refused = !cell_takes(cell, &value);
-        let unit: signex_widgets::Label<'a> = match cell {
-            SheetCell::Keepout(_, KeepoutField::Name) => UserText::new(String::new()).into(),
-            _ => t!(i18n, ids::DIALOG_ERC_LAYOUT_MM).into(),
-        };
-        crate::kit::unit_field(
-            tokens,
-            value,
-            unit,
-            refused,
-            move |text| lm(LayoutRulesMsg::CellEdited(cell, text)),
-            lm(LayoutRulesMsg::Applied),
-        )
+        sheet_cell(self, page, tokens, cell)
     }
 
     /// The picked rule's keepouts: Name, X, Y, Width, Height and ✕.
@@ -180,49 +69,188 @@ impl Signex {
         page: &LayoutPage,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let i18n: &I18n = &self.ui_state.i18n;
-        let head = |id, width: Length| -> Element<'a, Message> {
-            container(
-                text(t!(i18n, id))
-                    .size(TS.caption)
-                    .color(crate::styles::ti(tokens.text_secondary)),
-            )
-            .width(width)
-            .boxed()
-        };
-        let number = Length::Fixed(CELL_W);
-        let header: Row<Element<'a, Message>> = row![
-            head(ids::DIALOG_ERC_LAYOUT_COL_NAME, Length::Fill),
-            head(ids::DIALOG_ERC_LAYOUT_COL_X, number),
-            head(ids::DIALOG_ERC_LAYOUT_COL_Y, number),
-            head(ids::DIALOG_ERC_LAYOUT_COL_W, number),
-            head(ids::DIALOG_ERC_LAYOUT_COL_H, number),
-            container(iced::widget::Space::new()).width(Length::Fixed(TS.body * 2.0)),
-        ]
-        .spacing(SP.s);
-        let count = (page.draft.sheet.iter())
-            .find(|rule| rule.applies == page.scope)
-            .map_or(0, |rule| rule.keepouts.len());
-        let mut rows: Column<Element<'a, Message>> =
-            Column::new().spacing(SP.xs).push(header.boxed());
-        for index in 0..count {
-            let mut line: Row<Element<'a, Message>> =
-                Row::new().spacing(SP.s).align_y(Alignment::Center);
-            for field in KeepoutField::ALL {
-                let width = match field {
-                    KeepoutField::Name => Length::Fill,
-                    _ => number,
-                };
-                let cell = self.sheet_cell(page, tokens, SheetCell::Keepout(index, field));
-                line = line.push(container(cell).width(width).boxed());
-            }
-            line = line.push(crate::kit::icon_button(
-                tokens,
-                crate::icons::icon_close(self.ui_state.effective_theme_id()),
-                Some(lm(LayoutRulesMsg::KeepoutRemoved(index))),
-            ));
-            rows = rows.push(line.boxed());
-        }
-        rows.boxed()
+        keepout_table(self, page, tokens)
     }
+}
+
+fn addable_scopes(app: &Signex, page: &LayoutPage) -> Vec<SheetRuleScope> {
+    let listed = page.scopes();
+    let docs = &app.document_state;
+    let mut scopes: Vec<SheetRuleScope> = Vec::new();
+    for (path, engine) in &docs.engines {
+        if docs.document_project(path).map(|p| p.id) != Some(page.project) {
+            continue;
+        }
+        let sheet = engine.document();
+        if let Some(id) = sheet
+            .page_template
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+        {
+            scopes.push(SheetRuleScope::Template(id.trim().to_string()));
+        }
+        scopes.push(SheetRuleScope::Size(SheetRuleScope::size_token(
+            &sheet.paper_size,
+        )));
+    }
+    scopes.extend(STANDARD_SIZES.map(|size| SheetRuleScope::Size(size.to_string())));
+    let mut offered: Vec<SheetRuleScope> = Vec::new();
+    for scope in scopes {
+        if !listed.contains(&scope) && !offered.contains(&scope) {
+            offered.push(scope);
+        }
+    }
+    offered
+}
+
+fn view_sheet_rules<'a>(
+    app: &'a Signex,
+    page: &'a LayoutPage,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let i18n: &I18n = &app.ui_state.i18n;
+    let heading =
+        |id| super::super::super::rule_editor::section_heading::<Message>(i18n, id, tokens);
+    let mut scopes: Column<Element<'a, Message>> = Column::new().spacing(SP.xs);
+    for scope in page.scopes() {
+        let picked = scope == page.scope;
+        scopes = scopes.push(
+            button(text(scope_label(i18n, &scope)).size(TS.body))
+                .width(Length::Fill)
+                .padding([SP.s, SP.m])
+                .on_press(lm(LayoutRulesMsg::ScopePicked(scope)))
+                .style(crate::kit::button::list_row(tokens, picked))
+                .boxed(),
+        );
+    }
+    let addable: Vec<DropdownItem<'a, SheetRuleScope>> = app
+        .addable_scopes(page)
+        .into_iter()
+        .map(|scope| {
+            let label = scope_label(i18n, &scope);
+            DropdownItem::entry(scope, label)
+        })
+        .collect();
+    let add = dropdown_menu(
+        tokens,
+        DropdownMenu {
+            items: addable,
+            shown: t!(i18n, ids::DIALOG_ERC_LAYOUT_ADD_SCOPE).into(),
+            is_open: page.menu == Some(LayoutMenu::AddScope),
+            on_toggle: lm(LayoutRulesMsg::MenuToggled(LayoutMenu::AddScope)),
+            on_close: lm(LayoutRulesMsg::MenuClosed),
+        },
+        |scope| lm(LayoutRulesMsg::ScopeAdded(scope)),
+    );
+    let applies = column![
+        heading(ids::DIALOG_ERC_LAYOUT_COL_APPLIES),
+        scopes,
+        add,
+        caption(i18n, ids::DIALOG_ERC_LAYOUT_SCOPE_NOTE, tokens),
+    ]
+    .spacing(SP.m)
+    .width(Length::Fixed(SCOPES_W));
+    let rule = column![
+        heading(ids::DIALOG_ERC_LAYOUT_MIN_SPACING),
+        container(app.sheet_cell(page, tokens, SheetCell::Spacing))
+            .width(Length::Fixed(CELL_W * 1.5)),
+        heading(ids::DIALOG_ERC_LAYOUT_KEEPOUTS),
+        app.keepout_table(page, tokens),
+        row![
+            glyph_button(
+                tokens,
+                GlyphButtonKind::Regular,
+                Some(crate::icons::icon_plus(app.ui_state.effective_theme_id())),
+                t!(i18n, ids::DIALOG_ERC_LAYOUT_KEEPOUT_ADD),
+                Some(lm(LayoutRulesMsg::KeepoutAdded)),
+            ),
+            glyph_button(
+                tokens,
+                GlyphButtonKind::Regular,
+                None,
+                t!(i18n, ids::DIALOG_ERC_LAYOUT_KEEPOUT_DRAW),
+                Some(lm(LayoutRulesMsg::DrawOnSheetRequested)),
+            ),
+        ]
+        .spacing(SP.s),
+        caption(i18n, ids::DIALOG_ERC_LAYOUT_KEEPOUT_NOTE, tokens),
+        heading(ids::DIALOG_ERC_LAYOUT_PREVIEW),
+        app.view_layout_preview(page, tokens),
+    ]
+    .spacing(SP.m)
+    .width(Length::Fill);
+    row![applies, rule].spacing(SP.l).boxed()
+}
+
+fn sheet_cell<'a>(
+    app: &'a Signex,
+    page: &LayoutPage,
+    tokens: &ThemeTokens,
+    cell: SheetCell,
+) -> Element<'a, Message> {
+    let i18n: &I18n = &app.ui_state.i18n;
+    let value = cell_text(page, cell);
+    let refused = !cell_takes(cell, &value);
+    let unit: signex_widgets::Label<'a> = match cell {
+        SheetCell::Keepout(_, KeepoutField::Name) => UserText::new(String::new()).into(),
+        _ => t!(i18n, ids::DIALOG_ERC_LAYOUT_MM).into(),
+    };
+    crate::kit::unit_field(
+        tokens,
+        value,
+        unit,
+        refused,
+        move |text| lm(LayoutRulesMsg::CellEdited(cell, text)),
+        lm(LayoutRulesMsg::Applied),
+    )
+}
+
+fn keepout_table<'a>(
+    app: &'a Signex,
+    page: &LayoutPage,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let i18n: &I18n = &app.ui_state.i18n;
+    let head = |id, width: Length| -> Element<'a, Message> {
+        container(
+            text(t!(i18n, id))
+                .size(TS.caption)
+                .color(crate::styles::ti(tokens.text_secondary)),
+        )
+        .width(width)
+        .boxed()
+    };
+    let number = Length::Fixed(CELL_W);
+    let header: Row<Element<'a, Message>> = row![
+        head(ids::DIALOG_ERC_LAYOUT_COL_NAME, Length::Fill),
+        head(ids::DIALOG_ERC_LAYOUT_COL_X, number),
+        head(ids::DIALOG_ERC_LAYOUT_COL_Y, number),
+        head(ids::DIALOG_ERC_LAYOUT_COL_W, number),
+        head(ids::DIALOG_ERC_LAYOUT_COL_H, number),
+        container(iced::widget::Space::new()).width(Length::Fixed(TS.body * 2.0)),
+    ]
+    .spacing(SP.s);
+    let count = (page.draft.sheet.iter())
+        .find(|rule| rule.applies == page.scope)
+        .map_or(0, |rule| rule.keepouts.len());
+    let mut rows: Column<Element<'a, Message>> = Column::new().spacing(SP.xs).push(header.boxed());
+    for index in 0..count {
+        let mut line: Row<Element<'a, Message>> =
+            Row::new().spacing(SP.s).align_y(Alignment::Center);
+        for field in KeepoutField::ALL {
+            let width = match field {
+                KeepoutField::Name => Length::Fill,
+                _ => number,
+            };
+            let cell = app.sheet_cell(page, tokens, SheetCell::Keepout(index, field));
+            line = line.push(container(cell).width(width).boxed());
+        }
+        line = line.push(crate::kit::icon_button(
+            tokens,
+            crate::icons::icon_close(app.ui_state.effective_theme_id()),
+            Some(lm(LayoutRulesMsg::KeepoutRemoved(index))),
+        ));
+        rows = rows.push(line.boxed());
+    }
+    rows.boxed()
 }

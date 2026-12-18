@@ -98,28 +98,7 @@ impl Signex {
     /// One Layer Stack event; reading or writing the user material library
     /// comes back as a task.
     pub(crate) fn handle_layer_stack(&mut self, msg: &LayerStackMsg) -> Task<Message> {
-        let typed = self.types_into_shown_stack(msg);
-        let task = match msg {
-            LayerStackMsg::Materials(m) => self.handle_stack_materials(m),
-            LayerStackMsg::Finish(f) => {
-                self.handle_stack_finish(f);
-                Task::none()
-            }
-            LayerStackMsg::ViaTypes(m) => {
-                self.handle_stack_via_types(m);
-                Task::none()
-            }
-            table => {
-                self.handle_stack_table(table);
-                self.read_user_library_when_shown()
-            }
-        };
-        if typed {
-            self.patch_shown_stack_draft();
-        } else {
-            self.document_view.panel_ctx.layer_stack = self.layer_stack_facts();
-        }
-        task
+        handle_layer_stack(self, msg)
     }
 
     /// Whether `msg` is a keystroke in a cell or the stackup name of the
@@ -128,199 +107,36 @@ impl Signex {
     /// layer. `false` for any other event, or when the facts or the panel
     /// are not that board's yet; the caller then rebuilds.
     fn types_into_shown_stack(&self, msg: &LayerStackMsg) -> bool {
-        let (LayerStackMsg::FieldTyped { board, .. }
-        | LayerStackMsg::StackupNameTyped { board, .. }) = msg
-        else {
-            return false;
-        };
-        self.document_view
-            .panel_ctx
-            .layer_stack
-            .as_ref()
-            .is_some_and(|shown| shown.board == *board)
-            && self.interaction_state.pcb_layer_stack.is_for(board)
+        types_into_shown_stack(self, msg)
     }
 
     /// The panel's typed drafts, copied into the facts shown.
     fn patch_shown_stack_draft(&mut self) {
-        let panel = &self.interaction_state.pcb_layer_stack;
-        if let Some(facts) = self.document_view.panel_ctx.layer_stack.as_mut() {
-            facts.drafts = panel.drafts.clone();
-            facts.name_draft = panel.name_draft.clone();
-            facts.materials = materials_facts(panel, true);
-        }
+        patch_shown_stack_draft(self)
     }
 
     fn handle_stack_table(&mut self, msg: &LayerStackMsg) {
-        use LayerStackMsg as M;
-        match msg {
-            M::RowSelected { board, row } => {
-                let panel = &mut self.interaction_state.pcb_layer_stack;
-                panel.follow(board);
-                panel.selected = (panel.selected != Some(*row)).then_some(*row);
-            }
-            M::FieldTyped {
-                board,
-                row,
-                field,
-                text,
-            } => {
-                let panel = &mut self.interaction_state.pcb_layer_stack;
-                panel.follow(board);
-                panel.drafts.insert((*row, *field), text.clone());
-            }
-            M::FieldSubmitted { board, row, field } => {
-                let panel = &mut self.interaction_state.pcb_layer_stack;
-                let typed = (panel.board.as_deref() == Some(board.as_path()))
-                    .then(|| panel.drafts.remove(&(*row, *field)))
-                    .flatten();
-                if let Some(text) = typed {
-                    self.submit_stack_text(board, *row, *field, &text);
-                }
-            }
-            M::KindPicked { board, row, kind } => {
-                self.edit_layer_stack(
-                    board,
-                    &StackEdit::SetKind {
-                        row: *row,
-                        kind: *kind,
-                    },
-                );
-            }
-            M::LayerAdded { board, kind } => {
-                let below = self.selected_stack_row(board);
-                self.edit_layer_stack(board, &StackEdit::Add { below, kind: *kind });
-            }
-            M::RowRemoved { board } => {
-                if let Some(row) = self.selected_stack_row(board)
-                    && self.edit_layer_stack(board, &StackEdit::Remove { row })
-                {
-                    self.interaction_state.pcb_layer_stack.selected = None;
-                }
-            }
-            M::RowMoved { board, up } => {
-                if let Some(row) = self.selected_stack_row(board)
-                    && self.edit_layer_stack(board, &StackEdit::Move { row, up: *up })
-                {
-                    let moved = if *up { row - 1 } else { row + 1 };
-                    self.interaction_state.pcb_layer_stack.selected = Some(moved);
-                }
-            }
-            M::StackupNameTyped { board, text } => {
-                let panel = &mut self.interaction_state.pcb_layer_stack;
-                panel.follow(board);
-                panel.name_draft = Some(text.clone());
-            }
-            M::StackupNameSubmitted { board } => {
-                let panel = &mut self.interaction_state.pcb_layer_stack;
-                let typed = (panel.board.as_deref() == Some(board.as_path()))
-                    .then(|| panel.name_draft.take())
-                    .flatten();
-                if let Some(text) = typed {
-                    self.submit_stackup_name(board, &text);
-                }
-            }
-            M::UnitPicked { board, unit } => {
-                let panel = &mut self.interaction_state.pcb_layer_stack;
-                panel.follow(board);
-                panel.unit = *unit;
-                // A typed length was in the old unit.
-                panel
-                    .drafts
-                    .retain(|(_, field), _| *field != StackField::Thickness);
-                panel.finish_draft = None;
-                panel.plating_draft = None;
-            }
-            M::SubTabPicked { board, tab } => {
-                let panel = &mut self.interaction_state.pcb_layer_stack;
-                panel.follow(board);
-                panel.sub_tab = *tab;
-            }
-            // Routed by `handle_layer_stack`.
-            M::Materials(_) | M::Finish(_) | M::ViaTypes(_) => {}
-        }
+        handle_stack_table(self, msg)
     }
 
     fn selected_stack_row(&self, board: &Path) -> Option<usize> {
-        let panel = &self.interaction_state.pcb_layer_stack;
-        (panel.board.as_deref() == Some(board))
-            .then_some(panel.selected)
-            .flatten()
+        selected_stack_row(self, board)
     }
 
     /// Enter in a cell: read the typed text and apply it.
     fn submit_stack_text(&mut self, board: &Path, row: usize, field: StackField, text: &str) {
-        let number = || parse_bare_number(text);
-        let edit = match field {
-            StackField::Name => Some(StackEdit::SetName {
-                row,
-                text: text.to_string(),
-            }),
-            StackField::Material => Some(StackEdit::SetMaterial {
-                row,
-                text: text.to_string(),
-            }),
-            StackField::Thickness => {
-                let unit = self.interaction_state.pcb_layer_stack.unit;
-                unit.parse_mm(text)
-                    .map(|mm| StackEdit::SetThickness { row, mm })
-            }
-            StackField::DielectricConstant => {
-                number().map(|value| StackEdit::SetDielectricConstant { row, value })
-            }
-            StackField::CopperWeight => number().map(|oz| StackEdit::SetCopperWeight { row, oz }),
-            StackField::LossTangent => {
-                number().map(|value| StackEdit::SetLossTangent { row, value })
-            }
-        };
-        match edit {
-            Some(edit) => {
-                self.edit_layer_stack(board, &edit);
-            }
-            None => {
-                self.refuse_stack_edit(self.stack_not_a_number(text));
-            }
-        }
+        submit_stack_text(self, board, row, field, text)
     }
 
     /// Enter in the stackup name: one undo step, none when it is unchanged.
     fn submit_stackup_name(&mut self, board: &Path, text: &str) {
-        let name = clean_stack_name(text);
-        let current = self
-            .document_state
-            .pcb_board(board)
-            .and_then(|b| b.stackup.as_ref())
-            .and_then(|stack| stack.name.clone());
-        if name == current {
-            return;
-        }
-        let label = t!(self.ui_state.i18n, ids::PCB_STACK_EDIT).into_string();
-        let command = BoardCommand::SetStackupName { name };
-        if let Err(why) = self.run_board_step(board, vec![command], &label) {
-            self.refuse_stack_edit(why);
-        }
+        submit_stackup_name(self, board, text)
     }
 
     /// Make `edit` on the stack the manager shows for `board` and store the
     /// result as one step. Whether the board took it.
     fn edit_layer_stack(&mut self, board: &Path, edit: &StackEdit) -> bool {
-        let Some(current) = self.document_state.pcb_board(board).map(shown_stack) else {
-            return false;
-        };
-        let stack = match edit_stack(&current, edit) {
-            Ok(stack) => stack,
-            Err(refusal) => {
-                self.refuse_stack_edit(refusal.to_string());
-                return false;
-            }
-        };
-        match self.apply_layer_stack(board, stack) {
-            Ok(_) => true,
-            Err(why) => {
-                self.refuse_stack_edit(why);
-                false
-            }
-        }
+        edit_layer_stack(self, board, edit)
     }
 
     /// Store `stack` on the board at `path` as one undo step; the stack the
@@ -331,15 +147,7 @@ impl Signex {
         path: &Path,
         stack: LayerStack,
     ) -> Result<LayerStack, String> {
-        let label = t!(self.ui_state.i18n, ids::PCB_STACK_EDIT).into_string();
-        let command = BoardCommand::SetLayerStack {
-            stack: Box::new(stack),
-        };
-        self.run_board_step(path, vec![command], &label)?;
-        self.document_state
-            .pcb_board(path)
-            .and_then(|b| b.stackup.clone())
-            .ok_or_else(|| label.clone())
+        apply_layer_stack(self, path, stack)
     }
 
     /// Run `commands` on the board at `path` as one step labelled `label`,
@@ -351,92 +159,23 @@ impl Signex {
         commands: Vec<BoardCommand>,
         label: &str,
     ) -> Result<(), String> {
-        let i18n = &self.ui_state.i18n;
-        let Some(engine) = self.document_state.board_engine(path) else {
-            return Err(
-                t!(i18n, ids::PCB_PRIM_BOARD_GONE, "what" => label.to_string()).into_string(),
-            );
-        };
-        if engine.board().unknown.newer_minor_source.is_some() {
-            return Err(t!(i18n, ids::PCB_PRIM_READ_ONLY).into_string());
-        }
-        let step = CheckedStep {
-            label,
-            expected_revision: engine.revision(),
-        };
-        self.execute_board_commands(path, commands, Some(step))
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+        run_board_step(self, path, commands, label)
     }
 
     fn refuse_stack_edit(&self, why: String) {
-        let line = t!(self.ui_state.i18n, ids::PCB_STACK_REFUSED, "why" => why);
-        crate::diagnostics::log_warning(line.into_string());
+        refuse_stack_edit(self, why)
     }
 
     /// Why typed stack value `text` was refused: not a number, or typed
     /// with a comma (#2182).
     fn stack_not_a_number(&self, text: &str) -> String {
-        let i18n = &self.ui_state.i18n;
-        let not_a_number = t!(i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
-        crate::numeric_field::refusal_words(i18n, text, not_a_number).into_string()
+        stack_not_a_number(self, text)
     }
 
     /// The manager's facts for the board in view, on its PCB tab or its
     /// Layer Stack tab; `None` without one.
     pub(crate) fn layer_stack_facts(&self) -> Option<LayerStackFacts> {
-        #[cfg(test)]
-        FACTS_BUILDS.with(|builds| builds.set(builds.get() + 1));
-        let docs = &self.document_state;
-        let tab = docs.tabs.get(docs.active_tab)?;
-        if !matches!(tab.kind, TabKind::Pcb | TabKind::LayerStack) {
-            return None;
-        }
-        let path = tab.path.clone();
-        let board = docs.pcb_board(&path)?;
-        let stack = shown_stack(board);
-        let i18n = &*self.ui_state.i18n;
-        let names = row_names(i18n, &stack);
-        let panel = &self.interaction_state.pcb_layer_stack;
-        let ours = panel.board.as_deref() == Some(path.as_path());
-        let fab = self.board_fab_tier(&path);
-        let fallback = fab.map_or(VIA_PLATING_MM, |tier| tier.capabilities().via_plating);
-        Some(LayerStackFacts {
-            stored: board.stackup.is_some(),
-            read_only: board.unknown.newer_minor_source.is_some(),
-            selected: panel
-                .selected
-                .filter(|row| ours && *row < stack.layers.len()),
-            drafts: if ours {
-                panel.drafts.clone()
-            } else {
-                BTreeMap::new()
-            },
-            name_draft: panel.name_draft.clone().filter(|_| ours),
-            unit: panel.unit,
-            sub_tab: if ours {
-                panel.sub_tab
-            } else {
-                StackSubTab::default()
-            },
-            drill_pairs: drill_pair_rows(i18n, board, &stack, &names),
-            via_types: via_type_rows(i18n, board, via_plating_mm(board, fab)),
-            has_project: tab.project_id.is_some(),
-            copper_use: copper_use(board, &stack),
-            fab_profile: tab.project_id.and_then(|id| self.fab_profile_name(id)),
-            materials: materials_facts(panel, ours),
-            finish: FinishFacts {
-                finish: stack.shown_finish(),
-                stored: stack.finish.is_some(),
-                draft: panel.finish_draft.clone().filter(|_| ours),
-                plating_draft: panel.plating_draft.clone().filter(|_| ours),
-                plating_fallback_mm: fallback,
-                plating_from_profile: fab.is_some(),
-            },
-            names,
-            stack,
-            board: path,
-        })
+        layer_stack_facts(self)
     }
 
     /// The project's fab profile: a fab tier whose rules are in force, as
@@ -445,37 +184,361 @@ impl Signex {
     /// profile as the cards name it, a tier by its catalog name, a saved
     /// profile by its own. `None` when neither names one.
     fn fab_profile_name(&self, id: ProjectId) -> Option<String> {
-        let project = self.document_state.project_by_id(id)?;
-        self.fab_profile_in_force(&project.data, || {
-            let token = project.data.project_defaults.profile.as_deref()?;
-            let name = match resolve_profile(token, &self.document_state.setup_profiles)? {
-                ProfileRef::BuiltIn(tier) | ProfileRef::Edited { profile: tier, .. } => {
-                    t!(self.ui_state.i18n, profile_name_id(tier)).into_string()
-                }
-                ProfileRef::User(profile) => profile.name.clone(),
-            };
-            Some(name)
-        })
+        fab_profile_name(self, id)
     }
 
     /// The fab tier of the project that owns the board at `path` (#2587):
     /// a built-in tier, as shipped or edited. `None` for a saved profile of
     /// the user's, a project that names none, or no project.
     pub(crate) fn board_fab_tier(&self, path: &Path) -> Option<FabTemplate> {
-        let project = self.owning_project(path)?;
-        let token = project.data.project_defaults.profile.as_deref()?;
-        match resolve_profile(token, &self.document_state.setup_profiles)? {
-            ProfileRef::BuiltIn(tier) | ProfileRef::Edited { profile: tier, .. } => {
-                tier.fab_template()
-            }
-            ProfileRef::User(_) => None,
-        }
+        board_fab_tier(self, path)
     }
 
     /// The via plating of `board`, at `path`, in mm (#2587): its stack's,
     /// else its project's tier's, else the default.
     pub(crate) fn board_via_plating(&self, path: &Path, board: &PcbBoard) -> f64 {
         via_plating_mm(board, self.board_fab_tier(path))
+    }
+}
+
+fn handle_layer_stack(app: &mut Signex, msg: &LayerStackMsg) -> Task<Message> {
+    let typed = app.types_into_shown_stack(msg);
+    let task = match msg {
+        LayerStackMsg::Materials(m) => app.handle_stack_materials(m),
+        LayerStackMsg::Finish(f) => {
+            app.handle_stack_finish(f);
+            Task::none()
+        }
+        LayerStackMsg::ViaTypes(m) => {
+            app.handle_stack_via_types(m);
+            Task::none()
+        }
+        table => {
+            app.handle_stack_table(table);
+            app.read_user_library_when_shown()
+        }
+    };
+    if typed {
+        app.patch_shown_stack_draft();
+    } else {
+        app.document_view.panel_ctx.layer_stack = app.layer_stack_facts();
+    }
+    task
+}
+
+fn types_into_shown_stack(app: &Signex, msg: &LayerStackMsg) -> bool {
+    let (LayerStackMsg::FieldTyped { board, .. } | LayerStackMsg::StackupNameTyped { board, .. }) =
+        msg
+    else {
+        return false;
+    };
+    app.document_view
+        .panel_ctx
+        .layer_stack
+        .as_ref()
+        .is_some_and(|shown| shown.board == *board)
+        && app.interaction_state.pcb_layer_stack.is_for(board)
+}
+
+fn patch_shown_stack_draft(app: &mut Signex) {
+    let panel = &app.interaction_state.pcb_layer_stack;
+    if let Some(facts) = app.document_view.panel_ctx.layer_stack.as_mut() {
+        facts.drafts = panel.drafts.clone();
+        facts.name_draft = panel.name_draft.clone();
+        facts.materials = materials_facts(panel, true);
+    }
+}
+
+fn handle_stack_table(app: &mut Signex, msg: &LayerStackMsg) {
+    use LayerStackMsg as M;
+    match msg {
+        M::RowSelected { board, row } => {
+            let panel = &mut app.interaction_state.pcb_layer_stack;
+            panel.follow(board);
+            panel.selected = (panel.selected != Some(*row)).then_some(*row);
+        }
+        M::FieldTyped {
+            board,
+            row,
+            field,
+            text,
+        } => {
+            let panel = &mut app.interaction_state.pcb_layer_stack;
+            panel.follow(board);
+            panel.drafts.insert((*row, *field), text.clone());
+        }
+        M::FieldSubmitted { board, row, field } => {
+            let panel = &mut app.interaction_state.pcb_layer_stack;
+            let typed = (panel.board.as_deref() == Some(board.as_path()))
+                .then(|| panel.drafts.remove(&(*row, *field)))
+                .flatten();
+            if let Some(text) = typed {
+                app.submit_stack_text(board, *row, *field, &text);
+            }
+        }
+        M::KindPicked { board, row, kind } => {
+            app.edit_layer_stack(
+                board,
+                &StackEdit::SetKind {
+                    row: *row,
+                    kind: *kind,
+                },
+            );
+        }
+        M::LayerAdded { board, kind } => {
+            let below = app.selected_stack_row(board);
+            app.edit_layer_stack(board, &StackEdit::Add { below, kind: *kind });
+        }
+        M::RowRemoved { board } => {
+            if let Some(row) = app.selected_stack_row(board)
+                && app.edit_layer_stack(board, &StackEdit::Remove { row })
+            {
+                app.interaction_state.pcb_layer_stack.selected = None;
+            }
+        }
+        M::RowMoved { board, up } => {
+            if let Some(row) = app.selected_stack_row(board)
+                && app.edit_layer_stack(board, &StackEdit::Move { row, up: *up })
+            {
+                let moved = if *up { row - 1 } else { row + 1 };
+                app.interaction_state.pcb_layer_stack.selected = Some(moved);
+            }
+        }
+        M::StackupNameTyped { board, text } => {
+            let panel = &mut app.interaction_state.pcb_layer_stack;
+            panel.follow(board);
+            panel.name_draft = Some(text.clone());
+        }
+        M::StackupNameSubmitted { board } => {
+            let panel = &mut app.interaction_state.pcb_layer_stack;
+            let typed = (panel.board.as_deref() == Some(board.as_path()))
+                .then(|| panel.name_draft.take())
+                .flatten();
+            if let Some(text) = typed {
+                app.submit_stackup_name(board, &text);
+            }
+        }
+        M::UnitPicked { board, unit } => {
+            let panel = &mut app.interaction_state.pcb_layer_stack;
+            panel.follow(board);
+            panel.unit = *unit;
+            // A typed length was in the old unit.
+            panel
+                .drafts
+                .retain(|(_, field), _| *field != StackField::Thickness);
+            panel.finish_draft = None;
+            panel.plating_draft = None;
+        }
+        M::SubTabPicked { board, tab } => {
+            let panel = &mut app.interaction_state.pcb_layer_stack;
+            panel.follow(board);
+            panel.sub_tab = *tab;
+        }
+        // Routed by `handle_layer_stack`.
+        M::Materials(_) | M::Finish(_) | M::ViaTypes(_) => {}
+    }
+}
+
+fn selected_stack_row(app: &Signex, board: &Path) -> Option<usize> {
+    let panel = &app.interaction_state.pcb_layer_stack;
+    (panel.board.as_deref() == Some(board))
+        .then_some(panel.selected)
+        .flatten()
+}
+
+fn submit_stack_text(app: &mut Signex, board: &Path, row: usize, field: StackField, text: &str) {
+    let number = || parse_bare_number(text);
+    let edit = match field {
+        StackField::Name => Some(StackEdit::SetName {
+            row,
+            text: text.to_string(),
+        }),
+        StackField::Material => Some(StackEdit::SetMaterial {
+            row,
+            text: text.to_string(),
+        }),
+        StackField::Thickness => {
+            let unit = app.interaction_state.pcb_layer_stack.unit;
+            unit.parse_mm(text)
+                .map(|mm| StackEdit::SetThickness { row, mm })
+        }
+        StackField::DielectricConstant => {
+            number().map(|value| StackEdit::SetDielectricConstant { row, value })
+        }
+        StackField::CopperWeight => number().map(|oz| StackEdit::SetCopperWeight { row, oz }),
+        StackField::LossTangent => number().map(|value| StackEdit::SetLossTangent { row, value }),
+    };
+    match edit {
+        Some(edit) => {
+            app.edit_layer_stack(board, &edit);
+        }
+        None => {
+            app.refuse_stack_edit(app.stack_not_a_number(text));
+        }
+    }
+}
+
+fn submit_stackup_name(app: &mut Signex, board: &Path, text: &str) {
+    let name = clean_stack_name(text);
+    let current = app
+        .document_state
+        .pcb_board(board)
+        .and_then(|b| b.stackup.as_ref())
+        .and_then(|stack| stack.name.clone());
+    if name == current {
+        return;
+    }
+    let label = t!(app.ui_state.i18n, ids::PCB_STACK_EDIT).into_string();
+    let command = BoardCommand::SetStackupName { name };
+    if let Err(why) = app.run_board_step(board, vec![command], &label) {
+        app.refuse_stack_edit(why);
+    }
+}
+
+fn edit_layer_stack(app: &mut Signex, board: &Path, edit: &StackEdit) -> bool {
+    let Some(current) = app.document_state.pcb_board(board).map(shown_stack) else {
+        return false;
+    };
+    let stack = match edit_stack(&current, edit) {
+        Ok(stack) => stack,
+        Err(refusal) => {
+            app.refuse_stack_edit(refusal.to_string());
+            return false;
+        }
+    };
+    match app.apply_layer_stack(board, stack) {
+        Ok(_) => true,
+        Err(why) => {
+            app.refuse_stack_edit(why);
+            false
+        }
+    }
+}
+
+fn apply_layer_stack(
+    app: &mut Signex,
+    path: &Path,
+    stack: LayerStack,
+) -> Result<LayerStack, String> {
+    let label = t!(app.ui_state.i18n, ids::PCB_STACK_EDIT).into_string();
+    let command = BoardCommand::SetLayerStack {
+        stack: Box::new(stack),
+    };
+    app.run_board_step(path, vec![command], &label)?;
+    app.document_state
+        .pcb_board(path)
+        .and_then(|b| b.stackup.clone())
+        .ok_or_else(|| label.clone())
+}
+
+fn run_board_step(
+    app: &mut Signex,
+    path: &Path,
+    commands: Vec<BoardCommand>,
+    label: &str,
+) -> Result<(), String> {
+    let i18n = &app.ui_state.i18n;
+    let Some(engine) = app.document_state.board_engine(path) else {
+        return Err(t!(i18n, ids::PCB_PRIM_BOARD_GONE, "what" => label.to_string()).into_string());
+    };
+    if engine.board().unknown.newer_minor_source.is_some() {
+        return Err(t!(i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+    }
+    let step = CheckedStep {
+        label,
+        expected_revision: engine.revision(),
+    };
+    app.execute_board_commands(path, commands, Some(step))
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+fn refuse_stack_edit(app: &Signex, why: String) {
+    let line = t!(app.ui_state.i18n, ids::PCB_STACK_REFUSED, "why" => why);
+    crate::diagnostics::log_warning(line.into_string());
+}
+
+fn stack_not_a_number(app: &Signex, text: &str) -> String {
+    let i18n = &app.ui_state.i18n;
+    let not_a_number = t!(i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
+    crate::numeric_field::refusal_words(i18n, text, not_a_number).into_string()
+}
+
+fn layer_stack_facts(app: &Signex) -> Option<LayerStackFacts> {
+    #[cfg(test)]
+    FACTS_BUILDS.with(|builds| builds.set(builds.get() + 1));
+    let docs = &app.document_state;
+    let tab = docs.tabs.get(docs.active_tab)?;
+    if !matches!(tab.kind, TabKind::Pcb | TabKind::LayerStack) {
+        return None;
+    }
+    let path = tab.path.clone();
+    let board = docs.pcb_board(&path)?;
+    let stack = shown_stack(board);
+    let i18n = &*app.ui_state.i18n;
+    let names = row_names(i18n, &stack);
+    let panel = &app.interaction_state.pcb_layer_stack;
+    let ours = panel.board.as_deref() == Some(path.as_path());
+    let fab = app.board_fab_tier(&path);
+    let fallback = fab.map_or(VIA_PLATING_MM, |tier| tier.capabilities().via_plating);
+    Some(LayerStackFacts {
+        stored: board.stackup.is_some(),
+        read_only: board.unknown.newer_minor_source.is_some(),
+        selected: panel
+            .selected
+            .filter(|row| ours && *row < stack.layers.len()),
+        drafts: if ours {
+            panel.drafts.clone()
+        } else {
+            BTreeMap::new()
+        },
+        name_draft: panel.name_draft.clone().filter(|_| ours),
+        unit: panel.unit,
+        sub_tab: if ours {
+            panel.sub_tab
+        } else {
+            StackSubTab::default()
+        },
+        drill_pairs: drill_pair_rows(i18n, board, &stack, &names),
+        via_types: via_type_rows(i18n, board, via_plating_mm(board, fab)),
+        has_project: tab.project_id.is_some(),
+        copper_use: copper_use(board, &stack),
+        fab_profile: tab.project_id.and_then(|id| app.fab_profile_name(id)),
+        materials: materials_facts(panel, ours),
+        finish: FinishFacts {
+            finish: stack.shown_finish(),
+            stored: stack.finish.is_some(),
+            draft: panel.finish_draft.clone().filter(|_| ours),
+            plating_draft: panel.plating_draft.clone().filter(|_| ours),
+            plating_fallback_mm: fallback,
+            plating_from_profile: fab.is_some(),
+        },
+        names,
+        stack,
+        board: path,
+    })
+}
+
+fn fab_profile_name(app: &Signex, id: ProjectId) -> Option<String> {
+    let project = app.document_state.project_by_id(id)?;
+    app.fab_profile_in_force(&project.data, || {
+        let token = project.data.project_defaults.profile.as_deref()?;
+        let name = match resolve_profile(token, &app.document_state.setup_profiles)? {
+            ProfileRef::BuiltIn(tier) | ProfileRef::Edited { profile: tier, .. } => {
+                t!(app.ui_state.i18n, profile_name_id(tier)).into_string()
+            }
+            ProfileRef::User(profile) => profile.name.clone(),
+        };
+        Some(name)
+    })
+}
+
+fn board_fab_tier(app: &Signex, path: &Path) -> Option<FabTemplate> {
+    let project = app.owning_project(path)?;
+    let token = project.data.project_defaults.profile.as_deref()?;
+    match resolve_profile(token, &app.document_state.setup_profiles)? {
+        ProfileRef::BuiltIn(tier) | ProfileRef::Edited { profile: tier, .. } => tier.fab_template(),
+        ProfileRef::User(_) => None,
     }
 }
 

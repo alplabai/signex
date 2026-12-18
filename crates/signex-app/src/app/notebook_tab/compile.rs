@@ -285,85 +285,13 @@ impl Signex {
     /// against (each part under its instance designator, #3019): what Mark
     /// still valid in the margin lane writes.
     pub(crate) fn notebook_design_values(&self, id: ProjectId) -> DesignValues {
-        self.ui_state
-            .notebook_tabs
-            .get(&id)
-            .and_then(|tab| tab.compile.lane())
-            .map(|lane| lane.values.clone())
-            .unwrap_or_default()
+        notebook_design_values(self, id)
     }
 
     /// Compile `id`'s notebook as typed, or note that one is owed when a
     /// compile is running.
     pub(crate) fn request_notebook_compile(&mut self, id: ProjectId) -> Task<Message> {
-        let colours = page_colours(&self.document_view.panel_ctx.tokens);
-        let design = self.document_state.project_by_id(id).and_then(|project| {
-            crate::app::notebook_measurements::DesignInputs::of(
-                project,
-                crate::app::project_sheets::open_sheets_snapshot(&self.document_state),
-            )
-        });
-        let stale: Vec<String> = self
-            .notebook_references_report(id)
-            .map(|report| report.stale().map(|r| r.reference.name()).collect())
-            .unwrap_or_default();
-        let project_dir = self
-            .document_state
-            .project_by_id(id)
-            .map(|project| project.dir().to_path_buf());
-        let runtime = self.ui_state.notebook_tabs.cells.runtime.status();
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return Task::none();
-        };
-        let Some(text) = &tab.text else {
-            return Task::none();
-        };
-        // A compile stopped at its limit still spinning holds the next one
-        // too, so edits do not pile up threads (#3080).
-        if tab.compile.running.is_some() || tab.compile.overdue_running() {
-            tab.compile.owed = true;
-            return Task::none();
-        }
-        let follow = if tab.preview.held {
-            None
-        } else {
-            super::page_map::cursor_spot(doc, tab)
-        };
-        let job = CompileJob {
-            generation: text.generation,
-            sources: doc.compile_sources(),
-            folder: doc
-                .path
-                .parent()
-                .map_or_else(PathBuf::new, std::path::Path::to_path_buf),
-            design,
-            timeline: tab.timeline.clone(),
-            page: tab.page,
-            follow,
-            scale: tab.preview.zoom.render_pixels_per_pt(),
-            stale,
-            colours,
-            thumbnails: tab.panel == super::SidePanel::Pages,
-            cells: project_dir.map(|project_dir| crate::app::notebook_cells::CellsInput {
-                project_dir,
-                runtime,
-                last_run: tab.cells.last_run.clone(),
-                waiting: tab.cells.asking.is_some(),
-                refused: tab.cells.refused,
-            }),
-            timing: tab.timing.cache.clone(),
-        };
-        tab.compile.running = Some(job.generation);
-        tab.compile.owed = false;
-        let generation = job.generation;
-        let compiled = Task::perform(run_compile(move || job.run(), generation), move |outcome| {
-            Message::from(NotebookMsg::Compiled {
-                project_id: id,
-                outcome: Arc::new(outcome),
-            })
-        });
-        // The status bar names the runtime: look at it once.
-        Task::batch([compiled, self.check_cells_runtime_once()])
+        request_notebook_compile(self, id)
     }
 
     /// A compile landed: keep it, show its page when it gave pages, and run
@@ -378,80 +306,18 @@ impl Signex {
         id: ProjectId,
         outcome: Arc<CompileOutcome>,
     ) -> Task<Message> {
-        log_panicked_compile(&outcome);
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        if tab.compile.running != Some(outcome.generation) {
-            return Task::none();
-        }
-        let overdue = (outcome.overdue.clone()).filter(OverdueCompile::is_running);
-        land(tab, outcome);
-        let next = if tab.compile.owed {
-            self.request_notebook_compile(id)
-        } else {
-            self.open_failing_measurements_in_tab(id)
-        };
-        match overdue {
-            Some(thread) => Task::batch([overdue_compile_ended(id, &thread), next]),
-            None => next,
-        }
+        notebook_compiled(self, id, outcome)
     }
 
     /// The thread of a compile stopped at its limit ended: run the compile
     /// an edit owed meanwhile (#3080).
     pub(super) fn notebook_overdue_compile_ended(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        if tab.compile.overdue_running() {
-            return Task::none();
-        }
-        tab.compile.overdue = None;
-        if tab.compile.owed && tab.compile.running.is_none() {
-            return self.request_notebook_compile(id);
-        }
-        Task::none()
+        notebook_overdue_compile_ended(self, id)
     }
 
     /// Draw page `page` of the last good compile for the preview.
     pub(super) fn draw_notebook_page(&mut self, id: ProjectId, page: usize) -> Task<Message> {
-        let colours = page_colours(&self.document_view.panel_ctx.tokens);
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        let Some(good) = tab.compile.last_good.clone() else {
-            return Task::none();
-        };
-        let Some(notebook) = good.notebook.clone() else {
-            return Task::none();
-        };
-        let page = page.min(notebook.page_count().saturating_sub(1));
-        tab.page = page;
-        tab.count_card_on_page();
-        let generation = good.generation;
-        let scale = tab.preview.zoom.render_pixels_per_pt();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    notebook
-                        .render_page(page, scale)
-                        .map(|drawn| colours.apply(&drawn))
-                })
-                .await
-                .ok()
-                .flatten()
-            },
-            move |drawn| match drawn {
-                Some(image) => Message::from(NotebookMsg::PageDrawn {
-                    project_id: id,
-                    generation,
-                    page,
-                    image: Arc::new(image),
-                }),
-                None => Message::noop(),
-            },
-        )
+        draw_notebook_page(self, id, page)
     }
 
     /// A page drawn after a page change: shown when it is still of the last
@@ -463,21 +329,189 @@ impl Signex {
         page: usize,
         image: &PageImage,
     ) {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return;
-        };
-        let current = tab
-            .compile
-            .last_good
-            .as_ref()
-            .is_some_and(|good| good.generation == generation);
-        if current && tab.page == page {
-            tab.compile.shown = Some(ShownPage {
+        notebook_page_drawn(self, id, generation, page, image)
+    }
+}
+
+fn notebook_design_values(app: &Signex, id: ProjectId) -> DesignValues {
+    app.ui_state
+        .notebook_tabs
+        .get(&id)
+        .and_then(|tab| tab.compile.lane())
+        .map(|lane| lane.values.clone())
+        .unwrap_or_default()
+}
+
+fn request_notebook_compile(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let colours = page_colours(&app.document_view.panel_ctx.tokens);
+    let design = app.document_state.project_by_id(id).and_then(|project| {
+        crate::app::notebook_measurements::DesignInputs::of(
+            project,
+            crate::app::project_sheets::open_sheets_snapshot(&app.document_state),
+        )
+    });
+    let stale: Vec<String> = app
+        .notebook_references_report(id)
+        .map(|report| report.stale().map(|r| r.reference.name()).collect())
+        .unwrap_or_default();
+    let project_dir = app
+        .document_state
+        .project_by_id(id)
+        .map(|project| project.dir().to_path_buf());
+    let runtime = app.ui_state.notebook_tabs.cells.runtime.status();
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
+    };
+    let Some(text) = &tab.text else {
+        return Task::none();
+    };
+    // A compile stopped at its limit still spinning holds the next one
+    // too, so edits do not pile up threads (#3080).
+    if tab.compile.running.is_some() || tab.compile.overdue_running() {
+        tab.compile.owed = true;
+        return Task::none();
+    }
+    let follow = if tab.preview.held {
+        None
+    } else {
+        super::page_map::cursor_spot(doc, tab)
+    };
+    let job = CompileJob {
+        generation: text.generation,
+        sources: doc.compile_sources(),
+        folder: doc
+            .path
+            .parent()
+            .map_or_else(PathBuf::new, std::path::Path::to_path_buf),
+        design,
+        timeline: tab.timeline.clone(),
+        page: tab.page,
+        follow,
+        scale: tab.preview.zoom.render_pixels_per_pt(),
+        stale,
+        colours,
+        thumbnails: tab.panel == super::SidePanel::Pages,
+        cells: project_dir.map(|project_dir| crate::app::notebook_cells::CellsInput {
+            project_dir,
+            runtime,
+            last_run: tab.cells.last_run.clone(),
+            waiting: tab.cells.asking.is_some(),
+            refused: tab.cells.refused,
+        }),
+        timing: tab.timing.cache.clone(),
+    };
+    tab.compile.running = Some(job.generation);
+    tab.compile.owed = false;
+    let generation = job.generation;
+    let compiled = Task::perform(run_compile(move || job.run(), generation), move |outcome| {
+        Message::from(NotebookMsg::Compiled {
+            project_id: id,
+            outcome: Arc::new(outcome),
+        })
+    });
+    // The status bar names the runtime: look at it once.
+    Task::batch([compiled, app.check_cells_runtime_once()])
+}
+
+fn notebook_compiled(
+    app: &mut Signex,
+    id: ProjectId,
+    outcome: Arc<CompileOutcome>,
+) -> Task<Message> {
+    log_panicked_compile(&outcome);
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    if tab.compile.running != Some(outcome.generation) {
+        return Task::none();
+    }
+    let overdue = (outcome.overdue.clone()).filter(OverdueCompile::is_running);
+    land(tab, outcome);
+    let next = if tab.compile.owed {
+        app.request_notebook_compile(id)
+    } else {
+        app.open_failing_measurements_in_tab(id)
+    };
+    match overdue {
+        Some(thread) => Task::batch([overdue_compile_ended(id, &thread), next]),
+        None => next,
+    }
+}
+
+fn notebook_overdue_compile_ended(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    if tab.compile.overdue_running() {
+        return Task::none();
+    }
+    tab.compile.overdue = None;
+    if tab.compile.owed && tab.compile.running.is_none() {
+        return app.request_notebook_compile(id);
+    }
+    Task::none()
+}
+
+fn draw_notebook_page(app: &mut Signex, id: ProjectId, page: usize) -> Task<Message> {
+    let colours = page_colours(&app.document_view.panel_ctx.tokens);
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    let Some(good) = tab.compile.last_good.clone() else {
+        return Task::none();
+    };
+    let Some(notebook) = good.notebook.clone() else {
+        return Task::none();
+    };
+    let page = page.min(notebook.page_count().saturating_sub(1));
+    tab.page = page;
+    tab.count_card_on_page();
+    let generation = good.generation;
+    let scale = tab.preview.zoom.render_pixels_per_pt();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                notebook
+                    .render_page(page, scale)
+                    .map(|drawn| colours.apply(&drawn))
+            })
+            .await
+            .ok()
+            .flatten()
+        },
+        move |drawn| match drawn {
+            Some(image) => Message::from(NotebookMsg::PageDrawn {
+                project_id: id,
+                generation,
                 page,
-                handle: handle(image),
-                pixels: (image.width, image.height),
-            });
-        }
+                image: Arc::new(image),
+            }),
+            None => Message::noop(),
+        },
+    )
+}
+
+fn notebook_page_drawn(
+    app: &mut Signex,
+    id: ProjectId,
+    generation: u64,
+    page: usize,
+    image: &PageImage,
+) {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return;
+    };
+    let current = tab
+        .compile
+        .last_good
+        .as_ref()
+        .is_some_and(|good| good.generation == generation);
+    if current && tab.page == page {
+        tab.compile.shown = Some(ShownPage {
+            page,
+            handle: handle(image),
+            pixels: (image.width, image.height),
+        });
     }
 }
 

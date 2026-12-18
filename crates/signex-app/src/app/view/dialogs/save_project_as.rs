@@ -25,84 +25,95 @@ fn sa(msg: SaveProjectAsMsg) -> Message {
 
 impl Signex {
     pub(in crate::app::view) fn save_project_as_overlay(&self) -> Option<Element<'_, Message>> {
-        let state = self.ui_state.save_project_as.as_deref()?;
-        Some(self.wrap_centred_dialog(self.view_save_project_as_card(state), SIZE))
+        save_project_as_overlay(self)
     }
 
     fn view_save_project_as_card<'a>(
         &'a self,
         state: &'a SaveProjectAsState,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let saving = state.saving.is_some();
-        let cancel = (!saving).then(|| sa(SaveProjectAsMsg::CancelRequested));
-        let header = super::header::graphite_header_closing(
-            t!(i18n, ids::DIALOG_SAVE_PROJECT_AS_TITLE).into_string(),
-            Some(
-                t!(
-                    i18n,
-                    ids::DIALOG_SAVE_PROJECT_AS_SUBTITLE,
-                    "project" => state.project_name.as_str()
-                )
-                .into_string(),
-            ),
-            None,
-            cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
-        let body = container(fields(state, i18n, tokens))
-            .padding([SP.xl, SP.xl + SP.m])
-            .width(Length::Fill)
-            .height(Length::Fill);
-        // Once the dialog names keys the copy cannot keep, the primary button
-        // agrees to go without them; until then nothing is written.
-        let (save_label, save_msg) = if saving {
-            (
-                ids::DIALOG_SAVE_PROJECT_AS_SAVING,
-                SaveProjectAsMsg::SubmitRequested,
-            )
-        } else if state.not_kept.is_some() {
-            (
-                ids::DIALOG_SAVE_PROJECT_AS_SAVE_WITHOUT,
-                SaveProjectAsMsg::KeysNotKeptAccepted,
-            )
-        } else {
-            (
-                ids::DIALOG_SAVE_PROJECT_AS_SAVE,
-                SaveProjectAsMsg::SubmitRequested,
-            )
-        };
-        let action = |kind, label: signex_i18n::Localized, on_press| FooterAction {
-            kind,
-            label: label.into(),
-            on_press,
-            icon: None,
-        };
-        let footer = crate::kit::dialog_footer(
-            tokens,
-            vec![
-                action(
-                    FooterKind::Cancel,
-                    t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                    cancel,
-                ),
-                action(
-                    FooterKind::Primary,
-                    t!(i18n, save_label),
-                    state.can_save().then(|| sa(save_msg)),
-                ),
-            ],
-            None,
-        );
-        let width = super::widgets::modal_card_width(self.ui_state.window_size, SIZE.0);
-        container(column![header, body, footer].width(Length::Fixed(width)))
-            .height(Length::Fixed(SIZE.1))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+        view_save_project_as_card(self, state)
     }
+}
+
+fn save_project_as_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let state = app.ui_state.save_project_as.as_deref()?;
+    Some(app.wrap_centred_dialog(app.view_save_project_as_card(state), SIZE))
+}
+
+fn view_save_project_as_card<'a>(
+    app: &'a Signex,
+    state: &'a SaveProjectAsState,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let saving = state.saving.is_some();
+    let cancel = (!saving).then(|| sa(SaveProjectAsMsg::CancelRequested));
+    let header = super::header::graphite_header_closing(
+        t!(i18n, ids::DIALOG_SAVE_PROJECT_AS_TITLE).into_string(),
+        Some(
+            t!(
+                i18n,
+                ids::DIALOG_SAVE_PROJECT_AS_SUBTITLE,
+                "project" => state.project_name.as_str()
+            )
+            .into_string(),
+        ),
+        None,
+        cancel.clone(),
+        super::header::DIALOG_HEADER_H,
+        tokens,
+    );
+    let body = container(fields(state, i18n, tokens))
+        .padding([SP.xl, SP.xl + SP.m])
+        .width(Length::Fill)
+        .height(Length::Fill);
+    // Once the dialog names keys the copy cannot keep, the primary button
+    // agrees to go without them; until then nothing is written.
+    let (save_label, save_msg) = if saving {
+        (
+            ids::DIALOG_SAVE_PROJECT_AS_SAVING,
+            SaveProjectAsMsg::SubmitRequested,
+        )
+    } else if state.not_kept.is_some() {
+        (
+            ids::DIALOG_SAVE_PROJECT_AS_SAVE_WITHOUT,
+            SaveProjectAsMsg::KeysNotKeptAccepted,
+        )
+    } else {
+        (
+            ids::DIALOG_SAVE_PROJECT_AS_SAVE,
+            SaveProjectAsMsg::SubmitRequested,
+        )
+    };
+    let action = |kind, label: signex_i18n::Localized, on_press| FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+        icon: None,
+    };
+    let footer = crate::kit::dialog_footer(
+        tokens,
+        vec![
+            action(
+                FooterKind::Cancel,
+                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
+                cancel,
+            ),
+            action(
+                FooterKind::Primary,
+                t!(i18n, save_label),
+                state.can_save().then(|| sa(save_msg)),
+            ),
+        ],
+        None,
+    );
+    let width = super::widgets::modal_card_width(app.ui_state.window_size, SIZE.0);
+    container(column![header, body, footer].width(Length::Fixed(width)))
+        .height(Length::Fixed(SIZE.1))
+        .style(crate::styles::modal_card(tokens))
+        .clip(true)
+        .boxed()
 }
 
 fn caption<'a>(i18n: &I18n, id: MessageId, tokens: &ThemeTokens) -> Element<'a, Message> {

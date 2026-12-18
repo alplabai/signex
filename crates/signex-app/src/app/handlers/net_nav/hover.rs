@@ -49,10 +49,7 @@ impl Signex {
     /// The hover card shows only with the preference on and nothing being
     /// placed, dragged or edited in place.
     fn net_hover_allowed(&self) -> bool {
-        self.ui_state.net_hover_enabled
-            && self.interaction_state.editing_text.is_none()
-            && self.interaction_state.current_tool == crate::app::Tool::Select
-            && self.interaction_state.placement.is_none()
+        net_hover_allowed(self)
     }
 
     /// The dwell timer fired: answer for the candidate once its dwell is up.
@@ -137,23 +134,7 @@ impl Signex {
         sheet: &std::path::Path,
         item: &SelectedItem,
     ) -> Option<HoveredDirective> {
-        if item.kind != SelectedKind::Directive {
-            return None;
-        }
-        let doc = self.document_state.engines.get(sheet)?.document();
-        let directive = doc.directives.iter().find(|d| d.uuid() == item.uuid)?;
-        if directive.region().is_some() {
-            return None;
-        }
-        let wire = signex_net::wire_at_point(doc, &directive.anchor())?;
-        let pair = matches!(directive, SchDirective::DiffPair { .. })
-            .then(|| self.directive_pair(sheet, doc, directive.uuid()))
-            .flatten();
-        Some(HoveredDirective {
-            wire: SelectedItem::new(wire, SelectedKind::Wire),
-            directive: directive.clone(),
-            pair,
-        })
+        hovered_directive(self, sheet, item)
     }
 
     /// The pair the netlist of `doc` makes from directive `id`, under the
@@ -165,21 +146,65 @@ impl Signex {
         doc: &signex_types::schematic::SchematicSheet,
         id: uuid::Uuid,
     ) -> Option<signex_net::DiffPair> {
-        let classes = (self.document_state.document_project(sheet))
-            .map(|project| project.data.schematic_design.diff_pair_classes.clone())
-            .unwrap_or_default();
-        let netlist = signex_net::build_netlist(doc);
-        signex_net::diff_pairs_with_classes(doc, &netlist, &classes)
-            .into_iter()
-            .find(|pair| pair.directive == id)
+        directive_pair(self, sheet, doc, id)
     }
 
     /// The dwell is answered: show `card`, or nothing, and stop the timer.
     fn settle_hover(&mut self, card: Option<HoverCard>) {
-        let hover = &mut self.document_view.net_nav.hover;
-        if let Some(candidate) = hover.candidate.as_mut() {
-            candidate.settled = true;
-        }
-        hover.card = card;
+        settle_hover(self, card)
     }
+}
+
+fn net_hover_allowed(app: &Signex) -> bool {
+    app.ui_state.net_hover_enabled
+        && app.interaction_state.editing_text.is_none()
+        && app.interaction_state.current_tool == crate::app::Tool::Select
+        && app.interaction_state.placement.is_none()
+}
+
+fn hovered_directive(
+    app: &Signex,
+    sheet: &std::path::Path,
+    item: &SelectedItem,
+) -> Option<HoveredDirective> {
+    if item.kind != SelectedKind::Directive {
+        return None;
+    }
+    let doc = app.document_state.engines.get(sheet)?.document();
+    let directive = doc.directives.iter().find(|d| d.uuid() == item.uuid)?;
+    if directive.region().is_some() {
+        return None;
+    }
+    let wire = signex_net::wire_at_point(doc, &directive.anchor())?;
+    let pair = matches!(directive, SchDirective::DiffPair { .. })
+        .then(|| app.directive_pair(sheet, doc, directive.uuid()))
+        .flatten();
+    Some(HoveredDirective {
+        wire: SelectedItem::new(wire, SelectedKind::Wire),
+        directive: directive.clone(),
+        pair,
+    })
+}
+
+fn directive_pair(
+    app: &Signex,
+    sheet: &std::path::Path,
+    doc: &signex_types::schematic::SchematicSheet,
+    id: uuid::Uuid,
+) -> Option<signex_net::DiffPair> {
+    let classes = (app.document_state.document_project(sheet))
+        .map(|project| project.data.schematic_design.diff_pair_classes.clone())
+        .unwrap_or_default();
+    let netlist = signex_net::build_netlist(doc);
+    signex_net::diff_pairs_with_classes(doc, &netlist, &classes)
+        .into_iter()
+        .find(|pair| pair.directive == id)
+}
+
+fn settle_hover(app: &mut Signex, card: Option<HoverCard>) {
+    let hover = &mut app.document_view.net_nav.hover;
+    if let Some(candidate) = hover.candidate.as_mut() {
+        candidate.settled = true;
+    }
+    hover.card = card;
 }

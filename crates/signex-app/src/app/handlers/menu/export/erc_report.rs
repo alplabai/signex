@@ -96,87 +96,27 @@ impl Signex {
     /// ERC has run when the per-sheet cache has an entry (a clean sheet is an
     /// entry with no violations); an empty cache means it never has.
     fn erc_has_been_run(&self) -> bool {
-        !self.document_state.erc.violations_by_path.is_empty()
+        erc_has_been_run(self)
     }
 
     /// The Messages panel's rows, or `None` when ERC has never been run.
     fn erc_report_rows(&self) -> Option<Vec<ErcReportRow>> {
-        let project_dir = self
-            .document_state
-            .active_document_project()
-            .map(|p| p.dir().to_path_buf());
-        self.erc_has_been_run().then(|| {
-            self.build_erc_diagnostic_entries()
-                .iter()
-                .map(|e| report_row(e, project_dir.as_deref()))
-                .collect()
-        })
+        erc_report_rows(self)
     }
 
     /// The report's content: the cached rows, and the rule set the newest run
     /// used so the header can name the profile and hash (#1085).
     pub(crate) fn erc_report_options(&self, format: ErcReportFormat) -> ErcReportOptions {
-        ErcReportOptions {
-            format,
-            violations: self.erc_report_rows(),
-            rule_set: self.document_state.erc.rule_set.clone(),
-            results_stale: self.erc_results_stale(),
-            waivers: run_facts::waivers(
-                self.document_state
-                    .active_document_project()
-                    .and_then(|p| p.data.rules.as_ref()),
-                &self.document_state.erc.waived_findings,
-                &self.document_state.erc.lapsed_waivers,
-                &self.document_state.erc.waived_hidden,
-            ),
-            ..ErcReportOptions::default()
-        }
+        erc_report_options(self, format)
     }
 
     fn refuse_erc_report_before_run(&mut self) {
-        // The menu path nests as a message, so the card renders it in the view.
-        self.refuse_export(
-            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_ERC_REPORT_NOT_RUN)
-                .arg("menu", crate::menu_bar::erc_menu_path()),
-        );
+        refuse_erc_report_before_run(self)
     }
 
     /// Menu entry: refuse if ERC never ran, otherwise ask where to save.
     pub(crate) fn handle_erc_report_requested(&mut self) -> Task<Message> {
-        let anchor = self.document_state.active_path.clone();
-        self.commit_drafts_in_scope_of(anchor.as_deref());
-        if !self.erc_has_been_run() {
-            self.refuse_erc_report_before_run();
-            return Task::none();
-        }
-        let target = self.save_target(None);
-        let picker = self.ui_state.io.picker.clone();
-        let i18n = self.ui_state.i18n.clone();
-        let file_name = target.file_name("erc-report", "-erc-report", "html");
-        Task::perform(
-            async move {
-                use signex_i18n::ids;
-                target
-                    .dialog(
-                        picker
-                            .dialog()
-                            .title_in(&i18n, ids::FILE_DIALOG_EXPORT_ERC_REPORT),
-                    )
-                    .await
-                    .filter_in(&i18n, ids::FILE_FILTER_HTML_EXT, &["html", "htm"])
-                    .filter_in(&i18n, ids::FILE_FILTER_PDF_EXT, &["pdf"])
-                    .filter_in(&i18n, ids::FILE_FILTER_JSON_EXT, &["json"])
-                    .filter_in(&i18n, ids::FILE_FILTER_CSV_EXT, &["csv"])
-                    .filter_in(&i18n, ids::FILE_FILTER_TEXT_EXT, &["txt"])
-                    .set_file_name(file_name)
-                    .save_file()
-                    .await
-            },
-            |path| match path {
-                Some(path) => Message::Export(ExportMsg::ErcReportPathChosen(Ok(path))),
-                None => Message::noop(),
-            },
-        )
+        handle_erc_report_requested(self)
     }
 
     /// The user picked a path: format the cached rows and write them off the
@@ -185,35 +125,122 @@ impl Signex {
         &mut self,
         result: Result<PathBuf, String>,
     ) -> Task<Message> {
-        let path = match result {
-            Ok(p) => p,
-            Err(e) => {
-                log::info!("ERC report export cancelled: {e}");
-                return Task::none();
-            }
-        };
-        // Before formatting, so a moving project gets that reason.
-        if self.refuse_with_notice_while_project_moves(
-            &path,
-            "export to",
-            crate::app::state::ErrorNotice::export,
-        ) {
-            return Task::none();
-        }
-        // Checked here, not left to the exporter, so the refusal shows now
-        // rather than as a failed write.
-        if !self.erc_has_been_run() {
-            self.refuse_erc_report_before_run();
-            return Task::none();
-        }
-        let opts = self.erc_report_options(ErcReportFormat::from_output_path(&path));
-        if opts.results_stale {
-            crate::diagnostics::log_warning(
-                "The ERC report is written from results that may be out of date: the sheet changed after the last run. Run ERC again for a current report.",
-            );
-        }
-        // Held like any export write, so a folder rename waits for it.
-        self.begin_project_write(&path);
-        export_erc_report_task(opts, path)
+        handle_erc_report_path_chosen(self, result)
     }
+}
+
+fn erc_has_been_run(app: &Signex) -> bool {
+    !app.document_state.erc.violations_by_path.is_empty()
+}
+
+fn erc_report_rows(app: &Signex) -> Option<Vec<ErcReportRow>> {
+    let project_dir = app
+        .document_state
+        .active_document_project()
+        .map(|p| p.dir().to_path_buf());
+    app.erc_has_been_run().then(|| {
+        app.build_erc_diagnostic_entries()
+            .iter()
+            .map(|e| report_row(e, project_dir.as_deref()))
+            .collect()
+    })
+}
+
+fn erc_report_options(app: &Signex, format: ErcReportFormat) -> ErcReportOptions {
+    ErcReportOptions {
+        format,
+        violations: app.erc_report_rows(),
+        rule_set: app.document_state.erc.rule_set.clone(),
+        results_stale: app.erc_results_stale(),
+        waivers: run_facts::waivers(
+            app.document_state
+                .active_document_project()
+                .and_then(|p| p.data.rules.as_ref()),
+            &app.document_state.erc.waived_findings,
+            &app.document_state.erc.lapsed_waivers,
+            &app.document_state.erc.waived_hidden,
+        ),
+        ..ErcReportOptions::default()
+    }
+}
+
+fn refuse_erc_report_before_run(app: &mut Signex) {
+    // The menu path nests as a message, so the card renders it in the view.
+    app.refuse_export(
+        signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_ERC_REPORT_NOT_RUN)
+            .arg("menu", crate::menu_bar::erc_menu_path()),
+    );
+}
+
+fn handle_erc_report_requested(app: &mut Signex) -> Task<Message> {
+    let anchor = app.document_state.active_path.clone();
+    app.commit_drafts_in_scope_of(anchor.as_deref());
+    if !app.erc_has_been_run() {
+        app.refuse_erc_report_before_run();
+        return Task::none();
+    }
+    let target = app.save_target(None);
+    let picker = app.ui_state.io.picker.clone();
+    let i18n = app.ui_state.i18n.clone();
+    let file_name = target.file_name("erc-report", "-erc-report", "html");
+    Task::perform(
+        async move {
+            use signex_i18n::ids;
+            target
+                .dialog(
+                    picker
+                        .dialog()
+                        .title_in(&i18n, ids::FILE_DIALOG_EXPORT_ERC_REPORT),
+                )
+                .await
+                .filter_in(&i18n, ids::FILE_FILTER_HTML_EXT, &["html", "htm"])
+                .filter_in(&i18n, ids::FILE_FILTER_PDF_EXT, &["pdf"])
+                .filter_in(&i18n, ids::FILE_FILTER_JSON_EXT, &["json"])
+                .filter_in(&i18n, ids::FILE_FILTER_CSV_EXT, &["csv"])
+                .filter_in(&i18n, ids::FILE_FILTER_TEXT_EXT, &["txt"])
+                .set_file_name(file_name)
+                .save_file()
+                .await
+        },
+        |path| match path {
+            Some(path) => Message::Export(ExportMsg::ErcReportPathChosen(Ok(path))),
+            None => Message::noop(),
+        },
+    )
+}
+
+fn handle_erc_report_path_chosen(
+    app: &mut Signex,
+    result: Result<PathBuf, String>,
+) -> Task<Message> {
+    let path = match result {
+        Ok(p) => p,
+        Err(e) => {
+            log::info!("ERC report export cancelled: {e}");
+            return Task::none();
+        }
+    };
+    // Before formatting, so a moving project gets that reason.
+    if app.refuse_with_notice_while_project_moves(
+        &path,
+        "export to",
+        crate::app::state::ErrorNotice::export,
+    ) {
+        return Task::none();
+    }
+    // Checked here, not left to the exporter, so the refusal shows now
+    // rather than as a failed write.
+    if !app.erc_has_been_run() {
+        app.refuse_erc_report_before_run();
+        return Task::none();
+    }
+    let opts = app.erc_report_options(ErcReportFormat::from_output_path(&path));
+    if opts.results_stale {
+        crate::diagnostics::log_warning(
+            "The ERC report is written from results that may be out of date: the sheet changed after the last run. Run ERC again for a current report.",
+        );
+    }
+    // Held like any export write, so a folder rename waits for it.
+    app.begin_project_write(&path);
+    export_erc_report_task(opts, path)
 }

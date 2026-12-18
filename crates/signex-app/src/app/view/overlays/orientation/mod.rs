@@ -117,27 +117,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<ViewOrientation> {
-        if self.ui_state.main_window_id != Some(window_id) {
-            return None;
-        }
-        if self.has_active_pcb() {
-            if self.board_3d_in_view().is_some() || self.board_sketch_in_view().is_some() {
-                return None;
-            }
-            let path = self.active_tab_path()?;
-            return Some(ViewOrientation::Board {
-                rotation: self.interaction_state.pcb_canvas.view_rotation(),
-                tile_shown: self.pcb_layer_view(&path).orientation_tile_visible(),
-            });
-        }
-        self.document_state
-            .engine_for_window(window_id, &self.ui_state)?;
-        let origin = self
-            .interaction_state
-            .canvas_for_window(window_id)
-            .active_snapshot()
-            .map_or_else(PageOrigin::default, |sheet| sheet.page.origin);
-        Some(ViewOrientation::Sheet { origin })
+        view_orientation(self, window_id)
     }
 
     /// The tile, the Home button and, on a board, the zoom pill. The layer
@@ -147,13 +127,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        let orientation = self.view_orientation(window_id)?;
-        let layer = iced::widget::responsive(move |size: iced::Size| {
-            let canvas = self.canvas_bounds_sized(None, (size.width, size.height));
-            let canvas = self.cluster_canvas(window_id, orientation, canvas);
-            self.orientation_cluster(orientation, canvas)
-        });
-        Some(layer.boxed())
+        canvas_orientation_overlay(self, window_id)
     }
 
     /// The part of `canvas` the cluster sits in: on a board that shows its
@@ -165,16 +139,7 @@ impl Signex {
         orientation: ViewOrientation,
         canvas: Rectangle,
     ) -> Rectangle {
-        let strip_shown = matches!(orientation, ViewOrientation::Board { .. })
-            && self.shows_pcb_layer_strip()
-            && self
-                .pcb_for_window(window_id)
-                .is_some_and(|board| !board.layers.is_empty());
-        if strip_shown {
-            above_layer_strip(canvas)
-        } else {
-            canvas
-        }
+        cluster_canvas(self, window_id, orientation, canvas)
     }
 
     fn orientation_cluster(
@@ -182,40 +147,103 @@ impl Signex {
         orientation: ViewOrientation,
         canvas: Rectangle,
     ) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let caption = orientation.caption(i18n);
-        let on_board = matches!(orientation, ViewOrientation::Board { .. });
-        let hint = if on_board {
-            menu_ids::HOME_VIEW_HINT_BOARD
-        } else {
-            menu_ids::HOME_VIEW_HINT_SHEET
-        };
-        let labels = tile_labels(i18n);
-        let tile_size = tile::tile_size(orientation.axes(), &labels, caption.as_ref());
-        let rects = cluster_rects(canvas, orientation.tile_shown().then_some(tile_size));
-        let home = crate::canvas::zoom_pill::home_view(
-            tokens,
-            crate::icons::icon_chrome_home(self.ui_state.theme_id),
-            Message::Ui(UiMsg::HomeViewRequested),
-            t!(i18n, hint).into(),
-        );
-        let mut layers: Stack<Element<'_, Message>> = Stack::new()
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .push(place(home, rects.home));
-        if let Some(at) = rects.tile {
-            let tile = tile::view(tokens, orientation.axes(), labels, caption);
-            layers = layers.push(place(tile, at));
-        }
-        if on_board {
-            // The sheet's pill (`zoom_pill.rs`), on the board's zoom.
-            let zoom = self.interaction_state.pcb_canvas.zoom_percent();
-            let pill = self.zoom_pill_at(zoom, ZoomPillCanvas::Board);
-            layers = layers.push(place(pill, rects.pill));
-        }
-        layers.boxed()
+        orientation_cluster(self, orientation, canvas)
     }
+}
+
+fn view_orientation(app: &Signex, window_id: iced::window::Id) -> Option<ViewOrientation> {
+    if app.ui_state.main_window_id != Some(window_id) {
+        return None;
+    }
+    if app.has_active_pcb() {
+        if app.board_3d_in_view().is_some() || app.board_sketch_in_view().is_some() {
+            return None;
+        }
+        let path = app.active_tab_path()?;
+        return Some(ViewOrientation::Board {
+            rotation: app.interaction_state.pcb_canvas.view_rotation(),
+            tile_shown: app.pcb_layer_view(&path).orientation_tile_visible(),
+        });
+    }
+    app.document_state
+        .engine_for_window(window_id, &app.ui_state)?;
+    let origin = app
+        .interaction_state
+        .canvas_for_window(window_id)
+        .active_snapshot()
+        .map_or_else(PageOrigin::default, |sheet| sheet.page.origin);
+    Some(ViewOrientation::Sheet { origin })
+}
+
+fn canvas_orientation_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Element<'_, Message>> {
+    let orientation = app.view_orientation(window_id)?;
+    let layer = iced::widget::responsive(move |size: iced::Size| {
+        let canvas = app.canvas_bounds_sized(None, (size.width, size.height));
+        let canvas = app.cluster_canvas(window_id, orientation, canvas);
+        app.orientation_cluster(orientation, canvas)
+    });
+    Some(layer.boxed())
+}
+
+fn cluster_canvas(
+    app: &Signex,
+    window_id: iced::window::Id,
+    orientation: ViewOrientation,
+    canvas: Rectangle,
+) -> Rectangle {
+    let strip_shown = matches!(orientation, ViewOrientation::Board { .. })
+        && app.shows_pcb_layer_strip()
+        && app
+            .pcb_for_window(window_id)
+            .is_some_and(|board| !board.layers.is_empty());
+    if strip_shown {
+        above_layer_strip(canvas)
+    } else {
+        canvas
+    }
+}
+
+fn orientation_cluster(
+    app: &Signex,
+    orientation: ViewOrientation,
+    canvas: Rectangle,
+) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let caption = orientation.caption(i18n);
+    let on_board = matches!(orientation, ViewOrientation::Board { .. });
+    let hint = if on_board {
+        menu_ids::HOME_VIEW_HINT_BOARD
+    } else {
+        menu_ids::HOME_VIEW_HINT_SHEET
+    };
+    let labels = tile_labels(i18n);
+    let tile_size = tile::tile_size(orientation.axes(), &labels, caption.as_ref());
+    let rects = cluster_rects(canvas, orientation.tile_shown().then_some(tile_size));
+    let home = crate::canvas::zoom_pill::home_view(
+        tokens,
+        crate::icons::icon_chrome_home(app.ui_state.theme_id),
+        Message::Ui(UiMsg::HomeViewRequested),
+        t!(i18n, hint).into(),
+    );
+    let mut layers: Stack<Element<'_, Message>> = Stack::new()
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .push(place(home, rects.home));
+    if let Some(at) = rects.tile {
+        let tile = tile::view(tokens, orientation.axes(), labels, caption);
+        layers = layers.push(place(tile, at));
+    }
+    if on_board {
+        // The sheet's pill (`zoom_pill.rs`), on the board's zoom.
+        let zoom = app.interaction_state.pcb_canvas.zoom_percent();
+        let pill = app.zoom_pill_at(zoom, ZoomPillCanvas::Board);
+        layers = layers.push(place(pill, rects.pill));
+    }
+    layers.boxed()
 }
 
 /// The footprint editor's orientation tile (#3474): +X and +Y with no

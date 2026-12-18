@@ -93,39 +93,43 @@ impl Signex {
         &self,
         ctx: &signex_output::ExportContext,
     ) -> ExportImageReads {
-        let mut out = ExportImageReads::default();
-        for sheet in &ctx.sheets {
-            let root = self.image_root(&sheet.path);
-            for drawing in &sheet.schematic.drawings {
-                let SchDrawing::Image(image) = drawing else {
-                    continue;
-                };
-                let waiting = self
-                    .document_state
-                    .image_copies
+        export_image_reads(self, ctx)
+    }
+}
+
+fn export_image_reads(app: &Signex, ctx: &signex_output::ExportContext) -> ExportImageReads {
+    let mut out = ExportImageReads::default();
+    for sheet in &ctx.sheets {
+        let root = app.image_root(&sheet.path);
+        for drawing in &sheet.schematic.drawings {
+            let SchDrawing::Image(image) = drawing else {
+                continue;
+            };
+            let waiting = app
+                .document_state
+                .image_copies
+                .iter()
+                .find(|copy| copy.file == image.file && copy.hash == image.hash);
+            if let Some(copy) = waiting {
+                let entry = (
+                    copy.file.clone(),
+                    copy.hash.clone(),
+                    Arc::clone(&copy.bytes),
+                );
+                if !out
+                    .ready
                     .iter()
-                    .find(|copy| copy.file == image.file && copy.hash == image.hash);
-                if let Some(copy) = waiting {
-                    let entry = (
-                        copy.file.clone(),
-                        copy.hash.clone(),
-                        Arc::clone(&copy.bytes),
-                    );
-                    if !out
-                        .ready
-                        .iter()
-                        .any(|(f, h, _)| *f == entry.0 && *h == entry.1)
-                    {
-                        out.ready.push(entry);
-                    }
-                    continue;
+                    .any(|(f, h, _)| *f == entry.0 && *h == entry.1)
+                {
+                    out.ready.push(entry);
                 }
-                let read = (root.clone(), image.file.clone(), image.hash.clone());
-                if !out.reads.contains(&read) {
-                    out.reads.push(read);
-                }
+                continue;
+            }
+            let read = (root.clone(), image.file.clone(), image.hash.clone());
+            if !out.reads.contains(&read) {
+                out.reads.push(read);
             }
         }
-        out
     }
+    out
 }

@@ -32,21 +32,7 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Option<(CommandOutcome, Task<Message>)> {
-        if !query_command_ids().any(|query| query == command.as_str()) {
-            return None;
-        }
-        // A check writes nothing to Messages (#2199): its report names what
-        // it did not read.
-        self.read_wanted_document_headers_said(!super::is_check(command));
-        let installed = self.install_for_query(command, args);
-        let answered = self.run_query(command, args);
-        for path in installed {
-            self.document_state.document_ids.end_transient(&path);
-            // Not `remove_engine`: that moves `documents_epoch`, which cancels
-            // a person's running Annotate, Replace All or project read.
-            self.document_state.engines.remove(&path);
-        }
-        answered
+        run_query_headless(self, command, args)
     }
 
     /// The unloaded schematic documents `command` reads: the one a
@@ -58,64 +44,98 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Vec<DocumentEntry> {
-        let unloaded_sheet = |entry: &DocumentEntry| {
-            entry.key.is_none() && entry.kind == DocumentKind::Schematic && entry.path.is_some()
-        };
-        match command.as_str() {
-            "read_document" | "query_pins" | "query_net_ties" | "find_similar_items" => {
-                match args.operand("document") {
-                    Some(OperandValue::Document(target)) => self
-                        .resolve_document_target(target)
-                        .ok()
-                        .filter(unloaded_sheet)
-                        .into_iter()
-                        .collect(),
-                    _ => Vec::new(),
-                }
-            }
-            "resolve" | "find_items" => self
-                .document_entries()
-                .into_iter()
-                .filter(unloaded_sheet)
-                .collect(),
-            _ => Vec::new(),
-        }
+        unloaded_sheets_wanted(self, command, args)
     }
 
     fn install_for_query(&mut self, command: &AppCommandId, args: &CommandArgs) -> Vec<PathBuf> {
-        let mut installed = Vec::new();
-        for entry in self.unloaded_sheets_wanted(command, args) {
-            let Some(path) = entry.path else { continue };
-            // A sheet a project names outside its own folder is not read.
-            let owner = entry.project.as_ref().and_then(|named| {
-                self.document_state
-                    .projects
-                    .iter()
-                    .find(|project| project.path == named.path)
-            });
-            if owner.is_some_and(|project| !self.may_read_referenced(project, &path)) {
-                continue;
-            }
-            let engine = read_sheet(&path).and_then(|sheet| {
-                signex_engine::Engine::new_with_path(sheet, Some(path.clone()))
-                    .map(crate::app::engine_ids::with_app_ids)
-                    .map_err(|error| error.to_string())
-            });
-            match engine {
-                Ok(engine) => {
-                    self.document_state
-                        .document_ids
-                        .begin_transient(path.clone());
-                    // Not `insert_engine`: that moves `documents_epoch` (see the drop below).
-                    self.document_state.engines.insert(path.clone(), engine);
-                    installed.push(path);
-                }
-                Err(reason) => crate::diagnostics::log_warning(format!(
-                    "{} could not be read for the query: {reason}",
-                    path.display()
-                )),
+        install_for_query(self, command, args)
+    }
+}
+
+fn run_query_headless(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Option<(CommandOutcome, Task<Message>)> {
+    if !query_command_ids().any(|query| query == command.as_str()) {
+        return None;
+    }
+    // A check writes nothing to Messages (#2199): its report names what
+    // it did not read.
+    app.read_wanted_document_headers_said(!super::is_check(command));
+    let installed = app.install_for_query(command, args);
+    let answered = app.run_query(command, args);
+    for path in installed {
+        app.document_state.document_ids.end_transient(&path);
+        // Not `remove_engine`: that moves `documents_epoch`, which cancels
+        // a person's running Annotate, Replace All or project read.
+        app.document_state.engines.remove(&path);
+    }
+    answered
+}
+
+fn unloaded_sheets_wanted(
+    app: &Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Vec<DocumentEntry> {
+    let unloaded_sheet = |entry: &DocumentEntry| {
+        entry.key.is_none() && entry.kind == DocumentKind::Schematic && entry.path.is_some()
+    };
+    match command.as_str() {
+        "read_document" | "query_pins" | "query_net_ties" | "find_similar_items" => {
+            match args.operand("document") {
+                Some(OperandValue::Document(target)) => app
+                    .resolve_document_target(target)
+                    .ok()
+                    .filter(unloaded_sheet)
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
             }
         }
-        installed
+        "resolve" | "find_items" => app
+            .document_entries()
+            .into_iter()
+            .filter(unloaded_sheet)
+            .collect(),
+        _ => Vec::new(),
     }
+}
+
+fn install_for_query(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Vec<PathBuf> {
+    let mut installed = Vec::new();
+    for entry in app.unloaded_sheets_wanted(command, args) {
+        let Some(path) = entry.path else { continue };
+        // A sheet a project names outside its own folder is not read.
+        let owner = entry.project.as_ref().and_then(|named| {
+            app.document_state
+                .projects
+                .iter()
+                .find(|project| project.path == named.path)
+        });
+        if owner.is_some_and(|project| !app.may_read_referenced(project, &path)) {
+            continue;
+        }
+        let engine = read_sheet(&path).and_then(|sheet| {
+            signex_engine::Engine::new_with_path(sheet, Some(path.clone()))
+                .map(crate::app::engine_ids::with_app_ids)
+                .map_err(|error| error.to_string())
+        });
+        match engine {
+            Ok(engine) => {
+                app.document_state
+                    .document_ids
+                    .begin_transient(path.clone());
+                // Not `insert_engine`: that moves `documents_epoch` (see the drop below).
+                app.document_state.engines.insert(path.clone(), engine);
+                installed.push(path);
+            }
+            Err(reason) => crate::diagnostics::log_warning(format!(
+                "{} could not be read for the query: {reason}",
+                path.display()
+            )),
+        }
+    }
+    installed
 }

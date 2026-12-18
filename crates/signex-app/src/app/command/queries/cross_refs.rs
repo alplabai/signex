@@ -26,41 +26,51 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
-        let path = match self.cross_ref_sheet(args) {
-            Ok(path) => path,
-            Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
-        };
-        match self.document_state.document_project(&path).map(|p| p.id) {
-            Some(project) => self.start_cross_ref_query(command, args, project, path),
-            None => (
-                CommandOutcome::Answered(labels_answer(self, &path, None)),
-                Task::none(),
-            ),
-        }
+        query_cross_references(self, command, args)
     }
 
     /// The open sheet `args` names.
     fn cross_ref_sheet(&self, args: &CommandArgs) -> Result<std::path::PathBuf, Translatable> {
-        let entry = self.document_operand(args).map_err(|reason| {
-            Translatable::new(ids::PROJECT_CROSS_REFS_DOCUMENT).arg("reason", reason)
-        })?;
-        match &entry.key {
-            Some(DocumentKey::Schematic(path))
-                if self.document_state.engines.contains_key(path) =>
-            {
-                Ok(path.clone())
-            }
-            _ if entry.kind == DocumentKind::Schematic => {
-                Err(Translatable::new(ids::PROJECT_CROSS_REFS_NOT_OPEN)
-                    .arg("name", entry.name.as_str()))
-            }
-            _ => Err(Translatable::new(ids::PROJECT_CROSS_REFS_NOT_A_SHEET)),
-        }
+        cross_ref_sheet(self, args)
     }
 
     /// The answer for `document` from the project index `data`.
     pub(crate) fn cross_refs_answer(&self, document: &Path, data: &ProjectNetData) -> Value {
         labels_answer(self, document, Some(data))
+    }
+}
+
+fn query_cross_references(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    let path = match app.cross_ref_sheet(args) {
+        Ok(path) => path,
+        Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
+    };
+    match app.document_state.document_project(&path).map(|p| p.id) {
+        Some(project) => app.start_cross_ref_query(command, args, project, path),
+        None => (
+            CommandOutcome::Answered(labels_answer(app, &path, None)),
+            Task::none(),
+        ),
+    }
+}
+
+fn cross_ref_sheet(app: &Signex, args: &CommandArgs) -> Result<std::path::PathBuf, Translatable> {
+    let entry = app.document_operand(args).map_err(|reason| {
+        Translatable::new(ids::PROJECT_CROSS_REFS_DOCUMENT).arg("reason", reason)
+    })?;
+    match &entry.key {
+        Some(DocumentKey::Schematic(path)) if app.document_state.engines.contains_key(path) => {
+            Ok(path.clone())
+        }
+        _ if entry.kind == DocumentKind::Schematic => {
+            Err(Translatable::new(ids::PROJECT_CROSS_REFS_NOT_OPEN)
+                .arg("name", entry.name.as_str()))
+        }
+        _ => Err(Translatable::new(ids::PROJECT_CROSS_REFS_NOT_A_SHEET)),
     }
 }
 

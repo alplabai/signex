@@ -50,47 +50,53 @@ fn msg(m: GridPropertiesMsg) -> Message {
 
 impl Signex {
     pub(in crate::app::view) fn view_grid_properties_dialog(&self) -> Element<'_, Message> {
-        let dialog = self.view_grid_properties_dialog_body();
-        self.wrap_dialog(
-            ModalId::GridProperties,
-            dialog,
-            super::sizes::GRID_PROPERTIES,
-        )
+        view_grid_properties_dialog(self)
     }
 
     pub(in crate::app::view) fn view_grid_properties_dialog_body(&self) -> Element<'_, Message> {
-        let Some(st) = self.ui_state.grid_properties.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n: &I18n = self.ui_state.i18n.as_ref();
-
-        // The title bar's X closes like Cancel; Enter belongs to the step
-        // field (its `on_submit`), so the spec claims none.
-        let mut spec = self
-            .kit_dialog_spec(
-                "grid-properties",
-                ModalId::GridProperties,
-                t!(i18n, ids::DIALOG_TITLE_GRID_PROPERTIES).into(),
-                msg(GridPropertiesMsg::CancelPressed),
-                super::sizes::GRID_PROPERTIES,
-            )
-            .subtitle(t!(i18n, ids::DIALOG_GRID_NOTE).into())
-            .hint(t!(i18n, ids::DIALOG_GRID_FOOTER).into());
-        for (label, kind, action) in footer_buttons() {
-            spec = spec.action(kind, t!(i18n, label).into(), Some(msg(action)));
-        }
-        let width = super::widgets::modal_card_width(
-            self.ui_state.window_size,
-            super::sizes::GRID_PROPERTIES.0,
-        );
-        let size = PreviewSize::new(width, st.preview_expanded, TS.caption);
-        let body = column![
-            grid_preview(st, size, i18n),
-            container(grid_form(st, i18n, tokens)).padding(SP.l),
-        ];
-        crate::kit::modal_card(tokens, spec, body.boxed(), None)
+        view_grid_properties_dialog_body(self)
     }
+}
+
+fn view_grid_properties_dialog(app: &Signex) -> Element<'_, Message> {
+    let dialog = app.view_grid_properties_dialog_body();
+    app.wrap_dialog(
+        ModalId::GridProperties,
+        dialog,
+        super::sizes::GRID_PROPERTIES,
+    )
+}
+
+fn view_grid_properties_dialog_body(app: &Signex) -> Element<'_, Message> {
+    let Some(st) = app.ui_state.grid_properties.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n: &I18n = app.ui_state.i18n.as_ref();
+
+    // The title bar's X closes like Cancel; Enter belongs to the step
+    // field (its `on_submit`), so the spec claims none.
+    let mut spec = app
+        .kit_dialog_spec(
+            "grid-properties",
+            ModalId::GridProperties,
+            t!(i18n, ids::DIALOG_TITLE_GRID_PROPERTIES).into(),
+            msg(GridPropertiesMsg::CancelPressed),
+            super::sizes::GRID_PROPERTIES,
+        )
+        .subtitle(t!(i18n, ids::DIALOG_GRID_NOTE).into())
+        .hint(t!(i18n, ids::DIALOG_GRID_FOOTER).into());
+    for (label, kind, action) in footer_buttons() {
+        spec = spec.action(kind, t!(i18n, label).into(), Some(msg(action)));
+    }
+    let width =
+        super::widgets::modal_card_width(app.ui_state.window_size, super::sizes::GRID_PROPERTIES.0);
+    let size = PreviewSize::new(width, st.preview_expanded, TS.caption);
+    let body = column![
+        grid_preview(st, size, i18n),
+        container(grid_form(st, i18n, tokens)).padding(SP.l),
+    ];
+    crate::kit::modal_card(tokens, spec, body.boxed(), None)
 }
 
 /// The footer buttons, left to right: Cancel discards, OK applies.

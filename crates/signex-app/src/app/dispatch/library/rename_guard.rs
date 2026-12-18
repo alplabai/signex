@@ -20,18 +20,7 @@ impl Signex {
         &self,
         msg: &LibraryMessage,
     ) -> Option<signex_i18n::Translatable> {
-        let ops = &self.document_state.pending_path_ops;
-        if !ops.library_rename_running() || !writes_through_adapter(msg) {
-            return None;
-        }
-        // A write that names its library is refused only for the library
-        // being moved; one that names none cannot be told apart, so it waits.
-        if let Some(library) = library_named_by(msg)
-            && ops.blocking_write(library).is_none()
-        {
-            return None;
-        }
-        Some(signex_i18n::ids::NOTICE_LIBRARY_WRITE_WHILE_RENAMING.into())
+        library_write_refusal(self, msg)
     }
 
     /// Why a symbol or footprint editor edit cannot apply now, or `None`.
@@ -43,28 +32,14 @@ impl Signex {
     /// extension's lease hook is asked about every edit, undo and redo, never
     /// about Save (#3076). A canvas sketch drag tick is an edit (#3720).
     pub(super) fn primitive_edit_refusal(&self, msg: &LibraryMessage) -> Option<String> {
-        let (path, msg) = match msg {
-            LibraryMessage::PrimitiveEditorEvent { path, msg } => (path, msg),
-            LibraryMessage::SketchDragTicked { path, .. } => return self.editor_edit_refusal(path),
-            _ => return None,
-        };
-        let kind = match msg {
-            PrimitiveEdit::Save => return self.deleting_library_refusal(path),
-            PrimitiveEdit::Footprint(m) if footprint_msg_is_completion(m) => return None,
-            PrimitiveEdit::Symbol(SymbolEditorMsg::Undo) => EditKind::Undo,
-            PrimitiveEdit::Symbol(SymbolEditorMsg::Redo) => EditKind::Redo,
-            PrimitiveEdit::Symbol(m) if symbol_msg_is_view_only(m) => return None,
-            PrimitiveEdit::Footprint(m) if footprint_msg_is_view_only(m) => return None,
-            PrimitiveEdit::Symbol(_) | PrimitiveEdit::Footprint(_) => EditKind::Edit,
-        };
-        self.editor_step_refusal(path, kind)
+        primitive_edit_refusal(self, msg)
     }
 
     /// The one "may the editor at `path` be edited now" check, shared by the
     /// editor message stream, undo/redo and the Properties panel so a command
     /// behaves the same from every surface.
     pub(crate) fn editor_edit_refusal(&self, path: &std::path::Path) -> Option<String> {
-        self.editor_step_refusal(path, EditKind::Edit)
+        editor_edit_refusal(self, path)
     }
 
     /// [`Self::editor_edit_refusal`] for `kind` (an edit, an undo or a redo):
@@ -75,37 +50,19 @@ impl Signex {
         path: &std::path::Path,
         kind: EditKind,
     ) -> Option<String> {
-        self.deleting_library_refusal(path)
-            .or_else(|| Some(self.lease_refusal_line(path, kind)?.1))
+        editor_step_refusal(self, path, kind)
     }
 
     /// Why nothing may be written to `path` while its library is deleted.
     fn deleting_library_refusal(&self, path: &std::path::Path) -> Option<String> {
-        let library = self.deleting_library_name(path)?;
-        Some(format!(
-            "Library {library} is being deleted, so this edit was not applied. \
-             Try again if the delete fails."
-        ))
+        deleting_library_refusal(self, path)
     }
 
     /// Display name of the library at `path` while a delete of it runs. A
     /// rename keeps edits: the dirty draft moves to the new path with the
     /// library. Only a delete discards the draft, so only it refuses.
     fn deleting_library_name(&self, path: &std::path::Path) -> Option<String> {
-        let ops = &self.document_state.pending_path_ops;
-        if !ops.library_rename_running()
-            || !ops
-                .blocking_write(path)
-                .is_some_and(|c| c.kind == PathOpKind::Delete)
-        {
-            return None;
-        }
-        Some(
-            self.library
-                .write_target_library(path, self.identity_fold_for(path))
-                .map(|lib| lib.display_name.clone())
-                .unwrap_or_else(|| path.display().to_string()),
-        )
+        deleting_library_name(self, path)
     }
 
     /// `editor_edit_refusal` for a Component Preview event: its library is the
@@ -116,36 +73,23 @@ impl Signex {
         address: &EditorAddress,
         msg: &EditorMsg,
     ) -> Option<String> {
-        if editor_msg_is_view_only(msg) {
-            return None;
-        }
-        // Saving is never asked of a lease hook (#3076).
-        if matches!(msg, EditorMsg::SaveDraft | EditorMsg::Commit) {
-            return self.deleting_library_refusal(&address.library_path);
-        }
-        self.editor_edit_refusal(&address.library_path)
+        preview_edit_refusal(self, address, msg)
     }
 
     /// `editor_edit_refusal` for a mutation site outside the message stream:
     /// logs the refusal (once per run of identical lines) and says whether
     /// the edit may go ahead.
     pub(crate) fn editor_edit_allowed(&self, path: &std::path::Path) -> bool {
-        self.editor_allowed_for(path, EditKind::Edit)
+        editor_edit_allowed(self, path)
     }
 
     /// [`Self::editor_edit_allowed`] for an undo (`undo`) or a redo.
     pub(crate) fn editor_step_allowed(&self, path: &std::path::Path, undo: bool) -> bool {
-        self.editor_allowed_for(path, crate::app::document_lease::step_kind(undo))
+        editor_step_allowed(self, path, undo)
     }
 
     fn editor_allowed_for(&self, path: &std::path::Path, kind: EditKind) -> bool {
-        match self.editor_step_refusal(path, kind) {
-            Some(refusal) => {
-                log_refusal_once(&refusal);
-                false
-            }
-            None => true,
-        }
+        editor_allowed_for(self, path, kind)
     }
 
     /// Git or copy work running off the update loop that writes into the
@@ -158,22 +102,126 @@ impl Signex {
         root: &std::path::Path,
         fold: crate::app::state::CaseFold,
     ) -> bool {
-        let is_library = root
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("snxlib"));
-        is_library
-            && (any_root_under(
-                self.library
-                    .writes
-                    .busy_roots()
-                    .iter()
-                    .map(std::path::PathBuf::as_path),
-                root,
-                fold,
-            ) || self.document_state.document_saves.is_saving(root)
-                || any_root_under(self.library.committing_roots(), root, fold)
-                || !self.library.stock_copies_in_flight.is_empty())
+        library_background_write_running(self, root, fold)
     }
+}
+
+fn library_write_refusal(app: &Signex, msg: &LibraryMessage) -> Option<signex_i18n::Translatable> {
+    let ops = &app.document_state.pending_path_ops;
+    if !ops.library_rename_running() || !writes_through_adapter(msg) {
+        return None;
+    }
+    // A write that names its library is refused only for the library
+    // being moved; one that names none cannot be told apart, so it waits.
+    if let Some(library) = library_named_by(msg)
+        && ops.blocking_write(library).is_none()
+    {
+        return None;
+    }
+    Some(signex_i18n::ids::NOTICE_LIBRARY_WRITE_WHILE_RENAMING.into())
+}
+
+fn primitive_edit_refusal(app: &Signex, msg: &LibraryMessage) -> Option<String> {
+    let (path, msg) = match msg {
+        LibraryMessage::PrimitiveEditorEvent { path, msg } => (path, msg),
+        LibraryMessage::SketchDragTicked { path, .. } => return app.editor_edit_refusal(path),
+        _ => return None,
+    };
+    let kind = match msg {
+        PrimitiveEdit::Save => return app.deleting_library_refusal(path),
+        PrimitiveEdit::Footprint(m) if footprint_msg_is_completion(m) => return None,
+        PrimitiveEdit::Symbol(SymbolEditorMsg::Undo) => EditKind::Undo,
+        PrimitiveEdit::Symbol(SymbolEditorMsg::Redo) => EditKind::Redo,
+        PrimitiveEdit::Symbol(m) if symbol_msg_is_view_only(m) => return None,
+        PrimitiveEdit::Footprint(m) if footprint_msg_is_view_only(m) => return None,
+        PrimitiveEdit::Symbol(_) | PrimitiveEdit::Footprint(_) => EditKind::Edit,
+    };
+    app.editor_step_refusal(path, kind)
+}
+
+fn editor_edit_refusal(app: &Signex, path: &std::path::Path) -> Option<String> {
+    app.editor_step_refusal(path, EditKind::Edit)
+}
+
+fn editor_step_refusal(app: &Signex, path: &std::path::Path, kind: EditKind) -> Option<String> {
+    app.deleting_library_refusal(path)
+        .or_else(|| Some(app.lease_refusal_line(path, kind)?.1))
+}
+
+fn deleting_library_refusal(app: &Signex, path: &std::path::Path) -> Option<String> {
+    let library = app.deleting_library_name(path)?;
+    Some(format!(
+        "Library {library} is being deleted, so this edit was not applied. \
+             Try again if the delete fails."
+    ))
+}
+
+fn deleting_library_name(app: &Signex, path: &std::path::Path) -> Option<String> {
+    let ops = &app.document_state.pending_path_ops;
+    if !ops.library_rename_running()
+        || !ops
+            .blocking_write(path)
+            .is_some_and(|c| c.kind == PathOpKind::Delete)
+    {
+        return None;
+    }
+    Some(
+        app.library
+            .write_target_library(path, app.identity_fold_for(path))
+            .map(|lib| lib.display_name.clone())
+            .unwrap_or_else(|| path.display().to_string()),
+    )
+}
+
+fn preview_edit_refusal(app: &Signex, address: &EditorAddress, msg: &EditorMsg) -> Option<String> {
+    if editor_msg_is_view_only(msg) {
+        return None;
+    }
+    // Saving is never asked of a lease hook (#3076).
+    if matches!(msg, EditorMsg::SaveDraft | EditorMsg::Commit) {
+        return app.deleting_library_refusal(&address.library_path);
+    }
+    app.editor_edit_refusal(&address.library_path)
+}
+
+fn editor_edit_allowed(app: &Signex, path: &std::path::Path) -> bool {
+    app.editor_allowed_for(path, EditKind::Edit)
+}
+
+fn editor_step_allowed(app: &Signex, path: &std::path::Path, undo: bool) -> bool {
+    app.editor_allowed_for(path, crate::app::document_lease::step_kind(undo))
+}
+
+fn editor_allowed_for(app: &Signex, path: &std::path::Path, kind: EditKind) -> bool {
+    match app.editor_step_refusal(path, kind) {
+        Some(refusal) => {
+            log_refusal_once(&refusal);
+            false
+        }
+        None => true,
+    }
+}
+
+fn library_background_write_running(
+    app: &Signex,
+    root: &std::path::Path,
+    fold: crate::app::state::CaseFold,
+) -> bool {
+    let is_library = root
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("snxlib"));
+    is_library
+        && (any_root_under(
+            app.library
+                .writes
+                .busy_roots()
+                .iter()
+                .map(std::path::PathBuf::as_path),
+            root,
+            fold,
+        ) || app.document_state.document_saves.is_saving(root)
+            || any_root_under(app.library.committing_roots(), root, fold)
+            || !app.library.stock_copies_in_flight.is_empty())
 }
 
 /// Symbol editor events that change no document state.

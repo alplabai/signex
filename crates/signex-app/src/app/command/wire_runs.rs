@@ -127,35 +127,7 @@ impl Signex {
         end: Point,
         what: &str,
     ) -> Result<Segments, String> {
-        let segments = self.interaction_state.corner_rule.legs(start, end);
-        if segments.is_empty() {
-            return Err("`start` and `end` are the same point".to_string());
-        }
-        for (a, b) in &segments {
-            let tol = 1e-6;
-            if (a.x - b.x).abs() > tol && (a.y - b.y).abs() > tol {
-                return Err(format!(
-                    "only horizontal and vertical segments; the draw mode would run a diagonal {what} from {} to {}: give points on one row or column, or use the Ortho90 draw mode",
-                    at(*a),
-                    at(*b)
-                ));
-            }
-        }
-        for (a, b) in &segments {
-            if let Some(sym) = symbol_crossed_by(sheet, *a, *b) {
-                let name = if sym.is_power {
-                    format!("the power port {}", sym.value)
-                } else {
-                    sym.reference.clone()
-                };
-                return Err(format!(
-                    "the {what} from {} to {} crosses the body of {name}",
-                    at(*a),
-                    at(*b)
-                ));
-            }
-        }
-        Ok(segments)
+        checked_segments(self, sheet, start, end, what)
     }
 
     /// The edit target with `commands` applied, on a copy: nothing real moves.
@@ -163,23 +135,12 @@ impl Signex {
         sheet: &SchematicSheet,
         commands: &[signex_engine::Command],
     ) -> Result<SchematicSheet, String> {
-        let mut scratch = signex_engine::Engine::new(sheet.clone())
-            .map(crate::app::engine_ids::with_app_ids)
-            .map_err(|e| e.to_string())?;
-        scratch
-            .execute_batch(commands.to_vec())
-            .map_err(|e| e.to_string())?;
-        Ok(scratch.document().clone())
+        sheet_after(sheet, commands)
     }
 
     /// What the operand `name` named at `at`: the pin, for a pin reference.
     fn end_spec(&self, args: &CommandArgs, name: &str, at: Point) -> EndSpec {
-        match args.operand(name) {
-            Some(OperandValue::PinRef { designator, pin }) => self
-                .pin_ref(designator, pin)
-                .map_or_else(|_| EndSpec::at(at), |resolved| resolved.end_spec(at)),
-            _ => EndSpec::at(at),
-        }
+        end_spec(self, args, name, at)
     }
 
     /// Check the wire run and build its commands and report.
@@ -189,88 +150,7 @@ impl Signex {
         start: Point,
         end: Point,
     ) -> Result<(Vec<signex_engine::Command>, Value), String> {
-        let before = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?
-            .document();
-        let segments = self.checked_segments(before, start, end, "wire")?;
-        // The person's Tab form is theirs; a run takes the default (#2326).
-        let commands = wire_commands(&segments, DEFAULT_WIRE_STYLE);
-        let after = Self::sheet_after(before, &commands)?;
-        let intent = wire_intent(
-            before,
-            &after,
-            self.end_spec(args, "start", start),
-            self.end_spec(args, "end", end),
-        );
-        // On a project sheet whose net reaches other sheets the project check
-        // alone judges names; the per-sheet verdict only for the rest.
-        let sheet_short = intent.short();
-        let short = sheet_short && !self.project_judges_names(&after, &[start, end]);
-        let names = intent.merged_names();
-        let end_names = intent.end_names.clone();
-        let WireIntent {
-            extra,
-            open,
-            joined,
-            net,
-            ..
-        } = intent;
-        if !extra.is_empty() {
-            return Err(extra_refusal("wire", &extra));
-        }
-        if !joined {
-            return Err("the wire does not connect its two ends; nothing was placed".to_string());
-        }
-        if short && !flag(args, "allow_merge") {
-            let set = |names: &[String]| {
-                names
-                    .iter()
-                    .map(|n| format!("`{n}`"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            };
-            return Err(format!(
-                "the wire would join the nets {} and {}; pass allow_merge=true if that is intended (see docs/CLI.md, \"Why allow_merge\")",
-                set(&end_names[0]),
-                set(&end_names[1])
-            ));
-        }
-        // Names on other sheets: a name that reaches the net from there counts.
-        let judged = self.project_name_changes(&after, &[start, end], flag(args, "allow_merge"))?;
-        let project_judged = judged.is_some();
-        let project = judged.unwrap_or_default();
-        let rename = needing_merge(&project);
-        if let Some(change) = rename
-            && !flag(args, "allow_merge")
-        {
-            return Err(project_change_refusal("wire", start, &change.names));
-        }
-        if !open.is_empty() && !flag(args, "allow_open") {
-            return Err(open_refusal(
-                &open,
-                start,
-                end,
-                "a pin, wire, junction or label",
-            ));
-        }
-        // The project's verdict when it judged; else (a loose sheet, a net
-        // reaching no other sheet, an incomplete project passed with
-        // allow_merge) the sheet's own.
-        let merged = match (project_judged, rename) {
-            (true, Some(change)) => change.names.clone(),
-            (false, _) if sheet_short => names,
-            _ => Vec::new(),
-        };
-        let report = json!({
-            "ends": ends_json(args, start, end),
-            "segments": segments_json(&segments),
-            "net": net.map(|n| json!({ "name": n.name, "pins": n.pins })),
-            "merged": merged,
-            "aliases": aliases_of(&project),
-        });
-        Ok((commands, report))
+        plan_wire(self, args, start, end)
     }
 
     /// Check the bus run and build its commands and report. A bus has no net
@@ -281,52 +161,7 @@ impl Signex {
         start: Point,
         end: Point,
     ) -> Result<(Vec<signex_engine::Command>, Value), String> {
-        let sheet = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?
-            .document();
-        let segments = self.checked_segments(sheet, start, end, "bus")?;
-        let commands = bus_commands(&segments);
-        let after = Self::sheet_after(sheet, &commands)?;
-        let intent = bus_intent(sheet, &after, start, end);
-        if !intent.extra.is_empty() {
-            return Err(bus_extra_refusal(&intent.extra));
-        }
-        let merge = intent.merge;
-        if merge && !flag(args, "allow_merge") {
-            let named: Vec<String> = intent.names.iter().map(|n| format!("`{n}`")).collect();
-            return Err(format!(
-                "the bus would join the buses {}; pass allow_merge=true if that is intended (see docs/CLI.md, \"Why allow_merge\")",
-                named.join(" and ")
-            ));
-        }
-        // Member nets joined across sheets by the run, with names that differ.
-        let project = self
-            .project_name_changes(&after, &[start, end], flag(args, "allow_merge"))?
-            .unwrap_or_default();
-        if let Some(change) = needing_merge(&project)
-            && !flag(args, "allow_merge")
-        {
-            return Err(project_change_refusal("bus", start, &change.names));
-        }
-        let open = dangling_bus_ends(sheet, start, end);
-        if !open.is_empty() && !flag(args, "allow_open") {
-            return Err(open_refusal(
-                &open,
-                start,
-                end,
-                "a bus, bus entry, label or sheet entry",
-            ));
-        }
-        let report = json!({
-            "ends": ends_json(args, start, end),
-            "segments": segments_json(&segments),
-            "bus": intent.resulting,
-            "merged": if merge { intent.names } else { Vec::new() },
-            "aliases": aliases_of(&project),
-        });
-        Ok((commands, report))
+        plan_bus(self, args, start, end)
     }
 
     /// Run a wire (`bus` false) or bus run from its operands: refuse, report
@@ -338,18 +173,232 @@ impl Signex {
         end: Point,
         bus: bool,
     ) -> Result<CommandOutcome, String> {
-        let (commands, mut report) = if bus {
-            self.plan_bus(args, start, end)?
-        } else {
-            self.plan_wire(args, start, end)?
-        };
-        let dry_run = flag(args, "dry_run");
-        if !dry_run && !self.apply_engine_commands(commands, false, false) {
-            return Err("nothing was placed".to_string());
-        }
-        if let Value::Object(map) = &mut report {
-            map.insert("dry_run".into(), Value::Bool(dry_run));
-        }
-        Ok(CommandOutcome::Answered(report))
+        run_segment_operands(self, args, start, end, bus)
     }
+}
+
+fn checked_segments(
+    app: &Signex,
+    sheet: &SchematicSheet,
+    start: Point,
+    end: Point,
+    what: &str,
+) -> Result<Segments, String> {
+    let segments = app.interaction_state.corner_rule.legs(start, end);
+    if segments.is_empty() {
+        return Err("`start` and `end` are the same point".to_string());
+    }
+    for (a, b) in &segments {
+        let tol = 1e-6;
+        if (a.x - b.x).abs() > tol && (a.y - b.y).abs() > tol {
+            return Err(format!(
+                "only horizontal and vertical segments; the draw mode would run a diagonal {what} from {} to {}: give points on one row or column, or use the Ortho90 draw mode",
+                at(*a),
+                at(*b)
+            ));
+        }
+    }
+    for (a, b) in &segments {
+        if let Some(sym) = symbol_crossed_by(sheet, *a, *b) {
+            let name = if sym.is_power {
+                format!("the power port {}", sym.value)
+            } else {
+                sym.reference.clone()
+            };
+            return Err(format!(
+                "the {what} from {} to {} crosses the body of {name}",
+                at(*a),
+                at(*b)
+            ));
+        }
+    }
+    Ok(segments)
+}
+
+fn sheet_after(
+    sheet: &SchematicSheet,
+    commands: &[signex_engine::Command],
+) -> Result<SchematicSheet, String> {
+    let mut scratch = signex_engine::Engine::new(sheet.clone())
+        .map(crate::app::engine_ids::with_app_ids)
+        .map_err(|e| e.to_string())?;
+    scratch
+        .execute_batch(commands.to_vec())
+        .map_err(|e| e.to_string())?;
+    Ok(scratch.document().clone())
+}
+
+fn end_spec(app: &Signex, args: &CommandArgs, name: &str, at: Point) -> EndSpec {
+    match args.operand(name) {
+        Some(OperandValue::PinRef { designator, pin }) => app
+            .pin_ref(designator, pin)
+            .map_or_else(|_| EndSpec::at(at), |resolved| resolved.end_spec(at)),
+        _ => EndSpec::at(at),
+    }
+}
+
+fn plan_wire(
+    app: &Signex,
+    args: &CommandArgs,
+    start: Point,
+    end: Point,
+) -> Result<(Vec<signex_engine::Command>, Value), String> {
+    let before = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?
+        .document();
+    let segments = app.checked_segments(before, start, end, "wire")?;
+    // The person's Tab form is theirs; a run takes the default (#2326).
+    let commands = wire_commands(&segments, DEFAULT_WIRE_STYLE);
+    let after = Signex::sheet_after(before, &commands)?;
+    let intent = wire_intent(
+        before,
+        &after,
+        app.end_spec(args, "start", start),
+        app.end_spec(args, "end", end),
+    );
+    // On a project sheet whose net reaches other sheets the project check
+    // alone judges names; the per-sheet verdict only for the rest.
+    let sheet_short = intent.short();
+    let short = sheet_short && !app.project_judges_names(&after, &[start, end]);
+    let names = intent.merged_names();
+    let end_names = intent.end_names.clone();
+    let WireIntent {
+        extra,
+        open,
+        joined,
+        net,
+        ..
+    } = intent;
+    if !extra.is_empty() {
+        return Err(extra_refusal("wire", &extra));
+    }
+    if !joined {
+        return Err("the wire does not connect its two ends; nothing was placed".to_string());
+    }
+    if short && !flag(args, "allow_merge") {
+        let set = |names: &[String]| {
+            names
+                .iter()
+                .map(|n| format!("`{n}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        return Err(format!(
+            "the wire would join the nets {} and {}; pass allow_merge=true if that is intended (see docs/CLI.md, \"Why allow_merge\")",
+            set(&end_names[0]),
+            set(&end_names[1])
+        ));
+    }
+    // Names on other sheets: a name that reaches the net from there counts.
+    let judged = app.project_name_changes(&after, &[start, end], flag(args, "allow_merge"))?;
+    let project_judged = judged.is_some();
+    let project = judged.unwrap_or_default();
+    let rename = needing_merge(&project);
+    if let Some(change) = rename
+        && !flag(args, "allow_merge")
+    {
+        return Err(project_change_refusal("wire", start, &change.names));
+    }
+    if !open.is_empty() && !flag(args, "allow_open") {
+        return Err(open_refusal(
+            &open,
+            start,
+            end,
+            "a pin, wire, junction or label",
+        ));
+    }
+    // The project's verdict when it judged; else (a loose sheet, a net
+    // reaching no other sheet, an incomplete project passed with
+    // allow_merge) the sheet's own.
+    let merged = match (project_judged, rename) {
+        (true, Some(change)) => change.names.clone(),
+        (false, _) if sheet_short => names,
+        _ => Vec::new(),
+    };
+    let report = json!({
+        "ends": ends_json(args, start, end),
+        "segments": segments_json(&segments),
+        "net": net.map(|n| json!({ "name": n.name, "pins": n.pins })),
+        "merged": merged,
+        "aliases": aliases_of(&project),
+    });
+    Ok((commands, report))
+}
+
+fn plan_bus(
+    app: &Signex,
+    args: &CommandArgs,
+    start: Point,
+    end: Point,
+) -> Result<(Vec<signex_engine::Command>, Value), String> {
+    let sheet = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?
+        .document();
+    let segments = app.checked_segments(sheet, start, end, "bus")?;
+    let commands = bus_commands(&segments);
+    let after = Signex::sheet_after(sheet, &commands)?;
+    let intent = bus_intent(sheet, &after, start, end);
+    if !intent.extra.is_empty() {
+        return Err(bus_extra_refusal(&intent.extra));
+    }
+    let merge = intent.merge;
+    if merge && !flag(args, "allow_merge") {
+        let named: Vec<String> = intent.names.iter().map(|n| format!("`{n}`")).collect();
+        return Err(format!(
+            "the bus would join the buses {}; pass allow_merge=true if that is intended (see docs/CLI.md, \"Why allow_merge\")",
+            named.join(" and ")
+        ));
+    }
+    // Member nets joined across sheets by the run, with names that differ.
+    let project = app
+        .project_name_changes(&after, &[start, end], flag(args, "allow_merge"))?
+        .unwrap_or_default();
+    if let Some(change) = needing_merge(&project)
+        && !flag(args, "allow_merge")
+    {
+        return Err(project_change_refusal("bus", start, &change.names));
+    }
+    let open = dangling_bus_ends(sheet, start, end);
+    if !open.is_empty() && !flag(args, "allow_open") {
+        return Err(open_refusal(
+            &open,
+            start,
+            end,
+            "a bus, bus entry, label or sheet entry",
+        ));
+    }
+    let report = json!({
+        "ends": ends_json(args, start, end),
+        "segments": segments_json(&segments),
+        "bus": intent.resulting,
+        "merged": if merge { intent.names } else { Vec::new() },
+        "aliases": aliases_of(&project),
+    });
+    Ok((commands, report))
+}
+
+fn run_segment_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+    start: Point,
+    end: Point,
+    bus: bool,
+) -> Result<CommandOutcome, String> {
+    let (commands, mut report) = if bus {
+        app.plan_bus(args, start, end)?
+    } else {
+        app.plan_wire(args, start, end)?
+    };
+    let dry_run = flag(args, "dry_run");
+    if !dry_run && !app.apply_engine_commands(commands, false, false) {
+        return Err("nothing was placed".to_string());
+    }
+    if let Value::Object(map) = &mut report {
+        map.insert("dry_run".into(), Value::Bool(dry_run));
+    }
+    Ok(CommandOutcome::Answered(report))
 }

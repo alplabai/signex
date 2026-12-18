@@ -118,98 +118,19 @@ fn is_library(path: &std::path::Path) -> bool {
 impl Signex {
     /// The cards the Remove modal offers for `state` right now.
     pub(crate) fn remove_offer(&self, state: &RemoveDialogState) -> RemoveOffer {
-        RemoveOffer::of(state, &self.remove_blockers(state))
+        remove_offer(self, state)
     }
 
     /// Just after the Remove modal opens: when Delete is the only card, it
     /// is shown selected. Only at open, so a Delete that becomes the only
     /// card later is never selected without a click.
     pub(crate) fn preselect_lone_delete(&mut self) {
-        let Some(state) = self.ui_state.remove_dialog.as_ref() else {
-            return;
-        };
-        let offer = self.remove_offer(state);
-        if offer.delete
-            && !offer.exclude
-            && let Some(state) = self.ui_state.remove_dialog.as_mut()
-        {
-            state.choice = Some(RemoveChoice::DeleteFile);
-        }
+        preselect_lone_delete(self)
     }
 
     /// What the first stage of the Remove modal shows for `state`.
     pub(crate) fn remove_content(&self, state: &RemoveDialogState, i18n: &I18n) -> RemoveContent {
-        let blockers = self.remove_blockers(state);
-        let offer = RemoveOffer::of(state, &blockers);
-        let library = is_library(&state.target_path);
-        let symbols = || PlacingSymbol::describe_all(&blockers.symbols);
-
-        let mut notes = Vec::new();
-        if !blockers.other_parents.is_empty() {
-            notes.push(RemoveNote::Said(
-                t!(i18n, ids::DIALOG_REMOVE_PLACED_BY, "parents" => blockers.parent_names()),
-            ));
-        }
-        if let Some(why) = blockers.unknown.as_deref().filter(|_| !library) {
-            notes.push(RemoveNote::Said(
-                t!(i18n, ids::DIALOG_REMOVE_PLACEMENT_UNKNOWN, "reason" => why),
-            ));
-        }
-        if blockers.unlisted {
-            notes.push(RemoveNote::Said(t!(i18n, ids::DIALOG_REMOVE_NOT_A_PAGE)));
-        }
-        if library {
-            notes.push(RemoveNote::Library {
-                path: state.target_path.display().to_string(),
-                usage: self.library_usage_line(state),
-            });
-        }
-
-        let mut cards = Vec::new();
-        if offer.exclude {
-            cards.push(RemoveCard {
-                choice: RemoveChoice::ExcludeFromProject,
-                title: ids::DIALOG_REMOVE_EXCLUDE,
-                description: t!(i18n, self.exclude_description(state)),
-                warning: blockers
-                    .placed
-                    .then(|| t!(i18n, ids::DIALOG_REMOVE_STILL_PLACED, "symbols" => symbols())),
-            });
-        }
-        if offer.delete {
-            let description = if state.is_directory_package {
-                ids::DIALOG_REMOVE_DELETE_PACKAGE
-            } else if library {
-                ids::DIALOG_REMOVE_DELETE_LIBRARY
-            } else {
-                ids::DIALOG_REMOVE_DELETE_FILE
-            };
-            // Delete is only offered when no other sheet places the file, so
-            // every symbol it leaves dangling sits on the row's own parent.
-            cards.push(RemoveCard {
-                choice: RemoveChoice::DeleteFile,
-                title: ids::DIALOG_REMOVE_DELETE,
-                // Delete moves to the bin, named as the platform does (#2652).
-                description: t!(
-                    i18n,
-                    description,
-                    "bin" => signex_i18n::Translatable::new(crate::io_ports::bin_name())
-                ),
-                warning: blockers.own_parent.is_some().then(|| {
-                    t!(
-                        i18n,
-                        ids::DIALOG_REMOVE_DANGLING,
-                        "count" => blockers.symbols.len(),
-                        "symbols" => symbols()
-                    )
-                }),
-            });
-        }
-        RemoveContent {
-            notes,
-            cards,
-            selected: offer.selected(state.choice),
-        }
+        remove_content(self, state, i18n)
     }
 
     /// What the Exclude card says the file keeps: a shared or outside
@@ -218,23 +139,118 @@ impl Signex {
     /// the disk; until the probe answers, the plainer wording (true either
     /// way) is shown.
     fn exclude_description(&self, state: &RemoveDialogState) -> MessageId {
-        if state.is_outside_project {
-            return ids::DIALOG_REMOVE_EXCLUDE_OUTSIDE;
-        }
-        let in_git = state
-            .tree_path
-            .first()
-            .and_then(|i| self.document_state.projects.get(*i))
-            .is_some_and(|project| {
-                self.document_state
-                    .project_fs
-                    .facts
-                    .knows_present(&crate::app::state::project_fs::git_marker(project.dir()))
-            });
-        if in_git {
-            ids::DIALOG_REMOVE_EXCLUDE_INSIDE_GIT
+        exclude_description(self, state)
+    }
+}
+
+fn remove_offer(app: &Signex, state: &RemoveDialogState) -> RemoveOffer {
+    RemoveOffer::of(state, &app.remove_blockers(state))
+}
+
+fn preselect_lone_delete(app: &mut Signex) {
+    let Some(state) = app.ui_state.remove_dialog.as_ref() else {
+        return;
+    };
+    let offer = app.remove_offer(state);
+    if offer.delete
+        && !offer.exclude
+        && let Some(state) = app.ui_state.remove_dialog.as_mut()
+    {
+        state.choice = Some(RemoveChoice::DeleteFile);
+    }
+}
+
+fn remove_content(app: &Signex, state: &RemoveDialogState, i18n: &I18n) -> RemoveContent {
+    let blockers = app.remove_blockers(state);
+    let offer = RemoveOffer::of(state, &blockers);
+    let library = is_library(&state.target_path);
+    let symbols = || PlacingSymbol::describe_all(&blockers.symbols);
+
+    let mut notes = Vec::new();
+    if !blockers.other_parents.is_empty() {
+        notes.push(RemoveNote::Said(
+            t!(i18n, ids::DIALOG_REMOVE_PLACED_BY, "parents" => blockers.parent_names()),
+        ));
+    }
+    if let Some(why) = blockers.unknown.as_deref().filter(|_| !library) {
+        notes.push(RemoveNote::Said(
+            t!(i18n, ids::DIALOG_REMOVE_PLACEMENT_UNKNOWN, "reason" => why),
+        ));
+    }
+    if blockers.unlisted {
+        notes.push(RemoveNote::Said(t!(i18n, ids::DIALOG_REMOVE_NOT_A_PAGE)));
+    }
+    if library {
+        notes.push(RemoveNote::Library {
+            path: state.target_path.display().to_string(),
+            usage: app.library_usage_line(state),
+        });
+    }
+
+    let mut cards = Vec::new();
+    if offer.exclude {
+        cards.push(RemoveCard {
+            choice: RemoveChoice::ExcludeFromProject,
+            title: ids::DIALOG_REMOVE_EXCLUDE,
+            description: t!(i18n, app.exclude_description(state)),
+            warning: blockers
+                .placed
+                .then(|| t!(i18n, ids::DIALOG_REMOVE_STILL_PLACED, "symbols" => symbols())),
+        });
+    }
+    if offer.delete {
+        let description = if state.is_directory_package {
+            ids::DIALOG_REMOVE_DELETE_PACKAGE
+        } else if library {
+            ids::DIALOG_REMOVE_DELETE_LIBRARY
         } else {
-            ids::DIALOG_REMOVE_EXCLUDE_INSIDE
-        }
+            ids::DIALOG_REMOVE_DELETE_FILE
+        };
+        // Delete is only offered when no other sheet places the file, so
+        // every symbol it leaves dangling sits on the row's own parent.
+        cards.push(RemoveCard {
+            choice: RemoveChoice::DeleteFile,
+            title: ids::DIALOG_REMOVE_DELETE,
+            // Delete moves to the bin, named as the platform does (#2652).
+            description: t!(
+                i18n,
+                description,
+                "bin" => signex_i18n::Translatable::new(crate::io_ports::bin_name())
+            ),
+            warning: blockers.own_parent.is_some().then(|| {
+                t!(
+                    i18n,
+                    ids::DIALOG_REMOVE_DANGLING,
+                    "count" => blockers.symbols.len(),
+                    "symbols" => symbols()
+                )
+            }),
+        });
+    }
+    RemoveContent {
+        notes,
+        cards,
+        selected: offer.selected(state.choice),
+    }
+}
+
+fn exclude_description(app: &Signex, state: &RemoveDialogState) -> MessageId {
+    if state.is_outside_project {
+        return ids::DIALOG_REMOVE_EXCLUDE_OUTSIDE;
+    }
+    let in_git = state
+        .tree_path
+        .first()
+        .and_then(|i| app.document_state.projects.get(*i))
+        .is_some_and(|project| {
+            app.document_state
+                .project_fs
+                .facts
+                .knows_present(&crate::app::state::project_fs::git_marker(project.dir()))
+        });
+    if in_git {
+        ids::DIALOG_REMOVE_EXCLUDE_INSIDE_GIT
+    } else {
+        ids::DIALOG_REMOVE_EXCLUDE_INSIDE
     }
 }

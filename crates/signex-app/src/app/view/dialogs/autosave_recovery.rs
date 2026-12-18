@@ -143,8 +143,7 @@ impl Signex {
         &self,
         offer: &RecoveryOffer,
     ) -> Element<'_, Message> {
-        let (spec, body) = self.autosave_recovery_parts(offer, false);
-        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_autosave_recovery(self, offer)
     }
 
     /// The prompt as the content of its own OS window (no title bar, fills
@@ -153,8 +152,7 @@ impl Signex {
         &self,
         offer: &RecoveryOffer,
     ) -> Element<'_, Message> {
-        let (spec, body) = self.autosave_recovery_parts(offer, true);
-        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_autosave_recovery_window(self, offer)
     }
 
     /// The two version rows: the recovery copy, then the saved file. A
@@ -165,47 +163,7 @@ impl Signex {
         offer: &RecoveryOffer,
         library: Option<String>,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let code: Option<MessageId> = if library.is_some() {
-            Some(ids::PANELS_TAB_KIND_COMPONENT)
-        } else {
-            kind_code(&offer.path)
-        };
-        let tile = || code.map(|code| kind_tile(i18n, code, tokens));
-        let copy_caption = caption(
-            t!(
-                i18n,
-                ids::DIALOG_AUTOSAVE_RECOVERY_AUTOSAVED_AGE,
-                "age" => describe_age(offer.age_secs),
-                "time" => clock_time(i18n, offer.checked_at, offer.age_secs)
-            ),
-            false,
-            tokens,
-        );
-        let saved_caption = self.recovery_saved_caption(offer, library);
-        let newer = copy_is_newer(offer);
-        list_box(
-            vec![
-                version_row(
-                    i18n,
-                    tile(),
-                    t!(i18n, ids::DIALOG_RECOVERY_COPY),
-                    copy_caption,
-                    newer,
-                    tokens,
-                ),
-                version_row(
-                    i18n,
-                    tile(),
-                    t!(i18n, ids::DIALOG_RECOVERY_SAVED),
-                    saved_caption,
-                    !newer,
-                    tokens,
-                ),
-            ],
-            tokens,
-        )
+        recovery_versions(self, offer, library)
     }
 
     /// The saved version's caption: the library of a Component Preview row,
@@ -215,57 +173,13 @@ impl Signex {
         offer: &RecoveryOffer,
         library: Option<String>,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        if let Some(library) = library {
-            return caption(UserText::new(library), false, tokens);
-        }
-        let card_w = super::widgets::modal_card_width(
-            self.ui_state.window_size,
-            super::sizes::AUTOSAVE_RECOVERY.0,
-        );
-        let room = saved_caption_chars(card_w);
-        let path = offer.path.display().to_string();
-        match offer.saved_age_secs {
-            Some(age) => {
-                let time = clock_time(i18n, offer.checked_at, age);
-                // The " · " between the path and the time.
-                let path_room = room.saturating_sub(time.chars().count() + 3);
-                let line = t!(
-                    i18n,
-                    ids::DIALOG_RECOVERY_SAVED_TIME,
-                    "path" => elided_path(&path, path_room),
-                    "time" => time
-                );
-                caption(line, true, tokens)
-            }
-            None => caption(UserText::new(elided_path(&path, room)), true, tokens),
-        }
+        recovery_saved_caption(self, offer, library)
     }
 
     /// The name the prompt shows and, for a Component Preview row (which has
     /// no file), the label of its library.
     fn recovery_subject(&self, offer: &RecoveryOffer) -> (String, Option<String>) {
-        let (row_name, library) = self
-            .document_state
-            .row_drafts
-            .iter()
-            .find(|(address, _)| address.synthetic_tab_path() == offer.path)
-            .map(|(address, draft)| {
-                (
-                    draft.row.internal_pn.as_str().to_string(),
-                    self.library.library_label(&address.library_path),
-                )
-            })
-            .unzip();
-        let name = row_name.unwrap_or_else(|| {
-            offer
-                .path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| offer.path.display().to_string())
-        });
-        (name, library)
+        recovery_subject(self, offer)
     }
 
     /// The notes under the versions. The copy is newer: what Restore does,
@@ -274,70 +188,14 @@ impl Signex {
     /// with the Discard / Decide later caption, the one place Decide later
     /// (and so Esc) is explained.
     fn recovery_notes(&self, offer: &RecoveryOffer, name: &str) -> Element<'_, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let ink4 = crate::styles::tokens::resolve(tokens).ink4;
-        let hint = |label: Localized| {
-            text(label)
-                .size(TS.caption)
-                .color(ink4)
-                .width(Length::Fill)
-                .boxed()
-        };
-        let restore = t!(
-            i18n,
-            ids::DIALOG_RECOVERY_RESTORE_HINT,
-            "undo" => crate::keymap::shown_in("Mod+Z", i18n)
-        );
-        let mut notes: Vec<Element<'_, Message>> = Vec::with_capacity(3);
-        if copy_is_newer(offer) {
-            notes.push(super::graphite::callout(DialogIcon::Info, restore, tokens));
-        } else {
-            notes.push(super::graphite::callout(
-                DialogIcon::Warn,
-                t!(i18n, ids::DIALOG_RECOVERY_OLDER, "name" => name),
-                tokens,
-            ));
-            notes.push(hint(restore));
-        }
-        notes.push(hint(t!(i18n, ids::DIALOG_RECOVERY_LATER_HINT)));
-        Column::with_children(notes).spacing(SP.m).boxed()
+        recovery_notes(self, offer, name)
     }
 
     /// Discard at the left; Decide later, then Restore, at the right. Restore
     /// is the primary only while the copy is the newer version. Esc keeps
     /// meaning Decide later.
     fn recovery_actions(&self, offer: &RecoveryOffer) -> Vec<FooterAction<'_, Message>> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let choose = |choice| Some(Message::Autosave(AutosaveMsg::Recovery(choice)));
-        let restore = if copy_is_newer(offer) {
-            FooterKind::Primary
-        } else {
-            FooterKind::Apply
-        };
-        let action = |kind, label: Localized, choice| FooterAction {
-            kind,
-            label: label.into(),
-            on_press: choose(choice),
-            icon: None,
-        };
-        vec![
-            action(
-                FooterKind::Danger,
-                t!(i18n, ids::DIALOG_BUTTON_DISCARD),
-                RecoveryChoice::Discard,
-            ),
-            action(
-                FooterKind::Cancel,
-                t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_LATER),
-                RecoveryChoice::Later,
-            ),
-            action(
-                restore,
-                t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_RESTORE),
-                RecoveryChoice::Restore,
-            ),
-        ]
+        recovery_actions(self, offer)
     }
 
     /// The prompt's spec (title, size, footer) and its body.
@@ -346,39 +204,238 @@ impl Signex {
         offer: &RecoveryOffer,
         windowed: bool,
     ) -> (ModalSpec<'_, Message>, Element<'_, Message>) {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let later = Message::Autosave(AutosaveMsg::Recovery(RecoveryChoice::Later));
-        // The close is Decide later, as its tooltip says; Esc is the same.
-        let mut spec = ModalSpec::new(
-            "autosave-recovery",
-            t!(i18n, ids::DIALOG_TITLE_AUTOSAVE_RECOVERY).into(),
-            ModalSize::Medium,
-            later,
-        )
-        .sized(
-            super::widgets::modal_card_width(
-                self.ui_state.window_size,
-                super::sizes::AUTOSAVE_RECOVERY.0,
-            ),
-            None,
-        )
-        .own_scroll()
-        .windowed(windowed)
-        .close_hint(t!(i18n, ids::DIALOG_RECOVERY_CLOSE_TOOLTIP).into());
-        spec.actions = self.recovery_actions(offer);
-        let (name, library) = self.recovery_subject(offer);
-        let lead = text(t!(i18n, ids::DIALOG_RECOVERY_FOUND, "name" => name.as_str()))
-            .size(TS.label)
-            .font(medium())
-            .color(crate::styles::ti(tokens.text));
-        let body: Column<Element<'_, Message>> = column![
-            column![lead.boxed(), self.recovery_versions(offer, library)].spacing(SP.m),
-            self.recovery_notes(offer, &name),
-        ]
-        .spacing(SP.l);
-        (spec, dialog_body(body))
+        autosave_recovery_parts(self, offer, windowed)
     }
+}
+
+fn view_autosave_recovery<'app>(
+    app: &'app Signex,
+    offer: &RecoveryOffer,
+) -> Element<'app, Message> {
+    let (spec, body) = app.autosave_recovery_parts(offer, false);
+    crate::kit::modal::modal(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn view_autosave_recovery_window<'app>(
+    app: &'app Signex,
+    offer: &RecoveryOffer,
+) -> Element<'app, Message> {
+    let (spec, body) = app.autosave_recovery_parts(offer, true);
+    crate::kit::modal::modal_card(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn recovery_versions<'a>(
+    app: &Signex,
+    offer: &RecoveryOffer,
+    library: Option<String>,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let code: Option<MessageId> = if library.is_some() {
+        Some(ids::PANELS_TAB_KIND_COMPONENT)
+    } else {
+        kind_code(&offer.path)
+    };
+    let tile = || code.map(|code| kind_tile(i18n, code, tokens));
+    let copy_caption = caption(
+        t!(
+            i18n,
+            ids::DIALOG_AUTOSAVE_RECOVERY_AUTOSAVED_AGE,
+            "age" => describe_age(offer.age_secs),
+            "time" => clock_time(i18n, offer.checked_at, offer.age_secs)
+        ),
+        false,
+        tokens,
+    );
+    let saved_caption = app.recovery_saved_caption(offer, library);
+    let newer = copy_is_newer(offer);
+    list_box(
+        vec![
+            version_row(
+                i18n,
+                tile(),
+                t!(i18n, ids::DIALOG_RECOVERY_COPY),
+                copy_caption,
+                newer,
+                tokens,
+            ),
+            version_row(
+                i18n,
+                tile(),
+                t!(i18n, ids::DIALOG_RECOVERY_SAVED),
+                saved_caption,
+                !newer,
+                tokens,
+            ),
+        ],
+        tokens,
+    )
+}
+
+fn recovery_saved_caption<'a>(
+    app: &Signex,
+    offer: &RecoveryOffer,
+    library: Option<String>,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    if let Some(library) = library {
+        return caption(UserText::new(library), false, tokens);
+    }
+    let card_w = super::widgets::modal_card_width(
+        app.ui_state.window_size,
+        super::sizes::AUTOSAVE_RECOVERY.0,
+    );
+    let room = saved_caption_chars(card_w);
+    let path = offer.path.display().to_string();
+    match offer.saved_age_secs {
+        Some(age) => {
+            let time = clock_time(i18n, offer.checked_at, age);
+            // The " · " between the path and the time.
+            let path_room = room.saturating_sub(time.chars().count() + 3);
+            let line = t!(
+                i18n,
+                ids::DIALOG_RECOVERY_SAVED_TIME,
+                "path" => elided_path(&path, path_room),
+                "time" => time
+            );
+            caption(line, true, tokens)
+        }
+        None => caption(UserText::new(elided_path(&path, room)), true, tokens),
+    }
+}
+
+fn recovery_subject(app: &Signex, offer: &RecoveryOffer) -> (String, Option<String>) {
+    let (row_name, library) = app
+        .document_state
+        .row_drafts
+        .iter()
+        .find(|(address, _)| address.synthetic_tab_path() == offer.path)
+        .map(|(address, draft)| {
+            (
+                draft.row.internal_pn.as_str().to_string(),
+                app.library.library_label(&address.library_path),
+            )
+        })
+        .unzip();
+    let name = row_name.unwrap_or_else(|| {
+        offer
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| offer.path.display().to_string())
+    });
+    (name, library)
+}
+
+fn recovery_notes<'app>(
+    app: &'app Signex,
+    offer: &RecoveryOffer,
+    name: &str,
+) -> Element<'app, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let ink4 = crate::styles::tokens::resolve(tokens).ink4;
+    let hint = |label: Localized| {
+        text(label)
+            .size(TS.caption)
+            .color(ink4)
+            .width(Length::Fill)
+            .boxed()
+    };
+    let restore = t!(
+        i18n,
+        ids::DIALOG_RECOVERY_RESTORE_HINT,
+        "undo" => crate::keymap::shown_in("Mod+Z", i18n)
+    );
+    let mut notes: Vec<Element<'_, Message>> = Vec::with_capacity(3);
+    if copy_is_newer(offer) {
+        notes.push(super::graphite::callout(DialogIcon::Info, restore, tokens));
+    } else {
+        notes.push(super::graphite::callout(
+            DialogIcon::Warn,
+            t!(i18n, ids::DIALOG_RECOVERY_OLDER, "name" => name),
+            tokens,
+        ));
+        notes.push(hint(restore));
+    }
+    notes.push(hint(t!(i18n, ids::DIALOG_RECOVERY_LATER_HINT)));
+    Column::with_children(notes).spacing(SP.m).boxed()
+}
+
+fn recovery_actions<'app>(
+    app: &'app Signex,
+    offer: &RecoveryOffer,
+) -> Vec<FooterAction<'app, Message>> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let choose = |choice| Some(Message::Autosave(AutosaveMsg::Recovery(choice)));
+    let restore = if copy_is_newer(offer) {
+        FooterKind::Primary
+    } else {
+        FooterKind::Apply
+    };
+    let action = |kind, label: Localized, choice| FooterAction {
+        kind,
+        label: label.into(),
+        on_press: choose(choice),
+        icon: None,
+    };
+    vec![
+        action(
+            FooterKind::Danger,
+            t!(i18n, ids::DIALOG_BUTTON_DISCARD),
+            RecoveryChoice::Discard,
+        ),
+        action(
+            FooterKind::Cancel,
+            t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_LATER),
+            RecoveryChoice::Later,
+        ),
+        action(
+            restore,
+            t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_RESTORE),
+            RecoveryChoice::Restore,
+        ),
+    ]
+}
+
+fn autosave_recovery_parts<'app>(
+    app: &'app Signex,
+    offer: &RecoveryOffer,
+    windowed: bool,
+) -> (ModalSpec<'app, Message>, Element<'app, Message>) {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let later = Message::Autosave(AutosaveMsg::Recovery(RecoveryChoice::Later));
+    // The close is Decide later, as its tooltip says; Esc is the same.
+    let mut spec = ModalSpec::new(
+        "autosave-recovery",
+        t!(i18n, ids::DIALOG_TITLE_AUTOSAVE_RECOVERY).into(),
+        ModalSize::Medium,
+        later,
+    )
+    .sized(
+        super::widgets::modal_card_width(
+            app.ui_state.window_size,
+            super::sizes::AUTOSAVE_RECOVERY.0,
+        ),
+        None,
+    )
+    .own_scroll()
+    .windowed(windowed)
+    .close_hint(t!(i18n, ids::DIALOG_RECOVERY_CLOSE_TOOLTIP).into());
+    spec.actions = app.recovery_actions(offer);
+    let (name, library) = app.recovery_subject(offer);
+    let lead = text(t!(i18n, ids::DIALOG_RECOVERY_FOUND, "name" => name.as_str()))
+        .size(TS.label)
+        .font(medium())
+        .color(crate::styles::ti(tokens.text));
+    let body: Column<Element<'_, Message>> = column![
+        column![lead.boxed(), app.recovery_versions(offer, library)].spacing(SP.m),
+        app.recovery_notes(offer, &name),
+    ]
+    .spacing(SP.l);
+    (spec, dialog_body(body))
 }
 
 #[cfg(test)]

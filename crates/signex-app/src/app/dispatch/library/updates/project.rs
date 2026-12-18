@@ -55,10 +55,7 @@ impl Signex {
     /// Whether the sheet `read` is for is still open in the engine it was
     /// read from.
     pub(super) fn update_sheet_still_open(&self, read: &SymbolsRead) -> bool {
-        self.document_state
-            .engines
-            .get(&read.sheet)
-            .is_some_and(|engine| engine.instance_id() == read.engine_instance)
+        update_sheet_still_open(self, read)
     }
 
     /// The closed sheets of the update were stated again: apply it, or
@@ -69,69 +66,14 @@ impl Signex {
         &mut self,
         checked: ClosedSheetsChecked,
     ) -> Task<Message> {
-        let ClosedSheetsChecked { read, changed } = checked;
-        let refusal = match changed {
-            Err(why) => Some(
-                t!(
-                    self.ui_state.i18n,
-                    ids::LIBRARY_UPDATE_PROJECT_CHECK_FAILED,
-                    "why" => why
-                )
-                .into_string(),
-            ),
-            Ok(changed) => changed.first().map(|path| {
-                t!(
-                    self.ui_state.i18n,
-                    ids::LIBRARY_UPDATE_PROJECT_DISK_CHANGED,
-                    "path" => path.display().to_string()
-                )
-                .into_string()
-            }),
-        };
-        let Some(text) = refusal else {
-            return self.apply_symbols_read(read);
-        };
-        crate::diagnostics::log_warning(text);
-        if read.tracks_pending {
-            self.library.skipped_updates_for.insert(read.sheet);
-        }
-        Task::none()
+        handle_library_update_closed_sheets_checked(self, checked)
     }
 
     /// Where the apply worker reads the closed sheets of `sheet`'s project:
     /// its pages and root and the children of its open sheets. `None` for a
     /// sheet of no project.
     pub(super) fn update_project_scope(&self, sheet: &Path) -> Option<ProjectScope> {
-        use crate::app::project_sheets::{project_root_sheet_path, resolve_child_reference_quiet};
-        let state = &self.document_state;
-        let project = state.document_project(sheet)?;
-        let dir = project.dir();
-        let mut seeds: Vec<PathBuf> = project
-            .data
-            .sheets
-            .iter()
-            .map(|s| dir.join(&s.filename))
-            .collect();
-        seeds.extend(project_root_sheet_path(project));
-        for (path, engine) in &state.engines {
-            if state.document_project(path).map(|p| p.id) != Some(project.id) {
-                continue;
-            }
-            let parent = path.parent().unwrap_or_else(|| Path::new(""));
-            for child in &engine.document().child_sheets {
-                if let Ok(resolved) = resolve_child_reference_quiet(parent, &child.filename) {
-                    seeds.push(resolved);
-                }
-            }
-        }
-        seeds.retain(|p| !state.engines.contains_key(p));
-        seeds.sort();
-        seeds.dedup();
-        Some(ProjectScope {
-            seeds,
-            open: state.engines.keys().cloned().collect(),
-            fold: project.case_fold,
-        })
+        update_project_scope(self, sheet)
     }
 
     /// The other sheets of `sheet`'s project still drawing `fresh`'s library
@@ -147,56 +89,7 @@ impl Signex {
         fresh: &LibSymbol,
         closed: &ClosedRead,
     ) -> Option<Followers> {
-        let state = &self.document_state;
-        let owner = state.document_project(sheet)?.id;
-        let fresh_ref = fresh.body_ref();
-        let mut behind_open: Vec<(&PathBuf, bool)> = state
-            .engines
-            .iter()
-            .filter(|(path, engine)| {
-                path.as_path() != sheet
-                    && state.document_project(path).map(|p| p.id) == Some(owner)
-                    && behind(engine.document(), fresh, &fresh_ref)
-            })
-            .map(|(path, engine)| (path, engine.document().is_read_only()))
-            .collect();
-        behind_open.sort();
-        let mut skipped = !closed.unreadable.is_empty();
-        let mut open = Vec::new();
-        for (path, read_only) in behind_open {
-            if read_only {
-                self.log_project_update(ids::LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY, path);
-                skipped = true;
-            } else {
-                open.push(path.clone());
-            }
-        }
-        let mut loaded = HashMap::new();
-        for (path, doc) in &closed.sheets {
-            if state.engines.contains_key(path) || !behind(doc, fresh, &fresh_ref) {
-                continue;
-            }
-            if doc.is_read_only() {
-                self.log_project_update(ids::LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY, path);
-                skipped = true;
-                continue;
-            }
-            loaded.insert(path.clone(), doc.clone());
-        }
-        for (path, why) in &closed.unreadable {
-            let text = t!(
-                self.ui_state.i18n,
-                ids::LIBRARY_UPDATE_PROJECT_UNREADABLE,
-                "path" => path.display().to_string(),
-                "why" => why.clone()
-            )
-            .into_string();
-            crate::diagnostics::log_worded_warning(text);
-        }
-        (skipped || !open.is_empty() || !loaded.is_empty()).then_some(Followers {
-            open,
-            closed: loaded,
-        })
+        project_followers(self, sheet, fresh, closed)
     }
 
     /// Adopt `fresh` on `sheet` and on every follower as one undo group:
@@ -279,56 +172,202 @@ impl Signex {
         part_syncs: &[PartSync],
         followers: &Followers,
     ) -> BTreeMap<PathBuf, Vec<Command>> {
-        let engines = &self.document_state.engines;
-        // A row read fresh for this sheet stamps its parts on the others.
-        let by_row: HashMap<uuid::Uuid, LinkStamp> = engines
-            .get(sheet)
-            .map(|engine| {
-                let doc = engine.document();
-                stamps
-                    .iter()
-                    .filter_map(|(symbol, link)| {
-                        let placed = doc.symbols.iter().find(|s| s.uuid == *symbol)?;
-                        Some((placed.row_id?, link.clone()))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let replace = |library_versions| Command::ReplaceLibSymbol {
-            lib_symbol: fresh.clone(),
-            library_versions,
-            only: None,
-        };
-        let mut own = vec![replace(stamps)];
-        own.extend(part_syncs.iter().flat_map(PartSync::commands));
-        let mut edits = BTreeMap::new();
-        edits.insert(sheet.to_path_buf(), own);
-        let others = followers
-            .open
-            .iter()
-            .filter_map(|path| engines.get(path).map(|engine| (path, engine.document())));
-        for (path, doc) in others.chain(followers.closed.iter()) {
-            let versions: Vec<(uuid::Uuid, LinkStamp)> = doc
-                .symbols
-                .iter()
-                .filter(|s| s.lib_id == fresh.id)
-                .filter_map(|s| Some((s.uuid, by_row.get(&s.row_id?)?.clone())))
-                .collect();
-            edits.insert(path.clone(), vec![replace(versions)]);
-        }
-        edits
+        project_update_edits(self, sheet, fresh, stamps, part_syncs, followers)
     }
 
     /// Kept whole: the reason follows the full sheet path (#3489).
     fn log_project_update(&self, id: signex_i18n::MessageId, path: &Path) {
+        log_project_update(self, id, path)
+    }
+}
+
+fn update_sheet_still_open(app: &Signex, read: &SymbolsRead) -> bool {
+    app.document_state
+        .engines
+        .get(&read.sheet)
+        .is_some_and(|engine| engine.instance_id() == read.engine_instance)
+}
+
+fn handle_library_update_closed_sheets_checked(
+    app: &mut Signex,
+    checked: ClosedSheetsChecked,
+) -> Task<Message> {
+    let ClosedSheetsChecked { read, changed } = checked;
+    let refusal = match changed {
+        Err(why) => Some(
+            t!(
+                app.ui_state.i18n,
+                ids::LIBRARY_UPDATE_PROJECT_CHECK_FAILED,
+                "why" => why
+            )
+            .into_string(),
+        ),
+        Ok(changed) => changed.first().map(|path| {
+            t!(
+                app.ui_state.i18n,
+                ids::LIBRARY_UPDATE_PROJECT_DISK_CHANGED,
+                "path" => path.display().to_string()
+            )
+            .into_string()
+        }),
+    };
+    let Some(text) = refusal else {
+        return app.apply_symbols_read(read);
+    };
+    crate::diagnostics::log_warning(text);
+    if read.tracks_pending {
+        app.library.skipped_updates_for.insert(read.sheet);
+    }
+    Task::none()
+}
+
+fn update_project_scope(app: &Signex, sheet: &Path) -> Option<ProjectScope> {
+    use crate::app::project_sheets::{project_root_sheet_path, resolve_child_reference_quiet};
+    let state = &app.document_state;
+    let project = state.document_project(sheet)?;
+    let dir = project.dir();
+    let mut seeds: Vec<PathBuf> = project
+        .data
+        .sheets
+        .iter()
+        .map(|s| dir.join(&s.filename))
+        .collect();
+    seeds.extend(project_root_sheet_path(project));
+    for (path, engine) in &state.engines {
+        if state.document_project(path).map(|p| p.id) != Some(project.id) {
+            continue;
+        }
+        let parent = path.parent().unwrap_or_else(|| Path::new(""));
+        for child in &engine.document().child_sheets {
+            if let Ok(resolved) = resolve_child_reference_quiet(parent, &child.filename) {
+                seeds.push(resolved);
+            }
+        }
+    }
+    seeds.retain(|p| !state.engines.contains_key(p));
+    seeds.sort();
+    seeds.dedup();
+    Some(ProjectScope {
+        seeds,
+        open: state.engines.keys().cloned().collect(),
+        fold: project.case_fold,
+    })
+}
+
+fn project_followers(
+    app: &Signex,
+    sheet: &Path,
+    fresh: &LibSymbol,
+    closed: &ClosedRead,
+) -> Option<Followers> {
+    let state = &app.document_state;
+    let owner = state.document_project(sheet)?.id;
+    let fresh_ref = fresh.body_ref();
+    let mut behind_open: Vec<(&PathBuf, bool)> = state
+        .engines
+        .iter()
+        .filter(|(path, engine)| {
+            path.as_path() != sheet
+                && state.document_project(path).map(|p| p.id) == Some(owner)
+                && behind(engine.document(), fresh, &fresh_ref)
+        })
+        .map(|(path, engine)| (path, engine.document().is_read_only()))
+        .collect();
+    behind_open.sort();
+    let mut skipped = !closed.unreadable.is_empty();
+    let mut open = Vec::new();
+    for (path, read_only) in behind_open {
+        if read_only {
+            app.log_project_update(ids::LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY, path);
+            skipped = true;
+        } else {
+            open.push(path.clone());
+        }
+    }
+    let mut loaded = HashMap::new();
+    for (path, doc) in &closed.sheets {
+        if state.engines.contains_key(path) || !behind(doc, fresh, &fresh_ref) {
+            continue;
+        }
+        if doc.is_read_only() {
+            app.log_project_update(ids::LIBRARY_UPDATE_PROJECT_LEFT_READ_ONLY, path);
+            skipped = true;
+            continue;
+        }
+        loaded.insert(path.clone(), doc.clone());
+    }
+    for (path, why) in &closed.unreadable {
         let text = t!(
-            self.ui_state.i18n,
-            id,
-            "path" => path.display().to_string()
+            app.ui_state.i18n,
+            ids::LIBRARY_UPDATE_PROJECT_UNREADABLE,
+            "path" => path.display().to_string(),
+            "why" => why.clone()
         )
         .into_string();
         crate::diagnostics::log_worded_warning(text);
     }
+    (skipped || !open.is_empty() || !loaded.is_empty()).then_some(Followers {
+        open,
+        closed: loaded,
+    })
+}
+
+fn project_update_edits(
+    app: &Signex,
+    sheet: &Path,
+    fresh: &LibSymbol,
+    stamps: Vec<(uuid::Uuid, LinkStamp)>,
+    part_syncs: &[PartSync],
+    followers: &Followers,
+) -> BTreeMap<PathBuf, Vec<Command>> {
+    let engines = &app.document_state.engines;
+    // A row read fresh for this sheet stamps its parts on the others.
+    let by_row: HashMap<uuid::Uuid, LinkStamp> = engines
+        .get(sheet)
+        .map(|engine| {
+            let doc = engine.document();
+            stamps
+                .iter()
+                .filter_map(|(symbol, link)| {
+                    let placed = doc.symbols.iter().find(|s| s.uuid == *symbol)?;
+                    Some((placed.row_id?, link.clone()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let replace = |library_versions| Command::ReplaceLibSymbol {
+        lib_symbol: fresh.clone(),
+        library_versions,
+        only: None,
+    };
+    let mut own = vec![replace(stamps)];
+    own.extend(part_syncs.iter().flat_map(PartSync::commands));
+    let mut edits = BTreeMap::new();
+    edits.insert(sheet.to_path_buf(), own);
+    let others = followers
+        .open
+        .iter()
+        .filter_map(|path| engines.get(path).map(|engine| (path, engine.document())));
+    for (path, doc) in others.chain(followers.closed.iter()) {
+        let versions: Vec<(uuid::Uuid, LinkStamp)> = doc
+            .symbols
+            .iter()
+            .filter(|s| s.lib_id == fresh.id)
+            .filter_map(|s| Some((s.uuid, by_row.get(&s.row_id?)?.clone())))
+            .collect();
+        edits.insert(path.clone(), vec![replace(versions)]);
+    }
+    edits
+}
+
+fn log_project_update(app: &Signex, id: signex_i18n::MessageId, path: &Path) {
+    let text = t!(
+        app.ui_state.i18n,
+        id,
+        "path" => path.display().to_string()
+    )
+    .into_string();
+    crate::diagnostics::log_worded_warning(text);
 }
 
 #[cfg(test)]

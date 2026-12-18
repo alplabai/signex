@@ -17,18 +17,7 @@ impl Signex {
             std::collections::HashSet<uuid::Uuid>,
         >,
     ) {
-        for (path, ids) in touched {
-            let Some(engine) = self.document_state.engines.get(path) else {
-                continue;
-            };
-            let doc = engine.document();
-            for (reference, first_unit) in doc.mixed_version_part_units_among(ids) {
-                let text = mixed_version_text(&reference, path);
-                // Show selects the part's own first unit (mockup row 86), not
-                // the first symbol that shares its designator (#2909).
-                crate::diagnostics::log_part_warning(text, path, first_unit);
-            }
-        }
+        warn_mixed_version_parts(self, touched)
     }
 
     /// After a numbering pass: warn about the parts that contain a symbol
@@ -41,19 +30,47 @@ impl Signex {
             std::collections::HashMap<uuid::Uuid, String>,
         >,
     ) {
-        let touched = before
-            .iter()
-            .filter_map(|(path, refs)| {
-                let engine = self.document_state.engines.get(path)?;
-                let ids: std::collections::HashSet<uuid::Uuid> = (engine.document().symbols.iter())
-                    .filter(|s| refs.get(&s.uuid).is_some_and(|old| *old != s.reference))
-                    .map(|s| s.uuid)
-                    .collect();
-                Some((path.clone(), ids))
-            })
-            .collect();
-        self.warn_mixed_version_parts(&touched);
+        warn_mixed_after_renumbering(self, before)
     }
+}
+
+fn warn_mixed_version_parts(
+    app: &Signex,
+    touched: &std::collections::HashMap<std::path::PathBuf, std::collections::HashSet<uuid::Uuid>>,
+) {
+    for (path, ids) in touched {
+        let Some(engine) = app.document_state.engines.get(path) else {
+            continue;
+        };
+        let doc = engine.document();
+        for (reference, first_unit) in doc.mixed_version_part_units_among(ids) {
+            let text = mixed_version_text(&reference, path);
+            // Show selects the part's own first unit (mockup row 86), not
+            // the first symbol that shares its designator (#2909).
+            crate::diagnostics::log_part_warning(text, path, first_unit);
+        }
+    }
+}
+
+fn warn_mixed_after_renumbering(
+    app: &Signex,
+    before: &std::collections::HashMap<
+        std::path::PathBuf,
+        std::collections::HashMap<uuid::Uuid, String>,
+    >,
+) {
+    let touched = before
+        .iter()
+        .filter_map(|(path, refs)| {
+            let engine = app.document_state.engines.get(path)?;
+            let ids: std::collections::HashSet<uuid::Uuid> = (engine.document().symbols.iter())
+                .filter(|s| refs.get(&s.uuid).is_some_and(|old| *old != s.reference))
+                .map(|s| s.uuid)
+                .collect();
+            Some((path.clone(), ids))
+        })
+        .collect();
+    app.warn_mixed_version_parts(&touched);
 }
 
 /// The Messages line for a part whose units draw with different versions.

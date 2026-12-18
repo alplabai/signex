@@ -25,75 +25,79 @@ const ISSUE_ROW_H: f32 = 34.0;
 impl Signex {
     /// Build the Rules tab pane for the active preview.
     pub(super) fn bom_rules_pane(&self) -> Element<'_, Message> {
-        let Some(ref preview) = self.document_view.bom_preview else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let report = &preview.validation_report;
+        bom_rules_pane(self)
+    }
+}
 
-        let mut pane: Column<Element<'_, Message>> =
-            Column::new().push(section(i18n, ids::BOM_SECTION_RULES, None, true, tokens));
-        for rule in BomRule::ALL {
-            let on = preview.options.rule_options.is_enabled(rule);
-            pane = pane.push(check_row(
-                t!(i18n, rule_label(rule)),
-                on,
-                Message::BomPreview(BomPreviewMsg::SetRule(rule, !on)),
-                tokens,
-            ));
-        }
-        pane = pane.push(section(
-            i18n,
-            ids::BOM_SECTION_ISSUES,
-            issue_pill(report, tokens),
-            false,
+fn bom_rules_pane(app: &Signex) -> Element<'_, Message> {
+    let Some(ref preview) = app.document_view.bom_preview else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let report = &preview.validation_report;
+
+    let mut pane: Column<Element<'_, Message>> =
+        Column::new().push(section(i18n, ids::BOM_SECTION_RULES, None, true, tokens));
+    for rule in BomRule::ALL {
+        let on = preview.options.rule_options.is_enabled(rule);
+        pane = pane.push(check_row(
+            t!(i18n, rule_label(rule)),
+            on,
+            Message::BomPreview(BomPreviewMsg::SetRule(rule, !on)),
             tokens,
         ));
-        if report.issues.is_empty() {
-            return pane
-                .push(Space::new().height(SP.s).boxed())
-                .push(caption(t!(i18n, ids::BOM_NO_ISSUES_FOUND), tokens))
-                .boxed();
-        }
-        for (severity, heading) in [
-            (BomIssueSeverity::Error, ids::BOM_ISSUES_ERRORS),
-            (BomIssueSeverity::Warning, ids::BOM_ISSUES_WARNINGS),
-            (BomIssueSeverity::Info, ids::BOM_ISSUES_NOTES),
-        ] {
-            let items: Vec<Element<'_, Message>> = report
-                .issues
-                .iter()
-                .enumerate()
-                .filter(|(_, issue)| issue.severity == severity)
-                .map(|(index, issue)| {
-                    let at = preview.issue_lines.get(index).copied().flatten();
-                    let part = at
-                        .and_then(|at| preview.table.rows.get(at.row))
-                        .map(|row| {
-                            if row.value.is_empty() {
-                                row.name.clone()
-                            } else {
-                                row.value.clone()
-                            }
-                        })
-                        .unwrap_or_default();
-                    issue_row(issue, index, at, part, i18n, tokens)
-                })
-                .collect();
-            if items.is_empty() {
-                continue;
-            }
-            pane = pane
-                .push(Space::new().height(SP.m).boxed())
-                .push(caption(t!(i18n, heading, "count" => items.len()), tokens))
-                .push(Space::new().height(SP.xs).boxed())
-                .push(card_list(items, tokens));
-        }
-        pane.push(Space::new().height(SP.s).boxed())
-            .push(caption(t!(i18n, ids::BOM_ISSUES_HINT), tokens))
-            .boxed()
     }
+    pane = pane.push(section(
+        i18n,
+        ids::BOM_SECTION_ISSUES,
+        issue_pill(report, tokens),
+        false,
+        tokens,
+    ));
+    if report.issues.is_empty() {
+        return pane
+            .push(Space::new().height(SP.s).boxed())
+            .push(caption(t!(i18n, ids::BOM_NO_ISSUES_FOUND), tokens))
+            .boxed();
+    }
+    for (severity, heading) in [
+        (BomIssueSeverity::Error, ids::BOM_ISSUES_ERRORS),
+        (BomIssueSeverity::Warning, ids::BOM_ISSUES_WARNINGS),
+        (BomIssueSeverity::Info, ids::BOM_ISSUES_NOTES),
+    ] {
+        let items: Vec<Element<'_, Message>> = report
+            .issues
+            .iter()
+            .enumerate()
+            .filter(|(_, issue)| issue.severity == severity)
+            .map(|(index, issue)| {
+                let at = preview.issue_lines.get(index).copied().flatten();
+                let part = at
+                    .and_then(|at| preview.table.rows.get(at.row))
+                    .map(|row| {
+                        if row.value.is_empty() {
+                            row.name.clone()
+                        } else {
+                            row.value.clone()
+                        }
+                    })
+                    .unwrap_or_default();
+                issue_row(issue, index, at, part, i18n, tokens)
+            })
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        pane = pane
+            .push(Space::new().height(SP.m).boxed())
+            .push(caption(t!(i18n, heading, "count" => items.len()), tokens))
+            .push(Space::new().height(SP.xs).boxed())
+            .push(card_list(items, tokens));
+    }
+    pane.push(Space::new().height(SP.s).boxed())
+        .push(caption(t!(i18n, ids::BOM_ISSUES_HINT), tokens))
+        .boxed()
 }
 
 /// The catalog name of a validation rule.

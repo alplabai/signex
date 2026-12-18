@@ -27,187 +27,26 @@ fn column_set(msg: BomColumnSetMsg) -> Message {
 impl Signex {
     /// Route one Template-menu message.
     pub(super) fn handle_bom_template(&mut self, msg: BomColumnSetMsg) -> Task<Message> {
-        match msg {
-            BomColumnSetMsg::TemplateMenuToggled => {
-                if let Some(preview) = self.document_view.bom_preview.as_mut() {
-                    let menu = &mut preview.column_set.template_menu;
-                    *menu = match menu {
-                        Some(_) => None,
-                        None => Some(TemplateMenu::Actions),
-                    };
-                }
-                Task::none()
-            }
-            BomColumnSetMsg::TemplateLoadChosen => {
-                let Some(preview) = self.document_view.bom_preview.as_mut() else {
-                    return Task::none();
-                };
-                if preview.column_set.is_unsaved(&preview.options.columns) {
-                    preview.column_set.template_menu = Some(TemplateMenu::ConfirmLoad);
-                    return Task::none();
-                }
-                self.pick_bom_template()
-            }
-            BomColumnSetMsg::TemplateLoadConfirmed => self.pick_bom_template(),
-            BomColumnSetMsg::TemplateRead(read) => {
-                if let Some((path, text)) = read {
-                    self.load_bom_template(&path, text);
-                }
-                Task::none()
-            }
-            BomColumnSetMsg::TemplateSaveAsChosen => self.save_bom_template_as(),
-            BomColumnSetMsg::TemplateSavePicked {
-                columns,
-                text,
-                path,
-            } => match path {
-                Some(path) => self.write_bom_template(path, columns, text),
-                None => Task::none(),
-            },
-            BomColumnSetMsg::TemplateWritten { columns, outcome } => {
-                let written = outcome.result.is_ok().then(|| outcome.path.clone());
-                let reported = self.handle_export_written(*outcome);
-                if let Some(path) = written
-                    && let Some(preview) = self.document_view.bom_preview.as_mut()
-                {
-                    preview.column_set.template_name = Some(template_name(&path));
-                    preview.column_set.template_columns = columns;
-                }
-                reported
-            }
-            BomColumnSetMsg::TemplateReset => {
-                let columns = BomOptions::default().columns;
-                if let Some(preview) = self.document_view.bom_preview.as_mut() {
-                    preview.column_set.template_name = None;
-                    preview.column_set.template_columns = columns.clone();
-                    replace_columns(preview, columns);
-                }
-                self.rerollup_bom_preview();
-                Task::none()
-            }
-            // The form and row-menu messages, routed in `bom_computed_form.rs`.
-            BomColumnSetMsg::AddFormOpened
-            | BomColumnSetMsg::EditFormOpened(_)
-            | BomColumnSetMsg::FormNameChanged(_)
-            | BomColumnSetMsg::FormExpressionChanged(_)
-            | BomColumnSetMsg::FieldListToggled
-            | BomColumnSetMsg::FieldInserted(_)
-            | BomColumnSetMsg::FormCancelled
-            | BomColumnSetMsg::FormSubmitted
-            | BomColumnSetMsg::RowMenuToggled(_)
-            | BomColumnSetMsg::ComputedRemoved(_) => Task::none(),
-        }
+        handle_bom_template(self, msg)
     }
 
     /// Close the menu and ask for a template file, read off the UI thread.
     fn pick_bom_template(&mut self) -> Task<Message> {
-        let Some(preview) = self.document_view.bom_preview.as_mut() else {
-            return Task::none();
-        };
-        preview.column_set.template_menu = None;
-        let source = preview.source.clone();
-        let i18n = &self.ui_state.i18n;
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::BOM_TEMPLATE_LOAD_TITLE)
-            .filter_in(i18n, ids::BOM_TEMPLATE_FILTER, &[TEMPLATE_EXT]);
-        let target = self.save_target(Some(&source));
-        Task::perform(
-            async move {
-                let path = target.dialog(dialog).await.pick_file().await?;
-                let read = path.clone();
-                let text = crate::app::path_op_jobs::run_blocking(move || read_template(&read))
-                    .await
-                    .and_then(std::convert::identity);
-                Some((path, text))
-            },
-            |read| column_set(BomColumnSetMsg::TemplateRead(read)),
-        )
+        pick_bom_template(self)
     }
 
     /// Replace the column set with the template `text` read from `path`; a
     /// file that cannot be read or is not a template is said in Messages and
     /// changes nothing.
     fn load_bom_template(&mut self, path: &Path, text: Result<String, String>) {
-        let columns = text.and_then(|text| {
-            let template = parse_bom_template(&text).map_err(|e| e.to_string())?;
-            columns_of_template(&template)
-        });
-        let columns = match columns {
-            Ok(columns) => columns,
-            Err(why) => {
-                // Whole: the reason follows the full path (#3489).
-                crate::diagnostics::log_worded_warning(self.ui_state.i18n.message_plain(
-                    ids::BOM_TEMPLATE_NOT_LOADED,
-                    &[
-                        ("file", path.display().to_string().into()),
-                        ("why", why.into()),
-                    ],
-                ));
-                return;
-            }
-        };
-        let Some(preview) = self.document_view.bom_preview.as_mut() else {
-            return;
-        };
-        preview.column_set.template_name = Some(template_name(path));
-        preview.column_set.template_columns = columns.clone();
-        replace_columns(preview, columns);
-        self.rerollup_bom_preview();
-        self.report_computed_bom_issues();
+        load_bom_template(self, path, text)
     }
 
     /// Close the menu and ask where to save the ticked columns as a
     /// template. The file text is made now, so the file holds the columns
     /// of this moment.
     fn save_bom_template_as(&mut self) -> Task<Message> {
-        let Some(preview) = self.document_view.bom_preview.as_mut() else {
-            return Task::none();
-        };
-        preview.column_set.template_menu = None;
-        let columns = preview.options.columns.clone();
-        let default_name = format!(
-            "{}.{TEMPLATE_EXT}",
-            preview
-                .column_set
-                .template_name
-                .as_deref()
-                .unwrap_or("bom-template")
-        );
-        let source = preview.source.clone();
-        let text = match encode_bom_template(&template_of_columns(&columns)) {
-            Ok(text) => text,
-            Err(why) => {
-                crate::diagnostics::log_warning(self.ui_state.i18n.message_plain(
-                    ids::BOM_TEMPLATE_NOT_SAVED,
-                    &[("why", why.to_string().into())],
-                ));
-                return Task::none();
-            }
-        };
-        let i18n = &self.ui_state.i18n;
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::BOM_TEMPLATE_SAVE_TITLE)
-            .filter_in(i18n, ids::BOM_TEMPLATE_FILTER, &[TEMPLATE_EXT])
-            .set_file_name(default_name);
-        let target = self.save_target(Some(&source));
-        Task::perform(
-            async move { target.dialog(dialog).await.save_file().await },
-            move |path| {
-                column_set(BomColumnSetMsg::TemplateSavePicked {
-                    columns: columns.clone(),
-                    text: text.clone(),
-                    path,
-                })
-            },
-        )
+        save_bom_template_as(self)
     }
 
     /// Write the template file through the export write (atomic, refused
@@ -218,25 +57,211 @@ impl Signex {
         columns: Vec<BomColumn>,
         text: String,
     ) -> Task<Message> {
-        let success_log = format!("Wrote {}", path.display());
-        let write = self.write_export(
-            path,
-            text.into_bytes(),
-            "BOM template",
-            success_log,
-            None,
-            Vec::new(),
-        );
-        write.map(move |message| match message {
-            Message::Export(ExportMsg::FileWritten(outcome)) => {
-                column_set(BomColumnSetMsg::TemplateWritten {
-                    columns: columns.clone(),
-                    outcome,
-                })
-            }
-            other => other,
-        })
+        write_bom_template(self, path, columns, text)
     }
+}
+
+fn handle_bom_template(app: &mut Signex, msg: BomColumnSetMsg) -> Task<Message> {
+    match msg {
+        BomColumnSetMsg::TemplateMenuToggled => {
+            if let Some(preview) = app.document_view.bom_preview.as_mut() {
+                let menu = &mut preview.column_set.template_menu;
+                *menu = match menu {
+                    Some(_) => None,
+                    None => Some(TemplateMenu::Actions),
+                };
+            }
+            Task::none()
+        }
+        BomColumnSetMsg::TemplateLoadChosen => {
+            let Some(preview) = app.document_view.bom_preview.as_mut() else {
+                return Task::none();
+            };
+            if preview.column_set.is_unsaved(&preview.options.columns) {
+                preview.column_set.template_menu = Some(TemplateMenu::ConfirmLoad);
+                return Task::none();
+            }
+            app.pick_bom_template()
+        }
+        BomColumnSetMsg::TemplateLoadConfirmed => app.pick_bom_template(),
+        BomColumnSetMsg::TemplateRead(read) => {
+            if let Some((path, text)) = read {
+                app.load_bom_template(&path, text);
+            }
+            Task::none()
+        }
+        BomColumnSetMsg::TemplateSaveAsChosen => app.save_bom_template_as(),
+        BomColumnSetMsg::TemplateSavePicked {
+            columns,
+            text,
+            path,
+        } => match path {
+            Some(path) => app.write_bom_template(path, columns, text),
+            None => Task::none(),
+        },
+        BomColumnSetMsg::TemplateWritten { columns, outcome } => {
+            let written = outcome.result.is_ok().then(|| outcome.path.clone());
+            let reported = app.handle_export_written(*outcome);
+            if let Some(path) = written
+                && let Some(preview) = app.document_view.bom_preview.as_mut()
+            {
+                preview.column_set.template_name = Some(template_name(&path));
+                preview.column_set.template_columns = columns;
+            }
+            reported
+        }
+        BomColumnSetMsg::TemplateReset => {
+            let columns = BomOptions::default().columns;
+            if let Some(preview) = app.document_view.bom_preview.as_mut() {
+                preview.column_set.template_name = None;
+                preview.column_set.template_columns = columns.clone();
+                replace_columns(preview, columns);
+            }
+            app.rerollup_bom_preview();
+            Task::none()
+        }
+        // The form and row-menu messages, routed in `bom_computed_form.rs`.
+        BomColumnSetMsg::AddFormOpened
+        | BomColumnSetMsg::EditFormOpened(_)
+        | BomColumnSetMsg::FormNameChanged(_)
+        | BomColumnSetMsg::FormExpressionChanged(_)
+        | BomColumnSetMsg::FieldListToggled
+        | BomColumnSetMsg::FieldInserted(_)
+        | BomColumnSetMsg::FormCancelled
+        | BomColumnSetMsg::FormSubmitted
+        | BomColumnSetMsg::RowMenuToggled(_)
+        | BomColumnSetMsg::ComputedRemoved(_) => Task::none(),
+    }
+}
+
+fn pick_bom_template(app: &mut Signex) -> Task<Message> {
+    let Some(preview) = app.document_view.bom_preview.as_mut() else {
+        return Task::none();
+    };
+    preview.column_set.template_menu = None;
+    let source = preview.source.clone();
+    let i18n = &app.ui_state.i18n;
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::BOM_TEMPLATE_LOAD_TITLE)
+        .filter_in(i18n, ids::BOM_TEMPLATE_FILTER, &[TEMPLATE_EXT]);
+    let target = app.save_target(Some(&source));
+    Task::perform(
+        async move {
+            let path = target.dialog(dialog).await.pick_file().await?;
+            let read = path.clone();
+            let text = crate::app::path_op_jobs::run_blocking(move || read_template(&read))
+                .await
+                .and_then(std::convert::identity);
+            Some((path, text))
+        },
+        |read| column_set(BomColumnSetMsg::TemplateRead(read)),
+    )
+}
+
+fn load_bom_template(app: &mut Signex, path: &Path, text: Result<String, String>) {
+    let columns = text.and_then(|text| {
+        let template = parse_bom_template(&text).map_err(|e| e.to_string())?;
+        columns_of_template(&template)
+    });
+    let columns = match columns {
+        Ok(columns) => columns,
+        Err(why) => {
+            // Whole: the reason follows the full path (#3489).
+            crate::diagnostics::log_worded_warning(app.ui_state.i18n.message_plain(
+                ids::BOM_TEMPLATE_NOT_LOADED,
+                &[
+                    ("file", path.display().to_string().into()),
+                    ("why", why.into()),
+                ],
+            ));
+            return;
+        }
+    };
+    let Some(preview) = app.document_view.bom_preview.as_mut() else {
+        return;
+    };
+    preview.column_set.template_name = Some(template_name(path));
+    preview.column_set.template_columns = columns.clone();
+    replace_columns(preview, columns);
+    app.rerollup_bom_preview();
+    app.report_computed_bom_issues();
+}
+
+fn save_bom_template_as(app: &mut Signex) -> Task<Message> {
+    let Some(preview) = app.document_view.bom_preview.as_mut() else {
+        return Task::none();
+    };
+    preview.column_set.template_menu = None;
+    let columns = preview.options.columns.clone();
+    let default_name = format!(
+        "{}.{TEMPLATE_EXT}",
+        preview
+            .column_set
+            .template_name
+            .as_deref()
+            .unwrap_or("bom-template")
+    );
+    let source = preview.source.clone();
+    let text = match encode_bom_template(&template_of_columns(&columns)) {
+        Ok(text) => text,
+        Err(why) => {
+            crate::diagnostics::log_warning(app.ui_state.i18n.message_plain(
+                ids::BOM_TEMPLATE_NOT_SAVED,
+                &[("why", why.to_string().into())],
+            ));
+            return Task::none();
+        }
+    };
+    let i18n = &app.ui_state.i18n;
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::BOM_TEMPLATE_SAVE_TITLE)
+        .filter_in(i18n, ids::BOM_TEMPLATE_FILTER, &[TEMPLATE_EXT])
+        .set_file_name(default_name);
+    let target = app.save_target(Some(&source));
+    Task::perform(
+        async move { target.dialog(dialog).await.save_file().await },
+        move |path| {
+            column_set(BomColumnSetMsg::TemplateSavePicked {
+                columns: columns.clone(),
+                text: text.clone(),
+                path,
+            })
+        },
+    )
+}
+
+fn write_bom_template(
+    app: &mut Signex,
+    path: PathBuf,
+    columns: Vec<BomColumn>,
+    text: String,
+) -> Task<Message> {
+    let success_log = format!("Wrote {}", path.display());
+    let write = app.write_export(
+        path,
+        text.into_bytes(),
+        "BOM template",
+        success_log,
+        None,
+        Vec::new(),
+    );
+    write.map(move |message| match message {
+        Message::Export(ExportMsg::FileWritten(outcome)) => {
+            column_set(BomColumnSetMsg::TemplateWritten {
+                columns: columns.clone(),
+                outcome,
+            })
+        }
+        other => other,
+    })
 }
 
 /// Put `columns` in the dialog: the ticked columns and the computed ones it

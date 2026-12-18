@@ -76,140 +76,154 @@ fn intro<'a>(
 
 impl Signex {
     pub(in crate::app::view) fn view_document_setup_dialog(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.document_setup.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        self.wrap_centred_dialog(self.view_document_setup_card(state), dialog_size(state))
+        view_document_setup_dialog(self)
     }
 
     fn view_document_setup_card<'a>(
         &'a self,
         state: &'a DocumentSetupState,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let (title, create) = match state.kind {
-            SetupKind::Pcb => (ids::NEW_PCB_TITLE, ids::SETUP_CREATE_PCB),
-            SetupKind::Sheet if state.picks_a_template() => (
-                ids::SETUP_SHEET_TEMPLATE_TITLE,
-                ids::SETUP_CREATE_SHEET_FROM_TEMPLATE,
-            ),
-            SetupKind::Sheet => (ids::SETUP_SHEET_TITLE, ids::SETUP_CREATE_SHEET),
-        };
-        let cancel = Some(ds(DocumentSetupMsg::CancelRequested));
-        let header = super::super::header::graphite_header_closing(
-            s(i18n, title),
-            Some(state.project_name.clone()),
-            None,
-            cancel.clone(),
-            super::super::header::DIALOG_HEADER_H,
-            tokens,
-        );
-        let body = match state.templates.as_ref() {
-            Some(picker) => template_body(state, picker, i18n, tokens),
-            None => self.setup_body(state),
-        };
-        // The template picker's footer starts with Save current as
-        // template… (mockup row 216); every footer keeps New Project's hint
-        // (Caner, 2026-12-05, #3573).
-        let mut actions = Vec::new();
-        if state.picks_a_template() {
-            let can_save = self.can_save_template(PickerOwner::DocumentSetup);
-            actions.push(templates::save_current_action(can_save, i18n, template));
-        }
-        let hint = Some(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT).into());
-        actions.extend([
-            FooterAction {
-                kind: FooterKind::Cancel,
-                label: t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL).into(),
-                on_press: cancel,
-                icon: None,
-            },
-            FooterAction {
-                kind: FooterKind::Primary,
-                label: t!(i18n, create).into(),
-                on_press: state
-                    .can_create()
-                    .then(|| ds(DocumentSetupMsg::SubmitRequested)),
-                icon: None,
-            },
-        ]);
-        let footer = crate::kit::dialog_footer(tokens, actions, hint);
-        let (w, h) =
-            super::super::widgets::fit_modal_size(self.ui_state.window_size, dialog_size(state));
-        container(
-            column![header, body, footer]
-                .width(Length::Fixed(w))
-                .height(Length::Fixed(h)),
-        )
-        .width(Length::Fixed(w))
-        .height(Length::Fixed(h))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        view_document_setup_card(self, state)
     }
 
     /// The profile cards (or the project's summary row) and the fields of
     /// New PCB and New Schematic, with New PCB's preview.
     fn setup_body<'a>(&'a self, state: &'a DocumentSetupState) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let users = &self.document_state.setup_profiles;
-        let draft = &state.draft;
-        // A sheet takes only the user's profiles: the built-ins differ in
-        // board rules alone. A project with a saved setup folds the cards
-        // behind its summary row (#2538), and the Fab tier field leaves with
-        // them (F06).
-        let summary_shown = state.shows_project_summary();
-        let (choices, fields) = match state.kind {
-            SetupKind::Pcb => (
-                if summary_shown {
-                    cards::choices(draft, users, i18n, tokens)
-                } else {
-                    cards::profiles(draft, users, i18n, tokens)
-                },
-                customize::pcb_form(draft, !summary_shown, i18n, tokens),
-            ),
-            SetupKind::Sheet => (
-                user_cards::section(draft, users, user_cards::Caption::Sheet, i18n, tokens),
-                customize::schematic(draft, i18n, tokens),
-            ),
-        };
-        let mut col = column![intro(state, i18n, tokens)].spacing(SP.xl);
-        if let Some(project_setup) = state.project_setup.as_ref() {
-            let open = state.other_profile_open;
-            let mut block = column![
-                summary::row_view(project_setup, state.kind, open, users, i18n, tokens).map(ds)
+        setup_body(self, state)
+    }
+}
+
+fn view_document_setup_dialog(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.document_setup.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    app.wrap_centred_dialog(app.view_document_setup_card(state), dialog_size(state))
+}
+
+fn view_document_setup_card<'a>(
+    app: &'a Signex,
+    state: &'a DocumentSetupState,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let (title, create) = match state.kind {
+        SetupKind::Pcb => (ids::NEW_PCB_TITLE, ids::SETUP_CREATE_PCB),
+        SetupKind::Sheet if state.picks_a_template() => (
+            ids::SETUP_SHEET_TEMPLATE_TITLE,
+            ids::SETUP_CREATE_SHEET_FROM_TEMPLATE,
+        ),
+        SetupKind::Sheet => (ids::SETUP_SHEET_TITLE, ids::SETUP_CREATE_SHEET),
+    };
+    let cancel = Some(ds(DocumentSetupMsg::CancelRequested));
+    let header = super::super::header::graphite_header_closing(
+        s(i18n, title),
+        Some(state.project_name.clone()),
+        None,
+        cancel.clone(),
+        super::super::header::DIALOG_HEADER_H,
+        tokens,
+    );
+    let body = match state.templates.as_ref() {
+        Some(picker) => template_body(state, picker, i18n, tokens),
+        None => app.setup_body(state),
+    };
+    // The template picker's footer starts with Save current as
+    // template… (mockup row 216); every footer keeps New Project's hint
+    // (Caner, 2026-12-05, #3573).
+    let mut actions = Vec::new();
+    if state.picks_a_template() {
+        let can_save = app.can_save_template(PickerOwner::DocumentSetup);
+        actions.push(templates::save_current_action(can_save, i18n, template));
+    }
+    let hint = Some(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT).into());
+    actions.extend([
+        FooterAction {
+            kind: FooterKind::Cancel,
+            label: t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL).into(),
+            on_press: cancel,
+            icon: None,
+        },
+        FooterAction {
+            kind: FooterKind::Primary,
+            label: t!(i18n, create).into(),
+            on_press: state
+                .can_create()
+                .then(|| ds(DocumentSetupMsg::SubmitRequested)),
+            icon: None,
+        },
+    ]);
+    let footer = crate::kit::dialog_footer(tokens, actions, hint);
+    let (w, h) =
+        super::super::widgets::fit_modal_size(app.ui_state.window_size, dialog_size(state));
+    container(
+        column![header, body, footer]
+            .width(Length::Fixed(w))
+            .height(Length::Fixed(h)),
+    )
+    .width(Length::Fixed(w))
+    .height(Length::Fixed(h))
+    .style(crate::styles::modal_card(tokens))
+    .clip(true)
+    .boxed()
+}
+
+fn setup_body<'a>(app: &'a Signex, state: &'a DocumentSetupState) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let users = &app.document_state.setup_profiles;
+    let draft = &state.draft;
+    // A sheet takes only the user's profiles: the built-ins differ in
+    // board rules alone. A project with a saved setup folds the cards
+    // behind its summary row (#2538), and the Fab tier field leaves with
+    // them (F06).
+    let summary_shown = state.shows_project_summary();
+    let (choices, fields) = match state.kind {
+        SetupKind::Pcb => (
+            if summary_shown {
+                cards::choices(draft, users, i18n, tokens)
+            } else {
+                cards::profiles(draft, users, i18n, tokens)
+            },
+            customize::pcb_form(draft, !summary_shown, i18n, tokens),
+        ),
+        SetupKind::Sheet => (
+            user_cards::section(draft, users, user_cards::Caption::Sheet, i18n, tokens),
+            customize::schematic(draft, i18n, tokens),
+        ),
+    };
+    let mut col = column![intro(state, i18n, tokens)].spacing(SP.xl);
+    if let Some(project_setup) = state.project_setup.as_ref() {
+        let open = state.other_profile_open;
+        let mut block = column![
+            summary::row_view(project_setup, state.kind, open, users, i18n, tokens).map(ds)
+        ]
+        .spacing(SP.m + SP.xs);
+        if open {
+            block = block.push(choices.map(edit).boxed());
+        }
+        col = col.push(block.boxed());
+    } else {
+        col = col.push(choices.map(edit).boxed());
+    }
+    col = col.push(fields.map(edit).boxed());
+    let left = scrollable(container(col).padding([SP.xl + SP.s, SP.xl + SP.m])).width(Length::Fill);
+    match state.kind {
+        SetupKind::Pcb => super::with_larger_preview(
+            row![
+                left,
+                preview::pane(draft, ids::SETUP_PCB_PREVIEW_NOTE, None, i18n, tokens).map(edit)
             ]
-            .spacing(SP.m + SP.xs);
-            if open {
-                block = block.push(choices.map(edit).boxed());
-            }
-            col = col.push(block.boxed());
-        } else {
-            col = col.push(choices.map(edit).boxed());
-        }
-        col = col.push(fields.map(edit).boxed());
-        let left =
-            scrollable(container(col).padding([SP.xl + SP.s, SP.xl + SP.m])).width(Length::Fill);
-        match state.kind {
-            SetupKind::Pcb => super::with_larger_preview(
-                row![
-                    left,
-                    preview::pane(draft, ids::SETUP_PCB_PREVIEW_NOTE, None, i18n, tokens).map(edit)
-                ]
-                .height(Length::Fill)
-                .boxed(),
-                board_rules::expanded_layer(
-                    draft,
-                    &self.document_view.panel_ctx.canvas_colors,
-                    i18n,
-                    tokens,
-                )
-                .map(|layer| iced::Widget::boxed(layer.map(edit))),
-            ),
-            SetupKind::Sheet => container(left).height(Length::Fill).boxed(),
-        }
+            .height(Length::Fill)
+            .boxed(),
+            board_rules::expanded_layer(
+                draft,
+                &app.document_view.panel_ctx.canvas_colors,
+                i18n,
+                tokens,
+            )
+            .map(|layer| iced::Widget::boxed(layer.map(edit))),
+        ),
+        SetupKind::Sheet => container(left).height(Length::Fill).boxed(),
     }
 }
 

@@ -164,13 +164,17 @@ impl Signex {
     /// The save target for an output made from `document` (the active
     /// document when `None`).
     pub(crate) fn save_target(&self, document: Option<&Path>) -> SaveTarget {
-        let document = document.or(self.document_state.active_path.as_deref());
-        let project = match document {
-            Some(path) => self.document_state.document_project(path),
-            None => self.document_state.active_document_project(),
-        };
-        SaveTarget::new(project.map(|p| p.path.as_path()), document)
+        save_target(self, document)
     }
+}
+
+fn save_target(app: &Signex, document: Option<&Path>) -> SaveTarget {
+    let document = document.or(app.document_state.active_path.as_deref());
+    let project = match document {
+        Some(path) => app.document_state.document_project(path),
+        None => app.document_state.active_document_project(),
+    };
+    SaveTarget::new(project.map(|p| p.path.as_path()), document)
 }
 
 #[cfg(test)]

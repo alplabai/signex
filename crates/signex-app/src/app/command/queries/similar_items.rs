@@ -28,16 +28,7 @@ pub(super) fn criteria_json(criteria: &[SimilarValue]) -> Vec<Value> {
 impl Signex {
     /// `find_similar_items`: on a schematic sheet, or on a board.
     pub(super) fn find_similar_items(&self, args: &CommandArgs) -> Answer {
-        let entry = self.document_operand(args)?;
-        match &entry.key {
-            Some(DocumentKey::Schematic(path)) => {
-                self.find_similar_on_sheet(path, &entry.name, args)
-            }
-            None if matches!(entry.kind, DocumentKind::Schematic) => {
-                Err(format!("{} is not loaded", entry.name))
-            }
-            _ => self.find_similar_on_board(args),
-        }
+        find_similar_items(self, args)
     }
 
     /// The sheet half: the objects of the sheet at `path` that agree with
@@ -48,27 +39,47 @@ impl Signex {
         name: &str,
         args: &CommandArgs,
     ) -> Answer {
-        let sheet = self
-            .document_state
-            .engines
-            .get(path)
-            .ok_or("the sheet is not loaded")?
-            .document();
-        let text = text_operand(args, "id").unwrap_or_default().trim();
-        let id = uuid::Uuid::parse_str(text)
-            .map_err(|_| format!("`{text}` is not an id (a hyphenated uuid)"))?;
-        let seed =
-            item_by_id(sheet, id).ok_or_else(|| format!("nothing on the sheet has the id {id}"))?;
-        let values = properties_of(sheet, &seed);
-        let criteria = criteria_for_fields(&values, text_operand(args, "fields"))?;
-        let items = find_similar(sheet, &criteria);
-        Ok(json!({
-            "document": name,
-            "kind": "schematic",
-            "seed": describe(sheet, &seed),
-            "criteria": criteria_json(&criteria),
-            "count": items.len(),
-            "ids": items.iter().map(|i| i.uuid.to_string()).collect::<Vec<_>>(),
-        }))
+        find_similar_on_sheet(self, path, name, args)
     }
+}
+
+fn find_similar_items(app: &Signex, args: &CommandArgs) -> Answer {
+    let entry = app.document_operand(args)?;
+    match &entry.key {
+        Some(DocumentKey::Schematic(path)) => app.find_similar_on_sheet(path, &entry.name, args),
+        None if matches!(entry.kind, DocumentKind::Schematic) => {
+            Err(format!("{} is not loaded", entry.name))
+        }
+        _ => app.find_similar_on_board(args),
+    }
+}
+
+fn find_similar_on_sheet(
+    app: &Signex,
+    path: &std::path::Path,
+    name: &str,
+    args: &CommandArgs,
+) -> Answer {
+    let sheet = app
+        .document_state
+        .engines
+        .get(path)
+        .ok_or("the sheet is not loaded")?
+        .document();
+    let text = text_operand(args, "id").unwrap_or_default().trim();
+    let id = uuid::Uuid::parse_str(text)
+        .map_err(|_| format!("`{text}` is not an id (a hyphenated uuid)"))?;
+    let seed =
+        item_by_id(sheet, id).ok_or_else(|| format!("nothing on the sheet has the id {id}"))?;
+    let values = properties_of(sheet, &seed);
+    let criteria = criteria_for_fields(&values, text_operand(args, "fields"))?;
+    let items = find_similar(sheet, &criteria);
+    Ok(json!({
+        "document": name,
+        "kind": "schematic",
+        "seed": describe(sheet, &seed),
+        "criteria": criteria_json(&criteria),
+        "count": items.len(),
+        "ids": items.iter().map(|i| i.uuid.to_string()).collect::<Vec<_>>(),
+    }))
 }

@@ -137,25 +137,7 @@ impl Signex {
     /// The open sheet `document` names. Refused with the reason when it names
     /// none, names another kind, or the sheet is not open.
     fn named_export_sheet(&self, args: &CommandArgs) -> Result<PathBuf, Translatable> {
-        let Some(OperandValue::Document(named)) = args.operand("document") else {
-            return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NEEDS_DOCUMENT));
-        };
-        let entry = self.resolve_document_target(named).map_err(|reason| {
-            Translatable::new(ids::PDF_PREVIEW_COMMAND_DOCUMENT).arg("reason", reason)
-        })?;
-        if entry.kind != DocumentKind::Schematic {
-            return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NOT_A_SHEET)
-                .arg("name", entry.name.as_str())
-                .arg("kind", entry.kind.as_str()));
-        }
-        let path = entry.path.ok_or_else(|| {
-            Translatable::new(ids::PDF_PREVIEW_COMMAND_NO_FILE).arg("name", entry.name.as_str())
-        })?;
-        if !self.document_state.engines.contains_key(&path) {
-            return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NOT_OPEN)
-                .arg("name", entry.name.as_str()));
-        }
-        Ok(path)
+        named_export_sheet(self, args)
     }
 
     /// The options a PDF of `ctx`'s pages starts from, in the dialog and
@@ -163,37 +145,64 @@ impl Signex {
     /// PDF looks like the canvas) and the active variant of the project that
     /// owns `source`, always named, Base included (#2430).
     pub(crate) fn sheet_pdf_options(&self, ctx: &ExportContext, source: &Path) -> PdfOptions {
-        let (sheet_size, sheet_orientation) = ctx
-            .sheets
-            .first()
-            .map(|s| s.schematic.sheet_size())
-            .unwrap_or((SheetSize::IsoA4, SheetOrientation::Landscape));
-        let (page_size, orientation) = PageSize::from_sheet_size(&sheet_size, sheet_orientation);
-        let palette =
-            signex_output::SchematicPalette::from(&self.canvas_colors_for(self.ui_state.theme_id));
-        let variant = self
-            .document_state
-            .document_project(source)
-            .map_or(signex_types::project::BASE_VARIANT, |p| {
-                p.data.active_variant_name()
-            })
-            .to_string();
-        PdfOptions {
-            page_size,
-            orientation,
-            palette,
-            variant: Some(variant),
-            // The user's "Cross out not-fitted parts" preference (#1294).
-            draw_not_fitted: self.ui_state.cross_out_not_fitted,
-            // Rich notes compile in the model's slots (#3248).
-            note_compiler: self.ui_state.rich_notes.compiler.clone(),
-            // A timing diagram that does not read prints greyed from the last
-            // drawing the canvas showed (#3522).
-            timing_last_good: self.ui_state.timing.renders.last_good(),
-            // Each page's frame and title block are its template's (#3510).
-            sheet_templates: self.pdf_sheet_templates(ctx),
-            ..PdfOptions::default()
-        }
+        sheet_pdf_options(self, ctx, source)
+    }
+}
+
+fn named_export_sheet(app: &Signex, args: &CommandArgs) -> Result<PathBuf, Translatable> {
+    let Some(OperandValue::Document(named)) = args.operand("document") else {
+        return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NEEDS_DOCUMENT));
+    };
+    let entry = app.resolve_document_target(named).map_err(|reason| {
+        Translatable::new(ids::PDF_PREVIEW_COMMAND_DOCUMENT).arg("reason", reason)
+    })?;
+    if entry.kind != DocumentKind::Schematic {
+        return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NOT_A_SHEET)
+            .arg("name", entry.name.as_str())
+            .arg("kind", entry.kind.as_str()));
+    }
+    let path = entry.path.ok_or_else(|| {
+        Translatable::new(ids::PDF_PREVIEW_COMMAND_NO_FILE).arg("name", entry.name.as_str())
+    })?;
+    if !app.document_state.engines.contains_key(&path) {
+        return Err(
+            Translatable::new(ids::PDF_PREVIEW_COMMAND_NOT_OPEN).arg("name", entry.name.as_str())
+        );
+    }
+    Ok(path)
+}
+
+fn sheet_pdf_options(app: &Signex, ctx: &ExportContext, source: &Path) -> PdfOptions {
+    let (sheet_size, sheet_orientation) = ctx
+        .sheets
+        .first()
+        .map(|s| s.schematic.sheet_size())
+        .unwrap_or((SheetSize::IsoA4, SheetOrientation::Landscape));
+    let (page_size, orientation) = PageSize::from_sheet_size(&sheet_size, sheet_orientation);
+    let palette =
+        signex_output::SchematicPalette::from(&app.canvas_colors_for(app.ui_state.theme_id));
+    let variant = app
+        .document_state
+        .document_project(source)
+        .map_or(signex_types::project::BASE_VARIANT, |p| {
+            p.data.active_variant_name()
+        })
+        .to_string();
+    PdfOptions {
+        page_size,
+        orientation,
+        palette,
+        variant: Some(variant),
+        // The user's "Cross out not-fitted parts" preference (#1294).
+        draw_not_fitted: app.ui_state.cross_out_not_fitted,
+        // Rich notes compile in the model's slots (#3248).
+        note_compiler: app.ui_state.rich_notes.compiler.clone(),
+        // A timing diagram that does not read prints greyed from the last
+        // drawing the canvas showed (#3522).
+        timing_last_good: app.ui_state.timing.renders.last_good(),
+        // Each page's frame and title block are its template's (#3510).
+        sheet_templates: app.pdf_sheet_templates(ctx),
+        ..PdfOptions::default()
     }
 }
 

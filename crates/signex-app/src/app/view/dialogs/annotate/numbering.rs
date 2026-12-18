@@ -118,98 +118,101 @@ impl Signex {
     /// Page Numbering: the scheme choice, the Example line for the active
     /// sheet, and why the scheme cannot number when it cannot.
     pub(super) fn annotate_numbering_block(&self) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let faint = crate::styles::tokens::resolve(tokens).ink4;
-        let project = self.document_state.active_document_project();
-        let scheme = project
-            .map(|project| project.data.annotate_numbering())
-            .unwrap_or_default();
-        let preview = &self.ui_state.annotate_preview;
-        let rows = preview.sheet_rows(
-            &self.ui_state.annotate_session.unticked,
-            self.document_state.active_path.as_deref(),
-        );
-        let active = rows.iter().find(|row| row.is_current);
-        let active_start = active.and_then(|row| row.start);
-        let active_prefix = active.map_or("", |row| row.prefix.as_str());
-        let page = example_page(scheme, active_start);
-        // A pick waits while a run holds the sheets; a loose sheet has no
-        // project to hold the setting.
-        let editable = project.is_some() && !self.ui_state.annotate_runs.is_running();
-        let caption = |s: Localized| -> Element<'_, Message> {
-            text(s)
-                .size(TS.caption)
-                .color(faint)
-                .width(Length::Fill)
-                .boxed()
-        };
-        let mut block: Column<Element<'_, Message>> = column![section_heading(
-            i18n,
-            ids::DIALOG_ANNOTATE_NUMBERING_HEADING,
-            tokens
-        )]
-        .spacing(SP.s);
-        for option in NumberingScheme::ALL.iter().copied() {
-            let on_pick =
-                editable.then_some(Message::Annotate(AnnotateMsg::NumberingPicked(option)));
-            block = block.push(scheme_option(
-                i18n,
-                tokens,
-                option,
-                option == scheme,
-                page,
-                active_prefix,
-                on_pick,
-            ));
-        }
-        // The Example line names the active sheet, its page (#3457) and the
-        // designators a new part there gets next, from the counters the run
-        // starts from (the block's first numbers if those are not known);
-        // none under a page scheme it has no block of (the problem line
-        // says why).
-        let example = active.and_then(|active| {
-            let designators =
-                (active.example.clone()).or_else(|| active_start.map(example_designators))?;
-            let sheet = active.name.as_str();
-            Some(match active.page {
-                Some(page) => t!(
-                    i18n,
-                    ids::DIALOG_ANNOTATE_NUMBERING_EXAMPLE_PAGE,
-                    "sheet" => sheet,
-                    "page" => page,
-                    "designators" => designators.as_str()
-                ),
-                None => t!(
-                    i18n,
-                    ids::DIALOG_ANNOTATE_NUMBERING_EXAMPLE,
-                    "sheet" => sheet,
-                    "designators" => designators.as_str()
-                ),
-            })
-        });
-        if let Some(example) = example {
-            block = block.push(caption(example));
-        }
-        if let Some(why) = &preview.numbering_problem {
-            block = block.push(caption(
-                t!(i18n, ids::DIALOG_ANNOTATE_NUMBERING_PROBLEM, "why" => why.as_str()),
-            ));
-        }
-        let note = match (project.is_some(), scheme) {
-            (false, _) => ids::DIALOG_ANNOTATE_NUMBERING_NO_PROJECT,
-            (true, NumberingScheme::SheetPrefix) => ids::DIALOG_ANNOTATE_NUMBERING_PREFIX_HELP,
-            (true, _) => ids::DIALOG_ANNOTATE_NUMBERING_NOTE,
-        };
-        block = block.push(caption(t!(i18n, note)));
-        if self.annotate_prefix_drafts_pending() {
-            block = block.push(caption(t!(
-                i18n,
-                ids::DIALOG_ANNOTATE_NUMBERING_PREFIX_PENDING
-            )));
-        }
-        block.boxed()
+        annotate_numbering_block(self)
     }
+}
+
+fn annotate_numbering_block(app: &Signex) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let faint = crate::styles::tokens::resolve(tokens).ink4;
+    let project = app.document_state.active_document_project();
+    let scheme = project
+        .map(|project| project.data.annotate_numbering())
+        .unwrap_or_default();
+    let preview = &app.ui_state.annotate_preview;
+    let rows = preview.sheet_rows(
+        &app.ui_state.annotate_session.unticked,
+        app.document_state.active_path.as_deref(),
+    );
+    let active = rows.iter().find(|row| row.is_current);
+    let active_start = active.and_then(|row| row.start);
+    let active_prefix = active.map_or("", |row| row.prefix.as_str());
+    let page = example_page(scheme, active_start);
+    // A pick waits while a run holds the sheets; a loose sheet has no
+    // project to hold the setting.
+    let editable = project.is_some() && !app.ui_state.annotate_runs.is_running();
+    let caption = |s: Localized| -> Element<'_, Message> {
+        text(s)
+            .size(TS.caption)
+            .color(faint)
+            .width(Length::Fill)
+            .boxed()
+    };
+    let mut block: Column<Element<'_, Message>> = column![section_heading(
+        i18n,
+        ids::DIALOG_ANNOTATE_NUMBERING_HEADING,
+        tokens
+    )]
+    .spacing(SP.s);
+    for option in NumberingScheme::ALL.iter().copied() {
+        let on_pick = editable.then_some(Message::Annotate(AnnotateMsg::NumberingPicked(option)));
+        block = block.push(scheme_option(
+            i18n,
+            tokens,
+            option,
+            option == scheme,
+            page,
+            active_prefix,
+            on_pick,
+        ));
+    }
+    // The Example line names the active sheet, its page (#3457) and the
+    // designators a new part there gets next, from the counters the run
+    // starts from (the block's first numbers if those are not known);
+    // none under a page scheme it has no block of (the problem line
+    // says why).
+    let example = active.and_then(|active| {
+        let designators =
+            (active.example.clone()).or_else(|| active_start.map(example_designators))?;
+        let sheet = active.name.as_str();
+        Some(match active.page {
+            Some(page) => t!(
+                i18n,
+                ids::DIALOG_ANNOTATE_NUMBERING_EXAMPLE_PAGE,
+                "sheet" => sheet,
+                "page" => page,
+                "designators" => designators.as_str()
+            ),
+            None => t!(
+                i18n,
+                ids::DIALOG_ANNOTATE_NUMBERING_EXAMPLE,
+                "sheet" => sheet,
+                "designators" => designators.as_str()
+            ),
+        })
+    });
+    if let Some(example) = example {
+        block = block.push(caption(example));
+    }
+    if let Some(why) = &preview.numbering_problem {
+        block = block.push(caption(
+            t!(i18n, ids::DIALOG_ANNOTATE_NUMBERING_PROBLEM, "why" => why.as_str()),
+        ));
+    }
+    let note = match (project.is_some(), scheme) {
+        (false, _) => ids::DIALOG_ANNOTATE_NUMBERING_NO_PROJECT,
+        (true, NumberingScheme::SheetPrefix) => ids::DIALOG_ANNOTATE_NUMBERING_PREFIX_HELP,
+        (true, _) => ids::DIALOG_ANNOTATE_NUMBERING_NOTE,
+    };
+    block = block.push(caption(t!(i18n, note)));
+    if app.annotate_prefix_drafts_pending() {
+        block = block.push(caption(t!(
+            i18n,
+            ids::DIALOG_ANNOTATE_NUMBERING_PREFIX_PENDING
+        )));
+    }
+    block.boxed()
 }
 
 #[cfg(test)]

@@ -22,12 +22,7 @@ impl Signex {
         operands: Map<String, Value>,
         texts: &[String],
     ) -> Result<Task<Message>, OperandError> {
-        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let args = CommandArgs::parse_operands(command, &refs)?;
-        let (_, task) = self.logged_command(command, operands, None, |app| {
-            app.with_origin(Origin::Person, |app| app.run_operands(command, &args))
-        });
-        Ok(task)
+        replay_operands(self, command, operands, texts)
     }
 
     /// The headless front end's operand run, under the agent origin its
@@ -37,6 +32,28 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
-        self.journaled(command, args, |app| app.run_operands(command, args))
+        run_headless_operands(self, command, args)
     }
+}
+
+fn replay_operands(
+    app: &mut Signex,
+    command: &AppCommandId,
+    operands: Map<String, Value>,
+    texts: &[String],
+) -> Result<Task<Message>, OperandError> {
+    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(command, &refs)?;
+    let (_, task) = app.logged_command(command, operands, None, |app| {
+        app.with_origin(Origin::Person, |app| app.run_operands(command, &args))
+    });
+    Ok(task)
+}
+
+fn run_headless_operands(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    app.journaled(command, args, |app| app.run_operands(command, args))
 }

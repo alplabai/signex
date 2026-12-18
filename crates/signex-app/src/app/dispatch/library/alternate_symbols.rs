@@ -33,14 +33,18 @@ impl Signex {
         &mut self,
         readout: OneShotCell<AlternateOutcome>,
     ) {
-        match readout.take() {
-            Some(Some(outcome)) => self
-                .library
-                .apply_alternate_symbol(&mut self.document_state.row_drafts, outcome),
-            Some(None) => crate::diagnostics::log_warning(
-                "[library] looking up the alternate symbol did not finish; pick it again",
-            ),
-            None => {}
-        }
+        handle_alternate_symbol_resolved(self, readout)
+    }
+}
+
+fn handle_alternate_symbol_resolved(app: &mut Signex, readout: OneShotCell<AlternateOutcome>) {
+    match readout.take() {
+        Some(Some(outcome)) => app
+            .library
+            .apply_alternate_symbol(&mut app.document_state.row_drafts, outcome),
+        Some(None) => crate::diagnostics::log_warning(
+            "[library] looking up the alternate symbol did not finish; pick it again",
+        ),
+        None => {}
     }
 }

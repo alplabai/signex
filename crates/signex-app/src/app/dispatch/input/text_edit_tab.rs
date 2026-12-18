@@ -17,45 +17,58 @@ impl Signex {
         window: iced::window::Id,
         event: &keyboard::Event,
     ) -> Claim {
-        let keyboard::Event::KeyPressed {
-            key,
-            modifiers,
-            repeat,
-            ..
-        } = event
-        else {
-            return Claim::Pass;
-        };
-        let is_tab = matches!(
-            key.as_ref(),
-            keyboard::Key::Named(keyboard::key::Named::Tab)
-        );
-        if !is_tab || !modifiers.is_empty() || !self.edits_part_field_in(target, window) {
-            return Claim::Pass;
-        }
-        if *repeat {
-            return Claim::Swallow;
-        }
-        Claim::consume(Message::TextEdit(TextEditMsg::NextFieldRequested))
+        claim_text_edit_tab(self, target, window, event)
     }
 
     /// Whether `window` shows an open editor on a part's field.
     fn edits_part_field_in(&self, target: InputTarget, window: iced::window::Id) -> bool {
-        let Some(state) = self.interaction_state.editing_text.as_ref() else {
-            return false;
-        };
-        let is_part_field = matches!(
-            state.kind,
-            SelectedKind::SymbolRefField | SelectedKind::SymbolValField | SelectedKind::Symbol
-        );
-        let shown = self
-            .document_state
-            .sheet_path_for_window(window, &self.ui_state);
-        is_part_field
-            && target.paints_overlay_stack()
-            && !self.has_blocking_modal()
-            && shown.map(std::path::PathBuf::as_path) == state.sheet.as_deref()
+        edits_part_field_in(self, target, window)
     }
+}
+
+fn claim_text_edit_tab(
+    app: &Signex,
+    target: InputTarget,
+    window: iced::window::Id,
+    event: &keyboard::Event,
+) -> Claim {
+    let keyboard::Event::KeyPressed {
+        key,
+        modifiers,
+        repeat,
+        ..
+    } = event
+    else {
+        return Claim::Pass;
+    };
+    let is_tab = matches!(
+        key.as_ref(),
+        keyboard::Key::Named(keyboard::key::Named::Tab)
+    );
+    if !is_tab || !modifiers.is_empty() || !app.edits_part_field_in(target, window) {
+        return Claim::Pass;
+    }
+    if *repeat {
+        return Claim::Swallow;
+    }
+    Claim::consume(Message::TextEdit(TextEditMsg::NextFieldRequested))
+}
+
+fn edits_part_field_in(app: &Signex, target: InputTarget, window: iced::window::Id) -> bool {
+    let Some(state) = app.interaction_state.editing_text.as_ref() else {
+        return false;
+    };
+    let is_part_field = matches!(
+        state.kind,
+        SelectedKind::SymbolRefField | SelectedKind::SymbolValField | SelectedKind::Symbol
+    );
+    let shown = app
+        .document_state
+        .sheet_path_for_window(window, &app.ui_state);
+    is_part_field
+        && target.paints_overlay_stack()
+        && !app.has_blocking_modal()
+        && shown.map(std::path::PathBuf::as_path) == state.sheet.as_deref()
 }
 
 #[cfg(test)]

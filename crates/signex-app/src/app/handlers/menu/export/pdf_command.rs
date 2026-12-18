@@ -54,13 +54,21 @@ impl Signex {
         source: &Path,
         variant: Option<&str>,
     ) -> Result<String, Translatable> {
-        let project = self.document_state.document_project(source);
-        printed_variant_name(project.map(|project| &project.data), variant).map_err(
-            |UnknownVariant { asked, known }| {
-                Translatable::new(ids::PDF_PREVIEW_COMMAND_BAD_VARIANT)
-                    .arg("variants", known.join(", "))
-                    .arg("value", asked)
-            },
-        )
+        printed_variant(self, source, variant)
     }
+}
+
+fn printed_variant(
+    app: &Signex,
+    source: &Path,
+    variant: Option<&str>,
+) -> Result<String, Translatable> {
+    let project = app.document_state.document_project(source);
+    printed_variant_name(project.map(|project| &project.data), variant).map_err(
+        |UnknownVariant { asked, known }| {
+            Translatable::new(ids::PDF_PREVIEW_COMMAND_BAD_VARIANT)
+                .arg("variants", known.join(", "))
+                .arg("value", asked)
+        },
+    )
 }

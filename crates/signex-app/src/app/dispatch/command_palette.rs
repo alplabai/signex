@@ -15,189 +15,36 @@ impl Signex {
         &mut self,
         message: CommandPaletteMsg,
     ) -> Task<Message> {
-        match message {
-            CommandPaletteMsg::Open => {
-                self.ui_state.command_palette.window = None;
-                self.open_command_palette()
-            }
-            CommandPaletteMsg::OpenInWindow(window) => {
-                self.ui_state.command_palette.window = self.overlay_owner(window);
-                self.open_command_palette()
-            }
-            CommandPaletteMsg::Close => {
-                self.ui_state.command_palette.open = false;
-                Task::none()
-            }
-            CommandPaletteMsg::QueryChanged(q) => {
-                // First keystroke promotes a passive (placeholder)
-                // chrome bar into a live palette. The bar is the main
-                // window's, so the typed query is the main window's.
-                self.ui_state.command_palette.window = None;
-                self.change_palette_query(q)
-            }
-            CommandPaletteMsg::QueryTypedInWindow(window, q) => {
-                // A late keystroke for a palette that closed or moved to
-                // another window is stale.
-                if !self.ui_state.command_palette.open
-                    || self.ui_state.command_palette.window != Some(window)
-                {
-                    return Task::none();
-                }
-                self.change_palette_query(q)
-            }
-            CommandPaletteMsg::IndexBuilt { generation, result } => {
-                self.apply_palette_index(generation, &result);
-                Task::none()
-            }
-            CommandPaletteMsg::MoveSelection(delta) => {
-                self.move_command_palette_selection(delta);
-                Task::none()
-            }
-            CommandPaletteMsg::Select(idx) => {
-                self.ui_state.command_palette.selected_index = idx;
-                self.execute_command_palette_selected()
-            }
-            CommandPaletteMsg::ExecuteSelected => self.execute_command_palette_selected(),
-            CommandPaletteMsg::FieldClicked => {
-                if !self.ui_state.command_palette.open
-                    || self.ui_state.command_palette.window.is_some()
-                {
-                    return Task::none();
-                }
-                operation::focus(COMMAND_PALETTE_INPUT_ID.clone())
-            }
-        }
+        dispatch_command_palette_message(self, message)
     }
 
     fn change_palette_query(&mut self, query: String) -> Task<Message> {
-        self.ui_state.command_palette.query = query;
-        self.ui_state.command_palette.selected_index = 0;
-        self.ui_state.command_palette.open = true;
-        self.refresh_command_palette_results();
-        self.start_palette_index()
+        change_palette_query(self, query)
     }
 
     fn open_command_palette(&mut self) -> Task<Message> {
-        self.ui_state.command_palette.open = true;
-        self.ui_state.command_palette.selected_index = 0;
-        self.refresh_command_palette_results();
-        let input = if self.ui_state.command_palette.window.is_some() {
-            COMMAND_PALETTE_WINDOW_INPUT_ID.clone()
-        } else {
-            COMMAND_PALETTE_INPUT_ID.clone()
-        };
-        // Focus + select-all so a fresh `Ctrl+Shift+P` can be typed
-        // over without the user clearing the previous query manually.
-        Task::batch([
-            operation::focus(input.clone()),
-            operation::text_input::select_all(input),
-            // The project-wide rows come from an index built off-thread.
-            self.start_palette_index(),
-        ])
+        open_command_palette(self)
     }
 
     /// Rebuild the catalog and rank it against the live query, keeping the
     /// top [`MAX_RESULTS`] for the dropdown to render.
     pub(in crate::app) fn refresh_command_palette_results(&mut self) {
-        let catalog = build_catalog(self);
-        let ranked = rank_results_in(
-            &self.ui_state.i18n,
-            &catalog,
-            &self.ui_state.command_palette.query,
-        );
-        let stamp = catalog_stamp(self);
-        let palette = &mut self.ui_state.command_palette;
-        let typed = !palette.query.trim().is_empty();
-        palette.catalog_stamp = stamp;
-        palette.total_matches = ranked.len();
-        let mut shown: Vec<(CommandEntry, i32)> = ranked
-            .iter()
-            .take(MAX_RESULTS)
-            .map(|&(catalog_idx, score)| (catalog[catalog_idx].clone(), score))
-            .collect();
-        group_for_display(&mut shown, typed);
-        palette.results = shown.into_iter().map(|(entry, _)| entry).collect();
+        refresh_command_palette_results(self)
     }
 
     /// Re-rank the open palette when the symbols or files behind its rows
     /// changed since the list was built, so Enter never runs a row the user
     /// is not looking at.
     pub(in crate::app) fn refresh_command_palette_if_stale(&mut self) {
-        if !self.ui_state.command_palette.open
-            || self.ui_state.command_palette.catalog_stamp == catalog_stamp(self)
-        {
-            return;
-        }
-        self.refresh_command_palette_results();
-        let palette = &mut self.ui_state.command_palette;
-        palette.selected_index = palette
-            .selected_index
-            .min(palette.results.len().saturating_sub(1));
+        refresh_command_palette_if_stale(self)
     }
 
     fn move_command_palette_selection(&mut self, delta: i32) {
-        let total = self.ui_state.command_palette.total_matches.min(MAX_RESULTS);
-        if total == 0 {
-            self.ui_state.command_palette.selected_index = 0;
-            return;
-        }
-        let cur = self.ui_state.command_palette.selected_index as i32;
-        // Wrap so ArrowDown past the bottom lands on the first row,
-        // matching VS Code's palette.
-        let next = (cur + delta).rem_euclid(total as i32);
-        self.ui_state.command_palette.selected_index = next as usize;
+        move_command_palette_selection(self, delta)
     }
 
     fn execute_command_palette_selected(&mut self) -> Task<Message> {
-        // The row the user sees and selected: the cached results, not a
-        // re-rank, which can order differently once the catalog has moved.
-        let Some(action) = self
-            .ui_state
-            .command_palette
-            .results
-            .get(self.ui_state.command_palette.selected_index)
-            .map(|entry| entry.action.clone())
-        else {
-            // Empty result list — close the palette quietly.
-            self.ui_state.command_palette.open = false;
-            return Task::none();
-        };
-
-        // Close palette before dispatching so re-entrant updates
-        // (e.g. a menu that itself opens a modal) don't fight an
-        // open dropdown.
-        let window = self.ui_state.command_palette.window;
-        self.ui_state.command_palette.open = false;
-        self.ui_state.command_palette.query.clear();
-        self.ui_state.command_palette.selected_index = 0;
-
-        match action {
-            // Through the same bridge the keyboard uses. The palette
-            // carries an id and never learns which `Message` it becomes
-            // — Command ≠ Message (#278). An id that stopped resolving
-            // between `build_catalog` and here is a no-op rather than a
-            // panic; `core_to_message` logs which one and why.
-            CommandAction::Command(command) => {
-                self.dispatch_command(&command, crate::app::command::CommandArgs::none(), window)
-            }
-            CommandAction::Panel(panel) => {
-                Task::done(Message::Overlay(OverlayMsg::OpenPanel(panel)))
-            }
-            CommandAction::OpenFile(path) => Task::done(Message::File(FileMsg::Opened(Some(path)))),
-            CommandAction::FocusSymbol { reference } => {
-                self.focus_symbol_by_reference(&reference, window)
-            }
-            CommandAction::Reveal {
-                path,
-                placement,
-                select,
-            } => self.reveal_in_project(path, placement, select),
-            CommandAction::OpenRule {
-                project,
-                domain,
-                rule,
-            } => self.open_palette_rule(project, domain, rule),
-        }
+        execute_command_palette_selected(self)
     }
 
     /// Open `path` at `placement` and focus the item a search row names. A
@@ -214,10 +61,7 @@ impl Signex {
         placement: Option<signex_types::schematic::InstancePath>,
         select: Option<signex_types::schematic::SelectedItem>,
     ) -> Task<Message> {
-        self.open_sheet(
-            path,
-            SheetOpen::at(placement).then(AfterOpen::Reveal { item: select }),
-        )
+        reveal_in_project(self, path, placement, select)
     }
 
     /// Select `item` where it is now on the sheet at `path`, which is showing
@@ -227,23 +71,7 @@ impl Signex {
         path: &std::path::Path,
         select: Option<signex_types::schematic::SelectedItem>,
     ) -> Task<Message> {
-        let Some(item) = select else {
-            return Task::none();
-        };
-        // Any kind with a point (a Messages row's Show names labels and
-        // wires too, mockup row 86); a symbol's point is its position.
-        let position = self
-            .document_state
-            .active_engine()
-            .and_then(|engine| engine.document().item_anchor(&item));
-        let Some(position) = position else {
-            crate::diagnostics::log_info(format!(
-                "Search: that item is no longer on {}.",
-                path.display()
-            ));
-            return Task::none();
-        };
-        self.handle_focus_at(position.x, position.y, Some(item))
+        reveal_item_on_active_sheet(self, path, select)
     }
 
     /// Resolve a placed symbol's world position from the active
@@ -255,54 +83,286 @@ impl Signex {
         reference: &str,
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
-        // A palette opened in an undocked window offers that window's
-        // symbols: they are found and focused on its sheet.
-        let Some(active_path) = self.palette_sheet_path(window) else {
-            return Task::none();
-        };
-        let Some(engine) = self.document_state.engines.get(&active_path) else {
-            return Task::none();
-        };
-        let Some(symbol) = engine
-            .document()
-            .symbols
-            .iter()
-            .find(|s| s.reference == reference)
-        else {
-            return Task::none();
-        };
-        let (x, y) = (symbol.position.x, symbol.position.y);
-        let item = signex_types::schematic::SelectedItem {
-            uuid: symbol.uuid,
-            kind: signex_types::schematic::SelectedKind::Symbol,
-        };
-        match window.filter(|w| self.is_document_window(*w)) {
-            Some(window) => {
-                self.run_in_window_document(window, |app| app.handle_focus_at(x, y, Some(item)))
-            }
-            None => Task::done(Message::Overlay(OverlayMsg::FocusAt {
-                world_x: x,
-                world_y: y,
-                select: Some(item),
-            })),
-        }
+        focus_symbol_by_reference(self, reference, window)
     }
 
     /// The sheet a palette opened in `window` reads symbols from.
     fn palette_sheet_path(&self, window: Option<iced::window::Id>) -> Option<std::path::PathBuf> {
-        match window.and_then(|w| self.ui_state.windows.get(&w)) {
-            Some(crate::app::state::WindowKind::UndockedTab { path, .. }) => Some(path.clone()),
-            _ => self.document_state.active_path.clone(),
-        }
+        palette_sheet_path(self, window)
     }
 
     /// The panel context whose placed symbols the palette lists: the window's
     /// it was opened in, else the main window's.
     pub(crate) fn palette_panel_ctx(&self) -> &crate::panels::PanelContext {
-        match self.ui_state.command_palette.window {
-            Some(window) => self.panel_ctx_for(window),
-            None => &self.document_view.panel_ctx,
+        palette_panel_ctx(self)
+    }
+}
+
+fn dispatch_command_palette_message(app: &mut Signex, message: CommandPaletteMsg) -> Task<Message> {
+    match message {
+        CommandPaletteMsg::Open => {
+            app.ui_state.command_palette.window = None;
+            app.open_command_palette()
         }
+        CommandPaletteMsg::OpenInWindow(window) => {
+            app.ui_state.command_palette.window = app.overlay_owner(window);
+            app.open_command_palette()
+        }
+        CommandPaletteMsg::Close => {
+            app.ui_state.command_palette.open = false;
+            Task::none()
+        }
+        CommandPaletteMsg::QueryChanged(q) => {
+            // First keystroke promotes a passive (placeholder)
+            // chrome bar into a live palette. The bar is the main
+            // window's, so the typed query is the main window's.
+            app.ui_state.command_palette.window = None;
+            app.change_palette_query(q)
+        }
+        CommandPaletteMsg::QueryTypedInWindow(window, q) => {
+            // A late keystroke for a palette that closed or moved to
+            // another window is stale.
+            if !app.ui_state.command_palette.open
+                || app.ui_state.command_palette.window != Some(window)
+            {
+                return Task::none();
+            }
+            app.change_palette_query(q)
+        }
+        CommandPaletteMsg::IndexBuilt { generation, result } => {
+            app.apply_palette_index(generation, &result);
+            Task::none()
+        }
+        CommandPaletteMsg::MoveSelection(delta) => {
+            app.move_command_palette_selection(delta);
+            Task::none()
+        }
+        CommandPaletteMsg::Select(idx) => {
+            app.ui_state.command_palette.selected_index = idx;
+            app.execute_command_palette_selected()
+        }
+        CommandPaletteMsg::ExecuteSelected => app.execute_command_palette_selected(),
+        CommandPaletteMsg::FieldClicked => {
+            if !app.ui_state.command_palette.open || app.ui_state.command_palette.window.is_some() {
+                return Task::none();
+            }
+            operation::focus(COMMAND_PALETTE_INPUT_ID.clone())
+        }
+    }
+}
+
+fn change_palette_query(app: &mut Signex, query: String) -> Task<Message> {
+    app.ui_state.command_palette.query = query;
+    app.ui_state.command_palette.selected_index = 0;
+    app.ui_state.command_palette.open = true;
+    app.refresh_command_palette_results();
+    app.start_palette_index()
+}
+
+fn open_command_palette(app: &mut Signex) -> Task<Message> {
+    app.ui_state.command_palette.open = true;
+    app.ui_state.command_palette.selected_index = 0;
+    app.refresh_command_palette_results();
+    let input = if app.ui_state.command_palette.window.is_some() {
+        COMMAND_PALETTE_WINDOW_INPUT_ID.clone()
+    } else {
+        COMMAND_PALETTE_INPUT_ID.clone()
+    };
+    // Focus + select-all so a fresh `Ctrl+Shift+P` can be typed
+    // over without the user clearing the previous query manually.
+    Task::batch([
+        operation::focus(input.clone()),
+        operation::text_input::select_all(input),
+        // The project-wide rows come from an index built off-thread.
+        app.start_palette_index(),
+    ])
+}
+
+fn refresh_command_palette_results(app: &mut Signex) {
+    let catalog = build_catalog(app);
+    let ranked = rank_results_in(
+        &app.ui_state.i18n,
+        &catalog,
+        &app.ui_state.command_palette.query,
+    );
+    let stamp = catalog_stamp(app);
+    let palette = &mut app.ui_state.command_palette;
+    let typed = !palette.query.trim().is_empty();
+    palette.catalog_stamp = stamp;
+    palette.total_matches = ranked.len();
+    let mut shown: Vec<(CommandEntry, i32)> = ranked
+        .iter()
+        .take(MAX_RESULTS)
+        .map(|&(catalog_idx, score)| (catalog[catalog_idx].clone(), score))
+        .collect();
+    group_for_display(&mut shown, typed);
+    palette.results = shown.into_iter().map(|(entry, _)| entry).collect();
+}
+
+fn refresh_command_palette_if_stale(app: &mut Signex) {
+    if !app.ui_state.command_palette.open
+        || app.ui_state.command_palette.catalog_stamp == catalog_stamp(app)
+    {
+        return;
+    }
+    app.refresh_command_palette_results();
+    let palette = &mut app.ui_state.command_palette;
+    palette.selected_index = palette
+        .selected_index
+        .min(palette.results.len().saturating_sub(1));
+}
+
+fn move_command_palette_selection(app: &mut Signex, delta: i32) {
+    let total = app.ui_state.command_palette.total_matches.min(MAX_RESULTS);
+    if total == 0 {
+        app.ui_state.command_palette.selected_index = 0;
+        return;
+    }
+    let cur = app.ui_state.command_palette.selected_index as i32;
+    // Wrap so ArrowDown past the bottom lands on the first row,
+    // matching VS Code's palette.
+    let next = (cur + delta).rem_euclid(total as i32);
+    app.ui_state.command_palette.selected_index = next as usize;
+}
+
+fn execute_command_palette_selected(app: &mut Signex) -> Task<Message> {
+    // The row the user sees and selected: the cached results, not a
+    // re-rank, which can order differently once the catalog has moved.
+    let Some(action) = app
+        .ui_state
+        .command_palette
+        .results
+        .get(app.ui_state.command_palette.selected_index)
+        .map(|entry| entry.action.clone())
+    else {
+        // Empty result list — close the palette quietly.
+        app.ui_state.command_palette.open = false;
+        return Task::none();
+    };
+
+    // Close palette before dispatching so re-entrant updates
+    // (e.g. a menu that itself opens a modal) don't fight an
+    // open dropdown.
+    let window = app.ui_state.command_palette.window;
+    app.ui_state.command_palette.open = false;
+    app.ui_state.command_palette.query.clear();
+    app.ui_state.command_palette.selected_index = 0;
+
+    match action {
+        // Through the same bridge the keyboard uses. The palette
+        // carries an id and never learns which `Message` it becomes
+        // — Command ≠ Message (#278). An id that stopped resolving
+        // between `build_catalog` and here is a no-op rather than a
+        // panic; `core_to_message` logs which one and why.
+        CommandAction::Command(command) => {
+            app.dispatch_command(&command, crate::app::command::CommandArgs::none(), window)
+        }
+        CommandAction::Panel(panel) => Task::done(Message::Overlay(OverlayMsg::OpenPanel(panel))),
+        CommandAction::OpenFile(path) => Task::done(Message::File(FileMsg::Opened(Some(path)))),
+        CommandAction::FocusSymbol { reference } => {
+            app.focus_symbol_by_reference(&reference, window)
+        }
+        CommandAction::Reveal {
+            path,
+            placement,
+            select,
+        } => app.reveal_in_project(path, placement, select),
+        CommandAction::OpenRule {
+            project,
+            domain,
+            rule,
+        } => app.open_palette_rule(project, domain, rule),
+    }
+}
+
+fn reveal_in_project(
+    app: &mut Signex,
+    path: std::path::PathBuf,
+    placement: Option<signex_types::schematic::InstancePath>,
+    select: Option<signex_types::schematic::SelectedItem>,
+) -> Task<Message> {
+    app.open_sheet(
+        path,
+        SheetOpen::at(placement).then(AfterOpen::Reveal { item: select }),
+    )
+}
+
+fn reveal_item_on_active_sheet(
+    app: &mut Signex,
+    path: &std::path::Path,
+    select: Option<signex_types::schematic::SelectedItem>,
+) -> Task<Message> {
+    let Some(item) = select else {
+        return Task::none();
+    };
+    // Any kind with a point (a Messages row's Show names labels and
+    // wires too, mockup row 86); a symbol's point is its position.
+    let position = app
+        .document_state
+        .active_engine()
+        .and_then(|engine| engine.document().item_anchor(&item));
+    let Some(position) = position else {
+        crate::diagnostics::log_info(format!(
+            "Search: that item is no longer on {}.",
+            path.display()
+        ));
+        return Task::none();
+    };
+    app.handle_focus_at(position.x, position.y, Some(item))
+}
+
+fn focus_symbol_by_reference(
+    app: &mut Signex,
+    reference: &str,
+    window: Option<iced::window::Id>,
+) -> Task<Message> {
+    // A palette opened in an undocked window offers that window's
+    // symbols: they are found and focused on its sheet.
+    let Some(active_path) = app.palette_sheet_path(window) else {
+        return Task::none();
+    };
+    let Some(engine) = app.document_state.engines.get(&active_path) else {
+        return Task::none();
+    };
+    let Some(symbol) = engine
+        .document()
+        .symbols
+        .iter()
+        .find(|s| s.reference == reference)
+    else {
+        return Task::none();
+    };
+    let (x, y) = (symbol.position.x, symbol.position.y);
+    let item = signex_types::schematic::SelectedItem {
+        uuid: symbol.uuid,
+        kind: signex_types::schematic::SelectedKind::Symbol,
+    };
+    match window.filter(|w| app.is_document_window(*w)) {
+        Some(window) => {
+            app.run_in_window_document(window, |app| app.handle_focus_at(x, y, Some(item)))
+        }
+        None => Task::done(Message::Overlay(OverlayMsg::FocusAt {
+            world_x: x,
+            world_y: y,
+            select: Some(item),
+        })),
+    }
+}
+
+fn palette_sheet_path(
+    app: &Signex,
+    window: Option<iced::window::Id>,
+) -> Option<std::path::PathBuf> {
+    match window.and_then(|w| app.ui_state.windows.get(&w)) {
+        Some(crate::app::state::WindowKind::UndockedTab { path, .. }) => Some(path.clone()),
+        _ => app.document_state.active_path.clone(),
+    }
+}
+
+fn palette_panel_ctx(app: &Signex) -> &crate::panels::PanelContext {
+    match app.ui_state.command_palette.window {
+        Some(window) => app.panel_ctx_for(window),
+        None => &app.document_view.panel_ctx,
     }
 }
 

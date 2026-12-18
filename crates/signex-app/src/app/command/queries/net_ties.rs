@@ -45,44 +45,48 @@ fn board_tie_json(tie: &BoardNetTie) -> Value {
 impl Signex {
     /// `query_net_ties document=<doc>`: a loaded sheet's or board's ties.
     pub(super) fn query_net_ties(&self, args: &CommandArgs) -> Answer {
-        let entry = self.document_operand(args)?;
-        let (kind, ties): (&str, Vec<Value>) = match &entry.key {
-            Some(DocumentKey::Schematic(path)) => {
-                let sheet = self
-                    .document_state
-                    .engines
-                    .get(path)
-                    .ok_or("the sheet is not loaded")?
-                    .document();
-                let netlist = signex_net::build_netlist(sheet);
-                let ties = net_ties(&netlist, &[(InstancePath::root(), sheet)]);
-                ("schematic", ties.iter().map(sheet_tie_json).collect())
-            }
-            Some(DocumentKey::Pcb(path)) => {
-                let board = self
-                    .document_state
-                    .pcb_board(path)
-                    .ok_or_else(|| format!("{} is not loaded", entry.name))?;
-                (
-                    "pcb",
-                    board_net_ties(board).iter().map(board_tie_json).collect(),
-                )
-            }
-            None if matches!(entry.kind, DocumentKind::Schematic | DocumentKind::Pcb) => {
-                return Err(format!("{} is not loaded", entry.name));
-            }
-            _ => {
-                return Err(
-                    "`query_net_ties` reads a schematic sheet or a board; this document is neither"
-                        .into(),
-                );
-            }
-        };
-        Ok(json!({
-            "document": entry.name,
-            "kind": kind,
-            "count": ties.len(),
-            "ties": ties,
-        }))
+        query_net_ties(self, args)
     }
+}
+
+fn query_net_ties(app: &Signex, args: &CommandArgs) -> Answer {
+    let entry = app.document_operand(args)?;
+    let (kind, ties): (&str, Vec<Value>) = match &entry.key {
+        Some(DocumentKey::Schematic(path)) => {
+            let sheet = app
+                .document_state
+                .engines
+                .get(path)
+                .ok_or("the sheet is not loaded")?
+                .document();
+            let netlist = signex_net::build_netlist(sheet);
+            let ties = net_ties(&netlist, &[(InstancePath::root(), sheet)]);
+            ("schematic", ties.iter().map(sheet_tie_json).collect())
+        }
+        Some(DocumentKey::Pcb(path)) => {
+            let board = app
+                .document_state
+                .pcb_board(path)
+                .ok_or_else(|| format!("{} is not loaded", entry.name))?;
+            (
+                "pcb",
+                board_net_ties(board).iter().map(board_tie_json).collect(),
+            )
+        }
+        None if matches!(entry.kind, DocumentKind::Schematic | DocumentKind::Pcb) => {
+            return Err(format!("{} is not loaded", entry.name));
+        }
+        _ => {
+            return Err(
+                "`query_net_ties` reads a schematic sheet or a board; this document is neither"
+                    .into(),
+            );
+        }
+    };
+    Ok(json!({
+        "document": entry.name,
+        "kind": kind,
+        "count": ties.len(),
+        "ties": ties,
+    }))
 }

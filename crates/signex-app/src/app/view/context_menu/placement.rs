@@ -107,7 +107,7 @@ impl Signex {
         menu: Element<'a, Message>,
         anchor: (f32, f32),
     ) -> Vec<Element<'a, Message>> {
-        Self::anchored_layers(close, super::anchored::AnchoredMenu::new(menu, anchor))
+        menu_overlay(close, menu, anchor)
     }
 
     /// The click-outside layer for `close`, painted in [`menu_scrim`], then
@@ -118,11 +118,7 @@ impl Signex {
         close: Message,
         menu: super::anchored::AnchoredMenu<'a, Message>,
     ) -> Vec<Element<'a, Message>> {
-        use iced::Widget as _;
-        vec![
-            super::backdrop::MenuBackdrop::new(close, menu_scrim()).boxed(),
-            menu.boxed(),
-        ]
+        anchored_layers(close, menu)
     }
 
     /// A submenu flyout panel; entering or leaving it extends or restarts
@@ -130,12 +126,35 @@ impl Signex {
     pub(in crate::app::view) fn submenu_panel<'a>(
         submenu: Element<'a, Message>,
     ) -> Element<'a, Message> {
-        use iced::Widget as _;
-        iced::widget::mouse_area(submenu)
-            .on_enter(Message::ContextMenu(ContextMenuMsg::SubmenuEnterPanel))
-            .on_exit(Message::ContextMenu(ContextMenuMsg::SubmenuLeavePanel))
-            .boxed()
+        submenu_panel(submenu)
     }
+}
+
+fn menu_overlay<'a>(
+    close: Message,
+    menu: Element<'a, Message>,
+    anchor: (f32, f32),
+) -> Vec<Element<'a, Message>> {
+    Signex::anchored_layers(close, super::anchored::AnchoredMenu::new(menu, anchor))
+}
+
+fn anchored_layers<'a>(
+    close: Message,
+    menu: super::anchored::AnchoredMenu<'a, Message>,
+) -> Vec<Element<'a, Message>> {
+    use iced::Widget as _;
+    vec![
+        super::backdrop::MenuBackdrop::new(close, menu_scrim()).boxed(),
+        menu.boxed(),
+    ]
+}
+
+fn submenu_panel<'a>(submenu: Element<'a, Message>) -> Element<'a, Message> {
+    use iced::Widget as _;
+    iced::widget::mouse_area(submenu)
+        .on_enter(Message::ContextMenu(ContextMenuMsg::SubmenuEnterPanel))
+        .on_exit(Message::ContextMenu(ContextMenuMsg::SubmenuLeavePanel))
+        .boxed()
 }
 
 #[cfg(test)]

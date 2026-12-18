@@ -103,77 +103,84 @@ impl Signex {
         &'a self,
         dialog: &'a GenerateDialog,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let cancel = Some(msg(NotebookGenerateMsg::DialogCancelled));
-        let subtitle = match dialog.revision.as_deref() {
-            Some(revision) => t!(
-                i18n,
-                ids::DIALOG_NB_GENERATE_SUBTITLE,
-                "project" => dialog.project_file.as_str(),
-                "revision" => revision
-            ),
-            None => t!(
-                i18n,
-                ids::DIALOG_NB_GENERATE_SUBTITLE_NO_REVISION,
-                "project" => dialog.project_file.as_str()
-            ),
-        };
-        let header = super::header::graphite_header_closing(
-            t!(i18n, ids::DIALOG_NB_GENERATE_TITLE).into_string(),
-            Some(subtitle.into_string()),
-            None,
-            cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
-        let path = generated_path();
-        let body = column![
-            options_rows(dialog, i18n, tokens),
-            sections(dialog, i18n, tokens),
-            checks(dialog, i18n),
-            super::graphite::callout(
-                DialogIcon::Info,
-                t!(i18n, ids::DIALOG_NB_GENERATE_NOTE, "path" => path.as_str()),
-                tokens,
-            ),
-        ]
-        .spacing(SP.l)
-        .padding([SP.l, SP.xl])
-        .height(Length::Fill);
-        let extras = Row::with_children(footer_extras(dialog, i18n, tokens))
-            .spacing(SP.s)
-            .align_y(Alignment::Center)
-            .boxed();
-        let footer = crate::kit::dialog_footer_with(
-            tokens,
-            vec![
-                FooterAction {
-                    kind: FooterKind::Cancel,
-                    label: t!(i18n, ids::DIALOG_NB_GENERATE_CANCEL).into(),
-                    on_press: cancel,
-                    icon: None,
-                },
-                FooterAction {
-                    kind: FooterKind::Primary,
-                    label: t!(i18n, run_label(dialog)).into(),
-                    on_press: dialog
-                        .can_generate()
-                        .then(|| msg(NotebookGenerateMsg::GenerateClicked)),
-                    icon: None,
-                },
-            ],
-            Some(extras),
-            None,
-        );
-        let width = super::widgets::modal_card_width(self.ui_state.window_size, SIZE.0);
-        let card = container(column![header, body, footer].width(Length::Fixed(width)))
-            .height(Length::Fixed(SIZE.1))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed();
-        self.wrap_centred_dialog(card, SIZE)
+        view_notebook_generate_dialog(self, dialog)
     }
+}
+
+fn view_notebook_generate_dialog<'a>(
+    app: &'a Signex,
+    dialog: &'a GenerateDialog,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let cancel = Some(msg(NotebookGenerateMsg::DialogCancelled));
+    let subtitle = match dialog.revision.as_deref() {
+        Some(revision) => t!(
+            i18n,
+            ids::DIALOG_NB_GENERATE_SUBTITLE,
+            "project" => dialog.project_file.as_str(),
+            "revision" => revision
+        ),
+        None => t!(
+            i18n,
+            ids::DIALOG_NB_GENERATE_SUBTITLE_NO_REVISION,
+            "project" => dialog.project_file.as_str()
+        ),
+    };
+    let header = super::header::graphite_header_closing(
+        t!(i18n, ids::DIALOG_NB_GENERATE_TITLE).into_string(),
+        Some(subtitle.into_string()),
+        None,
+        cancel.clone(),
+        super::header::DIALOG_HEADER_H,
+        tokens,
+    );
+    let path = generated_path();
+    let body = column![
+        options_rows(dialog, i18n, tokens),
+        sections(dialog, i18n, tokens),
+        checks(dialog, i18n),
+        super::graphite::callout(
+            DialogIcon::Info,
+            t!(i18n, ids::DIALOG_NB_GENERATE_NOTE, "path" => path.as_str()),
+            tokens,
+        ),
+    ]
+    .spacing(SP.l)
+    .padding([SP.l, SP.xl])
+    .height(Length::Fill);
+    let extras = Row::with_children(footer_extras(dialog, i18n, tokens))
+        .spacing(SP.s)
+        .align_y(Alignment::Center)
+        .boxed();
+    let footer = crate::kit::dialog_footer_with(
+        tokens,
+        vec![
+            FooterAction {
+                kind: FooterKind::Cancel,
+                label: t!(i18n, ids::DIALOG_NB_GENERATE_CANCEL).into(),
+                on_press: cancel,
+                icon: None,
+            },
+            FooterAction {
+                kind: FooterKind::Primary,
+                label: t!(i18n, run_label(dialog)).into(),
+                on_press: dialog
+                    .can_generate()
+                    .then(|| msg(NotebookGenerateMsg::GenerateClicked)),
+                icon: None,
+            },
+        ],
+        Some(extras),
+        None,
+    );
+    let width = super::widgets::modal_card_width(app.ui_state.window_size, SIZE.0);
+    let card = container(column![header, body, footer].width(Length::Fixed(width)))
+        .height(Length::Fixed(SIZE.1))
+        .style(crate::styles::modal_card(tokens))
+        .clip(true)
+        .boxed();
+    app.wrap_centred_dialog(card, SIZE)
 }
 
 /// Generate, or Generating… while a run is under way.

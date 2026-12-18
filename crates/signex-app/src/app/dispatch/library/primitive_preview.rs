@@ -15,30 +15,7 @@ impl Signex {
         &mut self,
         choice: PrimitiveChoice,
     ) -> Task<Message> {
-        let libraries = self.library.shared_adapters();
-        let Some(picker) = self.library.primitive_picker.as_mut() else {
-            return Task::none();
-        };
-        if picker.selection.highlighted.as_ref() == Some(&choice) {
-            return Task::none();
-        }
-        let kind = picker.kind;
-        let generation = picker.selection.highlight(choice.clone());
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || read_drawing(kind, &choice, &libraries))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-            },
-            move |result| {
-                Message::Library(LibraryMessage::PrimitivePicker(
-                    PrimitivePickerMsg::PreviewLoaded {
-                        generation,
-                        result: result.map(|drawing| drawing.map(Arc::new)),
-                    },
-                ))
-            },
-        )
+        handle_picker_row_highlighted(self, choice)
     }
 
     /// A preview read finished. A failure leaves the column saying the
@@ -48,16 +25,51 @@ impl Signex {
         generation: u64,
         result: Result<Option<Arc<PrimitiveDrawing>>, String>,
     ) -> Task<Message> {
-        let Some(picker) = self.library.primitive_picker.as_mut() else {
-            return Task::none();
-        };
-        let drawing = result.unwrap_or_else(|why| {
-            tracing::warn!(target: "signex::library", "picker preview: {why}");
-            None
-        });
-        picker.selection.finish(generation, drawing);
-        Task::none()
+        handle_picker_preview_loaded(self, generation, result)
     }
+}
+
+fn handle_picker_row_highlighted(app: &mut Signex, choice: PrimitiveChoice) -> Task<Message> {
+    let libraries = app.library.shared_adapters();
+    let Some(picker) = app.library.primitive_picker.as_mut() else {
+        return Task::none();
+    };
+    if picker.selection.highlighted.as_ref() == Some(&choice) {
+        return Task::none();
+    }
+    let kind = picker.kind;
+    let generation = picker.selection.highlight(choice.clone());
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || read_drawing(kind, &choice, &libraries))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+        },
+        move |result| {
+            Message::Library(LibraryMessage::PrimitivePicker(
+                PrimitivePickerMsg::PreviewLoaded {
+                    generation,
+                    result: result.map(|drawing| drawing.map(Arc::new)),
+                },
+            ))
+        },
+    )
+}
+
+fn handle_picker_preview_loaded(
+    app: &mut Signex,
+    generation: u64,
+    result: Result<Option<Arc<PrimitiveDrawing>>, String>,
+) -> Task<Message> {
+    let Some(picker) = app.library.primitive_picker.as_mut() else {
+        return Task::none();
+    };
+    let drawing = result.unwrap_or_else(|why| {
+        tracing::warn!(target: "signex::library", "picker preview: {why}");
+        None
+    });
+    picker.selection.finish(generation, drawing);
+    Task::none()
 }
 
 #[cfg(test)]

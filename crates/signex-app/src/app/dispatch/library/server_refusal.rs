@@ -15,10 +15,7 @@ impl Signex {
         root: &std::path::Path,
         feature: ServerFeature,
     ) -> String {
-        let library = self.library.library_label(root);
-        self.ui_state
-            .i18n
-            .message_plain(feature.refusal_id(), &[("library", library.into())])
+        server_refusal_line(self, root, feature)
     }
 
     /// Refuse `feature` when the library at `root` is a library-server
@@ -29,13 +26,24 @@ impl Signex {
         root: &std::path::Path,
         feature: ServerFeature,
     ) -> bool {
-        if !self.library.is_server_library_at(root) {
-            return false;
-        }
-        crate::diagnostics::log_warning(self.server_refusal_line(root, feature));
-        self.sync_diagnostics_panel_ctx();
-        true
+        refuse_server_library(self, root, feature)
     }
+}
+
+fn server_refusal_line(app: &Signex, root: &std::path::Path, feature: ServerFeature) -> String {
+    let library = app.library.library_label(root);
+    app.ui_state
+        .i18n
+        .message_plain(feature.refusal_id(), &[("library", library.into())])
+}
+
+fn refuse_server_library(app: &mut Signex, root: &std::path::Path, feature: ServerFeature) -> bool {
+    if !app.library.is_server_library_at(root) {
+        return false;
+    }
+    crate::diagnostics::log_warning(app.server_refusal_line(root, feature));
+    app.sync_diagnostics_panel_ctx();
+    true
 }
 
 #[cfg(test)]

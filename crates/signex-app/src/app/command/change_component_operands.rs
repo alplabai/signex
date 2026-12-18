@@ -111,103 +111,110 @@ impl Signex {
         &mut self,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        let given = text(args, "id")?;
-        let symbol_id = Uuid::parse_str(given.trim())
-            .map_err(|_| format!("`id` is the uuid of a placed part, not `{given}`"))?;
-        let sheet = self
-            .document_state
-            .edit_path()
-            .map(Path::to_path_buf)
-            .ok_or("no schematic is open")?;
-        let library = self.open_library_scoped(&text(args, "library")?, args)?;
-        let (table, row_id) = library_row(library, &text(args, "part")?)?;
-        let resolved = self.prefetched_part(&(library.root.clone(), table, row_id))?;
-        if resolved.is_power {
-            return Err(format!(
-                "{} is a power symbol: pick a component",
-                resolved.internal_pn
-            ));
-        }
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        let doc = engine.document();
-        let symbol = doc
-            .symbols
-            .iter()
-            .find(|s| s.uuid == symbol_id && !s.is_power)
-            .ok_or_else(|| format!("the sheet has no placed part with id {symbol_id}"))?;
-        let name = part_name(symbol);
-        if let Some(advice) = self.change_blocker_on(&sheet, doc, symbol_id, symbol) {
-            return Err(advice);
-        }
-        let mut replacement = replacement_of(&resolved);
-        if let Ok(pins) = text(args, "pins") {
-            replacement = mapped_by_hand(doc, symbol_id, replacement, &pins)?;
-        }
-        let preview = change_component_preview(doc, symbol_id, &replacement);
-        if let Some(unit) = preview.missing_unit {
-            return Err(format!(
-                "{} has no drawing for unit {unit}, so {name} was not changed",
-                resolved.internal_pn
-            ));
-        }
-        if let Some(why) = &preview.refused {
-            return Err(why.clone());
-        }
-        let user = replacement.user_parameters(doc, symbol_id);
-        let dropped = names(&text(args, "drop").unwrap_or_default());
-        if let Some(missing) = dropped.iter().find(|d| !user.contains(d)) {
-            return Err(format!(
-                "`{missing}` is not a parameter of {name} the new part leaves; user parameters: {}",
-                user.join(", ")
-            ));
-        }
-        let kept: Vec<String> = user.into_iter().filter(|p| !dropped.contains(p)).collect();
-        let dry_run = matches!(args.operand("dry_run"), Some(OperandValue::Bool(true)));
-        let mut answer = json!({
-            "designator": name,
-            "id": symbol_id,
-            "changed": false,
-            "from": {
-                "lib_id": symbol.lib_id,
-                "library": symbol.library_id,
-                "part": symbol.row_id,
-            },
-            "to": {
-                "lib_id": resolved.lib_id,
-                "library": resolved.library_id,
-                "part": resolved.row_id,
-                "internal_pn": resolved.internal_pn,
-            },
-            "pins": {
-                "dangling": preview.unmatched_connected,
-                "moved": preview.moved_connected,
-                "carried": preview.carried,
-                "gained": preview.gained,
-            },
-            "mapped_by_hand": replacement.pin_map.is_some(),
-            "mapping": mapping(doc, symbol_id, &replacement),
-            "kept": kept,
-            "dropped": dropped,
-            "dry_run": dry_run,
-        });
-        if dry_run {
-            return Ok(CommandOutcome::Answered(answer));
-        }
-        let command = Command::ChangeComponent {
-            symbol_id,
-            replacement: replacement.keeping_parameters(doc, symbol_id, &kept),
-        };
-        if let Some(reason) = engine.lock_refusal(&command) {
-            return Err(reason);
-        }
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        if outcome == Applied::Failed {
-            return Err(reason.unwrap_or_else(|| format!("{name} was not changed")));
-        }
-        answer["changed"] = json!(outcome == Applied::Changed);
-        Ok(CommandOutcome::Answered(answer))
+        change_component_from_operands(self, args)
     }
+}
+
+fn change_component_from_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    let given = text(args, "id")?;
+    let symbol_id = Uuid::parse_str(given.trim())
+        .map_err(|_| format!("`id` is the uuid of a placed part, not `{given}`"))?;
+    let sheet = app
+        .document_state
+        .edit_path()
+        .map(Path::to_path_buf)
+        .ok_or("no schematic is open")?;
+    let library = app.open_library_scoped(&text(args, "library")?, args)?;
+    let (table, row_id) = library_row(library, &text(args, "part")?)?;
+    let resolved = app.prefetched_part(&(library.root.clone(), table, row_id))?;
+    if resolved.is_power {
+        return Err(format!(
+            "{} is a power symbol: pick a component",
+            resolved.internal_pn
+        ));
+    }
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    let doc = engine.document();
+    let symbol = doc
+        .symbols
+        .iter()
+        .find(|s| s.uuid == symbol_id && !s.is_power)
+        .ok_or_else(|| format!("the sheet has no placed part with id {symbol_id}"))?;
+    let name = part_name(symbol);
+    if let Some(advice) = app.change_blocker_on(&sheet, doc, symbol_id, symbol) {
+        return Err(advice);
+    }
+    let mut replacement = replacement_of(&resolved);
+    if let Ok(pins) = text(args, "pins") {
+        replacement = mapped_by_hand(doc, symbol_id, replacement, &pins)?;
+    }
+    let preview = change_component_preview(doc, symbol_id, &replacement);
+    if let Some(unit) = preview.missing_unit {
+        return Err(format!(
+            "{} has no drawing for unit {unit}, so {name} was not changed",
+            resolved.internal_pn
+        ));
+    }
+    if let Some(why) = &preview.refused {
+        return Err(why.clone());
+    }
+    let user = replacement.user_parameters(doc, symbol_id);
+    let dropped = names(&text(args, "drop").unwrap_or_default());
+    if let Some(missing) = dropped.iter().find(|d| !user.contains(d)) {
+        return Err(format!(
+            "`{missing}` is not a parameter of {name} the new part leaves; user parameters: {}",
+            user.join(", ")
+        ));
+    }
+    let kept: Vec<String> = user.into_iter().filter(|p| !dropped.contains(p)).collect();
+    let dry_run = matches!(args.operand("dry_run"), Some(OperandValue::Bool(true)));
+    let mut answer = json!({
+        "designator": name,
+        "id": symbol_id,
+        "changed": false,
+        "from": {
+            "lib_id": symbol.lib_id,
+            "library": symbol.library_id,
+            "part": symbol.row_id,
+        },
+        "to": {
+            "lib_id": resolved.lib_id,
+            "library": resolved.library_id,
+            "part": resolved.row_id,
+            "internal_pn": resolved.internal_pn,
+        },
+        "pins": {
+            "dangling": preview.unmatched_connected,
+            "moved": preview.moved_connected,
+            "carried": preview.carried,
+            "gained": preview.gained,
+        },
+        "mapped_by_hand": replacement.pin_map.is_some(),
+        "mapping": mapping(doc, symbol_id, &replacement),
+        "kept": kept,
+        "dropped": dropped,
+        "dry_run": dry_run,
+    });
+    if dry_run {
+        return Ok(CommandOutcome::Answered(answer));
+    }
+    let command = Command::ChangeComponent {
+        symbol_id,
+        replacement: replacement.keeping_parameters(doc, symbol_id, &kept),
+    };
+    if let Some(reason) = engine.lock_refusal(&command) {
+        return Err(reason);
+    }
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
+    if outcome == Applied::Failed {
+        return Err(reason.unwrap_or_else(|| format!("{name} was not changed")));
+    }
+    answer["changed"] = json!(outcome == Applied::Changed);
+    Ok(CommandOutcome::Answered(answer))
 }

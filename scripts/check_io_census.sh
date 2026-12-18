@@ -54,9 +54,11 @@
 #     (#3969): `name(self, ..)` as the whole body of the method `name`,
 #     calling the free fn `name` of its file whose watched lines all paired,
 #     one at least as a move from the base's method `name` of that file
-#     (and all of them, when the base had that free fn). A
-#     hit covers its call's every line except the inner lines of closure and
-#     async-block bodies (a thread call: its start line only).
+#     (and all of them, when the base had that free fn). A line or run in
+#     such a forwarded free fn `name` (the outermost fn holding it) pairs
+#     with that method's line or run before any other. A hit covers its
+#     call's every line except the inner lines of closure and async-block
+#     bodies (a thread call: its start line only).
 #     When a crate's totals fall, the fns this change edited there are
 #     printed as a review notice, since a counted call may have left through
 #     an uncounted shape (a notice: a total cannot say which call left);
@@ -1438,9 +1440,13 @@ $report" | sort -u)"
       #     indentation change), is the added text as it is, or is it once
       #     the removed text's whole words `self` and `Self` read as `app` and
       #     `Signex` outside string and char literals and comments (one way:
-      #     the added text is never rewritten). A line inside a multi-line
-      #     string or raw string (after its first line) pairs only as the
-      #     same bytes, one inside a block comment only up to indentation;
+      #     the added text is never rewritten); a line in a forwarded free
+      #     fn `name` (the outermost fn holding it, `name` also a forwarder
+      #     candidate here) pairs with a line or run of the base method
+      #     `name` of its file before any other (two moved methods may share
+      #     a line). A line inside a multi-line string or raw string (after
+      #     its first line) pairs only as the same bytes, one inside a block
+      #     comment only up to indentation;
       #     the first line of a multi-line string keeps its trailing
       #     whitespace;
       #   - it is in a run move: a run of up to 4 consecutive added lines,
@@ -1453,7 +1459,8 @@ $report" | sort -u)"
       #     `self` reading is allowed on the removed run (rustfmt joining or
       #     splitting a moved statement), with every hit kind and callee
       #     watched in the added run also watched in the removed run; runs
-      #     pair 1:1, after the single lines; or
+      #     pair 1:1, after the single lines (in a forwarded free fn, its own
+      #     lines, then its own runs, come before any other pairing); or
       #   - it is a forwarder: alone on its line as `name(self, ..)`, the
       #     body of a method `name` of an inherent `impl Signex` that
       #     scripts/check_signex_impl_bodies.sh counts as a forwarder (its
@@ -1631,11 +1638,17 @@ rule:
         part == 1 { if (NF) { if (!(($1 "\t" $2) in nowc)) nowc[$1 "\t" $2] = $3; if ($3 != "helper") direct[$1 "\t" $2] = 1; nowkn[$1 "\t" $2] = nowkn[$1 "\t" $2] SUBSEP $3 " " $4 } next }
         part == 2 { if (NF) { was[$1 "\t" $2] = 1; waskn[$1 "\t" $2] = waskn[$1 "\t" $2] SUBSEP $3 " " $4 } next }
         # Forwarder methods here: `<file> <start> <end> <name>`.
-        part == 3 { if (NF) { nb[$1]++; bs[$1, nb[$1]] = $2 + 0; be[$1, nb[$1]] = $3 + 0; bn[$1, nb[$1]] = $4 } next }
+        part == 3 { if (NF) { nb[$1]++; bs[$1, nb[$1]] = $2 + 0; be[$1, nb[$1]] = $3 + 0; bn[$1, nb[$1]] = $4; fwdn[$1, $4] = 1 } next }
         # Helper calls: `<file> <start> <end> <IO fn file> <IO fn start>`.
         part == 4 { if (NF) { nh[$1]++; hs[$1, nh[$1]] = $2 + 0; he[$1, nh[$1]] = $3 + 0; hf[$1, nh[$1]] = $4; ht[$1, nh[$1]] = $5 + 0 } next }
-        # Free fns of the file module: `<file> <start> <end> <name> -`.
-        part == 5 { if (NF && $5 == "-") { fend[$1, $2 + 0] = $3 + 0; fname[$1, $2 + 0] = $4 } next }
+        # Every fn: `<file> <start> <end> <name> <owner>`, owner `-` for a
+        # free fn of the file module (`fend`, `fname`); all by file for home().
+        part == 5 {
+          if (!NF) next
+          nfn[$1]++; fat[$1, nfn[$1]] = $2 + 0; fto[$1, nfn[$1]] = $3 + 0; fown[$1, nfn[$1]] = $5; fnm[$1, nfn[$1]] = $4
+          if ($5 == "-") { fend[$1, $2 + 0] = $3 + 0; fname[$1, $2 + 0] = $4 }
+          next
+        }
         # `impl Signex` methods in the base: `<file> <start> <end> <name>`.
         # and the top-level free fns of the base: `<file> <start> <end> <name> free`.
         part == 6 {
@@ -1689,14 +1702,17 @@ rule:
           }
           return 1
         }
-        # run_move <i>: pair the run holding watched added line i, if any.
-        function run_move(i,   x, f, l, s, len, m, ids, rs, kk, cand, c, r, rlen, ok, t, y, ya) {
+        # run_move <i> <own>: pair the run holding watched added line i, if
+        # any; with <own>, only an added run wholly in the home() fn of line
+        # i, with a removed run wholly in the base method of that name.
+        function run_move(i, own,   x, f, l, s, len, m, ids, rs, kk, cand, c, r, rlen, ok, t, y, ya, h) {
           x = ax[i]; f = xf[x]; l = xl[x]
+          if (own && (h = home(f, l)) == "") return 0
           for (s = l - 3; s <= l; s++) for (len = l - s + 1; len <= 4; len++) {
             ids = ""; kk = ""; ok = 1
             for (m = s; m < s + len && ok; m++) {
               y = xid[f "\t" m]
-              if (y == "" || xused[y] || in_block(xk[y])) ok = 0; else { ids = ids " " y; kk = kk " " read_line(xt[y], 1, 0) }
+              if (y == "" || xused[y] || in_block(xk[y]) || (own && home(f, m) != h)) ok = 0; else { ids = ids " " y; kk = kk " " read_line(xt[y], 1, 0) }
             }
             if (!ok) continue
             kk = squeeze(kk)
@@ -1704,7 +1720,7 @@ rule:
             c = split(runs[kk], cand, " ")
             for (t = 1; t <= c; t++) {
               split(cand[t], r, ":"); rlen = r[2] + 0; rs = ""; ok = 1
-              for (m = 0; m < rlen && ok; m++) { if (rused[r[1] + m]) ok = 0; else rs = rs " " (r[1] + m) }
+              for (m = 0; m < rlen && ok; m++) { if (rused[r[1] + m] || (own && !in_base_method(f, h, r[1] + m))) ok = 0; else rs = rs " " (r[1] + m) }
               if (!ok || !covered(ids, rs)) continue
               for (m = 0; m < rlen; m++) rused[r[1] + m] = 1
               split(ids, ya, " ")
@@ -1717,8 +1733,27 @@ rule:
         # in_base_method <file> <name> <removed id>: the removed line lies in
         # the base method <name> of <file>.
         function in_base_method(f, name, r,   j) {
-          if (rf[r] != f) return 0
+          if (!((f, name) in nm) || rf[r] != f) return 0
           for (j = 1; j <= nm[f, name]; j++) if (ms[f, name, j] <= rl[r] && rl[r] <= me[f, name, j]) return 1
+          return 0
+        }
+        # home <file> <line>: the name of the outermost fn of <file> holding
+        # <line>, if it is a free fn of the file module named as a base
+        # method of <file> and as a forwarder candidate here; else "".
+        function home(f, l,   j, b, n) {
+          if ((f, l) in homec) return homec[f, l]
+          b = 0
+          for (j = 1; j <= nfn[f]; j++)
+            if (fat[f, j] <= l && l <= fto[f, j] && (!b || fat[f, j] < fat[f, b] || (fat[f, j] == fat[f, b] && fto[f, j] > fto[f, b]))) b = j
+          n = (b && fown[f, b] == "-" && ((f, fnm[f, b]) in nm) && ((f, fnm[f, b]) in fwdn)) ? fnm[f, b] : ""
+          homec[f, l] = n
+          return n
+        }
+        # take_own <pool> <text> <file> <name>: take() limited to removed
+        # lines of the base method <name> of <file>.
+        function take_own(P, t, f, name,   m, a, j) {
+          m = split(P[t], a, " ")
+          for (j = 1; j <= m; j++) if (!rused[a[j]] && in_base_method(f, name, a[j])) { rused[a[j]] = 1; return a[j] + 0 }
           return 0
         }
         # forwarder <i>: added line i is the one forwarder of a free fn whose
@@ -1757,12 +1792,15 @@ rule:
           return 1
         }
         END {
-          # Single lines first.
+          # Own single lines first: a line in its home() fn `name` takes a
+          # removed line of the base method `name` of its file before any
+          # other, so identical lines of two moved methods each pair in
+          # their own.
           for (i = 1; i <= na; i++) {
-            x = ax[i]; r = take(pool, group(xk[x]) pair_text(xk[x], xt[x]))
-            if (r) { xused[x] = 1; partner[i] = " " r } else bad[i] = 1
+            x = ax[i]; h = home(af[i], al[i])
+            if (h != "" && (r = take_own(pool, group(xk[x]) pair_text(xk[x], xt[x]), af[i], h))) { xused[x] = 1; partner[i] = " " r }
           }
-          # Then runs: every run of up to 4 consecutive removed lines, none
+          # Runs: every run of up to 4 consecutive removed lines, none
           # inside a multi-line literal or block comment and one at least
           # watched in the base, by its squeezed text (lines joined by a
           # space), as it is and with the `self` reading.
@@ -1778,7 +1816,17 @@ rule:
               if (s2 != s1) runs[s2] = runs[s2] " " r ":" len
             }
           }
-          for (i = 1; i <= na; i++) if (bad[i] && !xused[ax[i]] && run_move(i)) bad[i] = 0
+          # Own runs before any line pairs elsewhere: an identical removed
+          # line outside the method must not take a line whose own partner
+          # is a run of its method.
+          for (i = 1; i <= na; i++) if (!xused[ax[i]]) run_move(i, 1)
+          # Then the rest: single lines, then runs, with any partner.
+          for (i = 1; i <= na; i++) {
+            x = ax[i]; if (xused[x]) continue
+            r = take(pool, group(xk[x]) pair_text(xk[x], xt[x]))
+            if (r) { xused[x] = 1; partner[i] = " " r } else bad[i] = 1
+          }
+          for (i = 1; i <= na; i++) if (bad[i] && !xused[ax[i]] && run_move(i, 0)) bad[i] = 0
           for (i = 1; i <= na; i++) if (bad[i] && xused[ax[i]]) bad[i] = 0
           for (i = 1; i <= na; i++) if (bad[i] && !forwarder(i)) print "    " af[i] ":" al[i] "  " ak[i]
         }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '\n%s\n' "$forwarders") \

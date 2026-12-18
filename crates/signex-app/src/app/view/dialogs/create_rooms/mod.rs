@@ -46,25 +46,7 @@ fn mono() -> Font {
 
 impl Signex {
     pub(in crate::app::view) fn view_create_rooms_dialog(&self) -> Element<'_, Message> {
-        let Some(dialog) = self.ui_state.rooms.create.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let Some(board) = self.document_state.pcb_board(&dialog.board) else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let plan = dialog.preview(board);
-        let spec = self.create_rooms_spec(dialog, plan.rooms.len(), plan.moves.len());
-        let left = scrollable(
-            container(left_column(dialog, &dialog.rows(board), i18n, tokens))
-                .padding([SP.l, SP.l])
-                .width(Length::Fixed(LEFT_W)),
-        )
-        .height(Length::Fill);
-        let right = right_column(preview::Preview::of(board, &plan), i18n, tokens);
-        let body = row![left, right].height(Length::Fill).boxed();
-        modal(tokens, spec, body, None)
+        view_create_rooms_dialog(self)
     }
 
     /// The Esc and Enter of the open dialog, from its own spec: Esc
@@ -72,9 +54,7 @@ impl Signex {
     /// since Create rewrites the board and the margin field takes Enter
     /// while it is typed in. `None` while the dialog is not painted.
     pub(crate) fn create_rooms_keys(&self) -> Option<ModalKeys<Message>> {
-        let dialog = self.ui_state.rooms.create.as_ref()?;
-        self.document_state.pcb_board(&dialog.board)?;
-        Some(self.create_rooms_spec(dialog, 0, 0).keys())
+        create_rooms_keys(self)
     }
 
     /// What the dialog is: title and project, the card's size, the footer.
@@ -86,47 +66,84 @@ impl Signex {
         rooms: usize,
         parts: usize,
     ) -> ModalSpec<'_, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let (sheets, channels) = dialog.counts();
-        let channels = if channels == 0 {
-            t!(i18n, ids::ROOMS_DIALOG_NO_CHANNELS).into_string()
-        } else {
-            t!(i18n, ids::ROOMS_DIALOG_CHANNELS, "count" => channels).into_string()
-        };
-        let subtitle = t!(
-            i18n, ids::ROOMS_DIALOG_SUBTITLE,
-            "project" => dialog.project_file.clone(), "sheets" => sheets, "channels" => channels
-        )
-        .into_string();
-        let margin_ok = dialog.margin_problem().is_none();
-        let note: Label<'_> = if margin_ok {
-            t!(i18n, ids::ROOMS_FOOTER, "rooms" => rooms, "parts" => parts).into()
-        } else {
-            t!(i18n, ids::ROOMS_CREATE_BLOCKED_MARGIN).into()
-        };
-        let (width, height) = super::widgets::fit_modal_size(self.ui_state.window_size, SIZE);
-        let cancel = cr(CreateRoomsMsg::Cancelled);
-        ModalSpec::new(
-            "create-rooms",
-            t!(i18n, ids::ROOMS_DIALOG_TITLE).into(),
-            ModalSize::Large,
-            cancel.clone(),
-        )
-        .sized(width, Some(height))
-        .subtitle(UserText::new(subtitle).into())
-        .own_scroll()
-        .hint(note)
-        .action(
-            FooterKind::Cancel,
-            t!(i18n, ids::ROOMS_CANCEL).into(),
-            Some(cancel),
-        )
-        .action(
-            FooterKind::Primary,
-            t!(i18n, ids::ROOMS_CREATE, "count" => rooms).into(),
-            (rooms > 0 && margin_ok).then(|| cr(CreateRoomsMsg::Confirmed)),
-        )
+        create_rooms_spec(self, dialog, rooms, parts)
     }
+}
+
+fn view_create_rooms_dialog(app: &Signex) -> Element<'_, Message> {
+    let Some(dialog) = app.ui_state.rooms.create.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let Some(board) = app.document_state.pcb_board(&dialog.board) else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let plan = dialog.preview(board);
+    let spec = app.create_rooms_spec(dialog, plan.rooms.len(), plan.moves.len());
+    let left = scrollable(
+        container(left_column(dialog, &dialog.rows(board), i18n, tokens))
+            .padding([SP.l, SP.l])
+            .width(Length::Fixed(LEFT_W)),
+    )
+    .height(Length::Fill);
+    let right = right_column(preview::Preview::of(board, &plan), i18n, tokens);
+    let body = row![left, right].height(Length::Fill).boxed();
+    modal(tokens, spec, body, None)
+}
+
+fn create_rooms_keys(app: &Signex) -> Option<ModalKeys<Message>> {
+    let dialog = app.ui_state.rooms.create.as_ref()?;
+    app.document_state.pcb_board(&dialog.board)?;
+    Some(app.create_rooms_spec(dialog, 0, 0).keys())
+}
+
+fn create_rooms_spec<'app>(
+    app: &'app Signex,
+    dialog: &CreateRoomsDialog,
+    rooms: usize,
+    parts: usize,
+) -> ModalSpec<'app, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let (sheets, channels) = dialog.counts();
+    let channels = if channels == 0 {
+        t!(i18n, ids::ROOMS_DIALOG_NO_CHANNELS).into_string()
+    } else {
+        t!(i18n, ids::ROOMS_DIALOG_CHANNELS, "count" => channels).into_string()
+    };
+    let subtitle = t!(
+        i18n, ids::ROOMS_DIALOG_SUBTITLE,
+        "project" => dialog.project_file.clone(), "sheets" => sheets, "channels" => channels
+    )
+    .into_string();
+    let margin_ok = dialog.margin_problem().is_none();
+    let note: Label<'_> = if margin_ok {
+        t!(i18n, ids::ROOMS_FOOTER, "rooms" => rooms, "parts" => parts).into()
+    } else {
+        t!(i18n, ids::ROOMS_CREATE_BLOCKED_MARGIN).into()
+    };
+    let (width, height) = super::widgets::fit_modal_size(app.ui_state.window_size, SIZE);
+    let cancel = cr(CreateRoomsMsg::Cancelled);
+    ModalSpec::new(
+        "create-rooms",
+        t!(i18n, ids::ROOMS_DIALOG_TITLE).into(),
+        ModalSize::Large,
+        cancel.clone(),
+    )
+    .sized(width, Some(height))
+    .subtitle(UserText::new(subtitle).into())
+    .own_scroll()
+    .hint(note)
+    .action(
+        FooterKind::Cancel,
+        t!(i18n, ids::ROOMS_CANCEL).into(),
+        Some(cancel),
+    )
+    .action(
+        FooterKind::Primary,
+        t!(i18n, ids::ROOMS_CREATE, "count" => rooms).into(),
+        (rooms > 0 && margin_ok).then(|| cr(CreateRoomsMsg::Confirmed)),
+    )
 }
 
 /// A section heading (mockup row 163): upper case, cased for the language

@@ -139,56 +139,72 @@ fn select(text: &mut NotebookText, found: FindMatch) {
 impl Signex {
     /// Ctrl+F: the find bar opens, or takes the focus again.
     pub(super) fn open_notebook_find(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        if tab.text.is_none() {
-            return Task::none();
-        }
-        if tab.find.is_none() {
-            tab.find = Some(Find::default());
-        }
-        iced::widget::operation::focus(iced::widget::Id::new(FIND_INPUT_ID))
+        open_notebook_find(self, id)
     }
 
     /// The find text changed: the matches are read again from the cursor.
     pub(super) fn notebook_find_query_changed(&mut self, id: ProjectId, query: String) {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return;
-        };
-        let (Some(text), Some(find)) = (&tab.text, &mut tab.find) else {
-            return;
-        };
-        find.query = query;
-        find.refresh(&text.body(), text.cursor());
+        notebook_find_query_changed(self, id, query)
     }
 
     /// Enter, F3, Shift+Enter or Shift+F3: the next or the previous match
     /// is selected, and the preview follows it.
     pub(super) fn notebook_find_stepped(&mut self, id: ProjectId, forward: bool) -> Task<Message> {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        let (Some(text), Some(find)) = (&mut tab.text, &mut tab.find) else {
-            return Task::none();
-        };
-        find.step(forward);
-        let Some(found) = find.selected() else {
-            return Task::none();
-        };
-        select(text, found);
-        self.notebook_follow_cursor(id)
+        notebook_find_stepped(self, id, forward)
     }
 
     /// An edit changed the body: the matches are read again from the
     /// cursor.
     pub(super) fn refresh_notebook_find(&mut self, id: ProjectId) {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return;
-        };
-        if let (Some(text), Some(find)) = (&tab.text, &mut tab.find) {
-            find.refresh(&text.body(), text.cursor());
-        }
+        refresh_notebook_find(self, id)
+    }
+}
+
+fn open_notebook_find(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    if tab.text.is_none() {
+        return Task::none();
+    }
+    if tab.find.is_none() {
+        tab.find = Some(Find::default());
+    }
+    iced::widget::operation::focus(iced::widget::Id::new(FIND_INPUT_ID))
+}
+
+fn notebook_find_query_changed(app: &mut Signex, id: ProjectId, query: String) {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return;
+    };
+    let (Some(text), Some(find)) = (&tab.text, &mut tab.find) else {
+        return;
+    };
+    find.query = query;
+    find.refresh(&text.body(), text.cursor());
+}
+
+fn notebook_find_stepped(app: &mut Signex, id: ProjectId, forward: bool) -> Task<Message> {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    let (Some(text), Some(find)) = (&mut tab.text, &mut tab.find) else {
+        return Task::none();
+    };
+    find.step(forward);
+    let Some(found) = find.selected() else {
+        return Task::none();
+    };
+    select(text, found);
+    app.notebook_follow_cursor(id)
+}
+
+fn refresh_notebook_find(app: &mut Signex, id: ProjectId) {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return;
+    };
+    if let (Some(text), Some(find)) = (&tab.text, &mut tab.find) {
+        find.refresh(&text.body(), text.cursor());
     }
 }
 

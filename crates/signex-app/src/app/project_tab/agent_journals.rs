@@ -122,43 +122,51 @@ impl Signex {
         project_id: ProjectId,
         settings: AgentJournalSettings,
     ) {
-        self.close_general_run(project_id);
-        self.apply_project_general(
-            project_id,
-            ProjectGeneralCommand::SetAgentJournal {
-                settings,
-                typing: false,
-            },
-        );
+        pick_agent_journal(self, project_id, settings)
     }
 
     /// The line cap as typed: kept as typed, and stored once it is a number in
     /// range. Typing joins one undo step.
     pub(super) fn edit_agent_journal_lines(&mut self, project_id: ProjectId, text: String) {
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            crate::diagnostics::log_warning(
-                "Project tab: the project was closed; the edit was dropped",
-            );
-            return;
-        };
-        let stored = project.data.agent_journal;
-        let parsed = parse_lines(&text);
-        self.document_view
-            .project_tabs
-            .entry(project_id)
-            .or_default()
-            .journal_lines_draft = Some(text);
-        if let Some(max_lines) = parsed {
-            self.apply_project_general(
-                project_id,
-                ProjectGeneralCommand::SetAgentJournal {
-                    settings: AgentJournalSettings {
-                        max_lines,
-                        ..stored
-                    },
-                    typing: true,
+        edit_agent_journal_lines(self, project_id, text)
+    }
+}
+
+fn pick_agent_journal(app: &mut Signex, project_id: ProjectId, settings: AgentJournalSettings) {
+    app.close_general_run(project_id);
+    app.apply_project_general(
+        project_id,
+        ProjectGeneralCommand::SetAgentJournal {
+            settings,
+            typing: false,
+        },
+    );
+}
+
+fn edit_agent_journal_lines(app: &mut Signex, project_id: ProjectId, text: String) {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        crate::diagnostics::log_warning(
+            "Project tab: the project was closed; the edit was dropped",
+        );
+        return;
+    };
+    let stored = project.data.agent_journal;
+    let parsed = parse_lines(&text);
+    app.document_view
+        .project_tabs
+        .entry(project_id)
+        .or_default()
+        .journal_lines_draft = Some(text);
+    if let Some(max_lines) = parsed {
+        app.apply_project_general(
+            project_id,
+            ProjectGeneralCommand::SetAgentJournal {
+                settings: AgentJournalSettings {
+                    max_lines,
+                    ..stored
                 },
-            );
-        }
+                typing: true,
+            },
+        );
     }
 }

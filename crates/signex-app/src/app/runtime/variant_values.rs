@@ -18,44 +18,7 @@ impl Signex {
     /// one, the undocked windows and the unfocused tile panes. A canvas
     /// redraws only when its values changed.
     pub(crate) fn refresh_all_variant_values(&mut self) {
-        let active = self
-            .document_state
-            .active_path
-            .as_deref()
-            .map(|path| self.variant_values_for_path(path))
-            .unwrap_or_default();
-        store_variant_values(self.interaction_state.active_canvas_mut(), active);
-        let windows: Vec<(iced::window::Id, std::path::PathBuf)> = self
-            .ui_state
-            .windows
-            .iter()
-            .filter_map(|(id, kind)| match kind {
-                crate::app::state::WindowKind::UndockedTab { path, .. } => {
-                    Some((*id, path.clone()))
-                }
-                _ => None,
-            })
-            .collect();
-        for (id, path) in windows {
-            let values = self.variant_values_for_path(&path);
-            if let Some(canvas) = self.interaction_state.canvases.get_mut(&id) {
-                store_variant_values(canvas, values);
-            }
-        }
-        let panes: Vec<std::path::PathBuf> = self
-            .interaction_state
-            .tile_panes
-            .schematic
-            .keys()
-            .cloned()
-            .collect();
-        for path in panes {
-            let values = self.variant_values_for_path(&path);
-            // Every pane on the sheet (#3251).
-            for canvas in self.interaction_state.tile_panes.schematic.all_mut(&path) {
-                store_variant_values(canvas, values.clone());
-            }
-        }
+        refresh_all_variant_values(self)
     }
 
     /// The values the active variant of the project owning `path` gives the
@@ -63,22 +26,63 @@ impl Signex {
     /// (the root chain when none is known). Empty for Base, a sheet in no
     /// project or a path with no engine.
     pub(crate) fn variant_values_for_path(&self, path: &Path) -> DrawnValueMap {
-        let (Some(project), Some(engine)) = (
-            self.document_state.document_project(path),
-            self.document_state.engines.get(path),
-        ) else {
-            return DrawnValueMap::new();
-        };
-        let placement = self
-            .shown_placement(path)
-            .unwrap_or_else(InstancePath::root);
-        let variant = Some(project.data.active_variant_name());
-        let sheets = [(engine.document(), placement.clone())];
-        DrawnValues::of(&sheets, variant, &project.data.variant_settings)
-            .at(&placement)
-            .cloned()
-            .unwrap_or_default()
+        variant_values_for_path(self, path)
     }
+}
+
+fn refresh_all_variant_values(app: &mut Signex) {
+    let active = app
+        .document_state
+        .active_path
+        .as_deref()
+        .map(|path| app.variant_values_for_path(path))
+        .unwrap_or_default();
+    store_variant_values(app.interaction_state.active_canvas_mut(), active);
+    let windows: Vec<(iced::window::Id, std::path::PathBuf)> = app
+        .ui_state
+        .windows
+        .iter()
+        .filter_map(|(id, kind)| match kind {
+            crate::app::state::WindowKind::UndockedTab { path, .. } => Some((*id, path.clone())),
+            _ => None,
+        })
+        .collect();
+    for (id, path) in windows {
+        let values = app.variant_values_for_path(&path);
+        if let Some(canvas) = app.interaction_state.canvases.get_mut(&id) {
+            store_variant_values(canvas, values);
+        }
+    }
+    let panes: Vec<std::path::PathBuf> = app
+        .interaction_state
+        .tile_panes
+        .schematic
+        .keys()
+        .cloned()
+        .collect();
+    for path in panes {
+        let values = app.variant_values_for_path(&path);
+        // Every pane on the sheet (#3251).
+        for canvas in app.interaction_state.tile_panes.schematic.all_mut(&path) {
+            store_variant_values(canvas, values.clone());
+        }
+    }
+}
+
+fn variant_values_for_path(app: &Signex, path: &Path) -> DrawnValueMap {
+    let (Some(project), Some(engine)) = (
+        app.document_state.document_project(path),
+        app.document_state.engines.get(path),
+    ) else {
+        return DrawnValueMap::new();
+    };
+    let placement = app.shown_placement(path).unwrap_or_else(InstancePath::root);
+    let variant = Some(project.data.active_variant_name());
+    let sheets = [(engine.document(), placement.clone())];
+    DrawnValues::of(&sheets, variant, &project.data.variant_settings)
+        .at(&placement)
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// Record `values` on `canvas` and redraw it when they changed.

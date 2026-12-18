@@ -282,14 +282,7 @@ impl Signex {
     /// link says now, and the ids the filter shows. Mine is the items `owner`
     /// owns, else the user's.
     pub(crate) fn project_checklist(&mut self, args: &CommandArgs) -> Result<Value, Translatable> {
-        let id = named_project(self, args)?;
-        let filter = match text(args, "filter") {
-            Some(key) => ChecklistFilter::parse(key).ok_or_else(|| {
-                Translatable::new(ids::CHECKLIST_REFUSAL_BAD_FILTER).arg("filter", key)
-            })?,
-            None => ChecklistFilter::All,
-        };
-        Ok(self.project_checklist_json(id, filter, text(args, "owner")))
+        project_checklist(self, args)
     }
 
     /// The checklist of project `id` as `project_checklist` answers it.
@@ -299,96 +292,116 @@ impl Signex {
         filter: ChecklistFilter,
         owner: Option<&str>,
     ) -> Value {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return json!({});
-        };
-        let data = &project.data;
-        let tab = self.checklist_tab_ref(id);
-        let report = tab.and_then(|tab| tab.report());
-        let last_run = tab
-            .and_then(|tab| tab.last_run.as_deref())
-            .map(|run| run.finished_at.to_rfc3339());
-        let me = owner.map_or_else(|| self.checklist_user(), str::to_string);
-        let mut answer = json!({
-            "project": project.path.display().to_string(),
-            "last_run": last_run,
-            "user": me,
-        });
-        let checklist = match data.design_checklist() {
-            Err(_) => {
-                answer["unreadable"] = json!(true);
-                return answer;
-            }
-            Ok(None) => {
-                answer["started"] = json!(false);
-                return answer;
-            }
-            Ok(Some(checklist)) => checklist,
-        };
-        // Each item as stored, keys a newer build wrote included.
-        let stored = data
-            .design_checklist_value()
-            .and_then(|value| value.get("items"))
-            .and_then(Value::as_array);
-        let items: Vec<Value> = checklist
-            .items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| {
-                let mut value = stored
-                    .and_then(|stored| stored.get(index))
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
-                let result = item.link.as_ref().map(|link| link.result(data, report));
-                value["result"] = json!(result.map(LinkResult::key));
-                if let Some(LinkResult::Fails(count)) = result {
-                    value["findings"] = json!(count);
-                }
-                if let (Some(link), Some(report)) = (item.link.as_ref(), report) {
-                    answer_run_notes(&mut value, link, result, report);
-                }
-                // "Check passes · Mark done": the owner ticks it; an
-                // incomplete check does not pass (#3937).
-                value["check_passes"] =
-                    json!(result == Some(LinkResult::Passes) && item.state == ItemState::Open);
-                value["mine"] = json!(item.is_owned_by(&me));
-                value
-            })
-            .collect();
-        let counts = |stage: Option<ChecklistStage>| {
-            let counts = checklist.counts(stage);
-            json!({
-                "open": counts.open,
-                "done": counts.done,
-                "waived": counts.waived,
-                "total": counts.total(),
-            })
-        };
-        let stages: serde_json::Map<String, Value> = ChecklistStage::ALL
-            .into_iter()
-            .map(|stage| (stage.key().to_string(), counts(Some(stage))))
-            .collect();
-        let all = checklist.counts(None);
-        let shown: Vec<&str> = checklist
-            .items
-            .iter()
-            .filter(|item| filter.shows(item, &me))
-            .map(|item| item.id.as_str())
-            .collect();
-        answer["started"] = json!(true);
-        answer["template"] = json!(checklist.template);
-        answer["counts"] = counts(None);
-        answer["chips"] = json!({
-            "all": all.total(),
-            "open": all.open,
-            "done": all.done,
-            "waived": all.waived,
-            "mine": checklist.owned_by(&me),
-        });
-        answer["filter"] = json!(filter.key());
-        answer["shown"] = json!(shown);
-        answer["stages"] = Value::Object(stages);
-        answer["items"] = Value::Array(items);
-        answer
+        project_checklist_json(self, id, filter, owner)
     }
+}
+
+fn project_checklist(app: &mut Signex, args: &CommandArgs) -> Result<Value, Translatable> {
+    let id = named_project(app, args)?;
+    let filter = match text(args, "filter") {
+        Some(key) => ChecklistFilter::parse(key).ok_or_else(|| {
+            Translatable::new(ids::CHECKLIST_REFUSAL_BAD_FILTER).arg("filter", key)
+        })?,
+        None => ChecklistFilter::All,
+    };
+    Ok(app.project_checklist_json(id, filter, text(args, "owner")))
+}
+
+fn project_checklist_json(
+    app: &Signex,
+    id: ProjectId,
+    filter: ChecklistFilter,
+    owner: Option<&str>,
+) -> Value {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return json!({});
+    };
+    let data = &project.data;
+    let tab = app.checklist_tab_ref(id);
+    let report = tab.and_then(|tab| tab.report());
+    let last_run = tab
+        .and_then(|tab| tab.last_run.as_deref())
+        .map(|run| run.finished_at.to_rfc3339());
+    let me = owner.map_or_else(|| app.checklist_user(), str::to_string);
+    let mut answer = json!({
+        "project": project.path.display().to_string(),
+        "last_run": last_run,
+        "user": me,
+    });
+    let checklist = match data.design_checklist() {
+        Err(_) => {
+            answer["unreadable"] = json!(true);
+            return answer;
+        }
+        Ok(None) => {
+            answer["started"] = json!(false);
+            return answer;
+        }
+        Ok(Some(checklist)) => checklist,
+    };
+    // Each item as stored, keys a newer build wrote included.
+    let stored = data
+        .design_checklist_value()
+        .and_then(|value| value.get("items"))
+        .and_then(Value::as_array);
+    let items: Vec<Value> = checklist
+        .items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let mut value = stored
+                .and_then(|stored| stored.get(index))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            let result = item.link.as_ref().map(|link| link.result(data, report));
+            value["result"] = json!(result.map(LinkResult::key));
+            if let Some(LinkResult::Fails(count)) = result {
+                value["findings"] = json!(count);
+            }
+            if let (Some(link), Some(report)) = (item.link.as_ref(), report) {
+                answer_run_notes(&mut value, link, result, report);
+            }
+            // "Check passes · Mark done": the owner ticks it; an
+            // incomplete check does not pass (#3937).
+            value["check_passes"] =
+                json!(result == Some(LinkResult::Passes) && item.state == ItemState::Open);
+            value["mine"] = json!(item.is_owned_by(&me));
+            value
+        })
+        .collect();
+    let counts = |stage: Option<ChecklistStage>| {
+        let counts = checklist.counts(stage);
+        json!({
+            "open": counts.open,
+            "done": counts.done,
+            "waived": counts.waived,
+            "total": counts.total(),
+        })
+    };
+    let stages: serde_json::Map<String, Value> = ChecklistStage::ALL
+        .into_iter()
+        .map(|stage| (stage.key().to_string(), counts(Some(stage))))
+        .collect();
+    let all = checklist.counts(None);
+    let shown: Vec<&str> = checklist
+        .items
+        .iter()
+        .filter(|item| filter.shows(item, &me))
+        .map(|item| item.id.as_str())
+        .collect();
+    answer["started"] = json!(true);
+    answer["template"] = json!(checklist.template);
+    answer["counts"] = counts(None);
+    answer["chips"] = json!({
+        "all": all.total(),
+        "open": all.open,
+        "done": all.done,
+        "waived": all.waived,
+        "mine": checklist.owned_by(&me),
+    });
+    answer["filter"] = json!(filter.key());
+    answer["shown"] = json!(shown);
+    answer["stages"] = Value::Object(stages);
+    answer["items"] = Value::Array(items);
+    answer
 }

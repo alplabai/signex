@@ -20,57 +20,7 @@ impl Signex {
         &mut self,
         row: crate::app::LibraryRowRef,
     ) -> Task<Message> {
-        // The job opens its own adapter on the path, bypassing the mount's
-        // read-only wrapper, so the guard has to sit here.
-        if self.refuse_read_only_write(&row.root) {
-            return Task::none();
-        }
-        let Some(library) = self.library.library_at(&row.root) else {
-            crate::diagnostics::log_warning(format!(
-                "Refresh All Pricing: {} is not open; open it first.",
-                row.root.display()
-            ));
-            return Task::none();
-        };
-        let name = library.display_name.clone();
-        if let Some(running) = &self.library.pricing_refresh {
-            let which = running
-                .library_path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| running.library_path.display().to_string());
-            crate::diagnostics::log_warning(format!(
-                "Refresh All Pricing refused for {name}: a pricing refresh of {which} is still running."
-            ));
-            return Task::none();
-        }
-        let cancel = Arc::new(AtomicBool::new(false));
-        let finished = Arc::new(AtomicBool::new(false));
-        self.library.pricing_refresh = Some(PricingRefreshRun {
-            library_path: row.root.clone(),
-            cancel: Arc::clone(&cancel),
-            finished: Arc::clone(&finished),
-        });
-        crate::diagnostics::log_info(format!("Refresh All Pricing started for {name}."));
-        let enabled = self.library.settings.preferred_order.clone();
-        let path = row.root;
-        let reply_path = path.clone();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    let _done = SetOnDrop(finished);
-                    run_job(&path, &enabled, &cancel)
-                })
-                .await
-                .unwrap_or_else(|e| Err(format!("pricing worker panicked: {e}")))
-            },
-            move |outcome| {
-                Message::Library(LibraryMessage::PricingRefreshFinished {
-                    library_path: reply_path.clone(),
-                    outcome: Arc::new(outcome),
-                })
-            },
-        )
+        start_pricing_refresh(self, row)
     }
 
     /// The walk is over: free the slot, report, and re-read the library so
@@ -80,29 +30,7 @@ impl Signex {
         library_path: PathBuf,
         outcome: Arc<Result<signex_library::PricingRefreshReport, String>>,
     ) -> Task<Message> {
-        self.library.pricing_refresh = None;
-        let name = self
-            .library
-            .library_at(&library_path)
-            .map(|l| l.display_name.clone())
-            .unwrap_or_else(|| library_path.display().to_string());
-        match outcome.as_ref() {
-            Ok(report) => {
-                for (level, line) in report_lines(&name, report) {
-                    match level {
-                        LineLevel::Info => crate::diagnostics::log_info(line),
-                        LineLevel::Warning => crate::diagnostics::log_warning(line),
-                    }
-                }
-            }
-            Err(reason) => crate::diagnostics::log_warning(format!(
-                "Refresh All Pricing failed for {name}: {reason}"
-            )),
-        }
-        if self.library.library_at(&library_path).is_some() {
-            return self.refresh_library_task(&library_path, RefreshFollowUp::PricingSaved);
-        }
-        Task::none()
+        handle_pricing_refresh_finished(self, library_path, outcome)
     }
 
     /// Quit path: stop the pricing walk and the BOM Studio refresh, and wait
@@ -111,29 +39,117 @@ impl Signex {
     /// walk that has not started writing stops at its next check; one that is
     /// writing finishes first.
     pub(crate) fn wait_for_pricing_then(&mut self, next: Task<Message>) -> Task<Message> {
-        self.library.cancel_pricing_refresh();
-        let finished = self.library.refresh_finished_flags();
-        if finished.is_empty() {
-            return next;
-        }
-        Task::perform(
-            async move {
-                let joined = crate::io_ports::worker::run_job(move || {
-                    PricingRefreshRun::wait_finished(&finished, QUIT_WAIT)
-                })
-                .await;
-                crate::app::worker_join::wait_finished("Quit: price refresh wait", joined)
-            },
-            |finished| {
-                if !finished {
-                    crate::diagnostics::log_warning(format!(
-                        "Quit: a price refresh was still saving after {} s; exiting anyway.",
-                        QUIT_WAIT.as_secs()
-                    ));
-                }
-                Message::noop()
-            },
-        )
-        .chain(next)
+        wait_for_pricing_then(self, next)
     }
+}
+
+fn start_pricing_refresh(app: &mut Signex, row: crate::app::LibraryRowRef) -> Task<Message> {
+    // The job opens its own adapter on the path, bypassing the mount's
+    // read-only wrapper, so the guard has to sit here.
+    if app.refuse_read_only_write(&row.root) {
+        return Task::none();
+    }
+    let Some(library) = app.library.library_at(&row.root) else {
+        crate::diagnostics::log_warning(format!(
+            "Refresh All Pricing: {} is not open; open it first.",
+            row.root.display()
+        ));
+        return Task::none();
+    };
+    let name = library.display_name.clone();
+    if let Some(running) = &app.library.pricing_refresh {
+        let which = running
+            .library_path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| running.library_path.display().to_string());
+        crate::diagnostics::log_warning(format!(
+            "Refresh All Pricing refused for {name}: a pricing refresh of {which} is still running."
+        ));
+        return Task::none();
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    let finished = Arc::new(AtomicBool::new(false));
+    app.library.pricing_refresh = Some(PricingRefreshRun {
+        library_path: row.root.clone(),
+        cancel: Arc::clone(&cancel),
+        finished: Arc::clone(&finished),
+    });
+    crate::diagnostics::log_info(format!("Refresh All Pricing started for {name}."));
+    let enabled = app.library.settings.preferred_order.clone();
+    let path = row.root;
+    let reply_path = path.clone();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                let _done = SetOnDrop(finished);
+                run_job(&path, &enabled, &cancel)
+            })
+            .await
+            .unwrap_or_else(|e| Err(format!("pricing worker panicked: {e}")))
+        },
+        move |outcome| {
+            Message::Library(LibraryMessage::PricingRefreshFinished {
+                library_path: reply_path.clone(),
+                outcome: Arc::new(outcome),
+            })
+        },
+    )
+}
+
+fn handle_pricing_refresh_finished(
+    app: &mut Signex,
+    library_path: PathBuf,
+    outcome: Arc<Result<signex_library::PricingRefreshReport, String>>,
+) -> Task<Message> {
+    app.library.pricing_refresh = None;
+    let name = app
+        .library
+        .library_at(&library_path)
+        .map(|l| l.display_name.clone())
+        .unwrap_or_else(|| library_path.display().to_string());
+    match outcome.as_ref() {
+        Ok(report) => {
+            for (level, line) in report_lines(&name, report) {
+                match level {
+                    LineLevel::Info => crate::diagnostics::log_info(line),
+                    LineLevel::Warning => crate::diagnostics::log_warning(line),
+                }
+            }
+        }
+        Err(reason) => crate::diagnostics::log_warning(format!(
+            "Refresh All Pricing failed for {name}: {reason}"
+        )),
+    }
+    if app.library.library_at(&library_path).is_some() {
+        return app.refresh_library_task(&library_path, RefreshFollowUp::PricingSaved);
+    }
+    Task::none()
+}
+
+fn wait_for_pricing_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
+    app.library.cancel_pricing_refresh();
+    let finished = app.library.refresh_finished_flags();
+    if finished.is_empty() {
+        return next;
+    }
+    Task::perform(
+        async move {
+            let joined = crate::io_ports::worker::run_job(move || {
+                PricingRefreshRun::wait_finished(&finished, QUIT_WAIT)
+            })
+            .await;
+            crate::app::worker_join::wait_finished("Quit: price refresh wait", joined)
+        },
+        |finished| {
+            if !finished {
+                crate::diagnostics::log_warning(format!(
+                    "Quit: a price refresh was still saving after {} s; exiting anyway.",
+                    QUIT_WAIT.as_secs()
+                ));
+            }
+            Message::noop()
+        },
+    )
+    .chain(next)
 }

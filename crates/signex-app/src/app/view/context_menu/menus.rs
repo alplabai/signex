@@ -117,61 +117,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> (CanvasSelection, Option<Vec<String>>) {
-        let canvas = self.interaction_state.canvas_for_window(window_id);
-        let selection = CanvasSelection {
-            has_selection: !canvas.selected.is_empty(),
-            child_sheet_selected: canvas
-                .selected
-                .iter()
-                .any(|item| item.kind == signex_types::schematic::SelectedKind::ChildSheet),
-            child_sheet_file_missing: self.selected_sheet_file_missing(window_id),
-            drawing_selected: canvas
-                .selected
-                .iter()
-                .any(|item| item.kind == signex_types::schematic::SelectedKind::Drawing),
-            placed_part_selected: self
-                .document_state
-                .engine_for_window(window_id, &self.ui_state)
-                .is_some_and(|engine| {
-                    crate::app::handlers::placed_part::selected_placed_symbol(engine, canvas)
-                        .is_some()
-                }),
-            // #1261: the swap the clicked pin or the selected units ask for.
-            swap: self
-                .document_state
-                .engine_for_window(window_id, &self.ui_state)
-                .map(|engine| self.sheet_swap_ready(engine.document(), canvas))
-                .unwrap_or_default(),
-            // Mockup row 158: the selection holds a member of a union.
-            union_selected: self
-                .document_state
-                .engine_for_window(window_id, &self.ui_state)
-                .is_some_and(|engine| {
-                    !signex_engine::unions::unions_of_items(engine.document(), &canvas.selected)
-                        .is_empty()
-                }),
-            // #3666: the layout flyouts, on a sheet of a project.
-            layout: self.layout_menu_facts(window_id),
-            // The window's own facts, so a row greys exactly when the menu
-            // bar's row and the keystroke for the same command would.
-            commands: self.command_context(Some(window_id)),
-            // Worked out when the menu opened on the window's sheet, with
-            // that sheet's widths (#2629); never again here in the view.
-            hit_object: self
-                .interaction_state
-                .context_menu
-                .as_ref()
-                .is_some_and(|menu| menu.hit_object),
-            net_highlighted: self.document_view.net_nav.highlight.is_some(),
-            device_sheet: self.device_sheet_rows(window_id),
-        };
-        // The project row's tree key, the same one the project tree's own
-        // menu sends, so the action follows the project if rows reorder.
-        let project_key = self
-            .document_state
-            .active_document_project()
-            .map(|p| vec![p.id.to_string()]);
-        (selection, project_key)
+        canvas_menu_inputs(self, window_id)
     }
 
     /// Canvas right-click menu. Resolves selection state + shortcut hints
@@ -180,86 +126,158 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> super::placement::MenuCard<'_> {
-        let tid = self.ui_state.effective_theme_id();
-        // Shortcut hints read from the active keymap profile; a command
-        // it does not bind has none.
-        let sc = CanvasShortcuts::resolve(|id| self.keymap_shortcut_label(id));
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let ui_font = &self.document_view.panel_ctx.ui_font_name;
-        let active_submenu = self.interaction_state.context_submenu;
-        let context = self.command_context(Some(window_id));
-        if context.pcb.shown {
-            let blocks = self.reuse_block_names_in_window(Some(window_id));
-            let entries = super::board_menu::board_canvas_menu(
-                &self.ui_state.i18n,
-                tid,
-                &context,
-                active_submenu,
-                &sc,
-                &blocks,
-                self.board_menu_on_pour(Some(window_id)),
-            );
-            return super::placement::menu_card(entries, tokens, ui_font);
-        }
-        let (selection, project_key) = self.canvas_menu_inputs(window_id);
-        let mut entries = vec![DropdownEntry::Header(context_line(
-            &self.ui_state.i18n,
-            &self.canvas_menu_context(window_id),
-        ))];
-        let variant = self.canvas_menu_variant(window_id);
-        entries.extend(canvas_menu_with_variant(
-            &self.ui_state.i18n,
-            tid,
-            selection,
-            active_submenu,
-            project_key,
-            &sc,
-            variant.as_ref(),
-        ));
-        super::placement::menu_card(entries, tokens, ui_font)
+        view_context_menu(self, window_id)
     }
 
     /// The variant the "In variant" row names (mockup row 62): the active
     /// one of the project that owns the sheet `window_id` shows, when that
     /// project has a variant besides Base. `None` hides the row.
     pub(super) fn canvas_menu_variant(&self, window_id: iced::window::Id) -> Option<MenuVariant> {
-        let project = self
-            .document_state
-            .sheet_path_for_window(window_id, &self.ui_state)
-            .and_then(|path| self.document_state.document_project(path))?;
-        if project.data.variant_definitions.is_empty() {
-            return None;
-        }
-        Some(MenuVariant {
-            project_id: project.id,
-            name: project.data.active_variant_name().to_string(),
-        })
+        canvas_menu_variant(self, window_id)
     }
 
     /// What the canvas menu opened in `window_id` stands on: the selection
     /// (one part named by designator and value), else the sheet's file.
     pub(super) fn canvas_menu_context(&self, window_id: iced::window::Id) -> MenuContext {
-        let canvas = self.interaction_state.canvas_for_window(window_id);
-        if canvas.selected.is_empty() {
-            let file = self
-                .document_state
-                .sheet_path_for_window(window_id, &self.ui_state)
-                .and_then(|path| path.file_name())
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            return MenuContext::Sheet { file };
-        }
-        let part = self
+        canvas_menu_context(self, window_id)
+    }
+}
+
+fn canvas_menu_inputs(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> (CanvasSelection, Option<Vec<String>>) {
+    let canvas = app.interaction_state.canvas_for_window(window_id);
+    let selection = CanvasSelection {
+        has_selection: !canvas.selected.is_empty(),
+        child_sheet_selected: canvas
+            .selected
+            .iter()
+            .any(|item| item.kind == signex_types::schematic::SelectedKind::ChildSheet),
+        child_sheet_file_missing: app.selected_sheet_file_missing(window_id),
+        drawing_selected: canvas
+            .selected
+            .iter()
+            .any(|item| item.kind == signex_types::schematic::SelectedKind::Drawing),
+        placed_part_selected: app
             .document_state
-            .engine_for_window(window_id, &self.ui_state)
-            .and_then(|engine| {
-                crate::app::handlers::placed_part::selected_placed_symbol(engine, canvas)
-            })
-            .map(|symbol| (symbol.reference.clone(), symbol.value.clone()));
-        MenuContext::Selection {
-            part,
-            count: canvas.selected.len(),
-        }
+            .engine_for_window(window_id, &app.ui_state)
+            .is_some_and(|engine| {
+                crate::app::handlers::placed_part::selected_placed_symbol(engine, canvas).is_some()
+            }),
+        // #1261: the swap the clicked pin or the selected units ask for.
+        swap: app
+            .document_state
+            .engine_for_window(window_id, &app.ui_state)
+            .map(|engine| app.sheet_swap_ready(engine.document(), canvas))
+            .unwrap_or_default(),
+        // Mockup row 158: the selection holds a member of a union.
+        union_selected: app
+            .document_state
+            .engine_for_window(window_id, &app.ui_state)
+            .is_some_and(|engine| {
+                !signex_engine::unions::unions_of_items(engine.document(), &canvas.selected)
+                    .is_empty()
+            }),
+        // #3666: the layout flyouts, on a sheet of a project.
+        layout: app.layout_menu_facts(window_id),
+        // The window's own facts, so a row greys exactly when the menu
+        // bar's row and the keystroke for the same command would.
+        commands: app.command_context(Some(window_id)),
+        // Worked out when the menu opened on the window's sheet, with
+        // that sheet's widths (#2629); never again here in the view.
+        hit_object: app
+            .interaction_state
+            .context_menu
+            .as_ref()
+            .is_some_and(|menu| menu.hit_object),
+        net_highlighted: app.document_view.net_nav.highlight.is_some(),
+        device_sheet: app.device_sheet_rows(window_id),
+    };
+    // The project row's tree key, the same one the project tree's own
+    // menu sends, so the action follows the project if rows reorder.
+    let project_key = app
+        .document_state
+        .active_document_project()
+        .map(|p| vec![p.id.to_string()]);
+    (selection, project_key)
+}
+
+fn view_context_menu(app: &Signex, window_id: iced::window::Id) -> super::placement::MenuCard<'_> {
+    let tid = app.ui_state.effective_theme_id();
+    // Shortcut hints read from the active keymap profile; a command
+    // it does not bind has none.
+    let sc = CanvasShortcuts::resolve(|id| app.keymap_shortcut_label(id));
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let ui_font = &app.document_view.panel_ctx.ui_font_name;
+    let active_submenu = app.interaction_state.context_submenu;
+    let context = app.command_context(Some(window_id));
+    if context.pcb.shown {
+        let blocks = app.reuse_block_names_in_window(Some(window_id));
+        let entries = super::board_menu::board_canvas_menu(
+            &app.ui_state.i18n,
+            tid,
+            &context,
+            active_submenu,
+            &sc,
+            &blocks,
+            app.board_menu_on_pour(Some(window_id)),
+        );
+        return super::placement::menu_card(entries, tokens, ui_font);
+    }
+    let (selection, project_key) = app.canvas_menu_inputs(window_id);
+    let mut entries = vec![DropdownEntry::Header(context_line(
+        &app.ui_state.i18n,
+        &app.canvas_menu_context(window_id),
+    ))];
+    let variant = app.canvas_menu_variant(window_id);
+    entries.extend(canvas_menu_with_variant(
+        &app.ui_state.i18n,
+        tid,
+        selection,
+        active_submenu,
+        project_key,
+        &sc,
+        variant.as_ref(),
+    ));
+    super::placement::menu_card(entries, tokens, ui_font)
+}
+
+fn canvas_menu_variant(app: &Signex, window_id: iced::window::Id) -> Option<MenuVariant> {
+    let project = app
+        .document_state
+        .sheet_path_for_window(window_id, &app.ui_state)
+        .and_then(|path| app.document_state.document_project(path))?;
+    if project.data.variant_definitions.is_empty() {
+        return None;
+    }
+    Some(MenuVariant {
+        project_id: project.id,
+        name: project.data.active_variant_name().to_string(),
+    })
+}
+
+fn canvas_menu_context(app: &Signex, window_id: iced::window::Id) -> MenuContext {
+    let canvas = app.interaction_state.canvas_for_window(window_id);
+    if canvas.selected.is_empty() {
+        let file = app
+            .document_state
+            .sheet_path_for_window(window_id, &app.ui_state)
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        return MenuContext::Sheet { file };
+    }
+    let part = app
+        .document_state
+        .engine_for_window(window_id, &app.ui_state)
+        .and_then(|engine| {
+            crate::app::handlers::placed_part::selected_placed_symbol(engine, canvas)
+        })
+        .map(|symbol| (symbol.reference.clone(), symbol.value.clone()));
+    MenuContext::Selection {
+        part,
+        count: canvas.selected.len(),
     }
 }
 

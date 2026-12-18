@@ -15,94 +15,105 @@ impl Signex {
     /// [`Signex::boot`] with the bench's board open and the bench armed,
     /// boxed like the window's own boot (#3797).
     pub fn boot_pan_zoom_bench(config: BenchConfig) -> (Box<Self>, Task<Message>) {
-        let (mut app, task) = Self::boot_boxed(vec![config.board.clone()]);
-        app.benches.pan_zoom = Some(PanZoomBench::new(config));
-        (app, task)
+        boot_pan_zoom_bench(config)
     }
 
     /// One message per frame of any window while the bench runs; none
     /// otherwise. Each handled message redraws, so the frames keep coming.
     pub(crate) fn pan_zoom_bench_subscription(&self) -> Subscription<Message> {
-        if !self
-            .benches
-            .pan_zoom
-            .as_ref()
-            .is_some_and(PanZoomBench::wants_frames)
-        {
-            return Subscription::none();
-        }
-        iced::event::listen_raw(|event, _status, window| match event {
-            iced::Event::Window(iced::window::Event::RedrawRequested(at)) => {
-                Some(Message::PanZoomBench(BenchMsg::FrameStarted { window, at }))
-            }
-            _ => None,
-        })
+        pan_zoom_bench_subscription(self)
     }
 
     pub(crate) fn dispatch_pan_zoom_bench_message(&mut self, msg: BenchMsg) -> Task<Message> {
-        match msg {
-            BenchMsg::FrameStarted { window, at } => {
-                if self.ui_state.main_window_id != Some(window) {
-                    return Task::none();
-                }
-                let viewport = self.interaction_state.pcb_canvas.viewport_size();
-                let board_ready =
-                    self.has_active_pcb() && viewport.width > 0.0 && viewport.height > 0.0;
-                let Some(bench) = self.benches.pan_zoom.as_mut() else {
-                    return Task::none();
-                };
-                match bench.on_frame(at, board_ready) {
-                    FrameAction::Wait => Task::none(),
-                    FrameAction::FitBoard => {
-                        self.interaction_state.pcb_canvas.fit_to_board();
-                        Task::none()
-                    }
-                    FrameAction::Apply(step) => self.apply_bench_step(step),
-                    FrameAction::Finish(report) => {
-                        let config = bench.config.clone();
-                        let canvas = &self.interaction_state.pcb_canvas;
-                        let mount = if self.pcb_on_gpu(canvas) {
-                            "gpu"
-                        } else {
-                            "cpu"
-                        };
-                        let view = (
-                            viewport.width.round() as u32,
-                            viewport.height.round() as u32,
-                        );
-                        write_report_task(config, report, mount, view)
-                    }
-                }
-            }
-            BenchMsg::ReportWritten(result) => {
-                if let Err(error) = result {
-                    crate::diagnostics::log_error(
-                        "pan/zoom bench",
-                        &anyhow::anyhow!("report not written: {error}"),
-                    );
-                }
-                self.flush_quit_writes_then(iced::exit())
-            }
-        }
+        dispatch_pan_zoom_bench_message(self, msg)
     }
 
     /// Move the board camera, then report the move as the canvas does after
     /// a drag or a wheel zoom.
     fn apply_bench_step(&mut self, step: BenchStep) -> Task<Message> {
-        let canvas = &self.interaction_state.pcb_canvas;
-        let size = canvas.viewport_size();
-        let moved = match step {
-            BenchStep::Pan { dx, dy } => {
-                canvas.pan_by(dx * size.width, dy * size.height);
-                true
-            }
-            BenchStep::Zoom { factor } => canvas.zoom_by_factor_about_centre(factor),
-        };
-        if moved {
-            self.update(Message::CanvasEvent(CanvasEvent::ViewMoved))
-        } else {
-            Task::none()
+        apply_bench_step(self, step)
+    }
+}
+
+fn boot_pan_zoom_bench(config: BenchConfig) -> (Box<Signex>, Task<Message>) {
+    let (mut app, task) = Signex::boot_boxed(vec![config.board.clone()]);
+    app.benches.pan_zoom = Some(PanZoomBench::new(config));
+    (app, task)
+}
+
+fn pan_zoom_bench_subscription(app: &Signex) -> Subscription<Message> {
+    if !app
+        .benches
+        .pan_zoom
+        .as_ref()
+        .is_some_and(PanZoomBench::wants_frames)
+    {
+        return Subscription::none();
+    }
+    iced::event::listen_raw(|event, _status, window| match event {
+        iced::Event::Window(iced::window::Event::RedrawRequested(at)) => {
+            Some(Message::PanZoomBench(BenchMsg::FrameStarted { window, at }))
         }
+        _ => None,
+    })
+}
+
+fn dispatch_pan_zoom_bench_message(app: &mut Signex, msg: BenchMsg) -> Task<Message> {
+    match msg {
+        BenchMsg::FrameStarted { window, at } => {
+            if app.ui_state.main_window_id != Some(window) {
+                return Task::none();
+            }
+            let viewport = app.interaction_state.pcb_canvas.viewport_size();
+            let board_ready = app.has_active_pcb() && viewport.width > 0.0 && viewport.height > 0.0;
+            let Some(bench) = app.benches.pan_zoom.as_mut() else {
+                return Task::none();
+            };
+            match bench.on_frame(at, board_ready) {
+                FrameAction::Wait => Task::none(),
+                FrameAction::FitBoard => {
+                    app.interaction_state.pcb_canvas.fit_to_board();
+                    Task::none()
+                }
+                FrameAction::Apply(step) => app.apply_bench_step(step),
+                FrameAction::Finish(report) => {
+                    let config = bench.config.clone();
+                    let canvas = &app.interaction_state.pcb_canvas;
+                    let mount = if app.pcb_on_gpu(canvas) { "gpu" } else { "cpu" };
+                    let view = (
+                        viewport.width.round() as u32,
+                        viewport.height.round() as u32,
+                    );
+                    write_report_task(config, report, mount, view)
+                }
+            }
+        }
+        BenchMsg::ReportWritten(result) => {
+            if let Err(error) = result {
+                crate::diagnostics::log_error(
+                    "pan/zoom bench",
+                    &anyhow::anyhow!("report not written: {error}"),
+                );
+            }
+            app.flush_quit_writes_then(iced::exit())
+        }
+    }
+}
+
+fn apply_bench_step(app: &mut Signex, step: BenchStep) -> Task<Message> {
+    let canvas = &app.interaction_state.pcb_canvas;
+    let size = canvas.viewport_size();
+    let moved = match step {
+        BenchStep::Pan { dx, dy } => {
+            canvas.pan_by(dx * size.width, dy * size.height);
+            true
+        }
+        BenchStep::Zoom { factor } => canvas.zoom_by_factor_about_centre(factor),
+    };
+    if moved {
+        app.update(Message::CanvasEvent(CanvasEvent::ViewMoved))
+    } else {
+        Task::none()
     }
 }
 

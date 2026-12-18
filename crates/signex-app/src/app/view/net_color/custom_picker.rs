@@ -99,9 +99,7 @@ impl Signex {
     /// The colour of the net the picker colours, when it came from a palette
     /// row and the net has one: the Old side of the preview.
     fn custom_picker_old_colour(&self) -> Option<Color> {
-        let net = self.ui_state.net_color_custom.net.as_deref()?;
-        self.palette_net_color(net)
-            .map(|c| surface::rgba8(c.r, c.g, c.b, 1.0))
+        custom_picker_old_colour(self)
     }
 
     /// Header of the custom net colour card: the in-window strip with the
@@ -109,181 +107,206 @@ impl Signex {
     /// empty slot once the dialog has its own OS window, whose title bar
     /// carries the title and the net name.
     fn net_color_custom_header(&self) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        if self.modal_detached(crate::app::state::ModalId::NetColorCustom) {
-            return crate::app::view::dialogs::os_title_bar_slot();
-        }
-        let mut line = row![].spacing(SP.m).align_y(Alignment::Center);
-        if self.ui_state.net_color_custom.net.is_some() {
-            line = line.push(swatch(self.custom_picker_old_colour(), SWATCH, tokens));
-        }
-        line = line.push_boxed(
-            text(t!(self.ui_state.i18n, ids::DIALOG_TITLE_NET_COLOR_CUSTOM))
-                .size(TS.heading)
-                .color(ti(tokens.text)),
-        );
-        if let Some(net) = self.ui_state.net_color_custom.net.clone() {
-            line = line.push_boxed(
-                text(UserText::new(net))
-                    .size(TS.label)
-                    .font(crate::fonts::iced_font_for_family(
-                        crate::fonts::CHROME_MONO_FONT,
-                    ))
-                    .color(resolve(tokens).ink3),
-            );
-        }
-        line = line.push_boxed(Space::new().width(Length::Fill));
-        line = line.push(crate::app::view::dialogs::neutral_close_button(
-            tokens,
-            net_message(NetColorMsg::CustomShow(false)),
-        ));
-        container(line)
-            .padding([SP.m, SP.l])
-            .width(Length::Fill)
-            .style(crate::styles::toolbar_strip(tokens))
-            .boxed()
+        net_color_custom_header(self)
     }
 
     /// Custom net-colour picker card. Unpositioned: the in-window overlay
     /// places it at [`Self::net_color_custom_anchor`].
     pub(in crate::app::view) fn view_net_color_custom_picker(&self) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let custom = &self.ui_state.net_color_custom;
-        let draft = custom.draft;
-        let hex_invalid = custom
-            .hex
-            .as_deref()
-            .is_some_and(|h| parse_hex(h).is_none());
-
-        let mut grid = column![].spacing(SP.s);
-        for chunk in QUICK_PICK.chunks(QUICK_PICK_COLUMNS) {
-            let mut line = row![].spacing(SP.s);
-            for &(r, g, b) in chunk {
-                let c = surface::rgba8(r, g, b, 1.0);
-                line = line.push(swatch_button(
-                    c,
-                    QUICK_W,
-                    QUICK_H,
-                    same_rgb8(c, draft),
-                    net_message(NetColorMsg::CustomDraft(c)),
-                    tokens,
-                ));
-            }
-            grid = grid.push_boxed(line);
-        }
-        let quick = column![
-            section(i18n, ids::DIALOG_NET_COLOR_QUICK_PICK, tokens),
-            grid
-        ]
-        .spacing(SP.s);
-
-        let hex_value = custom.hex.clone().unwrap_or_else(|| hex_of(draft));
-        let error = ti(tokens.error);
-        let hex = text_input(t!(i18n, ids::DIALOG_NET_COLOR_HEX), hex_value)
-            .on_input(|s| net_message(NetColorMsg::CustomHexChanged(s)))
-            .style(form::outlined_input(
-                hex_invalid.then_some(error),
-                crate::panels::form_look::text_input_style,
-            ))
-            .padding([SP.s, SP.m])
-            .size(TS.body);
-        let rgb = column![
-            section(i18n, ids::DIALOG_NET_COLOR_CUSTOM_RGB, tokens),
-            self.old_new_preview(draft),
-            field_row(i18n, ids::DIALOG_NET_COLOR_HEX, hex.boxed(), tokens),
-            self.channel_row(ids::DIALOG_NET_COLOR_CHANNEL_R, draft.r, Channel::R),
-            self.channel_row(ids::DIALOG_NET_COLOR_CHANNEL_G, draft.g, Channel::G),
-            self.channel_row(ids::DIALOG_NET_COLOR_CHANNEL_B, draft.b, Channel::B),
-        ]
-        .spacing(SP.m)
-        .width(Length::Fill);
-
-        let body = row![quick, rgb].spacing(SP.xl);
-        let footer = dialog_footer(vec![
-            dialog_button(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                DialogButtonKind::Cancel,
-                Some(net_message(NetColorMsg::CustomShow(false))),
-                tokens,
-            ),
-            dialog_button(
-                t!(i18n, ids::DIALOG_NET_COLOR_USE),
-                DialogButtonKind::Primary,
-                (!hex_invalid).then(|| net_message(NetColorMsg::CustomSubmit(draft))),
-                tokens,
-            ),
-        ]);
-
-        let windowed = self.modal_detached(crate::app::state::ModalId::NetColorCustom);
-        let card = container(
-            column![self.net_color_custom_header(), dialog_body(body), footer]
-                .width(crate::library::card_len(windowed, NET_COLOR_CUSTOM_W)),
-        );
-        // In its own window the card is the dialog: flat surface, no anchor.
-        if windowed {
-            card.style(crate::styles::modal_card(tokens)).boxed()
-        } else {
-            card.style(crate::styles::context_menu(tokens)).boxed()
-        }
+        view_net_color_custom_picker(self)
     }
 
     /// The large preview: New (the pick) beside Old (the net's colour now,
     /// hatched when it has none). From the Active Bar there is no Old.
     fn old_new_preview(&self, draft: Color) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let height = Length::Fixed(4.0 * TS.label * crate::styles::LINE_HEIGHT);
-        let new_side = tagged(
-            filled(draft, height, tokens),
-            t!(i18n, ids::DIALOG_NET_COLOR_NEW),
-            tokens,
-        );
-        let mut preview = row![container(new_side).width(Length::FillPortion(62))];
-        if self.ui_state.net_color_custom.net.is_some() {
-            let old = match self.custom_picker_old_colour() {
-                Some(c) => filled(c, height, tokens),
-                None => hatched(Length::Fill, height, tokens),
-            };
-            preview = preview.push_boxed(
-                container(tagged(old, t!(i18n, ids::DIALOG_NET_COLOR_OLD), tokens))
-                    .width(Length::FillPortion(38)),
-            );
-        }
-        preview.boxed()
+        old_new_preview(self, draft)
     }
 
     /// One R / G / B field: the letter, the 0-255 value and its gradient.
     fn channel_row(&self, label: MessageId, value: f32, chan: Channel) -> Element<'_, Message> {
-        let i18n = &self.ui_state.i18n;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let v255 = (value.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let input = text_input(t!(i18n, ids::PLACEHOLDER_COLOR_CHANNEL), v255.to_string())
-            .style(crate::panels::form_look::text_input_style)
-            .size(TS.body)
-            .padding([SP.s, SP.m])
-            .width(Length::Fixed(5.0 * TS.body))
-            .on_input(move |s| net_message(NetColorMsg::CustomChannel(chan, s)));
-        let field = row![
-            input,
-            channel_gradient(self.ui_state.net_color_custom.draft, v255, chan, tokens),
-        ]
-        .spacing(SP.m)
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
-        field_row(i18n, label, field.boxed(), tokens)
+        channel_row(self, label, value, chan)
     }
 
     /// Where the in-window net-colour picker card sits: centred under the
     /// Active Bar. The overlay places the unpositioned card here through the
     /// dismiss helper, so only a press outside the card closes it (#2377).
     pub(in crate::app::view) fn net_color_custom_anchor(&self) -> (f32, f32) {
-        let (ww, _wh) = self.ui_state.window_size;
-        let x = ((ww - NET_COLOR_CUSTOM_W) * 0.5).max(0.0);
-        let y = crate::app::view::canvas_region::chrome_top(&self.document_view.panel_ctx.tokens)
-            + 80.0;
-        (x, y)
+        net_color_custom_anchor(self)
     }
+}
+
+fn custom_picker_old_colour(app: &Signex) -> Option<Color> {
+    let net = app.ui_state.net_color_custom.net.as_deref()?;
+    app.palette_net_color(net)
+        .map(|c| surface::rgba8(c.r, c.g, c.b, 1.0))
+}
+
+fn net_color_custom_header(app: &Signex) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    if app.modal_detached(crate::app::state::ModalId::NetColorCustom) {
+        return crate::app::view::dialogs::os_title_bar_slot();
+    }
+    let mut line = row![].spacing(SP.m).align_y(Alignment::Center);
+    if app.ui_state.net_color_custom.net.is_some() {
+        line = line.push(swatch(app.custom_picker_old_colour(), SWATCH, tokens));
+    }
+    line = line.push_boxed(
+        text(t!(app.ui_state.i18n, ids::DIALOG_TITLE_NET_COLOR_CUSTOM))
+            .size(TS.heading)
+            .color(ti(tokens.text)),
+    );
+    if let Some(net) = app.ui_state.net_color_custom.net.clone() {
+        line = line.push_boxed(
+            text(UserText::new(net))
+                .size(TS.label)
+                .font(crate::fonts::iced_font_for_family(
+                    crate::fonts::CHROME_MONO_FONT,
+                ))
+                .color(resolve(tokens).ink3),
+        );
+    }
+    line = line.push_boxed(Space::new().width(Length::Fill));
+    line = line.push(crate::app::view::dialogs::neutral_close_button(
+        tokens,
+        net_message(NetColorMsg::CustomShow(false)),
+    ));
+    container(line)
+        .padding([SP.m, SP.l])
+        .width(Length::Fill)
+        .style(crate::styles::toolbar_strip(tokens))
+        .boxed()
+}
+
+fn view_net_color_custom_picker(app: &Signex) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let custom = &app.ui_state.net_color_custom;
+    let draft = custom.draft;
+    let hex_invalid = custom
+        .hex
+        .as_deref()
+        .is_some_and(|h| parse_hex(h).is_none());
+
+    let mut grid = column![].spacing(SP.s);
+    for chunk in QUICK_PICK.chunks(QUICK_PICK_COLUMNS) {
+        let mut line = row![].spacing(SP.s);
+        for &(r, g, b) in chunk {
+            let c = surface::rgba8(r, g, b, 1.0);
+            line = line.push(swatch_button(
+                c,
+                QUICK_W,
+                QUICK_H,
+                same_rgb8(c, draft),
+                net_message(NetColorMsg::CustomDraft(c)),
+                tokens,
+            ));
+        }
+        grid = grid.push_boxed(line);
+    }
+    let quick = column![
+        section(i18n, ids::DIALOG_NET_COLOR_QUICK_PICK, tokens),
+        grid
+    ]
+    .spacing(SP.s);
+
+    let hex_value = custom.hex.clone().unwrap_or_else(|| hex_of(draft));
+    let error = ti(tokens.error);
+    let hex = text_input(t!(i18n, ids::DIALOG_NET_COLOR_HEX), hex_value)
+        .on_input(|s| net_message(NetColorMsg::CustomHexChanged(s)))
+        .style(form::outlined_input(
+            hex_invalid.then_some(error),
+            crate::panels::form_look::text_input_style,
+        ))
+        .padding([SP.s, SP.m])
+        .size(TS.body);
+    let rgb = column![
+        section(i18n, ids::DIALOG_NET_COLOR_CUSTOM_RGB, tokens),
+        app.old_new_preview(draft),
+        field_row(i18n, ids::DIALOG_NET_COLOR_HEX, hex.boxed(), tokens),
+        app.channel_row(ids::DIALOG_NET_COLOR_CHANNEL_R, draft.r, Channel::R),
+        app.channel_row(ids::DIALOG_NET_COLOR_CHANNEL_G, draft.g, Channel::G),
+        app.channel_row(ids::DIALOG_NET_COLOR_CHANNEL_B, draft.b, Channel::B),
+    ]
+    .spacing(SP.m)
+    .width(Length::Fill);
+
+    let body = row![quick, rgb].spacing(SP.xl);
+    let footer = dialog_footer(vec![
+        dialog_button(
+            t!(i18n, ids::DIALOG_BUTTON_CANCEL),
+            DialogButtonKind::Cancel,
+            Some(net_message(NetColorMsg::CustomShow(false))),
+            tokens,
+        ),
+        dialog_button(
+            t!(i18n, ids::DIALOG_NET_COLOR_USE),
+            DialogButtonKind::Primary,
+            (!hex_invalid).then(|| net_message(NetColorMsg::CustomSubmit(draft))),
+            tokens,
+        ),
+    ]);
+
+    let windowed = app.modal_detached(crate::app::state::ModalId::NetColorCustom);
+    let card = container(
+        column![app.net_color_custom_header(), dialog_body(body), footer]
+            .width(crate::library::card_len(windowed, NET_COLOR_CUSTOM_W)),
+    );
+    // In its own window the card is the dialog: flat surface, no anchor.
+    if windowed {
+        card.style(crate::styles::modal_card(tokens)).boxed()
+    } else {
+        card.style(crate::styles::context_menu(tokens)).boxed()
+    }
+}
+
+fn old_new_preview(app: &Signex, draft: Color) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let height = Length::Fixed(4.0 * TS.label * crate::styles::LINE_HEIGHT);
+    let new_side = tagged(
+        filled(draft, height, tokens),
+        t!(i18n, ids::DIALOG_NET_COLOR_NEW),
+        tokens,
+    );
+    let mut preview = row![container(new_side).width(Length::FillPortion(62))];
+    if app.ui_state.net_color_custom.net.is_some() {
+        let old = match app.custom_picker_old_colour() {
+            Some(c) => filled(c, height, tokens),
+            None => hatched(Length::Fill, height, tokens),
+        };
+        preview = preview.push_boxed(
+            container(tagged(old, t!(i18n, ids::DIALOG_NET_COLOR_OLD), tokens))
+                .width(Length::FillPortion(38)),
+        );
+    }
+    preview.boxed()
+}
+
+fn channel_row(app: &Signex, label: MessageId, value: f32, chan: Channel) -> Element<'_, Message> {
+    let i18n = &app.ui_state.i18n;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let v255 = (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let input = text_input(t!(i18n, ids::PLACEHOLDER_COLOR_CHANNEL), v255.to_string())
+        .style(crate::panels::form_look::text_input_style)
+        .size(TS.body)
+        .padding([SP.s, SP.m])
+        .width(Length::Fixed(5.0 * TS.body))
+        .on_input(move |s| net_message(NetColorMsg::CustomChannel(chan, s)));
+    let field = row![
+        input,
+        channel_gradient(app.ui_state.net_color_custom.draft, v255, chan, tokens),
+    ]
+    .spacing(SP.m)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+    field_row(i18n, label, field.boxed(), tokens)
+}
+
+fn net_color_custom_anchor(app: &Signex) -> (f32, f32) {
+    let (ww, _wh) = app.ui_state.window_size;
+    let x = ((ww - NET_COLOR_CUSTOM_W) * 0.5).max(0.0);
+    let y = crate::app::view::canvas_region::chrome_top(&app.document_view.panel_ctx.tokens) + 80.0;
+    (x, y)
 }
 
 /// The draft with `chan` at its lowest and at its highest: the two ends of
