@@ -92,6 +92,15 @@ NaN, infinities and values beyond the representable range are rejected where the
 - Every rounding step states its rule and its worst-case error, as ADR-0005 does for the three `f64` steps inside `pcb-geom` (under 1 nm, below what the file stores).
 - "The same point" uses the existing shared key (`signex_net::pt_key` for schematic connectivity, integer nm for the board), never a hand-rolled epsilon.
 
+### Engineering constants and physical quantities
+
+- Physical conversion factors MUST have a single authoritative definition, a meaningful name and a documented source or derivation. For lengths the authority is `signex_types::measure`; a second home for the same responsibility is a defect (ADR-0003 D6). A unit whose house meaning differs from its common meaning (the schematic text point, 0.127 mm, is not the 1/72 in typographic point) carries a qualifier in its name.
+- Every conversion boundary MUST preserve its intended unit, precision, rounding semantics and representable range. Two conversions to different resolutions are different seams: the file's 1 nm (`mm_as_stored_nm`) and the schematic connectivity key's 1 µm are each computed from the value directly, never one through the other, since rounding twice moves a half-step value to the other side (0.0004996 mm is 0 µm directly but 1 µm through nm).
+- Engineering thresholds MUST state their physical meaning, unit, justification and ownership. Configurable thresholds MUST distinguish the documented default from the effective user or project value.
+- Float-to-integer conversions that produce engineering quantities, storage values or identity keys MUST validate finiteness and range before conversion. An invalid value is an error, never a key of zero or another sentinel.
+- A conversion refactor MUST preserve the rounding semantics of existing engineering decisions unless a separately approved behaviour change explicitly replaces them. Algebraic equivalence is not enough: `x / k` and `x * (1 / k)` differ in the last bit, and that bit can reach an output file, so a consolidation keeps each expression's operation order and is pinned by the output's golden tests.
+- Display precision, storage precision and computational precision are separate concerns. Display rounding MUST NOT silently become the basis of an engineering calculation.
+
 ### Geometric invariants
 
 Geometry an engine produces or consumes has invariants: closed rings, a known orientation, no degenerate segments, holes inside their outline, transforms that preserve these. An engine SHOULD check the invariants its algorithm relies on at its input, and MUST report a violation as Invalid rather than compute on through it.
