@@ -5,7 +5,8 @@
 
 use super::points::FullWindowSurfaceKind;
 use super::{DocumentReader, ExtensionHost, ExtensionMsg, ViewContext};
-use crate::app::{Message, Signex, WindowKind};
+use crate::app::state::WindowKind;
+use crate::app::{Message, Signex};
 use crate::panels::PanelKind;
 
 impl ExtensionHost {
