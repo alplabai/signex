@@ -385,15 +385,30 @@ holds.
   `shell-own.txt`, like with like (#3999). A path that leaves the list
   brings the IO the base already had there into both counts, so it is no
   growth and needs no baseline change; a new IO line beside it is growth and
-  is named. A path that joins the list drops out of both counts, and the
-  notice above shows it for review. The base run reads the list through
+  is named. A path that joins the list drops out of both counts; that is the
+  direction that hides IO, so the notice above prints, for each joined path,
+  the base's sites it takes out of the count (`<file>:<line>  <fn>  <kind>`,
+  from `--sites` on the base under the base's list and under this change's)
+  with the counts per kind, then the calls into the joined paths from
+  elsewhere, also out of the count (control `no_growth_scope_join_names_io`).
+  For example:
+
+  ```
+  shell-own path joined: crates/signex-app/src/io_ports/project.rs takes 1 site(s) of HEAD out of the count (file 1):
+    crates/signex-app/src/io_ports/project.rs:1  load  file
+  calls into the joined paths from elsewhere, also out of the count (helper 1):
+    crates/signex-app/src/app.rs:2  g  helper
+  ```
+
+  A list it cannot get fails the gate. The base run reads the list through
   `IO_CENSUS_SHELL_OWN=<file>`, and a listed path the base lacks is no
   error there. The list also decides the IO function names the lint reports
   calls of (`--io-names`), so the base's facts must be collected under the
   head's list too: CI's base collection passes `IO_CENSUS_SHELL_OWN` to
-  `collect_facts.sh`, and trunk's facts stand in only when the census files,
-  the list among them, are the head's. Base facts collected under the base's
-  own list lack the newly counted functions and stop the census (exit 2)
+  `collect_facts.sh`, which then takes the names under both lists (the
+  joined-path notice counts the base under its own list), and trunk's facts
+  stand in only when the census files, the list among them, are the head's.
+  Base facts collected under the base's own list alone lack the newly counted functions and stop the census (exit 2)
   rather than undercount the base (control
   `no_growth_scope_move_base_names_stale`; the local run above collects
   them so). The tree key leaves

@@ -65,7 +65,9 @@
 # failure: two queued changes that each lower one total would otherwise eject
 # each other (lower it with --generate, now or in a later change). With
 # `--no-growth`, changes to shell-own.txt, the rule files, the lint and its
-# config against <ref> are printed as a notice for review.
+# config against <ref> are printed as a notice for review; each path that
+# joins shell-own.txt is printed with the IO of <ref> it takes out of the
+# count (sites and counts, and the calls into it from elsewhere).
 # There is no override. `--generate` rewrites the baseline and refuses to add a
 # line or raise a total, so it only shrinks it; it needs the facts of every
 # run (each OS, the cell worker).
@@ -114,6 +116,7 @@
 #        scripts/check_io_census.sh --report [file]    # per-function list, not gated
 #        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per direct hit
 #        scripts/check_io_census.sh --hits-all         # print the lines the edit rule watches (also in --base-run)
+#        scripts/check_io_census.sh --sites            # print `S\t<file>\t<line>\t<kind>\t<fn>` per counted hit
 #        scripts/check_io_census.sh --base-run         # the --no-growth base run: `T <crate> <kind> <count>` per total
 #                                                      # found (the cap) and `W\t<watched row>` (as --hits-all)
 #        scripts/check_io_census.sh --io-names         # the IO function names the lint reports calls of
@@ -147,6 +150,7 @@ while (( $# )); do
     --hits) mode=hits ;;
     --hits-all) mode=hits-all ;;
     --base-run) mode=base-run ;;
+    --sites) mode=sites ;;
     --io-names) mode=io-names ;;
     --tree-key) mode=tree-key ;;
     --crate-keys) mode=crate-keys ;;
@@ -984,6 +988,14 @@ per_fn_rows() {
   awk -F'\t' 'NF { split($1, p, "/"); path = substr($1, length(p[1]) + length(p[2]) + 3); print p[2] " " path "::" $4 " " $3 }' <<<"$located" \
     | sort | uniq -c | awk '{ print $2, $3, $4, $1 }'
 }
+# --sites: `S\t<file>\t<line>\t<kind>\t<fn>` per counted hit (the
+# joined-path notice of --no-growth; the tag parts them from notices).
+if [[ "$mode" == sites ]]; then
+  awk -F'\t' -v OFS='\t' 'NF { print "S", $1, $2, $3, $4 }' <<<"$located" | sort
+  verdict=ok
+  (( status )) && exit 1
+  exit 0
+fi
 if [[ "$mode" == report ]]; then
   per_fn="$(per_fn_rows)"
   if [[ -n "$report_file" ]]; then printf '%s\n' "$per_fn" > "$report_file"; else printf '%s\n' "$per_fn"; fi
@@ -1105,6 +1117,47 @@ base_run() {
     return 1
   fi
 }
+# joined_io: for each path this change adds to the shell-own list, the IO it
+# takes out of the count: the base's sites (--sites) under its own list that
+# this change's list drops, by path, then the calls into those paths made
+# elsewhere. Joining is the direction that hides IO (#3999); a list it cannot
+# get fails the gate.
+joined_io() {
+  local joined own_sites head_sites taken
+  joined="$(comm -13 <(git show "$growth_ref:$SHELL_OWN" 2>/dev/null | tr -d '\r' | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' | sort -u) \
+    <(printf '%s\n' "$own_paths" | grep -v '^$' | sort -u))"
+  [[ -n "$joined" ]] || return 0
+  unpack_base
+  if ! own_sites="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>"$base_tree/.census-stderr")" \
+    || ! head_sites="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$base_tree/.census-stderr")"; then
+    fail "--no-growth: the IO the joined shell-own paths take out of the count could not be listed (the base's facts need the names under both lists; collect_facts.sh with IO_CENSUS_SHELL_OWN):"
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$base_tree/.census-stderr" <<<"${own_sites:-}${head_sites:-}"
+    return 0
+  fi
+  taken="$(comm -23 <(awk 'substr($0, 1, 2) == "S\t" { print substr($0, 3) }' <<<"$own_sites" | sort) \
+    <(awk 'substr($0, 1, 2) == "S\t" { print substr($0, 3) }' <<<"$head_sites" | sort))"
+  awk -F'\t' -v ref="$growth_ref" '
+    FNR == 1 { part++ }
+    part == 1 { if (NF) jp[++nj] = $0; next }
+    NF {
+      j = 0
+      for (i = 1; i <= nj; i++) if ($1 == jp[i] || index($1, jp[i] "/") == 1) { j = i; break }
+      site[j] = site[j] "      " $1 ":" $2 "  " $4 "  " $3 "\n"; n[j]++; kinds[j, $3]++; kl[j] = kl[j] (((j, $3) in seen) ? "" : " " $3); seen[j, $3] = 1
+    }
+    function counts(j,   k, m, i, out) {
+      m = split(kl[j], k, " "); out = ""
+      for (i = 1; i <= m; i++) out = out (out == "" ? "" : ", ") k[i] " " kinds[j, k[i]]
+      return out
+    }
+    END {
+      for (i = 1; i <= nj; i++) {
+        if (!n[i]) { print "    shell-own path joined: " jp[i] " takes no IO of " ref " out of the count"; continue }
+        print "    shell-own path joined: " jp[i] " takes " n[i] " site(s) of " ref " out of the count (" counts(i) "):"
+        printf "%s", site[i]
+      }
+      if (n[0]) { print "    calls into the joined paths from elsewhere, also out of the count (" counts(0) "):"; printf "%s", site[0] }
+    }' <(printf '%s\n' "$joined") <(printf '%s\n' "$taken")
+}
 
 # ---- against <ref>: the baseline only shrinks, and a baselined IO line is not edited.
 if [[ -n "$growth_ref" ]]; then
@@ -1203,6 +1256,7 @@ $report" | sort -u)"
       printf '%s\n' "$scope_changes"
       git -c core.quotepath=false diff -U0 --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- "$SHELL_OWN" \
         | awk '/^[-+][^-+#]/ { print "    shell-own path " (substr($0, 1, 1) == "+" ? "added: " : "removed: ") substr($0, 2) }'
+      joined_io
     fi
     # Declaring an adapter or an io-block crate takes all its IO out of the
     # census, so only a crate new against <ref> may join either list: one

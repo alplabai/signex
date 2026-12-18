@@ -57,12 +57,16 @@ put() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; }
 calls() { printf '%s\n' "$2" > "$1/.census-calls"; }
 # facts_of <root> <calls file> <out> [shell-own list]: the facts
 # collect_facts.sh would write for <root>, with every run (each OS and the
-# cell worker) covered; the names under [shell-own list] when given (CI
-# collects a base's facts under the head's list).
+# cell worker) covered; with [shell-own list], the names under it join the
+# names under <root>'s own list (CI collects a base's facts so).
 facts_of() {
   local key names
   key="$(IO_CENSUS_ROOT="$1" bash "$GATE" --tree-key 2>/dev/null)"
-  names="$(cd "$1" && IO_CENSUS_ROOT="$1" IO_CENSUS_SHELL_OWN="${4:-}" bash "$GATE" --io-names 2>/dev/null || true)"
+  names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
+  if [[ -n "${4:-}" ]]; then
+    names+=$'\n'"$(cd "$1" && IO_CENSUS_ROOT="$1" IO_CENSUS_SHELL_OWN="$4" bash "$GATE" --io-names 2>/dev/null || true)"
+    names="$(printf '%s\n' "$names" | sort -u)"
+  fi
   {
     for os in linux macos windows; do
       runs='["workspace"]'
@@ -1239,6 +1243,25 @@ expect no_growth_scope_move_with_new_io_fails 1 "$t" --no-growth HEAD
 said no_growth_scope_move_with_new_io_fails 'signex-app file (2 on HEAD, 3 now)'
 said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs::save file (0 in the base, 1 now)'
 said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs:2  file'
+# A path that joins the list hides the base's IO there: the notice names
+# each joined path with the sites and counts it takes out, and the calls
+# into it from elsewhere.
+t="$(tree no_growth_scope_join_names_io)"
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+cp "$t/.census-calls" "$t/.census-base-calls"
+printf '%s\n' 'signex-app file 2' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+git -C "$t" init -q
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+expect no_growth_scope_join_names_io 0 "$t" --no-growth HEAD
+said no_growth_scope_join_names_io "shell-own path joined: $APP/io_ports/project.rs takes 1 site(s) of HEAD out of the count (file 1):"
+said no_growth_scope_join_names_io "      $APP/io_ports/project.rs:1  load  file"
+said no_growth_scope_join_names_io 'calls into the joined paths from elsewhere, also out of the count (helper 1):'
+said no_growth_scope_join_names_io "      $APP/app.rs:2  g  helper"
 # A path this change adds to the list need not exist on the base.
 t="$(repo no_growth_scope_new_path_passes)"
 put "$t" "$APP/io_ports/picker.rs" 'pub fn pick() {}'
