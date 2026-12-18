@@ -483,6 +483,12 @@ impl Signex {
             | PrefMsg::ComponentClassResetDefaults) => {
                 return self.handle_preferences_draft(msg);
             }
+            // Picked only on the open dialog's page (#4039), like Save.
+            PrefMsg::AgentConnectionModeChosen(..) if !self.ui_state.preferences_open => {
+                crate::diagnostics::log_warning(
+                    "Agent connection mode ignored: Preferences is not open",
+                );
+            }
             // #2274: live, for this session only, so not a draft.
             PrefMsg::AgentConnectionModeChosen(peer, mode) => {
                 return self.choose_agent_connection_mode(peer, mode);

@@ -1,9 +1,10 @@
 //! What an extension's `update` may not send (#4039). The `Task` an
-//! extension returns may carry any root `Message`, but not the ones that
-//! change or save the "Allow agent connections" preference: only the person
-//! does that, in Preferences. Each of those becomes the inert message, at
-//! every place the host calls an extension's `update`. See
-//! `docs/EXTENSION_API.md`, "Messages".
+//! extension returns may carry any root `Message`, but not one that only
+//! the person may send: of the Preferences messages only opening the dialog
+//! and moving between its pages pass, and no agent message passes (an
+//! approval answer among them). Each withheld message becomes the inert
+//! one, at every place the host calls an extension's `update`. See
+//! `docs/EXTENSION_API.md`, "What `update` may not send".
 
 use iced::Task;
 
@@ -23,23 +24,31 @@ fn screen(message: Message, _from_agent: bool) -> Message {
     if is_withheld(&message) {
         tracing::warn!(
             ?message,
-            "dropped a message an extension may not send: only the person changes agent connections"
+            "dropped a message an extension may not send: only the person sends it"
         );
         return Message::noop();
     }
     message
 }
 
-/// Whether `message` changes or saves the agent connections preference.
+/// Whether only the person may send `message`: every Preferences message
+/// but opening the dialog and moving between its pages, and every agent
+/// message.
 fn is_withheld(message: &Message) -> bool {
+    match message {
+        Message::Preferences(preferences) => !is_allowed_preferences(preferences),
+        Message::Agent(_) => true,
+        _ => false,
+    }
+}
+
+/// The Preferences messages an extension may send.
+fn is_allowed_preferences(message: &PreferencesMsg) -> bool {
     matches!(
         message,
-        Message::Preferences(PreferencesMsg::Inner(
-            PrefMsg::DraftAgentConnectionsEnabled(_)
-                | PrefMsg::DraftAgentPermissionMode(_)
-                | PrefMsg::Save
-                | PrefMsg::SaveAndClose
-        ))
+        PreferencesMsg::Open
+            | PreferencesMsg::Nav(_)
+            | PreferencesMsg::Inner(PrefMsg::Noop | PrefMsg::Nav(_) | PrefMsg::NavSearchChanged(_))
     )
 }
 

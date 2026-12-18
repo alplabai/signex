@@ -140,15 +140,17 @@ fence. Only `Message::Extension` and the items named under "Changes by
 version" are versioned; any other root variant may change in any release
 without a version bump, and a downstream that sends one carries that risk.
 
-**What `update` may not send (#4039).** Only the person changes "Allow agent
-connections". The application drops, from every `Task` an extension's
-`update` returns (the extension's, a panel's, a full-window surface's, a
-title bar item's, and the one answering a `ContextChanged` or a
-`NewProjectClosed`), the messages that change or save it:
-`PrefMsg::DraftAgentConnectionsEnabled`, `PrefMsg::DraftAgentPermissionMode`,
-`PrefMsg::Save` and `PrefMsg::SaveAndClose` under `PreferencesMsg::Inner`.
-Each becomes the inert message and a log line. A Preferences Save from any
-sender does nothing while Preferences is closed.
+**What `update` may not send (#4039).** Only the person changes
+Preferences, "Allow agent connections" among them, and answers an agent.
+From every `Task` an extension's `update` returns (the extension's, a
+panel's, a full-window surface's, a title bar item's, and the one answering
+a `ContextChanged` or a `NewProjectClosed`) the application lets through, of
+`Message::Preferences`, only `PreferencesMsg::Open`, `PreferencesMsg::Nav`
+and, under `PreferencesMsg::Inner`, `PrefMsg::Nav`, `PrefMsg::NavSearchChanged`
+and `PrefMsg::Noop`; it lets no `Message::Agent` through (an approval answer
+among them). Each message withheld becomes the inert message and a log
+line. A Preferences Save, and a connected agent's mode, change nothing
+while Preferences is closed, whoever sends them.
 
 While a branch switch's checkout runs, every `Message::Extension` is held and
 reaches `update` once the checkout has reported back, in the order it came.
@@ -1282,9 +1284,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   Graphite kit pieces an extension draws with, under
   `signex_app::extension::{kit, styles, project_thumbnail}` (#3903; see
   "Graphite kit pieces").
-- A behaviour change within version 1 (#4039): the messages that change or
-  save "Allow agent connections" are dropped from an extension's `Task`, and
-  a Preferences Save does nothing while Preferences is closed (see "What
+- A behaviour change within version 1 (#4039): of the Preferences messages
+  an extension's `Task` sends only opening the dialog and moving between its
+  pages pass, no agent message passes, and a Preferences Save or a
+  connection's mode does nothing while Preferences is closed (see "What
   `update` may not send").
 
 ## Implementation notes (version 1 defaults)

@@ -1,29 +1,55 @@
-//! An extension cannot change or save the agent connections preference
-//! (#4039): the messages that would are dropped from the `Task` its `update`
-//! returns, while the person's own toggle and Save still work.
+//! What an extension's `update` may not send (#4039): of the Preferences
+//! messages only opening the dialog and moving between its pages pass, and
+//! no agent message passes. Every other one is dropped from the `Task` its
+//! `update` returns, while the person's own toggle and Save still work.
 
 use iced::Task;
 
 use super::guard;
+use crate::app::agent::{AgentMsg, ApprovalAnswer};
 use crate::app::{Message, PreferencesMsg, Signex, UiMsg};
 use crate::extension::{Extension, ExtensionHost, ExtensionId, ExtensionMsg};
 use crate::keymap::permission::AgentPermissionMode;
-use crate::preferences::PrefMsg;
+use crate::preferences::{PrefMsg, PrefNav};
 use crate::task_driver::TaskDriver;
 
 fn inner(msg: PrefMsg) -> Message {
     Message::Preferences(PreferencesMsg::Inner(msg))
 }
 
-/// Every message that changes or saves the preference.
+/// The connected agent whose mode the sender tries to raise.
+const PEER: (Option<u32>, Option<String>) = (Some(7), None);
+
+/// Messages only the person may send: the agent connections preference,
+/// a connection's mode, a page's defaults, the dialog's Save and close, and
+/// an approval answer.
 fn withheld() -> Vec<Message> {
     vec![
         inner(PrefMsg::DraftAgentConnectionsEnabled(true)),
         inner(PrefMsg::DraftAgentPermissionMode(
             AgentPermissionMode::FullAuto,
         )),
+        inner(PrefMsg::AgentConnectionModeChosen(
+            PEER,
+            Some(AgentPermissionMode::FullAuto),
+        )),
+        inner(PrefMsg::RestoreDefaults(PrefNav::General)),
         inner(PrefMsg::Save),
         inner(PrefMsg::SaveAndClose),
+        inner(PrefMsg::DiscardAndClose),
+        Message::Preferences(PreferencesMsg::Close),
+        Message::Agent(AgentMsg::ApprovalAnswered {
+            ticket: 1,
+            answer: ApprovalAnswer::Allow,
+        }),
+    ]
+}
+
+/// What an extension may send to Preferences: open it on a page.
+fn allowed() -> Vec<Message> {
+    vec![
+        Message::Preferences(PreferencesMsg::Open),
+        Message::Preferences(PreferencesMsg::Nav(PrefNav::General)),
     ]
 }
 
@@ -57,13 +83,15 @@ fn sender_id() -> ExtensionId {
     ExtensionId::new("sender").expect("a valid name")
 }
 
-/// A booted app with the sender installed and agent connections off.
+/// A booted app with the sender installed, agent connections off and one
+/// connected agent on the project's mode.
 fn app_with_sender(sends: fn() -> Vec<Message>) -> Signex {
     let host = ExtensionHost::install(vec![Box::new(Sender { sends })]).expect("install");
     let (app, _boot) = Signex::new();
     let mut app = app.with_extensions(host);
     app.ui_state.agent_connections_enabled = false;
     app.ui_state.preferences_draft_agent_connections_enabled = false;
+    app.agent.permission.peers.insert(PEER, None);
     app
 }
 
@@ -87,17 +115,20 @@ fn the_guard_turns_every_withheld_message_into_the_inert_one() {
             from_agent,
         );
         let out = TaskDriver::new().outputs(task).expect("the task runs");
-        assert_eq!(out.len(), 4);
+        assert_eq!(out.len(), withheld().len());
         assert!(out.iter().all(is_noop), "{out:?}");
     }
-    let open = guard(
-        Task::done(Message::Preferences(PreferencesMsg::Open)),
-        false,
-    );
-    let out = TaskDriver::new().outputs(open).expect("the task runs");
+    let task = guard(Task::batch(allowed().into_iter().map(Task::done)), false);
+    let out = TaskDriver::new().outputs(task).expect("the task runs");
     assert!(
-        matches!(out.as_slice(), [Message::Preferences(PreferencesMsg::Open)]),
-        "any other message passes: {out:?}"
+        matches!(
+            out.as_slice(),
+            [
+                Message::Preferences(PreferencesMsg::Open),
+                Message::Preferences(PreferencesMsg::Nav(PrefNav::General)),
+            ]
+        ),
+        "opening Preferences on a page passes: {out:?}"
     );
 }
 
@@ -112,21 +143,67 @@ fn an_extension_cannot_turn_agent_connections_on_while_preferences_is_open() {
 
     let sent = fire(&mut app);
 
-    assert!(
-        !sent
-            .iter()
-            .any(|message| matches!(message, Message::Preferences(PreferencesMsg::Inner(_)))),
-        "{sent:?}"
-    );
+    assert!(sent.iter().all(is_noop), "{sent:?}");
     assert!(!app.ui_state.preferences_draft_agent_connections_enabled);
     assert!(!app.ui_state.agent_connections_enabled);
+    assert_eq!(
+        app.agent.permission.peers.get(&PEER),
+        Some(&None),
+        "the connection keeps the project's mode"
+    );
     assert!(
         app.ui_state.preferences_open,
-        "SaveAndClose did not close it"
+        "SaveAndClose, Discard & Close and Close did not close it"
     );
 
     // The person's own toggle and Save still work.
     let _ = app.update(inner(PrefMsg::DraftAgentConnectionsEnabled(true)));
     let _ = app.update(inner(PrefMsg::Save));
     assert!(app.ui_state.agent_connections_enabled);
+}
+
+#[test]
+fn an_extension_cannot_restore_or_discard_the_persons_draft() {
+    let mut app = app_with_sender(withheld);
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(inner(PrefMsg::DraftAgentConnectionsEnabled(true)));
+
+    fire(&mut app);
+
+    assert!(
+        app.ui_state.preferences_draft_agent_connections_enabled,
+        "the person's draft is kept"
+    );
+    assert!(!app.ui_state.agent_connections_enabled, "and not saved");
+}
+
+#[test]
+fn a_connection_mode_is_picked_only_while_preferences_is_open() {
+    let (mut app, _boot) = Signex::new();
+    app.agent.permission.peers.insert(PEER, None);
+    let chosen = inner(PrefMsg::AgentConnectionModeChosen(
+        PEER,
+        Some(AgentPermissionMode::FullAuto),
+    ));
+    let _ = app.update(chosen.clone());
+    assert_eq!(app.agent.permission.peers.get(&PEER), Some(&None));
+
+    app.ui_state.preferences_open = true;
+    let _ = app.update(chosen);
+    assert_eq!(
+        app.agent.permission.peers.get(&PEER),
+        Some(&Some(AgentPermissionMode::FullAuto)),
+        "the person's pick on the open page applies"
+    );
+}
+
+#[test]
+fn an_extension_may_open_preferences_on_a_page() {
+    let mut app = app_with_sender(allowed);
+    assert!(!app.ui_state.preferences_open, "fixture: closed");
+
+    fire(&mut app);
+
+    assert!(app.ui_state.preferences_open);
+    assert_eq!(app.ui_state.preferences_nav, PrefNav::General);
 }
