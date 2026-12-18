@@ -113,12 +113,17 @@ fn the_guard_turns_every_withheld_message_into_the_inert_one() {
         let task = guard(
             Task::batch(withheld().into_iter().map(Task::done)),
             from_agent,
+            &sender_id(),
         );
         let out = TaskDriver::new().outputs(task).expect("the task runs");
         assert_eq!(out.len(), withheld().len());
         assert!(out.iter().all(is_noop), "{out:?}");
     }
-    let task = guard(Task::batch(allowed().into_iter().map(Task::done)), false);
+    let task = guard(
+        Task::batch(allowed().into_iter().map(Task::done)),
+        false,
+        &sender_id(),
+    );
     let out = TaskDriver::new().outputs(task).expect("the task runs");
     // A batch need not keep its order: each is looked for on its own.
     assert_eq!(out.len(), 2, "{out:?}");
@@ -226,7 +231,7 @@ fn the_guard_stamps_the_ask_with_its_origin_and_withholds_the_answer() {
             )),
         ]);
         let out = TaskDriver::new()
-            .outputs(guard(task, from_agent))
+            .outputs(guard(task, from_agent, &sender_id()))
             .expect("the task runs");
         assert_eq!(out.len(), 3, "{out:?}");
         let stamped = out

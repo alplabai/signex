@@ -101,10 +101,10 @@ fn title_bar_item<'a>(
     let i18n = app.ui_state.i18n.as_ref();
     let hover = ti(tokens.hover);
     let border = ti(tokens.border);
+    let cx = app.title_bar_view_context();
+    let on = item.is_on(cx);
     // The control's own presses are not delivered (`TitleBarView`).
-    let face = item
-        .control(app.title_bar_view_context())
-        .map(|_| Message::Ui(UiMsg::Noop));
+    let face = item.control(cx).map(|_| Message::Ui(UiMsg::Noop));
     let square = button(
         container(face)
             .width(Length::Fill)
@@ -117,17 +117,21 @@ fn title_bar_item<'a>(
     .height(ChromeMetrics::DEFAULT.field)
     .padding(iced::Padding::ZERO)
     .on_press(item.body_press())
-    .style(move |_: &iced::Theme, status| button::Style {
-        background: (is_open
-            || matches!(status, button::Status::Hovered | button::Status::Pressed))
-        .then_some(Background::Color(hover)),
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
+    .style(super::item_faces::on_look(
+        move |_: &iced::Theme, status| button::Style {
+            background: (is_open
+                || matches!(status, button::Status::Hovered | button::Status::Pressed))
+            .then_some(Background::Color(hover)),
+            text_color: ink,
+            border: Border {
+                radius: Radii::GRAPHITE.control.into(),
+                ..Border::default()
+            },
+            ..button::Style::default()
         },
-        ..button::Style::default()
-    });
+        on,
+        tokens,
+    ));
     chrome_tooltip(
         container(square).clip(true).boxed(),
         t!(i18n, item.label),

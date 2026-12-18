@@ -217,10 +217,11 @@ impl ExtensionHost {
             return Task::none();
         }
         let from_agent = self.agent_origin;
+        let owner = message.extension().clone();
         // A command's press of one of the extension's items (#4039). Its
         // update's task passes the same guard as any other.
         if let Some(task) = self.invoke_title_bar_item(&message) {
-            return guard(task, from_agent);
+            return guard(task, from_agent, &owner);
         }
         let Some(entry) = self
             .installed
@@ -241,13 +242,13 @@ impl ExtensionHost {
             return Task::none();
         }
         if let Some(view) = message.view().and_then(|key| entry.points.view_mut(key)) {
-            return guard(view.update(message), from_agent);
+            return guard(view.update(message), from_agent, &owner);
         }
         if let Some(item) = message
             .view()
             .and_then(|key| entry.points.title_bar.view_mut(key))
         {
-            return guard(item.update(message), from_agent);
+            return guard(item.update(message), from_agent, &owner);
         }
         // A saved preference shows on the extension's Preferences page.
         if let Some(saved) = message.payload::<super::PreferenceSaved>()
@@ -258,7 +259,7 @@ impl ExtensionHost {
                 .get_or_insert_with(|| entry.points.preferences.values_from(&Default::default()));
             values.set(saved.key, saved.value.clone());
         }
-        guard(entry.extension.update(message), from_agent)
+        guard(entry.extension.update(message), from_agent, &owner)
     }
 }
 

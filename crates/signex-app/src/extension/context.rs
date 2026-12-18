@@ -136,7 +136,7 @@ impl ExtensionHost {
             .iter_mut()
             .map(|entry| {
                 let message = ExtensionMsg::new(entry.id.clone(), changed.clone());
-                super::task_guard::guard(entry.extension.update(message), from_agent)
+                super::task_guard::guard(entry.extension.update(message), from_agent, &entry.id)
             })
             .collect();
         Task::batch(tasks)

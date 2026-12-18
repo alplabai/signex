@@ -47,6 +47,17 @@ fn part_style(
     )
 }
 
+/// `base` drawn on while `on` (#4039): the selected fill and ink of the
+/// theme, the look of a selected chip or tab.
+pub(super) fn on_look(
+    base: impl Fn(&iced::Theme, button::Status) -> button::Style + 'static,
+    on: bool,
+    tokens: &signex_types::theme::ThemeTokens,
+) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
+    let resolved = crate::styles::tokens::resolve(tokens);
+    crate::kit::button::lit(base, on, resolved.selected, resolved.selected_ink)
+}
+
 fn title_bar_shaped_item<'a>(
     app: &'a Signex,
     item: TitleBarItem<'a>,
@@ -61,6 +72,13 @@ fn title_bar_shaped_item<'a>(
     let border = ti(tokens.border);
     let height = ChromeMetrics::DEFAULT.field;
     let cx = app.title_bar_view_context();
+    let on = item.is_on(cx);
+    // The text and the arrow take the selected ink while the item is on.
+    let part_ink = if on {
+        crate::styles::tokens::resolve(tokens).selected_ink
+    } else {
+        ink
+    };
     // The control's own presses are not delivered (`TitleBarView`).
     let face = item.control(cx).map(|_| Message::Ui(UiMsg::Noop));
     let icon = container(face)
@@ -75,7 +93,7 @@ fn title_bar_shaped_item<'a>(
         content = content.push(
             text(shown)
                 .size(ITEM_TEXT_SIZE)
-                .color(ink)
+                .color(part_ink)
                 .font(app.chrome_ui_font())
                 .wrapping(iced::widget::text::Wrapping::None)
                 .boxed(),
@@ -88,9 +106,13 @@ fn title_bar_shaped_item<'a>(
         .height(height)
         .padding(iced::Padding::ZERO)
         .on_press(item.body_press())
-        .style(part_style(ink, hover, is_open && !split));
+        .style(on_look(
+            part_style(ink, hover, is_open && !split),
+            on,
+            tokens,
+        ));
     let control: Element<'a, Message> = if split {
-        let chevron = signex_widgets::chevron::chevron(true, TS.caption, ink);
+        let chevron = signex_widgets::chevron::chevron(true, TS.caption, part_ink);
         let arrow = button(
             container(chevron)
                 .width(Length::Fill)
@@ -102,7 +124,7 @@ fn title_bar_shaped_item<'a>(
         .height(height)
         .padding(iced::Padding::ZERO)
         .on_press(item.pressed())
-        .style(part_style(ink, hover, is_open));
+        .style(on_look(part_style(ink, hover, is_open), on, tokens));
         row![body, arrow].align_y(Alignment::Center).boxed()
     } else {
         body.boxed()

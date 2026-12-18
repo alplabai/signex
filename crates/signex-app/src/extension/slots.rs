@@ -66,6 +66,11 @@ impl<'a> TitleBarItem<'a> {
         self.view.is_hidden(self.cx(cx))
     }
 
+    /// Whether the view draws the item on now (#4039).
+    pub fn is_on(self, cx: ViewContext<'a>) -> bool {
+        self.view.is_on(self.cx(cx))
+    }
+
     /// What a press of the square sends.
     pub fn pressed(self) -> Message {
         Message::Extension(ExtensionMsg::for_view(
@@ -244,7 +249,7 @@ impl ExtensionHost {
             .filter(|entry| !entry.points.new_project.is_empty())
             .map(|entry| {
                 let message = ExtensionMsg::new(entry.id.clone(), closed.clone());
-                super::task_guard::guard(entry.extension.update(message), from_agent)
+                super::task_guard::guard(entry.extension.update(message), from_agent, &entry.id)
             })
             .collect();
         Task::batch(tasks)

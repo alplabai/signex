@@ -358,6 +358,12 @@ extension returns it from `update` as `Task::done(kind.open_message())`.
 in the dock whether it is the front tab or behind another one, docked or
 floating, and nothing when it is not open. A panel in a window of its own
 has that window closed and is not docked again, so it is hidden there too.
+`ExtensionPanelKind::toggle_message` toggles it as a panel shortcut does
+(#4039): it opens the panel when it is not open, closes it when it is open
+and in front, and brings it to the front when it is open behind another tab.
+It is for the extension's own panels only: the host drops a toggle of
+another extension's panel from an extension's `Task`, with a warning in the
+log, as it drops the messages of "What `update` may not send".
 
 Every installed extension's panels are listed in the status bar's panel
 list, in an Extensions group after the built-in groups, and in the View menu,
@@ -511,13 +517,14 @@ so those two behave as before.
 
 #### Text and visibility that follow the context {#title-bar-item-state}
 
-Two `TitleBarView` methods, both with defaults, let an item change with
-what its `ViewContext` reads (#4039). Both are pure, like `control`.
+These `TitleBarView` methods, each with a default, let an item change with
+what its `ViewContext` reads (#4039). Each is pure, like `control`.
 
 | Method | Called | Default |
 |---|---|---|
 | `text(&self, cx: ViewContext) -> Option<Localized>` | Each time the title bar is drawn and measured, for an item added with a text. | `None`: the text the item was added with |
 | `is_hidden(&self, cx: ViewContext) -> bool` | After each update. | `false`, shown |
+| `is_on(&self, cx: ViewContext) -> bool` | Each time the title bar is drawn. | `false`, off |
 
 - **Text.** What `text` returns replaces the item's added text; the width
   budget measures it each time, so the item is as wide as the text it shows
@@ -529,6 +536,11 @@ what its `ViewContext` reads (#4039). Both are pure, like `control`.
   command's `TitleBarItemInvoked` for it. An open popover of an item that
   becomes hidden closes. The host asks after each update, so an item hides
   or shows again at the next update after what it reads changes.
+- **On.** An item that is on, for a mode that is on, is drawn in the
+  theme's selected fill and ink (`selected`, `selected_ink`), the look of a
+  selected chip or tab: the square, or every part of an item sized to its
+  content or split, its text and arrow in the selected ink. Off, the
+  default, it is drawn as before.
 
 #### Split items and the keyboard {#title-bar-item-keys}
 
@@ -1487,6 +1499,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 - Added within version 1 (an addition, so the version stays 1): the
   press-only item shape (`TitleBarItemShape::{press_only, is_press_only}`,
   #4039; see "Items sized to their content, and split items").
+- Added within version 1 (an addition, so the version stays 1):
+  `ExtensionPanelKind::toggle_message`, for the extension's own panels
+  only, and `TitleBarView::is_on`, off by default (#4039; see "Dock panels"
+  and "Text and visibility that follow the context").
 
 ## Implementation notes (version 1 defaults)
 

@@ -1,26 +1,30 @@
 //! What an extension's `update` may not send (#4039). The `Task` an
 //! extension returns may carry any root `Message`, but not one that only
 //! the person may send: of the Preferences messages only opening the dialog
-//! and moving between its pages pass, and no agent message passes (an
-//! approval answer among them). Each withheld message becomes the inert
+//! and moving between its pages pass, no agent message passes (an
+//! approval answer among them), and no toggle of another extension's
+//! panel passes. Each withheld message becomes the inert
 //! one, at every place the host calls an extension's `update`. See
 //! `docs/EXTENSION_API.md`, "What `update` may not send".
 
 use iced::Task;
 
-use crate::app::{Message, PreferencesMsg};
+use super::ExtensionId;
+use crate::app::{Message, OverlayMsg, PreferencesMsg};
+use crate::panels::PanelKind;
 use crate::preferences::PrefMsg;
 
 /// `task` with every message an extension may not send replaced by the
 /// inert one. `from_agent` is whether the `update` that returned `task` ran
 /// for an agent, read when it was called, so a message the task sends later
-/// keeps it.
-pub(crate) fn guard(task: Task<Message>, from_agent: bool) -> Task<Message> {
-    task.map(move |message| screen(message, from_agent))
+/// keeps it. `owner` is the extension whose `update` returned it.
+pub(crate) fn guard(task: Task<Message>, from_agent: bool, owner: &ExtensionId) -> Task<Message> {
+    let owner = owner.clone();
+    task.map(move |message| screen(message, from_agent, &owner))
 }
 
 /// One message of an extension's task, as the application runs it.
-fn screen(message: Message, from_agent: bool) -> Message {
+fn screen(message: Message, from_agent: bool, owner: &ExtensionId) -> Message {
     // The ask carries who the `update` ran for, whatever the extension put
     // in it: one an agent's command led to is refused (#4039).
     if let Message::Preferences(PreferencesMsg::AgentConnectionsRequested { .. }) = message {
@@ -33,7 +37,26 @@ fn screen(message: Message, from_agent: bool) -> Message {
         );
         return Message::noop();
     }
+    if toggles_another_owners_panel(&message, owner) {
+        tracing::warn!(
+            ?message,
+            extension = owner.name(),
+            "dropped a toggle of another extension's panel"
+        );
+        return Message::noop();
+    }
     message
+}
+
+/// Whether `message` toggles an extension panel `owner` did not add
+/// (`ExtensionPanelKind::toggle_message`, #4039).
+fn toggles_another_owners_panel(message: &Message, owner: &ExtensionId) -> bool {
+    match message {
+        Message::Overlay(OverlayMsg::PanelToggled(PanelKind::Extension(kind))) => {
+            !owner.owns(kind.key())
+        }
+        _ => false,
+    }
 }
 
 /// Whether only the person may send `message`: every Preferences message

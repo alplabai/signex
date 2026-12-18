@@ -58,6 +58,16 @@ impl ExtensionPanelKind {
     pub fn close_message(self) -> Message {
         Message::Overlay(OverlayMsg::PanelCloseRequested(PanelKind::Extension(self)))
     }
+
+    /// The message that toggles the panel (#4039), as a panel shortcut
+    /// does: opens it when it is not open, closes it when it is open and in
+    /// front, and brings it to the front when it is open behind another
+    /// tab. An extension returns it from its `update` as a `Task::done`,
+    /// for its own panels only: the host drops a toggle of another
+    /// extension's panel.
+    pub fn toggle_message(self) -> Message {
+        Message::Overlay(OverlayMsg::PanelToggled(PanelKind::Extension(self)))
+    }
 }
 
 /// One registered panel and its view hooks.

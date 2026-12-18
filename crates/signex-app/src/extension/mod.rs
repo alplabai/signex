@@ -135,6 +135,8 @@ mod listing_tests;
 #[cfg(test)]
 mod marks_tests;
 #[cfg(test)]
+mod panel_toggle_tests;
+#[cfg(test)]
 mod root_message_tests;
 #[cfg(test)]
 mod shown_owner_tests;

@@ -184,6 +184,14 @@ pub trait TitleBarView: Send + 'static {
     fn is_hidden(&self, _cx: ViewContext<'_>) -> bool {
         false
     }
+
+    /// Whether the item is drawn on (#4039): in the theme's selected fill
+    /// and ink, as a selected chip or tab is, for a mode that is on. Asked
+    /// each time the title bar is drawn; pure, like [`Self::control`].
+    /// Off by default.
+    fn is_on(&self, _cx: ViewContext<'_>) -> bool {
+        false
+    }
 }
 
 /// A New Project step or a Project Options section an extension draws
