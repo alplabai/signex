@@ -282,6 +282,8 @@ impl crate::app::Signex {
         self.document_view
             .dock
             .adopt_extension_panels(|key| host.panel(key));
+        // Hidden title bar items and shown panels hold from the first frame.
+        self.sync_extension_chrome();
         if self.extensions.is_empty() {
             return;
         }

@@ -148,8 +148,9 @@ a `ContextChanged` or a `NewProjectClosed`) the application lets through, of
 `Message::Preferences`, only `PreferencesMsg::Open`, `PreferencesMsg::Nav`
 and, under `PreferencesMsg::Inner`, `PrefMsg::Nav`, `PrefMsg::NavSearchChanged`
 and `PrefMsg::Noop`; it lets no `Message::Agent` through (an approval answer
-among them). Each message withheld becomes the inert message and a log
-line. A Preferences Save, and a connected agent's mode, change nothing
+among them). It also drops a panel toggle
+(`ExtensionPanelKind::toggle_message`) of a panel another extension owns.
+Each message withheld becomes the inert message and a log line. A Preferences Save, and a connected agent's mode, change nothing
 while Preferences is closed, whoever sends them. This guard is an API
 contract for the messages an extension sends, not a sandbox: extensions are
 trusted code, built into the application.
@@ -330,7 +331,7 @@ while no full-window surface takes the docks' place. It is `false` for a
 panel docked behind another tab, in a collapsed region or not open, and for
 any other extension's panel, shown or not: a view learns nothing of another
 extension's panels. `cx.surface` is the key of the full-window surface on
-screen, any extension's, or `None`. In a New Project step and a Project
+screen, any extension's, or `None`. A New Project step and a Project
 Options section both read as nothing shown.
 
 Only the host makes a `ViewContext`. A test that draws a view hook itself
