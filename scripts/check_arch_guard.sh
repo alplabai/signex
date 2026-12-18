@@ -44,7 +44,8 @@
 #   9. No source include across a rule 8 boundary (decided by Hakan; the
 #      shared scenarios of docs/architecture/confine-freeze.md): a
 #      `#[path = "..."]` attribute (also inside `#[cfg_attr(.., path = ..)]`)
-#      or a static `include!` / `include_str!` / `include_bytes!` in a crate
+#      or a static `include!` / `include_str!` / `include_bytes!` (bare or
+#      path-qualified, `std::include!`) in a crate
 #      is refused when the file it names lies in the source tree of a crate
 #      it may not depend on under rule 8: a non-adapter including from an
 #      io-block crate, an adapter from another adapter, an io-block from any
@@ -52,19 +53,25 @@
 #      `include!`, or any `.rs` file) may be included only from the neutral
 #      `tests/shared/` folder, and only by test code: a file under a crate's
 #      `tests/`, or a `src/` file named `tests.rs`, `*_tests.rs` or
-#      `tests_*.rs` whose `mod` line carries `#[cfg(test)]`. A data file
+#      `tests_*.rs` whose `mod` line is test-gated (`#[cfg(test)]` or
+#      `#[cfg(all(.., test, ..))]`). Such a test-named file named by a
+#      `#[path]` module of production code that is not test-gated is
+#      refused too (test code compiled in a second time). A data file
 #      outside every crate (an asset, a fixture, a table) read with
 #      `include_str!` / `include_bytes!` is not code and passes. A `#[path]`
 #      or `include!` whose argument is not a plain string (`concat!`,
 #      `env!`) cannot be checked and is refused; data read that way passes.
 #      The files in `tests/shared/` are read too and include nothing: a
-#      `#[path]` or `include!` there is refused. An absolute path is refused.
-#      An include within the same crate passes. Read with ast-grep, as
-#      syntax. Blind spots: a `#[path]` inside an inline `mod { }` block is
-#      resolved from its file's folder; test code in an inline
-#      `#[cfg(test)]` module of a production file, or declared under
-#      `#[cfg(all(test, ..))]`, is not told apart, so its include of Rust
-#      source from `tests/shared/` is refused.
+#      `#[path]` or `include!` there is refused. Inside a `macro_rules!`
+#      body, which is only tokens to the include rule, any `include!` and
+#      any `path =` attribute is refused, whatever it names (no exception
+#      list); `include_str!` / `include_bytes!` there stay allowed as data.
+#      An absolute path is refused. Any other include within the same crate
+#      passes. Read with ast-grep, as syntax. Blind spots: a `#[path]` inside
+#      an inline `mod { }` block is resolved from its file's folder; test
+#      code in an inline `#[cfg(test)]` module of a production file is not
+#      told apart, so its include of Rust source from `tests/shared/` is
+#      refused.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
