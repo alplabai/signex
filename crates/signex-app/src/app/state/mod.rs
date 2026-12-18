@@ -91,6 +91,8 @@ mod tab_placements;
 mod ui;
 pub(crate) mod untrusted_file;
 pub(crate) mod volume_case;
+#[cfg(test)]
+mod window_fullscreen_tests;
 pub(crate) mod window_hierarchies;
 mod window_scales;
 mod window_sizes;
