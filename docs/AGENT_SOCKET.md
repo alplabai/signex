@@ -475,7 +475,11 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   of an open project, the save finds the nearest `.snxlib` above the file
   on disk, and when the project does not list that library as
   project-local, an agent's save is refused with the reason in Messages.
-  A person's save goes through, with a warning in Messages. The save
+  A headless run counts as an agent (ADR-0008 D3), so its save is
+  refused the same way and its line fails with the reason
+  ([CLI.md](CLI.md)). A person's save goes through, with a warning in
+  Messages. The check runs before the library is opened, since opening a
+  library with a repository writes its Git settings. The save
   reads the ambient origin for this when it is asked for, and a save
   queued behind a running write of the file keeps it, until SS-1 threads
   the subject into saves. A footprint that is not open in a tab is not

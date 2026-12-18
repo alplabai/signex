@@ -141,11 +141,16 @@ impl PrimitiveWrite {
         wait: &dyn Fn(&crate::library::writes::Turn) -> bool,
     ) -> Result<PrimitiveSaveOutcome, String> {
         let (path, mounted) = self.route();
-        let library = SaveLibrary::resolve(&path, mounted.as_deref());
-        let through = library.root();
+        let located = SaveLibrary::locate(&path, mounted.as_deref());
+        // Before the library is opened: opening may write its Git settings.
         if let Some(check) = &self.project_local {
-            check.admit(through.as_deref(), &path)?;
+            check.admit(
+                located.as_ref().map(|(library, _)| library.as_path()),
+                &path,
+            )?;
         }
+        let library = SaveLibrary::open(located);
+        let through = library.root();
         // Every place in a write order this save holds. The library the
         // write goes through may not be the one the UI thread picked (a
         // nested library that is not mounted, or an alias the worker

@@ -198,3 +198,26 @@ fn an_agent_save_queued_behind_a_running_write_is_refused_when_it_runs() {
         "the refusal must reach the Messages panel"
     );
 }
+
+/// Review of #3835: the refusal comes before the library is opened, since
+/// opening a library with a repository writes its Git settings.
+#[test]
+fn a_refused_agent_save_leaves_the_unlisted_librarys_repository_alone() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path, _) = project_with_library_footprint(dir.path(), false);
+    let vendor = dir.path().join("vendor");
+    git2::Repository::init(&vendor).expect("git init");
+    let config = vendor.join(".git").join("config");
+    let attributes = vendor.join(".git").join("info").join("attributes");
+    let config_before = std::fs::read(&config).expect("config");
+    assert!(!attributes.exists(), "git init writes no attributes");
+
+    agent_saves(&mut app, &path);
+
+    assert_eq!(description_on_disk(&path), "", "nothing was written");
+    assert!(
+        !attributes.exists(),
+        "the repository's attributes untouched"
+    );
+    assert_eq!(std::fs::read(&config).expect("config"), config_before);
+}
