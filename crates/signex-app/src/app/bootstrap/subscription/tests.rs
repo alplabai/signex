@@ -963,6 +963,7 @@ fn every_ladder_field_claims_escape() {
         pane_menu_open,
         variant_popover_open,
         agent_connections_ask_open,
+        surface_covers_canvas,
         kit_modals,
     ];
 
@@ -1144,10 +1145,16 @@ fn every_ladder_field_claims_escape() {
         }),
     ];
 
-    // Where a notice lives, not a modal of its own: no rung.
+    // Where a notice lives, or whether a surface covers the canvas: not a
+    // modal of its own, so no rung.
     let macro_fields: std::collections::BTreeSet<&str> = field_names
         .into_iter()
-        .filter(|name| !matches!(*name, "error_notice_detached" | "netlist_prompt_detached"))
+        .filter(|name| {
+            !matches!(
+                *name,
+                "error_notice_detached" | "netlist_prompt_detached" | "surface_covers_canvas"
+            )
+        })
         .collect();
     let claims_escape: std::collections::BTreeSet<&str> =
         setters.iter().map(|(name, _)| *name).collect();

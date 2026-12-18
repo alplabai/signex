@@ -203,6 +203,9 @@ impl Signex {
             variant_popover_open: self.variant_popover_shown(),
             title_bar_popover: self.extensions.open_title_bar_dismissal(),
             agent_connections_ask_open: self.ui_state.preferences_pages.agent_connections_ask_open,
+            // The ladder is the main window's; `undocked_tab_escape_overlay_message`
+            // clears it for an undocked tab, whose canvas no surface covers.
+            surface_covers_canvas: self.full_window_surface().is_some(),
             kit_modals: self.kit_modals_by_overlay(),
         }
     }

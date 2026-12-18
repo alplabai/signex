@@ -168,6 +168,11 @@ struct OpenOverlays {
     /// The "Allow agent connections?" confirm an extension asked for
     /// (#4039): a confirm, so it locks the system menu's model rows.
     agent_connections_ask_open: bool,
+    /// A full-window surface stands in place of the documents of the window
+    /// the Esc is for (#4039). Not an overlay: the canvas overlays then claim
+    /// no Esc, as `view::overlay_id` does not paint them, so the first Esc
+    /// leaves the surface.
+    surface_covers_canvas: bool,
     /// The keys of every open `kit::modal`, by the overlay that paints it. A
     /// modal built on the kit registers its Esc here through its own spec,
     /// so it cannot leak Esc to the canvas tool (#511, #513). The list has

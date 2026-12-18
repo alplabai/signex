@@ -29,6 +29,7 @@ impl Signex {
     ) -> Option<Message> {
         let mut overlays = self.open_overlays(None);
         overlays.pane_menu_open = false;
+        overlays.surface_covers_canvas = false;
         overlays.part_menu = self.part_menu_escape_in(window);
         overlays.escape_message()
     }

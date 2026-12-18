@@ -6,8 +6,11 @@
 //! `extension::points::full_window`; the design is docs/EXTENSION_API.md,
 //! "Full-window surfaces".
 
+mod canvas_editors;
 mod view;
 
+#[cfg(test)]
+mod canvas_editors_tests;
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]
@@ -157,6 +160,11 @@ impl Signex {
         if let Some(active) = self.ui_state.full_window.as_mut() {
             active.kind = kind;
             return self.finish_update();
+        }
+        // The in-place editors commit and the canvas menus close (#4039); a
+        // rich note that cannot be applied yet keeps the surface out.
+        if let Err(why) = canvas_editors::settle_canvas_editors(self) {
+            return Task::batch([self.show_notice_toast(why), self.finish_update()]);
         }
         // Menus and a tab drag belong to the area the surface covers.
         self.close_all_context_menus();

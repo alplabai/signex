@@ -114,6 +114,12 @@ impl OpenOverlays {
     /// which is what makes "a new overlay silently has no Esc" a compile
     /// error instead of a bug report.
     pub(super) fn rung(&self, id: OverlayId) -> Option<Message> {
+        // The painter's gate, term for term (`view::overlay_id::extend_overlay`,
+        // docs/DETACHED_MODALS.md): a canvas overlay under a full-window
+        // surface is not painted, so it claims no Esc (#4039).
+        if self.surface_covers_canvas && id.is_canvas_overlay() {
+            return None;
+        }
         match id {
             // ── Pre-blocking block ──────────────────────────────────
             // When a blocking modal is up these five are the ONLY ids
