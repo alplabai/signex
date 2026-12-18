@@ -107,6 +107,11 @@ pub(crate) fn append(folder: &Folder, name: &OsStr, bytes: &[u8]) -> Result<(), 
     if !meta.is_file() {
         return Err(ConfineError::NotAFile);
     }
+    // A second name can be a hard link to a file kept outside the root (the
+    // app's journals refuse one too).
+    if meta.nlink() != 1 {
+        return Err(ConfineError::Link);
+    }
     file.write_all(bytes)
         .and_then(|()| file.sync_data())
         .map_err(ConfineError::from_io)
@@ -244,7 +249,9 @@ pub(crate) fn write(
         reason = "mode_t is u32 on Linux and u16 on macOS"
     )]
     let mode = match stat_at(folder, &target).map_err(ConfineError::from_io)? {
-        Some(stat) => Some(FinalMode::Kept(u32::from(stat.st_mode & 0o7777))),
+        // Permission bits only: setuid, setgid and sticky are never carried
+        // onto bytes this write made.
+        Some(stat) => Some(FinalMode::Kept(u32::from(stat.st_mode & 0o777))),
         None => match default_mode(folder, name, &mut notes) {
             Ok(mode) => Some(FinalMode::Default(mode)),
             Err(cause) => {

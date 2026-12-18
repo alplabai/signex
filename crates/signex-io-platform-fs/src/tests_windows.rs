@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::root::{BEFORE_HOLD, BEFORE_LAND, FAIL_PERMISSION_COPY, TEMP_CREATED};
+use crate::root::{BEFORE_HOLD, BEFORE_LAND, BEFORE_REOPEN, FAIL_PERMISSION_COPY, TEMP_CREATED};
 use crate::tests::{absent, names_in};
 use crate::{ConfineError, Landing, Links, Root};
 
@@ -143,6 +143,42 @@ fn an_idle_sub_root_does_not_block_renaming_its_ancestors() {
 
     renames_are_free(&parent, &project);
     drop(sub);
+}
+
+/// The second open of a reparse point never creates and takes only the
+/// file the first handle opened: another file swapped in at the name is
+/// refused, and a name removed in between is not made again.
+#[test]
+fn a_reopen_takes_only_the_same_file_and_never_creates() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let (a, b) = (dir.path().join("a.jsonl"), dir.path().join("b.jsonl"));
+    std::fs::write(&a, b"a").expect("the file is written");
+    std::fs::write(&b, b"b").expect("the file is written");
+    let mut options = std::fs::OpenOptions::new();
+    options.append(true);
+    let first = || std::fs::File::open(&a).expect("the file opens");
+
+    let (from, to) = (b.clone(), a.clone());
+    BEFORE_REOPEN.with(|slot| {
+        *slot.borrow_mut() = Some(Box::new(move || {
+            std::fs::rename(&from, &to).expect("the rename succeeds");
+        }));
+    });
+    let swapped = crate::imp::reopen_same(first(), &a, &options).map(drop);
+    let gone = a.clone();
+    BEFORE_REOPEN.with(|slot| {
+        *slot.borrow_mut() = Some(Box::new(move || {
+            std::fs::remove_file(&gone).expect("the file is removed");
+        }));
+    });
+    let removed = crate::imp::reopen_same(first(), &a, &options).map(drop);
+
+    assert!(matches!(swapped, Err(ConfineError::Link)), "{swapped:?}");
+    assert!(
+        matches!(removed, Err(ConfineError::NotFound)),
+        "{removed:?}"
+    );
+    assert!(absent(&a), "nothing made at the removed name");
 }
 
 /// Once the file `open_read` returned is dropped, nothing holds the folder.

@@ -367,6 +367,10 @@ thread_local! {
     /// was first checked, so a test can swap the root at that moment.
     pub(crate) static BEFORE_HOLD: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
+    /// Runs once right before a Windows reparse point is opened again, after
+    /// its first handle closed, so a test can swap the name at that moment.
+    pub(crate) static BEFORE_REOPEN: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
     /// Set, the next permission copy to a temporary file (Unix mode,
     /// Windows DACL) fails, so a test can see the replace refused.
     pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<bool> =
@@ -398,6 +402,17 @@ pub(crate) fn permission_copy_fault() -> io::Result<()> {
 pub(crate) fn before_hold() {
     #[cfg(test)]
     BEFORE_HOLD.with(|hook| {
+        if let Some(hook) = hook.borrow_mut().take() {
+            hook();
+        }
+    });
+}
+
+/// The test hook of [`BEFORE_REOPEN`]; nothing outside tests.
+#[cfg_attr(unix, allow(dead_code, reason = "only the Windows reopen calls it"))]
+pub(crate) fn before_reopen() {
+    #[cfg(test)]
+    BEFORE_REOPEN.with(|hook| {
         if let Some(hook) = hook.borrow_mut().take() {
             hook();
         }

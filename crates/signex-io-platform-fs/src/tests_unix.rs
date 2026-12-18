@@ -231,6 +231,31 @@ fn a_replace_keeps_the_mode() {
     assert_eq!(mode & 0o777, 0o640);
 }
 
+/// A replace keeps the permission bits only: a setuid bit on the replaced
+/// file is not carried onto the bytes the write made.
+#[test]
+fn a_replace_does_not_carry_the_setuid_bit() {
+    let scene = Scene::new();
+    std::fs::set_permissions(scene.file(), std::fs::Permissions::from_mode(0o4750))
+        .expect("the mode is set");
+    let before = std::fs::metadata(scene.file())
+        .expect("the file stats")
+        .permissions()
+        .mode();
+    assert_eq!(before & 0o7777, 0o4750, "the setuid bit took");
+
+    scene
+        .root()
+        .write(&scene.file(), b"x", Landing::Replace, Links::Refuse)
+        .expect("written");
+
+    let mode = std::fs::metadata(scene.file())
+        .expect("the file stats")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o7777, 0o750);
+}
+
 /// The modes of the temporary files in `folder` at this moment.
 fn temp_modes(folder: &Path) -> Vec<u32> {
     let entries = std::fs::read_dir(folder)

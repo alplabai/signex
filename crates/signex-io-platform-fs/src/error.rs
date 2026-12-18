@@ -21,7 +21,8 @@ pub enum ConfineError {
     /// of it, through a dangling link, or by the opened folder handle.
     Outside,
     /// A link at the name where the call does not follow one
-    /// ([`crate::Links::Refuse`]), or one swapped in after the check.
+    /// ([`crate::Links::Refuse`]), or one swapped in after the check; for an
+    /// append, also a file with more than one name (a hard link).
     Link,
     /// Something other than a regular file is at the name.
     NotAFile,

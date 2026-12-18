@@ -44,7 +44,7 @@ use std::path::{Path, PathBuf};
 use crate::ConfineError;
 use crate::root::{
     Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
-    permission_copy_fault, temp_created, temp_name,
+    before_reopen, permission_copy_fault, temp_created, temp_name,
 };
 use crate::windows_dacl::Dacl;
 use crate::windows_handle::{
@@ -123,19 +123,22 @@ pub(crate) fn create_folder(folder: &Folder, name: &OsStr) -> Result<Folder, Con
 }
 
 /// Append `bytes` to `name` in `folder`, created when missing (the folder's
-/// inherited DACL), never through a link, and sync them.
+/// inherited DACL), never through a link or to a file with another link,
+/// and sync them. Only the first open, of the name itself
+/// (`FILE_FLAG_OPEN_REPARSE_POINT`), may create, and it creates in the held
+/// folder, which cannot be renamed while held; that handle is checked to lie
+/// in the folder before anything else happens.
 pub(crate) fn append(folder: &Folder, name: &OsStr, bytes: &[u8]) -> Result<(), ConfineError> {
     let path = folder.path.join(name);
-    let open = |flags| {
-        OpenOptions::new()
-            .append(true)
-            .create(true)
-            .share_mode(FILE_SHARE_READ)
-            .custom_flags(flags)
-            .open(&path)
-            .map_err(ConfineError::from_io)
-    };
-    let itself = open(OPEN_REPARSE_POINT)?;
+    let mut options = OpenOptions::new();
+    options.append(true).share_mode(FILE_SHARE_READ);
+    let itself = options
+        .clone()
+        .create(true)
+        .custom_flags(OPEN_REPARSE_POINT)
+        .open(&path)
+        .map_err(ConfineError::from_io)?;
+    require_in(folder, &itself)?;
     let (attributes, tag) = attribute_tag(&itself).map_err(ConfineError::from_io)?;
     if reparse_is_a_link(attributes, tag) {
         return Err(ConfineError::Link);
@@ -144,17 +147,51 @@ pub(crate) fn append(folder: &Folder, name: &OsStr, bytes: &[u8]) -> Result<(), 
         return Err(ConfineError::NotAFile);
     }
     // Another reparse point (a cloud-file placeholder) is opened again so the
-    // system serves it, as `open_file` does; the final-path check decides.
+    // system serves it, as `open_file` does: never created, and only the file
+    // the first handle opened.
     let mut file = if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
         itself
     } else {
-        drop(itself);
-        open(0)?
+        reopen_same(itself, &path, &options)?
     };
     require_in(folder, &file)?;
+    require_one_link(&file)?;
     file.write_all(bytes)
         .and_then(|()| file.sync_data())
         .map_err(ConfineError::from_io)
+}
+
+/// Open `path` again with `options`, which never create (`OPEN_EXISTING`),
+/// once `first` is closed, and refuse what opens unless it is the file
+/// `first` was (same volume serial and file id): a name swapped in between
+/// is refused, and nothing is made where it points.
+pub(crate) fn reopen_same(
+    first: File,
+    path: &Path,
+    options: &OpenOptions,
+) -> Result<File, ConfineError> {
+    let was = file_id(&first).map_err(ConfineError::from_io)?;
+    drop(first);
+    before_reopen();
+    let again = options.open(path).map_err(ConfineError::from_io)?;
+    if file_id(&again).map_err(ConfineError::from_io)? == was {
+        Ok(again)
+    } else {
+        Err(ConfineError::Link)
+    }
+}
+
+/// Refuse a file with more than one name: a hard link can name a file kept
+/// outside the root (as the app's journals refuse one).
+fn require_one_link(file: &File) -> Result<(), ConfineError> {
+    let links = information(file)
+        .map_err(ConfineError::from_io)?
+        .nNumberOfLinks;
+    if links == 1 {
+        Ok(())
+    } else {
+        Err(ConfineError::Link)
+    }
 }
 
 /// Rename `from`'s name to `to`'s while both folders are held, so neither
@@ -246,12 +283,15 @@ pub(crate) fn open_folder(root: &Root, folder: &Path) -> Result<Folder, ConfineE
 /// Open `name` in `folder` to read, never through a link. Only a name
 /// surrogate (a symbolic link, a junction) is a link: another reparse point
 /// (a cloud-file placeholder, a deduplicated file) is opened again without
-/// `FILE_FLAG_OPEN_REPARSE_POINT`, so the system serves its bytes, and the
-/// final-path check on that second handle decides.
+/// `FILE_FLAG_OPEN_REPARSE_POINT`, so the system serves its bytes; that
+/// second open must find the same file, and the final-path check on it
+/// decides.
 pub(crate) fn open_file(folder: &Folder, name: &OsStr) -> Result<File, ConfineError> {
     let path = folder.path.join(name);
-    let itself = OpenOptions::new()
-        .read(true)
+    let mut options = OpenOptions::new();
+    options.read(true);
+    let itself = options
+        .clone()
         .custom_flags(OPEN_REPARSE_POINT)
         .open(&path)
         .map_err(ConfineError::from_io)?;
@@ -262,18 +302,7 @@ pub(crate) fn open_file(folder: &Folder, name: &OsStr) -> Result<File, ConfineEr
     let file = if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
         itself
     } else {
-        drop(itself);
-        let served = OpenOptions::new()
-            .read(true)
-            .open(&path)
-            .map_err(ConfineError::from_io)?;
-        let attributes = information(&served)
-            .map_err(ConfineError::from_io)?
-            .dwFileAttributes;
-        if attributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
-            return Err(ConfineError::Link);
-        }
-        served
+        reopen_same(itself, &path, &options)?
     };
     require_in(folder, &file)?;
     Ok(file)

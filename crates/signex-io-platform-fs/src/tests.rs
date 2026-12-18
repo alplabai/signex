@@ -321,6 +321,24 @@ fn an_append_outside_or_into_a_missing_folder_is_refused() {
     assert!(absent(&outside.path().join("j.jsonl")));
 }
 
+/// A file with a second name, a hard link to a file outside the root, is
+/// not appended to (as the app's journals refuse one).
+#[test]
+fn an_append_refuses_a_hard_linked_file() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let outside = tempfile::tempdir().expect("a temp folder");
+    let kept = outside.path().join("kept.jsonl");
+    std::fs::write(&kept, b"kept").expect("the file is written");
+    let journal = dir.path().join("j.jsonl");
+    std::fs::hard_link(&kept, &journal).expect("the hard link is made");
+    let root = root(&dir);
+
+    let appended = root.append(&journal, b"planted");
+
+    assert!(matches!(appended, Err(ConfineError::Link)), "{appended:?}");
+    assert_eq!(std::fs::read(&kept).expect("reads"), b"kept");
+}
+
 #[test]
 fn a_rename_inside_moves_the_file_and_replaces_one_there() {
     let dir = tempfile::tempdir().expect("a temp folder");
