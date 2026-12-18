@@ -740,7 +740,8 @@ place_component library=<id or path> part=<row id or part number> at=x,y
 
 - `library` names an open library by its id or by the path of its `.snxlib`
   file or folder; a relative path is read from the sheet's project folder (a
-  loose sheet's folder), and paths are compared with `..` folded and the
+  loose sheet's folder), or, in a headless run without `document`, from the
+  run's own project. Paths are compared with `..` folded and the
   project's case rule, without looking at the disk. A project's libraries open
   with the project (`open_document`
   of the `.snxprj`), and the bundled stock library opens with the app; a
@@ -1571,8 +1572,10 @@ smart_paste [at=x,y] [delta=dx,dy] [copies=n] [designators=next_free|keep_if_fre
   sits `k` steps from `at`.
 - `designators`, `nets`, `net_pattern` and `net_start` are the dialog's
   Designators and Net names choices, with its defaults (`next_free`,
-  `rewrite`, `${Net}_${n}`, `2`). Power nets are never rewritten: the names of
-  the copy's power ports and power labels, and of the target sheet's (#4046).
+  `rewrite`, `${Net}_${n}`, `2`). Power nets are never rewritten: a net label,
+  Port or power label keeps its name when a power port or power label of the
+  copy or of the target sheet has it (#4046). A sheet entry of that name joins
+  no port by name, so it is rewritten.
 
 The project's closed sheets are read off the UI thread first, for their
 designators and net names. As in the dialog, a rewritten net name the project
@@ -1581,7 +1584,8 @@ rewritten, refuses the paste and names it; nothing is placed. The answer is
 `{"document", "at", "copies", "delta", "items", "designators", "nets"}`:
 each copied designator with what each copy is called (`{"from", "to"}`),
 and each copied net with its names after the paste (`"after"`: a list,
-`"joins"` when kept, `"power"` for a power net). Without operands a
+`"joins"` when kept, `"power"` for a power net). A name on both a kept label
+and a rewritten sheet entry has two rows. Without operands a
 headless `smart_paste` keeps its offset paste beside the sheet's content
 (Edit ▸ Paste Special in [MENU_BAR.md](MENU_BAR.md)). An edit list does not
 carry `smart_paste`: the copy it pastes is the person's.
