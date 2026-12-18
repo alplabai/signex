@@ -710,6 +710,26 @@ them instead of a clippy run. The adapter-name check reads `signex_io_<x>`
 tokens as syntax; a role rule on the facts (`callee_role = "adapter"` from a
 non-configurator module) states it by type (#3531).
 
+## Pure forwarders
+
+**Counting rule** (*decided 2026-12-18*, Hakan, #4050). A pure forwarder is
+transparent. It is a method of an inherent `impl Signex` whose whole body is
+`name(self, ..)`, `name` being its own name, in the forwarder shape of
+`scripts/check_signex_impl_bodies.sh`. Its one call must land by type on an
+IO function other than itself. A call of such a method then counts as a
+`helper` call of that IO function. Its own call is a `link`: the edit rule
+watches it (see "Rules"), but no total counts it. So moving an IO method's
+body into a free fn behind a forwarder (#3969) keeps the totals and every
+watched call. A new caller of the method still grows the total and is an
+edited line. A forwarder whose fn holds no IO adds nothing. Calls are keyed
+by the callee's place, never its name, so two fns of one name stay apart.
+
+**Limits.** A method that forwards under another name, to another
+forwarder, or with more than one call is not transparent; its callers are
+not counted. A new forwarder line under another name is still an edit
+(`forwarder_new_method_name_fails`).
+Controls: `pure_forwarder_*`, `forwarder_to_plain_fn_passes`.
+
 ## The UI-free state ratchet
 
 `scripts/check_uifree_state.sh` keeps core-bound state UI-free before its

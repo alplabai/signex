@@ -15,7 +15,8 @@
 # call counts when it statically lands on an IO impl; a `dyn` or generic call
 # is a port call and counts only when the trait method's own default body is
 # IO, never by its impls (ADR-0006). Missing facts, or facts of another tree,
-# stop the census; it never falls back to names.
+# stop the census; it never falls back to names. A pure `impl Signex`
+# forwarder is transparent (#4050): its calls count as calls of its IO fn.
 # How to read and shrink the baseline: docs/architecture/io-census.md.
 #
 # The gated baseline, scripts/io-census-baseline.txt, holds totals:
