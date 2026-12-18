@@ -3623,14 +3623,16 @@ holds them: no file is read and no library server is reached. `library`
 names it as `place_component` does (its id, or the path of its `.snxlib`).
 A relative path, such as the one the project file lists, is read against the
 folder of the project `document` names (a sheet's project, or the project
-itself); without `document`, against the edited sheet's project, or, before
-any sheet is opened, the only open project (#4048). A path that names no open
-library is refused saying whether that project declares it. The run's scope
-comes first: a `document` outside the run's folders is refused before any
-library is looked up, a project whose file is outside them is never read
-against, and the refusal is then only "library `X` is not open". On the agent
-channel the base is the request's scoping project alone (see
-[AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
+itself), or the folder of a loose sheet it names; without `document`, against
+the edited sheet's project (a loose sheet's own folder), or, before any sheet
+is opened, the only open project (#4048). The library row commands below take
+no `document`, so they read a relative path the second way. A path that names
+no open library is refused saying whether that project declares it. The
+run's scope comes first: a headless run reads against the project it was
+started on alone, so a path read against any other project it opened is
+refused with only "library `X` is not open", and nothing of that project is
+looked up or told. On the agent channel the base is the request's scoping
+project alone (see [AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 Without `part` or `text` every row is listed, table by table in name order;
 `part` narrows the answer to the row with that id or the one row with that
 part number (internal or manufacturer), and `text` to the rows whose part

@@ -585,20 +585,14 @@ fn the_window_path_answers_as_a_headless_run_does() {
 fn the_runner_can_ask_which_file_a_library_write_lands_in() {
     let dir = tempfile::tempdir().unwrap();
     let (app, root, id) = mounted(&dir, false);
-    let anywhere = |_: &Path| true;
     assert_eq!(
-        app.library_path(&id.to_string(), None, &anywhere)
-            .expect("named by id"),
+        app.library_path(&id.to_string()).expect("named by id"),
         root
     );
     let by_path = root.display().to_string();
-    assert_eq!(
-        app.library_path(&by_path, None, &anywhere)
-            .expect("named by path"),
-        root
-    );
+    assert_eq!(app.library_path(&by_path).expect("named by path"), root);
     let reason = app
-        .library_path(&Uuid::now_v7().to_string(), None, &anywhere)
+        .library_path(&Uuid::now_v7().to_string())
         .expect_err("not open");
     assert!(reason.contains("is not open"), "{reason}");
 }
