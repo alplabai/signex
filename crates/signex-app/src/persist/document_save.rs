@@ -468,7 +468,9 @@ pub struct DocumentSaves {
     /// Saves asked for while their file's write was running, per ledger
     /// key: one follow-up per asking spelling (a sibling spelling may be a
     /// different file with its own editor), run when the write completes.
-    follow_ups: HashMap<String, Vec<FollowUp>>,
+    /// Each is (spelling, generation, whether an agent asked): a
+    /// [`FollowUp`] once taken.
+    follow_ups: HashMap<String, Vec<(PathBuf, u64, bool)>>,
     /// Spellings whose snapshot was skipped as superseded, per ledger key,
     /// until the last write under the key reports back.
     superseded: HashMap<String, Vec<PathBuf>>,
@@ -628,7 +630,7 @@ impl DocumentSaves {
     pub fn record_paths(&self) -> impl Iterator<Item = &Path> {
         self.failures
             .keys()
-            .chain(self.follow_ups.values().flatten().map(|ask| &ask.path))
+            .chain(self.follow_ups.values().flatten().map(|(path, ..)| path))
             .chain(self.baselines.keys())
             .chain(self.real_paths.keys())
             .map(PathBuf::as_path)
@@ -724,20 +726,16 @@ impl DocumentSaves {
         agent_asked: bool,
     ) -> bool {
         let asked = self.follow_ups.entry(order_key(&path)).or_default();
-        match asked.iter_mut().find(|ask| ask.path == path) {
-            Some(queued) => {
-                let was_agent = queued.agent_asked;
-                queued.agent_asked |= agent_asked;
-                let changed = queued.generation != generation || was_agent != queued.agent_asked;
-                queued.generation = generation;
+        match asked.iter_mut().find(|(asking, ..)| *asking == path) {
+            Some((_, queued, by_agent)) => {
+                let was_agent = *by_agent;
+                *by_agent |= agent_asked;
+                let changed = *queued != generation || was_agent != *by_agent;
+                *queued = generation;
                 changed
             }
             None => {
-                asked.push(FollowUp {
-                    path,
-                    generation,
-                    agent_asked,
-                });
+                asked.push((path, generation, agent_asked));
                 true
             }
         }
@@ -753,7 +751,14 @@ impl DocumentSaves {
 
     /// [`Self::take_follow_ups`] with whether an agent asked each one.
     pub fn take_asked_follow_ups(&mut self, path: &Path) -> Vec<FollowUp> {
-        self.follow_ups.remove(&order_key(path)).unwrap_or_default()
+        let asked = self.follow_ups.remove(&order_key(path)).unwrap_or_default();
+        (asked.into_iter())
+            .map(|(path, generation, agent_asked)| FollowUp {
+                path,
+                generation,
+                agent_asked,
+            })
+            .collect()
     }
 
     /// Drop the follow-up queued by exactly `path` (a synchronous save
@@ -761,7 +766,7 @@ impl DocumentSaves {
     pub fn discard_follow_up(&mut self, path: &Path) {
         let key = order_key(path);
         if let Some(asked) = self.follow_ups.get_mut(&key) {
-            asked.retain(|ask| ask.path != path);
+            asked.retain(|(asking, ..)| asking != path);
             if asked.is_empty() {
                 self.follow_ups.remove(&key);
             }
@@ -773,7 +778,7 @@ impl DocumentSaves {
     pub fn forget_where(&mut self, gone: impl Fn(&Path) -> bool) {
         self.failures.retain(|path, _| !gone(path));
         for asked in self.follow_ups.values_mut() {
-            asked.retain(|ask| !gone(&ask.path));
+            asked.retain(|(path, ..)| !gone(path));
         }
         self.follow_ups.retain(|_, asked| !asked.is_empty());
     }
