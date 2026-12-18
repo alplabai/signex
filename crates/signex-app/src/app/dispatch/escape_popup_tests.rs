@@ -97,11 +97,11 @@ fn plain() -> Signex {
     Signex::new().0
 }
 
-fn footprint(app: &Signex, path: &PathBuf) -> &crate::app::FootprintDocument {
+fn footprint<'a>(app: &'a Signex, path: &PathBuf) -> &'a crate::app::FootprintDocument {
     &app.document_state.footprint_editors[path]
 }
 
-fn symbol(app: &Signex, path: &PathBuf) -> &crate::app::SymbolDocument {
+fn symbol<'a>(app: &'a Signex, path: &PathBuf) -> &'a crate::app::SymbolDocument {
     &app.document_state.symbol_editors[path]
 }
 

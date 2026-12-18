@@ -7,7 +7,7 @@ use signex_widgets::text;
 
 use super::item_sizes::ARROW_W;
 use super::items::ITEM_W;
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 use crate::extension::{
     Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarItemShape, TitleBarView,
     ViewContext,
