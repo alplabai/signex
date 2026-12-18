@@ -183,6 +183,11 @@ pub struct Signex {
     /// app's own transports stamp on their requests. Adapter state; the core
     /// only sees the subjects stamped with it.
     pub(crate) configured_person: signex_io::ActorId,
+    /// The driven ports the configurator installed, which this shell's
+    /// effect runner hands to each `perform`; `None` in an app no
+    /// configurator set up (a unit test). Never core state.
+    pub(crate) effect_ports:
+        Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
