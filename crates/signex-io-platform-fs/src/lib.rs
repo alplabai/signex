@@ -75,3 +75,16 @@ pub(crate) fn keeps_file_ids(flags: u32, id: &[u8; 16]) -> bool {
     const OPEN_BY_FILE_ID: u32 = 0x0100_0000;
     flags & OPEN_BY_FILE_ID != 0 && *id != [0; 16] && *id != [0xFF; 16]
 }
+
+/// Whether the Windows error `code` from a hard link means the volume makes
+/// no hard links (FAT and exFAT answer `ERROR_INVALID_FUNCTION`, some
+/// redirectors `ERROR_NOT_SUPPORTED` or `ERROR_CALL_NOT_IMPLEMENTED`;
+/// `ERROR_NOT_SAME_DEVICE` a link across volumes). Only these fall back to
+/// the claim, as on Unix; any other error fails the write.
+#[cfg(any(windows, test))]
+pub(crate) fn makes_no_hard_links(code: i32) -> bool {
+    /// `ERROR_INVALID_FUNCTION`, `ERROR_NOT_SAME_DEVICE`,
+    /// `ERROR_NOT_SUPPORTED`, `ERROR_CALL_NOT_IMPLEMENTED`.
+    const NO_HARD_LINKS: [i32; 4] = [1, 17, 50, 120];
+    NO_HARD_LINKS.contains(&code)
+}

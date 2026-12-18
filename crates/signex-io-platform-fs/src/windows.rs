@@ -53,7 +53,7 @@ use crate::windows_handle::{
     move_no_replace, volume_flags,
 };
 use crate::{ConfineError, RenameLanding};
-use crate::{keeps_file_ids, reparse_is_a_link};
+use crate::{keeps_file_ids, makes_no_hard_links, reparse_is_a_link};
 
 /// An opened folder that was found inside the root, held while it is used.
 pub(crate) struct Folder {
@@ -457,8 +457,8 @@ fn link_new(
         Ok(()) => return Ok(()),
         Err(error) => error,
     };
-    if error.kind() == io::ErrorKind::AlreadyExists {
-        return Err(ConfineError::AlreadyExists);
+    if !error.raw_os_error().is_some_and(makes_no_hard_links) {
+        return Err(ConfineError::from_io(error));
     }
     let claim = OpenOptions::new()
         .write(true)

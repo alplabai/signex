@@ -4,7 +4,10 @@
 
 use std::path::Path;
 
-use super::{ConfineError, Landing, Links, RenameLanding, Root, keeps_file_ids, reparse_is_a_link};
+use super::{
+    ConfineError, Landing, Links, RenameLanding, Root, keeps_file_ids, makes_no_hard_links,
+    reparse_is_a_link,
+};
 
 /// Nothing is at `path`, a link there counted as something: one
 /// `symlink_metadata`, which neither follows a link nor hides an error
@@ -181,6 +184,21 @@ fn only_a_volume_with_stable_file_ids_binds_a_root() {
     assert!(!keeps_file_ids(NTFS_REST, &id), "FAT, exFAT");
     assert!(!keeps_file_ids(OPEN_BY_FILE_ID, &[0; 16]));
     assert!(!keeps_file_ids(OPEN_BY_FILE_ID, &[0xFF; 16]));
+}
+
+/// On Windows only the errors that mean the volume makes no hard links fall
+/// back to claiming the name with an empty file; any other error (access
+/// denied, a sharing violation, a full disk, the name taken) fails the write.
+#[test]
+fn only_a_volume_without_hard_links_falls_back_to_the_claim() {
+    // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED: no hard links there.
+    assert!(makes_no_hard_links(1));
+    assert!(makes_no_hard_links(50));
+    // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_DISK_FULL,
+    // ERROR_ALREADY_EXISTS.
+    for other in [5, 32, 112, 183] {
+        assert!(!makes_no_hard_links(other), "{other}");
+    }
 }
 
 #[test]
