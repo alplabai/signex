@@ -3,12 +3,20 @@
 //! B7; ADR-0006 H6, port table).
 
 use std::path::Path;
+use std::time::Instant;
 
-use signex_commands::admission::{ConfineReach, Subject};
-use signex_io::{BindEpoch, BindOutcome, BindRefusal, StoreKey};
+use iced::Task;
+use signex_commands::admission::ScopeTarget;
+use signex_commands::capability::Capability;
+use signex_io::{
+    BindEpoch, BindOutcome, BindRefusal, DocumentWrite, Expect, Failure, StoreKey, VersionToken,
+    WriteOutcome,
+};
 
-use super::root_binding::{folder_key, refused_message};
-use crate::app::{LoadedProject, ProjectId, Signex};
+use super::root_binding::{folder_key, refused_message, run_effect};
+use crate::app::core::ports::admission::{Action, BindCompletion};
+use crate::app::core::ports::effect::{Effect, EffectResult, Issued};
+use crate::app::{LoadedProject, Message, ProjectId, Signex};
 use crate::configure::native::native_ports;
 use crate::configure::{MissingPort, PortSet, RequiredPort};
 use crate::task_driver::TaskDriver;
@@ -77,6 +85,13 @@ fn a_project_folder_is_bound_at_open_and_released_at_close() {
 
     assert_eq!(bound_root(&app, project), folder_key(dir.path()));
     assert!(app.document_state.admission.roots().epoch() > BindEpoch::NONE);
+    assert!(is_written(&save_into(
+        &app,
+        project,
+        dir.path(),
+        "a.snxsch"
+    )));
+    let admitted_before = issue_save(&app, project, dir.path(), "b.snxsch");
 
     let release = app
         .release_project_root(project)
@@ -86,6 +101,13 @@ fn a_project_folder_is_bound_at_open_and_released_at_close() {
         .expect("the release settles");
     assert_eq!(bound_root(&app, project), None);
     assert!(app.release_project_root(project).is_none(), "released once");
+    // The store let the folder go: a save admitted before the close lands
+    // nowhere.
+    assert_eq!(
+        perform_write(&app, admitted_before),
+        WriteOutcome::Failed(Failure::RefusedReference)
+    );
+    assert!(!dir.path().join("b.snxsch").exists());
 }
 
 /// An authorised rename of the project folder moves its root, at a newer
@@ -102,11 +124,39 @@ fn a_renamed_project_folder_is_rebound() {
     let first = app.document_state.admission.roots().epoch();
 
     std::fs::rename(&old, &new).expect("the rename succeeds");
+    // The rename handler moves the project before it rebinds its root.
+    for loaded in &mut app.document_state.projects {
+        if loaded.id == project {
+            loaded.path = new.join("p.snxprj");
+        }
+    }
     let rebind = app.rebind_project_root(project, &new);
     TaskDriver::new().settle(&mut app, rebind).expect("rebound");
 
     assert_eq!(bound_root(&app, project), folder_key(&new));
     assert!(app.document_state.admission.roots().epoch() > first);
+}
+
+/// A bind that lands after its project's folder moved is released, and the
+/// folder the project is in now is bound instead.
+#[test]
+fn a_bind_that_lands_after_the_folder_moved_binds_the_new_folder() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (old, new) = (base.path().join("old"), base.path().join("new"));
+    std::fs::create_dir(&old).expect("the folder is made");
+    std::fs::create_dir(&new).expect("the folder is made");
+    let mut app = configured();
+    let project = loaded(&mut app, &old);
+    let late = app.bind_project_root(project, &old);
+    for loaded in &mut app.document_state.projects {
+        if loaded.id == project {
+            loaded.path = new.join("p.snxprj");
+        }
+    }
+
+    TaskDriver::new().settle(&mut app, late).expect("settles");
+
+    assert_eq!(bound_root(&app, project), folder_key(&new));
 }
 
 /// A bind that lands after its project closed is not recorded.
@@ -152,11 +202,9 @@ fn a_volume_without_stable_identity_points_at_a_local_copy() {
 
     let mut app = configured();
     let project = loaded(&mut app, Path::new("/share"));
-    let after = app.handle_root_bound(
-        project,
-        root,
-        Ok(BindOutcome::Refused(BindRefusal::NoStableIdentity)),
-    );
+    let refused =
+        BindCompletion::for_tests(root, BindOutcome::Refused(BindRefusal::NoStableIdentity));
+    let after = app.handle_root_bound(project, Ok(refused));
     TaskDriver::new()
         .settle(&mut app, after)
         .expect("nothing follows a refusal");
@@ -201,33 +249,169 @@ fn an_unconfigured_app_binds_nothing() {
     assert!(app.bind_run_roots(dir.path(), &[]).is_err());
 }
 
+/// Write `name` under `dir` through the installed ports, as a person's
+/// `save` command on `project` admitted now: the store's answer.
+fn save_into(app: &Signex, project: ProjectId, dir: &Path, name: &str) -> WriteOutcome {
+    perform_write(app, issue_save(app, project, dir, name))
+}
+
+/// The store's answer to `issued`, performed now.
+fn perform_write(app: &Signex, issued: Issued) -> WriteOutcome {
+    match futures::executor::block_on(run_effect(app.effect_ports.clone(), issued)) {
+        Ok(EffectResult::WriteDocument(outcome)) => outcome,
+        Ok(_) => panic!("the store answered something else"),
+        Err(why) => panic!("the write did not run: {why}"),
+    }
+}
+
+/// A person's save of `name` under `dir` on `project`, admitted now.
+fn issue_save(app: &Signex, project: ProjectId, dir: &Path, name: &str) -> Issued {
+    let row = Action::Row {
+        capability: Some(Capability::Save),
+        session_wide: false,
+    };
+    let admitted = app
+        .document_state
+        .admission
+        .admit(
+            &app.window_subject(),
+            &row,
+            None,
+            Some(project),
+            ScopeTarget::ProjectReference,
+        )
+        .expect("a person's save is admitted");
+    let key = folder_key(dir)
+        .and_then(|root| root.join(name).ok())
+        .expect("a key");
+    let write = DocumentWrite {
+        key,
+        bytes: b"x".to_vec(),
+        expect: Expect::VersionOrAbsent(VersionToken::new(*b"none")),
+        deadline: Instant::now(),
+    };
+    Effect::WriteDocument(write)
+        .issue(&admitted)
+        .expect("a save row issues a write")
+}
+
+fn settle(app: &mut Signex, task: Task<Message>) {
+    TaskDriver::new()
+        .settle(app, task)
+        .expect("the task settles");
+}
+
+fn is_written(outcome: &WriteOutcome) -> bool {
+    matches!(outcome, WriteOutcome::Written { .. })
+}
+
+/// Two projects in one folder each hold its root: closing one leaves the
+/// other's saves landing.
+#[test]
+fn closing_one_of_two_projects_in_a_folder_keeps_the_others_root() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = configured();
+    let first = loaded(&mut app, dir.path());
+    let second = loaded(&mut app, dir.path());
+    let bind = app.bind_project_root(first, dir.path());
+    settle(&mut app, bind);
+    let bind = app.bind_project_root(second, dir.path());
+    settle(&mut app, bind);
+
+    app.document_state.projects.retain(|p| p.id != first);
+    let release = app
+        .release_project_root(first)
+        .expect("a bound root releases");
+    settle(&mut app, release);
+
+    assert!(is_written(&save_into(&app, second, dir.path(), "a.snxsch")));
+}
+
+/// A bind that lands after its project closed and the folder was opened
+/// again is released alone: the reopened project's saves still land.
+#[test]
+fn a_stale_bind_after_a_reopen_leaves_the_new_bind_held() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = configured();
+    let closed = loaded(&mut app, dir.path());
+    let late = app.bind_project_root(closed, dir.path());
+    app.document_state.projects.retain(|p| p.id != closed);
+    let reopened = loaded(&mut app, dir.path());
+    let bind = app.bind_project_root(reopened, dir.path());
+    settle(&mut app, bind);
+
+    settle(&mut app, late);
+
+    assert_eq!(bound_root(&app, closed), None);
+    assert!(is_written(&save_into(
+        &app,
+        reopened,
+        dir.path(),
+        "a.snxsch"
+    )));
+}
+
 /// The configurator entry Pro uses (`run_configured`) cannot get past the
 /// security checks: a set without a required port refuses the launch, and
-/// installing ports changes neither admission nor the confine rule.
+/// through the ports `configure_ports` installed an agent can neither
+/// issue a root effect with its command stamp nor get a root grant, so the
+/// person's root stays held and the person's save still lands.
 #[test]
 fn the_configured_entry_cannot_bypass_the_security_checks() {
     assert_eq!(
         crate::launch::installed_ports(PortSet::default()).err(),
         Some(MissingPort(RequiredPort::DocumentStore))
     );
-
     let (unconfigured, _boot) = Signex::new();
-    let app = configured();
-    let agent = app.agent_subject();
-    let reach =
-        |app: &Signex, subject: &Subject| app.document_state.admission.confine().reach(subject);
-    assert_eq!(reach(&app, &agent), ConfineReach::ProjectRoot);
-    assert_eq!(reach(&app, &agent), reach(&unconfigured, &agent));
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = configured();
     assert_eq!(
         app.document_state.admission.confine(),
-        unconfigured.document_state.admission.confine()
+        unconfigured.document_state.admission.confine(),
+        "installing ports leaves the confine rule as it was"
     );
-    // An agent binds no root, ports or not.
-    let root = StoreKey::root("/").expect("a key");
-    assert!(
-        app.document_state
-            .admission
-            .admit_bind(&agent, root)
-            .is_err()
-    );
+    let project = loaded(&mut app, dir.path());
+    let bind = app.bind_project_root(project, dir.path());
+    settle(&mut app, bind);
+    let root = bound_root(&app, project).expect("bound");
+
+    let agent = app.agent_subject();
+    let row = Action::Row {
+        capability: Some(Capability::Read),
+        session_wide: false,
+    };
+    let agents = app
+        .document_state
+        .admission
+        .admit(
+            &agent,
+            &row,
+            None,
+            Some(project),
+            ScopeTarget::ProjectReference,
+        )
+        .expect("an agent's read is admitted");
+    for effect in [
+        Effect::ReleaseRoot(root.clone()),
+        Effect::BindRoot(root.clone()),
+        Effect::RebindRoot {
+            from: root.clone(),
+            to: root.clone(),
+        },
+    ] {
+        assert!(
+            effect.issue(&agents).is_err(),
+            "an agent's stamp acts on no root"
+        );
+    }
+    let admission = &app.document_state.admission;
+    assert!(admission.issue_bind(&agent, root.clone()).is_err());
+    assert!(admission.issue_rebind(&agent, project, root).is_err());
+
+    assert!(is_written(&save_into(
+        &app,
+        project,
+        dir.path(),
+        "a.snxsch"
+    )));
 }

@@ -8,8 +8,10 @@
 //! the monotonicity test pin the decision over its closed fact space.
 
 mod admitted;
+mod bind_completion;
 mod bound_roots;
 mod consent;
+mod root_grants;
 mod stamp;
 mod tickets;
 
@@ -23,8 +25,12 @@ use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdic
 use signex_io::OriginClass;
 
 pub use admitted::Admitted;
-pub(crate) use bound_roots::{BoundRoots, Recorded};
+pub(crate) use admitted::Purpose;
+pub(crate) use bind_completion::BindCompletion;
+pub(crate) use bound_roots::BoundRoots;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
+pub(crate) use root_grants::BindRecorded;
+pub(crate) use stamp::NotAdmitted;
 pub(crate) use tickets::ConsentTickets;
 
 /// What admission holds for one core instance.

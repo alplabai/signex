@@ -22,7 +22,7 @@ struct Binding {
 
 /// What a bind's completion did to the bindings.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Recorded {
+pub(super) enum Recorded {
     /// The root is the project's binding now.
     Bound,
     /// The project closed, or a newer bind of it landed first, while this
@@ -30,7 +30,8 @@ pub(crate) enum Recorded {
     Stale,
 }
 
-/// The bound roots of one core instance.
+/// The bound roots of one core instance. Read by the crate; changed only by
+/// admission, from the completions `perform` hands back.
 #[derive(Debug, Default)]
 pub(crate) struct BoundRoots {
     newest: BindEpoch,
@@ -52,9 +53,16 @@ impl BoundRoots {
         self.projects.get(&project).map(|binding| &binding.root)
     }
 
+    /// The root bound for `project` and the epoch of that bind.
+    pub(super) fn project_binding(&self, project: ProjectId) -> Option<(&StoreKey, BindEpoch)> {
+        self.projects
+            .get(&project)
+            .map(|binding| (&binding.root, binding.epoch))
+    }
+
     /// A bind of `root` for `project` completed at `epoch`. Recorded only
     /// while `is_open` and when no newer bind of the project landed.
-    pub(crate) fn project_bound(
+    pub(super) fn project_bound(
         &mut self,
         project: ProjectId,
         root: StoreKey,
@@ -73,9 +81,12 @@ impl BoundRoots {
         Recorded::Bound
     }
 
-    /// `project` closed: its binding goes, and the root to release with it.
-    pub(crate) fn project_closed(&mut self, project: ProjectId) -> Option<StoreKey> {
-        self.projects.remove(&project).map(|binding| binding.root)
+    /// `project` closed: its binding goes, and the root to release with it
+    /// and the epoch of its bind.
+    pub(super) fn project_closed(&mut self, project: ProjectId) -> Option<(StoreKey, BindEpoch)> {
+        self.projects
+            .remove(&project)
+            .map(|binding| (binding.root, binding.epoch))
     }
 
     /// The folder of a document in no project, bound at its trusted open.
@@ -83,13 +94,13 @@ impl BoundRoots {
         not(test),
         expect(dead_code, reason = "a loose document's open binds its folder in S2")
     )]
-    pub(crate) fn loose_bound(&mut self, root: StoreKey, epoch: BindEpoch) {
+    pub(super) fn loose_bound(&mut self, root: StoreKey, epoch: BindEpoch) {
         self.learn(epoch);
         self.loose.insert(root, epoch);
     }
 
     /// A run's folder and its allowed roots, bound at its start.
-    pub(crate) fn run_bound(
+    pub(super) fn run_bound(
         &mut self,
         run_folder: StoreKey,
         allow: impl IntoIterator<Item = StoreKey>,

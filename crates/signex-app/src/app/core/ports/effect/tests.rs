@@ -13,7 +13,7 @@ use super::{
     Effect, EffectResult, InstalledPorts, MissingPort, PortSet, RequiredPort, SAVE_OVERDUE_AFTER,
     perform, save_deadline,
 };
-use crate::app::core::ports::admission::Admitted;
+use crate::app::core::ports::admission::{Admitted, BindCompletion};
 
 /// A root store that binds every root at epoch 1 and records nothing.
 struct AnyRoots;
@@ -153,7 +153,7 @@ enum Seen {
     Unsupported,
     Probe(u32),
     Write(WriteOutcome),
-    Bound(BindOutcome),
+    Bound(BindCompletion),
     Released(bool),
     Lost,
 }
@@ -245,20 +245,64 @@ fn a_set_without_a_required_port_is_refused_at_install() {
     assert!(InstalledPorts::install(PortSet::default()).is_err());
 }
 
-/// The root binds go to the installed root store with the stamped scope.
+/// Run `effect` under a person's root-lifecycle stamp.
+fn run_root_effect(ports: &InstalledPorts, effect: Effect) -> Vec<Seen> {
+    let log = SeenLog::default();
+    let stamp = Admitted::root_lifecycle_for_tests(test_scope());
+    let issued = effect.issue(&stamp).expect("a root grant issues it");
+    perform(ports, issued, recording_reply(&log));
+    seen(&log)
+}
+
+/// The root binds go to the installed root store with the stamped scope,
+/// and the bind's answer comes back as `perform`'s completion for its root.
 #[test]
 fn a_root_bind_and_release_complete_with_the_root_stores_answer() {
     let ports = probe_ports(None);
     let root = StoreKey::root("/").expect("a root");
-    let bound = run(&ports, Effect::BindRoot(root.clone()), Capability::Read);
-    assert_eq!(
-        bound,
-        [Seen::Bound(BindOutcome::Bound {
-            epoch: BindEpoch::new(1)
-        })]
+    let bound = run_root_effect(&ports, Effect::BindRoot(root.clone()));
+    let completion = BindCompletion::for_tests(
+        root.clone(),
+        BindOutcome::Bound {
+            epoch: BindEpoch::new(1),
+        },
     );
-    let released = run(&ports, Effect::ReleaseRoot(root), Capability::Read);
+    assert_eq!(bound, [Seen::Bound(completion)]);
+    let released = run_root_effect(&ports, Effect::ReleaseRoot(root));
     assert_eq!(released, [Seen::Released(true)]);
+}
+
+/// A command's stamp, of any row, an agent's included, never issues a
+/// root's bind, release or rebind; a root grant never issues a command's
+/// effect. Neither reaches `perform`.
+#[test]
+fn a_root_effect_issues_only_under_a_root_grant() {
+    let root = StoreKey::root("/").expect("a root");
+    let root_effects = || {
+        [
+            Effect::BindRoot(root.clone()),
+            Effect::ReleaseRoot(root.clone()),
+            Effect::RebindRoot {
+                from: root.clone(),
+                to: root.clone(),
+            },
+        ]
+    };
+    for row in Capability::ALL {
+        for effect in root_effects() {
+            let refused = effect.issue(&admitted(row)).err();
+            assert_eq!(refused, Some(RuleId::EffectExceedsCapability), "{row}");
+        }
+    }
+    let grant = Admitted::root_lifecycle_for_tests(test_scope());
+    assert_eq!(
+        Effect::Probe(1).issue(&grant).err(),
+        Some(RuleId::EffectExceedsCapability)
+    );
+    assert_eq!(
+        Effect::ProbeWrite(1).issue(&grant).err(),
+        Some(RuleId::EffectExceedsCapability)
+    );
 }
 
 #[test]

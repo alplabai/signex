@@ -1,24 +1,23 @@
 //! The GUI adapter's side of store-root binding (write-ledger.md, B7): a
 //! project's folder is bound as a store root when the project loads, as an
 //! effect run on the blocking pool, so `update` never opens a folder. The
-//! person's open is the trusted grant: admission stamps the bind for the
-//! window's person and that one root (`Admission::admit_bind`). The binding
-//! is recorded in the core with its epoch when the bind completes, and
-//! released when the project closes; a bind that lands after its project
-//! closed is released at once.
+//! person's open is the trusted grant: admission stamps the bind, the
+//! release and the rebind for the window's person alone
+//! (`Admission::issue_bind` and its siblings), and records a binding only
+//! from the completion `perform` hands back. A bind that lands after its
+//! project closed, or after its folder moved, is released at once.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_io::{BindEpoch, BindOutcome, BindRefusal, Lost, Reply, SeparatorRule, StoreKey};
+use signex_io::{BindRefusal, Lost, Reply, SeparatorRule, StoreKey};
 
-use crate::app::core::ports::admission::Recorded;
+use crate::app::core::ports::admission::{BindCompletion, BindRecorded, NotAdmitted};
 use crate::app::core::ports::effect::{
-    Effect, EffectResult, InstalledPorts, Issued, MissingPort, PortSet, perform,
+    EffectResult, InstalledPorts, Issued, MissingPort, PortSet, perform,
 };
 use crate::app::{Message, ProjectMsg, Signex};
-use crate::configure::Admitted;
 use crate::ignore::IgnoreResult as _;
 use crate::io_ports::worker::run_job;
 
@@ -48,6 +47,9 @@ impl Signex {
     /// as a store root, off the update thread. Nothing when no configurator
     /// installed ports.
     pub(crate) fn bind_project_root(&mut self, project: ProjectId, folder: &Path) -> Task<Message> {
+        if self.effect_ports.is_none() {
+            return Task::none();
+        }
         let Some(root) = folder_key(folder) else {
             crate::diagnostics::log_warning(format!(
                 "{} cannot be named as a store root, so it is not bound",
@@ -55,91 +57,121 @@ impl Signex {
             ));
             return Task::none();
         };
-        self.bind_off_thread(project, Effect::BindRoot(root.clone()), root)
-    }
-
-    /// The project `project`'s folder moved from `from` to `to` in a rename
-    /// the person authorised: move its store root, which the root store does
-    /// only when the folder at `to` is the one bound at `from`.
-    pub(crate) fn rebind_project_root(&mut self, project: ProjectId, to: &Path) -> Task<Message> {
-        let Some(from) = self
+        let issued = self
             .document_state
             .admission
-            .roots_mut()
-            .project_root(project)
-            .cloned()
-        else {
-            return Task::none();
-        };
-        let Some(to) = folder_key(to) else {
-            return Task::none();
-        };
-        let effect = Effect::RebindRoot {
-            from,
-            to: to.clone(),
-        };
-        self.bind_off_thread(project, effect, to)
+            .issue_bind(&self.window_subject(), root.clone());
+        self.bind_off_thread(project, &root, issued)
     }
 
-    /// Run `effect`, a bind of `root` for `project`, on the blocking pool;
-    /// its answer comes back as `ProjectMsg::RootBound`.
-    fn bind_off_thread(&self, project: ProjectId, effect: Effect, root: StoreKey) -> Task<Message> {
-        let Some(issued) = self.issue_root_effect(effect, &root) else {
+    /// The project `project`'s folder moved to `to` in a rename the person
+    /// authorised: move its store root, which the root store does only when
+    /// the folder at `to` is the one bound before.
+    pub(crate) fn rebind_project_root(&mut self, project: ProjectId, to: &Path) -> Task<Message> {
+        if self.effect_ports.is_none() {
             return Task::none();
+        }
+        let Some(to_key) = folder_key(to) else {
+            crate::diagnostics::log_warning(format!(
+                "{} cannot be named as a store root, so the renamed project is not bound",
+                to.display()
+            ));
+            return Task::none();
+        };
+        let issued = self.document_state.admission.issue_rebind(
+            &self.window_subject(),
+            project,
+            to_key.clone(),
+        );
+        self.bind_off_thread(project, &to_key, issued)
+    }
+
+    /// Run `issued`, a bind of `root` for `project`, on the blocking pool;
+    /// its answer comes back as `ProjectMsg::RootBound`. A refusal to issue
+    /// it is said in Messages.
+    fn bind_off_thread(
+        &self,
+        project: ProjectId,
+        root: &StoreKey,
+        issued: Result<Issued, NotAdmitted>,
+    ) -> Task<Message> {
+        let issued = match issued {
+            Ok(issued) => issued,
+            Err(refused) => {
+                crate::diagnostics::log_warning(format!("{root} was not bound: {refused}"));
+                return Task::none();
+            }
         };
         let ports = self.effect_ports.clone();
         Task::perform(run_effect(ports, issued), move |result| {
-            let outcome = result.and_then(|done| match done {
-                EffectResult::RootBound(outcome) => Ok(outcome),
+            let result = result.and_then(|done| match done {
+                EffectResult::RootBound(completion) => Ok(completion),
                 _ => Err("the root store answered something else".to_string()),
             });
             Message::Project(ProjectMsg::RootBound {
                 project_id: project,
-                root,
-                outcome,
+                result,
             })
         })
     }
 
-    /// A project root's bind finished: record the binding, release a stale
-    /// one, or say why the folder could not be bound.
+    /// A project root's bind or rebind finished: record the binding,
+    /// release a stale one (and bind the project's folder again when it
+    /// moved meanwhile), or say why the folder could not be bound.
     pub(crate) fn handle_root_bound(
         &mut self,
         project: ProjectId,
-        root: StoreKey,
-        outcome: Result<BindOutcome, String>,
+        result: Result<BindCompletion, String>,
     ) -> Task<Message> {
-        match outcome {
-            Ok(BindOutcome::Bound { epoch }) => {
-                let is_open = self.document_state.projects.iter().any(|p| p.id == project);
-                let recorded = self.document_state.admission.roots_mut().project_bound(
-                    project,
-                    root.clone(),
-                    epoch,
-                    is_open,
+        let completion = match result {
+            Ok(completion) => completion,
+            Err(why) => {
+                crate::diagnostics::log_warning(format!("a project folder was not bound: {why}"));
+                return Task::none();
+            }
+        };
+        let current = self.project_folder(project);
+        let current_key = current.as_deref().and_then(folder_key);
+        let recorded = self.document_state.admission.record_project_bind(
+            &self.window_subject(),
+            project,
+            &completion,
+            current_key.as_ref(),
+        );
+        let root = completion.root();
+        match recorded {
+            BindRecorded::Bound => Task::none(),
+            BindRecorded::NotBound => {
+                let line = completion.refusal().map_or_else(
+                    || format!("{root} was not bound: the root store answered something else"),
+                    |refusal| refused_message(root, refusal),
                 );
-                match recorded {
-                    Recorded::Bound => Task::none(),
-                    Recorded::Stale => self.release_root(root),
+                crate::diagnostics::log_warning(line);
+                Task::none()
+            }
+            BindRecorded::Stale(release) => {
+                crate::diagnostics::log_info(format!(
+                    "{root} was bound after its project closed or moved; the bind is released"
+                ));
+                let released = self.release(root, release);
+                // The project is still open in another folder: bind that one.
+                match current {
+                    Some(folder) if current_key.as_ref() != Some(root) => {
+                        Task::batch([released, self.bind_project_root(project, &folder)])
+                    }
+                    _ => released,
                 }
             }
-            Ok(BindOutcome::Refused(refusal)) => {
-                crate::diagnostics::log_warning(refused_message(&root, &refusal));
-                Task::none()
-            }
-            // `BindOutcome` is non-exhaustive: an outcome this build does not
-            // know binds nothing.
-            Ok(other) => {
-                crate::diagnostics::log_warning(format!(
-                    "{root} was not bound: the root store answered {other:?}"
-                ));
-                Task::none()
-            }
-            Err(why) => {
-                crate::diagnostics::log_warning(format!("{root} was not bound: {why}"));
-                Task::none()
-            }
         }
+    }
+
+    /// The folder of the open project `project`.
+    fn project_folder(&self, project: ProjectId) -> Option<PathBuf> {
+        self.document_state
+            .projects
+            .iter()
+            .find(|loaded| loaded.id == project)
+            .map(|loaded| loaded.path.parent().unwrap_or(&loaded.path).to_path_buf())
     }
 
     /// The configurator's step at a run's start, before anything opens:
@@ -155,32 +187,34 @@ impl Signex {
             folder_key(dir)
                 .ok_or_else(|| format!("{} cannot be named as a store root", dir.display()))
         };
-        let run_key = key_of(run_folder)?;
-        let allow_keys = allow
+        let run = self.bind_inline(key_of(run_folder)?)?;
+        let allowed = allow
             .iter()
-            .map(|dir| key_of(dir))
+            .map(|dir| key_of(dir).and_then(|key| self.bind_inline(key)))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut newest = self.bind_inline(&run_key)?;
-        for key in &allow_keys {
-            newest = newest.max(self.bind_inline(key)?);
-        }
         self.document_state
             .admission
-            .roots_mut()
-            .run_bound(run_key, allow_keys, newest);
-        Ok(())
+            .record_run_binds(&run, &allowed)
+            .map_err(|refused| {
+                refused.refusal().map_or_else(
+                    || format!("{} was not bound", refused.root()),
+                    |refusal| refused_message(refused.root(), refusal),
+                )
+            })
     }
 
     /// Bind `root` and wait for the answer the port gives before it
     /// returns: only where no update thread runs (a run's start).
-    fn bind_inline(&self, root: &StoreKey) -> Result<BindEpoch, String> {
+    fn bind_inline(&self, root: StoreKey) -> Result<BindCompletion, String> {
         let ports = self
             .effect_ports
             .clone()
             .ok_or_else(|| "no ports are installed".to_string())?;
         let issued = self
-            .issue_root_effect(Effect::BindRoot(root.clone()), root)
-            .ok_or_else(|| format!("{root} was not admitted for binding"))?;
+            .document_state
+            .admission
+            .issue_bind(&self.window_subject(), root.clone())
+            .map_err(|refused| format!("{root} was not bound: {refused}"))?;
         let (answer, answered) = std::sync::mpsc::channel();
         perform(
             &ports,
@@ -190,10 +224,7 @@ impl Signex {
             }),
         );
         match answered.try_recv() {
-            Ok(Ok(EffectResult::RootBound(BindOutcome::Bound { epoch }))) => Ok(epoch),
-            Ok(Ok(EffectResult::RootBound(BindOutcome::Refused(refusal)))) => {
-                Err(refused_message(root, &refusal))
-            }
+            Ok(Ok(EffectResult::RootBound(completion))) => Ok(completion),
             Ok(Ok(_)) => Err(format!(
                 "{root} was not bound: the root store answered something else"
             )),
@@ -208,17 +239,24 @@ impl Signex {
 
     /// The project `project` closed: release its store root.
     pub(crate) fn release_project_root(&mut self, project: ProjectId) -> Option<Task<Message>> {
-        let root = self
+        self.effect_ports.as_ref()?;
+        let (root, release) = self
             .document_state
             .admission
-            .roots_mut()
-            .project_closed(project)?;
-        Some(self.release_root(root))
+            .close_project_root(&self.window_subject(), project)?;
+        Some(self.release(&root, release))
     }
 
-    fn release_root(&mut self, root: StoreKey) -> Task<Message> {
-        let Some(issued) = self.issue_root_effect(Effect::ReleaseRoot(root.clone()), &root) else {
-            return Task::none();
+    /// Run `release` of `root` on the blocking pool; what it came to is said
+    /// in Messages when it released nothing.
+    fn release(&self, root: &StoreKey, release: Result<Issued, NotAdmitted>) -> Task<Message> {
+        let root = root.clone();
+        let issued = match release {
+            Ok(issued) => issued,
+            Err(refused) => {
+                crate::diagnostics::log_warning(format!("{root} was not released: {refused}"));
+                return Task::none();
+            }
         };
         let ports = self.effect_ports.clone();
         Task::future(async move {
@@ -237,30 +275,6 @@ impl Signex {
         })
         .discard()
     }
-
-    /// `effect` on `root` admitted for the window's person, or `None` when
-    /// no ports are installed or admission refused it (said in Messages).
-    fn issue_root_effect(&self, effect: Effect, root: &StoreKey) -> Option<Issued> {
-        self.effect_ports.as_ref()?;
-        let admitted: Admitted = match self
-            .document_state
-            .admission
-            .admit_bind(&self.window_subject(), root.clone())
-        {
-            Ok(admitted) => admitted,
-            Err(refused) => {
-                crate::diagnostics::log_warning(format!("{root} was not bound: {refused}"));
-                return None;
-            }
-        };
-        match effect.issue(&admitted) {
-            Ok(issued) => Some(issued),
-            Err(rule) => {
-                crate::diagnostics::log_warning(format!("{root} was not bound: {}", rule.name()));
-                None
-            }
-        }
-    }
 }
 
 /// The Messages line for a folder the root store refused. A volume without a
@@ -277,7 +291,7 @@ pub(crate) fn refused_message(root: &StoreKey, refusal: &BindRefusal) -> String 
 
 /// Perform `issued` on the blocking pool and wait for its one completion.
 /// The reply travels into the job, so a port that drops it posts `Lost`.
-async fn run_effect(
+pub(crate) async fn run_effect(
     ports: Option<Arc<InstalledPorts>>,
     issued: Issued,
 ) -> Result<EffectResult, String> {

@@ -10,11 +10,10 @@ use std::fmt;
 use std::time::{Duration, Instant};
 
 use signex_io::{
-    BindOutcome, DocumentStore, DocumentWrite, Reply, StoreKey, StoreRoots, Unsupported,
-    WriteOutcome,
+    DocumentStore, DocumentWrite, Reply, StoreKey, StoreRoots, Unsupported, WriteOutcome,
 };
 
-use super::admission::{Admitted, effect_refusal};
+use super::admission::{Admitted, BindCompletion, Purpose, effect_refusal};
 
 /// How long a document save may go unanswered before the runner posts
 /// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan).
@@ -65,7 +64,8 @@ pub(crate) enum EffectResult {
         expect(dead_code, reason = "Stage C's save command reads the first write")
     )]
     WriteDocument(WriteOutcome),
-    RootBound(BindOutcome),
+    /// A bind or rebind's answer, which only `perform` records.
+    RootBound(BindCompletion),
     RootReleased(bool),
     #[cfg(test)]
     Probe(u32),
@@ -181,10 +181,29 @@ impl Effect {
         }
     }
 
+    /// What a stamp must be for to issue this effect: a root's lifecycle
+    /// only under a person's root grant, everything else only under a
+    /// command's stamp.
+    const fn purpose(&self) -> Purpose {
+        match *self {
+            Self::BindRoot(_) | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
+                Purpose::RootLifecycle
+            }
+            Self::WriteDocument(_) => Purpose::Command,
+            #[cfg(test)]
+            Self::Probe(_) | Self::ProbeWrite(_) => Purpose::Command,
+        }
+    }
+
     /// Issues this effect under `admitted`: an effect whose kind needs more
-    /// than the admitted row's capability is refused here, so it never
-    /// reaches `perform` (`effect-exceeds-capability`, ADR-0008 D7).
+    /// than the admitted row's capability, or that the stamp was not made
+    /// for (a root effect under a command's stamp, a write under a root
+    /// grant), is refused here, so it never reaches `perform`
+    /// (`effect-exceeds-capability`, ADR-0008 D7).
     pub(crate) fn issue(self, admitted: &Admitted) -> Result<Issued, RuleId> {
+        if admitted.purpose() != self.purpose() {
+            return Err(RuleId::EffectExceedsCapability);
+        }
         match effect_refusal(admitted.capability(), self.needs()) {
             Some(rule) => Err(rule),
             None => Ok(Issued {
@@ -208,9 +227,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 .write(scope, write, reply.map(EffectResult::WriteDocument));
         }
         Effect::BindRoot(root) => {
-            ports
-                .store_roots
-                .bind(scope, root, reply.map(EffectResult::RootBound));
+            let answered = root.clone();
+            let reply = reply
+                .map(move |outcome| EffectResult::RootBound(BindCompletion::of(answered, outcome)));
+            ports.store_roots.bind(scope, root, reply);
         }
         Effect::ReleaseRoot(root) => {
             ports
@@ -218,9 +238,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 .release(scope, root, reply.map(EffectResult::RootReleased));
         }
         Effect::RebindRoot { from, to } => {
-            ports
-                .store_roots
-                .rebind(scope, from, to, reply.map(EffectResult::RootBound));
+            let answered = to.clone();
+            let reply = reply
+                .map(move |outcome| EffectResult::RootBound(BindCompletion::of(answered, outcome)));
+            ports.store_roots.rebind(scope, from, to, reply);
         }
         #[cfg(test)]
         Effect::Probe(input) | Effect::ProbeWrite(input) => match &ports.probe {

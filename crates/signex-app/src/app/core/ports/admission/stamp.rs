@@ -5,12 +5,11 @@
 
 use std::fmt;
 
-use signex_commands::admission::{Decision, RuleId, ScopeRefusal, ScopeTarget, Subject};
-use signex_commands::capability::Capability;
+use signex_commands::admission::{Decision, ScopeRefusal, ScopeTarget, Subject};
 use signex_commands::permission::PermissionVerdict;
-use signex_io::{Confine, EffectScope, OriginClass, StoreKey};
+use signex_io::EffectScope;
 
-use super::{Action, Admission, Admitted, BoundRoots, ModeFacts};
+use super::{Action, Admission, Admitted, ModeFacts};
 use crate::app::core::project_id::ProjectId;
 
 /// Why a command was not stamped.
@@ -69,38 +68,10 @@ impl Admission {
         Ok(Admitted::stamp(scope, capability))
     }
 
-    /// Admit binding `root` at a person's trusted open: the bind reaches
-    /// that root alone and reads only. An agent never binds a root, so its
-    /// reach is never widened by a root it named.
-    pub(crate) fn admit_bind(
-        &self,
-        subject: &Subject,
-        root: StoreKey,
-    ) -> Result<Admitted, NotAdmitted> {
-        self.subject_step(subject)
-            .map_err(|rule| NotAdmitted::Decided(Decision::deny(rule)))?;
-        let (OriginClass::Person, Some(actor)) = (subject.origin(), subject.actor()) else {
-            return Err(NotAdmitted::Decided(Decision::deny(RuleId::PersonOnly)));
-        };
-        let confine = Confine::new([root.clone()], [root])
-            .map_err(|error| NotAdmitted::Scope(ScopeRefusal::Confine(error)))?;
-        let scope = EffectScope::new(
-            OriginClass::Person,
-            actor.clone(),
-            confine,
-            self.roots.epoch(),
-        );
-        Ok(Admitted::stamp(scope, Capability::Read))
-    }
-
-    /// The store roots bound so far.
+    /// The store roots bound so far, read-only: only admission changes
+    /// them (`root_grants.rs`).
     #[cfg(test)]
-    pub(crate) fn roots(&self) -> &BoundRoots {
+    pub(crate) fn roots(&self) -> &super::BoundRoots {
         &self.roots
-    }
-
-    /// The bindings, for a bind's completion and a project's close.
-    pub(crate) fn roots_mut(&mut self) -> &mut BoundRoots {
-        &mut self.roots
     }
 }
