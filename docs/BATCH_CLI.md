@@ -76,9 +76,10 @@ In detail:
   the run covered the design. In an `outjob`, a whole output does not mask an
   incomplete one, and an enabled, ticked output of a kind this Signex does not
   know is incomplete too (the others are still made).
-- **1, refused:** an export was refused and nothing was written (for
-  `outjob`: `step` or `assembly_pdf`, Validate stopping, an output that cannot
-  be made).
+- **1, refused:** an export was refused and nothing was written; a file
+  already at `--out` is left as it was (for `pdf`: a numbered `--pages`
+  selection while a sheet of the project was not read; for `outjob`: `step`
+  or `assembly_pdf`, Validate stopping, an output that cannot be made).
 - **2:** a usage error, a project that cannot be read, or a file that cannot
   be written (for `outjob`: a job that cannot be read or has no enabled output,
   `clear_folder`, or a target folder the run will not write to). A partial
@@ -167,11 +168,11 @@ blank, as in the app with that library closed).
 `pdf` has one gap, `a sheet of the project was not read`: a child sheet or
 declared page that is not there, a declared page outside the project folder,
 or a child reference that escapes its folder, so its pages are not printed.
-The gap is judged on the pages asked for: `--pages current` prints the root
+It is judged on the pages asked for (Hakan, 2026-12-18): `--pages all`
+prints the pages that exist and exits 1; `--pages current` prints the root
 alone, which a missing child cannot be part of, so it exits 0; a page list
-or range fails closed, as a page number may have moved with the missing
-sheet. A placed image left out, a timing diagram that did not draw and a
-glyph with no font are warnings, not gaps.
+or range is refused (see `pdf`). A placed image left out, a timing diagram
+that did not draw and a glyph with no font are warnings, not gaps.
 
 An `outjob` output has the gaps of its direct command: a `schematic_pdf` or
 `schematic_png` output those of `pdf` (an Export Job prints every page), a
@@ -322,6 +323,18 @@ Writes the schematic PDF the Export PDF dialog opens on: the first sheet's
 paper, the net-class styles, the project's schematic defaults, off-sheet cross
 references, each sheet's frame template, the printed variant and placed images.
 A sheet placed N times prints N pages. `--pages current` is the root sheet.
+
+A page number in `--pages` is the sheet number a page prints: placements
+counted in walk order, or the manual number its sheet symbol gives. While a
+sheet of the project is not read (absent, a declared page outside the
+folder, an escaping child reference), the numbers after it can move, so a
+page list or range cannot be checked against the design. Such a run is
+refused: exit 1, nothing written, a file already at `--out` left as it was,
+and standard error ends with `PDF export refused: page numbers cannot be
+verified because a sheet of the project was not read (<sheets>); nothing was
+written. Print --pages all or --pages current, or restore the sheet`. On a
+whole project a numbered selection prints as before. Selecting pages by
+sheet identity rather than number is a separate request, not part of #4014.
 
 What the app takes from its own state is fixed here, so a run does not depend
 on a machine: the default theme's palette, 300 DPI, no remembered page setup,

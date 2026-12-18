@@ -5,6 +5,7 @@
 //! Job output of one kind share the computation here.
 
 use signex_erc::ProjectErcReport;
+use signex_net::assemble::ChildReferenceRefusal;
 use signex_output::ExportContext;
 use signex_output::context::ContextIssues;
 
@@ -28,6 +29,19 @@ pub(crate) const COMPUTED_CELL_EMPTY: &str = "a computed cell was written empty"
 /// there and cannot be used is not here: that run already exits 2.
 pub(crate) fn has_unread_sheet(set: &SheetSet) -> bool {
     !set.assembled.absent.is_empty() || !set.refused_pages.is_empty() || !set.refusals.is_empty()
+}
+
+/// How a message names each sheet [`has_unread_sheet`] counts: an absent
+/// sheet by its path, a refused declared page by its entry, an escaping
+/// child reference as written.
+pub(crate) fn unread_sheet_names(set: &SheetSet) -> Vec<String> {
+    let absent = (set.assembled.absent.iter()).map(|path| path.display().to_string());
+    let pages = (set.refused_pages.iter()).map(|refusal| refusal.entry.clone());
+    let escapes = set.refusals.iter().filter_map(|refusal| match refusal {
+        ChildReferenceRefusal::Escapes { reference, .. } => Some(reference.clone()),
+        ChildReferenceRefusal::Empty => None,
+    });
+    absent.chain(pages).chain(escapes).collect()
 }
 
 /// Whether an ERC run left part of the design unchecked: a sheet the walk

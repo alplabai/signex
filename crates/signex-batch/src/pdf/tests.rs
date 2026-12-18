@@ -217,8 +217,8 @@ fn a_partial_pdf_that_cannot_be_written_exits_two() {
 
 /// #4014: the gap is judged on the pages asked for. `current` prints the
 /// root alone, which a missing child cannot be part of, so it exits 0; a
-/// page number may have moved with the missing sheet, so a list fails
-/// closed.
+/// page number may have moved with the missing sheet, so a list is refused
+/// (Hakan 2026-12-18; `selection_tests.rs`).
 #[test]
 fn a_page_selection_is_judged_on_the_pages_it_asks_for() {
     let files = hier_without_stage();
@@ -234,6 +234,13 @@ fn a_page_selection_is_judged_on_the_pages_it_asks_for() {
 
     assert_eq!(current.status, ExitStatus::Clean, "{:?}", current.stderr);
     assert!(!current.stderr.iter().any(|line| line == INCOMPLETE));
+    assert!(files.get("/work/c.pdf").is_some());
     assert_eq!(first.status, ExitStatus::Failed, "{:?}", first.stderr);
-    assert_eq!(first.stderr.last().map(String::as_str), Some(INCOMPLETE));
+    let last = first.stderr.last().map_or("", String::as_str);
+    assert!(
+        last.starts_with("PDF export refused: page numbers cannot be verified"),
+        "{:?}",
+        first.stderr
+    );
+    assert!(files.get("/work/1.pdf").is_none(), "nothing is written");
 }
