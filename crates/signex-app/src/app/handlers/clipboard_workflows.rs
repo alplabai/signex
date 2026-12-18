@@ -337,7 +337,7 @@ fn preview_shapes(
         shapes.push(PreviewShape::Label {
             at: (l.position.x, l.position.y),
             net: l.text.clone(),
-            power: crate::smart_paste::plan::keeps_name(&l.text, &power),
+            power: crate::smart_paste::plan::keeps_name(l, &power),
         });
     }
     let mut lo = (f64::MAX, f64::MAX);

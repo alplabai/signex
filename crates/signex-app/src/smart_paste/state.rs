@@ -36,7 +36,8 @@ pub enum PreviewShape {
         max: (f64, f64),
         reference: String,
     },
-    /// A net label and the copied net it names (`None` for a power label).
+    /// A net label and the copied net it names; `power` when it keeps that
+    /// name in every copy ([`super::plan::keeps_name`]).
     Label {
         at: (f64, f64),
         net: String,
@@ -59,7 +60,7 @@ pub struct SmartPasteState {
     pub pattern: String,
     pub start: String,
     pub summary: ClipboardSummary,
-    /// The copied nets, `true` for a power net.
+    /// The copied nets, `true` for a kept power net ([`super::plan::copied_nets`]).
     pub copied_nets: Vec<(String, bool)>,
     /// The power nets of the target sheet, by join key: a copied label on one
     /// keeps its name (#4046).
