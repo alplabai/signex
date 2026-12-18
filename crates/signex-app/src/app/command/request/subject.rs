@@ -19,30 +19,25 @@ use crate::keymap::AppCommandId;
 impl Signex {
     /// The window's stamp: only the window's own input is a person transport.
     pub(crate) fn window_subject(&self) -> Subject {
-        Subject::person(self.configured_person.clone())
+        window_subject(self)
     }
 
     /// The stamp of the agent socket and of a headless run (`signex-cli`):
     /// an agent acting for the configurator's person.
     pub fn agent_subject(&self) -> Subject {
-        Subject::agent(self.configured_person.clone())
+        agent_subject(self)
     }
 
     /// The stamp of the transport behind `origin`: the window's for the
     /// person, an agent's for the socket and a headless run.
     pub(crate) fn subject_of(&self, origin: &Origin) -> Subject {
-        if origin.is_agent() {
-            self.agent_subject()
-        } else {
-            self.window_subject()
-        }
+        subject_of(self, origin)
     }
 
     /// The core's decision on `command`'s own row for `subject`, with no
     /// mode (ADR-0008 D7).
     pub(crate) fn row_decision(&self, command: &AppCommandId, subject: &Subject) -> Decision {
-        let action = Action::of(self.command_metadata(command));
-        self.document_state.admission.decide(subject, &action, None)
+        row_decision(self, command, subject)
     }
 
     /// [`Self::row_decision`] for `subject` on the connection `peer`,
@@ -54,9 +49,7 @@ impl Signex {
         subject: &Subject,
         peer: &AgentPeer,
     ) -> Option<RuleId> {
-        let decision = self.row_decision(command, subject);
-        self.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
-        (decision.verdict != PermissionVerdict::Allow).then_some(decision.rule)
+        row_refusal(self, (command, args), subject, peer)
     }
 
     /// [`Self::window_subject`] for a test outside this crate that drives the
@@ -82,33 +75,75 @@ impl Signex {
         subject: &Subject,
         peer: &AgentPeer,
     ) -> Result<RuleId, RequestOutcome> {
-        let window = matches!(surface, RequestSurface::Gui { .. });
-        let decision = if window != (subject.origin() == OriginClass::Person) {
-            Decision::deny(RuleId::DefaultDeny)
-        } else {
-            self.row_decision(command, subject)
-        };
-        self.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
-        // Every runner refuses a command with no catalog row as no such
-        // command, with its Command Log row; no bridge arm exists without a
-        // row (`bridge.rs`). Anything but an Allow is refused here: with no
-        // mode nothing asks, and nothing runs unasked.
-        let rule = decision.rule;
-        if decision.verdict == PermissionVerdict::Allow || rule == RuleId::NoCatalogRow {
-            return Ok(rule);
-        }
-        if window {
-            let line = t!(
-                self.ui_state.i18n,
-                ids::COMMAND_NEEDS_ADMISSION,
-                "command" => command.as_str(),
-                "rule" => rule.name(),
-            );
-            crate::diagnostics::log_warning(line.into_string());
-        }
-        let reason = admission_reason(command, rule);
-        Err(RequestOutcome::refused(reason, RefusalCause::Denied(rule)))
+        request_admission(self, (command, args), surface, subject, peer)
     }
+}
+
+fn window_subject(app: &Signex) -> Subject {
+    Subject::person(app.configured_person.clone())
+}
+
+fn agent_subject(app: &Signex) -> Subject {
+    Subject::agent(app.configured_person.clone())
+}
+
+fn subject_of(app: &Signex, origin: &Origin) -> Subject {
+    if origin.is_agent() {
+        app.agent_subject()
+    } else {
+        app.window_subject()
+    }
+}
+
+fn row_decision(app: &Signex, command: &AppCommandId, subject: &Subject) -> Decision {
+    let action = Action::of(app.command_metadata(command));
+    app.document_state.admission.decide(subject, &action, None)
+}
+
+fn row_refusal(
+    app: &mut Signex,
+    (command, args): (&AppCommandId, &CommandArgs),
+    subject: &Subject,
+    peer: &AgentPeer,
+) -> Option<RuleId> {
+    let decision = app.row_decision(command, subject);
+    app.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
+    (decision.verdict != PermissionVerdict::Allow).then_some(decision.rule)
+}
+
+fn request_admission(
+    app: &mut Signex,
+    (command, args): (&AppCommandId, &CommandArgs),
+    surface: RequestSurface,
+    subject: &Subject,
+    peer: &AgentPeer,
+) -> Result<RuleId, RequestOutcome> {
+    let window = matches!(surface, RequestSurface::Gui { .. });
+    let decision = if window != (subject.origin() == OriginClass::Person) {
+        Decision::deny(RuleId::DefaultDeny)
+    } else {
+        app.row_decision(command, subject)
+    };
+    app.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
+    // Every runner refuses a command with no catalog row as no such
+    // command, with its Command Log row; no bridge arm exists without a
+    // row (`bridge.rs`). Anything but an Allow is refused here: with no
+    // mode nothing asks, and nothing runs unasked.
+    let rule = decision.rule;
+    if decision.verdict == PermissionVerdict::Allow || rule == RuleId::NoCatalogRow {
+        return Ok(rule);
+    }
+    if window {
+        let line = t!(
+            app.ui_state.i18n,
+            ids::COMMAND_NEEDS_ADMISSION,
+            "command" => command.as_str(),
+            "rule" => rule.name(),
+        );
+        crate::diagnostics::log_warning(line.into_string());
+    }
+    let reason = admission_reason(command, rule);
+    Err(RequestOutcome::refused(reason, RefusalCause::Denied(rule)))
 }
 
 /// Why admission refused `command`, in en-US so a reply is locale-invariant.

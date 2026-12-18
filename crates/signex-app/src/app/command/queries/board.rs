@@ -88,64 +88,19 @@ fn net_json(report: &NetReport) -> Value {
 impl Signex {
     /// The loaded board `document` names, and its name.
     fn named_board(&self, args: &CommandArgs) -> Result<(&PcbBoard, String), String> {
-        let Some(OperandValue::Document(target)) = args.operand("document") else {
-            return Err("a board query needs the operand `document`".into());
-        };
-        let entry = self.resolve_document_target(target)?;
-        let Some(DocumentKey::Pcb(path)) = &entry.key else {
-            return Err(format!("{} is not an open board", entry.name));
-        };
-        let board = self
-            .document_state
-            .pcb_board(path)
-            .ok_or_else(|| format!("{} is not loaded", entry.name))?;
-        Ok((board, entry.name.clone()))
+        named_board(self, args)
     }
 
     /// `measure_board document= start= end=`: point to point; `ids=a,b`:
     /// edge to edge between two items.
     pub(super) fn measure_board(&self, args: &CommandArgs) -> Answer {
-        let (board, name) = self.named_board(args)?;
-        if let Some(ids) = args.targets("ids") {
-            let items = ids
-                .iter()
-                .map(|id| item_by_uuid(board, *id))
-                .collect::<Result<Vec<_>, _>>()?;
-            let [a, b] = items.as_slice() else {
-                return Err("`ids` names two items, comma separated".into());
-            };
-            let span = pcb_geom::edge_gap(board, *a, *b)
-                .ok_or("an item has no geometry the board can measure")?;
-            return Ok(span_json("edge_to_edge", &name, board, &span));
-        }
-        let (Some(start), Some(end)) = (point_operand(args, "start"), point_operand(args, "end"))
-        else {
-            return Err("`measure_board` needs `start` and `end`, or `ids`".into());
-        };
-        // `start` and `end` count from the board origin, Y up, as typed
-        // board points do elsewhere.
-        let origin = board.options.origin;
-        let span = Span::between(origin.from_user(start), origin.from_user(end));
-        Ok(span_json("point_to_point", &name, board, &span))
+        measure_board(self, args)
     }
 
     /// `query_board_nets document= [net=]`: every net of the board, or the
     /// one named, with its routed length, members and routed state.
     pub(super) fn query_board_nets(&self, args: &CommandArgs) -> Answer {
-        let (board, name) = self.named_board(args)?;
-        let wanted = match text_operand(args, "net").map(str::trim) {
-            Some(net) => Some(
-                pcb_geom::net_named(board, net)
-                    .ok_or_else(|| format!("{name} has no net named {net}"))?,
-            ),
-            None => None,
-        };
-        let nets: Vec<Value> = pcb_geom::net_reports(board)
-            .iter()
-            .filter(|r| wanted.is_none_or(|w| r.net == w))
-            .map(net_json)
-            .collect();
-        Ok(json!({ "document": name, "count": nets.len(), "nets": nets }))
+        query_board_nets(self, args)
     }
 
     /// The board half of `find_similar_items document= id= [fields=]`: the
@@ -153,18 +108,82 @@ impl Signex {
     /// `fields` lists (`kind` when left out), as Find Similar Objects
     /// selects them.
     pub(super) fn find_similar_on_board(&self, args: &CommandArgs) -> Answer {
-        let (board, name) = self.named_board(args)?;
-        let seed = item_by_id(board, text_operand(args, "id").unwrap_or_default())?;
-        let values = similar::properties_of(board, seed);
-        let criteria = criteria_for_fields(&values, text_operand(args, "fields"))?;
-        let items = similar::find_similar(board, &criteria);
-        Ok(json!({
-            "document": name,
-            "kind": "pcb",
-            "seed": similar::describe(board, seed),
-            "criteria": criteria_json(&criteria),
-            "count": items.len(),
-            "ids": items.into_iter().map(item_id).collect::<Vec<_>>(),
-        }))
+        find_similar_on_board(self, args)
     }
+}
+
+fn named_board<'app>(
+    app: &'app Signex,
+    args: &CommandArgs,
+) -> Result<(&'app PcbBoard, String), String> {
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return Err("a board query needs the operand `document`".into());
+    };
+    let entry = app.resolve_document_target(target)?;
+    let Some(DocumentKey::Pcb(path)) = &entry.key else {
+        return Err(format!("{} is not an open board", entry.name));
+    };
+    let board = app
+        .document_state
+        .pcb_board(path)
+        .ok_or_else(|| format!("{} is not loaded", entry.name))?;
+    Ok((board, entry.name.clone()))
+}
+
+fn measure_board(app: &Signex, args: &CommandArgs) -> Answer {
+    let (board, name) = app.named_board(args)?;
+    if let Some(ids) = args.targets("ids") {
+        let items = ids
+            .iter()
+            .map(|id| item_by_uuid(board, *id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let [a, b] = items.as_slice() else {
+            return Err("`ids` names two items, comma separated".into());
+        };
+        let span = pcb_geom::edge_gap(board, *a, *b)
+            .ok_or("an item has no geometry the board can measure")?;
+        return Ok(span_json("edge_to_edge", &name, board, &span));
+    }
+    let (Some(start), Some(end)) = (point_operand(args, "start"), point_operand(args, "end"))
+    else {
+        return Err("`measure_board` needs `start` and `end`, or `ids`".into());
+    };
+    // `start` and `end` count from the board origin, Y up, as typed
+    // board points do elsewhere.
+    let origin = board.options.origin;
+    let span = Span::between(origin.from_user(start), origin.from_user(end));
+    Ok(span_json("point_to_point", &name, board, &span))
+}
+
+fn query_board_nets(app: &Signex, args: &CommandArgs) -> Answer {
+    let (board, name) = app.named_board(args)?;
+    let wanted = match text_operand(args, "net").map(str::trim) {
+        Some(net) => Some(
+            pcb_geom::net_named(board, net)
+                .ok_or_else(|| format!("{name} has no net named {net}"))?,
+        ),
+        None => None,
+    };
+    let nets: Vec<Value> = pcb_geom::net_reports(board)
+        .iter()
+        .filter(|r| wanted.is_none_or(|w| r.net == w))
+        .map(net_json)
+        .collect();
+    Ok(json!({ "document": name, "count": nets.len(), "nets": nets }))
+}
+
+fn find_similar_on_board(app: &Signex, args: &CommandArgs) -> Answer {
+    let (board, name) = app.named_board(args)?;
+    let seed = item_by_id(board, text_operand(args, "id").unwrap_or_default())?;
+    let values = similar::properties_of(board, seed);
+    let criteria = criteria_for_fields(&values, text_operand(args, "fields"))?;
+    let items = similar::find_similar(board, &criteria);
+    Ok(json!({
+        "document": name,
+        "kind": "pcb",
+        "seed": similar::describe(board, seed),
+        "criteria": criteria_json(&criteria),
+        "count": items.len(),
+        "ids": items.into_iter().map(item_id).collect::<Vec<_>>(),
+    }))
 }

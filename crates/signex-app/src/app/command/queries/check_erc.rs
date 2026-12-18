@@ -25,48 +25,60 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
-        let (sheet, scope) = match self.erc_check_target(args) {
-            Ok(target) => target,
-            Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
-        };
-        let project = self
-            .document_state
-            .projects
-            .iter()
-            .find(|project| project.path == scope);
-        let job = self.erc_check_job(&sheet, project);
-        let target = CheckTarget {
-            check: ERC_CHECK,
-            document: sheet,
-            scope,
-        };
-        self.start_check(command, args, target, move || Ok(job()))
+        check_erc(self, command, args)
     }
 
     /// The sheet `args` names and what checking it covers: its project's
     /// file, or the sheet itself when it is in no open project.
     fn erc_check_target(&self, args: &CommandArgs) -> Result<(PathBuf, PathBuf), String> {
-        let Some(OperandValue::Document(target)) = args.operand("document") else {
-            return Err("`check_erc` needs the operand `document`".to_string());
-        };
-        let entry = self.resolve_document_target(target)?;
-        if entry.kind != DocumentKind::Schematic {
-            return Err(format!(
-                "`check_erc` checks a sheet, and {} is a {}",
-                entry.name,
-                entry.kind.as_str()
-            ));
-        }
-        let Some(sheet) = entry.path else {
-            return Err(format!("{} has no file to check", entry.name));
-        };
-        let project = entry.project.as_ref().and_then(|named| {
-            self.document_state
-                .projects
-                .iter()
-                .find(|project| project.path == named.path)
-        });
-        let scope = project.map_or_else(|| sheet.clone(), |project| project.path.clone());
-        Ok((sheet, scope))
+        erc_check_target(self, args)
     }
+}
+
+fn check_erc(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    let (sheet, scope) = match app.erc_check_target(args) {
+        Ok(target) => target,
+        Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
+    };
+    let project = app
+        .document_state
+        .projects
+        .iter()
+        .find(|project| project.path == scope);
+    let job = app.erc_check_job(&sheet, project);
+    let target = CheckTarget {
+        check: ERC_CHECK,
+        document: sheet,
+        scope,
+    };
+    app.start_check(command, args, target, move || Ok(job()))
+}
+
+fn erc_check_target(app: &Signex, args: &CommandArgs) -> Result<(PathBuf, PathBuf), String> {
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return Err("`check_erc` needs the operand `document`".to_string());
+    };
+    let entry = app.resolve_document_target(target)?;
+    if entry.kind != DocumentKind::Schematic {
+        return Err(format!(
+            "`check_erc` checks a sheet, and {} is a {}",
+            entry.name,
+            entry.kind.as_str()
+        ));
+    }
+    let Some(sheet) = entry.path else {
+        return Err(format!("{} has no file to check", entry.name));
+    };
+    let project = entry.project.as_ref().and_then(|named| {
+        app.document_state
+            .projects
+            .iter()
+            .find(|project| project.path == named.path)
+    });
+    let scope = project.map_or_else(|| sheet.clone(), |project| project.path.clone());
+    Ok((sheet, scope))
 }

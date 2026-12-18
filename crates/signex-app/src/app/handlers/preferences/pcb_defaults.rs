@@ -92,8 +92,12 @@ pub(super) fn apply_message(draft: &mut PcbDefaultsDraft, msg: PcbDefaultsMsg, i
 
 impl Signex {
     pub(super) fn handle_pcb_defaults_message(&mut self, msg: PcbDefaultsMsg) {
-        let i18n = self.ui_state.i18n.clone();
-        apply_message(&mut self.ui_state.preferences_pcb_defaults, msg, &i18n);
-        self.recompute_preferences_dirty();
+        handle_pcb_defaults_message(self, msg)
     }
+}
+
+fn handle_pcb_defaults_message(app: &mut Signex, msg: PcbDefaultsMsg) {
+    let i18n = app.ui_state.i18n.clone();
+    apply_message(&mut app.ui_state.preferences_pcb_defaults, msg, &i18n);
+    app.recompute_preferences_dirty();
 }

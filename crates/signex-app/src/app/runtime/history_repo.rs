@@ -69,343 +69,93 @@ fn create_ref_task(
 
 impl Signex {
     pub(in crate::app) fn publish_history(&mut self) {
-        self.document_view.panel_ctx.history = self.document_view.history.clone();
+        publish_history(self)
     }
 
     fn history_repo_root(&self) -> Option<PathBuf> {
-        let repo = self.document_view.history.repo.as_ref()?;
-        Some(repo.root.clone())
+        history_repo_root(self)
     }
 
     /// Recompute the rows the graph draws from the filters.
     fn refilter_history(&mut self) {
-        let history = &mut self.document_view.history;
-        let rows = history
-            .repo
-            .as_deref()
-            .map(|repo| visible_commits(repo, &history.ui.filter))
-            .unwrap_or_default();
-        history.visible = Arc::new(rows);
+        refilter_history(self)
     }
 
     /// Start the graph load of `target` for the current generation.
     pub(super) fn load_history_repo_task(&self, target: PathBuf) -> Task<Message> {
-        let generation = self.document_view.history.generation;
-        let window = self.interaction_state.acting_window;
-        Task::perform(
-            on_worker(move || load_repo_view(&target), Err),
-            move |result| {
-                Message::Ui(UiMsg::HistoryRepo {
-                    window,
-                    event: HistoryRepoEvent::ViewLoaded { generation, result },
-                })
-            },
-        )
+        load_history_repo_task(self, target)
     }
 
     fn load_commit_files_task(&self, sha: String) -> Task<Message> {
-        let Some(root) = self.history_repo_root() else {
-            return Task::none();
-        };
-        let generation = self.document_view.history.generation;
-        let window = self.interaction_state.acting_window;
-        let reply_sha = sha.clone();
-        let job = move || {
-            repo_graph::commit_file_changes(&root, &sha)
-                .map(changed_files)
-                .map_err(|e| e.to_string())
-        };
-        Task::perform(on_worker(job, Err), move |result| {
-            Message::Ui(UiMsg::HistoryRepo {
-                window,
-                event: HistoryRepoEvent::FilesLoaded {
-                    generation,
-                    sha: reply_sha.clone(),
-                    result,
-                },
-            })
-        })
+        load_commit_files_task(self, sha)
     }
 
     /// A press in the History panel.
     pub(crate) fn handle_history_panel(&mut self, msg: HistoryPanelMsg) -> Task<Message> {
-        let task = match msg {
-            HistoryPanelMsg::RefreshPressed => {
-                self.document_view.history.active_path = None;
-                self.refresh_history_panel()
-            }
-            HistoryPanelMsg::Filter(msg) => {
-                self.apply_history_filter(msg);
-                Task::none()
-            }
-            HistoryPanelMsg::Commit(msg) => self.handle_history_commit(msg),
-            HistoryPanelMsg::Switcher(msg) => self.handle_history_switcher(msg),
-        };
-        self.publish_history();
-        task
+        handle_history_panel(self, msg)
     }
 
     fn apply_history_filter(&mut self, msg: HistoryFilterMsg) {
-        let ui = &mut self.document_view.history.ui;
-        match msg {
-            HistoryFilterMsg::ScopePicked(scope) => ui.filter.scope = scope,
-            HistoryFilterMsg::ThisFileToggled => ui.filter.this_file_only ^= true,
-            HistoryFilterMsg::SearchToggled => {
-                ui.search_open ^= true;
-                if !ui.search_open {
-                    ui.filter.search.clear();
-                }
-            }
-            HistoryFilterMsg::SearchEdited(text) => ui.filter.search = text,
-        }
-        self.refilter_history();
+        apply_history_filter(self, msg)
     }
 
     fn handle_history_commit(&mut self, msg: HistoryCommitMsg) -> Task<Message> {
-        let ui = &mut self.document_view.history.ui;
-        match msg {
-            HistoryCommitMsg::Selected(sha) => return self.select_history_commit(sha),
-            HistoryCommitMsg::CommitPressed => return self.handle_active_document_save_requested(),
-            HistoryCommitMsg::ShowDocumentPressed(rel) => {
-                let Some(root) = self.history_repo_root() else {
-                    return Task::none();
-                };
-                return Task::done(Message::File(FileMsg::Opened(Some(root.join(rel)))));
-            }
-            HistoryCommitMsg::FilePicked(path) => return self.pick_history_file(path),
-            HistoryCommitMsg::ShowDifferencesPressed => return self.show_history_differences(),
-            HistoryCommitMsg::DifferencesClosed => ui.diff = None,
-            HistoryCommitMsg::MoreToggled => {
-                ui.more_open ^= true;
-                ui.prompt = None;
-            }
-            HistoryCommitMsg::NewBranchPressed => self.open_ref_prompt(RefPromptKind::Branch),
-            HistoryCommitMsg::TagPressed => self.open_ref_prompt(RefPromptKind::Tag),
-            HistoryCommitMsg::CopyShaPressed => {
-                ui.more_open = false;
-                if let Some(sha) = ui.selected.clone() {
-                    return iced::clipboard::write(sha).discard();
-                }
-            }
-            HistoryCommitMsg::PromptEdited(name) => {
-                if let Some(prompt) = &mut ui.prompt {
-                    prompt.name = name;
-                }
-            }
-            HistoryCommitMsg::PromptSubmitted => return self.submit_ref_prompt(),
-            HistoryCommitMsg::PromptCancelled => ui.prompt = None,
-        }
-        Task::none()
+        handle_history_commit(self, msg)
     }
 
     fn select_history_commit(&mut self, sha: String) -> Task<Message> {
-        let ui = &mut self.document_view.history.ui;
-        ui.more_open = false;
-        ui.prompt = None;
-        ui.files = Arc::default();
-        ui.picked_file = None;
-        ui.diff = None;
-        if ui.selected.as_deref() == Some(sha.as_str()) {
-            ui.selected = None;
-            return Task::none();
-        }
-        ui.selected = Some(sha.clone());
-        self.load_commit_files_task(sha)
+        select_history_commit(self, sha)
     }
 
     /// A file row of the detail strip: Show differences… compares it, and
     /// open differences switch to it.
     fn pick_history_file(&mut self, path: String) -> Task<Message> {
-        let ui = &mut self.document_view.history.ui;
-        ui.picked_file = Some(path);
-        if ui.diff.is_some() {
-            return self.show_history_differences();
-        }
-        Task::none()
+        pick_history_file(self, path)
     }
 
     /// Show differences…: read the lines the selected commit changed in the
     /// file it compares. A commit never changes, so the open one is kept.
     fn show_history_differences(&mut self) -> Task<Message> {
-        let Some(repo) = self.document_view.history.repo.clone() else {
-            return Task::none();
-        };
-        let window = self.interaction_state.acting_window;
-        let ui = &mut self.document_view.history.ui;
-        let Some(sha) = ui.selected.clone() else {
-            return Task::none();
-        };
-        let Some(path) = file_to_diff(&ui.files, ui.picked_file.as_deref(), &repo.tracked) else {
-            return Task::none();
-        };
-        if ui
-            .diff
-            .as_ref()
-            .is_some_and(|open| open.sha == sha && open.path == path)
-        {
-            return Task::none();
-        }
-        ui.diff = Some(HistoryDiff {
-            sha: sha.clone(),
-            path: path.clone(),
-            result: None,
-        });
-        let root = repo.root.clone();
-        let (reply_sha, reply_path) = (sha.clone(), path.clone());
-        let job = move || {
-            repo_diff::commit_file_diff(&root, &sha, &path)
-                .map(Arc::new)
-                .map_err(|e| e.to_string())
-        };
-        Task::perform(on_worker(job, Err), move |result| {
-            Message::Ui(UiMsg::HistoryRepo {
-                window,
-                event: HistoryRepoEvent::DiffLoaded {
-                    sha: reply_sha.clone(),
-                    path: reply_path.clone(),
-                    result,
-                },
-            })
-        })
+        show_history_differences(self)
     }
 
     /// A finished differences read, kept only while it is still the open one.
     fn apply_history_diff(&mut self, sha: &str, path: &str, result: Result<Arc<FileDiff>, String>) {
-        let Some(open) = &mut self.document_view.history.ui.diff else {
-            return;
-        };
-        if open.sha != sha || open.path != path {
-            return;
-        }
-        if let Err(error) = &result {
-            tracing::warn!(target: "signex::history", %error, "commit differences not read");
-        }
-        open.result = Some(result);
+        apply_history_diff(self, sha, path, result)
     }
 
     fn open_ref_prompt(&mut self, kind: RefPromptKind) {
-        let ui = &mut self.document_view.history.ui;
-        ui.more_open = false;
-        ui.prompt = ui.selected.clone().map(|sha| RefPrompt {
-            kind,
-            sha,
-            name: String::new(),
-        });
+        open_ref_prompt(self, kind)
     }
 
     /// Create what the name field names. An invalid name keeps the field open.
     fn submit_ref_prompt(&mut self) -> Task<Message> {
-        let Some(root) = self.history_repo_root() else {
-            return Task::none();
-        };
-        let ui = &mut self.document_view.history.ui;
-        let Some(prompt) = ui.prompt.clone() else {
-            return Task::none();
-        };
-        let name = prompt.name.trim().to_owned();
-        let is_valid = match prompt.kind {
-            RefPromptKind::Branch => repo_graph::is_valid_branch_name(&name),
-            RefPromptKind::Tag => repo_graph::is_valid_tag_name(&name),
-        };
-        if !is_valid {
-            return Task::none();
-        }
-        ui.prompt = None;
-        create_ref_task(root, prompt.kind, name, Some(prompt.sha))
+        submit_ref_prompt(self)
     }
 
     fn handle_history_switcher(&mut self, msg: HistorySwitcherMsg) -> Task<Message> {
-        match msg {
-            HistorySwitcherMsg::Toggled => {
-                self.clear_save_offer();
-                let ui = &mut self.document_view.history.ui;
-                ui.switcher_open ^= true;
-                ui.switcher_query.clear();
-                self.sync_switch_block();
-            }
-            HistorySwitcherMsg::Dismissed => {
-                self.clear_save_offer();
-                self.document_view.history.ui.switcher_open = false;
-            }
-            HistorySwitcherMsg::QueryEdited(query) => {
-                self.document_view.history.ui.switcher_query = query;
-            }
-            HistorySwitcherMsg::Picked { name, is_remote } => {
-                let target = if is_remote {
-                    BranchTarget::Remote(name)
-                } else {
-                    BranchTarget::Local(name)
-                };
-                return self.pick_history_branch(target);
-            }
-            HistorySwitcherMsg::SaveAndSwitchPressed => return self.save_then_switch(),
-            HistorySwitcherMsg::CreatePressed => return self.create_branch_from_query(),
-        }
-        Task::none()
+        handle_history_switcher(self, msg)
     }
 
     /// New branch here…: create the find field's name at HEAD. HEAD and the
     /// working tree stay where they are.
     fn create_branch_from_query(&mut self) -> Task<Message> {
-        let Some(repo) = self.document_view.history.repo.clone() else {
-            return Task::none();
-        };
-        let ui = &mut self.document_view.history.ui;
-        if !can_create_branch(&repo.branches, &ui.switcher_query) {
-            return Task::none();
-        }
-        let name = ui.switcher_query.trim().to_owned();
-        ui.switcher_query.clear();
-        create_ref_task(repo.root.clone(), RefPromptKind::Branch, name, None)
+        create_branch_from_query(self)
     }
 
     /// A branch row of the History switcher was pressed.
     fn pick_history_branch(&mut self, target: BranchTarget) -> Task<Message> {
-        let Some(root) = self.history_repo_root() else {
-            return Task::none();
-        };
-        self.request_branch_switch(SwitchRequest {
-            surface: SwitchSurface::History,
-            root,
-            target,
-        })
+        pick_history_branch(self, target)
     }
 
     /// Reload the History of the main window and of every undocked one.
     pub(in crate::app) fn reload_all_histories(&mut self) -> Task<Message> {
-        for history in self.document_view.window_history.values_mut() {
-            history.active_path = None;
-        }
-        self.document_view.history.active_path = None;
-        let main = self.refresh_history_panel();
-        Task::batch([main, self.refresh_window_histories()])
+        reload_all_histories(self)
     }
 
     /// A finished repository job.
     pub(crate) fn apply_history_repo_event(&mut self, event: HistoryRepoEvent) -> Task<Message> {
-        let task = match event {
-            HistoryRepoEvent::ViewLoaded { generation, result } => {
-                self.apply_history_view(generation, result)
-            }
-            HistoryRepoEvent::FilesLoaded {
-                generation,
-                sha,
-                result,
-            } => {
-                self.apply_history_files(generation, &sha, result);
-                Task::none()
-            }
-            HistoryRepoEvent::DiffLoaded { sha, path, result } => {
-                self.apply_history_diff(&sha, &path, result);
-                Task::none()
-            }
-            HistoryRepoEvent::RefCreated(result) => self.finish_ref_created(result),
-            HistoryRepoEvent::SwitchFinished(result) => {
-                self.finish_branch_switch(SwitchSurface::History, result)
-            }
-        };
-        self.publish_history();
-        task
+        apply_history_repo_event(self, event)
     }
 
     fn apply_history_view(
@@ -413,39 +163,7 @@ impl Signex {
         generation: u32,
         result: Result<Option<Arc<HistoryRepoView>>, String>,
     ) -> Task<Message> {
-        if generation != self.document_view.history.generation {
-            return Task::none();
-        }
-        let commits_on_save = self
-            .document_view
-            .history
-            .active_path
-            .as_deref()
-            .is_some_and(|path| self.git_project_for(path).is_some());
-        let history = &mut self.document_view.history;
-        history.repo_loading = false;
-        history.ui.commits_on_save = commits_on_save;
-        // A failed read is reported by the file-history load beside this one.
-        history.repo = result.unwrap_or_else(|error| {
-            tracing::warn!(target: "signex::history", %error, "repository graph not read");
-            None
-        });
-        self.refilter_history();
-        self.sync_switch_block();
-        let history = &mut self.document_view.history;
-        let kept = history.ui.selected.clone().filter(|sha| {
-            history
-                .repo
-                .as_ref()
-                .is_some_and(|repo| repo.commits.iter().any(|c| &c.sha == sha))
-        });
-        if kept.is_none() {
-            history.ui.selected = None;
-            history.ui.files = Arc::default();
-            history.ui.picked_file = None;
-            history.ui.diff = None;
-        }
-        kept.map_or_else(Task::none, |sha| self.load_commit_files_task(sha))
+        apply_history_view(self, generation, result)
     }
 
     fn apply_history_files(
@@ -454,26 +172,410 @@ impl Signex {
         sha: &str,
         result: Result<Vec<signex_widgets::history_graph::ChangedFile>, String>,
     ) {
-        let history = &mut self.document_view.history;
-        if generation != history.generation || history.ui.selected.as_deref() != Some(sha) {
-            return;
-        }
-        history.ui.files = Arc::new(result.unwrap_or_else(|error| {
-            tracing::warn!(target: "signex::history", %error, "commit files not read");
-            Vec::new()
-        }));
+        apply_history_files(self, generation, sha, result)
     }
 
     fn finish_ref_created(&mut self, result: Result<(), String>) -> Task<Message> {
-        if let Err(error) = result {
-            crate::diagnostics::log_warning(format!("[git] {error}"));
-            self.document_view.error_notice = Some(ErrorNotice::new(
-                ids::PANELS_HISTORY_REF_FAILED,
-                verbatim(error),
-            ));
-        }
-        self.reload_all_histories()
+        finish_ref_created(self, result)
     }
+}
+
+fn publish_history(app: &mut Signex) {
+    app.document_view.panel_ctx.history = app.document_view.history.clone();
+}
+
+fn history_repo_root(app: &Signex) -> Option<PathBuf> {
+    let repo = app.document_view.history.repo.as_ref()?;
+    Some(repo.root.clone())
+}
+
+fn refilter_history(app: &mut Signex) {
+    let history = &mut app.document_view.history;
+    let rows = history
+        .repo
+        .as_deref()
+        .map(|repo| visible_commits(repo, &history.ui.filter))
+        .unwrap_or_default();
+    history.visible = Arc::new(rows);
+}
+
+fn load_history_repo_task(app: &Signex, target: PathBuf) -> Task<Message> {
+    let generation = app.document_view.history.generation;
+    let window = app.interaction_state.acting_window;
+    Task::perform(
+        on_worker(move || load_repo_view(&target), Err),
+        move |result| {
+            Message::Ui(UiMsg::HistoryRepo {
+                window,
+                event: HistoryRepoEvent::ViewLoaded { generation, result },
+            })
+        },
+    )
+}
+
+fn load_commit_files_task(app: &Signex, sha: String) -> Task<Message> {
+    let Some(root) = app.history_repo_root() else {
+        return Task::none();
+    };
+    let generation = app.document_view.history.generation;
+    let window = app.interaction_state.acting_window;
+    let reply_sha = sha.clone();
+    let job = move || {
+        repo_graph::commit_file_changes(&root, &sha)
+            .map(changed_files)
+            .map_err(|e| e.to_string())
+    };
+    Task::perform(on_worker(job, Err), move |result| {
+        Message::Ui(UiMsg::HistoryRepo {
+            window,
+            event: HistoryRepoEvent::FilesLoaded {
+                generation,
+                sha: reply_sha.clone(),
+                result,
+            },
+        })
+    })
+}
+
+fn handle_history_panel(app: &mut Signex, msg: HistoryPanelMsg) -> Task<Message> {
+    let task = match msg {
+        HistoryPanelMsg::RefreshPressed => {
+            app.document_view.history.active_path = None;
+            app.refresh_history_panel()
+        }
+        HistoryPanelMsg::Filter(msg) => {
+            app.apply_history_filter(msg);
+            Task::none()
+        }
+        HistoryPanelMsg::Commit(msg) => app.handle_history_commit(msg),
+        HistoryPanelMsg::Switcher(msg) => app.handle_history_switcher(msg),
+    };
+    app.publish_history();
+    task
+}
+
+fn apply_history_filter(app: &mut Signex, msg: HistoryFilterMsg) {
+    let ui = &mut app.document_view.history.ui;
+    match msg {
+        HistoryFilterMsg::ScopePicked(scope) => ui.filter.scope = scope,
+        HistoryFilterMsg::ThisFileToggled => ui.filter.this_file_only ^= true,
+        HistoryFilterMsg::SearchToggled => {
+            ui.search_open ^= true;
+            if !ui.search_open {
+                ui.filter.search.clear();
+            }
+        }
+        HistoryFilterMsg::SearchEdited(text) => ui.filter.search = text,
+    }
+    app.refilter_history();
+}
+
+fn handle_history_commit(app: &mut Signex, msg: HistoryCommitMsg) -> Task<Message> {
+    let ui = &mut app.document_view.history.ui;
+    match msg {
+        HistoryCommitMsg::Selected(sha) => return app.select_history_commit(sha),
+        HistoryCommitMsg::CommitPressed => return app.handle_active_document_save_requested(),
+        HistoryCommitMsg::ShowDocumentPressed(rel) => {
+            let Some(root) = app.history_repo_root() else {
+                return Task::none();
+            };
+            return Task::done(Message::File(FileMsg::Opened(Some(root.join(rel)))));
+        }
+        HistoryCommitMsg::FilePicked(path) => return app.pick_history_file(path),
+        HistoryCommitMsg::ShowDifferencesPressed => return app.show_history_differences(),
+        HistoryCommitMsg::DifferencesClosed => ui.diff = None,
+        HistoryCommitMsg::MoreToggled => {
+            ui.more_open ^= true;
+            ui.prompt = None;
+        }
+        HistoryCommitMsg::NewBranchPressed => app.open_ref_prompt(RefPromptKind::Branch),
+        HistoryCommitMsg::TagPressed => app.open_ref_prompt(RefPromptKind::Tag),
+        HistoryCommitMsg::CopyShaPressed => {
+            ui.more_open = false;
+            if let Some(sha) = ui.selected.clone() {
+                return iced::clipboard::write(sha).discard();
+            }
+        }
+        HistoryCommitMsg::PromptEdited(name) => {
+            if let Some(prompt) = &mut ui.prompt {
+                prompt.name = name;
+            }
+        }
+        HistoryCommitMsg::PromptSubmitted => return app.submit_ref_prompt(),
+        HistoryCommitMsg::PromptCancelled => ui.prompt = None,
+    }
+    Task::none()
+}
+
+fn select_history_commit(app: &mut Signex, sha: String) -> Task<Message> {
+    let ui = &mut app.document_view.history.ui;
+    ui.more_open = false;
+    ui.prompt = None;
+    ui.files = Arc::default();
+    ui.picked_file = None;
+    ui.diff = None;
+    if ui.selected.as_deref() == Some(sha.as_str()) {
+        ui.selected = None;
+        return Task::none();
+    }
+    ui.selected = Some(sha.clone());
+    app.load_commit_files_task(sha)
+}
+
+fn pick_history_file(app: &mut Signex, path: String) -> Task<Message> {
+    let ui = &mut app.document_view.history.ui;
+    ui.picked_file = Some(path);
+    if ui.diff.is_some() {
+        return app.show_history_differences();
+    }
+    Task::none()
+}
+
+fn show_history_differences(app: &mut Signex) -> Task<Message> {
+    let Some(repo) = app.document_view.history.repo.clone() else {
+        return Task::none();
+    };
+    let window = app.interaction_state.acting_window;
+    let ui = &mut app.document_view.history.ui;
+    let Some(sha) = ui.selected.clone() else {
+        return Task::none();
+    };
+    let Some(path) = file_to_diff(&ui.files, ui.picked_file.as_deref(), &repo.tracked) else {
+        return Task::none();
+    };
+    if ui
+        .diff
+        .as_ref()
+        .is_some_and(|open| open.sha == sha && open.path == path)
+    {
+        return Task::none();
+    }
+    ui.diff = Some(HistoryDiff {
+        sha: sha.clone(),
+        path: path.clone(),
+        result: None,
+    });
+    let root = repo.root.clone();
+    let (reply_sha, reply_path) = (sha.clone(), path.clone());
+    let job = move || {
+        repo_diff::commit_file_diff(&root, &sha, &path)
+            .map(Arc::new)
+            .map_err(|e| e.to_string())
+    };
+    Task::perform(on_worker(job, Err), move |result| {
+        Message::Ui(UiMsg::HistoryRepo {
+            window,
+            event: HistoryRepoEvent::DiffLoaded {
+                sha: reply_sha.clone(),
+                path: reply_path.clone(),
+                result,
+            },
+        })
+    })
+}
+
+fn apply_history_diff(
+    app: &mut Signex,
+    sha: &str,
+    path: &str,
+    result: Result<Arc<FileDiff>, String>,
+) {
+    let Some(open) = &mut app.document_view.history.ui.diff else {
+        return;
+    };
+    if open.sha != sha || open.path != path {
+        return;
+    }
+    if let Err(error) = &result {
+        tracing::warn!(target: "signex::history", %error, "commit differences not read");
+    }
+    open.result = Some(result);
+}
+
+fn open_ref_prompt(app: &mut Signex, kind: RefPromptKind) {
+    let ui = &mut app.document_view.history.ui;
+    ui.more_open = false;
+    ui.prompt = ui.selected.clone().map(|sha| RefPrompt {
+        kind,
+        sha,
+        name: String::new(),
+    });
+}
+
+fn submit_ref_prompt(app: &mut Signex) -> Task<Message> {
+    let Some(root) = app.history_repo_root() else {
+        return Task::none();
+    };
+    let ui = &mut app.document_view.history.ui;
+    let Some(prompt) = ui.prompt.clone() else {
+        return Task::none();
+    };
+    let name = prompt.name.trim().to_owned();
+    let is_valid = match prompt.kind {
+        RefPromptKind::Branch => repo_graph::is_valid_branch_name(&name),
+        RefPromptKind::Tag => repo_graph::is_valid_tag_name(&name),
+    };
+    if !is_valid {
+        return Task::none();
+    }
+    ui.prompt = None;
+    create_ref_task(root, prompt.kind, name, Some(prompt.sha))
+}
+
+fn handle_history_switcher(app: &mut Signex, msg: HistorySwitcherMsg) -> Task<Message> {
+    match msg {
+        HistorySwitcherMsg::Toggled => {
+            app.clear_save_offer();
+            let ui = &mut app.document_view.history.ui;
+            ui.switcher_open ^= true;
+            ui.switcher_query.clear();
+            app.sync_switch_block();
+        }
+        HistorySwitcherMsg::Dismissed => {
+            app.clear_save_offer();
+            app.document_view.history.ui.switcher_open = false;
+        }
+        HistorySwitcherMsg::QueryEdited(query) => {
+            app.document_view.history.ui.switcher_query = query;
+        }
+        HistorySwitcherMsg::Picked { name, is_remote } => {
+            let target = if is_remote {
+                BranchTarget::Remote(name)
+            } else {
+                BranchTarget::Local(name)
+            };
+            return app.pick_history_branch(target);
+        }
+        HistorySwitcherMsg::SaveAndSwitchPressed => return app.save_then_switch(),
+        HistorySwitcherMsg::CreatePressed => return app.create_branch_from_query(),
+    }
+    Task::none()
+}
+
+fn create_branch_from_query(app: &mut Signex) -> Task<Message> {
+    let Some(repo) = app.document_view.history.repo.clone() else {
+        return Task::none();
+    };
+    let ui = &mut app.document_view.history.ui;
+    if !can_create_branch(&repo.branches, &ui.switcher_query) {
+        return Task::none();
+    }
+    let name = ui.switcher_query.trim().to_owned();
+    ui.switcher_query.clear();
+    create_ref_task(repo.root.clone(), RefPromptKind::Branch, name, None)
+}
+
+fn pick_history_branch(app: &mut Signex, target: BranchTarget) -> Task<Message> {
+    let Some(root) = app.history_repo_root() else {
+        return Task::none();
+    };
+    app.request_branch_switch(SwitchRequest {
+        surface: SwitchSurface::History,
+        root,
+        target,
+    })
+}
+
+fn reload_all_histories(app: &mut Signex) -> Task<Message> {
+    for history in app.document_view.window_history.values_mut() {
+        history.active_path = None;
+    }
+    app.document_view.history.active_path = None;
+    let main = app.refresh_history_panel();
+    Task::batch([main, app.refresh_window_histories()])
+}
+
+fn apply_history_repo_event(app: &mut Signex, event: HistoryRepoEvent) -> Task<Message> {
+    let task = match event {
+        HistoryRepoEvent::ViewLoaded { generation, result } => {
+            app.apply_history_view(generation, result)
+        }
+        HistoryRepoEvent::FilesLoaded {
+            generation,
+            sha,
+            result,
+        } => {
+            app.apply_history_files(generation, &sha, result);
+            Task::none()
+        }
+        HistoryRepoEvent::DiffLoaded { sha, path, result } => {
+            app.apply_history_diff(&sha, &path, result);
+            Task::none()
+        }
+        HistoryRepoEvent::RefCreated(result) => app.finish_ref_created(result),
+        HistoryRepoEvent::SwitchFinished(result) => {
+            app.finish_branch_switch(SwitchSurface::History, result)
+        }
+    };
+    app.publish_history();
+    task
+}
+
+fn apply_history_view(
+    app: &mut Signex,
+    generation: u32,
+    result: Result<Option<Arc<HistoryRepoView>>, String>,
+) -> Task<Message> {
+    if generation != app.document_view.history.generation {
+        return Task::none();
+    }
+    let commits_on_save = app
+        .document_view
+        .history
+        .active_path
+        .as_deref()
+        .is_some_and(|path| app.git_project_for(path).is_some());
+    let history = &mut app.document_view.history;
+    history.repo_loading = false;
+    history.ui.commits_on_save = commits_on_save;
+    // A failed read is reported by the file-history load beside this one.
+    history.repo = result.unwrap_or_else(|error| {
+        tracing::warn!(target: "signex::history", %error, "repository graph not read");
+        None
+    });
+    app.refilter_history();
+    app.sync_switch_block();
+    let history = &mut app.document_view.history;
+    let kept = history.ui.selected.clone().filter(|sha| {
+        history
+            .repo
+            .as_ref()
+            .is_some_and(|repo| repo.commits.iter().any(|c| &c.sha == sha))
+    });
+    if kept.is_none() {
+        history.ui.selected = None;
+        history.ui.files = Arc::default();
+        history.ui.picked_file = None;
+        history.ui.diff = None;
+    }
+    kept.map_or_else(Task::none, |sha| app.load_commit_files_task(sha))
+}
+
+fn apply_history_files(
+    app: &mut Signex,
+    generation: u32,
+    sha: &str,
+    result: Result<Vec<signex_widgets::history_graph::ChangedFile>, String>,
+) {
+    let history = &mut app.document_view.history;
+    if generation != history.generation || history.ui.selected.as_deref() != Some(sha) {
+        return;
+    }
+    history.ui.files = Arc::new(result.unwrap_or_else(|error| {
+        tracing::warn!(target: "signex::history", %error, "commit files not read");
+        Vec::new()
+    }));
+}
+
+fn finish_ref_created(app: &mut Signex, result: Result<(), String>) -> Task<Message> {
+    if let Err(error) = result {
+        crate::diagnostics::log_warning(format!("[git] {error}"));
+        app.document_view.error_notice = Some(ErrorNotice::new(
+            ids::PANELS_HISTORY_REF_FAILED,
+            verbatim(error),
+        ));
+    }
+    app.reload_all_histories()
 }
 
 #[cfg(test)]

@@ -50,27 +50,35 @@ impl Signex {
     /// Put the pinned Project tabs first on the strip; the active tab stays
     /// the same document.
     pub(crate) fn keep_pinned_tabs_first(&mut self) {
-        let project_tabs = &self.document_view.project_tabs;
-        let is_pinned = |tab: &TabInfo| is_pinned_in(project_tabs, tab);
-        let tabs = &mut self.document_state.tabs;
-        let active = keep_pinned_first(tabs, self.document_state.active_tab, is_pinned);
-        self.document_state.active_tab = active;
+        keep_pinned_tabs_first(self)
     }
 
     /// Pin Tab / Unpin Tab on the tab at `idx`. Only a Project tab pins;
     /// any other tab is left as it is. A pinned tab moves first; an unpinned
     /// one stays where it is.
     pub(crate) fn toggle_tab_pin(&mut self, idx: usize) {
-        let Some(id) = self
-            .document_state
-            .tabs
-            .get(idx)
-            .and_then(|tab| tab.kind.as_project())
-        else {
-            return;
-        };
-        let state = self.document_view.project_tabs.entry(id).or_default();
-        state.pinned = !state.pinned;
-        self.keep_pinned_tabs_first();
+        toggle_tab_pin(self, idx)
     }
+}
+
+fn keep_pinned_tabs_first(app: &mut Signex) {
+    let project_tabs = &app.document_view.project_tabs;
+    let is_pinned = |tab: &TabInfo| is_pinned_in(project_tabs, tab);
+    let tabs = &mut app.document_state.tabs;
+    let active = keep_pinned_first(tabs, app.document_state.active_tab, is_pinned);
+    app.document_state.active_tab = active;
+}
+
+fn toggle_tab_pin(app: &mut Signex, idx: usize) {
+    let Some(id) = app
+        .document_state
+        .tabs
+        .get(idx)
+        .and_then(|tab| tab.kind.as_project())
+    else {
+        return;
+    };
+    let state = app.document_view.project_tabs.entry(id).or_default();
+    state.pinned = !state.pinned;
+    app.keep_pinned_tabs_first();
 }

@@ -275,42 +275,7 @@ impl Signex {
         args: CommandArgs,
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
-        let request = CommandRequest::new(command.clone(), args);
-        let person = self.window_subject();
-        let (outcome, task) =
-            self.run_command_request(RequestSurface::Gui { window }, person, request);
-        // The missing-operand refusal is said here, and a board tool asked
-        // for where no board is in view (#3848); every other command
-        // reports (or stays silent) exactly as before.
-        let board_tool =
-            crate::app::pcb_tools::BoardPlaceTool::of_command(command.as_str()).is_some();
-        if let RequestOutcome::Refused {
-            reason,
-            cause: RefusalCause::NotAvailable,
-        } = outcome
-            && (operand_handlers::needs_operands_reason(command) == Some(reason.as_str())
-                || board_tool)
-        {
-            // "No PCB is open" misleads while another window shows one; a
-            // read-only board in this window keeps it.
-            let elsewhere = board_tool
-                && !self.window_shows_board(window)
-                && self.board_shown_in_another_window(window);
-            let reason = if elsewhere {
-                signex_i18n::t!(
-                    &self.ui_state.i18n,
-                    signex_i18n::ids::PCB_TOOL_BOARD_IN_OTHER_WINDOW
-                )
-                .into_string()
-            } else {
-                reason
-            };
-            crate::diagnostics::log_info(format!(
-                "Command: {} did nothing: {reason}",
-                command.as_str()
-            ));
-        }
-        task
+        dispatch_command(self, command, args, window)
     }
 
     /// A menu row's command, from the window `window` (`None`: the main one).
@@ -322,21 +287,7 @@ impl Signex {
         command: &crate::keymap::AppCommandId,
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
-        let request = CommandRequest::new(command.clone(), CommandArgs::none());
-        let person = self.window_subject();
-        let (outcome, task) =
-            self.run_command_request(RequestSurface::Gui { window }, person, request);
-        if let RequestOutcome::Refused {
-            reason,
-            cause: RefusalCause::NotAvailable,
-        } = outcome
-        {
-            crate::diagnostics::log_info(format!(
-                "Menu: {} did nothing: {reason}",
-                command.as_str()
-            ));
-        }
-        task
+        run_menu_command(self, command, window)
     }
 
     /// [`Self::dispatch_command`], reporting what happened (#1928).
@@ -371,17 +322,7 @@ impl Signex {
         args: CommandArgs,
         window: Option<iced::window::Id>,
     ) -> (CommandOutcome, Task<Message>) {
-        let mut operands = crate::app::handlers::command_log::operands_of(&args);
-        let targets = self.command_targets(command, args.has_operands(), window);
-        if let Some(targets) = &targets {
-            operands.insert(
-                crate::panels::command_log::RECORDED_TARGETS.to_string(),
-                targets.to_operand(),
-            );
-        }
-        self.logged_command_on(command, operands, targets, window, |app| {
-            app.dispatch_command_unlogged(command, args, window)
-        })
+        dispatch_command_reporting(self, command, args, window)
     }
 
     /// [`Self::dispatch_command_reporting`] without the Command Log row.
@@ -391,128 +332,7 @@ impl Signex {
         args: CommandArgs,
         window: Option<iced::window::Id>,
     ) -> (CommandOutcome, Task<Message>) {
-        // An installed extension's command runs its own handler (#2495); no
-        // built-in route below names an `ext.` id.
-        if command.is_extension()
-            && let Some(result) = self.dispatch_extension_command(command, &args)
-        {
-            return result;
-        }
-        // A query answers an agent or the CLI with data; no GUI surface shows
-        // that answer, so a palette, key or menu call is refused rather than
-        // reported as run (#2172).
-        if queries::is_query(command) {
-            return (
-                CommandOutcome::disabled(format!(
-                    "`{}` is for agents and the CLI: it answers with data",
-                    command.as_str()
-                )),
-                Task::none(),
-            );
-        }
-        // Undo / Redo typed in an undocked tab step that window's document
-        // and are gated by its history, not the main window's active tab
-        // (#1546).
-        if let Some(window_id) = window
-            && routing::is_history_step(command)
-            && self.undocked_tab_has_canvas(window)
-            && routing::steps_through_window_swap(&self.undo_target(window))
-        {
-            let mut outcome = CommandOutcome::Ran;
-            let task = self.run_in_window(window_id, true, |app| {
-                let (inner, task) = app.dispatch_command_reporting(command, args, None);
-                outcome = inner;
-                task
-            });
-            return (outcome, task);
-        }
-        // Undo / Redo typed in a window that shows a document of its own
-        // (a Component Preview, an undocked editor) step that document, gated
-        // by its history, never the main window's tab (#1854). A sheet is
-        // stepped through the swap above; the ERC dialog through its message.
-        if routing::is_history_step(command)
-            && self.undo_window_is_own(window)
-            && let target = self.undo_target(window)
-            && routing::steps_own_document(&target)
-        {
-            let undo = command.as_str() == "undo";
-            let (can_undo, can_redo) = self.undo_availability(&target);
-            if !(if undo { can_undo } else { can_redo }) {
-                let reason = if undo {
-                    "Nothing to undo"
-                } else {
-                    "Nothing to redo"
-                };
-                return (CommandOutcome::disabled(reason), Task::none());
-            }
-            self.step_undo_target(&target, undo);
-            return (CommandOutcome::Ran, Task::none());
-        }
-        // A command whose surface is another widget does nothing without its
-        // operands, and says why: it never opens or focuses that widget.
-        if !args.has_operands()
-            && let Some(reason) = operand_handlers::needs_operands_reason(command)
-        {
-            return (CommandOutcome::disabled(reason), Task::none());
-        }
-        // An edit of a document a full-window surface hides (#3175).
-        if let Some(refusal) = self.surface_refusal(command, window) {
-            return (refusal, Task::none());
-        }
-        // Bring to Front / Send to Back with the selection already in place
-        // records no step, so it is not reported as run.
-        if window.is_none()
-            && let Some(noop) = self.reorder_noop_outcome(command)
-        {
-            return (noop, Task::none());
-        }
-        // Close Document follows the window the stroke came from (#1787).
-        if routing::closes_in_its_window(command)
-            && let Some(result) = self.close_document_in_window(window)
-        {
-            return result;
-        }
-        // Save, Save As, Print and the tab stepper act on the document the
-        // window shows (#1794).
-        if let Some(result) = self.window_document_command(command, &args, window) {
-            return result;
-        }
-        let context = self.command_context(window);
-        let unmet = enablement::disabled_reason(command, &context);
-        if let Some(reason) = unmet
-            && !enablement::explains_when_unavailable(command)
-            && !enablement::explains_refusal_in(command, &context)
-        {
-            return (
-                CommandOutcome::Disabled {
-                    reason: reason.into(),
-                },
-                Task::none(),
-            );
-        }
-        // Undo / Redo follow the window the stroke came from: in the ERC
-        // dialog they step the project's rule history and never reach the
-        // sheet, whatever that history holds.
-        let resolved = if self.erc_dialog_takes_input(window) {
-            routing::erc_dialog_step(command).or_else(|| core_to_message(command, &args))
-        } else {
-            core_to_message(command, &args)
-        };
-        let outcome = match (unmet, &resolved) {
-            (Some(reason), _) => CommandOutcome::Disabled {
-                reason: reason.into(),
-            },
-            (None, Some(_)) => CommandOutcome::Ran,
-            (None, None) if crate::command::catalog::metadata_for(command).is_some() => {
-                CommandOutcome::NoBridgeArm
-            }
-            (None, None) => CommandOutcome::UnknownId,
-        };
-        let task = match resolved {
-            Some(message) => self.run_resolved(message, window),
-            None => Task::none(),
-        };
-        (outcome, task)
+        dispatch_command_unlogged(self, command, args, window)
     }
 
     /// Run a resolved command message where [`routing::in_window_route`]
@@ -522,29 +342,243 @@ impl Signex {
         message: Message,
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
-        use routing::InWindowRoute as Route;
-        let window = self.command_window(&message, window);
-        let facts = self.window_facts(window);
-        match routing::in_window_route(message, window, facts) {
-            Route::CanvasInWindow(window_id, event) => {
-                self.dispatch_update(Message::CanvasEventInWindow { window_id, event })
-            }
-            Route::BoardViewInWindow(window, event) => {
-                self.dispatch_update(Message::Pcb(PcbMsg::ViewInWindow { window, event }))
-            }
-            Route::BoardTurnInWindow(window, event) => {
-                self.dispatch_update(Message::Pcb(PcbMsg::ViewRotationInWindow { window, event }))
-            }
-            Route::DocumentWindow(window_id, message) => {
-                self.run_command_in_window(window_id, message)
-            }
-            // `None` is main: F3, the menu and the palette.
-            Route::FindFromMain(message) => match self.ui_state.main_window_id {
-                Some(main_id) => self.step_find_in_window(main_id, message),
-                None => self.dispatch_update(message),
-            },
-            Route::Plain(message) => self.dispatch_update(message),
+        run_resolved(self, message, window)
+    }
+}
+
+fn dispatch_command(
+    app: &mut Signex,
+    command: &crate::keymap::AppCommandId,
+    args: CommandArgs,
+    window: Option<iced::window::Id>,
+) -> Task<Message> {
+    let request = CommandRequest::new(command.clone(), args);
+    let person = app.window_subject();
+    let (outcome, task) = app.run_command_request(RequestSurface::Gui { window }, person, request);
+    // The missing-operand refusal is said here, and a board tool asked
+    // for where no board is in view (#3848); every other command
+    // reports (or stays silent) exactly as before.
+    let board_tool = crate::app::pcb_tools::BoardPlaceTool::of_command(command.as_str()).is_some();
+    if let RequestOutcome::Refused {
+        reason,
+        cause: RefusalCause::NotAvailable,
+    } = outcome
+        && (operand_handlers::needs_operands_reason(command) == Some(reason.as_str()) || board_tool)
+    {
+        // "No PCB is open" misleads while another window shows one; a
+        // read-only board in this window keeps it.
+        let elsewhere = board_tool
+            && !app.window_shows_board(window)
+            && app.board_shown_in_another_window(window);
+        let reason = if elsewhere {
+            signex_i18n::t!(
+                &app.ui_state.i18n,
+                signex_i18n::ids::PCB_TOOL_BOARD_IN_OTHER_WINDOW
+            )
+            .into_string()
+        } else {
+            reason
+        };
+        crate::diagnostics::log_info(format!(
+            "Command: {} did nothing: {reason}",
+            command.as_str()
+        ));
+    }
+    task
+}
+
+fn run_menu_command(
+    app: &mut Signex,
+    command: &crate::keymap::AppCommandId,
+    window: Option<iced::window::Id>,
+) -> Task<Message> {
+    let request = CommandRequest::new(command.clone(), CommandArgs::none());
+    let person = app.window_subject();
+    let (outcome, task) = app.run_command_request(RequestSurface::Gui { window }, person, request);
+    if let RequestOutcome::Refused {
+        reason,
+        cause: RefusalCause::NotAvailable,
+    } = outcome
+    {
+        crate::diagnostics::log_info(format!("Menu: {} did nothing: {reason}", command.as_str()));
+    }
+    task
+}
+
+fn dispatch_command_reporting(
+    app: &mut Signex,
+    command: &crate::keymap::AppCommandId,
+    args: CommandArgs,
+    window: Option<iced::window::Id>,
+) -> (CommandOutcome, Task<Message>) {
+    let mut operands = crate::app::handlers::command_log::operands_of(&args);
+    let targets = app.command_targets(command, args.has_operands(), window);
+    if let Some(targets) = &targets {
+        operands.insert(
+            crate::panels::command_log::RECORDED_TARGETS.to_string(),
+            targets.to_operand(),
+        );
+    }
+    app.logged_command_on(command, operands, targets, window, |app| {
+        app.dispatch_command_unlogged(command, args, window)
+    })
+}
+
+fn dispatch_command_unlogged(
+    app: &mut Signex,
+    command: &crate::keymap::AppCommandId,
+    args: CommandArgs,
+    window: Option<iced::window::Id>,
+) -> (CommandOutcome, Task<Message>) {
+    // An installed extension's command runs its own handler (#2495); no
+    // built-in route below names an `ext.` id.
+    if command.is_extension()
+        && let Some(result) = app.dispatch_extension_command(command, &args)
+    {
+        return result;
+    }
+    // A query answers an agent or the CLI with data; no GUI surface shows
+    // that answer, so a palette, key or menu call is refused rather than
+    // reported as run (#2172).
+    if queries::is_query(command) {
+        return (
+            CommandOutcome::disabled(format!(
+                "`{}` is for agents and the CLI: it answers with data",
+                command.as_str()
+            )),
+            Task::none(),
+        );
+    }
+    // Undo / Redo typed in an undocked tab step that window's document
+    // and are gated by its history, not the main window's active tab
+    // (#1546).
+    if let Some(window_id) = window
+        && routing::is_history_step(command)
+        && app.undocked_tab_has_canvas(window)
+        && routing::steps_through_window_swap(&app.undo_target(window))
+    {
+        let mut outcome = CommandOutcome::Ran;
+        let task = app.run_in_window(window_id, true, |app| {
+            let (inner, task) = app.dispatch_command_reporting(command, args, None);
+            outcome = inner;
+            task
+        });
+        return (outcome, task);
+    }
+    // Undo / Redo typed in a window that shows a document of its own
+    // (a Component Preview, an undocked editor) step that document, gated
+    // by its history, never the main window's tab (#1854). A sheet is
+    // stepped through the swap above; the ERC dialog through its message.
+    if routing::is_history_step(command)
+        && app.undo_window_is_own(window)
+        && let target = app.undo_target(window)
+        && routing::steps_own_document(&target)
+    {
+        let undo = command.as_str() == "undo";
+        let (can_undo, can_redo) = app.undo_availability(&target);
+        if !(if undo { can_undo } else { can_redo }) {
+            let reason = if undo {
+                "Nothing to undo"
+            } else {
+                "Nothing to redo"
+            };
+            return (CommandOutcome::disabled(reason), Task::none());
         }
+        app.step_undo_target(&target, undo);
+        return (CommandOutcome::Ran, Task::none());
+    }
+    // A command whose surface is another widget does nothing without its
+    // operands, and says why: it never opens or focuses that widget.
+    if !args.has_operands()
+        && let Some(reason) = operand_handlers::needs_operands_reason(command)
+    {
+        return (CommandOutcome::disabled(reason), Task::none());
+    }
+    // An edit of a document a full-window surface hides (#3175).
+    if let Some(refusal) = app.surface_refusal(command, window) {
+        return (refusal, Task::none());
+    }
+    // Bring to Front / Send to Back with the selection already in place
+    // records no step, so it is not reported as run.
+    if window.is_none()
+        && let Some(noop) = app.reorder_noop_outcome(command)
+    {
+        return (noop, Task::none());
+    }
+    // Close Document follows the window the stroke came from (#1787).
+    if routing::closes_in_its_window(command)
+        && let Some(result) = app.close_document_in_window(window)
+    {
+        return result;
+    }
+    // Save, Save As, Print and the tab stepper act on the document the
+    // window shows (#1794).
+    if let Some(result) = app.window_document_command(command, &args, window) {
+        return result;
+    }
+    let context = app.command_context(window);
+    let unmet = enablement::disabled_reason(command, &context);
+    if let Some(reason) = unmet
+        && !enablement::explains_when_unavailable(command)
+        && !enablement::explains_refusal_in(command, &context)
+    {
+        return (
+            CommandOutcome::Disabled {
+                reason: reason.into(),
+            },
+            Task::none(),
+        );
+    }
+    // Undo / Redo follow the window the stroke came from: in the ERC
+    // dialog they step the project's rule history and never reach the
+    // sheet, whatever that history holds.
+    let resolved = if app.erc_dialog_takes_input(window) {
+        routing::erc_dialog_step(command).or_else(|| core_to_message(command, &args))
+    } else {
+        core_to_message(command, &args)
+    };
+    let outcome = match (unmet, &resolved) {
+        (Some(reason), _) => CommandOutcome::Disabled {
+            reason: reason.into(),
+        },
+        (None, Some(_)) => CommandOutcome::Ran,
+        (None, None) if crate::command::catalog::metadata_for(command).is_some() => {
+            CommandOutcome::NoBridgeArm
+        }
+        (None, None) => CommandOutcome::UnknownId,
+    };
+    let task = match resolved {
+        Some(message) => app.run_resolved(message, window),
+        None => Task::none(),
+    };
+    (outcome, task)
+}
+
+fn run_resolved(
+    app: &mut Signex,
+    message: Message,
+    window: Option<iced::window::Id>,
+) -> Task<Message> {
+    use routing::InWindowRoute as Route;
+    let window = app.command_window(&message, window);
+    let facts = app.window_facts(window);
+    match routing::in_window_route(message, window, facts) {
+        Route::CanvasInWindow(window_id, event) => {
+            app.dispatch_update(Message::CanvasEventInWindow { window_id, event })
+        }
+        Route::BoardViewInWindow(window, event) => {
+            app.dispatch_update(Message::Pcb(PcbMsg::ViewInWindow { window, event }))
+        }
+        Route::BoardTurnInWindow(window, event) => {
+            app.dispatch_update(Message::Pcb(PcbMsg::ViewRotationInWindow { window, event }))
+        }
+        Route::DocumentWindow(window_id, message) => app.run_command_in_window(window_id, message),
+        // `None` is main: F3, the menu and the palette.
+        Route::FindFromMain(message) => match app.ui_state.main_window_id {
+            Some(main_id) => app.step_find_in_window(main_id, message),
+            None => app.dispatch_update(message),
+        },
+        Route::Plain(message) => app.dispatch_update(message),
     }
 }
 
