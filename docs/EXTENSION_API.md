@@ -321,15 +321,17 @@ update loop hands it to that surface's `update`. A key the extension did not
 register sends it to the extension's own `update`. A panel and a section of
 one extension share one key space.
 
-In a panel, a full-window surface and a Start-screen section, `ViewContext`
-also says what of the extensions' chrome is on screen (#4039), as read after
-the last update. `cx.panel_shown(key)` is whether the extension panel `key`
-is on screen: in a window of its own, floating, or the front tab of an
-expanded dock region while no full-window surface takes the docks' place. It
-is `false` for a panel docked behind another tab, in a collapsed region or
-not open. `cx.surface` is the key of the full-window surface on screen, any
-extension's, or `None`. In a title bar item, a New Project step and a
-Project Options section both read as nothing shown.
+In a panel, a full-window surface, a Start-screen section, a title bar item
+and its popover, `ViewContext` also says what of the extensions' chrome is
+on screen (#4039), as read after the last update. `cx.panel_shown(key)` is
+whether the panel `key`, one of the extension's own, is on screen: in a
+window of its own, floating, or the front tab of an expanded dock region
+while no full-window surface takes the docks' place. It is `false` for a
+panel docked behind another tab, in a collapsed region or not open, and for
+any other extension's panel, shown or not: a view learns nothing of another
+extension's panels. `cx.surface` is the key of the full-window surface on
+screen, any extension's, or `None`. In a New Project step and a Project
+Options section both read as nothing shown.
 
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with

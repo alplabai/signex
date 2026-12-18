@@ -7,6 +7,7 @@ use iced::{Element, Task};
 use signex_i18n::MessageId;
 
 use super::points::{NewProjectClosed, NewProjectDraft};
+use super::shown::ShownChrome;
 use super::{
     ExtensionHost, ExtensionId, ExtensionMsg, ProjectDataView, TitleBarBodyPressed,
     TitleBarItemShape, TitleBarView, ViewContext,
@@ -32,17 +33,24 @@ pub(crate) struct TitleBarItem<'a> {
     /// How the title bar draws it (#4039).
     pub shape: TitleBarItemShape,
     view: &'a dyn TitleBarView,
+    /// What of the extensions' chrome is on screen, as last read (#4039).
+    shown: &'a ShownChrome,
 }
 
 impl<'a> TitleBarItem<'a> {
+    /// `cx` reading what is on screen, of the panels only the owner's own.
+    fn cx(self, cx: ViewContext<'a>) -> ViewContext<'a> {
+        cx.with_shown(self.shown, self.owner)
+    }
+
     /// The inside of the control's square.
     pub fn control(self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
-        self.view.control(cx)
+        self.view.control(self.cx(cx))
     }
 
     /// The popover.
     pub fn popover(self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
-        self.view.popover(cx)
+        self.view.popover(self.cx(cx))
     }
 
     /// What a press of the square sends.
@@ -121,6 +129,7 @@ impl ExtensionHost {
                         label,
                         shape,
                         view,
+                        shown: &self.shown,
                     })
             })
             .collect()

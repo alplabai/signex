@@ -137,6 +137,8 @@ mod marks_tests;
 #[cfg(test)]
 mod root_message_tests;
 #[cfg(test)]
+mod shown_owner_tests;
+#[cfg(test)]
 mod shown_tests;
 #[cfg(test)]
 mod slot_tests;

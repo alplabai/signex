@@ -7,7 +7,7 @@ use signex_types::theme::ThemeTokens;
 
 use super::context::{EMPTY, ExtensionContext};
 use super::points::NewProjectDraft;
-use super::{DocumentReader, ExtensionMsg};
+use super::{DocumentReader, ExtensionId, ExtensionMsg};
 use crate::app::Message;
 
 /// What a view hook may read while it draws: the theme and the language
@@ -34,11 +34,15 @@ pub struct ViewContext<'a> {
     pub documents: DocumentReader<'a>,
     /// The key of the full-window surface on screen (#4039), any
     /// extension's; `None` while none is. Read in a panel, a full-window
-    /// surface and a Start-screen section, `None` in every other view.
+    /// surface, a Start-screen section, a title bar item and its popover,
+    /// `None` in every other view.
     pub surface: Option<&'static str>,
     /// The keys of the extension panels on screen, read by
     /// [`Self::panel_shown`].
     shown_panels: &'a [&'static str],
+    /// The extension the view belongs to: [`Self::panel_shown`] answers
+    /// for its panels only.
+    owner: Option<&'a ExtensionId>,
 }
 
 impl<'a> ViewContext<'a> {
@@ -54,25 +58,32 @@ impl<'a> ViewContext<'a> {
             documents: DocumentReader::default(),
             surface: None,
             shown_panels: &[],
+            owner: None,
         }
     }
 
-    /// Whether the panel `key` is on screen (#4039): in a window of its own,
-    /// floating, or the front tab of an expanded dock region while no
-    /// full-window surface takes the docks' place. `false` for a panel
-    /// docked behind another tab, in a collapsed region or not open. Read
-    /// in a panel, a full-window surface and a Start-screen section, `false`
-    /// in every other view.
+    /// Whether the panel `key`, one of this extension's own, is on screen
+    /// (#4039): in a window of its own, floating, or the front tab of an
+    /// expanded dock region while no full-window surface takes the docks'
+    /// place. `false` for a panel docked behind another tab, in a collapsed
+    /// region or not open, and for another extension's panel. Read in a
+    /// panel, a full-window surface, a Start-screen section, a title bar
+    /// item and its popover, `false` in every other view.
     pub fn panel_shown(&self, key: &str) -> bool {
-        self.shown_panels.contains(&key)
+        self.owner.is_some_and(|owner| owner.owns(key)) && self.shown_panels.contains(&key)
     }
 
     /// The same view context, reading what of the extensions' chrome is on
-    /// screen.
-    pub(super) fn with_shown(self, shown: &'a super::shown::ShownChrome) -> Self {
+    /// screen for a view of `owner`: of the panels, only its own.
+    pub(super) fn with_shown(
+        self,
+        shown: &'a super::shown::ShownChrome,
+        owner: &'a ExtensionId,
+    ) -> Self {
         Self {
             surface: shown.surface,
             shown_panels: &shown.panels,
+            owner: Some(owner),
             ..self
         }
     }
