@@ -175,11 +175,13 @@ fn a_folder_that_cannot_be_looked_at_is_a_permission_needed() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let parent = dir.path().join("parent");
     std::fs::create_dir_all(parent.join("sheets")).expect("the folders are made");
-    let root = Root::open(dir.path()).expect("the root opens");
+    // The root is the parent: the walk up from `sheets` reaches it at once,
+    // while looking `sheets` up by path needs the search right taken away.
+    let root = Root::open(&parent).expect("the root opens");
     let locked = parent.clone();
     BEFORE_LAND.with(|slot| {
         *slot.borrow_mut() = Some(Box::new(move || {
-            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o444))
                 .expect("the mode is set");
         }));
     });
