@@ -281,6 +281,34 @@ fn the_window_still_reaches_every_open_library() {
     assert!(why.contains("is not open"), "{why}");
 }
 
+/// A person's scope did not move with the read of the agent channel into
+/// `agent_channel_scope`: off the channel every open library is in scope,
+/// whatever the request names and whether or not a project is open.
+#[test]
+fn a_persons_library_scope_is_every_open_library_with_or_without_a_project() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, _, _) = two_projects(a.path(), b.path());
+    app.agent.serving = false;
+    let (_, with_document) = args_of(
+        "query_part_heights",
+        &[format!("document={}", doc(a.path()))],
+    );
+    let without_document = CommandArgs::none();
+    let in_scope = |app: &Signex, args: &CommandArgs| -> Vec<bool> {
+        let libraries = &app.library.open_libraries;
+        libraries
+            .iter()
+            .map(|library| app.library_in_scope(library, args))
+            .collect()
+    };
+    assert_eq!(in_scope(&app, &with_document), [true, true]);
+    assert_eq!(in_scope(&app, &without_document), [true, true]);
+    app.document_state.projects.clear();
+    assert_eq!(app.library.open_libraries.len(), 2);
+    assert_eq!(in_scope(&app, &with_document), [true, true]);
+    assert_eq!(in_scope(&app, &without_document), [true, true]);
+}
+
 /// `query_library` on the channel needs its `document`, as `search_parts`
 /// does; it is not answered "not a library of the document's project".
 #[test]
