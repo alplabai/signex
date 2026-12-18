@@ -5,6 +5,8 @@
 use std::fmt;
 use std::io;
 
+use crate::error_class::Class;
+
 /// Why a confined read or write did not happen. Nothing was written when a
 /// write answers one of these, apart from a stray temporary file at most
 /// (see [`crate::Written`] for the cleanup a write that landed reports).
@@ -47,6 +49,12 @@ pub enum ConfineError {
     /// A rename asked not to replace, where the platform or its file system
     /// cannot rename without replacing; nothing was renamed.
     NoReplaceUnsupported,
+    /// Another handle holds the file or a lock on it (a sharing or lock
+    /// violation, a busy file): transient, worth trying again later.
+    Busy(io::Error),
+    /// The storage did not answer (a network share gone, a cloud file
+    /// provider down, a stale handle): transient, worth trying again later.
+    Unavailable(io::Error),
     /// Any other failure, with the platform's cause.
     Io(io::Error),
 }
@@ -69,6 +77,8 @@ pub enum ConfineKind {
     PermissionsNotKept,
     NoStableIdentity,
     NoReplaceUnsupported,
+    Busy,
+    Unavailable,
     Io,
 }
 
@@ -92,42 +102,32 @@ impl ConfineError {
             Self::PermissionsNotKept(_) => ConfineKind::PermissionsNotKept,
             Self::NoStableIdentity => ConfineKind::NoStableIdentity,
             Self::NoReplaceUnsupported => ConfineKind::NoReplaceUnsupported,
+            Self::Busy(_) => ConfineKind::Busy,
+            Self::Unavailable(_) => ConfineKind::Unavailable,
             Self::Io(_) => ConfineKind::Io,
         }
     }
 
-    /// The typed cause of a platform error: `NotFound`, `ReadOnly`,
-    /// `PermissionNeeded`, `UnsupportedName`, a link loop as `Outside`, and
-    /// `Io` for the rest.
+    /// The typed cause of a platform error, kept apart as the maintainer
+    /// asked (an unsupported file system, a transient failure, a missing
+    /// permission): the platform's own code decides first
+    /// (`crate::error_class`), then the portable kind; `Io` for the rest.
     pub(crate) fn from_io(error: io::Error) -> Self {
+        match error.raw_os_error().map(Class::of) {
+            Some(Class::Busy) => return Self::Busy(error),
+            Some(Class::Unavailable) => return Self::Unavailable(error),
+            Some(Class::Permission) => return Self::PermissionNeeded(error),
+            Some(Class::ReadOnly) => return Self::ReadOnly(error),
+            Some(Class::BadName) => return Self::UnsupportedName,
+            Some(Class::Loop) => return Self::Outside,
+            Some(Class::Other) | None => {}
+        }
         match error.kind() {
             io::ErrorKind::NotFound => Self::NotFound,
             io::ErrorKind::AlreadyExists => Self::AlreadyExists,
             io::ErrorKind::ReadOnlyFilesystem => Self::ReadOnly(error),
             io::ErrorKind::PermissionDenied => Self::PermissionNeeded(error),
             io::ErrorKind::InvalidFilename => Self::UnsupportedName,
-            _ => Self::from_raw(error),
-        }
-    }
-
-    #[cfg(unix)]
-    fn from_raw(error: io::Error) -> Self {
-        match error.raw_os_error() {
-            Some(libc::EROFS) => Self::ReadOnly(error),
-            Some(libc::ELOOP) => Self::Outside,
-            _ => Self::Io(error),
-        }
-    }
-
-    #[cfg(windows)]
-    fn from_raw(error: io::Error) -> Self {
-        /// `ERROR_WRITE_PROTECT`: the medium is write-protected.
-        const WRITE_PROTECT: i32 = 19;
-        /// `ERROR_INVALID_NAME`: the name has a character the volume cannot hold.
-        const INVALID_NAME: i32 = 123;
-        match error.raw_os_error() {
-            Some(WRITE_PROTECT) => Self::ReadOnly(error),
-            Some(INVALID_NAME) => Self::UnsupportedName,
             _ => Self::Io(error),
         }
     }
@@ -155,6 +155,8 @@ impl fmt::Display for ConfineError {
             Self::NoReplaceUnsupported => {
                 f.write_str("its file system cannot rename without replacing")
             }
+            Self::Busy(cause) => write!(f, "it is in use elsewhere: {cause}"),
+            Self::Unavailable(cause) => write!(f, "its storage is not available: {cause}"),
             Self::Io(cause) => cause.fmt(f),
         }
     }
@@ -166,6 +168,8 @@ impl std::error::Error for ConfineError {
             Self::ReadOnly(cause)
             | Self::PermissionNeeded(cause)
             | Self::PermissionsNotKept(cause)
+            | Self::Busy(cause)
+            | Self::Unavailable(cause)
             | Self::Io(cause) => Some(cause),
             _ => None,
         }

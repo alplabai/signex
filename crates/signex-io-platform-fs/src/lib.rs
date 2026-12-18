@@ -24,6 +24,9 @@
 //! (`docs/architecture/confine-freeze.md`).
 
 mod error;
+mod error_class;
+#[cfg(test)]
+mod error_class_tests;
 mod files;
 mod folders;
 #[cfg(unix)]

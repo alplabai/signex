@@ -210,7 +210,8 @@ fn open_root(key: &StoreKey) -> Result<Root, RootRefused> {
 
 /// The port's failure of a confined read or write. `signex_io::Failure` has
 /// no variant yet for `NotAFile`, `TooLarge`, `AlreadyExists`,
-/// `PermissionsNotKept`, `NoStableIdentity` or `NoReplaceUnsupported`, so
+/// `PermissionsNotKept`, `NoStableIdentity`, `NoReplaceUnsupported`, `Busy`
+/// or `Unavailable`, so
 /// they answer `Io` here; callers that need them keep the
 /// [`ConfineError::kind`] (as [`RootRefused::cause`] does).
 pub(crate) fn failure_of(error: ConfineError) -> Failure {
