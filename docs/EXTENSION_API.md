@@ -319,6 +319,16 @@ update loop hands it to that surface's `update`. A key the extension did not
 register sends it to the extension's own `update`. A panel and a section of
 one extension share one key space.
 
+In a panel, a full-window surface and a Start-screen section, `ViewContext`
+also says what of the extensions' chrome is on screen (#4039), as read after
+the last update. `cx.panel_shown(key)` is whether the extension panel `key`
+is on screen: in a window of its own, floating, or the front tab of an
+expanded dock region while no full-window surface takes the docks' place. It
+is `false` for a panel docked behind another tab, in a collapsed region or
+not open. `cx.surface` is the key of the full-window surface on screen, any
+extension's, or `None`. In a title bar item, a New Project step and a
+Project Options section both read as nothing shown.
+
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with
 `ViewContext::for_tests(&tokens, &i18n)` under the `__internal_tests`
@@ -340,6 +350,11 @@ panel behaves like a built-in one: tabs, collapse, close, drag and the
 layout's change detection. `ExtensionPanelKind::open_message` is the message
 that opens it, docked in its home region when it is not open yet; an
 extension returns it from `update` as `Task::done(kind.open_message())`.
+`ExtensionPanelKind::close_message` hides it wherever it is (#4039): closed
+in the dock whether it is the front tab or behind another one, docked or
+floating, and nothing when it is not open. A panel in a window of its own
+has that window closed, as the person's close of it does, which docks the
+panel again in its home region.
 
 Every installed extension's panels are listed in the status bar's panel
 list, in an Extensions group after the built-in groups, and in the View menu,
@@ -1318,6 +1333,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   extension asks the person to turn agent connections on
   (`extension::agent_connections_request`, `extension::requests`; #4039, see
   "Asking for agent connections").
+- Added within version 1 (an addition, so the version stays 1): an
+  extension hides its panel (`ExtensionPanelKind::close_message`), and its
+  views read which panels and which full-window surface are on screen
+  (`ViewContext::panel_shown`, `ViewContext::surface`; #4039).
 
 ## Implementation notes (version 1 defaults)
 

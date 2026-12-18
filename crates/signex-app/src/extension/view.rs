@@ -32,6 +32,13 @@ pub struct ViewContext<'a> {
     /// the host hands no model in: see `docs/EXTENSION_API.md`, "Reading
     /// open documents".
     pub documents: DocumentReader<'a>,
+    /// The key of the full-window surface on screen (#4039), any
+    /// extension's; `None` while none is. Read in a panel, a full-window
+    /// surface and a Start-screen section, `None` in every other view.
+    pub surface: Option<&'static str>,
+    /// The keys of the extension panels on screen, read by
+    /// [`Self::panel_shown`].
+    shown_panels: &'a [&'static str],
 }
 
 impl<'a> ViewContext<'a> {
@@ -45,6 +52,28 @@ impl<'a> ViewContext<'a> {
             context: &EMPTY,
             new_project: None,
             documents: DocumentReader::default(),
+            surface: None,
+            shown_panels: &[],
+        }
+    }
+
+    /// Whether the panel `key` is on screen (#4039): in a window of its own,
+    /// floating, or the front tab of an expanded dock region while no
+    /// full-window surface takes the docks' place. `false` for a panel
+    /// docked behind another tab, in a collapsed region or not open. Read
+    /// in a panel, a full-window surface and a Start-screen section, `false`
+    /// in every other view.
+    pub fn panel_shown(&self, key: &str) -> bool {
+        self.shown_panels.iter().any(|shown| *shown == key)
+    }
+
+    /// The same view context, reading what of the extensions' chrome is on
+    /// screen.
+    pub(super) fn with_shown(self, shown: &'a super::shown::ShownChrome) -> Self {
+        Self {
+            surface: shown.surface,
+            shown_panels: &shown.panels,
+            ..self
         }
     }
 

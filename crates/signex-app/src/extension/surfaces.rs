@@ -69,7 +69,7 @@ impl ExtensionHost {
         kind: ExtensionPanelKind,
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
-        let cx = cx.with_context(self.context());
+        let cx = cx.with_context(self.context()).with_shown(&self.shown);
         self.points()
             .find_map(|points| points.panels.view(kind.key()))
             .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
@@ -89,7 +89,7 @@ impl ExtensionHost {
         kind: FullWindowSurfaceKind,
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
-        let cx = cx.with_context(self.context());
+        let cx = cx.with_context(self.context()).with_shown(&self.shown);
         self.points()
             .find_map(|points| points.full_window.view(kind.key()))
             .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
@@ -129,7 +129,7 @@ impl ExtensionHost {
         slot: StartScreenSlot,
         cx: ViewContext<'a>,
     ) -> Vec<DrawnSection<'a>> {
-        let cx = cx.with_context(self.context());
+        let cx = cx.with_context(self.context()).with_shown(&self.shown);
         self.points()
             .flat_map(|points| points.start_screen.in_slot(slot))
             .filter(|(_, _, view)| !view.is_hidden(cx))

@@ -496,6 +496,9 @@ impl Signex {
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();
+        // Their view hooks read which of their panels and which surface are
+        // on screen (#4039).
+        self.sync_extension_chrome();
         self.reset_timing_refusals_said();
         if tasks.len() == 1 {
             return tasks.pop().expect("one task");

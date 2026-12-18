@@ -27,6 +27,10 @@ impl Signex {
                 let toggled = self.toggle_panel(kind);
                 Task::batch([toggled, self.finish_update()])
             }
+            OverlayMsg::PanelCloseRequested(kind) => {
+                let closed = self.close_panel_anywhere(kind);
+                Task::batch([closed, self.finish_update()])
+            }
             OverlayMsg::OpenFind => self.handle_find_replace_open_requested(false),
             OverlayMsg::OpenReplace => self.handle_find_replace_open_requested(true),
             // Find shows in its own OS window whichever sheet it searches,

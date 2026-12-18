@@ -45,6 +45,12 @@ impl Signex {
         is_panel_shown(self, kind)
     }
 
+    /// [`Self::is_panel_shown`], less a docked panel while a full-window
+    /// surface takes the docks' place (#4039): what the person sees now.
+    pub(crate) fn is_panel_on_screen(&self, kind: PanelKind) -> bool {
+        is_panel_on_screen(self, kind)
+    }
+
     /// Every panel kind that is open somewhere, in `ALL_PANELS` order.
     pub(crate) fn open_panels(&self) -> Vec<PanelKind> {
         open_panels(self)
@@ -59,6 +65,13 @@ impl Signex {
     /// kind, and switches it to that kind otherwise.
     pub(crate) fn toggle_panel(&mut self, kind: PanelKind) -> Task<Message> {
         toggle_panel(self, kind)
+    }
+
+    /// Hide `kind` wherever it is (#4039): closed in the dock, docked (in
+    /// front or not) or floating. A detached panel's window is closed, as
+    /// the person's close of that window does, which docks the panel again.
+    pub(crate) fn close_panel_anywhere(&mut self, kind: PanelKind) -> Task<Message> {
+        close_panel_anywhere(self, kind)
     }
 
     /// The kind the Library panel shows for the main window's active tab.
@@ -130,6 +143,20 @@ fn is_panel_shown(app: &Signex, kind: PanelKind) -> bool {
     app.detached_panel_window(kind).is_some() || app.document_view.dock.is_frontmost(kind)
 }
 
+fn is_panel_on_screen(app: &Signex, kind: PanelKind) -> bool {
+    if app.detached_panel_window(kind).is_some() {
+        return true;
+    }
+    match app.document_view.dock.locate(kind) {
+        // Floating panels paint over a surface too.
+        Some(crate::dock::PanelSite::Floating(_)) => true,
+        Some(crate::dock::PanelSite::Docked(..)) => {
+            app.full_window_surface().is_none() && app.document_view.dock.is_frontmost(kind)
+        }
+        None => false,
+    }
+}
+
 fn open_panels(app: &Signex) -> Vec<PanelKind> {
     crate::panels::ALL_PANELS
         .iter()
@@ -151,6 +178,16 @@ fn toggle_panel(app: &mut Signex, kind: PanelKind) -> Task<Message> {
         return app.show_panel(kind);
     }
     app.document_view.dock.close_panel(kind);
+    app.persist_dock_layout_soon()
+}
+
+fn close_panel_anywhere(app: &mut Signex, kind: PanelKind) -> Task<Message> {
+    if let Some(window_id) = app.detached_panel_window(kind) {
+        return iced::window::close(window_id);
+    }
+    if !app.document_view.dock.close_panel(kind) {
+        return Task::none();
+    }
     app.persist_dock_layout_soon()
 }
 

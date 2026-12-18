@@ -241,6 +241,10 @@ pub enum OverlayMsg {
     /// A panel shortcut: open the panel, close it when it is open and in
     /// front, or bring it forward when it is open but hidden.
     PanelToggled(crate::panels::PanelKind),
+    /// Hide a panel wherever it is (#4039): closed in the dock, docked or
+    /// floating, in front or not; a panel in a window of its own has that
+    /// window closed, as the person's close does.
+    PanelCloseRequested(crate::panels::PanelKind),
     /// Open the Find modal (replace row hidden).
     OpenFind,
     /// Open the Find/Replace modal with the replace row visible.

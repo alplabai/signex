@@ -42,6 +42,9 @@ pub struct ExtensionHost {
     /// `Signex::with_origin` for its length, and read each time an
     /// extension's `update` is called.
     pub(crate) agent_origin: bool,
+    /// The extension panels and the surface on screen, as last read
+    /// (#4039).
+    pub(super) shown: super::shown::ShownChrome,
 }
 
 /// Why a set of extensions cannot be installed.

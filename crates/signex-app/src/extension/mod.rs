@@ -21,6 +21,7 @@ mod message;
 pub mod points;
 mod prefs;
 pub mod requests;
+mod shown;
 mod slots;
 mod surfaces;
 mod task_guard;
@@ -133,6 +134,8 @@ mod listing_tests;
 mod marks_tests;
 #[cfg(test)]
 mod root_message_tests;
+#[cfg(test)]
+mod shown_tests;
 #[cfg(test)]
 mod slot_tests;
 #[cfg(test)]
