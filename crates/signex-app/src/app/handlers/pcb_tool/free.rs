@@ -177,46 +177,18 @@ impl BoardToolDefaults {
 impl Signex {
     /// The layer the board in view has active.
     pub(super) fn active_board_layer(&self) -> Option<PcbLayer> {
-        let path = self.active_tab_path()?;
-        Some(self.pcb_layer_view(&path).active())
+        active_board_layer(self)
     }
 
     /// A Pad click at `at`: place a free pad there.
     pub(super) fn pad_clicked(&mut self, at: Point) {
-        let (Some(board), Some(layer)) = (self.active_pcb(), self.active_board_layer()) else {
-            return;
-        };
-        let pad = self
-            .interaction_state
-            .pcb_tool_defaults
-            .pad(board, Uuid::now_v7(), at, layer);
-        let name = t!(self.ui_state.i18n, ids::PCB_TOOL_PAD).into_string();
-        self.run_placement(&name, Ok(vec![draw::place_item(BoardItem::FreePad(pad))]));
+        pad_clicked(self, at)
     }
 
     /// An Arc click at `at`: one more point of the arc, or its last, which
     /// places it.
     pub(super) fn arc_clicked(&mut self, at: Point) {
-        let mode = self.interaction_state.pcb_tool_defaults.arc_mode;
-        let Some(clicks) = self.next_clicks(at, mode.clicks()) else {
-            return;
-        };
-        let (Some(board), Some(layer)) = (self.active_pcb(), self.active_board_layer()) else {
-            return;
-        };
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        let arc = draw::arc_points(mode, &clicks)
-            .and_then(|points| defaults.arc(board, Uuid::now_v7(), points, layer));
-        match arc {
-            Some(arc) => {
-                let name = t!(self.ui_state.i18n, ids::PCB_TOOL_ARC).into_string();
-                self.run_placement(&name, Ok(vec![draw::place_item(BoardItem::Arc(arc))]));
-            }
-            None => {
-                let note = t!(self.ui_state.i18n, ids::PCB_TOOL_NO_ARC);
-                crate::diagnostics::log_warning(note.into_string());
-            }
-        }
+        arc_clicked(self, at)
     }
 
     /// A click of the Dimension tool of `kind` at `at`: a measured point, or
@@ -224,61 +196,19 @@ impl Signex {
     /// (#2507, #2906), the arc or circle it measures, which places it; the
     /// other #2906 kinds take their own clicks.
     pub(super) fn dimension_clicked(&mut self, kind: DimensionKind, at: Point) {
-        match kind {
-            DimensionKind::Radial | DimensionKind::Diameter | DimensionKind::CenterMark => {
-                self.circle_dimension_clicked(kind, at);
-                return;
-            }
-            DimensionKind::Angular => {
-                self.angular_dimension_clicked(at);
-                return;
-            }
-            DimensionKind::Baseline | DimensionKind::Datum | DimensionKind::Leader => {
-                self.listed_dimension_clicked(at);
-                return;
-            }
-            DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {}
-        }
-        let Some(clicks) = self.next_clicks(at, 3) else {
-            return;
-        };
-        let Some(layer) = self.active_board_layer() else {
-            return;
-        };
-        let base = self.tool_dimension_defaults();
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        let points = (clicks[0], clicks[1], clicks[2]);
-        match defaults.dimension(kind, &base, Uuid::now_v7(), points, layer) {
-            Some(dimension) => self.place_dimension(kind, dimension),
-            None => {
-                let note = t!(self.ui_state.i18n, ids::PCB_TOOL_NO_DIMENSION);
-                crate::diagnostics::log_warning(note.into_string());
-            }
-        }
+        dimension_clicked(self, kind, at)
     }
 
     /// Place `dimension` as one undo step named for its kind's tool.
     pub(super) fn place_dimension(&mut self, kind: DimensionKind, dimension: BoardDimension) {
-        let tool = BoardPlaceTool::Dimension(kind);
-        let name = t!(self.ui_state.i18n, tool.name()).into_string();
-        let command = draw::place_item(BoardItem::Dimension(dimension));
-        self.run_placement(&name, Ok(vec![command]));
+        place_dimension(self, kind, dimension)
     }
 
     /// The clicks of the shape with `at` added once it has `needed` of
     /// them, which starts the next shape; `None` while it needs more, after
     /// keeping `at` (a click on the last point adds nothing).
     fn next_clicks(&mut self, at: Point, needed: usize) -> Option<Vec<Point>> {
-        let session = self.own_board_tool_mut()?;
-        if session.points.len() + 1 < needed {
-            if session.points.last() != Some(&at) {
-                session.points.push(at);
-            }
-            return None;
-        }
-        let mut clicks = std::mem::take(&mut session.points);
-        clicks.push(at);
-        Some(clicks)
+        next_clicks(self, at, needed)
     }
 
     /// What the next click of the Pad, Arc or Dimension tool adds, drawn
@@ -290,37 +220,7 @@ impl Signex {
         cursor: Point,
         preview: &mut PcbBoard,
     ) {
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        let Some(layer) = self.active_board_layer() else {
-            return;
-        };
-        let clicks: Vec<Point> = session.points.iter().copied().chain([cursor]).collect();
-        match session.tool {
-            BoardPlaceTool::Pad => {
-                preview
-                    .free
-                    .pads
-                    .push(defaults.pad(board, Uuid::nil(), cursor, layer));
-            }
-            BoardPlaceTool::Arc => {
-                let arc = draw::arc_points(defaults.arc_mode, &clicks)
-                    .and_then(|points| defaults.arc(board, Uuid::nil(), points, layer));
-                match arc {
-                    Some(arc) => preview.free.arcs.push(arc),
-                    // Before the arc is made, a line from its first click.
-                    None if clicks.len() > 1 => {
-                        preview.segments.extend(open_outline(&clicks, layer));
-                    }
-                    None => {}
-                }
-            }
-            BoardPlaceTool::Dimension(kind) => {
-                let base = self.dimension_defaults_for(&session.path);
-                let next = self.dimension_preview(kind, &base, board, &clicks, layer);
-                preview.free.dimensions.extend(next);
-            }
-            _ => {}
-        }
+        free_preview(self, session, board, cursor, preview)
     }
 
     /// The dimension of `kind` the next click of its tool places, `clicks`
@@ -337,89 +237,31 @@ impl Signex {
         clicks: &[Point],
         layer: PcbLayer,
     ) -> Option<BoardDimension> {
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        let cursor = *clicks.last()?;
-        match kind {
-            DimensionKind::Radial | DimensionKind::Diameter | DimensionKind::CenterMark => {
-                defaults.circle_dimension(kind, board, base, &mut PreviewId, cursor, layer)
-            }
-            DimensionKind::Angular => defaults.angular_preview(board, base, clicks, layer),
-            DimensionKind::Baseline | DimensionKind::Datum | DimensionKind::Leader => {
-                defaults.listed_dimension(kind, base, &mut PreviewId, clicks, layer)
-            }
-            DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {
-                let through = clicks.get(2).copied().unwrap_or(clicks[0]);
-                let points = (clicks[0], *clicks.get(1)?, through);
-                defaults.dimension(kind, base, Uuid::nil(), points, layer)
-            }
-        }
+        dimension_preview(self, kind, base, board, clicks, layer)
     }
 
     /// `cycle_arc_mode`: the next arc is drawn the next way; Messages says
     /// how.
     pub(crate) fn step_arc_mode(&mut self) {
-        let defaults = &mut self.interaction_state.pcb_tool_defaults;
-        defaults.arc_mode = defaults.arc_mode.next();
-        let mode = defaults.arc_mode;
-        let how = t!(self.ui_state.i18n, arc_mode_hint(mode)).into_string();
-        let line = t!(self.ui_state.i18n, ids::PCB_TOOL_HINT_ARC, "mode" => how);
-        crate::diagnostics::log_info(line.into_string());
-        // The clicks of an arc begun another way do not carry over.
-        if let Some(session) = self
-            .own_board_tool_mut()
-            .filter(|s| s.tool == BoardPlaceTool::Arc)
-        {
-            session.points.clear();
-        }
-        self.refresh_pcb_highlight();
+        step_arc_mode(self)
     }
 
     /// The pad the Pad tool places next, at the pointer, for its form.
     pub(crate) fn next_board_pad(&self, board: &PcbBoard) -> Pad {
-        let at = self.board_tool_cursor();
-        let layer = self
-            .active_board_layer()
-            .unwrap_or(PcbLayer::Copper(self.pcb_active_layer()));
-        self.interaction_state
-            .pcb_tool_defaults
-            .pad(board, Uuid::nil(), at, layer)
+        next_board_pad(self, board)
     }
 
     /// The arc the Arc tool places next, for its form: the arc being drawn
     /// when the pointer completes one, else a stand-in quarter circle at
     /// the pointer with the tool's values.
     pub(crate) fn next_board_arc(&self, board: &PcbBoard) -> Option<TrackArc> {
-        let at = self.board_tool_cursor();
-        let layer = self.active_board_layer()?;
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        let drawn = self.own_board_tool().and_then(|s| {
-            let clicks: Vec<Point> = s.points.iter().copied().chain([at]).collect();
-            match (s.tool, clicks.as_slice()) {
-                // The Graphics Arc on copper (#2869): centre, start, end.
-                (BoardPlaceTool::GraphicArc, &[centre, start, end]) => {
-                    draw::arc_points_about(centre, start, end)
-                }
-                (BoardPlaceTool::GraphicArc, _) => None,
-                _ => draw::arc_points(defaults.arc_mode, &clicks),
-            }
-        });
-        let stand_in = draw::arc_points(ArcMode::Edge, &[at, Point::new(at.x + 1.0, at.y)]);
-        defaults.arc(board, Uuid::nil(), drawn.or(stand_in)?, layer)
+        next_board_arc(self, board)
     }
 
     /// The string the String tool places next, for its form; on a layer
     /// that takes no text, as it would read on the top overlay.
     pub(crate) fn next_board_text(&self) -> Option<BoardText> {
-        let at = self.board_tool_cursor();
-        let layer = self
-            .active_board_layer()
-            .filter(|l| l.takes_text())
-            .unwrap_or(PcbLayer::Technical(
-                signex_types::pcb_layer::TechnicalLayer::SilkscreenTop,
-            ));
-        let fallback = t!(self.ui_state.i18n, ids::PCB_TOOL_STRING_TEXT).into_string();
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        defaults.text(Uuid::nil(), at, layer, fallback)
+        next_board_text(self)
     }
 
     /// The dimension the Dimension tool places next, for its form: a
@@ -428,50 +270,279 @@ impl Signex {
     /// mark #2906) the one on the arc or circle under the pointer when
     /// there is one.
     pub(crate) fn next_board_dimension(&self) -> Option<BoardDimension> {
-        let at = self.board_tool_cursor();
-        let layer = self.active_board_layer()?;
-        let kind = self
-            .own_board_tool()
-            .and_then(|session| session.tool.dimension_kind())
-            .unwrap_or_default();
-        let base = self.tool_dimension_defaults();
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        let on_circle = kind
-            .measures_circle()
-            .then(|| self.active_pcb())
-            .flatten()
-            .and_then(|board| {
-                defaults.circle_dimension(kind, board, &base, &mut PreviewId, at, layer)
-            });
-        if on_circle.is_some() {
-            return on_circle;
-        }
-        let end = Point::new(at.x + 10.0, at.y);
-        let aligned = DimensionKind::Aligned;
-        let mut stand_in = defaults.dimension(aligned, &base, Uuid::nil(), (at, end, at), layer)?;
-        stand_in.set_kind(kind);
-        Some(stand_in)
+        next_board_dimension(self)
     }
 
     /// What a new dimension on the board at `board` starts from (#2868,
     /// Caner 2026-11-24): its project's dimension defaults; Preferences ▸
     /// PCB Defaults for a project that stores none or a board in no project.
     pub(crate) fn dimension_defaults_for(&self, board: &Path) -> DimensionDefaults {
-        self.owning_project(board)
-            .and_then(|project| project.data.project_defaults.dimension.clone())
-            .unwrap_or_else(|| self.ui_state.pcb_dimension_defaults.clone())
+        dimension_defaults_for(self, board)
     }
 
     /// [`Self::dimension_defaults_for`] the board the Dimension tool is
     /// armed on, else the board in view.
     pub(super) fn tool_dimension_defaults(&self) -> DimensionDefaults {
-        let board = self
-            .own_board_tool()
-            .map(|session| session.path.clone())
-            .or_else(|| self.active_tab_path());
-        match board {
-            Some(board) => self.dimension_defaults_for(&board),
-            None => self.ui_state.pcb_dimension_defaults.clone(),
+        tool_dimension_defaults(self)
+    }
+}
+
+fn active_board_layer(app: &Signex) -> Option<PcbLayer> {
+    let path = app.active_tab_path()?;
+    Some(app.pcb_layer_view(&path).active())
+}
+
+fn pad_clicked(app: &mut Signex, at: Point) {
+    let (Some(board), Some(layer)) = (app.active_pcb(), app.active_board_layer()) else {
+        return;
+    };
+    let pad = app
+        .interaction_state
+        .pcb_tool_defaults
+        .pad(board, Uuid::now_v7(), at, layer);
+    let name = t!(app.ui_state.i18n, ids::PCB_TOOL_PAD).into_string();
+    app.run_placement(&name, Ok(vec![draw::place_item(BoardItem::FreePad(pad))]));
+}
+
+fn arc_clicked(app: &mut Signex, at: Point) {
+    let mode = app.interaction_state.pcb_tool_defaults.arc_mode;
+    let Some(clicks) = app.next_clicks(at, mode.clicks()) else {
+        return;
+    };
+    let (Some(board), Some(layer)) = (app.active_pcb(), app.active_board_layer()) else {
+        return;
+    };
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    let arc = draw::arc_points(mode, &clicks)
+        .and_then(|points| defaults.arc(board, Uuid::now_v7(), points, layer));
+    match arc {
+        Some(arc) => {
+            let name = t!(app.ui_state.i18n, ids::PCB_TOOL_ARC).into_string();
+            app.run_placement(&name, Ok(vec![draw::place_item(BoardItem::Arc(arc))]));
         }
+        None => {
+            let note = t!(app.ui_state.i18n, ids::PCB_TOOL_NO_ARC);
+            crate::diagnostics::log_warning(note.into_string());
+        }
+    }
+}
+
+fn dimension_clicked(app: &mut Signex, kind: DimensionKind, at: Point) {
+    match kind {
+        DimensionKind::Radial | DimensionKind::Diameter | DimensionKind::CenterMark => {
+            app.circle_dimension_clicked(kind, at);
+            return;
+        }
+        DimensionKind::Angular => {
+            app.angular_dimension_clicked(at);
+            return;
+        }
+        DimensionKind::Baseline | DimensionKind::Datum | DimensionKind::Leader => {
+            app.listed_dimension_clicked(at);
+            return;
+        }
+        DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {}
+    }
+    let Some(clicks) = app.next_clicks(at, 3) else {
+        return;
+    };
+    let Some(layer) = app.active_board_layer() else {
+        return;
+    };
+    let base = app.tool_dimension_defaults();
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    let points = (clicks[0], clicks[1], clicks[2]);
+    match defaults.dimension(kind, &base, Uuid::now_v7(), points, layer) {
+        Some(dimension) => app.place_dimension(kind, dimension),
+        None => {
+            let note = t!(app.ui_state.i18n, ids::PCB_TOOL_NO_DIMENSION);
+            crate::diagnostics::log_warning(note.into_string());
+        }
+    }
+}
+
+fn place_dimension(app: &mut Signex, kind: DimensionKind, dimension: BoardDimension) {
+    let tool = BoardPlaceTool::Dimension(kind);
+    let name = t!(app.ui_state.i18n, tool.name()).into_string();
+    let command = draw::place_item(BoardItem::Dimension(dimension));
+    app.run_placement(&name, Ok(vec![command]));
+}
+
+fn next_clicks(app: &mut Signex, at: Point, needed: usize) -> Option<Vec<Point>> {
+    let session = app.own_board_tool_mut()?;
+    if session.points.len() + 1 < needed {
+        if session.points.last() != Some(&at) {
+            session.points.push(at);
+        }
+        return None;
+    }
+    let mut clicks = std::mem::take(&mut session.points);
+    clicks.push(at);
+    Some(clicks)
+}
+
+fn free_preview(
+    app: &Signex,
+    session: &BoardToolSession,
+    board: &PcbBoard,
+    cursor: Point,
+    preview: &mut PcbBoard,
+) {
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    let Some(layer) = app.active_board_layer() else {
+        return;
+    };
+    let clicks: Vec<Point> = session.points.iter().copied().chain([cursor]).collect();
+    match session.tool {
+        BoardPlaceTool::Pad => {
+            preview
+                .free
+                .pads
+                .push(defaults.pad(board, Uuid::nil(), cursor, layer));
+        }
+        BoardPlaceTool::Arc => {
+            let arc = draw::arc_points(defaults.arc_mode, &clicks)
+                .and_then(|points| defaults.arc(board, Uuid::nil(), points, layer));
+            match arc {
+                Some(arc) => preview.free.arcs.push(arc),
+                // Before the arc is made, a line from its first click.
+                None if clicks.len() > 1 => {
+                    preview.segments.extend(open_outline(&clicks, layer));
+                }
+                None => {}
+            }
+        }
+        BoardPlaceTool::Dimension(kind) => {
+            let base = app.dimension_defaults_for(&session.path);
+            let next = app.dimension_preview(kind, &base, board, &clicks, layer);
+            preview.free.dimensions.extend(next);
+        }
+        _ => {}
+    }
+}
+
+fn dimension_preview(
+    app: &Signex,
+    kind: DimensionKind,
+    base: &DimensionDefaults,
+    board: &PcbBoard,
+    clicks: &[Point],
+    layer: PcbLayer,
+) -> Option<BoardDimension> {
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    let cursor = *clicks.last()?;
+    match kind {
+        DimensionKind::Radial | DimensionKind::Diameter | DimensionKind::CenterMark => {
+            defaults.circle_dimension(kind, board, base, &mut PreviewId, cursor, layer)
+        }
+        DimensionKind::Angular => defaults.angular_preview(board, base, clicks, layer),
+        DimensionKind::Baseline | DimensionKind::Datum | DimensionKind::Leader => {
+            defaults.listed_dimension(kind, base, &mut PreviewId, clicks, layer)
+        }
+        DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {
+            let through = clicks.get(2).copied().unwrap_or(clicks[0]);
+            let points = (clicks[0], *clicks.get(1)?, through);
+            defaults.dimension(kind, base, Uuid::nil(), points, layer)
+        }
+    }
+}
+
+fn step_arc_mode(app: &mut Signex) {
+    let defaults = &mut app.interaction_state.pcb_tool_defaults;
+    defaults.arc_mode = defaults.arc_mode.next();
+    let mode = defaults.arc_mode;
+    let how = t!(app.ui_state.i18n, arc_mode_hint(mode)).into_string();
+    let line = t!(app.ui_state.i18n, ids::PCB_TOOL_HINT_ARC, "mode" => how);
+    crate::diagnostics::log_info(line.into_string());
+    // The clicks of an arc begun another way do not carry over.
+    if let Some(session) = app
+        .own_board_tool_mut()
+        .filter(|s| s.tool == BoardPlaceTool::Arc)
+    {
+        session.points.clear();
+    }
+    app.refresh_pcb_highlight();
+}
+
+fn next_board_pad(app: &Signex, board: &PcbBoard) -> Pad {
+    let at = app.board_tool_cursor();
+    let layer = app
+        .active_board_layer()
+        .unwrap_or(PcbLayer::Copper(app.pcb_active_layer()));
+    app.interaction_state
+        .pcb_tool_defaults
+        .pad(board, Uuid::nil(), at, layer)
+}
+
+fn next_board_arc(app: &Signex, board: &PcbBoard) -> Option<TrackArc> {
+    let at = app.board_tool_cursor();
+    let layer = app.active_board_layer()?;
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    let drawn = app.own_board_tool().and_then(|s| {
+        let clicks: Vec<Point> = s.points.iter().copied().chain([at]).collect();
+        match (s.tool, clicks.as_slice()) {
+            // The Graphics Arc on copper (#2869): centre, start, end.
+            (BoardPlaceTool::GraphicArc, &[centre, start, end]) => {
+                draw::arc_points_about(centre, start, end)
+            }
+            (BoardPlaceTool::GraphicArc, _) => None,
+            _ => draw::arc_points(defaults.arc_mode, &clicks),
+        }
+    });
+    let stand_in = draw::arc_points(ArcMode::Edge, &[at, Point::new(at.x + 1.0, at.y)]);
+    defaults.arc(board, Uuid::nil(), drawn.or(stand_in)?, layer)
+}
+
+fn next_board_text(app: &Signex) -> Option<BoardText> {
+    let at = app.board_tool_cursor();
+    let layer = app
+        .active_board_layer()
+        .filter(|l| l.takes_text())
+        .unwrap_or(PcbLayer::Technical(
+            signex_types::pcb_layer::TechnicalLayer::SilkscreenTop,
+        ));
+    let fallback = t!(app.ui_state.i18n, ids::PCB_TOOL_STRING_TEXT).into_string();
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    defaults.text(Uuid::nil(), at, layer, fallback)
+}
+
+fn next_board_dimension(app: &Signex) -> Option<BoardDimension> {
+    let at = app.board_tool_cursor();
+    let layer = app.active_board_layer()?;
+    let kind = app
+        .own_board_tool()
+        .and_then(|session| session.tool.dimension_kind())
+        .unwrap_or_default();
+    let base = app.tool_dimension_defaults();
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    let on_circle = kind
+        .measures_circle()
+        .then(|| app.active_pcb())
+        .flatten()
+        .and_then(|board| defaults.circle_dimension(kind, board, &base, &mut PreviewId, at, layer));
+    if on_circle.is_some() {
+        return on_circle;
+    }
+    let end = Point::new(at.x + 10.0, at.y);
+    let aligned = DimensionKind::Aligned;
+    let mut stand_in = defaults.dimension(aligned, &base, Uuid::nil(), (at, end, at), layer)?;
+    stand_in.set_kind(kind);
+    Some(stand_in)
+}
+
+fn dimension_defaults_for(app: &Signex, board: &Path) -> DimensionDefaults {
+    app.owning_project(board)
+        .and_then(|project| project.data.project_defaults.dimension.clone())
+        .unwrap_or_else(|| app.ui_state.pcb_dimension_defaults.clone())
+}
+
+fn tool_dimension_defaults(app: &Signex) -> DimensionDefaults {
+    let board = app
+        .own_board_tool()
+        .map(|session| session.path.clone())
+        .or_else(|| app.active_tab_path());
+    match board {
+        Some(board) => app.dimension_defaults_for(&board),
+        None => app.ui_state.pcb_dimension_defaults.clone(),
     }
 }

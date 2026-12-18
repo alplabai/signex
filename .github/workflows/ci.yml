@@ -1439,6 +1439,17 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_app_catch_unwind.sh
 
+      # A one-line edit should rebuild only its own module (#3969): impl Signex
+      # methods with a body other than one forwarding call may only get fewer.
+      # Rules and blind spots live in the script. Hard gate.
+      - name: Signex method-body ratchet
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_signex_impl_bodies.sh
+
+      - name: Signex method-body ratchet controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_signex_impl_bodies.sh
+
       # Admission reads no ambient current origin (ADR-0008 D3, #3720): the
       # production touches of agent.origin and agent.serving, and the calls
       # of agent_peer() and with_origin(..), may only get fewer, and SS-1

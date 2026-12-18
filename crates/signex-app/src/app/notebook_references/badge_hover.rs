@@ -103,11 +103,7 @@ impl Signex {
     /// The value of the part `target` names (`22 µF`), from the design the
     /// notebook was read against; `None` for a net or a part it lacks.
     pub(crate) fn notebook_part_value(&self, target: &BadgeTarget) -> Option<String> {
-        let BadgeTarget::Part(name) = target else {
-            return None;
-        };
-        let design = self.ui_state.annotations.scan.as_ref()?.design.as_deref()?;
-        design.part(name).map(|part| part.value.clone())
+        notebook_part_value(self, target)
     }
 
     /// The card of the badge under the pointer, beside it on the canvas;
@@ -144,4 +140,12 @@ impl Signex {
         let sized = iced::widget::container(card).width(iced::Length::Fixed(CARD_W));
         Some(signex_widgets::Translate::new(sized.boxed(), (x, y)).boxed())
     }
+}
+
+fn notebook_part_value(app: &Signex, target: &BadgeTarget) -> Option<String> {
+    let BadgeTarget::Part(name) = target else {
+        return None;
+    };
+    let design = app.ui_state.annotations.scan.as_ref()?.design.as_deref()?;
+    design.part(name).map(|part| part.value.clone())
 }

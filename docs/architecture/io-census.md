@@ -288,9 +288,56 @@ holds.
   base tree (it prints the base totals for the cap and the watched lines, as
   `--hits-all` alone does), which runs the shell-own and suppression checks
   too. An added line is a move, not an edit, only when it pairs 1:1 with a
-  removed line of the same text (indentation and trailing whitespace
-  ignored; whitespace inside the line, string literals included, is kept)
-  that held a hit in the base.
+  removed line that held a hit in the base and whose text, indentation and
+  trailing whitespace ignored, is the added text, or is it once the
+  removed text's whole words `self` and `Self` read as `app` and `Signex`
+  outside string, raw string, byte string and char literals and comments.
+  The reading goes one way: the added text is never rewritten, so
+  `copy(app, self)` to `copy(self, app)` or `read(app)` to `read(self)` is
+  an edit (#3969). Whitespace inside a literal is kept.
+- Multi-line literals and block comments are found with ast-grep, on this
+  tree and on the base's. A line after the first line of a multi-line
+  string or raw string pairs only with a removed line that is the same
+  bytes, indentation included, and also inside one; a line after the first
+  line of a block comment pairs only up to indentation, with another such
+  line. Neither joins a run. The first line of a multi-line string may
+  re-indent and take the `self` reading in its code, but keeps its
+  trailing whitespace, which is the string's.
+- After the single lines, runs: up to 4 consecutive added lines not yet
+  paired are a move when they equal up to 4 consecutive removed lines not
+  yet paired, one at least watched in the base, once each run is joined
+  by spaces and squeezed (and, one way, with the `self` reading on the
+  removed run), and every hit kind and callee watched in the added run is
+  watched in the removed run. Squeezing drops whitespace outside literals
+  and comments except one space between two word characters (`mut f` is
+  not `mutf`) or two operator characters of `&|.:<>=!+-*/%^` (`& &` is not
+  `&&`, `- >` not `->`), and a trailing comma before `]` or `}`, or before
+  `)` when that group has another top-level comma and no `<` or `|` at its
+  own depth (`(a,)` to `(a)` stays an edit; commas of generics and closure
+  parameters are not told apart from the group's, so such a group never
+  drops its `,)`). A `)` closing a group opened before the run keeps its
+  comma: the run cannot see that group whole.
+  That is rustfmt joining or splitting a moved statement; any other token
+  added or dropped is an edit. One line may pair with one line this way
+  (a whitespace change outside literals).
+- The one other added line that is no edit is an `impl Signex` forwarder
+  (#3969): alone on its line as `name(self, ..)`, the body of the inherent
+  `impl Signex` method `name`, which `scripts/check_signex_impl_bodies.sh`
+  counts as a forwarder (its ast-grep rule and its regex, which a control
+  keeps the same text; the census also wants `self` first), whose every
+  hit is a `helper` call of the free fn `name` of the same file. That free
+  fn holds no unpaired watched line and one at least that paired as a
+  move, each paired with a removed line of the method `name` of the same
+  file's `impl Signex` in the base, and it has no other such forwarder.
+  When the base file already had a top-level free fn `name`, every watched
+  line in it must be an added line paired as a move. So an `impl Signex`
+  body moved into `fn name(app: &mut Signex, ..)` and the method left
+  forwarding to it pass; a new method forwarding to it, a forwarder to an
+  unchanged fn, to a fn the base had whose IO stays, or to a fn of another
+  file, `.into()` or other code on the forwarder's line is an edit
+  (controls `self_to_app_move_*`, `self_*_kept`, `*_reverse_fails`,
+  `forwarder_*`, `second_forwarder_to_same_fn_fails`, `run_*`, `token_*`,
+  `*_trailing_comma_*`, `ml_*`).
 - **`--no-growth` needs the base's facts** (`IO_CENSUS_BASE_FACTS`); without
   them it stops (exit 2). Matching the base's helper lines by text instead
   is not safe: a line of the same text can be a non-IO call in the base and
@@ -317,7 +364,8 @@ holds.
   The base's hits come from running the census on the base tree, so one removed
   line excuses one added copy, and a removed test-code line excuses nothing.
   Renaming the fn that holds an IO call, or moving the call to another fn,
-  passes; a line moved and changed counts as edited. Renaming an IO function
+  passes; a line moved and changed beyond the whitespace and `self` rules
+  above counts as edited. Renaming an IO function
   or moving it to another module therefore fails on each of its call lines
   (the call text changes; a documented limit, pinned by a control): the
   totals do not move, but the edit rule cannot tell that rename from an edit.

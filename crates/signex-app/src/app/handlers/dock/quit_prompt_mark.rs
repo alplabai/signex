@@ -9,16 +9,24 @@ use crate::app::Signex;
 impl Signex {
     /// Mark the unsaved work the Exit confirm shows now.
     pub(super) fn mark_quit_prompt(&mut self) {
-        self.ui_state.quit_prompt_unsaved = Some(Box::new(self.unsaved_with_revisions()));
+        mark_quit_prompt(self)
     }
 
     /// Whether unsaved work changed since the Exit confirm was marked; the
     /// mark is used up. No mark (a confirm no quit request opened): `false`,
     /// and the caller's check of what the confirm lists stands alone.
     pub(super) fn edited_behind_quit_prompt(&mut self) -> bool {
-        let Some(mark) = self.ui_state.quit_prompt_unsaved.take() else {
-            return false;
-        };
-        mark.changed_by(&self.unsaved_with_revisions())
+        edited_behind_quit_prompt(self)
     }
+}
+
+fn mark_quit_prompt(app: &mut Signex) {
+    app.ui_state.quit_prompt_unsaved = Some(Box::new(app.unsaved_with_revisions()));
+}
+
+fn edited_behind_quit_prompt(app: &mut Signex) -> bool {
+    let Some(mark) = app.ui_state.quit_prompt_unsaved.take() else {
+        return false;
+    };
+    mark.changed_by(&app.unsaved_with_revisions())
 }

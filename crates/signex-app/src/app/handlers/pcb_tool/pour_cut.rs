@@ -25,86 +25,24 @@ impl Signex {
     /// A Pour Cutout click at `at`: a new corner, or the cutout once it
     /// closes on its first corner.
     pub(super) fn pour_cutout_clicked(&mut self, at: Point) {
-        if self.tool_copper_layer(BoardPlaceTool::PourCutout).is_none() {
-            return;
-        }
-        let Some(session) = self.own_board_tool() else {
-            return;
-        };
-        let points = &session.points;
-        if points.len() >= 3 && points.first() == Some(&at) {
-            let outline = points.clone();
-            self.place_pour_cutout(outline);
-            return;
-        }
-        if points.last() != Some(&at)
-            && let Some(session) = self.own_board_tool_mut()
-        {
-            session.points.push(at);
-        }
+        pour_cutout_clicked(self, at)
     }
 
     /// Place a pour cutout over `outline` on the active copper layer and
     /// start the next shape.
     pub(super) fn place_pour_cutout(&mut self, outline: Vec<Point>) {
-        if let Some(session) = self.own_board_tool_mut() {
-            session.points.clear();
-        }
-        let tool = BoardPlaceTool::PourCutout;
-        let Some(layer) = self.tool_copper_layer(tool) else {
-            return;
-        };
-        let name = t!(self.ui_state.i18n, tool.name()).into_string();
-        match draw::new_pour_cutout(Uuid::now_v7(), outline, layer) {
-            Some(region) => {
-                self.run_placement(&name, Ok(vec![draw::place_zone(region)]));
-            }
-            None => {
-                let note = t!(self.ui_state.i18n, ids::PCB_TOOL_NO_AREA, "tool" => name.as_str());
-                crate::diagnostics::log_warning(note.into_string());
-            }
-        }
-        self.refresh_pcb_highlight();
+        place_pour_cutout(self, outline)
     }
 
     /// A Slice Pour click at `at`: the line's first point, or the slice from
     /// it to `at`.
     pub(super) fn slice_pour_clicked(&mut self, at: Point) {
-        let tool = BoardPlaceTool::SlicePour;
-        let Some(layer) = self.tool_copper_layer(tool) else {
-            return;
-        };
-        let first = self
-            .own_board_tool()
-            .and_then(|session| session.points.first().copied());
-        let Some(first) = first else {
-            if let Some(session) = self.own_board_tool_mut() {
-                session.points.push(at);
-            }
-            return;
-        };
-        if first == at {
-            return;
-        }
-        if let Some(session) = self.own_board_tool_mut() {
-            session.points.clear();
-        }
-        let Some(board) = self.active_pcb() else {
-            return;
-        };
-        let commands = slice_pours(board, layer, first, at, Uuid::now_v7);
-        self.run_pour_edit(tool, commands);
+        slice_pour_clicked(self, at)
     }
 
     /// Run a slice as one step, or say in Messages that nothing was cut.
     fn run_pour_edit(&mut self, tool: BoardPlaceTool, commands: Vec<BoardCommand>) {
-        let name = t!(self.ui_state.i18n, tool.name()).into_string();
-        if commands.is_empty() {
-            let note = t!(self.ui_state.i18n, ids::PCB_TOOL_POUR_MISSED, "tool" => name.as_str());
-            crate::diagnostics::log_warning(note.into_string());
-            return;
-        }
-        self.run_placement(&name, Ok(commands));
+        run_pour_edit(self, tool, commands)
     }
 
     /// What the next click of Pour Cutout or Slice Pour closes, drawn into
@@ -116,23 +54,110 @@ impl Signex {
         cursor: Point,
         preview: &mut PcbBoard,
     ) {
-        let Some(&first) = session.points.first() else {
-            return;
-        };
-        let Some(copper) = self.active_copper_layer() else {
-            return;
-        };
-        let layer = PcbLayer::Copper(copper);
-        if session.tool == BoardPlaceTool::SlicePour {
-            preview
-                .segments
-                .extend(open_outline(&[first, cursor], layer));
-            return;
+        pour_cut_preview(self, session, cursor, preview)
+    }
+}
+
+fn pour_cutout_clicked(app: &mut Signex, at: Point) {
+    if app.tool_copper_layer(BoardPlaceTool::PourCutout).is_none() {
+        return;
+    }
+    let Some(session) = app.own_board_tool() else {
+        return;
+    };
+    let points = &session.points;
+    if points.len() >= 3 && points.first() == Some(&at) {
+        let outline = points.clone();
+        app.place_pour_cutout(outline);
+        return;
+    }
+    if points.last() != Some(&at)
+        && let Some(session) = app.own_board_tool_mut()
+    {
+        session.points.push(at);
+    }
+}
+
+fn place_pour_cutout(app: &mut Signex, outline: Vec<Point>) {
+    if let Some(session) = app.own_board_tool_mut() {
+        session.points.clear();
+    }
+    let tool = BoardPlaceTool::PourCutout;
+    let Some(layer) = app.tool_copper_layer(tool) else {
+        return;
+    };
+    let name = t!(app.ui_state.i18n, tool.name()).into_string();
+    match draw::new_pour_cutout(Uuid::now_v7(), outline, layer) {
+        Some(region) => {
+            app.run_placement(&name, Ok(vec![draw::place_zone(region)]));
         }
-        let outline: Vec<Point> = session.points.iter().copied().chain([cursor]).collect();
-        match draw::new_pour_cutout(Uuid::nil(), outline.clone(), copper) {
-            Some(zone) => preview.zones.push(zone),
-            None => preview.segments.extend(open_outline(&outline, layer)),
+        None => {
+            let note = t!(app.ui_state.i18n, ids::PCB_TOOL_NO_AREA, "tool" => name.as_str());
+            crate::diagnostics::log_warning(note.into_string());
         }
+    }
+    app.refresh_pcb_highlight();
+}
+
+fn slice_pour_clicked(app: &mut Signex, at: Point) {
+    let tool = BoardPlaceTool::SlicePour;
+    let Some(layer) = app.tool_copper_layer(tool) else {
+        return;
+    };
+    let first = app
+        .own_board_tool()
+        .and_then(|session| session.points.first().copied());
+    let Some(first) = first else {
+        if let Some(session) = app.own_board_tool_mut() {
+            session.points.push(at);
+        }
+        return;
+    };
+    if first == at {
+        return;
+    }
+    if let Some(session) = app.own_board_tool_mut() {
+        session.points.clear();
+    }
+    let Some(board) = app.active_pcb() else {
+        return;
+    };
+    let commands = slice_pours(board, layer, first, at, Uuid::now_v7);
+    app.run_pour_edit(tool, commands);
+}
+
+fn run_pour_edit(app: &mut Signex, tool: BoardPlaceTool, commands: Vec<BoardCommand>) {
+    let name = t!(app.ui_state.i18n, tool.name()).into_string();
+    if commands.is_empty() {
+        let note = t!(app.ui_state.i18n, ids::PCB_TOOL_POUR_MISSED, "tool" => name.as_str());
+        crate::diagnostics::log_warning(note.into_string());
+        return;
+    }
+    app.run_placement(&name, Ok(commands));
+}
+
+fn pour_cut_preview(
+    app: &Signex,
+    session: &BoardToolSession,
+    cursor: Point,
+    preview: &mut PcbBoard,
+) {
+    let Some(&first) = session.points.first() else {
+        return;
+    };
+    let Some(copper) = app.active_copper_layer() else {
+        return;
+    };
+    let layer = PcbLayer::Copper(copper);
+    if session.tool == BoardPlaceTool::SlicePour {
+        preview
+            .segments
+            .extend(open_outline(&[first, cursor], layer));
+        return;
+    }
+    let outline: Vec<Point> = session.points.iter().copied().chain([cursor]).collect();
+    match draw::new_pour_cutout(Uuid::nil(), outline.clone(), copper) {
+        Some(zone) => preview.zones.push(zone),
+        None => preview.segments.extend(open_outline(&outline, layer)),
     }
 }
