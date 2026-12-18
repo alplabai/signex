@@ -180,6 +180,8 @@ where
 }
 
 const FORMAT_KEY: &str = "format";
+/// The `.snxprj` key of [`ProjectData::dir`], written empty.
+const DIR_KEY: &str = "dir";
 
 // ---------------------------------------------------------------------------
 // Document type
@@ -305,6 +307,8 @@ pub struct ProjectData {
     /// had one re-saves byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The folder the file was opened from, set by [`parse_project`];
+    /// [`encode_project`] writes it as `""` (#4049).
     pub dir: String,
     pub schematic_root: Option<String>,
     pub pcb_file: Option<String>,
@@ -841,6 +845,9 @@ pub fn encode_project(data: &ProjectData) -> Result<Vec<u8>, serde_json::Error> 
     if let Value::Object(fields) = serde_json::to_value(data)? {
         stamped.extend(fields);
     }
+    // The key stays (older builds require it) but never holds a machine
+    // path, so a save is the same bytes from any folder (#4049).
+    stamped.insert(DIR_KEY.into(), Value::String(String::new()));
     // A rule set stored in this session replaces a section kept from a
     // newer build; serde would otherwise let the kept copy win. Its schema
     // follows its content (`ProjectRules::written_schema`).
