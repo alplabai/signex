@@ -23,7 +23,7 @@
 //! its own behaviour; see their own doc comments.
 
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 /// True when the test/dev redirect gate is active for this build:
 /// signex-app's own unit-test build (`cfg(test)`) or the
@@ -103,6 +103,7 @@ pub const TEST_USER_CONFIG_ROOT_ENV: &str = "SIGNEX_TEST_USER_CONFIG_ROOT";
 
 /// The test redirect in a test build, the OS config directory otherwise.
 fn unoverridden_root() -> Option<PathBuf> {
+    #[cfg(any(test, feature = "__internal_tests"))]
     if is_test_redirect_active() {
         return Some(test_redirect_root().clone());
     }
@@ -191,8 +192,9 @@ pub fn is_override_active() -> bool {
 
 /// The per-process test redirect root, emptied once per process on first
 /// use (#1820).
+#[cfg(any(test, feature = "__internal_tests"))]
 fn test_redirect_root() -> &'static PathBuf {
-    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     ROOT.get_or_init(|| {
         let root = std::env::temp_dir().join(format!("signex-test-prefs-{}", std::process::id()));
         clear_stale_root(&root);
@@ -203,6 +205,7 @@ fn test_redirect_root() -> &'static PathBuf {
 /// Remove whatever an earlier process left at `root` — a folder of config
 /// files, or even a plain file. Panics if it cannot: a test run on top of
 /// stale prefs fails later and far less clearly.
+#[cfg(any(test, feature = "__internal_tests"))]
 fn clear_stale_root(root: &std::path::Path) {
     let removed = match std::fs::symlink_metadata(root) {
         Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(root),

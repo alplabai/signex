@@ -365,9 +365,9 @@ pub(crate) fn emit_bookmarks(
         }
 
         // Children chain. /Count >= 0 → tree opens expanded.
-        if !item.children.is_empty() {
-            outline_item.first(bookmark_id(*item.children.first().unwrap()));
-            outline_item.last(bookmark_id(*item.children.last().unwrap()));
+        if let (Some(&first), Some(&last)) = (item.children.first(), item.children.last()) {
+            outline_item.first(bookmark_id(first));
+            outline_item.last(bookmark_id(last));
             outline_item.count(descendant_count(bookmarks, idx) as i32);
         }
 
