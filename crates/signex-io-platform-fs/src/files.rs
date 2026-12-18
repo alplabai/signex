@@ -19,8 +19,8 @@ pub enum RenameLanding {
     Replace,
     /// Only where nothing is: the platform's rename that never replaces
     /// (Linux `renameat2(RENAME_NOREPLACE)`, macOS
-    /// `renameatx_np(RENAME_EXCL)`, Windows `MoveFileExW` without
-    /// `MOVEFILE_REPLACE_EXISTING`); `AlreadyExists` when something is, and
+    /// `renameatx_np(RENAME_EXCL)`, Windows `FileRenameInformation` without
+    /// `ReplaceIfExists`); `AlreadyExists` when something is, and
     /// `NoReplaceUnsupported` where the platform or file system has none.
     NoReplace,
 }
@@ -42,14 +42,17 @@ impl Root {
     }
 
     /// Append `bytes` to the regular file at `target`, created owner-only
-    /// (Unix `0o600`) when nothing is there, and sync them. The folder must
-    /// exist; a link at the name is refused.
+    /// (Unix `0o600`) when nothing is there, and sync them (on Unix, a file
+    /// this call creates also has its folder synced). The folder must exist;
+    /// a link at the name is refused.
     ///
     /// # Errors
     ///
     /// The bound root no longer at its path, a missing folder, a place
     /// outside the root, a link or anything but a regular file at the name,
-    /// or the platform's IO error.
+    /// or the platform's IO error. An append is not atomic: when the error
+    /// comes from writing or syncing (a full disk, say), part of the bytes
+    /// may already be in the file.
     pub fn append(&self, target: &Path, bytes: &[u8]) -> Result<(), ConfineError> {
         require_plain_names(target)?;
         imp::root_in_place(self)?;

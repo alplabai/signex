@@ -22,6 +22,7 @@ const WINDOWS_TABLE: &[(&str, i32, Class)] = &[
         Class::Busy,
     ),
     ("ERROR_LOCK_VIOLATION", ERROR_LOCK_VIOLATION, Class::Busy),
+    ("ERROR_NOT_READY", ERROR_NOT_READY, Class::Unavailable),
     ("ERROR_REM_NOT_LIST", ERROR_REM_NOT_LIST, Class::Unavailable),
     ("ERROR_BAD_NETPATH", ERROR_BAD_NETPATH, Class::Unavailable),
     ("ERROR_NETWORK_BUSY", ERROR_NETWORK_BUSY, Class::Unavailable),
@@ -194,6 +195,7 @@ fn the_named_windows_codes_are_the_sdk_values() {
         ("ERROR_WRITE_PROTECT", sdk::ERROR_WRITE_PROTECT),
         ("ERROR_SHARING_VIOLATION", sdk::ERROR_SHARING_VIOLATION),
         ("ERROR_LOCK_VIOLATION", sdk::ERROR_LOCK_VIOLATION),
+        ("ERROR_NOT_READY", sdk::ERROR_NOT_READY),
         ("ERROR_REM_NOT_LIST", sdk::ERROR_REM_NOT_LIST),
         ("ERROR_BAD_NETPATH", sdk::ERROR_BAD_NETPATH),
         ("ERROR_NETWORK_BUSY", sdk::ERROR_NETWORK_BUSY),
@@ -310,6 +312,7 @@ fn unix_errors_keep_their_typed_class() {
     assert!(matches!(of(libc::EBUSY), ConfineError::Busy(_)));
     assert!(matches!(of(libc::ETXTBSY), ConfineError::Busy(_)));
     assert!(matches!(of(libc::ESTALE), ConfineError::Unavailable(_)));
+    assert!(matches!(of(libc::ETIMEDOUT), ConfineError::Unavailable(_)));
     assert!(matches!(of(libc::ENETDOWN), ConfineError::Unavailable(_)));
     assert!(matches!(
         of(libc::EHOSTUNREACH),

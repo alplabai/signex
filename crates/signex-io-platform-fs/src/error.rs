@@ -8,8 +8,10 @@ use std::io;
 use crate::error_class::Class;
 
 /// Why a confined read or write did not happen. Nothing was written when a
-/// write answers one of these, apart from a stray temporary file at most
-/// (see [`crate::Written`] for the cleanup a write that landed reports).
+/// [`crate::Root::write`] answers one of these, apart from a stray temporary
+/// file at most (see [`crate::Written`] for the cleanup a write that landed
+/// reports). An append is not atomic: [`crate::Root::append`] answering one
+/// of these after it began writing may have left part of its bytes.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum ConfineError {

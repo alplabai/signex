@@ -38,8 +38,10 @@ pub(crate) fn windows(code: i32) -> Class {
         | ERROR_CLOUD_FILE_PROPERTY_LOCK_CONFLICT => Class::Busy,
         ERROR_INVALID_NAME | ERROR_FILENAME_EXCED_RANGE => Class::BadName,
         ERROR_CANT_RESOLVE_FILENAME => Class::Loop,
-        // The network or a cloud file provider did not answer, for now.
-        ERROR_REM_NOT_LIST
+        // The device, the network or a cloud file provider did not answer,
+        // for now.
+        ERROR_NOT_READY
+        | ERROR_REM_NOT_LIST
         | ERROR_BAD_NETPATH
         | ERROR_NETWORK_BUSY
         | ERROR_DEV_NOT_EXIST
@@ -73,6 +75,7 @@ pub(crate) fn windows(code: i32) -> Class {
 pub(crate) mod win {
     pub(crate) const ERROR_ACCESS_DENIED: i32 = 5;
     pub(crate) const ERROR_WRITE_PROTECT: i32 = 19;
+    pub(crate) const ERROR_NOT_READY: i32 = 21;
     pub(crate) const ERROR_SHARING_VIOLATION: i32 = 32;
     pub(crate) const ERROR_LOCK_VIOLATION: i32 = 33;
     pub(crate) const ERROR_REM_NOT_LIST: i32 = 51;
@@ -124,7 +127,8 @@ pub(crate) fn unix(code: i32) -> Class {
         | libc::EHOSTDOWN
         | libc::EHOSTUNREACH
         | libc::ESTALE
-        | libc::ENOTCONN => Class::Unavailable,
+        | libc::ENOTCONN
+        | libc::ETIMEDOUT => Class::Unavailable,
         libc::ELOOP => Class::Loop,
         libc::ENAMETOOLONG => Class::BadName,
         _ => Class::Other,
