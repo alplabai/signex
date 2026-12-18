@@ -95,24 +95,30 @@ impl Signex {
         }
     }
 
-    /// Whether the run may read against `base`. On the agent channel only the
-    /// request's scoping project ([`Self::library_scope_project`], #3571); in
-    /// a headless run only the project it was started on
-    /// (`agent.run_project`), or a loose sheet's folder; in the window every
-    /// open project.
+    /// Whether a relative path may be read against `base`. On the agent
+    /// channel only the request's scoping project
+    /// ([`Self::library_scope_project`], #3571). In a headless run, the file
+    /// it was started on (`agent.run_project`, a project or a loose sheet)
+    /// decides: a project base only when it is that project, a loose sheet's
+    /// folder only inside the run file's folder. In the window everything.
     fn library_base_in_scope(&self, base: &Base<'_>, args: Option<&CommandArgs>) -> bool {
-        let project = base.project();
         if self.agent.serving {
             let scope = args
                 .and_then(|args| self.library_scope_project(args))
                 .map(|project| project.id);
-            return scope.is_some() && project.map(|p| p.id) == scope;
+            return scope.is_some() && base.project().map(|p| p.id) == scope;
         }
-        match (&self.agent.run_project, project) {
-            (Some(run), Some(project)) => {
+        let Some(run) = &self.agent.run_project else {
+            return true;
+        };
+        match base {
+            Base::Project(project) => {
                 lexically_normalize(run) == lexically_normalize(&project.path)
             }
-            _ => true,
+            Base::Folder(folder) => run.parent().is_some_and(|home| {
+                lexically_normalize(folder).starts_with(lexically_normalize(home))
+            }),
+            Base::Nowhere => true,
         }
     }
 }
@@ -129,10 +135,21 @@ fn open_library_named<'app>(
     args: Option<&CommandArgs>,
 ) -> Result<&'app OpenLibrary, String> {
     let named = named.trim();
-    let id = Uuid::parse_str(named).ok();
+    let libraries = &app.library.open_libraries;
+    // An id and an absolute path name a library whatever the base: every
+    // open library, as before #4048 (the agent channel narrows them after).
+    if let Ok(id) = Uuid::parse_str(named) {
+        return libraries
+            .iter()
+            .find(|lib| lib.library_id == id)
+            .ok_or_else(|| not_open_reason(named, true, None, &|_: &Path| false));
+    }
     let base = app.library_base(document);
-    // Outside the run's scope nothing is resolved, and nothing told (#4048).
-    if !app.library_base_in_scope(&base, args) {
+    let in_scope = app.library_base_in_scope(&base, args);
+    let relative = !Path::new(named).is_absolute();
+    // A relative path is read against an out-of-scope base never, and the
+    // refusal tells nothing of it (#4048).
+    if relative && !in_scope {
         return Err(not_open(named));
     }
     let project = base.project();
@@ -140,10 +157,12 @@ fn open_library_named<'app>(
     let key = |path: &Path| path_key_with(&lexically_normalize(path), fold);
     let wanted = key(&base.folder().join(named));
     let same = |path: &Path| key(path) == wanted;
-    let found = app.library.open_libraries.iter().find(|lib| {
-        Some(lib.library_id) == id || same(&lib.root) || lib.root.parent().is_some_and(same)
-    });
-    found.ok_or_else(|| not_open_reason(named, id.is_some(), project, &same))
+    let found = libraries
+        .iter()
+        .find(|lib| same(&lib.root) || lib.root.parent().is_some_and(same));
+    // The detailed reason names the base project: only one in scope.
+    let told = project.filter(|_| in_scope);
+    found.ok_or_else(|| not_open_reason(named, false, told, &same))
 }
 
 /// Why no open library is `named`, by what the name was read against
