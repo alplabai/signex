@@ -8,6 +8,8 @@
 //! window, not a selection.
 
 mod confine;
+#[cfg(test)]
+mod confine_scenarios_tests;
 mod confined_fs;
 mod content;
 #[cfg(test)]
