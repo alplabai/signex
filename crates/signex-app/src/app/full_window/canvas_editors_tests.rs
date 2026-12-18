@@ -235,3 +235,137 @@ fn a_picker_under_a_surface_does_not_take_escape() {
     press_escape(&mut app);
     assert!(app.full_window_surface().is_none(), "the first Esc leaves");
 }
+
+/// A one-line edit of the note's text on `sheet`, `typed` so far.
+fn one_line_edit(sheet: &Path, typed: &str) -> crate::app::TextEditState {
+    crate::app::TextEditState {
+        uuid: note_id(),
+        kind: signex_types::schematic::SelectedKind::TextNote,
+        text: typed.into(),
+        original_text: SOURCE.into(),
+        world_x: 100.0,
+        world_y: 60.0,
+        sheet: Some(sheet.to_path_buf()),
+        placement: None,
+    }
+}
+
+/// Open a blank sheet in `dir` and bring it into view.
+fn open_another_sheet(app: &mut Signex, dir: &Path) {
+    let blank = SchematicSheet {
+        paper_size: "A4".into(),
+        ..Default::default()
+    };
+    add_sheet_with(app, &dir.join("other.snxsch"), blank);
+}
+
+/// The note's text on the sheet at `path`, in view or not.
+fn note_text_at(app: &Signex, path: &Path) -> String {
+    let engine = &app.document_state.engines[path];
+    engine.document().text_notes[0].text.clone()
+}
+
+/// The main window's one-line text edit commits as the surface comes up, as
+/// a click elsewhere does; the first Esc then leaves the surface.
+#[test]
+fn the_main_windows_one_line_edit_commits_when_a_surface_comes_up() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with_a_rich_note(dir.path());
+    let sheet = dir.path().join("main.snxsch");
+    app.interaction_state.editing_text = Some(one_line_edit(&sheet, "Plain"));
+
+    enter(&mut app);
+    assert!(app.full_window_surface().is_some(), "the surface is up");
+    assert!(app.interaction_state.editing_text.is_none(), "it closed");
+    assert_eq!(note_text(&app), "Plain", "the typing is kept");
+
+    press_escape(&mut app);
+    assert!(app.full_window_surface().is_none(), "the first Esc leaves");
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(note_text(&app), SOURCE, "one undo step");
+}
+
+/// A one-line edit in an undocked window is not covered by the surface: it
+/// stays open with its typing, and the sheet is not written.
+#[test]
+fn an_undocked_windows_one_line_edit_stays_open() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with_a_rich_note(dir.path());
+    let undocked = dir.path().join("main.snxsch");
+    // Another sheet in the main window; the note's sheet in its own window.
+    open_another_sheet(&mut app, dir.path());
+    let window = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        window,
+        crate::app::WindowKind::UndockedTab {
+            path: undocked.clone(),
+            title: "main".into(),
+        },
+    );
+    (app.interaction_state.canvases).insert(window, crate::canvas::CanvasSlot::new());
+    app.interaction_state.editing_text = Some(one_line_edit(&undocked, "Plain"));
+    assert_eq!(
+        app.text_edit_undocked_window(),
+        Some(window),
+        "fixture: the edit is in the undocked window"
+    );
+
+    enter(&mut app);
+    assert!(app.full_window_surface().is_some(), "the surface is up");
+    let open = app.interaction_state.editing_text.as_ref();
+    assert_eq!(open.map(|edit| edit.text.as_str()), Some("Plain"), "open");
+    assert_eq!(note_text_at(&app, &undocked), SOURCE, "nothing written");
+}
+
+/// Typed rich-note text whose compile has not come back yet cannot be
+/// applied as it stands: the surface stays out, the editor keeps the typing.
+#[test]
+fn a_rich_note_whose_compile_has_not_come_back_keeps_the_surface_out() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with_a_rich_note(dir.path());
+    open_and_type(&mut app, "");
+    // Typed, and the compile it starts is never run.
+    let paste = Action::Edit(Edit::Paste(Arc::new("Late: ".to_string())));
+    let _pending = app.update(RichNoteMsg::EditorActed(paste).into());
+    assert!(
+        !crate::app::rich_note::typed_text_compiles(&mut app),
+        "fixture: no compile of the typed text yet"
+    );
+
+    enter(&mut app);
+    assert!(app.full_window_surface().is_none(), "not entered");
+    let editor = app.ui_state.rich_notes.editor.as_ref().expect("still open");
+    assert!(editor.text().starts_with("Late: "), "the typing is kept");
+    assert_eq!(note_text(&app), SOURCE, "nothing applied");
+    let shown = app.ui_state.toasts.shown();
+    assert_eq!(shown.len(), 1, "one notice");
+    assert_eq!(
+        shown[0].text,
+        Translatable::from(ids::WORKSPACE_LAYOUTS_FULL_WINDOW_NOTE_OPEN)
+    );
+}
+
+/// A rich note editor on a sheet not in view is not shown, so the surface
+/// leaves it as it is: open, its typing kept, nothing applied.
+#[test]
+fn a_rich_note_editor_on_a_sheet_not_in_view_is_left_alone() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with_a_rich_note(dir.path());
+    let sheet = dir.path().join("main.snxsch");
+    open_and_type(&mut app, "Elsewhere: ");
+    open_another_sheet(&mut app, dir.path());
+    assert_ne!(
+        app.document_state.active_path.as_deref(),
+        Some(sheet.as_path()),
+        "fixture: another sheet in view"
+    );
+
+    enter(&mut app);
+    assert!(app.full_window_surface().is_some(), "the surface is up");
+    let editor = app.ui_state.rich_notes.editor.as_ref().expect("still open");
+    assert!(
+        editor.text().starts_with("Elsewhere: "),
+        "the typing is kept"
+    );
+    assert_eq!(note_text_at(&app, &sheet), SOURCE, "nothing applied");
+}
