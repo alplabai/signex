@@ -122,25 +122,7 @@ impl Signex {
     /// The staged library's part table, read on a worker once the preview
     /// lands; nothing when there is none to read.
     pub(crate) fn read_preview_parts(&mut self) -> Task<Message> {
-        let Some(d) = self.library.import_dialog.as_deref_mut() else {
-            return Task::none();
-        };
-        let Some(staged) = d.staged.as_deref() else {
-            return Task::none();
-        };
-        if d.parts.is_some() {
-            return Task::none();
-        }
-        d.parts = Some(PartsState::Loading);
-        let (dir, file) = (staged.dir().to_path_buf(), staged.library_file.clone());
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || read_staged_parts(&file))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-            },
-            move |parts| dialog_message(ImportDialogMsg::PartsRead { dir, parts }),
-        )
+        read_preview_parts(self)
     }
 
     /// The part table was read; a read of a preview the dialog no longer
@@ -150,50 +132,12 @@ impl Signex {
         dir: PathBuf,
         parts: Result<Vec<PreviewPart>, String>,
     ) -> Task<Message> {
-        if let Some(d) = self.library.import_dialog.as_deref_mut()
-            && d.staged.as_deref().is_some_and(|s| s.dir() == dir)
-        {
-            let i18n = &self.ui_state.i18n;
-            d.parts = Some(match parts {
-                Ok(mut parts) => {
-                    parts.iter_mut().for_each(|p| p.fold_search_keys(i18n));
-                    PartsState::Ready(parts)
-                }
-                Err(why) => PartsState::Failed(why),
-            });
-        }
-        Task::none()
+        preview_parts_read(self, dir, parts)
     }
 
     /// A part was selected: its drawing is read on a worker.
     pub(super) fn preview_part_selected(&mut self, index: usize) -> Task<Message> {
-        let Some(d) = self.library.import_dialog.as_deref_mut() else {
-            return Task::none();
-        };
-        let Some(staged) = d.staged.as_deref() else {
-            return Task::none();
-        };
-        let Some(part) = d.preview_parts().get(index) else {
-            return Task::none();
-        };
-        let (table, row_id) = (part.table.clone(), part.row_id);
-        let (dir, file) = (staged.dir().to_path_buf(), staged.library_file.clone());
-        d.part_view = Some(PartView {
-            index,
-            read: PartRead::Loading,
-            footprint: None,
-        });
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || read_part_drawing(&file, &table, row_id))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-            },
-            move |read| {
-                let read = read.map(|details| PartDrawing(Arc::new(details)));
-                dialog_message(ImportDialogMsg::PartDrawingRead { dir, index, read })
-            },
-        )
+        preview_part_selected(self, index)
     }
 
     /// A part's drawing was read; only the selected part's, of the preview
@@ -204,34 +148,13 @@ impl Signex {
         index: usize,
         read: Result<PartDrawing, String>,
     ) -> Task<Message> {
-        let Some(d) = self.library.import_dialog.as_deref_mut() else {
-            return Task::none();
-        };
-        if !d.staged.as_deref().is_some_and(|s| s.dir() == dir) {
-            return Task::none();
-        }
-        if let Some(view) = d.part_view.as_mut()
-            && view.index == index
-        {
-            view.read = match read {
-                Ok(drawing) => PartRead::Ready(drawing),
-                Err(why) => PartRead::Failed(why),
-            };
-        }
-        Task::none()
+        preview_part_drawing_read(self, dir, index, read)
     }
 
     /// The dialog's staged preview goes: its reads are forgotten and its
     /// folder removed on a worker.
     pub(super) fn take_staged_preview(&mut self) -> Task<Message> {
-        let Some(d) = self.library.import_dialog.as_deref_mut() else {
-            return Task::none();
-        };
-        d.clear_drawn_preview();
-        d.move_problem = None;
-        d.staged
-            .take()
-            .map_or_else(Task::none, |staged| discard_staged(*staged))
+        take_staged_preview(self)
     }
 
     /// Quit path, after the import run's wait: the dialog's staged preview
@@ -239,33 +162,143 @@ impl Signex {
     /// run's wait, so an Import moving the preview into place has finished
     /// (a moved preview leaves nothing to remove).
     pub(crate) fn discard_import_preview_then(&mut self, next: Task<Message>) -> Task<Message> {
-        let Some(d) = self.library.import_dialog.as_deref_mut() else {
-            return next;
-        };
-        let staged = d.staged.take();
-        let dry_run = d.preview_dir.take();
-        if staged.is_none() && dry_run.is_none() {
-            return next;
-        }
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    if let Some(staged) = staged
-                        && !staged.discard()
-                    {
-                        log::warn!(
-                            "Quit: the library preview {} was not removed",
-                            staged.dir().display()
-                        );
-                    }
-                    if let Some(dir) = dry_run {
-                        super::remove_dry_run_dir_now(&dir);
-                    }
-                })
-                .await
-            },
-            |_| Message::noop(),
-        )
-        .chain(next)
+        discard_import_preview_then(self, next)
     }
+}
+
+fn read_preview_parts(app: &mut Signex) -> Task<Message> {
+    let Some(d) = app.library.import_dialog.as_deref_mut() else {
+        return Task::none();
+    };
+    let Some(staged) = d.staged.as_deref() else {
+        return Task::none();
+    };
+    if d.parts.is_some() {
+        return Task::none();
+    }
+    d.parts = Some(PartsState::Loading);
+    let (dir, file) = (staged.dir().to_path_buf(), staged.library_file.clone());
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || read_staged_parts(&file))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+        },
+        move |parts| dialog_message(ImportDialogMsg::PartsRead { dir, parts }),
+    )
+}
+
+fn preview_parts_read(
+    app: &mut Signex,
+    dir: PathBuf,
+    parts: Result<Vec<PreviewPart>, String>,
+) -> Task<Message> {
+    if let Some(d) = app.library.import_dialog.as_deref_mut()
+        && d.staged.as_deref().is_some_and(|s| s.dir() == dir)
+    {
+        let i18n = &app.ui_state.i18n;
+        d.parts = Some(match parts {
+            Ok(mut parts) => {
+                parts.iter_mut().for_each(|p| p.fold_search_keys(i18n));
+                PartsState::Ready(parts)
+            }
+            Err(why) => PartsState::Failed(why),
+        });
+    }
+    Task::none()
+}
+
+fn preview_part_selected(app: &mut Signex, index: usize) -> Task<Message> {
+    let Some(d) = app.library.import_dialog.as_deref_mut() else {
+        return Task::none();
+    };
+    let Some(staged) = d.staged.as_deref() else {
+        return Task::none();
+    };
+    let Some(part) = d.preview_parts().get(index) else {
+        return Task::none();
+    };
+    let (table, row_id) = (part.table.clone(), part.row_id);
+    let (dir, file) = (staged.dir().to_path_buf(), staged.library_file.clone());
+    d.part_view = Some(PartView {
+        index,
+        read: PartRead::Loading,
+        footprint: None,
+    });
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || read_part_drawing(&file, &table, row_id))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+        },
+        move |read| {
+            let read = read.map(|details| PartDrawing(Arc::new(details)));
+            dialog_message(ImportDialogMsg::PartDrawingRead { dir, index, read })
+        },
+    )
+}
+
+fn preview_part_drawing_read(
+    app: &mut Signex,
+    dir: PathBuf,
+    index: usize,
+    read: Result<PartDrawing, String>,
+) -> Task<Message> {
+    let Some(d) = app.library.import_dialog.as_deref_mut() else {
+        return Task::none();
+    };
+    if !d.staged.as_deref().is_some_and(|s| s.dir() == dir) {
+        return Task::none();
+    }
+    if let Some(view) = d.part_view.as_mut()
+        && view.index == index
+    {
+        view.read = match read {
+            Ok(drawing) => PartRead::Ready(drawing),
+            Err(why) => PartRead::Failed(why),
+        };
+    }
+    Task::none()
+}
+
+fn take_staged_preview(app: &mut Signex) -> Task<Message> {
+    let Some(d) = app.library.import_dialog.as_deref_mut() else {
+        return Task::none();
+    };
+    d.clear_drawn_preview();
+    d.move_problem = None;
+    d.staged
+        .take()
+        .map_or_else(Task::none, |staged| discard_staged(*staged))
+}
+
+fn discard_import_preview_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
+    let Some(d) = app.library.import_dialog.as_deref_mut() else {
+        return next;
+    };
+    let staged = d.staged.take();
+    let dry_run = d.preview_dir.take();
+    if staged.is_none() && dry_run.is_none() {
+        return next;
+    }
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                if let Some(staged) = staged
+                    && !staged.discard()
+                {
+                    log::warn!(
+                        "Quit: the library preview {} was not removed",
+                        staged.dir().display()
+                    );
+                }
+                if let Some(dir) = dry_run {
+                    super::remove_dry_run_dir_now(&dir);
+                }
+            })
+            .await
+        },
+        |_| Message::noop(),
+    )
+    .chain(next)
 }

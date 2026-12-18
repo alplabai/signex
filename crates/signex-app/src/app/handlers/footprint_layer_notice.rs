@@ -20,27 +20,31 @@ impl Signex {
     /// `board` for `part` (a part number or designators), are on that the
     /// board does not list. Nothing when it lists them all or is not open.
     pub(crate) fn report_unlisted_layers(&self, board: &Path, part: &str, footprint: &Footprint) {
-        let Some(open) = self.document_state.pcb_board(board) else {
-            return;
-        };
-        let missing = signex_library::unlisted_mechanical_layers(footprint, &open.layers);
-        if missing.is_empty() {
-            return;
-        }
-        let i18n = &self.ui_state.i18n;
-        let order = open.copper_order();
-        let layers: Vec<String> = missing
-            .into_iter()
-            .map(|m| layer_style::layer_name(i18n, &order, PcbLayer::Mechanical(m)).into_string())
-            .collect();
-        crate::diagnostics::log_warning(
-            t!(
-                i18n,
-                ids::PCB_PLACE_PART_LAYERS_MISSING,
-                "part" => part,
-                "layers" => layers.join(", ")
-            )
-            .into_string(),
-        );
+        report_unlisted_layers(self, board, part, footprint)
     }
+}
+
+fn report_unlisted_layers(app: &Signex, board: &Path, part: &str, footprint: &Footprint) {
+    let Some(open) = app.document_state.pcb_board(board) else {
+        return;
+    };
+    let missing = signex_library::unlisted_mechanical_layers(footprint, &open.layers);
+    if missing.is_empty() {
+        return;
+    }
+    let i18n = &app.ui_state.i18n;
+    let order = open.copper_order();
+    let layers: Vec<String> = missing
+        .into_iter()
+        .map(|m| layer_style::layer_name(i18n, &order, PcbLayer::Mechanical(m)).into_string())
+        .collect();
+    crate::diagnostics::log_warning(
+        t!(
+            i18n,
+            ids::PCB_PLACE_PART_LAYERS_MISSING,
+            "part" => part,
+            "layers" => layers.join(", ")
+        )
+        .into_string(),
+    );
 }

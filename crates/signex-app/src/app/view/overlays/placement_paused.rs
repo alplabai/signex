@@ -30,29 +30,36 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        let footprint_paused = self
-            .footprint_editor_in_window(window_id)
-            .is_some_and(|(_, ed)| ed.gui.state.placement_paused);
-        let canvas_paused = self
-            .interaction_state
-            .canvas_for_window(window_id)
-            .placement_paused;
-        let board_paused = self.board_tool_paused_in_window(window_id);
-        if !(canvas_paused || footprint_paused || board_paused) {
-            return None;
-        }
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let banner = placement_paused_banner(tokens, &self.ui_state.i18n);
-        Some(
-            column![
-                Space::new().height(banner_top(tokens, self.ui_state.active_bar_size)),
-                container(scroll_guard(banner))
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Center),
-            ]
-            .boxed(),
-        )
+        placement_paused_overlay(self, window_id)
     }
+}
+
+fn placement_paused_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Element<'_, Message>> {
+    let footprint_paused = app
+        .footprint_editor_in_window(window_id)
+        .is_some_and(|(_, ed)| ed.gui.state.placement_paused);
+    let canvas_paused = app
+        .interaction_state
+        .canvas_for_window(window_id)
+        .placement_paused;
+    let board_paused = app.board_tool_paused_in_window(window_id);
+    if !(canvas_paused || footprint_paused || board_paused) {
+        return None;
+    }
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let banner = placement_paused_banner(tokens, &app.ui_state.i18n);
+    Some(
+        column![
+            Space::new().height(banner_top(tokens, app.ui_state.active_bar_size)),
+            container(scroll_guard(banner))
+                .width(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Center),
+        ]
+        .boxed(),
+    )
 }
 
 /// Window y of the banner's top edge: under the Active Bar drawn at

@@ -30,39 +30,45 @@ fn fo(msg: FabOutputsMsg) -> Message {
 
 impl Signex {
     pub(in crate::app::view) fn view_fab_outputs_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_fab_outputs_card(), sizes::FAB_OUTPUTS)
+        view_fab_outputs_dialog(self)
     }
 
     fn view_fab_outputs_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.fab_outputs.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let ticked = self.fab_output_kinds(state);
-        let theme = self.ui_state.effective_theme_id();
-        let body = scrollable(
-            container(body(state, &ticked, theme, i18n, tokens)).padding([SP.l, SP.xl + SP.xs]),
-        )
-        .direction(crate::styles::thin_vertical())
-        .height(Length::Fill);
-        let spec = self
-            .kit_sized_spec(
-                "fab-outputs",
-                t!(i18n, ids::FAB_OUTPUTS_TITLE).into(),
-                fo(FabOutputsMsg::CancelRequested),
-                sizes::FAB_OUTPUTS,
-            )
-            .subtitle(
-                t!(i18n, ids::FAB_OUTPUTS_SUBTITLE, "board" => state.board_name.as_str()).into(),
-            );
-        crate::kit::modal_card(
-            tokens,
-            with_footer(spec, state, &ticked, i18n),
-            body.boxed(),
-            None,
-        )
+        view_fab_outputs_card(self)
     }
+}
+
+fn view_fab_outputs_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_fab_outputs_card(), sizes::FAB_OUTPUTS)
+}
+
+fn view_fab_outputs_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.fab_outputs.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let ticked = app.fab_output_kinds(state);
+    let theme = app.ui_state.effective_theme_id();
+    let body = scrollable(
+        container(body(state, &ticked, theme, i18n, tokens)).padding([SP.l, SP.xl + SP.xs]),
+    )
+    .direction(crate::styles::thin_vertical())
+    .height(Length::Fill);
+    let spec = app
+        .kit_sized_spec(
+            "fab-outputs",
+            t!(i18n, ids::FAB_OUTPUTS_TITLE).into(),
+            fo(FabOutputsMsg::CancelRequested),
+            sizes::FAB_OUTPUTS,
+        )
+        .subtitle(t!(i18n, ids::FAB_OUTPUTS_SUBTITLE, "board" => state.board_name.as_str()).into());
+    crate::kit::modal_card(
+        tokens,
+        with_footer(spec, state, &ticked, i18n),
+        body.boxed(),
+        None,
+    )
 }
 
 /// The intro, the panel banner, the kinds of file (`ticked` on), the

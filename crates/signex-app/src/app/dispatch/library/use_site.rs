@@ -15,41 +15,45 @@ impl Signex {
         &mut self,
         site: signex_library::UseSite,
     ) -> Task<Message> {
-        self.ensure_sheet_open_and_active(&site.sheet_path);
-
-        let on_target_sheet = self
-            .active_tab_path()
-            .is_some_and(|active| active == self.resolve_held_spelling(site.sheet_path.clone()));
-        if !on_target_sheet {
-            crate::diagnostics::log_warning(format!(
-                "Where-Used: could not open sheet {} to show {}.",
-                site.sheet_path.display(),
-                site.instance_id
-            ));
-            return Task::none();
-        }
-
-        let found = self.active_render_snapshot().and_then(|snapshot| {
-            snapshot
-                .symbols
-                .iter()
-                .find(|symbol| self.shown_designator(symbol) == site.instance_id)
-                .map(|symbol| (symbol.uuid, symbol.position))
-        });
-        let Some((uuid, position)) = found else {
-            crate::diagnostics::log_warning(format!(
-                "Where-Used: {} is no longer placed on {}.",
-                site.instance_id,
-                site.sheet_path.display()
-            ));
-            return Task::none();
-        };
-        self.handle_focus_at(
-            position.x,
-            position.y,
-            Some(SelectedItem::new(uuid, SelectedKind::Symbol)),
-        )
+        handle_jump_to_use_site(self, site)
     }
+}
+
+fn handle_jump_to_use_site(app: &mut Signex, site: signex_library::UseSite) -> Task<Message> {
+    app.ensure_sheet_open_and_active(&site.sheet_path);
+
+    let on_target_sheet = app
+        .active_tab_path()
+        .is_some_and(|active| active == app.resolve_held_spelling(site.sheet_path.clone()));
+    if !on_target_sheet {
+        crate::diagnostics::log_warning(format!(
+            "Where-Used: could not open sheet {} to show {}.",
+            site.sheet_path.display(),
+            site.instance_id
+        ));
+        return Task::none();
+    }
+
+    let found = app.active_render_snapshot().and_then(|snapshot| {
+        snapshot
+            .symbols
+            .iter()
+            .find(|symbol| app.shown_designator(symbol) == site.instance_id)
+            .map(|symbol| (symbol.uuid, symbol.position))
+    });
+    let Some((uuid, position)) = found else {
+        crate::diagnostics::log_warning(format!(
+            "Where-Used: {} is no longer placed on {}.",
+            site.instance_id,
+            site.sheet_path.display()
+        ));
+        return Task::none();
+    };
+    app.handle_focus_at(
+        position.x,
+        position.y,
+        Some(SelectedItem::new(uuid, SelectedKind::Symbol)),
+    )
 }
 
 #[cfg(test)]

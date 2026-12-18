@@ -88,54 +88,61 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let Some(menu_ctx) = self.library.components_panel.row_menu.as_ref() else {
-            return Vec::new();
-        };
-        if !self.overlay_belongs_to(menu_ctx.window, window_id) {
-            return Vec::new();
-        }
-        let panel_ctx = &self.document_view.panel_ctx;
-        let entries = components_row_menu_entries(
-            &self.ui_state.i18n,
-            self.ui_state.effective_theme_id(),
-            &self.keymap_shortcut_label(ROW_PLACE_COMMAND),
-            self.selected_placed_part().is_some(),
-        );
-        let pointer = (menu_ctx.x, menu_ctx.y);
-        let anchor = match menu_ctx.window {
-            None => dock_menu_anchor(
-                self.document_view
-                    .dock
-                    .locate(crate::panels::PanelKind::Components),
-                self.document_area_in(None),
-                self.ui_state.window_size.0,
-                pointer,
-                MenuMetrics::GRAPHITE.fitted_width(&entries, f32::MAX, &panel_ctx.ui_font_name),
-            ),
-            // An undocked panel window is the panel: the pointer is in it.
-            Some(_) => pointer,
-        };
-        let menu = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
-        let layers = Self::menu_overlay(
-            Message::Library(LibraryMessage::ComponentsPanelRowMenuDismissed),
-            menu.element,
-            anchor,
-        );
-        // A detached panel's pick acts on the document the panel follows.
-        match self.overlay_document(menu_ctx.window) {
-            None => layers,
-            // A pick in an undocked window acts on that window's sheet.
-            Some(window) => layers
-                .into_iter()
-                .map(|layer| {
-                    layer
-                        .map(move |m| {
-                            crate::app::dispatch::window_action::scope_row_menu_message(window, m)
-                        })
-                        .boxed()
-                })
-                .collect(),
-        }
+        components_row_context_menu_overlay(self, window_id)
+    }
+}
+
+fn components_row_context_menu_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let Some(menu_ctx) = app.library.components_panel.row_menu.as_ref() else {
+        return Vec::new();
+    };
+    if !app.overlay_belongs_to(menu_ctx.window, window_id) {
+        return Vec::new();
+    }
+    let panel_ctx = &app.document_view.panel_ctx;
+    let entries = components_row_menu_entries(
+        &app.ui_state.i18n,
+        app.ui_state.effective_theme_id(),
+        &app.keymap_shortcut_label(ROW_PLACE_COMMAND),
+        app.selected_placed_part().is_some(),
+    );
+    let pointer = (menu_ctx.x, menu_ctx.y);
+    let anchor = match menu_ctx.window {
+        None => dock_menu_anchor(
+            app.document_view
+                .dock
+                .locate(crate::panels::PanelKind::Components),
+            app.document_area_in(None),
+            app.ui_state.window_size.0,
+            pointer,
+            MenuMetrics::GRAPHITE.fitted_width(&entries, f32::MAX, &panel_ctx.ui_font_name),
+        ),
+        // An undocked panel window is the panel: the pointer is in it.
+        Some(_) => pointer,
+    };
+    let menu = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
+    let layers = Signex::menu_overlay(
+        Message::Library(LibraryMessage::ComponentsPanelRowMenuDismissed),
+        menu.element,
+        anchor,
+    );
+    // A detached panel's pick acts on the document the panel follows.
+    match app.overlay_document(menu_ctx.window) {
+        None => layers,
+        // A pick in an undocked window acts on that window's sheet.
+        Some(window) => layers
+            .into_iter()
+            .map(|layer| {
+                layer
+                    .map(move |m| {
+                        crate::app::dispatch::window_action::scope_row_menu_message(window, m)
+                    })
+                    .boxed()
+            })
+            .collect(),
     }
 }
 
@@ -148,81 +155,86 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        use iced::widget::{column, container, row};
+        components_row_drag_label_overlay(self, window_id)
+    }
+}
 
-        const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
-        const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
-        let panel = &self.library.components_panel;
-        let Some(drag) = panel.drag.as_ref().filter(|d| d.started) else {
-            return Vec::new();
-        };
-        if !self.overlay_belongs_to(drag.window, window_id) {
-            return Vec::new();
-        }
-        // Over the canvas the part itself follows the pointer.
-        let (px, py) = self.interaction_state.last_mouse_pos;
-        let canvas = self.canvas_bounds_in(drag.window);
-        if drag.armed
-            && (self.interaction_state.placement.is_some() || self.has_pcb_part_in_hand())
-            && canvas.contains(iced::Point::new(px, py))
-        {
-            return Vec::new();
-        }
-        let key = &drag.key;
-        let Some(row_data) = self
-            .library
-            .library_at(&key.library_path)
-            .and_then(|lib| lib.tables.get(&key.table))
-            .and_then(|rows| rows.iter().find(|r| r.row_id == key.row_id.0))
-        else {
-            return Vec::new();
-        };
-        let panel_ctx = &self.document_view.panel_ctx;
-        let tokens = &panel_ctx.tokens;
-        let look = crate::panels::components_panel::thumbs::ThumbLook {
-            colors: panel_ctx.canvas_colors,
-            device_px_per_logical_px: panel_ctx.device_px_per_logical_px,
-        };
-        let thumb: Element<'_, Message> = match panel.thumbs.get(&row_data.symbol_ref) {
-            Some(symbol) => look.thumb(symbol.clone()),
-            None => look.placeholder(),
-        };
-        let ink = signex_widgets::theme_ext::text_primary(tokens);
-        let muted = crate::styles::tokens::resolve(tokens).ink4;
-        let i18n = &self.ui_state.i18n;
-        let card = container(
-            row![
-                thumb,
-                column![
-                    signex_widgets::text(signex_i18n::UserText::new(
-                        row_data.internal_pn.to_string()
-                    ))
+fn components_row_drag_label_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    use iced::widget::{column, container, row};
+
+    const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
+    const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
+    let panel = &app.library.components_panel;
+    let Some(drag) = panel.drag.as_ref().filter(|d| d.started) else {
+        return Vec::new();
+    };
+    if !app.overlay_belongs_to(drag.window, window_id) {
+        return Vec::new();
+    }
+    // Over the canvas the part itself follows the pointer.
+    let (px, py) = app.interaction_state.last_mouse_pos;
+    let canvas = app.canvas_bounds_in(drag.window);
+    if drag.armed
+        && (app.interaction_state.placement.is_some() || app.has_pcb_part_in_hand())
+        && canvas.contains(iced::Point::new(px, py))
+    {
+        return Vec::new();
+    }
+    let key = &drag.key;
+    let Some(row_data) = app
+        .library
+        .library_at(&key.library_path)
+        .and_then(|lib| lib.tables.get(&key.table))
+        .and_then(|rows| rows.iter().find(|r| r.row_id == key.row_id.0))
+    else {
+        return Vec::new();
+    };
+    let panel_ctx = &app.document_view.panel_ctx;
+    let tokens = &panel_ctx.tokens;
+    let look = crate::panels::components_panel::thumbs::ThumbLook {
+        colors: panel_ctx.canvas_colors,
+        device_px_per_logical_px: panel_ctx.device_px_per_logical_px,
+    };
+    let thumb: Element<'_, Message> = match panel.thumbs.get(&row_data.symbol_ref) {
+        Some(symbol) => look.thumb(symbol.clone()),
+        None => look.placeholder(),
+    };
+    let ink = signex_widgets::theme_ext::text_primary(tokens);
+    let muted = crate::styles::tokens::resolve(tokens).ink4;
+    let i18n = &app.ui_state.i18n;
+    let card = container(
+        row![
+            thumb,
+            column![
+                signex_widgets::text(signex_i18n::UserText::new(row_data.internal_pn.to_string()))
                     .size(TS.caption)
                     .color(ink),
-                    signex_widgets::text(signex_i18n::t!(
-                        i18n,
-                        signex_i18n::ids::PANELS_COMPONENTS_DRAG_RELEASE
-                    ))
-                    .size(TS.caption)
-                    .color(muted),
-                ]
-                .spacing(crate::kit::metrics::STEP_XS_HALF),
+                signex_widgets::text(signex_i18n::t!(
+                    i18n,
+                    signex_i18n::ids::PANELS_COMPONENTS_DRAG_RELEASE
+                ))
+                .size(TS.caption)
+                .color(muted),
             ]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Center),
-        )
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::context_menu(tokens));
-        // Today's offset from the pointer, then clamped so the card stays
-        // left of the canvas's right edge (and inside the window).
-        let anchored = super::anchored::AnchoredMenu::new(card.boxed(), (px + SP.l, py + SP.l));
-        vec![
-            container(anchored.boxed())
-                .width(iced::Length::Fixed(canvas.x + canvas.width))
-                .height(iced::Length::Fill)
-                .boxed(),
+            .spacing(crate::kit::metrics::STEP_XS_HALF),
         ]
-    }
+        .spacing(SP.s)
+        .align_y(iced::Alignment::Center),
+    )
+    .padding([SP.xs, SP.s])
+    .style(crate::styles::context_menu(tokens));
+    // Today's offset from the pointer, then clamped so the card stays
+    // left of the canvas's right edge (and inside the window).
+    let anchored = super::anchored::AnchoredMenu::new(card.boxed(), (px + SP.l, py + SP.l));
+    vec![
+        container(anchored.boxed())
+            .width(iced::Length::Fixed(canvas.x + canvas.width))
+            .height(iced::Length::Fill)
+            .boxed(),
+    ]
 }
 
 #[cfg(test)]

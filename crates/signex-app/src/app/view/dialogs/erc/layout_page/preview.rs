@@ -83,22 +83,7 @@ impl Signex {
     /// An open sheet of the page's project that the picked rule applies to:
     /// the template's or size's, else the sheet in view.
     fn preview_sheet(&self, page: &LayoutPage) -> Option<std::path::PathBuf> {
-        let docs = &self.document_state;
-        let fits = |sheet: &signex_types::schematic::SchematicSheet| match &page.scope {
-            SheetRuleScope::Template(id) => sheet.page_template.as_deref() == Some(id.as_str()),
-            SheetRuleScope::Size(size) => SheetRuleScope::size_token(&sheet.paper_size) == *size,
-            SheetRuleScope::Other => false,
-        };
-        let mut paths: Vec<&std::path::PathBuf> = (docs.engines.iter())
-            .filter(|(path, _)| docs.document_project(path).map(|p| p.id) == Some(page.project))
-            .filter(|(_, engine)| fits(engine.document()))
-            .map(|(path, _)| path)
-            .collect();
-        paths.sort();
-        paths
-            .first()
-            .map(|path| (*path).clone())
-            .or_else(|| docs.active_path.clone())
+        preview_sheet(self, page)
     }
 
     pub(super) fn view_layout_preview<'a>(
@@ -106,47 +91,74 @@ impl Signex {
         page: &LayoutPage,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let i18n = &self.ui_state.i18n;
-        let sheet = self.preview_sheet(page);
-        let drawn = sheet.as_ref().and_then(|path| {
-            let border = self.sheet_inner_border(path)?;
-            let paper = self.document_state.engines.get(path)?.document().paper_mm();
-            Some((paper, border))
-        });
-        let Some((paper, border)) = drawn else {
-            return caption(i18n, signex_i18n::ids::DIALOG_ERC_LAYOUT_NO_PREVIEW, tokens);
-        };
-        let keepouts = (page.draft.sheet.iter())
-            .find(|rule| rule.applies == page.scope)
-            .map(|rule| {
-                (rule.keepouts.iter())
-                    .map(|k| {
-                        let x = border.min_x + k.x;
-                        let y = border.min_y + k.y;
-                        Aabb::new(x, y, x + k.w, y + k.h)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let r = crate::styles::tokens::resolve(tokens);
-        let preview = FramePreview {
-            paper,
-            border,
-            keepouts,
-            paper_ink: crate::styles::ti(tokens.border),
-            border_ink: r.ink3,
-            keepout_ink: crate::styles::ti(tokens.warning),
-        };
-        let canvas: Canvas<FramePreview, Message> = Canvas::new(preview);
-        iced::widget::column![
-            canvas.width(Length::Fill).height(Length::Fixed(PREVIEW_H)),
-            caption(
-                i18n,
-                signex_i18n::ids::DIALOG_ERC_LAYOUT_PREVIEW_NOTE,
-                tokens
-            ),
-        ]
-        .spacing(SP.xs)
-        .boxed()
+        view_layout_preview(self, page, tokens)
     }
+}
+
+fn preview_sheet(app: &Signex, page: &LayoutPage) -> Option<std::path::PathBuf> {
+    let docs = &app.document_state;
+    let fits = |sheet: &signex_types::schematic::SchematicSheet| match &page.scope {
+        SheetRuleScope::Template(id) => sheet.page_template.as_deref() == Some(id.as_str()),
+        SheetRuleScope::Size(size) => SheetRuleScope::size_token(&sheet.paper_size) == *size,
+        SheetRuleScope::Other => false,
+    };
+    let mut paths: Vec<&std::path::PathBuf> = (docs.engines.iter())
+        .filter(|(path, _)| docs.document_project(path).map(|p| p.id) == Some(page.project))
+        .filter(|(_, engine)| fits(engine.document()))
+        .map(|(path, _)| path)
+        .collect();
+    paths.sort();
+    paths
+        .first()
+        .map(|path| (*path).clone())
+        .or_else(|| docs.active_path.clone())
+}
+
+fn view_layout_preview<'a>(
+    app: &'a Signex,
+    page: &LayoutPage,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let i18n = &app.ui_state.i18n;
+    let sheet = app.preview_sheet(page);
+    let drawn = sheet.as_ref().and_then(|path| {
+        let border = app.sheet_inner_border(path)?;
+        let paper = app.document_state.engines.get(path)?.document().paper_mm();
+        Some((paper, border))
+    });
+    let Some((paper, border)) = drawn else {
+        return caption(i18n, signex_i18n::ids::DIALOG_ERC_LAYOUT_NO_PREVIEW, tokens);
+    };
+    let keepouts = (page.draft.sheet.iter())
+        .find(|rule| rule.applies == page.scope)
+        .map(|rule| {
+            (rule.keepouts.iter())
+                .map(|k| {
+                    let x = border.min_x + k.x;
+                    let y = border.min_y + k.y;
+                    Aabb::new(x, y, x + k.w, y + k.h)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let r = crate::styles::tokens::resolve(tokens);
+    let preview = FramePreview {
+        paper,
+        border,
+        keepouts,
+        paper_ink: crate::styles::ti(tokens.border),
+        border_ink: r.ink3,
+        keepout_ink: crate::styles::ti(tokens.warning),
+    };
+    let canvas: Canvas<FramePreview, Message> = Canvas::new(preview);
+    iced::widget::column![
+        canvas.width(Length::Fill).height(Length::Fixed(PREVIEW_H)),
+        caption(
+            i18n,
+            signex_i18n::ids::DIALOG_ERC_LAYOUT_PREVIEW_NOTE,
+            tokens
+        ),
+    ]
+    .spacing(SP.xs)
+    .boxed()
 }

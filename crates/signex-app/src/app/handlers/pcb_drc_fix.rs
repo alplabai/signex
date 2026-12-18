@@ -120,67 +120,13 @@ impl Signex {
         scope: FixScope,
         dry_run: bool,
     ) -> Result<(CommandOutcome, Task<Message>), String> {
-        let not_open = || format!("{} is not open", board.display());
-        let pcb = self
-            .document_state
-            .pcb_board(&board)
-            .cloned()
-            .ok_or_else(not_open)?;
-        let (rules, _) = self.board_design_rules(&board, &pcb)?;
-        let expected_revision = self
-            .document_state
-            .board_engine(&board)
-            .ok_or_else(not_open)?
-            .revision();
-        let command = AppCommandId::new(id).map_err(|e| e.to_string())?;
-        let project_dir = self
-            .document_state
-            .board_project(&board, None)
-            .map(|p| p.dir().to_path_buf());
-        let libraries = self
-            .drc_library_roots(args, project_dir.as_deref(), &board)
-            .map_err(|reason| reason.render_en_us())?;
-        let waiting = self.wait_for_command(&command, args);
-        let ticket = waiting.ticket;
-        let task = Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    fixes_off_thread(&pcb, &rules, &libraries, &scope)
-                })
-                .await
-                .map_err(|e| format!("the fixes did not finish: {e}"))
-                .and_then(|run| run)
-            },
-            move |result| {
-                Message::Pcb(PcbMsg::DrcFixComputed(Box::new(DrcFixComputed {
-                    waiting: waiting.clone(),
-                    board: board.clone(),
-                    expected_revision,
-                    dry_run,
-                    result: result.map(Arc::new),
-                })))
-            },
-        );
-        Ok((CommandOutcome::Deferred { ticket }, task))
+        start_fix_drc(self, id, args, board, scope, dry_run)
     }
 
     /// The fixes a waiting run worked out landed: make them as one undo step
     /// on the revision they were worked out from, and answer.
     pub(crate) fn handle_drc_fix_computed(&mut self, done: DrcFixComputed) -> Task<Message> {
-        let DrcFixComputed {
-            waiting,
-            board,
-            expected_revision,
-            dry_run,
-            result,
-        } = done;
-        let target = board.clone();
-        self.finish_waiting_command(waiting, &target, move |app| {
-            match app.land_drc_fixes(&board, expected_revision, dry_run, result) {
-                Ok(answer) => CommandOutcome::Answered(answer),
-                Err(why) => fix_refused(why),
-            }
-        })
+        handle_drc_fix_computed(self, done)
     }
 
     fn land_drc_fixes(
@@ -190,22 +136,101 @@ impl Signex {
         dry_run: bool,
         result: Result<Arc<WorkedFixes>, String>,
     ) -> Result<Value, String> {
-        let worked = Arc::unwrap_or_clone(result?);
-        let changes = !dry_run && !worked.run.commands.is_empty();
-        let answer = fix_answer(board, &worked, dry_run, changes);
-        if !changes {
-            return Ok(answer);
-        }
-        let label = t!(self.ui_state.i18n, ids::DRC_FIX_UNDO).into_string();
-        let step = CheckedStep {
-            label: &label,
-            expected_revision,
-        };
-        self.execute_board_commands(board, worked.run.commands, Some(step))
-            .map_err(|e| e.to_string())?;
-        self.refresh_panel_ctx();
-        Ok(answer)
+        land_drc_fixes(self, board, expected_revision, dry_run, result)
     }
+}
+
+fn start_fix_drc(
+    app: &mut Signex,
+    id: &str,
+    args: &CommandArgs,
+    board: PathBuf,
+    scope: FixScope,
+    dry_run: bool,
+) -> Result<(CommandOutcome, Task<Message>), String> {
+    let not_open = || format!("{} is not open", board.display());
+    let pcb = app
+        .document_state
+        .pcb_board(&board)
+        .cloned()
+        .ok_or_else(not_open)?;
+    let (rules, _) = app.board_design_rules(&board, &pcb)?;
+    let expected_revision = app
+        .document_state
+        .board_engine(&board)
+        .ok_or_else(not_open)?
+        .revision();
+    let command = AppCommandId::new(id).map_err(|e| e.to_string())?;
+    let project_dir = app
+        .document_state
+        .board_project(&board, None)
+        .map(|p| p.dir().to_path_buf());
+    let libraries = app
+        .drc_library_roots(args, project_dir.as_deref(), &board)
+        .map_err(|reason| reason.render_en_us())?;
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let task = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                fixes_off_thread(&pcb, &rules, &libraries, &scope)
+            })
+            .await
+            .map_err(|e| format!("the fixes did not finish: {e}"))
+            .and_then(|run| run)
+        },
+        move |result| {
+            Message::Pcb(PcbMsg::DrcFixComputed(Box::new(DrcFixComputed {
+                waiting: waiting.clone(),
+                board: board.clone(),
+                expected_revision,
+                dry_run,
+                result: result.map(Arc::new),
+            })))
+        },
+    );
+    Ok((CommandOutcome::Deferred { ticket }, task))
+}
+
+fn handle_drc_fix_computed(app: &mut Signex, done: DrcFixComputed) -> Task<Message> {
+    let DrcFixComputed {
+        waiting,
+        board,
+        expected_revision,
+        dry_run,
+        result,
+    } = done;
+    let target = board.clone();
+    app.finish_waiting_command(waiting, &target, move |app| {
+        match app.land_drc_fixes(&board, expected_revision, dry_run, result) {
+            Ok(answer) => CommandOutcome::Answered(answer),
+            Err(why) => fix_refused(why),
+        }
+    })
+}
+
+fn land_drc_fixes(
+    app: &mut Signex,
+    board: &Path,
+    expected_revision: u64,
+    dry_run: bool,
+    result: Result<Arc<WorkedFixes>, String>,
+) -> Result<Value, String> {
+    let worked = Arc::unwrap_or_clone(result?);
+    let changes = !dry_run && !worked.run.commands.is_empty();
+    let answer = fix_answer(board, &worked, dry_run, changes);
+    if !changes {
+        return Ok(answer);
+    }
+    let label = t!(app.ui_state.i18n, ids::DRC_FIX_UNDO).into_string();
+    let step = CheckedStep {
+        label: &label,
+        expected_revision,
+    };
+    app.execute_board_commands(board, worked.run.commands, Some(step))
+        .map_err(|e| e.to_string())?;
+    app.refresh_panel_ctx();
+    Ok(answer)
 }
 
 /// The answer to a fix run: what it fixed and left, the check of the board

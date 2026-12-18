@@ -17,56 +17,60 @@ const SP: Spacing = Spacing::DEFAULT;
 
 impl Signex {
     pub(super) fn bom_footer(&self) -> Element<'_, Message> {
-        let Some(ref preview) = self.document_view.bom_preview else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let ink3 = crate::styles::tokens::resolve(tokens).ink3;
-        let status = status_line(
-            i18n,
-            &preview.table,
-            &preview.options.columns,
-            preview.visible_lines.len(),
-        );
-        // The dialog closes when an export completes, so it never shows a
-        // completed one: the dismiss button is always Cancel.
-        // The Template menu at the left (mockup row 218, #3164), then the
-        // status line.
-        let lead = row![
-            super::template_menu::template_button(&preview.column_set, i18n, tokens),
-            text(status)
-                .size(TS.body)
-                .color(ink3)
-                .wrapping(iced::widget::text::Wrapping::None),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center)
-        .boxed();
-        let action = |kind, label: Localized, on_press| crate::kit::FooterAction {
-            kind,
-            label: label.into(),
-            on_press,
-            icon: None,
-        };
-        crate::kit::dialog_footer_with(
-            tokens,
-            vec![
-                action(
-                    FooterKind::Cancel,
-                    t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                    Some(Message::BomPreview(BomPreviewMsg::Close)),
-                ),
-                action(
-                    FooterKind::Primary,
-                    t!(i18n, export_label(preview.options.format)),
-                    (!preview.export_pending).then_some(Message::BomPreview(BomPreviewMsg::Export)),
-                ),
-            ],
-            Some(lead),
-            None,
-        )
+        bom_footer(self)
     }
+}
+
+fn bom_footer(app: &Signex) -> Element<'_, Message> {
+    let Some(ref preview) = app.document_view.bom_preview else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let ink3 = crate::styles::tokens::resolve(tokens).ink3;
+    let status = status_line(
+        i18n,
+        &preview.table,
+        &preview.options.columns,
+        preview.visible_lines.len(),
+    );
+    // The dialog closes when an export completes, so it never shows a
+    // completed one: the dismiss button is always Cancel.
+    // The Template menu at the left (mockup row 218, #3164), then the
+    // status line.
+    let lead = row![
+        super::template_menu::template_button(&preview.column_set, i18n, tokens),
+        text(status)
+            .size(TS.body)
+            .color(ink3)
+            .wrapping(iced::widget::text::Wrapping::None),
+    ]
+    .spacing(SP.m)
+    .align_y(iced::Alignment::Center)
+    .boxed();
+    let action = |kind, label: Localized, on_press| crate::kit::FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+        icon: None,
+    };
+    crate::kit::dialog_footer_with(
+        tokens,
+        vec![
+            action(
+                FooterKind::Cancel,
+                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
+                Some(Message::BomPreview(BomPreviewMsg::Close)),
+            ),
+            action(
+                FooterKind::Primary,
+                t!(i18n, export_label(preview.options.format)),
+                (!preview.export_pending).then_some(Message::BomPreview(BomPreviewMsg::Export)),
+            ),
+        ],
+        Some(lead),
+        None,
+    )
 }
 
 /// The primary button's words: Export and the format it writes.

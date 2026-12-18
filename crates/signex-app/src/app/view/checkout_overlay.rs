@@ -21,31 +21,38 @@ impl Signex {
         &'a self,
         content: Element<'a, Message>,
     ) -> Element<'a, Message> {
-        let Some(branch) = self.checkout_branch() else {
-            return content;
-        };
-        let ctx = &self.document_view.panel_ctx;
-        let (tokens, i18n) = (&ctx.tokens, &ctx.i18n);
-        let card = column![
-            text(t!(i18n, ids::PROJECT_VCS_SWITCHING_TITLE)).size(TS.body),
-            text(t!(i18n, ids::PROJECT_VCS_SWITCHING_BRANCH, "branch" => branch))
-                .size(TS.caption)
-                .color(tokens::muted_text(tokens)),
-        ]
-        .spacing(SP.xs)
-        .align_x(Alignment::Center);
-        let card_bg = ti(tokens.panel_bg);
-        let card = container(card)
-            .padding([SP.m, SP.l])
-            .style(surface::fill(Some(card_bg)));
-        let cover = container(card)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center(Length::Fill)
-            .style(surface::scrim(tokens));
-        iced::widget::stack![content, opaque(cover).capture_scroll(true).boxed()]
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .boxed()
+        with_checkout_overlay(self, content)
     }
+}
+
+fn with_checkout_overlay<'a>(
+    app: &'a Signex,
+    content: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let Some(branch) = app.checkout_branch() else {
+        return content;
+    };
+    let ctx = &app.document_view.panel_ctx;
+    let (tokens, i18n) = (&ctx.tokens, &ctx.i18n);
+    let card = column![
+        text(t!(i18n, ids::PROJECT_VCS_SWITCHING_TITLE)).size(TS.body),
+        text(t!(i18n, ids::PROJECT_VCS_SWITCHING_BRANCH, "branch" => branch))
+            .size(TS.caption)
+            .color(tokens::muted_text(tokens)),
+    ]
+    .spacing(SP.xs)
+    .align_x(Alignment::Center);
+    let card_bg = ti(tokens.panel_bg);
+    let card = container(card)
+        .padding([SP.m, SP.l])
+        .style(surface::fill(Some(card_bg)));
+    let cover = container(card)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center(Length::Fill)
+        .style(surface::scrim(tokens));
+    iced::widget::stack![content, opaque(cover).capture_scroll(true).boxed()]
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed()
 }

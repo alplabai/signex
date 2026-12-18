@@ -49,127 +49,143 @@ impl Signex {
     /// The Move Selection dialog: the two offsets, the preview, the help
     /// line, and Cancel / Move. Enter in either field moves.
     pub(super) fn view_move_selection_body(&self) -> Element<'_, Message> {
-        use iced::widget::{Widget, column, container, row};
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let ms = &self.ui_state.move_selection;
-        let unit = self.ui_state.unit;
-        let has_selection = !self.interaction_state.active_canvas().selected.is_empty();
-        let preview = |text: &str| offset_mm(text, unit).unwrap_or(0.0);
-        let (dx_mm, dy_mm) = (preview(&ms.dx), preview(&ms.dy));
-
-        let fields = row![
-            offset_field(
-                t!(i18n, ids::DIALOG_MOVE_SELECTION_DX),
-                &ms.dx,
-                Some(MOVE_DX_INPUT_ID.clone()),
-                unit,
-                |s| Message::MoveSelection(MoveSelectionMsg::DxChanged(s)),
-                self,
-            ),
-            offset_field(
-                t!(i18n, ids::DIALOG_MOVE_SELECTION_DY),
-                &ms.dy,
-                None,
-                unit,
-                |s| Message::MoveSelection(MoveSelectionMsg::DyChanged(s)),
-                self,
-            ),
-        ]
-        .spacing(SP.l);
-
-        let preview = self.move_selection_preview(dx_mm, dy_mm);
-        let help = signex_widgets::text(UserText::new(self.move_selection_help(dx_mm, dy_mm)))
-            .size(TS.caption)
-            .color(crate::styles::tokens::resolve(tokens).ink3);
-
-        let body = dialog_body(column![fields, preview, help].spacing(SP.m));
-        let footer = dialog_footer(vec![
-            dialog_button(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                DialogButtonKind::Cancel,
-                Some(Message::MoveSelection(MoveSelectionMsg::Close)),
-                tokens,
-            ),
-            dialog_button(
-                t!(i18n, ids::DIALOG_MOVE_SELECTION_MOVE),
-                DialogButtonKind::Primary,
-                has_selection.then_some(Message::MoveSelection(MoveSelectionMsg::Apply)),
-                tokens,
-            ),
-        ]);
-
-        container(column![body, footer].width(iced::Length::Fill))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+        view_move_selection_body(self)
     }
 
     /// The framed preview of the move, on the sheet grid (mockup row 66).
     fn move_selection_preview(&self, dx_mm: f64, dy_mm: f64) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let fmt = LengthFormat::new(i18n, self.ui_state.unit);
-        let grid_mm = crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm);
-        let art = self
-            .document_state
-            .active_engine()
-            .map(|engine| {
-                selection_art(
-                    engine.document(),
-                    &self.interaction_state.active_canvas().selected,
-                    |symbol| self.shown_designator(symbol).to_owned(),
-                )
-            })
-            .unwrap_or_default();
-        let drawing = signex_widgets::property_illustration::property_illustration(
-            move_preview(dx_mm, dy_mm, grid_mm, &art, &fmt),
-            &IllustrationHover::default(),
-            tokens,
-            TS.caption,
-        )
-        .map(|_| Message::noop())
-        .boxed();
-        crate::app::view::dialogs::preview_frame(
-            t!(i18n, ids::DIALOG_MOVE_SELECTION_PREVIEW),
-            drawing,
-            None,
-            tokens,
-        )
+        move_selection_preview(self, dx_mm, dy_mm)
     }
 
     /// The dialog's subtitle: how many items the move takes.
     pub(crate) fn move_selection_subtitle(&self) -> String {
-        let count = self.interaction_state.active_canvas().selected.len();
-        self.ui_state.i18n.message_plain(
-            ids::DIALOG_MOVE_SELECTION_COUNT,
-            &[("count", Arg::from(count))],
-        )
+        move_selection_subtitle(self)
     }
 
     /// The help line: the axis directions and the move in whole grid steps,
     /// or "off grid" for a part step.
     pub(crate) fn move_selection_help(&self, dx_mm: f64, dy_mm: f64) -> String {
-        let i18n = &self.ui_state.i18n;
-        let unit = self.ui_state.unit;
-        let grid_mm = crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm);
-        let grid = LengthFormat::new(i18n, unit).number(grid_mm);
-        let unit = unit.to_string();
-        match (grid_steps(dx_mm, grid_mm), grid_steps(dy_mm, grid_mm)) {
-            (Some(x), Some(y)) => i18n.message_plain(
-                ids::DIALOG_MOVE_SELECTION_HELP,
-                &[
-                    ("grid", Arg::from(grid)),
-                    ("unit", Arg::from(unit)),
-                    ("x", Arg::from(x)),
-                    ("y", Arg::from(y)),
-                ],
-            ),
-            _ => i18n.message_plain(
-                ids::DIALOG_MOVE_SELECTION_HELP_OFF_GRID,
-                &[("grid", Arg::from(grid)), ("unit", Arg::from(unit))],
-            ),
-        }
+        move_selection_help(self, dx_mm, dy_mm)
+    }
+}
+
+fn view_move_selection_body(app: &Signex) -> Element<'_, Message> {
+    use iced::widget::{Widget, column, container, row};
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let ms = &app.ui_state.move_selection;
+    let unit = app.ui_state.unit;
+    let has_selection = !app.interaction_state.active_canvas().selected.is_empty();
+    let preview = |text: &str| offset_mm(text, unit).unwrap_or(0.0);
+    let (dx_mm, dy_mm) = (preview(&ms.dx), preview(&ms.dy));
+
+    let fields = row![
+        offset_field(
+            t!(i18n, ids::DIALOG_MOVE_SELECTION_DX),
+            &ms.dx,
+            Some(MOVE_DX_INPUT_ID.clone()),
+            unit,
+            |s| Message::MoveSelection(MoveSelectionMsg::DxChanged(s)),
+            app,
+        ),
+        offset_field(
+            t!(i18n, ids::DIALOG_MOVE_SELECTION_DY),
+            &ms.dy,
+            None,
+            unit,
+            |s| Message::MoveSelection(MoveSelectionMsg::DyChanged(s)),
+            app,
+        ),
+    ]
+    .spacing(SP.l);
+
+    let preview = app.move_selection_preview(dx_mm, dy_mm);
+    let help = signex_widgets::text(UserText::new(app.move_selection_help(dx_mm, dy_mm)))
+        .size(TS.caption)
+        .color(crate::styles::tokens::resolve(tokens).ink3);
+
+    let body = dialog_body(column![fields, preview, help].spacing(SP.m));
+    let footer = dialog_footer(vec![
+        dialog_button(
+            t!(i18n, ids::DIALOG_BUTTON_CANCEL),
+            DialogButtonKind::Cancel,
+            Some(Message::MoveSelection(MoveSelectionMsg::Close)),
+            tokens,
+        ),
+        dialog_button(
+            t!(i18n, ids::DIALOG_MOVE_SELECTION_MOVE),
+            DialogButtonKind::Primary,
+            has_selection.then_some(Message::MoveSelection(MoveSelectionMsg::Apply)),
+            tokens,
+        ),
+    ]);
+
+    container(column![body, footer].width(iced::Length::Fill))
+        .style(crate::styles::modal_card(tokens))
+        .clip(true)
+        .boxed()
+}
+
+fn move_selection_preview(app: &Signex, dx_mm: f64, dy_mm: f64) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let fmt = LengthFormat::new(i18n, app.ui_state.unit);
+    let grid_mm = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
+    let art = app
+        .document_state
+        .active_engine()
+        .map(|engine| {
+            selection_art(
+                engine.document(),
+                &app.interaction_state.active_canvas().selected,
+                |symbol| app.shown_designator(symbol).to_owned(),
+            )
+        })
+        .unwrap_or_default();
+    let drawing = signex_widgets::property_illustration::property_illustration(
+        move_preview(dx_mm, dy_mm, grid_mm, &art, &fmt),
+        &IllustrationHover::default(),
+        tokens,
+        TS.caption,
+    )
+    .map(|_| Message::noop())
+    .boxed();
+    crate::app::view::dialogs::preview_frame(
+        t!(i18n, ids::DIALOG_MOVE_SELECTION_PREVIEW),
+        drawing,
+        None,
+        tokens,
+    )
+}
+
+fn move_selection_subtitle(app: &Signex) -> String {
+    let count = app.interaction_state.active_canvas().selected.len();
+    app.ui_state.i18n.message_plain(
+        ids::DIALOG_MOVE_SELECTION_COUNT,
+        &[("count", Arg::from(count))],
+    )
+}
+
+fn move_selection_help(app: &Signex, dx_mm: f64, dy_mm: f64) -> String {
+    let i18n = &app.ui_state.i18n;
+    let unit = app.ui_state.unit;
+    let grid_mm = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
+    let grid = LengthFormat::new(i18n, unit).number(grid_mm);
+    let unit = unit.to_string();
+    match (grid_steps(dx_mm, grid_mm), grid_steps(dy_mm, grid_mm)) {
+        (Some(x), Some(y)) => i18n.message_plain(
+            ids::DIALOG_MOVE_SELECTION_HELP,
+            &[
+                ("grid", Arg::from(grid)),
+                ("unit", Arg::from(unit)),
+                ("x", Arg::from(x)),
+                ("y", Arg::from(y)),
+            ],
+        ),
+        _ => i18n.message_plain(
+            ids::DIALOG_MOVE_SELECTION_HELP_OFF_GRID,
+            &[("grid", Arg::from(grid)), ("unit", Arg::from(unit))],
+        ),
     }
 }
 

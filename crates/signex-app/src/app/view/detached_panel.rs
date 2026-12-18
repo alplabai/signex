@@ -74,16 +74,7 @@ impl Signex {
     /// The document a detached panel's strip names: the undocked `owner` it
     /// follows, else main's active tab.
     fn detached_strip_document(&self, owner: Option<iced::window::Id>) -> Option<String> {
-        use crate::app::state::WindowKind;
-        let owner_title = owner.and_then(|w| match self.ui_state.windows.get(&w) {
-            Some(WindowKind::UndockedTab { title, .. }) => Some(title.clone()),
-            _ => None,
-        });
-        let document = &self.document_state;
-        owner_title.or_else(|| {
-            let tab = document.tabs.get(document.active_tab);
-            tab.map(|tab| tab.title.clone())
-        })
+        detached_strip_document(self, owner)
     }
 
     /// The whole detached panel window `window` showing `kind`: the panel's
@@ -93,69 +84,7 @@ impl Signex {
         window: iced::window::Id,
         kind: PanelKind,
     ) -> Element<'_, Message> {
-        // Properties follows the undocked sheet that owns a paused tool.
-        let owner = self.detached_properties_owner(kind);
-        let ctx = owner.map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
-        let i18n = &self.ui_state.i18n;
-        let body = match kind {
-            // The window is narrow: the Nets mode is the compact list.
-            PanelKind::PcbNets => {
-                crate::panels::pcb_nets::compact_body(ctx).map(crate::dock::DockMessage::Panel)
-            }
-            // The same surfaces as the docked and floating panel.
-            other => crate::dock::panel_body(
-                other,
-                ctx,
-                &self.library,
-                &self.extensions,
-                self.sheet_grid(),
-            ),
-        }
-        .map(move |msg| {
-            // A menu opened here belongs to this window (#3693).
-            if let Some(opens_menu) = detached_panel_menu_message(window, &msg) {
-                return opens_menu;
-            }
-            match owner {
-                Some(owner) => self.scope_dock_message(owner, Message::Dock(msg)),
-                None => Message::Dock(msg),
-            }
-        });
-        // Sent like the body's messages: a detached panel acts on the main
-        // window's document. It paints its row menus, but no ⋯ menu.
-        let actions: Vec<Element<'static, Message>> = crate::dock::title_actions(kind, ctx, false)
-            .into_iter()
-            .map(|action| {
-                action
-                    .map(move |msg| {
-                        detached_panel_menu_message(window, &msg)
-                            .unwrap_or_else(|| Message::Dock(msg))
-                    })
-                    .boxed()
-            })
-            .collect();
-        let borderless = self.dialog_window_is_borderless(window);
-        let facts = StripFacts {
-            window,
-            panel_name: signex_i18n::t!(i18n, kind.message()),
-            document: self.detached_strip_document(owner),
-            actions,
-            dock_back_tip: signex_i18n::t!(i18n, signex_i18n::menu_ids::CTX_DOCK_BACK),
-            theme: self.ui_state.effective_theme_id(),
-        };
-        let panel = window_panel(facts, borderless, body, &ctx.tokens);
-        // A window the OS decorates (native macOS controls) keeps its own
-        // title bar, as the dialog windows do.
-        if !borderless {
-            return panel;
-        }
-        stack![
-            panel,
-            Self::resize_edges_overlay_with(move |direction| {
-                Message::Window(WindowMsg::DialogEdgePressed(window, direction))
-            }),
-        ]
-        .boxed()
+        view_detached_panel_window(self, window, kind)
     }
 
     /// `body` with the menus opened in the detached panel window `window`
@@ -167,28 +96,114 @@ impl Signex {
         window: iced::window::Id,
         body: Element<'a, Message>,
     ) -> Element<'a, Message> {
-        const MENUS: [OverlayId; 4] = [
-            OverlayId::ProjectTreeContextMenu,
-            OverlayId::ComponentsRowContextMenu,
-            OverlayId::LayoutRowMenu,
-            OverlayId::PartMenu,
-        ];
-        let mut layers = Vec::new();
-        for id in MENUS {
-            self.extend_overlay(&mut layers, id, window);
-        }
-        if layers.is_empty() {
-            return body;
-        }
-        let mut stack = iced::widget::Stack::new()
-            .width(iced::Length::Fill)
-            .height(iced::Length::Fill)
-            .push(body);
-        for layer in layers {
-            stack = stack.push(layer);
-        }
-        stack.boxed()
+        with_detached_panel_menus(self, window, body)
     }
+}
+
+fn detached_strip_document(app: &Signex, owner: Option<iced::window::Id>) -> Option<String> {
+    use crate::app::state::WindowKind;
+    let owner_title = owner.and_then(|w| match app.ui_state.windows.get(&w) {
+        Some(WindowKind::UndockedTab { title, .. }) => Some(title.clone()),
+        _ => None,
+    });
+    let document = &app.document_state;
+    owner_title.or_else(|| {
+        let tab = document.tabs.get(document.active_tab);
+        tab.map(|tab| tab.title.clone())
+    })
+}
+
+fn view_detached_panel_window(
+    app: &Signex,
+    window: iced::window::Id,
+    kind: PanelKind,
+) -> Element<'_, Message> {
+    // Properties follows the undocked sheet that owns a paused tool.
+    let owner = app.detached_properties_owner(kind);
+    let ctx = owner.map_or(&app.document_view.panel_ctx, |w| app.panel_ctx_for(w));
+    let i18n = &app.ui_state.i18n;
+    let body = match kind {
+        // The window is narrow: the Nets mode is the compact list.
+        PanelKind::PcbNets => {
+            crate::panels::pcb_nets::compact_body(ctx).map(crate::dock::DockMessage::Panel)
+        }
+        // The same surfaces as the docked and floating panel.
+        other => {
+            crate::dock::panel_body(other, ctx, &app.library, &app.extensions, app.sheet_grid())
+        }
+    }
+    .map(move |msg| {
+        // A menu opened here belongs to this window (#3693).
+        if let Some(opens_menu) = detached_panel_menu_message(window, &msg) {
+            return opens_menu;
+        }
+        match owner {
+            Some(owner) => app.scope_dock_message(owner, Message::Dock(msg)),
+            None => Message::Dock(msg),
+        }
+    });
+    // Sent like the body's messages: a detached panel acts on the main
+    // window's document. It paints its row menus, but no ⋯ menu.
+    let actions: Vec<Element<'static, Message>> = crate::dock::title_actions(kind, ctx, false)
+        .into_iter()
+        .map(|action| {
+            action
+                .map(move |msg| {
+                    detached_panel_menu_message(window, &msg).unwrap_or_else(|| Message::Dock(msg))
+                })
+                .boxed()
+        })
+        .collect();
+    let borderless = app.dialog_window_is_borderless(window);
+    let facts = StripFacts {
+        window,
+        panel_name: signex_i18n::t!(i18n, kind.message()),
+        document: app.detached_strip_document(owner),
+        actions,
+        dock_back_tip: signex_i18n::t!(i18n, signex_i18n::menu_ids::CTX_DOCK_BACK),
+        theme: app.ui_state.effective_theme_id(),
+    };
+    let panel = window_panel(facts, borderless, body, &ctx.tokens);
+    // A window the OS decorates (native macOS controls) keeps its own
+    // title bar, as the dialog windows do.
+    if !borderless {
+        return panel;
+    }
+    stack![
+        panel,
+        Signex::resize_edges_overlay_with(move |direction| {
+            Message::Window(WindowMsg::DialogEdgePressed(window, direction))
+        }),
+    ]
+    .boxed()
+}
+
+fn with_detached_panel_menus<'a>(
+    app: &'a Signex,
+    window: iced::window::Id,
+    body: Element<'a, Message>,
+) -> Element<'a, Message> {
+    const MENUS: [OverlayId; 4] = [
+        OverlayId::ProjectTreeContextMenu,
+        OverlayId::ComponentsRowContextMenu,
+        OverlayId::LayoutRowMenu,
+        OverlayId::PartMenu,
+    ];
+    let mut layers = Vec::new();
+    for id in MENUS {
+        app.extend_overlay(&mut layers, id, window);
+    }
+    if layers.is_empty() {
+        return body;
+    }
+    let mut stack = iced::widget::Stack::new()
+        .width(iced::Length::Fill)
+        .height(iced::Length::Fill)
+        .push(body);
+    for layer in layers {
+        stack = stack.push(layer);
+    }
+    stack.boxed()
 }
 
 #[cfg(test)]

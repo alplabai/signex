@@ -105,24 +105,13 @@ fn preview_caption(i18n: &I18n, step_mm: f64, active_mm: f64) -> Localized {
 impl Signex {
     /// The grid step of the footprint editor the open picker targets.
     fn grid_picker_active_step(&self) -> Option<f64> {
-        let picker = self.interaction_state.grid_picker.as_ref()?;
-        self.document_state
-            .footprint_editors
-            .get(&picker.target)
-            .map(|e| e.gui.state.snap_options.grid_step_mm)
+        grid_picker_active_step(self)
     }
 
     /// The step the picker's preview draws, with its caption: the hovered
     /// row's step, else the active one; `None` when no editor is targeted.
     fn grid_preview_of(&self) -> Option<(f64, Localized)> {
-        let active = self.grid_picker_active_step()?;
-        let hovered = self
-            .interaction_state
-            .grid_picker
-            .as_ref()
-            .and_then(|picker| picker.hovered_step_mm);
-        let step = previewed_step(hovered, active);
-        Some((step, preview_caption(&self.ui_state.i18n, step, active)))
+        grid_preview_of(self)
     }
 
     /// The grid picker popup: the ladder card and, beside it, the preview of
@@ -130,30 +119,53 @@ impl Signex {
     /// row 63). Clicking a step sends
     /// `Message::Ui(UiMsg::GridPickerSelect(step_mm))` and closes the popup.
     pub(in crate::app::view) fn view_grid_picker_menu(&self) -> Element<'_, Message> {
-        use iced::widget::Widget as _;
-        let panel_ctx = &self.document_view.panel_ctx;
-        let i18n = &self.ui_state.i18n;
-        let ladder = super::placement::menu_card(
-            grid_picker_entries(i18n, self.grid_picker_active_step()),
-            &panel_ctx.tokens,
-            &panel_ctx.ui_font_name,
-        )
-        .element;
-        let Some((step, caption)) = self.grid_preview_of() else {
-            return ladder;
-        };
-        let preview = super::grid_preview::grid_preview_card(
-            i18n,
-            &panel_ctx.tokens,
-            self.ui_state.effective_theme_id(),
-            step,
-            caption,
-        );
-        iced::widget::row![ladder, preview]
-            .spacing(crate::styles::Spacing::DEFAULT.m)
-            .align_y(iced::Alignment::End)
-            .boxed()
+        view_grid_picker_menu(self)
     }
+}
+
+fn grid_picker_active_step(app: &Signex) -> Option<f64> {
+    let picker = app.interaction_state.grid_picker.as_ref()?;
+    app.document_state
+        .footprint_editors
+        .get(&picker.target)
+        .map(|e| e.gui.state.snap_options.grid_step_mm)
+}
+
+fn grid_preview_of(app: &Signex) -> Option<(f64, Localized)> {
+    let active = app.grid_picker_active_step()?;
+    let hovered = app
+        .interaction_state
+        .grid_picker
+        .as_ref()
+        .and_then(|picker| picker.hovered_step_mm);
+    let step = previewed_step(hovered, active);
+    Some((step, preview_caption(&app.ui_state.i18n, step, active)))
+}
+
+fn view_grid_picker_menu(app: &Signex) -> Element<'_, Message> {
+    use iced::widget::Widget as _;
+    let panel_ctx = &app.document_view.panel_ctx;
+    let i18n = &app.ui_state.i18n;
+    let ladder = super::placement::menu_card(
+        grid_picker_entries(i18n, app.grid_picker_active_step()),
+        &panel_ctx.tokens,
+        &panel_ctx.ui_font_name,
+    )
+    .element;
+    let Some((step, caption)) = app.grid_preview_of() else {
+        return ladder;
+    };
+    let preview = super::grid_preview::grid_preview_card(
+        i18n,
+        &panel_ctx.tokens,
+        app.ui_state.effective_theme_id(),
+        step,
+        caption,
+    );
+    iced::widget::row![ladder, preview]
+        .spacing(crate::styles::Spacing::DEFAULT.m)
+        .align_y(iced::Alignment::End)
+        .boxed()
 }
 
 /// One ladder row: picks its step, and hovering it shows the step in the

@@ -13,28 +13,34 @@ impl Signex {
         library_path: &std::path::Path,
         address: EditorAddress,
     ) {
-        let read = self
-            .library
-            .library_at(library_path)
-            .map(|lib| lib.library_id)
-            .and_then(|id| self.library.set.get(id))
-            .ok_or_else(|| {
-                signex_library::LibraryError::NotFound(library_path.display().to_string())
-            })
-            .and_then(|adapter| adapter.read_row(&address.table, address.row_id));
-        match read {
-            Ok(row) => {
-                if let Some(state) = self.library.library_browsers.get_mut(library_path) {
-                    state.edit_modal = Some(EditRowModalState::new(address, row));
-                }
+        reload_edit_modal_from_server(self, library_path, address)
+    }
+}
+
+fn reload_edit_modal_from_server(
+    app: &mut Signex,
+    library_path: &std::path::Path,
+    address: EditorAddress,
+) {
+    let read = app
+        .library
+        .library_at(library_path)
+        .map(|lib| lib.library_id)
+        .and_then(|id| app.library.set.get(id))
+        .ok_or_else(|| signex_library::LibraryError::NotFound(library_path.display().to_string()))
+        .and_then(|adapter| adapter.read_row(&address.table, address.row_id));
+    match read {
+        Ok(row) => {
+            if let Some(state) = app.library.library_browsers.get_mut(library_path) {
+                state.edit_modal = Some(EditRowModalState::new(address, row));
             }
-            Err(e) => {
-                if let Some(state) = self.library.library_browsers.get_mut(library_path)
-                    && let Some(modal) = state.edit_modal.as_mut()
-                {
-                    modal.reload_confirming = false;
-                    modal.error = Some(format!("could not reload the row: {e}"));
-                }
+        }
+        Err(e) => {
+            if let Some(state) = app.library.library_browsers.get_mut(library_path)
+                && let Some(modal) = state.edit_modal.as_mut()
+            {
+                modal.reload_confirming = false;
+                modal.error = Some(format!("could not reload the row: {e}"));
             }
         }
     }

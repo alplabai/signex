@@ -61,75 +61,83 @@ impl Signex {
     /// Where `kind` is open: in the dock, floating, or (open but in neither)
     /// detached into a window of its own. `None` while it is closed.
     pub(super) fn panel_region(&self, kind: PanelKind) -> Option<PanelRegion> {
-        match self.document_view.dock.locate(kind) {
-            Some(site) => Some(PanelRegion::of_site(site)),
-            None => self.is_panel_open(kind).then_some(PanelRegion::Window),
-        }
+        panel_region(self, kind)
     }
 
     /// The panel list popover, anchored above the Panels button at the
     /// bottom right of the status bar. Clicking a row opens the panel, or
     /// brings an open one forward. Pushes the dismiss layer then the card.
     pub(in crate::app::view) fn panel_list_overlay(&self) -> Vec<Element<'_, Message>> {
-        let ui = &self.ui_state;
-        if !ui.panel_list_open {
-            return Vec::new();
-        }
-        let document = &self.document_view;
-        let tokens = &document.panel_ctx.tokens;
-        let open = OpenDocuments {
-            schematic: document.panel_ctx.has_schematic,
-            pcb: document.panel_ctx.has_pcb,
-            footprint: self.active_footprint_editor_path().is_some(),
-            project: self.compile_target().is_some(),
-        };
-        let groups = with_extension_panels(
-            grouped_panels(|kind| open.lists(kind)),
-            &self.extensions.panels(),
-        );
-        let mut list: Column<Element<'_, Message>> = Column::new();
-        for (group, kinds) in &groups {
-            list = list.push(group_caption(&ui.i18n, group.caption(), tokens));
-            for &kind in kinds {
-                list = list.push(if open.greys(kind) {
-                    greyed_row(kind, tokens, &ui.i18n)
-                } else {
-                    panel_row(kind, self.panel_region(kind), tokens, &ui.i18n)
-                });
-            }
-        }
-        list = list.push(foot_caption(&ui.i18n, tokens));
-        let status_h = crate::status_bar::status_bar_height(tokens);
-        let height = card_height(&groups);
-        let shown = shown_height(ui.window_size, height, status_h);
-        // A list taller than the room above the bar scrolls inside the card,
-        // its bar in a gutter of its own so no caption runs under the thumb.
-        // A list that fits keeps the same room on its right (LP3 #3518: the
-        // room is always reserved), so nothing moves when it starts to scroll.
-        let body: Element<'_, Message> = if shown < height {
-            crate::kit::pane_scroll::pane_scroll_room(tokens, list.width(Length::Fill).boxed())
-                .height((shown - 2.0 * crate::status_bar::POPUP_PADDING).max(0.0))
-                .boxed()
-        } else {
-            container(list.width(Length::Fill).boxed())
-                .padding(iced::Padding {
-                    right: crate::kit::pane_scroll::PANE_SCROLL_ROOM,
-                    ..iced::Padding::ZERO
-                })
-                .width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING)
-                .boxed()
-        };
-        let popup = container(body)
-            .width(crate::status_bar::POPUP_WIDTH)
-            .padding(crate::status_bar::POPUP_PADDING)
-            .style(crate::status_bar::popup(tokens));
-        let at = card_origin(ui.window_size, shown, status_h);
-        Self::dismiss_and_place(
-            Message::Overlay(OverlayMsg::TogglePanelList),
-            popup.boxed(),
-            at,
-        )
+        panel_list_overlay(self)
     }
+}
+
+fn panel_region(app: &Signex, kind: PanelKind) -> Option<PanelRegion> {
+    match app.document_view.dock.locate(kind) {
+        Some(site) => Some(PanelRegion::of_site(site)),
+        None => app.is_panel_open(kind).then_some(PanelRegion::Window),
+    }
+}
+
+fn panel_list_overlay(app: &Signex) -> Vec<Element<'_, Message>> {
+    let ui = &app.ui_state;
+    if !ui.panel_list_open {
+        return Vec::new();
+    }
+    let document = &app.document_view;
+    let tokens = &document.panel_ctx.tokens;
+    let open = OpenDocuments {
+        schematic: document.panel_ctx.has_schematic,
+        pcb: document.panel_ctx.has_pcb,
+        footprint: app.active_footprint_editor_path().is_some(),
+        project: app.compile_target().is_some(),
+    };
+    let groups = with_extension_panels(
+        grouped_panels(|kind| open.lists(kind)),
+        &app.extensions.panels(),
+    );
+    let mut list: Column<Element<'_, Message>> = Column::new();
+    for (group, kinds) in &groups {
+        list = list.push(group_caption(&ui.i18n, group.caption(), tokens));
+        for &kind in kinds {
+            list = list.push(if open.greys(kind) {
+                greyed_row(kind, tokens, &ui.i18n)
+            } else {
+                panel_row(kind, app.panel_region(kind), tokens, &ui.i18n)
+            });
+        }
+    }
+    list = list.push(foot_caption(&ui.i18n, tokens));
+    let status_h = crate::status_bar::status_bar_height(tokens);
+    let height = card_height(&groups);
+    let shown = shown_height(ui.window_size, height, status_h);
+    // A list taller than the room above the bar scrolls inside the card,
+    // its bar in a gutter of its own so no caption runs under the thumb.
+    // A list that fits keeps the same room on its right (LP3 #3518: the
+    // room is always reserved), so nothing moves when it starts to scroll.
+    let body: Element<'_, Message> = if shown < height {
+        crate::kit::pane_scroll::pane_scroll_room(tokens, list.width(Length::Fill).boxed())
+            .height((shown - 2.0 * crate::status_bar::POPUP_PADDING).max(0.0))
+            .boxed()
+    } else {
+        container(list.width(Length::Fill).boxed())
+            .padding(iced::Padding {
+                right: crate::kit::pane_scroll::PANE_SCROLL_ROOM,
+                ..iced::Padding::ZERO
+            })
+            .width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING)
+            .boxed()
+    };
+    let popup = container(body)
+        .width(crate::status_bar::POPUP_WIDTH)
+        .padding(crate::status_bar::POPUP_PADDING)
+        .style(crate::status_bar::popup(tokens));
+    let at = card_origin(ui.window_size, shown, status_h);
+    Signex::dismiss_and_place(
+        Message::Overlay(OverlayMsg::TogglePanelList),
+        popup.boxed(),
+        at,
+    )
 }
 
 /// Height of the card listing `groups`: its rows, group captions and foot

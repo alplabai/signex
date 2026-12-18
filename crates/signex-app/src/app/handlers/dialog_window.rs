@@ -31,12 +31,12 @@ impl Signex {
     /// main window draws its own chrome. Decided once per window, when it
     /// opens (the OS frame cannot change later).
     pub(crate) fn dialog_windows_borderless(&self) -> bool {
-        !self.window_controls_layout().is_native()
+        dialog_windows_borderless(self)
     }
 
     /// Whether the dialog window `id` was opened borderless.
     pub(crate) fn dialog_window_is_borderless(&self, id: iced::window::Id) -> bool {
-        self.ui_state.borderless_dialog_windows.contains(&id)
+        dialog_window_is_borderless(self, id)
     }
 
     /// The size `modal`'s window should have: its content, plus the title
@@ -54,20 +54,12 @@ impl Signex {
         owner: Option<&std::path::Path>,
         borderless: bool,
     ) -> Size {
-        let content = self.modal_window_size_of(modal, owner);
-        // Whole logical px, so the window scales as the content does.
-        let bar = if borderless {
-            (DIALOG_TITLE_BAR_H.ceil() * self.ui_state.ui_scale).ceil()
-        } else {
-            0.0
-        };
-        let window = Size::new(content.width, content.height + bar);
-        fit_to_monitor(window, self.new_window_monitor_size())
+        dialog_window_size_of(self, modal, owner, borderless)
     }
 
     /// Settings of a new window for `modal`, and whether it is borderless.
     pub(crate) fn dialog_window_settings(&self, modal: ModalId) -> (iced::window::Settings, bool) {
-        self.dialog_window_settings_of(modal, None)
+        dialog_window_settings(self, modal)
     }
 
     /// [`Self::dialog_window_settings`] for the window of the browser at `owner`.
@@ -76,48 +68,93 @@ impl Signex {
         modal: ModalId,
         owner: Option<&std::path::Path>,
     ) -> (iced::window::Settings, bool) {
-        let borderless = self.dialog_windows_borderless();
-        let size = self.dialog_window_size_of(modal, owner, borderless);
-        let mut settings = crate::app::handlers::erc::modal_window_settings(modal, size);
-        settings.decorations = !borderless;
-        // Same scale and title-bar allowance as the window size itself.
-        let bar = if borderless {
-            (DIALOG_TITLE_BAR_H.ceil() * self.ui_state.ui_scale).ceil()
-        } else {
-            0.0
-        };
-        // Never above the size it opens at, which a small monitor caps.
-        settings.min_size = settings.min_size.map(|m| {
-            Size::new(
-                ((m.width * self.ui_state.ui_scale).ceil()).min(size.width),
-                ((m.height * self.ui_state.ui_scale).ceil() + bar).min(size.height),
-            )
-        });
-        settings.icon = crate::app::bootstrap::bundled_window_icon();
-        settings.position = self.new_window_position(
-            size,
-            crate::app::handlers::window_placement::Anchor::MonitorCenter,
-            settings.position,
-        );
-        (settings, borderless)
+        dialog_window_settings_of(self, modal, owner)
     }
 
     /// Record that `id` holds a dialog, and whether it was opened borderless.
     pub(crate) fn note_dialog_window(&mut self, id: iced::window::Id, borderless: bool) {
-        if borderless {
-            self.ui_state.borderless_dialog_windows.insert(id);
-        } else {
-            self.ui_state.borderless_dialog_windows.remove(&id);
-        }
+        note_dialog_window(self, id, borderless)
     }
 
     /// Forget the frame of every dialog window that is gone.
     pub(crate) fn forget_closed_dialog_windows(&mut self) {
-        let windows = &self.ui_state.windows;
-        self.ui_state
-            .borderless_dialog_windows
-            .retain(|id| windows.contains_key(id));
+        forget_closed_dialog_windows(self)
     }
+}
+
+fn dialog_windows_borderless(app: &Signex) -> bool {
+    !app.window_controls_layout().is_native()
+}
+
+fn dialog_window_is_borderless(app: &Signex, id: iced::window::Id) -> bool {
+    app.ui_state.borderless_dialog_windows.contains(&id)
+}
+
+fn dialog_window_size_of(
+    app: &Signex,
+    modal: ModalId,
+    owner: Option<&std::path::Path>,
+    borderless: bool,
+) -> Size {
+    let content = app.modal_window_size_of(modal, owner);
+    // Whole logical px, so the window scales as the content does.
+    let bar = if borderless {
+        (DIALOG_TITLE_BAR_H.ceil() * app.ui_state.ui_scale).ceil()
+    } else {
+        0.0
+    };
+    let window = Size::new(content.width, content.height + bar);
+    fit_to_monitor(window, app.new_window_monitor_size())
+}
+
+fn dialog_window_settings(app: &Signex, modal: ModalId) -> (iced::window::Settings, bool) {
+    app.dialog_window_settings_of(modal, None)
+}
+
+fn dialog_window_settings_of(
+    app: &Signex,
+    modal: ModalId,
+    owner: Option<&std::path::Path>,
+) -> (iced::window::Settings, bool) {
+    let borderless = app.dialog_windows_borderless();
+    let size = app.dialog_window_size_of(modal, owner, borderless);
+    let mut settings = crate::app::handlers::erc::modal_window_settings(modal, size);
+    settings.decorations = !borderless;
+    // Same scale and title-bar allowance as the window size itself.
+    let bar = if borderless {
+        (DIALOG_TITLE_BAR_H.ceil() * app.ui_state.ui_scale).ceil()
+    } else {
+        0.0
+    };
+    // Never above the size it opens at, which a small monitor caps.
+    settings.min_size = settings.min_size.map(|m| {
+        Size::new(
+            ((m.width * app.ui_state.ui_scale).ceil()).min(size.width),
+            ((m.height * app.ui_state.ui_scale).ceil() + bar).min(size.height),
+        )
+    });
+    settings.icon = crate::app::bootstrap::bundled_window_icon();
+    settings.position = app.new_window_position(
+        size,
+        crate::app::handlers::window_placement::Anchor::MonitorCenter,
+        settings.position,
+    );
+    (settings, borderless)
+}
+
+fn note_dialog_window(app: &mut Signex, id: iced::window::Id, borderless: bool) {
+    if borderless {
+        app.ui_state.borderless_dialog_windows.insert(id);
+    } else {
+        app.ui_state.borderless_dialog_windows.remove(&id);
+    }
+}
+
+fn forget_closed_dialog_windows(app: &mut Signex) {
+    let windows = &app.ui_state.windows;
+    app.ui_state
+        .borderless_dialog_windows
+        .retain(|id| windows.contains_key(id));
 }
 
 #[cfg(test)]

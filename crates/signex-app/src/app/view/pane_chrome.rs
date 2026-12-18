@@ -133,65 +133,7 @@ impl Signex {
         drawn: usize,
         focused: bool,
     ) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let line = pane_line(tokens, focused);
-        let last = tabs.len().saturating_sub(1);
-        let pills = tabs.iter().enumerate().filter_map(|(n, &tab)| {
-            let info = self.document_state.tabs.get(tab)?;
-            let is_drawn = tab == drawn;
-            let ink = if is_drawn {
-                ti(tokens.text)
-            } else {
-                ti(tokens.text_secondary)
-            };
-            let label = container(
-                text(signex_i18n::UserText::new(info.title.clone()))
-                    .size(TS.caption)
-                    .color(ink),
-            )
-            .padding([3.0, 10.0])
-            .boxed();
-            let style = TabPillStyle {
-                fill: if is_drawn {
-                    ti(tokens.panel_bg)
-                } else {
-                    Color::TRANSPARENT
-                },
-                border: ti(tokens.border),
-                accent: line,
-                is_active: is_drawn,
-                is_last: n == last,
-                accent_position: AccentPosition::Top,
-            };
-            let pill = TabPill::new(label, style).square(true);
-            Some(
-                mouse_area(pill)
-                    .on_press(pane_msg(PaneMsg::TabPressed { pane, tab }))
-                    .boxed(),
-            )
-        });
-        let i18n = self.ui_state.i18n.as_ref();
-        let menu = button(text(t!(i18n, ids::WORKSPACE_LAYOUTS_PANES_MENU)).size(TS.body))
-            .padding(crate::kit::button::size(true).padding)
-            .style(crate::kit::ghost(tokens))
-            .on_press(pane_msg(PaneMsg::MenuToggled(pane)));
-        let hint =
-            container(text(t!(i18n, ids::WORKSPACE_LAYOUTS_PANES_MENU_TOOLTIP)).size(TS.caption))
-                .padding([3.0, 8.0])
-                .style(crate::styles::context_menu(tokens));
-        let menu = signex_widgets::tooltip(menu, hint, iced::widget::tooltip::Position::Bottom);
-        container(
-            row![
-                Row::with_children(pills).height(Length::Fill),
-                Space::new().width(Length::Fill),
-                menu,
-            ]
-            .align_y(iced::Alignment::Center),
-        )
-        .width(Length::Fill)
-        .height(Length::Fixed(PANE_STRIP_HEIGHT))
-        .style(crate::styles::panel_region(tokens))
-        .boxed()
+        pane_strip(self, pane, tabs, drawn, focused)
     }
 
     /// The splitters between the panes of `view` over a document area of
@@ -202,80 +144,158 @@ impl Signex {
         view: &TiledPanes,
         size: (f32, f32),
     ) -> Element<'_, Message> {
-        let shares = self.pane_shares_for(view);
-        let lines = splitters(view.tabs.len(), size, view.layout, shares);
-        layer(lines.into_iter().map(|line| {
-            let (bounds, interaction) = if line.vertical {
-                (
-                    Rectangle {
-                        x: line.at - SPLITTER_GRIP / 2.0,
-                        y: line.from,
-                        width: SPLITTER_GRIP,
-                        height: line.length,
-                    },
-                    mouse::Interaction::ResizingHorizontally,
-                )
-            } else {
-                (
-                    Rectangle {
-                        x: line.from,
-                        y: line.at - SPLITTER_GRIP / 2.0,
-                        width: line.length,
-                        height: SPLITTER_GRIP,
-                    },
-                    mouse::Interaction::ResizingVertically,
-                )
-            };
-            let grip = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-                .on_press(pane_msg(PaneMsg::SplitterPressed(line.index)))
-                .on_double_click(pane_msg(PaneMsg::EqualizeRequested))
-                .interaction(interaction)
-                .boxed();
-            (grip, bounds)
-        }))
+        pane_splitters(self, view, size)
     }
 
     /// The pane menu while one is open: a click-outside layer and the card
     /// under its pane's ⋯ button, one row per pane command, greyed when the
     /// command cannot run.
     pub(in crate::app::view) fn pane_menu_overlay(&self) -> Option<Element<'_, Message>> {
-        let pane = self.ui_state.workspace_layouts.panes.menu?;
-        let view = self.tiled_pane_view()?;
-        let area = self.document_area_in(None);
-        let tile = *self
-            .pane_cells(&view, (area.width, area.height))
-            .get(pane)?;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let context = self.command_context(None);
-        let rows = PANE_MENU_ROWS.iter().filter_map(|id| {
-            let command = AppCommandId::new(*id).ok()?;
-            let label = crate::menu_bar::cmd_label(&self.ui_state.i18n, id, id);
-            let row = button(text(signex_i18n::UserText::new(label)).size(TS.body))
-                .width(Length::Fill)
-                .padding([4.0, 10.0])
-                .style(crate::kit::ghost(tokens));
-            let row = if is_enabled(&command, &context) {
-                row.on_press(pane_msg(PaneMsg::MenuCommandPicked { pane, command }))
-            } else {
-                row
-            };
-            Some(row.boxed())
-        });
-        let card = container(Column::with_children(rows).width(Length::Fill))
-            .padding(4.0)
-            .style(crate::styles::context_menu(tokens))
-            .boxed();
-        let right = area.x + tile.position.0 + tile.size.0;
-        let bounds = Rectangle {
-            x: (right - PANE_MENU_WIDTH).max(area.x),
-            y: area.y + tile.position.1 + PANE_STRIP_HEIGHT,
-            width: PANE_MENU_WIDTH,
-            height: 4.0 * 2.0 + PANE_MENU_ROWS.len() as f32 * 30.0,
-        };
-        let dismiss =
-            Self::dismiss_layer_tinted(pane_msg(PaneMsg::MenuDismissed), Color::TRANSPARENT);
-        Some(Stack::with_children([dismiss, layer([(card, bounds)])]).boxed())
+        pane_menu_overlay(self)
     }
+}
+
+fn pane_strip<'app>(
+    app: &'app Signex,
+    pane: usize,
+    tabs: &[usize],
+    drawn: usize,
+    focused: bool,
+) -> Element<'app, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let line = pane_line(tokens, focused);
+    let last = tabs.len().saturating_sub(1);
+    let pills = tabs.iter().enumerate().filter_map(|(n, &tab)| {
+        let info = app.document_state.tabs.get(tab)?;
+        let is_drawn = tab == drawn;
+        let ink = if is_drawn {
+            ti(tokens.text)
+        } else {
+            ti(tokens.text_secondary)
+        };
+        let label = container(
+            text(signex_i18n::UserText::new(info.title.clone()))
+                .size(TS.caption)
+                .color(ink),
+        )
+        .padding([3.0, 10.0])
+        .boxed();
+        let style = TabPillStyle {
+            fill: if is_drawn {
+                ti(tokens.panel_bg)
+            } else {
+                Color::TRANSPARENT
+            },
+            border: ti(tokens.border),
+            accent: line,
+            is_active: is_drawn,
+            is_last: n == last,
+            accent_position: AccentPosition::Top,
+        };
+        let pill = TabPill::new(label, style).square(true);
+        Some(
+            mouse_area(pill)
+                .on_press(pane_msg(PaneMsg::TabPressed { pane, tab }))
+                .boxed(),
+        )
+    });
+    let i18n = app.ui_state.i18n.as_ref();
+    let menu = button(text(t!(i18n, ids::WORKSPACE_LAYOUTS_PANES_MENU)).size(TS.body))
+        .padding(crate::kit::button::size(true).padding)
+        .style(crate::kit::ghost(tokens))
+        .on_press(pane_msg(PaneMsg::MenuToggled(pane)));
+    let hint =
+        container(text(t!(i18n, ids::WORKSPACE_LAYOUTS_PANES_MENU_TOOLTIP)).size(TS.caption))
+            .padding([3.0, 8.0])
+            .style(crate::styles::context_menu(tokens));
+    let menu = signex_widgets::tooltip(menu, hint, iced::widget::tooltip::Position::Bottom);
+    container(
+        row![
+            Row::with_children(pills).height(Length::Fill),
+            Space::new().width(Length::Fill),
+            menu,
+        ]
+        .align_y(iced::Alignment::Center),
+    )
+    .width(Length::Fill)
+    .height(Length::Fixed(PANE_STRIP_HEIGHT))
+    .style(crate::styles::panel_region(tokens))
+    .boxed()
+}
+
+fn pane_splitters<'app>(
+    app: &'app Signex,
+    view: &TiledPanes,
+    size: (f32, f32),
+) -> Element<'app, Message> {
+    let shares = app.pane_shares_for(view);
+    let lines = splitters(view.tabs.len(), size, view.layout, shares);
+    layer(lines.into_iter().map(|line| {
+        let (bounds, interaction) = if line.vertical {
+            (
+                Rectangle {
+                    x: line.at - SPLITTER_GRIP / 2.0,
+                    y: line.from,
+                    width: SPLITTER_GRIP,
+                    height: line.length,
+                },
+                mouse::Interaction::ResizingHorizontally,
+            )
+        } else {
+            (
+                Rectangle {
+                    x: line.from,
+                    y: line.at - SPLITTER_GRIP / 2.0,
+                    width: line.length,
+                    height: SPLITTER_GRIP,
+                },
+                mouse::Interaction::ResizingVertically,
+            )
+        };
+        let grip = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+            .on_press(pane_msg(PaneMsg::SplitterPressed(line.index)))
+            .on_double_click(pane_msg(PaneMsg::EqualizeRequested))
+            .interaction(interaction)
+            .boxed();
+        (grip, bounds)
+    }))
+}
+
+fn pane_menu_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let pane = app.ui_state.workspace_layouts.panes.menu?;
+    let view = app.tiled_pane_view()?;
+    let area = app.document_area_in(None);
+    let tile = *app.pane_cells(&view, (area.width, area.height)).get(pane)?;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let context = app.command_context(None);
+    let rows = PANE_MENU_ROWS.iter().filter_map(|id| {
+        let command = AppCommandId::new(*id).ok()?;
+        let label = crate::menu_bar::cmd_label(&app.ui_state.i18n, id, id);
+        let row = button(text(signex_i18n::UserText::new(label)).size(TS.body))
+            .width(Length::Fill)
+            .padding([4.0, 10.0])
+            .style(crate::kit::ghost(tokens));
+        let row = if is_enabled(&command, &context) {
+            row.on_press(pane_msg(PaneMsg::MenuCommandPicked { pane, command }))
+        } else {
+            row
+        };
+        Some(row.boxed())
+    });
+    let card = container(Column::with_children(rows).width(Length::Fill))
+        .padding(4.0)
+        .style(crate::styles::context_menu(tokens))
+        .boxed();
+    let right = area.x + tile.position.0 + tile.size.0;
+    let bounds = Rectangle {
+        x: (right - PANE_MENU_WIDTH).max(area.x),
+        y: area.y + tile.position.1 + PANE_STRIP_HEIGHT,
+        width: PANE_MENU_WIDTH,
+        height: 4.0 * 2.0 + PANE_MENU_ROWS.len() as f32 * 30.0,
+    };
+    let dismiss =
+        Signex::dismiss_layer_tinted(pane_msg(PaneMsg::MenuDismissed), Color::TRANSPARENT);
+    Some(Stack::with_children([dismiss, layer([(card, bounds)])]).boxed())
 }
 
 #[cfg(test)]

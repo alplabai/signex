@@ -20,86 +20,37 @@ impl Signex {
     /// draws the board in view by: the active tab's, when that is a board
     /// or its Polygon Manager and the board is loaded.
     pub(crate) fn active_board_work_key(&self) -> Option<RatsnestKey> {
-        let docs = &self.document_state;
-        let tab = docs.tabs.get(docs.active_tab)?;
-        if !matches!(tab.kind, TabKind::Pcb | TabKind::PolygonManager) {
-            return None;
-        }
-        docs.pcb_board(&tab.path)?;
-        let revision = *docs.pcb_revisions.get(&tab.path)?;
-        Some((tab.path.clone(), revision))
+        active_board_work_key(self)
     }
 
     /// Whether the fills of the board at `path` are owed by the job of the
     /// board in view.
     pub(crate) fn board_work_pending_on(&self, path: &Path) -> bool {
-        self.active_board_work_key()
-            .filter(|key| key.0 == path)
-            .is_some_and(|key| self.interaction_state.pcb_ratsnest.is_pending(&key))
+        board_work_pending_on(self, path)
     }
 
     /// Whether the job of the board at `path`, the board in view, failed:
     /// its fills are unavailable until a Repour (#3971).
     pub(crate) fn board_work_failed_on(&self, path: &Path) -> bool {
-        self.active_board_work_key()
-            .filter(|key| key.0 == path)
-            .is_some_and(|key| self.interaction_state.pcb_ratsnest.job_failed(&key))
+        board_work_failed_on(self, path)
     }
 
     /// Whether the fills of the board in view are owed by its job.
     pub(crate) fn active_board_work_pending(&self) -> bool {
-        self.active_board_work_key()
-            .is_some_and(|key| self.interaction_state.pcb_ratsnest.is_pending(&key))
+        active_board_work_pending(self)
     }
 
     /// [`Self::active_board_work_pending`] for the panels of the window
     /// being refreshed: an undocked window's board is owed only while a
     /// job for its revision runs, since jobs run for the main window's.
     pub(crate) fn panel_board_work_pending(&self) -> bool {
-        if self.interaction_state.acting_window.is_none() {
-            return self.active_board_work_pending();
-        }
-        let ratsnest = &self.interaction_state.pcb_ratsnest;
-        self.active_board_work_key()
-            .is_some_and(|key| ratsnest.is_pending(&key) && ratsnest.job_runs_for(&key))
+        panel_board_work_pending(self)
     }
 
     /// Start the job the board in view owes, if none for that board is in
     /// flight; nothing where the work runs inline.
     pub(crate) fn sync_board_work(&mut self) -> Task<Message> {
-        let Some(key) = self.active_board_work_key() else {
-            return Task::none();
-        };
-        let ratsnest = &mut self.interaction_state.pcb_ratsnest;
-        if ratsnest.runs_inline() {
-            return Task::none();
-        }
-        let Some(board) = self.document_state.pcb_board(&key.0) else {
-            return Task::none();
-        };
-        let Some(job) = ratsnest.start_job(&key, board) else {
-            return Task::none();
-        };
-        let id = job.id();
-        // Held by the task, then its message: a task dropped unlanded (a
-        // driver past its time budget) frees the board's slot.
-        let Some(ticket) = ratsnest.job_ticket(&key.0) else {
-            return Task::none();
-        };
-        Task::perform(
-            async move {
-                let result = crate::io_ports::worker::run_pure(move || job.run()).await;
-                (result.map(Arc::new), ticket)
-            },
-            move |(result, ticket)| {
-                Message::Pcb(PcbMsg::BoardWorkDone {
-                    key,
-                    job: id,
-                    result,
-                    ticket,
-                })
-            },
-        )
+        sync_board_work(self)
     }
 
     /// Land job `job` of `key`: installed and drawn when that revision is
@@ -111,57 +62,147 @@ impl Signex {
         job: u64,
         result: Result<Arc<BoardWorked>, String>,
     ) {
-        let active = self.active_board_work_key();
-        let ratsnest = &mut self.interaction_state.pcb_ratsnest;
-        match ratsnest.land_job(active.as_ref(), key.clone(), job, result) {
-            Landed::Dropped => {}
-            Landed::Installed => {
-                self.after_board_work_landed();
-                if let Some(only) = (self.interaction_state.pcb_ratsnest).take_owed_report(&key.0) {
-                    self.report_pours(&key.0, only.as_ref());
-                }
-            }
-            Landed::Failed(reason) => {
-                if active.as_ref() != Some(&key) {
-                    // A revision no longer in view: the job of the one in
-                    // view runs next, and a report owed waits for it.
-                    return;
-                }
-                // A report owed for this board: its fills are unavailable.
-                let owed = ratsnest.take_owed_report(&key.0);
-                let board = key.0.display().to_string();
-                let line = t!(
-                    self.ui_state.i18n,
-                    ids::BOARD_STATUS_UPDATE_FAILED,
-                    "board" => board,
-                    "reason" => reason
-                );
-                crate::diagnostics::log_warning(line.into_string());
-                self.after_board_work_landed();
-                if let Some(only) = owed {
-                    self.report_pours(&key.0, only.as_ref());
-                }
-            }
-        }
+        handle_board_work_done(self, key, job, result)
     }
 
     /// The board in view after its job landed: drawn again with the copper
     /// held, its route split, nets and pours read again.
     fn after_board_work_landed(&mut self) {
-        if self.has_active_pcb() {
-            // The board is as the job saw it: a carry keeps its preview.
-            self.sync_pcb_canvas_keeping_drag();
-        }
-        self.sync_route_ratsnest();
-        self.document_view.panel_ctx.pcb_nets = self.pcb_nets_summary();
-        self.refresh_polygon_facts();
+        after_board_work_landed(self)
     }
 
     /// The status bar's note while the job of the board `window` shows is
     /// owed.
     pub(crate) fn board_work_status(&self, window: iced::window::Id) -> Option<String> {
-        let (path, _) = self.status_board_target(window)?;
-        self.board_work_pending_on(&path)
-            .then(|| t!(self.ui_state.i18n, ids::BOARD_STATUS_UPDATING).into_string())
+        board_work_status(self, window)
     }
+}
+
+fn active_board_work_key(app: &Signex) -> Option<RatsnestKey> {
+    let docs = &app.document_state;
+    let tab = docs.tabs.get(docs.active_tab)?;
+    if !matches!(tab.kind, TabKind::Pcb | TabKind::PolygonManager) {
+        return None;
+    }
+    docs.pcb_board(&tab.path)?;
+    let revision = *docs.pcb_revisions.get(&tab.path)?;
+    Some((tab.path.clone(), revision))
+}
+
+fn board_work_pending_on(app: &Signex, path: &Path) -> bool {
+    app.active_board_work_key()
+        .filter(|key| key.0 == path)
+        .is_some_and(|key| app.interaction_state.pcb_ratsnest.is_pending(&key))
+}
+
+fn board_work_failed_on(app: &Signex, path: &Path) -> bool {
+    app.active_board_work_key()
+        .filter(|key| key.0 == path)
+        .is_some_and(|key| app.interaction_state.pcb_ratsnest.job_failed(&key))
+}
+
+fn active_board_work_pending(app: &Signex) -> bool {
+    app.active_board_work_key()
+        .is_some_and(|key| app.interaction_state.pcb_ratsnest.is_pending(&key))
+}
+
+fn panel_board_work_pending(app: &Signex) -> bool {
+    if app.interaction_state.acting_window.is_none() {
+        return app.active_board_work_pending();
+    }
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    app.active_board_work_key()
+        .is_some_and(|key| ratsnest.is_pending(&key) && ratsnest.job_runs_for(&key))
+}
+
+fn sync_board_work(app: &mut Signex) -> Task<Message> {
+    let Some(key) = app.active_board_work_key() else {
+        return Task::none();
+    };
+    let ratsnest = &mut app.interaction_state.pcb_ratsnest;
+    if ratsnest.runs_inline() {
+        return Task::none();
+    }
+    let Some(board) = app.document_state.pcb_board(&key.0) else {
+        return Task::none();
+    };
+    let Some(job) = ratsnest.start_job(&key, board) else {
+        return Task::none();
+    };
+    let id = job.id();
+    // Held by the task, then its message: a task dropped unlanded (a
+    // driver past its time budget) frees the board's slot.
+    let Some(ticket) = ratsnest.job_ticket(&key.0) else {
+        return Task::none();
+    };
+    Task::perform(
+        async move {
+            let result = crate::io_ports::worker::run_pure(move || job.run()).await;
+            (result.map(Arc::new), ticket)
+        },
+        move |(result, ticket)| {
+            Message::Pcb(PcbMsg::BoardWorkDone {
+                key,
+                job: id,
+                result,
+                ticket,
+            })
+        },
+    )
+}
+
+fn handle_board_work_done(
+    app: &mut Signex,
+    key: RatsnestKey,
+    job: u64,
+    result: Result<Arc<BoardWorked>, String>,
+) {
+    let active = app.active_board_work_key();
+    let ratsnest = &mut app.interaction_state.pcb_ratsnest;
+    match ratsnest.land_job(active.as_ref(), key.clone(), job, result) {
+        Landed::Dropped => {}
+        Landed::Installed => {
+            app.after_board_work_landed();
+            if let Some(only) = (app.interaction_state.pcb_ratsnest).take_owed_report(&key.0) {
+                app.report_pours(&key.0, only.as_ref());
+            }
+        }
+        Landed::Failed(reason) => {
+            if active.as_ref() != Some(&key) {
+                // A revision no longer in view: the job of the one in
+                // view runs next, and a report owed waits for it.
+                return;
+            }
+            // A report owed for this board: its fills are unavailable.
+            let owed = ratsnest.take_owed_report(&key.0);
+            let board = key.0.display().to_string();
+            let line = t!(
+                app.ui_state.i18n,
+                ids::BOARD_STATUS_UPDATE_FAILED,
+                "board" => board,
+                "reason" => reason
+            );
+            crate::diagnostics::log_warning(line.into_string());
+            app.after_board_work_landed();
+            if let Some(only) = owed {
+                app.report_pours(&key.0, only.as_ref());
+            }
+        }
+    }
+}
+
+fn after_board_work_landed(app: &mut Signex) {
+    if app.has_active_pcb() {
+        // The board is as the job saw it: a carry keeps its preview.
+        app.sync_pcb_canvas_keeping_drag();
+    }
+    app.sync_route_ratsnest();
+    app.document_view.panel_ctx.pcb_nets = app.pcb_nets_summary();
+    app.refresh_polygon_facts();
+}
+
+fn board_work_status(app: &Signex, window: iced::window::Id) -> Option<String> {
+    let (path, _) = app.status_board_target(window)?;
+    app.board_work_pending_on(&path)
+        .then(|| t!(app.ui_state.i18n, ids::BOARD_STATUS_UPDATING).into_string())
 }

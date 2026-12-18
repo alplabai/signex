@@ -19,35 +19,47 @@ impl Signex {
         framed: Element<'a, Message>,
         borderless: bool,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let card = self.net_color_palette_card_size(borderless);
-        let sized = container(framed)
-            .width(Length::Fill.max(card.width))
-            .height(Length::Fill.max(card.height));
-        let scrim = resolve(tokens).scrim;
-        let dimmed = container(sized)
-            .center(Length::Fill)
-            .style(surface::fill(Some(scrim)));
-        // The scrim dims the window's own surface, as an in-window modal's
-        // dims the app.
-        let paper = ti(tokens.paper);
-        container(dimmed)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(surface::fill(Some(paper)))
-            .boxed()
+        view_net_color_palette_window(self, framed, borderless)
     }
 
     /// The palette card's size in layout units: the size its window opens
     /// at now (content, title bar, monitor fit), so a window of that size
     /// shows no scrim.
     pub(crate) fn net_color_palette_card_size(&self, borderless: bool) -> Size {
-        let open = self.dialog_window_size_of(ModalId::NetColorPalette, None, borderless);
-        let scale = self.ui_state.ui_scale;
-        if scale > 0.0 && scale.is_finite() {
-            Size::new(open.width / scale, open.height / scale)
-        } else {
-            open
-        }
+        net_color_palette_card_size(self, borderless)
+    }
+}
+
+fn view_net_color_palette_window<'a>(
+    app: &'a Signex,
+    framed: Element<'a, Message>,
+    borderless: bool,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let card = app.net_color_palette_card_size(borderless);
+    let sized = container(framed)
+        .width(Length::Fill.max(card.width))
+        .height(Length::Fill.max(card.height));
+    let scrim = resolve(tokens).scrim;
+    let dimmed = container(sized)
+        .center(Length::Fill)
+        .style(surface::fill(Some(scrim)));
+    // The scrim dims the window's own surface, as an in-window modal's
+    // dims the app.
+    let paper = ti(tokens.paper);
+    container(dimmed)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(surface::fill(Some(paper)))
+        .boxed()
+}
+
+fn net_color_palette_card_size(app: &Signex, borderless: bool) -> Size {
+    let open = app.dialog_window_size_of(ModalId::NetColorPalette, None, borderless);
+    let scale = app.ui_state.ui_scale;
+    if scale > 0.0 && scale.is_finite() {
+        Size::new(open.width / scale, open.height / scale)
+    } else {
+        open
     }
 }
