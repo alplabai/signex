@@ -79,6 +79,21 @@ fab-outputs-no-outline = The board has no outline. Draw one with Board Sketch fi
 # An Export Job's Gerber settings that would write a wrong set (#3247).
 fab-outputs-gerber-unknown-layers = The Gerber layer list names layers this board does not have: { $why }
 fab-outputs-gerber-format-narrow = The board does not fit the Gerber number format: its coordinates need { $why } integer digits. Choose more integer digits, or leading zeros.
+# Pours whose fill could not be computed (#4012); $pours is the list of
+# fab-outputs-pour-not-filled items.
+fab-outputs-pour-fills-failed = Nothing was written: the copper of { $count } pour(s) could not be computed, and the files would leave it out: { $pours }. Fix each pour, or shelve or unfill it to export without its copper.
+# One pour of that list: its id and why ($reason is outline, clearance or
+# hatch); the -then form is followed by the next pours, $rest.
+fab-outputs-pour-not-filled = pour { $pour }: { $reason ->
+    [outline] { pcb-pour-unfilled-outline }
+    [clearance] { pcb-pour-unfilled-clearance }
+   *[hatch] { pcb-pour-unfilled-hatch }
+}
+fab-outputs-pour-not-filled-then = pour { $pour }: { $reason ->
+    [outline] { pcb-pour-unfilled-outline }
+    [clearance] { pcb-pour-unfilled-clearance }
+   *[hatch] { pcb-pour-unfilled-hatch }
+}; { $rest }
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.

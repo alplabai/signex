@@ -505,3 +505,24 @@ covers.
 Generate writes nothing, and says why, when no kind of file is chosen, the
 name is empty or holds `/ \ : * ? " < > |`, the board has no outline, the
 assembly PDF cannot be drawn, or the STEP model cannot be made.
+
+It also refuses a set that would write the copper of a pour whose fill
+could not be computed (#4012, `FabError::PourFillsFailed`): its outline,
+clearance or hatch is beyond what the geometry holds (the reasons are in
+`docs/architecture/pcb-drc.md`, "Zones"). The set would leave the pour's
+copper out, and a board house would make the board without it. IPC-2581
+and ODB++ write every copper layer, so either is refused for any failed
+pour; the Gerber images are refused when their layer list writes the failed
+pour's copper layer (every copper layer when no list is given). A failed
+pour clears no other copper, so a Gerber set of other layers (silkscreen,
+mask, other copper) and a set of only drill, pick and place or test netlist
+files are still written. The refusal names every such pour by id, a whole
+panel's copies by the pour of the board they copy, each once, with its
+reason in the words Properties uses, in the dialog, in Messages and in a
+`signex-batch outjob` run, and nothing of the set is written. The Gerber
+Viewer's Compare with board refuses such a board the same way
+(`docs/GERBER_VIEWER.md`, "Compare with board"). There is no option
+to export anyway: fix the pour, or shelve it or unfill it (#2523, #2506),
+the deliberate ways to hold no copper, which export as before (a shelved
+pour is left out, an unfilled one is noted as not filled). A pour whose fill
+computed but holds no copper is no failure and is not refused.

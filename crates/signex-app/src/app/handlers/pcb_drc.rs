@@ -281,8 +281,7 @@ impl Signex {
             .iter()
             .filter(|v| DrcCategory::of(v.kind) == DrcCategory::Other)
             .count();
-        // A footprint copper drawing left out (#2912) is an item not checked.
-        panel.skipped = report.skipped.len() + report.skipped_drawings.len();
+        panel.skipped = report.items_not_checked();
         panel.skipped_keepouts = report.skipped_keepouts.len();
         panel.edge_unchecked = report.edge_unchecked.is_some();
         panel.hidden = report.violations.len().saturating_sub(max_rows);
@@ -408,7 +407,7 @@ pub(super) fn summary_line(report: &signex_drc::DrcReport) -> String {
         let n = report.skipped_keepouts.len();
         tail.push_str(&format!("; {n} keepout(s) could not be checked"));
     }
-    let n = report.skipped.len() + report.skipped_drawings.len();
+    let n = report.items_not_checked();
     if n > 0 {
         tail.push_str(&format!("; {n} item(s) could not be checked"));
     }
@@ -509,6 +508,9 @@ fn log_report(
     }
     if let Some(error) = &report.edge_unchecked {
         crate::diagnostics::log_warning(findings::edge_skipped_warning(error).render_en_us());
+    }
+    for failed in &report.failed_fills {
+        crate::diagnostics::log_warning(findings::failed_fill_warning(failed).render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
