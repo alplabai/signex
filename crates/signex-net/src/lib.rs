@@ -62,11 +62,11 @@ mod bus_intent;
 pub use bus_intent::{BusExtra, BusExtraKind, BusIntent, bus_intent, bus_reaches_other_sheets};
 #[cfg(test)]
 mod fixtures;
+#[cfg(any(test, feature = "test-support"))]
+pub mod join_cases;
 mod join_rule;
 #[cfg(test)]
 mod label_port_join_tests;
-#[cfg(any(test, feature = "test-support"))]
-pub mod join_cases;
 pub use build::name_choice::unpadded_or;
 pub use build::{
     ConnectedPoints, EndSpec, ExtraItem, ExtraKind, FloodElements, IntentNet, NameChange,
