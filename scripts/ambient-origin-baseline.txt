@@ -6,7 +6,7 @@
 # 2026-12-14. It may only fall, and SS-1 takes it to 0: lower it in the
 # change that removes a touch, never raise it. The one raise, 68 -> 69 by
 # ruling on #3835 (2026-12-18): the primitive save reads `agent.origin` once
-# in `Signex::save_primitive_tab_for`
+# in the free fn `save_primitive_tab_for`
 # (app/dispatch/library/editor/primitive_save.rs), carried on a queued
 # follow-up, to refuse an agent's footprint save through a library its
 # project does not list as project-local; SS-1 removes it when it threads
