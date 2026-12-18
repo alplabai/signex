@@ -47,7 +47,7 @@ Trunk assumes one person in these places:
 | A forgotten stamp is the person | `Origin` derives `Default`, with `#[default] Person` (`app/core/origin.rs:7-11`). ADR-0006 l.378 says it has none. | The default is the most trusted origin. |
 | Request content picks a permission key | The pid comes from the transport (`app/agent/handler.rs:492`); the client name comes from the request (`handler.rs:672-677`). Together they key modes and allowances (`app/agent/permission.rs:35-37, 75-89`). | A client chooses its own key. |
 | A write can be classified as a read | `capability_of` derives a capability for every row, and its last arm is `Read` (`crates/signex-commands/src/capability.rs:122-136`). Only 39 of the 647 catalog rows name one. A row that writes something other than a document, without `mutates_doc`, derives as `Read`. The permission gate also passes a command that has no catalog row (`app/agent/permission.rs:213`); today the allowlist, which runs first, refuses unknown ids (`allow.rs:111-116`). | A non-document write can be admitted as a read. |
-| An agent grants itself network access | `network_refusal` reads the request's own `grants` (`app/agent/allow.rs:163-171`) | A self-claim widens rights. |
+| An agent grants itself network access | `network_refusal` read only the request's own `grants`. Since #3686 (2026-12-18) `network-read` is the person's grant per project, and the request's `grants` only narrow it. | A self-claim widens rights. |
 | One person's modes and answers | The mode per project is in `prefs.json`, keyed by project path (`app/agent/permission.rs:75-77`). "An answer in any window answers it"; modes are per client process (`docs/DECISIONS.md:1934`). | It is unclear whose mode applies and whose answer counts. |
 | One git identity per process | Environment, then repo config, then global config (`crates/signex-library/src/git_identity.rs:13-15, 19-21, 34-57`) | Every member's commit carries one name. |
 | Rules that assume one actor | A drag batch rewinds to its anchor, and a rejected solve restores its redo stack and dirty flag (ADR-0003 l.89-90). One actor's unfinished change is settled before the next command (ADR-0006 l.728, #3194). The person's draft lands as its own step before an agent's edit (`docs/DECISIONS.md:1936`, #3577). | One member's rewind, settle or draft landing changes another member's work. |
@@ -285,7 +285,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 - **No self-escalation, even in `full-auto`.** An agent cannot:
   - change its own mode;
   - answer its own Ask;
-  - write `Grants` or user config (`allow.rs:64-66`);
+  - write `Grants` or user config (a catalog row with the `writes_user_config` flag, #3686);
   - add trusted library origins;
   - turn on "agents may run cells".
 - **Running cells is its own grant** (`Capability::RunCells`, `capability.rs:36-38`).

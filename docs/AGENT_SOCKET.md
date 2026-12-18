@@ -89,7 +89,8 @@ only: a socket request's undo steps and Command Log row are the socket's
 whatever name it gives, `signex-cli` included (#3685). One grant
 is read as an opt-in (#3065), and only to narrow the person's: `network-read`
 is the person's grant (#3686), given per project in `prefs.json`
-(`agent_network_read`, a list of project file paths; off by default). A
+(`agent_network_read`, a list of project file paths; off by default, with no
+Preferences control yet: #4033 adds one). A
 command whose catalog row declares the network (`needs_network`) is refused
 unless the person granted `network-read` on the named document's project
 and `grants` names it too, so a client cannot widen what the person gave,
@@ -491,8 +492,10 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   could replace a template of theirs whatever its grant (#3250). Its catalog
   row sets the `writes_user_config` flag, as do the other rows that write
   only the person's own config (`delete_layer_set`, `set_layer_tab_names`,
-  `toggle_live_erc`, `reset_workspace_layout`; #3686): a row with the flag is
-  never on the channel. The Fonts section's `project_remove_font` and
+  `toggle_live_erc`, `reset_workspace_layout` and the `apply_layout_*` rows;
+  #3686): a row with the flag is never on the channel. `route_options` and
+  `set_object_transparency` write preferences too and stay on it; #4032
+  decides whether they move to the project's settings. The Fonts section's `project_remove_font` and
   `project_set_font_license` (#1178; `project_add_font` takes a file path)
   and the sheet query `query_cross_references` (#1273) are on it too, as
   are the timing lane commands `bind_timing_lane` and

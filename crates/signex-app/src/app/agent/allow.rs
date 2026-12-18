@@ -708,6 +708,12 @@ mod tests {
         assert_eq!(
             flagged,
             [
+                // The workspace layouts they apply are saved to the
+                // person's preferences (#3686 ruling).
+                "apply_layout_board",
+                "apply_layout_notebook",
+                "apply_layout_review",
+                "apply_layout_schematic",
                 // The layer strip's per-user names and sets (#3686 ruling).
                 "delete_layer_set",
                 "project_save_checklist_template",
