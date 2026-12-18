@@ -4,5 +4,10 @@
 # `with_origin(..)`; the agent-step records share one read since #3895, and
 # the confine reads one touch (`Signex::is_confined`, #2326) since
 # 2026-12-14. It may only fall, and SS-1 takes it to 0: lower it in the
-# change that removes a touch, never raise it.
-68
+# change that removes a touch, never raise it. The one raise, 68 -> 69 by
+# ruling on #3835 (2026-12-18): the footprint save reads `agent.origin` once
+# in `project_local_check`
+# (app/dispatch/library/editor/project_local.rs) to refuse an agent's save
+# through a library its project does not list as project-local; SS-1 removes
+# it when it threads the subject into saves.
+69
