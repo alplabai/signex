@@ -180,103 +180,37 @@ impl Signex {
     /// its board, the Export Jobs in its folder, the project file itself),
     /// any other file under Other.
     pub(super) fn quit_entries(&self, paths: &[PathBuf], rows: &[EditorAddress]) -> Vec<QuitEntry> {
-        let roots = self.draft_library_roots();
-        let drafts: std::collections::HashSet<PathBuf> =
-            self.document_state.unsaved_drafts().into_iter().collect();
-        let files = paths.iter().map(|path| {
-            if drafts.contains(path) {
-                self.quit_draft_entry(path, &roots)
-            } else {
-                self.quit_file_entry(path)
-            }
-        });
-        let rows = rows.iter().map(|address| self.quit_row_entry(address));
-        files.chain(rows).collect()
+        quit_entries(self, paths, rows)
     }
 
     /// A symbol or footprint draft: listed under the libraries, by its path
     /// in the library that owns it.
     fn quit_draft_entry(&self, path: &Path, roots: &[PathBuf]) -> QuitEntry {
-        let fold = self.draft_fold(path);
-        let library = crate::app::state::scope::owning_libraries(path, roots, fold)
-            .first()
-            .map(|lib| (*lib).clone());
-        let dir = library.as_deref().and_then(Path::parent);
-        QuitEntry {
-            group: QuitGroupKey::Libraries,
-            kind: kind_code(path),
-            name: crate::library::close_prompt::dirty_path_label(path, dir),
-            meta: library
-                .as_deref()
-                .map_or_else(|| folder_of(path), |lib| self.library.library_label(lib)),
-            library: library.or_else(|| path.parent().map(Path::to_path_buf)),
-        }
+        quit_draft_entry(self, path, roots)
     }
 
     /// A file: under the open project that owns it (its sheets, its board,
     /// the Export Jobs in its folder, the project file itself), else under
     /// Other.
     fn quit_file_entry(&self, path: &Path) -> QuitEntry {
-        let projects = &self.document_state.projects;
-        let owner = self
-            .document_state
-            .document_project(path)
-            .map(|project| project.id)
-            .or_else(|| {
-                projects
-                    .iter()
-                    .find(|project| project.path == *path)
-                    .map(|project| project.id)
-            });
-        let group = owner
-            .and_then(|id| projects.iter().position(|project| project.id == id))
-            .map_or(QuitGroupKey::Other, QuitGroupKey::Project);
-        QuitEntry {
-            group,
-            kind: kind_code(path),
-            name: file_name_of(path),
-            meta: folder_of(path),
-            library: None,
-        }
+        quit_file_entry(self, path)
     }
 
     /// A Component Preview row: under the libraries, by its part number.
     fn quit_row_entry(&self, address: &EditorAddress) -> QuitEntry {
-        QuitEntry {
-            group: QuitGroupKey::Libraries,
-            kind: Some(ids::PANELS_TAB_KIND_COMPONENT),
-            name: self.row_editor(address).map_or_else(
-                || address.row_id.to_string(),
-                |editor| editor.draft.row.internal_pn.as_str().to_string(),
-            ),
-            meta: self.library.library_label(&address.library_path),
-            library: Some(address.library_path.clone()),
-        }
+        quit_row_entry(self, address)
     }
 
     /// Every entry of the Exit confirm: [`Self::quit_entries`], then the
     /// keyboard shortcuts draft kept from a failed write (#3325).
     pub(super) fn app_quit_entries(&self, st: &crate::app::AppQuitConfirmState) -> Vec<QuitEntry> {
-        let mut entries = self.quit_entries(&st.dirty_paths, &st.dirty_rows);
-        if st.keymap_draft {
-            let i18n = self.ui_state.i18n.as_ref();
-            entries.push(QuitEntry {
-                group: QuitGroupKey::Preferences,
-                kind: None,
-                name: t!(i18n, ids::PREFERENCES_PAGE_KEYBOARD).into_string(),
-                meta: t!(i18n, ids::DIALOG_QUIT_KEYMAP_DRAFT_META).into_string(),
-                library: None,
-            });
-        }
-        entries
+        app_quit_entries(self, st)
     }
 
     /// `(group headings, rows)` of the quit confirm's list, for its window
     /// height (`modal_sizing`).
     pub(crate) fn quit_list_shape(&self, st: &crate::app::AppQuitConfirmState) -> (usize, usize) {
-        let groups = group_entries(self.app_quit_entries(st));
-        let rows = groups.iter().map(|group| group.entries.len()).sum();
-        (groups.len(), rows)
+        quit_list_shape(self, st)
     }
 
     /// `(group headings, rows)` of the grouped unsaved list of `paths` and
@@ -286,25 +220,12 @@ impl Signex {
         paths: &[PathBuf],
         rows: &[EditorAddress],
     ) -> (usize, usize) {
-        let groups = group_entries(self.quit_entries(paths, rows));
-        let rows = groups.iter().map(|group| group.entries.len()).sum();
-        (groups.len(), rows)
+        unsaved_list_shape(self, paths, rows)
     }
 
     /// The heading of a group: the project's name, or the catalog's.
     fn quit_group_title(&self, key: QuitGroupKey) -> String {
-        let i18n = self.ui_state.i18n.as_ref();
-        match key {
-            QuitGroupKey::Project(index) => self
-                .document_state
-                .projects
-                .get(index)
-                .map(|project| project.data.name.clone())
-                .unwrap_or_default(),
-            QuitGroupKey::Other => t!(i18n, ids::DIALOG_QUIT_GROUP_OTHER).into_string(),
-            QuitGroupKey::Libraries => t!(i18n, ids::DIALOG_QUIT_GROUP_LIBRARIES).into_string(),
-            QuitGroupKey::Preferences => t!(i18n, ids::DIALOG_QUIT_GROUP_PREFERENCES).into_string(),
-        }
+        quit_group_title(self, key)
     }
 
     /// The list box: each group's heading, then its rows. The Close Project
@@ -314,63 +235,22 @@ impl Signex {
         groups: &[QuitGroup],
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let ink = crate::styles::ti(tokens.text);
-        let muted = crate::styles::tokens::resolve(tokens).ink4;
-        let mut items: Vec<Element<'a, Message>> = Vec::new();
-        for group in groups {
-            items.push(group_header(
-                i18n,
-                &self.quit_group_title(group.key),
-                group.entries.len(),
-                tokens,
-            ));
-            for entry in &group.entries {
-                let mut cells: Vec<Element<'a, Message>> = Vec::new();
-                if let Some(code) = entry.kind {
-                    cells.push(kind_cap(i18n, code, tokens));
-                }
-                cells.push(
-                    container(
-                        text(UserText::new(entry.name.clone()))
-                            .size(TS.body)
-                            .color(ink)
-                            .wrapping(iced::widget::text::Wrapping::None),
-                    )
-                    .width(Length::Fill)
-                    .clip(true)
-                    .boxed(),
-                );
-                cells.push(meta_cell(&entry.meta, muted));
-                items.push(list_row(cells, LIST_ROW_H));
-            }
-        }
-        list_box(items, tokens)
+        unsaved_list(self, groups, tokens)
     }
 
     /// The Esc and Enter of the open confirm, while it paints in the main
     /// window: Esc cancels and Enter is swallowed, so it never saves or
     /// discards by accident.
     pub(crate) fn app_quit_confirm_keys(&self) -> Option<crate::kit::modal::ModalKeys<Message>> {
-        self.ui_state.app_quit_confirm.as_ref()?;
-        let cancel = Message::Project(ProjectMsg::AppQuitConfirm(
-            crate::app::ProjectCloseChoice::Cancel,
-        ));
-        self.kit_dialog_keys("app-quit-confirm", ModalId::AppQuitConfirm, cancel)
+        app_quit_confirm_keys(self)
     }
 
     pub(in crate::app::view) fn view_app_quit_confirm(&self) -> Element<'_, Message> {
-        let Some((spec, body)) = self.app_quit_confirm_parts() else {
-            return container(Space::new()).boxed();
-        };
-        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_app_quit_confirm(self)
     }
 
     pub(in crate::app::view) fn view_app_quit_confirm_body(&self) -> Element<'_, Message> {
-        let Some((spec, body)) = self.app_quit_confirm_parts() else {
-            return container(Space::new()).boxed();
-        };
-        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_app_quit_confirm_body(self)
     }
 
     /// The confirm's spec (title, size, drag, footer) and its body; `None`
@@ -381,85 +261,265 @@ impl Signex {
         crate::kit::modal::ModalSpec<'_, Message>,
         Element<'_, Message>,
     )> {
-        use crate::app::ProjectCloseChoice;
-        let st = self.ui_state.app_quit_confirm.as_ref()?;
-
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-
-        // macOS says "Quit", other systems "Exit".
-        let macos = cfg!(target_os = "macos");
-        let pick = |quit: MessageId, exit: MessageId| if macos { quit } else { exit };
-        let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
-
-        // A kept keyboard shortcuts draft is an item, not a document.
-        let groups = group_entries(self.app_quit_entries(st));
-        let items = st.dirty_rows.len() + usize::from(st.keymap_draft);
-        let summary = QuitSummary::of(&groups, items);
-
-        // The list changed since the user last saw it: say so above it.
-        let mut above = Vec::new();
-        if self.ui_state.quit_confirm_refreshed {
-            above.push(super::graphite::callout(
-                DialogIcon::Warn,
-                t!(i18n, ids::DIALOG_QUIT_LIST_CHANGED),
-                tokens,
-            ));
-        }
-        let list = container(self.unsaved_list(&groups, tokens))
-            .height(Length::Fit.max(
-                crate::app::handlers::modal_sizing::LIST_MAX_HEIGHT
-                    + crate::app::handlers::modal_sizing::LIST_BOX_CHROME,
-            ))
-            .boxed();
-        // A read-only project's settings are never written: Save All saves
-        // the rest, and the discard drops only that project's (#2904).
-        let read_only = self.read_only_offer(&st.dirty_paths, st.dirty_rows.len());
-        let note = (read_only.as_ref()).map(|offer| read_only_project::read_only_note(i18n, offer));
-        let body = unsaved_body(
-            UnsavedBody {
-                title: t!(
-                    i18n,
-                    pick(ids::DIALOG_QUIT_QUESTION, ids::DIALOG_EXIT_QUESTION)
-                )
-                .into_string(),
-                detail: summary.line(i18n).into_string(),
-                above,
-                list,
-                below: note
-                    .map(|line| super::graphite::callout(DialogIcon::Warn, line, tokens))
-                    .into_iter()
-                    .collect(),
-            },
-            tokens,
-        );
-
-        // Mockup row 136: the discard at the left; Cancel, then Save All, at
-        // the right.
-        let mut spec = self.kit_dialog_spec(
-            "app-quit-confirm",
-            ModalId::AppQuitConfirm,
-            t!(
-                i18n,
-                pick(
-                    ids::DIALOG_QUIT_UNSAVED_TITLE,
-                    ids::DIALOG_EXIT_UNSAVED_TITLE
-                )
-            )
-            .into(),
-            choose(ProjectCloseChoice::Cancel),
-            super::sizes::APP_QUIT_CONFIRM,
-        );
-        let mut actions =
-            read_only_project::unsaved_actions(i18n, read_only.as_ref(), true, choose);
-        // Save All cannot write a kept keyboard shortcuts draft (#3325): not
-        // offered when that is all that is unsaved.
-        if st.dirty_paths.is_empty() && st.dirty_rows.is_empty() {
-            actions.save_all = None;
-        }
-        spec.actions = unsaved_footer_actions(i18n, actions);
-        Some((spec, body))
+        app_quit_confirm_parts(self)
     }
+}
+
+fn quit_entries(app: &Signex, paths: &[PathBuf], rows: &[EditorAddress]) -> Vec<QuitEntry> {
+    let roots = app.draft_library_roots();
+    let drafts: std::collections::HashSet<PathBuf> =
+        app.document_state.unsaved_drafts().into_iter().collect();
+    let files = paths.iter().map(|path| {
+        if drafts.contains(path) {
+            app.quit_draft_entry(path, &roots)
+        } else {
+            app.quit_file_entry(path)
+        }
+    });
+    let rows = rows.iter().map(|address| app.quit_row_entry(address));
+    files.chain(rows).collect()
+}
+
+fn quit_draft_entry(app: &Signex, path: &Path, roots: &[PathBuf]) -> QuitEntry {
+    let fold = app.draft_fold(path);
+    let library = crate::app::state::scope::owning_libraries(path, roots, fold)
+        .first()
+        .map(|lib| (*lib).clone());
+    let dir = library.as_deref().and_then(Path::parent);
+    QuitEntry {
+        group: QuitGroupKey::Libraries,
+        kind: kind_code(path),
+        name: crate::library::close_prompt::dirty_path_label(path, dir),
+        meta: library
+            .as_deref()
+            .map_or_else(|| folder_of(path), |lib| app.library.library_label(lib)),
+        library: library.or_else(|| path.parent().map(Path::to_path_buf)),
+    }
+}
+
+fn quit_file_entry(app: &Signex, path: &Path) -> QuitEntry {
+    let projects = &app.document_state.projects;
+    let owner = app
+        .document_state
+        .document_project(path)
+        .map(|project| project.id)
+        .or_else(|| {
+            projects
+                .iter()
+                .find(|project| project.path == *path)
+                .map(|project| project.id)
+        });
+    let group = owner
+        .and_then(|id| projects.iter().position(|project| project.id == id))
+        .map_or(QuitGroupKey::Other, QuitGroupKey::Project);
+    QuitEntry {
+        group,
+        kind: kind_code(path),
+        name: file_name_of(path),
+        meta: folder_of(path),
+        library: None,
+    }
+}
+
+fn quit_row_entry(app: &Signex, address: &EditorAddress) -> QuitEntry {
+    QuitEntry {
+        group: QuitGroupKey::Libraries,
+        kind: Some(ids::PANELS_TAB_KIND_COMPONENT),
+        name: app.row_editor(address).map_or_else(
+            || address.row_id.to_string(),
+            |editor| editor.draft.row.internal_pn.as_str().to_string(),
+        ),
+        meta: app.library.library_label(&address.library_path),
+        library: Some(address.library_path.clone()),
+    }
+}
+
+fn app_quit_entries(app: &Signex, st: &crate::app::AppQuitConfirmState) -> Vec<QuitEntry> {
+    let mut entries = app.quit_entries(&st.dirty_paths, &st.dirty_rows);
+    if st.keymap_draft {
+        let i18n = app.ui_state.i18n.as_ref();
+        entries.push(QuitEntry {
+            group: QuitGroupKey::Preferences,
+            kind: None,
+            name: t!(i18n, ids::PREFERENCES_PAGE_KEYBOARD).into_string(),
+            meta: t!(i18n, ids::DIALOG_QUIT_KEYMAP_DRAFT_META).into_string(),
+            library: None,
+        });
+    }
+    entries
+}
+
+fn quit_list_shape(app: &Signex, st: &crate::app::AppQuitConfirmState) -> (usize, usize) {
+    let groups = group_entries(app.app_quit_entries(st));
+    let rows = groups.iter().map(|group| group.entries.len()).sum();
+    (groups.len(), rows)
+}
+
+fn unsaved_list_shape(app: &Signex, paths: &[PathBuf], rows: &[EditorAddress]) -> (usize, usize) {
+    let groups = group_entries(app.quit_entries(paths, rows));
+    let rows = groups.iter().map(|group| group.entries.len()).sum();
+    (groups.len(), rows)
+}
+
+fn quit_group_title(app: &Signex, key: QuitGroupKey) -> String {
+    let i18n = app.ui_state.i18n.as_ref();
+    match key {
+        QuitGroupKey::Project(index) => app
+            .document_state
+            .projects
+            .get(index)
+            .map(|project| project.data.name.clone())
+            .unwrap_or_default(),
+        QuitGroupKey::Other => t!(i18n, ids::DIALOG_QUIT_GROUP_OTHER).into_string(),
+        QuitGroupKey::Libraries => t!(i18n, ids::DIALOG_QUIT_GROUP_LIBRARIES).into_string(),
+        QuitGroupKey::Preferences => t!(i18n, ids::DIALOG_QUIT_GROUP_PREFERENCES).into_string(),
+    }
+}
+
+fn unsaved_list<'a>(
+    app: &Signex,
+    groups: &[QuitGroup],
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let ink = crate::styles::ti(tokens.text);
+    let muted = crate::styles::tokens::resolve(tokens).ink4;
+    let mut items: Vec<Element<'a, Message>> = Vec::new();
+    for group in groups {
+        items.push(group_header(
+            i18n,
+            &app.quit_group_title(group.key),
+            group.entries.len(),
+            tokens,
+        ));
+        for entry in &group.entries {
+            let mut cells: Vec<Element<'a, Message>> = Vec::new();
+            if let Some(code) = entry.kind {
+                cells.push(kind_cap(i18n, code, tokens));
+            }
+            cells.push(
+                container(
+                    text(UserText::new(entry.name.clone()))
+                        .size(TS.body)
+                        .color(ink)
+                        .wrapping(iced::widget::text::Wrapping::None),
+                )
+                .width(Length::Fill)
+                .clip(true)
+                .boxed(),
+            );
+            cells.push(meta_cell(&entry.meta, muted));
+            items.push(list_row(cells, LIST_ROW_H));
+        }
+    }
+    list_box(items, tokens)
+}
+
+fn app_quit_confirm_keys(app: &Signex) -> Option<crate::kit::modal::ModalKeys<Message>> {
+    app.ui_state.app_quit_confirm.as_ref()?;
+    let cancel = Message::Project(ProjectMsg::AppQuitConfirm(
+        crate::app::ProjectCloseChoice::Cancel,
+    ));
+    app.kit_dialog_keys("app-quit-confirm", ModalId::AppQuitConfirm, cancel)
+}
+
+fn view_app_quit_confirm(app: &Signex) -> Element<'_, Message> {
+    let Some((spec, body)) = app.app_quit_confirm_parts() else {
+        return container(Space::new()).boxed();
+    };
+    crate::kit::modal::modal(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn view_app_quit_confirm_body(app: &Signex) -> Element<'_, Message> {
+    let Some((spec, body)) = app.app_quit_confirm_parts() else {
+        return container(Space::new()).boxed();
+    };
+    crate::kit::modal::modal_card(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn app_quit_confirm_parts(
+    app: &Signex,
+) -> Option<(
+    crate::kit::modal::ModalSpec<'_, Message>,
+    Element<'_, Message>,
+)> {
+    use crate::app::ProjectCloseChoice;
+    let st = app.ui_state.app_quit_confirm.as_ref()?;
+
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+
+    // macOS says "Quit", other systems "Exit".
+    let macos = cfg!(target_os = "macos");
+    let pick = |quit: MessageId, exit: MessageId| if macos { quit } else { exit };
+    let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
+
+    // A kept keyboard shortcuts draft is an item, not a document.
+    let groups = group_entries(app.app_quit_entries(st));
+    let items = st.dirty_rows.len() + usize::from(st.keymap_draft);
+    let summary = QuitSummary::of(&groups, items);
+
+    // The list changed since the user last saw it: say so above it.
+    let mut above = Vec::new();
+    if app.ui_state.quit_confirm_refreshed {
+        above.push(super::graphite::callout(
+            DialogIcon::Warn,
+            t!(i18n, ids::DIALOG_QUIT_LIST_CHANGED),
+            tokens,
+        ));
+    }
+    let list = container(app.unsaved_list(&groups, tokens))
+        .height(Length::Fit.max(
+            crate::app::handlers::modal_sizing::LIST_MAX_HEIGHT
+                + crate::app::handlers::modal_sizing::LIST_BOX_CHROME,
+        ))
+        .boxed();
+    // A read-only project's settings are never written: Save All saves
+    // the rest, and the discard drops only that project's (#2904).
+    let read_only = app.read_only_offer(&st.dirty_paths, st.dirty_rows.len());
+    let note = (read_only.as_ref()).map(|offer| read_only_project::read_only_note(i18n, offer));
+    let body = unsaved_body(
+        UnsavedBody {
+            title: t!(
+                i18n,
+                pick(ids::DIALOG_QUIT_QUESTION, ids::DIALOG_EXIT_QUESTION)
+            )
+            .into_string(),
+            detail: summary.line(i18n).into_string(),
+            above,
+            list,
+            below: note
+                .map(|line| super::graphite::callout(DialogIcon::Warn, line, tokens))
+                .into_iter()
+                .collect(),
+        },
+        tokens,
+    );
+
+    // Mockup row 136: the discard at the left; Cancel, then Save All, at
+    // the right.
+    let mut spec = app.kit_dialog_spec(
+        "app-quit-confirm",
+        ModalId::AppQuitConfirm,
+        t!(
+            i18n,
+            pick(
+                ids::DIALOG_QUIT_UNSAVED_TITLE,
+                ids::DIALOG_EXIT_UNSAVED_TITLE
+            )
+        )
+        .into(),
+        choose(ProjectCloseChoice::Cancel),
+        super::sizes::APP_QUIT_CONFIRM,
+    );
+    let mut actions = read_only_project::unsaved_actions(i18n, read_only.as_ref(), true, choose);
+    // Save All cannot write a kept keyboard shortcuts draft (#3325): not
+    // offered when that is all that is unsaved.
+    if st.dirty_paths.is_empty() && st.dirty_rows.is_empty() {
+        actions.save_all = None;
+    }
+    spec.actions = unsaved_footer_actions(i18n, actions);
+    Some((spec, body))
 }
 
 #[cfg(test)]

@@ -76,66 +76,77 @@ fn auto_number_button<'a>(
 
 impl Signex {
     pub(in crate::app::view) fn view_sheet_numbering_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_sheet_numbering_card(), sizes::SHEET_NUMBERING)
+        view_sheet_numbering_dialog(self)
     }
 
     fn view_sheet_numbering_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.sheet_numbering.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let cancel = Some(sn(SheetNumberingMsg::CancelRequested));
-        let subtitle = state.read.as_ref().map(|read| {
-            t!(
-                i18n,
-                ids::DIALOG_SHEET_NUMBERING_SUBTITLE,
-                "count" => read.rows.len(),
-                "project" => state.project_name.as_str()
-            )
-            .into_string()
-        });
-        let header = super::header::graphite_header_closing(
-            s(i18n, ids::DIALOG_SHEET_NUMBERING_TITLE),
-            subtitle,
-            None,
-            cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
-        let body = container(body(state, i18n, tokens))
-            .padding([SP.xl, SP.xl + SP.m])
-            .height(Length::Fill);
-        // Mockup row 78: Auto-number at the left, then Cancel and Apply.
-        let footer = crate::kit::dialog_footer_with(
-            tokens,
-            vec![
-                FooterAction {
-                    kind: FooterKind::Cancel,
-                    label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_CANCEL).into(),
-                    on_press: cancel,
-                    icon: None,
-                },
-                FooterAction {
-                    kind: FooterKind::Primary,
-                    label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_APPLY).into(),
-                    on_press: state
-                        .can_apply()
-                        .then(|| sn(SheetNumberingMsg::ApplyRequested)),
-                    icon: None,
-                },
-            ],
-            Some(auto_number_button(state, i18n, tokens, false)),
-            None,
-        );
-        container(column![header, body, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, sizes::SHEET_NUMBERING.0),
-        )))
-        .height(Length::Fixed(sizes::SHEET_NUMBERING.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        view_sheet_numbering_card(self)
     }
+}
+
+fn view_sheet_numbering_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_sheet_numbering_card(), sizes::SHEET_NUMBERING)
+}
+
+fn view_sheet_numbering_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.sheet_numbering.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let cancel = Some(sn(SheetNumberingMsg::CancelRequested));
+    let subtitle = state.read.as_ref().map(|read| {
+        t!(
+            i18n,
+            ids::DIALOG_SHEET_NUMBERING_SUBTITLE,
+            "count" => read.rows.len(),
+            "project" => state.project_name.as_str()
+        )
+        .into_string()
+    });
+    let header = super::header::graphite_header_closing(
+        s(i18n, ids::DIALOG_SHEET_NUMBERING_TITLE),
+        subtitle,
+        None,
+        cancel.clone(),
+        super::header::DIALOG_HEADER_H,
+        tokens,
+    );
+    let body = container(body(state, i18n, tokens))
+        .padding([SP.xl, SP.xl + SP.m])
+        .height(Length::Fill);
+    // Mockup row 78: Auto-number at the left, then Cancel and Apply.
+    let footer = crate::kit::dialog_footer_with(
+        tokens,
+        vec![
+            FooterAction {
+                kind: FooterKind::Cancel,
+                label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_CANCEL).into(),
+                on_press: cancel,
+                icon: None,
+            },
+            FooterAction {
+                kind: FooterKind::Primary,
+                label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_APPLY).into(),
+                on_press: state
+                    .can_apply()
+                    .then(|| sn(SheetNumberingMsg::ApplyRequested)),
+                icon: None,
+            },
+        ],
+        Some(auto_number_button(state, i18n, tokens, false)),
+        None,
+    );
+    container(
+        column![header, body, footer].width(Length::Fixed(super::widgets::modal_card_width(
+            app.ui_state.window_size,
+            sizes::SHEET_NUMBERING.0,
+        ))),
+    )
+    .height(Length::Fixed(sizes::SHEET_NUMBERING.1))
+    .style(crate::styles::modal_card(tokens))
+    .clip(true)
+    .boxed()
 }
 
 /// The intro, then the table (or why there is none), then the error banner

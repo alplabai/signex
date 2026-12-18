@@ -56,35 +56,7 @@ impl Signex {
     /// "Profile ▾": opens the menu of profile actions; disabled when the
     /// dialog offers none.
     fn view_erc_profile_button<'a>(&'a self, theme_tokens: &ThemeTokens) -> Element<'a, Message> {
-        let i18n: &I18n = &self.ui_state.i18n;
-        let enabled = !self.erc_profile_actions().is_empty();
-        let ink = if enabled {
-            ti(theme_tokens.text)
-        } else {
-            ti(theme_tokens.text_secondary)
-        };
-        let chevron_side = TS.caption;
-        let chevron = crate::styles::tinted_glyph(
-            crate::icons::icon_collapse_down(self.ui_state.effective_theme_id()),
-            chevron_side,
-            ink,
-        );
-        let face: Row<Element<'a, Message>> = Row::new()
-            .push(
-                text(t!(i18n, ids::DIALOG_ERC_PROFILE_MENU))
-                    .size(TS.label)
-                    .color(ink)
-                    .boxed(),
-            )
-            .push(chevron)
-            .spacing(SP.s)
-            .align_y(Alignment::Center);
-        button(container(face).center_y(Length::Fill))
-            .padding(crate::kit::inset::horizontal(SP.l))
-            .height(crate::kit::metrics::BUTTON_HEIGHT)
-            .on_press_maybe(enabled.then(|| erc(ErcMsg::ProfileMenuToggled)))
-            .style(outline_button(theme_tokens))
-            .boxed()
+        view_erc_profile_button(self, theme_tokens)
     }
 
     /// Profile menu, Undo / Redo (when the project stores rules) on the
@@ -94,57 +66,7 @@ impl Signex {
         stores_rules: bool,
         theme_tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let i18n: &I18n = &self.ui_state.i18n;
-        let mut extras: Vec<Element<'a, Message>> =
-            vec![self.view_erc_profile_button(theme_tokens)];
-        if stores_rules {
-            let (can_undo, can_redo) = self.undo_availability(
-                &self
-                    .document_state
-                    .active_document_project()
-                    .map_or(UndoTarget::None, |p| UndoTarget::ProjectRules(p.id)),
-            );
-            let theme = self.ui_state.effective_theme_id();
-            extras.push(icon_button(
-                crate::icons::icon_undo(theme),
-                t!(i18n, ids::DIALOG_BUTTON_UNDO),
-                can_undo.then_some(erc(ErcMsg::RulesUndone)),
-                theme_tokens,
-            ));
-            extras.push(icon_button(
-                crate::icons::icon_redo(theme),
-                t!(i18n, ids::DIALOG_BUTTON_REDO),
-                can_redo.then_some(erc(ErcMsg::RulesRedone)),
-                theme_tokens,
-            ));
-        }
-        // Mockup row 84: Close, then the primary "▶ Run ERC" with its glyph.
-        crate::kit::dialog_footer_with(
-            theme_tokens,
-            vec![
-                FooterAction {
-                    kind: FooterKind::Cancel,
-                    label: t!(i18n, ids::DIALOG_BUTTON_CLOSE).into(),
-                    on_press: Some(erc(ErcMsg::CloseDialog)),
-                    icon: None,
-                },
-                FooterAction {
-                    kind: FooterKind::Primary,
-                    label: t!(i18n, ids::DIALOG_ERC_RUN).into(),
-                    on_press: Some(erc(ErcMsg::Run)),
-                    icon: Some(crate::icons::icon_log_play(
-                        self.ui_state.effective_theme_id(),
-                    )),
-                },
-            ],
-            Some(
-                Row::with_children(extras)
-                    .spacing(crate::kit::metrics::DIALOG_FOOTER_GAP)
-                    .align_y(Alignment::Center)
-                    .boxed(),
-            ),
-            None,
-        )
+        view_erc_footer(self, stores_rules, theme_tokens)
     }
 
     /// The open Profile menu: one row per available action, in a floating
@@ -154,54 +76,151 @@ impl Signex {
         &'a self,
         theme_tokens: &ThemeTokens,
     ) -> Option<Element<'a, Message>> {
-        if !self.ui_state.erc_profile_menu_open {
-            return None;
-        }
-        let actions = self.erc_profile_actions();
-        if actions.is_empty() {
-            return None;
-        }
-        let i18n: &I18n = &self.ui_state.i18n;
-        let mut rows: Column<Element<'a, Message>> = Column::new();
-        for action in actions {
-            rows = rows.push(
-                button(text(t!(i18n, action.label())).size(TS.body))
-                    .padding([SP.s, SP.m])
-                    .width(Length::Fill)
-                    .on_press(erc(ErcMsg::ProfileMenuRowChosen(action)))
-                    .style(hover_row(theme_tokens, false))
-                    .boxed(),
-            );
-        }
-        let base = card(theme_tokens);
-        let shadow: Shadow = floating_shadow(theme_tokens);
-        let menu =
-            container(rows)
-                .padding(SP.xs)
-                .width(Length::Shrink)
-                .style(move |theme: &Theme| container::Style {
-                    shadow,
-                    ..base(theme)
-                });
-        // The kit footer pads its buttons by SP.m under a hairline; the card
-        // sits SP.xs above the Profile button's top edge.
-        Some(
-            container(menu)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .align_left(Length::Fill)
-                .align_bottom(Length::Fill)
-                .padding(Padding {
-                    left: SP.l,
-                    bottom: crate::kit::dialog_footer::footer_height()
-                        - crate::kit::metrics::DIVIDER_THICKNESS
-                        - SP.m
-                        + SP.xs,
-                    ..Padding::ZERO
-                })
+        view_erc_profile_menu(self, theme_tokens)
+    }
+}
+
+fn view_erc_profile_button<'a>(
+    app: &'a Signex,
+    theme_tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let i18n: &I18n = &app.ui_state.i18n;
+    let enabled = !app.erc_profile_actions().is_empty();
+    let ink = if enabled {
+        ti(theme_tokens.text)
+    } else {
+        ti(theme_tokens.text_secondary)
+    };
+    let chevron_side = TS.caption;
+    let chevron = crate::styles::tinted_glyph(
+        crate::icons::icon_collapse_down(app.ui_state.effective_theme_id()),
+        chevron_side,
+        ink,
+    );
+    let face: Row<Element<'a, Message>> = Row::new()
+        .push(
+            text(t!(i18n, ids::DIALOG_ERC_PROFILE_MENU))
+                .size(TS.label)
+                .color(ink)
                 .boxed(),
         )
+        .push(chevron)
+        .spacing(SP.s)
+        .align_y(Alignment::Center);
+    button(container(face).center_y(Length::Fill))
+        .padding(crate::kit::inset::horizontal(SP.l))
+        .height(crate::kit::metrics::BUTTON_HEIGHT)
+        .on_press_maybe(enabled.then(|| erc(ErcMsg::ProfileMenuToggled)))
+        .style(outline_button(theme_tokens))
+        .boxed()
+}
+
+fn view_erc_footer<'a>(
+    app: &'a Signex,
+    stores_rules: bool,
+    theme_tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let i18n: &I18n = &app.ui_state.i18n;
+    let mut extras: Vec<Element<'a, Message>> = vec![app.view_erc_profile_button(theme_tokens)];
+    if stores_rules {
+        let (can_undo, can_redo) = app.undo_availability(
+            &app.document_state
+                .active_document_project()
+                .map_or(UndoTarget::None, |p| UndoTarget::ProjectRules(p.id)),
+        );
+        let theme = app.ui_state.effective_theme_id();
+        extras.push(icon_button(
+            crate::icons::icon_undo(theme),
+            t!(i18n, ids::DIALOG_BUTTON_UNDO),
+            can_undo.then_some(erc(ErcMsg::RulesUndone)),
+            theme_tokens,
+        ));
+        extras.push(icon_button(
+            crate::icons::icon_redo(theme),
+            t!(i18n, ids::DIALOG_BUTTON_REDO),
+            can_redo.then_some(erc(ErcMsg::RulesRedone)),
+            theme_tokens,
+        ));
     }
+    // Mockup row 84: Close, then the primary "▶ Run ERC" with its glyph.
+    crate::kit::dialog_footer_with(
+        theme_tokens,
+        vec![
+            FooterAction {
+                kind: FooterKind::Cancel,
+                label: t!(i18n, ids::DIALOG_BUTTON_CLOSE).into(),
+                on_press: Some(erc(ErcMsg::CloseDialog)),
+                icon: None,
+            },
+            FooterAction {
+                kind: FooterKind::Primary,
+                label: t!(i18n, ids::DIALOG_ERC_RUN).into(),
+                on_press: Some(erc(ErcMsg::Run)),
+                icon: Some(crate::icons::icon_log_play(
+                    app.ui_state.effective_theme_id(),
+                )),
+            },
+        ],
+        Some(
+            Row::with_children(extras)
+                .spacing(crate::kit::metrics::DIALOG_FOOTER_GAP)
+                .align_y(Alignment::Center)
+                .boxed(),
+        ),
+        None,
+    )
+}
+
+fn view_erc_profile_menu<'a>(
+    app: &'a Signex,
+    theme_tokens: &ThemeTokens,
+) -> Option<Element<'a, Message>> {
+    if !app.ui_state.erc_profile_menu_open {
+        return None;
+    }
+    let actions = app.erc_profile_actions();
+    if actions.is_empty() {
+        return None;
+    }
+    let i18n: &I18n = &app.ui_state.i18n;
+    let mut rows: Column<Element<'a, Message>> = Column::new();
+    for action in actions {
+        rows = rows.push(
+            button(text(t!(i18n, action.label())).size(TS.body))
+                .padding([SP.s, SP.m])
+                .width(Length::Fill)
+                .on_press(erc(ErcMsg::ProfileMenuRowChosen(action)))
+                .style(hover_row(theme_tokens, false))
+                .boxed(),
+        );
+    }
+    let base = card(theme_tokens);
+    let shadow: Shadow = floating_shadow(theme_tokens);
+    let menu = container(rows)
+        .padding(SP.xs)
+        .width(Length::Shrink)
+        .style(move |theme: &Theme| container::Style {
+            shadow,
+            ..base(theme)
+        });
+    // The kit footer pads its buttons by SP.m under a hairline; the card
+    // sits SP.xs above the Profile button's top edge.
+    Some(
+        container(menu)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_left(Length::Fill)
+            .align_bottom(Length::Fill)
+            .padding(Padding {
+                left: SP.l,
+                bottom: crate::kit::dialog_footer::footer_height()
+                    - crate::kit::metrics::DIVIDER_THICKNESS
+                    - SP.m
+                    + SP.xs,
+                ..Padding::ZERO
+            })
+            .boxed(),
+    )
 }
 
 #[cfg(test)]
