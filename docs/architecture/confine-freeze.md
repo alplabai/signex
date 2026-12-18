@@ -242,10 +242,14 @@ its callers move instead (above).
   the temporary file before any byte is written and reads it back. What is
   compared is the access it grants, not its bytes (`dacl_entries.rs`: the
   same allow entries in any order, inherit-only entries and inheritance
-  flags ignored on a file, generic rights mapped, entries in order once a
-  deny is present); a DACL that does not come out granting the same access
-  (an inheritable entry of a wider folder would join it, say) fails the write (`ConfineError::PermissionsNotKept`) and the
-  old file stays, so access is never widened (Windows test
+  flags ignored on a file, entries in order once a deny is present). Access
+  masks are compared raw: the access check does not map a generic right
+  stored in a file's ACE, so such an entry grants nothing and is never
+  taken for the file rights it names; a refusal where the two would be
+  equal is accepted. A DACL that does not come out granting the same
+  access (an inheritable entry of a wider folder would join it, say) fails
+  the write (`ConfineError::PermissionsNotKept`) and the old file stays, so
+  access is never widened (Windows test
   `a_save_that_would_change_the_dacl_is_refused`, a file moved from a
   private folder into a shared one).
 - **A new file never replaces one.** Unix: a new file lands through a
@@ -259,7 +263,8 @@ its callers move instead (above).
   until then, so its inode cannot be reused). Limit: the check and the
   unlink are two calls, so a file another program renames onto this
   write's own temporary name (predictable, `<name>.<pid>-<counter>.tmp`)
-  between them is deleted; the cleanup never touches the target name. Tests in `src/unix_landing_tests.rs`.
+  between them is deleted; the cleanup never touches the target name.
+  Tests in `src/unix_landing_tests.rs`.
 - **No default permissions on a replace.** When a regular file is at the
   target and its Unix mode or Windows DACL cannot be read or copied, the
   replace is refused with `PermissionsNotKept` and the old file stays as it

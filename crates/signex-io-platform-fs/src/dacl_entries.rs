@@ -12,7 +12,10 @@
 //!   it is left out; the inheritance flags (`OBJECT_INHERIT`,
 //!   `CONTAINER_INHERIT`, `NO_PROPAGATE`, `INHERITED`) grant nothing on a
 //!   file and are ignored;
-//! - generic rights are mapped to the file rights they mean;
+//! - access masks are compared raw: the access check does not map a generic
+//!   right stored in a file's ACE, so `GENERIC_READ` there grants nothing and
+//!   is not the same as `FILE_GENERIC_READ` (a refusal where they would be
+//!   equal is accepted; a wider DACL taken for the same is not);
 //! - when every ACE only allows, the access is the union per SID, so order
 //!   and duplicates do not matter; with any other ACE (a deny, an object or
 //!   callback ACE) order decides, so the entries must match in order.
@@ -25,19 +28,6 @@ use std::collections::BTreeMap;
 const ACCESS_ALLOWED: u8 = 0;
 const ACCESS_DENIED: u8 = 1;
 const INHERIT_ONLY: u8 = 0x08;
-
-const GENERIC_READ: u32 = 0x8000_0000;
-const GENERIC_WRITE: u32 = 0x4000_0000;
-const GENERIC_EXECUTE: u32 = 0x2000_0000;
-const GENERIC_ALL: u32 = 0x1000_0000;
-/// The Windows SDK file mapping of the generic rights (`FILE_GENERIC_READ`,
-/// `FILE_GENERIC_WRITE`, `FILE_GENERIC_EXECUTE`, `FILE_ALL_ACCESS`).
-const FILE_MAPPING: [(u32, u32); 4] = [
-    (GENERIC_READ, 0x0012_0089),
-    (GENERIC_WRITE, 0x0012_0116),
-    (GENERIC_EXECUTE, 0x0012_00A0),
-    (GENERIC_ALL, 0x001F_01FF),
-];
 
 /// One ACE as the access check of a file reads it.
 #[derive(Debug, PartialEq, Eq)]
@@ -118,7 +108,7 @@ fn read_ace(ace: &[u8]) -> Option<Ace> {
         whole[1] = 0;
         return Some(Ace::Other(whole));
     }
-    let mask = map_generic(u32::from_le_bytes(ace.get(4..8)?.try_into().ok()?));
+    let mask = u32::from_le_bytes(ace.get(4..8)?.try_into().ok()?);
     let sid = ace.get(8..)?.to_vec();
     if sid.is_empty() {
         return None;
@@ -127,16 +117,6 @@ fn read_ace(ace: &[u8]) -> Option<Ace> {
         Ace::Allow { sid, mask }
     } else {
         Ace::Deny { sid, mask }
-    })
-}
-
-fn map_generic(mask: u32) -> u32 {
-    FILE_MAPPING.iter().fold(mask, |mapped, &(generic, file)| {
-        if mask & generic == 0 {
-            mapped
-        } else {
-            (mapped & !generic) | file
-        }
     })
 }
 
@@ -192,7 +172,7 @@ mod tests {
             12,
             &[
                 ace(0, 0, READ, &USERS),
-                ace(0, 0, 0x1000_0000, &USER),
+                ace(0, 0, FULL, &USER),
                 ace(0, 0x0B, READ, &USERS),
             ],
         );
@@ -217,6 +197,21 @@ mod tests {
         let less = acl(2, 0, &[ace(0, 0, READ, &USERS)]);
         assert!(!same_access(Some(&less), Some(&more)));
         assert!(!same_access(Some(&less), None));
+    }
+
+    /// A generic right stored raw in a file's ACE grants nothing (the access
+    /// check does not map it), so it is never the same as the file rights it
+    /// names: old `[Allow Users GENERIC_READ]` against new `[Allow Users
+    /// FILE_GENERIC_READ]` would widen access (review of 4fd8d9a39).
+    #[test]
+    fn generic_rights_are_compared_raw() {
+        let generic_read = acl(2, 0, &[ace(0, 0, 0x8000_0000, &USERS)]);
+        let file_read = acl(2, 0, &[ace(0, 0, READ, &USERS)]);
+        assert!(!same_access(Some(&generic_read), Some(&file_read)));
+        let generic_all = acl(2, 0, &[ace(0, 0, 0x1000_0000, &USER)]);
+        let file_all = acl(2, 0, &[ace(0, 0, FULL, &USER)]);
+        assert!(!same_access(Some(&generic_all), Some(&file_all)));
+        assert!(same_access(Some(&generic_all), Some(&generic_all.clone())));
     }
 
     /// With a deny, order decides who gets in, so it must match.
