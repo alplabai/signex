@@ -151,6 +151,16 @@ pub fn reaches_network(command: &CommandMetadata) -> bool {
     command.needs_network && !command.flags.gui_only
 }
 
+/// The group a run outside the agent channel (headless, attached, a script)
+/// must hold on top of `command`'s own when its row writes the person's own
+/// config (`writes_user_config`, #3686): `save`, as for any write, so a
+/// read-only or Plan run cannot change the person's settings. An attached
+/// run that holds it is still refused by the app's agent channel. Its row
+/// keeps its capability; `None` for every other row.
+pub fn user_config_grant(command: &CommandMetadata) -> Option<Capability> {
+    command.flags.writes_user_config.then_some(Capability::Save)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

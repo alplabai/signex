@@ -441,6 +441,18 @@ impl DocumentSaveJob {
     }
 }
 
+/// A save asked for while its file's write was running.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FollowUp {
+    /// The spelling that asked.
+    pub path: PathBuf,
+    /// The save generation of the editor that asked.
+    pub generation: u64,
+    /// Whether an agent asked (#3835): the follow-up runs after the agent's
+    /// request returned, so the ask carries it. Sticky once set.
+    pub agent_asked: bool,
+}
+
 /// UI-thread bookkeeping for document writes.
 pub struct DocumentSaves {
     sink: Arc<dyn DocumentSink>,
@@ -456,7 +468,9 @@ pub struct DocumentSaves {
     /// Saves asked for while their file's write was running, per ledger
     /// key: one follow-up per asking spelling (a sibling spelling may be a
     /// different file with its own editor), run when the write completes.
-    follow_ups: HashMap<String, Vec<(PathBuf, u64)>>,
+    /// Each is (spelling, generation, who asked): the bool is `true` when an
+    /// agent asked, `false` for the person. A [`FollowUp`] once taken.
+    follow_ups: HashMap<String, Vec<(PathBuf, u64, bool)>>,
     /// Spellings whose snapshot was skipped as superseded, per ledger key,
     /// until the last write under the key reports back.
     superseded: HashMap<String, Vec<PathBuf>>,
@@ -616,7 +630,7 @@ impl DocumentSaves {
     pub fn record_paths(&self) -> impl Iterator<Item = &Path> {
         self.failures
             .keys()
-            .chain(self.follow_ups.values().flatten().map(|(path, _)| path))
+            .chain(self.follow_ups.values().flatten().map(|(path, ..)| path))
             .chain(self.baselines.keys())
             .chain(self.real_paths.keys())
             .map(PathBuf::as_path)
@@ -699,15 +713,29 @@ impl DocumentSaves {
     /// Repeats by the same editor coalesce; `false` when one was already
     /// queued for that editor.
     pub fn queue_follow_up(&mut self, path: PathBuf, generation: u64) -> bool {
+        self.queue_follow_up_asked(path, generation, false)
+    }
+
+    /// [`Self::queue_follow_up`], noting whether an agent asked. An agent's
+    /// ask stays on the queued follow-up when a later ask coalesces into it,
+    /// so the follow-up never runs as the person's.
+    pub fn queue_follow_up_asked(
+        &mut self,
+        path: PathBuf,
+        generation: u64,
+        agent_asked: bool,
+    ) -> bool {
         let asked = self.follow_ups.entry(order_key(&path)).or_default();
-        match asked.iter_mut().find(|(asking, _)| *asking == path) {
-            Some((_, queued)) if *queued == generation => false,
-            Some((_, queued)) => {
+        match asked.iter_mut().find(|(asking, ..)| *asking == path) {
+            Some((_, queued, by_agent)) => {
+                let was_agent = *by_agent;
+                *by_agent |= agent_asked;
+                let changed = *queued != generation || was_agent != *by_agent;
                 *queued = generation;
-                true
+                changed
             }
             None => {
-                asked.push((path, generation));
+                asked.push((path, generation, agent_asked));
                 true
             }
         }
@@ -716,7 +744,21 @@ impl DocumentSaves {
     /// Take every follow-up queued under `path`'s key: each asking spelling
     /// with the generation of the editor that asked, oldest ask first.
     pub fn take_follow_ups(&mut self, path: &Path) -> Vec<(PathBuf, u64)> {
-        self.follow_ups.remove(&order_key(path)).unwrap_or_default()
+        (self.take_asked_follow_ups(path).into_iter())
+            .map(|ask| (ask.path, ask.generation))
+            .collect()
+    }
+
+    /// [`Self::take_follow_ups`] with whether an agent asked each one.
+    pub fn take_asked_follow_ups(&mut self, path: &Path) -> Vec<FollowUp> {
+        let asked = self.follow_ups.remove(&order_key(path)).unwrap_or_default();
+        (asked.into_iter())
+            .map(|(path, generation, agent_asked)| FollowUp {
+                path,
+                generation,
+                agent_asked,
+            })
+            .collect()
     }
 
     /// Drop the follow-up queued by exactly `path` (a synchronous save
@@ -724,7 +766,7 @@ impl DocumentSaves {
     pub fn discard_follow_up(&mut self, path: &Path) {
         let key = order_key(path);
         if let Some(asked) = self.follow_ups.get_mut(&key) {
-            asked.retain(|(asking, _)| asking != path);
+            asked.retain(|(asking, ..)| asking != path);
             if asked.is_empty() {
                 self.follow_ups.remove(&key);
             }
@@ -736,7 +778,7 @@ impl DocumentSaves {
     pub fn forget_where(&mut self, gone: impl Fn(&Path) -> bool) {
         self.failures.retain(|path, _| !gone(path));
         for asked in self.follow_ups.values_mut() {
-            asked.retain(|(path, _)| !gone(path));
+            asked.retain(|(path, ..)| !gone(path));
         }
         self.follow_ups.retain(|_, asked| !asked.is_empty());
     }
@@ -999,6 +1041,31 @@ mod tests {
         assert!(saves.failure(Path::new("a.snxsym")).is_none());
         assert!(saves.take_follow_ups(Path::new("a.snxsym")).is_empty());
         assert_eq!(saves.failure(Path::new("b.snxsym")), Some("disk full"));
+    }
+
+    /// #3835: an agent's ask stays on the follow-up a later ask of the same
+    /// editor coalesces into, and only a new fact counts as a change.
+    #[test]
+    fn an_agents_follow_up_stays_the_agents_when_the_person_asks_again() {
+        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let path = PathBuf::from("a.snxfpt");
+        assert!(saves.queue_follow_up_asked(path.clone(), 1, false));
+        assert!(
+            saves.queue_follow_up_asked(path.clone(), 1, true),
+            "the agent's ask is new: a change"
+        );
+        assert!(
+            !saves.queue_follow_up_asked(path.clone(), 1, false),
+            "the person's repeat changes nothing"
+        );
+        assert_eq!(
+            saves.take_asked_follow_ups(&path),
+            vec![FollowUp {
+                path,
+                generation: 1,
+                agent_asked: true,
+            }]
+        );
     }
 
     #[test]

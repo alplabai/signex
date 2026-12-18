@@ -389,6 +389,7 @@ jobs:
           cw=()
           [ "$RUNNER_OS" = Linux ] && cw=(--cell-worker)
           head_reuse=""
+          head_env=()
           if [ "$RUNNER_OS" = Linux ]; then
             base=HEAD^1
             if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
@@ -408,7 +409,9 @@ jobs:
               && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
               cp "$TRUNK_FACTS" "$facts/base.jsonl"
             else
-              # The head's collector and census on the base's tree.
+              # The head's collector, census and shell-own list on the
+              # base's tree (the census counts the base with the head's
+              # list, #3999).
               tools="$RUNNER_TEMP/census-tools"
               mkdir -p "$tools"
               cp -R scripts tools dylint.toml "$tools/"
@@ -416,16 +419,21 @@ jobs:
               [ -n "$TRUNK_FACTS" ] && reuse=(--reuse "$TRUNK_FACTS")
               trap 'git checkout -q --detach "$head"' EXIT
               git checkout -q --detach "$base"
-              IO_CENSUS_ROOT="$PWD" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
+              IO_CENSUS_ROOT="$PWD" IO_CENSUS_SHELL_OWN="$tools/scripts/io-census/shell-own.txt" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
               git checkout -q --detach "$head"
               trap - EXIT
             fi
             head_reuse="$facts/base.jsonl"
             echo "base=$base" >> "$GITHUB_OUTPUT"
+            # The head's names under the base's shell-own list too: the
+            # census lists the IO a path joining the list hides (#3999).
+            if git show "$base:scripts/io-census/shell-own.txt" > "$facts/base-shell-own.txt" 2>/dev/null; then
+              head_env=(IO_CENSUS_SHELL_OWN="$facts/base-shell-own.txt")
+            fi
           fi
           args=(-o "$facts/facts.jsonl" "${cw[@]}")
           if [ -z "$CACHE_HIT" ] && [ -n "$head_reuse" ]; then args+=(--reuse "$head_reuse"); fi
-          bash scripts/io-census/collect_facts.sh "${args[@]}"
+          env "${head_env[@]}" bash scripts/io-census/collect_facts.sh "${args[@]}"
 
       # The lint's own tests (UI test, config unit tests) and the collector
       # on a real nested workspace (scripts/io-census/test_collect_facts.sh).
