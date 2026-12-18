@@ -19,34 +19,38 @@ impl Signex {
         &mut self,
         msg: &BoardSketchAttrMsg,
     ) -> bool {
-        use BoardSketchAttrMsg as M;
-        let (id, key) = match msg {
-            M::OutlineToggled { id, .. }
-            | M::MountingHoleToggled { id, .. }
-            | M::HolePlatedToggled { id, .. }
-            | M::PourLayerPicked { id, .. }
-            | M::MechanicalLayerPicked { id, .. }
-            | M::AnchorComponentPicked { id, .. } => (*id, None),
-            M::HoleDrillEdited { id, .. } => (*id, Some(("hole_drill", id.0.as_u128()))),
-            M::HoleNetEdited { id, .. } => (*id, Some(("hole_net", id.0.as_u128()))),
-        };
-        if let Some(editor) = self.active_footprint_editor_mut()
-            && editor.gui.state.sketch_host() == signex_types::sketch::SketchHost::Board
-        {
-            editor.record_edit(key, |editor| {
-                let Some(entity) = sketch_entity_mut(editor, id) else {
-                    return false;
-                };
-                if !apply(entity, msg) {
-                    return false;
-                }
-                rebuild_sketch(editor);
-                true
-            });
-        }
-        self.refresh_panel_ctx();
-        true
+        board_sketch_attr_edited(self, msg)
     }
+}
+
+fn board_sketch_attr_edited(app: &mut Signex, msg: &BoardSketchAttrMsg) -> bool {
+    use BoardSketchAttrMsg as M;
+    let (id, key) = match msg {
+        M::OutlineToggled { id, .. }
+        | M::MountingHoleToggled { id, .. }
+        | M::HolePlatedToggled { id, .. }
+        | M::PourLayerPicked { id, .. }
+        | M::MechanicalLayerPicked { id, .. }
+        | M::AnchorComponentPicked { id, .. } => (*id, None),
+        M::HoleDrillEdited { id, .. } => (*id, Some(("hole_drill", id.0.as_u128()))),
+        M::HoleNetEdited { id, .. } => (*id, Some(("hole_net", id.0.as_u128()))),
+    };
+    if let Some(editor) = app.active_footprint_editor_mut()
+        && editor.gui.state.sketch_host() == signex_types::sketch::SketchHost::Board
+    {
+        editor.record_edit(key, |editor| {
+            let Some(entity) = sketch_entity_mut(editor, id) else {
+                return false;
+            };
+            if !apply(entity, msg) {
+                return false;
+            }
+            rebuild_sketch(editor);
+            true
+        });
+    }
+    app.refresh_panel_ctx();
+    true
 }
 
 /// Write `msg` onto `entity`. Whether it applied: an outline needs an edge,

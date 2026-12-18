@@ -41,34 +41,11 @@ impl Signex {
         library: &std::path::Path,
         query: &str,
     ) -> Task<Message> {
-        let armed = self
-            .document_view
-            .search_prefs
-            .set_library_search(library, query);
-        search_prefs_timer(armed)
+        persist_library_search_soon(self, library, query)
     }
 
     pub(crate) fn dispatch_search_prefs_message(&mut self, msg: SearchPrefsMsg) -> Task<Message> {
-        match msg {
-            SearchPrefsMsg::SaveDebounceElapsed(generation) => {
-                match self.document_view.search_prefs.take_if_current(generation) {
-                    Some(write) => write_search_prefs_task(write),
-                    None => Task::none(),
-                }
-            }
-            SearchPrefsMsg::Saved(Ok(())) => Task::none(),
-            msg @ (SearchPrefsMsg::Saved(Err(_)) | SearchPrefsMsg::SaveFailedLogged) => {
-                self.document_view.search_prefs.write_failed();
-                if let SearchPrefsMsg::Saved(Err(reason)) = msg {
-                    crate::diagnostics::log_error(
-                        "Search box contents were not saved; retrying on the next edit or at quit",
-                        &anyhow::anyhow!(reason),
-                    );
-                }
-                self.sync_diagnostics_panel_ctx();
-                Task::none()
-            }
-        }
+        dispatch_search_prefs_message(self, msg)
     }
 
     /// End a headless session (#1932) the way the quit path ends the GUI:
@@ -79,99 +56,146 @@ impl Signex {
     /// each is reported, and so is each typed timing source its sheet
     /// refused (`unwritten_timing_draft_lines`, #3579).
     pub fn end_headless_session(&mut self) -> Task<Message> {
-        // The end says each unwritten draft once, below (#3579).
-        self.hush_timing_refusals();
-        if !self.prepare_quit() {
-            return Task::none();
-        }
-        self.say_unwritten_timing_drafts();
-        for row in self.library.dirty_editors(&self.document_state.row_drafts) {
-            crate::diagnostics::log_warning(format!(
-                "Headless session ended with unsaved changes in library row {} of {} in {}",
-                row.row_id,
-                row.table,
-                row.library_path.display()
-            ));
-        }
-        let mut unsaved: Vec<_> = self
-            .document_state
-            .dirty_document_paths()
-            .into_iter()
-            .collect();
-        unsaved.sort();
-        for path in unsaved {
-            crate::diagnostics::log_warning(format!(
-                "Headless session ended with unsaved changes in {}",
-                path.display()
-            ));
-        }
-        self.flush_quit_writes_then(iced::exit())
+        end_headless_session(self)
     }
 
     /// Quit path: flush every debounced preference write (dock layout, then
     /// search boxes, then in-flight document saves, then in-flight autosave
     /// writes), wait for the ones in flight, then run `next`.
     pub(crate) fn flush_quit_writes_then(&mut self, next: Task<Message>) -> Task<Message> {
-        self.warn_owed_cascades_at_quit();
-        // A library converter must not outlive the app.
-        self.stop_library_import_at_quit();
-        // The agent socket, token and registry entries go just before `next`.
-        let next = self.agent_cleanup_then(next);
-        // Agent journal lines queued or being written are on disk before the
-        // process goes (#2253).
-        let next = self.wait_for_journal_then(next);
-        // A pricing walk must not write into a library after quit, and an
-        // in-flight save + commit is waited for.
-        let next = self.wait_for_pricing_then(next);
-        // As must a library edit a worker is still writing (#893).
-        let next = self.wait_for_library_writes_then(next);
-        // The Import Library dialog's staged preview or dry-run folder
-        // (#3171), once the import's worker below has finished with it.
-        let next = self.discard_import_preview_then(next);
-        // A stopped import's worker, an update's restore included (#3123).
-        let next = self.wait_for_library_import_then(next);
-        // Every `background_pref_write` started so far (Save Preferences,
-        // recent projects, filter presets, toggles) must land before exit
-        // (#1351).
-        let next = wait_for_pref_writes_then(next);
-        // The keyboard shortcuts write a Preferences Save started, which
-        // runs in a task of its own (#3340).
-        let next = self.wait_for_keymap_write_then(next);
-        // Profile edits still queued (the machine's rules, a profile edited in
-        // Preferences) are written before the process goes.
-        let next = self.wait_for_profile_writes_then(next);
-        // The board views changed in the last quiet period (#2480).
-        let next = self.flush_pcb_layer_views_then(next);
-        let search = self.flush_search_prefs_then(next);
-        // After the document saves: a save supersedes its recovery copy, and
-        // the removal that follows must finish before the process exits.
-        let autosave = self.wait_for_autosave_then(search);
-        let documents = self.wait_for_document_saves_then(autosave);
-        self.flush_dock_layout_then(documents)
+        flush_quit_writes_then(self, next)
     }
 
     /// Write any pending search prefs now and wait for a write that is
     /// already running, then run `next` (the quit path).
     fn flush_search_prefs_then(&mut self, next: Task<Message>) -> Task<Message> {
-        let prefs = &mut self.document_view.search_prefs;
-        let barrier = prefs.barrier();
-        let pending = prefs.flush().map(write_search_prefs_task);
-        let drained = Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || barrier.wait())
-                    .await
-                    .map_err(|join_error| {
-                        format!("waiting for the search prefs write failed: {join_error}")
-                    })
-            },
-            |result| Message::SearchPrefs(SearchPrefsMsg::Saved(result)),
-        );
-        let flushed = match pending {
-            Some(write) => write.chain(drained),
-            None => drained,
-        };
-        log_failure_at_quit(flushed).chain(next)
+        flush_search_prefs_then(self, next)
     }
+}
+
+fn persist_library_search_soon(
+    app: &mut Signex,
+    library: &std::path::Path,
+    query: &str,
+) -> Task<Message> {
+    let armed = app
+        .document_view
+        .search_prefs
+        .set_library_search(library, query);
+    search_prefs_timer(armed)
+}
+
+fn dispatch_search_prefs_message(app: &mut Signex, msg: SearchPrefsMsg) -> Task<Message> {
+    match msg {
+        SearchPrefsMsg::SaveDebounceElapsed(generation) => {
+            match app.document_view.search_prefs.take_if_current(generation) {
+                Some(write) => write_search_prefs_task(write),
+                None => Task::none(),
+            }
+        }
+        SearchPrefsMsg::Saved(Ok(())) => Task::none(),
+        msg @ (SearchPrefsMsg::Saved(Err(_)) | SearchPrefsMsg::SaveFailedLogged) => {
+            app.document_view.search_prefs.write_failed();
+            if let SearchPrefsMsg::Saved(Err(reason)) = msg {
+                crate::diagnostics::log_error(
+                    "Search box contents were not saved; retrying on the next edit or at quit",
+                    &anyhow::anyhow!(reason),
+                );
+            }
+            app.sync_diagnostics_panel_ctx();
+            Task::none()
+        }
+    }
+}
+
+fn end_headless_session(app: &mut Signex) -> Task<Message> {
+    // The end says each unwritten draft once, below (#3579).
+    app.hush_timing_refusals();
+    if !app.prepare_quit() {
+        return Task::none();
+    }
+    app.say_unwritten_timing_drafts();
+    for row in app.library.dirty_editors(&app.document_state.row_drafts) {
+        crate::diagnostics::log_warning(format!(
+            "Headless session ended with unsaved changes in library row {} of {} in {}",
+            row.row_id,
+            row.table,
+            row.library_path.display()
+        ));
+    }
+    let mut unsaved: Vec<_> = app
+        .document_state
+        .dirty_document_paths()
+        .into_iter()
+        .collect();
+    unsaved.sort();
+    for path in unsaved {
+        crate::diagnostics::log_warning(format!(
+            "Headless session ended with unsaved changes in {}",
+            path.display()
+        ));
+    }
+    app.flush_quit_writes_then(iced::exit())
+}
+
+fn flush_quit_writes_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
+    app.warn_owed_cascades_at_quit();
+    // A library converter must not outlive the app.
+    app.stop_library_import_at_quit();
+    // The agent socket, token and registry entries go just before `next`.
+    let next = app.agent_cleanup_then(next);
+    // Agent journal lines queued or being written are on disk before the
+    // process goes (#2253).
+    let next = app.wait_for_journal_then(next);
+    // A pricing walk must not write into a library after quit, and an
+    // in-flight save + commit is waited for.
+    let next = app.wait_for_pricing_then(next);
+    // As must a library edit a worker is still writing (#893).
+    let next = app.wait_for_library_writes_then(next);
+    // The Import Library dialog's staged preview or dry-run folder
+    // (#3171), once the import's worker below has finished with it.
+    let next = app.discard_import_preview_then(next);
+    // A stopped import's worker, an update's restore included (#3123).
+    let next = app.wait_for_library_import_then(next);
+    // Every `background_pref_write` started so far (Save Preferences,
+    // recent projects, filter presets, toggles) must land before exit
+    // (#1351).
+    let next = wait_for_pref_writes_then(next);
+    // The keyboard shortcuts write a Preferences Save started, which
+    // runs in a task of its own (#3340).
+    let next = app.wait_for_keymap_write_then(next);
+    // Profile edits still queued (the machine's rules, a profile edited in
+    // Preferences) are written before the process goes.
+    let next = app.wait_for_profile_writes_then(next);
+    // The board views changed in the last quiet period (#2480).
+    let next = app.flush_pcb_layer_views_then(next);
+    let search = app.flush_search_prefs_then(next);
+    // After the document saves: a save supersedes its recovery copy, and
+    // the removal that follows must finish before the process exits.
+    let autosave = app.wait_for_autosave_then(search);
+    let documents = app.wait_for_document_saves_then(autosave);
+    app.flush_dock_layout_then(documents)
+}
+
+fn flush_search_prefs_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
+    let prefs = &mut app.document_view.search_prefs;
+    let barrier = prefs.barrier();
+    let pending = prefs.flush().map(write_search_prefs_task);
+    let drained = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || barrier.wait())
+                .await
+                .map_err(|join_error| {
+                    format!("waiting for the search prefs write failed: {join_error}")
+                })
+        },
+        |result| Message::SearchPrefs(SearchPrefsMsg::Saved(result)),
+    );
+    let flushed = match pending {
+        Some(write) => write.chain(drained),
+        None => drained,
+    };
+    log_failure_at_quit(flushed).chain(next)
 }
 
 /// Wait (bounded) for every in-flight ordered preference write, then `next`.

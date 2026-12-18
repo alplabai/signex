@@ -15,35 +15,7 @@ impl Signex {
     /// shows in the main window; an own window does it once it opens
     /// ([`Self::focus_rename_field_once_open`]).
     pub(super) fn open_rename_dialog(&mut self, tree_path: Vec<usize>) -> iced::Task<Message> {
-        if self.refuse_on_missing_child(&tree_path, "Rename", false) {
-            return iced::Task::none();
-        }
-        let Some(target_path) = self.tree_path_to_file_path(&tree_path) else {
-            crate::diagnostics::log_warning(
-                "Rename cancelled: the selected project-tree row no longer resolves to a file.",
-            );
-            return iced::Task::none();
-        };
-        let filename = target_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
-        let project_id = self.project_id_at_tree_path(&tree_path);
-        let (placing_symbols, placing_known) =
-            self.own_project_placing_symbols(&target_path, project_id);
-        self.ui_state.rename_dialog = Some(Box::new(crate::app::RenameDialogState {
-            target_path,
-            tree_path,
-            project_id,
-            buffer: filename,
-            error: None,
-            is_project_rename: false,
-            placing_symbols,
-            name_clash: None,
-            placing_known,
-        }));
-        rename_field_focus()
+        open_rename_dialog(self, tree_path)
     }
 
     /// The Rename field has focus and its text selected once the dialog's
@@ -52,12 +24,7 @@ impl Signex {
         &self,
         modal: crate::app::state::ModalId,
     ) -> iced::Task<Message> {
-        if modal != crate::app::state::ModalId::RenameDialog
-            || self.ui_state.rename_dialog.is_none()
-        {
-            return iced::Task::none();
-        }
-        rename_field_focus()
+        focus_rename_field_once_open(self, modal)
     }
 
     /// The sheet symbols of `owner`'s own project that place `target`: the
@@ -70,39 +37,13 @@ impl Signex {
         target: &std::path::Path,
         owner: Option<crate::app::state::ProjectId>,
     ) -> (Vec<crate::app::path_ops::PlacingSymbol>, bool) {
-        let Some(owner) = owner else {
-            return (Vec::new(), false);
-        };
-        if !crate::app::file_extension::has_extension(target, "snxsch") {
-            return (Vec::new(), true);
-        }
-        let elsewhere = self.sheet_users(target, Some(owner)).symbols;
-        let users = self.sheet_users(target, None);
-        let known = users.unknown.is_none();
-        let symbols = users
-            .symbols
-            .into_iter()
-            .filter(|s| !elsewhere.contains(s))
-            .collect();
-        (symbols, known)
+        own_project_placing_symbols(self, target, owner)
     }
 
     /// The Rename field changed: keep the text, clear the last refusal and
     /// check the new name against the files the Model knows.
     pub(crate) fn handle_rename_buffer_changed(&mut self, buffer: String) {
-        let Some(dialog) = self.ui_state.rename_dialog.as_mut() else {
-            return;
-        };
-        dialog.buffer = buffer;
-        dialog.error = None;
-        let clash = self
-            .ui_state
-            .rename_dialog
-            .as_ref()
-            .and_then(|d| self.rename_name_clash(d));
-        if let Some(dialog) = self.ui_state.rename_dialog.as_mut() {
-            dialog.name_clash = clash;
-        }
+        handle_rename_buffer_changed(self, buffer)
     }
 
     /// The new name of a file rename, when another file the Model knows sits
@@ -114,44 +55,7 @@ impl Signex {
         &self,
         dialog: &crate::app::RenameDialogState,
     ) -> Option<String> {
-        use crate::app::project_sheets::lexically_normalize;
-        use crate::app::state::scope::path_key_with;
-        if dialog.is_project_rename {
-            return None;
-        }
-        let name = dialog.buffer.trim();
-        if name.is_empty() || name.contains(['/', '\\']) {
-            return None;
-        }
-        let candidate = dialog.target_path.parent()?.join(name);
-        let ds = &self.document_state;
-        let owner = dialog
-            .project_id
-            .and_then(|id| ds.project_by_id(id))
-            .or_else(|| ds.projects.get(*dialog.tree_path.first()?));
-        let fold = crate::app::state::project_case::fold_of(owner);
-        let key = |p: &std::path::Path| path_key_with(&lexically_normalize(p), fold);
-        let wanted = key(&candidate);
-        if wanted == key(&dialog.target_path) {
-            return None;
-        }
-        let mut known: Vec<std::path::PathBuf> = Vec::new();
-        for project in &ds.projects {
-            let dir = project.dir();
-            known.push(project.path.clone());
-            known.extend(project.data.sheets.iter().map(|s| dir.join(&s.filename)));
-            known.extend(project.data.pcb_file.iter().map(|pcb| dir.join(pcb)));
-            for entry in &project.data.libraries {
-                let library = project.data.resolve_library_path(entry);
-                known.extend(library.parent().map(std::path::Path::to_path_buf));
-                known.push(library);
-            }
-        }
-        known.extend(ds.tabs.iter().map(|tab| tab.path.clone()));
-        known
-            .iter()
-            .any(|p| key(p) == wanted)
-            .then(|| name.to_string())
+        rename_name_clash(self, dialog)
     }
 
     /// Open the rename modal seeded with the project name (the `.snxprj`
@@ -162,30 +66,7 @@ impl Signex {
         &mut self,
         tree_path: Vec<usize>,
     ) -> iced::Task<Message> {
-        let Some(&project_idx) = tree_path.first() else {
-            return iced::Task::none();
-        };
-        let Some(project) = self.document_state.projects.get(project_idx) else {
-            return iced::Task::none();
-        };
-        let target_path = project.path.clone();
-        let stem = target_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
-        self.ui_state.rename_dialog = Some(Box::new(crate::app::RenameDialogState {
-            target_path,
-            tree_path,
-            project_id: Some(project.id),
-            buffer: stem,
-            error: None,
-            is_project_rename: true,
-            placing_symbols: Vec::new(),
-            name_clash: None,
-            placing_known: true,
-        }));
-        rename_field_focus()
+        open_project_rename_dialog(self, tree_path)
     }
 
     pub(crate) fn handle_rename_submit(&mut self) -> iced::Task<Message> {
@@ -409,9 +290,7 @@ impl Signex {
         from: &std::path::Path,
         to: &std::path::Path,
     ) -> Result<(), String> {
-        self.refuse_start_while_path_op(from, "renamed")
-            .and_then(|()| self.refuse_start_while_path_op(to, "renamed"))
-            .map_err(|e| e.to_string())
+        refuse_rename_overlap(self, from, to)
     }
 
     /// Register the move and return the task that runs it. Nothing on disk or
@@ -424,147 +303,328 @@ impl Signex {
         new_name: String,
         kind: crate::app::path_ops::FileRenameKind,
     ) -> iced::Task<Message> {
-        use crate::app::path_ops::{FileRenameDone, FileRenameRequest, PathOpKind, RenameIoError};
-        let owner = self
-            .document_state
-            .projects
-            .get(state.tree_path.first().copied().unwrap_or(usize::MAX))
-            .map(|p| p.id);
-        let fold = owner.map_or_else(CaseFold::host_default, |id| {
-            self.document_state.fold_for_project(id)
-        });
-        let from = state.target_path.clone();
-        // A board already open at the new name, though its file is not on
-        // disk (an unsaved board): refused while nothing has moved (#2971).
-        if self.document_state.pcb_path_clash(&from, &new_path) {
-            self.set_rename_error("A board with that name is already open.");
-            return iced::Task::none();
-        }
-        let crate::app::path_ops::FileRenameKind::Document(plan) = &kind;
-        let parents_to_read = self.unopened_rewrite_parents(plan);
-        // The worker also re-points the owning project's saved `.snxprj`
-        // entry (#1821), a read-modify-write like the library rename's: a
-        // project save in flight would land afterwards and put the old name
-        // back, so refuse before anything moves.
-        let project_file = owner.and_then(|id| {
-            self.document_state
-                .project_by_id(id)
-                .map(|p| p.path.clone())
-        });
-        if let Some(project_file) = &project_file {
-            if let Err(refusal) = self
-                .refuse_start_while_path_op(project_file, "renamed")
-                .map_err(|e| e.to_string())
-            {
-                self.set_rename_error(&refusal);
-                return iced::Task::none();
-            }
-            if self.document_state.document_saves.is_saving(project_file) {
-                self.refuse_rename_while_project_saving();
-                return iced::Task::none();
-            }
-        }
-        // The unopened parents the worker reads, and the project file it
-        // rewrites, are registered too, so opening or saving one meanwhile is
-        // refused instead of being replaced by (or replacing) the rewrite.
-        // Parents are rewritten on disk too (#1849), open or not, and a saved
-        // reference may exist only on disk, so every candidate page is
-        // guarded and scanned.
-        let parent_candidates = self.disk_parent_candidates(owner, plan, &from);
-        let mut dependents = parent_candidates.clone();
-        dependents.extend(project_file.iter().cloned());
-        let id = self.document_state.pending_path_ops.begin_with_dependents(
-            PathOpKind::Rename,
-            vec![from.clone(), new_path.clone()],
-            dependents,
-            fold,
-        );
-        // A background read of the old file (project Replace) is out of date.
-        self.document_state.note_documents_changed();
-        let job = crate::app::path_op_jobs::RenameJob {
-            from: from.clone(),
-            to: new_path.clone(),
-            saves: self.document_state.document_saves.barrier(),
-            parents_to_read,
-            rewrites: plan.rewrites.clone(),
-            parent_candidates,
-            fold,
-            project: project_file.map(|project_file| crate::app::path_op_jobs::ProjectEntryPatch {
-                project_file,
-                new_name: new_name.clone(),
-                fold,
-            }),
-        };
-        let request = FileRenameRequest {
-            id,
-            from,
-            to: new_path,
-            new_name,
-            owner,
-            kind,
-        };
-        iced::Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || job.run()),
-            move |joined| {
-                let (result, parents, parent_disk) = joined.unwrap_or_else(|e| {
-                    (
-                        Err(RenameIoError::Os(e)),
-                        Default::default(),
-                        Default::default(),
-                    )
-                });
-                Message::Rename(RenameMsg::FileRenamed(Box::new(FileRenameDone {
-                    request,
-                    result,
-                    parents,
-                    parent_disk,
-                })))
-            },
-        )
+        start_file_rename(self, state, new_path, new_name, kind)
     }
 
     /// A file at or under `target` whose recovery check has not reported:
     /// renaming it now would lose the copy the check finds (#1323).
     fn recovery_check_under(&self, target: &std::path::Path) -> Option<std::path::PathBuf> {
-        use crate::app::state::scope::path_is_under;
-        let ds = &self.document_state;
-        let owner = ds
-            .projects
-            .iter()
-            .find(|p| path_is_under(target, p.dir(), p.case_fold));
-        let fold = crate::app::state::project_case::fold_of(owner);
-        ds.recovery_check_due
-            .iter()
-            .chain(ds.autosave.checking_paths())
-            .find(|p| path_is_under(p, target, fold))
-            .cloned()
+        recovery_check_under(self, target)
     }
 
     pub(super) fn set_rename_error(&mut self, msg: &str) {
-        if let Some(d) = self.ui_state.rename_dialog.as_mut() {
-            d.error = Some(msg.to_string());
-        }
+        set_rename_error(self, msg)
     }
 
     /// Refuse a library rename that would strand an off-thread draft write:
     /// shown in the dialog and logged, naming the draft's file.
     pub(super) fn refuse_rename_while_library_saving(&mut self, draft: &std::path::Path) {
-        let label = draft.file_name().map_or_else(
-            || draft.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        let reason = format!("{label} is still being saved; try again in a moment.");
-        self.set_rename_error(&reason);
-        crate::diagnostics::log_warning(format!("[rename] refused: {reason}"));
+        refuse_rename_while_library_saving(self, draft)
     }
 
     /// Refuse a rename that would race an off-thread `.snxprj` write: shown
     /// in the dialog and logged to the Messages panel.
     pub(super) fn refuse_rename_while_project_saving(&mut self) {
-        const REASON: &str = "The project file is still being saved; try again in a moment.";
-        self.set_rename_error(REASON);
-        crate::diagnostics::log_warning(format!("[rename] refused: {REASON}"));
+        refuse_rename_while_project_saving(self)
     }
+}
+
+fn open_rename_dialog(app: &mut Signex, tree_path: Vec<usize>) -> iced::Task<Message> {
+    if app.refuse_on_missing_child(&tree_path, "Rename", false) {
+        return iced::Task::none();
+    }
+    let Some(target_path) = app.tree_path_to_file_path(&tree_path) else {
+        crate::diagnostics::log_warning(
+            "Rename cancelled: the selected project-tree row no longer resolves to a file.",
+        );
+        return iced::Task::none();
+    };
+    let filename = target_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+    let project_id = app.project_id_at_tree_path(&tree_path);
+    let (placing_symbols, placing_known) =
+        app.own_project_placing_symbols(&target_path, project_id);
+    app.ui_state.rename_dialog = Some(Box::new(crate::app::RenameDialogState {
+        target_path,
+        tree_path,
+        project_id,
+        buffer: filename,
+        error: None,
+        is_project_rename: false,
+        placing_symbols,
+        name_clash: None,
+        placing_known,
+    }));
+    rename_field_focus()
+}
+
+fn focus_rename_field_once_open(
+    app: &Signex,
+    modal: crate::app::state::ModalId,
+) -> iced::Task<Message> {
+    if modal != crate::app::state::ModalId::RenameDialog || app.ui_state.rename_dialog.is_none() {
+        return iced::Task::none();
+    }
+    rename_field_focus()
+}
+
+fn own_project_placing_symbols(
+    app: &Signex,
+    target: &std::path::Path,
+    owner: Option<crate::app::state::ProjectId>,
+) -> (Vec<crate::app::path_ops::PlacingSymbol>, bool) {
+    let Some(owner) = owner else {
+        return (Vec::new(), false);
+    };
+    if !crate::app::file_extension::has_extension(target, "snxsch") {
+        return (Vec::new(), true);
+    }
+    let elsewhere = app.sheet_users(target, Some(owner)).symbols;
+    let users = app.sheet_users(target, None);
+    let known = users.unknown.is_none();
+    let symbols = users
+        .symbols
+        .into_iter()
+        .filter(|s| !elsewhere.contains(s))
+        .collect();
+    (symbols, known)
+}
+
+fn handle_rename_buffer_changed(app: &mut Signex, buffer: String) {
+    let Some(dialog) = app.ui_state.rename_dialog.as_mut() else {
+        return;
+    };
+    dialog.buffer = buffer;
+    dialog.error = None;
+    let clash = app
+        .ui_state
+        .rename_dialog
+        .as_ref()
+        .and_then(|d| app.rename_name_clash(d));
+    if let Some(dialog) = app.ui_state.rename_dialog.as_mut() {
+        dialog.name_clash = clash;
+    }
+}
+
+fn rename_name_clash(app: &Signex, dialog: &crate::app::RenameDialogState) -> Option<String> {
+    use crate::app::project_sheets::lexically_normalize;
+    use crate::app::state::scope::path_key_with;
+    if dialog.is_project_rename {
+        return None;
+    }
+    let name = dialog.buffer.trim();
+    if name.is_empty() || name.contains(['/', '\\']) {
+        return None;
+    }
+    let candidate = dialog.target_path.parent()?.join(name);
+    let ds = &app.document_state;
+    let owner = dialog
+        .project_id
+        .and_then(|id| ds.project_by_id(id))
+        .or_else(|| ds.projects.get(*dialog.tree_path.first()?));
+    let fold = crate::app::state::project_case::fold_of(owner);
+    let key = |p: &std::path::Path| path_key_with(&lexically_normalize(p), fold);
+    let wanted = key(&candidate);
+    if wanted == key(&dialog.target_path) {
+        return None;
+    }
+    let mut known: Vec<std::path::PathBuf> = Vec::new();
+    for project in &ds.projects {
+        let dir = project.dir();
+        known.push(project.path.clone());
+        known.extend(project.data.sheets.iter().map(|s| dir.join(&s.filename)));
+        known.extend(project.data.pcb_file.iter().map(|pcb| dir.join(pcb)));
+        for entry in &project.data.libraries {
+            let library = project.data.resolve_library_path(entry);
+            known.extend(library.parent().map(std::path::Path::to_path_buf));
+            known.push(library);
+        }
+    }
+    known.extend(ds.tabs.iter().map(|tab| tab.path.clone()));
+    known
+        .iter()
+        .any(|p| key(p) == wanted)
+        .then(|| name.to_string())
+}
+
+fn open_project_rename_dialog(app: &mut Signex, tree_path: Vec<usize>) -> iced::Task<Message> {
+    let Some(&project_idx) = tree_path.first() else {
+        return iced::Task::none();
+    };
+    let Some(project) = app.document_state.projects.get(project_idx) else {
+        return iced::Task::none();
+    };
+    let target_path = project.path.clone();
+    let stem = target_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+    app.ui_state.rename_dialog = Some(Box::new(crate::app::RenameDialogState {
+        target_path,
+        tree_path,
+        project_id: Some(project.id),
+        buffer: stem,
+        error: None,
+        is_project_rename: true,
+        placing_symbols: Vec::new(),
+        name_clash: None,
+        placing_known: true,
+    }));
+    rename_field_focus()
+}
+
+fn refuse_rename_overlap(
+    app: &Signex,
+    from: &std::path::Path,
+    to: &std::path::Path,
+) -> Result<(), String> {
+    app.refuse_start_while_path_op(from, "renamed")
+        .and_then(|()| app.refuse_start_while_path_op(to, "renamed"))
+        .map_err(|e| e.to_string())
+}
+
+fn start_file_rename(
+    app: &mut Signex,
+    state: &crate::app::RenameDialogState,
+    new_path: std::path::PathBuf,
+    new_name: String,
+    kind: crate::app::path_ops::FileRenameKind,
+) -> iced::Task<Message> {
+    use crate::app::path_ops::{FileRenameDone, FileRenameRequest, PathOpKind, RenameIoError};
+    let owner = app
+        .document_state
+        .projects
+        .get(state.tree_path.first().copied().unwrap_or(usize::MAX))
+        .map(|p| p.id);
+    let fold = owner.map_or_else(CaseFold::host_default, |id| {
+        app.document_state.fold_for_project(id)
+    });
+    let from = state.target_path.clone();
+    // A board already open at the new name, though its file is not on
+    // disk (an unsaved board): refused while nothing has moved (#2971).
+    if app.document_state.pcb_path_clash(&from, &new_path) {
+        app.set_rename_error("A board with that name is already open.");
+        return iced::Task::none();
+    }
+    let crate::app::path_ops::FileRenameKind::Document(plan) = &kind;
+    let parents_to_read = app.unopened_rewrite_parents(plan);
+    // The worker also re-points the owning project's saved `.snxprj`
+    // entry (#1821), a read-modify-write like the library rename's: a
+    // project save in flight would land afterwards and put the old name
+    // back, so refuse before anything moves.
+    let project_file =
+        owner.and_then(|id| app.document_state.project_by_id(id).map(|p| p.path.clone()));
+    if let Some(project_file) = &project_file {
+        if let Err(refusal) = app
+            .refuse_start_while_path_op(project_file, "renamed")
+            .map_err(|e| e.to_string())
+        {
+            app.set_rename_error(&refusal);
+            return iced::Task::none();
+        }
+        if app.document_state.document_saves.is_saving(project_file) {
+            app.refuse_rename_while_project_saving();
+            return iced::Task::none();
+        }
+    }
+    // The unopened parents the worker reads, and the project file it
+    // rewrites, are registered too, so opening or saving one meanwhile is
+    // refused instead of being replaced by (or replacing) the rewrite.
+    // Parents are rewritten on disk too (#1849), open or not, and a saved
+    // reference may exist only on disk, so every candidate page is
+    // guarded and scanned.
+    let parent_candidates = app.disk_parent_candidates(owner, plan, &from);
+    let mut dependents = parent_candidates.clone();
+    dependents.extend(project_file.iter().cloned());
+    let id = app.document_state.pending_path_ops.begin_with_dependents(
+        PathOpKind::Rename,
+        vec![from.clone(), new_path.clone()],
+        dependents,
+        fold,
+    );
+    // A background read of the old file (project Replace) is out of date.
+    app.document_state.note_documents_changed();
+    let job = crate::app::path_op_jobs::RenameJob {
+        from: from.clone(),
+        to: new_path.clone(),
+        saves: app.document_state.document_saves.barrier(),
+        parents_to_read,
+        rewrites: plan.rewrites.clone(),
+        parent_candidates,
+        fold,
+        project: project_file.map(|project_file| crate::app::path_op_jobs::ProjectEntryPatch {
+            project_file,
+            new_name: new_name.clone(),
+            fold,
+        }),
+    };
+    let request = FileRenameRequest {
+        id,
+        from,
+        to: new_path,
+        new_name,
+        owner,
+        kind,
+    };
+    iced::Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || job.run()),
+        move |joined| {
+            let (result, parents, parent_disk) = joined.unwrap_or_else(|e| {
+                (
+                    Err(RenameIoError::Os(e)),
+                    Default::default(),
+                    Default::default(),
+                )
+            });
+            Message::Rename(RenameMsg::FileRenamed(Box::new(FileRenameDone {
+                request,
+                result,
+                parents,
+                parent_disk,
+            })))
+        },
+    )
+}
+
+fn recovery_check_under(app: &Signex, target: &std::path::Path) -> Option<std::path::PathBuf> {
+    use crate::app::state::scope::path_is_under;
+    let ds = &app.document_state;
+    let owner = ds
+        .projects
+        .iter()
+        .find(|p| path_is_under(target, p.dir(), p.case_fold));
+    let fold = crate::app::state::project_case::fold_of(owner);
+    ds.recovery_check_due
+        .iter()
+        .chain(ds.autosave.checking_paths())
+        .find(|p| path_is_under(p, target, fold))
+        .cloned()
+}
+
+fn set_rename_error(app: &mut Signex, msg: &str) {
+    if let Some(d) = app.ui_state.rename_dialog.as_mut() {
+        d.error = Some(msg.to_string());
+    }
+}
+
+fn refuse_rename_while_library_saving(app: &mut Signex, draft: &std::path::Path) {
+    let label = draft.file_name().map_or_else(
+        || draft.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let reason = format!("{label} is still being saved; try again in a moment.");
+    app.set_rename_error(&reason);
+    crate::diagnostics::log_warning(format!("[rename] refused: {reason}"));
+}
+
+fn refuse_rename_while_project_saving(app: &mut Signex) {
+    const REASON: &str = "The project file is still being saved; try again in a moment.";
+    app.set_rename_error(REASON);
+    crate::diagnostics::log_warning(format!("[rename] refused: {REASON}"));
 }
 
 impl crate::app::RenameDialogState {
