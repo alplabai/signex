@@ -1,0 +1,68 @@
+# A point/pixel-per-mm factor written by hand: `72.0 / 25.4`,
+# `px * 25.4 / DPI`, `size_pt / 72.0`. The length authority is
+# signex_types::measure; a hand-written PDF point or DPI factor is a second
+# copy of it. A bare 72.0 (`TS.body * 72.0`) does not count. Ratchet:
+# docs/architecture/length-factors.md.
+id: no-pt-factor-arith
+language: rust
+severity: warning
+message: Point/DPI length factor written by hand; convert through signex_types::measure.
+utils:
+  seventy-two:
+    any:
+      - {kind: float_literal, regex: '^72\.0*(_?f(32|64))?$'}
+      - {kind: integer_literal, regex: '^72$'}
+  inch-mm:
+    kind: float_literal
+    regex: '^25\.40*(_?f(32|64))?$'
+  mul-div:
+    kind: binary_expression
+    has: {field: operator, regex: '^[*/]$'}
+  # The outermost `*` / `/` of a product chain, wherever the chain sits
+  # (`10.0 + mm * 72.0 / 25.4`, a comparison): only a `*` / `/` reached
+  # through `*` / `/` and parentheses encloses it.
+  top-level-arith:
+    matches: mul-div
+    not:
+      inside:
+        stopBy:
+          not:
+            any:
+              - kind: parenthesized_expression
+              - matches: mul-div
+        matches: mul-div
+rule:
+  any:
+    # The two factors in one expression: `72.0 / 25.4`, `x * 72.0 / 25.4`.
+    - matches: top-level-arith
+      all:
+        - has: {stopBy: end, matches: seventy-two}
+        - has: {stopBy: end, matches: inch-mm}
+    # Scaling a point- or pixel-named value by 72: `size_pt / 72.0`.
+    - kind: binary_expression
+      has: {field: operator, regex: '^[*/]$'}
+      all:
+        - has: {field: right, matches: seventy-two}
+        - has:
+            field: left
+            regex: '(?i)(^|[^a-z])(dpi|pts?|points?|px|pixels?)([^a-z]|$)'
+  not:
+    matches: in-test-code
+ignores:
+  # Same set as no-length-factor-arith.yml; the reasons are there.
+  - crates/signex-types/src/measure.rs
+  - crates/signex-types/src/measure/**
+  - crates/signex-types/src/coord.rs
+  - crates/signex-types/src/format/units.rs
+  - crates/pcb-geom/src/units.rs
+  - '**/tests.rs'
+  - '**/tests_*.rs'
+  - '**/*_tests.rs'
+  - '**/tests/**'
+  - '**/*_tests/**'
+  - crates/signex-erc/src/waivers/violation/identity_guard.rs
+  - crates/signex-batch/src/testing.rs
+  - crates/signex-app/src/test_adapter/**
+  - crates/signex-app/src/test_gui/**
+  - crates/signex-app/src/app/images/tests_copy.rs
+  - crates/pcb-geom/src/route/test_board.rs

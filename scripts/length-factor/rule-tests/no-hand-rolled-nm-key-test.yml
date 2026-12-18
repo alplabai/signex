@@ -1,0 +1,25 @@
+id: no-hand-rolled-nm-key
+valid:
+  # The two false alarms the unnarrowed rule had: a per-mille share and an
+  # angle in micro-degrees.
+  - 'fn f(v: &[f64]) -> Vec<u16> { v.iter().map(|share| (share * 1000.0).round().clamp(0.0, 1000.0) as u16).collect() }'
+  - 'fn f(dx: f64, dy: f64) -> i64 { (dy.atan2(dx).to_degrees().rem_euclid(360.0) * 1.0e6).round() as i64 % 360_000_000 }'
+  - 'fn f(angle: f64) -> i64 { (angle * 1e6).round() as i64 }'
+  # A length kept as a float, and a product not cast to an integer.
+  - 'fn f(mm: f64) -> f64 { (mm * 1e6).round() }'
+  - 'fn f(mm: f64) -> f32 { (mm * 1e6) as f32 }'
+  # Test code.
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn t(mm: f64) -> i64 { (mm * 1e6).round() as i64 }
+    }
+invalid:
+  # The real shapes on trunk.
+  - 'fn f(mm: f64) -> i64 { (mm * 1e6).round() as i64 }'
+  - 'fn f() { let nm = |mm: f64| (mm * 1e6).round() as i64; }'
+  - 'fn f(p: Point) -> (i64, i64) { ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64) }'
+  # The factor on the left, other spellings, no round.
+  - 'fn f(len: f64) -> i64 { (1_000_000.0 * len) as i64 }'
+  - 'fn f(um: f64) -> i32 { (um * 1e3) as i32 }'
+  - 'fn f(c: Coord) -> i64 { (c.coord * 1.0e6).round() as i64 }'

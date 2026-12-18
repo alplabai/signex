@@ -1305,6 +1305,20 @@ jobs:
           ast-grep test --skip-snapshot-tests
           ast-grep scan --error
 
+      # Hand-written length factors (#4001 A5): `x / 25.4`, `72.0 / 25.4`
+      # must equal scripts/length-factor-baseline.txt site for site; the nm-key
+      # rule is printed only. Rules in scripts/length-factor/, counts and blind
+      # spots in docs/architecture/length-factors.md. Hard gate.
+      - name: Length-factor ratchet
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: |
+          ast-grep test -c scripts/length-factor/sgconfig.yml --skip-snapshot-tests
+          bash scripts/check_length_factors.sh
+
+      - name: Length-factor ratchet controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_length_factors.sh
+
       # Command ids may be added, never silently removed (#2447): every id in
       # scripts/catalog-ids.txt must still be a CommandMetadata row in the
       # catalog, and every catalog id must be listed. Hard gate.
