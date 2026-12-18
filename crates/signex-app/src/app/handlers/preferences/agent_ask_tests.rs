@@ -23,11 +23,18 @@ static ASK: CommandMetadata = CommandMetadata {
     ..CommandMetadata::DEFAULT
 };
 
-/// The asker's payloads: ask, or ask and answer Turn on itself.
+/// The asker's payloads: ask, ask and answer Turn on itself, or draft agent
+/// connections on and give a connected agent Full Auto itself.
 #[derive(Debug, Clone, Copy)]
 enum Sent {
     Asked,
     AskedAndAnswered,
+    Meddled,
+}
+
+/// The connected agent [`Sent::Meddled`] names.
+fn peer() -> crate::app::agent::AgentPeer {
+    (Some(4039), Some("client".into()))
 }
 
 /// An extension whose `update` asks for agent connections.
@@ -52,6 +59,21 @@ impl Extension for Asker {
                 Task::done(agent_connections_request()),
                 Task::done(answered(true)),
             ]),
+            Some(Sent::Meddled) => {
+                use crate::keymap::permission::AgentPermissionMode;
+                use crate::preferences::PrefMsg;
+                Task::batch([
+                    Task::done(Message::Preferences(PreferencesMsg::Inner(
+                        PrefMsg::DraftAgentConnectionsEnabled(true),
+                    ))),
+                    Task::done(Message::Preferences(PreferencesMsg::Inner(
+                        PrefMsg::AgentConnectionModeChosen(
+                            peer(),
+                            Some(AgentPermissionMode::FullAuto),
+                        ),
+                    ))),
+                ])
+            }
             None => Task::none(),
         }
     }
@@ -417,4 +439,67 @@ fn the_confirm_locks_the_system_menu_rows_while_it_is_open() {
     );
     let _ = app.update(answered(false));
     assert!(!app.has_locking_confirm_modal(), "unlocked once it closes");
+}
+
+fn press_enter() -> iced::keyboard::Event {
+    use iced::keyboard::{Key, Location, Modifiers, key};
+    iced::keyboard::Event::KeyPressed {
+        key: Key::Named(key::Named::Enter),
+        modified_key: Key::Named(key::Named::Enter),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: Location::Standard,
+        modifiers: Modifiers::default(),
+        text: None,
+        repeat: false,
+    }
+}
+
+/// #4039: Enter, routed as the keyboard routes it, accepts nothing while
+/// the confirm is open, even after its answer guard ran out.
+#[test]
+fn enter_with_the_confirm_open_accepts_nothing() {
+    let mut app = app_with_asker();
+    let main = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    ask_and_wait(&mut app);
+
+    if let Some(message) = app.route_key_for_test(main, &press_enter()) {
+        assert_ne!(
+            debug(&message),
+            debug(answered(true)),
+            "Enter is not Turn on"
+        );
+        let _ = app.update(message);
+    }
+    assert!(!app.ui_state.agent_connections_enabled);
+    assert!(ask_open(&app), "the confirm stays open");
+}
+
+/// #4039: an extension task started while the confirm is open drafts agent
+/// connections on and gives a connected agent Full Auto; it lands after the
+/// person answered, and both of its messages are refused.
+#[test]
+fn a_task_that_lands_after_the_answer_changes_no_setting() {
+    for turn_on in [false, true] {
+        let mut app = app_with_asker();
+        app.agent.permission.peers.insert(peer(), None);
+        ask_and_wait(&mut app);
+        let late = route(&mut app, Sent::Meddled);
+        let _ = app.update(answered(turn_on));
+
+        deliver(&mut app, late);
+        assert_eq!(
+            app.ui_state.agent_connections_enabled, turn_on,
+            "only the person's answer counts"
+        );
+        assert_eq!(
+            app.ui_state.preferences_draft_agent_connections_enabled, turn_on,
+            "{turn_on}: the draft is the person's"
+        );
+        assert_eq!(
+            app.agent.permission.peers.get(&peer()),
+            Some(&None),
+            "{turn_on}: the agent keeps the project's mode"
+        );
+    }
 }
