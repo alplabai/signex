@@ -389,6 +389,7 @@ jobs:
           cw=()
           [ "$RUNNER_OS" = Linux ] && cw=(--cell-worker)
           head_reuse=""
+          head_env=()
           if [ "$RUNNER_OS" = Linux ]; then
             base=HEAD^1
             if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
@@ -424,10 +425,15 @@ jobs:
             fi
             head_reuse="$facts/base.jsonl"
             echo "base=$base" >> "$GITHUB_OUTPUT"
+            # The head's names under the base's shell-own list too: the
+            # census lists the IO a path joining the list hides (#3999).
+            if git show "$base:scripts/io-census/shell-own.txt" > "$facts/base-shell-own.txt" 2>/dev/null; then
+              head_env=(IO_CENSUS_SHELL_OWN="$facts/base-shell-own.txt")
+            fi
           fi
           args=(-o "$facts/facts.jsonl" "${cw[@]}")
           if [ -z "$CACHE_HIT" ] && [ -n "$head_reuse" ]; then args+=(--reuse "$head_reuse"); fi
-          bash scripts/io-census/collect_facts.sh "${args[@]}"
+          env "${head_env[@]}" bash scripts/io-census/collect_facts.sh "${args[@]}"
 
       # The lint's own tests (UI test, config unit tests) and the collector
       # on a real nested workspace (scripts/io-census/test_collect_facts.sh).

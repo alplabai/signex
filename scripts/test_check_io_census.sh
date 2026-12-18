@@ -55,14 +55,15 @@ put() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; }
 # commit_base keeps the base's calls in .census-base-calls.
 # calls <tree> <rows>: set the tree's calls.
 calls() { printf '%s\n' "$2" > "$1/.census-calls"; }
-# facts_of <root> <calls file> <out> [shell-own list]: the facts
+# facts_of <root> <calls file> <out> [shell-own list [only]]: the facts
 # collect_facts.sh would write for <root>, with every run (each OS and the
 # cell worker) covered; with [shell-own list], the names under it join the
-# names under <root>'s own list (CI collects a base's facts so).
+# names under <root>'s own list (CI collects --no-growth facts so), or with
+# [only] replace them.
 facts_of() {
-  local key names
+  local key names=""
   key="$(IO_CENSUS_ROOT="$1" bash "$GATE" --tree-key 2>/dev/null)"
-  names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
+  [[ -n "${5:-}" ]] || names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
   if [[ -n "${4:-}" ]]; then
     names+=$'\n'"$(cd "$1" && IO_CENSUS_ROOT="$1" IO_CENSUS_SHELL_OWN="$4" bash "$GATE" --io-names 2>/dev/null || true)"
     names="$(printf '%s\n' "$names" | sort -u)"
@@ -90,18 +91,22 @@ gate() {
   shift
   for a in "$@"; do [[ "$prev" == --no-growth ]] && ref="$a"; prev="$a"; done
   if [[ -f "$t/.census-default-roles" ]]; then default_roles "$t"; fi
-  facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl"
+  local head_list=""
   if [[ -n "$ref" ]] && git -C "$t" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
     rm -rf "$t/.census-base-tree"
     mkdir "$t/.census-base-tree"
     # The files the census unpacks for its base run.
     (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --unpack-tree "$ref" "$t/.census-base-tree" >/dev/null 2>&1)
-    # The base's names under this tree's shell-own list, as CI collects
-    # them; BASE_OWN_NAMES=1: under the base's own list.
+    # The base's names under its own list and this tree's, as CI collects
+    # them; BASE_OWN_NAMES=1: under the base's own list only;
+    # BASE_HEAD_NAMES_ONLY=1: under this tree's list only.
     local list="$t/scripts/io-census/shell-own.txt"
     [[ -n "${BASE_OWN_NAMES:-}" ]] && list=""
-    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl" "$list"
+    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl" "$list" "${BASE_HEAD_NAMES_ONLY:-}"
+    # This tree's names under its own list and the base's, as CI collects them.
+    [[ -f "$t/.census-base-tree/scripts/io-census/shell-own.txt" ]] && head_list="$t/.census-base-tree/scripts/io-census/shell-own.txt"
   fi
+  facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl" "$head_list"
   # NO_BASE_FACTS=1: the base has no lint facts (as in PR CI, which lints
   # the head only).
   local base_facts="$t/.census-base-facts.jsonl"
@@ -383,6 +388,15 @@ case_one launch_macro_in_adapter 0 "$APP/io_ports/native.rs" 'fn f() { vec![rfd:
 said() {
   if ! grep -qF -- "$2" "$TMP/$1.out"; then
     echo "FAIL  $1 — output does not say: $2"
+    failures=$((failures + 1))
+  fi
+}
+# said_lines <case> <lines>: the case's output holds <lines>, in a row (grep
+# -F reads a multi-line pattern as one pattern per line).
+said_lines() {
+  if [[ "$(<"$TMP/$1.out")" != *"$2"* ]]; then
+    echo "FAIL  $1 — output does not say, in a row:"
+    printf '%s\n' "$2"
     failures=$((failures + 1))
   fi
 }
@@ -1243,25 +1257,66 @@ expect no_growth_scope_move_with_new_io_fails 1 "$t" --no-growth HEAD
 said no_growth_scope_move_with_new_io_fails 'signex-app file (2 on HEAD, 3 now)'
 said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs::save file (0 in the base, 1 now)'
 said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs:2  file'
-# A path that joins the list hides the base's IO there: the notice names
-# each joined path with the sites and counts it takes out, and the calls
-# into it from elsewhere.
-t="$(tree no_growth_scope_join_names_io)"
-put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+# A path that joins the list hides IO there: the notice names each joined
+# path with the sites and counts it takes out of the count, of the base and
+# of this change (new IO in it shows only there), and the calls into it from
+# elsewhere.
+# join_repo <name>: base with a counted $APP/io_ports/project.rs (one read)
+# that $APP/app.rs's g calls; the head lists project.rs as shell-own.
+join_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
 fn g() { load(); }'
-put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
-calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
-cp "$t/.census-calls" "$t/.census-base-calls"
-printf '%s\n' 'signex-app file 2' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
-git -C "$t" init -q
-git -C "$t" -c user.name=t -c user.email=t@t add -A
-git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
-printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' 'signex-app file 2' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$t"
+}
+t="$(join_repo no_growth_scope_join_names_io)"
 expect no_growth_scope_join_names_io 0 "$t" --no-growth HEAD
-said no_growth_scope_join_names_io "shell-own path joined: $APP/io_ports/project.rs takes 1 site(s) of HEAD out of the count (file 1):"
-said no_growth_scope_join_names_io "      $APP/io_ports/project.rs:1  load  file"
-said no_growth_scope_join_names_io 'calls into the joined paths from elsewhere, also out of the count (helper 1):'
-said no_growth_scope_join_names_io "      $APP/app.rs:2  g  helper"
+said_lines no_growth_scope_join_names_io "    shell-own path joined: $APP/io_ports/project.rs, out of the count:
+      of HEAD: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+      of this change: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+    calls into the joined paths from elsewhere, also out of the count:
+      of HEAD: 1 site(s) (helper 1):
+        $APP/app.rs:2  g  helper
+      of this change: 1 site(s) (helper 1):
+        $APP/app.rs:2  g  helper"
+# A joined file that gains IO in this change: the new site shows on this
+# change's side.
+t="$(join_repo no_growth_scope_join_new_io_named)"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect no_growth_scope_join_new_io_named 0 "$t" --no-growth HEAD
+said_lines no_growth_scope_join_new_io_named "      of HEAD: 1 site(s) (file 1):
+        $APP/io_ports/project.rs:1  load  file
+      of this change: 2 site(s) (file 2):
+        $APP/io_ports/project.rs:1  load  file
+        $APP/io_ports/project.rs:2  save  file"
+# A new IO file listed as shell-own in the same change: nothing of the base,
+# its IO on this change's side.
+t="$(repo no_growth_scope_join_new_file_named)"
+put "$t" "$APP/io_ports/foo.rs" 'pub fn save() { std::fs::write("p", ""); }'
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/foo.rs" >> "$t/scripts/io-census/shell-own.txt"
+expect no_growth_scope_join_new_file_named 0 "$t" --no-growth HEAD
+said_lines no_growth_scope_join_new_file_named "    shell-own path joined: $APP/io_ports/foo.rs, out of the count:
+      of HEAD: none
+      of this change: 1 site(s) (file 1):
+        $APP/io_ports/foo.rs:1  save  file"
+# Base facts without the names under the base's own list: the joined IO
+# cannot be listed, and the gate fails.
+t="$(join_repo no_growth_scope_join_unlisted_fails)"
+BASE_HEAD_NAMES_ONLY=1 expect no_growth_scope_join_unlisted_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_join_unlisted_fails 'the IO the joined shell-own paths take out of the count could not be listed'
+said no_growth_scope_join_unlisted_fails 'collected without these IO function names, so their calls are missing: load'
 # A path this change adds to the list need not exist on the base.
 t="$(repo no_growth_scope_new_path_passes)"
 put "$t" "$APP/io_ports/picker.rs" 'pub fn pick() {}'
