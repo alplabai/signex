@@ -34,7 +34,7 @@ impl Signex {
         rules: Option<PcbDefaults>,
         fab: Option<FabTemplate>,
     ) -> Task<Message> {
-        self.request_new_pcb_at(project, None, rules, fab)
+        request_new_pcb(self, project, rules, fab)
     }
 
     /// Add PCB (`new_pcb_document`, Projects ▸ Add New ▸ PCB) for `project`,
@@ -44,28 +44,7 @@ impl Signex {
     /// none, or whose board rules the dialog would not create, opens the
     /// dialog.
     pub(crate) fn add_pcb(&mut self, project: Option<ProjectId>) -> Task<Message> {
-        let kind = SetupKind::Pcb;
-        let Some(id) = project.or_else(|| self.project_in_view()) else {
-            return self.open_document_setup(kind, project);
-        };
-        let saved = self
-            .document_state
-            .project_by_id(id)
-            .is_some_and(|loaded| has_saved_setup(&loaded.data.project_defaults, kind));
-        if !saved {
-            return self.open_document_setup(kind, Some(id));
-        }
-        let Some(resolved) = self.resolved_project_setup(id) else {
-            return Task::none();
-        };
-        let setup = resolved.setup;
-        if !setup.pcb.problems().is_empty() {
-            return self.open_document_setup(kind, Some(id));
-        }
-        self.interaction_state.context_menu = None;
-        let users = &self.document_state.setup_profiles;
-        let summary = summary_line(&setup, kind, users, &self.ui_state.i18n).into_string();
-        self.request_new_pcb_checked(Some(id), None, Some(setup.pcb), setup.fab, Some(summary))
+        add_pcb(self, project)
     }
 
     /// [`Self::request_new_pcb`] at `asked` (the `name` operand, #2470) when
@@ -77,7 +56,7 @@ impl Signex {
         rules: Option<PcbDefaults>,
         fab: Option<FabTemplate>,
     ) -> Task<Message> {
-        self.request_new_pcb_checked(project, asked, rules, fab, None)
+        request_new_pcb_at(self, project, asked, rules, fab)
     }
 
     /// [`Self::request_new_pcb_at`]; `setup_summary` is Add PCB's, made from
@@ -90,41 +69,7 @@ impl Signex {
         fab: Option<FabTemplate>,
         setup_summary: Option<String>,
     ) -> Task<Message> {
-        let Some(project) = project.or_else(|| self.project_in_view()) else {
-            self.refuse_new_pcb(ids::NEW_PCB_NO_PROJECT.into());
-            return Task::none();
-        };
-        let Some(loaded) = self.document_state.project_by_id(project) else {
-            return Task::none();
-        };
-        let named = Self::project_board(loaded);
-        let path = named
-            .clone()
-            .or(asked)
-            .unwrap_or_else(|| new_board_path(&loaded.path));
-        if self.document_state.holds_pcb(&path) || self.is_board_opening(&path) {
-            self.refuse_new_pcb_taken(&path, named.is_some());
-            return Task::none();
-        }
-        let checked = path.clone();
-        Task::perform(
-            async move {
-                // ast-grep-ignore: no-raw-blocking-spawn (try_exists on this line is the IO; census edit rule)
-                tokio::task::spawn_blocking(move || checked.try_exists().map_err(|e| e.to_string()))
-                    .await
-                    .unwrap_or_else(|e| Err(e.to_string()))
-            },
-            move |exists| {
-                Message::from(UpdatePcbMsg::NewPcbPathChecked {
-                    project,
-                    path,
-                    exists,
-                    rules,
-                    fab,
-                    setup_summary,
-                })
-            },
-        )
+        request_new_pcb_checked(self, project, asked, rules, fab, setup_summary)
     }
 
     /// The path check landed: open the new board as an unsaved tab and name
@@ -140,16 +85,7 @@ impl Signex {
         fab: Option<FabTemplate>,
         setup_summary: Option<String>,
     ) -> Task<Message> {
-        if !self.make_new_pcb(project, path.clone(), exists, rules, fab) {
-            return Task::none();
-        }
-        let Some(setup) = setup_summary else {
-            return Task::none();
-        };
-        let text = Translatable::new(ids::NEW_PCB_CREATED_FROM_SETUP)
-            .arg("board", file_name(&path))
-            .arg("setup", setup);
-        self.show_link_toast(text, ToastOpens::ProjectRules(project))
+        new_pcb_path_checked(self, project, path, exists, rules, fab, setup_summary)
     }
 
     /// [`Self::new_pcb_path_checked`] without the toast: whether the board
@@ -248,43 +184,165 @@ impl Signex {
     /// A tab for a board that is not on disk yet: dirty from the start, its
     /// history unknown to any file. Whether the tab opened.
     fn open_new_pcb_tab(&mut self, path: PathBuf, board: PcbBoard) -> bool {
-        self.park_active_schematic_session();
-        let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
-        let revision = self.document_state.stamp_pcb_revision(&path);
-        let pushed = self.document_state.push_pcb_tab(
-            file_name(&path),
-            path.clone(),
-            project_id,
-            BoardEngine::unsaved(board, revision),
-        );
-        // The caller refused a path already open; a board that slips through
-        // is kept and the new one is refused the same way (#2971).
-        if pushed.is_err() {
-            self.refuse_new_pcb_taken(&path, false);
-            return false;
-        }
-        self.document_state.active_tab = self.document_state.tabs.len() - 1;
-        self.apply_loaded_pcb_document(true, true);
-        self.document_state.mark_document_dirty(&path);
-        self.reconcile_document_ids();
-        true
+        open_new_pcb_tab(self, path, board)
     }
 
     /// `path` is open or on disk: the project's board (`named`) or a file
     /// in the way of a new one.
     pub(crate) fn refuse_new_pcb_taken(&mut self, path: &Path, named: bool) {
-        let why = if named {
-            Translatable::new(ids::NEW_PCB_HAS_BOARD).arg("board", file_name(path))
-        } else {
-            Translatable::new(ids::NEW_PCB_EXISTS).arg("file", file_name(path))
-        };
-        self.refuse_new_pcb(why);
+        refuse_new_pcb_taken(self, path, named)
     }
 
     pub(crate) fn refuse_new_pcb(&mut self, why: Translatable) {
-        crate::diagnostics::log_warning(why.render_en_us());
-        self.document_view.error_notice = Some(ErrorNotice::new(ids::NEW_PCB_TITLE, why));
+        refuse_new_pcb(self, why)
     }
+}
+
+fn request_new_pcb(
+    app: &mut Signex,
+    project: Option<ProjectId>,
+    rules: Option<PcbDefaults>,
+    fab: Option<FabTemplate>,
+) -> Task<Message> {
+    app.request_new_pcb_at(project, None, rules, fab)
+}
+
+fn add_pcb(app: &mut Signex, project: Option<ProjectId>) -> Task<Message> {
+    let kind = SetupKind::Pcb;
+    let Some(id) = project.or_else(|| app.project_in_view()) else {
+        return app.open_document_setup(kind, project);
+    };
+    let saved = app
+        .document_state
+        .project_by_id(id)
+        .is_some_and(|loaded| has_saved_setup(&loaded.data.project_defaults, kind));
+    if !saved {
+        return app.open_document_setup(kind, Some(id));
+    }
+    let Some(resolved) = app.resolved_project_setup(id) else {
+        return Task::none();
+    };
+    let setup = resolved.setup;
+    if !setup.pcb.problems().is_empty() {
+        return app.open_document_setup(kind, Some(id));
+    }
+    app.interaction_state.context_menu = None;
+    let users = &app.document_state.setup_profiles;
+    let summary = summary_line(&setup, kind, users, &app.ui_state.i18n).into_string();
+    app.request_new_pcb_checked(Some(id), None, Some(setup.pcb), setup.fab, Some(summary))
+}
+
+fn request_new_pcb_at(
+    app: &mut Signex,
+    project: Option<ProjectId>,
+    asked: Option<PathBuf>,
+    rules: Option<PcbDefaults>,
+    fab: Option<FabTemplate>,
+) -> Task<Message> {
+    app.request_new_pcb_checked(project, asked, rules, fab, None)
+}
+
+fn request_new_pcb_checked(
+    app: &mut Signex,
+    project: Option<ProjectId>,
+    asked: Option<PathBuf>,
+    rules: Option<PcbDefaults>,
+    fab: Option<FabTemplate>,
+    setup_summary: Option<String>,
+) -> Task<Message> {
+    let Some(project) = project.or_else(|| app.project_in_view()) else {
+        app.refuse_new_pcb(ids::NEW_PCB_NO_PROJECT.into());
+        return Task::none();
+    };
+    let Some(loaded) = app.document_state.project_by_id(project) else {
+        return Task::none();
+    };
+    let named = Signex::project_board(loaded);
+    let path = named
+        .clone()
+        .or(asked)
+        .unwrap_or_else(|| new_board_path(&loaded.path));
+    if app.document_state.holds_pcb(&path) || app.is_board_opening(&path) {
+        app.refuse_new_pcb_taken(&path, named.is_some());
+        return Task::none();
+    }
+    let checked = path.clone();
+    Task::perform(
+        async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (try_exists on this line is the IO; census edit rule)
+            tokio::task::spawn_blocking(move || checked.try_exists().map_err(|e| e.to_string()))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+        },
+        move |exists| {
+            Message::from(UpdatePcbMsg::NewPcbPathChecked {
+                project,
+                path,
+                exists,
+                rules,
+                fab,
+                setup_summary,
+            })
+        },
+    )
+}
+
+fn new_pcb_path_checked(
+    app: &mut Signex,
+    project: ProjectId,
+    path: PathBuf,
+    exists: Result<bool, String>,
+    rules: Option<PcbDefaults>,
+    fab: Option<FabTemplate>,
+    setup_summary: Option<String>,
+) -> Task<Message> {
+    if !app.make_new_pcb(project, path.clone(), exists, rules, fab) {
+        return Task::none();
+    }
+    let Some(setup) = setup_summary else {
+        return Task::none();
+    };
+    let text = Translatable::new(ids::NEW_PCB_CREATED_FROM_SETUP)
+        .arg("board", file_name(&path))
+        .arg("setup", setup);
+    app.show_link_toast(text, ToastOpens::ProjectRules(project))
+}
+
+fn open_new_pcb_tab(app: &mut Signex, path: PathBuf, board: PcbBoard) -> bool {
+    app.park_active_schematic_session();
+    let project_id = app.document_state.project_for_path(&path).map(|p| p.id);
+    let revision = app.document_state.stamp_pcb_revision(&path);
+    let pushed = app.document_state.push_pcb_tab(
+        file_name(&path),
+        path.clone(),
+        project_id,
+        BoardEngine::unsaved(board, revision),
+    );
+    // The caller refused a path already open; a board that slips through
+    // is kept and the new one is refused the same way (#2971).
+    if pushed.is_err() {
+        app.refuse_new_pcb_taken(&path, false);
+        return false;
+    }
+    app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    app.apply_loaded_pcb_document(true, true);
+    app.document_state.mark_document_dirty(&path);
+    app.reconcile_document_ids();
+    true
+}
+
+fn refuse_new_pcb_taken(app: &mut Signex, path: &Path, named: bool) {
+    let why = if named {
+        Translatable::new(ids::NEW_PCB_HAS_BOARD).arg("board", file_name(path))
+    } else {
+        Translatable::new(ids::NEW_PCB_EXISTS).arg("file", file_name(path))
+    };
+    app.refuse_new_pcb(why);
+}
+
+fn refuse_new_pcb(app: &mut Signex, why: Translatable) {
+    crate::diagnostics::log_warning(why.render_en_us());
+    app.document_view.error_notice = Some(ErrorNotice::new(ids::NEW_PCB_TITLE, why));
 }
 
 /// `<project folder>/<project name>.snxpcb`.

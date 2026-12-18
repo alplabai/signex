@@ -230,24 +230,7 @@ impl Signex {
         path: &Path,
         msg: &FootprintEditorMsg,
     ) -> Option<EditorEditProbe> {
-        if !self.records_replay_input() || self.ui_state.command_replay.panel_edit_running {
-            return None;
-        }
-        let (row, family, needs_selection) = footprint_edit(msg)?;
-        let editor = self.document_state.footprint_editors.get(path)?;
-        let targets = footprint_targets(editor);
-        if needs_selection && targets.is_empty() {
-            return None;
-        }
-        Some(EditorEditProbe {
-            history: (
-                editor.draft.history.position() as u64,
-                editor.draft.history.undo_len(),
-            ),
-            input: footprint_input(path, editor, targets, msg)?,
-            family,
-            row,
-        })
+        probe_footprint_edit(self, path, msg)
     }
 
     /// Read what `msg` would record, before it runs on the symbol editor at
@@ -257,103 +240,18 @@ impl Signex {
         path: &Path,
         msg: &SymbolEditorMsg,
     ) -> Option<EditorEditProbe> {
-        if !self.records_replay_input() || self.ui_state.command_replay.panel_edit_running {
-            return None;
-        }
-        if let SymbolEditorMsg::MoveSelected { x, y } = msg {
-            self.ui_state.command_replay.symbol_drag = Some((path.to_path_buf(), *x, *y));
-            return None;
-        }
-        let (row, family, needs_selection) = symbol_edit(msg)?;
-        let drag = match msg {
-            SymbolEditorMsg::DragCommit => self
-                .ui_state
-                .command_replay
-                .symbol_drag
-                .take()
-                .filter(|(of, _, _)| of == path),
-            _ => None,
-        };
-        if matches!(msg, SymbolEditorMsg::DragCommit) && drag.is_none() {
-            return None;
-        }
-        let editor = self.document_state.symbol_editors.get(path)?;
-        if needs_selection && editor.gui.selected.is_none() {
-            return None;
-        }
-        let mut messages = Vec::new();
-        if let Some((_, x, y)) = drag {
-            messages.push(PrimitiveEdit::Symbol(SymbolEditorMsg::MoveSelected {
-                x,
-                y,
-            }));
-        }
-        // A Move Selection By replays as the dialog typed and confirmed.
-        if let (SymbolEditorMsg::MoveBy(MoveByEvent::Confirmed), Some(modal)) =
-            (msg, editor.gui.move_by.as_ref())
-        {
-            messages.extend(
-                [
-                    SymbolEditorMsg::MoveByOpen,
-                    SymbolEditorMsg::MoveBy(MoveByEvent::XEdited(modal.dx_buf.clone())),
-                    SymbolEditorMsg::MoveBy(MoveByEvent::YEdited(modal.dy_buf.clone())),
-                ]
-                .map(PrimitiveEdit::Symbol),
-            );
-        }
-        messages.push(PrimitiveEdit::Symbol(msg.clone()));
-        Some(EditorEditProbe {
-            history: (editor.draft.history_generation, 0),
-            input: ReplayInput::Editor {
-                path: path.to_path_buf(),
-                targets: symbol_targets(editor),
-                messages,
-            },
-            family,
-            row,
-        })
+        probe_symbol_edit(self, path, msg)
     }
 
     /// The message ran: when it made an undo step, record it. A later tick
     /// of a drag joins the row of its first.
     pub(crate) fn finish_editor_edit(&mut self, path: &Path, probe: Option<EditorEditProbe>) {
-        let Some(probe) = probe else {
-            return;
-        };
-        if probe.input.is_drag_tick() && self.continue_drag_row(path, probe.row, &probe.input) {
-            return;
-        }
-        let now = self.editor_history(path);
-        if now.is_none() || now == Some(probe.history) {
-            return;
-        }
-        self.note_finished_edit(
-            path.to_path_buf(),
-            probe.family,
-            Some(probe.row),
-            probe.input,
-        );
+        finish_editor_edit(self, path, probe)
     }
 
     /// `tick` continues the drag of the newest row: that row takes it.
     fn continue_drag_row(&mut self, path: &Path, row: &str, tick: &ReplayInput) -> bool {
-        let book = &self.ui_state.command_replay;
-        let Some((seq, at)) = book.last_gesture else {
-            return false;
-        };
-        let newest = self.ui_state.command_log.log.rows().next_back();
-        let is_newest = newest.is_some_and(|new| {
-            new.seq == seq && new.command == row && new.document.as_deref() == Some(path)
-        });
-        if !is_newest || at.elapsed() >= DRAG_RUN {
-            return false;
-        }
-        let Some(joined) = book.input_of(seq).and_then(|i| i.drag_continued_by(tick)) else {
-            return false;
-        };
-        self.ui_state.command_replay.last_gesture = Some((seq, Instant::now()));
-        self.set_replay_input(seq, joined);
-        true
+        continue_drag_row(self, path, row, tick)
     }
 
     /// The targets no longer in the editor at `path`; `None` when it is not
@@ -363,40 +261,7 @@ impl Signex {
         path: &Path,
         targets: &EditorTargets,
     ) -> Option<Vec<String>> {
-        match targets {
-            EditorTargets::Footprint {
-                footprint,
-                pads,
-                silk,
-                sketch,
-                sketch_secondary,
-                sketch_extra,
-                ..
-            } => {
-                let editor = self.document_state.footprint_editors.get(path)?;
-                let same = editor.draft.active_idx == *footprint;
-                let mut gone = gone_pads(editor, same, pads);
-                let shape = editor.primitive();
-                if let Some((index, count)) = silk
-                    && (!same || shape.silk_f.len() != *count)
-                {
-                    gone.push(format!("Silk {index}"));
-                }
-                let ids = sketch.iter().chain(sketch_secondary).chain(sketch_extra);
-                gone.extend(gone_sketch_entities(editor, same, ids));
-                Some(gone)
-            }
-            EditorTargets::Symbol {
-                symbol,
-                pins,
-                graphics,
-                ..
-            } => {
-                let editor = self.document_state.symbol_editors.get(path)?;
-                let same = editor.draft.active_idx == *symbol;
-                Some(gone_symbol_items(editor, same, pins, graphics))
-            }
-        }
+        missing_editor_targets(self, path, targets)
     }
 
     /// Run `messages` on the recorded selection; the person's comes back.
@@ -406,40 +271,11 @@ impl Signex {
         targets: &EditorTargets,
         messages: &[PrimitiveEdit],
     ) -> (CommandOutcome, Task<Message>) {
-        let before = self.editor_history(path);
-        let Some(held) = self.put_editor_targets(path, targets) else {
-            return (refused(no_change()), Task::none());
-        };
-        let tasks: Vec<Task<Message>> = messages
-            .iter()
-            .cloned()
-            .map(|message| self.handle_primitive_editor_event(path.to_path_buf(), message))
-            .collect();
-        self.give_back_editor_selection(path, held);
-        self.refresh_panel_ctx();
-        let outcome = if self.editor_history(path) == before {
-            refused(no_change())
-        } else {
-            CommandOutcome::Ran
-        };
-        (outcome, Task::batch(tasks))
+        run_editor_input(self, path, targets, messages)
     }
 
     pub(super) fn editor_history(&self, path: &Path) -> Option<(u64, usize)> {
-        let docs = &self.document_state;
-        docs.footprint_editors
-            .get(path)
-            .map(|e| {
-                (
-                    e.draft.history.position() as u64,
-                    e.draft.history.undo_len(),
-                )
-            })
-            .or_else(|| {
-                docs.symbol_editors
-                    .get(path)
-                    .map(|e| (e.draft.history_generation, 0))
-            })
+        editor_history(self, path)
     }
 
     pub(super) fn put_editor_targets(
@@ -447,94 +283,315 @@ impl Signex {
         path: &Path,
         targets: &EditorTargets,
     ) -> Option<HeldEditor> {
-        match targets {
-            EditorTargets::Footprint {
-                primary,
-                extra,
-                silk,
-                sketch,
-                sketch_secondary,
-                sketch_extra,
-                ..
-            } => {
-                let editor = self.document_state.footprint_editors.get_mut(path)?;
-                let (state, pads) = (&mut editor.gui.state, &editor.draft.content.pads);
-                let held = HeldEditor::Footprint {
-                    primary: state.selected_pad,
-                    primary_number: state.selected_pad.and_then(|i| pad_number(pads, i)),
-                    extra: state
-                        .selected_pads_extra
-                        .iter()
-                        .filter_map(|&i| Some((i, pad_number(pads, i)?)))
-                        .collect(),
-                    silk: state.selected_silk_f,
-                    sketch: state.selected_sketch,
-                    sketch_secondary: state.selected_sketch_secondary,
-                    sketch_extra: state.selected_sketch_extra.clone(),
-                };
-                state.selected_pad = *primary;
-                state.selected_pads_extra = extra.clone();
-                state.selected_silk_f = silk.map(|(index, _)| index);
-                state.selected_sketch = *sketch;
-                state.selected_sketch_secondary = *sketch_secondary;
-                state.selected_sketch_extra = sketch_extra.clone();
-                Some(held)
-            }
-            EditorTargets::Symbol { selection, .. } => {
-                let editor = self.document_state.symbol_editors.get_mut(path)?;
-                let held = HeldEditor::Symbol {
-                    selection: editor.gui.selected.clone(),
-                    pins: editor.primitive().pins.len(),
-                    graphics: editor.primitive().graphics.len(),
-                };
-                editor.gui.selected = selection.clone();
-                Some(held)
-            }
-        }
+        put_editor_targets(self, path, targets)
     }
 
     /// Put the person's selection back. Pads are found again by number, as
     /// a delete shifts indices; a symbol selection is dropped if the replay
     /// changed the number of pins or graphics its indices count in.
     pub(super) fn give_back_editor_selection(&mut self, path: &Path, held: HeldEditor) {
-        match held {
-            HeldEditor::Footprint {
-                primary,
-                primary_number,
-                extra,
-                silk,
-                sketch,
-                sketch_secondary,
-                sketch_extra,
-            } => {
-                let Some(editor) = self.document_state.footprint_editors.get_mut(path) else {
-                    return;
-                };
-                let state = &mut editor.gui.state;
-                state.selected_pad = primary
-                    .zip(primary_number)
-                    .and_then(|(i, number)| find_pad(&editor.draft.content.pads, i, &number));
-                state.selected_pads_extra = extra
+        give_back_editor_selection(self, path, held)
+    }
+}
+
+fn probe_footprint_edit(
+    app: &Signex,
+    path: &Path,
+    msg: &FootprintEditorMsg,
+) -> Option<EditorEditProbe> {
+    if !app.records_replay_input() || app.ui_state.command_replay.panel_edit_running {
+        return None;
+    }
+    let (row, family, needs_selection) = footprint_edit(msg)?;
+    let editor = app.document_state.footprint_editors.get(path)?;
+    let targets = footprint_targets(editor);
+    if needs_selection && targets.is_empty() {
+        return None;
+    }
+    Some(EditorEditProbe {
+        history: (
+            editor.draft.history.position() as u64,
+            editor.draft.history.undo_len(),
+        ),
+        input: footprint_input(path, editor, targets, msg)?,
+        family,
+        row,
+    })
+}
+
+fn probe_symbol_edit(
+    app: &mut Signex,
+    path: &Path,
+    msg: &SymbolEditorMsg,
+) -> Option<EditorEditProbe> {
+    if !app.records_replay_input() || app.ui_state.command_replay.panel_edit_running {
+        return None;
+    }
+    if let SymbolEditorMsg::MoveSelected { x, y } = msg {
+        app.ui_state.command_replay.symbol_drag = Some((path.to_path_buf(), *x, *y));
+        return None;
+    }
+    let (row, family, needs_selection) = symbol_edit(msg)?;
+    let drag = match msg {
+        SymbolEditorMsg::DragCommit => app
+            .ui_state
+            .command_replay
+            .symbol_drag
+            .take()
+            .filter(|(of, _, _)| of == path),
+        _ => None,
+    };
+    if matches!(msg, SymbolEditorMsg::DragCommit) && drag.is_none() {
+        return None;
+    }
+    let editor = app.document_state.symbol_editors.get(path)?;
+    if needs_selection && editor.gui.selected.is_none() {
+        return None;
+    }
+    let mut messages = Vec::new();
+    if let Some((_, x, y)) = drag {
+        messages.push(PrimitiveEdit::Symbol(SymbolEditorMsg::MoveSelected {
+            x,
+            y,
+        }));
+    }
+    // A Move Selection By replays as the dialog typed and confirmed.
+    if let (SymbolEditorMsg::MoveBy(MoveByEvent::Confirmed), Some(modal)) =
+        (msg, editor.gui.move_by.as_ref())
+    {
+        messages.extend(
+            [
+                SymbolEditorMsg::MoveByOpen,
+                SymbolEditorMsg::MoveBy(MoveByEvent::XEdited(modal.dx_buf.clone())),
+                SymbolEditorMsg::MoveBy(MoveByEvent::YEdited(modal.dy_buf.clone())),
+            ]
+            .map(PrimitiveEdit::Symbol),
+        );
+    }
+    messages.push(PrimitiveEdit::Symbol(msg.clone()));
+    Some(EditorEditProbe {
+        history: (editor.draft.history_generation, 0),
+        input: ReplayInput::Editor {
+            path: path.to_path_buf(),
+            targets: symbol_targets(editor),
+            messages,
+        },
+        family,
+        row,
+    })
+}
+
+fn finish_editor_edit(app: &mut Signex, path: &Path, probe: Option<EditorEditProbe>) {
+    let Some(probe) = probe else {
+        return;
+    };
+    if probe.input.is_drag_tick() && app.continue_drag_row(path, probe.row, &probe.input) {
+        return;
+    }
+    let now = app.editor_history(path);
+    if now.is_none() || now == Some(probe.history) {
+        return;
+    }
+    app.note_finished_edit(
+        path.to_path_buf(),
+        probe.family,
+        Some(probe.row),
+        probe.input,
+    );
+}
+
+fn continue_drag_row(app: &mut Signex, path: &Path, row: &str, tick: &ReplayInput) -> bool {
+    let book = &app.ui_state.command_replay;
+    let Some((seq, at)) = book.last_gesture else {
+        return false;
+    };
+    let newest = app.ui_state.command_log.log.rows().next_back();
+    let is_newest = newest.is_some_and(|new| {
+        new.seq == seq && new.command == row && new.document.as_deref() == Some(path)
+    });
+    if !is_newest || at.elapsed() >= DRAG_RUN {
+        return false;
+    }
+    let Some(joined) = book.input_of(seq).and_then(|i| i.drag_continued_by(tick)) else {
+        return false;
+    };
+    app.ui_state.command_replay.last_gesture = Some((seq, Instant::now()));
+    app.set_replay_input(seq, joined);
+    true
+}
+
+fn missing_editor_targets(
+    app: &Signex,
+    path: &Path,
+    targets: &EditorTargets,
+) -> Option<Vec<String>> {
+    match targets {
+        EditorTargets::Footprint {
+            footprint,
+            pads,
+            silk,
+            sketch,
+            sketch_secondary,
+            sketch_extra,
+            ..
+        } => {
+            let editor = app.document_state.footprint_editors.get(path)?;
+            let same = editor.draft.active_idx == *footprint;
+            let mut gone = gone_pads(editor, same, pads);
+            let shape = editor.primitive();
+            if let Some((index, count)) = silk
+                && (!same || shape.silk_f.len() != *count)
+            {
+                gone.push(format!("Silk {index}"));
+            }
+            let ids = sketch.iter().chain(sketch_secondary).chain(sketch_extra);
+            gone.extend(gone_sketch_entities(editor, same, ids));
+            Some(gone)
+        }
+        EditorTargets::Symbol {
+            symbol,
+            pins,
+            graphics,
+            ..
+        } => {
+            let editor = app.document_state.symbol_editors.get(path)?;
+            let same = editor.draft.active_idx == *symbol;
+            Some(gone_symbol_items(editor, same, pins, graphics))
+        }
+    }
+}
+
+fn run_editor_input(
+    app: &mut Signex,
+    path: &Path,
+    targets: &EditorTargets,
+    messages: &[PrimitiveEdit],
+) -> (CommandOutcome, Task<Message>) {
+    let before = app.editor_history(path);
+    let Some(held) = app.put_editor_targets(path, targets) else {
+        return (refused(no_change()), Task::none());
+    };
+    let tasks: Vec<Task<Message>> = messages
+        .iter()
+        .cloned()
+        .map(|message| app.handle_primitive_editor_event(path.to_path_buf(), message))
+        .collect();
+    app.give_back_editor_selection(path, held);
+    app.refresh_panel_ctx();
+    let outcome = if app.editor_history(path) == before {
+        refused(no_change())
+    } else {
+        CommandOutcome::Ran
+    };
+    (outcome, Task::batch(tasks))
+}
+
+fn editor_history(app: &Signex, path: &Path) -> Option<(u64, usize)> {
+    let docs = &app.document_state;
+    docs.footprint_editors
+        .get(path)
+        .map(|e| {
+            (
+                e.draft.history.position() as u64,
+                e.draft.history.undo_len(),
+            )
+        })
+        .or_else(|| {
+            docs.symbol_editors
+                .get(path)
+                .map(|e| (e.draft.history_generation, 0))
+        })
+}
+
+fn put_editor_targets(
+    app: &mut Signex,
+    path: &Path,
+    targets: &EditorTargets,
+) -> Option<HeldEditor> {
+    match targets {
+        EditorTargets::Footprint {
+            primary,
+            extra,
+            silk,
+            sketch,
+            sketch_secondary,
+            sketch_extra,
+            ..
+        } => {
+            let editor = app.document_state.footprint_editors.get_mut(path)?;
+            let (state, pads) = (&mut editor.gui.state, &editor.draft.content.pads);
+            let held = HeldEditor::Footprint {
+                primary: state.selected_pad,
+                primary_number: state.selected_pad.and_then(|i| pad_number(pads, i)),
+                extra: state
+                    .selected_pads_extra
                     .iter()
-                    .filter_map(|(i, number)| find_pad(&editor.draft.content.pads, *i, number))
-                    .collect();
-                state.selected_silk_f = silk;
-                state.selected_sketch = sketch;
-                state.selected_sketch_secondary = sketch_secondary;
-                state.selected_sketch_extra = sketch_extra;
-            }
-            HeldEditor::Symbol {
-                selection,
-                pins,
-                graphics,
-            } => {
-                let Some(editor) = self.document_state.symbol_editors.get_mut(path) else {
-                    return;
-                };
-                let same = editor.primitive().pins.len() == pins
-                    && editor.primitive().graphics.len() == graphics;
-                editor.gui.selected = selection.filter(|_| same);
-            }
+                    .filter_map(|&i| Some((i, pad_number(pads, i)?)))
+                    .collect(),
+                silk: state.selected_silk_f,
+                sketch: state.selected_sketch,
+                sketch_secondary: state.selected_sketch_secondary,
+                sketch_extra: state.selected_sketch_extra.clone(),
+            };
+            state.selected_pad = *primary;
+            state.selected_pads_extra = extra.clone();
+            state.selected_silk_f = silk.map(|(index, _)| index);
+            state.selected_sketch = *sketch;
+            state.selected_sketch_secondary = *sketch_secondary;
+            state.selected_sketch_extra = sketch_extra.clone();
+            Some(held)
+        }
+        EditorTargets::Symbol { selection, .. } => {
+            let editor = app.document_state.symbol_editors.get_mut(path)?;
+            let held = HeldEditor::Symbol {
+                selection: editor.gui.selected.clone(),
+                pins: editor.primitive().pins.len(),
+                graphics: editor.primitive().graphics.len(),
+            };
+            editor.gui.selected = selection.clone();
+            Some(held)
+        }
+    }
+}
+
+fn give_back_editor_selection(app: &mut Signex, path: &Path, held: HeldEditor) {
+    match held {
+        HeldEditor::Footprint {
+            primary,
+            primary_number,
+            extra,
+            silk,
+            sketch,
+            sketch_secondary,
+            sketch_extra,
+        } => {
+            let Some(editor) = app.document_state.footprint_editors.get_mut(path) else {
+                return;
+            };
+            let state = &mut editor.gui.state;
+            state.selected_pad = primary
+                .zip(primary_number)
+                .and_then(|(i, number)| find_pad(&editor.draft.content.pads, i, &number));
+            state.selected_pads_extra = extra
+                .iter()
+                .filter_map(|(i, number)| find_pad(&editor.draft.content.pads, *i, number))
+                .collect();
+            state.selected_silk_f = silk;
+            state.selected_sketch = sketch;
+            state.selected_sketch_secondary = sketch_secondary;
+            state.selected_sketch_extra = sketch_extra;
+        }
+        HeldEditor::Symbol {
+            selection,
+            pins,
+            graphics,
+        } => {
+            let Some(editor) = app.document_state.symbol_editors.get_mut(path) else {
+                return;
+            };
+            let same = editor.primitive().pins.len() == pins
+                && editor.primitive().graphics.len() == graphics;
+            editor.gui.selected = selection.filter(|_| same);
         }
     }
 }

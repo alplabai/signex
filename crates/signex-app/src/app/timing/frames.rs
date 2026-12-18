@@ -49,36 +49,40 @@ impl Signex {
     /// project's text size, and give the canvases of a sheet that moved a
     /// new snapshot.
     pub(super) fn sync_timing_frames(&mut self) {
-        let cache = &mut self.ui_state.timing.frames;
-        let mut in_use = HashSet::new();
-        let mut moved: Vec<(PathBuf, f64)> = Vec::new();
-        for (path, engine) in &self.document_state.engines {
-            let text_mm = (self.document_state.schematic_defaults_for(path)).placed_text_mm();
-            let mut stale = false;
-            for diagram in engine.document().timing_diagrams() {
-                let (key, frame) = cache.frame(diagram, text_mm);
-                in_use.insert(key);
-                stale |= frame.map(f64::to_bits) != diagram.size_mm.map(f64::to_bits);
-            }
-            if stale {
-                moved.push((path.clone(), text_mm));
-            }
+        sync_timing_frames(self)
+    }
+}
+
+fn sync_timing_frames(app: &mut Signex) {
+    let cache = &mut app.ui_state.timing.frames;
+    let mut in_use = HashSet::new();
+    let mut moved: Vec<(PathBuf, f64)> = Vec::new();
+    for (path, engine) in &app.document_state.engines {
+        let text_mm = (app.document_state.schematic_defaults_for(path)).placed_text_mm();
+        let mut stale = false;
+        for diagram in engine.document().timing_diagrams() {
+            let (key, frame) = cache.frame(diagram, text_mm);
+            in_use.insert(key);
+            stale |= frame.map(f64::to_bits) != diagram.size_mm.map(f64::to_bits);
         }
-        cache.0.retain(|key, _| in_use.contains(key));
-        let mut restamped = false;
-        for (path, text_mm) in moved {
-            let cache = &mut self.ui_state.timing.frames;
-            let refreshed = self
-                .document_state
-                .refresh_timing_frames(&path, |d| cache.frame(d, text_mm).1);
-            if let Some(stamp) = refreshed {
-                let shown = self.document_state.active_path.as_deref() == Some(path.as_path());
-                self.restamp_slots_from_engine(&path, shown, stamp);
-                restamped = true;
-            }
+        if stale {
+            moved.push((path.clone(), text_mm));
         }
-        if restamped {
-            self.repaint_timing();
+    }
+    cache.0.retain(|key, _| in_use.contains(key));
+    let mut restamped = false;
+    for (path, text_mm) in moved {
+        let cache = &mut app.ui_state.timing.frames;
+        let refreshed = app
+            .document_state
+            .refresh_timing_frames(&path, |d| cache.frame(d, text_mm).1);
+        if let Some(stamp) = refreshed {
+            let shown = app.document_state.active_path.as_deref() == Some(path.as_path());
+            app.restamp_slots_from_engine(&path, shown, stamp);
+            restamped = true;
         }
+    }
+    if restamped {
+        app.repaint_timing();
     }
 }

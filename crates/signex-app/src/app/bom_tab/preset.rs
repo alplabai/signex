@@ -52,43 +52,47 @@ impl Signex {
     /// template. The file text is made now, so the file holds the columns of
     /// this moment.
     pub(super) fn save_bom_column_preset(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        tab.menu = None;
-        let columns = preset_columns(&tab.shown_columns());
-        let text = match encode_bom_template(&template_of_columns(&columns)) {
-            Ok(text) => text,
-            Err(why) => {
-                crate::diagnostics::log_warning(self.ui_state.i18n.message_plain(
-                    ids::BOM_STUDIO_PRESET_NOT_SAVED,
-                    &[("why", why.to_string().into())],
-                ));
-                return Task::none();
-            }
-        };
-        let source = self.project_bom_source(id);
-        let i18n = &self.ui_state.i18n;
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::BOM_STUDIO_PRESET_TITLE)
-            .filter_in(i18n, ids::BOM_TEMPLATE_FILTER, &[PRESET_EXT])
-            .set_file_name(format!("{PRESET_NAME}.{PRESET_EXT}"));
-        let target = self.save_target(source.as_deref());
-        Task::perform(
-            async move { target.dialog(dialog).await.save_file().await },
-            move |path| {
-                Message::BomPreview(BomPreviewMsg::ColumnSet(
-                    BomColumnSetMsg::TemplateSavePicked {
-                        columns: columns.clone(),
-                        text: text.clone(),
-                        path,
-                    },
-                ))
-            },
-        )
+        save_bom_column_preset(self, id)
     }
+}
+
+fn save_bom_column_preset(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    tab.menu = None;
+    let columns = preset_columns(&tab.shown_columns());
+    let text = match encode_bom_template(&template_of_columns(&columns)) {
+        Ok(text) => text,
+        Err(why) => {
+            crate::diagnostics::log_warning(app.ui_state.i18n.message_plain(
+                ids::BOM_STUDIO_PRESET_NOT_SAVED,
+                &[("why", why.to_string().into())],
+            ));
+            return Task::none();
+        }
+    };
+    let source = app.project_bom_source(id);
+    let i18n = &app.ui_state.i18n;
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::BOM_STUDIO_PRESET_TITLE)
+        .filter_in(i18n, ids::BOM_TEMPLATE_FILTER, &[PRESET_EXT])
+        .set_file_name(format!("{PRESET_NAME}.{PRESET_EXT}"));
+    let target = app.save_target(source.as_deref());
+    Task::perform(
+        async move { target.dialog(dialog).await.save_file().await },
+        move |path| {
+            Message::BomPreview(BomPreviewMsg::ColumnSet(
+                BomColumnSetMsg::TemplateSavePicked {
+                    columns: columns.clone(),
+                    text: text.clone(),
+                    path,
+                },
+            ))
+        },
+    )
 }

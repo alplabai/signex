@@ -22,83 +22,23 @@ impl Signex {
     /// The sheet a picked image lands on: the active schematic, when it
     /// takes an edit. Says why not in the Messages panel.
     pub(super) fn image_target(&mut self) -> Option<PathBuf> {
-        if !self.has_active_schematic() {
-            crate::diagnostics::log_warning(
-                t!(self.ui_state.i18n, ids::IMAGES_NOT_ON_SHEET).into_string(),
-            );
-            return None;
-        }
-        if let Some(reason) = self.refuse_if_active_read_only() {
-            crate::diagnostics::log_warning(reason);
-            return None;
-        }
-        self.document_state.active_path.clone()
+        image_target(self)
     }
 
     /// Ask for the image file to place.
     pub(super) fn place_image_dialog(&mut self) -> Task<Message> {
-        if self.image_target().is_none() {
-            return Task::none();
-        }
-        let i18n = &self.ui_state.i18n;
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::IMAGES_DIALOG_TITLE)
-            .filter_in(i18n, ids::IMAGES_FILTER, IMAGE_EXTENSIONS)
-            .filter_in(i18n, ids::FILE_FILTER_ALL_FILES, &["*"]);
-        Task::perform(dialog.pick_file(), |path| {
-            ImagesMsg::FilePicked(path).into()
-        })
+        place_image_dialog(self)
     }
 
     /// The names, with their hashes, that picks not saved yet took under
     /// the images folder of `root`.
     pub(crate) fn pending_image_names(&self, root: &Path) -> Vec<(String, String)> {
-        self.document_state
-            .image_copies
-            .iter()
-            .filter(|copy| copy.root == root)
-            .filter_map(|copy| {
-                let name = copy.file.strip_prefix(IMAGE_ASSET_DIR)?.strip_prefix('/')?;
-                Some((name.to_string(), copy.hash.clone()))
-            })
-            .collect()
+        pending_image_names(self, root)
     }
 
     /// Read and check the picked file off the UI thread.
     pub(super) fn read_picked_file(&mut self, path: Option<PathBuf>) -> Task<Message> {
-        let Some(path) = path else {
-            return Task::none();
-        };
-        let Some(target) = self.image_target() else {
-            return Task::none();
-        };
-        let epoch = self.interaction_state.placement_epoch;
-        let root = self.image_root(&target);
-        let pending = self.pending_image_names(&root);
-        Task::perform(
-            async move {
-                let read_path = path.clone();
-                let read = crate::io_ports::worker::run_job(move || {
-                    super::read::read_picked_image(&read_path, &root, &pending).map(Arc::new)
-                })
-                .await
-                .unwrap_or_else(|error| Err(ImageReadError::Unreadable(error.to_string())));
-                (path, read)
-            },
-            move |(path, read)| {
-                ImagesMsg::FileRead {
-                    path,
-                    target,
-                    epoch,
-                    read,
-                }
-                .into()
-            },
-        )
+        read_picked_file(self, path)
     }
 
     /// The picked file was read: put the image on the cursor, or say why not.
@@ -111,44 +51,7 @@ impl Signex {
         epoch: u64,
         read: Result<Arc<PickedImage>, ImageReadError>,
     ) {
-        // Add image file… of the Place Image dialog: the file joins its list.
-        let picked_name = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        if self.dialog_took_pick(target, &read, picked_name) {
-            return;
-        }
-        let current = epoch == self.interaction_state.placement_epoch
-            && self.document_state.active_path.as_deref() == Some(target);
-        if !current {
-            crate::diagnostics::log_info(
-                t!(self.ui_state.i18n, ids::IMAGES_CANCELLED).into_string(),
-            );
-            return;
-        }
-        let placed = read
-            .map_err(|error| super::read_error_text(&self.ui_state.i18n, &error))
-            .and_then(|picked| {
-                let copied = self.image_fragment(&picked, None, target)?;
-                Ok((picked, copied))
-            });
-        match placed {
-            Ok((picked, copied)) => {
-                self.note_image_copy(&picked);
-                self.arm_fragment(copied, target);
-            }
-            Err(reason) => {
-                let file = path.file_name().map_or_else(
-                    || path.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                );
-                crate::diagnostics::log_warning(
-                    t!(self.ui_state.i18n, ids::IMAGES_REFUSED, "file" => file, "reason" => reason)
-                        .into_string(),
-                );
-            }
-        }
+        picked_file_read(self, path, target, epoch, read)
     }
 
     /// `picked` as cursor content for the sheet `target`: an image `width`
@@ -160,53 +63,187 @@ impl Signex {
         width: Option<f64>,
         target: &Path,
     ) -> Result<CopiedSelection, String> {
-        let natural = picked.facts.natural_size_mm();
-        let size = match width {
-            Some(width) => (width, width * natural.1 / natural.0),
-            None => {
-                let free = self
-                    .document_state
-                    .engines
-                    .get(target)
-                    .map_or(natural, |engine| free_area_mm(engine.document()));
-                first_size_mm(natural, free)
-            }
-        };
-        let mut image = SchImage::new(
-            uuid::Uuid::now_v7(),
-            Point::new(0.0, 0.0),
-            size,
-            picked.file.clone(),
-            picked.facts.hash.clone(),
-        );
-        image.source_px = Some([picked.facts.width_px, picked.facts.height_px]);
-        CopiedSelection::from_drawings(
-            vec![SchDrawing::Image(image)],
-            self.fragment_grid_mm(),
-            &mut crate::app::engine_ids::app_ids(),
-        )
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| picked.file.clone())
+        image_fragment(self, picked, width, target)
     }
 
     /// Remember that saving any sheet that places `picked` copies it into
     /// its project; a pick already in the project needs no copy. The copy is
     /// keyed by what it writes, not by the sheet it was picked on (#3249).
     pub(crate) fn note_image_copy(&mut self, picked: &PickedImage) {
-        if !picked.needs_copy {
-            return;
+        note_image_copy(self, picked)
+    }
+}
+
+fn image_target(app: &mut Signex) -> Option<PathBuf> {
+    if !app.has_active_schematic() {
+        crate::diagnostics::log_warning(
+            t!(app.ui_state.i18n, ids::IMAGES_NOT_ON_SHEET).into_string(),
+        );
+        return None;
+    }
+    if let Some(reason) = app.refuse_if_active_read_only() {
+        crate::diagnostics::log_warning(reason);
+        return None;
+    }
+    app.document_state.active_path.clone()
+}
+
+fn place_image_dialog(app: &mut Signex) -> Task<Message> {
+    if app.image_target().is_none() {
+        return Task::none();
+    }
+    let i18n = &app.ui_state.i18n;
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::IMAGES_DIALOG_TITLE)
+        .filter_in(i18n, ids::IMAGES_FILTER, IMAGE_EXTENSIONS)
+        .filter_in(i18n, ids::FILE_FILTER_ALL_FILES, &["*"]);
+    Task::perform(dialog.pick_file(), |path| {
+        ImagesMsg::FilePicked(path).into()
+    })
+}
+
+fn pending_image_names(app: &Signex, root: &Path) -> Vec<(String, String)> {
+    app.document_state
+        .image_copies
+        .iter()
+        .filter(|copy| copy.root == root)
+        .filter_map(|copy| {
+            let name = copy.file.strip_prefix(IMAGE_ASSET_DIR)?.strip_prefix('/')?;
+            Some((name.to_string(), copy.hash.clone()))
+        })
+        .collect()
+}
+
+fn read_picked_file(app: &mut Signex, path: Option<PathBuf>) -> Task<Message> {
+    let Some(path) = path else {
+        return Task::none();
+    };
+    let Some(target) = app.image_target() else {
+        return Task::none();
+    };
+    let epoch = app.interaction_state.placement_epoch;
+    let root = app.image_root(&target);
+    let pending = app.pending_image_names(&root);
+    Task::perform(
+        async move {
+            let read_path = path.clone();
+            let read = crate::io_ports::worker::run_job(move || {
+                super::read::read_picked_image(&read_path, &root, &pending).map(Arc::new)
+            })
+            .await
+            .unwrap_or_else(|error| Err(ImageReadError::Unreadable(error.to_string())));
+            (path, read)
+        },
+        move |(path, read)| {
+            ImagesMsg::FileRead {
+                path,
+                target,
+                epoch,
+                read,
+            }
+            .into()
+        },
+    )
+}
+
+fn picked_file_read(
+    app: &mut Signex,
+    path: &Path,
+    target: &Path,
+    epoch: u64,
+    read: Result<Arc<PickedImage>, ImageReadError>,
+) {
+    // Add image file… of the Place Image dialog: the file joins its list.
+    let picked_name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    if app.dialog_took_pick(target, &read, picked_name) {
+        return;
+    }
+    let current = epoch == app.interaction_state.placement_epoch
+        && app.document_state.active_path.as_deref() == Some(target);
+    if !current {
+        crate::diagnostics::log_info(t!(app.ui_state.i18n, ids::IMAGES_CANCELLED).into_string());
+        return;
+    }
+    let placed = read
+        .map_err(|error| super::read_error_text(&app.ui_state.i18n, &error))
+        .and_then(|picked| {
+            let copied = app.image_fragment(&picked, None, target)?;
+            Ok((picked, copied))
+        });
+    match placed {
+        Ok((picked, copied)) => {
+            app.note_image_copy(&picked);
+            app.arm_fragment(copied, target);
         }
-        let copies = &mut self.document_state.image_copies;
-        let known = copies
-            .iter()
-            .any(|copy| copy.writes(&picked.root, &picked.file, &picked.facts.hash));
-        if !known {
-            copies.push(PendingImageCopy {
-                root: picked.root.clone(),
-                file: picked.file.clone(),
-                hash: picked.facts.hash.clone(),
-                bytes: Arc::clone(&picked.bytes),
-            });
+        Err(reason) => {
+            let file = path.file_name().map_or_else(
+                || path.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+            crate::diagnostics::log_warning(
+                t!(app.ui_state.i18n, ids::IMAGES_REFUSED, "file" => file, "reason" => reason)
+                    .into_string(),
+            );
         }
+    }
+}
+
+fn image_fragment(
+    app: &Signex,
+    picked: &PickedImage,
+    width: Option<f64>,
+    target: &Path,
+) -> Result<CopiedSelection, String> {
+    let natural = picked.facts.natural_size_mm();
+    let size = match width {
+        Some(width) => (width, width * natural.1 / natural.0),
+        None => {
+            let free = app
+                .document_state
+                .engines
+                .get(target)
+                .map_or(natural, |engine| free_area_mm(engine.document()));
+            first_size_mm(natural, free)
+        }
+    };
+    let mut image = SchImage::new(
+        uuid::Uuid::now_v7(),
+        Point::new(0.0, 0.0),
+        size,
+        picked.file.clone(),
+        picked.facts.hash.clone(),
+    );
+    image.source_px = Some([picked.facts.width_px, picked.facts.height_px]);
+    CopiedSelection::from_drawings(
+        vec![SchDrawing::Image(image)],
+        app.fragment_grid_mm(),
+        &mut crate::app::engine_ids::app_ids(),
+    )
+    .map_err(|error| error.to_string())?
+    .ok_or_else(|| picked.file.clone())
+}
+
+fn note_image_copy(app: &mut Signex, picked: &PickedImage) {
+    if !picked.needs_copy {
+        return;
+    }
+    let copies = &mut app.document_state.image_copies;
+    let known = copies
+        .iter()
+        .any(|copy| copy.writes(&picked.root, &picked.file, &picked.facts.hash));
+    if !known {
+        copies.push(PendingImageCopy {
+            root: picked.root.clone(),
+            file: picked.file.clone(),
+            hash: picked.facts.hash.clone(),
+            bytes: Arc::clone(&picked.bytes),
+        });
     }
 }

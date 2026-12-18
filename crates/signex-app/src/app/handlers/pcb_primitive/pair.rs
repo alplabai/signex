@@ -80,40 +80,13 @@ impl Signex {
     /// width. `false` when the target is not a pair's tracks, so the plain
     /// track edit runs instead.
     pub(super) fn widen_pair_tracks(&mut self, target: &PrimitiveTarget, width: f64) -> bool {
-        if target.is_placement() {
-            return false;
-        }
-        let tracks: Vec<Uuid> = target
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                ItemRef::Track(id) => Some(*id),
-                _ => None,
-            })
-            .collect();
-        if tracks.len() != target.items.len() {
-            return false;
-        }
-        let Some((pair, reach)) = self.pair_reach(&target.board, &tracks) else {
-            return false;
-        };
-        if let Err(why) = self.set_pair_width(&target.board, pair, &reach, width, true) {
-            self.refuse_primitive_edit(ids::PCB_PRIM_WIDTH, why);
-        }
-        true
+        widen_pair_tracks(self, target, width)
     }
 
     /// The pair of `tracks` on the board at `path` and the tracks an edit
     /// of them reaches (theirs and their partners).
     fn pair_reach(&self, path: &Path, tracks: &[Uuid]) -> Option<(PairNets, Vec<Uuid>)> {
-        let board = self.document_state.pcb_board(path)?;
-        let segments: Vec<&Segment> = board
-            .segments
-            .iter()
-            .filter(|s| tracks.contains(&s.uuid))
-            .collect();
-        let pair = pair_of_tracks(board, self.board_net_classes(path), &segments)?;
-        Some((pair, with_partners(board, pair, tracks)))
+        pair_reach(self, path, tracks)
     }
 
     /// Give `tracks` of `pair` on the board at `path` the width `width_mm`,
@@ -127,35 +100,81 @@ impl Signex {
         width_mm: f64,
         from_panel: bool,
     ) -> Result<PairWidened, String> {
-        let Some(engine) = self.document_state.board_engine(path) else {
-            return Err(crate::app::BoardEditError::NotLoaded(path.to_path_buf()).to_string());
-        };
-        let board = engine.board();
-        if board.unknown.newer_minor_source.is_some() {
-            return Err(t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
-        }
-        let revision = engine.revision();
-        let command = track_edit_command(board, tracks, TrackEdit::Width(width_mm))
-            .map_err(|refusal| refusal.to_string())?;
-        let done = PairWidened {
-            pair,
-            tracks: tracks.to_vec(),
-        };
-        let Some(command) = command else {
-            return Ok(done);
-        };
-        let label = t!(self.ui_state.i18n, ids::PCB_PRIM_WIDTH).into_string();
-        let step = CheckedStep {
-            label: &label,
-            expected_revision: revision,
-        };
-        if from_panel {
-            self.ui_state.command_replay.mark_board_properties_edit();
-        }
-        self.execute_board_commands(path, vec![command], Some(step))
-            .map_err(|error| error.to_string())?;
-        Ok(done)
+        set_pair_width(self, path, pair, tracks, width_mm, from_panel)
     }
+}
+
+fn widen_pair_tracks(app: &mut Signex, target: &PrimitiveTarget, width: f64) -> bool {
+    if target.is_placement() {
+        return false;
+    }
+    let tracks: Vec<Uuid> = target
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ItemRef::Track(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    if tracks.len() != target.items.len() {
+        return false;
+    }
+    let Some((pair, reach)) = app.pair_reach(&target.board, &tracks) else {
+        return false;
+    };
+    if let Err(why) = app.set_pair_width(&target.board, pair, &reach, width, true) {
+        app.refuse_primitive_edit(ids::PCB_PRIM_WIDTH, why);
+    }
+    true
+}
+
+fn pair_reach(app: &Signex, path: &Path, tracks: &[Uuid]) -> Option<(PairNets, Vec<Uuid>)> {
+    let board = app.document_state.pcb_board(path)?;
+    let segments: Vec<&Segment> = board
+        .segments
+        .iter()
+        .filter(|s| tracks.contains(&s.uuid))
+        .collect();
+    let pair = pair_of_tracks(board, app.board_net_classes(path), &segments)?;
+    Some((pair, with_partners(board, pair, tracks)))
+}
+
+fn set_pair_width(
+    app: &mut Signex,
+    path: &Path,
+    pair: PairNets,
+    tracks: &[Uuid],
+    width_mm: f64,
+    from_panel: bool,
+) -> Result<PairWidened, String> {
+    let Some(engine) = app.document_state.board_engine(path) else {
+        return Err(crate::app::BoardEditError::NotLoaded(path.to_path_buf()).to_string());
+    };
+    let board = engine.board();
+    if board.unknown.newer_minor_source.is_some() {
+        return Err(t!(app.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+    }
+    let revision = engine.revision();
+    let command = track_edit_command(board, tracks, TrackEdit::Width(width_mm))
+        .map_err(|refusal| refusal.to_string())?;
+    let done = PairWidened {
+        pair,
+        tracks: tracks.to_vec(),
+    };
+    let Some(command) = command else {
+        return Ok(done);
+    };
+    let label = t!(app.ui_state.i18n, ids::PCB_PRIM_WIDTH).into_string();
+    let step = CheckedStep {
+        label: &label,
+        expected_revision: revision,
+    };
+    if from_panel {
+        app.ui_state.command_replay.mark_board_properties_edit();
+    }
+    app.execute_board_commands(path, vec![command], Some(step))
+        .map_err(|error| error.to_string())?;
+    Ok(done)
 }
 
 /// `set_diff_pair_width document=<board> [net=<name>] width=<mm>`: every

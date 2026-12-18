@@ -102,50 +102,19 @@ impl Signex {
         data: &ProjectData,
         otherwise: impl FnOnce() -> Option<String>,
     ) -> Option<String> {
-        let drc = data.rules.as_ref().map(|rules| &rules.drc);
-        match drc.and_then(tier_in_force) {
-            Some(tier) => Some(tier_name(&self.ui_state.i18n, tier)),
-            None => otherwise(),
-        }
+        fab_profile_in_force(self, data, otherwise)
     }
 
     /// The rule profiles that hold DRC rules, as read last; `None` while
     /// the library was never read.
     pub(crate) fn preset_profiles(&self) -> Option<Vec<&RuleProfile>> {
-        let manager = &self.ui_state.profile_manager;
-        manager.loaded.then(|| {
-            manager
-                .listing
-                .profiles
-                .iter()
-                .map(|listed| &listed.profile)
-                .filter(|profile| !profile.drc.is_empty())
-                .collect()
-        })
+        preset_profiles(self)
     }
 
     /// `preset`: `tier:<id>` or `profile:<name>`; a bare tier id or
     /// profile name works too.
     fn find_preset(&self, preset: &str) -> Result<Preset, String> {
-        let preset = preset.trim();
-        let (tier, profile) = match preset.split_once(':') {
-            Some(("tier", id)) => (Some(id), None),
-            Some(("profile", name)) => (None, Some(name)),
-            _ => (Some(preset), Some(preset)),
-        };
-        if let Some(tier) = tier.and_then(tier_from_id) {
-            return Ok(Preset::Tier(tier));
-        }
-        let Some(name) = profile else {
-            return Err(unknown(preset));
-        };
-        let profiles = self.preset_profiles().ok_or(PROFILES_NOT_READ)?;
-        profiles
-            .into_iter()
-            .find(|p| p.name == name)
-            .cloned()
-            .map(|p| Preset::Profile(Box::new(p)))
-            .ok_or_else(|| unknown(preset))
+        find_preset(self, preset)
     }
 
     /// What applying `preset` to `id`'s rules changes.
@@ -154,43 +123,7 @@ impl Signex {
         id: ProjectId,
         preset: &str,
     ) -> Result<PresetPreview, String> {
-        let base = self
-            .rules_drc_of(id)
-            .ok_or("the project is no longer open")?;
-        let current = base.dsl.clone().unwrap_or_default();
-        let (key, label, result, other, fab) = match self.find_preset(preset)? {
-            Preset::Tier(tier) => {
-                let result = with_tier(&base, tier).map_err(|e| edit_refusal(&e))?;
-                let id = tier_id(tier).to_string();
-                (tier_preset(tier), id, result, Vec::new(), Some(tier.info()))
-            }
-            Preset::Profile(profile) => {
-                let other: Vec<String> = diff_drc_against_profile(&base, &profile.drc)
-                    .iter()
-                    .filter(|c| c.section != DrcRuleSection::RuleText)
-                    .map(|c| c.describe())
-                    .collect();
-                let result = adopt_profile_drc(&base, &profile.drc);
-                let fab = profile.fab.clone();
-                (
-                    profile_preset(&profile.name),
-                    profile.name,
-                    result,
-                    other,
-                    fab,
-                )
-            }
-        };
-        let changes = diff_rows(&current, result.dsl.as_deref().unwrap_or_default());
-        Ok(PresetPreview {
-            preset: key,
-            label,
-            changes,
-            other,
-            fab,
-            base,
-            result,
-        })
+        preset_preview(self, id, preset)
     }
 
     /// `id`'s rules with `tier`'s `fab_*` rules merged in (#2311), for a
@@ -201,24 +134,7 @@ impl Signex {
         id: ProjectId,
         tier: FabTemplate,
     ) -> Result<ProjectRules, String> {
-        let project = self
-            .document_state
-            .project_by_id(id)
-            .ok_or("the project is no longer open")?;
-        if project.data.has_unreadable_rules() {
-            return Err(
-                "this project holds a rule set from a newer Signex, which storing rules \
-                 would replace"
-                    .into(),
-            );
-        }
-        let mut rules = project
-            .data
-            .rules
-            .clone()
-            .unwrap_or_else(|| self.seeded_project_rules());
-        rules.drc = with_tier(&rules.drc, tier).map_err(|e| edit_refusal(&e))?;
-        Ok(rules)
+        rules_with_tier(self, id, tier)
     }
 
     /// A tier picked for a new board of `id`: its `fab_*` rules merged into
@@ -226,17 +142,7 @@ impl Signex {
     /// rule-history step, nothing written until Save. A refusal is said in
     /// Messages; the board is made either way.
     pub(crate) fn seed_tier_rules(&mut self, id: ProjectId, tier: FabTemplate) {
-        let limits = tier.capabilities();
-        let (router, min_slot) = (Some(limits.router_tool_diameter), Some(limits.min_slot));
-        let seeded = self.rules_with_tier(id, tier).and_then(|rules| {
-            self.commit_fab_section(id, |drc| *drc = rules.drc, router, min_slot)
-        });
-        if let Err(why) = seeded {
-            crate::diagnostics::log_warning(format!(
-                "New PCB: the {} fab tier rules were not added: {why}",
-                tier.token()
-            ));
-        }
+        seed_tier_rules(self, id, tier)
     }
 
     /// Apply `preview` as one undo step, unless the rules moved since it
@@ -249,37 +155,167 @@ impl Signex {
         id: ProjectId,
         preview: &PresetPreview,
     ) -> Result<(), String> {
-        let now = self
-            .rules_drc_of(id)
-            .ok_or("the project is no longer open")?;
-        if now != preview.base {
-            return Err("the rules changed since the preview; pick the preset again".into());
-        }
-        let result: DrcRuleSet = preview.result.clone();
-        let fab = preview.fab.as_ref();
-        let router = fab.and_then(|fab| fab.router_tool_diameter);
-        let min_slot = fab.and_then(|fab| fab.min_slot);
-        self.commit_fab_section(id, |drc| *drc = result, router, min_slot)
+        apply_preset(self, id, preview)
     }
 
     /// `rules_preset_diff`: what applying `preset` changes. A profile
     /// preset before the library was read is refused while it is read.
     pub(crate) fn rules_preset_diff(&mut self, args: &CommandArgs) -> Ran {
-        let id = match self.rules_project_named(args) {
-            Ok(id) => id,
-            Err(reason) => return refused(reason),
-        };
-        let Some(preset) = text(args, "preset") else {
-            return refused("needs the operand `preset`");
-        };
-        match self.preset_preview(id, preset) {
-            Ok(preview) => answered(preview_json(&preview)),
-            // The library is read now; the answer is to ask again.
-            Err(reason) if reason == PROFILES_NOT_READ => {
-                (refused(reason).0, Self::list_profiles_task())
-            }
-            Err(reason) => refused(reason),
+        rules_preset_diff(self, args)
+    }
+}
+
+fn fab_profile_in_force(
+    app: &Signex,
+    data: &ProjectData,
+    otherwise: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    let drc = data.rules.as_ref().map(|rules| &rules.drc);
+    match drc.and_then(tier_in_force) {
+        Some(tier) => Some(tier_name(&app.ui_state.i18n, tier)),
+        None => otherwise(),
+    }
+}
+
+fn preset_profiles(app: &Signex) -> Option<Vec<&RuleProfile>> {
+    let manager = &app.ui_state.profile_manager;
+    manager.loaded.then(|| {
+        manager
+            .listing
+            .profiles
+            .iter()
+            .map(|listed| &listed.profile)
+            .filter(|profile| !profile.drc.is_empty())
+            .collect()
+    })
+}
+
+fn find_preset(app: &Signex, preset: &str) -> Result<Preset, String> {
+    let preset = preset.trim();
+    let (tier, profile) = match preset.split_once(':') {
+        Some(("tier", id)) => (Some(id), None),
+        Some(("profile", name)) => (None, Some(name)),
+        _ => (Some(preset), Some(preset)),
+    };
+    if let Some(tier) = tier.and_then(tier_from_id) {
+        return Ok(Preset::Tier(tier));
+    }
+    let Some(name) = profile else {
+        return Err(unknown(preset));
+    };
+    let profiles = app.preset_profiles().ok_or(PROFILES_NOT_READ)?;
+    profiles
+        .into_iter()
+        .find(|p| p.name == name)
+        .cloned()
+        .map(|p| Preset::Profile(Box::new(p)))
+        .ok_or_else(|| unknown(preset))
+}
+
+fn preset_preview(app: &Signex, id: ProjectId, preset: &str) -> Result<PresetPreview, String> {
+    let base = app
+        .rules_drc_of(id)
+        .ok_or("the project is no longer open")?;
+    let current = base.dsl.clone().unwrap_or_default();
+    let (key, label, result, other, fab) = match app.find_preset(preset)? {
+        Preset::Tier(tier) => {
+            let result = with_tier(&base, tier).map_err(|e| edit_refusal(&e))?;
+            let id = tier_id(tier).to_string();
+            (tier_preset(tier), id, result, Vec::new(), Some(tier.info()))
         }
+        Preset::Profile(profile) => {
+            let other: Vec<String> = diff_drc_against_profile(&base, &profile.drc)
+                .iter()
+                .filter(|c| c.section != DrcRuleSection::RuleText)
+                .map(|c| c.describe())
+                .collect();
+            let result = adopt_profile_drc(&base, &profile.drc);
+            let fab = profile.fab.clone();
+            (
+                profile_preset(&profile.name),
+                profile.name,
+                result,
+                other,
+                fab,
+            )
+        }
+    };
+    let changes = diff_rows(&current, result.dsl.as_deref().unwrap_or_default());
+    Ok(PresetPreview {
+        preset: key,
+        label,
+        changes,
+        other,
+        fab,
+        base,
+        result,
+    })
+}
+
+fn rules_with_tier(app: &Signex, id: ProjectId, tier: FabTemplate) -> Result<ProjectRules, String> {
+    let project = app
+        .document_state
+        .project_by_id(id)
+        .ok_or("the project is no longer open")?;
+    if project.data.has_unreadable_rules() {
+        return Err(
+            "this project holds a rule set from a newer Signex, which storing rules \
+                 would replace"
+                .into(),
+        );
+    }
+    let mut rules = project
+        .data
+        .rules
+        .clone()
+        .unwrap_or_else(|| app.seeded_project_rules());
+    rules.drc = with_tier(&rules.drc, tier).map_err(|e| edit_refusal(&e))?;
+    Ok(rules)
+}
+
+fn seed_tier_rules(app: &mut Signex, id: ProjectId, tier: FabTemplate) {
+    let limits = tier.capabilities();
+    let (router, min_slot) = (Some(limits.router_tool_diameter), Some(limits.min_slot));
+    let seeded = app
+        .rules_with_tier(id, tier)
+        .and_then(|rules| app.commit_fab_section(id, |drc| *drc = rules.drc, router, min_slot));
+    if let Err(why) = seeded {
+        crate::diagnostics::log_warning(format!(
+            "New PCB: the {} fab tier rules were not added: {why}",
+            tier.token()
+        ));
+    }
+}
+
+fn apply_preset(app: &mut Signex, id: ProjectId, preview: &PresetPreview) -> Result<(), String> {
+    let now = app
+        .rules_drc_of(id)
+        .ok_or("the project is no longer open")?;
+    if now != preview.base {
+        return Err("the rules changed since the preview; pick the preset again".into());
+    }
+    let result: DrcRuleSet = preview.result.clone();
+    let fab = preview.fab.as_ref();
+    let router = fab.and_then(|fab| fab.router_tool_diameter);
+    let min_slot = fab.and_then(|fab| fab.min_slot);
+    app.commit_fab_section(id, |drc| *drc = result, router, min_slot)
+}
+
+fn rules_preset_diff(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let id = match app.rules_project_named(args) {
+        Ok(id) => id,
+        Err(reason) => return refused(reason),
+    };
+    let Some(preset) = text(args, "preset") else {
+        return refused("needs the operand `preset`");
+    };
+    match app.preset_preview(id, preset) {
+        Ok(preview) => answered(preview_json(&preview)),
+        // The library is read now; the answer is to ask again.
+        Err(reason) if reason == PROFILES_NOT_READ => {
+            (refused(reason).0, Signex::list_profiles_task())
+        }
+        Err(reason) => refused(reason),
     }
 }
 

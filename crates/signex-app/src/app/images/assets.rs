@@ -165,70 +165,25 @@ impl Signex {
     /// The project of `sheet` to assemble off the UI thread; `None` for a
     /// loose sheet.
     pub(crate) fn project_read_of(&self, sheet: &Path) -> Option<ProjectSheetsRead> {
-        let docs = &self.document_state;
-        let project = docs.document_project(sheet)?;
-        Some(ProjectSheetsRead {
-            open: open_sheets_snapshot(docs),
-            pages: project_pages(Some(project)),
-            root: resolve_netlist_root_for(docs, sheet),
-            fold: crate::app::state::project_case::fold_of(Some(project)),
-        })
+        project_read_of(self, sheet)
     }
 
     /// The scan of the assets `sheet`'s root holds.
     fn asset_scan_of(&self, sheet: &Path) -> AssetScan {
-        let root = self.image_root(sheet);
-        let project = self.project_read_of(sheet);
-        let loose = match project {
-            Some(_) => None,
-            None => self
-                .document_state
-                .engines
-                .get(sheet)
-                .map(|engine| (sheet.to_path_buf(), engine.document().clone())),
-        };
-        let pending = pending_in(&self.document_state, &root);
-        AssetScan {
-            root,
-            project,
-            loose,
-            pending,
-        }
+        asset_scan_of(self, sheet)
     }
 
     /// The image inputs of an ERC run: every open sheet's root and the
     /// picks waiting for a save.
     pub(crate) fn erc_images(&self) -> ErcImages {
-        let docs = &self.document_state;
-        ErcImages {
-            roots: self.image_roots(),
-            pending: pending_image_keys(docs),
-        }
+        erc_images(self)
     }
 
     /// What a scan of `root` depends on in memory: the images of the open
     /// sheets that resolve to it (`roots`: each open sheet's root), the
     /// picks waiting for a save, and the copies landed since.
     fn asset_key(&self, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> u64 {
-        let mut uses: Vec<(PathBuf, String, String)> = Vec::new();
-        for (path, engine) in &self.document_state.engines {
-            if roots.get(path).map(PathBuf::as_path) != Some(root) {
-                continue;
-            }
-            for used in image_uses([(path, engine.document())]) {
-                uses.push((used.sheet, used.file, used.hash));
-            }
-        }
-        uses.sort();
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        uses.hash(&mut hasher);
-        pending_image_keys(&self.document_state).hash(&mut hasher);
-        self.ui_state
-            .image_cache
-            .assets
-            .generation
-            .hash(&mut hasher);
-        hasher.finish()
+        asset_key(self, root, roots)
     }
 
     /// Scan the active sheet's assets again when what the scan reads in
@@ -237,53 +192,18 @@ impl Signex {
     /// here: Place ▸ Graphic… and `list_image_assets` scan it. Cheap when
     /// nothing changed.
     pub(crate) fn request_asset_scan(&mut self) -> Task<Message> {
-        self.scan_active_assets(false)
+        request_asset_scan(self)
     }
 
     /// [`Self::request_asset_scan`]; `force` scans even a root with no image.
     pub(crate) fn scan_active_assets(&mut self, force: bool) -> Task<Message> {
-        let Some(sheet) = self.document_state.active_path.clone() else {
-            return Task::none();
-        };
-        if !self.document_state.engines.contains_key(&sheet) {
-            return Task::none();
-        }
-        let root = self.image_root(&sheet);
-        let known = self
-            .ui_state
-            .image_cache
-            .assets
-            .requested
-            .contains_key(&root);
-        let roots = self.image_roots();
-        if !force && !known && !self.root_has_images(&root, &roots) {
-            return Task::none();
-        }
-        let key = self.asset_key(&root, &roots);
-        if !force && self.ui_state.image_cache.assets.requested.get(&root) == Some(&key) {
-            return Task::none();
-        }
-        self.ui_state
-            .image_cache
-            .assets
-            .requested
-            .insert(root.clone(), key);
-        let scan = self.asset_scan_of(&sheet);
-        Self::scan_task(scan, root, key, None)
+        scan_active_assets(self, force)
     }
 
     /// Whether an open sheet of `root` (by `roots`) names an image or a
     /// pick waits.
     fn root_has_images(&self, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> bool {
-        !self.document_state.image_copies.is_empty()
-            || self.document_state.engines.iter().any(|(path, engine)| {
-                engine
-                    .document()
-                    .drawings
-                    .iter()
-                    .any(|d| matches!(d, SchDrawing::Image(_)))
-                    && roots.get(path).map(PathBuf::as_path) == Some(root)
-            })
+        root_has_images(self, root, roots)
     }
 
     fn scan_task(
@@ -318,13 +238,7 @@ impl Signex {
         args: &crate::app::command::CommandArgs,
         sheet: PathBuf,
     ) -> (CommandOutcome, Task<Message>) {
-        let root = self.image_root(&sheet);
-        let scan = self.asset_scan_of(&sheet);
-        let key = self.asset_key(&root, &self.image_roots());
-        let waiting = self.wait_for_command(command, args);
-        let ticket = waiting.ticket;
-        let task = Self::scan_task(scan, root, key, Some((waiting, sheet)));
-        (CommandOutcome::Deferred { ticket }, task)
+        list_image_assets(self, command, args, sheet)
     }
 
     /// A scan landed: keep its report, mark the Projects tree, and answer
@@ -337,78 +251,215 @@ impl Signex {
         report: Result<Arc<AssetReport>, String>,
         waiting: Option<Box<(WaitingCommand, PathBuf)>>,
     ) -> Task<Message> {
-        let current = self.ui_state.image_cache.assets.requested.get(&root) == Some(&key);
-        if let Ok(report) = &report
-            && (current || waiting.is_some())
-        {
-            self.ui_state
-                .image_cache
-                .assets
-                .reports
-                .insert(root.clone(), Arc::clone(report));
-            self.mark_project_assets(&root, report);
-        }
-        let Some(waiting) = waiting else {
-            return Task::none();
-        };
-        let (waiting, sheet) = *waiting;
-        self.finish_completed_command(waiting, &sheet, move |_| match report {
-            Ok(report) => CommandOutcome::Answered(json!({
-                "root": root,
-                "folder": IMAGE_ASSET_DIR,
-                "assets": report.entries,
-                "missing": report.missing_count(),
-            })),
-            Err(why) => CommandOutcome::Disabled {
-                reason: signex_i18n::Translatable::new(signex_i18n::ids::IMAGES_ASSETS_UNREADABLE)
-                    .arg("why", why),
-            },
-        })
+        assets_scanned(self, root, key, report, waiting)
     }
 
     /// Put `report` on the Projects tree rows of the projects in `root`.
     fn mark_project_assets(&mut self, root: &Path, report: &AssetReport) {
-        let rows: Vec<crate::panels::AssetRow> = report
-            .entries
-            .iter()
-            .filter_map(|entry| {
-                let name = entry
-                    .file
-                    .strip_prefix(IMAGE_ASSET_DIR)?
-                    .strip_prefix('/')?;
-                Some(crate::panels::AssetRow {
-                    name: name.to_string(),
-                    file: entry.file.clone(),
-                    uses: entry.uses,
-                    missing: entry.missing,
-                    pending: entry.pending,
-                })
-            })
-            .collect();
-        let ids: Vec<String> = self
-            .document_state
-            .projects
-            .iter()
-            .filter(|project| project.dir() == root)
-            .map(|project| project.id.to_string())
-            .collect();
-        let view = &mut self.document_view.panel_ctx.projects_view;
-        for id in ids {
-            view.assets.insert(id, rows.clone());
-        }
+        mark_project_assets(self, root, report)
     }
 
     /// How many files the active sheet's images name and cannot show, as
     /// the last scan of its root found.
     pub(crate) fn missing_asset_count(&self) -> usize {
-        let Some(sheet) = self.document_state.active_path.as_deref() else {
-            return 0;
-        };
-        let root = self.image_root(sheet);
-        self.ui_state
+        missing_asset_count(self)
+    }
+}
+
+fn project_read_of(app: &Signex, sheet: &Path) -> Option<ProjectSheetsRead> {
+    let docs = &app.document_state;
+    let project = docs.document_project(sheet)?;
+    Some(ProjectSheetsRead {
+        open: open_sheets_snapshot(docs),
+        pages: project_pages(Some(project)),
+        root: resolve_netlist_root_for(docs, sheet),
+        fold: crate::app::state::project_case::fold_of(Some(project)),
+    })
+}
+
+fn asset_scan_of(app: &Signex, sheet: &Path) -> AssetScan {
+    let root = app.image_root(sheet);
+    let project = app.project_read_of(sheet);
+    let loose = match project {
+        Some(_) => None,
+        None => app
+            .document_state
+            .engines
+            .get(sheet)
+            .map(|engine| (sheet.to_path_buf(), engine.document().clone())),
+    };
+    let pending = pending_in(&app.document_state, &root);
+    AssetScan {
+        root,
+        project,
+        loose,
+        pending,
+    }
+}
+
+fn erc_images(app: &Signex) -> ErcImages {
+    let docs = &app.document_state;
+    ErcImages {
+        roots: app.image_roots(),
+        pending: pending_image_keys(docs),
+    }
+}
+
+fn asset_key(app: &Signex, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> u64 {
+    let mut uses: Vec<(PathBuf, String, String)> = Vec::new();
+    for (path, engine) in &app.document_state.engines {
+        if roots.get(path).map(PathBuf::as_path) != Some(root) {
+            continue;
+        }
+        for used in image_uses([(path, engine.document())]) {
+            uses.push((used.sheet, used.file, used.hash));
+        }
+    }
+    uses.sort();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    uses.hash(&mut hasher);
+    pending_image_keys(&app.document_state).hash(&mut hasher);
+    app.ui_state.image_cache.assets.generation.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn request_asset_scan(app: &mut Signex) -> Task<Message> {
+    app.scan_active_assets(false)
+}
+
+fn scan_active_assets(app: &mut Signex, force: bool) -> Task<Message> {
+    let Some(sheet) = app.document_state.active_path.clone() else {
+        return Task::none();
+    };
+    if !app.document_state.engines.contains_key(&sheet) {
+        return Task::none();
+    }
+    let root = app.image_root(&sheet);
+    let known = app
+        .ui_state
+        .image_cache
+        .assets
+        .requested
+        .contains_key(&root);
+    let roots = app.image_roots();
+    if !force && !known && !app.root_has_images(&root, &roots) {
+        return Task::none();
+    }
+    let key = app.asset_key(&root, &roots);
+    if !force && app.ui_state.image_cache.assets.requested.get(&root) == Some(&key) {
+        return Task::none();
+    }
+    app.ui_state
+        .image_cache
+        .assets
+        .requested
+        .insert(root.clone(), key);
+    let scan = app.asset_scan_of(&sheet);
+    Signex::scan_task(scan, root, key, None)
+}
+
+fn root_has_images(app: &Signex, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> bool {
+    !app.document_state.image_copies.is_empty()
+        || app.document_state.engines.iter().any(|(path, engine)| {
+            engine
+                .document()
+                .drawings
+                .iter()
+                .any(|d| matches!(d, SchDrawing::Image(_)))
+                && roots.get(path).map(PathBuf::as_path) == Some(root)
+        })
+}
+
+fn list_image_assets(
+    app: &mut Signex,
+    command: &crate::keymap::AppCommandId,
+    args: &crate::app::command::CommandArgs,
+    sheet: PathBuf,
+) -> (CommandOutcome, Task<Message>) {
+    let root = app.image_root(&sheet);
+    let scan = app.asset_scan_of(&sheet);
+    let key = app.asset_key(&root, &app.image_roots());
+    let waiting = app.wait_for_command(command, args);
+    let ticket = waiting.ticket;
+    let task = Signex::scan_task(scan, root, key, Some((waiting, sheet)));
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+fn assets_scanned(
+    app: &mut Signex,
+    root: PathBuf,
+    key: u64,
+    report: Result<Arc<AssetReport>, String>,
+    waiting: Option<Box<(WaitingCommand, PathBuf)>>,
+) -> Task<Message> {
+    let current = app.ui_state.image_cache.assets.requested.get(&root) == Some(&key);
+    if let Ok(report) = &report
+        && (current || waiting.is_some())
+    {
+        app.ui_state
             .image_cache
             .assets
-            .report(&root)
-            .map_or(0, AssetReport::missing_count)
+            .reports
+            .insert(root.clone(), Arc::clone(report));
+        app.mark_project_assets(&root, report);
     }
+    let Some(waiting) = waiting else {
+        return Task::none();
+    };
+    let (waiting, sheet) = *waiting;
+    app.finish_completed_command(waiting, &sheet, move |_| match report {
+        Ok(report) => CommandOutcome::Answered(json!({
+            "root": root,
+            "folder": IMAGE_ASSET_DIR,
+            "assets": report.entries,
+            "missing": report.missing_count(),
+        })),
+        Err(why) => CommandOutcome::Disabled {
+            reason: signex_i18n::Translatable::new(signex_i18n::ids::IMAGES_ASSETS_UNREADABLE)
+                .arg("why", why),
+        },
+    })
+}
+
+fn mark_project_assets(app: &mut Signex, root: &Path, report: &AssetReport) {
+    let rows: Vec<crate::panels::AssetRow> = report
+        .entries
+        .iter()
+        .filter_map(|entry| {
+            let name = entry
+                .file
+                .strip_prefix(IMAGE_ASSET_DIR)?
+                .strip_prefix('/')?;
+            Some(crate::panels::AssetRow {
+                name: name.to_string(),
+                file: entry.file.clone(),
+                uses: entry.uses,
+                missing: entry.missing,
+                pending: entry.pending,
+            })
+        })
+        .collect();
+    let ids: Vec<String> = app
+        .document_state
+        .projects
+        .iter()
+        .filter(|project| project.dir() == root)
+        .map(|project| project.id.to_string())
+        .collect();
+    let view = &mut app.document_view.panel_ctx.projects_view;
+    for id in ids {
+        view.assets.insert(id, rows.clone());
+    }
+}
+
+fn missing_asset_count(app: &Signex) -> usize {
+    let Some(sheet) = app.document_state.active_path.as_deref() else {
+        return 0;
+    };
+    let root = app.image_root(sheet);
+    app.ui_state
+        .image_cache
+        .assets
+        .report(&root)
+        .map_or(0, AssetReport::missing_count)
 }
