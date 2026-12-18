@@ -12,7 +12,7 @@ uuid.workspace = true
 foldhash = { workspace = true }
 
 [features]
-# Fixtures for the tests of the crates above this one (`test_support`).
+# Fixtures for the tests of the crates above this one (`join_cases`).
 test-support = []
 
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).

@@ -673,7 +673,7 @@ pub(crate) fn violations_for(kind: RuleKind) -> Vec<Violation> {
         return crate::policy_fixtures::violations_for(kind);
     }
     if kind == RuleKind::LocalLabelMissesGlobalNet {
-        let project = signex_net::test_support::label_port_join::apart_project();
+        let project = signex_net::join_cases::label_port_join::apart_project();
         return crate::project_local_labels::project_local_labels_off_global_nets(&project.graph())
             .into_iter()
             .map(|(_, v)| v)

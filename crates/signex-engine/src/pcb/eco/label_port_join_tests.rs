@@ -1,9 +1,9 @@
 //! #4046 through Update PCB: a board laid out while a local net label and a
 //! same-name power port were two nets gets their join as changes to review,
-//! read from the shared fixture (`signex_net::test_support`) by the stitcher
+//! read from the shared fixture (`signex_net::join_cases`) by the stitcher
 //! Update PCB runs.
 
-use signex_net::test_support::label_port_join::{GND, R1, R2, R3, one_sheet_project};
+use signex_net::join_cases::label_port_join::{GND, R1, R2, R3, one_sheet_project};
 use signex_types::net::{NetId, Netlist};
 use signex_types::pcb::PcbBoard;
 

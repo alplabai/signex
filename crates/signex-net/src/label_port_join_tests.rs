@@ -1,12 +1,12 @@
 //! #4046: a local net label joins a same-name power port on its own sheet,
-//! and only there. The shared fixture (`test_support::label_port_join`) is
+//! and only there. The shared fixture (`join_cases::label_port_join`) is
 //! read here by `build_netlist`, the incremental derive, the project stitcher
 //! and `flood_net_elements`; `signex-erc` and `signex-engine` read it too.
 
 use signex_types::net::{Net, Netlist};
 use uuid::Uuid;
 
-use crate::test_support::label_port_join::{
+use crate::join_cases::label_port_join::{
     self as fixture, GND, R1, R2, R3, R4, WIRE_PIN1_A, WIRE_PIN1_B, WIRE_R1_2, WIRE_R2_2, WIRE_R3_2,
 };
 use crate::{NetBase, build_netlist, build_project_netlist, flood_net_elements, net_signatures};

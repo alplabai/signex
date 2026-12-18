@@ -386,7 +386,7 @@ mod tests {
     /// Rewriting it gave each copy a `GND_n` label net beside a `GND` port.
     #[test]
     fn a_local_label_on_a_copied_ports_net_keeps_its_name() {
-        use signex_net::test_support::label_port_join::{GND, one_sheet};
+        use signex_net::join_cases::label_port_join::{GND, one_sheet};
         let source = one_sheet();
         let nets = copied_nets(&source);
         assert_eq!(nets, [(GND.to_string(), true)]);

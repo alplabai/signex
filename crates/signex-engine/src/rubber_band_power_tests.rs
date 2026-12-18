@@ -211,7 +211,7 @@ fn an_entry_less_port_stretches_its_wire_when_dragged() {
 /// intent split the net and the move fell back with a false notice.
 #[test]
 fn a_kept_power_port_rejoins_the_same_name_local_labels_of_its_sheet() {
-    use signex_net::test_support::label_port_join::{GND, PWR1, R1, R2, R3, one_sheet};
+    use signex_net::join_cases::label_port_join::{GND, PWR1, R1, R2, R3, one_sheet};
     let mut e = move_with_unrelated_label(one_sheet(), PWR1);
     let warnings = e.take_warnings();
     assert!(warnings.is_empty(), "false warning: {warnings:?}");

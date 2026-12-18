@@ -66,7 +66,7 @@ mod join_rule;
 #[cfg(test)]
 mod label_port_join_tests;
 #[cfg(any(test, feature = "test-support"))]
-pub mod test_support;
+pub mod join_cases;
 pub use build::name_choice::unpadded_or;
 pub use build::{
     ConnectedPoints, EndSpec, ExtraItem, ExtraKind, FloodElements, IntentNet, NameChange,

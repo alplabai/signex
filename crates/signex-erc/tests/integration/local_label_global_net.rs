@@ -12,7 +12,7 @@ use signex_erc::{
 };
 use signex_net::SheetKey;
 use signex_net::assemble::{project_graph, project_roots, sheet_key_with};
-use signex_net::test_support::label_port_join::{
+use signex_net::join_cases::label_port_join::{
     self as fixture, CHILD, CHILD_GND, GND, LABEL_R2_2, LABEL_R3_2, Project, SHEET_A, SHEET_B, TOP,
     place_child,
 };

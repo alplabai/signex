@@ -4,7 +4,7 @@
 
 use signex_erc::ErcContext;
 use signex_erc::context::ErcNet;
-use signex_net::test_support::label_port_join::{self as fixture, GND, R1, R2, R3};
+use signex_net::join_cases::label_port_join::{self as fixture, GND, R1, R2, R3};
 use uuid::Uuid;
 
 fn holds(net: &ErcNet, symbol: Uuid, pin: &str) -> bool {

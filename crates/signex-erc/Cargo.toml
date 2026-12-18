@@ -19,7 +19,7 @@ signex-i18n-ids.workspace = true
 [dev-dependencies]
 # The rule-source notes in en-US, as the reports print them (#3689).
 signex-i18n.workspace = true
-# The shared #4046 sheets (`signex_net::test_support`).
+# The shared #4046 sheets (`signex_net::join_cases`).
 signex-net = { workspace = true, features = ["test-support"] }
 
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).
