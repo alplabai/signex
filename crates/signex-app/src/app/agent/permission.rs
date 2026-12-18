@@ -22,6 +22,7 @@ use super::handler::Verdict;
 use super::journal::AccessEntry;
 use super::reply::Status;
 use super::{AgentMsg, ConnectionId, Origin};
+use crate::app::answer_guard::AnswerGuard;
 use crate::app::command::request::admission_reason;
 use crate::app::command::{CommandArgs, CommandRequest, OperandValue};
 use crate::app::core::ports::admission::{Action, ConsentRequest, ModeFacts};
@@ -31,11 +32,6 @@ use crate::keymap::permission::{AgentPermissionMode, PermissionClass, Permission
 
 /// How long a request waits for the person's answer before it is refused.
 pub(crate) const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
-
-/// How long the next request's answers take no click after the person
-/// answered one, so the second click of a double-click on Allow does not
-/// answer it (decided by Caner 2026-12-06, #3320).
-pub(crate) const ANSWER_GUARD: Duration = Duration::from_millis(400);
 
 /// A connection as the person sees it: its process and the name its client
 /// gives. Session allowances and a connection's own mode belong to it.
@@ -96,12 +92,12 @@ pub(crate) struct PermissionState {
     /// The requests waiting for the person's answer, by ticket (oldest
     /// first).
     pub(crate) pending: BTreeMap<u64, PendingApproval>,
-    /// Set by an answer for [`ANSWER_GUARD`]: the next request's answers
-    /// are greyed and an answer is dropped. The number names the guard, so
-    /// an older guard's end leaves a newer one on.
-    pub(crate) answer_guard: Option<u64>,
-    /// The number the next guard takes.
-    guards: u64,
+    /// Set by an answer for [`crate::app::answer_guard::ANSWER_GUARD`]: the
+    /// next request's answers are greyed and an answer is dropped, so the
+    /// second click of a double-click on Allow does not answer it (decided
+    /// by Caner 2026-12-06, #3320). The number names the guard, so an older
+    /// guard's end leaves a newer one on.
+    pub(crate) answer_guard: AnswerGuard,
 }
 
 impl PermissionState {
@@ -418,30 +414,21 @@ impl Signex {
             })
         });
         // The answer guard's end (#3320), while one is on.
-        let guard = self.agent.permission.answer_guard.map(|guard| {
-            Subscription::run_with(("agent-answer-guard", guard, clock), |(_, guard, clock)| {
-                let (guard, clock) = (*guard, *clock);
-                iced::futures::stream::once(async move {
-                    clock.sleep(ANSWER_GUARD).await;
-                    Message::Agent(AgentMsg::AnswerGuardEnded { guard })
-                })
-            })
-        });
-        Subscription::batch(timeouts.chain(guard))
+        let guard = (self.agent.permission.answer_guard)
+            .ended("agent-answer-guard", clock)
+            .map(|guard| Message::Agent(AgentMsg::AnswerGuardEnded { guard }));
+        Subscription::batch(timeouts.chain(std::iter::once(guard)))
     }
 
     /// The answer guard `guard` ran its time: the waiting request's answers
     /// take clicks again. An older guard's end leaves a newer one on.
     pub(super) fn handle_answer_guard_ended(&mut self, guard: u64) {
-        let state = &mut self.agent.permission;
-        if state.answer_guard == Some(guard) {
-            state.answer_guard = None;
-        }
+        self.agent.permission.answer_guard.end(guard);
     }
 
     /// The person answered the request waiting on `ticket`. An answer to a
     /// request already answered (or timed out) does nothing, and neither
-    /// does one within [`ANSWER_GUARD`] of the last answer (#3320): its
+    /// does one within `ANSWER_GUARD` of the last answer (#3320): its
     /// buttons were greyed. The window's answer is the person's `answer`
     /// call (ADR-0008 D7): when admission does not record it, Messages says
     /// why and the request still waits.
@@ -450,7 +437,7 @@ impl Signex {
         ticket: u64,
         answer: ApprovalAnswer,
     ) -> Task<Message> {
-        if self.agent.permission.answer_guard.is_some() {
+        if self.agent.permission.answer_guard.is_on() {
             return Task::none();
         }
         if !self.agent.permission.pending.contains_key(&ticket)
@@ -461,9 +448,7 @@ impl Signex {
         let Some(pending) = self.agent.permission.pending.remove(&ticket) else {
             return Task::none();
         };
-        let state = &mut self.agent.permission;
-        state.guards += 1;
-        state.answer_guard = Some(state.guards);
+        self.agent.permission.answer_guard.arm();
         let event = match answer {
             ApprovalAnswer::Deny => {
                 let journaled = self.journal_approval(&pending, "denied");

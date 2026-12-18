@@ -27,7 +27,7 @@ impl Signex {
 }
 
 fn agent_approval_overlay(app: &Signex) -> Option<Element<'_, Message>> {
-    let inert = app.agent.permission.answer_guard.is_some();
+    let inert = app.agent.permission.answer_guard.is_on();
     let pending = &app.agent.permission.pending;
     let (ticket, oldest) = pending.iter().next()?;
     let i18n = &app.ui_state.i18n;
@@ -198,7 +198,7 @@ mod tests {
         let (mut app, ..) = two_windows();
         crate::app::agent::tests::park_a_request(&mut app);
         assert!(allow_answers(&app), "live with no guard");
-        app.agent.permission.answer_guard = Some(1);
+        app.agent.permission.answer_guard.arm();
         assert!(!allow_answers(&app), "greyed while the guard is on");
     }
 

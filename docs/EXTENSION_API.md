@@ -678,10 +678,18 @@ fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
 `agent_connections_request()` (also at `extension::requests`) returns the
 message that opens the application's own "Allow agent connections?" confirm:
 the setting's Preferences help text, Cancel and Turn on. Esc is Cancel and
-Enter does nothing. Only the person's Turn on turns agent connections on, and
+Enter does nothing. Turn on is greyed and takes no click for 400 ms after the
+confirm opens, so a click meant for what was under it does not answer it.
+Only the person's Turn on turns agent connections on, and
 it saves the choice as Preferences Save does. The extension is not sent the
 answer. The ask does
-nothing while agent connections are on or the confirm is open. It is refused
+nothing while agent connections are on or the confirm is open. Once the
+person presses Cancel (or Esc), no extension's ask opens the confirm again
+for the rest of the session: the refusal is for every extension, not only
+the one that asked, since the ask does not say which extension sent it. Each
+refused ask adds one line to Messages naming where the setting is
+(Preferences ▸ System ▸ General ▸ Allow agent connections) and opens
+nothing. Turning agent connections on in Preferences clears the refusal. It is refused
 (a log line, no confirm) when the `update` that returned it ran for an agent:
 a command an agent ran on the socket or in a headless run. Which `update` ran
 for an agent is read when it is called, so a `Task` that sends the ask later

@@ -904,6 +904,9 @@ fn dispatch_preferences_message(app: &mut Signex, msg: PreferencesMsg) -> Task<M
         PreferencesMsg::AgentConnectionsAnswered(turn_on) => {
             app.handle_agent_connections_answered(turn_on)
         }
+        PreferencesMsg::AgentConnectionsAskGuardEnded { guard } => {
+            app.handle_agent_connections_ask_guard_ended(guard)
+        }
     };
     // Preferences handlers report real failures — a refused write, a
     // recovery action that could not move the broken file aside — and

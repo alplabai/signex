@@ -292,6 +292,11 @@ impl Signex {
         self.ui_state.agent_connections_enabled = wanted;
         if wanted {
             self.agent.restarts = 0;
+            // On by the person's choice: an extension may ask again once it
+            // is off (#4039).
+            self.ui_state
+                .preferences_pages
+                .agent_connections_ask_cancelled = false;
             crate::diagnostics::log_info(
                 "Agent connections: on; an agent running as you can now connect",
             );

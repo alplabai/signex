@@ -398,6 +398,9 @@ pub enum PreferencesMsg {
     /// Turn on, `false` is Cancel or Esc. Only the confirm sends it; an
     /// extension's task cannot (#4039).
     AgentConnectionsAnswered(bool),
+    /// The confirm's answer guard `guard` ran its time (#4039, as #3320):
+    /// Turn on takes a click again. Only its subscription sends it.
+    AgentConnectionsAskGuardEnded { guard: u64 },
 }
 
 /// Enable Version Control modal message family (ADR-0001 D3).

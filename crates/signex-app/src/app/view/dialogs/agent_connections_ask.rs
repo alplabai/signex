@@ -1,13 +1,14 @@
 //! The "Allow agent connections?" confirm an extension asks for (#4039): the
 //! setting's Preferences help text, Cancel and Turn on. Esc is Cancel and
 //! Enter does nothing, so only a press of Turn on turns agent connections
-//! on. State and handlers: `app/handlers/preferences/agent_ask.rs`.
+//! on; Turn on is greyed for a short time after the confirm opens. State and
+//! handlers: `app/handlers/preferences/agent_ask.rs`.
 
 use iced::Element;
 use signex_i18n::{ids, t};
 
 use crate::app::{Message, PreferencesMsg, Signex};
-use crate::kit::confirm::{Choice, Confirm, confirm};
+use crate::kit::confirm::{Choice, Confirm, confirm_greying};
 use crate::kit::dialog_footer::FooterKind;
 use crate::kit::modal::ModalKeys;
 
@@ -38,7 +39,10 @@ fn agent_connections_ask_keys(app: &Signex) -> Option<ModalKeys<Message>> {
 
 fn agent_connections_ask_overlay(app: &Signex) -> Option<Element<'_, Message>> {
     let ask = agent_connections_ask(app)?;
-    confirm(&app.document_view.panel_ctx.tokens, ask)
+    // Turn on is greyed for the answer guard's time after it opens (#3320).
+    let guarded = (app.ui_state.preferences_pages.agent_connections_ask_guard).is_on();
+    let greyed = guarded.then_some(FooterKind::Primary);
+    confirm_greying(&app.document_view.panel_ctx.tokens, ask, greyed)
 }
 
 /// What the confirm asks, built from state each time it is drawn or its keys

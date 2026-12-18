@@ -6,6 +6,7 @@ define_ids! {
     PREFERENCES_AGENT_CONNECTIONS_HELP = "preferences-agent-connections-help";
     PREFERENCES_AGENT_CONNECTIONS_ASK_TITLE = "preferences-agent-connections-ask-title";
     PREFERENCES_AGENT_CONNECTIONS_ASK_TURN_ON = "preferences-agent-connections-ask-turn-on";
+    PREFERENCES_AGENT_CONNECTIONS_ASK_REFUSED = "preferences-agent-connections-ask-refused";
     PREFERENCES_WHEEL_MODE_LABEL = "preferences-wheel-mode-label";
     PREFERENCES_WHEEL_MODE_HELP = "preferences-wheel-mode-help";
     PREFERENCES_THEME_HEADING = "preferences-theme-heading";

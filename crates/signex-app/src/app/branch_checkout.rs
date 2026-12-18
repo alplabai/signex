@@ -482,7 +482,9 @@ fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCh
         | M::KeymapWriteNotSavedAtQuit
         | M::KeymapWriteSavedAtQuit
         // An extension's ask (#4039), held like every extension message.
-        | M::AgentConnectionsRequested { .. } => DuringCheckout::Hold,
+        | M::AgentConnectionsRequested { .. }
+        // The confirm's guard timer: it only lets Turn on take a click.
+        | M::AgentConnectionsAskGuardEnded { .. } => DuringCheckout::Hold,
         M::Open
         | M::Close
         | M::Nav(_)

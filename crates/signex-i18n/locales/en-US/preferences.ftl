@@ -13,6 +13,10 @@ preferences-agent-connections-ask-title = Allow agent connections?
 # The confirm's button that turns agent connections on.
 preferences-agent-connections-ask-turn-on = Turn on
 
+# Messages line when an extension asks again after the person cancelled the
+# confirm this session: nothing opens, and the line says where the setting is.
+preferences-agent-connections-ask-refused = An extension asked again to turn on agent connections. You cancelled that question earlier, so it is not shown again this session. To turn them on, use Preferences ▸ System ▸ General ▸ Allow agent connections.
+
 # Label of the Mouse wheel setting (Zoom or Scroll).
 preferences-wheel-mode-label = Mouse wheel
 
