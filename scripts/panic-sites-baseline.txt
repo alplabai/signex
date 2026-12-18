@@ -36,11 +36,11 @@ expect_used	crates/signex-app/src/app/bootstrap/new.rs	<Signex>::new_boxed_from	
 expect_used	crates/signex-app/src/app/command/footprint_sketch_operands.rs	<Signex>::handle_sketch_drag_ticked	let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
 expect_used	crates/signex-app/src/app/command/footprint_sketch_operands.rs	footprint_sketch_move	let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
 expect_used	crates/signex-app/src/app/diff_pair_classes/update.rs	<Signex>::dispatch_diff_pair_classes_message	let id = crate::keymap::AppCommandId::new("open_rules").expect("a catalog id");
-expect_used	crates/signex-app/src/app/dispatch/library/refresh.rs	<Signex>::land_refresh_with_generation	let adapter = self.library.set.get(library_id).expect("adapter mounted");
-expect_used	crates/signex-app/src/app/dispatch/library/refresh.rs	<Signex>::land_refresh_with_generation	let library_id = self.library.library_at(path).expect("library mounted")
-expect_used	crates/signex-app/src/app/dispatch/ui.rs	<Signex>::run_in_window	let mut swapped_canvas = self.interaction_state.canvases.remove(&window_id).expect("canvases entry checked above");
+expect_used	crates/signex-app/src/app/dispatch/library/refresh.rs	land_refresh_with_generation	let adapter = app.library.set.get(library_id).expect("adapter mounted");
+expect_used	crates/signex-app/src/app/dispatch/library/refresh.rs	land_refresh_with_generation	let library_id = app.library.library_at(path).expect("library mounted")
+expect_used	crates/signex-app/src/app/dispatch/ui.rs	run_in_window	let mut swapped_canvas = app.interaction_state.canvases.remove(&window_id).expect("canvases entry checked above");
 expect_used	crates/signex-app/src/app/fab_outputs/command.rs	fabrication_outputs	let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
-expect_used	crates/signex-app/src/app/handlers/dock/sch_library/symbol_delete.rs	<Signex>::finish_closed_check	let pending = self.library.pending_symbol_delete.take().expect("pending");
+expect_used	crates/signex-app/src/app/handlers/dock/sch_library/symbol_delete.rs	finish_closed_check	let pending = app.library.pending_symbol_delete.take().expect("pending");
 expect_used	crates/signex-app/src/app/handlers/erc/annotate_job.rs	<Signex>::guard_run_paths	let (primary, rest) = sheets.split_last().expect("a run always has a root sheet");
 expect_used	crates/signex-app/src/app/state/ownership_index.rs	<DocumentState>::ownership_index	slot.as_ref().expect("built above")
 expect_used	crates/signex-app/src/canvas/drag_layers.rs	<DragLayers>::session_for	self.session.as_ref().expect("session was just set")
