@@ -330,8 +330,8 @@ fn a_live_read_handle_keeps_its_folder_in_place() {
     renames_are_free(&parent, &project);
 }
 
-/// `icacls <path>` with the path's own line prefix removed, so two files'
-/// entries compare.
+/// `icacls <path>` as icacls prints it; `icacls_lines::file_entries` reads
+/// it without the path, so two files' entries compare.
 #[allow(
     clippy::disallowed_methods,
     reason = "the test reads a file's DACL with icacls"
@@ -342,7 +342,7 @@ pub(crate) fn acl_of(path: &Path) -> String {
         .output()
         .expect("icacls runs");
     assert!(out.status.success(), "icacls {}", path.display());
-    String::from_utf8_lossy(&out.stdout).replace(&path.display().to_string(), "")
+    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 #[allow(
@@ -367,8 +367,12 @@ fn a_replace_keeps_the_dacl() {
     std::fs::write(&file, b"old").expect("the file is written");
     std::fs::write(&plain, b"plain").expect("the file is written");
     grant_everyone_read(&file);
-    let before = acl_of(&file);
-    assert_ne!(before, acl_of(&plain), "the explicit entry took");
+    let (before, plain_acl) = (acl_of(&file), acl_of(&plain));
+    assert_ne!(
+        file_entries(&before),
+        file_entries(&plain_acl),
+        "the explicit entry took:\n{before}\na plain file:\n{plain_acl}"
+    );
 
     Root::open(dir.path())
         .expect("the root opens")

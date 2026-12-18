@@ -10,6 +10,7 @@ use std::os::windows::io::AsRawHandle as _;
 use std::path::{Path, PathBuf};
 
 use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, GetFileSecurityW, SetFileSecurityW};
 use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
@@ -287,9 +288,60 @@ fn a_root_replaced_by_a_junction_is_refused() {
     assert_eq!(names_in(&outside), ["a.snxsch"]);
 }
 
-/// Item 5: a file moved in from a private folder keeps entries that its new
-/// folder would work out differently; a save would change who may read it,
-/// so it is refused and the old file stays.
+/// The self-relative security descriptor of `path`, its DACL only, as bytes
+/// (kept in `u64`s for the descriptor's alignment).
+fn file_security(path: &Path) -> Vec<u64> {
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut needed = 0_u32;
+    // SAFETY: `wide` is NUL-terminated; a null buffer of length 0 asks only
+    // for the size, written to `needed`.
+    unsafe {
+        GetFileSecurityW(
+            wide.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            0,
+            &raw mut needed,
+        )
+    };
+    assert!(needed > 0, "the descriptor size of {}", path.display());
+    let mut buffer = vec![0_u64; (needed as usize).div_ceil(8)];
+    // SAFETY: `buffer` is writable for at least `needed` bytes.
+    let read = unsafe {
+        GetFileSecurityW(
+            wide.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            buffer.as_mut_ptr().cast(),
+            needed,
+            &raw mut needed,
+        )
+    };
+    assert_ne!(read, 0, "the descriptor of {}", path.display());
+    buffer
+}
+
+/// Write the DACL of `descriptor` (from `file_security`) to `path` as is:
+/// `SetFileSecurityW` works out no inheritance, so entries marked inherited
+/// stay as they are.
+fn set_file_security(path: &Path, descriptor: &[u64]) {
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: `wide` is NUL-terminated and `descriptor` holds a valid
+    // self-relative descriptor read by `file_security`.
+    let done = unsafe {
+        SetFileSecurityW(
+            wide.as_ptr(),
+            DACL_SECURITY_INFORMATION,
+            descriptor.as_ptr().cast_mut().cast(),
+        )
+    };
+    assert_ne!(done, 0, "the DACL is written to {}", path.display());
+}
+
+/// Item 5: a file in a folder with a DACL kept from a private folder, its
+/// entries marked inherited; a save would work them out again from the new
+/// folder and widen who may read it, so it is refused and the old file
+/// stays. The DACL is written back as is after the move, so the premise
+/// holds whatever the move did.
 #[allow(
     clippy::disallowed_methods,
     reason = "the test makes a private folder with icacls"
@@ -309,9 +361,16 @@ fn a_save_that_would_change_the_dacl_is_refused() {
         .expect("icacls runs");
     assert!(made_private.status.success(), "the folder is made private");
     std::fs::write(private.join("a.snxsch"), b"old").expect("the file is written");
+    let in_private = acl_of(&private.join("a.snxsch"));
+    let descriptor = file_security(&private.join("a.snxsch"));
     std::fs::rename(private.join("a.snxsch"), shared.join("a.snxsch")).expect("the file moves");
-    // The premise: the moved file still carries the private folder's DACL,
-    // narrower than what a file made in `shared` gets.
+    let after_move = acl_of(&shared.join("a.snxsch"));
+    // Whatever the move did to it, the file carries the private folder's
+    // DACL as it had it there, its entries still marked inherited: written
+    // back as is (`SetFileSecurityW` works out no inheritance).
+    set_file_security(&shared.join("a.snxsch"), &descriptor);
+    // The premise: that DACL is narrower than what a file made in `shared`
+    // gets, so working its inherited entries out again would widen it.
     let plain = shared.join("plain.snxsch");
     std::fs::write(&plain, b"plain").expect("the file is written");
     let (moved, made_here, folder) = (
@@ -320,10 +379,19 @@ fn a_save_that_would_change_the_dacl_is_refused() {
         acl_of(&shared),
     );
     std::fs::remove_file(&plain).expect("the file is removed");
+    let diagnostics = format!(
+        "in private:\n{in_private}\nright after the move:\n{after_move}\n\
+         written back:\n{moved}\na file made in shared:\n{made_here}\nthe shared folder:\n{folder}"
+    );
+    assert_eq!(
+        file_entries(&moved),
+        file_entries(&in_private),
+        "the private DACL is back:\n{diagnostics}"
+    );
     assert_ne!(
         file_entries(&moved),
         file_entries(&made_here),
-        "the moved file kept the private DACL:\n{moved}\na file made in shared:\n{made_here}"
+        "the private DACL is narrower than shared's:\n{diagnostics}"
     );
     let root = Root::open(&shared).expect("the root opens");
 
@@ -337,7 +405,7 @@ fn a_save_that_would_change_the_dacl_is_refused() {
     let after = acl_of(&shared.join("a.snxsch"));
     assert!(
         matches!(written, Err(ref e) if matches!(e.cause, ConfineError::PermissionsNotKept(_))),
-        "{written:?}\nthe file before the write:\n{moved}\nafter:\n{after}\nthe shared folder:\n{folder}"
+        "{written:?}\nafter the write:\n{after}\n{diagnostics}"
     );
     assert_eq!(
         std::fs::read(shared.join("a.snxsch")).expect("reads"),

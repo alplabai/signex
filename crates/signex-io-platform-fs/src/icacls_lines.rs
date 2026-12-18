@@ -2,15 +2,16 @@
 //! Windows test can compare two files' DACLs without tripping on what grants
 //! nothing on a file. Plain text, so it is tested on every platform.
 
-/// The entries of an `icacls` listing of a file (its path already removed):
+/// The entries of an `icacls <path>` listing of a file, as icacls prints it:
 /// the explicit ones in order, and the inherited ones (`(I)`) sorted, each
 /// with the inheritance tokens `(OI)`, `(CI)` and `(NP)` left out, which
 /// grant nothing on a file. Only inherited lines lose them; an explicit
-/// line is kept exactly.
+/// line is kept exactly. The path before the first entry is left out
+/// (`entry_lines`), so two files compare by their entries alone.
 pub(crate) fn file_entries(listing: &str) -> (Vec<String>, Vec<String>) {
     let mut explicit = Vec::new();
     let mut inherited = Vec::new();
-    for line in listing.lines().map(str::trim) {
+    for line in entry_lines(listing) {
         let Some((who, rights)) = line.rsplit_once(':') else {
             continue;
         };
@@ -36,47 +37,104 @@ pub(crate) fn file_entries(listing: &str) -> (Vec<String>, Vec<String>) {
     (explicit, inherited)
 }
 
+/// One entry per line, trimmed. icacls prints `<path> <first entry>` and pads
+/// every further entry line to start in the same column, so the first line
+/// is cut at that column.
+fn entry_lines(listing: &str) -> Vec<&str> {
+    let mut lines = listing.lines().filter(|line| !line.trim().is_empty());
+    let Some(first) = lines.next() else {
+        return Vec::new();
+    };
+    let rest: Vec<&str> = lines.collect();
+    let column = rest
+        .first()
+        .filter(|next| next.starts_with(' '))
+        .map(|next| next.len() - next.trim_start().len());
+    // shortcut: a one-entry listing has no padded line, so its path is cut at
+    // the first space; a path holding a space would be misread. The tests'
+    // temporary paths hold none; pass a relative name if that changes.
+    let entry = match column {
+        Some(column) => first.get(column..).unwrap_or(first),
+        None => first.split_once(' ').map_or(first, |(_, entry)| entry),
+    };
+    std::iter::once(entry).chain(rest).map(str::trim).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::file_entries;
 
-    const BEFORE: &str = " Everyone:(R)
-                 NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)
-                 BUILTIN\\Administrators:(I)(OI)(CI)(F)
-                 runneradmin:(I)(OI)(CI)(F)
+    const FILE: &str = "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\.tmpAb12\\a.snxsch";
+    const OTHER: &str = "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\.tmpAb12\\shared\\plain.snxsch";
 
-Successfully processed 1 files; Failed processing 0 files
-";
-    const AFTER: &str = " Everyone:(R)
-                 runneradmin:(I)(F)
-                 NT AUTHORITY\\SYSTEM:(I)(F)
-                 BUILTIN\\Administrators:(I)(F)
+    /// `entries` as `icacls <path>` lists them: the path before the first
+    /// one, the rest padded to its column, then the summary line.
+    fn listing(path: &str, entries: &[&str]) -> String {
+        let pad = " ".repeat(path.chars().count() + 1);
+        let mut out = format!("{path} {}\n", entries[0]);
+        for entry in &entries[1..] {
+            out.push_str(&format!("{pad}{entry}\n"));
+        }
+        out.push_str("\nSuccessfully processed 1 files; Failed processing 0 files\n");
+        out
+    }
 
-Successfully processed 1 files; Failed processing 0 files
-";
+    const BEFORE: [&str; 4] = [
+        "Everyone:(R)",
+        "NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)",
+        "BUILTIN\\Administrators:(I)(OI)(CI)(F)",
+        "runneradmin:(I)(OI)(CI)(F)",
+    ];
+    const AFTER: [&str; 4] = [
+        "Everyone:(R)",
+        "runneradmin:(I)(F)",
+        "NT AUTHORITY\\SYSTEM:(I)(F)",
+        "BUILTIN\\Administrators:(I)(F)",
+    ];
 
     /// What Windows CI listed for `a_replace_keeps_the_dacl`: only the
     /// inheritance tokens of inherited lines differ, which is the same.
     #[test]
     fn inheritance_tokens_on_inherited_lines_are_left_out() {
-        assert_eq!(file_entries(BEFORE), file_entries(AFTER));
-        assert_eq!(file_entries(BEFORE).0, ["Everyone:(R)"]);
+        let before = file_entries(&listing(FILE, &BEFORE));
+        assert_eq!(before, file_entries(&listing(FILE, &AFTER)));
+        assert_eq!(before.0, ["Everyone:(R)"]);
+    }
+
+    /// Two files with the same entries compare the same, whatever their
+    /// paths: the path icacls prints before the first entry is left out
+    /// (it was not, and every two files differed).
+    #[test]
+    fn the_path_before_the_first_entry_is_left_out() {
+        let shared = [
+            "NT AUTHORITY\\SYSTEM:(I)(F)",
+            "BUILTIN\\Administrators:(I)(F)",
+            "runneradmin:(I)(F)",
+        ];
+        let file = file_entries(&listing(FILE, &shared));
+        assert_eq!(file, file_entries(&listing(OTHER, &shared)));
+        assert_eq!(file.1.len(), 3, "{file:?}");
+        let one = file_entries(&listing(FILE, &["runneradmin:(I)(F)"]));
+        assert_eq!(one, file_entries(&listing(OTHER, &["runneradmin:(I)(F)"])));
+        assert_eq!(one.1, ["runneradmin:(I)(F)"]);
     }
 
     /// Anything else differs: an explicit entry's tokens or place, a right,
     /// an inherited entry more or less.
     #[test]
     fn any_other_difference_is_kept() {
-        let explicit_tokens = BEFORE.replace("Everyone:(R)", "Everyone:(OI)(R)");
-        assert_ne!(file_entries(BEFORE), file_entries(&explicit_tokens));
-        let more_rights = AFTER.replace("runneradmin:(I)(F)", "runneradmin:(I)(M)");
-        assert_ne!(file_entries(BEFORE), file_entries(&more_rights));
-        let one_more = AFTER.replace(
-            " Everyone:(R)\n",
-            " Everyone:(R)\n                 BUILTIN\\Users:(I)(RX)\n",
+        let before = file_entries(&listing(FILE, &BEFORE));
+        let mut explicit_tokens = BEFORE;
+        explicit_tokens[0] = "Everyone:(OI)(R)";
+        assert_ne!(before, file_entries(&listing(FILE, &explicit_tokens)));
+        let mut more_rights = AFTER;
+        more_rights[1] = "runneradmin:(I)(M)";
+        assert_ne!(before, file_entries(&listing(FILE, &more_rights)));
+        let one_more = [AFTER.as_slice(), &["BUILTIN\\Users:(I)(RX)"]].concat();
+        assert_ne!(before, file_entries(&listing(OTHER, &one_more)));
+        assert_ne!(
+            file_entries(&listing(FILE, &["B:(W)", "A:(R)"])),
+            file_entries(&listing(FILE, &["A:(R)", "B:(W)"]))
         );
-        assert_ne!(file_entries(BEFORE), file_entries(&one_more));
-        let reordered = " A:(R)\n B:(W)\n";
-        assert_ne!(file_entries(" B:(W)\n A:(R)\n"), file_entries(reordered));
     }
 }
