@@ -47,6 +47,9 @@ pub struct PreferencesPagesState {
     /// Draft of the agent permission mode of the project in view (#2274);
     /// `None` while no project is. Seeded when the dialog opens.
     pub agent_mode: Option<crate::app::agent::AgentModeDraft>,
+    /// Whether the "Allow agent connections?" confirm an extension asked
+    /// for is open (#4039). Only its Turn on turns them on.
+    pub agent_connections_ask_open: bool,
 }
 
 impl PreferencesPagesState {
@@ -64,6 +67,7 @@ impl PreferencesPagesState {
             keymap_draft_kept: false,
             classes_view: ClassesViewState::default(),
             agent_mode: None,
+            agent_connections_ask_open: false,
         }
     }
 }

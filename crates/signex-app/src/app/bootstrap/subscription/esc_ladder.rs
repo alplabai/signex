@@ -429,6 +429,8 @@ impl OpenOverlays {
                     crate::panels::PanelMsg::SchLibraryDeleteCancelled,
                 ))
             }),
+            // A kit confirm: its own spec claims Esc (Cancel) first (#4039).
+            OverlayId::AgentConnectionsAsk => None,
 
             // ── Painted last ────────────────────────────────────────
             // The command palette and the chord recorder swallow keyboard

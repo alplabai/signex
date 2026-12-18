@@ -894,6 +894,12 @@ fn dispatch_preferences_message(app: &mut Signex, msg: PreferencesMsg) -> Task<M
         PreferencesMsg::Inner(msg) => app.handle_preferences_message(msg),
         PreferencesMsg::KeymapWriteNotSavedAtQuit => app.keep_keymap_draft_at_quit(),
         PreferencesMsg::KeymapWriteSavedAtQuit => app.resume_quit_after_keymap_write(),
+        PreferencesMsg::AgentConnectionsRequested { from_agent } => {
+            app.handle_agent_connections_requested(from_agent)
+        }
+        PreferencesMsg::AgentConnectionsAnswered(turn_on) => {
+            app.handle_agent_connections_answered(turn_on)
+        }
     };
     // Preferences handlers report real failures — a refused write, a
     // recovery action that could not move the broken file aside — and

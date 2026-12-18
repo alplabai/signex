@@ -20,7 +20,12 @@ pub(crate) fn guard(task: Task<Message>, from_agent: bool) -> Task<Message> {
 }
 
 /// One message of an extension's task, as the application runs it.
-fn screen(message: Message, _from_agent: bool) -> Message {
+fn screen(message: Message, from_agent: bool) -> Message {
+    // The ask carries who the `update` ran for, whatever the extension put
+    // in it: one an agent's command led to is refused (#4039).
+    if let Message::Preferences(PreferencesMsg::AgentConnectionsRequested { .. }) = message {
+        return Message::Preferences(PreferencesMsg::AgentConnectionsRequested { from_agent });
+    }
     if is_withheld(&message) {
         tracing::warn!(
             ?message,
@@ -32,8 +37,8 @@ fn screen(message: Message, _from_agent: bool) -> Message {
 }
 
 /// Whether only the person may send `message`: every Preferences message
-/// but opening the dialog and moving between its pages, and every agent
-/// message.
+/// but opening the dialog and moving between its pages (the answer to the
+/// agent connections ask among them), and every agent message.
 fn is_withheld(message: &Message) -> bool {
     match message {
         Message::Preferences(preferences) => !is_allowed_preferences(preferences),

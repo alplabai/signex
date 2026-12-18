@@ -2,6 +2,9 @@ use iced::Task;
 
 #[cfg(test)]
 mod active_bar_size_tests;
+mod agent_ask;
+#[cfg(test)]
+mod agent_ask_tests;
 mod body_fill;
 mod committed_writes;
 mod component_classes;

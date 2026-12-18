@@ -205,6 +205,8 @@ pub(crate) enum OverlayId {
     LibraryRecovery,
     /// The SCH Library panel's Delete of a symbol still in use (mockup row 137).
     SymbolDeleteConfirm,
+    /// "Allow agent connections?", which an extension asks for (#4039).
+    AgentConnectionsAsk,
 
     // Painted last, above everything else.
     CommandPalette,
@@ -228,7 +230,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 104] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 105] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -334,6 +336,8 @@ pub(crate) const PAINT_ORDER: [OverlayId; 104] = [
     OverlayId::CloseLibraryConfirm,
     OverlayId::LibraryRecovery,
     OverlayId::SymbolDeleteConfirm,
+    // Above every dialog: the person must see what an extension asks.
+    OverlayId::AgentConnectionsAsk,
     OverlayId::CommandPalette,
     OverlayId::HoverTooltip,
     OverlayId::LibraryUpdates,
@@ -481,6 +485,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::CloseLibraryConfirm
         | OverlayId::LibraryRecovery
         | OverlayId::SymbolDeleteConfirm
+        | OverlayId::AgentConnectionsAsk
         | OverlayId::CommandPalette
         | OverlayId::LibraryUpdates
         | OverlayId::LibraryImport => true,
@@ -826,6 +831,7 @@ fn extend_overlay<'a>(
         OverlayId::CloseLibraryConfirm => layers.extend(app.close_library_confirm_overlay()),
         OverlayId::LibraryRecovery => layers.extend(app.library_recovery_overlay()),
         OverlayId::SymbolDeleteConfirm => layers.extend(app.symbol_delete_confirm_overlay()),
+        OverlayId::AgentConnectionsAsk => layers.extend(app.agent_connections_ask_overlay()),
         OverlayId::CommandPalette => layers.extend(app.command_palette_overlay(window_id)),
         OverlayId::HoverTooltip => layers.extend(app.view_hover_tooltip(window_id)),
         OverlayId::LibraryUpdates => layers.extend(app.library_updates_overlay()),

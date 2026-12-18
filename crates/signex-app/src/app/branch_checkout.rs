@@ -480,8 +480,14 @@ fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCh
             | PrefMsg::KeymapBackupProbed(_),
         )
         | M::KeymapWriteNotSavedAtQuit
-        | M::KeymapWriteSavedAtQuit => DuringCheckout::Hold,
-        M::Open | M::Close | M::Nav(_) | M::Inner(_) => DuringCheckout::Refuse,
+        | M::KeymapWriteSavedAtQuit
+        // An extension's ask (#4039), held like every extension message.
+        | M::AgentConnectionsRequested { .. } => DuringCheckout::Hold,
+        M::Open
+        | M::Close
+        | M::Nav(_)
+        | M::Inner(_)
+        | M::AgentConnectionsAnswered(_) => DuringCheckout::Refuse,
     }
 }
 

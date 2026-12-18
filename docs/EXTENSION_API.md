@@ -572,6 +572,31 @@ the value loaded at launch, or the last one a save landed for; it holds no
 draft, so its footer offers Close. The values stay in the one `extensions`
 object of `prefs.json`.
 
+#### Asking for agent connections {#agent-connections-request}
+
+An extension cannot turn "Allow agent connections" on (see "What `update`
+may not send"); it can ask the person to (#4039):
+
+```rust
+fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
+    // ...
+    Task::done(signex_app::extension::agent_connections_request())
+}
+```
+
+`agent_connections_request()` (also at `extension::requests`) returns the
+message that opens the application's own "Allow agent connections?" confirm:
+the setting's Preferences help text, Cancel and Turn on. Esc is Cancel and
+Enter does nothing. Only the person's Turn on turns agent connections on, and
+it saves the choice as Preferences Save does. The extension is not sent the
+answer. The ask does
+nothing while agent connections are on or the confirm is open. It is refused
+(a log line, no confirm) when the `update` that returned it ran for an agent:
+a command an agent ran on the socket or in a headless run. Which `update` ran
+for an agent is read when it is called, so a `Task` that sends the ask later
+is refused too. An extension's task cannot send the answer: it is withheld
+like the other Preferences messages.
+
 ### Canvas marks
 
 ```rust
@@ -1289,6 +1314,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   pages pass, no agent message passes, and a Preferences Save or a
   connection's mode does nothing while Preferences is closed (see "What
   `update` may not send").
+- Added within version 1 (an addition, so the version stays 1): an
+  extension asks the person to turn agent connections on
+  (`extension::agent_connections_request`, `extension::requests`; #4039, see
+  "Asking for agent connections").
 
 ## Implementation notes (version 1 defaults)
 

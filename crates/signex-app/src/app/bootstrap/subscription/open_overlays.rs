@@ -232,6 +232,10 @@ impl Signex {
                 self.project_close_confirm_keys(),
             ),
             (OverlayId::AppQuitConfirm, self.app_quit_confirm_keys()),
+            (
+                OverlayId::AgentConnectionsAsk,
+                self.agent_connections_ask_keys(),
+            ),
         ]
         .into_iter()
         .filter_map(|(id, keys)| Some((id, keys?)))

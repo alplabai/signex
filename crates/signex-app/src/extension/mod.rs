@@ -20,6 +20,7 @@ mod localize;
 mod message;
 pub mod points;
 mod prefs;
+pub mod requests;
 mod slots;
 mod surfaces;
 mod task_guard;
@@ -38,6 +39,7 @@ pub use points::{
     RegisterError,
 };
 pub use prefs::PreferenceSaved;
+pub use requests::agent_connections_request;
 pub use signex_i18n::{ExtensionMessages, MessageId};
 pub(crate) use slots::TitleBarItem;
 pub use surfaces::PreferencePage;

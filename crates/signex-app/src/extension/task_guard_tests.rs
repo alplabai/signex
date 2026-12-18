@@ -120,15 +120,19 @@ fn the_guard_turns_every_withheld_message_into_the_inert_one() {
     }
     let task = guard(Task::batch(allowed().into_iter().map(Task::done)), false);
     let out = TaskDriver::new().outputs(task).expect("the task runs");
+    // A batch need not keep its order: each is looked for on its own.
+    assert_eq!(out.len(), 2, "{out:?}");
     assert!(
-        matches!(
-            out.as_slice(),
-            [
-                Message::Preferences(PreferencesMsg::Open),
-                Message::Preferences(PreferencesMsg::Nav(PrefNav::General)),
-            ]
-        ),
-        "opening Preferences on a page passes: {out:?}"
+        out.iter()
+            .any(|m| matches!(m, Message::Preferences(PreferencesMsg::Open))),
+        "opening Preferences passes: {out:?}"
+    );
+    assert!(
+        out.iter().any(|m| matches!(
+            m,
+            Message::Preferences(PreferencesMsg::Nav(PrefNav::General))
+        )),
+        "moving to a page passes: {out:?}"
     );
 }
 
@@ -206,4 +210,41 @@ fn an_extension_may_open_preferences_on_a_page() {
 
     assert!(app.ui_state.preferences_open);
     assert_eq!(app.ui_state.preferences_nav, PrefNav::General);
+}
+
+#[test]
+fn the_guard_stamps_the_ask_with_its_origin_and_withholds_the_answer() {
+    for from_agent in [false, true] {
+        let task = Task::batch([
+            Task::done(crate::extension::agent_connections_request()),
+            // An extension that claims the person's side is restamped too.
+            Task::done(Message::Preferences(
+                PreferencesMsg::AgentConnectionsRequested { from_agent: false },
+            )),
+            Task::done(Message::Preferences(
+                PreferencesMsg::AgentConnectionsAnswered(true),
+            )),
+        ]);
+        let out = TaskDriver::new()
+            .outputs(guard(task, from_agent))
+            .expect("the task runs");
+        assert_eq!(out.len(), 3, "{out:?}");
+        let stamped = out
+            .iter()
+            .filter(|m| {
+                matches!(
+                    m,
+                    Message::Preferences(PreferencesMsg::AgentConnectionsRequested {
+                        from_agent: stamped
+                    }) if *stamped == from_agent
+                )
+            })
+            .count();
+        assert_eq!(stamped, 2, "both asks carry the origin: {out:?}");
+        assert_eq!(
+            out.iter().filter(|m| is_noop(m)).count(),
+            1,
+            "the answer is the person's: {out:?}"
+        );
+    }
 }
