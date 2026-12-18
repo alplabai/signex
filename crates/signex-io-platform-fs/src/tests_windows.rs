@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::icacls_lines::file_entries;
 use crate::root::{BEFORE_HOLD, BEFORE_LAND, BEFORE_REOPEN, FAIL_PERMISSION_COPY, TEMP_CREATED};
 use crate::tests::{absent, names_in};
 use crate::{ConfineError, Landing, Links, RenameLanding, Root};
@@ -335,7 +336,7 @@ fn a_live_read_handle_keeps_its_folder_in_place() {
     clippy::disallowed_methods,
     reason = "the test reads a file's DACL with icacls"
 )]
-fn acl_of(path: &Path) -> String {
+pub(crate) fn acl_of(path: &Path) -> String {
     let out = std::process::Command::new("icacls")
         .arg(path)
         .output()
@@ -375,7 +376,14 @@ fn a_replace_keeps_the_dacl() {
         .expect("written");
 
     assert_eq!(std::fs::read(&file).expect("the file reads"), b"new");
-    assert_eq!(acl_of(&file), before);
+    // The explicit entries exactly, in order; the inherited ones per SID and
+    // rights, their `(OI)(CI)(NP)` left out, which grant nothing on a file.
+    let after = acl_of(&file);
+    assert_eq!(
+        file_entries(&after),
+        file_entries(&before),
+        "before:\n{before}\nafter:\n{after}"
+    );
 }
 
 /// An ancestor of a folder a write holds cannot be renamed while it is held

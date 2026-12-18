@@ -36,6 +36,8 @@ mod files;
 mod folders;
 #[cfg(unix)]
 mod handle;
+#[cfg(test)]
+mod icacls_lines;
 #[cfg(unix)]
 #[path = "unix.rs"]
 mod imp;

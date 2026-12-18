@@ -13,8 +13,10 @@ use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
+use crate::icacls_lines::file_entries;
 use crate::root::{BEFORE_HOLD, BEFORE_LAND, BEFORE_RENAME};
 use crate::tests::{absent, names_in};
+use crate::tests_windows::acl_of;
 use crate::{ConfineError, Landing, Links, RenameLanding, Root};
 
 /// `mklink /J link target`: a junction at `link` to the folder `target`.
@@ -308,6 +310,21 @@ fn a_save_that_would_change_the_dacl_is_refused() {
     assert!(made_private.status.success(), "the folder is made private");
     std::fs::write(private.join("a.snxsch"), b"old").expect("the file is written");
     std::fs::rename(private.join("a.snxsch"), shared.join("a.snxsch")).expect("the file moves");
+    // The premise: the moved file still carries the private folder's DACL,
+    // narrower than what a file made in `shared` gets.
+    let plain = shared.join("plain.snxsch");
+    std::fs::write(&plain, b"plain").expect("the file is written");
+    let (moved, made_here, folder) = (
+        acl_of(&shared.join("a.snxsch")),
+        acl_of(&plain),
+        acl_of(&shared),
+    );
+    std::fs::remove_file(&plain).expect("the file is removed");
+    assert_ne!(
+        file_entries(&moved),
+        file_entries(&made_here),
+        "the moved file kept the private DACL:\n{moved}\na file made in shared:\n{made_here}"
+    );
     let root = Root::open(&shared).expect("the root opens");
 
     let written = root.write(
@@ -317,9 +334,10 @@ fn a_save_that_would_change_the_dacl_is_refused() {
         Links::Refuse,
     );
 
+    let after = acl_of(&shared.join("a.snxsch"));
     assert!(
         matches!(written, Err(ref e) if matches!(e.cause, ConfineError::PermissionsNotKept(_))),
-        "{written:?}"
+        "{written:?}\nthe file before the write:\n{moved}\nafter:\n{after}\nthe shared folder:\n{folder}"
     );
     assert_eq!(
         std::fs::read(shared.join("a.snxsch")).expect("reads"),
