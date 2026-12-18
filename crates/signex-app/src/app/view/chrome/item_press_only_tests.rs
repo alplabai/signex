@@ -159,6 +159,41 @@ fn a_press_only_item_has_no_arrow_and_every_press_reaches_update() {
     }
 }
 
+/// In a window narrow enough that the item drops its text, the item is its
+/// square, and a press on the square still reaches `update` and opens no
+/// popover.
+#[test]
+fn a_press_only_item_collapsed_to_its_square_still_reaches_update() {
+    let (mut app, presses) = app();
+    let width = (48..=160)
+        .rev()
+        .map(|step| step as f32 * 10.0)
+        .find(|&width| {
+            app.ui_state.window_size = (width, 900.0);
+            !app.title_bar_item_sizes(None).with_text()
+        })
+        .expect("some width collapses the item to its square");
+    app.ui_state.window_size = (width, 900.0);
+    let sizes = app.title_bar_item_sizes(None);
+    assert_eq!(sizes.width(0), ITEM_W, "collapsed to its square at {width}");
+
+    let right = width - sizes.right_inset(0, controls_w(&app));
+    let x = right - ITEM_W / 2.0;
+    let y = crate::menu_bar::MENU_BAR_HEIGHT / 2.0;
+    let window = Size::new(width, 900.0);
+    let sent = messages_on_click_at(chrome(&app), window, None, iced::Point::new(x, y));
+    assert_eq!(sent.len(), 1, "one press, one message at {width}");
+    for message in sent {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        presses.load(Ordering::SeqCst),
+        1,
+        "the press reached update"
+    );
+    assert_eq!(app.extensions.open_title_bar_item(), None, "no popover");
+}
+
 #[test]
 fn a_command_presses_a_press_only_item_and_opens_no_popover() {
     let (mut app, presses) = app();
