@@ -31,62 +31,7 @@ impl Signex {
         window: Option<iced::window::Id>,
         stroke: KeyStroke,
     ) -> Task<Message> {
-        let target = self.input_target(window);
-        // #103 - a blocking modal owns the screen: a bare key must not reach
-        // the canvas behind it. Dropped before it can start a chord, so no
-        // prefix is left over to complete once the modal closes.
-        //
-        // #1378 - and a chord held from before the modal opened must never
-        // fire behind it, whatever the stroke: it is dropped, not resolved.
-        if target.paints_overlay_stack() && self.has_blocking_modal() {
-            self.cancel_pending_chord();
-            if is_single_key(&stroke) {
-                return Task::none();
-            }
-        }
-        self.begin_or_continue_chord(target);
-        let contexts = self.shortcut_contexts(window);
-        let contexts = self.without_symbol_only_delete_key(contexts, &stroke);
-        self.ui_state.keymap_pending_sequence.push(stroke.clone());
-        self.ui_state.keymap_chord_wait = None;
-
-        if let Some(task) = self.take_keymap_match(&contexts, window) {
-            return task;
-        }
-
-        // Definite miss on the accumulated sequence. Restart from the
-        // latest stroke alone so a stale prefix (e.g. an abandoned `P`)
-        // can't swallow the next real shortcut.
-        let mut tasks = Vec::new();
-        if self.ui_state.keymap_pending_sequence.len() > 1 {
-            let mut held = std::mem::take(&mut self.ui_state.keymap_pending_sequence);
-            held.pop();
-            // #1378: `held` may be a complete shortcut that was waiting
-            // because a longer chord starts with it (`T A` / `T A E`).
-            // A key that does not continue the longer chord fires it
-            // now; `chord.rs` covers the other ways the wait ends
-            // (timeout, Esc, pointer press, modal).
-            let waiting = self.ui_state.active_keymap.lookup(&held, &contexts).command;
-            if let Some(command) = waiting {
-                tasks.push(self.dispatch_keystroke_command(&command, window));
-            }
-            // The released command may itself have opened a blocking modal
-            // (print preview): the restart stroke must not run behind it,
-            // same rule as at the top of this function.
-            if target.paints_overlay_stack() && self.has_blocking_modal() && is_single_key(&stroke)
-            {
-                self.cancel_pending_chord();
-                return Task::batch(tasks);
-            }
-            self.ui_state.keymap_pending_sequence.push(stroke);
-            if let Some(task) = self.take_keymap_match(&contexts, window) {
-                tasks.push(task);
-                return Task::batch(tasks);
-            }
-        }
-
-        self.cancel_pending_chord();
-        Task::batch(tasks)
+        resolve_keymap_stroke(self, window, stroke)
     }
 
     /// A one-stroke Delete Selection key that only the Library context
@@ -100,30 +45,7 @@ impl Signex {
         contexts: Vec<ShortcutContext>,
         stroke: &KeyStroke,
     ) -> Vec<ShortcutContext> {
-        const DELETE: &str = "delete_selection";
-        if !self.ui_state.keymap_pending_sequence.is_empty()
-            || !contexts.contains(&ShortcutContext::Library)
-        {
-            return contexts;
-        }
-        let keymap = &self.ui_state.active_keymap;
-        let input = std::slice::from_ref(stroke);
-        let deletes = |contexts: &[ShortcutContext]| {
-            keymap
-                .lookup(input, contexts)
-                .command
-                .is_some_and(|command| command.as_str() == DELETE)
-        };
-        let without_library: Vec<ShortcutContext> = contexts
-            .iter()
-            .copied()
-            .filter(|context| *context != ShortcutContext::Library)
-            .collect();
-        if deletes(&contexts) && !deletes(&without_library) {
-            without_library
-        } else {
-            contexts
-        }
+        without_symbol_only_delete_key(self, contexts, stroke)
     }
 
     /// Look the current pending sequence up in the active keymap.
@@ -138,31 +60,7 @@ impl Signex {
         contexts: &[ShortcutContext],
         window: Option<iced::window::Id>,
     ) -> Option<Task<Message>> {
-        let lookup = self
-            .ui_state
-            .active_keymap
-            .lookup(&self.ui_state.keymap_pending_sequence, contexts);
-
-        if lookup.command.is_some() && lookup.pending {
-            // #1378: complete shortcut that is also the prefix of a longer
-            // chord. Wait for the next key (or `CHORD_TIMEOUT`) instead of
-            // firing now, or the longer chord could never be typed.
-            self.arm_chord_wait(window);
-            return Some(Task::none());
-        }
-        if let Some(command) = lookup.command.as_ref() {
-            self.cancel_pending_chord();
-            return Some(self.dispatch_keystroke_command(command, window));
-        }
-        if lookup.matched {
-            self.cancel_pending_chord();
-            return Some(Task::none());
-        }
-        if lookup.pending {
-            // Prefix of a longer chord — keep the buffer and wait.
-            return Some(Task::none());
-        }
-        None
+        take_keymap_match(self, contexts, window)
     }
 
     /// Run the command a keystroke resolved to, unless it would change a
@@ -173,10 +71,7 @@ impl Signex {
         command: &crate::keymap::AppCommandId,
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
-        if self.surface_refuses_keystroke(self.input_target(window), command) {
-            return Task::none();
-        }
-        self.dispatch_command(command, crate::app::command::CommandArgs::none(), window)
+        dispatch_keystroke_command(self, command, window)
     }
 
     /// Attach the pending chord buffer to `target`, dropping whatever
@@ -186,11 +81,7 @@ impl Signex {
     /// could begin in one window, complete in another, and resolve
     /// against the contexts of a third.
     fn begin_or_continue_chord(&mut self, target: InputTarget) {
-        if self.ui_state.keymap_pending_target == Some(target) {
-            return;
-        }
-        self.cancel_pending_chord();
-        self.ui_state.keymap_pending_target = Some(target);
+        begin_or_continue_chord(self, target)
     }
 
     /// Which shortcut contexts are live for a stroke typed in `window`
@@ -204,67 +95,215 @@ impl Signex {
         &self,
         window: Option<iced::window::Id>,
     ) -> Vec<ShortcutContext> {
-        let mut contexts = vec![ShortcutContext::Global];
-        match self.input_target(window) {
-            // A full-window surface hides the documents: global keys only.
-            InputTarget::Main if self.surface_hides_documents_from(InputTarget::Main) => {}
-            // Unchanged: the main window's contexts follow its active tab.
-            InputTarget::Main => {
-                if self.has_active_schematic() {
-                    contexts.push(ShortcutContext::Schematic);
-                }
-                if self.has_active_pcb() {
-                    contexts.push(ShortcutContext::Pcb);
-                }
-                // Mockup row 175: while the board is shown in 3D its view
-                // has the keys, so its bindings (F, Flip) outrank the
-                // board's.
-                if self.board_3d_shown_in(window) {
-                    contexts.push(ShortcutContext::Board3d);
-                }
-                match self
-                    .document_state
-                    .tabs
-                    .get(self.document_state.active_tab)
-                    .map(|tab| &tab.kind)
-                {
-                    Some(TabKind::FootprintEditor(_)) => {
-                        contexts.push(ShortcutContext::Footprint);
-                        contexts.push(ShortcutContext::Library);
-                    }
-                    Some(TabKind::SymbolEditor(_)) | Some(TabKind::LibraryBrowser(_)) => {
-                        contexts.push(ShortcutContext::Library);
-                    }
-                    _ => {}
-                }
-            }
+        shortcut_contexts(self, window)
+    }
+}
 
-            // An undocked tab carries its own document. An undocked symbol,
-            // footprint or Library Browser window draws its editor (#1818),
-            // but the footprint and library commands act on the main
-            // window's active tab, so `Footprint` and `Library` are left out
-            // here until those commands are window-aware.
-            InputTarget::UndockedTab => {
-                let has_schematic = window
-                    .and_then(|id| self.document_state.engine_for_window(id, &self.ui_state))
-                    .is_some();
-                if has_schematic {
-                    contexts.push(ShortcutContext::Schematic);
-                } else if window.is_some_and(|id| self.undocked_pcb_path(id).is_some()) {
-                    // The window's own board, not the main window's (#2223).
-                    contexts.push(ShortcutContext::Pcb);
-                }
-            }
-
-            // No document surface, so nothing document-scoped may fire:
-            // the command would act on a canvas in a window the user is
-            // not looking at. Global commands still work.
-            InputTarget::DetachedModal(_)
-            | InputTarget::DetachedPanel
-            | InputTarget::ComponentEditor => {}
+fn resolve_keymap_stroke(
+    app: &mut Signex,
+    window: Option<iced::window::Id>,
+    stroke: KeyStroke,
+) -> Task<Message> {
+    let target = app.input_target(window);
+    // #103 - a blocking modal owns the screen: a bare key must not reach
+    // the canvas behind it. Dropped before it can start a chord, so no
+    // prefix is left over to complete once the modal closes.
+    //
+    // #1378 - and a chord held from before the modal opened must never
+    // fire behind it, whatever the stroke: it is dropped, not resolved.
+    if target.paints_overlay_stack() && app.has_blocking_modal() {
+        app.cancel_pending_chord();
+        if is_single_key(&stroke) {
+            return Task::none();
         }
+    }
+    app.begin_or_continue_chord(target);
+    let contexts = app.shortcut_contexts(window);
+    let contexts = app.without_symbol_only_delete_key(contexts, &stroke);
+    app.ui_state.keymap_pending_sequence.push(stroke.clone());
+    app.ui_state.keymap_chord_wait = None;
+
+    if let Some(task) = app.take_keymap_match(&contexts, window) {
+        return task;
+    }
+
+    // Definite miss on the accumulated sequence. Restart from the
+    // latest stroke alone so a stale prefix (e.g. an abandoned `P`)
+    // can't swallow the next real shortcut.
+    let mut tasks = Vec::new();
+    if app.ui_state.keymap_pending_sequence.len() > 1 {
+        let mut held = std::mem::take(&mut app.ui_state.keymap_pending_sequence);
+        held.pop();
+        // #1378: `held` may be a complete shortcut that was waiting
+        // because a longer chord starts with it (`T A` / `T A E`).
+        // A key that does not continue the longer chord fires it
+        // now; `chord.rs` covers the other ways the wait ends
+        // (timeout, Esc, pointer press, modal).
+        let waiting = app.ui_state.active_keymap.lookup(&held, &contexts).command;
+        if let Some(command) = waiting {
+            tasks.push(app.dispatch_keystroke_command(&command, window));
+        }
+        // The released command may itself have opened a blocking modal
+        // (print preview): the restart stroke must not run behind it,
+        // same rule as at the top of this function.
+        if target.paints_overlay_stack() && app.has_blocking_modal() && is_single_key(&stroke) {
+            app.cancel_pending_chord();
+            return Task::batch(tasks);
+        }
+        app.ui_state.keymap_pending_sequence.push(stroke);
+        if let Some(task) = app.take_keymap_match(&contexts, window) {
+            tasks.push(task);
+            return Task::batch(tasks);
+        }
+    }
+
+    app.cancel_pending_chord();
+    Task::batch(tasks)
+}
+
+fn without_symbol_only_delete_key(
+    app: &Signex,
+    contexts: Vec<ShortcutContext>,
+    stroke: &KeyStroke,
+) -> Vec<ShortcutContext> {
+    const DELETE: &str = "delete_selection";
+    if !app.ui_state.keymap_pending_sequence.is_empty()
+        || !contexts.contains(&ShortcutContext::Library)
+    {
+        return contexts;
+    }
+    let keymap = &app.ui_state.active_keymap;
+    let input = std::slice::from_ref(stroke);
+    let deletes = |contexts: &[ShortcutContext]| {
+        keymap
+            .lookup(input, contexts)
+            .command
+            .is_some_and(|command| command.as_str() == DELETE)
+    };
+    let without_library: Vec<ShortcutContext> = contexts
+        .iter()
+        .copied()
+        .filter(|context| *context != ShortcutContext::Library)
+        .collect();
+    if deletes(&contexts) && !deletes(&without_library) {
+        without_library
+    } else {
         contexts
     }
+}
+
+fn take_keymap_match(
+    app: &mut Signex,
+    contexts: &[ShortcutContext],
+    window: Option<iced::window::Id>,
+) -> Option<Task<Message>> {
+    let lookup = app
+        .ui_state
+        .active_keymap
+        .lookup(&app.ui_state.keymap_pending_sequence, contexts);
+
+    if lookup.command.is_some() && lookup.pending {
+        // #1378: complete shortcut that is also the prefix of a longer
+        // chord. Wait for the next key (or `CHORD_TIMEOUT`) instead of
+        // firing now, or the longer chord could never be typed.
+        app.arm_chord_wait(window);
+        return Some(Task::none());
+    }
+    if let Some(command) = lookup.command.as_ref() {
+        app.cancel_pending_chord();
+        return Some(app.dispatch_keystroke_command(command, window));
+    }
+    if lookup.matched {
+        app.cancel_pending_chord();
+        return Some(Task::none());
+    }
+    if lookup.pending {
+        // Prefix of a longer chord — keep the buffer and wait.
+        return Some(Task::none());
+    }
+    None
+}
+
+fn dispatch_keystroke_command(
+    app: &mut Signex,
+    command: &crate::keymap::AppCommandId,
+    window: Option<iced::window::Id>,
+) -> Task<Message> {
+    if app.surface_refuses_keystroke(app.input_target(window), command) {
+        return Task::none();
+    }
+    app.dispatch_command(command, crate::app::command::CommandArgs::none(), window)
+}
+
+fn begin_or_continue_chord(app: &mut Signex, target: InputTarget) {
+    if app.ui_state.keymap_pending_target == Some(target) {
+        return;
+    }
+    app.cancel_pending_chord();
+    app.ui_state.keymap_pending_target = Some(target);
+}
+
+fn shortcut_contexts(app: &Signex, window: Option<iced::window::Id>) -> Vec<ShortcutContext> {
+    let mut contexts = vec![ShortcutContext::Global];
+    match app.input_target(window) {
+        // A full-window surface hides the documents: global keys only.
+        InputTarget::Main if app.surface_hides_documents_from(InputTarget::Main) => {}
+        // Unchanged: the main window's contexts follow its active tab.
+        InputTarget::Main => {
+            if app.has_active_schematic() {
+                contexts.push(ShortcutContext::Schematic);
+            }
+            if app.has_active_pcb() {
+                contexts.push(ShortcutContext::Pcb);
+            }
+            // Mockup row 175: while the board is shown in 3D its view
+            // has the keys, so its bindings (F, Flip) outrank the
+            // board's.
+            if app.board_3d_shown_in(window) {
+                contexts.push(ShortcutContext::Board3d);
+            }
+            match app
+                .document_state
+                .tabs
+                .get(app.document_state.active_tab)
+                .map(|tab| &tab.kind)
+            {
+                Some(TabKind::FootprintEditor(_)) => {
+                    contexts.push(ShortcutContext::Footprint);
+                    contexts.push(ShortcutContext::Library);
+                }
+                Some(TabKind::SymbolEditor(_)) | Some(TabKind::LibraryBrowser(_)) => {
+                    contexts.push(ShortcutContext::Library);
+                }
+                _ => {}
+            }
+        }
+
+        // An undocked tab carries its own document. An undocked symbol,
+        // footprint or Library Browser window draws its editor (#1818),
+        // but the footprint and library commands act on the main
+        // window's active tab, so `Footprint` and `Library` are left out
+        // here until those commands are window-aware.
+        InputTarget::UndockedTab => {
+            let has_schematic = window
+                .and_then(|id| app.document_state.engine_for_window(id, &app.ui_state))
+                .is_some();
+            if has_schematic {
+                contexts.push(ShortcutContext::Schematic);
+            } else if window.is_some_and(|id| app.undocked_pcb_path(id).is_some()) {
+                // The window's own board, not the main window's (#2223).
+                contexts.push(ShortcutContext::Pcb);
+            }
+        }
+
+        // No document surface, so nothing document-scoped may fire:
+        // the command would act on a canvas in a window the user is
+        // not looking at. Global commands still work.
+        InputTarget::DetachedModal(_)
+        | InputTarget::DetachedPanel
+        | InputTarget::ComponentEditor => {}
+    }
+    contexts
 }
 
 /// A stroke with no Ctrl / Alt / Cmd held. Shift alone still types a

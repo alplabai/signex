@@ -11,86 +11,102 @@ use crate::library::state::ComponentsPanelRowKey;
 
 impl Signex {
     pub(super) fn handle_favorites(&mut self, msg: FavoritesMsg) -> Task<Message> {
-        match msg {
-            FavoritesMsg::StarToggled(key) => {
-                let fold = self.identity_fold_for(&key.library_path);
-                let favorites = &mut self.library.components_panel.favorites;
-                if favorites.remove(&key, fold) {
-                    return self.save_favorite_edit(FavoriteEdit::Unstarred { key, fold });
-                }
-                // Only a row a loaded library lists can be starred.
-                let Some(favorite) = self.favorite_of_listed_row(key) else {
-                    return Task::none();
-                };
-                self.library
-                    .components_panel
-                    .favorites
-                    .toggle(favorite.clone(), fold);
-                self.save_favorite_edit(FavoriteEdit::Starred { favorite, fold })
-            }
-            FavoritesMsg::RemoveClicked(key) => {
-                let fold = self.identity_fold_for(&key.library_path);
-                let favorites = &mut self.library.components_panel.favorites;
-                if favorites.remove(&key, fold) {
-                    self.save_favorite_edit(FavoriteEdit::Unstarred { key, fold })
-                } else {
-                    Task::none()
-                }
-            }
-            FavoritesMsg::QueryChanged(query) => {
-                self.library.components_panel.favorites.query = query;
-                Task::none()
-            }
-            FavoritesMsg::GroupToggled => {
-                let favorites = &mut self.library.components_panel.favorites;
-                favorites.folded = !favorites.folded;
-                Task::none()
-            }
-            FavoritesMsg::RowEntered(key) => {
-                self.library.components_panel.favorites.hovered = Some(key);
-                Task::none()
-            }
-            FavoritesMsg::RowExited(key) => {
-                let favorites = &mut self.library.components_panel.favorites;
-                if favorites.hovered.as_ref() == Some(&key) {
-                    favorites.hovered = None;
-                }
-                Task::none()
-            }
-        }
+        handle_favorites(self, msg)
     }
 
     /// Note the identity rule (`identity_fold_for`) of every open library's
     /// path for the Favorites views, which cannot ask it (#3549).
     pub(crate) fn note_favorite_folds(&mut self) {
-        let folds = (self.library.open_libraries.iter())
-            .map(|lib| (lib.root.clone(), self.identity_fold_for(&lib.root)))
-            .collect();
-        self.library.components_panel.favorites.library_folds = folds;
+        note_favorite_folds(self)
     }
 
     /// The favorite for `key` with its part number and library name now,
     /// while a loaded library lists the row.
     fn favorite_of_listed_row(&self, key: ComponentsPanelRowKey) -> Option<FavoriteComponent> {
-        let library = self.library.library_at(&key.library_path)?;
-        let row = library
-            .tables
-            .get(&key.table)?
-            .iter()
-            .find(|row| row.row_id == key.row_id.0)?;
-        Some(FavoriteComponent {
-            part: row.internal_pn.as_str().to_owned(),
-            library: library.display_name.clone(),
-            key,
-        })
+        favorite_of_listed_row(self, key)
     }
 
     /// Merge one star or unstar into the app's store off the UI thread, so
     /// the stars another running Signex saved stay (#3549).
     fn save_favorite_edit(&self, edit: FavoriteEdit) -> Task<Message> {
-        let store = self.library.components_panel.favorites.store.clone();
-        crate::fonts::save_favorite_edit(store, edit)
+        save_favorite_edit(self, edit)
     }
+}
+
+fn handle_favorites(app: &mut Signex, msg: FavoritesMsg) -> Task<Message> {
+    match msg {
+        FavoritesMsg::StarToggled(key) => {
+            let fold = app.identity_fold_for(&key.library_path);
+            let favorites = &mut app.library.components_panel.favorites;
+            if favorites.remove(&key, fold) {
+                return app.save_favorite_edit(FavoriteEdit::Unstarred { key, fold });
+            }
+            // Only a row a loaded library lists can be starred.
+            let Some(favorite) = app.favorite_of_listed_row(key) else {
+                return Task::none();
+            };
+            app.library
+                .components_panel
+                .favorites
+                .toggle(favorite.clone(), fold);
+            app.save_favorite_edit(FavoriteEdit::Starred { favorite, fold })
+        }
+        FavoritesMsg::RemoveClicked(key) => {
+            let fold = app.identity_fold_for(&key.library_path);
+            let favorites = &mut app.library.components_panel.favorites;
+            if favorites.remove(&key, fold) {
+                app.save_favorite_edit(FavoriteEdit::Unstarred { key, fold })
+            } else {
+                Task::none()
+            }
+        }
+        FavoritesMsg::QueryChanged(query) => {
+            app.library.components_panel.favorites.query = query;
+            Task::none()
+        }
+        FavoritesMsg::GroupToggled => {
+            let favorites = &mut app.library.components_panel.favorites;
+            favorites.folded = !favorites.folded;
+            Task::none()
+        }
+        FavoritesMsg::RowEntered(key) => {
+            app.library.components_panel.favorites.hovered = Some(key);
+            Task::none()
+        }
+        FavoritesMsg::RowExited(key) => {
+            let favorites = &mut app.library.components_panel.favorites;
+            if favorites.hovered.as_ref() == Some(&key) {
+                favorites.hovered = None;
+            }
+            Task::none()
+        }
+    }
+}
+
+fn note_favorite_folds(app: &mut Signex) {
+    let folds = (app.library.open_libraries.iter())
+        .map(|lib| (lib.root.clone(), app.identity_fold_for(&lib.root)))
+        .collect();
+    app.library.components_panel.favorites.library_folds = folds;
+}
+
+fn favorite_of_listed_row(app: &Signex, key: ComponentsPanelRowKey) -> Option<FavoriteComponent> {
+    let library = app.library.library_at(&key.library_path)?;
+    let row = library
+        .tables
+        .get(&key.table)?
+        .iter()
+        .find(|row| row.row_id == key.row_id.0)?;
+    Some(FavoriteComponent {
+        part: row.internal_pn.as_str().to_owned(),
+        library: library.display_name.clone(),
+        key,
+    })
+}
+
+fn save_favorite_edit(app: &Signex, edit: FavoriteEdit) -> Task<Message> {
+    let store = app.library.components_panel.favorites.store.clone();
+    crate::fonts::save_favorite_edit(store, edit)
 }
 
 #[cfg(test)]

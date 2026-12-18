@@ -158,6 +158,41 @@ fn a_missing_file_is_not_found_and_a_file_that_is_no_board_is_refused() {
     ));
 }
 
+/// #4012 review: a board with a pour whose fill could not be computed is
+/// not compared; the bar says which pour and why, in the catalog's words.
+#[test]
+fn a_board_with_a_failed_fill_is_refused_and_the_bar_names_the_pour() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = written_board();
+    let pour = uuid::Uuid::from_u128(0x4012);
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": pour, "net": 1, "layer": "TopCopper", "fill_type": "pour",
+            "fill_mode": "hatched", "hatch_width": 0.000_001, "hatch_gap": 0.000_001,
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": 9.0, "y": 9.0}],
+        }))
+        .expect("a pour"),
+    ];
+    let path = save_board(dir.path(), &board);
+    let mut app = app_with_package(dir.path());
+    send(&mut app, CompareMsg::Requested);
+    let job = compare(&app).job;
+    let result = run_against(&app, &path);
+    let failed = vec![pcb_geom::FailedFill {
+        zone: pour,
+        why: pcb_geom::Unfilled::Hatch,
+    }];
+    let want = CompareFailure::PourFillsFailed {
+        path: path.clone(),
+        failed,
+    };
+    assert_eq!(result.as_ref().err(), Some(&want));
+    send(&mut app, CompareMsg::Compared { job, result });
+    assert!(compare(&app).comparison.is_none(), "nothing compared");
+    let named = format!("pour {pour}: its hatch is finer than the board geometry can draw");
+    assert!(shows(&app, &named), "the bar names the pour and why");
+}
+
 /// Mockup row 193d: the bar and the board row appear once the board is read
 /// and compared; the first row is picked; the mask and paste chip is off.
 #[test]
@@ -599,7 +634,8 @@ fn the_cross_selection_names_the_net_and_the_part_of_the_pin() {
         &edited_board(),
         &signex_gerber::CompareOptions::default(),
         &[],
-    );
+    )
+    .expect("compared");
     let drill = comparison
         .differences
         .iter()

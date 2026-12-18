@@ -11,10 +11,12 @@ use std::num::NonZeroUsize;
 
 use typst::World;
 use typst::WorldExt as _;
-use typst::introspection::PagedPosition;
+use typst::foundations::{Content, NativeElement as _, Smart, StyleChain};
+use typst::introspection::{Introspector as _, PagedPosition};
 use typst::layout::{Abs, Frame, FrameItem, Point, Size, Transform};
-use typst::model::Destination;
+use typst::model::{Destination, FigureElem, FigureKind};
 use typst::syntax::{FileId, LinkedNode, Side, SyntaxKind, VirtualRoot};
+use typst::visualize::ImageElem;
 use typst_ide::{IdeWorld, Jump};
 
 use crate::compile::CompiledNotebook;
@@ -182,6 +184,41 @@ impl CompiledNotebook {
             })
     }
 
+    /// The page (0-based) figure `number` prints on, counting the numbered
+    /// `kind: image` figures in document order as Typst numbers them; for
+    /// an `#attachment`, whose figure the bundled package builds, so its
+    /// line holds no text `page_of` can follow (#3469). `None` when there
+    /// is no such figure or its caption is not `caption`: a plot of a
+    /// Python cell counts too, and a wrong page is worse than none.
+    pub fn page_of_figure(&self, number: u32, caption: &str) -> Option<usize> {
+        let styles = StyleChain::default();
+        let introspector = self.document.introspector();
+        let index = usize::try_from(number.checked_sub(1)?).ok()?;
+        let figures = introspector.query(&FigureElem::ELEM.select());
+        let numbered_image = |content: &&Content| {
+            content.to_packed::<FigureElem>().is_some_and(|figure| {
+                figure.numbering.get_ref(styles).is_some()
+                    && matches!(
+                        figure.kind.get_ref(styles),
+                        Smart::Custom(FigureKind::Elem(kind)) if *kind == ImageElem::ELEM
+                    )
+            })
+        };
+        let content = figures.iter().filter(numbered_image).nth(index)?;
+        let figure = content.to_packed::<FigureElem>()?;
+        let printed = figure
+            .caption
+            .get_ref(styles)
+            .as_ref()
+            .map(|shown| shown.body.plain_text())
+            .unwrap_or_default();
+        if caption_key(&printed) != caption_key(caption) {
+            return None;
+        }
+        let page = introspector.page(content.location()?)?;
+        Some(page.get() - 1)
+    }
+
     /// Every reference printed on page `page` (0-based), in drawing order.
     /// Empty for a compile without the preview style, which draws no
     /// reference links.
@@ -327,6 +364,12 @@ pub fn reference_of_link(url: &str) -> Option<Reference> {
         "pin" => Reference::dotted_pin(name),
         _ => None,
     }
+}
+
+/// A caption's letters and digits: the source text and the printed text
+/// of a markup caption differ in markup only.
+fn caption_key(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// Call `visit` with every item of `frame` and its sub-frames and the

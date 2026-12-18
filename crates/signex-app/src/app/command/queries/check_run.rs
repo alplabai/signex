@@ -60,71 +60,83 @@ impl Signex {
         target: CheckTarget,
         job: impl FnOnce() -> Result<CheckReport, String> + Send + 'static,
     ) -> (CommandOutcome, Task<Message>) {
-        let baseline = match baseline_operand(args) {
-            Ok(baseline) => baseline,
-            Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
-        };
-        let edits = &mut self.document_state.agent_edits;
-        edits.tickets += 1;
-        edits.in_flight += 1;
-        let ticket = edits.tickets;
-        let request = CheckRequested {
-            ticket,
-            command: command.clone(),
-            args: args.clone(),
-            check: target.check,
-            document: target.document,
-            scope: target.scope,
-            baseline,
-        };
-        let task = Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(job)
-                    .await
-                    .map_err(|error| format!("the check did not finish: {error}"))
-                    .and_then(|report| report)
-            },
-            move |report| {
-                let finished = CheckFinished {
-                    request: request.clone(),
-                    report: Arc::new(report),
-                };
-                Message::Agent(AgentMsg::CheckFinished(Box::new(finished)))
-            },
-        );
-        (CommandOutcome::Deferred { ticket }, task)
+        start_check(self, command, args, target, job)
     }
 
     /// The answer to a finished run: numbered, kept and compared with its
     /// baseline; refused when the run failed or its baseline is not kept.
     pub(crate) fn check_answer(&mut self, finished: &CheckFinished) -> CommandOutcome {
-        let request = &finished.request;
-        let report = match finished.report.as_ref() {
-            Ok(report) => report.clone(),
-            Err(why) => return CommandOutcome::disabled(why.clone()),
-        };
-        let runs = &mut self.document_state.check_runs;
-        let earlier = match request.baseline {
-            Some(run) => match runs.keys_of(run, request.check, &request.scope) {
-                Ok(keys) => Some((run, keys.to_vec())),
-                Err(why) => return CommandOutcome::disabled(why),
-            },
-            None => None,
-        };
-        let run = runs.record(request.check, &request.scope, report.keys());
-        let report = CheckReport { run, ..report };
-        // The newest run, for a design report from the last results (#2945).
-        runs.keep_report(&request.scope, report.clone());
-        let report = match earlier {
-            Some((baseline, keys)) => report.compared_with(baseline, &keys),
-            None => report,
-        };
-        match serde_json::to_value(&report) {
-            Ok(value) => CommandOutcome::Answered(value),
-            Err(error) => {
-                CommandOutcome::disabled(format!("the report could not be written: {error}"))
-            }
-        }
+        check_answer(self, finished)
+    }
+}
+
+fn start_check(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    target: CheckTarget,
+    job: impl FnOnce() -> Result<CheckReport, String> + Send + 'static,
+) -> (CommandOutcome, Task<Message>) {
+    let baseline = match baseline_operand(args) {
+        Ok(baseline) => baseline,
+        Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
+    };
+    let edits = &mut app.document_state.agent_edits;
+    edits.tickets += 1;
+    edits.in_flight += 1;
+    let ticket = edits.tickets;
+    let request = CheckRequested {
+        ticket,
+        command: command.clone(),
+        args: args.clone(),
+        check: target.check,
+        document: target.document,
+        scope: target.scope,
+        baseline,
+    };
+    let task = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(job)
+                .await
+                .map_err(|error| format!("the check did not finish: {error}"))
+                .and_then(|report| report)
+        },
+        move |report| {
+            let finished = CheckFinished {
+                request: request.clone(),
+                report: Arc::new(report),
+            };
+            Message::Agent(AgentMsg::CheckFinished(Box::new(finished)))
+        },
+    );
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+fn check_answer(app: &mut Signex, finished: &CheckFinished) -> CommandOutcome {
+    let request = &finished.request;
+    let report = match finished.report.as_ref() {
+        Ok(report) => report.clone(),
+        Err(why) => return CommandOutcome::disabled(why.clone()),
+    };
+    let runs = &mut app.document_state.check_runs;
+    let earlier = match request.baseline {
+        Some(run) => match runs.keys_of(run, request.check, &request.scope) {
+            Ok(keys) => Some((run, keys.to_vec())),
+            Err(why) => return CommandOutcome::disabled(why),
+        },
+        None => None,
+    };
+    let run = runs.record(request.check, &request.scope, report.keys());
+    let report = CheckReport { run, ..report };
+    // The newest run, for a design report from the last results (#2945).
+    runs.keep_report(&request.scope, report.clone());
+    let report = match earlier {
+        Some((baseline, keys)) => report.compared_with(baseline, &keys),
+        None => report,
+    };
+    match serde_json::to_value(&report) {
+        Ok(value) => CommandOutcome::Answered(value),
+        Err(error) => CommandOutcome::disabled(format!("the report could not be written: {error}")),
     }
 }
 

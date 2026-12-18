@@ -57,14 +57,20 @@ fn machine_rules() -> DrcRuleSet {
 
 /// The board written and open in its tab, in the project.
 fn notes_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+    board_app(dir, bare_board())
+}
+
+/// `board` written and open in its tab, in the project, under this test's
+/// machine rules.
+fn board_app(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     app.document_state.machine_rules.drc = machine_rules();
     app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
     let path = dir.path().join(BOARD);
-    let text = SnxPcb::new(bare_board()).write_string().expect("encode");
+    let text = SnxPcb::new(board.clone()).write_string().expect("encode");
     std::fs::write(&path, text).expect("write board");
-    app.open_pcb_tab(path.clone(), BOARD.into(), bare_board());
+    app.open_pcb_tab(path.clone(), BOARD.into(), board);
     (app, path)
 }
 
@@ -141,4 +147,44 @@ fn run_drc_and_check_drc_say_the_same_notes() {
         without_remarks,
         "{report}"
     );
+}
+
+/// #4013: a pour whose fill could not be computed is a Messages warning of
+/// Run DRC naming the pour and the reason, the same line `check_drc` warns,
+/// and the run is not clean.
+#[test]
+fn run_drc_and_check_drc_name_a_pour_whose_fill_failed() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = bare_board();
+    let pour_id = uuid::Uuid::from_u128(0x4013);
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": pour_id, "net": 0, "layer": "TopCopper",
+            "fill_type": "pour", "fill_mode": "hatched",
+            "hatch_width": 0.000_001, "hatch_gap": 0.000_001,
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": 9.0, "y": 9.0}],
+        }))
+        .expect("a pour"),
+    ];
+    let (mut app, path) = board_app(&dir, board);
+    let named = |line: &str| line.contains(&format!("pour {pour_id} was not checked"));
+    let logged: Vec<(DiagnosticLevel, String)> = press_run_drc(&mut app)
+        .into_iter()
+        .filter(|(_, line)| named(line))
+        .collect();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert_eq!(logged[0].0, DiagnosticLevel::Warning);
+    assert!(logged[0].1.contains("hatch"), "{logged:?}");
+    let done = (app.document_state.pcb_drc.done_for(&path)).expect("the run landed");
+    assert!(!done.report.is_clean());
+    let report = check_drc(&mut app, &path);
+    let warnings: Vec<&str> = (report["warnings"].as_array().expect("warnings").iter())
+        .filter_map(Value::as_str)
+        .filter(|line| named(line))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{report}");
+    // Messages caps a line's length; the cut keeps the pour and the reason.
+    let shown = logged[0].1.trim_end_matches("...");
+    assert!(warnings[0].starts_with(shown), "{report}");
 }

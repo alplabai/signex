@@ -16,8 +16,8 @@ use crate::app::state::ProjectId;
 pub struct OutlinePages(HashMap<(String, u32), usize>);
 
 impl OutlinePages {
-    /// The pages of every section, figure and block of `outline` in
-    /// `notebook`.
+    /// The pages of every section, figure, block and attachment of
+    /// `outline` in `notebook`.
     pub fn of(outline: &Outline, notebook: &CompiledNotebook) -> Self {
         let rows = outline
             .sections
@@ -26,6 +26,14 @@ impl OutlinePages {
             .chain(outline.figures.iter().map(|f| &f.at))
             .chain(outline.blocks.iter().map(|b| &b.at));
         let mut pages = HashMap::new();
+        // An attachment's line holds no printed text: its page is its
+        // figure's, by number (#3469).
+        for attachment in &outline.attachments {
+            if let Some(page) = notebook.page_of_figure(attachment.number, &attachment.caption) {
+                let at = &attachment.at;
+                pages.insert((at.file.clone(), at.line), page + 1);
+            }
+        }
         for at in rows {
             let spot = SourceSpot {
                 file: at.file.clone(),
@@ -49,19 +57,23 @@ impl Signex {
     /// A compile landed: when it is good, read the page of each row of the
     /// outline it compiled.
     pub(super) fn read_notebook_outline_pages(&mut self, id: ProjectId) {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return;
-        };
-        if tab.compile.failed() {
-            return;
-        }
-        let Some(good) = tab.compile.last_good.as_ref() else {
-            return;
-        };
-        let Some(notebook) = good.notebook.as_ref() else {
-            return;
-        };
-        let pages = OutlinePages::of(&good.status.outline, notebook);
-        tab.outline_pages = pages;
+        read_notebook_outline_pages(self, id)
     }
+}
+
+fn read_notebook_outline_pages(app: &mut Signex, id: ProjectId) {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return;
+    };
+    if tab.compile.failed() {
+        return;
+    }
+    let Some(good) = tab.compile.last_good.as_ref() else {
+        return;
+    };
+    let Some(notebook) = good.notebook.as_ref() else {
+        return;
+    };
+    let pages = OutlinePages::of(&good.status.outline, notebook);
+    tab.outline_pages = pages;
 }

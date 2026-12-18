@@ -18,6 +18,23 @@ fn pair() -> PatchPair {
     }
 }
 
+/// The key `net`'s list is stored under: `net` itself, else a stored key of
+/// the same join key (#3682), so an edit on the net shown as `" VCC "`
+/// changes the list saved under VCC and never renames it.
+fn stored_net_key(
+    stored: &std::collections::BTreeMap<String, Vec<NetParameter>>,
+    net: String,
+) -> String {
+    if stored.contains_key(&net) {
+        return net;
+    }
+    stored
+        .keys()
+        .find(|key| signex_types::schematic::same_net_name(key, &net))
+        .cloned()
+        .unwrap_or(net)
+}
+
 fn not_found(net: &str, name: &str) -> EngineError {
     EngineError::NetParameterNotFound {
         net: net.to_string(),
@@ -284,19 +301,28 @@ impl Engine {
     /// nets they became. Whether any moved.
     fn move_net_parameters(&mut self, before: &[signex_net::NetParamMembers]) -> bool {
         let after = signex_net::sheet_net_members(&self.document);
+        // Lists are found by join key (#3682): the net shown as " VCC " owns
+        // the list saved under VCC, and a rename moves every such list.
+        let same_key = |key: &str, net: &str| signex_types::schematic::same_net_name(key, net);
         let moves = signex_net::carried_names(before, &after, |name| {
-            self.document.net_parameters.contains_key(name)
+            (self.document.net_parameters.keys()).any(|key| same_key(key, name))
         });
         let mut moved = false;
         for (from, to) in moves {
-            let Some(rows) = self.document.net_parameters.remove(&from) else {
-                continue;
-            };
-            moved = true;
-            signex_types::schematic::merge_net_parameters(
-                self.document.net_parameters.entry(to).or_default(),
-                rows,
-            );
+            let keys: Vec<String> = (self.document.net_parameters.keys())
+                .filter(|key| same_key(key, &from))
+                .cloned()
+                .collect();
+            for key in keys {
+                let Some(rows) = self.document.net_parameters.remove(&key) else {
+                    continue;
+                };
+                moved = true;
+                signex_types::schematic::merge_net_parameters(
+                    self.document.net_parameters.entry(to.clone()).or_default(),
+                    rows,
+                );
+            }
         }
         moved
     }
@@ -317,6 +343,7 @@ impl Engine {
                 if !signex_net::is_user_named_net(&self.document, &net) {
                     return Err(EngineError::UnnamedNet { net });
                 }
+                let net = stored_net_key(&self.document.net_parameters, net);
                 let exists = self
                     .document
                     .net_parameters
@@ -340,6 +367,7 @@ impl Engine {
                 value,
             } => self.update_net_parameter(before, net, name, new_name, value),
             Command::RemoveNetParameter { net, name } => {
+                let net = stored_net_key(&self.document.net_parameters, net);
                 let rows = self
                     .document
                     .net_parameters
@@ -377,6 +405,7 @@ impl Engine {
         {
             return Err(EngineError::InvalidNetParameter);
         }
+        let net = stored_net_key(&self.document.net_parameters, net);
         let rows = self
             .document
             .net_parameters

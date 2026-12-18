@@ -88,4 +88,15 @@ define_ids! {
     NOTEBOOK_PROBE_BACK = "notebook-probe-back";
     // A badge's Alt+click menu of its blocks (#3211)
     NOTEBOOK_BADGE_MENU_TITLE = "notebook-badge-menu-title";
+    // Block ids, results and owners in the cards, Design notes and the
+    // status bar (#3470)
+    NOTEBOOK_BADGE_CARD_TITLE_VALUE = "notebook-badge-card-title-value";
+    NOTEBOOK_BLOCK_OWNER = "notebook-block-owner";
+    NOTEBOOK_CARD_PART = "notebook-card-part";
+    NOTEBOOK_CARD_SAME_PART_ID = "notebook-card-same-part-id";
+    NOTEBOOK_CARD_SAME_PART_ID_VALUE = "notebook-card-same-part-id-value";
+    NOTEBOOK_CARD_IN_THIS_PAGE = "notebook-card-in-this-page";
+    NOTEBOOK_CARD_PAGE_USES = "notebook-card-page-uses";
+    NOTEBOOK_STATUS_SELECTION_BLOCKS = "notebook-status-selection-blocks";
+    NOTEBOOK_STATUS_BADGES = "notebook-status-badges";
 }

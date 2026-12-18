@@ -257,15 +257,7 @@ impl crate::app::Signex {
     /// What the tab shows of the diagram at `path` while it is open (the
     /// view is held from the moment the diagram is); `None` when it is not.
     pub(crate) fn open_diagram_view(&self, path: &Path) -> Option<&BlockDiagramViewState> {
-        if !self
-            .document_state
-            .block_diagrams
-            .editors
-            .contains_key(path)
-        {
-            return None;
-        }
-        self.document_view.block_diagrams.get(path)
+        open_diagram_view(self, path)
     }
 
     /// [`Self::open_diagram_view`], to change.
@@ -273,9 +265,7 @@ impl crate::app::Signex {
         &mut self,
         path: &Path,
     ) -> Option<&mut BlockDiagramViewState> {
-        (self.document_state.block_diagrams.editors)
-            .contains_key(path)
-            .then(|| view_of(&mut self.document_view.block_diagrams, path))
+        open_diagram_view_mut(self, path)
     }
 
     /// What the tab shows of the diagram at `path`, held from now on.
@@ -290,6 +280,25 @@ impl crate::app::Signex {
             tab: self.document_view.block_diagrams.get(path)?,
         })
     }
+}
+
+fn open_diagram_view<'app>(
+    app: &'app crate::app::Signex,
+    path: &Path,
+) -> Option<&'app BlockDiagramViewState> {
+    if !app.document_state.block_diagrams.editors.contains_key(path) {
+        return None;
+    }
+    app.document_view.block_diagrams.get(path)
+}
+
+fn open_diagram_view_mut<'app>(
+    app: &'app mut crate::app::Signex,
+    path: &Path,
+) -> Option<&'app mut BlockDiagramViewState> {
+    (app.document_state.block_diagrams.editors)
+        .contains_key(path)
+        .then(|| view_of(&mut app.document_view.block_diagrams, path))
 }
 
 /// The view held for `path` in `views`, made fresh when none is: for an

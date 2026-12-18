@@ -633,89 +633,7 @@ impl Signex {
         kind: ContextSubmenu,
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
-        let tid = self.ui_state.effective_theme_id();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let hint = |id: &str| self.keymap_shortcut_label(id);
-        let entries = match kind {
-            ContextSubmenu::Place => place_entries(i18n, tid, &hint),
-            ContextSubmenu::Align => {
-                let selected = self
-                    .interaction_state
-                    .canvas_for_window(window_id)
-                    .selected
-                    .len();
-                align_entries(i18n, tid, selected, &hint)
-            }
-            ContextSubmenu::Arrange => arrange_entries(i18n, &hint),
-            ContextSubmenu::PartActions => {
-                part_actions_entries(i18n, self.canvas_menu_inputs(window_id).0, &hint)
-            }
-            ContextSubmenu::SheetActions => {
-                sheet_actions_entries(i18n, tid, self.canvas_menu_inputs(window_id).0, &hint)
-            }
-            ContextSubmenu::Unions => {
-                super::menus::unions_entries(i18n, self.canvas_menu_inputs(window_id).0, &hint)
-            }
-            // #3666: the schematic layout flyouts.
-            ContextSubmenu::DrawingPolicy => self
-                .policy_net_of_selection(window_id)
-                .map(|net| super::layout_rows::drawing_policy_entries(i18n, &net))
-                .unwrap_or_default(),
-            ContextSubmenu::Module => {
-                let (modules, in_a_module) = self.module_menu_rows(window_id);
-                super::layout_rows::module_entries(i18n, &modules, in_a_module)
-            }
-            ContextSubmenu::SheetRules => self
-                .document_state
-                .sheet_path_for_window(window_id, &self.ui_state)
-                .map(|path| super::layout_rows::sheet_rules_entries(i18n, path.clone()))
-                .unwrap_or_default(),
-            ContextSubmenu::ClassPolicy => self
-                .row_menu_class()
-                .map(|class| super::layout_row_menu::class_policy_entries(i18n, class))
-                .unwrap_or_default(),
-            ContextSubmenu::AddNewToProject => {
-                // The right-clicked project lives at `tree_path[0]` —
-                // resolve it off the captured menu state so the action
-                // targets the right project even when another is active.
-                let target = self
-                    .interaction_state
-                    .project_tree_context_menu
-                    .as_ref()
-                    .and_then(|m| m.key.clone())
-                    .unwrap_or_default();
-                add_new_entries(i18n, tid, KindInks::of(tokens), target)
-            }
-            ContextSubmenu::Planned => planned_entries(i18n, tid),
-            ContextSubmenu::ProjectPlanned => {
-                super::project_tree::planned::planned_entries(i18n, tid)
-            }
-            ContextSubmenu::AddNewToLibrary => {
-                super::project_tree::library::library_add_new_entries(
-                    i18n,
-                    tid,
-                    KindInks::of(tokens),
-                )
-            }
-            ContextSubmenu::InVariant => match self.canvas_menu_variant(window_id) {
-                Some(variant) => {
-                    let part = match self.canvas_menu_context(window_id) {
-                        super::menus::MenuContext::Selection {
-                            part: Some((reference, _)),
-                            ..
-                        } => Some(reference),
-                        _ => None,
-                    };
-                    let copies = self.canvas_menu_channel_copies(window_id);
-                    let key = hint(super::variant_fit::FIT_TOGGLE_COMMAND);
-                    in_variant_entries(i18n, &variant, part.as_deref(), copies.as_ref(), &key)
-                }
-                None => Vec::new(),
-            },
-        };
-        super::placement::menu_card(entries, tokens, &self.document_view.panel_ctx.ui_font_name)
-            .element
+        view_context_submenu(self, kind, window_id)
     }
 
     /// The flyout of the board menu opened in `window_id` (#2405): Place
@@ -726,24 +644,115 @@ impl Signex {
         kind: ContextSubmenu,
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
-        let i18n = &self.ui_state.i18n;
-        let tid = self.ui_state.effective_theme_id();
-        let context = self.command_context(Some(window_id));
-        let hint = |id: &str| self.keymap_shortcut_label(id);
-        let entries = match kind {
-            ContextSubmenu::Align => {
-                let footprints = if context.pcb.placeable {
-                    context.pcb.footprints
-                } else {
-                    0
-                };
-                align_entries(i18n, tid, footprints, &hint)
-            }
-            _ => board_place_entries(i18n, &context, &hint),
-        };
-        let panel_ctx = &self.document_view.panel_ctx;
-        super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
+        view_board_context_submenu(self, kind, window_id)
     }
+}
+
+fn view_context_submenu(
+    app: &Signex,
+    kind: ContextSubmenu,
+    window_id: iced::window::Id,
+) -> Element<'_, Message> {
+    let tid = app.ui_state.effective_theme_id();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let hint = |id: &str| app.keymap_shortcut_label(id);
+    let entries = match kind {
+        ContextSubmenu::Place => place_entries(i18n, tid, &hint),
+        ContextSubmenu::Align => {
+            let selected = app
+                .interaction_state
+                .canvas_for_window(window_id)
+                .selected
+                .len();
+            align_entries(i18n, tid, selected, &hint)
+        }
+        ContextSubmenu::Arrange => arrange_entries(i18n, &hint),
+        ContextSubmenu::PartActions => {
+            part_actions_entries(i18n, app.canvas_menu_inputs(window_id).0, &hint)
+        }
+        ContextSubmenu::SheetActions => {
+            sheet_actions_entries(i18n, tid, app.canvas_menu_inputs(window_id).0, &hint)
+        }
+        ContextSubmenu::Unions => {
+            super::menus::unions_entries(i18n, app.canvas_menu_inputs(window_id).0, &hint)
+        }
+        // #3666: the schematic layout flyouts.
+        ContextSubmenu::DrawingPolicy => app
+            .policy_net_of_selection(window_id)
+            .map(|net| super::layout_rows::drawing_policy_entries(i18n, &net))
+            .unwrap_or_default(),
+        ContextSubmenu::Module => {
+            let (modules, in_a_module) = app.module_menu_rows(window_id);
+            super::layout_rows::module_entries(i18n, &modules, in_a_module)
+        }
+        ContextSubmenu::SheetRules => app
+            .document_state
+            .sheet_path_for_window(window_id, &app.ui_state)
+            .map(|path| super::layout_rows::sheet_rules_entries(i18n, path.clone()))
+            .unwrap_or_default(),
+        ContextSubmenu::ClassPolicy => app
+            .row_menu_class()
+            .map(|class| super::layout_row_menu::class_policy_entries(i18n, class))
+            .unwrap_or_default(),
+        ContextSubmenu::AddNewToProject => {
+            // The right-clicked project lives at `tree_path[0]` —
+            // resolve it off the captured menu state so the action
+            // targets the right project even when another is active.
+            let target = app
+                .interaction_state
+                .project_tree_context_menu
+                .as_ref()
+                .and_then(|m| m.key.clone())
+                .unwrap_or_default();
+            add_new_entries(i18n, tid, KindInks::of(tokens), target)
+        }
+        ContextSubmenu::Planned => planned_entries(i18n, tid),
+        ContextSubmenu::ProjectPlanned => super::project_tree::planned::planned_entries(i18n, tid),
+        ContextSubmenu::AddNewToLibrary => {
+            super::project_tree::library::library_add_new_entries(i18n, tid, KindInks::of(tokens))
+        }
+        ContextSubmenu::InVariant => match app.canvas_menu_variant(window_id) {
+            Some(variant) => {
+                let part = match app.canvas_menu_context(window_id) {
+                    super::menus::MenuContext::Selection {
+                        part: Some((reference, _)),
+                        ..
+                    } => Some(reference),
+                    _ => None,
+                };
+                let copies = app.canvas_menu_channel_copies(window_id);
+                let key = hint(super::variant_fit::FIT_TOGGLE_COMMAND);
+                in_variant_entries(i18n, &variant, part.as_deref(), copies.as_ref(), &key)
+            }
+            None => Vec::new(),
+        },
+    };
+    super::placement::menu_card(entries, tokens, &app.document_view.panel_ctx.ui_font_name).element
+}
+
+fn view_board_context_submenu(
+    app: &Signex,
+    kind: ContextSubmenu,
+    window_id: iced::window::Id,
+) -> Element<'_, Message> {
+    let i18n = &app.ui_state.i18n;
+    let tid = app.ui_state.effective_theme_id();
+    let context = app.command_context(Some(window_id));
+    let hint = |id: &str| app.keymap_shortcut_label(id);
+    let entries = match kind {
+        ContextSubmenu::Align => {
+            let footprints = if context.pcb.placeable {
+                context.pcb.footprints
+            } else {
+                0
+            };
+            align_entries(i18n, tid, footprints, &hint)
+        }
+        _ => board_place_entries(i18n, &context, &hint),
+    };
+    let panel_ctx = &app.document_view.panel_ctx;
+    super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name).element
 }
 
 /// Mockup row 62: "In variant: <name> ›" after Part Actions when the

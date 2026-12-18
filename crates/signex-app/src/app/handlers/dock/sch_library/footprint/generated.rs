@@ -19,12 +19,16 @@ impl Signex {
         &mut self,
         edit: &FootprintFeatureEdit,
     ) -> bool {
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            apply(editor, edit);
-        }
-        self.refresh_panel_ctx();
-        true
+        handle_fp_editor_generated_feature(self, edit)
     }
+}
+
+fn handle_fp_editor_generated_feature(app: &mut Signex, edit: &FootprintFeatureEdit) -> bool {
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        apply(editor, edit);
+    }
+    app.refresh_panel_ctx();
+    true
 }
 
 fn apply(editor: &mut FootprintDocument, edit: &FootprintFeatureEdit) {

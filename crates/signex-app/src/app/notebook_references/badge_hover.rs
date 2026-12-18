@@ -100,6 +100,12 @@ impl Signex {
         )
     }
 
+    /// The value of the part `target` names (`22 µF`), from the design the
+    /// notebook was read against; `None` for a net or a part it lacks.
+    pub(crate) fn notebook_part_value(&self, target: &BadgeTarget) -> Option<String> {
+        notebook_part_value(self, target)
+    }
+
     /// The card of the badge under the pointer, beside it on the canvas;
     /// in the main window only while a sheet is the tab in front (#3091).
     pub(in crate::app) fn view_notebook_badge_card(
@@ -117,7 +123,9 @@ impl Signex {
         let target = self.ui_state.annotations.hovered_badge.as_ref()?;
         let badge = badge_of(&self.ui_state.annotations.badges, target)?;
         let tokens = &self.document_view.panel_ctx.tokens;
-        let card = super::views::badge_card(badge, &self.ui_state.i18n, tokens).map(msg);
+        let value = self.notebook_part_value(target);
+        let card =
+            super::views::badge_card(badge, value.as_deref(), &self.ui_state.i18n, tokens).map(msg);
         let height = LINE_H * (badge.blocks.len() as f32 + 3.0);
         let bounds = canvas_region::card_bounds(
             self.ui_state.main_window_id == Some(window_id),
@@ -132,4 +140,12 @@ impl Signex {
         let sized = iced::widget::container(card).width(iced::Length::Fixed(CARD_W));
         Some(signex_widgets::Translate::new(sized.boxed(), (x, y)).boxed())
     }
+}
+
+fn notebook_part_value(app: &Signex, target: &BadgeTarget) -> Option<String> {
+    let BadgeTarget::Part(name) = target else {
+        return None;
+    };
+    let design = app.ui_state.annotations.scan.as_ref()?.design.as_deref()?;
+    design.part(name).map(|part| part.value.clone())
 }

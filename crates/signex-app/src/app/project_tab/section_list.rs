@@ -133,23 +133,27 @@ const fn section_glyph(section: ProjectSection) -> Glyph {
 impl Signex {
     /// The badge facts of `project`, read from the Model.
     pub(super) fn section_facts(&self, project: &LoadedProject) -> SectionFacts {
-        let libraries = self.project_library_rows(project);
-        let tab = self.document_view.project_tabs.get(&project.id);
-        SectionFacts {
-            sheets: project.data.sheets.len(),
-            // Base counts too, as in the Variant Manager header (row 29).
-            variants: project.data.variant_definitions.len() + 1,
-            library_missing: libraries
-                .iter()
-                .any(|row| row.mount == super::libraries::LibraryMount::Missing),
-            libraries: libraries.len(),
-            repository: self.version_control_facts(project).repository,
-            requirements_failed: requirements::failed_count(
-                &project.data.requirements,
-                tab.map(|tab| &tab.requirements),
-            ),
-            fonts: project.data.project_fonts().map_or(0, |fonts| fonts.len()),
-        }
+        section_facts(self, project)
+    }
+}
+
+fn section_facts(app: &Signex, project: &LoadedProject) -> SectionFacts {
+    let libraries = app.project_library_rows(project);
+    let tab = app.document_view.project_tabs.get(&project.id);
+    SectionFacts {
+        sheets: project.data.sheets.len(),
+        // Base counts too, as in the Variant Manager header (row 29).
+        variants: project.data.variant_definitions.len() + 1,
+        library_missing: libraries
+            .iter()
+            .any(|row| row.mount == super::libraries::LibraryMount::Missing),
+        libraries: libraries.len(),
+        repository: app.version_control_facts(project).repository,
+        requirements_failed: requirements::failed_count(
+            &project.data.requirements,
+            tab.map(|tab| &tab.requirements),
+        ),
+        fonts: project.data.project_fonts().map_or(0, |fonts| fonts.len()),
     }
 }
 

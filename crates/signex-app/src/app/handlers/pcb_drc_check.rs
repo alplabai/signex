@@ -41,13 +41,7 @@ impl Signex {
         board: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
-        // On the agent channel only the project's own libraries are read
-        // (#3571); a person's run reads every open library.
-        let libraries = match self.project_library_ids(project) {
-            Some(ids) => self.session_library_roots_of(&ids),
-            None => self.session_library_roots(),
-        };
-        self.drc_check_job_with(board, project, libraries)
+        drc_check_job(self, board, project)
     }
 
     /// [`Self::drc_check_job`] reading the parts' 3D bodies from `libraries`
@@ -59,46 +53,7 @@ impl Signex {
         project: Option<&LoadedProject>,
         libraries: DrcLibraries,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
-        let open = self.document_state.pcb_board(board).cloned();
-        let classes = project
-            .map(|p| p.data.net_classes.clone())
-            .unwrap_or_default();
-        let stored = project.and_then(|p| p.data.rules.as_ref());
-        let (profile, project_layer) = drc_layers(stored, &self.document_state.machine_rules.drc);
-        let layers = Layers {
-            profile: profile.cloned(),
-            project: project_layer.cloned(),
-        };
-        let confine = self.document_read_confinement(project.map(LoadedProject::dir), board);
-        let confined = confine.is_some();
-        let mut rule_set = self.drc_rule_set(project, stored);
-        let mut warnings: Vec<String> = project
-            .is_none()
-            .then(|| LOOSE_BOARD_WARNING.to_string())
-            .into_iter()
-            .collect();
-        warnings.extend(self.insert_rule_source(stored.is_some(), &mut rule_set));
-        let path = board.to_path_buf();
-        move || {
-            let board = match open {
-                Some(board) => board,
-                None => read_board(&path, confine.as_deref())?,
-            };
-            // A confined run reads each library's files only inside its
-            // own folder, as `check_drc` does (`drc_library_roots`).
-            let libraries = if confined {
-                libraries.kept_to_their_folders()
-            } else {
-                libraries
-            };
-            let (report, names) = run_check_with(&board, &classes, &layers, &libraries)?;
-            let name = path.display().to_string();
-            // An agent's answer: the run's notes in en-US, as Messages says them.
-            let en_us = signex_i18n::I18n::en_us();
-            Ok(signex_drc::findings::check_report(
-                &report, &board, &names, &name, warnings, rule_set, &*en_us,
-            ))
-        }
+        drc_check_job_with(self, board, project, libraries)
     }
 
     /// Where the rule layers came from: the project's stored rules or this
@@ -109,19 +64,89 @@ impl Signex {
         project: Option<&LoadedProject>,
         stored: Option<&ProjectRules>,
     ) -> Map<String, Value> {
-        let (source, section) = match stored {
-            Some(rules) => ("project", &rules.drc),
-            None => ("machine", &self.document_state.machine_rules.drc),
-        };
-        let mut out = Map::new();
-        out.insert("source".into(), json!(source));
-        out.insert(
-            "profile".into(),
-            json!(self.rule_set_identity_of(project).profile_name),
-        );
-        out.insert("sha256".into(), json!(section.sha256_hex()));
-        out
+        drc_rule_set(self, project, stored)
     }
+}
+
+fn drc_check_job(
+    app: &Signex,
+    board: &Path,
+    project: Option<&LoadedProject>,
+) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
+    // On the agent channel only the project's own libraries are read
+    // (#3571); a person's run reads every open library.
+    let libraries = match app.project_library_ids(project) {
+        Some(ids) => app.session_library_roots_of(&ids),
+        None => app.session_library_roots(),
+    };
+    app.drc_check_job_with(board, project, libraries)
+}
+
+fn drc_check_job_with(
+    app: &Signex,
+    board: &Path,
+    project: Option<&LoadedProject>,
+    libraries: DrcLibraries,
+) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
+    let open = app.document_state.pcb_board(board).cloned();
+    let classes = project
+        .map(|p| p.data.net_classes.clone())
+        .unwrap_or_default();
+    let stored = project.and_then(|p| p.data.rules.as_ref());
+    let (profile, project_layer) = drc_layers(stored, &app.document_state.machine_rules.drc);
+    let layers = Layers {
+        profile: profile.cloned(),
+        project: project_layer.cloned(),
+    };
+    let confine = app.document_read_confinement(project.map(LoadedProject::dir), board);
+    let confined = confine.is_some();
+    let mut rule_set = app.drc_rule_set(project, stored);
+    let mut warnings: Vec<String> = project
+        .is_none()
+        .then(|| LOOSE_BOARD_WARNING.to_string())
+        .into_iter()
+        .collect();
+    warnings.extend(app.insert_rule_source(stored.is_some(), &mut rule_set));
+    let path = board.to_path_buf();
+    move || {
+        let board = match open {
+            Some(board) => board,
+            None => read_board(&path, confine.as_deref())?,
+        };
+        // A confined run reads each library's files only inside its
+        // own folder, as `check_drc` does (`drc_library_roots`).
+        let libraries = if confined {
+            libraries.kept_to_their_folders()
+        } else {
+            libraries
+        };
+        let (report, names) = run_check_with(&board, &classes, &layers, &libraries)?;
+        let name = path.display().to_string();
+        // An agent's answer: the run's notes in en-US, as Messages says them.
+        let en_us = signex_i18n::I18n::en_us();
+        Ok(signex_drc::findings::check_report(
+            &report, &board, &names, &name, warnings, rule_set, &*en_us,
+        ))
+    }
+}
+
+fn drc_rule_set(
+    app: &Signex,
+    project: Option<&LoadedProject>,
+    stored: Option<&ProjectRules>,
+) -> Map<String, Value> {
+    let (source, section) = match stored {
+        Some(rules) => ("project", &rules.drc),
+        None => ("machine", &app.document_state.machine_rules.drc),
+    };
+    let mut out = Map::new();
+    out.insert("source".into(), json!(source));
+    out.insert(
+        "profile".into(),
+        json!(app.rule_set_identity_of(project).profile_name),
+    );
+    out.insert("sha256".into(), json!(section.sha256_hex()));
+    out
 }
 
 /// The board file at `path`, read and parsed; refused when it lies outside

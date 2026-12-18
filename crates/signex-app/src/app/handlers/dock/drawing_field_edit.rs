@@ -15,100 +15,18 @@ use signex_types::schematic::SelectedKind;
 
 impl Signex {
     pub(super) fn type_drawing_field(&mut self, field: DrawingFieldId, text: &str) {
-        let selected = self.document_view.panel_ctx.selected_uuid;
-        let other_box = (self.document_view.live_drawing_edit.as_ref())
-            .is_some_and(|live| live.field != field || Some(live.drawing) != selected);
-        if other_box {
-            self.commit_live_drawing_edit();
-        }
-        // The page the text is typed under: the panel refresh drops a buffer
-        // stamped with any other (#2034), the first keystroke's included.
-        let page = self
-            .active_render_snapshot()
-            .map(|sheet| (sheet.page.origin, sheet.paper_size.clone()));
-        // A prior drawing's half-typed text must not bleed into this one.
-        let ctx = &mut self.document_view.panel_ctx;
-        if ctx.drawing_edit_buf_for != selected || ctx.drawing_edit_buf_page != page {
-            ctx.drawing_edit_buf.clear();
-            ctx.drawing_edit_buf_for = selected;
-            ctx.drawing_edit_buf_page = page;
-        }
-        ctx.drawing_edit_buf.insert(field, text.to_owned());
-        if let Some(typed) = crate::numeric_field::parse_field_f64(text)
-            && field.reads(text)
-        {
-            // A typed Y is read from the sheet's page origin (#2034).
-            let value = match self.document_state.active_engine() {
-                Some(engine) if field.is_page_y() => engine.document().page_y(typed),
-                _ => typed,
-            };
-            self.preview_drawing_field(field, value);
-        }
+        type_drawing_field(self, field, text)
     }
 
     /// Enter, or the box lost the focus. A value the box reads is committed.
     /// Refused text stays to be fixed and an empty box shows the stored
     /// value again; either way the sheet goes back to its old value.
     pub(super) fn leave_drawing_field(&mut self, field: DrawingFieldId) {
-        let live_here =
-            (self.document_view.live_drawing_edit.as_ref()).is_some_and(|live| live.field == field);
-        if live_here {
-            self.commit_live_drawing_edit();
-            return;
-        }
-        let Some(text) = self.document_view.panel_ctx.drawing_edit_buf.get(&field) else {
-            return;
-        };
-        if !field.refuses(text) {
-            self.drop_drawing_field_text(Some(field));
-        }
+        leave_drawing_field(self, field)
     }
 
     fn preview_drawing_field(&mut self, field: DrawingFieldId, value: f64) {
-        let ctx = &self.document_view.panel_ctx;
-        let target = ctx
-            .selected_uuid
-            .filter(|_| matches!(ctx.selected_kind, Some(SelectedKind::Drawing)));
-        let Some(target) = target else {
-            return;
-        };
-        if self.refuse_if_channel_view().is_some() {
-            return;
-        }
-        let Some(path) = self.document_state.edit_path().map(|p| p.to_path_buf()) else {
-            return;
-        };
-        if self.refuse_if_read_only_at(&path).is_some() {
-            return;
-        }
-        let Some(next) = self.drawing_with_edit(target, field.edit(value)) else {
-            return;
-        };
-        let panel_open = self.properties_panel_is_open();
-        let Some(engine) = self.document_state.engines.get_mut(&path) else {
-            return;
-        };
-        let previewed = engine.preview_drawing(next);
-        Self::report_engine_warnings(engine, &self.ui_state.i18n);
-        match previewed {
-            Ok(result) => {
-                let Some(pair) = result.patch_pair else {
-                    return;
-                };
-                let open = self.document_view.live_drawing_edit.as_ref();
-                let panel_open = open.map_or(panel_open, |live| live.panel_open);
-                self.document_view.live_drawing_edit = Some(LiveDrawingEdit {
-                    path: path.clone(),
-                    drawing: target,
-                    field,
-                    panel_open,
-                });
-                self.project_drawing_preview(path, pair.document);
-            }
-            Err(error) => {
-                crate::diagnostics::log_warning(format!("Properties: {error}"));
-            }
-        }
+        preview_drawing_field(self, field, value)
     }
 
     /// Repaint the sheet; the dirty mark and the history are left alone.
@@ -117,17 +35,7 @@ impl Signex {
         path: std::path::PathBuf,
         patch: signex_engine::DocumentPatch,
     ) {
-        let cause = ChangeCause::Edit;
-        let scope = if self.document_state.active_path.as_ref() == Some(&path) {
-            RefreshScope::ActiveCanvas {
-                clear_overlay: true,
-                update_selection_info: true,
-            }
-        } else {
-            RefreshScope::Sheet
-        };
-        let event: CoreEvent = DocumentChanged { path, patch, cause }.into();
-        self.project_events(vec![event], scope);
+        project_drawing_preview(self, path, patch)
     }
 
     /// [`Self::commit_live_drawing_edit`] when the open edit is on a sheet
@@ -136,9 +44,7 @@ impl Signex {
         &mut self,
         matches: impl Fn(&std::path::Path) -> bool,
     ) {
-        if (self.document_view.live_drawing_edit.as_ref()).is_some_and(|l| matches(&l.path)) {
-            self.commit_live_drawing_edit();
-        }
+        commit_live_drawing_edit_where(self, matches)
     }
 
     /// End the open edit. A box that reads lands it as one undo step and
@@ -146,118 +52,268 @@ impl Signex {
     /// preview: the sheet goes back, refused text stays to be fixed. `true`
     /// when the sheet went back, which is all an Undo has to do.
     pub(crate) fn commit_live_drawing_edit(&mut self) -> bool {
-        let Some(live) = self.document_view.live_drawing_edit.clone() else {
-            return false;
-        };
-        let typed = self.typed_drawing_text(live.field);
-        let reads = typed.as_deref().is_none_or(|text| live.field.reads(text));
-        let refused = typed
-            .as_deref()
-            .is_some_and(|text| live.field.refuses(text));
-        let open = (self.document_state.engines.get(&live.path))
-            .is_some_and(|engine| engine.live_edit_drawing().is_some());
-        // A lease taken since the preview was asked refuses the commit (#3076).
-        let leased = open
-            && reads
-            && (self.refuse_if_leased(&live.path, crate::extension::EditKind::Edit)).is_some();
-        let restored = open && (!reads || leased);
-        if restored {
-            self.cancel_live_drawing_edit();
-        } else {
-            self.document_view.live_drawing_edit = None;
-            if let Some(engine) = self.document_state.engines.get_mut(&live.path) {
-                engine.commit_live_edit();
-                self.document_state.mark_history_edit_dirty(&live.path);
-            }
-        }
-        if !refused {
-            self.drop_drawing_field_text(Some(live.field));
-        }
-        restored
+        commit_live_drawing_edit(self)
     }
 
     /// The text of `field` in whichever Properties holds it.
     fn typed_drawing_text(&self, field: DrawingFieldId) -> Option<String> {
-        let docs = &self.document_view;
-        std::iter::once(&docs.panel_ctx)
-            .chain(docs.window_panel_ctx.values())
-            .find_map(|ctx| ctx.drawing_edit_buf.get(&field).cloned())
+        typed_drawing_text(self, field)
     }
 
     /// Put the sheet back as it was before the preview; the box's text is
     /// the caller's to keep or drop.
     fn cancel_live_drawing_edit(&mut self) {
-        let Some(live) = self.document_view.live_drawing_edit.take() else {
-            return;
-        };
-        let patch = (self.document_state.engines.get_mut(&live.path))
-            .and_then(|engine| engine.cancel_live_edit());
-        if let Some(pair) = patch {
-            self.project_drawing_preview(live.path, pair.document);
-        }
+        cancel_live_drawing_edit(self)
     }
 
     /// Esc in a drawing box: the old value and no typed text. `true` when
     /// there was something to restore, so the key goes no further.
     pub(crate) fn restore_drawing_field(&mut self) -> bool {
-        let typed = !self.document_view.panel_ctx.drawing_edit_buf.is_empty()
-            || (self.document_view.window_panel_ctx.values())
-                .any(|ctx| !ctx.drawing_edit_buf.is_empty());
-        if !typed && self.document_view.live_drawing_edit.is_none() {
-            return false;
-        }
-        self.cancel_live_drawing_edit();
-        self.drop_drawing_field_text(None);
-        true
+        restore_drawing_field(self)
     }
 
     /// Run after every message: the edit commits once its drawing is no
     /// longer selected, Properties closed, or the engine already landed it
     /// under another edit. Text left for another drawing goes too.
     pub(crate) fn settle_live_drawing_edit(&mut self) {
-        // First: the commit reads the box's text to tell a value from a typo.
-        if let Some(live) = self.document_view.live_drawing_edit.clone() {
-            let engine = self.document_state.engines.get(&live.path);
-            let in_engine = engine.is_some_and(|e| e.live_edit_drawing() == Some(live.drawing));
-            let docs = &self.document_view;
-            let selected = docs.panel_ctx.selected_uuid == Some(live.drawing)
-                || (docs.window_panel_ctx.values()).any(|c| c.selected_uuid == Some(live.drawing));
-            let panel_closed = live.panel_open && !self.properties_panel_is_open();
-            if !in_engine || !selected || panel_closed {
-                self.commit_live_drawing_edit();
-            }
-        }
-        self.drop_text_of_another_drawing();
+        settle_live_drawing_edit(self)
     }
 
     fn drop_text_of_another_drawing(&mut self) {
-        let ctx = &mut self.document_view.panel_ctx;
-        if !ctx.drawing_edit_buf.is_empty() && ctx.drawing_edit_buf_for != ctx.selected_uuid {
-            ctx.drawing_edit_buf.clear();
-        }
+        drop_text_of_another_drawing(self)
     }
 
     /// Forget the typed text of `field` (`None`: of every box), in the main
     /// Properties and every undocked window's.
     fn drop_drawing_field_text(&mut self, field: Option<DrawingFieldId>) {
-        let docs = &mut self.document_view;
-        let panels = std::iter::once(&mut docs.panel_ctx).chain(docs.window_panel_ctx.values_mut());
-        for ctx in panels {
-            match field {
-                Some(field) => {
-                    ctx.drawing_edit_buf.remove(&field);
-                }
-                None => ctx.drawing_edit_buf.clear(),
-            }
-        }
+        drop_drawing_field_text(self, field)
     }
 
     fn properties_panel_is_open(&self) -> bool {
-        self.document_view
-            .dock
-            .locate(PanelKind::Properties)
-            .is_some()
-            || (self.ui_state.windows.values())
-                .any(|w| matches!(w, WindowKind::DetachedPanel(PanelKind::Properties)))
+        properties_panel_is_open(self)
     }
+}
+
+fn type_drawing_field(app: &mut Signex, field: DrawingFieldId, text: &str) {
+    let selected = app.document_view.panel_ctx.selected_uuid;
+    let other_box = (app.document_view.live_drawing_edit.as_ref())
+        .is_some_and(|live| live.field != field || Some(live.drawing) != selected);
+    if other_box {
+        app.commit_live_drawing_edit();
+    }
+    // The page the text is typed under: the panel refresh drops a buffer
+    // stamped with any other (#2034), the first keystroke's included.
+    let page = app
+        .active_render_snapshot()
+        .map(|sheet| (sheet.page.origin, sheet.paper_size.clone()));
+    // A prior drawing's half-typed text must not bleed into this one.
+    let ctx = &mut app.document_view.panel_ctx;
+    if ctx.drawing_edit_buf_for != selected || ctx.drawing_edit_buf_page != page {
+        ctx.drawing_edit_buf.clear();
+        ctx.drawing_edit_buf_for = selected;
+        ctx.drawing_edit_buf_page = page;
+    }
+    ctx.drawing_edit_buf.insert(field, text.to_owned());
+    if let Some(typed) = crate::numeric_field::parse_field_f64(text)
+        && field.reads(text)
+    {
+        // A typed Y is read from the sheet's page origin (#2034).
+        let value = match app.document_state.active_engine() {
+            Some(engine) if field.is_page_y() => engine.document().page_y(typed),
+            _ => typed,
+        };
+        app.preview_drawing_field(field, value);
+    }
+}
+
+fn leave_drawing_field(app: &mut Signex, field: DrawingFieldId) {
+    let live_here =
+        (app.document_view.live_drawing_edit.as_ref()).is_some_and(|live| live.field == field);
+    if live_here {
+        app.commit_live_drawing_edit();
+        return;
+    }
+    let Some(text) = app.document_view.panel_ctx.drawing_edit_buf.get(&field) else {
+        return;
+    };
+    if !field.refuses(text) {
+        app.drop_drawing_field_text(Some(field));
+    }
+}
+
+fn preview_drawing_field(app: &mut Signex, field: DrawingFieldId, value: f64) {
+    let ctx = &app.document_view.panel_ctx;
+    let target = ctx
+        .selected_uuid
+        .filter(|_| matches!(ctx.selected_kind, Some(SelectedKind::Drawing)));
+    let Some(target) = target else {
+        return;
+    };
+    if app.refuse_if_channel_view().is_some() {
+        return;
+    }
+    let Some(path) = app.document_state.edit_path().map(|p| p.to_path_buf()) else {
+        return;
+    };
+    if app.refuse_if_read_only_at(&path).is_some() {
+        return;
+    }
+    let Some(next) = app.drawing_with_edit(target, field.edit(value)) else {
+        return;
+    };
+    let panel_open = app.properties_panel_is_open();
+    let Some(engine) = app.document_state.engines.get_mut(&path) else {
+        return;
+    };
+    let previewed = engine.preview_drawing(next);
+    Signex::report_engine_warnings(engine, &app.ui_state.i18n);
+    match previewed {
+        Ok(result) => {
+            let Some(pair) = result.patch_pair else {
+                return;
+            };
+            let open = app.document_view.live_drawing_edit.as_ref();
+            let panel_open = open.map_or(panel_open, |live| live.panel_open);
+            app.document_view.live_drawing_edit = Some(LiveDrawingEdit {
+                path: path.clone(),
+                drawing: target,
+                field,
+                panel_open,
+            });
+            app.project_drawing_preview(path, pair.document);
+        }
+        Err(error) => {
+            crate::diagnostics::log_warning(format!("Properties: {error}"));
+        }
+    }
+}
+
+fn project_drawing_preview(
+    app: &mut Signex,
+    path: std::path::PathBuf,
+    patch: signex_engine::DocumentPatch,
+) {
+    let cause = ChangeCause::Edit;
+    let scope = if app.document_state.active_path.as_ref() == Some(&path) {
+        RefreshScope::ActiveCanvas {
+            clear_overlay: true,
+            update_selection_info: true,
+        }
+    } else {
+        RefreshScope::Sheet
+    };
+    let event: CoreEvent = DocumentChanged { path, patch, cause }.into();
+    app.project_events(vec![event], scope);
+}
+
+fn commit_live_drawing_edit_where(app: &mut Signex, matches: impl Fn(&std::path::Path) -> bool) {
+    if (app.document_view.live_drawing_edit.as_ref()).is_some_and(|l| matches(&l.path)) {
+        app.commit_live_drawing_edit();
+    }
+}
+
+fn commit_live_drawing_edit(app: &mut Signex) -> bool {
+    let Some(live) = app.document_view.live_drawing_edit.clone() else {
+        return false;
+    };
+    let typed = app.typed_drawing_text(live.field);
+    let reads = typed.as_deref().is_none_or(|text| live.field.reads(text));
+    let refused = typed
+        .as_deref()
+        .is_some_and(|text| live.field.refuses(text));
+    let open = (app.document_state.engines.get(&live.path))
+        .is_some_and(|engine| engine.live_edit_drawing().is_some());
+    // A lease taken since the preview was asked refuses the commit (#3076).
+    let leased = open
+        && reads
+        && (app.refuse_if_leased(&live.path, crate::extension::EditKind::Edit)).is_some();
+    let restored = open && (!reads || leased);
+    if restored {
+        app.cancel_live_drawing_edit();
+    } else {
+        app.document_view.live_drawing_edit = None;
+        if let Some(engine) = app.document_state.engines.get_mut(&live.path) {
+            engine.commit_live_edit();
+            app.document_state.mark_history_edit_dirty(&live.path);
+        }
+    }
+    if !refused {
+        app.drop_drawing_field_text(Some(live.field));
+    }
+    restored
+}
+
+fn typed_drawing_text(app: &Signex, field: DrawingFieldId) -> Option<String> {
+    let docs = &app.document_view;
+    std::iter::once(&docs.panel_ctx)
+        .chain(docs.window_panel_ctx.values())
+        .find_map(|ctx| ctx.drawing_edit_buf.get(&field).cloned())
+}
+
+fn cancel_live_drawing_edit(app: &mut Signex) {
+    let Some(live) = app.document_view.live_drawing_edit.take() else {
+        return;
+    };
+    let patch = (app.document_state.engines.get_mut(&live.path))
+        .and_then(|engine| engine.cancel_live_edit());
+    if let Some(pair) = patch {
+        app.project_drawing_preview(live.path, pair.document);
+    }
+}
+
+fn restore_drawing_field(app: &mut Signex) -> bool {
+    let typed = !app.document_view.panel_ctx.drawing_edit_buf.is_empty()
+        || (app.document_view.window_panel_ctx.values())
+            .any(|ctx| !ctx.drawing_edit_buf.is_empty());
+    if !typed && app.document_view.live_drawing_edit.is_none() {
+        return false;
+    }
+    app.cancel_live_drawing_edit();
+    app.drop_drawing_field_text(None);
+    true
+}
+
+fn settle_live_drawing_edit(app: &mut Signex) {
+    // First: the commit reads the box's text to tell a value from a typo.
+    if let Some(live) = app.document_view.live_drawing_edit.clone() {
+        let engine = app.document_state.engines.get(&live.path);
+        let in_engine = engine.is_some_and(|e| e.live_edit_drawing() == Some(live.drawing));
+        let docs = &app.document_view;
+        let selected = docs.panel_ctx.selected_uuid == Some(live.drawing)
+            || (docs.window_panel_ctx.values()).any(|c| c.selected_uuid == Some(live.drawing));
+        let panel_closed = live.panel_open && !app.properties_panel_is_open();
+        if !in_engine || !selected || panel_closed {
+            app.commit_live_drawing_edit();
+        }
+    }
+    app.drop_text_of_another_drawing();
+}
+
+fn drop_text_of_another_drawing(app: &mut Signex) {
+    let ctx = &mut app.document_view.panel_ctx;
+    if !ctx.drawing_edit_buf.is_empty() && ctx.drawing_edit_buf_for != ctx.selected_uuid {
+        ctx.drawing_edit_buf.clear();
+    }
+}
+
+fn drop_drawing_field_text(app: &mut Signex, field: Option<DrawingFieldId>) {
+    let docs = &mut app.document_view;
+    let panels = std::iter::once(&mut docs.panel_ctx).chain(docs.window_panel_ctx.values_mut());
+    for ctx in panels {
+        match field {
+            Some(field) => {
+                ctx.drawing_edit_buf.remove(&field);
+            }
+            None => ctx.drawing_edit_buf.clear(),
+        }
+    }
+}
+
+fn properties_panel_is_open(app: &Signex) -> bool {
+    app.document_view
+        .dock
+        .locate(PanelKind::Properties)
+        .is_some()
+        || (app.ui_state.windows.values())
+            .any(|w| matches!(w, WindowKind::DetachedPanel(PanelKind::Properties)))
 }

@@ -10,73 +10,81 @@ impl Signex {
     /// dialogs, the title follows the dialog's state, as the in-window
     /// header does.
     pub(crate) fn detached_modal_title(&self, modal: ModalId) -> String {
-        let library = &self.library;
-        match modal {
-            ModalId::NewProject => Some(
-                signex_i18n::t!(
-                    self.ui_state.i18n.as_ref(),
-                    signex_i18n::ids::DIALOG_NEW_PROJECT_TITLE
-                )
-                .into_string(),
-            ),
-            ModalId::LibraryPicker => library
-                .picker
-                .as_ref()
-                .map(|p| crate::library::picker::title(&p.mode, &self.ui_state.i18n)),
-            ModalId::LibraryPrimitivePicker => library
-                .primitive_picker
-                .as_ref()
-                .map(|p| crate::library::primitive_picker::title(p.kind, &self.ui_state.i18n)),
-            ModalId::LibraryRecovery => library
-                .recovery
-                .as_ref()
-                .map(|dialog| crate::library::recovery::title(dialog, &self.ui_state.i18n)),
-            // The reset confirm is titled after the reset asked for (#76).
-            ModalId::AnnotateResetConfirm => Some(
-                self.ui_state
-                    .i18n
-                    .message_plain(self.ui_state.annotate_session.reset_title(), &[]),
-            ),
-            _ => None,
-        }
-        .unwrap_or_else(|| {
-            self.ui_state
-                .i18n
-                .message_plain(detached_modal_title(modal), &[])
-        })
+        detached_modal_title_body(self, modal)
     }
 
     /// The subtitle a dialog's header carries beside its title: the same
     /// line in the in-window header and in a borderless window's title bar.
     pub(crate) fn detached_modal_subtitle(&self, modal: ModalId) -> Option<String> {
-        let i18n = &self.ui_state.i18n;
-        match modal {
-            ModalId::AnnotateDialog => Some(i18n.message_plain(ids::DIALOG_SUBTITLE_ANNOTATE, &[])),
-            ModalId::ErcDialog => Some(self.document_state.active_document_project().map_or_else(
-                || i18n.message_plain(ids::DIALOG_SUBTITLE_ERC_MACHINE, &[]),
-                |p| p.data.name.clone(),
-            )),
-            // The project file the BOM is for, as the in-window header (#3463).
-            ModalId::BomPreview => Some(
-                self.document_view
-                    .bom_preview
-                    .as_ref()
-                    .and_then(|preview| self.bom_subject(&preview.source))
-                    .unwrap_or_else(|| i18n.message_plain(ids::DIALOG_SUBTITLE_BOM, &[])),
-            ),
-            ModalId::ParameterManager => self.parameter_manager_subtitle(),
-            ModalId::ParameterImport => self.parameter_import_subtitle(),
-            ModalId::PinImport => self.pin_import_subtitle(),
-            ModalId::MoveSelection => Some(self.move_selection_subtitle()),
-            ModalId::NetColorPalette => Some(self.net_color_palette_subtitle()),
-            ModalId::NetColorCustom => self.ui_state.net_color_custom.net.clone(),
-            ModalId::PrintPreview => self
-                .document_view
-                .preview
+        detached_modal_subtitle(self, modal)
+    }
+}
+
+fn detached_modal_title_body(app: &Signex, modal: ModalId) -> String {
+    let library = &app.library;
+    match modal {
+        ModalId::NewProject => Some(
+            signex_i18n::t!(
+                app.ui_state.i18n.as_ref(),
+                signex_i18n::ids::DIALOG_NEW_PROJECT_TITLE
+            )
+            .into_string(),
+        ),
+        ModalId::LibraryPicker => library
+            .picker
+            .as_ref()
+            .map(|p| crate::library::picker::title(&p.mode, &app.ui_state.i18n)),
+        ModalId::LibraryPrimitivePicker => library
+            .primitive_picker
+            .as_ref()
+            .map(|p| crate::library::primitive_picker::title(p.kind, &app.ui_state.i18n)),
+        ModalId::LibraryRecovery => library
+            .recovery
+            .as_ref()
+            .map(|dialog| crate::library::recovery::title(dialog, &app.ui_state.i18n)),
+        // The reset confirm is titled after the reset asked for (#76).
+        ModalId::AnnotateResetConfirm => Some(
+            app.ui_state
+                .i18n
+                .message_plain(app.ui_state.annotate_session.reset_title(), &[]),
+        ),
+        _ => None,
+    }
+    .unwrap_or_else(|| {
+        app.ui_state
+            .i18n
+            .message_plain(detached_modal_title(modal), &[])
+    })
+}
+
+fn detached_modal_subtitle(app: &Signex, modal: ModalId) -> Option<String> {
+    let i18n = &app.ui_state.i18n;
+    match modal {
+        ModalId::AnnotateDialog => Some(i18n.message_plain(ids::DIALOG_SUBTITLE_ANNOTATE, &[])),
+        ModalId::ErcDialog => Some(app.document_state.active_document_project().map_or_else(
+            || i18n.message_plain(ids::DIALOG_SUBTITLE_ERC_MACHINE, &[]),
+            |p| p.data.name.clone(),
+        )),
+        // The project file the BOM is for, as the in-window header (#3463).
+        ModalId::BomPreview => Some(
+            app.document_view
+                .bom_preview
                 .as_ref()
-                .map(|preview| self.pdf_dialog_subtitle(preview)),
-            _ => None,
-        }
+                .and_then(|preview| app.bom_subject(&preview.source))
+                .unwrap_or_else(|| i18n.message_plain(ids::DIALOG_SUBTITLE_BOM, &[])),
+        ),
+        ModalId::ParameterManager => app.parameter_manager_subtitle(),
+        ModalId::ParameterImport => app.parameter_import_subtitle(),
+        ModalId::PinImport => app.pin_import_subtitle(),
+        ModalId::MoveSelection => Some(app.move_selection_subtitle()),
+        ModalId::NetColorPalette => Some(app.net_color_palette_subtitle()),
+        ModalId::NetColorCustom => app.ui_state.net_color_custom.net.clone(),
+        ModalId::PrintPreview => app
+            .document_view
+            .preview
+            .as_ref()
+            .map(|preview| app.pdf_dialog_subtitle(preview)),
+        _ => None,
     }
 }
 

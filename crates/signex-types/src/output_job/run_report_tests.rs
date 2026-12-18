@@ -267,6 +267,10 @@ fn a_full_report_serializes_to_its_shape() {
         }),
         zip: Some("R1.zip".to_string()),
         removed: vec!["old.pdf".to_string()],
+        skipped_kinds: vec![SkippedOutput {
+            name: "Odd".to_string(),
+            kind: "hologram".to_string(),
+        }],
     };
     let text = serde_json::to_string(&report).unwrap();
     assert_eq!(
@@ -275,7 +279,8 @@ fn a_full_report_serializes_to_its_shape() {
             r#"{"job":"fab.snxout","folder":"out/R1","variant":"Default","#,
             r#""outputs":[{"name":"Docs","files":["Reports/a.pdf","Reports/b.pdf"]}],"#,
             r#""skipped":["Odd"],"warnings":["careful"],"profile":"Release","#,
-            r#""checks":{"errors":0,"warnings":2},"zip":"R1.zip","removed":["old.pdf"]}"#
+            r#""checks":{"errors":0,"warnings":2},"zip":"R1.zip","removed":["old.pdf"],"#,
+            r#""skipped_kinds":[{"name":"Odd","kind":"hologram"}]}"#
         )
     );
     assert_eq!(report.file_count(), 2);
@@ -289,7 +294,7 @@ fn an_empty_report_leaves_the_optional_fields_out() {
         r#"{"job":"","folder":"","variant":"","outputs":[],"skipped":[],"warnings":[]}"#
     );
     let value: Value = serde_json::from_str(&text).unwrap();
-    for key in ["profile", "checks", "zip", "removed"] {
+    for key in ["profile", "checks", "zip", "removed", "skipped_kinds"] {
         assert!(value.get(key).is_none(), "{key}");
     }
     assert_eq!(JobReport::default().file_count(), 0);

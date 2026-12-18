@@ -98,26 +98,34 @@ impl Signex {
         path: &std::path::Path,
         edit: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        let targets = &mut self.document_state.agent_edits;
-        let previous = targets.target.replace(path.to_path_buf());
-        // Inside an edit list the list owns the repaint; on its own the run
-        // does.
-        let own_repaint = previous.is_none();
-        if own_repaint {
-            targets.owed = DocumentPatch::NONE;
-        }
-        let out = edit(self);
-        let owed = if own_repaint {
-            std::mem::take(&mut self.document_state.agent_edits.owed)
-        } else {
-            DocumentPatch::NONE
-        };
-        self.document_state.agent_edits.target = previous;
-        if owed != DocumentPatch::NONE {
-            self.after_sheet_change(path, owed);
-        }
-        out
+        on_edit_target(self, path, edit)
     }
+}
+
+fn on_edit_target<T>(
+    app: &mut Signex,
+    path: &std::path::Path,
+    edit: impl FnOnce(&mut Signex) -> T,
+) -> T {
+    let targets = &mut app.document_state.agent_edits;
+    let previous = targets.target.replace(path.to_path_buf());
+    // Inside an edit list the list owns the repaint; on its own the run
+    // does.
+    let own_repaint = previous.is_none();
+    if own_repaint {
+        targets.owed = DocumentPatch::NONE;
+    }
+    let out = edit(app);
+    let owed = if own_repaint {
+        std::mem::take(&mut app.document_state.agent_edits.owed)
+    } else {
+        DocumentPatch::NONE
+    };
+    app.document_state.agent_edits.target = previous;
+    if owed != DocumentPatch::NONE {
+        app.after_sheet_change(path, owed);
+    }
+    out
 }
 
 fn run_on_target(
@@ -255,20 +263,18 @@ fn placed(was_placed: bool) -> Result<(), String> {
 impl Signex {
     /// The point operand `name`, refused when off the edited sheet's grid.
     pub(super) fn grid_point(&self, args: &CommandArgs, name: &str) -> Result<Point, String> {
-        self.point_where_a_click_lands(args, name, Self::snap_to_edit_sheet_grid)
+        grid_point(self, args, name)
     }
 
     /// The grid of the sheet the edit targets (the named `document`, else the
     /// active sheet), read from its engine (#2874); never the person's.
     fn edit_sheet_grid_mm(&self) -> f64 {
-        self.document_state
-            .edit_engine()
-            .map_or(DEFAULT_SHEET_GRID_MM, |engine| engine.document().grid_mm)
+        edit_sheet_grid_mm(self)
     }
 
     /// `(x, y)` on the edited sheet's grid, snapping always on.
     fn snap_to_edit_sheet_grid(&self, x: f64, y: f64) -> (f64, f64) {
-        crate::canvas::placement_ghost::ghost_anchor((x, y), true, self.edit_sheet_grid_mm())
+        snap_to_edit_sheet_grid(self, x, y)
     }
 
     /// Where a wire lands on the sheet the edit targets: on its nearest pin
@@ -276,17 +282,7 @@ impl Signex {
     /// else on its grid. Hotspot capture is always on, and the sheet is its
     /// engine, never the render snapshot (#2542, #2874).
     fn snap_wire_on_edit_sheet(&self, x: f64, y: f64) -> (f64, f64) {
-        let hotspot = self.document_state.edit_engine().and_then(|engine| {
-            snap_to_hotspot(
-                engine.document(),
-                Point::new(x, y),
-                hotspot_capture_radius(self.edit_sheet_grid_mm()),
-            )
-        });
-        match hotspot {
-            Some(p) => (p.x, p.y),
-            None => self.snap_to_edit_sheet_grid(x, y),
-        }
+        snap_wire_on_edit_sheet(self, x, y)
     }
 
     /// The point operand `name`: a pin reference is that pin's tip, wherever
@@ -298,26 +294,7 @@ impl Signex {
         name: &str,
         snap: fn(&Self, f64, f64) -> (f64, f64),
     ) -> Result<Point, String> {
-        let (x, y) = match args.operand(name) {
-            Some(OperandValue::Point(x, y)) => (x, y),
-            Some(OperandValue::PinRef { designator, pin }) => {
-                return self
-                    .pin_ref_tip(designator, pin)
-                    .map_err(|why| format!("`{name}`: {why}"));
-            }
-            _ => return Err(format!("operand `{name}` is missing")),
-        };
-        let (sx, sy) = snap(self, *x, *y);
-        let nm = |mm: f64| (mm * 1e6).round() as i64;
-        if (nm(sx), nm(sy)) != (nm(*x), nm(*y)) {
-            // The snap may be the grid or, for a wire, a nearby pin end, wire
-            // end or junction (the electrical grid).
-            return Err(format!(
-                "`{name}` is not where a click lands (the {} mm grid, and for a wire the electrical grid): a click there lands on {sx},{sy}; pass that point",
-                self.edit_sheet_grid_mm()
-            ));
-        }
-        Ok(Point::new(*x, *y))
+        point_where_a_click_lands(self, args, name, snap)
     }
 
     /// A power port on a pin reference whose tip has no wire end, junction or
@@ -329,20 +306,7 @@ impl Signex {
         at: Point,
         what: &str,
     ) -> Result<(), String> {
-        let Some(OperandValue::PinRef { designator, pin }) = args.operand("at") else {
-            return Ok(());
-        };
-        // A wire end, junction or label: a no-connect flag is no connection.
-        let connected = self
-            .document_state
-            .edit_engine()
-            .is_none_or(|e| signex_net::has_connection_anchor(e.document(), at));
-        if connected {
-            return Ok(());
-        }
-        Err(format!(
-            "a {what} on {designator}.{pin} would touch the pin without connecting; draw a wire to it first or place a label"
-        ))
+        refuse_unconnected_pin(self, args, at, what)
     }
 
     /// The one check of a point placement (#2199): its real commands are
@@ -359,51 +323,7 @@ impl Signex {
         commands: &[signex_engine::Command],
         what: &str,
     ) -> Result<(), String> {
-        let Some(engine) = self.document_state.edit_engine() else {
-            return Ok(());
-        };
-        let before = engine.document();
-        let after = Self::sheet_after(before, commands)?;
-        let (pin, subject) = match args.operand("at") {
-            Some(OperandValue::PinRef { designator, pin }) => (
-                self.pin_ref(designator, pin)
-                    .ok()
-                    .map(|resolved| resolved.end_spec(at)),
-                format!("{what} on {designator}.{pin}"),
-            ),
-            _ => (None, what.to_string()),
-        };
-        let intent = signex_net::placement_intent(before, &after, pin);
-        if !intent.extra.is_empty() {
-            return Err(super::wire_runs::extra_refusal(&subject, &intent.extra));
-        }
-        // A no-connect or a power flag never joins nets or adds a name:
-        // nothing to judge, and no project to read.
-        let power_flag = text(args, "lib_id").is_ok_and(|id| signex_net::is_power_flag(&id));
-        if what == "no-connect"
-            || power_flag
-            || matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)))
-        {
-            return Ok(());
-        }
-        // Net names reaching other sheets are the project check's alone; the
-        // per-sheet verdict judges bus names and the rest.
-        let project_judges = self.project_judges_names(&after, &[at]);
-        if let Some(change) = intent.changes.iter().find(|c| c.bus || !project_judges) {
-            return Err(name_change_refusal(what, at, change));
-        }
-        // Names that reach the net from other sheets.
-        let project = self
-            .project_name_changes(&after, &[at], false)?
-            .unwrap_or_default();
-        match super::project_names::needing_merge(&project) {
-            Some(change) => Err(super::project_names::project_change_refusal(
-                what,
-                at,
-                &change.names,
-            )),
-            None => Ok(()),
-        }
+        check_placement(self, args, at, commands, what)
     }
 
     fn place_from_operands(
@@ -411,12 +331,7 @@ impl Signex {
         placement: Placement,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        if let Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle = placement
-        {
-            return self.place_segment_from_operands(placement, args);
-        }
-        self.place_at_from_operands(placement, args)
-            .map(|()| CommandOutcome::Ran)
+        place_from_operands(self, placement, args)
     }
 
     /// The placements at one point.
@@ -425,58 +340,7 @@ impl Signex {
         placement: Placement,
         args: &CommandArgs,
     ) -> Result<(), String> {
-        match placement {
-            Placement::Label(kind, shape) => {
-                let at = self.grid_point(args, "at")?;
-                let mut spec =
-                    self.label_spec_from_defaults(kind, shape.to_string(), text(args, "text")?);
-                if let Some(OperandValue::Angle(degrees)) = args.operand("rotation") {
-                    spec.rotation = *degrees;
-                }
-                self.check_placement(args, at, &[label_command(at, spec.clone())], "label")?;
-                placed(self.place_label_at(at, spec))
-            }
-            Placement::Power => {
-                let at = self.grid_point(args, "at")?;
-                let lib_id = text(args, "lib_id")?;
-                // A click only picks a `power:` style; any other id would turn
-                // a real part's library entry into a power port.
-                if !lib_id.starts_with("power:") {
-                    return Err(format!(
-                        "`lib_id` must name a power port style, `power:<name>` (e.g. power:GND, power:VCC), not {lib_id}"
-                    ));
-                }
-                let net_name = text(args, "net_name")?;
-                self.refuse_unconnected_pin(args, at, "power port")?;
-                // A power flag never names a net, so the check finds no rename.
-                let commands = power_commands(at, &net_name, &lib_id, &mut app_ids());
-                self.check_placement(args, at, &commands, "power port")?;
-                placed(self.place_power_at(at, &net_name, &lib_id))
-            }
-            Placement::NoConnect => {
-                let at = self.grid_point(args, "at")?;
-                self.check_placement(args, at, &[no_connect_command(at)], "no-connect")?;
-                placed(self.place_no_connect_at(at))
-            }
-            Placement::Junction => {
-                let at = self.grid_point(args, "at")?;
-                self.check_placement(args, at, &[junction_command(at)], "junction")?;
-                placed(self.place_junction_at(at))
-            }
-            Placement::NoErc => {
-                let at = self.grid_point(args, "at")?;
-                let rules = super::directive_operands::rule_ids(args, "rules")?;
-                let mut directive = NoErcDirective::new(uuid::Uuid::now_v7(), at);
-                directive.rules = rules.unwrap_or_default();
-                placed(self.place_no_erc_directive(directive))
-            }
-            Placement::Text => {
-                placed(self.place_text_at(self.grid_point(args, "at")?, text(args, "text")?))
-            }
-            Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => {
-                Err("a segment placement is not a point placement".to_string())
-            }
-        }
+        place_at_from_operands(self, placement, args)
     }
 
     fn place_segment_from_operands(
@@ -484,45 +348,251 @@ impl Signex {
         placement: Placement,
         args: &CommandArgs,
     ) -> Result<CommandOutcome, String> {
-        // A bus connects to buses, bus entries and labels, never to a pin.
-        if matches!(placement, Placement::Bus)
-            && ["start", "end"]
-                .iter()
-                .any(|name| matches!(args.operand(name), Some(OperandValue::PinRef { .. })))
-        {
-            return Err(
-                "a bus does not connect to pins; give `start` and `end` as coordinates".to_string(),
-            );
-        }
-        // A wire also pulls onto a nearby pin end, wire end or junction on
-        // the sheet the edit targets (`snap_wire_on_edit_sheet`); a bus, line
-        // or rectangle only snaps to that sheet's grid.
-        let snap = match placement {
-            Placement::Wire => Self::snap_wire_on_edit_sheet,
-            _ => Self::snap_to_edit_sheet_grid,
-        };
-        let (start, end) = (
-            self.point_where_a_click_lands(args, "start", snap)?,
-            self.point_where_a_click_lands(args, "end", snap)?,
-        );
-        // A zero-length segment places nothing; say so rather than report
-        // a run.
-        if start == end {
-            return Err("`start` and `end` are the same point".to_string());
-        }
-        if matches!(placement, Placement::Wire | Placement::Bus) {
-            return self.run_segment_operands(
-                args,
-                start,
-                end,
-                matches!(placement, Placement::Bus),
-            );
-        }
-        let (width, fill) = default_shape(&self.document_state);
-        match placement {
-            Placement::Line => placed(self.place_line_at(start, end, width)),
-            _ => placed(self.place_rect_at(start, end, width, fill)),
-        }
-        .map(|()| CommandOutcome::Ran)
+        place_segment_from_operands(self, placement, args)
     }
+}
+
+fn grid_point(app: &Signex, args: &CommandArgs, name: &str) -> Result<Point, String> {
+    app.point_where_a_click_lands(args, name, Signex::snap_to_edit_sheet_grid)
+}
+
+fn edit_sheet_grid_mm(app: &Signex) -> f64 {
+    app.document_state
+        .edit_engine()
+        .map_or(DEFAULT_SHEET_GRID_MM, |engine| engine.document().grid_mm)
+}
+
+fn snap_to_edit_sheet_grid(app: &Signex, x: f64, y: f64) -> (f64, f64) {
+    crate::canvas::placement_ghost::ghost_anchor((x, y), true, app.edit_sheet_grid_mm())
+}
+
+fn snap_wire_on_edit_sheet(app: &Signex, x: f64, y: f64) -> (f64, f64) {
+    let hotspot = app.document_state.edit_engine().and_then(|engine| {
+        snap_to_hotspot(
+            engine.document(),
+            Point::new(x, y),
+            hotspot_capture_radius(app.edit_sheet_grid_mm()),
+        )
+    });
+    match hotspot {
+        Some(p) => (p.x, p.y),
+        None => app.snap_to_edit_sheet_grid(x, y),
+    }
+}
+
+fn point_where_a_click_lands(
+    app: &Signex,
+    args: &CommandArgs,
+    name: &str,
+    snap: fn(&Signex, f64, f64) -> (f64, f64),
+) -> Result<Point, String> {
+    let (x, y) = match args.operand(name) {
+        Some(OperandValue::Point(x, y)) => (x, y),
+        Some(OperandValue::PinRef { designator, pin }) => {
+            return app
+                .pin_ref_tip(designator, pin)
+                .map_err(|why| format!("`{name}`: {why}"));
+        }
+        _ => return Err(format!("operand `{name}` is missing")),
+    };
+    let (sx, sy) = snap(app, *x, *y);
+    let nm = |mm: f64| (mm * 1e6).round() as i64;
+    if (nm(sx), nm(sy)) != (nm(*x), nm(*y)) {
+        // The snap may be the grid or, for a wire, a nearby pin end, wire
+        // end or junction (the electrical grid).
+        return Err(format!(
+            "`{name}` is not where a click lands (the {} mm grid, and for a wire the electrical grid): a click there lands on {sx},{sy}; pass that point",
+            app.edit_sheet_grid_mm()
+        ));
+    }
+    Ok(Point::new(*x, *y))
+}
+
+fn refuse_unconnected_pin(
+    app: &Signex,
+    args: &CommandArgs,
+    at: Point,
+    what: &str,
+) -> Result<(), String> {
+    let Some(OperandValue::PinRef { designator, pin }) = args.operand("at") else {
+        return Ok(());
+    };
+    // A wire end, junction or label: a no-connect flag is no connection.
+    let connected = app
+        .document_state
+        .edit_engine()
+        .is_none_or(|e| signex_net::has_connection_anchor(e.document(), at));
+    if connected {
+        return Ok(());
+    }
+    Err(format!(
+        "a {what} on {designator}.{pin} would touch the pin without connecting; draw a wire to it first or place a label"
+    ))
+}
+
+fn check_placement(
+    app: &Signex,
+    args: &CommandArgs,
+    at: Point,
+    commands: &[signex_engine::Command],
+    what: &str,
+) -> Result<(), String> {
+    let Some(engine) = app.document_state.edit_engine() else {
+        return Ok(());
+    };
+    let before = engine.document();
+    let after = Signex::sheet_after(before, commands)?;
+    let (pin, subject) = match args.operand("at") {
+        Some(OperandValue::PinRef { designator, pin }) => (
+            app.pin_ref(designator, pin)
+                .ok()
+                .map(|resolved| resolved.end_spec(at)),
+            format!("{what} on {designator}.{pin}"),
+        ),
+        _ => (None, what.to_string()),
+    };
+    let intent = signex_net::placement_intent(before, &after, pin);
+    if !intent.extra.is_empty() {
+        return Err(super::wire_runs::extra_refusal(&subject, &intent.extra));
+    }
+    // A no-connect or a power flag never joins nets or adds a name:
+    // nothing to judge, and no project to read.
+    let power_flag = text(args, "lib_id").is_ok_and(|id| signex_net::is_power_flag(&id));
+    if what == "no-connect"
+        || power_flag
+        || matches!(args.operand("allow_merge"), Some(OperandValue::Bool(true)))
+    {
+        return Ok(());
+    }
+    // Net names reaching other sheets are the project check's alone; the
+    // per-sheet verdict judges bus names and the rest.
+    let project_judges = app.project_judges_names(&after, &[at]);
+    if let Some(change) = intent.changes.iter().find(|c| c.bus || !project_judges) {
+        return Err(name_change_refusal(what, at, change));
+    }
+    // Names that reach the net from other sheets.
+    let project = app
+        .project_name_changes(&after, &[at], false)?
+        .unwrap_or_default();
+    match super::project_names::needing_merge(&project) {
+        Some(change) => Err(super::project_names::project_change_refusal(
+            what,
+            at,
+            &change.names,
+        )),
+        None => Ok(()),
+    }
+}
+
+fn place_from_operands(
+    app: &mut Signex,
+    placement: Placement,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    if let Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle = placement {
+        return app.place_segment_from_operands(placement, args);
+    }
+    app.place_at_from_operands(placement, args)
+        .map(|()| CommandOutcome::Ran)
+}
+
+fn place_at_from_operands(
+    app: &mut Signex,
+    placement: Placement,
+    args: &CommandArgs,
+) -> Result<(), String> {
+    match placement {
+        Placement::Label(kind, shape) => {
+            let at = app.grid_point(args, "at")?;
+            let mut spec =
+                app.label_spec_from_defaults(kind, shape.to_string(), text(args, "text")?);
+            if let Some(OperandValue::Angle(degrees)) = args.operand("rotation") {
+                spec.rotation = *degrees;
+            }
+            app.check_placement(args, at, &[label_command(at, spec.clone())], "label")?;
+            placed(app.place_label_at(at, spec))
+        }
+        Placement::Power => {
+            let at = app.grid_point(args, "at")?;
+            let lib_id = text(args, "lib_id")?;
+            // A click only picks a `power:` style; any other id would turn
+            // a real part's library entry into a power port.
+            if !lib_id.starts_with("power:") {
+                return Err(format!(
+                    "`lib_id` must name a power port style, `power:<name>` (e.g. power:GND, power:VCC), not {lib_id}"
+                ));
+            }
+            let net_name = text(args, "net_name")?;
+            app.refuse_unconnected_pin(args, at, "power port")?;
+            // A power flag never names a net, so the check finds no rename.
+            let commands = power_commands(at, &net_name, &lib_id, &mut app_ids());
+            app.check_placement(args, at, &commands, "power port")?;
+            placed(app.place_power_at(at, &net_name, &lib_id))
+        }
+        Placement::NoConnect => {
+            let at = app.grid_point(args, "at")?;
+            app.check_placement(args, at, &[no_connect_command(at)], "no-connect")?;
+            placed(app.place_no_connect_at(at))
+        }
+        Placement::Junction => {
+            let at = app.grid_point(args, "at")?;
+            app.check_placement(args, at, &[junction_command(at)], "junction")?;
+            placed(app.place_junction_at(at))
+        }
+        Placement::NoErc => {
+            let at = app.grid_point(args, "at")?;
+            let rules = super::directive_operands::rule_ids(args, "rules")?;
+            let mut directive = NoErcDirective::new(uuid::Uuid::now_v7(), at);
+            directive.rules = rules.unwrap_or_default();
+            placed(app.place_no_erc_directive(directive))
+        }
+        Placement::Text => {
+            placed(app.place_text_at(app.grid_point(args, "at")?, text(args, "text")?))
+        }
+        Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => {
+            Err("a segment placement is not a point placement".to_string())
+        }
+    }
+}
+
+fn place_segment_from_operands(
+    app: &mut Signex,
+    placement: Placement,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    // A bus connects to buses, bus entries and labels, never to a pin.
+    if matches!(placement, Placement::Bus)
+        && ["start", "end"]
+            .iter()
+            .any(|name| matches!(args.operand(name), Some(OperandValue::PinRef { .. })))
+    {
+        return Err(
+            "a bus does not connect to pins; give `start` and `end` as coordinates".to_string(),
+        );
+    }
+    // A wire also pulls onto a nearby pin end, wire end or junction on
+    // the sheet the edit targets (`snap_wire_on_edit_sheet`); a bus, line
+    // or rectangle only snaps to that sheet's grid.
+    let snap = match placement {
+        Placement::Wire => Signex::snap_wire_on_edit_sheet,
+        _ => Signex::snap_to_edit_sheet_grid,
+    };
+    let (start, end) = (
+        app.point_where_a_click_lands(args, "start", snap)?,
+        app.point_where_a_click_lands(args, "end", snap)?,
+    );
+    // A zero-length segment places nothing; say so rather than report
+    // a run.
+    if start == end {
+        return Err("`start` and `end` are the same point".to_string());
+    }
+    if matches!(placement, Placement::Wire | Placement::Bus) {
+        return app.run_segment_operands(args, start, end, matches!(placement, Placement::Bus));
+    }
+    let (width, fill) = default_shape(&app.document_state);
+    match placement {
+        Placement::Line => placed(app.place_line_at(start, end, width)),
+        _ => placed(app.place_rect_at(start, end, width, fill)),
+    }
+    .map(|()| CommandOutcome::Ran)
 }

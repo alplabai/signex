@@ -847,7 +847,7 @@ pub use row_stamp::{
     LinkStamp, RowStamp, StampField, StampValues, Theirs, Verdict, base_of, resolve,
 };
 mod label_name;
-pub use label_name::net_label_name;
+pub use label_name::{join_key_or_self, net_join_key, net_label_name, same_net_name};
 mod library_sheet;
 pub use library_sheet::LibrarySheetLink;
 mod net_params;

@@ -24,17 +24,7 @@ impl Signex {
     /// only name verdict; the per-sheet one, blind to the other sheets and to
     /// names hidden behind a port, decides only otherwise (#2199).
     pub(super) fn project_judges_names(&self, after: &SchematicSheet, points: &[Point]) -> bool {
-        let docs = &self.document_state;
-        let in_project = docs
-            .edit_path()
-            .is_some_and(|path| docs.document_project(path).is_some());
-        // Edits only add: a net or bus run that reaches no other sheet after
-        // the edit reached none before, so no project name is in play.
-        in_project
-            && points.iter().any(|p| {
-                signex_net::net_reaches_other_sheets(after, *p)
-                    || signex_net::bus_reaches_other_sheets(after, *p)
-            })
+        project_judges_names(self, after, points)
     }
 
     /// The nets of the project that the edit, which turned the edit target into
@@ -50,10 +40,7 @@ impl Signex {
         points: &[Point],
         allow_merge: bool,
     ) -> Result<Option<Vec<ProjectNetChange>>, String> {
-        if !self.project_judges_names(after, points) {
-            return Ok(None);
-        }
-        self.project_name_changes_of(after, allow_merge)
+        project_name_changes(self, after, points, allow_merge)
     }
 
     /// [`Self::project_name_changes`] for any edit of the target, wherever on
@@ -63,106 +50,7 @@ impl Signex {
         after: &SchematicSheet,
         allow_merge: bool,
     ) -> Result<Option<Vec<ProjectNetChange>>, String> {
-        let docs = &self.document_state;
-        let Some(path) = docs.edit_path().map(std::path::Path::to_path_buf) else {
-            return Ok(None);
-        };
-        let Some(project) = docs.document_project(&path) else {
-            return Ok(None);
-        };
-        let fold = crate::app::state::project_case::fold_of(Some(project));
-        let root = resolve_netlist_root_for(docs, &path);
-        // The closed sheets were read off the UI thread before the edit ran.
-        let mut own = self.edit_project_set(&path)?;
-        let set = &mut own;
-        // A list that edits several sheets changes the others while it runs:
-        // each is current in its engine, not in the read (#2178).
-        for other in docs.agent_edits.touched.iter().filter(|p| **p != path) {
-            let Some(engine) = docs.engines.get(other) else {
-                continue;
-            };
-            let wanted = path_key_with(other, fold);
-            let spelled = set
-                .sheets
-                .keys()
-                .find(|p| path_key_with(p, fold) == wanted)
-                .cloned();
-            if let Some(spelled) = spelled {
-                set.sheets.insert(spelled, engine.document().clone());
-            }
-        }
-        let complete = set.unreadable.is_empty()
-            && set.absent.is_empty()
-            && set.refused.is_empty()
-            && set.sheets.contains_key(&root);
-        if !complete {
-            return if allow_merge {
-                Ok(None)
-            } else {
-                Err(format!(
-                    "the project cannot be read completely ({}), so the names on other sheets are unknown and this net reaches them; fix the project, or pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")",
-                    unreadable_reason(set)
-                ))
-            };
-        }
-        let Some(current) = docs.edit_engine().map(|e| e.document().clone()) else {
-            return Ok(None);
-        };
-        // The walk keys a sheet by the spelling it first met (`Child.snxsch`
-        // for a tab opened as `child.snxsch`): find it as the walk dedupes.
-        let wanted = path_key_with(&path, fold);
-        let Some(spelled) = set
-            .sheets
-            .keys()
-            .find(|p| path_key_with(p, fold) == wanted)
-            .cloned()
-        else {
-            return if allow_merge {
-                Ok(None)
-            } else {
-                Err("this sheet is not among the sheets the project reads, so the names on its net are unknown; pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")".to_string())
-            };
-        };
-        let base = project.dir().to_path_buf();
-        // A child's names behind its port stay names on the edited sheet.
-        let edited = sheet_key_with(&spelled, Some(&base), fold);
-        set.sheets.insert(spelled.clone(), current);
-        let before = project_graph_quiet(&set.sheets, Some(&base), Some(&root), fold);
-        set.sheets.insert(spelled, after.clone());
-        let after_graph = project_graph_quiet(&set.sheets, Some(&base), Some(&root), fold);
-        let roots = project_roots(
-            sheet_key_with(&root, Some(&base), fold),
-            set,
-            &before,
-            Some(&base),
-            fold,
-        );
-        let project_before = signex_net::ProjectGraph {
-            sheets: &before.sheets,
-            resolved: &before.resolved,
-            roots: &roots,
-        };
-        let project_after = signex_net::ProjectGraph {
-            sheets: &after_graph.sheets,
-            resolved: &after_graph.resolved,
-            roots: &roots,
-        };
-        // The verdict does not depend on the naming; an unreadable one only
-        // leaves the names as written on their sheets.
-        let saved = crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data);
-        Ok(Some(match saved.readable() {
-            Some(naming) => signex_net::project_name_changes_named(
-                &project_before,
-                &project_after,
-                &edited,
-                naming,
-            ),
-            None => signex_net::project_name_changes_as_written(
-                &project_before,
-                &project_after,
-                &edited,
-            ),
-        }))
+        project_name_changes_of(self, after, allow_merge)
     }
 
     /// Whether the netlist of the project `sheet` belongs to, stitched from
@@ -175,20 +63,152 @@ impl Signex {
         sheet: &std::path::Path,
         net: &str,
     ) -> Result<bool, String> {
-        let project = self
-            .document_state
-            .document_project(sheet)
-            .ok_or("the sheet belongs to no project")?;
-        let set = self.edit_project_set(sheet)?;
-        let stitched = crate::app::stitched_netlist::netlist_of_set_quiet(
-            &set,
-            Some(project.dir().to_path_buf()),
-            &project.data.schematic_design.channel_naming,
-        );
-        Ok(stitched
-            .netlist
-            .is_some_and(|netlist| signex_net::netlist_has_net(&netlist, net)))
+        project_has_net(self, sheet, net)
     }
+}
+
+fn project_judges_names(app: &Signex, after: &SchematicSheet, points: &[Point]) -> bool {
+    let docs = &app.document_state;
+    let in_project = docs
+        .edit_path()
+        .is_some_and(|path| docs.document_project(path).is_some());
+    // Edits only add: a net or bus run that reaches no other sheet after
+    // the edit reached none before, so no project name is in play.
+    in_project
+        && points.iter().any(|p| {
+            signex_net::net_reaches_other_sheets(after, *p)
+                || signex_net::bus_reaches_other_sheets(after, *p)
+        })
+}
+
+fn project_name_changes(
+    app: &Signex,
+    after: &SchematicSheet,
+    points: &[Point],
+    allow_merge: bool,
+) -> Result<Option<Vec<ProjectNetChange>>, String> {
+    if !app.project_judges_names(after, points) {
+        return Ok(None);
+    }
+    app.project_name_changes_of(after, allow_merge)
+}
+
+fn project_name_changes_of(
+    app: &Signex,
+    after: &SchematicSheet,
+    allow_merge: bool,
+) -> Result<Option<Vec<ProjectNetChange>>, String> {
+    let docs = &app.document_state;
+    let Some(path) = docs.edit_path().map(std::path::Path::to_path_buf) else {
+        return Ok(None);
+    };
+    let Some(project) = docs.document_project(&path) else {
+        return Ok(None);
+    };
+    let fold = crate::app::state::project_case::fold_of(Some(project));
+    let root = resolve_netlist_root_for(docs, &path);
+    // The closed sheets were read off the UI thread before the edit ran.
+    let mut own = app.edit_project_set(&path)?;
+    let set = &mut own;
+    // A list that edits several sheets changes the others while it runs:
+    // each is current in its engine, not in the read (#2178).
+    for other in docs.agent_edits.touched.iter().filter(|p| **p != path) {
+        let Some(engine) = docs.engines.get(other) else {
+            continue;
+        };
+        let wanted = path_key_with(other, fold);
+        let spelled = set
+            .sheets
+            .keys()
+            .find(|p| path_key_with(p, fold) == wanted)
+            .cloned();
+        if let Some(spelled) = spelled {
+            set.sheets.insert(spelled, engine.document().clone());
+        }
+    }
+    let complete = set.unreadable.is_empty()
+        && set.absent.is_empty()
+        && set.refused.is_empty()
+        && set.sheets.contains_key(&root);
+    if !complete {
+        return if allow_merge {
+            Ok(None)
+        } else {
+            Err(format!(
+                "the project cannot be read completely ({}), so the names on other sheets are unknown and this net reaches them; fix the project, or pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")",
+                unreadable_reason(set)
+            ))
+        };
+    }
+    let Some(current) = docs.edit_engine().map(|e| e.document().clone()) else {
+        return Ok(None);
+    };
+    // The walk keys a sheet by the spelling it first met (`Child.snxsch`
+    // for a tab opened as `child.snxsch`): find it as the walk dedupes.
+    let wanted = path_key_with(&path, fold);
+    let Some(spelled) = set
+        .sheets
+        .keys()
+        .find(|p| path_key_with(p, fold) == wanted)
+        .cloned()
+    else {
+        return if allow_merge {
+            Ok(None)
+        } else {
+            Err("this sheet is not among the sheets the project reads, so the names on its net are unknown; pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")".to_string())
+        };
+    };
+    let base = project.dir().to_path_buf();
+    // A child's names behind its port stay names on the edited sheet.
+    let edited = sheet_key_with(&spelled, Some(&base), fold);
+    set.sheets.insert(spelled.clone(), current);
+    let before = project_graph_quiet(&set.sheets, Some(&base), Some(&root), fold);
+    set.sheets.insert(spelled, after.clone());
+    let after_graph = project_graph_quiet(&set.sheets, Some(&base), Some(&root), fold);
+    let roots = project_roots(
+        sheet_key_with(&root, Some(&base), fold),
+        set,
+        &before,
+        Some(&base),
+        fold,
+    );
+    let project_before = signex_net::ProjectGraph {
+        sheets: &before.sheets,
+        resolved: &before.resolved,
+        roots: &roots,
+    };
+    let project_after = signex_net::ProjectGraph {
+        sheets: &after_graph.sheets,
+        resolved: &after_graph.resolved,
+        roots: &roots,
+    };
+    // The verdict does not depend on the naming; an unreadable one only
+    // leaves the names as written on their sheets.
+    let saved = crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data);
+    Ok(Some(match saved.readable() {
+        Some(naming) => {
+            signex_net::project_name_changes_named(&project_before, &project_after, &edited, naming)
+        }
+        None => {
+            signex_net::project_name_changes_as_written(&project_before, &project_after, &edited)
+        }
+    }))
+}
+
+fn project_has_net(app: &Signex, sheet: &std::path::Path, net: &str) -> Result<bool, String> {
+    let project = app
+        .document_state
+        .document_project(sheet)
+        .ok_or("the sheet belongs to no project")?;
+    let set = app.edit_project_set(sheet)?;
+    let stitched = crate::app::stitched_netlist::netlist_of_set_quiet(
+        &set,
+        Some(project.dir().to_path_buf()),
+        &project.data.schematic_design.channel_naming,
+    );
+    Ok(stitched
+        .netlist
+        .is_some_and(|netlist| signex_net::netlist_has_net(&netlist, net)))
 }
 
 /// The first change that needs `allow_merge`.

@@ -111,14 +111,7 @@ impl Signex {
     /// The Frame and Size sections of the rich note `item` on the sheet an
     /// edit acts on.
     pub(crate) fn text_note_layout(&self, item: SelectedItem) -> Result<RichNoteLayout, String> {
-        let engine = (self.document_state.edit_engine()).ok_or("no schematic is open")?;
-        engine
-            .document()
-            .text_notes
-            .iter()
-            .find(|note| item.kind == SelectedKind::TextNote && note.uuid == item.uuid)
-            .map(|note| note.rich)
-            .ok_or_else(|| format!("{} is not a text note", item.uuid))
+        text_note_layout(self, item)
     }
 
     /// Set the Frame and Size sections of the text note `item`: one undo
@@ -128,18 +121,7 @@ impl Signex {
         item: SelectedItem,
         layout: RichNoteLayout,
     ) -> Result<Value, PlacedRefusal> {
-        let props = signex_engine::TextNoteProps {
-            rich: Some(layout),
-            ..Default::default()
-        };
-        let mut answer = self.set_text_note_props(item, props)?;
-        answer["frame"] = json!(layout.frame.as_str());
-        answer["border_mm"] = json!(layout.border_mm);
-        answer["padding_mm"] = json!(layout.padding_mm);
-        answer["sizing"] = json!(layout.size.as_str());
-        answer["width_mm"] = json!(layout.width_mm);
-        answer["height_mm"] = json!(layout.height_mm);
-        Ok(answer)
+        set_text_note_layout(self, item, layout)
     }
 
     /// The rich note `item`'s text becomes `source`: one undo step. An editor
@@ -149,35 +131,73 @@ impl Signex {
         item: SelectedItem,
         source: &str,
     ) -> Result<Value, PlacedRefusal> {
-        let rich = (self.document_state.edit_engine())
-            .and_then(|engine| {
-                engine
-                    .document()
-                    .text_notes
-                    .iter()
-                    .find(|note| note.uuid == item.uuid)
-            })
-            .is_some_and(|note| note.format == TextNoteFormat::Typst);
-        if !rich {
-            return Err(PlacedRefusal::new(
-                "only a rich text note has a Typst source; set its format to `typst` first",
-            ));
-        }
-        self.apply_placed_edit(signex_engine::Command::UpdateText {
-            target: signex_engine::TextTarget::TextNote(item.uuid),
-            value: source.to_string(),
-        })?;
-        let rich_notes = &mut self.ui_state.rich_notes;
-        if rich_notes
-            .editor
-            .as_ref()
-            .is_some_and(|e| e.note == item.uuid)
-        {
-            rich_notes.editor = None;
-        }
-        let mut answer = self.placed_answer(item)?;
-        answer["text"] = json!(source);
-        answer["applied"] = json!(true);
-        Ok(answer)
+        set_rich_note_source(self, item, source)
     }
+}
+
+fn text_note_layout(app: &Signex, item: SelectedItem) -> Result<RichNoteLayout, String> {
+    let engine = (app.document_state.edit_engine()).ok_or("no schematic is open")?;
+    engine
+        .document()
+        .text_notes
+        .iter()
+        .find(|note| item.kind == SelectedKind::TextNote && note.uuid == item.uuid)
+        .map(|note| note.rich)
+        .ok_or_else(|| format!("{} is not a text note", item.uuid))
+}
+
+fn set_text_note_layout(
+    app: &mut Signex,
+    item: SelectedItem,
+    layout: RichNoteLayout,
+) -> Result<Value, PlacedRefusal> {
+    let props = signex_engine::TextNoteProps {
+        rich: Some(layout),
+        ..Default::default()
+    };
+    let mut answer = app.set_text_note_props(item, props)?;
+    answer["frame"] = json!(layout.frame.as_str());
+    answer["border_mm"] = json!(layout.border_mm);
+    answer["padding_mm"] = json!(layout.padding_mm);
+    answer["sizing"] = json!(layout.size.as_str());
+    answer["width_mm"] = json!(layout.width_mm);
+    answer["height_mm"] = json!(layout.height_mm);
+    Ok(answer)
+}
+
+fn set_rich_note_source(
+    app: &mut Signex,
+    item: SelectedItem,
+    source: &str,
+) -> Result<Value, PlacedRefusal> {
+    let rich = (app.document_state.edit_engine())
+        .and_then(|engine| {
+            engine
+                .document()
+                .text_notes
+                .iter()
+                .find(|note| note.uuid == item.uuid)
+        })
+        .is_some_and(|note| note.format == TextNoteFormat::Typst);
+    if !rich {
+        return Err(PlacedRefusal::new(
+            "only a rich text note has a Typst source; set its format to `typst` first",
+        ));
+    }
+    app.apply_placed_edit(signex_engine::Command::UpdateText {
+        target: signex_engine::TextTarget::TextNote(item.uuid),
+        value: source.to_string(),
+    })?;
+    let rich_notes = &mut app.ui_state.rich_notes;
+    if rich_notes
+        .editor
+        .as_ref()
+        .is_some_and(|e| e.note == item.uuid)
+    {
+        rich_notes.editor = None;
+    }
+    let mut answer = app.placed_answer(item)?;
+    answer["text"] = json!(source);
+    answer["applied"] = json!(true);
+    Ok(answer)
 }

@@ -263,40 +263,13 @@ impl Signex {
     /// Exit confirm's, headings and rows) up to the list cap, then a callout
     /// each for the kept documents and the reason Discard All is withheld.
     fn close_confirm_height(&self, c: &crate::app::ProjectCloseConfirmState, width: f32) -> f32 {
-        use crate::app::view::dialogs::graphite_list::{LIST_ROW_H, list_box_height};
-        let column = width - 2.0 * crate::styles::Spacing::DEFAULT.l - CALLOUT_INSET;
-        let (groups, rows) = self.unsaved_list_shape(&c.dirty_paths, &c.dirty_rows);
-        let list = list_box_height(groups, rows, LIST_ROW_H);
-        let mut height = LIST_DIALOG_BASE + list.min(CLOSE_LIST_MAX_HEIGHT);
-        if !c.kept_paths.is_empty() {
-            let names: Vec<String> = c
-                .kept_paths
-                .iter()
-                .map(|p| crate::app::state::sheet_refs::file_label(p))
-                .collect();
-            let kept = signex_i18n::t!(
-                self.ui_state.i18n.as_ref(),
-                signex_i18n::ids::DIALOG_CLOSE_PROJECT_KEPT,
-                "count" => c.kept_paths.len(),
-                "names" => crate::app::state::sheet_refs::bounded_names(&names)
-            );
-            height += CALLOUT_HEIGHT + body_growth(column, &kept.to_string());
-        }
-        let rows = c.dirty_rows.len();
-        if let Some(reason) = self.discard_all_blocked_note(&c.sheet_refs, &c.dirty_paths, rows) {
-            height += CALLOUT_HEIGHT + body_growth(column, &reason);
-        }
-        height + self.read_only_note_height(&c.dirty_paths, c.dirty_rows.len(), column)
+        close_confirm_height(self, c, width)
     }
 
     /// Height of the note on a read-only project's unsaved settings (#2904);
     /// 0 when the prompt lists none.
     fn read_only_note_height(&self, dirty: &[std::path::PathBuf], rows: usize, column: f32) -> f32 {
-        self.read_only_offer(dirty, rows).map_or(0.0, |offer| {
-            let line =
-                crate::app::read_only_project::read_only_note(self.ui_state.i18n.as_ref(), &offer);
-            CALLOUT_HEIGHT + body_growth(column, &line.to_string())
-        })
+        read_only_note_height(self, dirty, rows, column)
     }
 
     /// Height the first stage of the Remove modal needs beyond its base
@@ -304,22 +277,7 @@ impl Signex {
     /// description wraps to, the warnings inside the cards, less a card a
     /// blocker hides.
     fn remove_dialog_growth(&self, dialog: &crate::app::RemoveDialogState, width: f32) -> f32 {
-        let content = self.remove_content(dialog, self.ui_state.i18n.as_ref());
-        let note_column = width - 2.0 * crate::styles::Spacing::DEFAULT.l - CALLOUT_INSET;
-        let card_column = width - REMOVE_CARD_INSET;
-        let hidden = 2usize.saturating_sub(content.cards.len());
-        let mut growth = -(hidden as f32) * REMOVE_CARD_HEIGHT;
-        for note in &content.notes {
-            growth += CALLOUT_HEIGHT + body_growth(note_column, &note.plain());
-        }
-        for card in &content.cards {
-            growth += body_growth(card_column, &card.description.to_string());
-            if let Some(warning) = &card.warning {
-                growth +=
-                    CALLOUT_HEIGHT + body_growth(card_column - CALLOUT_INSET, &warning.to_string());
-            }
-        }
-        growth
+        remove_dialog_growth(self, dialog, width)
     }
 
     /// The size `modal`'s window should have right now.
@@ -335,269 +293,331 @@ impl Signex {
         modal: ModalId,
         owner: Option<&std::path::Path>,
     ) -> Size {
-        let fixed = crate::app::handlers::erc::modal_size(modal);
-        let ui = &self.ui_state;
-        let height = match modal {
-            // The grouped list: a heading per group over its rows, capped
-            // where it scrolls; the list-changed note is a one-line callout.
-            ModalId::AppQuitConfirm => ui.app_quit_confirm.as_ref().map(|c| {
-                use crate::app::view::dialogs::graphite_list::{LIST_ROW_H, list_box_height};
-                use crate::styles::{LINE_HEIGHT, Spacing, TypeScale};
-                let callout = TypeScale::DEFAULT.body * LINE_HEIGHT + 3.0 * Spacing::DEFAULT.m;
-                let (groups, rows) = self.quit_list_shape(c);
-                LIST_DIALOG_BASE
-                    + list_box_height(groups, rows, LIST_ROW_H)
-                        .min(LIST_MAX_HEIGHT + LIST_BOX_CHROME)
-                    + if ui.quit_confirm_refreshed {
-                        callout
-                    } else {
-                        0.0
-                    }
-                    + self.read_only_note_height(
-                        &c.dirty_paths,
-                        c.dirty_rows.len(),
-                        fixed.width - 2.0 * Spacing::DEFAULT.l - CALLOUT_INSET,
-                    )
-            }),
-            ModalId::ProjectCloseConfirm => ui
-                .project_close_confirm
-                .as_ref()
-                .map(|c| self.close_confirm_height(c, fixed.width)),
-            ModalId::RemoveDialog => ui
-                .remove_dialog
-                .as_ref()
-                .filter(|d| !d.unsaved_prompt)
-                .map(|d| fixed.height + self.remove_dialog_growth(d, fixed.width)),
-            ModalId::ErrorNotice => self.document_view.error_notice.as_ref().map(|n| {
-                // The 44 px header is 10 px taller than the intro it replaced;
-                // the body parts sit 10 px apart. The system block is caption
-                // mono lines in 8 px padding; the choice list wraps each
-                // effect beside its label.
-                const BASE: f32 = 140.0;
-                const GAP: f32 = 10.0;
-                const SYSTEM_PAD: f32 = 16.0;
-                const CAPTION_LINE: f32 = 15.0;
-                const CHOICE_ROW_GAP: f32 = 3.0;
-                let i18n = &self.ui_state.i18n;
-                // The note is its own text line under the detail.
-                let note_lines = n
-                    .note
-                    .map_or(0, |note| wrapped_lines(&i18n.message_plain(note, &[]), 64));
-                let lines = wrapped_lines(&n.detail_text(i18n), 64) + note_lines;
-                let mut height = BASE + (lines as f32 * MESSAGE_LINE).min(MESSAGE_MAX);
-                if let Some(system) = &n.system {
-                    let lines = wrapped_lines(system.as_str(), 66) as f32;
-                    height += GAP + SYSTEM_PAD + (lines * CAPTION_LINE).min(MESSAGE_MAX);
-                }
-                if matches!(
-                    &n.action,
-                    Some(crate::app::state::NoticeAction::DiskChanged {
-                        drift: crate::persist::DiskDrift::Changed,
-                        ..
-                    })
-                ) {
-                    height += GAP;
-                    for (_, effect) in n.disk_changed_choices() {
-                        let lines = wrapped_lines(&i18n.message_plain(effect, &[]), 50) as f32;
-                        height += lines * MESSAGE_LINE + CHOICE_ROW_GAP;
-                    }
-                }
-                height
-            }),
-            ModalId::NetlistIncompletePrompt => self
-                .document_view
-                .netlist_incomplete_prompt
-                .as_ref()
-                .map(|p| {
-                    let rows = p.omitted.len() as f32 * OMITTED_ROW;
-                    NETLIST_PROMPT_BASE + OMITTED_LIST_CHROME + rows.min(OMITTED_LIST_MAX)
-                }),
-            // The note under the field in the new-file state, else one
-            // callout per error or warning, each grown by its wrapped lines.
-            // A typed name that exists puts the Later hint on its own line
-            // above the buttons (mockup row 27).
-            ModalId::CreateChildSheet => ui.create_child_sheet_confirm.as_ref().map(|c| {
-                let pad = crate::styles::Spacing::DEFAULT.l;
-                let callouts: Vec<String> = [c.error.as_ref(), c.reuse_warning.as_ref()]
-                    .into_iter()
-                    .flatten()
-                    .map(|t| t.render(&*self.ui_state.i18n))
-                    .collect();
-                if callouts.is_empty() {
-                    return fixed.height + NOTE_HEIGHT;
-                }
-                let hint_line = if c.exists {
-                    caption_line() + crate::styles::Spacing::DEFAULT.m
-                } else {
-                    0.0
-                };
-                callouts
-                    .iter()
-                    .fold(fixed.height + hint_line, |height, text| {
-                        height
-                            + SHEET_CALLOUT_HEIGHT
-                            + note_growth(fixed.width - 2.0 * pad, pad, text)
-                    })
-            }),
-            ModalId::LibraryStockCopy => self.library.stock_copy.as_ref().map(|c| {
-                use crate::library::stock_copy::{intro_texts, list_height, previous_note};
-                let i18n = &self.ui_state.i18n;
-                let rows = self.library.writable_libraries().len();
-                let (title, text) = intro_texts(i18n, &c.label);
-                let (ref_title, ref_text) = intro_texts(i18n, "x");
-                let pad = Spacing::DEFAULT.l;
-                let content = if rows == 0 {
-                    STOCK_COPY_EMPTY_CARD
-                } else {
-                    list_height(rows)
-                };
-                let mut height = STOCK_COPY_BASE
-                    + content
-                    + library_intro_growth(
-                        modal,
-                        fixed.width,
-                        ((&title, &text), (&ref_title, &ref_text)),
-                    );
-                if let Some(previous) = c.previous_unavailable.as_deref() {
-                    let note = previous_note(i18n, previous).into_string();
-                    height += banner_height(fixed.width, pad, &note);
-                }
-                if let Some(error) = c.error.as_deref() {
-                    height += banner_height(fixed.width, pad, error);
-                }
-                height
-            }),
-            ModalId::LibraryCloseConfirm => self.library.close_library_confirm.as_ref().map(|c| {
-                use crate::library::close_prompt::{LIST_MAX_H, intro_texts, list_height};
-                let i18n = &self.ui_state.i18n;
-                let drafts = c.dirty_editors.len() + c.dirty_paths.len();
-                let (title, text) = intro_texts(i18n, &c.library_name, drafts);
-                let (ref_title, ref_text) = intro_texts(i18n, "x", drafts);
-                // The base height holds the longest list; the note line
-                // names the library above the body.
-                fixed.height - LIST_MAX_H
-                    + list_height(drafts)
-                    + NOTE_LINE_H
-                    + library_intro_growth(
-                        modal,
-                        fixed.width,
-                        ((&title, &text), (&ref_title, &ref_text)),
-                    )
-            }),
-            ModalId::LibraryRecovery => self.library.recovery.as_ref().map(|d| {
-                use crate::library::recovery as r;
-                let i18n = &self.ui_state.i18n;
-                let (title, text) = r::intro_texts(d, i18n);
-                let (ref_title, ref_text) = r::reference_intro_texts(d, i18n);
-                let pad = Spacing::DEFAULT.l;
-                let caption = r::caption(d, i18n).into_string();
-                let mut height = RECOVERY_BASE + r::fact_rows(d) as f32 * RECOVERY_FACT
-                    - KV_ROW_GAP
-                    + note_growth(fixed.width, pad, &caption)
-                    + library_intro_growth(
-                        modal,
-                        fixed.width,
-                        ((&title, &text), (&ref_title, &ref_text)),
-                    );
-                if r::note(d, self.recovery_project_file()).is_some() {
-                    height += NOTE_LINE_H;
-                }
-                for banner in r::banners(d, i18n) {
-                    height += banner_height(fixed.width, pad, &banner.into_string());
-                }
-                height
-            }),
-            ModalId::LibraryCreateOptions => self
-                .library
-                .create_options
-                .as_ref()
-                .and_then(|c| c.refusal.as_deref())
-                .map(|reason| {
-                    let line = crate::styles::TypeScale::DEFAULT.body * crate::styles::LINE_HEIGHT;
-                    fixed.height
-                        + REFUSAL_BANNER
-                        + wrapped_lines(reason, REFUSAL_LINE_CHARS) as f32 * line
-                }),
-            ModalId::LibraryDeleteConfirm => owner
-                .and_then(|path| self.library.library_browsers.get(path))
-                .and_then(|b| b.delete_confirm.as_ref())
-                .map(|d| {
-                    use crate::library::edit_row_modal::{DELETE_CAPTION_GAP, delete_intro_texts};
-                    let i18n = &self.ui_state.i18n;
-                    let (title, text) = delete_intro_texts(i18n, &d.internal_pn, &d.table);
-                    let (ref_title, ref_text) = delete_intro_texts(i18n, "x", "t");
-                    fixed.height
-                        + DELETE_CAPTION_GAP
-                        + caption_line()
-                        + library_intro_growth(
-                            modal,
-                            fixed.width,
-                            ((&title, &text), (&ref_title, &ref_text)),
-                        )
-                }),
-            ModalId::NetColorPalette => Some(
-                crate::app::handlers::editing_commands::net_color_palette::palette_window_height(
-                    self.palette_net_count(),
-                ),
-            ),
-            ModalId::RenameDialog => ui
-                .rename_dialog
-                .as_ref()
-                .map(|d| fixed.height + rename_growth(d, self.rename_keeps_folder(d))),
-            ModalId::EnableVersionControl => ui
-                .enable_version_control
-                .as_ref()
-                .map(version_control_height),
-            _ => None,
-        };
-        let logical = height.map_or(fixed, |h| Size::new(fixed.width, h));
-        let extra = graphite_extra(modal);
-        let logical = Size::new(logical.width, (logical.height + extra).ceil());
-        // Every window lays out at the interface scale, so it needs that much
-        // more window for the same content.
-        let scale = ui.ui_scale;
-        Size::new(
-            (logical.width * scale).ceil(),
-            (logical.height * scale).ceil(),
-        )
+        modal_window_size_of(self, modal, owner)
     }
 
     /// Resize every open dialog window whose wanted size changed since its
     /// window opened (its content, or the interface scale). The first sighting
     /// is the size the window opened with; windows that are gone are forgotten.
     pub(crate) fn resize_content_sized_modals(&mut self) -> Vec<iced::Task<crate::app::Message>> {
-        use crate::app::state::WindowKind;
-        self.ui_state
-            .modal_window_sizes
-            .retain(|id, _| self.ui_state.windows.contains_key(id));
-        let windows: Vec<(iced::window::Id, ModalId)> = self
-            .ui_state
-            .windows
+        resize_content_sized_modals(self)
+    }
+}
+
+fn close_confirm_height(app: &Signex, c: &crate::app::ProjectCloseConfirmState, width: f32) -> f32 {
+    use crate::app::view::dialogs::graphite_list::{LIST_ROW_H, list_box_height};
+    let column = width - 2.0 * crate::styles::Spacing::DEFAULT.l - CALLOUT_INSET;
+    let (groups, rows) = app.unsaved_list_shape(&c.dirty_paths, &c.dirty_rows);
+    let list = list_box_height(groups, rows, LIST_ROW_H);
+    let mut height = LIST_DIALOG_BASE + list.min(CLOSE_LIST_MAX_HEIGHT);
+    if !c.kept_paths.is_empty() {
+        let names: Vec<String> = c
+            .kept_paths
             .iter()
-            .filter_map(|(id, kind)| match kind {
-                WindowKind::DetachedModal(m) => Some((*id, *m)),
-                _ => None,
-            })
+            .map(|p| crate::app::state::sheet_refs::file_label(p))
             .collect();
-        let mut tasks = Vec::new();
-        for (id, modal) in windows {
-            let owner = self
-                .ui_state
-                .library_modal_owners
-                .get(&id)
-                .map(|p| p.as_path());
-            let want =
-                self.dialog_window_size_of(modal, owner, self.dialog_window_is_borderless(id));
-            let have = self.ui_state.modal_window_sizes.get(&id).copied();
-            if have != Some((want.width, want.height)) {
-                self.ui_state
-                    .modal_window_sizes
-                    .insert(id, (want.width, want.height));
-                if have.is_some() {
-                    tasks.push(iced::window::resize(id, want));
+        let kept = signex_i18n::t!(
+            app.ui_state.i18n.as_ref(),
+            signex_i18n::ids::DIALOG_CLOSE_PROJECT_KEPT,
+            "count" => c.kept_paths.len(),
+            "names" => crate::app::state::sheet_refs::bounded_names(&names)
+        );
+        height += CALLOUT_HEIGHT + body_growth(column, &kept.to_string());
+    }
+    let rows = c.dirty_rows.len();
+    if let Some(reason) = app.discard_all_blocked_note(&c.sheet_refs, &c.dirty_paths, rows) {
+        height += CALLOUT_HEIGHT + body_growth(column, &reason);
+    }
+    height + app.read_only_note_height(&c.dirty_paths, c.dirty_rows.len(), column)
+}
+
+fn read_only_note_height(
+    app: &Signex,
+    dirty: &[std::path::PathBuf],
+    rows: usize,
+    column: f32,
+) -> f32 {
+    app.read_only_offer(dirty, rows).map_or(0.0, |offer| {
+        let line =
+            crate::app::read_only_project::read_only_note(app.ui_state.i18n.as_ref(), &offer);
+        CALLOUT_HEIGHT + body_growth(column, &line.to_string())
+    })
+}
+
+fn remove_dialog_growth(app: &Signex, dialog: &crate::app::RemoveDialogState, width: f32) -> f32 {
+    let content = app.remove_content(dialog, app.ui_state.i18n.as_ref());
+    let note_column = width - 2.0 * crate::styles::Spacing::DEFAULT.l - CALLOUT_INSET;
+    let card_column = width - REMOVE_CARD_INSET;
+    let hidden = 2usize.saturating_sub(content.cards.len());
+    let mut growth = -(hidden as f32) * REMOVE_CARD_HEIGHT;
+    for note in &content.notes {
+        growth += CALLOUT_HEIGHT + body_growth(note_column, &note.plain());
+    }
+    for card in &content.cards {
+        growth += body_growth(card_column, &card.description.to_string());
+        if let Some(warning) = &card.warning {
+            growth +=
+                CALLOUT_HEIGHT + body_growth(card_column - CALLOUT_INSET, &warning.to_string());
+        }
+    }
+    growth
+}
+
+fn modal_window_size_of(app: &Signex, modal: ModalId, owner: Option<&std::path::Path>) -> Size {
+    let fixed = crate::app::handlers::erc::modal_size(modal);
+    let ui = &app.ui_state;
+    let height = match modal {
+        // The grouped list: a heading per group over its rows, capped
+        // where it scrolls; the list-changed note is a one-line callout.
+        ModalId::AppQuitConfirm => ui.app_quit_confirm.as_ref().map(|c| {
+            use crate::app::view::dialogs::graphite_list::{LIST_ROW_H, list_box_height};
+            use crate::styles::{LINE_HEIGHT, Spacing, TypeScale};
+            let callout = TypeScale::DEFAULT.body * LINE_HEIGHT + 3.0 * Spacing::DEFAULT.m;
+            let (groups, rows) = app.quit_list_shape(c);
+            LIST_DIALOG_BASE
+                + list_box_height(groups, rows, LIST_ROW_H).min(LIST_MAX_HEIGHT + LIST_BOX_CHROME)
+                + if ui.quit_confirm_refreshed {
+                    callout
+                } else {
+                    0.0
+                }
+                + app.read_only_note_height(
+                    &c.dirty_paths,
+                    c.dirty_rows.len(),
+                    fixed.width - 2.0 * Spacing::DEFAULT.l - CALLOUT_INSET,
+                )
+        }),
+        ModalId::ProjectCloseConfirm => ui
+            .project_close_confirm
+            .as_ref()
+            .map(|c| app.close_confirm_height(c, fixed.width)),
+        ModalId::RemoveDialog => ui
+            .remove_dialog
+            .as_ref()
+            .filter(|d| !d.unsaved_prompt)
+            .map(|d| fixed.height + app.remove_dialog_growth(d, fixed.width)),
+        ModalId::ErrorNotice => app.document_view.error_notice.as_ref().map(|n| {
+            // The 44 px header is 10 px taller than the intro it replaced;
+            // the body parts sit 10 px apart. The system block is caption
+            // mono lines in 8 px padding; the choice list wraps each
+            // effect beside its label.
+            const BASE: f32 = 140.0;
+            const GAP: f32 = 10.0;
+            const SYSTEM_PAD: f32 = 16.0;
+            const CAPTION_LINE: f32 = 15.0;
+            const CHOICE_ROW_GAP: f32 = 3.0;
+            let i18n = &app.ui_state.i18n;
+            // The note is its own text line under the detail.
+            let note_lines = n
+                .note
+                .map_or(0, |note| wrapped_lines(&i18n.message_plain(note, &[]), 64));
+            let lines = wrapped_lines(&n.detail_text(i18n), 64) + note_lines;
+            let mut height = BASE + (lines as f32 * MESSAGE_LINE).min(MESSAGE_MAX);
+            if let Some(system) = &n.system {
+                let lines = wrapped_lines(system.as_str(), 66) as f32;
+                height += GAP + SYSTEM_PAD + (lines * CAPTION_LINE).min(MESSAGE_MAX);
+            }
+            if matches!(
+                &n.action,
+                Some(crate::app::state::NoticeAction::DiskChanged {
+                    drift: crate::persist::DiskDrift::Changed,
+                    ..
+                })
+            ) {
+                height += GAP;
+                for (_, effect) in n.disk_changed_choices() {
+                    let lines = wrapped_lines(&i18n.message_plain(effect, &[]), 50) as f32;
+                    height += lines * MESSAGE_LINE + CHOICE_ROW_GAP;
                 }
             }
+            height
+        }),
+        ModalId::NetlistIncompletePrompt => app
+            .document_view
+            .netlist_incomplete_prompt
+            .as_ref()
+            .map(|p| {
+                let rows = p.omitted.len() as f32 * OMITTED_ROW;
+                NETLIST_PROMPT_BASE + OMITTED_LIST_CHROME + rows.min(OMITTED_LIST_MAX)
+            }),
+        // The note under the field in the new-file state, else one
+        // callout per error or warning, each grown by its wrapped lines.
+        // A typed name that exists puts the Later hint on its own line
+        // above the buttons (mockup row 27).
+        ModalId::CreateChildSheet => ui.create_child_sheet_confirm.as_ref().map(|c| {
+            let pad = crate::styles::Spacing::DEFAULT.l;
+            let callouts: Vec<String> = [c.error.as_ref(), c.reuse_warning.as_ref()]
+                .into_iter()
+                .flatten()
+                .map(|t| t.render(&*app.ui_state.i18n))
+                .collect();
+            if callouts.is_empty() {
+                return fixed.height + NOTE_HEIGHT;
+            }
+            let hint_line = if c.exists {
+                caption_line() + crate::styles::Spacing::DEFAULT.m
+            } else {
+                0.0
+            };
+            callouts
+                .iter()
+                .fold(fixed.height + hint_line, |height, text| {
+                    height + SHEET_CALLOUT_HEIGHT + note_growth(fixed.width - 2.0 * pad, pad, text)
+                })
+        }),
+        ModalId::LibraryStockCopy => app.library.stock_copy.as_ref().map(|c| {
+            use crate::library::stock_copy::{intro_texts, list_height, previous_note};
+            let i18n = &app.ui_state.i18n;
+            let rows = app.library.writable_libraries().len();
+            let (title, text) = intro_texts(i18n, &c.label);
+            let (ref_title, ref_text) = intro_texts(i18n, "x");
+            let pad = Spacing::DEFAULT.l;
+            let content = if rows == 0 {
+                STOCK_COPY_EMPTY_CARD
+            } else {
+                list_height(rows)
+            };
+            let mut height = STOCK_COPY_BASE
+                + content
+                + library_intro_growth(
+                    modal,
+                    fixed.width,
+                    ((&title, &text), (&ref_title, &ref_text)),
+                );
+            if let Some(previous) = c.previous_unavailable.as_deref() {
+                let note = previous_note(i18n, previous).into_string();
+                height += banner_height(fixed.width, pad, &note);
+            }
+            if let Some(error) = c.error.as_deref() {
+                height += banner_height(fixed.width, pad, error);
+            }
+            height
+        }),
+        ModalId::LibraryCloseConfirm => app.library.close_library_confirm.as_ref().map(|c| {
+            use crate::library::close_prompt::{LIST_MAX_H, intro_texts, list_height};
+            let i18n = &app.ui_state.i18n;
+            let drafts = c.dirty_editors.len() + c.dirty_paths.len();
+            let (title, text) = intro_texts(i18n, &c.library_name, drafts);
+            let (ref_title, ref_text) = intro_texts(i18n, "x", drafts);
+            // The base height holds the longest list; the note line
+            // names the library above the body.
+            fixed.height - LIST_MAX_H
+                + list_height(drafts)
+                + NOTE_LINE_H
+                + library_intro_growth(
+                    modal,
+                    fixed.width,
+                    ((&title, &text), (&ref_title, &ref_text)),
+                )
+        }),
+        ModalId::LibraryRecovery => app.library.recovery.as_ref().map(|d| {
+            use crate::library::recovery as r;
+            let i18n = &app.ui_state.i18n;
+            let (title, text) = r::intro_texts(d, i18n);
+            let (ref_title, ref_text) = r::reference_intro_texts(d, i18n);
+            let pad = Spacing::DEFAULT.l;
+            let caption = r::caption(d, i18n).into_string();
+            let mut height = RECOVERY_BASE + r::fact_rows(d) as f32 * RECOVERY_FACT - KV_ROW_GAP
+                + note_growth(fixed.width, pad, &caption)
+                + library_intro_growth(
+                    modal,
+                    fixed.width,
+                    ((&title, &text), (&ref_title, &ref_text)),
+                );
+            if r::note(d, app.recovery_project_file()).is_some() {
+                height += NOTE_LINE_H;
+            }
+            for banner in r::banners(d, i18n) {
+                height += banner_height(fixed.width, pad, &banner.into_string());
+            }
+            height
+        }),
+        ModalId::LibraryCreateOptions => app
+            .library
+            .create_options
+            .as_ref()
+            .and_then(|c| c.refusal.as_deref())
+            .map(|reason| {
+                let line = crate::styles::TypeScale::DEFAULT.body * crate::styles::LINE_HEIGHT;
+                fixed.height
+                    + REFUSAL_BANNER
+                    + wrapped_lines(reason, REFUSAL_LINE_CHARS) as f32 * line
+            }),
+        ModalId::LibraryDeleteConfirm => owner
+            .and_then(|path| app.library.library_browsers.get(path))
+            .and_then(|b| b.delete_confirm.as_ref())
+            .map(|d| {
+                use crate::library::edit_row_modal::{DELETE_CAPTION_GAP, delete_intro_texts};
+                let i18n = &app.ui_state.i18n;
+                let (title, text) = delete_intro_texts(i18n, &d.internal_pn, &d.table);
+                let (ref_title, ref_text) = delete_intro_texts(i18n, "x", "t");
+                fixed.height
+                    + DELETE_CAPTION_GAP
+                    + caption_line()
+                    + library_intro_growth(
+                        modal,
+                        fixed.width,
+                        ((&title, &text), (&ref_title, &ref_text)),
+                    )
+            }),
+        ModalId::NetColorPalette => Some(
+            crate::app::handlers::editing_commands::net_color_palette::palette_window_height(
+                app.palette_net_count(),
+            ),
+        ),
+        ModalId::RenameDialog => ui
+            .rename_dialog
+            .as_ref()
+            .map(|d| fixed.height + rename_growth(d, app.rename_keeps_folder(d))),
+        ModalId::EnableVersionControl => ui
+            .enable_version_control
+            .as_ref()
+            .map(version_control_height),
+        _ => None,
+    };
+    let logical = height.map_or(fixed, |h| Size::new(fixed.width, h));
+    let extra = graphite_extra(modal);
+    let logical = Size::new(logical.width, (logical.height + extra).ceil());
+    // Every window lays out at the interface scale, so it needs that much
+    // more window for the same content.
+    let scale = ui.ui_scale;
+    Size::new(
+        (logical.width * scale).ceil(),
+        (logical.height * scale).ceil(),
+    )
+}
+
+fn resize_content_sized_modals(app: &mut Signex) -> Vec<iced::Task<crate::app::Message>> {
+    use crate::app::state::WindowKind;
+    app.ui_state
+        .modal_window_sizes
+        .retain(|id, _| app.ui_state.windows.contains_key(id));
+    let windows: Vec<(iced::window::Id, ModalId)> = app
+        .ui_state
+        .windows
+        .iter()
+        .filter_map(|(id, kind)| match kind {
+            WindowKind::DetachedModal(m) => Some((*id, *m)),
+            _ => None,
+        })
+        .collect();
+    let mut tasks = Vec::new();
+    for (id, modal) in windows {
+        let owner = app
+            .ui_state
+            .library_modal_owners
+            .get(&id)
+            .map(|p| p.as_path());
+        let want = app.dialog_window_size_of(modal, owner, app.dialog_window_is_borderless(id));
+        let have = app.ui_state.modal_window_sizes.get(&id).copied();
+        if have != Some((want.width, want.height)) {
+            app.ui_state
+                .modal_window_sizes
+                .insert(id, (want.width, want.height));
+            if have.is_some() {
+                tasks.push(iced::window::resize(id, want));
+            }
         }
-        tasks
     }
+    tasks
 }

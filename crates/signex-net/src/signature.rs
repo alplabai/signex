@@ -119,13 +119,17 @@ fn derive(sheet: &SchematicSheet) -> Derived {
             net.name = name;
         }
     }
-    // A power port names its net even without a label.
+    // A power port names its net even without a label; an unpadded twin of
+    // its value on the net shows instead (#3682).
     for (root, value, ..) in &power {
         if let Some(net) = nets.get_mut(root)
             && net.name.is_empty()
             && !value.is_empty()
         {
-            net.name.clone_from(value);
+            let on_root = (power.iter())
+                .filter(|(r, ..)| r == root)
+                .map(|(_, v, ..)| v.as_str());
+            net.name = crate::build::name_choice::unpadded_or(value, on_root).to_string();
         }
     }
     Derived {

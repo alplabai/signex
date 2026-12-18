@@ -14,28 +14,40 @@ impl Signex {
     /// The string a click at `at` places on the board in view, named `id`;
     /// `None` without a board in view or on a layer that takes no text.
     fn string_at(&self, id: Uuid, at: Point) -> Option<BoardText> {
-        let path = self.active_tab_path()?;
-        let layer = self.pcb_layer_view(&path).active();
-        let fallback = t!(self.ui_state.i18n, ids::PCB_TOOL_STRING_TEXT).into_string();
-        self.interaction_state
-            .pcb_tool_defaults
-            .text(id, at, layer, fallback)
+        string_at(self, id, at)
     }
 
     /// A String click at `at`: place a string there, or say in the Messages
     /// panel which layers take one.
     pub(super) fn string_clicked(&mut self, at: Point) {
-        let Some(text) = self.string_at(Uuid::now_v7(), at) else {
-            let note = t!(self.ui_state.i18n, ids::PCB_TOOL_STRING_NEEDS_TEXT_LAYER);
-            self.note_board_tool(note.into_string());
-            return;
-        };
-        let name = t!(self.ui_state.i18n, ids::PCB_TOOL_STRING).into_string();
-        self.run_placement(&name, Ok(vec![signex_engine::pcb::draw::place_text(text)]));
+        string_clicked(self, at)
     }
 
     /// The string the next click places, added to `preview`.
     pub(super) fn string_preview(&self, cursor: Point, preview: &mut PcbBoard) {
-        preview.texts.extend(self.string_at(Uuid::nil(), cursor));
+        string_preview(self, cursor, preview)
     }
+}
+
+fn string_at(app: &Signex, id: Uuid, at: Point) -> Option<BoardText> {
+    let path = app.active_tab_path()?;
+    let layer = app.pcb_layer_view(&path).active();
+    let fallback = t!(app.ui_state.i18n, ids::PCB_TOOL_STRING_TEXT).into_string();
+    app.interaction_state
+        .pcb_tool_defaults
+        .text(id, at, layer, fallback)
+}
+
+fn string_clicked(app: &mut Signex, at: Point) {
+    let Some(text) = app.string_at(Uuid::now_v7(), at) else {
+        let note = t!(app.ui_state.i18n, ids::PCB_TOOL_STRING_NEEDS_TEXT_LAYER);
+        app.note_board_tool(note.into_string());
+        return;
+    };
+    let name = t!(app.ui_state.i18n, ids::PCB_TOOL_STRING).into_string();
+    app.run_placement(&name, Ok(vec![signex_engine::pcb::draw::place_text(text)]));
+}
+
+fn string_preview(app: &Signex, cursor: Point, preview: &mut PcbBoard) {
+    preview.texts.extend(app.string_at(Uuid::nil(), cursor));
 }

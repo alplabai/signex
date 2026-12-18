@@ -161,6 +161,31 @@ then warning \"hit\"
         assert_eq!(run(r#"net.names != "I2C_SDA""#), 0);
     }
 
+    /// #3682: a regex on `net.name` matches the name as written or its join
+    /// key, so `^VCC$` holds on a net shown as " VCC " and a saved `^ VCC`
+    /// keeps matching it.
+    #[test]
+    fn net_name_regexes_match_the_name_or_its_join_key() {
+        let mut ctx = sample_context();
+        ctx.nets[0].name = " VCC ".to_string();
+        ctx.nets[0].names = vec![" VCC ".to_string()];
+        let run = |when: &str| {
+            let src = format!(
+                "rule r
+on net
+when {when}
+then warning \"hit\"
+"
+            );
+            let fns = parse_validate_compile_to_eval_fns(&src).expect("dsl should compile");
+            fns[0](&ctx).len()
+        };
+        assert_eq!(run(r#"net.name matches "^VCC$""#), 1, "by its key");
+        assert_eq!(run(r#"net.name matches "^ VCC""#), 1, "as written");
+        assert_eq!(run(r#"net.names matches "^VCC$""#), 1, "by its key");
+        assert_eq!(run(r#"net.name matches "^VDD$""#), 0);
+    }
+
     #[test]
     fn origin_no_erc_directive_does_not_suppress_a_net_scoped_diagnostic() {
         let src = r#"

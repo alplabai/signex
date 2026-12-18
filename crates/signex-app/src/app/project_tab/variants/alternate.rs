@@ -18,47 +18,59 @@ impl Signex {
         project_id: ProjectId,
         cell: &VariantCell,
     ) -> iced::Task<Message> {
-        let Some(part) = self.managed_part(project_id, cell) else {
-            return iced::Task::none();
-        };
-        self.open_alternate_for(part)
+        open_alternate_of_cell(self, project_id, cell)
     }
 
     /// The cell's part as the picker takes it.
     fn managed_part(&self, project_id: ProjectId, cell: &VariantCell) -> Option<ManagedPart> {
-        let variant = cell.variant.clone()?;
-        let matrix = self.variant_read(project_id)?;
-        let row = matrix
-            .rows
-            .iter()
-            .find(|row| row.designator == cell.designator)?;
-        let this_part = PartRef::new(row.designator.clone(), row.link.clone());
-        let Some(channel) = row.channel.as_ref() else {
-            return Some(ManagedPart {
-                project: project_id,
-                variant,
-                this_part,
-                channel: None,
-                channels: None,
-                every_channel: Vec::new(),
-            });
-        };
-        let copies = matrix.channel_copies(&channel.part);
-        let name = |row: Option<&&signex_output::VariantRow>| {
-            row.and_then(|row| row.channel.as_ref())
-                .map(|channel| channel.name.clone())
-        };
-        let channels = name(copies.first()).zip(name(copies.last()));
-        Some(ManagedPart {
+        managed_part(self, project_id, cell)
+    }
+}
+
+fn open_alternate_of_cell(
+    app: &mut Signex,
+    project_id: ProjectId,
+    cell: &VariantCell,
+) -> iced::Task<Message> {
+    let Some(part) = app.managed_part(project_id, cell) else {
+        return iced::Task::none();
+    };
+    app.open_alternate_for(part)
+}
+
+fn managed_part(app: &Signex, project_id: ProjectId, cell: &VariantCell) -> Option<ManagedPart> {
+    let variant = cell.variant.clone()?;
+    let matrix = app.variant_read(project_id)?;
+    let row = matrix
+        .rows
+        .iter()
+        .find(|row| row.designator == cell.designator)?;
+    let this_part = PartRef::new(row.designator.clone(), row.link.clone());
+    let Some(channel) = row.channel.as_ref() else {
+        return Some(ManagedPart {
             project: project_id,
             variant,
             this_part,
-            channel: Some(channel.name.clone()),
-            channels,
-            every_channel: copies
-                .iter()
-                .map(|copy| PartRef::new(copy.designator.clone(), copy.link.clone()))
-                .collect(),
-        })
-    }
+            channel: None,
+            channels: None,
+            every_channel: Vec::new(),
+        });
+    };
+    let copies = matrix.channel_copies(&channel.part);
+    let name = |row: Option<&&signex_output::VariantRow>| {
+        row.and_then(|row| row.channel.as_ref())
+            .map(|channel| channel.name.clone())
+    };
+    let channels = name(copies.first()).zip(name(copies.last()));
+    Some(ManagedPart {
+        project: project_id,
+        variant,
+        this_part,
+        channel: Some(channel.name.clone()),
+        channels,
+        every_channel: copies
+            .iter()
+            .map(|copy| PartRef::new(copy.designator.clone(), copy.link.clone()))
+            .collect(),
+    })
 }

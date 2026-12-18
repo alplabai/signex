@@ -63,11 +63,7 @@ impl Signex {
         job: ImportJob,
         scope: MountScope,
     ) -> Task<Message> {
-        if self.refuse_library_import(&job) {
-            return Task::none();
-        }
-        let target = self.mount_target_for(scope);
-        self.run_library_import(job, target)
+        start_library_import(self, job, scope)
     }
 
     /// Start `job`, mounting the result at `target` (a project the Import
@@ -77,251 +73,46 @@ impl Signex {
         job: ImportJob,
         target: MountTarget,
     ) -> Task<Message> {
-        if self.refuse_library_import(&job) {
-            return Task::none();
-        }
-        self.run_library_import(job, target)
+        start_library_import_into(self, job, target)
     }
 
     /// Refuse `job` with a notice while another import runs, or for an
     /// update while the library has unsaved work in the app.
     fn refuse_library_import(&mut self, job: &ImportJob) -> bool {
-        if let Some(running) = &self.library.import.running {
-            self.document_view.error_notice = Some(ErrorNotice::new(
-                ids::LIBRARY_IMPORT_FAILED_TITLE,
-                Translatable::new(ids::LIBRARY_IMPORT_RUNNING)
-                    .arg("path", running.output.display().to_string()),
-            ));
-            return true;
-        }
-        if job.request.mode == RunMode::Update
-            && let Some(what) = self.unsaved_in_library(&job.request.output)
-        {
-            self.document_view.error_notice = Some(ErrorNotice::new(
-                ids::LIBRARY_IMPORT_FAILED_TITLE,
-                ImportError::UnsavedInApp { what }.to_translatable(),
-            ));
-            return true;
-        }
-        false
+        refuse_library_import(self, job)
     }
 
     fn run_library_import(&mut self, job: ImportJob, target: MountTarget) -> Task<Message> {
-        // The import lists its library on the project: a held project file
-        // is asked before anything is written (#3076).
-        if let MountTarget::Project(project) = &target
-            && self
-                .refuse_if_leased(project, crate::extension::EditKind::Edit)
-                .is_some()
-        {
-            return Task::none();
-        }
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.library.import.running = Some(ImportRun {
-            output: job.request.output.clone(),
-            mode: job.request.mode,
-            target: target.clone(),
-            cancel: cancel.clone(),
-            group: job.group.clone(),
-            stage: job.stage.clone(),
-            progress: None,
-        });
-        log::info!(
-            "Library import: {} into {}",
-            job.converter,
-            job.request.output.display()
-        );
-        let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
-            let mut progress = out.clone();
-            let failed_target = target.clone();
-            let worker = crate::io_ports::worker::run_job(move || {
-                let result = job.run(&cancel, &mut |event| {
-                    progress
-                        .try_send(import_message(LibraryImportMsg::ProgressReported(
-                            event.clone(),
-                        )))
-                        .ignore("progress is display only; a full queue skips an update");
-                });
-                ImportFinished { result, target }
-            });
-            let finished = worker.await.unwrap_or_else(|e| ImportFinished {
-                result: Err(RunFailure::new(
-                    crate::library_import::ImportError::WaitFailed {
-                        detail: e.to_string(),
-                    },
-                )),
-                target: failed_target,
-            });
-            out.send(import_message(LibraryImportMsg::Finished(Box::new(
-                finished,
-            ))))
-            .await
-            .ignore("the runtime stopped listening; nothing is left to tell");
-        });
-        Task::run(stream, |message| message)
+        run_library_import(self, job, target)
     }
 
     /// The first unsaved editor or document inside the library folder
     /// `dir`, named for the refusal; an update would overwrite it.
     pub(super) fn unsaved_in_library(&self, dir: &std::path::Path) -> Option<String> {
-        use crate::app::state::scope::{CaseFold, path_is_under};
-        let fold = CaseFold::host_default();
-        if let Some(editor) = self
-            .library
-            .dirty_editors_matching(&self.document_state.row_drafts, |root| {
-                path_is_under(root, dir, fold)
-            })
-            .first()
-        {
-            return Some(crate::library::state::editor_label(
-                &self.document_state.row_drafts,
-                editor,
-            ));
-        }
-        self.unsaved_documents(dir, fold)
-            .first()
-            .map(|p| p.display().to_string())
+        unsaved_in_library(self, dir)
     }
 
     /// Settle where an import is mounted while the active project is known.
     fn mount_target_for(&mut self, scope: MountScope) -> MountTarget {
-        match scope {
-            MountScope::AllProjects => MountTarget::Global,
-            MountScope::ThisProject => {
-                let project = self
-                    .document_state
-                    .active_project
-                    .and_then(|id| self.document_state.project_by_id(id))
-                    .map(|p| p.path.clone());
-                project.map_or_else(
-                    || {
-                        crate::diagnostics::log_warning(
-                            Translatable::new(ids::LIBRARY_IMPORT_NO_PROJECT).render_en_us(),
-                        );
-                        MountTarget::Global
-                    },
-                    MountTarget::Project,
-                )
-            }
-        }
+        mount_target_for(self, scope)
     }
 
     pub(super) fn handle_library_import(&mut self, msg: LibraryImportMsg) -> Task<Message> {
-        match msg {
-            LibraryImportMsg::ProgressReported(event) => {
-                let previous = self
-                    .library
-                    .import
-                    .running
-                    .as_mut()
-                    .map(|run| run.progress.replace(event.clone()));
-                if let Some(previous) = previous {
-                    self.import_dialog_progress(previous.as_ref(), &event);
-                }
-                Task::none()
-            }
-            LibraryImportMsg::Dialog(msg) => self.handle_import_dialog(msg),
-            LibraryImportMsg::CancelRequested => {
-                if let Some(run) = &self.library.import.running {
-                    run.cancel.store(true, Ordering::Relaxed);
-                    log::info!("Library import: cancelling {}", run.output.display());
-                }
-                Task::none()
-            }
-            LibraryImportMsg::Finished(finished) => self.finish_library_import(*finished),
-            LibraryImportMsg::GlobalRecorded { file, result } => {
-                match result {
-                    Ok(()) => {
-                        let fold = self.listed_path_fold(&file);
-                        crate::panels::components_panel::global_prefs::merge_path(
-                            &mut self.library.global_libraries,
-                            file,
-                            fold,
-                        );
-                    }
-                    Err(reason) => self.report_global_libraries_save_failure(
-                        "record the imported library",
-                        &reason,
-                    ),
-                }
-                Task::none()
-            }
-        }
+        handle_library_import(self, msg)
     }
 
     /// A run ended. The Import Library dialog shows the result of a run it
     /// waits for (a dry run, a failed import, a finished import with its
     /// report); no notice repeats it.
-    fn finish_library_import(&mut self, mut finished: ImportFinished) -> Task<Message> {
-        let run = self.library.import.running.take();
-        let mode = run.as_ref().map(|run| run.mode);
-        let preview = mode.is_some_and(RunMode::is_preview);
-        // A staged preview that ended after a stop was asked for (quitting,
-        // Back, Close) is nobody's to keep: it is removed, never shown.
-        let stopped = run
-            .as_ref()
-            .is_some_and(|run| run.cancel.load(Ordering::Relaxed));
-        let unwanted = match &mut finished.result {
-            Ok(outcome) if stopped => outcome.staged.take(),
-            _ => None,
-        };
-        let shown = self.import_dialog_run_finished(&finished, mode);
-        // A preview the dialog stopped waiting for (Back, Close) leaves its
-        // folder; a failed one was removed by the engine already.
-        let leftover = match (&run, shown, &mut finished.result) {
-            (Some(run), false, _) if run.mode == RunMode::Preview => {
-                super::import_dialog::remove_preview_dir(run.output.clone())
-            }
-            (_, false, Ok(outcome)) => outcome.staged.take().map_or_else(Task::none, |staged| {
-                super::import_dialog::discard_staged(*staged)
-            }),
-            _ => Task::none(),
-        };
-        let unwanted = unwanted.map_or_else(Task::none, |staged| {
-            super::import_dialog::discard_staged(*staged)
-        });
-        let parts = self.read_preview_parts();
-        let task = match &finished.result {
-            Err(failure) if *failure.error == ImportError::Cancelled => {
-                log::info!("Library import: cancelled");
-                if !shown && !preview {
-                    self.report_library_import_failure(failure);
-                }
-                Task::none()
-            }
-            Err(failure) if shown || preview => {
-                crate::diagnostics::log_error(
-                    "Library import",
-                    &anyhow::anyhow!("{}\n{}", failure.error, failure.stderr_tail.trim()),
-                );
-                Task::none()
-            }
-            Err(failure) => {
-                self.report_library_import_failure(failure);
-                Task::none()
-            }
-            Ok(outcome) => {
-                let (task, mounted) = self.mount_imported_library(outcome, &finished, shown);
-                if shown && let Some(mounted) = mounted {
-                    let required = self.required_libraries(&outcome.requires);
-                    self.import_dialog_mounted(mounted, required);
-                }
-                task
-            }
-        };
-        self.library.import.last = Some(Box::new(finished));
-        Task::batch([task, leftover, unwanted, parts])
+    fn finish_library_import(&mut self, finished: ImportFinished) -> Task<Message> {
+        finish_library_import(self, finished)
     }
 
     /// Quitting: the worker and its converter would outlive the window, so
     /// the run is told to stop and the converter's process group is killed
     /// now. Synchronous: it only sends signals.
     pub(crate) fn stop_library_import_at_quit(&mut self) {
-        if let Some(run) = &self.library.import.running {
-            log::info!("Library import: stopped by quit ({})", run.output.display());
-            run.cancel.store(true, Ordering::Relaxed);
-            run.group.kill();
-        }
+        stop_library_import_at_quit(self)
     }
 
     /// Quit path, after [`Self::stop_library_import_at_quit`]: wait for the
@@ -331,52 +122,11 @@ impl Signex {
     /// `QUIT_WAIT` only while the worker has not reached its restore or
     /// commit; one that has is waited for to the end.
     pub(crate) fn wait_for_library_import_then(&mut self, next: Task<Message>) -> Task<Message> {
-        let Some(run) = &self.library.import.running else {
-            return next;
-        };
-        let stage = run.stage.clone();
-        Task::perform(
-            async move {
-                // A panicked wait is logged as a worker failure and counts as
-                // done, so quit goes on.
-                crate::app::worker_join::wait_finished(
-                    "Quit: library import wait",
-                    // ast-grep-ignore: no-raw-blocking-spawn (wait_at_quit reads the clock itself; census edit rule)
-                    tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT))
-                        .await
-                        .map_err(|error| error.to_string()),
-                )
-            },
-            |done| {
-                if !done {
-                    crate::diagnostics::log_warning(format!(
-                        "Quit: the library import had not stopped after {} s; exiting anyway.",
-                        QUIT_WAIT.as_secs()
-                    ));
-                }
-                Message::noop()
-            },
-        )
-        .chain(next)
+        wait_for_library_import_then(self, next)
     }
 
     fn report_library_import_failure(&mut self, failure: &RunFailure) {
-        let error = failure.error.to_translatable();
-        let detail = match &failure.restored {
-            None => error,
-            Some(Ok(())) => {
-                Translatable::new(ids::LIBRARY_IMPORT_UPDATE_RESTORED).arg("error", error)
-            }
-            Some(Err(reason)) => Translatable::new(ids::LIBRARY_IMPORT_UPDATE_NOT_RESTORED)
-                .arg("error", error)
-                .arg("reason", reason.as_str()),
-        };
-        crate::diagnostics::log_error(
-            "Library import",
-            &anyhow::anyhow!("{}\n{}", failure.error, failure.stderr_tail.trim()),
-        );
-        self.document_view.error_notice =
-            Some(ErrorNotice::new(ids::LIBRARY_IMPORT_FAILED_TITLE, detail));
+        report_library_import_failure(self, failure)
     }
 
     /// Record and mount a written library; refresh it when it is already
@@ -390,64 +140,13 @@ impl Signex {
         finished: &ImportFinished,
         shown: bool,
     ) -> (Task<Message>, Option<Mounted>) {
-        let Some(file) = outcome.library_file.clone() else {
-            return (Task::none(), None);
-        };
-        if let Some(other) = self.library_id_clash(&file, outcome.library_id) {
-            let detail = Translatable::new(ids::LIBRARY_IMPORT_ID_CLASH)
-                .arg("path", file.display().to_string())
-                .arg("other", other.display().to_string());
-            // Whole: the outcome follows two full paths (#3491).
-            crate::diagnostics::log_worded_warning(detail.render_en_us());
-            if !shown {
-                self.document_view.error_notice =
-                    Some(ErrorNotice::new(ids::LIBRARY_IMPORT_FAILED_TITLE, detail));
-            }
-            return (Task::none(), Some(Mounted::Clash(other)));
-        }
-        let mut tasks = vec![self.mount_required_libraries(&outcome.requires)];
-        let mounted = match &finished.target {
-            MountTarget::Global => {
-                tasks.push(record_global_task(
-                    crate::panels::components_panel::global_prefs::prefs_path(),
-                    file.clone(),
-                    self.listed_path_fold(&file),
-                ));
-                Mounted::AllProjects
-            }
-            MountTarget::Project(project) => self
-                .add_imported_library_to_project(project, &file, outcome.library_id)
-                .map_or(Mounted::Unrecorded, Mounted::Project),
-        };
-        self.log_import_result(outcome, &file, shown);
-        tasks.push(
-            match self.library.request_mount(&file, MountIntent::Silent) {
-                MountRequest::Spawn => spawn_pending_mounts(vec![file]),
-                MountRequest::AlreadyMounted => {
-                    refresh_task(&mut self.library, &file, RefreshFollowUp::Nothing)
-                }
-                MountRequest::InFlight => Task::none(),
-            },
-        );
-        self.refresh_panel_ctx();
-        (Task::batch(tasks), Some(mounted))
+        mount_imported_library(self, outcome, finished, shown)
     }
 
     /// Each of `library_ids` with the name of the open library that has
     /// it, if one does.
     fn required_libraries(&self, library_ids: &[uuid::Uuid]) -> Vec<RequiredLibrary> {
-        library_ids
-            .iter()
-            .map(|&id| RequiredLibrary {
-                id,
-                open_as: self
-                    .library
-                    .open_libraries
-                    .iter()
-                    .find(|lib| lib.library_id == id)
-                    .map(|lib| lib.display_name.clone()),
-            })
-            .collect()
+        required_libraries(self, library_ids)
     }
 
     /// Another open library with `library_id`; a re-import of the same
@@ -457,12 +156,7 @@ impl Signex {
         file: &std::path::Path,
         library_id: Option<uuid::Uuid>,
     ) -> Option<std::path::PathBuf> {
-        let id = library_id?;
-        self.library
-            .open_libraries
-            .iter()
-            .find(|lib| lib.library_id == id && lib.root != file)
-            .map(|lib| lib.root.clone())
+        library_id_clash(self, file, library_id)
     }
 
     /// Put `file` on the project's library list (once), so the next save
@@ -522,31 +216,7 @@ impl Signex {
         file: &std::path::Path,
         shown: bool,
     ) {
-        let summary = &outcome.run.summary;
-        let name = file
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let done = Translatable::new(ids::LIBRARY_IMPORT_DONE)
-            .arg("name", name)
-            .arg("path", file.display().to_string())
-            .arg("parts", summary.counts.parts)
-            .arg("skipped", summary.counts.skipped);
-        crate::diagnostics::log_info(done.render_en_us());
-        for (message, count) in &summary.warnings {
-            crate::diagnostics::log_warning(format!("Library import: {message} (×{count})"));
-        }
-        if outcome.local_commits > 0 {
-            crate::diagnostics::log_warning(
-                Translatable::new(ids::LIBRARY_IMPORT_LOCAL_COMMITS)
-                    .arg("count", outcome.local_commits)
-                    .render_en_us(),
-            );
-        }
-        if outcome.run.exit == ExitKind::Partial && !shown {
-            self.document_view.error_notice =
-                Some(ErrorNotice::new(ids::LIBRARY_IMPORT_DONE_TITLE, done));
-        }
+        log_import_result(self, outcome, file, shown)
     }
 
     /// The libraries an imported library's manifest `requires` (contract
@@ -556,18 +226,427 @@ impl Signex {
     /// library that is not open by its id is not done: nothing records the
     /// ids of libraries that are not mounted.
     pub(crate) fn mount_required_libraries(&mut self, library_ids: &[uuid::Uuid]) -> Task<Message> {
-        for id in library_ids {
-            if !self
+        mount_required_libraries(self, library_ids)
+    }
+}
+
+fn start_library_import(app: &mut Signex, job: ImportJob, scope: MountScope) -> Task<Message> {
+    if app.refuse_library_import(&job) {
+        return Task::none();
+    }
+    let target = app.mount_target_for(scope);
+    app.run_library_import(job, target)
+}
+
+fn start_library_import_into(
+    app: &mut Signex,
+    job: ImportJob,
+    target: MountTarget,
+) -> Task<Message> {
+    if app.refuse_library_import(&job) {
+        return Task::none();
+    }
+    app.run_library_import(job, target)
+}
+
+fn refuse_library_import(app: &mut Signex, job: &ImportJob) -> bool {
+    if let Some(running) = &app.library.import.running {
+        app.document_view.error_notice = Some(ErrorNotice::new(
+            ids::LIBRARY_IMPORT_FAILED_TITLE,
+            Translatable::new(ids::LIBRARY_IMPORT_RUNNING)
+                .arg("path", running.output.display().to_string()),
+        ));
+        return true;
+    }
+    if job.request.mode == RunMode::Update
+        && let Some(what) = app.unsaved_in_library(&job.request.output)
+    {
+        app.document_view.error_notice = Some(ErrorNotice::new(
+            ids::LIBRARY_IMPORT_FAILED_TITLE,
+            ImportError::UnsavedInApp { what }.to_translatable(),
+        ));
+        return true;
+    }
+    false
+}
+
+fn run_library_import(app: &mut Signex, job: ImportJob, target: MountTarget) -> Task<Message> {
+    // The import lists its library on the project: a held project file
+    // is asked before anything is written (#3076).
+    if let MountTarget::Project(project) = &target
+        && app
+            .refuse_if_leased(project, crate::extension::EditKind::Edit)
+            .is_some()
+    {
+        return Task::none();
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.library.import.running = Some(ImportRun {
+        output: job.request.output.clone(),
+        mode: job.request.mode,
+        target: target.clone(),
+        cancel: cancel.clone(),
+        group: job.group.clone(),
+        stage: job.stage.clone(),
+        progress: None,
+    });
+    log::info!(
+        "Library import: {} into {}",
+        job.converter,
+        job.request.output.display()
+    );
+    let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
+        let mut progress = out.clone();
+        let failed_target = target.clone();
+        let worker = crate::io_ports::worker::run_job(move || {
+            let result = job.run(&cancel, &mut |event| {
+                progress
+                    .try_send(import_message(LibraryImportMsg::ProgressReported(
+                        event.clone(),
+                    )))
+                    .ignore("progress is display only; a full queue skips an update");
+            });
+            ImportFinished { result, target }
+        });
+        let finished = worker.await.unwrap_or_else(|e| ImportFinished {
+            result: Err(RunFailure::new(
+                crate::library_import::ImportError::WaitFailed {
+                    detail: e.to_string(),
+                },
+            )),
+            target: failed_target,
+        });
+        out.send(import_message(LibraryImportMsg::Finished(Box::new(
+            finished,
+        ))))
+        .await
+        .ignore("the runtime stopped listening; nothing is left to tell");
+    });
+    Task::run(stream, |message| message)
+}
+
+fn unsaved_in_library(app: &Signex, dir: &std::path::Path) -> Option<String> {
+    use crate::app::state::scope::{CaseFold, path_is_under};
+    let fold = CaseFold::host_default();
+    if let Some(editor) = app
+        .library
+        .dirty_editors_matching(&app.document_state.row_drafts, |root| {
+            path_is_under(root, dir, fold)
+        })
+        .first()
+    {
+        return Some(crate::library::state::editor_label(
+            &app.document_state.row_drafts,
+            editor,
+        ));
+    }
+    app.unsaved_documents(dir, fold)
+        .first()
+        .map(|p| p.display().to_string())
+}
+
+fn mount_target_for(app: &mut Signex, scope: MountScope) -> MountTarget {
+    match scope {
+        MountScope::AllProjects => MountTarget::Global,
+        MountScope::ThisProject => {
+            let project = app
+                .document_state
+                .active_project
+                .and_then(|id| app.document_state.project_by_id(id))
+                .map(|p| p.path.clone());
+            project.map_or_else(
+                || {
+                    crate::diagnostics::log_warning(
+                        Translatable::new(ids::LIBRARY_IMPORT_NO_PROJECT).render_en_us(),
+                    );
+                    MountTarget::Global
+                },
+                MountTarget::Project,
+            )
+        }
+    }
+}
+
+fn handle_library_import(app: &mut Signex, msg: LibraryImportMsg) -> Task<Message> {
+    match msg {
+        LibraryImportMsg::ProgressReported(event) => {
+            let previous = app
+                .library
+                .import
+                .running
+                .as_mut()
+                .map(|run| run.progress.replace(event.clone()));
+            if let Some(previous) = previous {
+                app.import_dialog_progress(previous.as_ref(), &event);
+            }
+            Task::none()
+        }
+        LibraryImportMsg::Dialog(msg) => app.handle_import_dialog(msg),
+        LibraryImportMsg::CancelRequested => {
+            if let Some(run) = &app.library.import.running {
+                run.cancel.store(true, Ordering::Relaxed);
+                log::info!("Library import: cancelling {}", run.output.display());
+            }
+            Task::none()
+        }
+        LibraryImportMsg::Finished(finished) => app.finish_library_import(*finished),
+        LibraryImportMsg::GlobalRecorded { file, result } => {
+            match result {
+                Ok(()) => {
+                    let fold = app.listed_path_fold(&file);
+                    crate::panels::components_panel::global_prefs::merge_path(
+                        &mut app.library.global_libraries,
+                        file,
+                        fold,
+                    );
+                }
+                Err(reason) => {
+                    app.report_global_libraries_save_failure("record the imported library", &reason)
+                }
+            }
+            Task::none()
+        }
+    }
+}
+
+fn finish_library_import(app: &mut Signex, mut finished: ImportFinished) -> Task<Message> {
+    let run = app.library.import.running.take();
+    let mode = run.as_ref().map(|run| run.mode);
+    let preview = mode.is_some_and(RunMode::is_preview);
+    // A staged preview that ended after a stop was asked for (quitting,
+    // Back, Close) is nobody's to keep: it is removed, never shown.
+    let stopped = run
+        .as_ref()
+        .is_some_and(|run| run.cancel.load(Ordering::Relaxed));
+    let unwanted = match &mut finished.result {
+        Ok(outcome) if stopped => outcome.staged.take(),
+        _ => None,
+    };
+    let shown = app.import_dialog_run_finished(&finished, mode);
+    // A preview the dialog stopped waiting for (Back, Close) leaves its
+    // folder; a failed one was removed by the engine already.
+    let leftover = match (&run, shown, &mut finished.result) {
+        (Some(run), false, _) if run.mode == RunMode::Preview => {
+            super::import_dialog::remove_preview_dir(run.output.clone())
+        }
+        (_, false, Ok(outcome)) => outcome.staged.take().map_or_else(Task::none, |staged| {
+            super::import_dialog::discard_staged(*staged)
+        }),
+        _ => Task::none(),
+    };
+    let unwanted = unwanted.map_or_else(Task::none, |staged| {
+        super::import_dialog::discard_staged(*staged)
+    });
+    let parts = app.read_preview_parts();
+    let task = match &finished.result {
+        Err(failure) if *failure.error == ImportError::Cancelled => {
+            log::info!("Library import: cancelled");
+            if !shown && !preview {
+                app.report_library_import_failure(failure);
+            }
+            Task::none()
+        }
+        Err(failure) if shown || preview => {
+            crate::diagnostics::log_error(
+                "Library import",
+                &anyhow::anyhow!("{}\n{}", failure.error, failure.stderr_tail.trim()),
+            );
+            Task::none()
+        }
+        Err(failure) => {
+            app.report_library_import_failure(failure);
+            Task::none()
+        }
+        Ok(outcome) => {
+            let (task, mounted) = app.mount_imported_library(outcome, &finished, shown);
+            if shown && let Some(mounted) = mounted {
+                let required = app.required_libraries(&outcome.requires);
+                app.import_dialog_mounted(mounted, required);
+            }
+            task
+        }
+    };
+    app.library.import.last = Some(Box::new(finished));
+    Task::batch([task, leftover, unwanted, parts])
+}
+
+fn stop_library_import_at_quit(app: &mut Signex) {
+    if let Some(run) = &app.library.import.running {
+        log::info!("Library import: stopped by quit ({})", run.output.display());
+        run.cancel.store(true, Ordering::Relaxed);
+        run.group.kill();
+    }
+}
+
+fn wait_for_library_import_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
+    let Some(run) = &app.library.import.running else {
+        return next;
+    };
+    let stage = run.stage.clone();
+    Task::perform(
+        async move {
+            // A panicked wait is logged as a worker failure and counts as
+            // done, so quit goes on.
+            crate::app::worker_join::wait_finished(
+                "Quit: library import wait",
+                // ast-grep-ignore: no-raw-blocking-spawn (wait_at_quit reads the clock itself; census edit rule)
+                tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT))
+                    .await
+                    .map_err(|error| error.to_string()),
+            )
+        },
+        |done| {
+            if !done {
+                crate::diagnostics::log_warning(format!(
+                    "Quit: the library import had not stopped after {} s; exiting anyway.",
+                    QUIT_WAIT.as_secs()
+                ));
+            }
+            Message::noop()
+        },
+    )
+    .chain(next)
+}
+
+fn report_library_import_failure(app: &mut Signex, failure: &RunFailure) {
+    let error = failure.error.to_translatable();
+    let detail = match &failure.restored {
+        None => error,
+        Some(Ok(())) => Translatable::new(ids::LIBRARY_IMPORT_UPDATE_RESTORED).arg("error", error),
+        Some(Err(reason)) => Translatable::new(ids::LIBRARY_IMPORT_UPDATE_NOT_RESTORED)
+            .arg("error", error)
+            .arg("reason", reason.as_str()),
+    };
+    crate::diagnostics::log_error(
+        "Library import",
+        &anyhow::anyhow!("{}\n{}", failure.error, failure.stderr_tail.trim()),
+    );
+    app.document_view.error_notice =
+        Some(ErrorNotice::new(ids::LIBRARY_IMPORT_FAILED_TITLE, detail));
+}
+
+fn mount_imported_library(
+    app: &mut Signex,
+    outcome: &ImportJobOutcome,
+    finished: &ImportFinished,
+    shown: bool,
+) -> (Task<Message>, Option<Mounted>) {
+    let Some(file) = outcome.library_file.clone() else {
+        return (Task::none(), None);
+    };
+    if let Some(other) = app.library_id_clash(&file, outcome.library_id) {
+        let detail = Translatable::new(ids::LIBRARY_IMPORT_ID_CLASH)
+            .arg("path", file.display().to_string())
+            .arg("other", other.display().to_string());
+        // Whole: the outcome follows two full paths (#3491).
+        crate::diagnostics::log_worded_warning(detail.render_en_us());
+        if !shown {
+            app.document_view.error_notice =
+                Some(ErrorNotice::new(ids::LIBRARY_IMPORT_FAILED_TITLE, detail));
+        }
+        return (Task::none(), Some(Mounted::Clash(other)));
+    }
+    let mut tasks = vec![app.mount_required_libraries(&outcome.requires)];
+    let mounted = match &finished.target {
+        MountTarget::Global => {
+            tasks.push(record_global_task(
+                crate::panels::components_panel::global_prefs::prefs_path(),
+                file.clone(),
+                app.listed_path_fold(&file),
+            ));
+            Mounted::AllProjects
+        }
+        MountTarget::Project(project) => app
+            .add_imported_library_to_project(project, &file, outcome.library_id)
+            .map_or(Mounted::Unrecorded, Mounted::Project),
+    };
+    app.log_import_result(outcome, &file, shown);
+    tasks.push(
+        match app.library.request_mount(&file, MountIntent::Silent) {
+            MountRequest::Spawn => spawn_pending_mounts(vec![file]),
+            MountRequest::AlreadyMounted => {
+                refresh_task(&mut app.library, &file, RefreshFollowUp::Nothing)
+            }
+            MountRequest::InFlight => Task::none(),
+        },
+    );
+    app.refresh_panel_ctx();
+    (Task::batch(tasks), Some(mounted))
+}
+
+fn required_libraries(app: &Signex, library_ids: &[uuid::Uuid]) -> Vec<RequiredLibrary> {
+    library_ids
+        .iter()
+        .map(|&id| RequiredLibrary {
+            id,
+            open_as: app
                 .library
                 .open_libraries
                 .iter()
-                .any(|lib| lib.library_id == *id)
-            {
-                log::info!("Library import: required library {id} is not open");
-            }
-        }
-        Task::none()
+                .find(|lib| lib.library_id == id)
+                .map(|lib| lib.display_name.clone()),
+        })
+        .collect()
+}
+
+fn library_id_clash(
+    app: &Signex,
+    file: &std::path::Path,
+    library_id: Option<uuid::Uuid>,
+) -> Option<std::path::PathBuf> {
+    let id = library_id?;
+    app.library
+        .open_libraries
+        .iter()
+        .find(|lib| lib.library_id == id && lib.root != file)
+        .map(|lib| lib.root.clone())
+}
+
+fn log_import_result(
+    app: &mut Signex,
+    outcome: &ImportJobOutcome,
+    file: &std::path::Path,
+    shown: bool,
+) {
+    let summary = &outcome.run.summary;
+    let name = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let done = Translatable::new(ids::LIBRARY_IMPORT_DONE)
+        .arg("name", name)
+        .arg("path", file.display().to_string())
+        .arg("parts", summary.counts.parts)
+        .arg("skipped", summary.counts.skipped);
+    crate::diagnostics::log_info(done.render_en_us());
+    for (message, count) in &summary.warnings {
+        crate::diagnostics::log_warning(format!("Library import: {message} (×{count})"));
     }
+    if outcome.local_commits > 0 {
+        crate::diagnostics::log_warning(
+            Translatable::new(ids::LIBRARY_IMPORT_LOCAL_COMMITS)
+                .arg("count", outcome.local_commits)
+                .render_en_us(),
+        );
+    }
+    if outcome.run.exit == ExitKind::Partial && !shown {
+        app.document_view.error_notice =
+            Some(ErrorNotice::new(ids::LIBRARY_IMPORT_DONE_TITLE, done));
+    }
+}
+
+fn mount_required_libraries(app: &mut Signex, library_ids: &[uuid::Uuid]) -> Task<Message> {
+    for id in library_ids {
+        if !app
+            .library
+            .open_libraries
+            .iter()
+            .any(|lib| lib.library_id == *id)
+        {
+            log::info!("Library import: required library {id} is not open");
+        }
+    }
+    Task::none()
 }
 
 #[cfg(test)]

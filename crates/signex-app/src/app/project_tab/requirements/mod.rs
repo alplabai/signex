@@ -150,93 +150,16 @@ impl Signex {
         project_id: ProjectId,
         msg: RequirementsMsg,
     ) -> Task<Message> {
-        // A late message for a closed project must not recreate its state.
-        if self.document_state.project_by_id(project_id).is_none() {
-            crate::diagnostics::log_warning(
-                "Project tab: the project was closed; the requirements edit was dropped",
-            );
-            return Task::none();
-        }
-        match msg {
-            RequirementsMsg::AddPicked { kind } => {
-                let command = ProjectRequirementCommand::Add {
-                    kind: kind.to_string(),
-                    id: None,
-                };
-                self.edit_requirements_from_tab(project_id, None, &command)
-                    .ignore("the refusal is kept in the tab and shown at its entry");
-            }
-            RequirementsMsg::FieldEdited { index, field, text } => {
-                let Some(requirement) = self.requirement_key_at(project_id, index) else {
-                    return Task::none();
-                };
-                let tab = self.requirements_tab(project_id);
-                tab.drafts.insert((requirement, field), text);
-                tab.problem = None;
-                tab.problem_field = None;
-            }
-            RequirementsMsg::FieldSubmitted { index, field } => {
-                // The draft of the entry at `index` now: never another's.
-                let Some(requirement) = self.requirement_key_at(project_id, index) else {
-                    return Task::none();
-                };
-                let Some(text) = self
-                    .requirements_tab(project_id)
-                    .drafts
-                    .get(&(requirement, field))
-                else {
-                    return Task::none();
-                };
-                let text = text.clone();
-                self.commit_requirement_field(project_id, index, field, text);
-            }
-            RequirementsMsg::FieldPicked {
-                index,
-                field,
-                value,
-            } => self.commit_requirement_field(project_id, index, field, value),
-            RequirementsMsg::EnabledToggled { index, on } => {
-                let command = ProjectRequirementCommand::SetEnabled { index, on };
-                self.edit_requirements_from_tab(project_id, Some(index), &command)
-                    .ignore("the refusal is kept in the tab and shown at its entry");
-            }
-            RequirementsMsg::Removed { index } => {
-                let command = ProjectRequirementCommand::Remove { index };
-                self.edit_requirements_from_tab(project_id, Some(index), &command)
-                    .ignore("the refusal is kept in the tab and shown at its entry");
-            }
-            RequirementsMsg::ExpandToggled { index } => {
-                let Some(requirement) = self.requirement_key_at(project_id, index) else {
-                    return Task::none();
-                };
-                let toggled = &mut self.requirements_tab(project_id).toggled;
-                if !toggled.remove(&requirement) {
-                    toggled.insert(requirement);
-                }
-            }
-            RequirementsMsg::RunRequested => return self.run_requirements_in_tab(project_id),
-            RequirementsMsg::RunFinished(run) => {
-                let tab = self.requirements_tab(project_id);
-                tab.running = false;
-                tab.last_run = Some(run);
-            }
-        }
-        Task::none()
+        dispatch_requirements(self, project_id, msg)
     }
 
     fn requirements_tab(&mut self, project_id: ProjectId) -> &mut RequirementsTabState {
-        &mut self
-            .document_view
-            .project_tabs
-            .entry(project_id)
-            .or_default()
-            .requirements
+        requirements_tab(self, project_id)
     }
 
     /// The key of the requirement at `index` of project `project_id`.
     fn requirement_key_at(&self, project_id: ProjectId, index: usize) -> Option<EntryKey> {
-        let project = self.document_state.project_by_id(project_id)?;
-        key_at(&project.data.requirements, index)
+        requirement_key_at(self, project_id, index)
     }
 
     fn commit_requirement_field(
@@ -246,20 +169,7 @@ impl Signex {
         field: RequirementField,
         text: String,
     ) {
-        let command = ProjectRequirementCommand::SetField { index, field, text };
-        let committed = self
-            .edit_requirements_from_tab(project_id, Some(index), &command)
-            .is_ok();
-        if committed {
-            // Read after the commit: a committed id moved the entry's drafts.
-            if let Some(requirement) = self.requirement_key_at(project_id, index) {
-                self.requirements_tab(project_id)
-                    .drafts
-                    .remove(&(requirement, field));
-            }
-        } else {
-            self.requirements_tab(project_id).problem_field = Some(field);
-        }
+        commit_requirement_field(self, project_id, index, field, text)
     }
 
     /// Apply `command` from the tab and keep its refusal for the entry it
@@ -270,16 +180,7 @@ impl Signex {
         index: Option<usize>,
         command: &ProjectRequirementCommand,
     ) -> Result<bool, RequirementProblem> {
-        let outcome = self.apply_project_requirement(project_id, command);
-        // A refused edit left the list as it was: `index` still names it.
-        let entry = index.and_then(|index| self.requirement_key_at(project_id, index));
-        let tab = self.requirements_tab(project_id);
-        tab.problem = outcome
-            .as_ref()
-            .err()
-            .map(|problem| (entry, problem.clone()));
-        tab.problem_field = None;
-        outcome
+        edit_requirements_from_tab(self, project_id, index, command)
     }
 
     /// Apply one Requirements edit to the project's data as one step of its
@@ -327,39 +228,177 @@ impl Signex {
     /// memory, off the UI thread; the tab shows the result when it lands.
     /// Nothing is written and nothing reaches Messages.
     pub(crate) fn run_requirements_in_tab(&mut self, project_id: ProjectId) -> Task<Message> {
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return Task::none();
-        };
-        if self
-            .document_view
-            .project_tabs
-            .get(&project_id)
-            .is_some_and(|tab| tab.requirements.running)
-        {
-            return Task::none();
-        }
-        let job = self.requirements_measured_check_job(project);
-        let checked = project
-            .data
-            .requirements
-            .iter()
-            .map(|entry| entry.raw().clone())
-            .collect();
-        self.requirements_tab(project_id).running = true;
-        Task::perform(
-            async move {
-                let ran = crate::io_ports::worker::run_job(job)
-                    .await
-                    .map_err(|error| format!("the check did not finish: {error}"));
-                let board_mm = ran.as_ref().ok().and_then(|(_, measured)| *measured);
-                RequirementsRun {
-                    report: ran.map(|(report, _)| report),
-                    board_mm,
-                    finished_at: Utc::now(),
-                    checked,
-                }
-            },
-            move |run| message(project_id, RequirementsMsg::RunFinished(Arc::new(run))),
-        )
+        run_requirements_in_tab(self, project_id)
     }
+}
+
+fn dispatch_requirements(
+    app: &mut Signex,
+    project_id: ProjectId,
+    msg: RequirementsMsg,
+) -> Task<Message> {
+    // A late message for a closed project must not recreate its state.
+    if app.document_state.project_by_id(project_id).is_none() {
+        crate::diagnostics::log_warning(
+            "Project tab: the project was closed; the requirements edit was dropped",
+        );
+        return Task::none();
+    }
+    match msg {
+        RequirementsMsg::AddPicked { kind } => {
+            let command = ProjectRequirementCommand::Add {
+                kind: kind.to_string(),
+                id: None,
+            };
+            app.edit_requirements_from_tab(project_id, None, &command)
+                .ignore("the refusal is kept in the tab and shown at its entry");
+        }
+        RequirementsMsg::FieldEdited { index, field, text } => {
+            let Some(requirement) = app.requirement_key_at(project_id, index) else {
+                return Task::none();
+            };
+            let tab = app.requirements_tab(project_id);
+            tab.drafts.insert((requirement, field), text);
+            tab.problem = None;
+            tab.problem_field = None;
+        }
+        RequirementsMsg::FieldSubmitted { index, field } => {
+            // The draft of the entry at `index` now: never another's.
+            let Some(requirement) = app.requirement_key_at(project_id, index) else {
+                return Task::none();
+            };
+            let Some(text) = app
+                .requirements_tab(project_id)
+                .drafts
+                .get(&(requirement, field))
+            else {
+                return Task::none();
+            };
+            let text = text.clone();
+            app.commit_requirement_field(project_id, index, field, text);
+        }
+        RequirementsMsg::FieldPicked {
+            index,
+            field,
+            value,
+        } => app.commit_requirement_field(project_id, index, field, value),
+        RequirementsMsg::EnabledToggled { index, on } => {
+            let command = ProjectRequirementCommand::SetEnabled { index, on };
+            app.edit_requirements_from_tab(project_id, Some(index), &command)
+                .ignore("the refusal is kept in the tab and shown at its entry");
+        }
+        RequirementsMsg::Removed { index } => {
+            let command = ProjectRequirementCommand::Remove { index };
+            app.edit_requirements_from_tab(project_id, Some(index), &command)
+                .ignore("the refusal is kept in the tab and shown at its entry");
+        }
+        RequirementsMsg::ExpandToggled { index } => {
+            let Some(requirement) = app.requirement_key_at(project_id, index) else {
+                return Task::none();
+            };
+            let toggled = &mut app.requirements_tab(project_id).toggled;
+            if !toggled.remove(&requirement) {
+                toggled.insert(requirement);
+            }
+        }
+        RequirementsMsg::RunRequested => return app.run_requirements_in_tab(project_id),
+        RequirementsMsg::RunFinished(run) => {
+            let tab = app.requirements_tab(project_id);
+            tab.running = false;
+            tab.last_run = Some(run);
+        }
+    }
+    Task::none()
+}
+
+fn requirements_tab(app: &mut Signex, project_id: ProjectId) -> &mut RequirementsTabState {
+    &mut app
+        .document_view
+        .project_tabs
+        .entry(project_id)
+        .or_default()
+        .requirements
+}
+
+fn requirement_key_at(app: &Signex, project_id: ProjectId, index: usize) -> Option<EntryKey> {
+    let project = app.document_state.project_by_id(project_id)?;
+    key_at(&project.data.requirements, index)
+}
+
+fn commit_requirement_field(
+    app: &mut Signex,
+    project_id: ProjectId,
+    index: usize,
+    field: RequirementField,
+    text: String,
+) {
+    let command = ProjectRequirementCommand::SetField { index, field, text };
+    let committed = app
+        .edit_requirements_from_tab(project_id, Some(index), &command)
+        .is_ok();
+    if committed {
+        // Read after the commit: a committed id moved the entry's drafts.
+        if let Some(requirement) = app.requirement_key_at(project_id, index) {
+            app.requirements_tab(project_id)
+                .drafts
+                .remove(&(requirement, field));
+        }
+    } else {
+        app.requirements_tab(project_id).problem_field = Some(field);
+    }
+}
+
+fn edit_requirements_from_tab(
+    app: &mut Signex,
+    project_id: ProjectId,
+    index: Option<usize>,
+    command: &ProjectRequirementCommand,
+) -> Result<bool, RequirementProblem> {
+    let outcome = app.apply_project_requirement(project_id, command);
+    // A refused edit left the list as it was: `index` still names it.
+    let entry = index.and_then(|index| app.requirement_key_at(project_id, index));
+    let tab = app.requirements_tab(project_id);
+    tab.problem = outcome
+        .as_ref()
+        .err()
+        .map(|problem| (entry, problem.clone()));
+    tab.problem_field = None;
+    outcome
+}
+
+fn run_requirements_in_tab(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return Task::none();
+    };
+    if app
+        .document_view
+        .project_tabs
+        .get(&project_id)
+        .is_some_and(|tab| tab.requirements.running)
+    {
+        return Task::none();
+    }
+    let job = app.requirements_measured_check_job(project);
+    let checked = project
+        .data
+        .requirements
+        .iter()
+        .map(|entry| entry.raw().clone())
+        .collect();
+    app.requirements_tab(project_id).running = true;
+    Task::perform(
+        async move {
+            let ran = crate::io_ports::worker::run_job(job)
+                .await
+                .map_err(|error| format!("the check did not finish: {error}"));
+            let board_mm = ran.as_ref().ok().and_then(|(_, measured)| *measured);
+            RequirementsRun {
+                report: ran.map(|(report, _)| report),
+                board_mm,
+                finished_at: Utc::now(),
+                checked,
+            }
+        },
+        move |run| message(project_id, RequirementsMsg::RunFinished(Arc::new(run))),
+    )
 }

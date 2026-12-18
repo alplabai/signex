@@ -105,14 +105,7 @@ impl Signex {
         on_dismiss: Message,
         card: Element<'a, Message>,
     ) -> Vec<Element<'a, Message>> {
-        vec![
-            iced::widget::Stack::new()
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .push(Self::dismiss_layer(on_dismiss))
-                .push(card)
-                .boxed(),
-        ]
+        dismiss_over(on_dismiss, card)
     }
 
     /// [`Self::dismiss_over`] with `card` placed at the absolute `at`.
@@ -121,10 +114,7 @@ impl Signex {
         card: Element<'a, Message>,
         at: (f32, f32),
     ) -> Vec<Element<'a, Message>> {
-        Self::dismiss_over(
-            on_dismiss,
-            signex_widgets::Translate::new(claim_pointer(card), at).boxed(),
-        )
+        dismiss_and_place(on_dismiss, card, at)
     }
 
     /// An Active Bar flyout `card` at the absolute `at`, pulled in only as far
@@ -139,22 +129,7 @@ impl Signex {
         card: Element<'a, Message>,
         at: (f32, f32),
     ) -> Vec<Element<'a, Message>> {
-        let scrim = crate::app::view::menu_scrim();
-        let card = iced::widget::mouse_area(claim_pointer(card))
-            .on_right_press(on_card_right_press)
-            .boxed();
-        vec![
-            iced::widget::Stack::new()
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .push(Self::flyout_dismiss_layer(
-                    on_dismiss,
-                    on_right_press,
-                    scrim,
-                ))
-                .push(crate::app::view::AnchoredMenu::new(card, at).boxed())
-                .boxed(),
-        ]
+        flyout_and_place(on_dismiss, on_right_press, on_card_right_press, card, at)
     }
 
     /// [`Self::dismiss_over`] with `card` centred in the window.
@@ -162,7 +137,7 @@ impl Signex {
         on_dismiss: Message,
         card: Element<'a, Message>,
     ) -> Vec<Element<'a, Message>> {
-        Self::dismiss_over(on_dismiss, centred(card))
+        dismiss_and_centre(on_dismiss, card)
     }
 
     /// [`Self::dismiss_and_centre`] over the theme's dialog scrim, the dim
@@ -172,15 +147,7 @@ impl Signex {
         card: Element<'a, Message>,
         tokens: &signex_types::theme::ThemeTokens,
     ) -> Vec<Element<'a, Message>> {
-        let scrim = super::header::dialog_scrim(tokens);
-        vec![
-            iced::widget::Stack::new()
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .push(Self::dismiss_layer_tinted(on_dismiss, scrim))
-                .push(centred(card))
-                .boxed(),
-        ]
+        dismiss_and_centre_dialog(on_dismiss, card, tokens)
     }
 
     /// `body` as the in-window modal `modal`: sized to `desired`, capped to
@@ -191,15 +158,7 @@ impl Signex {
         body: Element<'a, Message>,
         desired: (f32, f32),
     ) -> Element<'a, Message> {
-        let offset = self
-            .ui_state
-            .modal_offsets
-            .get(&modal)
-            .copied()
-            .unwrap_or_default();
-        let window = self.ui_state.window_size;
-        let scrim = super::header::dialog_scrim(&self.document_view.panel_ctx.tokens);
-        wrap_modal_scrim(body, offset, window, fit_modal_size(window, desired), scrim)
+        wrap_dialog(self, modal, body, desired)
     }
 
     /// [`Self::wrap_dialog`] for a modal that is never dragged.
@@ -208,15 +167,7 @@ impl Signex {
         body: Element<'a, Message>,
         desired: (f32, f32),
     ) -> Element<'a, Message> {
-        let window = self.ui_state.window_size;
-        let scrim = super::header::dialog_scrim(&self.document_view.panel_ctx.tokens);
-        wrap_modal_scrim(
-            body,
-            (0.0, 0.0),
-            window,
-            fit_modal_size(window, desired),
-            scrim,
-        )
+        wrap_centred_dialog(self, body, desired)
     }
 
     /// `size.0` for the card in the main window, capped like [`fit_modal_size`] so
@@ -227,11 +178,7 @@ impl Signex {
         modal: super::super::super::state::ModalId,
         size: (f32, f32),
     ) -> Length {
-        if self.modal_detached(modal) {
-            Length::Fill
-        } else {
-            Length::Fixed(modal_card_width(self.ui_state.window_size, size.0))
-        }
+        dialog_width(self, modal, size)
     }
 
     /// The header of `modal`'s body: the draggable in-window strip while the
@@ -242,11 +189,134 @@ impl Signex {
         header_content: Element<'a, Message>,
         modal: super::super::super::state::ModalId,
     ) -> Element<'a, Message> {
-        if self.modal_detached(modal) {
-            os_title_bar_slot()
-        } else {
-            draggable_header(header_content, modal, self.interaction_state.last_mouse_pos)
-        }
+        modal_header(self, header_content, modal)
+    }
+}
+
+fn dismiss_over<'a>(on_dismiss: Message, card: Element<'a, Message>) -> Vec<Element<'a, Message>> {
+    vec![
+        iced::widget::Stack::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(Signex::dismiss_layer(on_dismiss))
+            .push(card)
+            .boxed(),
+    ]
+}
+
+fn dismiss_and_place<'a>(
+    on_dismiss: Message,
+    card: Element<'a, Message>,
+    at: (f32, f32),
+) -> Vec<Element<'a, Message>> {
+    Signex::dismiss_over(
+        on_dismiss,
+        signex_widgets::Translate::new(claim_pointer(card), at).boxed(),
+    )
+}
+
+fn flyout_and_place<'a>(
+    on_dismiss: Message,
+    on_right_press: Message,
+    on_card_right_press: Message,
+    card: Element<'a, Message>,
+    at: (f32, f32),
+) -> Vec<Element<'a, Message>> {
+    let scrim = crate::app::view::menu_scrim();
+    let card = iced::widget::mouse_area(claim_pointer(card))
+        .on_right_press(on_card_right_press)
+        .boxed();
+    vec![
+        iced::widget::Stack::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(Signex::flyout_dismiss_layer(
+                on_dismiss,
+                on_right_press,
+                scrim,
+            ))
+            .push(crate::app::view::AnchoredMenu::new(card, at).boxed())
+            .boxed(),
+    ]
+}
+
+fn dismiss_and_centre<'a>(
+    on_dismiss: Message,
+    card: Element<'a, Message>,
+) -> Vec<Element<'a, Message>> {
+    Signex::dismiss_over(on_dismiss, centred(card))
+}
+
+fn dismiss_and_centre_dialog<'a>(
+    on_dismiss: Message,
+    card: Element<'a, Message>,
+    tokens: &signex_types::theme::ThemeTokens,
+) -> Vec<Element<'a, Message>> {
+    let scrim = super::header::dialog_scrim(tokens);
+    vec![
+        iced::widget::Stack::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(Signex::dismiss_layer_tinted(on_dismiss, scrim))
+            .push(centred(card))
+            .boxed(),
+    ]
+}
+
+fn wrap_dialog<'a>(
+    app: &Signex,
+    modal: crate::app::state::ModalId,
+    body: Element<'a, Message>,
+    desired: (f32, f32),
+) -> Element<'a, Message> {
+    let offset = app
+        .ui_state
+        .modal_offsets
+        .get(&modal)
+        .copied()
+        .unwrap_or_default();
+    let window = app.ui_state.window_size;
+    let scrim = super::header::dialog_scrim(&app.document_view.panel_ctx.tokens);
+    wrap_modal_scrim(body, offset, window, fit_modal_size(window, desired), scrim)
+}
+
+fn wrap_centred_dialog<'a>(
+    app: &Signex,
+    body: Element<'a, Message>,
+    desired: (f32, f32),
+) -> Element<'a, Message> {
+    let window = app.ui_state.window_size;
+    let scrim = super::header::dialog_scrim(&app.document_view.panel_ctx.tokens);
+    wrap_modal_scrim(
+        body,
+        (0.0, 0.0),
+        window,
+        fit_modal_size(window, desired),
+        scrim,
+    )
+}
+
+fn dialog_width(
+    app: &Signex,
+    modal: super::super::super::state::ModalId,
+    size: (f32, f32),
+) -> Length {
+    if app.modal_detached(modal) {
+        Length::Fill
+    } else {
+        Length::Fixed(modal_card_width(app.ui_state.window_size, size.0))
+    }
+}
+
+fn modal_header<'a>(
+    app: &Signex,
+    header_content: Element<'a, Message>,
+    modal: super::super::super::state::ModalId,
+) -> Element<'a, Message> {
+    if app.modal_detached(modal) {
+        os_title_bar_slot()
+    } else {
+        draggable_header(header_content, modal, app.interaction_state.last_mouse_pos)
     }
 }
 

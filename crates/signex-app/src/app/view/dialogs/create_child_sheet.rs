@@ -30,29 +30,17 @@ impl Signex {
     /// window: Esc is Later; Enter is Create for a new file and nothing when
     /// the typed name exists, so picking another name stays the safe default.
     pub(crate) fn create_child_sheet_keys(&self) -> Option<crate::kit::modal::ModalKeys<Message>> {
-        let confirm = self.ui_state.create_child_sheet_confirm.as_ref()?;
-        let modal = crate::app::state::ModalId::CreateChildSheet;
-        let later = msg(ProjectMsg::CreateChildSheetAnswered { create: false });
-        let mut keys = self.kit_dialog_keys("create-child-sheet", modal, later)?;
-        keys.enter =
-            (!confirm.exists).then(|| msg(ProjectMsg::CreateChildSheetAnswered { create: true }));
-        Some(keys)
+        create_child_sheet_keys(self)
     }
 
     pub(in crate::app::view) fn view_create_child_sheet_confirm(&self) -> Element<'_, Message> {
-        let Some((spec, body)) = self.create_child_sheet_parts() else {
-            return container(Space::new()).boxed();
-        };
-        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_create_child_sheet_confirm(self)
     }
 
     /// The dialog body: the card in the main window, or the content of its
     /// own window (no title bar; the native one has the title).
     pub(in crate::app::view) fn view_create_child_sheet_body(&self) -> Element<'_, Message> {
-        let Some((spec, body)) = self.create_child_sheet_parts() else {
-            return container(Space::new()).boxed();
-        };
-        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_create_child_sheet_body(self)
     }
 
     /// The dialog's spec (title, size, drag, footer) and its body; `None`
@@ -63,70 +51,7 @@ impl Signex {
         crate::kit::modal::ModalSpec<'_, Message>,
         Element<'_, Message>,
     )> {
-        let confirm = self.ui_state.create_child_sheet_confirm.as_ref()?;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let later = msg(ProjectMsg::CreateChildSheetAnswered { create: false });
-        let modal = crate::app::state::ModalId::CreateChildSheet;
-
-        let question = text(t!(
-            i18n,
-            ids::DIALOG_CREATE_CHILD_SHEET_QUESTION,
-            "name" => confirm.name.as_str()
-        ))
-        .size(TS.body)
-        .color(crate::styles::tokens::resolve(tokens).ink3)
-        .boxed();
-        let intro = crate::styles::dialog_intro_with(
-            crate::styles::DialogIcon::NewSheet,
-            t!(
-                i18n,
-                ids::DIALOG_CREATE_CHILD_SHEET_INTRO,
-                "name" => confirm.name.as_str()
-            )
-            .into_string(),
-            Some(question),
-            tokens,
-        );
-
-        let mut body = column![intro, self.create_child_sheet_file_row(confirm)].spacing(SP.m);
-        if let Some(error) = &confirm.error {
-            body = body.push(callout(CalloutTone::Error, error.localized(i18n), tokens));
-        }
-        if let Some(warning) = &confirm.reuse_warning {
-            body = body.push(callout(CalloutTone::Warn, warning.localized(i18n), tokens));
-        }
-        if confirm.error.is_none() && !confirm.exists {
-            body = body.push(dialog_caption(
-                t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_FILE_NOTE),
-                tokens,
-            ));
-        }
-
-        let hint = t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT);
-        let mut spec = self.kit_dialog_spec(
-            "create-child-sheet",
-            modal,
-            t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_TITLE).into(),
-            later.clone(),
-            super::sizes::CREATE_CHILD_SHEET,
-        );
-        spec.actions = footer_buttons(confirm, later, i18n);
-        // Three buttons and the hint do not share one line at the design
-        // width (mockup row 27): the hint goes above the buttons.
-        if confirm.exists {
-            body = body.push(
-                container(dialog_caption(hint, tokens))
-                    .padding(iced::Padding {
-                        bottom: SP.m,
-                        ..iced::Padding::ZERO
-                    })
-                    .boxed(),
-            );
-        } else {
-            spec = spec.hint(hint.into());
-        }
-        Some((spec, dialog_body(body)))
+        create_child_sheet_parts(self)
     }
 
     /// The "File" label with the folder the path is relative to on the
@@ -136,18 +61,120 @@ impl Signex {
         &'a self,
         confirm: &'a CreateChildSheetConfirmState,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let parent_dir = confirm.parent.parent().unwrap_or(std::path::Path::new(""));
-        let full_folder = parent_dir.display().to_string();
-        let fold = crate::app::state::project_case::fold_of(
-            self.document_state.document_project(&confirm.parent),
+        create_child_sheet_file_row(self, confirm)
+    }
+}
+
+fn create_child_sheet_keys(app: &Signex) -> Option<crate::kit::modal::ModalKeys<Message>> {
+    let confirm = app.ui_state.create_child_sheet_confirm.as_ref()?;
+    let modal = crate::app::state::ModalId::CreateChildSheet;
+    let later = msg(ProjectMsg::CreateChildSheetAnswered { create: false });
+    let mut keys = app.kit_dialog_keys("create-child-sheet", modal, later)?;
+    keys.enter =
+        (!confirm.exists).then(|| msg(ProjectMsg::CreateChildSheetAnswered { create: true }));
+    Some(keys)
+}
+
+fn view_create_child_sheet_confirm(app: &Signex) -> Element<'_, Message> {
+    let Some((spec, body)) = app.create_child_sheet_parts() else {
+        return container(Space::new()).boxed();
+    };
+    crate::kit::modal::modal(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn view_create_child_sheet_body(app: &Signex) -> Element<'_, Message> {
+    let Some((spec, body)) = app.create_child_sheet_parts() else {
+        return container(Space::new()).boxed();
+    };
+    crate::kit::modal::modal_card(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn create_child_sheet_parts(
+    app: &Signex,
+) -> Option<(
+    crate::kit::modal::ModalSpec<'_, Message>,
+    Element<'_, Message>,
+)> {
+    let confirm = app.ui_state.create_child_sheet_confirm.as_ref()?;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let later = msg(ProjectMsg::CreateChildSheetAnswered { create: false });
+    let modal = crate::app::state::ModalId::CreateChildSheet;
+
+    let question = text(t!(
+        i18n,
+        ids::DIALOG_CREATE_CHILD_SHEET_QUESTION,
+        "name" => confirm.name.as_str()
+    ))
+    .size(TS.body)
+    .color(crate::styles::tokens::resolve(tokens).ink3)
+    .boxed();
+    let intro = crate::styles::dialog_intro_with(
+        crate::styles::DialogIcon::NewSheet,
+        t!(
+            i18n,
+            ids::DIALOG_CREATE_CHILD_SHEET_INTRO,
+            "name" => confirm.name.as_str()
+        )
+        .into_string(),
+        Some(question),
+        tokens,
+    );
+
+    let mut body = column![intro, app.create_child_sheet_file_row(confirm)].spacing(SP.m);
+    if let Some(error) = &confirm.error {
+        body = body.push(callout(CalloutTone::Error, error.localized(i18n), tokens));
+    }
+    if let Some(warning) = &confirm.reuse_warning {
+        body = body.push(callout(CalloutTone::Warn, warning.localized(i18n), tokens));
+    }
+    if confirm.error.is_none() && !confirm.exists {
+        body = body.push(dialog_caption(
+            t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_FILE_NOTE),
+            tokens,
+        ));
+    }
+
+    let hint = t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT);
+    let mut spec = app.kit_dialog_spec(
+        "create-child-sheet",
+        modal,
+        t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_TITLE).into(),
+        later.clone(),
+        super::sizes::CREATE_CHILD_SHEET,
+    );
+    spec.actions = footer_buttons(confirm, later, i18n);
+    // Three buttons and the hint do not share one line at the design
+    // width (mockup row 27): the hint goes above the buttons.
+    if confirm.exists {
+        body = body.push(
+            container(dialog_caption(hint, tokens))
+                .padding(iced::Padding {
+                    bottom: SP.m,
+                    ..iced::Padding::ZERO
+                })
+                .boxed(),
         );
-        let folder = match crate::app::handlers::canvas::relative_within(
-            &confirm.project_dir,
-            parent_dir,
-            fold,
-        ) {
+    } else {
+        spec = spec.hint(hint.into());
+    }
+    Some((spec, dialog_body(body)))
+}
+
+fn create_child_sheet_file_row<'a>(
+    app: &'a Signex,
+    confirm: &'a CreateChildSheetConfirmState,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let parent_dir = confirm.parent.parent().unwrap_or(std::path::Path::new(""));
+    let full_folder = parent_dir.display().to_string();
+    let fold = crate::app::state::project_case::fold_of(
+        app.document_state.document_project(&confirm.parent),
+    );
+    let folder =
+        match crate::app::handlers::canvas::relative_within(&confirm.project_dir, parent_dir, fold)
+        {
             Some(rel) if rel.as_os_str().is_empty() => {
                 t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_RELATIVE_TO_PROJECT)
             }
@@ -162,48 +189,47 @@ impl Signex {
                 "folder" => full_folder.clone()
             ),
         };
-        let label_line = row![
-            dialog_field_label(t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_FILE_LABEL), tokens),
-            Space::new().width(Length::Fill),
-            signex_widgets::tooltip(
-                dialog_caption(folder, tokens),
-                text(UserText::new(full_folder)).size(TS.caption),
-                iced::widget::tooltip::Position::Bottom,
+    let label_line = row![
+        dialog_field_label(t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_FILE_LABEL), tokens),
+        Space::new().width(Length::Fill),
+        signex_widgets::tooltip(
+            dialog_caption(folder, tokens),
+            text(UserText::new(full_folder)).size(TS.caption),
+            iced::widget::tooltip::Position::Bottom,
+        ),
+    ]
+    .align_y(iced::Alignment::Center);
+
+    let mut field = text_input(
+        t!(i18n, ids::PLACEHOLDER_CHILD_SHEET_PATH),
+        &confirm.path_text,
+    )
+    .style(crate::panels::form_look::text_input_style)
+    .on_input(|t| msg(ProjectMsg::CreateChildSheetPathChanged(t)))
+    .font(super::graphite::mono())
+    .padding(crate::kit::view_faces::path_field_pad())
+    .size(TS.label)
+    .width(Length::Fill);
+    // A name that exists: Enter does nothing and focus stays here, so
+    // the user picks another name or chooses "Use existing file".
+    if !confirm.exists {
+        field = field.on_submit(msg(ProjectMsg::CreateChildSheetAnswered { create: true }));
+    }
+    column![
+        label_line,
+        row![
+            field,
+            dialog_button(
+                t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_BROWSE),
+                DialogButtonKind::Secondary,
+                Some(msg(ProjectMsg::CreateChildSheetBrowse)),
+                tokens,
             ),
         ]
-        .align_y(iced::Alignment::Center);
-
-        let mut field = text_input(
-            t!(i18n, ids::PLACEHOLDER_CHILD_SHEET_PATH),
-            &confirm.path_text,
-        )
-        .style(crate::panels::form_look::text_input_style)
-        .on_input(|t| msg(ProjectMsg::CreateChildSheetPathChanged(t)))
-        .font(super::graphite::mono())
-        .padding(crate::kit::view_faces::path_field_pad())
-        .size(TS.label)
-        .width(Length::Fill);
-        // A name that exists: Enter does nothing and focus stays here, so
-        // the user picks another name or chooses "Use existing file".
-        if !confirm.exists {
-            field = field.on_submit(msg(ProjectMsg::CreateChildSheetAnswered { create: true }));
-        }
-        column![
-            label_line,
-            row![
-                field,
-                dialog_button(
-                    t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_BROWSE),
-                    DialogButtonKind::Secondary,
-                    Some(msg(ProjectMsg::CreateChildSheetBrowse)),
-                    tokens,
-                ),
-            ]
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center),
-        ]
-        .boxed()
-    }
+        .spacing(SP.m)
+        .align_y(iced::Alignment::Center),
+    ]
+    .boxed()
 }
 
 /// Later, then "Use existing file" when the typed name exists, then Create

@@ -71,14 +71,7 @@ impl Signex {
         end: Point,
         rule: CornerRule,
     ) -> (Point, bool) {
-        let segments = rule.legs(start, end);
-        let style = inherited_style(
-            self.wire_placement_style(),
-            self.interaction_state.wire_start_style,
-        );
-        let commands = wire_commands(&segments, style);
-        let changed = !commands.is_empty() && self.apply_engine_commands(commands, false, false);
-        (segments.last().map(|s| s.1).unwrap_or(end), changed)
+        place_wire_at(self, start, end, rule)
     }
 
     /// Place one straight wire from `start` to `end` as typed in the Tab
@@ -86,39 +79,20 @@ impl Signex {
     /// whose ends meet (the same 1 µm point, `signex_net::pt_key`) is not
     /// placed.
     pub(crate) fn place_wire_segment(&mut self, start: Point, end: Point) -> bool {
-        if signex_net::pt_key(&start) == signex_net::pt_key(&end) {
-            return false;
-        }
-        // Inside a route the typed wire takes the route's start style.
-        let start_style = if self.interaction_state.wire_drawing {
-            self.interaction_state.wire_start_style
-        } else {
-            self.wire_style_at(start)
-        };
-        let style = inherited_style(self.wire_placement_style(), start_style);
-        let commands = wire_commands(&[(start, end)], style);
-        self.apply_engine_commands(commands, false, false)
+        place_wire_segment(self, start, end)
     }
 
     /// Width and colour of the wire at `at`: one ending there, else the one
     /// whose body it is on, picked as `signex_net::wire_at_point` picks the
     /// wire a label joins. `None` on no wire.
     pub(crate) fn wire_style_at(&self, at: Point) -> Option<WireStyle> {
-        let sheet = self.document_state.edit_engine()?.document();
-        let id = signex_net::wire_at_point(sheet, &at)?;
-        let wire = sheet.wires.iter().find(|w| w.uuid == id)?;
-        Some((wire.stroke_width, wire.color))
+        wire_style_at(self, at)
     }
 
     /// The width and colour the next wire is placed with: what the Tab form
     /// of the Wire tool holds, else the default width and no colour.
     pub(crate) fn wire_placement_style(&self) -> (f64, Option<signex_types::theme::Color>) {
-        match &self.document_view.panel_ctx.pre_placement {
-            Some(pp) if pp.kind == crate::panels::PrePlacementKind::Wire => {
-                (pp.wire_width.stroke_mm(), pp.wire_color)
-            }
-            _ => DEFAULT_WIRE_STYLE,
-        }
+        wire_placement_style(self)
     }
 
     /// [`Self::place_wire_at`] for a bus.
@@ -128,35 +102,85 @@ impl Signex {
         end: Point,
         rule: CornerRule,
     ) -> (Point, bool) {
-        let segments = rule.legs(start, end);
-        let commands = bus_commands(&segments);
-        let changed = !commands.is_empty() && self.apply_engine_commands(commands, false, false);
-        (segments.last().map(|s| s.1).unwrap_or(end), changed)
+        place_bus_at(self, start, end, rule)
     }
 
     /// Place a bus entry of `size` at `at`. Its bus end snaps onto the
     /// nearest bus within one grid step; off a bus it lands on `at`.
     pub(crate) fn place_bus_entry_at(&mut self, at: Point, size: (f64, f64)) -> bool {
-        let position = self
-            .document_state
-            .edit_engine()
-            .and_then(|engine| {
-                signex_types::schematic::snap_to_bus(
-                    &engine.document().buses,
-                    at,
-                    crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm),
-                )
-            })
-            .unwrap_or(at);
-        let bus_entry = BusEntry {
-            uuid: uuid::Uuid::now_v7(),
-            position,
-            size,
-        };
-        self.apply_engine_command(
-            signex_engine::Command::PlaceBusEntry { bus_entry },
-            false,
-            false,
-        )
+        place_bus_entry_at(self, at, size)
     }
+}
+
+fn place_wire_at(app: &mut Signex, start: Point, end: Point, rule: CornerRule) -> (Point, bool) {
+    let segments = rule.legs(start, end);
+    let style = inherited_style(
+        app.wire_placement_style(),
+        app.interaction_state.wire_start_style,
+    );
+    let commands = wire_commands(&segments, style);
+    let changed = !commands.is_empty() && app.apply_engine_commands(commands, false, false);
+    (segments.last().map(|s| s.1).unwrap_or(end), changed)
+}
+
+fn place_wire_segment(app: &mut Signex, start: Point, end: Point) -> bool {
+    if signex_net::pt_key(&start) == signex_net::pt_key(&end) {
+        return false;
+    }
+    // Inside a route the typed wire takes the route's start style.
+    let start_style = if app.interaction_state.wire_drawing {
+        app.interaction_state.wire_start_style
+    } else {
+        app.wire_style_at(start)
+    };
+    let style = inherited_style(app.wire_placement_style(), start_style);
+    let commands = wire_commands(&[(start, end)], style);
+    app.apply_engine_commands(commands, false, false)
+}
+
+fn wire_style_at(app: &Signex, at: Point) -> Option<WireStyle> {
+    let sheet = app.document_state.edit_engine()?.document();
+    let id = signex_net::wire_at_point(sheet, &at)?;
+    let wire = sheet.wires.iter().find(|w| w.uuid == id)?;
+    Some((wire.stroke_width, wire.color))
+}
+
+fn wire_placement_style(app: &Signex) -> (f64, Option<signex_types::theme::Color>) {
+    match &app.document_view.panel_ctx.pre_placement {
+        Some(pp) if pp.kind == crate::panels::PrePlacementKind::Wire => {
+            (pp.wire_width.stroke_mm(), pp.wire_color)
+        }
+        _ => DEFAULT_WIRE_STYLE,
+    }
+}
+
+fn place_bus_at(app: &mut Signex, start: Point, end: Point, rule: CornerRule) -> (Point, bool) {
+    let segments = rule.legs(start, end);
+    let commands = bus_commands(&segments);
+    let changed = !commands.is_empty() && app.apply_engine_commands(commands, false, false);
+    (segments.last().map(|s| s.1).unwrap_or(end), changed)
+}
+
+fn place_bus_entry_at(app: &mut Signex, at: Point, size: (f64, f64)) -> bool {
+    let position = app
+        .document_state
+        .edit_engine()
+        .and_then(|engine| {
+            signex_types::schematic::snap_to_bus(
+                &engine.document().buses,
+                at,
+                crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm),
+            )
+        })
+        .unwrap_or(at);
+    let bus_entry = BusEntry {
+        uuid: uuid::Uuid::now_v7(),
+        position,
+        size,
+    };
+    app.apply_engine_command(
+        signex_engine::Command::PlaceBusEntry { bus_entry },
+        false,
+        false,
+    )
 }

@@ -59,101 +59,109 @@ fn number(value: f64) -> String {
 
 impl Signex {
     pub(in crate::app::view) fn view_diff_pair_classes_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_diff_pair_classes_card(), SIZE)
+        view_diff_pair_classes_dialog(self)
     }
 
     fn view_diff_pair_classes_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.diff_pair_classes.as_deref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let cancel = Some(dpc(DiffPairClassesMsg::CancelRequested));
-        let pairs = state.members.len() as u32;
-        // The title bar's X and Esc are Cancel; the dialog claims no Enter.
-        let spec = self
-            .kit_sized_spec(
-                "diff-pair-classes",
-                t!(i18n, ids::DIALOG_DPC_TITLE).into(),
-                dpc(DiffPairClassesMsg::CancelRequested),
-                SIZE,
-            )
-            .subtitle(
-                t!(
-                    i18n,
-                    ids::DIALOG_DPC_SUBTITLE,
-                    "project" => state.project_name.as_str(),
-                    "classes" => state.classes.len() as u32,
-                    "pairs" => pairs
-                )
-                .into(),
-            );
-        let divider = crate::kit::divider::vertical(tokens);
-        let body = row![
-            class_list(state, i18n, tokens),
-            divider,
-            scrollable(container(class_form(state, i18n, tokens)).padding([SP.l, SP.xl]))
-                .height(Length::Fill)
-                .width(Length::Fill),
-        ]
-        .height(Length::Fill);
-        let mut extras: Vec<Element<'_, Message>> = vec![
-            text(t!(i18n, ids::DIALOG_DPC_FOOTER))
-                .size(TS.caption)
-                .color(ti(tokens.text_secondary))
-                .boxed(),
-        ];
-        if let Some(problem) = state.problem {
-            let id = match problem {
-                PairClassProblem::BlankName => ids::DIALOG_DPC_BLANK_NAME,
-                PairClassProblem::DuplicateName => ids::DIALOG_DPC_DUPLICATE_NAME,
-            };
-            extras.push(
-                text(t!(i18n, id))
-                    .size(TS.caption)
-                    .color(ti(tokens.error))
-                    .boxed(),
-            );
-        }
-        let is_locked = self
-            .document_state
-            .project_by_id(state.project)
-            .is_some_and(|project| project.data.has_unreadable_schematic_design());
-        if is_locked {
-            extras.push(
-                text(t!(i18n, ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE))
-                    .size(TS.caption)
-                    .color(ti(tokens.warning))
-                    .boxed(),
-            );
-        }
-        let action = |kind, label: signex_i18n::Localized, on_press| FooterAction {
-            kind,
-            label: label.into(),
-            on_press,
-            icon: None,
-        };
-        let actions = vec![
-            action(FooterKind::Cancel, t!(i18n, ids::DIALOG_DPC_CANCEL), cancel),
-            action(
-                FooterKind::Primary,
-                t!(i18n, ids::DIALOG_DPC_OK),
-                (!is_locked).then(|| dpc(DiffPairClassesMsg::OkRequested)),
-            ),
-        ];
-        // The caption, a refused OK and the locked-design warning are the
-        // footer's left notes.
-        let notes = Row::<Element<'_, Message>>::with_children(extras)
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center);
-        let spec = spec.footer_element(crate::kit::dialog_footer_with(
-            tokens,
-            actions,
-            Some(notes.boxed()),
-            None,
-        ));
-        crate::kit::modal_card(tokens, spec, body.boxed(), None)
+        view_diff_pair_classes_card(self)
     }
+}
+
+fn view_diff_pair_classes_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_diff_pair_classes_card(), SIZE)
+}
+
+fn view_diff_pair_classes_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.diff_pair_classes.as_deref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let cancel = Some(dpc(DiffPairClassesMsg::CancelRequested));
+    let pairs = state.members.len() as u32;
+    // The title bar's X and Esc are Cancel; the dialog claims no Enter.
+    let spec = app
+        .kit_sized_spec(
+            "diff-pair-classes",
+            t!(i18n, ids::DIALOG_DPC_TITLE).into(),
+            dpc(DiffPairClassesMsg::CancelRequested),
+            SIZE,
+        )
+        .subtitle(
+            t!(
+                i18n,
+                ids::DIALOG_DPC_SUBTITLE,
+                "project" => state.project_name.as_str(),
+                "classes" => state.classes.len() as u32,
+                "pairs" => pairs
+            )
+            .into(),
+        );
+    let divider = crate::kit::divider::vertical(tokens);
+    let body = row![
+        class_list(state, i18n, tokens),
+        divider,
+        scrollable(container(class_form(state, i18n, tokens)).padding([SP.l, SP.xl]))
+            .height(Length::Fill)
+            .width(Length::Fill),
+    ]
+    .height(Length::Fill);
+    let mut extras: Vec<Element<'_, Message>> = vec![
+        text(t!(i18n, ids::DIALOG_DPC_FOOTER))
+            .size(TS.caption)
+            .color(ti(tokens.text_secondary))
+            .boxed(),
+    ];
+    if let Some(problem) = state.problem {
+        let id = match problem {
+            PairClassProblem::BlankName => ids::DIALOG_DPC_BLANK_NAME,
+            PairClassProblem::DuplicateName => ids::DIALOG_DPC_DUPLICATE_NAME,
+        };
+        extras.push(
+            text(t!(i18n, id))
+                .size(TS.caption)
+                .color(ti(tokens.error))
+                .boxed(),
+        );
+    }
+    let is_locked = app
+        .document_state
+        .project_by_id(state.project)
+        .is_some_and(|project| project.data.has_unreadable_schematic_design());
+    if is_locked {
+        extras.push(
+            text(t!(i18n, ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE))
+                .size(TS.caption)
+                .color(ti(tokens.warning))
+                .boxed(),
+        );
+    }
+    let action = |kind, label: signex_i18n::Localized, on_press| FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+        icon: None,
+    };
+    let actions = vec![
+        action(FooterKind::Cancel, t!(i18n, ids::DIALOG_DPC_CANCEL), cancel),
+        action(
+            FooterKind::Primary,
+            t!(i18n, ids::DIALOG_DPC_OK),
+            (!is_locked).then(|| dpc(DiffPairClassesMsg::OkRequested)),
+        ),
+    ];
+    // The caption, a refused OK and the locked-design warning are the
+    // footer's left notes.
+    let notes = Row::<Element<'_, Message>>::with_children(extras)
+        .spacing(SP.m)
+        .align_y(iced::Alignment::Center);
+    let spec = spec.footer_element(crate::kit::dialog_footer_with(
+        tokens,
+        actions,
+        Some(notes.boxed()),
+        None,
+    ));
+    crate::kit::modal_card(tokens, spec, body.boxed(), None)
 }
 
 /// The left column: one row per class with its pair count and menu, New

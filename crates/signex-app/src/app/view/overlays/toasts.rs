@@ -36,42 +36,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        if self.ui_state.main_window_id != Some(window_id) {
-            return None;
-        }
-        let shown = self.ui_state.toasts.shown();
-        if shown.is_empty() {
-            return None;
-        }
-        // Placed against the canvas of the size it is laid out at, as the
-        // zoom pill is: `window_size` only moves on a resize event.
-        let layer = iced::widget::responsive(move |size: iced::Size| {
-            let canvas = self.toast_canvas(window_id, size);
-            let (width, lift) = self.toast_place(window_id, canvas);
-            let cards = shown.iter().fold(
-                Column::<Element<'_, Message>>::new()
-                    .spacing(SP.s)
-                    .align_x(iced::alignment::Horizontal::Center),
-                |stack, toast| {
-                    let card =
-                        container(self.shell_toast(toast, width)).id(toast_card_id(toast.id));
-                    stack.push(scroll_guard(card.boxed()))
-                },
-            );
-            container(cards)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .padding(Padding {
-                    top: canvas.y.max(0.0),
-                    right: (size.width - canvas.x - canvas.width).max(0.0),
-                    bottom: (size.height - canvas.y - canvas.height).max(0.0) + lift + EDGE_GAP,
-                    left: canvas.x.max(0.0),
-                })
-                .align_x(iced::alignment::Horizontal::Center)
-                .align_y(iced::alignment::Vertical::Bottom)
-                .boxed()
-        });
-        Some(layer.boxed())
+        shell_toasts_overlay(self, window_id)
     }
 
     /// The part of the canvas, laid out at `size`, the toasts sit at the
@@ -83,11 +48,7 @@ impl Signex {
         window_id: iced::window::Id,
         size: iced::Size,
     ) -> iced::Rectangle {
-        let canvas = self.canvas_bounds_sized(None, (size.width, size.height));
-        match self.view_orientation(window_id) {
-            Some(orientation) => self.cluster_canvas(window_id, orientation, canvas),
-            None => canvas,
-        }
+        toast_canvas(self, window_id, size)
     }
 
     /// The widest a toast may be on `canvas`: centred, it keeps the edge gap
@@ -103,35 +64,7 @@ impl Signex {
         window_id: iced::window::Id,
         canvas: iced::Rectangle,
     ) -> (f32, f32) {
-        let centre = canvas.center_x();
-        let across = (2.0 * (canvas.width / 2.0 - EDGE_GAP)).clamp(0.0, MAX_WIDTH);
-        let Some(orientation) = self.view_orientation(window_id) else {
-            return (across, 0.0);
-        };
-        let tile = orientation
-            .tile_shown()
-            .then(|| tile_size_of(orientation, &self.ui_state.i18n));
-        let rects = cluster_rects(canvas, tile);
-        let left = rects.tile.map_or(canvas.x, |tile| tile.x + tile.width);
-        let half = (centre - left).min(rects.home.x - centre) - EDGE_GAP;
-        let beside = (2.0 * half).clamp(0.0, MAX_WIDTH);
-        let link = t!(self.ui_state.i18n, ids::OVERLAY_TOAST_CHANGE).into_string();
-        let undo = t!(self.ui_state.i18n, ids::OVERLAY_TOAST_UNDO).into_string();
-        let shows_undo = self
-            .ui_state
-            .toasts
-            .shown()
-            .iter()
-            .any(|t| t.undo.is_some());
-        if beside >= narrowest_done_toast(&link, shows_undo.then_some(undo.as_str())) {
-            return (beside, 0.0);
-        }
-        let top = [Some(rects.pill), Some(rects.home), rects.tile]
-            .into_iter()
-            .flatten()
-            .map(|rect| rect.y)
-            .fold(canvas.y + canvas.height, f32::min);
-        (across, canvas.y + canvas.height - top)
+        toast_place(self, window_id, canvas)
     }
 
     /// One toast, at most `width` wide: the check, what was done, its
@@ -139,24 +72,101 @@ impl Signex {
     /// greyed once its step is no longer the newest. A long text wraps, so
     /// the link and the Undo stay on the card.
     fn shell_toast(&self, toast: &ShellToast, width: f32) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let toast_msg = |msg| Message::Ui(UiMsg::Toast(msg));
-        let mut card = ToastCard::new(ToastTone::Done, toast.text.localized(i18n));
-        if toast.opens.is_some() {
-            card = card.link(ToastLink {
-                label: t!(i18n, ids::OVERLAY_TOAST_CHANGE),
-                tip: t!(i18n, ids::OVERLAY_TOAST_CHANGE_TIP),
-                on_press: toast_msg(ToastMsg::LinkPressed(toast.id)),
-            });
-        }
-        if let Some(undo) = toast.undo.as_ref() {
-            let live = self.toast_undo_is_live(Some(undo));
-            card = card.action(ToastAction {
-                label: t!(i18n, ids::OVERLAY_TOAST_UNDO),
-                on_press: live.then(|| toast_msg(ToastMsg::UndoPressed(toast.id))),
-            });
-        }
-        card.wrapped_at(width).view(tokens)
+        shell_toast(self, toast, width)
     }
+}
+
+fn shell_toasts_overlay(app: &Signex, window_id: iced::window::Id) -> Option<Element<'_, Message>> {
+    if app.ui_state.main_window_id != Some(window_id) {
+        return None;
+    }
+    let shown = app.ui_state.toasts.shown();
+    if shown.is_empty() {
+        return None;
+    }
+    // Placed against the canvas of the size it is laid out at, as the
+    // zoom pill is: `window_size` only moves on a resize event.
+    let layer = iced::widget::responsive(move |size: iced::Size| {
+        let canvas = app.toast_canvas(window_id, size);
+        let (width, lift) = app.toast_place(window_id, canvas);
+        let cards = shown.iter().fold(
+            Column::<Element<'_, Message>>::new()
+                .spacing(SP.s)
+                .align_x(iced::alignment::Horizontal::Center),
+            |stack, toast| {
+                let card = container(app.shell_toast(toast, width)).id(toast_card_id(toast.id));
+                stack.push(scroll_guard(card.boxed()))
+            },
+        );
+        container(cards)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(Padding {
+                top: canvas.y.max(0.0),
+                right: (size.width - canvas.x - canvas.width).max(0.0),
+                bottom: (size.height - canvas.y - canvas.height).max(0.0) + lift + EDGE_GAP,
+                left: canvas.x.max(0.0),
+            })
+            .align_x(iced::alignment::Horizontal::Center)
+            .align_y(iced::alignment::Vertical::Bottom)
+            .boxed()
+    });
+    Some(layer.boxed())
+}
+
+fn toast_canvas(app: &Signex, window_id: iced::window::Id, size: iced::Size) -> iced::Rectangle {
+    let canvas = app.canvas_bounds_sized(None, (size.width, size.height));
+    match app.view_orientation(window_id) {
+        Some(orientation) => app.cluster_canvas(window_id, orientation, canvas),
+        None => canvas,
+    }
+}
+
+fn toast_place(app: &Signex, window_id: iced::window::Id, canvas: iced::Rectangle) -> (f32, f32) {
+    let centre = canvas.center_x();
+    let across = (2.0 * (canvas.width / 2.0 - EDGE_GAP)).clamp(0.0, MAX_WIDTH);
+    let Some(orientation) = app.view_orientation(window_id) else {
+        return (across, 0.0);
+    };
+    let tile = orientation
+        .tile_shown()
+        .then(|| tile_size_of(orientation, &app.ui_state.i18n));
+    let rects = cluster_rects(canvas, tile);
+    let left = rects.tile.map_or(canvas.x, |tile| tile.x + tile.width);
+    let half = (centre - left).min(rects.home.x - centre) - EDGE_GAP;
+    let beside = (2.0 * half).clamp(0.0, MAX_WIDTH);
+    let link = t!(app.ui_state.i18n, ids::OVERLAY_TOAST_CHANGE).into_string();
+    let undo = t!(app.ui_state.i18n, ids::OVERLAY_TOAST_UNDO).into_string();
+    let shows_undo = app.ui_state.toasts.shown().iter().any(|t| t.undo.is_some());
+    if beside >= narrowest_done_toast(&link, shows_undo.then_some(undo.as_str())) {
+        return (beside, 0.0);
+    }
+    let top = [Some(rects.pill), Some(rects.home), rects.tile]
+        .into_iter()
+        .flatten()
+        .map(|rect| rect.y)
+        .fold(canvas.y + canvas.height, f32::min);
+    (across, canvas.y + canvas.height - top)
+}
+
+fn shell_toast<'app>(app: &'app Signex, toast: &ShellToast, width: f32) -> Element<'app, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let toast_msg = |msg| Message::Ui(UiMsg::Toast(msg));
+    let mut card = ToastCard::new(ToastTone::Done, toast.text.localized(i18n));
+    if toast.opens.is_some() {
+        card = card.link(ToastLink {
+            label: t!(i18n, ids::OVERLAY_TOAST_CHANGE),
+            tip: t!(i18n, ids::OVERLAY_TOAST_CHANGE_TIP),
+            on_press: toast_msg(ToastMsg::LinkPressed(toast.id)),
+        });
+    }
+    if let Some(undo) = toast.undo.as_ref() {
+        let live = app.toast_undo_is_live(Some(undo));
+        card = card.action(ToastAction {
+            label: t!(i18n, ids::OVERLAY_TOAST_UNDO),
+            on_press: live.then(|| toast_msg(ToastMsg::UndoPressed(toast.id))),
+        });
+    }
+    card.wrapped_at(width).view(tokens)
 }

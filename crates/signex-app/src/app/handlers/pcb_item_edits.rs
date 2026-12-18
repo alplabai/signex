@@ -66,21 +66,7 @@ impl Signex {
     /// palette: the lockable items selected on the board in view. Says why
     /// in Messages when there are none or the board refused.
     pub(crate) fn lock_pcb_selection(&mut self, locked: bool) {
-        let Some(path) = self.active_tab_path() else {
-            return;
-        };
-        let items = self
-            .with_pcb_selection(|state, _| lockable_items(state.selection()))
-            .unwrap_or_default();
-        if items.is_empty() {
-            let line = t!(self.ui_state.i18n, ids::PCB_PRIM_LOCK_NOTHING);
-            crate::diagnostics::log_info(line.into_string());
-            return;
-        }
-        if let Err(why) = self.set_items_locked(&path, &items, locked) {
-            self.refuse_item_edit(ids::PCB_PRIM_LOCK, why);
-        }
-        self.sync_pcb_board_summary();
+        lock_pcb_selection(self, locked)
     }
 
     /// Lock or unlock `items` ([`lock_targets`]) on the board at `path` as one
@@ -92,21 +78,7 @@ impl Signex {
         items: &[BoardItemId],
         locked: bool,
     ) -> Result<(), String> {
-        let board = self
-            .document_state
-            .pcb_board(path)
-            .ok_or_else(|| self.board_gone(ids::PCB_PRIM_LOCK))?;
-        let changes: Vec<(BoardItemId, bool)> = items
-            .iter()
-            .filter(|id| signex_engine::pcb::lock::is_locked(board, **id) != locked)
-            .map(|id| (*id, locked))
-            .collect();
-        if changes.is_empty() {
-            return Ok(());
-        }
-        let label = t!(self.ui_state.i18n, ids::PCB_PRIM_LOCK).into_string();
-        let command = BoardCommand::SetItemsLocked { items: changes };
-        self.run_board_step(path, vec![command], &label)
+        set_items_locked(self, path, items, locked)
     }
 
     /// Run a via edit on `vias` of the board at `path` as one step labelled
@@ -118,16 +90,7 @@ impl Signex {
         edit: ViaEdit,
         what: MessageId,
     ) -> Result<(), String> {
-        let board = self
-            .document_state
-            .pcb_board(path)
-            .ok_or_else(|| self.board_gone(what))?;
-        let command = via_edit_command(board, vias, edit).map_err(|r| r.to_string())?;
-        let Some(command) = command else {
-            return Ok(());
-        };
-        let label = t!(self.ui_state.i18n, what).into_string();
-        self.run_board_step(path, vec![command], &label)
+        edit_vias(self, path, vias, edit, what)
     }
 
     /// Run a pad edit on `pads` (footprint, pad) of the board at `path` as
@@ -139,34 +102,112 @@ impl Signex {
         edit: &PadEdit,
         what: MessageId,
     ) -> Result<(), String> {
-        let board = self
-            .document_state
-            .pcb_board(path)
-            .ok_or_else(|| self.board_gone(what))?;
-        let command = pad_edit_command(board, pads, edit).map_err(|r| r.to_string())?;
-        let Some(command) = command else {
-            return Ok(());
-        };
-        let label = t!(self.ui_state.i18n, what).into_string();
-        self.run_board_step(path, vec![command], &label)
+        edit_pads(self, path, pads, edit, what)
     }
 
     fn board_gone(&self, what: MessageId) -> String {
-        let name = t!(self.ui_state.i18n, what).into_string();
-        t!(self.ui_state.i18n, ids::PCB_PRIM_BOARD_GONE, "what" => name).into_string()
+        board_gone(self, what)
     }
 
     /// Say in Messages that `what` was not changed and why.
     pub(crate) fn refuse_item_edit(&self, what: MessageId, why: String) {
-        let name = t!(self.ui_state.i18n, what).into_string();
-        let line = t!(
-            self.ui_state.i18n,
-            ids::PCB_PRIM_REFUSED,
-            "what" => name,
-            "why" => why
-        );
-        crate::diagnostics::log_warning(line.into_string());
+        refuse_item_edit(self, what, why)
     }
+}
+
+fn lock_pcb_selection(app: &mut Signex, locked: bool) {
+    let Some(path) = app.active_tab_path() else {
+        return;
+    };
+    let items = app
+        .with_pcb_selection(|state, _| lockable_items(state.selection()))
+        .unwrap_or_default();
+    if items.is_empty() {
+        let line = t!(app.ui_state.i18n, ids::PCB_PRIM_LOCK_NOTHING);
+        crate::diagnostics::log_info(line.into_string());
+        return;
+    }
+    if let Err(why) = app.set_items_locked(&path, &items, locked) {
+        app.refuse_item_edit(ids::PCB_PRIM_LOCK, why);
+    }
+    app.sync_pcb_board_summary();
+}
+
+fn set_items_locked(
+    app: &mut Signex,
+    path: &Path,
+    items: &[BoardItemId],
+    locked: bool,
+) -> Result<(), String> {
+    let board = app
+        .document_state
+        .pcb_board(path)
+        .ok_or_else(|| app.board_gone(ids::PCB_PRIM_LOCK))?;
+    let changes: Vec<(BoardItemId, bool)> = items
+        .iter()
+        .filter(|id| signex_engine::pcb::lock::is_locked(board, **id) != locked)
+        .map(|id| (*id, locked))
+        .collect();
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let label = t!(app.ui_state.i18n, ids::PCB_PRIM_LOCK).into_string();
+    let command = BoardCommand::SetItemsLocked { items: changes };
+    app.run_board_step(path, vec![command], &label)
+}
+
+fn edit_vias(
+    app: &mut Signex,
+    path: &Path,
+    vias: &[Uuid],
+    edit: ViaEdit,
+    what: MessageId,
+) -> Result<(), String> {
+    let board = app
+        .document_state
+        .pcb_board(path)
+        .ok_or_else(|| app.board_gone(what))?;
+    let command = via_edit_command(board, vias, edit).map_err(|r| r.to_string())?;
+    let Some(command) = command else {
+        return Ok(());
+    };
+    let label = t!(app.ui_state.i18n, what).into_string();
+    app.run_board_step(path, vec![command], &label)
+}
+
+fn edit_pads(
+    app: &mut Signex,
+    path: &Path,
+    pads: &[(Uuid, Uuid)],
+    edit: &PadEdit,
+    what: MessageId,
+) -> Result<(), String> {
+    let board = app
+        .document_state
+        .pcb_board(path)
+        .ok_or_else(|| app.board_gone(what))?;
+    let command = pad_edit_command(board, pads, edit).map_err(|r| r.to_string())?;
+    let Some(command) = command else {
+        return Ok(());
+    };
+    let label = t!(app.ui_state.i18n, what).into_string();
+    app.run_board_step(path, vec![command], &label)
+}
+
+fn board_gone(app: &Signex, what: MessageId) -> String {
+    let name = t!(app.ui_state.i18n, what).into_string();
+    t!(app.ui_state.i18n, ids::PCB_PRIM_BOARD_GONE, "what" => name).into_string()
+}
+
+fn refuse_item_edit(app: &Signex, what: MessageId, why: String) {
+    let name = t!(app.ui_state.i18n, what).into_string();
+    let line = t!(
+        app.ui_state.i18n,
+        ids::PCB_PRIM_REFUSED,
+        "what" => name,
+        "why" => why
+    );
+    crate::diagnostics::log_warning(line.into_string());
 }
 
 #[cfg(test)]

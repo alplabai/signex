@@ -103,54 +103,62 @@ impl Signex {
         stores_rules: bool,
         theme_tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let i18n: &I18n = &self.ui_state.i18n;
-        let muted = crate::styles::ti(theme_tokens.text_secondary);
-        let has_project = self.document_state.active_document_project().is_some();
-        let unreadable = self.active_project_has_unreadable_rules();
-
-        let pill_ink = pill_colors(theme_tokens, PillTone::Neutral).1;
-        let source = container(
-            text(t!(i18n, source_label(stores_rules)))
-                .size(TS.caption)
-                .color(pill_ink),
-        )
-        .padding([SP.xs, SP.m])
-        .style(pill(theme_tokens, PillTone::Neutral));
-
-        let mut note: Column<Element<'a, Message>> = column![
-            text(t!(i18n, scope_note(has_project, stores_rules, unreadable)))
-                .size(TS.caption)
-                .color(muted)
-        ]
-        .spacing(SP.xs)
-        .width(Length::FillPortion(1));
-        // Editing the machine's rules while they are loading, or while the
-        // User Default file cannot be read or written: say so here, not only
-        // in the log.
-        if !stores_rules && let Some(issue) = self.machine_rules_issue() {
-            note = note.push(
-                text(issue.localized(i18n))
-                    .size(TS.caption)
-                    .color(tokens::danger(theme_tokens))
-                    .boxed(),
-            );
-        }
-
-        let chips = severity_chips(self.erc_dialog_severity_counts(), theme_tokens, i18n);
-
-        let line: Row<Element<'a, Message>> = Row::new()
-            .push(source.boxed())
-            .push(note.boxed())
-            .push(chips)
-            .spacing(SP.m)
-            .align_y(Alignment::Center);
-        column![
-            container(line).padding([SP.m, SP.xl]).width(Length::Fill),
-            crate::kit::divider::horizontal(theme_tokens)
-        ]
-        .width(Length::Fill)
-        .boxed()
+        view_erc_source_strip(self, stores_rules, theme_tokens)
     }
+}
+
+fn view_erc_source_strip<'a>(
+    app: &'a Signex,
+    stores_rules: bool,
+    theme_tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let i18n: &I18n = &app.ui_state.i18n;
+    let muted = crate::styles::ti(theme_tokens.text_secondary);
+    let has_project = app.document_state.active_document_project().is_some();
+    let unreadable = app.active_project_has_unreadable_rules();
+
+    let pill_ink = pill_colors(theme_tokens, PillTone::Neutral).1;
+    let source = container(
+        text(t!(i18n, source_label(stores_rules)))
+            .size(TS.caption)
+            .color(pill_ink),
+    )
+    .padding([SP.xs, SP.m])
+    .style(pill(theme_tokens, PillTone::Neutral));
+
+    let mut note: Column<Element<'a, Message>> = column![
+        text(t!(i18n, scope_note(has_project, stores_rules, unreadable)))
+            .size(TS.caption)
+            .color(muted)
+    ]
+    .spacing(SP.xs)
+    .width(Length::FillPortion(1));
+    // Editing the machine's rules while they are loading, or while the
+    // User Default file cannot be read or written: say so here, not only
+    // in the log.
+    if !stores_rules && let Some(issue) = app.machine_rules_issue() {
+        note = note.push(
+            text(issue.localized(i18n))
+                .size(TS.caption)
+                .color(tokens::danger(theme_tokens))
+                .boxed(),
+        );
+    }
+
+    let chips = severity_chips(app.erc_dialog_severity_counts(), theme_tokens, i18n);
+
+    let line: Row<Element<'a, Message>> = Row::new()
+        .push(source.boxed())
+        .push(note.boxed())
+        .push(chips)
+        .spacing(SP.m)
+        .align_y(Alignment::Center);
+    column![
+        container(line).padding([SP.m, SP.xl]).width(Length::Fill),
+        crate::kit::divider::horizontal(theme_tokens)
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 #[cfg(test)]

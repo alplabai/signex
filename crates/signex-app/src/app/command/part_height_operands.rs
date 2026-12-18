@@ -106,25 +106,27 @@ impl Signex {
     /// The models a waiting `query_part_heights` asked for landed: answer
     /// it from the board as it is now.
     pub(crate) fn handle_part_heights_read(&mut self, read: PartHeightsRead) -> Task<Message> {
-        let PartHeightsRead {
-            board,
-            models,
-            unread,
-            waiting,
-        } = read;
-        let target = board.clone();
-        self.finish_completed_command(waiting, &target, |app| {
-            match app.document_state.pcb_board(&board) {
-                Some(pcb) => {
-                    CommandOutcome::Answered(part_heights_json(&board, pcb, &models, &unread))
-                }
-                None => CommandOutcome::Disabled {
-                    reason: Translatable::new(ids::PART_HEIGHTS_NOT_OPEN)
-                        .arg("name", board.display().to_string()),
-                },
-            }
-        })
+        handle_part_heights_read(self, read)
     }
+}
+
+fn handle_part_heights_read(app: &mut Signex, read: PartHeightsRead) -> Task<Message> {
+    let PartHeightsRead {
+        board,
+        models,
+        unread,
+        waiting,
+    } = read;
+    let target = board.clone();
+    app.finish_completed_command(waiting, &target, |app| {
+        match app.document_state.pcb_board(&board) {
+            Some(pcb) => CommandOutcome::Answered(part_heights_json(&board, pcb, &models, &unread)),
+            None => CommandOutcome::Disabled {
+                reason: Translatable::new(ids::PART_HEIGHTS_NOT_OPEN)
+                    .arg("name", board.display().to_string()),
+            },
+        }
+    })
 }
 
 /// The answer: one entry per part, in board order, and the models that

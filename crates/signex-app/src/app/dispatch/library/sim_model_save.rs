@@ -78,41 +78,7 @@ impl Signex {
         base: Option<SimModel>,
         sim_ref: PrimitiveRef,
     ) -> anyhow::Result<ModelWrite> {
-        let name = sim.name.clone();
-        let Some(root) = self.model_root(sim_ref) else {
-            anyhow::bail!(
-                "the SPICE model \"{name}\" lives in a library that is not open, so the \
-                 component was not saved; open that library and save again"
-            );
-        };
-        if let Some(error) = self.read_only_write_error(&root) {
-            anyhow::bail!(
-                "the SPICE model \"{name}\" cannot be saved ({error:#}), so the component was \
-                 not saved"
-            );
-        }
-        if root == row_library {
-            return Ok(ModelWrite {
-                sim,
-                base,
-                library: None,
-                cascade_elsewhere: Some(self.cascade_elsewhere(&root, row_library)),
-            });
-        }
-        self.refuse_while_path_op(&root, "saved")?;
-        let Some(adapter) = self.library.set.get_shared(sim_ref.library_id) else {
-            anyhow::bail!(
-                "the SPICE model \"{name}\" lives in a library that is not mounted, so the \
-                 component was not saved"
-            );
-        };
-        let turn = self.library.writes.turn(&root);
-        Ok(ModelWrite {
-            sim,
-            base,
-            library: Some((adapter, turn)),
-            cascade_elsewhere: Some(self.cascade_elsewhere(&root, row_library)),
-        })
+        model_write_of(self, row_library, sim, base, sim_ref)
     }
 
     /// The cascade of a model saved in the library at `model_root` into the
@@ -125,45 +91,7 @@ impl Signex {
         model_root: &Path,
         row_library: &Path,
     ) -> OtherLibrariesCascade {
-        let roots: Vec<PathBuf> = self
-            .library
-            .open_libraries
-            .iter()
-            .map(|lib| lib.root.clone())
-            .filter(|root| {
-                root != model_root && root != row_library && !self.library.is_read_only(root)
-            })
-            .collect();
-        let turns: Vec<(PathBuf, Turn)> = roots
-            .into_iter()
-            .map(|root| {
-                let turn = self.library.writes.turn(&root);
-                (root, turn)
-            })
-            .collect();
-        let row_root = (row_library != model_root).then(|| row_library.to_path_buf());
-        let cascade = move |library: Uuid, model: &SimModel, row_own: &OwnRevisions| {
-            let mut others: Vec<OtherLibrary<'_>> = turns
-                .iter()
-                .map(|(root, turn)| OtherLibrary {
-                    root,
-                    own: Some(turn.own_revisions()),
-                    ready: Box::new(move || {
-                        turn.wait();
-                        true
-                    }),
-                })
-                .collect();
-            if let Some(root) = &row_root {
-                others.push(OtherLibrary {
-                    root,
-                    own: Some(row_own),
-                    ready: Box::new(|| true),
-                });
-            }
-            cascade_saved_model(library, model, &others)
-        };
-        Box::new(cascade)
+        cascade_elsewhere(self, model_root, row_library)
     }
 
     /// After `saved_by` saved the model `sim_ref` names: every other open
@@ -180,49 +108,7 @@ impl Signex {
         sim_ref: Option<PrimitiveRef>,
         elsewhere: &MovedRows,
     ) -> Task<Message> {
-        let Some(sim_ref) = sim_ref else {
-            return Task::none();
-        };
-        let bound: Vec<EditorAddress> = self
-            .document_state
-            .row_drafts
-            .iter()
-            .filter(|(a, draft)| *a != saved_by && draft.row.sim_ref == Some(sim_ref))
-            .map(|(a, _)| a.clone())
-            .collect();
-        let model_root = self.model_root(sim_ref);
-        let mut tasks = self.reread_model_of(&bound);
-        // Under Personal the save bumped the model, so its cascade moved
-        // every bound row of the model's library: a dirty editor of one takes
-        // the new pins. Under Team a row may not have moved, and a rebase of
-        // an unmoved row would warn falsely; its save is rebased by the
-        // write ledger instead.
-        let moved_all =
-            self.library.set.get(sim_ref.library_id).is_some_and(|a| {
-                a.manifest().workflow.mode == signex_library::WorkflowMode::Personal
-            });
-        let mut roots: Vec<std::path::PathBuf> =
-            bound.iter().map(|a| a.library_path.clone()).collect();
-        roots.sort();
-        roots.dedup();
-        for root in roots {
-            // A row the cascade moved is refreshed with its library below.
-            let moved = moved_in(elsewhere, &root);
-            let rows: Vec<RowId> = bound
-                .iter()
-                .filter(|a| a.library_path == root && !moved.contains(&a.row_id))
-                .map(|a| a.row_id)
-                .collect();
-            tasks.push(self.refresh_clean_editors(&root, &rows));
-            if moved_all && model_root.as_ref() == Some(&root) {
-                tasks.push(self.rebase_dirty_editors(&root, &rows));
-            }
-        }
-        if let Some(root) = model_root.filter(|root| *root != saved_by.library_path) {
-            tasks.push(self.refresh_library_task(&root, RefreshFollowUp::Nothing));
-        }
-        tasks.push(self.refresh_moved_elsewhere(saved_by, elsewhere));
-        Task::batch(tasks)
+        refresh_model_editors(self, saved_by, sim_ref, elsewhere)
     }
 
     /// Each library the cascade of `saved_by`'s model moved rows of in
@@ -232,17 +118,7 @@ impl Signex {
         saved_by: &EditorAddress,
         elsewhere: &MovedRows,
     ) -> Task<Message> {
-        let mut tasks = Vec::new();
-        for (root, rows) in elsewhere {
-            // The saver settles its own row.
-            let rows: Vec<RowId> = rows
-                .iter()
-                .copied()
-                .filter(|row| !(*root == saved_by.library_path && *row == saved_by.row_id))
-                .collect();
-            tasks.push(self.refresh_cascaded_library(root, &rows));
-        }
-        Task::batch(tasks)
+        refresh_moved_elsewhere(self, saved_by, elsewhere)
     }
 
     /// The cascade into the other open libraries the model `sim_ref` still
@@ -254,22 +130,7 @@ impl Signex {
         row_library: &Path,
         sim_ref: PrimitiveRef,
     ) -> Option<ModelDebt> {
-        let root = self.model_root(sim_ref)?;
-        let file = model_file(&root, sim_ref);
-        if !self.library.owed_cascades.of(&file).contains(&sim_ref.uuid) {
-            return None;
-        }
-        let library = if root == row_library {
-            None
-        } else {
-            let adapter = self.library.set.get_shared(sim_ref.library_id)?;
-            Some((adapter, self.library.writes.turn(&root)))
-        };
-        Some(ModelDebt {
-            model: sim_ref,
-            library,
-            cascade: self.cascade_elsewhere(&root, row_library),
-        })
+        model_debt_of(self, row_library, sim_ref)
     }
 
     /// Keep what a landed save's cascade left owed in the record a symbol or
@@ -281,52 +142,240 @@ impl Signex {
         sim_ref: Option<PrimitiveRef>,
         cascade: &CascadedElsewhere,
     ) {
-        let Some(sim_ref) = sim_ref.filter(|_| cascade.ran) else {
-            return;
-        };
-        let Some(root) = self.model_root(sim_ref) else {
-            return;
-        };
-        let owed = if cascade.owed {
-            vec![sim_ref.uuid]
-        } else {
-            Vec::new()
-        };
-        self.library
-            .owed_cascades
-            .set(&model_file(&root, sim_ref), &owed);
+        settle_model_debt(self, sim_ref, cascade)
     }
 
     /// The model a dirty editor in `bound` shows is read again unless it
     /// edited it: its copy is stale once another editor saved the model.
     fn reread_model_of(&mut self, bound: &[EditorAddress]) -> Vec<Task<Message>> {
-        let mut tasks = Vec::new();
-        for address in bound {
-            let unsaved = self.row_has_unsaved_edits(address);
-            let Some(state) = self.row_editor_mut(address) else {
-                continue;
-            };
-            if unsaved && !state.draft.has_unsaved_sim {
-                state.draft.sim = None;
-                state.gui.sim_body = None;
-                state.draft.sim_base = None;
-                tasks.push(crate::library::preview_reads::tab_resolve_task(
-                    &mut self.library,
-                    &self.document_state.row_drafts,
-                    address,
-                    PreviewTab::Simulation,
-                ));
-            }
-        }
-        tasks
+        reread_model_of(self, bound)
     }
 
     /// The root of the open library the model `sim_ref` lives in.
     fn model_root(&self, sim_ref: PrimitiveRef) -> Option<std::path::PathBuf> {
-        self.library
-            .open_libraries
-            .iter()
-            .find(|lib| lib.library_id == sim_ref.library_id)
-            .map(|lib| lib.root.clone())
+        model_root(self, sim_ref)
     }
+}
+
+fn model_write_of(
+    app: &mut Signex,
+    row_library: &Path,
+    sim: SimModel,
+    base: Option<SimModel>,
+    sim_ref: PrimitiveRef,
+) -> anyhow::Result<ModelWrite> {
+    let name = sim.name.clone();
+    let Some(root) = app.model_root(sim_ref) else {
+        anyhow::bail!(
+            "the SPICE model \"{name}\" lives in a library that is not open, so the \
+                 component was not saved; open that library and save again"
+        );
+    };
+    if let Some(error) = app.read_only_write_error(&root) {
+        anyhow::bail!(
+            "the SPICE model \"{name}\" cannot be saved ({error:#}), so the component was \
+                 not saved"
+        );
+    }
+    if root == row_library {
+        return Ok(ModelWrite {
+            sim,
+            base,
+            library: None,
+            cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library)),
+        });
+    }
+    app.refuse_while_path_op(&root, "saved")?;
+    let Some(adapter) = app.library.set.get_shared(sim_ref.library_id) else {
+        anyhow::bail!(
+            "the SPICE model \"{name}\" lives in a library that is not mounted, so the \
+                 component was not saved"
+        );
+    };
+    let turn = app.library.writes.turn(&root);
+    Ok(ModelWrite {
+        sim,
+        base,
+        library: Some((adapter, turn)),
+        cascade_elsewhere: Some(app.cascade_elsewhere(&root, row_library)),
+    })
+}
+
+fn cascade_elsewhere(
+    app: &mut Signex,
+    model_root: &Path,
+    row_library: &Path,
+) -> OtherLibrariesCascade {
+    let roots: Vec<PathBuf> = app
+        .library
+        .open_libraries
+        .iter()
+        .map(|lib| lib.root.clone())
+        .filter(|root| root != model_root && root != row_library && !app.library.is_read_only(root))
+        .collect();
+    let turns: Vec<(PathBuf, Turn)> = roots
+        .into_iter()
+        .map(|root| {
+            let turn = app.library.writes.turn(&root);
+            (root, turn)
+        })
+        .collect();
+    let row_root = (row_library != model_root).then(|| row_library.to_path_buf());
+    let cascade = move |library: Uuid, model: &SimModel, row_own: &OwnRevisions| {
+        let mut others: Vec<OtherLibrary<'_>> = turns
+            .iter()
+            .map(|(root, turn)| OtherLibrary {
+                root,
+                own: Some(turn.own_revisions()),
+                ready: Box::new(move || {
+                    turn.wait();
+                    true
+                }),
+            })
+            .collect();
+        if let Some(root) = &row_root {
+            others.push(OtherLibrary {
+                root,
+                own: Some(row_own),
+                ready: Box::new(|| true),
+            });
+        }
+        cascade_saved_model(library, model, &others)
+    };
+    Box::new(cascade)
+}
+
+fn refresh_model_editors(
+    app: &mut Signex,
+    saved_by: &EditorAddress,
+    sim_ref: Option<PrimitiveRef>,
+    elsewhere: &MovedRows,
+) -> Task<Message> {
+    let Some(sim_ref) = sim_ref else {
+        return Task::none();
+    };
+    let bound: Vec<EditorAddress> = app
+        .document_state
+        .row_drafts
+        .iter()
+        .filter(|(a, draft)| *a != saved_by && draft.row.sim_ref == Some(sim_ref))
+        .map(|(a, _)| a.clone())
+        .collect();
+    let model_root = app.model_root(sim_ref);
+    let mut tasks = app.reread_model_of(&bound);
+    // Under Personal the save bumped the model, so its cascade moved
+    // every bound row of the model's library: a dirty editor of one takes
+    // the new pins. Under Team a row may not have moved, and a rebase of
+    // an unmoved row would warn falsely; its save is rebased by the
+    // write ledger instead.
+    let moved_all = app
+        .library
+        .set
+        .get(sim_ref.library_id)
+        .is_some_and(|a| a.manifest().workflow.mode == signex_library::WorkflowMode::Personal);
+    let mut roots: Vec<std::path::PathBuf> = bound.iter().map(|a| a.library_path.clone()).collect();
+    roots.sort();
+    roots.dedup();
+    for root in roots {
+        // A row the cascade moved is refreshed with its library below.
+        let moved = moved_in(elsewhere, &root);
+        let rows: Vec<RowId> = bound
+            .iter()
+            .filter(|a| a.library_path == root && !moved.contains(&a.row_id))
+            .map(|a| a.row_id)
+            .collect();
+        tasks.push(app.refresh_clean_editors(&root, &rows));
+        if moved_all && model_root.as_ref() == Some(&root) {
+            tasks.push(app.rebase_dirty_editors(&root, &rows));
+        }
+    }
+    if let Some(root) = model_root.filter(|root| *root != saved_by.library_path) {
+        tasks.push(app.refresh_library_task(&root, RefreshFollowUp::Nothing));
+    }
+    tasks.push(app.refresh_moved_elsewhere(saved_by, elsewhere));
+    Task::batch(tasks)
+}
+
+fn refresh_moved_elsewhere(
+    app: &mut Signex,
+    saved_by: &EditorAddress,
+    elsewhere: &MovedRows,
+) -> Task<Message> {
+    let mut tasks = Vec::new();
+    for (root, rows) in elsewhere {
+        // The saver settles its own row.
+        let rows: Vec<RowId> = rows
+            .iter()
+            .copied()
+            .filter(|row| !(*root == saved_by.library_path && *row == saved_by.row_id))
+            .collect();
+        tasks.push(app.refresh_cascaded_library(root, &rows));
+    }
+    Task::batch(tasks)
+}
+
+fn model_debt_of(app: &mut Signex, row_library: &Path, sim_ref: PrimitiveRef) -> Option<ModelDebt> {
+    let root = app.model_root(sim_ref)?;
+    let file = model_file(&root, sim_ref);
+    if !app.library.owed_cascades.of(&file).contains(&sim_ref.uuid) {
+        return None;
+    }
+    let library = if root == row_library {
+        None
+    } else {
+        let adapter = app.library.set.get_shared(sim_ref.library_id)?;
+        Some((adapter, app.library.writes.turn(&root)))
+    };
+    Some(ModelDebt {
+        model: sim_ref,
+        library,
+        cascade: app.cascade_elsewhere(&root, row_library),
+    })
+}
+
+fn settle_model_debt(app: &mut Signex, sim_ref: Option<PrimitiveRef>, cascade: &CascadedElsewhere) {
+    let Some(sim_ref) = sim_ref.filter(|_| cascade.ran) else {
+        return;
+    };
+    let Some(root) = app.model_root(sim_ref) else {
+        return;
+    };
+    let owed = if cascade.owed {
+        vec![sim_ref.uuid]
+    } else {
+        Vec::new()
+    };
+    app.library
+        .owed_cascades
+        .set(&model_file(&root, sim_ref), &owed);
+}
+
+fn reread_model_of(app: &mut Signex, bound: &[EditorAddress]) -> Vec<Task<Message>> {
+    let mut tasks = Vec::new();
+    for address in bound {
+        let unsaved = app.row_has_unsaved_edits(address);
+        let Some(state) = app.row_editor_mut(address) else {
+            continue;
+        };
+        if unsaved && !state.draft.has_unsaved_sim {
+            state.draft.sim = None;
+            state.gui.sim_body = None;
+            state.draft.sim_base = None;
+            tasks.push(crate::library::preview_reads::tab_resolve_task(
+                &mut app.library,
+                &app.document_state.row_drafts,
+                address,
+                PreviewTab::Simulation,
+            ));
+        }
+    }
+    tasks
+}
+
+fn model_root(app: &Signex, sim_ref: PrimitiveRef) -> Option<std::path::PathBuf> {
+    app.library
+        .open_libraries
+        .iter()
+        .find(|lib| lib.library_id == sim_ref.library_id)
+        .map(|lib| lib.root.clone())
 }

@@ -43,58 +43,69 @@ impl Signex {
         id: ProjectId,
         reference: &Reference,
     ) -> Task<Message> {
-        let line = self
-            .document_state
-            .notebooks
-            .get(&id)
-            .and_then(|doc| first_use(doc, reference));
-        let Some(line) = line else {
-            let why = t!(
-                self.ui_state.i18n, ids::NOTEBOOK_TAB_CMD_NOT_FOUND,
-                "what" => reference.name()
-            );
-            crate::diagnostics::log_info(why.into_string());
-            return Task::none();
-        };
-        self.notebook_line_picked(id, line);
-        self.notebook_follow_cursor(id)
+        notebook_show_in_source(self, id, reference)
     }
 
     /// Update all on a stale card: each stale reference and what happens
     /// to it is said in Messages, the renamed ones are updated in the
     /// tab's text (written on Save) and the card closes.
     pub(super) fn notebook_update_all_stale(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(report) = self.notebook_references_report(id).cloned() else {
-            return Task::none();
+        notebook_update_all_stale(self, id)
+    }
+}
+
+fn notebook_show_in_source(
+    app: &mut Signex,
+    id: ProjectId,
+    reference: &Reference,
+) -> Task<Message> {
+    let line = app
+        .document_state
+        .notebooks
+        .get(&id)
+        .and_then(|doc| first_use(doc, reference));
+    let Some(line) = line else {
+        let why = t!(
+            app.ui_state.i18n, ids::NOTEBOOK_TAB_CMD_NOT_FOUND,
+            "what" => reference.name()
+        );
+        crate::diagnostics::log_info(why.into_string());
+        return Task::none();
+    };
+    app.notebook_line_picked(id, line);
+    app.notebook_follow_cursor(id)
+}
+
+fn notebook_update_all_stale(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(report) = app.notebook_references_report(id).cloned() else {
+        return Task::none();
+    };
+    for planned in plan_update_all(&report) {
+        let line = match &planned.fix {
+            Some(signex_notebook::Fix::UpdateTo { to }) => t!(
+                app.ui_state.i18n, ids::NOTEBOOK_REF_UPDATE_ALL_RENAMED,
+                "old" => planned.reference.name(), "new" => to.name()
+            ),
+            _ => t!(
+                app.ui_state.i18n, ids::NOTEBOOK_REF_UPDATE_ALL_LEFT,
+                "name" => planned.reference.name()
+            ),
         };
-        for planned in plan_update_all(&report) {
-            let line = match &planned.fix {
-                Some(signex_notebook::Fix::UpdateTo { to }) => t!(
-                    self.ui_state.i18n, ids::NOTEBOOK_REF_UPDATE_ALL_RENAMED,
-                    "old" => planned.reference.name(), "new" => to.name()
-                ),
-                _ => t!(
-                    self.ui_state.i18n, ids::NOTEBOOK_REF_UPDATE_ALL_LEFT,
-                    "name" => planned.reference.name()
-                ),
-            };
-            crate::diagnostics::log_info(line.into_string());
+        crate::diagnostics::log_info(line.into_string());
+    }
+    match app.apply_update_all(MAIN_FILE, &report) {
+        Ok((changed, task)) => {
+            let done = t!(app.ui_state.i18n, ids::NOTEBOOK_REF_UPDATE_ALL_DONE, "count" => changed);
+            crate::diagnostics::log_info(done.into_string());
+            if let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) {
+                tab.card = None;
+                tab.preview.card_anchor = None;
+            }
+            task
         }
-        match self.apply_update_all(MAIN_FILE, &report) {
-            Ok((changed, task)) => {
-                let done =
-                    t!(self.ui_state.i18n, ids::NOTEBOOK_REF_UPDATE_ALL_DONE, "count" => changed);
-                crate::diagnostics::log_info(done.into_string());
-                if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
-                    tab.card = None;
-                    tab.preview.card_anchor = None;
-                }
-                task
-            }
-            Err(why) => {
-                crate::diagnostics::log_info(why);
-                Task::none()
-            }
+        Err(why) => {
+            crate::diagnostics::log_info(why);
+            Task::none()
         }
     }
 }

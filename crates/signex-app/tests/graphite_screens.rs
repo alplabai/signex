@@ -28,7 +28,7 @@ use iced_runtime::UserInterface;
 use iced_runtime::user_interface::Cache;
 use iced_wgpu::wgpu;
 use signex_app::app::{
-    AnnotateMsg, CommandPaletteMsg, ContextMenuMsg, FileMsg, Message, PreferencesMsg,
+    AnnotateMsg, CommandPaletteMsg, ContextMenuMsg, FileMsg, Message, NotebookMsg, PreferencesMsg,
     ProjectTreeAction, RenameMsg, Signex,
 };
 use signex_app::canvas::CanvasEvent;
@@ -354,6 +354,36 @@ fn page_options(app: &mut Signex, r: &mut iced::Renderer, fx: &Fixture) {
     let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::ToggleSection(
         "prop_general".to_string(),
     ))));
+}
+
+/// Mockup row 199: three ripple readings of +3V3 (one failing, one stale)
+/// and two scope-capture attachments, written as the sample project's
+/// notebook with the capture files in `notebook/attachments/scope/`.
+const MEASURED_NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
+#import \"@signex/notebook:0.1.0\": *\n\
+= Bring-up measurements\n\
+== Ripple and efficiency\n\
+#measurement(id: \"MEAS-002\", target: net(\"+3V3\"), quantity: \"ripple\", value: 41.0, unit: \"mV\", limit: (max: 30), timestamp: \"2026-10-02\", rev: \"A\")\n\
+#measurement(id: \"MEAS-005\", target: net(\"+3V3\"), quantity: \"ripple\", value: 27.0, unit: \"mV\", limit: (max: 30), timestamp: \"2026-10-09\", rev: \"A rework\", taken-with: (\"L1\": \"3.3 µH\"))\n\
+#measurement(id: \"MEAS-009\", target: net(\"+3V3\"), quantity: \"ripple\", value: 18.0, unit: \"mV\", limit: (max: 30), computed: 16.7, timestamp: \"2026-11-24T15:12\", rev: \"B\", board: \"SN 0007\", conditions: \"12.0 V · 2.0 A · 25 °C\", operator: \"j.berg\")\n\
+#attachment(\"scope/start-up.csv\", caption: \"start-up capture\")\n\
+#attachment(\"scope/ripple.csv\", caption: \"ripple capture\")\n";
+
+/// The sample project's notebook with [`MEASURED_NOTEBOOK`] and its capture
+/// files.
+fn measured_notebook(fx: &Fixture) -> Result<(), String> {
+    let project = fx
+        .sample
+        .parent()
+        .ok_or("the sample project has no folder")?;
+    let notebook = project.join("notebook");
+    let scope = notebook.join("attachments").join("scope");
+    std::fs::create_dir_all(&scope).map_err(|e| e.to_string())?;
+    let capture = "t,v\n0,0\n1,9\n2,-9\n3,9\n4,-9\n5,0\n";
+    for name in ["start-up.csv", "ripple.csv"] {
+        std::fs::write(scope.join(name), capture).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(notebook.join("design.snxnbk"), MEASURED_NOTEBOOK).map_err(|e| e.to_string())
 }
 
 fn tree_action(app: &mut Signex, action: ProjectTreeAction) {
@@ -711,6 +741,44 @@ fn screens() -> Vec<(&'static str, Build)> {
             let _ = draw(r, app);
             Ok(())
         }),
+        ("m199-notebook", |app, r, fx| {
+            // Mockup row 199: the Design Notebook tab with the Outline's
+            // "Attachments · 2" over its "Files in notebook/attachments/"
+            // foot, and the +3V3 ripple timeline in the margin lane (grid
+            // lines at the axis values, each reading's value by its point).
+            measured_notebook(fx)?;
+            settle_support::settle(app, Message::File(FileMsg::Opened(Some(fx.sample.clone()))));
+            let project = app
+                .document_state
+                .projects
+                .first()
+                .ok_or("the sample project did not open")?
+                .id;
+            settle_support::settle(
+                app,
+                NotebookMsg::OpenRequested {
+                    project: Some(project),
+                }
+                .into(),
+            );
+            if !app.ui_state.notebook_tabs.contains_key(&project) {
+                return Err("the notebook tab did not open".into());
+            }
+            settle_support::settle(
+                app,
+                NotebookMsg::TimelineOpened {
+                    project_id: project,
+                    reference: signex_notebook::Reference::Net("+3V3".into()),
+                }
+                .into(),
+            );
+            // The side docks folded, so the tab has room for the lane.
+            for side in [PanelPosition::Left, PanelPosition::Right] {
+                let _ = app.update(Message::Dock(DockMessage::ToggleCollapse(side)));
+            }
+            let _ = draw(r, app);
+            Ok(())
+        }),
     ]
 }
 
@@ -780,6 +848,7 @@ fn the_mockup_audit_ids_are_screens() {
         "m26-scanning",
         "m40-page-lower",
         "m40-custom",
+        "m199-notebook",
     ] {
         assert!(names.contains(&id), "{id} is no screen id");
     }

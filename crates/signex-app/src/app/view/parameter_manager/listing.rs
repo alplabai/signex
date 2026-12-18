@@ -136,36 +136,44 @@ impl Signex {
     /// sheet's revision names one content of it: an edit, an undo or a
     /// reload moves it.
     fn parameter_listing_key(&self, sheets: &[ParameterSheet<'_>]) -> ListingKey {
-        let table = &self.ui_state.parameter_table;
-        let engines = &self.document_state.engines;
-        ListingKey {
-            locale: self.ui_state.i18n.locale(),
-            filter: table.filter.clone(),
-            closed: Arc::downgrade(&table.closed.sheets),
-            sheets: (sheets.iter())
-                .map(|sheet| ListedSheetKey {
-                    path: sheet.path.to_path_buf(),
-                    name: sheet.name.clone(),
-                    revision: if sheet.is_closed {
-                        None
-                    } else {
-                        engines.get(sheet.path).map(|engine| engine.revision())
-                    },
-                    placement: sheet.placement.clone(),
-                    standard: sheet.standard,
-                })
-                .collect(),
-        }
+        parameter_listing_key(self, sheets)
     }
 
     /// The listing of `sheets` (this app's [`Self::parameter_documents`])
     /// under the table's filter, derived once per key.
     pub(crate) fn parameter_listing(&self, sheets: &[ParameterSheet<'_>]) -> Arc<ParameterListing> {
-        let key = self.parameter_listing_key(sheets);
-        let filter = &self.ui_state.parameter_table.filter;
-        (self.ui_state.document_memos)
-            .parameter_listing(key, || derive_listing(&self.ui_state.i18n, filter, sheets))
+        parameter_listing(self, sheets)
     }
+}
+
+fn parameter_listing_key(app: &Signex, sheets: &[ParameterSheet<'_>]) -> ListingKey {
+    let table = &app.ui_state.parameter_table;
+    let engines = &app.document_state.engines;
+    ListingKey {
+        locale: app.ui_state.i18n.locale(),
+        filter: table.filter.clone(),
+        closed: Arc::downgrade(&table.closed.sheets),
+        sheets: (sheets.iter())
+            .map(|sheet| ListedSheetKey {
+                path: sheet.path.to_path_buf(),
+                name: sheet.name.clone(),
+                revision: if sheet.is_closed {
+                    None
+                } else {
+                    engines.get(sheet.path).map(|engine| engine.revision())
+                },
+                placement: sheet.placement.clone(),
+                standard: sheet.standard,
+            })
+            .collect(),
+    }
+}
+
+fn parameter_listing(app: &Signex, sheets: &[ParameterSheet<'_>]) -> Arc<ParameterListing> {
+    let key = app.parameter_listing_key(sheets);
+    let filter = &app.ui_state.parameter_table.filter;
+    (app.ui_state.document_memos)
+        .parameter_listing(key, || derive_listing(&app.ui_state.i18n, filter, sheets))
 }
 
 #[cfg(test)]

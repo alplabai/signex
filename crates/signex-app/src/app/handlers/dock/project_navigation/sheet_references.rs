@@ -87,64 +87,7 @@ impl Signex {
         old_path: &Path,
         new_name: &str,
     ) -> ReferencePlan {
-        let Some(project) = self.document_state.projects.get(project_idx) else {
-            return ReferencePlan::default();
-        };
-        let dir = project.dir();
-        let pages: Vec<PathBuf> = project
-            .data
-            .sheets
-            .iter()
-            .map(|s| dir.join(&s.filename))
-            .collect();
-        let root = project_root_sheet_path(project).unwrap_or_else(|| old_path.to_path_buf());
-        let set = assemble_project_sheets(&self.document_state, &pages, &root, project.case_fold);
-        let fold = project.case_fold;
-        let old_key = path_key_with(old_path, fold);
-
-        let mut plan = Vec::new();
-        let mut read_only_parents = Vec::new();
-        for (parent, sheet) in &set.sheets {
-            if path_key_with(parent, fold) == old_key {
-                continue;
-            }
-            let parent_dir = parent.parent().unwrap_or_else(|| Path::new(""));
-            for child in &sheet.child_sheets {
-                if path_key_with(&parent_dir.join(&child.filename), fold) != old_key {
-                    continue;
-                }
-                let rewrite = ReferenceRewrite {
-                    parent: parent.clone(),
-                    from: child.filename.clone(),
-                    to: with_new_leaf(&child.filename, new_name),
-                };
-                plan.push(rewrite);
-                if sheet.is_read_only() && !read_only_parents.contains(parent) {
-                    read_only_parents.push(parent.clone());
-                }
-            }
-        }
-        // Sort first so the dedupe is a single pass and the result order
-        // does not depend on the hierarchy walk.
-        plan.sort();
-        plan.dedup();
-        let mut unchecked: Vec<String> = set
-            .unreadable
-            .iter()
-            .map(|(path, why)| {
-                format!(
-                    "{} — could not be read, so its references to this sheet were not checked: {why}",
-                    path.display()
-                )
-            })
-            .collect();
-        unchecked.sort();
-        read_only_parents.sort();
-        ReferencePlan {
-            rewrites: plan,
-            unchecked,
-            read_only_parents,
-        }
+        plan_reference_rewrites(self, project_idx, old_path, new_name)
     }
 
     /// Apply the planned rewrites through the engine, marking each touched
@@ -157,7 +100,7 @@ impl Signex {
         parents: ParentSheets,
         disk: &ParentDiskOutcomes,
     ) -> RewriteOutcome {
-        self.apply_reference_rewrites_for(plan, parents, disk, "rename")
+        apply_reference_rewrites(self, plan, parents, disk)
     }
 
     /// [`Self::apply_reference_rewrites`] logging failures under `context`
@@ -165,56 +108,18 @@ impl Signex {
     fn apply_reference_rewrites_for(
         &mut self,
         plan: &ReferencePlan,
-        mut parents: ParentSheets,
+        parents: ParentSheets,
         disk: &ParentDiskOutcomes,
         context: &str,
     ) -> RewriteOutcome {
-        self.record_written_parent_baselines(disk);
-        let mut failures = Vec::new();
-        for rewrite in &plan.rewrites {
-            let on_disk = disk
-                .get(&rewrite.parent)
-                .is_some_and(ParentDisk::is_written);
-            if let Some(ParentDisk::Skipped(why) | ParentDisk::Unchecked(why)) =
-                disk.get(&rewrite.parent)
-            {
-                crate::diagnostics::log_warning(format!(
-                    "{context}: {} {why}, so its saved reference was not updated; save it to keep the change.",
-                    rewrite.parent.display()
-                ));
-            }
-            if let Err(why) = self.apply_one_rewrite(rewrite, &mut parents, on_disk) {
-                // The disk holds the new reference but memory does not: the
-                // two differ, so the parent has something to save.
-                if on_disk && self.document_state.engines.contains_key(&rewrite.parent) {
-                    self.document_state.mark_document_dirty(&rewrite.parent);
-                }
-                failures.push(format!("{} — {why}", rewrite.parent.display()));
-            }
-        }
-        self.settle_unplanned_parents(plan, disk, context);
-        // The modal card is dismissible; the Messages panel keeps every
-        // dangling or unverified reference visible after it is gone.
-        for line in failures.iter().chain(&plan.unchecked) {
-            crate::diagnostics::log_error(
-                &format!("{context}: sheet reference not updated"),
-                &anyhow::anyhow!("{line}"),
-            );
-        }
-        RewriteOutcome {
-            failed: failures,
-            unchecked: plan.unchecked.clone(),
-        }
+        apply_reference_rewrites_for(self, plan, parents, disk, context)
     }
 
     /// Is an open of `path` still reading it? Compared case-folded whatever the
     /// volume does: a spelling that differs only in case can only make this
     /// refuse more, never miss an open the volume would treat as the same file.
     pub(crate) fn open_in_flight(&self, path: &Path) -> bool {
-        let key = path_key_with(path, crate::app::state::scope::CaseFold::from_probe(true));
-        self.document_state.pending_opens.paths().any(|open| {
-            path_key_with(open, crate::app::state::scope::CaseFold::from_probe(true)) == key
-        })
+        open_in_flight(self, path)
     }
 
     /// Parents the disk job scanned that the plan did not name (a reference
@@ -228,34 +133,7 @@ impl Signex {
         disk: &ParentDiskOutcomes,
         context: &str,
     ) {
-        let mut outcomes: Vec<_> = disk.iter().collect();
-        outcomes.sort_by_key(|(parent, _)| *parent);
-        for (parent, outcome) in outcomes {
-            if plan.rewrites.iter().any(|r| &r.parent == parent) {
-                continue;
-            }
-            let open = self.document_state.engines.contains_key(parent);
-            match outcome {
-                ParentDisk::Written(..) if open => {
-                    self.document_state.mark_document_dirty(parent);
-                    crate::diagnostics::log_warning(format!(
-                        "{context}: {} names the renamed sheet only in its saved file; the \
-                         saved copy now names the new file, so undoing the unsaved change in \
-                         the open sheet would bring the old name back.",
-                        parent.display()
-                    ));
-                }
-                ParentDisk::Skipped(why) => crate::diagnostics::log_warning(format!(
-                    "{context}: {} {why}, so its saved reference was not updated.",
-                    parent.display()
-                )),
-                ParentDisk::Unchecked(why) if open => crate::diagnostics::log_warning(format!(
-                    "{context}: {} {why}, so whether it references the sheet is unknown.",
-                    parent.display()
-                )),
-                _ => {}
-            }
-        }
+        settle_unplanned_parents(self, plan, disk, context)
     }
 
     /// The saved parents the disk job scans for references to `from`: those the
@@ -269,104 +147,32 @@ impl Signex {
         plan: &ReferencePlan,
         from: &Path,
     ) -> Vec<PathBuf> {
-        let is_sheet = |path: &Path| crate::app::file_extension::has_extension(path, "snxsch");
-        // Only a renamed sheet can be placed by a sheet symbol.
-        if !is_sheet(from) {
-            return Vec::new();
-        }
-        let mut candidates: Vec<PathBuf> = plan
-            .rewrites
-            .iter()
-            .map(|rewrite| rewrite.parent.clone())
-            .collect();
-        if let Some(project) = owner.and_then(|id| self.document_state.project_by_id(id)) {
-            let fold = project.case_fold;
-            candidates.extend(
-                project
-                    .data
-                    .sheets
-                    .iter()
-                    .map(|s| project.dir().join(&s.filename))
-                    .filter(|page| is_sheet(page))
-                    .filter(|page| path_key_with(page, fold) != path_key_with(from, fold)),
-            );
-        }
-        candidates.sort();
-        candidates.dedup();
-        // A parent another move or delete holds, or one whose open is still in
-        // flight (it read the old bytes), follows in memory instead.
-        candidates.retain(|parent| {
-            self.document_state
-                .pending_path_ops
-                .blocking_start(parent)
-                .is_none()
-                && !self.open_in_flight(parent)
-        });
-        // A parent an extension holds is not rewritten on disk either (#3076);
-        // `drop_held_parents` already named it in Messages.
-        if !self.extensions.is_empty() {
-            let edit = crate::extension::EditKind::Edit;
-            candidates.retain(|parent| self.lease_refusal_line(parent, edit).is_none());
-        }
-        candidates
+        disk_parent_candidates(self, owner, plan, from)
     }
 
     /// Commit every parent the disk job rewrote to the project's git history,
     /// as the project file's own patch is.
     pub(crate) fn commit_written_parents(&mut self, disk: &ParentDiskOutcomes, message: &str) {
-        let mut written: Vec<_> = disk
-            .iter()
-            .filter_map(|(path, outcome)| match outcome {
-                ParentDisk::Written(bytes, _) => Some((path.clone(), bytes.clone())),
-                _ => None,
-            })
-            .collect();
-        if written.is_empty() {
-            return;
-        }
-        // A background read of these sheets is out of date.
-        self.document_state.note_document_written_behind_engines();
-        written.sort();
-        for (path, bytes) in written {
-            self.commit_bytes_to_project_git(
-                &path,
-                message,
-                crate::app::state::CommitBytes { bytes, sequence: 0 },
-            );
-        }
+        commit_written_parents(self, disk, message)
     }
 
     /// The parents a plan will rewrite that no engine holds open: the rename
     /// worker reads them so the completion never touches the disk.
     pub(super) fn unopened_rewrite_parents(&self, plan: &ReferencePlan) -> Vec<PathBuf> {
-        let mut parents: Vec<PathBuf> = plan
-            .rewrites
-            .iter()
-            .map(|rewrite| rewrite.parent.clone())
-            .filter(|parent| !self.document_state.engines.contains_key(parent))
-            .collect();
-        parents.sort();
-        parents.dedup();
-        parents
+        unopened_rewrite_parents(self, plan)
     }
 
     /// The lease line of the first parent in `plan` an extension holds
     /// (#3076): a rename that would re-point it must not start.
     pub(super) fn refuse_rename_of_held_parents(&mut self, plan: &ReferencePlan) -> Option<String> {
-        let parents: Vec<PathBuf> = plan.rewrites.iter().map(|r| r.parent.clone()).collect();
-        self.refuse_if_any_leased(&parents, crate::extension::EditKind::Edit)
+        refuse_rename_of_held_parents(self, plan)
     }
 
     /// Take out of `plan` the parents an extension holds (#3076): a Save As
     /// leaves their reference as it is, on disk and in memory, and each
     /// refusal line goes to Messages.
     pub(crate) fn drop_held_parents(&mut self, plan: &mut ReferencePlan) {
-        if self.extensions.is_empty() {
-            return;
-        }
-        let edit = crate::extension::EditKind::Edit;
-        plan.rewrites
-            .retain(|rewrite| self.refuse_if_leased(&rewrite.parent, edit).is_none());
+        drop_held_parents(self, plan)
     }
 
     /// After a Save As moved the sheet `from` to `to` (same folder): re-point
@@ -380,35 +186,7 @@ impl Signex {
         from: &Path,
         to: &Path,
     ) -> SaveAsParentsLeft {
-        let leaf = to
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let mut plan = self.plan_reference_rewrites(project_idx, from, &leaf);
-        let mut left = SaveAsParentsLeft {
-            unchecked: std::mem::take(&mut plan.unchecked),
-            ..Default::default()
-        };
-        plan.rewrites.retain(|rewrite| {
-            if self.document_state.engines.contains_key(&rewrite.parent) {
-                return true;
-            }
-            left.not_rewritten
-                .push(rewrite.parent.file_name().map_or_else(
-                    || rewrite.parent.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                ));
-            false
-        });
-        let outcome = self.apply_reference_rewrites_for(
-            &plan,
-            ParentSheets::new(),
-            &ParentDiskOutcomes::new(),
-            "save-as",
-        );
-        left.not_rewritten.extend(outcome.failed);
-        left.not_rewritten.sort();
-        left.not_rewritten.dedup();
-        left
+        repoint_open_parents_after_save_as(self, project_idx, from, to)
     }
 
     /// After a Save As the saved project lists the new file: follow the plan
@@ -420,38 +198,7 @@ impl Signex {
         plan: &ReferencePlan,
         disk: &ParentDiskOutcomes,
     ) -> SaveAsParentsLeft {
-        let mut left = SaveAsParentsLeft {
-            unchecked: plan.unchecked.clone(),
-            ..Default::default()
-        };
-        let mut followed = ReferencePlan::default();
-        for rewrite in &plan.rewrites {
-            let written = disk
-                .get(&rewrite.parent)
-                .is_some_and(ParentDisk::is_written);
-            if written || self.document_state.engines.contains_key(&rewrite.parent) {
-                followed.rewrites.push(rewrite.clone());
-            } else {
-                left.not_rewritten
-                    .push(rewrite.parent.file_name().map_or_else(
-                        || rewrite.parent.display().to_string(),
-                        |n| n.to_string_lossy().into_owned(),
-                    ));
-            }
-        }
-        // A planned parent left behind is reported once, through `left`.
-        let mut disk = disk.clone();
-        for rewrite in &plan.rewrites {
-            if !followed.rewrites.contains(rewrite) {
-                disk.remove(&rewrite.parent);
-            }
-        }
-        let outcome =
-            self.apply_reference_rewrites_for(&followed, ParentSheets::new(), &disk, "save-as");
-        left.not_rewritten.extend(outcome.failed);
-        left.not_rewritten.sort();
-        left.not_rewritten.dedup();
-        left
+        follow_save_as_parents(self, plan, disk)
     }
 
     fn apply_one_rewrite(
@@ -460,73 +207,418 @@ impl Signex {
         parents: &mut ParentSheets,
         on_disk: bool,
     ) -> Result<(), String> {
-        let parent = &rewrite.parent;
-        // A parent an extension holds is not re-pointed (#3076). A rename
-        // refuses before the file moves (`refuse_rename_of_held_parents`);
-        // this is the last word for every other caller.
-        if let Some(line) = self.refuse_if_leased(parent, crate::extension::EditKind::Edit) {
-            return Err(line);
-        }
-        let loaded_here = !self.document_state.engines.contains_key(parent);
-        // An open of this parent that started before the rename is still in
-        // flight: it read the old bytes and would install them as a clean
-        // engine, whatever the disk now holds.
-        if loaded_here && self.open_in_flight(parent) {
-            return Err("is still opening, so its reference was not updated".to_string());
-        }
-        // The saved parent already names the new file and no engine holds it:
-        // there is nothing in memory to follow.
-        if loaded_here && on_disk {
-            return Ok(());
-        }
-        let was_dirty = self.document_state.is_document_dirty(parent);
-        if loaded_here {
-            // Read by the rename worker; a parent that was not in the plan's
-            // read list (an engine closed meanwhile) is reported, not read here.
-            let sheet = parents
-                .remove(parent)
-                .ok_or_else(|| "was not read before the rename".to_string())??;
-            let mut sheet = *sheet;
-            let read_hash = sheet.take_source_hash();
-            crate::app::sheet_repairs::take_and_log(parent, &mut sheet);
-            let engine = signex_engine::Engine::new_with_path(sheet, Some(parent.clone()))
-                .map(crate::app::engine_ids::with_app_ids)
-                .map_err(|e| format!("could not be loaded: {e}"))?;
-            self.document_state.insert_engine(parent.clone(), engine);
-            self.settle_parked_sheet(parent, read_hash);
-        }
-        let Some(engine) = self.document_state.engines.get_mut(parent) else {
-            return Err("no engine".to_string());
-        };
-        let result = engine
-            .execute(signex_engine::Command::RenameChildSheetFile {
-                from: rewrite.from.clone(),
-                to: rewrite.to.clone(),
-            })
-            .map_err(|e| format!("reference update failed: {e}"));
-        // An engine loaded only to be edited, left clean and tabless, would
-        // own the path for the rest of the session and shadow a later open.
-        if loaded_here && !matches!(&result, Ok(done) if done.changed) {
-            self.abandon_parked_sheet(parent);
-        }
-        let result = result?;
-        if result.changed {
-            // The disk already holds the re-pointed reference, so a parent
-            // with no other unsaved edits is exactly what is saved; one with
-            // other edits stays dirty and Discard All reverts only those.
-            if on_disk && !was_dirty {
-                self.document_state.mark_document_clean(parent);
-            } else {
-                self.document_state.mark_document_dirty(parent);
-            }
-            if self.document_state.active_path.as_ref() == Some(parent) {
-                self.sync_canvas_from_visible_schematic(
-                    crate::schematic_runtime::RenderInvalidation::CHILD_SHEETS,
-                );
-            }
-        }
-        Ok(())
+        apply_one_rewrite(self, rewrite, parents, on_disk)
     }
+}
+
+fn plan_reference_rewrites(
+    app: &Signex,
+    project_idx: usize,
+    old_path: &Path,
+    new_name: &str,
+) -> ReferencePlan {
+    let Some(project) = app.document_state.projects.get(project_idx) else {
+        return ReferencePlan::default();
+    };
+    let dir = project.dir();
+    let pages: Vec<PathBuf> = project
+        .data
+        .sheets
+        .iter()
+        .map(|s| dir.join(&s.filename))
+        .collect();
+    let root = project_root_sheet_path(project).unwrap_or_else(|| old_path.to_path_buf());
+    let set = assemble_project_sheets(&app.document_state, &pages, &root, project.case_fold);
+    let fold = project.case_fold;
+    let old_key = path_key_with(old_path, fold);
+
+    let mut plan = Vec::new();
+    let mut read_only_parents = Vec::new();
+    for (parent, sheet) in &set.sheets {
+        if path_key_with(parent, fold) == old_key {
+            continue;
+        }
+        let parent_dir = parent.parent().unwrap_or_else(|| Path::new(""));
+        for child in &sheet.child_sheets {
+            if path_key_with(&parent_dir.join(&child.filename), fold) != old_key {
+                continue;
+            }
+            let rewrite = ReferenceRewrite {
+                parent: parent.clone(),
+                from: child.filename.clone(),
+                to: with_new_leaf(&child.filename, new_name),
+            };
+            plan.push(rewrite);
+            if sheet.is_read_only() && !read_only_parents.contains(parent) {
+                read_only_parents.push(parent.clone());
+            }
+        }
+    }
+    // Sort first so the dedupe is a single pass and the result order
+    // does not depend on the hierarchy walk.
+    plan.sort();
+    plan.dedup();
+    let mut unchecked: Vec<String> = set
+        .unreadable
+        .iter()
+        .map(|(path, why)| {
+            format!(
+                "{} — could not be read, so its references to this sheet were not checked: {why}",
+                path.display()
+            )
+        })
+        .collect();
+    unchecked.sort();
+    read_only_parents.sort();
+    ReferencePlan {
+        rewrites: plan,
+        unchecked,
+        read_only_parents,
+    }
+}
+
+fn apply_reference_rewrites(
+    app: &mut Signex,
+    plan: &ReferencePlan,
+    parents: ParentSheets,
+    disk: &ParentDiskOutcomes,
+) -> RewriteOutcome {
+    app.apply_reference_rewrites_for(plan, parents, disk, "rename")
+}
+
+fn apply_reference_rewrites_for(
+    app: &mut Signex,
+    plan: &ReferencePlan,
+    mut parents: ParentSheets,
+    disk: &ParentDiskOutcomes,
+    context: &str,
+) -> RewriteOutcome {
+    app.record_written_parent_baselines(disk);
+    let mut failures = Vec::new();
+    for rewrite in &plan.rewrites {
+        let on_disk = disk
+            .get(&rewrite.parent)
+            .is_some_and(ParentDisk::is_written);
+        if let Some(ParentDisk::Skipped(why) | ParentDisk::Unchecked(why)) =
+            disk.get(&rewrite.parent)
+        {
+            crate::diagnostics::log_warning(format!(
+                "{context}: {} {why}, so its saved reference was not updated; save it to keep the change.",
+                rewrite.parent.display()
+            ));
+        }
+        if let Err(why) = app.apply_one_rewrite(rewrite, &mut parents, on_disk) {
+            // The disk holds the new reference but memory does not: the
+            // two differ, so the parent has something to save.
+            if on_disk && app.document_state.engines.contains_key(&rewrite.parent) {
+                app.document_state.mark_document_dirty(&rewrite.parent);
+            }
+            failures.push(format!("{} — {why}", rewrite.parent.display()));
+        }
+    }
+    app.settle_unplanned_parents(plan, disk, context);
+    // The modal card is dismissible; the Messages panel keeps every
+    // dangling or unverified reference visible after it is gone.
+    for line in failures.iter().chain(&plan.unchecked) {
+        crate::diagnostics::log_error(
+            &format!("{context}: sheet reference not updated"),
+            &anyhow::anyhow!("{line}"),
+        );
+    }
+    RewriteOutcome {
+        failed: failures,
+        unchecked: plan.unchecked.clone(),
+    }
+}
+
+fn open_in_flight(app: &Signex, path: &Path) -> bool {
+    let key = path_key_with(path, crate::app::state::scope::CaseFold::from_probe(true));
+    app.document_state.pending_opens.paths().any(|open| {
+        path_key_with(open, crate::app::state::scope::CaseFold::from_probe(true)) == key
+    })
+}
+
+fn settle_unplanned_parents(
+    app: &mut Signex,
+    plan: &ReferencePlan,
+    disk: &ParentDiskOutcomes,
+    context: &str,
+) {
+    let mut outcomes: Vec<_> = disk.iter().collect();
+    outcomes.sort_by_key(|(parent, _)| *parent);
+    for (parent, outcome) in outcomes {
+        if plan.rewrites.iter().any(|r| &r.parent == parent) {
+            continue;
+        }
+        let open = app.document_state.engines.contains_key(parent);
+        match outcome {
+            ParentDisk::Written(..) if open => {
+                app.document_state.mark_document_dirty(parent);
+                crate::diagnostics::log_warning(format!(
+                    "{context}: {} names the renamed sheet only in its saved file; the \
+                         saved copy now names the new file, so undoing the unsaved change in \
+                         the open sheet would bring the old name back.",
+                    parent.display()
+                ));
+            }
+            ParentDisk::Skipped(why) => crate::diagnostics::log_warning(format!(
+                "{context}: {} {why}, so its saved reference was not updated.",
+                parent.display()
+            )),
+            ParentDisk::Unchecked(why) if open => crate::diagnostics::log_warning(format!(
+                "{context}: {} {why}, so whether it references the sheet is unknown.",
+                parent.display()
+            )),
+            _ => {}
+        }
+    }
+}
+
+fn disk_parent_candidates(
+    app: &Signex,
+    owner: Option<crate::app::state::ProjectId>,
+    plan: &ReferencePlan,
+    from: &Path,
+) -> Vec<PathBuf> {
+    let is_sheet = |path: &Path| crate::app::file_extension::has_extension(path, "snxsch");
+    // Only a renamed sheet can be placed by a sheet symbol.
+    if !is_sheet(from) {
+        return Vec::new();
+    }
+    let mut candidates: Vec<PathBuf> = plan
+        .rewrites
+        .iter()
+        .map(|rewrite| rewrite.parent.clone())
+        .collect();
+    if let Some(project) = owner.and_then(|id| app.document_state.project_by_id(id)) {
+        let fold = project.case_fold;
+        candidates.extend(
+            project
+                .data
+                .sheets
+                .iter()
+                .map(|s| project.dir().join(&s.filename))
+                .filter(|page| is_sheet(page))
+                .filter(|page| path_key_with(page, fold) != path_key_with(from, fold)),
+        );
+    }
+    candidates.sort();
+    candidates.dedup();
+    // A parent another move or delete holds, or one whose open is still in
+    // flight (it read the old bytes), follows in memory instead.
+    candidates.retain(|parent| {
+        app.document_state
+            .pending_path_ops
+            .blocking_start(parent)
+            .is_none()
+            && !app.open_in_flight(parent)
+    });
+    // A parent an extension holds is not rewritten on disk either (#3076);
+    // `drop_held_parents` already named it in Messages.
+    if !app.extensions.is_empty() {
+        let edit = crate::extension::EditKind::Edit;
+        candidates.retain(|parent| app.lease_refusal_line(parent, edit).is_none());
+    }
+    candidates
+}
+
+fn commit_written_parents(app: &mut Signex, disk: &ParentDiskOutcomes, message: &str) {
+    let mut written: Vec<_> = disk
+        .iter()
+        .filter_map(|(path, outcome)| match outcome {
+            ParentDisk::Written(bytes, _) => Some((path.clone(), bytes.clone())),
+            _ => None,
+        })
+        .collect();
+    if written.is_empty() {
+        return;
+    }
+    // A background read of these sheets is out of date.
+    app.document_state.note_document_written_behind_engines();
+    written.sort();
+    for (path, bytes) in written {
+        app.commit_bytes_to_project_git(
+            &path,
+            message,
+            crate::app::state::CommitBytes { bytes, sequence: 0 },
+        );
+    }
+}
+
+fn unopened_rewrite_parents(app: &Signex, plan: &ReferencePlan) -> Vec<PathBuf> {
+    let mut parents: Vec<PathBuf> = plan
+        .rewrites
+        .iter()
+        .map(|rewrite| rewrite.parent.clone())
+        .filter(|parent| !app.document_state.engines.contains_key(parent))
+        .collect();
+    parents.sort();
+    parents.dedup();
+    parents
+}
+
+fn refuse_rename_of_held_parents(app: &mut Signex, plan: &ReferencePlan) -> Option<String> {
+    let parents: Vec<PathBuf> = plan.rewrites.iter().map(|r| r.parent.clone()).collect();
+    app.refuse_if_any_leased(&parents, crate::extension::EditKind::Edit)
+}
+
+fn drop_held_parents(app: &mut Signex, plan: &mut ReferencePlan) {
+    if app.extensions.is_empty() {
+        return;
+    }
+    let edit = crate::extension::EditKind::Edit;
+    plan.rewrites
+        .retain(|rewrite| app.refuse_if_leased(&rewrite.parent, edit).is_none());
+}
+
+fn repoint_open_parents_after_save_as(
+    app: &mut Signex,
+    project_idx: usize,
+    from: &Path,
+    to: &Path,
+) -> SaveAsParentsLeft {
+    let leaf = to
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let mut plan = app.plan_reference_rewrites(project_idx, from, &leaf);
+    let mut left = SaveAsParentsLeft {
+        unchecked: std::mem::take(&mut plan.unchecked),
+        ..Default::default()
+    };
+    plan.rewrites.retain(|rewrite| {
+        if app.document_state.engines.contains_key(&rewrite.parent) {
+            return true;
+        }
+        left.not_rewritten
+            .push(rewrite.parent.file_name().map_or_else(
+                || rewrite.parent.display().to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            ));
+        false
+    });
+    let outcome = app.apply_reference_rewrites_for(
+        &plan,
+        ParentSheets::new(),
+        &ParentDiskOutcomes::new(),
+        "save-as",
+    );
+    left.not_rewritten.extend(outcome.failed);
+    left.not_rewritten.sort();
+    left.not_rewritten.dedup();
+    left
+}
+
+fn follow_save_as_parents(
+    app: &mut Signex,
+    plan: &ReferencePlan,
+    disk: &ParentDiskOutcomes,
+) -> SaveAsParentsLeft {
+    let mut left = SaveAsParentsLeft {
+        unchecked: plan.unchecked.clone(),
+        ..Default::default()
+    };
+    let mut followed = ReferencePlan::default();
+    for rewrite in &plan.rewrites {
+        let written = disk
+            .get(&rewrite.parent)
+            .is_some_and(ParentDisk::is_written);
+        if written || app.document_state.engines.contains_key(&rewrite.parent) {
+            followed.rewrites.push(rewrite.clone());
+        } else {
+            left.not_rewritten
+                .push(rewrite.parent.file_name().map_or_else(
+                    || rewrite.parent.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                ));
+        }
+    }
+    // A planned parent left behind is reported once, through `left`.
+    let mut disk = disk.clone();
+    for rewrite in &plan.rewrites {
+        if !followed.rewrites.contains(rewrite) {
+            disk.remove(&rewrite.parent);
+        }
+    }
+    let outcome =
+        app.apply_reference_rewrites_for(&followed, ParentSheets::new(), &disk, "save-as");
+    left.not_rewritten.extend(outcome.failed);
+    left.not_rewritten.sort();
+    left.not_rewritten.dedup();
+    left
+}
+
+fn apply_one_rewrite(
+    app: &mut Signex,
+    rewrite: &ReferenceRewrite,
+    parents: &mut ParentSheets,
+    on_disk: bool,
+) -> Result<(), String> {
+    let parent = &rewrite.parent;
+    // A parent an extension holds is not re-pointed (#3076). A rename
+    // refuses before the file moves (`refuse_rename_of_held_parents`);
+    // this is the last word for every other caller.
+    if let Some(line) = app.refuse_if_leased(parent, crate::extension::EditKind::Edit) {
+        return Err(line);
+    }
+    let loaded_here = !app.document_state.engines.contains_key(parent);
+    // An open of this parent that started before the rename is still in
+    // flight: it read the old bytes and would install them as a clean
+    // engine, whatever the disk now holds.
+    if loaded_here && app.open_in_flight(parent) {
+        return Err("is still opening, so its reference was not updated".to_string());
+    }
+    // The saved parent already names the new file and no engine holds it:
+    // there is nothing in memory to follow.
+    if loaded_here && on_disk {
+        return Ok(());
+    }
+    let was_dirty = app.document_state.is_document_dirty(parent);
+    if loaded_here {
+        // Read by the rename worker; a parent that was not in the plan's
+        // read list (an engine closed meanwhile) is reported, not read here.
+        let sheet = parents
+            .remove(parent)
+            .ok_or_else(|| "was not read before the rename".to_string())??;
+        let mut sheet = *sheet;
+        let read_hash = sheet.take_source_hash();
+        crate::app::sheet_repairs::take_and_log(parent, &mut sheet);
+        let engine = signex_engine::Engine::new_with_path(sheet, Some(parent.clone()))
+            .map(crate::app::engine_ids::with_app_ids)
+            .map_err(|e| format!("could not be loaded: {e}"))?;
+        app.document_state.insert_engine(parent.clone(), engine);
+        app.settle_parked_sheet(parent, read_hash);
+    }
+    let Some(engine) = app.document_state.engines.get_mut(parent) else {
+        return Err("no engine".to_string());
+    };
+    let result = engine
+        .execute(signex_engine::Command::RenameChildSheetFile {
+            from: rewrite.from.clone(),
+            to: rewrite.to.clone(),
+        })
+        .map_err(|e| format!("reference update failed: {e}"));
+    // An engine loaded only to be edited, left clean and tabless, would
+    // own the path for the rest of the session and shadow a later open.
+    if loaded_here && !matches!(&result, Ok(done) if done.changed) {
+        app.abandon_parked_sheet(parent);
+    }
+    let result = result?;
+    if result.changed {
+        // The disk already holds the re-pointed reference, so a parent
+        // with no other unsaved edits is exactly what is saved; one with
+        // other edits stays dirty and Discard All reverts only those.
+        if on_disk && !was_dirty {
+            app.document_state.mark_document_clean(parent);
+        } else {
+            app.document_state.mark_document_dirty(parent);
+        }
+        if app.document_state.active_path.as_ref() == Some(parent) {
+            app.sync_canvas_from_visible_schematic(
+                crate::schematic_runtime::RenderInvalidation::CHILD_SHEETS,
+            );
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

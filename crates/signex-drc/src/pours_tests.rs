@@ -148,14 +148,24 @@ fn a_clearance_that_is_no_positive_length_falls_through_to_the_next() {
 }
 
 /// A pour whose clearance the geometry cannot hold (over 1 km) is not
-/// filled, so a run measures nothing for it; a fill handed in for it is
-/// not measured either.
+/// filled, so a run measures nothing for it and finds no violation; a fill
+/// handed in for it is not measured either. Since #4013 the run names the
+/// failed fill and is not clean (it was clean before, with nothing said).
 #[test]
 fn a_pour_whose_clearance_is_no_length_has_no_fill_to_measure() {
     let mut b = pour_and_track(12.0);
     b.zones[0].clearance = 2.0e6;
     assert!(zone_fills(&b).of(0).is_none(), "no fill");
-    assert!(run(&b, &DrcRules::new(RULE)).is_clean());
+    let report = run(&b, &DrcRules::new(RULE));
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
+    assert_eq!(
+        report.failed_fills,
+        [pcb_geom::FailedFill {
+            zone: b.zones[0].uuid,
+            why: pcb_geom::Unfilled::Clearance,
+        }]
+    );
+    assert!(!report.is_clean());
     let over = hand_fill(&b, 0, vec![rect_piece((0.0, 0.0, 10.0, 12.0))]);
     assert!(check_fills(&b, &[over]).is_empty());
 }

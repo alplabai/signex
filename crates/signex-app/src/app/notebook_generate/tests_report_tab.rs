@@ -338,3 +338,168 @@ fn the_command_line_run_opens_no_tab() {
     assert!(report_tab_index(&app, id).is_none());
     assert!(report_file(dir.path()).exists(), "the command writes");
 }
+
+/// Dialogs answered from the returned answers: the ports of a headless
+/// run (ADR-0006 N12), the project confined as such a run confines it.
+fn answered(app: &mut Signex) -> crate::io_ports::HeadlessAnswers {
+    let answers = crate::io_ports::HeadlessAnswers::default();
+    app.configure_headless(answers.clone());
+    answers
+}
+
+/// Caner 2026-12-17 (row 201): Export PDF… on the report tab opens the
+/// save dialog; the path it names gets the compiled report as a PDF, and
+/// only then is anything written.
+#[test]
+fn export_pdf_writes_the_report_to_the_chosen_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    let texts = shown(&app, id);
+    assert!(has(&texts, "Export PDF…"), "on the toolbar: {texts:?}");
+    let answers = answered(&mut app);
+    let pdf = dir.path().join("out").join("report.pdf");
+    std::fs::create_dir_all(pdf.parent().unwrap()).unwrap();
+    answers.set("path", pdf.to_string_lossy());
+    send(&mut app, ReportTabMsg::ExportPdfPressed { project_id: id });
+    let bytes = std::fs::read(&pdf).expect("the PDF is written");
+    assert!(bytes.starts_with(b"%PDF"), "a PDF");
+    assert!(
+        !report_file(dir.path()).exists(),
+        "the report itself stays unsaved"
+    );
+}
+
+/// The report Export PDF… was pressed on is the one exported: a
+/// Regenerate that lands while the dialog is up (its compile not in yet)
+/// neither swaps the report nor swallows the export.
+#[test]
+fn a_regenerate_during_the_dialog_still_exports_the_report_pressed_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    let answers = answered(&mut app);
+    let pdf = dir.path().join("pressed.pdf");
+    answers.set("path", pdf.to_string_lossy());
+    let pressed = app.update(ReportTabMsg::ExportPdfPressed { project_id: id }.into());
+    // As a landed Regenerate leaves the tab until its compile is in.
+    let tab = app.ui_state.notebook_generate.reports.get_mut(&id).unwrap();
+    tab.compiled = None;
+    tab.generation += 1;
+    settle(&mut app, pressed);
+    let bytes = std::fs::read(&pdf).expect("the PDF is written");
+    assert!(bytes.starts_with(b"%PDF"), "a PDF");
+}
+
+/// A PDF that could not be made is an export failure in the notice, in
+/// the catalog's words, not a failed Regenerate on the tab; also once the
+/// tab is closed.
+#[test]
+fn a_failed_report_pdf_is_an_export_failure_notice() {
+    use signex_i18n::RenderTranslatable as _;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    let failed = |app: &mut Signex| {
+        app.document_view.error_notice = None;
+        send(
+            app,
+            ReportTabMsg::ExportPdfBuilt {
+                path: dir.path().join("failed.pdf"),
+                result: std::sync::Arc::new(Err("no room".to_string())),
+            },
+        );
+        let notice = app
+            .document_view
+            .error_notice
+            .clone()
+            .expect("an export failure notice");
+        let detail = notice
+            .detail
+            .render_en_us()
+            .replace(['\u{2068}', '\u{2069}'], "");
+        assert_eq!(detail, "The PDF was not exported: no room");
+        assert!(!detail.contains("regenerated"), "{detail}");
+    };
+    failed(&mut app);
+    assert_eq!(
+        app.ui_state.notebook_generate.reports[&id].problem, None,
+        "not a Regenerate problem"
+    );
+    app.ui_state.notebook_generate.reports.remove(&id);
+    failed(&mut app);
+}
+
+/// A project closed while Export PDF…'s dialog is up exports nothing, and
+/// the export notice says the project was closed rather than dropping the
+/// export unseen.
+#[test]
+fn a_project_closed_during_the_dialog_is_an_export_notice() {
+    use crate::app::{ContextMenuMsg, ProjectMsg, ProjectTreeAction};
+    use signex_i18n::RenderTranslatable as _;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    // Saved, so Close Project closes without asking.
+    send(&mut app, ReportTabMsg::SavePressed { project_id: id });
+    let answers = answered(&mut app);
+    let pressed = app.update(ReportTabMsg::ExportPdfPressed { project_id: id }.into());
+    let _resolve = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+        ProjectTreeAction::CloseProject(vec![id.to_string()]),
+    )));
+    let result = app.resolve_sheet_refs_blocking();
+    let _closed = app.update(Message::Project(ProjectMsg::CloseRefsResolved {
+        project_id: id,
+        result,
+    }));
+    assert!(
+        app.document_state.project_by_id(id).is_none(),
+        "the project is closed"
+    );
+    app.document_view.error_notice = None;
+    let before = files_under(dir.path());
+    let pdf = dir.path().join("closed.pdf");
+    answers.set("path", pdf.to_string_lossy());
+    settle(&mut app, pressed);
+    let notice = app
+        .document_view
+        .error_notice
+        .clone()
+        .expect("an export failure notice");
+    let detail = notice
+        .detail
+        .render_en_us()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(
+        detail,
+        "The PDF was not exported because the project was closed."
+    );
+    assert!(!pdf.exists(), "no PDF");
+    assert_eq!(files_under(dir.path()), before, "nothing written");
+}
+
+/// A cancelled save dialog writes nothing.
+#[test]
+fn a_cancelled_export_pdf_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    // No answer: the dialog is cancelled.
+    let _answers = answered(&mut app);
+    let before = files_under(dir.path());
+    send(&mut app, ReportTabMsg::ExportPdfPressed { project_id: id });
+    assert_eq!(files_under(dir.path()), before, "nothing written");
+}
+
+/// Every file under `dir`, sorted.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}

@@ -42,298 +42,329 @@ fn table_row<'a>(
 
 impl Signex {
     pub(in crate::app::view) fn view_reprefix_confirm(&self) -> Element<'_, Message> {
-        let dialog = self.view_reprefix_confirm_body_inner(true);
-        self.wrap_dialog(
-            crate::app::state::ModalId::ReprefixConfirm,
-            dialog,
-            super::super::sizes::REPREFIX_CONFIRM,
-        )
+        view_reprefix_confirm(self)
     }
 
     pub(in crate::app::view) fn view_reprefix_confirm_body(&self) -> Element<'_, Message> {
-        self.view_reprefix_confirm_body_inner(false)
+        view_reprefix_confirm_body(self)
     }
 
     fn view_reprefix_confirm_body_inner(&self, draggable: bool) -> Element<'_, Message> {
-        let Some(confirm) = &self.ui_state.reprefix_confirm else {
-            return container(Space::new()).boxed();
-        };
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-
-        let header_content: Element<'_, Message> = gr::titled_header(
-            t!(i18n, ids::DIALOG_TITLE_REPREFIX).into_string(),
-            Some(t!(i18n, ids::DIALOG_REPREFIX_QUESTION).into_string()),
-            Message::Annotate(AnnotateMsg::ReprefixCancelled),
-            tokens,
-        );
-        let header = if draggable {
-            draggable_header(
-                header_content,
-                crate::app::state::ModalId::ReprefixConfirm,
-                self.interaction_state.last_mouse_pos,
-            )
-        } else {
-            os_title_bar_slot()
-        };
-
-        let mut body: Column<Element<'_, Message>> = column![
-            self.reprefix_tiles(confirm),
-            self.reprefix_notes(confirm),
-            self.reprefix_caption(confirm),
-            self.reprefix_table(confirm),
-        ]
-        .spacing(SP.m + SP.xs)
-        .height(Length::Fill);
-        if !confirm.skips.is_empty() {
-            body = body.push(self.reprefix_skips(confirm));
-        }
-
-        let size = super::super::sizes::REPREFIX_CONFIRM;
-        let height = if draggable {
-            Length::Fixed(size.1)
-        } else {
-            Length::Fill
-        };
-        let dialog = container(
-            column![
-                header,
-                container(dialog_body(body)).height(Length::Fill),
-                crate::kit::dialog_footer(
-                    tokens,
-                    vec![
-                        crate::kit::FooterAction {
-                            kind: crate::kit::FooterKind::Cancel,
-                            label: t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
-                            on_press: Some(Message::Annotate(AnnotateMsg::ReprefixCancelled)),
-                            icon: None,
-                        },
-                        crate::kit::FooterAction {
-                            kind: crate::kit::FooterKind::Primary,
-                            label: t!(
-                                i18n,
-                                ids::DIALOG_ANNOTATE_REPREFIX_PARTS,
-                                "count" => confirm.parts
-                            )
-                            .into(),
-                            on_press: Some(Message::Annotate(AnnotateMsg::ReprefixConfirmed)),
-                            icon: None,
-                        },
-                    ],
-                    None,
-                ),
-            ]
-            .width(self.dialog_width(crate::app::state::ModalId::ReprefixConfirm, size))
-            .height(height),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-        dialog.boxed()
+        view_reprefix_confirm_body_inner(self, draggable)
     }
 
     /// Parts, sheets and the standard, as three read-only tiles.
     fn reprefix_tiles<'a>(&'a self, confirm: &ReprefixConfirm) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-        stat_tiles(
-            vec![
-                StatTile::count(
-                    count(confirm.parts),
-                    t!(i18n, ids::DIALOG_REPREFIX_TILE_PARTS, "count" => confirm.parts),
-                ),
-                StatTile::count(
-                    count(confirm.sheets),
-                    t!(i18n, ids::DIALOG_REPREFIX_TILE_SHEETS, "count" => confirm.sheets),
-                ),
-                StatTile::text(
-                    UserText::new(confirm.standard.to_string()),
-                    t!(i18n, ids::DIALOG_REPREFIX_TILE_STANDARD),
-                ),
-            ],
-            Density::Regular,
-            &self.document_view.panel_ctx.tokens,
-            TS.body,
-            i18n,
-        )
+        reprefix_tiles(self, confirm)
     }
 
     /// The three short notes: one undo step, unsaved sheets, symbol matches.
     fn reprefix_notes<'a>(&'a self, confirm: &ReprefixConfirm) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let muted = crate::styles::tokens::resolve(&self.document_view.panel_ctx.tokens).ink3;
-        let led = |words: Element<'a, Message>| -> Element<'a, Message> {
-            row![
-                // raw: a bullet glyph, not language.
-                text(raw("\u{2022}")).size(TS.body).color(muted),
-                words,
-            ]
-            .spacing(SP.s)
-            .boxed()
-        };
-        let bullet = |line: Localized| -> Element<'a, Message> {
-            led(text(line)
-                .size(TS.body)
-                .color(muted)
-                .width(Length::Fill)
-                .boxed())
-        };
-        // The shortcut is drawn as a key cap where the sentence names it.
-        let shortcut = crate::keymap::shown_in("Mod+Z", i18n);
-        let undo = t!(i18n, ids::DIALOG_REPREFIX_BULLET_UNDO, "undo" => shortcut.clone());
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let mut notes: Column<Element<'a, Message>> = column![
-            led(super::reset_confirm::undo_caveat(
-                undo,
-                &shortcut,
-                (muted, TS.body),
-                tokens
-            )),
-            bullet(t!(i18n, ids::DIALOG_REPREFIX_BULLET_UNSAVED)),
-        ]
-        .spacing(SP.xs);
-        if confirm.by_symbol > 0 {
-            notes = notes.push(bullet(t!(
-                i18n,
-                ids::DIALOG_REPREFIX_BULLET_BY_SYMBOL,
-                "count" => confirm.by_symbol
-            )));
-        }
-        notes.boxed()
+        reprefix_notes(self, confirm)
     }
 
     /// The caption over the list: how many changes it names.
     fn reprefix_caption<'a>(&'a self, confirm: &ReprefixConfirm) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let faint = crate::styles::tokens::resolve(&self.document_view.panel_ctx.tokens).ink4;
-        let caption = if confirm.more > 0 {
-            t!(
-                i18n,
-                ids::DIALOG_REPREFIX_CAPTION_NAMED,
-                "named" => confirm.changes.len(),
-                "total" => confirm.parts
-            )
-        } else {
-            t!(i18n, ids::DIALOG_REPREFIX_CAPTION_ALL, "count" => confirm.parts)
-        };
-        row![
-            text(caption)
-                .size(TS.caption)
-                .color(faint)
-                .width(Length::Fill),
-            text(t!(i18n, ids::DIALOG_REPREFIX_SCROLL))
-                .size(TS.caption)
-                .color(faint),
-        ]
-        .spacing(SP.s)
-        .boxed()
+        reprefix_caption(self, confirm)
     }
 
     /// The change table: the old prefix in mono, the new one in accent ink,
     /// a pill for a part matched by symbol, and a last row for the rest.
     fn reprefix_table<'a>(&'a self, confirm: &ReprefixConfirm) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let r = crate::styles::tokens::resolve(tokens);
-        let ink = crate::styles::ti(tokens.text);
-        let mono = |s: String, color: iced::Color| -> Element<'a, Message> {
-            text(UserText::new(s))
-                .size(TS.body)
-                .color(color)
-                .font(ga::mono())
-                .wrapping(iced::widget::text::Wrapping::None)
-                .boxed()
-        };
-        let head_cell =
-            |id: signex_i18n::MessageId| text(t!(i18n, id)).size(TS.caption).color(r.ink4).boxed();
-        let sunken = r.sunken;
-        let head = container(table_row(
-            head_cell(ids::DIALOG_REPREFIX_COL_PART),
-            head_cell(ids::DIALOG_REPREFIX_COL_PREFIX),
-            head_cell(ids::DIALOG_REPREFIX_COL_NEW),
-            head_cell(ids::DIALOG_REPREFIX_COL_NOTE),
-        ))
-        .padding([SP.s, SP.m])
-        .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            ..container::Style::default()
-        });
-        let mut rows: Column<Element<'a, Message>> = column![].width(Length::Fill);
-        for change in &confirm.changes {
-            let note: Element<'a, Message> = if change.by_symbol {
-                pill(
-                    t!(i18n, ids::DIALOG_REPREFIX_NOTE_BY_SYMBOL),
-                    PillTone::Neutral,
-                    tokens,
-                )
-            } else {
-                Space::new().boxed()
-            };
-            let line = table_row(
-                mono(change.reference.clone(), ink),
-                mono(change.old_prefix.clone(), r.ink4),
-                mono(change.new_prefix.clone(), gr::changed_ink(tokens)),
-                note,
-            );
-            rows = rows.push(
-                container(line)
-                    .padding(crate::kit::inset::horizontal(SP.m))
-                    .height(Length::Fixed(ROW_H))
-                    .align_y(iced::alignment::Vertical::Center)
-                    .boxed(),
-            );
-        }
-        if confirm.more > 0 {
-            rows = rows.push(
-                container(
-                    text(t!(i18n, ids::DIALOG_REPREFIX_MORE, "count" => confirm.more))
-                        .size(TS.body)
-                        .color(r.ink3),
-                )
-                .padding(crate::kit::inset::horizontal(SP.m))
-                .height(Length::Fixed(ROW_H))
-                .align_y(iced::alignment::Vertical::Center)
-                .boxed(),
-            );
-        }
-        container(column![
-            head,
-            scrollable(rows)
-                .height(Length::Fill)
-                .style(scroll_style(tokens)),
-        ])
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .clip(true)
-        .style(crate::styles::card(tokens))
-        .boxed()
+        reprefix_table(self, confirm)
     }
 
     /// The parts left as they are: one count pill per reason.
     fn reprefix_skips<'a>(&'a self, confirm: &ReprefixConfirm) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let faint = crate::styles::tokens::resolve(tokens).ink4;
-        let mut pills: Row<Element<'a, Message>> =
-            Row::new().spacing(SP.s).align_y(Alignment::Center);
-        for skip in &confirm.skips {
-            pills = pills.push(pill(
-                t!(i18n, skip.label, "count" => skip.count),
-                PillTone::Neutral,
-                tokens,
-            ));
-        }
-        pills = pills.push(
-            text(t!(i18n, ids::DIALOG_REPREFIX_LISTED_IN_MESSAGES))
-                .size(TS.caption)
-                .color(faint)
-                .boxed(),
-        );
+        reprefix_skips(self, confirm)
+    }
+}
+
+fn view_reprefix_confirm(app: &Signex) -> Element<'_, Message> {
+    let dialog = app.view_reprefix_confirm_body_inner(true);
+    app.wrap_dialog(
+        crate::app::state::ModalId::ReprefixConfirm,
+        dialog,
+        super::super::sizes::REPREFIX_CONFIRM,
+    )
+}
+
+fn view_reprefix_confirm_body(app: &Signex) -> Element<'_, Message> {
+    app.view_reprefix_confirm_body_inner(false)
+}
+
+fn view_reprefix_confirm_body_inner(app: &Signex, draggable: bool) -> Element<'_, Message> {
+    let Some(confirm) = &app.ui_state.reprefix_confirm else {
+        return container(Space::new()).boxed();
+    };
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+
+    let header_content: Element<'_, Message> = gr::titled_header(
+        t!(i18n, ids::DIALOG_TITLE_REPREFIX).into_string(),
+        Some(t!(i18n, ids::DIALOG_REPREFIX_QUESTION).into_string()),
+        Message::Annotate(AnnotateMsg::ReprefixCancelled),
+        tokens,
+    );
+    let header = if draggable {
+        draggable_header(
+            header_content,
+            crate::app::state::ModalId::ReprefixConfirm,
+            app.interaction_state.last_mouse_pos,
+        )
+    } else {
+        os_title_bar_slot()
+    };
+
+    let mut body: Column<Element<'_, Message>> = column![
+        app.reprefix_tiles(confirm),
+        app.reprefix_notes(confirm),
+        app.reprefix_caption(confirm),
+        app.reprefix_table(confirm),
+    ]
+    .spacing(SP.m + SP.xs)
+    .height(Length::Fill);
+    if !confirm.skips.is_empty() {
+        body = body.push(app.reprefix_skips(confirm));
+    }
+
+    let size = super::super::sizes::REPREFIX_CONFIRM;
+    let height = if draggable {
+        Length::Fixed(size.1)
+    } else {
+        Length::Fill
+    };
+    let dialog = container(
         column![
-            section_heading(i18n, ids::DIALOG_REPREFIX_LEFT_UNCHANGED, tokens),
-            pills,
+            header,
+            container(dialog_body(body)).height(Length::Fill),
+            crate::kit::dialog_footer(
+                tokens,
+                vec![
+                    crate::kit::FooterAction {
+                        kind: crate::kit::FooterKind::Cancel,
+                        label: t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+                        on_press: Some(Message::Annotate(AnnotateMsg::ReprefixCancelled)),
+                        icon: None,
+                    },
+                    crate::kit::FooterAction {
+                        kind: crate::kit::FooterKind::Primary,
+                        label: t!(
+                            i18n,
+                            ids::DIALOG_ANNOTATE_REPREFIX_PARTS,
+                            "count" => confirm.parts
+                        )
+                        .into(),
+                        on_press: Some(Message::Annotate(AnnotateMsg::ReprefixConfirmed)),
+                        icon: None,
+                    },
+                ],
+                None,
+            ),
+        ]
+        .width(app.dialog_width(crate::app::state::ModalId::ReprefixConfirm, size))
+        .height(height),
+    )
+    .style(crate::styles::modal_card(tokens))
+    .clip(true);
+    dialog.boxed()
+}
+
+fn reprefix_tiles<'a>(app: &'a Signex, confirm: &ReprefixConfirm) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    stat_tiles(
+        vec![
+            StatTile::count(
+                count(confirm.parts),
+                t!(i18n, ids::DIALOG_REPREFIX_TILE_PARTS, "count" => confirm.parts),
+            ),
+            StatTile::count(
+                count(confirm.sheets),
+                t!(i18n, ids::DIALOG_REPREFIX_TILE_SHEETS, "count" => confirm.sheets),
+            ),
+            StatTile::text(
+                UserText::new(confirm.standard.to_string()),
+                t!(i18n, ids::DIALOG_REPREFIX_TILE_STANDARD),
+            ),
+        ],
+        Density::Regular,
+        &app.document_view.panel_ctx.tokens,
+        TS.body,
+        i18n,
+    )
+}
+
+fn reprefix_notes<'a>(app: &'a Signex, confirm: &ReprefixConfirm) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let muted = crate::styles::tokens::resolve(&app.document_view.panel_ctx.tokens).ink3;
+    let led = |words: Element<'a, Message>| -> Element<'a, Message> {
+        row![
+            // raw: a bullet glyph, not language.
+            text(raw("\u{2022}")).size(TS.body).color(muted),
+            words,
         ]
         .spacing(SP.s)
         .boxed()
+    };
+    let bullet = |line: Localized| -> Element<'a, Message> {
+        led(text(line)
+            .size(TS.body)
+            .color(muted)
+            .width(Length::Fill)
+            .boxed())
+    };
+    // The shortcut is drawn as a key cap where the sentence names it.
+    let shortcut = crate::keymap::shown_in("Mod+Z", i18n);
+    let undo = t!(i18n, ids::DIALOG_REPREFIX_BULLET_UNDO, "undo" => shortcut.clone());
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let mut notes: Column<Element<'a, Message>> = column![
+        led(super::reset_confirm::undo_caveat(
+            undo,
+            &shortcut,
+            (muted, TS.body),
+            tokens
+        )),
+        bullet(t!(i18n, ids::DIALOG_REPREFIX_BULLET_UNSAVED)),
+    ]
+    .spacing(SP.xs);
+    if confirm.by_symbol > 0 {
+        notes = notes.push(bullet(t!(
+            i18n,
+            ids::DIALOG_REPREFIX_BULLET_BY_SYMBOL,
+            "count" => confirm.by_symbol
+        )));
     }
+    notes.boxed()
+}
+
+fn reprefix_caption<'a>(app: &'a Signex, confirm: &ReprefixConfirm) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let faint = crate::styles::tokens::resolve(&app.document_view.panel_ctx.tokens).ink4;
+    let caption = if confirm.more > 0 {
+        t!(
+            i18n,
+            ids::DIALOG_REPREFIX_CAPTION_NAMED,
+            "named" => confirm.changes.len(),
+            "total" => confirm.parts
+        )
+    } else {
+        t!(i18n, ids::DIALOG_REPREFIX_CAPTION_ALL, "count" => confirm.parts)
+    };
+    row![
+        text(caption)
+            .size(TS.caption)
+            .color(faint)
+            .width(Length::Fill),
+        text(t!(i18n, ids::DIALOG_REPREFIX_SCROLL))
+            .size(TS.caption)
+            .color(faint),
+    ]
+    .spacing(SP.s)
+    .boxed()
+}
+
+fn reprefix_table<'a>(app: &'a Signex, confirm: &ReprefixConfirm) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let r = crate::styles::tokens::resolve(tokens);
+    let ink = crate::styles::ti(tokens.text);
+    let mono = |s: String, color: iced::Color| -> Element<'a, Message> {
+        text(UserText::new(s))
+            .size(TS.body)
+            .color(color)
+            .font(ga::mono())
+            .wrapping(iced::widget::text::Wrapping::None)
+            .boxed()
+    };
+    let head_cell =
+        |id: signex_i18n::MessageId| text(t!(i18n, id)).size(TS.caption).color(r.ink4).boxed();
+    let sunken = r.sunken;
+    let head = container(table_row(
+        head_cell(ids::DIALOG_REPREFIX_COL_PART),
+        head_cell(ids::DIALOG_REPREFIX_COL_PREFIX),
+        head_cell(ids::DIALOG_REPREFIX_COL_NEW),
+        head_cell(ids::DIALOG_REPREFIX_COL_NOTE),
+    ))
+    .padding([SP.s, SP.m])
+    .width(Length::Fill)
+    .style(move |_: &Theme| container::Style {
+        background: Some(Background::Color(sunken)),
+        ..container::Style::default()
+    });
+    let mut rows: Column<Element<'a, Message>> = column![].width(Length::Fill);
+    for change in &confirm.changes {
+        let note: Element<'a, Message> = if change.by_symbol {
+            pill(
+                t!(i18n, ids::DIALOG_REPREFIX_NOTE_BY_SYMBOL),
+                PillTone::Neutral,
+                tokens,
+            )
+        } else {
+            Space::new().boxed()
+        };
+        let line = table_row(
+            mono(change.reference.clone(), ink),
+            mono(change.old_prefix.clone(), r.ink4),
+            mono(change.new_prefix.clone(), gr::changed_ink(tokens)),
+            note,
+        );
+        rows = rows.push(
+            container(line)
+                .padding(crate::kit::inset::horizontal(SP.m))
+                .height(Length::Fixed(ROW_H))
+                .align_y(iced::alignment::Vertical::Center)
+                .boxed(),
+        );
+    }
+    if confirm.more > 0 {
+        rows = rows.push(
+            container(
+                text(t!(i18n, ids::DIALOG_REPREFIX_MORE, "count" => confirm.more))
+                    .size(TS.body)
+                    .color(r.ink3),
+            )
+            .padding(crate::kit::inset::horizontal(SP.m))
+            .height(Length::Fixed(ROW_H))
+            .align_y(iced::alignment::Vertical::Center)
+            .boxed(),
+        );
+    }
+    container(column![
+        head,
+        scrollable(rows)
+            .height(Length::Fill)
+            .style(scroll_style(tokens)),
+    ])
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .clip(true)
+    .style(crate::styles::card(tokens))
+    .boxed()
+}
+
+fn reprefix_skips<'a>(app: &'a Signex, confirm: &ReprefixConfirm) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let faint = crate::styles::tokens::resolve(tokens).ink4;
+    let mut pills: Row<Element<'a, Message>> = Row::new().spacing(SP.s).align_y(Alignment::Center);
+    for skip in &confirm.skips {
+        pills = pills.push(pill(
+            t!(i18n, skip.label, "count" => skip.count),
+            PillTone::Neutral,
+            tokens,
+        ));
+    }
+    pills = pills.push(
+        text(t!(i18n, ids::DIALOG_REPREFIX_LISTED_IN_MESSAGES))
+            .size(TS.caption)
+            .color(faint)
+            .boxed(),
+    );
+    column![
+        section_heading(i18n, ids::DIALOG_REPREFIX_LEFT_UNCHANGED, tokens),
+        pills,
+    ]
+    .spacing(SP.s)
+    .boxed()
 }

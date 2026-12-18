@@ -200,8 +200,7 @@ impl Signex {
     /// The notebook file text of `id` as typed, header and body; `None`
     /// while it has no body.
     pub(crate) fn notebook_tab_file_text(&self, id: ProjectId) -> Option<String> {
-        let doc = self.document_state.notebooks.get(&id)?;
-        super::save::written_text(doc)?.ok()
+        notebook_tab_file_text(self, id)
     }
 
     /// Put the file text `text` in `id`'s notebook, as a reference fix does
@@ -212,57 +211,18 @@ impl Signex {
         id: ProjectId,
         text: &str,
     ) -> Result<Task<Message>, Translatable> {
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_NOT_OPEN));
-        };
-        if doc.is_read_only() {
-            return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_READ_ONLY));
-        }
-        if doc.body.is_none() {
-            return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_NOT_OPEN));
-        }
-        doc.replace_file_text(text)
-            .map_err(|why| crate::app::notebook_project::because(why.to_string()))?;
-        if let (Some(editor), Some(body)) = (&mut tab.text, &doc.body) {
-            replace_in_editor(editor, body);
-        }
-        Ok(self.notebook_edited(id))
+        replace_notebook_tab_file_text(self, id, text)
     }
 
     /// An editor action landed.
     pub(super) fn notebook_text_acted(&mut self, id: ProjectId, action: Action) -> Task<Message> {
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return Task::none();
-        };
-        let scrolls = matches!(action, Action::Scroll { .. });
-        let acted = act(doc, tab, action);
-        // #3522: `#wav…` opens the completion; a scroll leaves it open.
-        if !scrolls {
-            self.refresh_timing_completion(id, acted == Acted::Edited);
-        }
-        match acted {
-            Acted::Moved => Task::none(),
-            Acted::Edited => self.notebook_edited(id),
-            Acted::OpensPicker => self.open_notebook_picker(id),
-        }
+        notebook_text_acted(self, id, action)
     }
 
     /// The text changed: copy it into the document, read it again, mark it
     /// unsaved (or saved again when it is back to the file), and compile.
     pub(super) fn notebook_edited(&mut self, id: ProjectId) -> Task<Message> {
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return Task::none();
-        };
-        sync_body(doc, tab);
-        let path = doc.path.clone();
-        if doc.is_unsaved() {
-            self.document_state.mark_document_dirty(&path);
-        } else {
-            // Back to the file is still a change of the text: the clear moves
-            // its revision (ADR-0008 D7).
-            self.document_state.clear_document_dirty(&path);
-        }
-        self.request_notebook_compile(id)
+        notebook_edited(self, id)
     }
 
     /// A toolbar button: insert at the cursor.
@@ -271,7 +231,7 @@ impl Signex {
         id: ProjectId,
         insertion: &Insertion,
     ) -> Task<Message> {
-        self.notebook_insert_at_cursor(id, insertion).1
+        notebook_insert(self, id, insertion)
     }
 
     /// Insert at the cursor and say what was written; `None` when the tab
@@ -281,34 +241,14 @@ impl Signex {
         id: ProjectId,
         insertion: &Insertion,
     ) -> (Option<Inserted>, Task<Message>) {
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return (None, Task::none());
-        };
-        tab.block_menu = false;
-        tab.timing.cascade = false;
-        if doc.is_read_only() {
-            return (None, Task::none());
-        }
-        let Some(inserted) = insert_at_cursor(doc, tab, insertion) else {
-            return (None, Task::none());
-        };
-        (Some(inserted), self.notebook_edited(id))
+        notebook_insert_at_cursor(self, id, insertion)
     }
 
     /// Open the picker over the editor and focus its query. It lists the
     /// parts, pins and nets of the design the project's last notebook read
     /// built (`signex_notebook::picker_entries`, mockup row 196).
     pub(super) fn open_notebook_picker(&mut self, id: ProjectId) -> Task<Message> {
-        let design = self.notebook_design(id);
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return Task::none();
-        };
-        if tab.text.is_none() || doc.is_read_only() {
-            return Task::none();
-        }
-        tab.block_menu = false;
-        tab.picker = Some(Picker::new(design));
-        iced::widget::operation::focus(iced::widget::Id::new(PICKER_INPUT_ID))
+        open_notebook_picker(self, id)
     }
 
     /// Enter in the picker, or a row pressed: insert the call, close it.
@@ -317,13 +257,7 @@ impl Signex {
         id: ProjectId,
         row: Option<usize>,
     ) -> Task<Message> {
-        let chosen = self
-            .ui_state
-            .notebook_tabs
-            .get(&id)
-            .and_then(|tab| tab.picker.as_ref())
-            .and_then(|picker| picker.chosen(row));
-        self.notebook_reference_picked(id, chosen)
+        notebook_picker_chosen(self, id, row)
     }
 
     /// A picker entry was picked: insert its call, close the picker.
@@ -332,44 +266,166 @@ impl Signex {
         id: ProjectId,
         reference: Option<Reference>,
     ) -> Task<Message> {
-        if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
-            tab.picker = None;
-        }
-        let Some(reference) = reference else {
-            return Task::none();
-        };
-        self.notebook_insert(id, &Insertion::Reference(reference))
+        notebook_reference_picked(self, id, reference)
     }
 
     /// Move the cursor to 1-based line `line` of the notebook file.
     pub(super) fn notebook_line_picked(&mut self, id: ProjectId, line: u32) {
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return;
-        };
-        let Some(body_line) = doc.body_line(line) else {
-            return;
-        };
-        if tab.view == super::ViewMode::Preview {
-            tab.view = super::ViewMode::Split;
-        }
-        if let Some(text) = &mut tab.text {
-            move_to_line(text, body_line);
-        }
+        notebook_line_picked(self, id, line)
     }
 
     /// F8 or Go to error: the cursor moves to the problem after it in the
     /// notebook file, wrapping to the first.
     pub(super) fn notebook_next_problem(&mut self, id: ProjectId) -> Option<(u32, u32)> {
-        let (doc, tab) = self.notebook_parts(id)?;
-        let text = tab.text.as_ref()?;
-        let (line, _) = text.cursor();
-        let here = doc.file_line(line);
-        let outcome = tab.compile.last.clone()?;
-        let problem = outcome.status.next_problem(MAIN_FILE, here)?;
-        let at = (problem.line, problem.column);
-        self.notebook_line_picked(id, at.0);
-        Some(at)
+        notebook_next_problem(self, id)
     }
+}
+
+fn notebook_tab_file_text(app: &Signex, id: ProjectId) -> Option<String> {
+    let doc = app.document_state.notebooks.get(&id)?;
+    super::save::written_text(doc)?.ok()
+}
+
+fn replace_notebook_tab_file_text(
+    app: &mut Signex,
+    id: ProjectId,
+    text: &str,
+) -> Result<Task<Message>, Translatable> {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_NOT_OPEN));
+    };
+    if doc.is_read_only() {
+        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_READ_ONLY));
+    }
+    if doc.body.is_none() {
+        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_NOT_OPEN));
+    }
+    doc.replace_file_text(text)
+        .map_err(|why| crate::app::notebook_project::because(why.to_string()))?;
+    if let (Some(editor), Some(body)) = (&mut tab.text, &doc.body) {
+        replace_in_editor(editor, body);
+    }
+    Ok(app.notebook_edited(id))
+}
+
+fn notebook_text_acted(app: &mut Signex, id: ProjectId, action: Action) -> Task<Message> {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
+    };
+    let scrolls = matches!(action, Action::Scroll { .. });
+    let acted = act(doc, tab, action);
+    // #3522: `#wav…` opens the completion; a scroll leaves it open.
+    if !scrolls {
+        app.refresh_timing_completion(id, acted == Acted::Edited);
+    }
+    match acted {
+        Acted::Moved => Task::none(),
+        Acted::Edited => app.notebook_edited(id),
+        Acted::OpensPicker => app.open_notebook_picker(id),
+    }
+}
+
+fn notebook_edited(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
+    };
+    sync_body(doc, tab);
+    let path = doc.path.clone();
+    if doc.is_unsaved() {
+        app.document_state.mark_document_dirty(&path);
+    } else {
+        // Back to the file is still a change of the text: the clear moves
+        // its revision (ADR-0008 D7).
+        app.document_state.clear_document_dirty(&path);
+    }
+    app.request_notebook_compile(id)
+}
+
+fn notebook_insert(app: &mut Signex, id: ProjectId, insertion: &Insertion) -> Task<Message> {
+    app.notebook_insert_at_cursor(id, insertion).1
+}
+
+fn notebook_insert_at_cursor(
+    app: &mut Signex,
+    id: ProjectId,
+    insertion: &Insertion,
+) -> (Option<Inserted>, Task<Message>) {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return (None, Task::none());
+    };
+    tab.block_menu = false;
+    tab.timing.cascade = false;
+    if doc.is_read_only() {
+        return (None, Task::none());
+    }
+    let Some(inserted) = insert_at_cursor(doc, tab, insertion) else {
+        return (None, Task::none());
+    };
+    (Some(inserted), app.notebook_edited(id))
+}
+
+fn open_notebook_picker(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let design = app.notebook_design(id);
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
+    };
+    if tab.text.is_none() || doc.is_read_only() {
+        return Task::none();
+    }
+    tab.block_menu = false;
+    tab.picker = Some(Picker::new(design));
+    iced::widget::operation::focus(iced::widget::Id::new(PICKER_INPUT_ID))
+}
+
+fn notebook_picker_chosen(app: &mut Signex, id: ProjectId, row: Option<usize>) -> Task<Message> {
+    let chosen = app
+        .ui_state
+        .notebook_tabs
+        .get(&id)
+        .and_then(|tab| tab.picker.as_ref())
+        .and_then(|picker| picker.chosen(row));
+    app.notebook_reference_picked(id, chosen)
+}
+
+fn notebook_reference_picked(
+    app: &mut Signex,
+    id: ProjectId,
+    reference: Option<Reference>,
+) -> Task<Message> {
+    if let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) {
+        tab.picker = None;
+    }
+    let Some(reference) = reference else {
+        return Task::none();
+    };
+    app.notebook_insert(id, &Insertion::Reference(reference))
+}
+
+fn notebook_line_picked(app: &mut Signex, id: ProjectId, line: u32) {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return;
+    };
+    let Some(body_line) = doc.body_line(line) else {
+        return;
+    };
+    if tab.view == super::ViewMode::Preview {
+        tab.view = super::ViewMode::Split;
+    }
+    if let Some(text) = &mut tab.text {
+        move_to_line(text, body_line);
+    }
+}
+
+fn notebook_next_problem(app: &mut Signex, id: ProjectId) -> Option<(u32, u32)> {
+    let (doc, tab) = app.notebook_parts(id)?;
+    let text = tab.text.as_ref()?;
+    let (line, _) = text.cursor();
+    let here = doc.file_line(line);
+    let outcome = tab.compile.last.clone()?;
+    let problem = outcome.status.next_problem(MAIN_FILE, here)?;
+    let at = (problem.line, problem.column);
+    app.notebook_line_picked(id, at.0);
+    Some(at)
 }
 
 /// Write `insertion` at `tab`'s cursor; `None` when the tab holds no text.

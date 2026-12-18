@@ -31,51 +31,18 @@ pub(super) struct LayoutMenuFacts {
 impl Signex {
     /// The layout flyouts the canvas menu opened in `window_id` shows.
     pub(super) fn layout_menu_facts(&self, window_id: iced::window::Id) -> LayoutMenuFacts {
-        let docs = &self.document_state;
-        let in_project = docs
-            .sheet_path_for_window(window_id, &self.ui_state)
-            .is_some_and(|path| docs.document_project(path).is_some());
-        if !in_project {
-            return LayoutMenuFacts::default();
-        }
-        LayoutMenuFacts {
-            sheet_rules: true,
-            module: !self.window_part_designators(window_id).is_empty(),
-            drawing_policy: self.policy_net_of_selection(window_id).is_some(),
-        }
+        layout_menu_facts(self, window_id)
     }
 
     /// The parts selected on the sheet `window_id` shows, by designator.
     pub(super) fn window_part_designators(&self, window_id: iced::window::Id) -> Vec<String> {
-        let canvas = self.interaction_state.canvas_for_window(window_id);
-        self.document_state
-            .engine_for_window(window_id, &self.ui_state)
-            .map(|engine| designators_of(engine.document(), &canvas.selected))
-            .unwrap_or_default()
+        window_part_designators(self, window_id)
     }
 
     /// The net a Drawing Policy pick sets: the first net the selection sits
     /// on in the project's net index, else the first selected label's text.
     pub(super) fn policy_net_of_selection(&self, window_id: iced::window::Id) -> Option<String> {
-        let path = self
-            .document_state
-            .sheet_path_for_window(window_id, &self.ui_state)?;
-        let canvas = self.interaction_state.canvas_for_window(window_id);
-        if let Some(net) = self
-            .net_names_of_selection(path, &canvas.selected)
-            .into_iter()
-            .next()
-        {
-            return Some(net);
-        }
-        let sheet = self.document_state.engines.get(path)?.document();
-        canvas
-            .selected
-            .iter()
-            .filter(|item| item.kind == SelectedKind::Label)
-            .find_map(|item| sheet.labels.iter().find(|label| label.uuid == item.uuid))
-            .map(|label| label.text.trim().to_string())
-            .filter(|text| !text.is_empty())
+        policy_net_of_selection(self, window_id)
     }
 
     /// The project's modules as Module › lists them, by id and title, and
@@ -84,22 +51,71 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> (Vec<(String, String)>, bool) {
-        let parts = self.window_part_designators(window_id);
-        let docs = &self.document_state;
-        let layout = docs
-            .sheet_path_for_window(window_id, &self.ui_state)
-            .and_then(|path| docs.document_project(path))
-            .and_then(|project| project.data.layout.as_ref());
-        let Some(layout) = layout else {
-            return (Vec::new(), false);
-        };
-        let rows = (layout.modules.iter())
-            .map(|m| (m.id.clone(), m.title.clone()))
-            .collect();
-        let in_a_module =
-            (layout.modules.iter()).any(|m| m.members.iter().any(|member| parts.contains(member)));
-        (rows, in_a_module)
+        module_menu_rows(self, window_id)
     }
+}
+
+fn layout_menu_facts(app: &Signex, window_id: iced::window::Id) -> LayoutMenuFacts {
+    let docs = &app.document_state;
+    let in_project = docs
+        .sheet_path_for_window(window_id, &app.ui_state)
+        .is_some_and(|path| docs.document_project(path).is_some());
+    if !in_project {
+        return LayoutMenuFacts::default();
+    }
+    LayoutMenuFacts {
+        sheet_rules: true,
+        module: !app.window_part_designators(window_id).is_empty(),
+        drawing_policy: app.policy_net_of_selection(window_id).is_some(),
+    }
+}
+
+fn window_part_designators(app: &Signex, window_id: iced::window::Id) -> Vec<String> {
+    let canvas = app.interaction_state.canvas_for_window(window_id);
+    app.document_state
+        .engine_for_window(window_id, &app.ui_state)
+        .map(|engine| designators_of(engine.document(), &canvas.selected))
+        .unwrap_or_default()
+}
+
+fn policy_net_of_selection(app: &Signex, window_id: iced::window::Id) -> Option<String> {
+    let path = app
+        .document_state
+        .sheet_path_for_window(window_id, &app.ui_state)?;
+    let canvas = app.interaction_state.canvas_for_window(window_id);
+    if let Some(net) = app
+        .net_names_of_selection(path, &canvas.selected)
+        .into_iter()
+        .next()
+    {
+        return Some(net);
+    }
+    let sheet = app.document_state.engines.get(path)?.document();
+    canvas
+        .selected
+        .iter()
+        .filter(|item| item.kind == SelectedKind::Label)
+        .find_map(|item| sheet.labels.iter().find(|label| label.uuid == item.uuid))
+        .map(|label| label.text.trim().to_string())
+        .filter(|text| !text.is_empty())
+}
+
+fn module_menu_rows(app: &Signex, window_id: iced::window::Id) -> (Vec<(String, String)>, bool) {
+    let parts = app.window_part_designators(window_id);
+    let docs = &app.document_state;
+    let layout = docs
+        .sheet_path_for_window(window_id, &app.ui_state)
+        .and_then(|path| docs.document_project(path))
+        .and_then(|project| project.data.layout.as_ref());
+    let Some(layout) = layout else {
+        return (Vec::new(), false);
+    };
+    let rows = (layout.modules.iter())
+        .map(|m| (m.id.clone(), m.title.clone()))
+        .collect();
+    let in_a_module =
+        (layout.modules.iter()).any(|m| m.members.iter().any(|member| parts.contains(member)));
+    (rows, in_a_module)
 }
 
 fn layout(msg: LayoutRulesMsg) -> Message {

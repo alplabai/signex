@@ -19,14 +19,7 @@ use crate::extension::{DocumentReader, ViewContext};
 impl Signex {
     /// The extensions' sections, in order, as list entries.
     pub(super) fn extension_sections(&self) -> Vec<ProjectSection> {
-        self.extensions
-            .project_options_sections()
-            .into_iter()
-            .map(|section| ProjectSection::Extension {
-                key: section.key,
-                title: section.title,
-            })
-            .collect()
+        extension_sections(self)
     }
 
     /// The section `key` drawn for `project`'s value. A key no installed
@@ -36,26 +29,7 @@ impl Signex {
         project: &'a LoadedProject,
         key: &str,
     ) -> Element<'a, Message> {
-        let Some(section) = self.extensions.project_options_section(key) else {
-            return Space::new().boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let cx = ViewContext::new(tokens, self.ui_state.i18n.as_ref())
-            .with_documents(DocumentReader::of(self));
-        let value = project.data.extensions.value(section.extension);
-        let project_id = project.id;
-        let extension = section.extension;
-        let body = section.view(cx, value.as_ref()).map(move |value| {
-            Message::Project(ProjectMsg::Tab(ProjectTabMsg::ExtensionDataEdited {
-                project_id,
-                extension: extension.to_owned(),
-                value,
-            }))
-        });
-        container(body)
-            .padding([SP.l, SP.xl])
-            .width(Length::Fill)
-            .boxed()
+        view_extension_section(self, project, key)
     }
 
     /// Store `value` as `extension`'s data in the project: on the tab's
@@ -99,4 +73,42 @@ impl Signex {
             }
         }
     }
+}
+
+fn extension_sections(app: &Signex) -> Vec<ProjectSection> {
+    app.extensions
+        .project_options_sections()
+        .into_iter()
+        .map(|section| ProjectSection::Extension {
+            key: section.key,
+            title: section.title,
+        })
+        .collect()
+}
+
+fn view_extension_section<'a>(
+    app: &'a Signex,
+    project: &'a LoadedProject,
+    key: &str,
+) -> Element<'a, Message> {
+    let Some(section) = app.extensions.project_options_section(key) else {
+        return Space::new().boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let cx = ViewContext::new(tokens, app.ui_state.i18n.as_ref())
+        .with_documents(DocumentReader::of(app));
+    let value = project.data.extensions.value(section.extension);
+    let project_id = project.id;
+    let extension = section.extension;
+    let body = section.view(cx, value.as_ref()).map(move |value| {
+        Message::Project(ProjectMsg::Tab(ProjectTabMsg::ExtensionDataEdited {
+            project_id,
+            extension: extension.to_owned(),
+            value,
+        }))
+    });
+    container(body)
+        .padding([SP.l, SP.xl])
+        .width(Length::Fill)
+        .boxed()
 }

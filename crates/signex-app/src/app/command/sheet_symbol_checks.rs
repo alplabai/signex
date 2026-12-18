@@ -48,37 +48,7 @@ impl Signex {
     /// loose sheet the subtree as read), then the open sheets in their live
     /// state. A sheet the read found unreadable counts as such unless open.
     fn sheet_graph(&self, sheet: &Path, fold: CaseFold) -> Result<SheetGraph, String> {
-        let docs = &self.document_state;
-        let owned = match docs.document_project(sheet) {
-            Some(_) => Some(self.edit_project_set(sheet)?),
-            None => None,
-        };
-        let in_project = owned.is_some();
-        let set = owned.as_ref().or_else(|| self.prefetched_subtree());
-        let mut graph = SheetGraph::default();
-        let mut project_keys = HashSet::new();
-        if let Some(set) = set {
-            for (path, content) in &set.sheets {
-                let key = normalised_key(path, fold);
-                if in_project {
-                    project_keys.insert(key.clone());
-                }
-                graph.insert(key, read_node(path, content, fold, in_project));
-            }
-            for (path, why) in &set.unreadable {
-                let node = SheetGraphNode::Unreadable {
-                    name: file_name(path),
-                    why: why.clone(),
-                };
-                graph.insert(normalised_key(path, fold), node);
-            }
-        }
-        for (path, engine) in &docs.engines {
-            let key = normalised_key(path, fold);
-            let node = read_node(path, engine.document(), fold, project_keys.contains(&key));
-            graph.insert(key, node);
-        }
-        Ok(graph)
+        sheet_graph(self, sheet, fold)
     }
 
     /// The walk down `file`'s subtree from the sheet an edit acts on.
@@ -88,9 +58,7 @@ impl Signex {
         sheet: &Path,
         fold: CaseFold,
     ) -> Result<SubtreeFacts, String> {
-        let graph = self.sheet_graph(sheet, fold)?;
-        let (file, edited) = (normalised_key(file, fold), normalised_key(sheet, fold));
-        Ok(signex_engine::subtree_facts(&graph, &file, &edited))
+        file_subtree(self, file, sheet, fold)
     }
 
     /// The file rules of a sheet symbol placing `path` on the sheet an edit
@@ -102,32 +70,7 @@ impl Signex {
         path: &Path,
         allow_merge: bool,
     ) -> Result<(), String> {
-        let escapes_project = self.prefetched_escape(path)?;
-        let docs = &self.document_state;
-        let sheet = docs.edit_path().ok_or("no schematic is open")?;
-        let project = docs.document_project(sheet);
-        let fold = crate::app::state::project_case::fold_of(project);
-        let (file, edited) = (normalised_key(path, fold), normalised_key(sheet, fold));
-        let above = self.sheets_above_edited(sheet, fold)?;
-        let graph = self.sheet_graph(sheet, fold)?;
-        let pages: Option<HashSet<String>> = project.map(|project| {
-            project_pages(Some(project))
-                .iter()
-                .map(|page| normalised_key(page, fold))
-                .collect()
-        });
-        let placement = SheetFilePlacement {
-            edited: &edited,
-            file: &file,
-            escapes_project,
-            above: &above,
-            graph: &graph,
-            project_pages: pages.as_ref(),
-            allow_merge,
-        };
-        signex_engine::check_sheet_file(&placement)
-            .map(|_| ())
-            .map_err(|refusal| refusal.to_string())
+        check_sheet_symbol_file(self, path, allow_merge)
     }
 
     /// The name rule (#2199 comment 6761836527) for the nets a sheet symbol's
@@ -143,43 +86,126 @@ impl Signex {
         path: &Path,
         at: Point,
     ) -> Result<(), String> {
-        let docs = &self.document_state;
-        let sheet = docs.edit_path().ok_or("no schematic is open")?;
-        if docs.document_project(sheet).is_none() {
-            return Ok(());
-        }
-        let set = self.edit_project_set(sheet)?;
-        let fold = set.fold;
-        let key = normalised_key(path, fold);
-        if set.absent.iter().any(|p| normalised_key(p, fold) == key) {
-            return Ok(());
-        }
-        let root = crate::app::project_sheets::resolve_netlist_root_for(docs, sheet);
-        let complete = set.unreadable.is_empty()
-            && set.absent.is_empty()
-            && set.refused.is_empty()
-            && set.sheets.contains_key(&root);
-        if !complete {
-            if !self.file_subtree(path, sheet, fold)?.names {
-                return Ok(());
-            }
-            return Err(format!(
-                "the project cannot be read completely ({}), so the names on other sheets are unknown and the file's names reach them; fix the project, or pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")",
-                super::project_names::unreadable_reason(&set)
-            ));
-        }
-        let engine = docs.edit_engine().ok_or("no schematic is open")?;
-        let after = Self::sheet_after(engine.document(), std::slice::from_ref(command))?;
-        let changes = self
-            .project_name_changes_of(&after, false)?
-            .unwrap_or_default();
-        let Some(change) = super::project_names::needing_merge(&changes) else {
-            return Ok(());
-        };
-        Err(super::project_names::project_change_refusal(
-            "sheet symbol",
-            at,
-            &change.names,
-        ))
+        refuse_child_names(self, command, path, at)
     }
+}
+
+fn sheet_graph(app: &Signex, sheet: &Path, fold: CaseFold) -> Result<SheetGraph, String> {
+    let docs = &app.document_state;
+    let owned = match docs.document_project(sheet) {
+        Some(_) => Some(app.edit_project_set(sheet)?),
+        None => None,
+    };
+    let in_project = owned.is_some();
+    let set = owned.as_ref().or_else(|| app.prefetched_subtree());
+    let mut graph = SheetGraph::default();
+    let mut project_keys = HashSet::new();
+    if let Some(set) = set {
+        for (path, content) in &set.sheets {
+            let key = normalised_key(path, fold);
+            if in_project {
+                project_keys.insert(key.clone());
+            }
+            graph.insert(key, read_node(path, content, fold, in_project));
+        }
+        for (path, why) in &set.unreadable {
+            let node = SheetGraphNode::Unreadable {
+                name: file_name(path),
+                why: why.clone(),
+            };
+            graph.insert(normalised_key(path, fold), node);
+        }
+    }
+    for (path, engine) in &docs.engines {
+        let key = normalised_key(path, fold);
+        let node = read_node(path, engine.document(), fold, project_keys.contains(&key));
+        graph.insert(key, node);
+    }
+    Ok(graph)
+}
+
+fn file_subtree(
+    app: &Signex,
+    file: &Path,
+    sheet: &Path,
+    fold: CaseFold,
+) -> Result<SubtreeFacts, String> {
+    let graph = app.sheet_graph(sheet, fold)?;
+    let (file, edited) = (normalised_key(file, fold), normalised_key(sheet, fold));
+    Ok(signex_engine::subtree_facts(&graph, &file, &edited))
+}
+
+fn check_sheet_symbol_file(app: &Signex, path: &Path, allow_merge: bool) -> Result<(), String> {
+    let escapes_project = app.prefetched_escape(path)?;
+    let docs = &app.document_state;
+    let sheet = docs.edit_path().ok_or("no schematic is open")?;
+    let project = docs.document_project(sheet);
+    let fold = crate::app::state::project_case::fold_of(project);
+    let (file, edited) = (normalised_key(path, fold), normalised_key(sheet, fold));
+    let above = app.sheets_above_edited(sheet, fold)?;
+    let graph = app.sheet_graph(sheet, fold)?;
+    let pages: Option<HashSet<String>> = project.map(|project| {
+        project_pages(Some(project))
+            .iter()
+            .map(|page| normalised_key(page, fold))
+            .collect()
+    });
+    let placement = SheetFilePlacement {
+        edited: &edited,
+        file: &file,
+        escapes_project,
+        above: &above,
+        graph: &graph,
+        project_pages: pages.as_ref(),
+        allow_merge,
+    };
+    signex_engine::check_sheet_file(&placement)
+        .map(|_| ())
+        .map_err(|refusal| refusal.to_string())
+}
+
+fn refuse_child_names(
+    app: &Signex,
+    command: &Command,
+    path: &Path,
+    at: Point,
+) -> Result<(), String> {
+    let docs = &app.document_state;
+    let sheet = docs.edit_path().ok_or("no schematic is open")?;
+    if docs.document_project(sheet).is_none() {
+        return Ok(());
+    }
+    let set = app.edit_project_set(sheet)?;
+    let fold = set.fold;
+    let key = normalised_key(path, fold);
+    if set.absent.iter().any(|p| normalised_key(p, fold) == key) {
+        return Ok(());
+    }
+    let root = crate::app::project_sheets::resolve_netlist_root_for(docs, sheet);
+    let complete = set.unreadable.is_empty()
+        && set.absent.is_empty()
+        && set.refused.is_empty()
+        && set.sheets.contains_key(&root);
+    if !complete {
+        if !app.file_subtree(path, sheet, fold)?.names {
+            return Ok(());
+        }
+        return Err(format!(
+            "the project cannot be read completely ({}), so the names on other sheets are unknown and the file's names reach them; fix the project, or pass allow_merge=true to place it anyway (see docs/CLI.md, \"Why allow_merge\")",
+            super::project_names::unreadable_reason(&set)
+        ));
+    }
+    let engine = docs.edit_engine().ok_or("no schematic is open")?;
+    let after = Signex::sheet_after(engine.document(), std::slice::from_ref(command))?;
+    let changes = app
+        .project_name_changes_of(&after, false)?
+        .unwrap_or_default();
+    let Some(change) = super::project_names::needing_merge(&changes) else {
+        return Ok(());
+    };
+    Err(super::project_names::project_change_refusal(
+        "sheet symbol",
+        at,
+        &change.names,
+    ))
 }

@@ -207,7 +207,8 @@ fn a_package_compared_with_its_own_board_has_no_differences() {
     let board = board(written_board());
     let package = read_back(&written_files(&board));
     assert!(package.problems().is_empty(), "{:#?}", package.problems());
-    let comparison = compare_with_board(&package, &board, &CompareOptions::default(), &[]);
+    let comparison =
+        compare_with_board(&package, &board, &CompareOptions::default(), &[]).expect("compared");
     assert_eq!(comparison.differences, Vec::new());
     assert_eq!(comparison.matching.len(), package.layers.len());
     for (index, found) in comparison.matching.iter().enumerate() {
@@ -225,7 +226,8 @@ fn a_package_compared_with_its_own_board_has_no_differences() {
 fn the_overlay_is_the_board_in_the_exporter_frame() {
     let board = edited_board();
     let package = read_back(&written_files(&board));
-    let comparison = compare_with_board(&package, &board, &CompareOptions::default(), &[]);
+    let comparison =
+        compare_with_board(&package, &board, &CompareOptions::default(), &[]).expect("compared");
     let frame = FabFrame::of(&board);
     let outline: Vec<PointNm> = board
         .outline
@@ -270,7 +272,8 @@ fn an_edited_board_lists_each_difference_once() {
     l1.1 = break_aperture(&l1.1, "C,1.6");
     files.push(("fab-notes.gbr".to_string(), FAB_NOTES.to_string()));
     let package = read_back(&files);
-    let comparison = compare_with_board(&package, &edited_board(), &CompareOptions::default(), &[]);
+    let comparison = compare_with_board(&package, &edited_board(), &CompareOptions::default(), &[])
+        .expect("compared");
     let top_layer = layer_of(&package, &top());
     let bottom_layer = layer_of(&package, &bottom());
 
@@ -348,12 +351,13 @@ fn a_shift_within_the_tolerance_is_not_a_difference() {
     let mut shifted = written_board();
     shifted["segments"][0] = track(30, (16.0, 10.005), (24.0, 10.005), 0.25, "TopCopper", 2);
     let shifted = board(shifted);
-    let default = compare_with_board(&package, &shifted, &CompareOptions::default(), &[]);
+    let default =
+        compare_with_board(&package, &shifted, &CompareOptions::default(), &[]).expect("compared");
     assert_eq!(default.differences, Vec::new(), "5 µm is within 0.010 mm");
     let tight = CompareOptions {
         tolerance_nm: 1_000,
     };
-    let strict = compare_with_board(&package, &shifted, &tight, &[]);
+    let strict = compare_with_board(&package, &shifted, &tight, &[]).expect("compared");
     let kinds: Vec<DifferenceKind> = strict.differences.iter().map(|d| d.kind).collect();
     assert_eq!(
         kinds,
@@ -384,7 +388,8 @@ fn a_layer_matched_by_hand_overrides_its_function() {
         &board(written_board()),
         &CompareOptions::default(),
         &by_hand,
-    );
+    )
+    .expect("compared");
     assert_eq!(comparison.matching[notes].board, Some(top()));
     assert!(comparison.matching[notes].by_hand);
     assert_eq!(comparison.matching[top_layer].board, None);
@@ -407,7 +412,8 @@ fn a_board_with_no_outline_leaves_every_layer_unmatched() {
     let package = read_back(&written_files(&board(written_board())));
     let mut value = written_board();
     value["outline"] = json!([]);
-    let comparison = compare_with_board(&package, &board(value), &CompareOptions::default(), &[]);
+    let comparison = compare_with_board(&package, &board(value), &CompareOptions::default(), &[])
+        .expect("compared");
     assert_eq!(comparison.matching.len(), package.layers.len());
     assert!(comparison.matching.iter().all(|m| m.board.is_none()));
     assert_eq!(comparison.differences.len(), package.layers.len());
@@ -437,4 +443,27 @@ fn the_board_layers_are_the_ones_the_exporter_writes() {
     let mut value = written_board();
     value["outline"] = json!([]);
     assert!(signex_gerber::board_layers(&board(value)).is_empty());
+}
+
+/// #4012 review: a board with a pour whose fill could not be computed is
+/// refused by name, never compared against images missing that copper.
+#[test]
+fn a_board_with_a_failed_fill_is_refused_naming_the_pour() {
+    let package = read_back(&written_files(&board(written_board())));
+    let mut value = written_board();
+    value["zones"] = json!([{
+        "uuid": id(4012), "net": 1, "layer": "TopCopper", "fill_type": "pour",
+        "fill_mode": "hatched", "hatch_width": 0.000_001, "hatch_gap": 0.000_001,
+        "outline": [pt(1.0, 1.0), pt(9.0, 1.0), pt(9.0, 9.0)],
+    }]);
+    let failed = board(value);
+    let refused = compare_with_board(&package, &failed, &CompareOptions::default(), &[]);
+    let pour = pcb_geom::FailedFill {
+        zone: failed.zones[0].uuid,
+        why: pcb_geom::Unfilled::Hatch,
+    };
+    assert_eq!(
+        refused,
+        Err(signex_gerber::CompareRefusal::PourFillsFailed(vec![pour]))
+    );
 }

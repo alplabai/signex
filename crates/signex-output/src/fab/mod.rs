@@ -44,10 +44,10 @@ mod build_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use pcb_geom::PointNm;
+use pcb_geom::{FailedFill, PointNm};
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
-use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::zone_keepout::KEEPOUT_FILL;
 use thiserror::Error;
 
@@ -56,7 +56,9 @@ pub use build::{
     kinds_of, lists_parts, variant_refusal,
 };
 pub use frame::FabFrame;
-pub use messages::{FabMessage, note_message, panel_refused_message, refused_message};
+pub use messages::{
+    FabMessage, failed_fills_list, note_message, panel_refused_message, refused_message,
+};
 pub use notes::{DrawnCopperItem, FabNote};
 pub use pcb_geom::DrawnCopperFault;
 
@@ -147,6 +149,9 @@ pub struct FabStroke {
 pub struct FabExtras {
     pub zone_fills: Vec<FilledRegion>,
     pub strokes: Vec<FabStroke>,
+    /// The pours whose fill could not be computed (#4012): the copper
+    /// outputs are refused while any is listed.
+    pub failed_fills: Vec<FailedFill>,
 }
 
 /// What a file holds.
@@ -219,6 +224,10 @@ pub enum FabError {
     /// coordinate: the board needs `needed` integer digits (#3247).
     #[error("the board needs {needed} integer digits, more than the Gerber format has")]
     GerberFormatTooNarrow { needed: u8 },
+    /// Pours whose fill could not be computed (#4012): Gerber, IPC-2581
+    /// and ODB++ would leave their copper out. Listed in board order.
+    #[error("the fill of {} pour(s) could not be computed", .0.len())]
+    PourFillsFailed(Vec<FailedFill>),
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -237,6 +246,41 @@ pub fn check_job<'a>(board: &PcbBoard, name: &'a str) -> Result<&'a str, FabErro
     Ok(name)
 }
 
+/// Refuse the set when a pour whose fill could not be computed (#4012) is
+/// on copper it writes: IPC-2581 and ODB++ write every copper layer, the
+/// Gerber images the copper its layer list names. A failed pour clears
+/// nothing, so the other layers hold what they would hold anyway.
+fn check_failed_fills(
+    board: &PcbBoard,
+    extras: &FabExtras,
+    options: &FabOptions,
+) -> Result<(), FabError> {
+    let every_copper = options.ipc2581 || options.odb.is_some();
+    let written = |copper: CopperLayer| {
+        every_copper
+            || (options.gerber
+                && (options.gerber_settings)
+                    .writes_layer(&layer_id(FabLayer::Copper(copper)), true))
+    };
+    // A pour the board does not hold is refused: its layer is unknown.
+    let layer_of = |zone| {
+        board
+            .zones
+            .iter()
+            .find(|z| z.uuid == zone)?
+            .pcb_layer()?
+            .copper()
+    };
+    let refused: Vec<FailedFill> = (extras.failed_fills.iter())
+        .filter(|failed| layer_of(failed.zone).is_none_or(written))
+        .copied()
+        .collect();
+    match refused.is_empty() {
+        true => Ok(()),
+        false => Err(FabError::PourFillsFailed(refused)),
+    }
+}
+
 /// The fabrication files of `board`.
 pub fn generate(
     board: &PcbBoard,
@@ -247,6 +291,8 @@ pub fn generate(
         return Err(FabError::NothingSelected);
     }
     let name = check_job(board, &options.name)?;
+    let pours = options.gerber || options.ipc2581 || options.odb.is_some();
+    check_failed_fills(board, extras, options)?;
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
     let mut tally = Tally::default();
     let mut skipped = 0;
@@ -339,7 +385,6 @@ pub fn generate(
         .filter(|z| z.is_unfilled_pour())
         .filter(on_copper)
         .count();
-    let pours = options.gerber || options.ipc2581 || options.odb.is_some();
     let zones_not_filled = match (pours, extras.zone_fills.is_empty()) {
         (true, true) => copper_zones,
         (true, false) => unfilled_pours,

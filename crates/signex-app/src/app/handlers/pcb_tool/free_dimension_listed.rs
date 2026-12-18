@@ -52,11 +52,7 @@ impl Signex {
     /// A Baseline, Datum or Leader click at `at`: one more point (a click
     /// on the last point adds nothing; a double-click there finishes).
     pub(super) fn listed_dimension_clicked(&mut self, at: Point) {
-        if let Some(session) = self.own_board_tool_mut()
-            && session.points.last() != Some(&at)
-        {
-            session.points.push(at);
-        }
+        listed_dimension_clicked(self, at)
     }
 
     /// Esc, a right-click or a double-click while a Baseline, Datum or
@@ -64,30 +60,42 @@ impl Signex {
     /// next. Whether it placed one; with too few clicks nothing is placed
     /// and the clicks stay for the caller to drop.
     pub(crate) fn finish_listed_dimension(&mut self) -> bool {
-        let Some(session) = self.own_board_tool() else {
-            return false;
-        };
-        let BoardPlaceTool::Dimension(kind) = session.tool else {
-            return false;
-        };
-        if !is_listed(kind) {
-            return false;
-        }
-        let (Some(board), Some(layer)) = (self.active_pcb(), self.active_board_layer()) else {
-            return false;
-        };
-        let base = self.tool_dimension_defaults();
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        let made = defaults.listed_dimension(kind, &base, &mut app_ids(), &session.points, layer);
-        let Some(dimension) = made else {
-            return false;
-        };
-        let dimension = draw::with_leader_object(board, dimension);
-        if let Some(session) = self.own_board_tool_mut() {
-            session.points.clear();
-        }
-        self.place_dimension(kind, dimension);
-        self.refresh_pcb_highlight();
-        true
+        finish_listed_dimension(self)
     }
+}
+
+fn listed_dimension_clicked(app: &mut Signex, at: Point) {
+    if let Some(session) = app.own_board_tool_mut()
+        && session.points.last() != Some(&at)
+    {
+        session.points.push(at);
+    }
+}
+
+fn finish_listed_dimension(app: &mut Signex) -> bool {
+    let Some(session) = app.own_board_tool() else {
+        return false;
+    };
+    let BoardPlaceTool::Dimension(kind) = session.tool else {
+        return false;
+    };
+    if !is_listed(kind) {
+        return false;
+    }
+    let (Some(board), Some(layer)) = (app.active_pcb(), app.active_board_layer()) else {
+        return false;
+    };
+    let base = app.tool_dimension_defaults();
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    let made = defaults.listed_dimension(kind, &base, &mut app_ids(), &session.points, layer);
+    let Some(dimension) = made else {
+        return false;
+    };
+    let dimension = draw::with_leader_object(board, dimension);
+    if let Some(session) = app.own_board_tool_mut() {
+        session.points.clear();
+    }
+    app.place_dimension(kind, dimension);
+    app.refresh_pcb_highlight();
+    true
 }

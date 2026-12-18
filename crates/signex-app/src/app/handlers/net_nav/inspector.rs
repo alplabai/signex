@@ -117,94 +117,32 @@ fn members_of(
 
 impl Signex {
     pub(crate) fn handle_net_inspector_message(&mut self, msg: NetInspectorMsg) -> Task<Message> {
-        let state = &mut self.ui_state.net_inspector;
-        match msg {
-            NetInspectorMsg::FilterChanged(filter) => state.filter = filter,
-            NetInspectorMsg::FilterCleared => state.filter.clear(),
-            NetInspectorMsg::TabSelected(tab) => state.tab = tab,
-            NetInspectorMsg::NetToggled(name) => state.toggle(NetInspectorTab::ByNet, name),
-            NetInspectorMsg::ComponentToggled(key) => {
-                state.toggle(NetInspectorTab::ByComponent, key)
-            }
-            NetInspectorMsg::MoreMembersShown(name) => state.show_all(name),
-            NetInspectorMsg::MemberClicked { net, anchor } => {
-                return self.inspect_member(&net, &anchor);
-            }
-            NetInspectorMsg::OpenMessagesPressed => {
-                return Task::done(Message::Overlay(OverlayMsg::OpenPanel(PanelKind::Messages)));
-            }
-            // A board's net rows (#2403).
-            NetInspectorMsg::BoardNetSelected(net) => self.select_board_net(Some(&net)),
-            NetInspectorMsg::BoardNetHighlighted(net) => self.highlight_board_net(Some(&net)),
-            // A schematic net row's hover and its Highlight (mockup row 58).
-            NetInspectorMsg::NetRowEntered(net) => self.hover_net_row(Some(net)),
-            NetInspectorMsg::NetRowLeft(net) => {
-                let held = &self.document_view.panel_ctx.net_inspector.hovered_net;
-                if held.as_ref() == Some(&net) {
-                    self.hover_net_row(None);
-                }
-            }
-            NetInspectorMsg::NetHighlighted(net) => return self.highlight_listed_net(&net),
-        }
-        Task::none()
+        handle_net_inspector_message(self, msg)
     }
 
     /// The net row the pointer is over, which shows its Highlight. View
     /// state of the panel alone: the rows are not rebuilt for it.
     fn hover_net_row(&mut self, net: Option<String>) {
-        self.document_view.panel_ctx.net_inspector.hovered_net = net;
+        hover_net_row(self, net)
     }
 
     /// The project the panel lists: the active document's.
     pub(super) fn inspected_project(&self) -> Option<ProjectId> {
-        self.document_state
-            .active_path
-            .as_deref()
-            .and_then(|path| self.project_of_sheet(path))
+        inspected_project(self)
     }
 
     /// Where the panel's list comes from now, and the index to read it from.
     /// While a newer index is built after an edit the last one stays listed,
     /// so the list does not blink on every change.
     pub(super) fn net_inspector_source(&self) -> (NetListStatus, Option<Arc<ProjectNetData>>) {
-        let Some(project) = self.inspected_project() else {
-            return (NetListStatus::NoProject, None);
-        };
-        let Some(planned) = plan_projects(&self.document_state)
-            .into_iter()
-            .find(|p| p.project == project)
-        else {
-            return (NetListStatus::NoProject, None);
-        };
-        let cache = &self.document_view.net_nav.index;
-        if let Some(data) = cache.fresh(project, &planned.key) {
-            return (NetListStatus::Ready, Some(data));
-        }
-        if cache.has_failed(project, &planned.key) {
-            return (NetListStatus::Unavailable, None);
-        }
-        match cache.latest(project) {
-            Some(data) => (NetListStatus::Ready, Some(data)),
-            None => (NetListStatus::Reading, None),
-        }
+        net_inspector_source(self)
     }
 
     /// What the panel's list depends on besides the index cache (whose
     /// landings clear the stored stamp): connectivity and the project list,
     /// the active document, and the filter and expanded nets.
     fn net_inspector_stamp(&self) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        self.net_nav_stamp().hash(&mut hasher);
-        self.document_state.active_path.hash(&mut hasher);
-        self.ui_state.net_inspector.hash(&mut hasher);
-        // A board in view lists its own nets, read again at each edit.
-        let board = self.active_tab_path().filter(|_| self.has_active_pcb());
-        let revision = board
-            .as_ref()
-            .and_then(|path| self.document_state.pcb_revisions.get(path).copied());
-        (board, revision).hash(&mut hasher);
-        hasher.finish()
+        net_inspector_stamp(self)
     }
 
     /// Keep the panel's list in step with the index, and start a build of the
@@ -212,61 +150,7 @@ impl Signex {
     /// Runs from every `finish_update`; does nothing while the panel is
     /// closed, and rebuilds the rows only when their source changed.
     pub(super) fn sync_net_inspector(&mut self) -> Task<Message> {
-        if !self.is_panel_open(PanelKind::NetInspector) {
-            self.document_view.net_nav.inspector_source = None;
-            self.document_view.net_nav.inspector_stamp = None;
-            let held = &mut self.document_view.panel_ctx.net_inspector;
-            if *held != NetInspectorView::default() {
-                *held = NetInspectorView::default();
-            }
-            return Task::none();
-        }
-        let stamp = self.net_inspector_stamp();
-        if self.document_view.net_nav.inspector_stamp == Some(stamp) {
-            return Task::none();
-        }
-        self.document_view.net_nav.inspector_stamp = Some(stamp);
-        // With a board in view the panel lists the board's nets (#2403).
-        if let Some(board) = self.active_pcb() {
-            let rows = crate::app::handlers::pcb_query::board_net_rows(
-                board,
-                &self.ui_state.net_inspector,
-            );
-            self.document_view.net_nav.inspector_source = None;
-            self.document_view.panel_ctx.net_inspector = NetInspectorView {
-                filter: self.ui_state.net_inspector.filter.clone(),
-                status: NetListStatus::Ready,
-                total: rows.total,
-                board: Some(rows),
-                ..NetInspectorView::default()
-            };
-            return Task::none();
-        }
-        let warm = self.warm_net_index_for_pin_rows();
-        let (status, data) = self.net_inspector_source();
-        let state = (*self.ui_state.net_inspector).clone();
-        let same_source = match (&data, &self.document_view.net_nav.inspector_source) {
-            (Some(data), Some((built, built_state))) => {
-                Arc::ptr_eq(data, built) && *built_state == state
-            }
-            _ => false,
-        };
-        if same_source && self.document_view.panel_ctx.net_inspector.status == status {
-            return warm;
-        }
-        // The row under the pointer stays hovered through a rebuild.
-        let hovered = self
-            .document_view
-            .panel_ctx
-            .net_inspector
-            .hovered_net
-            .take();
-        self.document_view.panel_ctx.net_inspector = NetInspectorView {
-            hovered_net: hovered,
-            ..self.schematic_view(data.as_deref(), &state, status)
-        };
-        self.document_view.net_nav.inspector_source = data.map(|data| (data, state));
-        warm
+        sync_net_inspector(self)
     }
 
     /// The panel's view of a project: only the tab shown lists its rows
@@ -277,83 +161,227 @@ impl Signex {
         state: &NetInspectorState,
         status: NetListStatus,
     ) -> NetInspectorView {
-        let mut view = NetInspectorView {
-            tab: state.tab,
-            filter: state.filter.clone(),
-            status,
-            ..NetInspectorView::default()
-        };
-        let Some(data) = data else {
-            return view;
-        };
-        view.total = data.index.net_count();
-        match state.tab {
-            NetInspectorTab::ByNet => {
-                view.nets = net_rows(data, state);
-                view.component_total = data.index.component_count();
-            }
-            NetInspectorTab::ByComponent => {
-                // Designators as the project's standard shows them (#1416).
-                let standard = self
-                    .inspected_project()
-                    .and_then(|id| self.document_state.project_by_id(id))
-                    .and_then(|project| project.data.designator_standard());
-                (view.components, view.component_total) = component_rows(data, state, standard);
-            }
-        }
-        view
+        schematic_view(self, data, state, status)
     }
 
     /// A member row was clicked: highlight its net on every sheet and go to
     /// it, opening its sheet when needed.
     fn inspect_member(&mut self, net_name: &str, anchor: &NetAnchor) -> Task<Message> {
-        let Some(project) = self.inspected_project() else {
-            crate::diagnostics::log_info(messages::no_project("the Net Inspector"));
-            return Task::none();
-        };
-        let Some(data) = self.ready_net_data(project) else {
-            crate::diagnostics::log_info(messages::inspector_reading());
-            return self.warm_net_index_for_pin_rows();
-        };
-        let found = data.index.resolve(net_name, anchor).and_then(|net| {
-            let member = data.index.net(net)?.members.iter().find(|m| {
-                m.sheet == anchor.sheet
-                    && m.id == anchor.id
-                    && m.occurrence == anchor.occurrence
-                    && match (&m.kind, &anchor.pin) {
-                        (NetMemberKind::Pin { pin, .. }, Some(want)) => pin == want,
-                        (_, None) => !matches!(m.kind, NetMemberKind::Pin { .. }),
-                        _ => false,
-                    }
-            })?;
-            Some((net, member.clone()))
-        });
-        let Some((net, member)) = found else {
-            crate::diagnostics::log_info(messages::inspector_member_gone(net_name));
-            return Task::none();
-        };
-        let name = data
-            .index
-            .net(net)
-            .map(|n| n.name.clone())
-            .unwrap_or_default();
-        self.document_view.net_nav.highlight = Some(NetHighlight {
-            project,
-            name: name.clone(),
-            anchor: anchor.clone(),
-            cursor: None,
-            elements: bright_elements(&data, net),
-        });
-        self.sync_net_highlight_to_canvases();
-        let Some(path) = data
-            .path_of(&member.sheet)
-            .map(std::path::Path::to_path_buf)
-        else {
-            let sheet = data.sheet_label(&member.sheet);
-            crate::diagnostics::log_warning(messages::net_sheet_has_no_file(&name, &sheet));
-            return Task::none();
-        };
-        self.go_to_member(&data, &path, &member)
-            .unwrap_or_else(Task::none)
+        inspect_member(self, net_name, anchor)
     }
+}
+
+fn handle_net_inspector_message(app: &mut Signex, msg: NetInspectorMsg) -> Task<Message> {
+    let state = &mut app.ui_state.net_inspector;
+    match msg {
+        NetInspectorMsg::FilterChanged(filter) => state.filter = filter,
+        NetInspectorMsg::FilterCleared => state.filter.clear(),
+        NetInspectorMsg::TabSelected(tab) => state.tab = tab,
+        NetInspectorMsg::NetToggled(name) => state.toggle(NetInspectorTab::ByNet, name),
+        NetInspectorMsg::ComponentToggled(key) => state.toggle(NetInspectorTab::ByComponent, key),
+        NetInspectorMsg::MoreMembersShown(name) => state.show_all(name),
+        NetInspectorMsg::MemberClicked { net, anchor } => {
+            return app.inspect_member(&net, &anchor);
+        }
+        NetInspectorMsg::OpenMessagesPressed => {
+            return Task::done(Message::Overlay(OverlayMsg::OpenPanel(PanelKind::Messages)));
+        }
+        // A board's net rows (#2403).
+        NetInspectorMsg::BoardNetSelected(net) => app.select_board_net(Some(&net)),
+        NetInspectorMsg::BoardNetHighlighted(net) => app.highlight_board_net(Some(&net)),
+        // A schematic net row's hover and its Highlight (mockup row 58).
+        NetInspectorMsg::NetRowEntered(net) => app.hover_net_row(Some(net)),
+        NetInspectorMsg::NetRowLeft(net) => {
+            let held = &app.document_view.panel_ctx.net_inspector.hovered_net;
+            if held.as_ref() == Some(&net) {
+                app.hover_net_row(None);
+            }
+        }
+        NetInspectorMsg::NetHighlighted(net) => return app.highlight_listed_net(&net),
+    }
+    Task::none()
+}
+
+fn hover_net_row(app: &mut Signex, net: Option<String>) {
+    app.document_view.panel_ctx.net_inspector.hovered_net = net;
+}
+
+fn inspected_project(app: &Signex) -> Option<ProjectId> {
+    app.document_state
+        .active_path
+        .as_deref()
+        .and_then(|path| app.project_of_sheet(path))
+}
+
+fn net_inspector_source(app: &Signex) -> (NetListStatus, Option<Arc<ProjectNetData>>) {
+    let Some(project) = app.inspected_project() else {
+        return (NetListStatus::NoProject, None);
+    };
+    let Some(planned) = plan_projects(&app.document_state)
+        .into_iter()
+        .find(|p| p.project == project)
+    else {
+        return (NetListStatus::NoProject, None);
+    };
+    let cache = &app.document_view.net_nav.index;
+    if let Some(data) = cache.fresh(project, &planned.key) {
+        return (NetListStatus::Ready, Some(data));
+    }
+    if cache.has_failed(project, &planned.key) {
+        return (NetListStatus::Unavailable, None);
+    }
+    match cache.latest(project) {
+        Some(data) => (NetListStatus::Ready, Some(data)),
+        None => (NetListStatus::Reading, None),
+    }
+}
+
+fn net_inspector_stamp(app: &Signex) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    app.net_nav_stamp().hash(&mut hasher);
+    app.document_state.active_path.hash(&mut hasher);
+    app.ui_state.net_inspector.hash(&mut hasher);
+    // A board in view lists its own nets, read again at each edit.
+    let board = app.active_tab_path().filter(|_| app.has_active_pcb());
+    let revision = board
+        .as_ref()
+        .and_then(|path| app.document_state.pcb_revisions.get(path).copied());
+    (board, revision).hash(&mut hasher);
+    hasher.finish()
+}
+
+fn sync_net_inspector(app: &mut Signex) -> Task<Message> {
+    if !app.is_panel_open(PanelKind::NetInspector) {
+        app.document_view.net_nav.inspector_source = None;
+        app.document_view.net_nav.inspector_stamp = None;
+        let held = &mut app.document_view.panel_ctx.net_inspector;
+        if *held != NetInspectorView::default() {
+            *held = NetInspectorView::default();
+        }
+        return Task::none();
+    }
+    let stamp = app.net_inspector_stamp();
+    if app.document_view.net_nav.inspector_stamp == Some(stamp) {
+        return Task::none();
+    }
+    app.document_view.net_nav.inspector_stamp = Some(stamp);
+    // With a board in view the panel lists the board's nets (#2403).
+    if let Some(board) = app.active_pcb() {
+        let rows =
+            crate::app::handlers::pcb_query::board_net_rows(board, &app.ui_state.net_inspector);
+        app.document_view.net_nav.inspector_source = None;
+        app.document_view.panel_ctx.net_inspector = NetInspectorView {
+            filter: app.ui_state.net_inspector.filter.clone(),
+            status: NetListStatus::Ready,
+            total: rows.total,
+            board: Some(rows),
+            ..NetInspectorView::default()
+        };
+        return Task::none();
+    }
+    let warm = app.warm_net_index_for_pin_rows();
+    let (status, data) = app.net_inspector_source();
+    let state = (*app.ui_state.net_inspector).clone();
+    let same_source = match (&data, &app.document_view.net_nav.inspector_source) {
+        (Some(data), Some((built, built_state))) => {
+            Arc::ptr_eq(data, built) && *built_state == state
+        }
+        _ => false,
+    };
+    if same_source && app.document_view.panel_ctx.net_inspector.status == status {
+        return warm;
+    }
+    // The row under the pointer stays hovered through a rebuild.
+    let hovered = app.document_view.panel_ctx.net_inspector.hovered_net.take();
+    app.document_view.panel_ctx.net_inspector = NetInspectorView {
+        hovered_net: hovered,
+        ..app.schematic_view(data.as_deref(), &state, status)
+    };
+    app.document_view.net_nav.inspector_source = data.map(|data| (data, state));
+    warm
+}
+
+fn schematic_view(
+    app: &Signex,
+    data: Option<&ProjectNetData>,
+    state: &NetInspectorState,
+    status: NetListStatus,
+) -> NetInspectorView {
+    let mut view = NetInspectorView {
+        tab: state.tab,
+        filter: state.filter.clone(),
+        status,
+        ..NetInspectorView::default()
+    };
+    let Some(data) = data else {
+        return view;
+    };
+    view.total = data.index.net_count();
+    match state.tab {
+        NetInspectorTab::ByNet => {
+            view.nets = net_rows(data, state);
+            view.component_total = data.index.component_count();
+        }
+        NetInspectorTab::ByComponent => {
+            // Designators as the project's standard shows them (#1416).
+            let standard = app
+                .inspected_project()
+                .and_then(|id| app.document_state.project_by_id(id))
+                .and_then(|project| project.data.designator_standard());
+            (view.components, view.component_total) = component_rows(data, state, standard);
+        }
+    }
+    view
+}
+
+fn inspect_member(app: &mut Signex, net_name: &str, anchor: &NetAnchor) -> Task<Message> {
+    let Some(project) = app.inspected_project() else {
+        crate::diagnostics::log_info(messages::no_project("the Net Inspector"));
+        return Task::none();
+    };
+    let Some(data) = app.ready_net_data(project) else {
+        crate::diagnostics::log_info(messages::inspector_reading());
+        return app.warm_net_index_for_pin_rows();
+    };
+    let found = data.index.resolve(net_name, anchor).and_then(|net| {
+        let member = data.index.net(net)?.members.iter().find(|m| {
+            m.sheet == anchor.sheet
+                && m.id == anchor.id
+                && m.occurrence == anchor.occurrence
+                && match (&m.kind, &anchor.pin) {
+                    (NetMemberKind::Pin { pin, .. }, Some(want)) => pin == want,
+                    (_, None) => !matches!(m.kind, NetMemberKind::Pin { .. }),
+                    _ => false,
+                }
+        })?;
+        Some((net, member.clone()))
+    });
+    let Some((net, member)) = found else {
+        crate::diagnostics::log_info(messages::inspector_member_gone(net_name));
+        return Task::none();
+    };
+    let name = data
+        .index
+        .net(net)
+        .map(|n| n.name.clone())
+        .unwrap_or_default();
+    app.document_view.net_nav.highlight = Some(NetHighlight {
+        project,
+        name: name.clone(),
+        anchor: anchor.clone(),
+        cursor: None,
+        elements: bright_elements(&data, net),
+    });
+    app.sync_net_highlight_to_canvases();
+    let Some(path) = data
+        .path_of(&member.sheet)
+        .map(std::path::Path::to_path_buf)
+    else {
+        let sheet = data.sheet_label(&member.sheet);
+        crate::diagnostics::log_warning(messages::net_sheet_has_no_file(&name, &sheet));
+        return Task::none();
+    };
+    app.go_to_member(&data, &path, &member)
+        .unwrap_or_else(Task::none)
 }

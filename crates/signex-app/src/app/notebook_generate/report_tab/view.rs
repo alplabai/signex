@@ -110,7 +110,26 @@ fn toolbar<'a>(look: Look<'a>, tab: &'a ReportTab) -> Toolbar<'a, Message> {
         look.tokens,
         iced::widget::tooltip::Position::Bottom,
     );
-    Toolbar::new().push(regenerate).push_end(save)
+    // Export PDF… (Caner 2026-12-17): the compiled report's pages; it
+    // waits for a compile.
+    let export = button(text(look.t(ids::NOTEBOOK_TAB_EXPORT_PDF)).size(TS.dense))
+        .padding([SP.xs, SP.m])
+        .style(crate::styles::ghost_button(look.tokens))
+        .on_press_maybe(
+            tab.compiled
+                .is_some()
+                .then(|| Message::from(ReportTabMsg::ExportPdfPressed { project_id: id })),
+        );
+    let export = hint_tooltip(
+        export.boxed(),
+        look.t(ids::NOTEBOOK_REPORT_EXPORT_PDF_TIP),
+        look.tokens,
+        iced::widget::tooltip::Position::Bottom,
+    );
+    Toolbar::new()
+        .push(regenerate)
+        .push_end(export)
+        .push_end(save)
 }
 
 fn footer<'a>(look: Look<'a>, tab: &ReportTab) -> Footer<'a> {

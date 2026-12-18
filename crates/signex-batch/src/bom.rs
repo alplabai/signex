@@ -27,6 +27,7 @@ use crate::clock::document_facts;
 use crate::erc::deliver;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
+use crate::gaps::{BomGaps, status_with_gaps};
 use crate::library_columns::read_library_columns;
 use crate::outcome::Outcome;
 use crate::project::ProjectRead;
@@ -66,10 +67,9 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles, read: ProjectRea
     if let Some(reason) = channel_naming_refusal(&scope) {
         return refused(notes, format!("BOM export refused: {reason}"));
     }
+    let mut gaps = BomGaps::of_scope(&scope.sheets, &scope.issues, &scope.ctx);
     let Scope { project, ctx, .. } = scope;
-    // A project whose hierarchy could not be derived falls back to the
-    // printed pages, so child-sheet parts would be missing.
-    if ctx.netlist_sheets.is_empty() {
+    if gaps.hierarchy_missing {
         notes.push(
             "BOM: project hierarchy could not be derived - parts on child sheets are not included"
                 .to_string(),
@@ -103,11 +103,7 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles, read: ProjectRea
     }
     // A computed cell that failed is written empty.
     notes.extend(output.computed_issues.iter().map(ToString::to_string));
-    deliver(
-        args.out.as_deref(),
-        output.bytes,
-        ExitStatus::Clean,
-        notes,
-        files,
-    )
+    gaps.cell_failed = !output.computed_issues.is_empty();
+    let status = status_with_gaps(ExitStatus::Clean, &gaps.names(), "BOM", &mut notes);
+    deliver(args.out.as_deref(), output.bytes, status, notes, files)
 }

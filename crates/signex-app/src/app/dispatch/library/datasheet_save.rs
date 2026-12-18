@@ -83,33 +83,7 @@ impl Signex {
         address: &EditorAddress,
         index: usize,
     ) -> Task<Message> {
-        let Some(picked_for) = self
-            .row_editor(address)
-            .and_then(|state| state.draft.row.documents().into_iter().nth(index))
-        else {
-            return Task::none();
-        };
-        let address = address.clone();
-        let i18n = &self.ui_state.i18n;
-        let dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, signex_i18n::ids::FILE_DIALOG_PIN_DATASHEET)
-            .filter_in(i18n, signex_i18n::ids::FILE_FILTER_PDF, &["pdf"]);
-        Task::perform(pick_pdf(dialog), move |file| {
-            Message::Library(LibraryMessage::EditorEvent {
-                library_path: address.library_path.clone(),
-                table: address.table.clone(),
-                row_id: address.row_id,
-                msg: EditorMsg::Datasheet(DatasheetMsg::UploadResult(Box::new(PickedPdf {
-                    index,
-                    picked_for: picked_for.clone(),
-                    file,
-                }))),
-            })
-        })
+        begin_datasheet_pick(self, address, index)
     }
 
     /// Open document `index` of the row in the browser or the PDF viewer.
@@ -119,55 +93,14 @@ impl Signex {
         address: &EditorAddress,
         index: usize,
     ) -> Task<Message> {
-        let Some(state) = self.row_editor(address) else {
-            return Task::none();
-        };
-        let Some(doc) = state.draft.row.documents().into_iter().nth(index) else {
-            return Task::none();
-        };
-        let part = part_name(&state.draft.row);
-        if crate::library::editor::datasheet_picker::is_staged_only(state, &doc.source) {
-            crate::diagnostics::log_warning(format!(
-                "Save {part} first: its datasheet PDF is not stored in the library yet."
-            ));
-            self.sync_diagnostics_panel_ctx();
-            return Task::none();
-        }
-        let Some(location) =
-            crate::library::placed_part::location_of(&doc.source, &address.library_path)
-        else {
-            crate::diagnostics::log_warning(format!(
-                "Fix the datasheet of {part}: it needs an https:// or http:// link or a pinned PDF."
-            ));
-            self.sync_diagnostics_panel_ctx();
-            return Task::none();
-        };
-        crate::library::placed_part::opener::open_task(
-            location,
-            part,
-            self.library.datasheet_opener,
-            self.ui_state.io.opener,
-        )
+        open_datasheet_document(self, address, index)
     }
 
     /// Refuse before anything is written when the library cannot hold the
     /// staged PDFs: read-only, or an adapter that keeps no files beside
     /// its library file (a server library).
     fn refuse_unstorable(&self, library_path: &Path) -> anyhow::Result<()> {
-        if let Some(error) = self.read_only_write_error(library_path) {
-            return Err(error);
-        }
-        let adapter = self
-            .library
-            .library_at(library_path)
-            .and_then(|lib| self.library.set.get(lib.library_id));
-        if adapter.is_some_and(|a| a.root_dir().is_none()) {
-            anyhow::bail!(
-                "this library cannot store pinned datasheet PDFs: it keeps no files beside \
-                 its library file. Use a URL datasheet instead"
-            );
-        }
-        Ok(())
+        refuse_unstorable(self, library_path)
     }
 
     /// Start saving the row: at once when it pins no staged PDF, else
@@ -177,23 +110,7 @@ impl Signex {
         &mut self,
         address: &EditorAddress,
     ) -> anyhow::Result<Task<Message>> {
-        let Some(state) = self.row_editor(address) else {
-            return Ok(Task::none());
-        };
-        if state.draft.binding_primitive {
-            crate::diagnostics::log_info(
-                "Save was ignored: a primitive bind of this row is still being saved. Save again once it has finished.",
-            );
-            self.sync_diagnostics_panel_ctx();
-            return Ok(Task::none());
-        }
-        if state.draft.saving_row.is_some() {
-            return Ok(Task::none());
-        }
-        if state.draft.staged_assets_in_use().is_empty() {
-            return self.start_plain_row_save(address, None);
-        }
-        self.start_staged_store(address, None)
+        begin_save_row(self, address)
     }
 
     /// The row's part of a Save All (quit, project close, close library).
@@ -206,16 +123,7 @@ impl Signex {
         address: &EditorAddress,
         batch: u64,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        let Some(state) = self.row_editor(address) else {
-            return Ok(None);
-        };
-        if state.draft.saving_row.is_some() || state.draft.binding_primitive {
-            anyhow::bail!("this row is still being saved; try again in a moment");
-        }
-        if state.draft.staged_assets_in_use().is_empty() {
-            return self.start_plain_row_save(address, Some(batch)).map(Some);
-        }
-        self.start_staged_store(address, Some(batch)).map(Some)
+        begin_save_row_in_batch(self, address, batch)
     }
 
     /// Save a row that pins no staged PDF: mark it saving and write it on a
@@ -225,18 +133,7 @@ impl Signex {
         address: &EditorAddress,
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
-        let generation = self.document_state.document_saves.mint_generation();
-        let Some(mut state) = self.row_editor_mut(address) else {
-            return Ok(Task::none());
-        };
-        // A typed number still in its edit buffer is part of this save;
-        // the copy saved is the row as it is now.
-        crate::library::component_preview::updates::flush_edit_buffers(&mut state)
-            .map_err(anyhow::Error::msg)?;
-        state.draft.begin_save();
-        state.draft.saving_generation = generation;
-        state.draft.saving_batch = None;
-        self.begin_row_write(address, &[], batch)
+        start_plain_row_save(self, address, batch)
     }
 
     /// Check the library can take the staged PDFs, mark the row as saving
@@ -246,65 +143,7 @@ impl Signex {
         address: &EditorAddress,
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
-        if !self.document_state.row_drafts.contains_key(address) {
-            return Ok(Task::none());
-        }
-        let library_path = address.library_path.clone();
-        self.refuse_unstorable(&library_path)?;
-        self.refuse_while_project_moves(&library_path, "save")?;
-        self.refuse_during_branch_switch(&library_path)?;
-        // A rename or delete of the library would be raced by the PDF write
-        // (#859).
-        self.refuse_while_path_op(&library_path, "saved")?;
-        // So would a rename of the row's table (#3260).
-        self.refuse_while_table_renames(address)?;
-        // A typed number still in its edit buffer is part of this save;
-        // the copy saved is the row as it is now.
-        let Some(mut state) = row_editor_mut(
-            &mut self.document_state.row_drafts,
-            &mut self.library.editors,
-            address,
-        ) else {
-            return Ok(Task::none());
-        };
-        crate::library::component_preview::updates::flush_edit_buffers(&mut state)
-            .map_err(anyhow::Error::msg)?;
-        state.draft.begin_save();
-        state.draft.saving_batch = batch;
-        let generation = self.document_state.document_saves.mint_generation();
-        state.draft.saving_generation = generation;
-        if let Some(batch) = batch {
-            // Settled by `preview_row_saved` or an early exit below.
-            self.library
-                .batch_rows_in_flight
-                .insert(generation, (batch, address.clone()));
-        }
-        let staged = state.draft.staged_assets_in_use();
-        let in_flight = self
-            .document_state
-            .document_saves
-            .begin_work(library_path.clone());
-        let address = address.clone();
-        let file = library_path.clone();
-        Ok(Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    let _in_flight = in_flight;
-                    store_assets(&file, &staged)
-                })
-                .await
-                .map_err(|join_error| format!("the datasheet store task failed: {join_error}"))
-                .and_then(|result| result)
-            },
-            move |result| {
-                Message::Library(LibraryMessage::EditorEvent {
-                    library_path: address.library_path.clone(),
-                    table: address.table.clone(),
-                    row_id: address.row_id,
-                    msg: EditorMsg::Datasheet(DatasheetMsg::AssetsStored { generation, result }),
-                })
-            },
-        ))
+        start_staged_store(self, address, batch)
     }
 
     /// The worker finished writing the staged PDFs: release the in-flight
@@ -316,47 +155,7 @@ impl Signex {
         generation: u64,
         result: Result<Vec<String>, String>,
     ) -> Task<Message> {
-        self.document_state
-            .document_saves
-            .finish(&address.library_path);
-        // The save this store belonged to is gone when its editor was
-        // closed (and maybe reopened, even saved again) meanwhile: the
-        // editor now holds a different live row, or a newer save, so this
-        // completion must not act on it. The written PDFs stay beside the
-        // library, unreferenced.
-        let still_saving = self.row_editor(address).is_some_and(|state| {
-            state.draft.saving_row.is_some() && state.draft.saving_generation == generation
-        });
-        if !still_saving {
-            match result {
-                Err(e) => self.report_save_row_failure(&anyhow::Error::msg(e)),
-                Ok(_) => crate::diagnostics::log_info(
-                    "Save abandoned: the editor was closed before its datasheet PDFs were stored",
-                ),
-            }
-            let batch = self.library.batch_rows_in_flight.remove(&generation);
-            return self.resume_parked_settle(batch.map(|(batch, _)| batch));
-        }
-        let batch = self
-            .row_editor_mut(address)
-            .and_then(|state| state.draft.saving_batch.take());
-        let stored = result
-            .inspect_err(|_| {
-                if let Some(state) = self.row_editor_mut(address) {
-                    state.draft.abort_save();
-                }
-            })
-            .map_err(anyhow::Error::msg);
-        let started = stored.and_then(|written| self.begin_row_write(address, &written, batch));
-        match started {
-            // `preview_row_saved` ends this row's part of the batch.
-            Ok(task) => task,
-            Err(e) => {
-                self.library.batch_rows_in_flight.remove(&generation);
-                self.record_row_failure(address, batch, &e);
-                self.resume_parked_settle(batch)
-            }
-        }
+        finish_staged_asset_store(self, address, generation, result)
     }
 
     /// A row write failed or never started: report it to the Save All waiting on it
@@ -367,38 +166,305 @@ impl Signex {
         batch: Option<u64>,
         e: &anyhow::Error,
     ) {
-        match batch {
-            // A Save All is waiting on this row: its settle step
-            // reports the failure and keeps the window / library open.
-            Some(batch) => {
-                let label =
-                    crate::library::state::editor_label(&self.document_state.row_drafts, address);
-                crate::diagnostics::log_error(&format!("Save All: could not save {label}"), e);
-                self.library
-                    .batch_row_failures
-                    .insert((batch, address.clone()), (label, format!("{e:#}")));
-            }
-            None => self.report_save_row_failure(e),
-        }
+        record_row_failure(self, address, batch, e)
     }
 
     /// Run the Save All settle parked for `batch` once none of its rows has
     /// a write in flight (#1728). A report arriving after the batch settled
     /// finds no parked settle and runs nothing.
     pub(super) fn resume_parked_settle(&mut self, batch: Option<u64>) -> Task<Message> {
-        let Some(batch) = batch else {
-            return Task::none();
-        };
-        if self.library.batch_has_rows_in_flight(batch) {
-            return Task::none();
+        resume_parked_settle(self, batch)
+    }
+}
+
+fn begin_datasheet_pick(app: &mut Signex, address: &EditorAddress, index: usize) -> Task<Message> {
+    let Some(picked_for) = app
+        .row_editor(address)
+        .and_then(|state| state.draft.row.documents().into_iter().nth(index))
+    else {
+        return Task::none();
+    };
+    let address = address.clone();
+    let i18n = &app.ui_state.i18n;
+    let dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, signex_i18n::ids::FILE_DIALOG_PIN_DATASHEET)
+        .filter_in(i18n, signex_i18n::ids::FILE_FILTER_PDF, &["pdf"]);
+    Task::perform(pick_pdf(dialog), move |file| {
+        Message::Library(LibraryMessage::EditorEvent {
+            library_path: address.library_path.clone(),
+            table: address.table.clone(),
+            row_id: address.row_id,
+            msg: EditorMsg::Datasheet(DatasheetMsg::UploadResult(Box::new(PickedPdf {
+                index,
+                picked_for: picked_for.clone(),
+                file,
+            }))),
+        })
+    })
+}
+
+fn open_datasheet_document(
+    app: &mut Signex,
+    address: &EditorAddress,
+    index: usize,
+) -> Task<Message> {
+    let Some(state) = app.row_editor(address) else {
+        return Task::none();
+    };
+    let Some(doc) = state.draft.row.documents().into_iter().nth(index) else {
+        return Task::none();
+    };
+    let part = part_name(&state.draft.row);
+    if crate::library::editor::datasheet_picker::is_staged_only(state, &doc.source) {
+        crate::diagnostics::log_warning(format!(
+            "Save {part} first: its datasheet PDF is not stored in the library yet."
+        ));
+        app.sync_diagnostics_panel_ctx();
+        return Task::none();
+    }
+    let Some(location) =
+        crate::library::placed_part::location_of(&doc.source, &address.library_path)
+    else {
+        crate::diagnostics::log_warning(format!(
+            "Fix the datasheet of {part}: it needs an https:// or http:// link or a pinned PDF."
+        ));
+        app.sync_diagnostics_panel_ctx();
+        return Task::none();
+    };
+    crate::library::placed_part::opener::open_task(
+        location,
+        part,
+        app.library.datasheet_opener,
+        app.ui_state.io.opener,
+    )
+}
+
+fn refuse_unstorable(app: &Signex, library_path: &Path) -> anyhow::Result<()> {
+    if let Some(error) = app.read_only_write_error(library_path) {
+        return Err(error);
+    }
+    let adapter = app
+        .library
+        .library_at(library_path)
+        .and_then(|lib| app.library.set.get(lib.library_id));
+    if adapter.is_some_and(|a| a.root_dir().is_none()) {
+        anyhow::bail!(
+            "this library cannot store pinned datasheet PDFs: it keeps no files beside \
+                 its library file. Use a URL datasheet instead"
+        );
+    }
+    Ok(())
+}
+
+fn begin_save_row(app: &mut Signex, address: &EditorAddress) -> anyhow::Result<Task<Message>> {
+    let Some(state) = app.row_editor(address) else {
+        return Ok(Task::none());
+    };
+    if state.draft.binding_primitive {
+        crate::diagnostics::log_info(
+            "Save was ignored: a primitive bind of this row is still being saved. Save again once it has finished.",
+        );
+        app.sync_diagnostics_panel_ctx();
+        return Ok(Task::none());
+    }
+    if state.draft.saving_row.is_some() {
+        return Ok(Task::none());
+    }
+    if state.draft.staged_assets_in_use().is_empty() {
+        return app.start_plain_row_save(address, None);
+    }
+    app.start_staged_store(address, None)
+}
+
+fn begin_save_row_in_batch(
+    app: &mut Signex,
+    address: &EditorAddress,
+    batch: u64,
+) -> anyhow::Result<Option<Task<Message>>> {
+    let Some(state) = app.row_editor(address) else {
+        return Ok(None);
+    };
+    if state.draft.saving_row.is_some() || state.draft.binding_primitive {
+        anyhow::bail!("this row is still being saved; try again in a moment");
+    }
+    if state.draft.staged_assets_in_use().is_empty() {
+        return app.start_plain_row_save(address, Some(batch)).map(Some);
+    }
+    app.start_staged_store(address, Some(batch)).map(Some)
+}
+
+fn start_plain_row_save(
+    app: &mut Signex,
+    address: &EditorAddress,
+    batch: Option<u64>,
+) -> anyhow::Result<Task<Message>> {
+    let generation = app.document_state.document_saves.mint_generation();
+    let Some(mut state) = app.row_editor_mut(address) else {
+        return Ok(Task::none());
+    };
+    // A typed number still in its edit buffer is part of this save;
+    // the copy saved is the row as it is now.
+    crate::library::component_preview::updates::flush_edit_buffers(&mut state)
+        .map_err(anyhow::Error::msg)?;
+    state.draft.begin_save();
+    state.draft.saving_generation = generation;
+    state.draft.saving_batch = None;
+    app.begin_row_write(address, &[], batch)
+}
+
+fn start_staged_store(
+    app: &mut Signex,
+    address: &EditorAddress,
+    batch: Option<u64>,
+) -> anyhow::Result<Task<Message>> {
+    if !app.document_state.row_drafts.contains_key(address) {
+        return Ok(Task::none());
+    }
+    let library_path = address.library_path.clone();
+    app.refuse_unstorable(&library_path)?;
+    app.refuse_while_project_moves(&library_path, "save")?;
+    app.refuse_during_branch_switch(&library_path)?;
+    // A rename or delete of the library would be raced by the PDF write
+    // (#859).
+    app.refuse_while_path_op(&library_path, "saved")?;
+    // So would a rename of the row's table (#3260).
+    app.refuse_while_table_renames(address)?;
+    // A typed number still in its edit buffer is part of this save;
+    // the copy saved is the row as it is now.
+    let Some(mut state) = row_editor_mut(
+        &mut app.document_state.row_drafts,
+        &mut app.library.editors,
+        address,
+    ) else {
+        return Ok(Task::none());
+    };
+    crate::library::component_preview::updates::flush_edit_buffers(&mut state)
+        .map_err(anyhow::Error::msg)?;
+    state.draft.begin_save();
+    state.draft.saving_batch = batch;
+    let generation = app.document_state.document_saves.mint_generation();
+    state.draft.saving_generation = generation;
+    if let Some(batch) = batch {
+        // Settled by `preview_row_saved` or an early exit below.
+        app.library
+            .batch_rows_in_flight
+            .insert(generation, (batch, address.clone()));
+    }
+    let staged = state.draft.staged_assets_in_use();
+    let in_flight = app
+        .document_state
+        .document_saves
+        .begin_work(library_path.clone());
+    let address = address.clone();
+    let file = library_path.clone();
+    Ok(Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                let _in_flight = in_flight;
+                store_assets(&file, &staged)
+            })
+            .await
+            .map_err(|join_error| format!("the datasheet store task failed: {join_error}"))
+            .and_then(|result| result)
+        },
+        move |result| {
+            Message::Library(LibraryMessage::EditorEvent {
+                library_path: address.library_path.clone(),
+                table: address.table.clone(),
+                row_id: address.row_id,
+                msg: EditorMsg::Datasheet(DatasheetMsg::AssetsStored { generation, result }),
+            })
+        },
+    ))
+}
+
+fn finish_staged_asset_store(
+    app: &mut Signex,
+    address: &EditorAddress,
+    generation: u64,
+    result: Result<Vec<String>, String>,
+) -> Task<Message> {
+    app.document_state
+        .document_saves
+        .finish(&address.library_path);
+    // The save this store belonged to is gone when its editor was
+    // closed (and maybe reopened, even saved again) meanwhile: the
+    // editor now holds a different live row, or a newer save, so this
+    // completion must not act on it. The written PDFs stay beside the
+    // library, unreferenced.
+    let still_saving = app.row_editor(address).is_some_and(|state| {
+        state.draft.saving_row.is_some() && state.draft.saving_generation == generation
+    });
+    if !still_saving {
+        match result {
+            Err(e) => app.report_save_row_failure(&anyhow::Error::msg(e)),
+            Ok(_) => crate::diagnostics::log_info(
+                "Save abandoned: the editor was closed before its datasheet PDFs were stored",
+            ),
         }
-        match self.document_state.parked_save_all_settles.remove(&batch) {
-            Some(settle) => {
-                crate::diagnostics::log_info("Save All: its rows finished saving, continuing");
-                self.handle_save_all_settled(settle)
+        let batch = app.library.batch_rows_in_flight.remove(&generation);
+        return app.resume_parked_settle(batch.map(|(batch, _)| batch));
+    }
+    let batch = app
+        .row_editor_mut(address)
+        .and_then(|state| state.draft.saving_batch.take());
+    let stored = result
+        .inspect_err(|_| {
+            if let Some(state) = app.row_editor_mut(address) {
+                state.draft.abort_save();
             }
-            None => Task::none(),
+        })
+        .map_err(anyhow::Error::msg);
+    let started = stored.and_then(|written| app.begin_row_write(address, &written, batch));
+    match started {
+        // `preview_row_saved` ends this row's part of the batch.
+        Ok(task) => task,
+        Err(e) => {
+            app.library.batch_rows_in_flight.remove(&generation);
+            app.record_row_failure(address, batch, &e);
+            app.resume_parked_settle(batch)
         }
+    }
+}
+
+fn record_row_failure(
+    app: &mut Signex,
+    address: &EditorAddress,
+    batch: Option<u64>,
+    e: &anyhow::Error,
+) {
+    match batch {
+        // A Save All is waiting on this row: its settle step
+        // reports the failure and keeps the window / library open.
+        Some(batch) => {
+            let label =
+                crate::library::state::editor_label(&app.document_state.row_drafts, address);
+            crate::diagnostics::log_error(&format!("Save All: could not save {label}"), e);
+            app.library
+                .batch_row_failures
+                .insert((batch, address.clone()), (label, format!("{e:#}")));
+        }
+        None => app.report_save_row_failure(e),
+    }
+}
+
+fn resume_parked_settle(app: &mut Signex, batch: Option<u64>) -> Task<Message> {
+    let Some(batch) = batch else {
+        return Task::none();
+    };
+    if app.library.batch_has_rows_in_flight(batch) {
+        return Task::none();
+    }
+    match app.document_state.parked_save_all_settles.remove(&batch) {
+        Some(settle) => {
+            crate::diagnostics::log_info("Save All: its rows finished saving, continuing");
+            app.handle_save_all_settled(settle)
+        }
+        None => Task::none(),
     }
 }
 

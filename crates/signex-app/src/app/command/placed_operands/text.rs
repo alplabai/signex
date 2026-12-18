@@ -85,49 +85,13 @@ impl Signex {
         target: TextTarget,
         value: &str,
     ) -> Placed {
-        let commands = match target {
-            TextTarget::SymbolReference(symbol) => {
-                let ds = &self.document_state;
-                if ds.edit_path() != ds.active_path.as_deref() {
-                    return Err(PlacedRefusal::new(
-                        "a designator is set on the sheet in view, whose placement it names",
-                    ));
-                }
-                let commands = self.designator_edit_commands(symbol, value.to_string());
-                if commands.is_empty() {
-                    // `designator_edit_commands` said why in Messages.
-                    return Err(PlacedRefusal {
-                        reason: "the designator cannot be written on this sheet".into(),
-                        logged: true,
-                    });
-                }
-                commands
-            }
-            _ => vec![signex_engine::Command::UpdateText {
-                target,
-                value: value.to_string(),
-            }],
-        };
-        self.end_parameter_typing_run();
-        let applied = self.apply_placed_edits(commands);
-        self.end_parameter_typing_run();
-        applied?;
-        let mut answer = self.placed_answer(item)?;
-        let stored = self.stored_object_text(target);
-        answer["text"] = json!({ "field": field_word(target), "value": stored });
-        Ok(answer)
+        set_object_text_body(self, item, target, value)
     }
 
     /// The text `target` holds on the sheet an edit acts on, a designator
     /// as the sheet in view shows it (its placement, #1151).
     pub(crate) fn stored_object_text(&self, target: TextTarget) -> Option<String> {
-        let ds = &self.document_state;
-        let path = ds.edit_path()?;
-        let placement = (ds.active_path.as_deref() == Some(path))
-            .then(|| self.shown_placement(path))
-            .flatten();
-        let engine = ds.edit_engine()?;
-        signex_engine::stored_text(engine.document(), target, placement.as_ref())
+        stored_object_text(self, target)
     }
 
     /// [`Signex::apply_placed_edit`] for edits that go together: refused,
@@ -136,21 +100,77 @@ impl Signex {
         &mut self,
         commands: Vec<signex_engine::Command>,
     ) -> Result<(), PlacedRefusal> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-        if let Some(reason) = commands.iter().find_map(|c| engine.lock_refusal(c)) {
-            return Err(PlacedRefusal::new(reason));
+        apply_placed_edits(self, commands)
+    }
+}
+
+fn set_object_text_body(
+    app: &mut Signex,
+    item: SelectedItem,
+    target: TextTarget,
+    value: &str,
+) -> Placed {
+    let commands = match target {
+        TextTarget::SymbolReference(symbol) => {
+            let ds = &app.document_state;
+            if ds.edit_path() != ds.active_path.as_deref() {
+                return Err(PlacedRefusal::new(
+                    "a designator is set on the sheet in view, whose placement it names",
+                ));
+            }
+            let commands = app.designator_edit_commands(symbol, value.to_string());
+            if commands.is_empty() {
+                // `designator_edit_commands` said why in Messages.
+                return Err(PlacedRefusal {
+                    reason: "the designator cannot be written on this sheet".into(),
+                    logged: true,
+                });
+            }
+            commands
         }
-        let (outcome, reason) = self.apply_engine_commands_reporting(commands, true, true);
-        match outcome {
-            Applied::Changed | Applied::Unchanged => Ok(()),
-            Applied::Failed => Err(PlacedRefusal {
-                reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
-                logged: true,
-            }),
-        }
+        _ => vec![signex_engine::Command::UpdateText {
+            target,
+            value: value.to_string(),
+        }],
+    };
+    app.end_parameter_typing_run();
+    let applied = app.apply_placed_edits(commands);
+    app.end_parameter_typing_run();
+    applied?;
+    let mut answer = app.placed_answer(item)?;
+    let stored = app.stored_object_text(target);
+    answer["text"] = json!({ "field": field_word(target), "value": stored });
+    Ok(answer)
+}
+
+fn stored_object_text(app: &Signex, target: TextTarget) -> Option<String> {
+    let ds = &app.document_state;
+    let path = ds.edit_path()?;
+    let placement = (ds.active_path.as_deref() == Some(path))
+        .then(|| app.shown_placement(path))
+        .flatten();
+    let engine = ds.edit_engine()?;
+    signex_engine::stored_text(engine.document(), target, placement.as_ref())
+}
+
+fn apply_placed_edits(
+    app: &mut Signex,
+    commands: Vec<signex_engine::Command>,
+) -> Result<(), PlacedRefusal> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    if let Some(reason) = commands.iter().find_map(|c| engine.lock_refusal(c)) {
+        return Err(PlacedRefusal::new(reason));
+    }
+    let (outcome, reason) = app.apply_engine_commands_reporting(commands, true, true);
+    match outcome {
+        Applied::Changed | Applied::Unchanged => Ok(()),
+        Applied::Failed => Err(PlacedRefusal {
+            reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
+            logged: true,
+        }),
     }
 }
 

@@ -330,3 +330,20 @@ notebook-tab-report-close-ask = The design report is not saved. Save writes { $p
 notebook-tab-report-close-save = Save
 notebook-tab-report-close-discard = Discard
 notebook-tab-report-close-cancel = Cancel
+
+## Outline attachments (#3469)
+# The Outline group of the #attachment figures, with how many there are.
+notebook-tab-outline-attachments = Attachments · { $count }
+# The Outline's foot under the attachments: the project folder they are
+# copied into ($folder, `notebook/attachments/`, drawn in mono).
+notebook-tab-outline-attachments-folder = Files in { $folder }
+
+## Design report Export PDF (#3469)
+# The tooltip of Export PDF… on the design report tab's toolbar.
+notebook-tab-report-export-pdf-tip = Export the report's pages as a PDF; nothing is written until you pick the file
+# The export failure notice's detail when the report's PDF could not be
+# made; $why is the PDF writer's or the worker's own words.
+notebook-tab-report-export-failed = The PDF was not exported: { $why }
+# The export failure notice's detail when the project was closed while
+# Export PDF…'s save dialog was open.
+notebook-tab-report-export-project-closed = The PDF was not exported because the project was closed.

@@ -28,51 +28,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
-        let tiled = if self.ui_state.main_window_id == Some(window_id) {
-            self.tiled_pane_view()
-        } else {
-            None
-        };
-        let Some(view) = tiled else {
-            return self.view_center(window_id);
-        };
-        let area = self.document_area_in(None);
-        let size = (area.width, area.height);
-        // Mockup row 207: each pane under its own tab strip, at the size a
-        // splitter drag left it; a grid fills rows of two.
-        let tiles = self.pane_cells(&view, size);
-        let lists = self.pane_tab_lists();
-        let cells: Vec<Element<'_, Message>> = view
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(n, &tab)| {
-                // A second view repeats its tab: the focus is the pane's.
-                let focused = n == view.focused;
-                let content = if focused {
-                    self.view_center(window_id)
-                } else {
-                    let id = view.ids.get(n).copied().flatten();
-                    self.view_unfocused_pane(tab, id, window_id)
-                };
-                let alone = [tab];
-                let own = lists.get(n).map_or(&alone[..], Vec::as_slice);
-                Column::with_children([
-                    self.pane_strip(n, own, tab, focused),
-                    self.framed_pane(content, focused, n),
-                ])
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .boxed()
-            })
-            .collect();
-        stack![
-            super::pane_chrome::place_cells(cells, &tiles),
-            self.pane_splitters(&view, size),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+        view_documents(self, window_id)
     }
 
     /// `content` with its pane edge: the accent ring on the focused pane, the
@@ -84,27 +40,7 @@ impl Signex {
         focused: bool,
         pane: usize,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let (color, width) = if focused {
-            (crate::styles::ti(tokens.accent), FOCUS_RING)
-        } else {
-            (crate::styles::ti(tokens.border), PANE_EDGE)
-        };
-        // Drawn over the content and takes no input.
-        let edge = container(Space::new())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(crate::kit::prefs_faces::framed_with_width(
-                None, color, width, 0.0,
-            ));
-        if focused {
-            return stack![content, edge].boxed();
-        }
-        let press = opaque(
-            mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-                .on_press(Message::Window(WindowMsg::TilePanePressed(pane))),
-        );
-        stack![content, press, edge].boxed()
+        framed_pane(self, content, focused, pane)
     }
 
     /// The document of tab `index` as the unfocused pane `pane` shows it, on
@@ -116,31 +52,7 @@ impl Signex {
         pane: Option<crate::document_panes::PaneId>,
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let panes = &self.interaction_state.tile_panes;
-        let tab = self.document_state.tabs.get(index);
-        let content = tab.and_then(|tab| {
-            self.view_tab_body(tab)
-                .or_else(|| self.view_library_tab(tab, window_id, true))
-                .or_else(|| {
-                    let slot = panes.schematic.of(&tab.path, pane)?;
-                    Some(self.pane_schematic(slot, &tab.path, window_id))
-                })
-                .or_else(|| {
-                    let board = panes.board.of(&tab.path, pane)?;
-                    Some(self.pane_board(board, &tab.path, window_id))
-                })
-        });
-        content
-            .unwrap_or_else(|| {
-                container(Space::new())
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .style(crate::styles::panel_region(tokens))
-                    .boxed()
-            })
-            .map(|_| Message::Ui(UiMsg::Noop))
-            .boxed()
+        view_unfocused_pane(self, index, pane, window_id)
     }
 
     /// The sheet at `path` on its pane canvas: the CPU surface, since a
@@ -151,38 +63,7 @@ impl Signex {
         path: &Path,
         window_id: iced::window::Id,
     ) -> Element<'a, Message> {
-        // The main window's prefs are the active sheet's; the per-sheet ones
-        // are this pane's.
-        let prefs = self.canvas_view_prefs(window_id);
-        let shown = self.shown_placement(path);
-        let class_styles = &self.ui_state.net_class_styles;
-        let prefs = crate::canvas::CanvasViewPrefs {
-            schematic_defaults: self.document_state.schematic_defaults_for(path),
-            designator_standard: self.document_state.designator_standard_for(path),
-            wire_color_overrides: self
-                .document_state
-                .engines
-                .get(path)
-                .map_or(prefs.wire_color_overrides, |engine| {
-                    &engine.document().net_colors
-                }),
-            wire_class_styles: class_styles.styles_in(shown.as_ref()),
-            wire_class_revision: class_styles.revision_in(shown.as_ref()),
-            wire_tool_active: false,
-            placement: None,
-            off_sheet: self.off_sheet_view(Some(path)),
-            unions: self.union_view(Some(path)),
-            notebook_badges: self.notebook_badge_view(Some(path)),
-            // This pane's sheet: a copy holds the same diagram ids (#3522).
-            timing: (self.document_state.engines.get_key_value(path))
-                .map(|(sheet, _)| self.ui_state.timing.renders.of_sheet(sheet)),
-            ..prefs
-        };
-        let marks = self.canvas_mark_layer(Some(path));
-        crate::canvas::SchematicSurface::new(
-            crate::canvas::SchematicCanvas::new(slot, prefs).with_marks(marks),
-        )
-        .boxed()
+        pane_schematic(self, slot, path, window_id)
     }
 
     /// The board on its pane canvas: background and grid, the board drawn on
@@ -194,28 +75,187 @@ impl Signex {
         path: &Path,
         window_id: iced::window::Id,
     ) -> Element<'a, Message> {
-        let base = canvas(board).width(Length::Fill).height(Length::Fill);
-        let content = crate::pcb_canvas::BoardContentLayer::new(
-            board,
-            self.ui_state.device_px_per_logical_px(window_id),
-        );
-        let texts = crate::pcb_canvas::BoardTextLayer::new(
-            board,
-            self.ui_state.device_px_per_logical_px(window_id),
-        );
-        // Extension marks above the board and its texts (#3068).
-        let marks = canvas(crate::pcb_canvas::BoardMarksLayer::new(
-            board,
-            self.document_state.pcb_board(path),
-            self.canvas_mark_layer(Some(path)),
-        ))
+        pane_board(self, board, path, window_id)
+    }
+}
+
+fn view_documents(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
+    let tiled = if app.ui_state.main_window_id == Some(window_id) {
+        app.tiled_pane_view()
+    } else {
+        None
+    };
+    let Some(view) = tiled else {
+        return app.view_center(window_id);
+    };
+    let area = app.document_area_in(None);
+    let size = (area.width, area.height);
+    // Mockup row 207: each pane under its own tab strip, at the size a
+    // splitter drag left it; a grid fills rows of two.
+    let tiles = app.pane_cells(&view, size);
+    let lists = app.pane_tab_lists();
+    let cells: Vec<Element<'_, Message>> = view
+        .tabs
+        .iter()
+        .enumerate()
+        .map(|(n, &tab)| {
+            // A second view repeats its tab: the focus is the pane's.
+            let focused = n == view.focused;
+            let content = if focused {
+                app.view_center(window_id)
+            } else {
+                let id = view.ids.get(n).copied().flatten();
+                app.view_unfocused_pane(tab, id, window_id)
+            };
+            let alone = [tab];
+            let own = lists.get(n).map_or(&alone[..], Vec::as_slice);
+            Column::with_children([
+                app.pane_strip(n, own, tab, focused),
+                app.framed_pane(content, focused, n),
+            ])
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .boxed()
+        })
+        .collect();
+    stack![
+        super::pane_chrome::place_cells(cells, &tiles),
+        app.pane_splitters(&view, size),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
+}
+
+fn framed_pane<'a>(
+    app: &'a Signex,
+    content: Element<'a, Message>,
+    focused: bool,
+    pane: usize,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let (color, width) = if focused {
+        (crate::styles::ti(tokens.accent), FOCUS_RING)
+    } else {
+        (crate::styles::ti(tokens.border), PANE_EDGE)
+    };
+    // Drawn over the content and takes no input.
+    let edge = container(Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(crate::kit::prefs_faces::framed_with_width(
+            None, color, width, 0.0,
+        ));
+    if focused {
+        return stack![content, edge].boxed();
+    }
+    let press = opaque(
+        mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+            .on_press(Message::Window(WindowMsg::TilePanePressed(pane))),
+    );
+    stack![content, press, edge].boxed()
+}
+
+fn view_unfocused_pane(
+    app: &Signex,
+    index: usize,
+    pane: Option<crate::document_panes::PaneId>,
+    window_id: iced::window::Id,
+) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let panes = &app.interaction_state.tile_panes;
+    let tab = app.document_state.tabs.get(index);
+    let content = tab.and_then(|tab| {
+        app.view_tab_body(tab)
+            .or_else(|| app.view_library_tab(tab, window_id, true))
+            .or_else(|| {
+                let slot = panes.schematic.of(&tab.path, pane)?;
+                Some(app.pane_schematic(slot, &tab.path, window_id))
+            })
+            .or_else(|| {
+                let board = panes.board.of(&tab.path, pane)?;
+                Some(app.pane_board(board, &tab.path, window_id))
+            })
+    });
+    content
+        .unwrap_or_else(|| {
+            container(Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(crate::styles::panel_region(tokens))
+                .boxed()
+        })
+        .map(|_| Message::Ui(UiMsg::Noop))
+        .boxed()
+}
+
+fn pane_schematic<'a>(
+    app: &'a Signex,
+    slot: &'a crate::canvas::CanvasSlot,
+    path: &Path,
+    window_id: iced::window::Id,
+) -> Element<'a, Message> {
+    // The main window's prefs are the active sheet's; the per-sheet ones
+    // are this pane's.
+    let prefs = app.canvas_view_prefs(window_id);
+    let shown = app.shown_placement(path);
+    let class_styles = &app.ui_state.net_class_styles;
+    let prefs = crate::canvas::CanvasViewPrefs {
+        schematic_defaults: app.document_state.schematic_defaults_for(path),
+        designator_standard: app.document_state.designator_standard_for(path),
+        wire_color_overrides: app
+            .document_state
+            .engines
+            .get(path)
+            .map_or(prefs.wire_color_overrides, |engine| {
+                &engine.document().net_colors
+            }),
+        wire_class_styles: class_styles.styles_in(shown.as_ref()),
+        wire_class_revision: class_styles.revision_in(shown.as_ref()),
+        wire_tool_active: false,
+        placement: None,
+        off_sheet: app.off_sheet_view(Some(path)),
+        unions: app.union_view(Some(path)),
+        notebook_badges: app.notebook_badge_view(Some(path)),
+        // This pane's sheet: a copy holds the same diagram ids (#3522).
+        timing: (app.document_state.engines.get_key_value(path))
+            .map(|(sheet, _)| app.ui_state.timing.renders.of_sheet(sheet)),
+        ..prefs
+    };
+    let marks = app.canvas_mark_layer(Some(path));
+    crate::canvas::SchematicSurface::new(
+        crate::canvas::SchematicCanvas::new(slot, prefs).with_marks(marks),
+    )
+    .boxed()
+}
+
+fn pane_board<'a>(
+    app: &'a Signex,
+    board: &'a crate::pcb_canvas::PcbCanvas,
+    path: &Path,
+    window_id: iced::window::Id,
+) -> Element<'a, Message> {
+    let base = canvas(board).width(Length::Fill).height(Length::Fill);
+    let content = crate::pcb_canvas::BoardContentLayer::new(
+        board,
+        app.ui_state.device_px_per_logical_px(window_id),
+    );
+    let texts = crate::pcb_canvas::BoardTextLayer::new(
+        board,
+        app.ui_state.device_px_per_logical_px(window_id),
+    );
+    // Extension marks above the board and its texts (#3068).
+    let marks = canvas(crate::pcb_canvas::BoardMarksLayer::new(
+        board,
+        app.document_state.pcb_board(path),
+        app.canvas_mark_layer(Some(path)),
+    ))
+    .width(Length::Fill)
+    .height(Length::Fill);
+    let outline = canvas(board.highlight_layer())
         .width(Length::Fill)
         .height(Length::Fill);
-        let outline = canvas(board.highlight_layer())
-            .width(Length::Fill)
-            .height(Length::Fill);
-        stack![base, content, texts, marks, outline].boxed()
-    }
+    stack![base, content, texts, marks, outline].boxed()
 }
 
 #[cfg(test)]

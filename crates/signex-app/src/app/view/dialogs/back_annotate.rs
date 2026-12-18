@@ -38,95 +38,11 @@ fn ba(msg: BackAnnotateMsg) -> Message {
 
 impl Signex {
     pub(in crate::app::view) fn view_back_annotate_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_back_annotate_card(), sizes::BACK_ANNOTATE)
+        view_back_annotate_dialog(self)
     }
 
     fn view_back_annotate_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.back_annotate.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let subtitle = t!(
-            i18n,
-            ids::BACK_ANNOTATE_SUBTITLE,
-            "board" => state.board_name(),
-            "project" => state.project_name.clone()
-        )
-        .into_string();
-        let close = Some(ba(BackAnnotateMsg::CloseRequested));
-        let muted = tokens::muted_text(tokens);
-        let flagged = state.duplicate_renames();
-        let mut body = Column::new()
-            .spacing(SP.m)
-            .height(Length::Fill)
-            .push(line(t!(i18n, ids::BACK_ANNOTATE_INTRO), muted))
-            .push(self.back_annotate_banner(state, &flagged, i18n, tokens));
-        if state.checking {
-            body = body.push(line(t!(i18n, ids::BACK_ANNOTATE_CHECKING), muted));
-        }
-        match state
-            .ready_list()
-            .filter(|l| !l.rows.is_empty() || !l.notes.is_empty())
-        {
-            Some(list) => {
-                body = body.push(list_frame(
-                    list_view(state, list, &flagged, i18n, tokens),
-                    tokens,
-                ));
-            }
-            None => body = body.push(Space::new().height(Length::Fill).boxed()),
-        }
-        let ready = state.ready_list().is_some() && !state.checking;
-        let count = state
-            .ready_list()
-            .map_or(0, |l| l.rows.iter().filter(|r| r.applies()).count());
-        let can_execute = ready && !self.back_annotate_stale() && count > 0;
-        let status = footer_left(state, i18n, tokens);
-        let status: Option<Element<'_, Message>> = (!status.is_empty())
-            .then(|| row(status).spacing(SP.m).align_y(Alignment::Center).boxed());
-        // Mockup row 82: status at the left, then Close, Validate, Execute.
-        let footer = crate::kit::dialog_footer_with(
-            tokens,
-            vec![
-                FooterAction {
-                    kind: FooterKind::Cancel,
-                    label: t!(i18n, ids::BACK_ANNOTATE_CLOSE).into(),
-                    on_press: close,
-                    icon: None,
-                },
-                FooterAction {
-                    kind: FooterKind::Apply,
-                    label: t!(i18n, ids::BACK_ANNOTATE_VALIDATE).into(),
-                    on_press: ready.then(|| ba(BackAnnotateMsg::ValidateRequested)),
-                    icon: None,
-                },
-                FooterAction {
-                    kind: FooterKind::Primary,
-                    label: match state.ready_list() {
-                        Some(_) => t!(i18n, ids::BACK_ANNOTATE_EXECUTE_COUNT, "count" => count),
-                        None => t!(i18n, ids::BACK_ANNOTATE_EXECUTE),
-                    }
-                    .into(),
-                    on_press: can_execute.then(|| ba(BackAnnotateMsg::ExecuteRequested)),
-                    icon: None,
-                },
-            ],
-            status,
-            None,
-        );
-        let body = container(body).padding([SP.l, SP.xl]).height(Length::Fill);
-        // Mockup row 82: the subtitle on a second line, as in Update PCB.
-        let spec = self
-            .kit_sized_spec(
-                "back-annotate",
-                t!(i18n, ids::BACK_ANNOTATE_TITLE).into(),
-                ba(BackAnnotateMsg::CloseRequested),
-                sizes::BACK_ANNOTATE,
-            )
-            .stacked_subtitle(UserText::new(subtitle).into())
-            .footer_element(footer);
-        crate::kit::modal_card(tokens, spec, body.boxed(), None)
+        view_back_annotate_card(self)
     }
 
     /// What stands in the way (no board, opening, reading, a failure, a
@@ -139,42 +55,144 @@ impl Signex {
         i18n: &I18n,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let muted = tokens::muted_text(tokens);
-        let danger = tokens::danger(tokens);
-        match &state.phase {
-            Phase::NoBoard => line(t!(i18n, ids::BACK_ANNOTATE_NO_BOARD), muted),
-            Phase::Opening => line(
-                t!(i18n, ids::BACK_ANNOTATE_OPENING, "board" => state.board_name()),
-                muted,
-            ),
-            Phase::Computing => line(t!(i18n, ids::BACK_ANNOTATE_COMPUTING), muted),
-            Phase::Failed(why) => line(
-                t!(i18n, ids::BACK_ANNOTATE_FAILED, "why" => why.as_str()),
-                danger,
-            ),
-            Phase::Ready => {
-                let Some(list) = state.list() else {
-                    return Space::new().boxed();
-                };
-                if self.back_annotate_stale() {
-                    // No Refresh while Execute states the closed sheets.
-                    let refresh = (!state.checking).then(|| {
-                        link(
-                            t!(i18n, ids::BACK_ANNOTATE_REFRESH),
-                            ba(BackAnnotateMsg::RefreshRequested),
-                        )
-                    });
-                    return callout(
-                        banner(line(t!(i18n, ids::BACK_ANNOTATE_STALE), danger), refresh),
-                        PillTone::Err,
-                        tokens,
-                    );
+        back_annotate_banner(self, state, flagged, i18n, tokens)
+    }
+}
+
+fn view_back_annotate_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_back_annotate_card(), sizes::BACK_ANNOTATE)
+}
+
+fn view_back_annotate_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.back_annotate.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let subtitle = t!(
+        i18n,
+        ids::BACK_ANNOTATE_SUBTITLE,
+        "board" => state.board_name(),
+        "project" => state.project_name.clone()
+    )
+    .into_string();
+    let close = Some(ba(BackAnnotateMsg::CloseRequested));
+    let muted = tokens::muted_text(tokens);
+    let flagged = state.duplicate_renames();
+    let mut body = Column::new()
+        .spacing(SP.m)
+        .height(Length::Fill)
+        .push(line(t!(i18n, ids::BACK_ANNOTATE_INTRO), muted))
+        .push(app.back_annotate_banner(state, &flagged, i18n, tokens));
+    if state.checking {
+        body = body.push(line(t!(i18n, ids::BACK_ANNOTATE_CHECKING), muted));
+    }
+    match state
+        .ready_list()
+        .filter(|l| !l.rows.is_empty() || !l.notes.is_empty())
+    {
+        Some(list) => {
+            body = body.push(list_frame(
+                list_view(state, list, &flagged, i18n, tokens),
+                tokens,
+            ));
+        }
+        None => body = body.push(Space::new().height(Length::Fill).boxed()),
+    }
+    let ready = state.ready_list().is_some() && !state.checking;
+    let count = state
+        .ready_list()
+        .map_or(0, |l| l.rows.iter().filter(|r| r.applies()).count());
+    let can_execute = ready && !app.back_annotate_stale() && count > 0;
+    let status = footer_left(state, i18n, tokens);
+    let status: Option<Element<'_, Message>> =
+        (!status.is_empty()).then(|| row(status).spacing(SP.m).align_y(Alignment::Center).boxed());
+    // Mockup row 82: status at the left, then Close, Validate, Execute.
+    let footer = crate::kit::dialog_footer_with(
+        tokens,
+        vec![
+            FooterAction {
+                kind: FooterKind::Cancel,
+                label: t!(i18n, ids::BACK_ANNOTATE_CLOSE).into(),
+                on_press: close,
+                icon: None,
+            },
+            FooterAction {
+                kind: FooterKind::Apply,
+                label: t!(i18n, ids::BACK_ANNOTATE_VALIDATE).into(),
+                on_press: ready.then(|| ba(BackAnnotateMsg::ValidateRequested)),
+                icon: None,
+            },
+            FooterAction {
+                kind: FooterKind::Primary,
+                label: match state.ready_list() {
+                    Some(_) => t!(i18n, ids::BACK_ANNOTATE_EXECUTE_COUNT, "count" => count),
+                    None => t!(i18n, ids::BACK_ANNOTATE_EXECUTE),
                 }
-                if list.rows.is_empty() {
-                    return line(t!(i18n, ids::BACK_ANNOTATE_NOTHING), muted);
-                }
-                duplicate_banner(list, flagged, i18n, tokens)
+                .into(),
+                on_press: can_execute.then(|| ba(BackAnnotateMsg::ExecuteRequested)),
+                icon: None,
+            },
+        ],
+        status,
+        None,
+    );
+    let body = container(body).padding([SP.l, SP.xl]).height(Length::Fill);
+    // Mockup row 82: the subtitle on a second line, as in Update PCB.
+    let spec = app
+        .kit_sized_spec(
+            "back-annotate",
+            t!(i18n, ids::BACK_ANNOTATE_TITLE).into(),
+            ba(BackAnnotateMsg::CloseRequested),
+            sizes::BACK_ANNOTATE,
+        )
+        .stacked_subtitle(UserText::new(subtitle).into())
+        .footer_element(footer);
+    crate::kit::modal_card(tokens, spec, body.boxed(), None)
+}
+
+fn back_annotate_banner<'a>(
+    app: &Signex,
+    state: &BackAnnotateState,
+    flagged: &BTreeMap<BackKey, DuplicateRename>,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let muted = tokens::muted_text(tokens);
+    let danger = tokens::danger(tokens);
+    match &state.phase {
+        Phase::NoBoard => line(t!(i18n, ids::BACK_ANNOTATE_NO_BOARD), muted),
+        Phase::Opening => line(
+            t!(i18n, ids::BACK_ANNOTATE_OPENING, "board" => state.board_name()),
+            muted,
+        ),
+        Phase::Computing => line(t!(i18n, ids::BACK_ANNOTATE_COMPUTING), muted),
+        Phase::Failed(why) => line(
+            t!(i18n, ids::BACK_ANNOTATE_FAILED, "why" => why.as_str()),
+            danger,
+        ),
+        Phase::Ready => {
+            let Some(list) = state.list() else {
+                return Space::new().boxed();
+            };
+            if app.back_annotate_stale() {
+                // No Refresh while Execute states the closed sheets.
+                let refresh = (!state.checking).then(|| {
+                    link(
+                        t!(i18n, ids::BACK_ANNOTATE_REFRESH),
+                        ba(BackAnnotateMsg::RefreshRequested),
+                    )
+                });
+                return callout(
+                    banner(line(t!(i18n, ids::BACK_ANNOTATE_STALE), danger), refresh),
+                    PillTone::Err,
+                    tokens,
+                );
             }
+            if list.rows.is_empty() {
+                return line(t!(i18n, ids::BACK_ANNOTATE_NOTHING), muted);
+            }
+            duplicate_banner(list, flagged, i18n, tokens)
         }
     }
 }

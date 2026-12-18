@@ -56,61 +56,12 @@ impl Signex {
         path: PathBuf,
         msg: StepModelMsg,
     ) -> Task<Message> {
-        match msg {
-            StepModelMsg::AttachRequested => self.pick_footprint_step_file(path),
-            StepModelMsg::FilePicked { file: None, .. } => Task::none(),
-            StepModelMsg::FilePicked {
-                footprint,
-                file: Some(file),
-            } => read_step_task(path, footprint, file),
-            StepModelMsg::FileRead {
-                footprint,
-                file,
-                read,
-            } => {
-                self.land_footprint_step_file(&path, footprint, &file, read);
-                Task::none()
-            }
-            StepModelMsg::RemoveRequested => {
-                let Some(editor) = self.document_state.footprint_editors.get_mut(&path) else {
-                    return Task::none();
-                };
-                if step_attach::remove_from_editor(editor) {
-                    self.refresh_panel_ctx();
-                }
-                Task::none()
-            }
-        }
+        handle_footprint_step_model(self, path, msg)
     }
 
     /// Ask for the STEP file of the footprint being edited at `path`.
     fn pick_footprint_step_file(&self, path: PathBuf) -> Task<Message> {
-        let Some(editor) = self.document_state.footprint_editors.get(&path) else {
-            tracing::warn!(
-                target: "signex::library",
-                path = %path.display(),
-                "Attach STEP: no footprint editor at this tab",
-            );
-            return Task::none();
-        };
-        let footprint = editor.primitive().uuid;
-        let i18n = &self.ui_state.i18n;
-        let mut dialog = self
-            .ui_state
-            .io
-            .picker
-            .dialog()
-            .title_in(i18n, ids::FILE_DIALOG_ATTACH_STEP)
-            .filter_in(i18n, ids::FILE_FILTER_STEP_EXT, &["step", "stp"]);
-        if let Some(folder) = path.parent() {
-            dialog = dialog.set_directory(folder);
-        }
-        Task::perform(dialog.pick_file(), move |file| {
-            Message::Library(step_model_msg(
-                &path,
-                StepModelMsg::FilePicked { footprint, file },
-            ))
-        })
+        pick_footprint_step_file(self, path)
     }
 
     /// The read answered: embed the model as one undo step, or say in
@@ -122,39 +73,110 @@ impl Signex {
         file: &Path,
         read: Result<StepModelBytes, StepFileRefusal>,
     ) {
-        let name = file_name(file);
-        let i18n = &self.ui_state.i18n;
-        let bytes = match read {
-            Ok(bytes) => bytes,
-            Err(refusal) => {
-                let line = match refusal {
-                    StepFileRefusal::NotStep => {
-                        t!(i18n, ids::LIBRARY_STEP_NOT_STEP, "file" => name)
-                    }
-                    StepFileRefusal::TooLarge { size } => t!(
-                        i18n,
-                        ids::LIBRARY_STEP_TOO_LARGE,
-                        "file" => name,
-                        "size" => size,
-                        "limit" => MAX_MODEL_BYTES
-                    ),
-                    StepFileRefusal::Unreadable(why) => {
-                        t!(i18n, ids::LIBRARY_STEP_UNREADABLE, "file" => name, "why" => why)
-                    }
-                };
-                crate::diagnostics::log_warning(line.into_string());
-                return;
+        land_footprint_step_file(self, path, footprint, file, read)
+    }
+}
+
+fn handle_footprint_step_model(
+    app: &mut Signex,
+    path: PathBuf,
+    msg: StepModelMsg,
+) -> Task<Message> {
+    match msg {
+        StepModelMsg::AttachRequested => app.pick_footprint_step_file(path),
+        StepModelMsg::FilePicked { file: None, .. } => Task::none(),
+        StepModelMsg::FilePicked {
+            footprint,
+            file: Some(file),
+        } => read_step_task(path, footprint, file),
+        StepModelMsg::FileRead {
+            footprint,
+            file,
+            read,
+        } => {
+            app.land_footprint_step_file(&path, footprint, &file, read);
+            Task::none()
+        }
+        StepModelMsg::RemoveRequested => {
+            let Some(editor) = app.document_state.footprint_editors.get_mut(&path) else {
+                return Task::none();
+            };
+            if step_attach::remove_from_editor(editor) {
+                app.refresh_panel_ctx();
             }
-        };
-        let gone = || t!(i18n, ids::LIBRARY_STEP_FOOTPRINT_GONE, "file" => name.clone());
-        let Some(editor) = self.document_state.footprint_editors.get_mut(path) else {
-            crate::diagnostics::log_warning(gone().into_string());
-            return;
-        };
-        if step_attach::attach_to_editor(editor, footprint, &bytes.0, &name).is_none() {
-            crate::diagnostics::log_warning(gone().into_string());
+            Task::none()
+        }
+    }
+}
+
+fn pick_footprint_step_file(app: &Signex, path: PathBuf) -> Task<Message> {
+    let Some(editor) = app.document_state.footprint_editors.get(&path) else {
+        tracing::warn!(
+            target: "signex::library",
+            path = %path.display(),
+            "Attach STEP: no footprint editor at this tab",
+        );
+        return Task::none();
+    };
+    let footprint = editor.primitive().uuid;
+    let i18n = &app.ui_state.i18n;
+    let mut dialog = app
+        .ui_state
+        .io
+        .picker
+        .dialog()
+        .title_in(i18n, ids::FILE_DIALOG_ATTACH_STEP)
+        .filter_in(i18n, ids::FILE_FILTER_STEP_EXT, &["step", "stp"]);
+    if let Some(folder) = path.parent() {
+        dialog = dialog.set_directory(folder);
+    }
+    Task::perform(dialog.pick_file(), move |file| {
+        Message::Library(step_model_msg(
+            &path,
+            StepModelMsg::FilePicked { footprint, file },
+        ))
+    })
+}
+
+fn land_footprint_step_file(
+    app: &mut Signex,
+    path: &Path,
+    footprint: Uuid,
+    file: &Path,
+    read: Result<StepModelBytes, StepFileRefusal>,
+) {
+    let name = file_name(file);
+    let i18n = &app.ui_state.i18n;
+    let bytes = match read {
+        Ok(bytes) => bytes,
+        Err(refusal) => {
+            let line = match refusal {
+                StepFileRefusal::NotStep => {
+                    t!(i18n, ids::LIBRARY_STEP_NOT_STEP, "file" => name)
+                }
+                StepFileRefusal::TooLarge { size } => t!(
+                    i18n,
+                    ids::LIBRARY_STEP_TOO_LARGE,
+                    "file" => name,
+                    "size" => size,
+                    "limit" => MAX_MODEL_BYTES
+                ),
+                StepFileRefusal::Unreadable(why) => {
+                    t!(i18n, ids::LIBRARY_STEP_UNREADABLE, "file" => name, "why" => why)
+                }
+            };
+            crate::diagnostics::log_warning(line.into_string());
             return;
         }
-        self.refresh_panel_ctx();
+    };
+    let gone = || t!(i18n, ids::LIBRARY_STEP_FOOTPRINT_GONE, "file" => name.clone());
+    let Some(editor) = app.document_state.footprint_editors.get_mut(path) else {
+        crate::diagnostics::log_warning(gone().into_string());
+        return;
+    };
+    if step_attach::attach_to_editor(editor, footprint, &bytes.0, &name).is_none() {
+        crate::diagnostics::log_warning(gone().into_string());
+        return;
     }
+    app.refresh_panel_ctx();
 }
