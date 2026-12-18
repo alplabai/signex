@@ -21,10 +21,12 @@ pub struct TitleBarBodyPressed;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TitleBarItemPart {
-    /// The body: a split item's `update` receives [`TitleBarBodyPressed`];
-    /// any other item opens or closes its popover, as a press on it does.
+    /// The body: a split or press-only item's `update` receives
+    /// [`TitleBarBodyPressed`]; any other item opens or closes its popover,
+    /// as a press on it does.
     Body,
-    /// The menu: the popover opens, or closes when it is open.
+    /// The menu: the popover opens, or closes when it is open. Nothing for
+    /// a press-only item, which has no popover.
     Menu,
 }
 
@@ -87,10 +89,14 @@ impl ExtensionHost {
             );
             return Some(Task::none());
         };
-        if invoked.part == TitleBarItemPart::Body && shape.is_split() {
+        if invoked.part == TitleBarItemPart::Body && shape.presses_update() {
             let pressed = ExtensionMsg::for_view(owner.clone(), invoked.key, TitleBarBodyPressed);
             let item = entry.points.title_bar.view_mut(invoked.key)?;
             return Some(item.update(pressed));
+        }
+        // A press-only item has no popover to open (#4039).
+        if shape.is_press_only() {
+            return Some(Task::none());
         }
         self.open_item = (self.open_item != Some(invoked.key)).then_some(invoked.key);
         Some(Task::none())

@@ -85,6 +85,17 @@ impl<'a> TitleBarItem<'a> {
         ))
     }
 
+    /// What a press on the item's body sends (#4039): for a split or a
+    /// press-only item [`Self::body_pressed`], for any other the press of
+    /// its square.
+    pub fn body_press(self) -> Message {
+        if self.shape.presses_update() {
+            self.body_pressed()
+        } else {
+            self.pressed()
+        }
+    }
+
     /// What a press outside the open popover sends.
     pub fn dismissed(self) -> Message {
         Message::Extension(ExtensionMsg::for_view(

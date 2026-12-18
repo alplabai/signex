@@ -491,6 +491,13 @@ so those two behave as before.
   press on the arrow opens the popover, and the arrow, a press outside or Esc
   closes it, as for a square. An item that is not split opens its popover
   on a press anywhere on it.
+- **Press-only.** `press_only()` makes the whole item one press: a press
+  anywhere on it sends `TitleBarBodyPressed` to the item's `update`, as a
+  split item's body press does. It has no arrow and its popover never
+  opens, so `popover` is not drawn. With `with_text` it is sized to its
+  content like any other; without, it is the square. `split()` and
+  `press_only()` exclude each other: the last one called wins.
+  `TitleBarItemShape::is_press_only` reads it back.
 - **Narrow windows.** The title bar spends its width in this order: the
   items sized to their content first drop their text, all of them together,
   and fall back to their squares (a split item keeps its arrow); then the
@@ -549,10 +556,11 @@ points.commands.add(&RUN_MENU, |_| Ok(TitleBarItemInvoked::menu("ext.sample.run"
 ```
 
 - `TitleBarItemInvoked::body(key)` acts as a press on the item's body: a
-  split item's `update` receives `TitleBarBodyPressed`, exactly as from the
-  mouse; any other item opens or closes its popover.
+  split or press-only item's `update` receives `TitleBarBodyPressed`,
+  exactly as from the mouse; any other item opens or closes its popover.
 - `TitleBarItemInvoked::menu(key)` opens the item's popover, or closes it
-  when it is open.
+  when it is open. It does nothing for a press-only item, which has no
+  popover.
 - The host acts on the payload and does not hand it to the extension's
   `update`. A key the extension did not add as a title bar item is dropped,
   with a warning in the log. `TitleBarItemInvoked::{key, part}` and
@@ -1476,6 +1484,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `TitleBarView::text` and `TitleBarView::is_hidden`, both with defaults
   that keep an item as before, and the re-export `extension::Localized`
   (#4039; see "Text and visibility that follow the context").
+- Added within version 1 (an addition, so the version stays 1): the
+  press-only item shape (`TitleBarItemShape::{press_only, is_press_only}`,
+  #4039; see "Items sized to their content, and split items").
 
 ## Implementation notes (version 1 defaults)
 

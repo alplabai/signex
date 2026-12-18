@@ -21,6 +21,8 @@ mod hardware_acceleration_tests;
 mod item_faces;
 mod item_sizes;
 #[cfg(test)]
+mod item_press_only_tests;
+#[cfg(test)]
 mod item_sizes_tests;
 #[cfg(test)]
 mod item_state_tests;

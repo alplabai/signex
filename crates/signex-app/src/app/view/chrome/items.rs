@@ -116,7 +116,7 @@ fn title_bar_item<'a>(
     .width(ITEM_W)
     .height(ChromeMetrics::DEFAULT.field)
     .padding(iced::Padding::ZERO)
-    .on_press(item.pressed())
+    .on_press(item.body_press())
     .style(move |_: &iced::Theme, status| button::Style {
         background: (is_open
             || matches!(status, button::Status::Hovered | button::Status::Pressed))

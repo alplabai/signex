@@ -83,16 +83,11 @@ fn title_bar_shaped_item<'a>(
     }
     let split = item.shape.is_split();
     let body_w = if split { width - ARROW_W } else { width };
-    let body_press = if split {
-        item.body_pressed()
-    } else {
-        item.pressed()
-    };
     let body = button(container(content).height(Length::Fill).clip(true))
         .width(body_w)
         .height(height)
         .padding(iced::Padding::ZERO)
-        .on_press(body_press)
+        .on_press(item.body_press())
         .style(part_style(ink, hover, is_open && !split));
     let control: Element<'a, Message> = if split {
         let chevron = signex_widgets::chevron::chevron(true, TS.caption, ink);

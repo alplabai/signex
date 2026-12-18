@@ -27,11 +27,14 @@ use crate::extension::{ExtensionId, TitleBarView};
 /// search field. [`Self::split`] adds a menu arrow right of the body: a
 /// press on the body sends [`TitleBarBodyPressed`](crate::extension::TitleBarBodyPressed)
 /// to the item's `update`, a press on the arrow opens and closes the
+/// popover. [`Self::press_only`] makes the whole item one press that goes
+/// to its `update`, as a split item's body press does, with no arrow and no
 /// popover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TitleBarItemShape {
     text: Option<MessageId>,
     split: bool,
+    press_only: bool,
 }
 
 impl TitleBarItemShape {
@@ -39,6 +42,7 @@ impl TitleBarItemShape {
     pub const SQUARE: Self = Self {
         text: None,
         split: false,
+        press_only: false,
     };
 
     /// This shape with `text` (a catalog message) after the control, the
@@ -51,11 +55,25 @@ impl TitleBarItemShape {
         }
     }
 
-    /// This shape split into a body and a menu arrow.
+    /// This shape split into a body and a menu arrow; no longer press-only.
     #[must_use]
     pub const fn split(self) -> Self {
         Self {
             split: true,
+            press_only: false,
+            ..self
+        }
+    }
+
+    /// This shape as one press (#4039): a press anywhere on the item sends
+    /// [`TitleBarBodyPressed`](crate::extension::TitleBarBodyPressed) to
+    /// its `update`; no arrow, and its popover never opens. No longer
+    /// split.
+    #[must_use]
+    pub const fn press_only(self) -> Self {
+        Self {
+            split: false,
+            press_only: true,
             ..self
         }
     }
@@ -68,6 +86,17 @@ impl TitleBarItemShape {
     /// Whether the item is split into a body and a menu arrow.
     pub fn is_split(self) -> bool {
         self.split
+    }
+
+    /// Whether the item is one press to its `update`, with no popover.
+    pub fn is_press_only(self) -> bool {
+        self.press_only
+    }
+
+    /// Whether a press on the item's body goes to its `update`: a split
+    /// or a press-only item.
+    pub(crate) fn presses_update(self) -> bool {
+        self.split || self.press_only
     }
 }
 
