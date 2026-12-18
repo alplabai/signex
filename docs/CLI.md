@@ -304,7 +304,10 @@ new board".
 An argument is a string, a number, a boolean, or `[x, y]` for a point (mm).
 The names, kinds and units of a command's arguments are in
 `signex-cli commands --json`; the same checks as `CommandArgs::parse_operands`
-apply. A relative `path` is read against the project folder.
+apply. Each entry there also gives its `capability`, `headless` (`runnable`
+or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
+that writes the person's own config, which a run needs `save` for; #3686,
+"Capabilities" below). A relative `path` is read against the project folder.
 
 A command that acts on a document (`undo`, `redo`, `save_document`,
 `save_document_as`, `close_active_document`, `color_net`,
@@ -1805,8 +1808,9 @@ Live ERC (#1288) re-checks the nets an edit changes in a window
 checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, off by default since #3493) on or off: `enabled` sets it, and without it
 the command flips it, as its palette row does. Its group is `read`, but it
-writes the person's own config, so a run needs `save` for it as for any write
-(`--save`, or `--mode auto-edit --allow save`; #3686, "Capabilities" below);
+writes the person's own config, so a run with no window needs `save` for it
+as for any write (`--save`, or `--mode auto-edit --allow save`; #3686,
+"Capabilities" below), and an attached run never runs it;
 a headless run writes the preference under its own config root, never the
 user's (see "No code execution, no network" below). The agent channel
 refuses it: a person's preference is theirs. The answer is the preference after the call
@@ -4364,11 +4368,13 @@ is enforced before the app sees a command.
   `writes_user_config` flag, #3686: `delete_layer_set`,
   `set_layer_tab_names`, `toggle_live_erc`, `project_save_checklist_template`,
   `reset_workspace_layout` and the `apply_layout_*` rows) keeps its group,
-  yet a run outside the agent channel (headless, `--attach`, a script) also
-  needs `save` for it, as for any write: under `--allow read` or `--mode
-  plan` it is refused with a reason that names the person's config, and it
-  runs with `--save` or `--mode auto-edit --allow save`. The window-only ones
-  are refused as window only first. The agent channel never takes them. `run-cells` is `run_notebook_cells`, which runs
+  yet the run's policy also asks `save` for it, as for any write: under
+  `--allow read` or `--mode plan` it is refused with a reason that names the
+  person's config. Only a run with no window (a command or a script on
+  stdin) executes one, and only with `--save` or `--mode auto-edit --allow
+  save`. An attached run (`--attach`) never does: whatever its grants, the
+  open Signex refuses it on the agent channel as the person's own config.
+  The window-only ones are refused as window only first. `run-cells` is `run_notebook_cells`, which runs
   the Design Notebook's Python cells (#2977): no run holds it unless it names
   it. `notebook export-pdf` runs no cell unless the run also holds
   `run-cells` (`--allow run-cells`), and then only cells the person allowed

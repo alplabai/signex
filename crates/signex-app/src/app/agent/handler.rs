@@ -750,6 +750,22 @@ impl Signex {
         })
     }
 
+    /// Why `meta` is refused for reaching the network: `network-read` is the
+    /// person's grant on the project `operands` name, and the request's
+    /// `grants` only narrow it (#3686). `None` when it may run.
+    pub(super) fn agent_network_refusal(
+        &self,
+        meta: &crate::command::catalog::CommandMetadata,
+        operands: &[(String, String)],
+        grants: &[String],
+    ) -> Option<String> {
+        let person_grants = || {
+            self.project_named_by(operands)
+                .is_some_and(|project| self.agent.permission.grants_network_read(&project))
+        };
+        allow::network_refusal(meta, person_grants, grants)
+    }
+
     fn run_agent_command(&mut self, request: &Request) -> (Verdict, Task<Message>) {
         let none = Task::none;
         let Ok(command) = AppCommandId::new(request.id.as_str()) else {
@@ -758,14 +774,8 @@ impl Signex {
         if let Some(why) = allow::refusal(&command) {
             return (refused(why), none());
         }
-        // `network-read` is the person's grant on the named project; the
-        // request's grants only narrow it (#3686).
-        let person_grants = || {
-            self.project_named_by(&request.operands)
-                .is_some_and(|project| self.agent.permission.grants_network_read(&project))
-        };
         if let Some(why) = crate::command::catalog::metadata_for(&command)
-            .and_then(|meta| allow::network_refusal(meta, person_grants, &request.grants))
+            .and_then(|meta| self.agent_network_refusal(meta, &request.operands, &request.grants))
         {
             return (refused(why), none());
         }
