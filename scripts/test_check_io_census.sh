@@ -1906,6 +1906,37 @@ said forwarders_with_shared_run_new_io_fails 'src/lib.rs:17  file'
 said forwarders_with_shared_run_new_io_fails 'src/lib.rs:4  helper'
 not_said forwarders_with_shared_run_new_io_fails 'src/lib.rs:7  '
 not_said forwarders_with_shared_run_new_io_fails 'src/lib.rs:16  '
+# A moved line whose own partner is a run pairs with that run, not with an
+# identical single line of a deleted fn (`legacy`, the line indented
+# deeper so git does not keep it in place).
+t="$(tree forwarder_run_before_other_line_passes)"
+put "$t" "$LIB" "pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        $RUN3
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); }
+fn legacy() {
+    if true {
+        $RUN1
+    }
+}"
+calls "$t" "$LIB 9 9 29 $LIB 3 opened"
+commit_base "$t"
+put "$t" "$LIB" "pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        opened(self)
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); }
+fn opened(app: &mut Signex) {
+    $RUN1
+}"
+calls "$t" "$LIB 4 4 9 $LIB 8 opened
+$LIB 7 7 29 $LIB 3 opened"
+expect forwarder_run_before_other_line_passes 0 "$t" --no-growth HEAD
 # The `self` reading goes one way, removed to added, and only in code.
 t="$(pair_repo self_app_swap_fails 'pub struct Signex;
 impl Signex {
