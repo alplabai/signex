@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use crate::app::engine_ids::app_ids;
 use signex_engine::PlacementPayload;
-use signex_types::schematic::{LabelType, SchematicSheet};
+use signex_types::schematic::{LabelType, SchematicSheet, net_join_key};
 
 /// Grid the preview drag snaps the first copy to, in mm.
 pub const DRAG_GRID_MM: f64 = 1.27;
@@ -113,27 +113,51 @@ pub fn pattern_separates(pattern: &str, copies: u32, signal_nets: usize) -> bool
         && (has_net || signal_nets <= 1)
 }
 
-/// Whether a copied net is a power net: a power label, never rewritten.
+/// Whether a label is a power label.
 #[must_use]
 pub fn is_power_label(label_type: LabelType) -> bool {
     matches!(label_type, LabelType::Power)
 }
 
+/// The power nets `fragment` names, by join key: the values of its power
+/// ports and the texts of its power labels. Never rewritten.
+#[must_use]
+pub fn power_net_keys(fragment: &SchematicSheet) -> HashSet<&str> {
+    let ports = (fragment.symbols.iter())
+        .filter(|s| s.is_power)
+        .map(|s| s.value.as_str());
+    let labels = (fragment.labels.iter())
+        .filter(|l| is_power_label(l.label_type))
+        .map(|l| l.text.as_str());
+    ports.chain(labels).filter_map(net_join_key).collect()
+}
+
+/// Whether a label of `text` keeps its name in every copy: it names a power
+/// net of the fragment ([`power_net_keys`]). A local label beside a
+/// same-name power port is on that port's net (#4046), so rewriting it
+/// would split the net in each copy.
+#[must_use]
+pub fn keeps_name(text: &str, power: &HashSet<&str>) -> bool {
+    net_join_key(text).is_some_and(|key| power.contains(key))
+}
+
 /// The nets the clipboard names, each once, in order: label texts, then the
-/// power ports' nets. `true` marks a power net.
+/// power ports' nets. `true` marks a power net: one a power port or power
+/// label of the fragment carries, whatever kind of label lists it first.
 #[must_use]
 pub fn copied_nets(fragment: &SchematicSheet) -> Vec<(String, bool)> {
+    let power = power_net_keys(fragment);
     let mut out: Vec<(String, bool)> = Vec::new();
-    let mut push = |name: &str, power: bool| {
+    let mut push = |name: &str| {
         if !name.is_empty() && !out.iter().any(|(n, _)| n == name) {
-            out.push((name.to_string(), power));
+            out.push((name.to_string(), keeps_name(name, &power)));
         }
     };
     for label in &fragment.labels {
-        push(&label.text, is_power_label(label.label_type));
+        push(&label.text);
     }
     for symbol in fragment.symbols.iter().filter(|s| s.is_power) {
-        push(&symbol.value, true);
+        push(&symbol.value);
     }
     out
 }
@@ -204,6 +228,7 @@ pub fn taken_names(
 /// rewritten, the library bodies once. Designators are given at the click.
 #[must_use]
 pub fn copies_payload(payload: &PlacementPayload, input: &PasteInput) -> PlacementPayload {
+    let power = power_net_keys(payload.fragment());
     payload.repeated(
         input.copies,
         input.dx,
@@ -211,7 +236,7 @@ pub fn copies_payload(payload: &PlacementPayload, input: &PasteInput) -> Placeme
         &mut app_ids(),
         |k, label| {
             let (pattern, start) = input.rewrite.as_ref()?;
-            (!is_power_label(label.label_type))
+            (!keeps_name(&label.text, &power))
                 .then(|| rewritten(pattern, &label.text, start + i64::from(k) - 1))
         },
     )
@@ -354,6 +379,49 @@ mod tests {
                 "GND"
             ]
         );
+    }
+
+    /// #4046: a local label beside a same-name power port is on the port's
+    /// net, so the table lists it as a power net and no copy rewrites it.
+    /// Rewriting it gave each copy a `GND_n` label net beside a `GND` port.
+    #[test]
+    fn a_local_label_on_a_copied_ports_net_keeps_its_name() {
+        use signex_net::test_support::label_port_join::{GND, one_sheet};
+        let source = one_sheet();
+        let nets = copied_nets(&source);
+        assert_eq!(nets, [(GND.to_string(), true)]);
+        assert_eq!(
+            after_paste(&nets, &input(2, true)),
+            [(GND.to_string(), NetAfter::Power)]
+        );
+        let placed = copies_payload(&PlacementPayload::new(source), &input(2, true));
+        let f = placed.fragment();
+        assert!(f.labels.iter().all(|l| l.text == GND), "{:?}", f.labels);
+        let netlist = signex_net::build_netlist(f);
+        let names: Vec<&str> = netlist.nets.iter().map(|n| n.name.as_str()).collect();
+        assert!(!names.iter().any(|n| n.starts_with("GND_")), "{names:?}");
+    }
+
+    /// #4046: the same for a local label beside a same-name power label.
+    #[test]
+    fn a_local_label_on_a_copied_power_labels_net_keeps_its_name() {
+        let mut source = SchematicSheet::default();
+        for (n, kind) in [LabelType::Net, LabelType::Power].into_iter().enumerate() {
+            source.labels.push(Label {
+                uuid: Uuid::from_u128(20 + n as u128),
+                ..Label::new("VCC", Point::new(0.0, n as f64 * 2.54), kind)
+            });
+        }
+        let nets = copied_nets(&source);
+        assert_eq!(nets, [("VCC".to_string(), true)]);
+        let placed = copies_payload(&PlacementPayload::new(source), &input(2, true));
+        let texts: Vec<&str> = placed
+            .fragment()
+            .labels
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect();
+        assert_eq!(texts, ["VCC"; 4]);
     }
 
     /// #2730: a copied harness travels with its parts, once per copy.

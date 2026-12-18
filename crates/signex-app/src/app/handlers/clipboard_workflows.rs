@@ -331,11 +331,12 @@ fn preview_shapes(
             reference,
         });
     }
+    let power = crate::smart_paste::plan::power_net_keys(fragment);
     for l in &fragment.labels {
         shapes.push(PreviewShape::Label {
             at: (l.position.x, l.position.y),
             net: l.text.clone(),
-            power: crate::smart_paste::plan::is_power_label(l.label_type),
+            power: crate::smart_paste::plan::keeps_name(&l.text, &power),
         });
     }
     let mut lo = (f64::MAX, f64::MAX);

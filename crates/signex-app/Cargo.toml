@@ -165,6 +165,8 @@ signex-gfx = { workspace = true, features = ["test-support"] }
 # The base-rule boards (#2474) for the check_drc and Run DRC tests.
 signex-drc-dsl = { workspace = true, features = ["test-support"] }
 signex-library = { workspace = true, features = ["test-identity", "test-support"] }
+# The shared #4046 sheets (`signex_net::test_support`) for the Smart Paste test.
+signex-net = { workspace = true, features = ["test-support"] }
 git2 = { workspace = true }
 # Names `url::Url` in a fake `DistributorAdapter` (pricing refresh tests).
 url = "2"
