@@ -466,7 +466,14 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   tab's path uses, and a library path that is not absolute on this machine
   (`C:\…` read on macOS) holds no footprint. A library on disk that is
   neither open nor listed is not seen, and a footprint in it counts as
-  loose (#3835). A footprint that is not open in a tab is not
+  loose. The save catches it instead (#3835): before it writes a footprint
+  of an open project, the save finds the nearest `.snxlib` above the file
+  on disk, and when the project does not list that library as
+  project-local, an agent's save is refused with the reason in Messages.
+  A person's save goes through, with a warning in Messages. The save
+  reads the ambient origin for this when it is asked for, and a save
+  queued behind a running write of the file keeps it, until SS-1 threads
+  the subject into saves. A footprint that is not open in a tab is not
   opened for the request. Its project's lease and fence cover its writes and commits
   (ADR-0008 D11). A headless run reaches them all. The other library dialog commands
   take a file path or name no document, so they stay off the channel, as do

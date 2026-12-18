@@ -4,6 +4,7 @@
 
 use super::cascade::{self, OtherLibrary, SaveLibrary, SavedKind, same_library_file};
 use super::container_save::{self, ContainerWrite, SaveOptions};
+use super::project_local::ProjectLocalCheck;
 use crate::persist::{PrimitiveConflict, PrimitiveSaveOutcome, PrimitiveWritten, WrittenContainer};
 use signex_library::{FootprintFile, LibraryError, SymbolFile};
 use uuid::Uuid;
@@ -53,6 +54,9 @@ pub(super) struct PrimitiveWrite {
     /// The conflict card's Overwrite: replace another writer's change to a
     /// primitive this editor changed too, still merging the rest (#3197).
     pub overwrite_their_changes: bool,
+    /// A footprint of an open project: the library the write goes through
+    /// must be one the project lists as project-local (#3835).
+    pub project_local: Option<ProjectLocalCheck>,
 }
 
 /// What both container kinds' writes share.
@@ -139,6 +143,9 @@ impl PrimitiveWrite {
         let (path, mounted) = self.route();
         let library = SaveLibrary::resolve(&path, mounted.as_deref());
         let through = library.root();
+        if let Some(check) = &self.project_local {
+            check.admit(through.as_deref(), &path)?;
+        }
         // Every place in a write order this save holds. The library the
         // write goes through may not be the one the UI thread picked (a
         // nested library that is not mounted, or an alias the worker

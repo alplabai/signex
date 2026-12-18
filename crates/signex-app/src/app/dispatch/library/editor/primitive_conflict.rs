@@ -46,7 +46,16 @@ impl Signex {
                 path.display()
             );
         }
-        self.begin_primitive_save(path, ContainerWrite::Merge, None, SaveCause::Explicit, true)
+        // The card's Overwrite is the person's choice.
+        let agent_asked = false;
+        self.begin_primitive_save(
+            path,
+            ContainerWrite::Merge,
+            None,
+            SaveCause::Explicit,
+            true,
+            agent_asked,
+        )
     }
 
     /// A container save stopped because another writer changed a primitive
