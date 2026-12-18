@@ -468,8 +468,8 @@ pub struct DocumentSaves {
     /// Saves asked for while their file's write was running, per ledger
     /// key: one follow-up per asking spelling (a sibling spelling may be a
     /// different file with its own editor), run when the write completes.
-    /// Each is (spelling, generation, whether an agent asked): a
-    /// [`FollowUp`] once taken.
+    /// Each is (spelling, generation, who asked): the bool is `true` when an
+    /// agent asked, `false` for the person. A [`FollowUp`] once taken.
     follow_ups: HashMap<String, Vec<(PathBuf, u64, bool)>>,
     /// Spellings whose snapshot was skipped as superseded, per ledger key,
     /// until the last write under the key reports back.
