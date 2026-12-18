@@ -13,7 +13,8 @@ use signex_erc::{
 use signex_net::SheetKey;
 use signex_net::assemble::{project_graph, project_roots, sheet_key_with};
 use signex_net::test_support::label_port_join::{
-    self as fixture, CHILD, CHILD_GND, GND, LABEL_R3_2, Project, SHEET_A, SHEET_B, TOP, place_child,
+    self as fixture, CHILD, CHILD_GND, GND, LABEL_R2_2, LABEL_R3_2, Project, SHEET_A, SHEET_B, TOP,
+    place_child,
 };
 use signex_types::path_key::CaseFold;
 use signex_types::project::ChannelNaming;
@@ -202,13 +203,17 @@ fn primaries(found: &[(SheetKey, Violation)]) -> Vec<Uuid> {
 /// to the other; the sheet is still reported.
 #[test]
 fn no_erc_on_one_of_two_labels_leaves_the_finding_on_the_other() {
-    let mut a = fixture::labels_only();
-    a.no_erc_directives.push(NoErcDirective::new(
-        Uuid::from_u128(0x4051_0200),
-        Point::new(35.0, 40.0),
-    ));
-    let found = found(&apart_with(a));
-    assert_eq!(primaries(&found), [LABEL_R3_2], "{found:?}");
+    // Both orders: whichever label is visited first, silencing it must not
+    // hide the other.
+    for (silenced_y, expected) in [(40.0, LABEL_R3_2), (60.0, LABEL_R2_2)] {
+        let mut a = fixture::labels_only();
+        a.no_erc_directives.push(NoErcDirective::new(
+            Uuid::from_u128(0x4051_0200),
+            Point::new(35.0, silenced_y),
+        ));
+        let found = found(&apart_with(a));
+        assert_eq!(primaries(&found), [expected], "{found:?}");
+    }
     let mut both = fixture::labels_only();
     for (n, y) in [(0x201, 40.0), (0x202, 60.0)] {
         both.no_erc_directives.push(NoErcDirective::new(
