@@ -63,15 +63,19 @@ pub use bus_intent::{BusExtra, BusExtraKind, BusIntent, bus_intent, bus_reaches_
 #[cfg(test)]
 mod fixtures;
 mod join_rule;
+#[cfg(test)]
+mod label_port_join_tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 pub use build::name_choice::unpadded_or;
 pub use build::{
     ConnectedPoints, EndSpec, ExtraItem, ExtraKind, FloodElements, IntentNet, NameChange,
     NetExtent, PinDetach, PlacementIntent, RunEnd, SegmentIndex, SheetConnectivity,
     SheetPinContacts, WireIntent, best_net_name_of, build_netlist, connected_net_items,
     connected_points, flood_net_elements, has_connection_anchor, is_connection_kind, is_power_flag,
-    logical_connectivity, name_carrying_ports, name_carrying_tips, net_extent_at,
-    net_reaches_other_sheets, pin_detach, placement_contacts, placement_intent, point_on_segment,
-    pt_key, wire_intent,
+    label_joins_by_name, logical_connectivity, name_carrying_ports, name_carrying_tips,
+    net_extent_at, net_reaches_other_sheets, pin_detach, placement_contacts, placement_intent,
+    point_on_segment, pt_key, wire_intent,
 };
 pub use bus::{BusAnalysis, BusGeometry, BusGroup, BusLabelName, EntryAttachment, analyse_buses};
 

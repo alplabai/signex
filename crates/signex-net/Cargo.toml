@@ -11,6 +11,10 @@ uuid.workspace = true
 # PointMap / PointSet (src/point_hash.rs, #3946).
 foldhash = { workspace = true }
 
+[features]
+# Fixtures for the tests of the crates above this one (`test_support`).
+test-support = []
+
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).
 [lints]
 workspace = true
