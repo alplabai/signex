@@ -29,16 +29,20 @@ impl StoreRoots for NativeRoots {
         reply.send(outcome(self.fs.bind(root)));
     }
 
+    /// Releases only the bind made at `scope.epoch()`: a stale stamp, or
+    /// one for another holder's bind, releases nothing.
     fn release(&self, scope: &EffectScope, root: StoreKey, reply: Reply<bool>) {
         let inside = scope.confine().read().contains(&root);
-        reply.send(inside && self.fs.release(&root));
+        reply.send(inside && self.fs.release(&root, scope.epoch()));
     }
 
+    /// Moves only the bind of `from` made at `scope.epoch()`.
     fn rebind(&self, scope: &EffectScope, from: StoreKey, to: StoreKey, reply: Reply<BindOutcome>) {
-        if !scope.confine().read().contains(&to) {
+        let read = scope.confine().read();
+        if !read.contains(&from) || !read.contains(&to) {
             return reply.send(BindOutcome::Refused(BindRefusal::RefusedReference));
         }
-        reply.send(outcome(self.fs.rebind(&from, to)));
+        reply.send(outcome(self.fs.rebind(&from, scope.epoch(), to)));
     }
 }
 

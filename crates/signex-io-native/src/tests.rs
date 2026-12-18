@@ -46,6 +46,9 @@ pub(crate) fn scope_for(dir: &Path) -> EffectScope {
     scope_at(dir, LATEST)
 }
 
+/// The epoch of the one bind [`granted`] makes.
+const GRANTED: BindEpoch = BindEpoch::new(1);
+
 /// The configurator's grant of `dir`: the root opened and held.
 fn granted(dir: &Path) -> ScopedFs {
     ScopedFs::open([root_key(dir)]).expect("the root opens")
@@ -118,8 +121,8 @@ fn a_released_root_is_refused_and_a_root_handed_out_before_still_works() {
     let key = key_in(dir.path(), &["a.snxsch"]);
     let handed = fs.for_write(&scope_for(dir.path()), &key).expect("held");
 
-    assert!(fs.release(&root_key(dir.path())));
-    assert!(!fs.release(&root_key(dir.path())), "released once");
+    assert!(fs.release(&root_key(dir.path()), GRANTED));
+    assert!(!fs.release(&root_key(dir.path()), GRANTED), "released once");
 
     let refused = fs.for_write(&scope_for(dir.path()), &key).map(drop);
     assert_eq!(refused, Err(Failure::RefusedReference));
@@ -198,7 +201,7 @@ fn a_rebind_after_an_authorized_rename_takes_the_same_folder() {
 
     std::fs::rename(&old, &new).expect("the rename succeeds");
     let before = write(&fs, &new, &["a.snxsch"], b"x");
-    fs.rebind(&root_key(&old), root_key(&new))
+    fs.rebind(&root_key(&old), GRANTED, root_key(&new))
         .expect("the renamed root rebinds");
     let after = write(&fs, &new, &["a.snxsch"], b"x");
 
@@ -208,7 +211,10 @@ fn a_rebind_after_an_authorized_rename_takes_the_same_folder() {
         std::fs::read(new.join("a.snxsch")).expect("the file reads"),
         b"x"
     );
-    assert!(!fs.release(&root_key(&old)), "the old key was released");
+    assert!(
+        !fs.release(&root_key(&old), GRANTED),
+        "the old key was released"
+    );
 }
 
 /// A rebind to a path where another folder stands is refused, and the old
@@ -221,7 +227,7 @@ fn a_rebind_to_another_folder_is_refused() {
     std::fs::create_dir(&new).expect("the folder is made");
     let fs = granted(&old);
 
-    let refused = fs.rebind(&root_key(&old), root_key(&new));
+    let refused = fs.rebind(&root_key(&old), GRANTED, root_key(&new));
 
     assert_eq!(
         refused,
@@ -244,7 +250,7 @@ fn a_rebind_from_an_unbound_key_is_refused() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let fs = ScopedFs::default();
 
-    let refused = fs.rebind(&root_key(dir.path()), root_key(dir.path()));
+    let refused = fs.rebind(&root_key(dir.path()), GRANTED, root_key(dir.path()));
 
     assert!(
         matches!(refused, Err(ref e) if e.failure == Failure::RefusedReference),

@@ -47,7 +47,7 @@ fn a_scope_from_before_a_root_was_bound_again_is_refused() {
     let key = key_in(dir.path(), &["a.snxsch"]);
     assert!(fs.for_write(&stale, &key).is_ok(), "the first binding");
 
-    assert!(fs.release(&root_key(dir.path())));
+    assert!(fs.release(&root_key(dir.path()), first));
     let again = fs.bind(root_key(dir.path())).expect("the root binds again");
 
     assert!(again > first);
@@ -83,7 +83,9 @@ fn a_rebind_hands_out_a_newer_epoch() {
     let first = fs.bind(root_key(&old)).expect("the root binds");
     std::fs::rename(&old, &new).expect("the rename succeeds");
 
-    let moved = fs.rebind(&root_key(&old), root_key(&new)).expect("rebinds");
+    let moved = fs
+        .rebind(&root_key(&old), first, root_key(&new))
+        .expect("rebinds");
 
     assert!(moved > first);
     let key = key_in(&new, &["a.snxsch"]);
@@ -111,11 +113,89 @@ fn the_root_port_binds_only_a_root_of_its_scope() {
         bound(bind(&roots, &scope_for(dir.path()), root_key(dir.path())).expect("answered"));
     assert!(epoch > BindEpoch::NONE);
     let outside =
-        answer(|reply| roots.release(&scope_for(other.path()), root_key(dir.path()), reply));
+        answer(|reply| roots.release(&scope_at(other.path(), epoch), root_key(dir.path()), reply));
     assert_eq!(outside, Ok(false), "a root outside the scope stays held");
     let released =
-        answer(|reply| roots.release(&scope_for(dir.path()), root_key(dir.path()), reply));
+        answer(|reply| roots.release(&scope_at(dir.path(), epoch), root_key(dir.path()), reply));
     assert_eq!(released, Ok(true));
+}
+
+/// Two projects in one folder each hold its root: closing one leaves the
+/// other's writes working, and the root goes with the last holder.
+#[test]
+fn a_root_two_binds_hold_stays_until_both_release() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = ScopedFs::default();
+    let first = fs.bind(root_key(dir.path())).expect("binds");
+    let second = fs.bind(root_key(dir.path())).expect("binds again");
+    let key = key_in(dir.path(), &["a.snxsch"]);
+
+    assert!(fs.release(&root_key(dir.path()), first));
+
+    assert!(
+        fs.for_write(&scope_at(dir.path(), second), &key).is_ok(),
+        "the second holder still writes"
+    );
+    assert!(fs.release(&root_key(dir.path()), second));
+    assert_eq!(
+        fs.for_write(&scope_at(dir.path(), second), &key).map(drop),
+        Err(Failure::RefusedReference)
+    );
+}
+
+/// A release stamped for a bind that no longer holds the root (a stale
+/// completion after a reopen, an old stamp kept around) releases nothing,
+/// and the newer bind keeps working.
+#[test]
+fn a_stale_release_leaves_a_newer_bind_held() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let fs = Arc::new(ScopedFs::default());
+    let roots = NativeRoots::new(Arc::clone(&fs));
+    let first = bound(bind(&roots, &scope_for(dir.path()), root_key(dir.path())).expect("ok"));
+    let released =
+        answer(|reply| roots.release(&scope_at(dir.path(), first), root_key(dir.path()), reply));
+    assert_eq!(released, Ok(true));
+    let second = bound(bind(&roots, &scope_for(dir.path()), root_key(dir.path())).expect("ok"));
+
+    let stale =
+        answer(|reply| roots.release(&scope_at(dir.path(), first), root_key(dir.path()), reply));
+    let unknown =
+        answer(|reply| roots.release(&scope_for(dir.path()), root_key(dir.path()), reply));
+
+    assert_eq!(stale, Ok(false));
+    assert_eq!(
+        unknown,
+        Ok(false),
+        "an epoch that bound nothing releases nothing"
+    );
+    let key = key_in(dir.path(), &["a.snxsch"]);
+    assert!(fs.for_write(&scope_at(dir.path(), second), &key).is_ok());
+}
+
+/// A rebind whose `from` is outside its scope moves nothing.
+#[test]
+fn a_rebind_from_outside_the_scope_is_refused() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (old, new) = (base.path().join("old"), base.path().join("new"));
+    std::fs::create_dir(&old).expect("the folder is made");
+    let fs = Arc::new(ScopedFs::default());
+    let roots = NativeRoots::new(Arc::clone(&fs));
+    let epoch = bound(bind(&roots, &scope_for(&old), root_key(&old)).expect("ok"));
+    std::fs::rename(&old, &new).expect("the rename succeeds");
+
+    let refused = answer(|reply| {
+        roots.rebind(
+            &scope_at(&new, epoch),
+            root_key(&old),
+            root_key(&new),
+            reply,
+        );
+    });
+
+    assert_eq!(
+        refused,
+        Ok(BindOutcome::Refused(BindRefusal::RefusedReference))
+    );
 }
 
 #[test]

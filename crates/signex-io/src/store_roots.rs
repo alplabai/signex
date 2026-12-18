@@ -62,18 +62,21 @@ impl fmt::Display for BindRefusal {
 
 /// Binding and releasing the store roots confines name.
 pub trait StoreRoots: Send + Sync {
-    /// Open and hold `root`, which must be a read root of `scope`, in place
-    /// of any binding it had.
+    /// Open and hold `root`, which must be a read root of `scope`, for one
+    /// more holder: each bind is a holder of its own, named by its epoch.
     fn bind(&self, scope: &EffectScope, root: StoreKey, reply: Reply<BindOutcome>);
 
-    /// Stop holding `root`, which must be a read root of `scope`: later
-    /// access under it is refused. Whether it was held; `false` too for a
-    /// root outside the scope, which stays held.
+    /// Release the bind of `root` made at `scope.epoch()`; `root` must be a
+    /// read root of `scope`. The root stays held while another bind holds
+    /// it. Whether that bind held `root`: `false` for a root outside the
+    /// scope or an epoch that holds nothing (a stale stamp), which change
+    /// nothing.
     fn release(&self, scope: &EffectScope, root: StoreKey, reply: Reply<bool>);
 
-    /// After a rename the person authorised, hold the folder now at `to`
-    /// only when it is the folder bound at `from`; `from` is released. `to`
-    /// must be a read root of `scope`.
+    /// After a rename the person authorised, move the bind of `from` made
+    /// at `scope.epoch()` to the folder now at `to`, only when it is the
+    /// folder bound at `from`. `from` and `to` must be read roots of
+    /// `scope`.
     fn rebind(&self, scope: &EffectScope, from: StoreKey, to: StoreKey, reply: Reply<BindOutcome>);
 }
 

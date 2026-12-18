@@ -38,27 +38,59 @@ struct Held {
     roots: Vec<HeldRoot>,
 }
 
+/// One key's root, the epoch of its newest bind, and the epoch of each bind
+/// still holding it: two projects in one folder each hold it, and it goes
+/// only when the last holder releases it.
 #[derive(Debug)]
 struct HeldRoot {
     key: StoreKey,
     root: Arc<Root>,
     bound_at: BindEpoch,
+    holders: BTreeSet<BindEpoch>,
 }
 
 impl Held {
-    /// Hold `root` under `key` at a new epoch, in place of `replaced` and
-    /// any root held for `key`.
-    fn hold(&mut self, key: StoreKey, root: Root, replaced: Option<&StoreKey>) -> BindEpoch {
+    /// Hold `root` under `key` for a new holder at a new epoch. The newly
+    /// opened root replaces the one held for `key`, so a scope stamped
+    /// before this bind no longer reaches it.
+    fn hold(&mut self, key: StoreKey, root: Root) -> BindEpoch {
         self.last += 1;
         let bound_at = BindEpoch::new(self.last);
-        self.roots
-            .retain(|held| held.key != key && Some(&held.key) != replaced);
-        self.roots.push(HeldRoot {
-            key,
-            root: Arc::new(root),
-            bound_at,
-        });
+        let root = Arc::new(root);
+        match self.roots.iter_mut().find(|held| held.key == key) {
+            Some(held) => {
+                held.root = root;
+                held.bound_at = bound_at;
+                held.holders.insert(bound_at);
+            }
+            None => self.roots.push(HeldRoot {
+                key,
+                root,
+                bound_at,
+                holders: BTreeSet::from([bound_at]),
+            }),
+        }
         bound_at
+    }
+
+    /// Drop the holder bound at `epoch` from `key`; the root goes with its
+    /// last holder. Whether `epoch` held `key`.
+    fn drop_holder(&mut self, key: &StoreKey, epoch: BindEpoch) -> bool {
+        let Some(at) = self
+            .roots
+            .iter()
+            .position(|held| held.key == *key && held.holders.contains(&epoch))
+        else {
+            return false;
+        };
+        let emptied = self.roots.get_mut(at).is_some_and(|held| {
+            held.holders.remove(&epoch);
+            held.holders.is_empty()
+        });
+        if emptied {
+            self.roots.swap_remove(at);
+        }
+        true
     }
 }
 
@@ -145,42 +177,47 @@ impl ScopedFs {
     /// reach the root, so a stale scope never uses a new binding.
     pub fn bind(&self, key: StoreKey) -> Result<BindEpoch, RootRefused> {
         let root = open_root(&key)?;
-        Ok(self.write_roots().hold(key, root, None))
+        Ok(self.write_roots().hold(key, root))
     }
 
-    /// Release the root bound for `key`: later reads and writes under it
-    /// are refused. A [`Scoped`] handed out before keeps its root until it
-    /// is dropped. Whether a root was bound for `key`.
-    pub fn release(&self, key: &StoreKey) -> bool {
-        let mut held = self.write_roots();
-        let before = held.roots.len();
-        held.roots.retain(|root| root.key != *key);
-        held.roots.len() != before
+    /// Release the bind of `key` made at `epoch`: when it was the last bind
+    /// holding `key`, later reads and writes under it are refused; another
+    /// holder's bind keeps it. A [`Scoped`] handed out before keeps its root
+    /// until it is dropped. Whether the bind at `epoch` held `key`; a stale
+    /// or unknown epoch releases nothing.
+    pub fn release(&self, key: &StoreKey, epoch: BindEpoch) -> bool {
+        self.write_roots().drop_holder(key, epoch)
     }
 
-    /// Move the root bound for `from` to `to` after a rename the
+    /// Move the bind of `from` made at `epoch` to `to` after a rename the
     /// configurator authorized: the folder at `to` is opened and taken only
-    /// when it is the folder bound for `from` (same identity), and `from` is
-    /// released.
+    /// when it is the folder bound for `from` (same identity), and that bind
+    /// of `from` is released (another holder's bind of `from` stays).
     ///
     /// # Errors
     ///
-    /// [`RootRefused`] for `to`: no root bound for `from`, or another folder
-    /// at `to` (`RefusedReference`); a key with no local path, or a folder
-    /// that cannot be opened, as [`ScopedFs::bind`] says. Nothing changes.
+    /// [`RootRefused`] for `to`: no bind of `from` at `epoch`, or another
+    /// folder at `to` (`RefusedReference`); a key with no local path, or a
+    /// folder that cannot be opened, as [`ScopedFs::bind`] says. Nothing
+    /// changes.
     ///
     /// The epoch `to` is bound at, as [`ScopedFs::bind`] hands out.
-    pub fn rebind(&self, from: &StoreKey, to: StoreKey) -> Result<BindEpoch, RootRefused> {
+    pub fn rebind(
+        &self,
+        from: &StoreKey,
+        epoch: BindEpoch,
+        to: StoreKey,
+    ) -> Result<BindEpoch, RootRefused> {
         let moved = open_root(&to)?;
         let mut held = self.write_roots();
-        let same = held
-            .roots
-            .iter()
-            .any(|root| root.key == *from && root.root.is_same_folder(&moved));
+        let same = held.roots.iter().any(|root| {
+            root.key == *from && root.holders.contains(&epoch) && root.root.is_same_folder(&moved)
+        });
         if !same {
             return Err(RootRefused::new(to, Failure::RefusedReference));
         }
-        Ok(held.hold(to, moved, Some(from)))
+        held.drop_holder(from, epoch);
+        Ok(held.hold(to, moved))
     }
 
     /// The held root of `scope`'s read confine that holds `key`.
