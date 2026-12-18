@@ -64,7 +64,7 @@ fn agent_connections_requested(app: &mut Signex, from_agent: bool) -> Task<Messa
 
 fn agent_connections_answered(app: &mut Signex, turn_on: bool) -> Task<Message> {
     let pages = &mut app.ui_state.preferences_pages;
-    let guarded = pages.agent_connections_ask_guard.is_on();
+    let guarded = pages.agent_connections_ask_guard.on().is_some();
     if turn_on && guarded {
         // Too soon after the confirm opened: the button is greyed.
         return Task::none();

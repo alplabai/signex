@@ -31,14 +31,10 @@ impl AnswerGuard {
         self.taken
     }
 
-    /// The number of the guard that is on, if one is.
+    /// The number of the guard that is on, if one is: while one is, the
+    /// answers take no click.
     pub(crate) fn on(&self) -> Option<u64> {
         self.on
-    }
-
-    /// Whether a guard is on: the answers take no click.
-    pub(crate) fn is_on(&self) -> bool {
-        self.on.is_some()
     }
 
     /// The guard `guard` ran its time; an older guard's end leaves a newer
@@ -74,13 +70,13 @@ mod tests {
     #[test]
     fn an_older_guards_end_leaves_a_newer_one_on() {
         let mut guard = AnswerGuard::default();
-        assert!(!guard.is_on());
+        assert_eq!(guard.on(), None);
         let first = guard.arm();
         let second = guard.arm();
         assert_ne!(first, second);
         guard.end(first);
         assert_eq!(guard.on(), Some(second), "the newer guard stays on");
         guard.end(second);
-        assert!(!guard.is_on());
+        assert_eq!(guard.on(), None);
     }
 }

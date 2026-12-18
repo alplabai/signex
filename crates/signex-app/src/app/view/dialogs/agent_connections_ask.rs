@@ -40,7 +40,9 @@ fn agent_connections_ask_keys(app: &Signex) -> Option<ModalKeys<Message>> {
 fn agent_connections_ask_overlay(app: &Signex) -> Option<Element<'_, Message>> {
     let ask = agent_connections_ask(app)?;
     // Turn on is greyed for the answer guard's time after it opens (#3320).
-    let guarded = (app.ui_state.preferences_pages.agent_connections_ask_guard).is_on();
+    let guarded = (app.ui_state.preferences_pages.agent_connections_ask_guard)
+        .on()
+        .is_some();
     let greyed = guarded.then_some(FooterKind::Primary);
     confirm_greying(&app.document_view.panel_ctx.tokens, ask, greyed)
 }

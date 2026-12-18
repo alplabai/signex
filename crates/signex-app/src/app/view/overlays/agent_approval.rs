@@ -27,7 +27,7 @@ impl Signex {
 }
 
 fn agent_approval_overlay(app: &Signex) -> Option<Element<'_, Message>> {
-    let inert = app.agent.permission.answer_guard.is_on();
+    let inert = app.agent.permission.answer_guard.on().is_some();
     let pending = &app.agent.permission.pending;
     let (ticket, oldest) = pending.iter().next()?;
     let i18n = &app.ui_state.i18n;

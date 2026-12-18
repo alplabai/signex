@@ -437,7 +437,7 @@ impl Signex {
         ticket: u64,
         answer: ApprovalAnswer,
     ) -> Task<Message> {
-        if self.agent.permission.answer_guard.is_on() {
+        if self.agent.permission.answer_guard.on().is_some() {
             return Task::none();
         }
         if !self.agent.permission.pending.contains_key(&ticket)

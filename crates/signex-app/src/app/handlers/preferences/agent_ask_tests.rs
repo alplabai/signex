@@ -272,7 +272,9 @@ fn cancel_is_not_guarded() {
     let task = route(&mut app, Sent::Asked);
     deliver(&mut app, task);
     assert!(
-        (app.ui_state.preferences_pages.agent_connections_ask_guard).is_on(),
+        (app.ui_state.preferences_pages.agent_connections_ask_guard)
+            .on()
+            .is_some(),
         "fixture: within the guard"
     );
     let _ = app.update(answered(false));
@@ -288,7 +290,9 @@ fn a_cancel_within_the_answer_guard_refuses_no_later_ask() {
     let task = route(&mut app, Sent::Asked);
     deliver(&mut app, task);
     assert!(
-        (app.ui_state.preferences_pages.agent_connections_ask_guard).is_on(),
+        (app.ui_state.preferences_pages.agent_connections_ask_guard)
+            .on()
+            .is_some(),
         "fixture: within the guard"
     );
     let _ = app.update(answered(false));
