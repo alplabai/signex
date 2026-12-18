@@ -3,61 +3,15 @@
 use std::fs::File;
 use std::io;
 use std::os::windows::io::AsRawHandle as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_TAG_INFO, FILE_DISPOSITION_INFO, FILE_ID_INFO,
-    FILE_RENAME_INFO, FileAttributeTagInfo, FileDispositionInfo, FileIdInfo, FileRenameInfo,
-    GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
-    GetVolumeInformationByHandleW, SetFileInformationByHandle,
+    FileAttributeTagInfo, FileDispositionInfo, FileIdInfo, GetFileInformationByHandle,
+    GetFileInformationByHandleEx, GetFinalPathNameByHandleW, GetVolumeInformationByHandleW,
+    SetFileInformationByHandle,
 };
-
-/// Give the opened, verified `file` the name `to` (a full path; its folder
-/// is held by the caller), replacing a file there only when `replace`
-/// (`FileRenameInfo` on the handle, so the file renamed is the one checked,
-/// whatever its old name now points at). The handle needs `DELETE` access.
-/// Without `replace`, a file at `to` is `ERROR_ALREADY_EXISTS`.
-pub(crate) fn rename_by_handle(file: &File, to: &Path, replace: bool) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt as _;
-    let name: Vec<u16> = to.as_os_str().encode_wide().collect();
-    let name_bytes = u32::try_from(name.len() * 2).map_err(io::Error::other)?;
-    let offset = std::mem::offset_of!(FILE_RENAME_INFO, FileName);
-    // The name runs past the struct's one-element array; u64 words keep the
-    // buffer aligned for the struct, the trailing zero ends the name.
-    let size = offset + name.len() * 2 + 2;
-    let mut buffer = vec![0_u64; size.div_ceil(8)];
-    let info: *mut FILE_RENAME_INFO = buffer.as_mut_ptr().cast();
-    // SAFETY: `buffer` is zeroed, aligned for `FILE_RENAME_INFO` and large
-    // enough for its fixed part and `name.len() + 1` UTF-16 units from
-    // `FileName` on.
-    unsafe {
-        (*info).Anonymous.ReplaceIfExists = replace;
-        (*info).RootDirectory = std::ptr::null_mut();
-        (*info).FileNameLength = name_bytes;
-        std::ptr::copy_nonoverlapping(
-            name.as_ptr(),
-            (&raw mut (*info).FileName).cast::<u16>(),
-            name.len(),
-        );
-    }
-    let bytes = u32::try_from(buffer.len() * 8).map_err(io::Error::other)?;
-    // SAFETY: the handle is open and `buffer` holds a whole
-    // `FILE_RENAME_INFO` of `bytes` bytes.
-    let done = unsafe {
-        SetFileInformationByHandle(
-            file.as_raw_handle() as HANDLE,
-            FileRenameInfo,
-            buffer.as_ptr().cast(),
-            bytes,
-        )
-    };
-    if done == 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
-}
 
 /// Mark the opened `file` for deletion when its last handle closes
 /// (`FileDispositionInfo` on the handle, so the file deleted is the one

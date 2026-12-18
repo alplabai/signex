@@ -156,8 +156,16 @@ fn a_reopen_takes_only_the_same_file_and_never_creates() {
     let (a, b) = (dir.path().join("a.jsonl"), dir.path().join("b.jsonl"));
     std::fs::write(&a, b"a").expect("the file is written");
     std::fs::write(&b, b"b").expect("the file is written");
-    let mut options = std::fs::OpenOptions::new();
-    options.append(true);
+    let root = Root::open(dir.path()).expect("the root opens");
+    let folder = crate::imp::open_folder(&root, root.path()).expect("the folder is held");
+    let how = crate::windows_nt::How {
+        access: 0x0012_0089,
+        share: 0x7,
+        disposition: 1,
+        options: 0,
+        as_itself: true,
+    };
+    let name = std::ffi::OsStr::new("a.jsonl");
     let first = || std::fs::File::open(&a).expect("the file opens");
 
     let (from, to) = (b.clone(), a.clone());
@@ -166,14 +174,14 @@ fn a_reopen_takes_only_the_same_file_and_never_creates() {
             std::fs::rename(&from, &to).expect("the rename succeeds");
         }));
     });
-    let swapped = crate::imp::reopen_same(first(), &a, &options).map(drop);
+    let swapped = crate::imp::reopen_same(first(), &folder, name, how).map(drop);
     let gone = a.clone();
     BEFORE_REOPEN.with(|slot| {
         *slot.borrow_mut() = Some(Box::new(move || {
             std::fs::remove_file(&gone).expect("the file is removed");
         }));
     });
-    let removed = crate::imp::reopen_same(first(), &a, &options).map(drop);
+    let removed = crate::imp::reopen_same(first(), &folder, name, how).map(drop);
 
     assert!(matches!(swapped, Err(ConfineError::Link)), "{swapped:?}");
     assert!(

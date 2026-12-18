@@ -1,5 +1,6 @@
 //! Windows: the DACL of a replaced file, copied to the file that replaces
-//! it, so a replace keeps who may read and write the file.
+//! it and checked to come out the same, so a replace keeps exactly who may
+//! read and write the file, or is refused.
 
 use std::fs::File;
 use std::io;
@@ -64,9 +65,29 @@ impl Dacl {
         Ok(held)
     }
 
-    /// Give `file`, opened with `WRITE_DAC`, this DACL. An unprotected DACL
-    /// keeps taking the folder's inherited entries, as the replaced file did.
+    /// Give `file`, opened with `WRITE_DAC` and `READ_CONTROL`, this DACL,
+    /// and read it back: Windows works an unprotected DACL's inherited
+    /// entries out again from the file's current folder, so a file moved in
+    /// from another folder would come out with other entries. Anything but
+    /// the same entries, in the same order, with the same protection, fails
+    /// (the caller refuses the replace and keeps the old file).
     pub(crate) fn apply(&self, file: &File) -> io::Result<()> {
+        self.set(file)?;
+        if Self::of(file)?.same_as(self) {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                "the file's DACL would change in this folder; the replace is refused",
+            ))
+        }
+    }
+
+    /// Whether `other` has the same protection and the same entries.
+    fn same_as(&self, other: &Self) -> bool {
+        self.protected == other.protected && acl_bytes(self.acl) == acl_bytes(other.acl)
+    }
+
+    fn set(&self, file: &File) -> io::Result<()> {
         let inheritance = if self.protected {
             PROTECTED_DACL_SECURITY_INFORMATION
         } else {
@@ -91,6 +112,18 @@ impl Dacl {
             Err(io::Error::from_raw_os_error(status.cast_signed()))
         }
     }
+}
+
+/// The bytes of `acl` (its header and entries, `AclSize` long); none for a
+/// null DACL.
+fn acl_bytes<'a>(acl: *const ACL) -> &'a [u8] {
+    if acl.is_null() {
+        return &[];
+    }
+    // SAFETY: a non-null DACL from `GetSecurityInfo` is a valid `ACL` whose
+    // `AclSize` bytes lie in its security descriptor, which outlives the
+    // comparison (both `Dacl`s are alive in `same_as`).
+    unsafe { std::slice::from_raw_parts(acl.cast::<u8>(), usize::from((*acl).AclSize)) }
 }
 
 impl Drop for Dacl {

@@ -3,12 +3,15 @@
 //! crate decided 2026-12-16 and 2026-12-17, Hakan).
 //!
 //! A [`Root`] is a folder that reads and writes must stay inside, opened and
-//! held once by the configurator. A read or a
+//! bound by its identity once by the configurator (Unix keeps the root
+//! folder open; Windows keeps no handle between uses and checks the
+//! identity at each one). A read or a
 //! write first checks the place by path (links followed), then opens its
 //! folder and decides on the opened handle: on Unix the handle must walk up
-//! through `..` to the root, on Windows the held handle's final path must lie
-//! inside it. The file is then opened, created or replaced relative to that
-//! handle, never through a link at its name unless [`Links::FollowInside`]
+//! through `..` to the root, on Windows the held handle's final path must be
+//! the folder asked for, inside the root. The file is then opened, created
+//! or replaced relative to that handle (`openat`, `NtCreateFile` with
+//! `RootDirectory`), never through a link at its name unless [`Links::FollowInside`]
 //! says so and the link leads to a regular file inside the root. The same
 //! way a root makes folders beneath it, opens a sub-root, appends, renames
 //! inside itself and reads a file's head up to a cap.
@@ -46,6 +49,10 @@ mod tests_macos;
 mod windows_dacl;
 #[cfg(windows)]
 mod windows_handle;
+#[cfg(all(test, windows))]
+mod windows_link_tests;
+#[cfg(windows)]
+mod windows_nt;
 
 #[cfg(test)]
 mod tests;
