@@ -25,8 +25,8 @@ Decided 2026-12-17 (Hakan), in English (the original is Turkish):
   where the last caller moves behind a port.
 - No exception is added to the C1b dependency rules (crate-roles.md rule 8).
 
-Amended by Hakan when the mechanisms were carved out of PR 3: the frozen copy
-is never widened in place. It is retired by moving its callers to ports, and
+Amended by Hakan on 2026-12-18, when the mechanisms were carved out of PR 3:
+the frozen copy is never widened in place. It is retired by moving its callers to ports, and
 deleted when its last caller moves. This replaces the earlier rule that a
 critical fix lands in both implementations, fixed on trunk in the frozen copy
 first. The ADR-0006 IO census and the C1b dependency rules stay as they are.
