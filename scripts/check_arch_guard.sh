@@ -54,18 +54,24 @@
 #      `tests/shared/` folder, and only by test code: a file under a crate's
 #      `tests/`, or a `src/` file named `tests.rs`, `*_tests.rs` or
 #      `tests_*.rs` whose `mod` line is test-gated (`#[cfg(test)]` or
-#      `#[cfg(all(.., test, ..))]`). Such a test-named file named by a
-#      `#[path]` module of production code that is not test-gated is
-#      refused too (test code compiled in a second time). A data file
+#      `#[cfg(all(.., test, ..))]`), or that a test-gated `#[path]` module,
+#      or one in test code, names (followed up to 8 levels). Such a
+#      test-named file named by a `#[path]` module of production code that
+#      is not test-gated is refused too (test code compiled in a second
+#      time); a file only named like a test is not test code. A data file
 #      outside every crate (an asset, a fixture, a table) read with
 #      `include_str!` / `include_bytes!` is not code and passes. A `#[path]`
 #      or `include!` whose argument is not a plain string (`concat!`,
 #      `env!`) cannot be checked and is refused; data read that way passes.
 #      The files in `tests/shared/` are read too and include nothing: a
-#      `#[path]` or `include!` there is refused. Inside a `macro_rules!`
-#      body, which is only tokens to the include rule, any `include!` and
-#      any `path =` attribute is refused, whatever it names (no exception
-#      list); `include_str!` / `include_bytes!` there stay allowed as data.
+#      `#[path]` or `include!` there is refused. Inside any token tree (a
+#      macro call's arguments, a `macro_rules!` body), which is only tokens
+#      to the include rule, any `include!` and any `path =` attribute is
+#      refused, whatever it names; `include_str!` / `include_bytes!` there
+#      stay allowed as data. A `macro_rules!` body may not build one from
+#      fragments either: a macro invoked through a fragment (`$m!(..)`) or a
+#      fragment attribute right on a `mod` (`#[$a] mod`) is refused. No
+#      exception list.
 #      An absolute path is refused. Any other include within the same crate
 #      passes. Read with ast-grep, as syntax. Blind spots: a `#[path]` inside
 #      an inline `mod { }` block is resolved from its file's folder; test
@@ -351,11 +357,18 @@ guarded_path_rule() {
     "            regex: \"$TEST_CFG\""
 }
 
-# Every `macro_rules!` definition: its body is a token tree, so the include
-# rule cannot read it and the body is judged as text below.
+# Every `macro_rules!` definition, read as text below for includes built
+# from fragments.
 macro_rule() {
   printf '%s\n' 'id: arch-guard-macro' 'language: rust' 'severity: info' 'message: macro' \
     'rule:' '  kind: macro_definition'
+}
+
+# Every outermost token tree (a macro call's arguments, a `macro_rules!`
+# body): the include rule cannot read inside, so it is judged as text below.
+token_tree_rule() {
+  printf '%s\n' 'id: arch-guard-tokens' 'language: rust' 'severity: info' 'message: tokens' \
+    'rule:' '  kind: token_tree' '  not:' '    inside:' '      kind: token_tree' '      stopBy: end'
 }
 
 # The neutral folder test code may include from (ARCH_GUARD_SHARED for the
@@ -379,21 +392,31 @@ test_mod_rule() {
     "    regex: \"$TEST_CFG\""
 }
 
-# is_test_file <file> <its crate's folder>: test code. A file under the
-# crate's `tests/` is; a `src/` file named `tests.rs`, `*_tests.rs` or
-# `tests_*.rs` is only when the module that declares it does so under
-# `#[cfg(test)]` (in `mod.rs`, `lib.rs` or `main.rs` beside it, or in the
-# file named after its folder).
+# is_test_file <file> <its crate's folder> [depth]: test code. A file under
+# the crate's `tests/` is; a `src/` file named `tests.rs`, `*_tests.rs` or
+# `tests_*.rs` is when the module that declares it does so test-gated (in
+# `mod.rs`, `lib.rs` or `main.rs` beside it, or in the file named after its
+# folder); and a file named by a `#[path]` module is when that module is
+# test-gated or its own file is test code (followed up to 8 levels, then
+# refused).
 is_test_file() {
-  local file="$1" crate_dir="$2" name stem dir
+  local file="$1" crate_dir="$2" depth="${3:-0}" name stem dir target site_file site_line
   [[ "$file" == "$crate_dir/tests/"* ]] && return 0
   name="$(basename "$file")"
-  [[ "$name" == tests.rs || "$name" == *_tests.rs || "$name" == tests_*.rs ]] || return 1
-  stem="${name%.rs}"
-  dir="$(dirname "$file")"
-  awk -F'\t' -v s="$stem" -v a="$dir/mod.rs" -v b="$dir/lib.rs" -v c="$dir/main.rs" -v d="$dir.rs" '
-    $2 == s && ($1 == a || $1 == b || $1 == c || $1 == d) { found = 1 }
-    END { exit found ? 0 : 1 }' <<<"$test_mods"
+  if [[ "$name" == tests.rs || "$name" == *_tests.rs || "$name" == tests_*.rs ]]; then
+    stem="${name%.rs}"
+    dir="$(dirname "$file")"
+    awk -F'\t' -v s="$stem" -v a="$dir/mod.rs" -v b="$dir/lib.rs" -v c="$dir/main.rs" -v d="$dir.rs" '
+      $2 == s && ($1 == a || $1 == b || $1 == c || $1 == d) { found = 1 }
+      END { exit found ? 0 : 1 }' <<<"$test_mods" && return 0
+  fi
+  (( depth < 8 )) || return 1
+  while IFS=$'\t' read -r target site_file site_line; do
+    [[ "$target" == "$file" ]] || continue
+    grep -qxF "$site_file:$site_line" <<<"$guarded_paths" && return 0
+    is_test_file "$site_file" "$crate_dir" $((depth + 1)) && return 0
+  done <<<"$path_sites"
+  return 1
 }
 
 # is_test_named <file>: named `tests.rs`, `*_tests.rs` or `tests_*.rs`.
@@ -432,12 +455,12 @@ include_refusal() {
   if [[ "$from" == "$to" ]]; then
     # A test-named file compiled in a second time, under a `#[path]` module
     # of production code that is not test-gated, would bring test code into
-    # production. A `#[path]` inside test code (a test-named file, or one
-    # under the crate's `tests/`) is test code already.
+    # production. A `#[path]` inside test code (see `is_test_file`: gated, not
+    # just named like a test) is test code already.
     from_dir="$(awk -F'\t' -v c="$from" '$1 == c { print $2 }' <<<"$crate_dirs")"
     if [[ "$kind" == attr ]] && is_test_named "$target" \
-      && ! is_test_named "$file" && [[ "$file" != "$from_dir/tests/"* ]] \
-      && ! grep -qxF "$file:$line" <<<"$guarded_paths"; then
+      && ! grep -qxF "$file:$line" <<<"$guarded_paths" \
+      && ! is_test_file "$file" "$from_dir"; then
       echo "the test-named file '${target#"$ROOT"/}' under a #[path] module without #[cfg(test)]"
     fi
     return 0
@@ -480,6 +503,12 @@ if [[ -n "$crate_dirs" ]]; then
     | tr -d '\r' | tr '\\' '/')"
   guarded_paths="$(ast-grep scan --inline-rules "$(guarded_path_rule)" --json=stream "${dirs[@]}" \
     | jq -r '"\(.file):\(.range.start.line)"' | tr -d '\r' | tr '\\' '/')"
+  # `<target>\t<file>\t<line>` per `#[path]` naming a plain string: what
+  # `is_test_file` follows.
+  path_sites="$(while IFS=$'\t' read -r file kind literal line; do
+    [[ "$kind" == attr && "$literal" =~ ^r?#*\"(.*)\"#*$ ]] || continue
+    printf '%s\t%s\t%s\n' "$(normal_path "$(dirname "$file")/${BASH_REMATCH[1]}")" "$file" "$line"
+  done <<<"$includes")"
   while IFS=$'\t' read -r file kind literal line; do
     [[ -z "$file" ]] && continue
     why="$(include_refusal "$file" "$kind" "$literal" "$line")"
@@ -489,21 +518,31 @@ if [[ -n "$crate_dirs" ]]; then
     echo "  An include is a dependency in all but name (rule 8); share test contracts from tests/shared/ in test code, or reach the code through its port."
     fail=1
   done <<<"$includes"
-  # Inside a `macro_rules!` body the include rule sees only tokens, so any
-  # code include there (`include!`, qualified or not, whatever its argument)
-  # and any `path =` attribute is refused; data (`include_str!`,
-  # `include_bytes!`) stays allowed. No exception list.
-  macro_sites="$(ast-grep scan --inline-rules "$(macro_rule)" --json=stream "${dirs[@]}" \
+  # Inside a token tree (any macro call's arguments, any `macro_rules!`
+  # body) the include rule sees only tokens, so any code include there
+  # (`include!`, qualified or not, whatever its argument) and any `path =`
+  # attribute is refused; data (`include_str!`, `include_bytes!`) stays
+  # allowed. A macro body may also not build one from fragments: a macro
+  # invoked through a fragment (`$m!(..)`), or a fragment attribute right on
+  # a `mod` (`#[$a] mod`). No exception list.
+  token_sites="$(ast-grep scan --inline-rules "$(token_tree_rule)" --json=stream "${dirs[@]}" \
     | jq -r 'select((.text | test("(^|[^A-Za-z0-9_])include\\s*!"))
         or (.text | test("#\\s*!?\\s*\\[[^\\]]*\\bpath\\s*=")))
-        | "\(.file):\(.range.start.line + 1)"' | tr -d '\r' | tr '\\' '/')"
-  while IFS= read -r site; do
+        | "\(.file):\(.range.start.line + 1)\tan include! or a #[path] in a macro'"'"'s tokens"' \
+    | tr -d '\r' | tr '\\' '/')"
+  fragment_sites="$(ast-grep scan --inline-rules "$(macro_rule)" --json=stream "${dirs[@]}" \
+    | jq -r '(select(.text | test("\\$[A-Za-z_][A-Za-z0-9_]*\\s*!\\s*[(\\[{]"))
+          | "\(.file):\(.range.start.line + 1)\ta macro invoked through a fragment in a macro_rules! body"),
+        (select(.text | test("#\\s*\\[\\s*\\$[A-Za-z_][A-Za-z0-9_]*\\s*\\]\\s*(pub(\\([^)]*\\))?\\s*)?mod\\b"))
+          | "\(.file):\(.range.start.line + 1)\ta fragment attribute on a mod in a macro_rules! body")' \
+    | tr -d '\r' | tr '\\' '/')"
+  while IFS=$'\t' read -r site what; do
     [[ -z "$site" ]] && continue
     from="$(owner_of "${site%:*}")"
-    echo "Arch guard: '${from:-tests/shared}' has an include! or a #[path] inside a macro_rules! body (${site#"$ROOT"/}); the guard cannot check it there."
-    echo "  Write the include outside the macro, with a plain string path, or reach the code through its port."
+    echo "Arch guard: '${from:-tests/shared}' has $what (${site#"$ROOT"/}); the guard cannot check it there."
+    echo "  Write the include outside any macro, with a plain string path, or reach the code through its port."
     fail=1
-  done <<<"$macro_sites"
+  done <<<"$(printf '%s\n%s\n' "$token_sites" "$fragment_sites")"
 fi
 
 # Rule 5: the declared roles equal the table, crate for crate.

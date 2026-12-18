@@ -307,12 +307,13 @@ app = ["signex_app"]' run_case io_block_missing_from_dylint fail \
 
 # A fixture tree: an io-block crate, two adapters, an app crate, and the
 # neutral tests/shared/ folder. include_case <name> <fail|pass> <file under
-# the tree> <Rust source> [message [<second file> <its source>]] writes the
-# file (and a second one) and runs the gate on the tree's metadata (every
-# package has a manifest_path, so rule 9 reads it).
+# the tree> <Rust source> [message [<second file> <its source> [<third
+# file> <its source>]]] writes the files and runs the gate on the tree's
+# metadata (every package has a manifest_path, so rule 9 reads it).
 INC="$TMP/include-tree"
 include_case() {
   local name="$1" expect="$2" file="$3" source="$4" want="${5:-}" other="${6:-}" other_source="${7:-}"
+  local third="${8:-}" third_source="${9:-}"
   rm -rf "$INC"
   mkdir -p "$INC/tests/shared" "$INC/tools" "$INC/crates/signex-io-shared/src" \
     "$INC/crates/signex-io-fs/src" "$INC/crates/signex-io-native/src" \
@@ -324,6 +325,7 @@ include_case() {
   printf '// app\n' > "$INC/crates/signex-app/src/lib.rs"
   printf '%s\n' "$source" > "$INC/$file"
   if [[ -n "$other" ]]; then printf '%s\n' "$other_source" > "$INC/$other"; fi
+  if [[ -n "$third" ]]; then printf '%s\n' "$third_source" > "$INC/$third"; fi
   local pkg packages=()
   for pkg in "signex-io-shared io-block" "signex-io-fs adapter" "signex-io-native adapter" "signex-app app"; do
     packages+=("$(printf '{"name": "%s", %s, "manifest_path": "%s/crates/%s/Cargo.toml", "dependencies": []}' \
@@ -425,21 +427,58 @@ mod unix_tests;'
 include_case macro_rules_literal_include fail crates/signex-app/src/lib.rs \
   'macro_rules! m { () => { include!("../../../tools/mechanism.rs"); } }
 m!();' \
-  "inside a macro_rules! body"
+  "an include! or a #[path] in a macro's tokens"
 
 include_case macro_rules_expr_include fail crates/signex-app/src/lib.rs \
   'macro_rules! inc { ($p:expr) => { include!($p) } }
 inc!("../../../tools/mechanism.rs");' \
-  "inside a macro_rules! body"
+  "an include! or a #[path] in a macro's tokens"
 
 include_case macro_rules_path fail crates/signex-app/src/lib.rs \
   'macro_rules! m { () => { #[path = "../../signex-io-shared/src/lib.rs"] mod b; } }
 m!();' \
-  "inside a macro_rules! body"
+  "an include! or a #[path] in a macro's tokens"
 
 include_case macro_rules_data_passes pass crates/signex-app/src/lib.rs \
   'macro_rules! icon { ($name:literal) => { include_bytes!(concat!("../icons/", $name)) } }
 const PATH_NAME: &str = "path = not an attribute";'
+
+include_case tt_passthrough_include fail crates/signex-app/src/lib.rs \
+  'macro_rules! m { ($($t:tt)*) => { $($t)* } }
+m!(include!("../../../tools/mechanism.rs"););' \
+  "an include! or a #[path] in a macro's tokens"
+
+include_case cfg_if_path fail crates/signex-app/src/lib.rs \
+  'cfg_if::cfg_if! { if #[cfg(unix)] { #[path = "../../signex-io-shared/src/lib.rs"] mod b; } }' \
+  "an include! or a #[path] in a macro's tokens"
+
+include_case vec_literal_include fail crates/signex-app/src/lib.rs \
+  'const V: &[u8] = &vec![include!("../../../tools/mechanism.rs")];' \
+  "an include! or a #[path] in a macro's tokens"
+
+include_case ident_passed_to_macro fail crates/signex-app/src/lib.rs \
+  'macro_rules! call { ($m:ident, $p:expr) => { $m!($p) } }
+call!(include, "../../../tools/mechanism.rs");' \
+  "a macro invoked through a fragment"
+
+include_case meta_passed_to_macro fail crates/signex-app/src/lib.rs \
+  'macro_rules! m { ($a:meta) => { #[$a] mod b; } }
+m!(path = "../../signex-io-shared/src/lib.rs");' \
+  "a fragment attribute on a mod"
+
+include_case chain_plain_mod_test_named_then_path fail crates/signex-app/src/a_tests.rs \
+  '#[path = "b_tests.rs"]
+mod b;' \
+  "the test-named file" \
+  crates/signex-app/src/lib.rs 'mod a_tests;
+#[cfg(test)]
+mod b_tests;' \
+  crates/signex-app/src/b_tests.rs '#[path = "../../../tests/shared/scenarios.rs"]
+mod scenarios;'
+
+include_case doc_fragment_on_items_passes pass crates/signex-app/src/lib.rs \
+  'macro_rules! rows { ($($doc:meta, $name:ident),*) => { pub enum Row { $(#[$doc] $name),* } $(#[$doc] pub fn $name() {})* } }
+macro_rules! gate { ($p:expr) => { if $p != 0 { 1 } else { 0 } } }'
 
 include_case std_scoped_include fail crates/signex-app/src/lib.rs \
   'std::include!("../../../tools/mechanism.rs");' \

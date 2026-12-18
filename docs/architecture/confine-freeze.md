@@ -117,16 +117,22 @@ io-block crate, no adapter on another adapter) is refused by
 - any include from an io-block crate into another crate, and an absolute
   include path;
 - a `#[path]` or `include!` whose argument is not a plain string;
-- any `include!` or `path =` attribute inside a `macro_rules!` body, whatever
-  it names, with no exception list (the guard sees only tokens there);
-  `include_str!` / `include_bytes!` there stay allowed as data;
+- any `include!` or `path =` attribute inside a token tree (any macro
+  call's arguments, any `macro_rules!` body), whatever it names, with no
+  exception list (the guard sees only tokens there); `include_str!` /
+  `include_bytes!` there stay allowed as data;
+- in a `macro_rules!` body, a macro invoked through a fragment (`$m!(..)`)
+  or a fragment attribute right on a `mod` (`#[$a] mod`), from which an
+  include could be built;
 - any include inside `tests/shared/` itself (shared files stand alone);
 - Rust source from outside every crate unless it comes from `tests/shared/`
-  into test code: a file under a crate's `tests/`, or a `src/` file named
-  like a test file whose `mod` line is test-gated (`#[cfg(test)]` or
-  `#[cfg(all(.., test, ..))]`);
+  into test code: a file under a crate's `tests/`, a `src/` file named like
+  a test file whose `mod` line is test-gated (`#[cfg(test)]` or
+  `#[cfg(all(.., test, ..))]`), or a file a test-gated `#[path]` module, or
+  one in test code, names;
 - a test-named file named by a `#[path]` module of production code that is
-  not test-gated (test code compiled into production a second time).
+  not test-gated (test code compiled into production a second time); a
+  file only named like a test is not test code.
 
 An include from `tests/shared/` in test code, or any other include within
 the same crate, is not.
