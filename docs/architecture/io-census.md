@@ -294,7 +294,10 @@ holds.
   outside string, raw string, byte string and char literals and comments.
   The reading goes one way: the added text is never rewritten, so
   `copy(app, self)` to `copy(self, app)` or `read(app)` to `read(self)` is
-  an edit (#3969). Whitespace inside a literal is kept.
+  an edit (#3969). Whitespace inside a literal is kept. A line in a free
+  fn `name` pairs with a line of the base method `name` of its file before
+  any other line of the same text, so two moved methods sharing a line
+  each pair in their own (controls `forwarders_with_shared_line_*`).
 - Multi-line literals and block comments are found with ast-grep, on this
   tree and on the base's. A line after the first line of a multi-line
   string or raw string pairs only with a removed line that is the same

@@ -1789,6 +1789,74 @@ calls "$t" "$LIB 5 5 9 $LIB 9 pressed
 $LIB 8 8 29 $LIB 4 pressed"
 expect forwarder_body_from_other_method_fails 1 "$t" --no-growth HEAD
 said forwarder_body_from_other_method_fails 'src/lib.rs:5  helper'
+# Two moved methods sharing an IO line, their free fns in the other order:
+# each moved line pairs in its own method, not the first identical one.
+TWIN_BASE='pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        std::fs::read("same");
+    }
+    pub fn closed(&mut self) {
+        std::fs::read("same");
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); }
+fn other(s: &mut Signex) { s.closed(); }
+fn spare() { std::fs::read("z"); }'
+TWIN_HEAD='pub struct Signex;
+impl Signex {
+    pub fn opened(&mut self) {
+        opened(self)
+    }
+    pub fn closed(&mut self) {
+        closed(self)
+    }
+}
+fn caller(s: &mut Signex) { s.opened(); }
+fn other(s: &mut Signex) { s.closed(); }'
+# twin_repo <name>: TWIN_BASE committed with both callers' helper calls.
+twin_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$LIB" "$TWIN_BASE"
+  calls "$t" "$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+  commit_base "$t"
+  printf '%s\n' "$t"
+}
+t="$(twin_repo forwarders_with_shared_line_pass)"
+put "$t" "$LIB" "$TWIN_HEAD
+fn spare() { std::fs::read(\"z\"); }
+fn closed(app: &mut Signex) {
+    std::fs::read(\"same\");
+}
+fn opened(app: &mut Signex) {
+    std::fs::read(\"same\");
+}"
+calls "$t" "$LIB 4 4 9 $LIB 16 opened
+$LIB 7 7 9 $LIB 13 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect forwarders_with_shared_line_pass 0 "$t" --no-growth HEAD
+# The same, with a new IO line in one free fn (spare gone, so the file
+# total stays): the edit rule still fails it.
+t="$(twin_repo forwarders_with_shared_line_new_io_fails)"
+put "$t" "$LIB" "$TWIN_HEAD
+fn closed(app: &mut Signex) {
+    std::fs::read(\"same\");
+}
+fn opened(app: &mut Signex) {
+    std::fs::read(\"same\");
+    std::fs::read(\"same\");
+}"
+calls "$t" "$LIB 4 4 9 $LIB 15 opened
+$LIB 7 7 9 $LIB 12 closed
+$LIB 10 10 29 $LIB 3 opened
+$LIB 11 11 28 $LIB 6 closed"
+expect forwarders_with_shared_line_new_io_fails 1 "$t" --no-growth HEAD
+said forwarders_with_shared_line_new_io_fails 'src/lib.rs:17  file'
+said forwarders_with_shared_line_new_io_fails 'src/lib.rs:4  helper'
+not_said forwarders_with_shared_line_new_io_fails 'src/lib.rs:7  '
 # The `self` reading goes one way, removed to added, and only in code.
 t="$(pair_repo self_app_swap_fails 'pub struct Signex;
 impl Signex {
