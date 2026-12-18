@@ -2000,9 +2000,14 @@ expect home_is_outermost_fn_passes 0 "$t" --no-growth HEAD
 # window, #4042 review). The run `}` (end of free fn `opened`) + `closed`'s
 # head + its write matches the base method closed's nested-fn line, before
 # `closed`'s own line pairs alone; taking it would leave tidy's identical
-# moved line no partner.
-t="$(tree own_run_stays_in_home_fn_passes)"
-put "$t" "$LIB" 'pub struct Signex;
+# moved line no partner. run_window_case <name> <lines between the two free
+# fns>: with `fn spare` there, the run starts at the `}` of a fn that is no
+# home, so the window refuses lines in no home as well as another home's.
+run_window_case() {
+  local t between="$2" at=14
+  [[ -n "$between" ]] && at=$((14 + $(printf '%s\n' "$between" | wc -l)))
+  t="$(tree "$1")"
+  put "$t" "$LIB" 'pub struct Signex;
 impl Signex {
     pub fn opened(&mut self) {
         std::fs::read(self);
@@ -2016,10 +2021,10 @@ impl Signex {
     }
 }
 fn caller(s: &mut Signex) { s.opened(); s.closed(); }'
-calls "$t" "$LIB 14 14 29 $LIB 3 opened
+  calls "$t" "$LIB 14 14 29 $LIB 3 opened
 $LIB 14 14 41 $LIB 6 closed"
-commit_base "$t"
-put "$t" "$LIB" 'pub struct Signex;
+  commit_base "$t"
+  put "$t" "$LIB" 'pub struct Signex;
 impl Signex {
     pub fn opened(&mut self) {
         opened(self)
@@ -2031,7 +2036,8 @@ impl Signex {
 fn caller(s: &mut Signex) { s.opened(); s.closed(); }
 fn opened(app: &mut Signex) {
     std::fs::read(app);
-}
+}'"${between:+
+$between}"'
 fn closed(app: &mut Signex) {
     std::fs::write(app, 1);
 }
@@ -2040,11 +2046,16 @@ fn tidy() {
     } fn closed(app: &mut Signex) { std::fs::write(app, 1);
     }
 }'
-calls "$t" "$LIB 4 4 9 $LIB 11 opened
-$LIB 7 7 9 $LIB 14 closed
+  calls "$t" "$LIB 4 4 9 $LIB 11 opened
+$LIB 7 7 9 $LIB $at closed
 $LIB 10 10 29 $LIB 3 opened
 $LIB 10 10 41 $LIB 6 closed"
-expect own_run_stays_in_home_fn_passes 0 "$t" --no-growth HEAD
+  expect "$1" 0 "$t" --no-growth HEAD
+}
+run_window_case own_run_stays_in_home_fn_passes ''
+run_window_case own_run_window_from_plain_fn_passes 'fn spare() {
+    let _ = 1;
+}'
 # The `self` reading goes one way, removed to added, and only in code.
 t="$(pair_repo self_app_swap_fails 'pub struct Signex;
 impl Signex {
@@ -2411,6 +2422,46 @@ crates/demo/src/other.rs 8 8 27 crates/demo/src/other.rs 3 clicked
 crates/demo/src/other.rs 8 8 40 crates/demo/src/other.rs 7 clicked"
 expect pure_forwarder_same_name_apart 0 "$t" --base-run
 said pure_forwarder_same_name_apart 'T demo helper 2'
+# A forwarder's one call site may land on several IO fns (cfg-split, the
+# OS runs merged): it stands for each, as a direct call would, so its
+# caller counts twice and a new caller grows the total.
+CFG_HEAD='pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self) {
+        clicked(self)
+    }
+}
+fn caller(s: &mut Signex) { s.clicked(); }
+#[cfg(unix)]
+fn clicked(app: &mut Signex) { std::fs::read("u"); }
+#[cfg(windows)]
+fn clicked(app: &mut Signex) { std::fs::read("w"); }'
+CFG_CALLS="$LIB 4 4 9 $LIB 9 clicked
+$LIB 4 4 9 $LIB 11 clicked
+$LIB 7 7 29 $LIB 3 clicked"
+t="$(tree pure_forwarder_cfg_split_new_caller_fails)"
+put "$t" "$LIB" "$CFG_HEAD"
+calls "$t" "$CFG_CALLS"
+expect pure_forwarder_cfg_split_totals 0 "$t" --base-run
+said pure_forwarder_cfg_split_totals 'T demo helper 2'
+commit_base "$t"
+put "$t" "$LIB" "$CFG_HEAD
+fn third(s: &mut Signex) { s.clicked(); }"
+calls "$t" "$CFG_CALLS
+$LIB 12 12 28 $LIB 3 clicked"
+expect pure_forwarder_cfg_split_new_caller_fails 1 "$t" --no-growth HEAD
+said pure_forwarder_cfg_split_new_caller_fails 'more helper calls than HEAD held'
+# Two call sites in a forwarder (facts the shape check cannot see) make it
+# no pure forwarder: both are plain helper calls, its caller counts nothing.
+t="$(tree forwarder_two_sites_not_transparent)"
+put "$t" "$LIB" "${CFG_HEAD%%
+#\[cfg(unix)\]*}
+fn clicked(app: &mut Signex) { std::fs::read(\"u\"); }"
+calls "$t" "$LIB 4 4 9 $LIB 8 clicked
+$LIB 4 4 20 $LIB 8 clicked
+$LIB 7 7 29 $LIB 3 clicked"
+expect forwarder_two_sites_not_transparent 0 "$t" --base-run
+said forwarder_two_sites_not_transparent 'T demo helper 2'
 
 # ---- --no-growth needs the base's facts: without them it stops (exit 2),
 # never matching the base's calls by text instead.
