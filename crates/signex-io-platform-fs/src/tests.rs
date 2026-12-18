@@ -5,8 +5,9 @@
 use std::path::Path;
 
 use super::{
-    ConfineError, Landing, Links, RenameLanding, Root, is_plain_windows_name, keeps_file_ids,
-    keeps_object_ids, opens_by_file_id, query_unsupported, reparse_is_a_link, volume_of,
+    ConfineError, ConfineKind, Landing, Links, RenameLanding, Root, is_plain_windows_name,
+    keeps_file_ids, keeps_object_ids, opens_by_file_id, query_unsupported, reparse_is_a_link,
+    volume_of,
 };
 
 /// Nothing is at `path`, a link there counted as something: one
@@ -512,9 +513,21 @@ fn a_rename_refuses_a_read_only_target() {
 /// check: a file put at the target after the names were checked, right
 /// before the platform's rename, is refused (`AlreadyExists`) and stays, and
 /// the source stays where it was. Only the platform's exclusive rename
-/// (`renameat2`, `renameatx_np`, a no-replace `FileRenameInfo`) holds this.
+/// (`renameat2`, `renameatx_np`, a no-replace `FileRenameInfo`) holds this;
+/// where the platform has none (musl, the BSDs), the rename fails closed
+/// with `NoReplaceUnsupported` and nothing is replaced either.
 #[test]
 fn a_rename_without_replacing_never_replaces_a_file_put_there_after_the_check() {
+    /// What the rename must answer on this platform.
+    const EXPECTED: ConfineKind = if cfg!(any(
+        windows,
+        target_os = "macos",
+        all(target_os = "linux", target_env = "gnu")
+    )) {
+        ConfineKind::AlreadyExists
+    } else {
+        ConfineKind::NoReplaceUnsupported
+    };
     let dir = tempfile::tempdir().expect("a temp folder");
     let (from, to) = (dir.path().join("j.jsonl"), dir.path().join("j.1.jsonl"));
     std::fs::write(&from, b"journal").expect("the file is written");
@@ -528,8 +541,9 @@ fn a_rename_without_replacing_never_replaces_a_file_put_there_after_the_check() 
 
     let renamed = root.rename(&from, &to, RenameLanding::NoReplace).map(drop);
 
-    assert!(
-        matches!(renamed, Err(ConfineError::AlreadyExists)),
+    assert_eq!(
+        renamed.as_ref().map_err(ConfineError::kind),
+        Err(EXPECTED),
         "{renamed:?}"
     );
     assert_eq!(std::fs::read(&to).expect("reads"), b"planted");
