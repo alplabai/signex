@@ -66,7 +66,26 @@ impl Signex {
     /// recovery folder. Recovery copies themselves are reconciled when
     /// their document opens, never by age.
     pub(crate) fn autosave_startup_sweep(&mut self) -> Task<Message> {
-        autosave_startup_sweep(self)
+        let Some(dir) = self.document_state.autosave.dir().map(Path::to_path_buf) else {
+            return Task::none();
+        };
+        let guard = self.document_state.autosave.track_job();
+        Task::perform(
+            async move {
+                crate::io_ports::worker::run_job(move || {
+                    let _guard = guard;
+                    recovery::sweep_stranded_temp_files(
+                        &dir,
+                        SystemTime::now(),
+                        recovery::STRANDED_TEMP_MIN_AGE,
+                    )
+                })
+                .await
+                .map_err(|e| format!("the recovery sweep failed: {e}"))
+                .and_then(|result| result)
+            },
+            |result| Message::Autosave(AutosaveMsg::StartupSwept(result)),
+        )
     }
 
     pub(super) fn recovery_checked(&mut self, checked: RecoveryChecked) -> Task<Message> {
@@ -285,29 +304,6 @@ fn autosave_finish_pending_moves(app: &mut Signex) {
         return;
     };
     crate::autosave::pending_move::finish_all(&dir);
-}
-
-fn autosave_startup_sweep(app: &mut Signex) -> Task<Message> {
-    let Some(dir) = app.document_state.autosave.dir().map(Path::to_path_buf) else {
-        return Task::none();
-    };
-    let guard = app.document_state.autosave.track_job();
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(move || {
-                let _guard = guard;
-                recovery::sweep_stranded_temp_files(
-                    &dir,
-                    SystemTime::now(),
-                    recovery::STRANDED_TEMP_MIN_AGE,
-                )
-            })
-            .await
-            .map_err(|e| format!("the recovery sweep failed: {e}"))
-            .and_then(|result| result)
-        },
-        |result| Message::Autosave(AutosaveMsg::StartupSwept(result)),
-    )
 }
 
 fn recovery_checked(app: &mut Signex, checked: RecoveryChecked) -> Task<Message> {

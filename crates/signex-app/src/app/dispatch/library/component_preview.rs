@@ -127,7 +127,45 @@ impl Signex {
         state: &mut RowEditorMut<'_>,
         written_assets: &[String],
     ) -> anyhow::Result<(RowWrite, Option<signex_library::SimModel>)> {
-        row_write_of(address, state, written_assets)
+        use anyhow::Context as _;
+        if state.draft.saving_row.is_none() {
+            // A typed number still in its edit buffer is part of the row.
+            crate::library::component_preview::updates::flush_edit_buffers(state)
+                .map_err(anyhow::Error::msg)?;
+        }
+        let mut row = state
+            .draft
+            .saving_row
+            .clone()
+            .unwrap_or_else(|| state.draft.row.clone());
+        let saved_hashes: Vec<String> = state
+            .draft
+            .staged_assets_pinned_by(&row)
+            .into_iter()
+            .map(|asset| asset.hash)
+            .collect();
+        let needed =
+            super::datasheet_save::asset_rel_paths(&state.draft.staged_assets_pinned_by(&row));
+        if let Some(missing) = needed.iter().find(|rel| !written_assets.contains(rel)) {
+            anyhow::bail!("a datasheet PDF ({missing}) is not stored yet; save again");
+        }
+        let sim = super::sim_model_save::unsaved_sim_of(state.draft, &row);
+        // A document added and never filled in is not saved (#1231).
+        row.drop_empty_documents();
+        row.updated = chrono::Utc::now();
+        // A stale hash would be written alongside the new content, so a
+        // hash failure fails the save instead of being warned past.
+        row.refresh_content_hash()
+            .context("refresh row content hash")?;
+        let write = RowWrite {
+            library_path: address.library_path.clone(),
+            table: address.table.clone(),
+            row,
+            needed,
+            saved_hashes,
+            sim: None,
+        };
+        Ok((write, sim))
     }
 
     /// A row save was refused or failed: the editor is no longer saving, and
@@ -653,51 +691,6 @@ fn prepare_row_write(
         state.draft.abort_save();
     }
     prepared.map(Some)
-}
-
-fn row_write_of(
-    address: &EditorAddress,
-    state: &mut RowEditorMut<'_>,
-    written_assets: &[String],
-) -> anyhow::Result<(RowWrite, Option<signex_library::SimModel>)> {
-    use anyhow::Context as _;
-    if state.draft.saving_row.is_none() {
-        // A typed number still in its edit buffer is part of the row.
-        crate::library::component_preview::updates::flush_edit_buffers(state)
-            .map_err(anyhow::Error::msg)?;
-    }
-    let mut row = state
-        .draft
-        .saving_row
-        .clone()
-        .unwrap_or_else(|| state.draft.row.clone());
-    let saved_hashes: Vec<String> = state
-        .draft
-        .staged_assets_pinned_by(&row)
-        .into_iter()
-        .map(|asset| asset.hash)
-        .collect();
-    let needed = super::datasheet_save::asset_rel_paths(&state.draft.staged_assets_pinned_by(&row));
-    if let Some(missing) = needed.iter().find(|rel| !written_assets.contains(rel)) {
-        anyhow::bail!("a datasheet PDF ({missing}) is not stored yet; save again");
-    }
-    let sim = super::sim_model_save::unsaved_sim_of(state.draft, &row);
-    // A document added and never filled in is not saved (#1231).
-    row.drop_empty_documents();
-    row.updated = chrono::Utc::now();
-    // A stale hash would be written alongside the new content, so a
-    // hash failure fails the save instead of being warned past.
-    row.refresh_content_hash()
-        .context("refresh row content hash")?;
-    let write = RowWrite {
-        library_path: address.library_path.clone(),
-        table: address.table.clone(),
-        row,
-        needed,
-        saved_hashes,
-        sim: None,
-    };
-    Ok((write, sim))
 }
 
 fn row_write_failed(app: &mut Signex, address: &EditorAddress, stale: bool) {

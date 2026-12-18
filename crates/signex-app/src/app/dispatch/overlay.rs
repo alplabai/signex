@@ -4,7 +4,146 @@ use super::super::*;
 
 impl Signex {
     pub(super) fn dispatch_overlay_message(&mut self, message: OverlayMsg) -> Task<Message> {
-        dispatch_overlay_message(self, message)
+        match message {
+            OverlayMsg::TogglePanelList => {
+                self.ui_state.panel_list_open = !self.ui_state.panel_list_open;
+                // The two status-bar popovers never stand together.
+                self.ui_state.grid_snap_popover = None;
+                Task::none()
+            }
+            OverlayMsg::OpenPanel(kind) => {
+                // The generic panel-list entry point. It used to send
+                // *every* kind to the right column, so picking a panel
+                // whose home is elsewhere — Projects, Components, ERC —
+                // grew a second copy on the right (#641).
+                self.ui_state.panel_list_open = false;
+                let shown = self.show_panel(kind);
+                // A panel opened into an empty dock gives the undocked
+                // windows their panel contexts and History loads.
+                Task::batch([shown, self.finish_update()])
+            }
+            OverlayMsg::PanelToggled(kind) => {
+                self.ui_state.panel_list_open = false;
+                let toggled = self.toggle_panel(kind);
+                Task::batch([toggled, self.finish_update()])
+            }
+            OverlayMsg::OpenFind => self.handle_find_replace_open_requested(false),
+            OverlayMsg::OpenReplace => self.handle_find_replace_open_requested(true),
+            // Find shows in its own OS window whichever sheet it searches,
+            // so a press in any window closes it (docs/DETACHED_MODALS.md).
+            OverlayMsg::FindToggled if self.ui_state.find_replace.open => {
+                self.handle_find_replace_message(crate::find_replace::FindReplaceMsg::Close)
+            }
+            OverlayMsg::FindToggled => self.handle_find_replace_open_requested(false),
+            OverlayMsg::CloseKeyboardShortcuts => {
+                self.ui_state.keyboard_shortcuts_open = false;
+                Task::none()
+            }
+            OverlayMsg::CloseAbout => {
+                self.ui_state.about_open = false;
+                Task::none()
+            }
+            OverlayMsg::CopyAboutInfo => {
+                let text = crate::about::version_info_text(&self.ui_state.branding.product_name);
+                iced::clipboard::write(text).discard()
+            }
+            OverlayMsg::OpenLink(link) => {
+                crate::about::open_link(self.ui_state.io.opener, link, |detail| {
+                    Message::Overlay(OverlayMsg::LinkOpenFailed(detail))
+                })
+            }
+            OverlayMsg::LinkOpenFailed(detail) => {
+                self.document_view.error_notice =
+                    Some(crate::app::state::ErrorNotice::link(detail));
+                Task::none()
+            }
+            // Tools > Passive Network Calculator. Deliberately an in-app
+            // modal and not an OS window: Signex runs borderless
+            // (`bootstrap/new.rs`; only the macOS native title bar
+            // differs), so a default
+            // `iced::window::open` would arrive with a native title bar
+            // that appears nowhere else in the app. Setting the flag while
+            // it is already open is a no-op, matching every other modal
+            // here.
+            OverlayMsg::OpenPassiveCalculator => {
+                self.ui_state.passive_calculator_open = true;
+                Task::none()
+            }
+            OverlayMsg::ClosePassiveCalculator => {
+                self.ui_state.passive_calculator_open = false;
+                Task::none()
+            }
+            OverlayMsg::DismissErrorNotice => {
+                // Inlined rather than a handler in `menu/export`, which
+                // is where it used to live: the card is not export-only
+                // (#532), so neither is clearing it.
+                self.decline_origin_trust();
+                self.held_drafts_card_dismissed();
+                self.document_view.close_error_notice();
+                Task::none()
+            }
+            OverlayMsg::DiskConflictOverwriteChosen => self.handle_disk_conflict_overwrite(),
+            OverlayMsg::DiskConflictReloadChosen => self.handle_disk_conflict_reload(),
+            OverlayMsg::DiskConflictSaveAsChosen => self.handle_disk_conflict_save_as(),
+            OverlayMsg::TimingDraftKeepOpenChosen => self.held_drafts_kept_open(),
+            OverlayMsg::TimingDraftDiscardChosen => self.held_drafts_discarded(),
+            OverlayMsg::ErrorNoticeCopyPressed => match &self.document_view.error_notice {
+                Some(notice) => {
+                    iced::clipboard::write(notice.copy_text(&self.ui_state.i18n)).discard()
+                }
+                None => Task::none(),
+            },
+            OverlayMsg::DismissFirstRunTour => self.dismiss_first_run_tour(),
+            OverlayMsg::ModalDragStart { modal, x, y } => self.handle_modal_drag_start(modal, x, y),
+            OverlayMsg::ModalDragEnd => self.handle_modal_drag_end(),
+            OverlayMsg::FocusAt {
+                world_x,
+                world_y,
+                select,
+            } => self.handle_focus_at(world_x, world_y, select),
+            OverlayMsg::ToggleAutoFocus => self.handle_toggle_auto_focus(),
+            OverlayMsg::GridSnapPopoverToggled(window) => {
+                let open_here = self
+                    .ui_state
+                    .grid_snap_popover
+                    .as_ref()
+                    .is_some_and(|popover| popover.window == window);
+                self.ui_state.grid_snap_popover =
+                    (!open_here).then(|| Box::new(crate::status_bar::GridSnapPopover::new(window)));
+                self.ui_state.panel_list_open = false;
+                Task::none()
+            }
+            OverlayMsg::GridSnapPopoverDismissed => {
+                self.ui_state.grid_snap_popover = None;
+                Task::none()
+            }
+            OverlayMsg::GridSnapPreviewHovered(msg) => {
+                if let Some(popover) = self.ui_state.grid_snap_popover.as_mut() {
+                    popover.hover.update(msg);
+                }
+                Task::none()
+            }
+            // Help cards (#2262).
+            OverlayMsg::ShortcutsFilterChanged(filter) => {
+                self.ui_state.shortcut_sheet.filter = filter;
+                Task::none()
+            }
+            OverlayMsg::ShortcutsFilterCleared => {
+                self.ui_state.shortcut_sheet.filter.clear();
+                Task::none()
+            }
+            OverlayMsg::ShortcutsScopePicked(scope) => {
+                self.ui_state.shortcut_sheet.scope = scope;
+                Task::none()
+            }
+            OverlayMsg::ShortcutsPreferencesPressed => {
+                self.ui_state.keyboard_shortcuts_open = false;
+                self.open_preferences_on(crate::preferences::PrefNav::Keyboard)
+            }
+            OverlayMsg::FirstRunTourWheelChangePressed => {
+                self.open_preferences_on(crate::preferences::PrefNav::Appearance)
+            }
+        }
     }
 
     /// Project lifecycle family handler (namespaced, ADR-0001 D3).
@@ -103,146 +242,6 @@ impl Signex {
     /// contradicts the live hover flags.
     fn refresh_submenu_hover_state(&mut self) {
         refresh_submenu_hover_state(self)
-    }
-}
-
-fn dispatch_overlay_message(app: &mut Signex, message: OverlayMsg) -> Task<Message> {
-    match message {
-        OverlayMsg::TogglePanelList => {
-            app.ui_state.panel_list_open = !app.ui_state.panel_list_open;
-            // The two status-bar popovers never stand together.
-            app.ui_state.grid_snap_popover = None;
-            Task::none()
-        }
-        OverlayMsg::OpenPanel(kind) => {
-            // The generic panel-list entry point. It used to send
-            // *every* kind to the right column, so picking a panel
-            // whose home is elsewhere — Projects, Components, ERC —
-            // grew a second copy on the right (#641).
-            app.ui_state.panel_list_open = false;
-            let shown = app.show_panel(kind);
-            // A panel opened into an empty dock gives the undocked
-            // windows their panel contexts and History loads.
-            Task::batch([shown, app.finish_update()])
-        }
-        OverlayMsg::PanelToggled(kind) => {
-            app.ui_state.panel_list_open = false;
-            let toggled = app.toggle_panel(kind);
-            Task::batch([toggled, app.finish_update()])
-        }
-        OverlayMsg::OpenFind => app.handle_find_replace_open_requested(false),
-        OverlayMsg::OpenReplace => app.handle_find_replace_open_requested(true),
-        // Find shows in its own OS window whichever sheet it searches,
-        // so a press in any window closes it (docs/DETACHED_MODALS.md).
-        OverlayMsg::FindToggled if app.ui_state.find_replace.open => {
-            app.handle_find_replace_message(crate::find_replace::FindReplaceMsg::Close)
-        }
-        OverlayMsg::FindToggled => app.handle_find_replace_open_requested(false),
-        OverlayMsg::CloseKeyboardShortcuts => {
-            app.ui_state.keyboard_shortcuts_open = false;
-            Task::none()
-        }
-        OverlayMsg::CloseAbout => {
-            app.ui_state.about_open = false;
-            Task::none()
-        }
-        OverlayMsg::CopyAboutInfo => {
-            let text = crate::about::version_info_text(&app.ui_state.branding.product_name);
-            iced::clipboard::write(text).discard()
-        }
-        OverlayMsg::OpenLink(link) => {
-            crate::about::open_link(app.ui_state.io.opener, link, |detail| {
-                Message::Overlay(OverlayMsg::LinkOpenFailed(detail))
-            })
-        }
-        OverlayMsg::LinkOpenFailed(detail) => {
-            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::link(detail));
-            Task::none()
-        }
-        // Tools > Passive Network Calculator. Deliberately an in-app
-        // modal and not an OS window: Signex runs borderless
-        // (`bootstrap/new.rs`; only the macOS native title bar
-        // differs), so a default
-        // `iced::window::open` would arrive with a native title bar
-        // that appears nowhere else in the app. Setting the flag while
-        // it is already open is a no-op, matching every other modal
-        // here.
-        OverlayMsg::OpenPassiveCalculator => {
-            app.ui_state.passive_calculator_open = true;
-            Task::none()
-        }
-        OverlayMsg::ClosePassiveCalculator => {
-            app.ui_state.passive_calculator_open = false;
-            Task::none()
-        }
-        OverlayMsg::DismissErrorNotice => {
-            // Inlined rather than a handler in `menu/export`, which
-            // is where it used to live: the card is not export-only
-            // (#532), so neither is clearing it.
-            app.decline_origin_trust();
-            app.held_drafts_card_dismissed();
-            app.document_view.close_error_notice();
-            Task::none()
-        }
-        OverlayMsg::DiskConflictOverwriteChosen => app.handle_disk_conflict_overwrite(),
-        OverlayMsg::DiskConflictReloadChosen => app.handle_disk_conflict_reload(),
-        OverlayMsg::DiskConflictSaveAsChosen => app.handle_disk_conflict_save_as(),
-        OverlayMsg::TimingDraftKeepOpenChosen => app.held_drafts_kept_open(),
-        OverlayMsg::TimingDraftDiscardChosen => app.held_drafts_discarded(),
-        OverlayMsg::ErrorNoticeCopyPressed => match &app.document_view.error_notice {
-            Some(notice) => iced::clipboard::write(notice.copy_text(&app.ui_state.i18n)).discard(),
-            None => Task::none(),
-        },
-        OverlayMsg::DismissFirstRunTour => app.dismiss_first_run_tour(),
-        OverlayMsg::ModalDragStart { modal, x, y } => app.handle_modal_drag_start(modal, x, y),
-        OverlayMsg::ModalDragEnd => app.handle_modal_drag_end(),
-        OverlayMsg::FocusAt {
-            world_x,
-            world_y,
-            select,
-        } => app.handle_focus_at(world_x, world_y, select),
-        OverlayMsg::ToggleAutoFocus => app.handle_toggle_auto_focus(),
-        OverlayMsg::GridSnapPopoverToggled(window) => {
-            let open_here = app
-                .ui_state
-                .grid_snap_popover
-                .as_ref()
-                .is_some_and(|popover| popover.window == window);
-            app.ui_state.grid_snap_popover =
-                (!open_here).then(|| Box::new(crate::status_bar::GridSnapPopover::new(window)));
-            app.ui_state.panel_list_open = false;
-            Task::none()
-        }
-        OverlayMsg::GridSnapPopoverDismissed => {
-            app.ui_state.grid_snap_popover = None;
-            Task::none()
-        }
-        OverlayMsg::GridSnapPreviewHovered(msg) => {
-            if let Some(popover) = app.ui_state.grid_snap_popover.as_mut() {
-                popover.hover.update(msg);
-            }
-            Task::none()
-        }
-        // Help cards (#2262).
-        OverlayMsg::ShortcutsFilterChanged(filter) => {
-            app.ui_state.shortcut_sheet.filter = filter;
-            Task::none()
-        }
-        OverlayMsg::ShortcutsFilterCleared => {
-            app.ui_state.shortcut_sheet.filter.clear();
-            Task::none()
-        }
-        OverlayMsg::ShortcutsScopePicked(scope) => {
-            app.ui_state.shortcut_sheet.scope = scope;
-            Task::none()
-        }
-        OverlayMsg::ShortcutsPreferencesPressed => {
-            app.ui_state.keyboard_shortcuts_open = false;
-            app.open_preferences_on(crate::preferences::PrefNav::Keyboard)
-        }
-        OverlayMsg::FirstRunTourWheelChangePressed => {
-            app.open_preferences_on(crate::preferences::PrefNav::Appearance)
-        }
     }
 }
 

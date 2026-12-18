@@ -250,7 +250,44 @@ impl Signex {
         text: Result<String, String>,
         kind: &'static str,
     ) -> Task<Message> {
-        write_new_library_file(self, project_id, path, text, kind)
+        let text = match text {
+            Ok(t) => t,
+            Err(e) => {
+                crate::diagnostics::log_warning(format!(
+                    "New {kind} library {}: serialize failed: {e}",
+                    path.display()
+                ));
+                return Task::none();
+            }
+        };
+        if self.refuse_with_notice_while_project_moves(
+            &path,
+            "create",
+            crate::app::state::ErrorNotice::create,
+        ) {
+            return Task::none();
+        }
+        // The project file will list it: a held one refuses it (#3076).
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            return Task::none();
+        }
+        self.begin_project_write(&path);
+        Task::perform(
+            {
+                let path = path.clone();
+                crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool(
+                    move || write_library_file(&path, &text),
+                )
+            },
+            move |result| {
+                Message::Library(LibraryMessage::AddLibraryFileWritten {
+                    project_id,
+                    path,
+                    result,
+                })
+            },
+        )
     }
 
     /// Completion of the new-library-file write: a failure goes to the
@@ -793,53 +830,6 @@ fn handle_add_library_footprint_file_picked(
     let file = signex_library::FootprintFile::from_footprint(footprint);
     let text = file.to_toml_string().map_err(|e| e.to_string());
     app.write_new_library_file(project_id, path, text, "footprint")
-}
-
-fn write_new_library_file(
-    app: &mut Signex,
-    project_id: crate::app::state::ProjectId,
-    path: std::path::PathBuf,
-    text: Result<String, String>,
-    kind: &'static str,
-) -> Task<Message> {
-    let text = match text {
-        Ok(t) => t,
-        Err(e) => {
-            crate::diagnostics::log_warning(format!(
-                "New {kind} library {}: serialize failed: {e}",
-                path.display()
-            ));
-            return Task::none();
-        }
-    };
-    if app.refuse_with_notice_while_project_moves(
-        &path,
-        "create",
-        crate::app::state::ErrorNotice::create,
-    ) {
-        return Task::none();
-    }
-    // The project file will list it: a held one refuses it (#3076).
-    let edit = crate::extension::EditKind::Edit;
-    if app.refuse_if_project_leased(project_id, edit).is_some() {
-        return Task::none();
-    }
-    app.begin_project_write(&path);
-    Task::perform(
-        {
-            let path = path.clone();
-            crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool(move || {
-                write_library_file(&path, &text)
-            })
-        },
-        move |result| {
-            Message::Library(LibraryMessage::AddLibraryFileWritten {
-                project_id,
-                path,
-                result,
-            })
-        },
-    )
 }
 
 fn handle_add_library_file_written(
