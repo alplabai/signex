@@ -165,14 +165,26 @@ fn the_collapsed_square_is_unaffected_and_the_budget_holds() {
 }
 
 /// The widest window, to the pixel, at which the item has dropped its text.
+/// The text, once dropped, never comes back on a narrower window, so a
+/// bisection over 480..=1920 finds it.
 fn collapse_width(app: &mut Signex) -> u32 {
-    (480..=1920)
-        .rev()
-        .find(|&width| {
-            app.ui_state.window_size = (width as f32, 900.0);
-            !app.title_bar_item_sizes(None).with_text()
-        })
-        .expect("some width drops the text")
+    let mut dropped = |width: u32| {
+        app.ui_state.window_size = (width as f32, 900.0);
+        !app.title_bar_item_sizes(None).with_text()
+    };
+    let (mut low, mut high) = (480_u32, 1920_u32);
+    assert!(dropped(low), "fixture: 480 px drops the text");
+    assert!(!dropped(high), "fixture: 1920 px keeps the text");
+    // `low` drops the text, `high` keeps it.
+    while high - low > 1 {
+        let mid = low + (high - low) / 2;
+        if dropped(mid) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    low
 }
 
 /// The budget counts the minimum text: showing the short text, the item
