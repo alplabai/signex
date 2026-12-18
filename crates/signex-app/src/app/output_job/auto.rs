@@ -143,36 +143,11 @@ impl Signex {
     /// A document was saved: read the jobs of its project off the UI thread,
     /// to mark their outputs out of date and start the profiles watching it.
     pub(crate) fn auto_runs_after_save(&mut self, saved: &Path) -> Task<Message> {
-        if self.headless_answers().is_some() {
-            return Task::none();
-        }
-        let Some(project) = self.document_state.document_project(saved) else {
-            return Task::none();
-        };
-        let folder = project.dir().to_path_buf();
-        let saved = saved.to_path_buf();
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || scan(&folder)),
-            move |jobs| {
-                Message::from(AutoMsg::JobsScanned {
-                    saved,
-                    jobs: jobs.unwrap_or_default(),
-                })
-            },
-        )
+        auto_runs_after_save(self, saved)
     }
 
     pub(crate) fn dispatch_auto_message(&mut self, msg: AutoMsg) -> Task<Message> {
-        match msg {
-            AutoMsg::JobsScanned { saved, jobs } => self.auto_jobs_scanned(&saved, jobs),
-            AutoMsg::WaitEnded {
-                job,
-                profile,
-                generation,
-                among,
-                trigger,
-            } => self.auto_wait_ended(job, profile, generation, among, trigger),
-        }
+        dispatch_auto_message(self, msg)
     }
 
     fn auto_jobs_scanned(
@@ -180,62 +155,7 @@ impl Signex {
         saved: &Path,
         jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
     ) -> Task<Message> {
-        let name = saved
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let mut tasks = Vec::new();
-        for (path, read) in jobs {
-            let job = match read {
-                Ok(job) => job,
-                Err(why) => {
-                    self.say_job_unreadable(&path, &why);
-                    continue;
-                }
-            };
-            let auto = &mut self.output_jobs_mut().auto;
-            auto.unreadable.remove(&path);
-            auto.remember(&path, &job);
-            let fed: Vec<String> = job
-                .outputs
-                .iter()
-                .filter(|o| o.known_kind().is_some_and(|kind| feeds(saved, kind)))
-                .map(|o| o.name.clone())
-                .collect();
-            auto.stale
-                .entry(path.clone())
-                .or_default()
-                .extend(fed.iter().cloned());
-            for profile in &job.profiles {
-                let triggers = &profile.triggers;
-                if !triggers.watches(&name) {
-                    continue;
-                }
-                let (among, trigger) = match triggers.on_save {
-                    true => (None, RunTrigger::OnSave),
-                    false => {
-                        let ticked: Vec<String> =
-                            fed.iter().filter(|n| profile.ticks(n)).cloned().collect();
-                        if ticked.is_empty() {
-                            continue;
-                        }
-                        (Some(ticked), RunTrigger::KeepUpToDate)
-                    }
-                };
-                let generation = auto.arm(&path, &profile.name);
-                tasks.push(wait_then(
-                    u64::from(triggers.wait_seconds),
-                    AutoMsg::WaitEnded {
-                        job: path.clone(),
-                        profile: profile.name.clone(),
-                        generation,
-                        among,
-                        trigger,
-                    },
-                ));
-            }
-        }
-        Task::batch(tasks)
+        auto_jobs_scanned(self, saved, jobs)
     }
 
     /// The wait ended with no newer save: run the profile from the saved
@@ -248,116 +168,235 @@ impl Signex {
         among: Option<Vec<String>>,
         trigger: RunTrigger,
     ) -> Task<Message> {
-        let auto = &self.output_jobs().auto;
-        if !auto.is_newest(&job, &profile, generation) {
-            return Task::none();
-        }
-        let Some(saved) = auto.known.get(&job).cloned() else {
-            return Task::none();
-        };
-        if self.output_jobs().runs.running(&job).is_some() {
-            let msg = AutoMsg::WaitEnded {
-                job,
-                profile,
-                generation,
-                among,
-                trigger,
-            };
-            return wait_then(BUSY_RETRY_SECONDS, msg);
-        }
-        let ask = RunAsk {
-            profile: Some(profile),
-            among,
-            trigger: Some(trigger),
-            ..RunAsk::default()
-        };
-        self.start_job_run(StartRun {
-            job_path: job,
-            job: saved,
-            ask,
-            trigger,
-            waiting: None,
-        })
+        auto_wait_ended(self, job, profile, generation, among, trigger)
     }
 
     /// The job file `path` could not be read after a save, so none of its
     /// profiles ran: a Messages line says why, once until the reason
     /// changes (#3247).
     fn say_job_unreadable(&mut self, path: &Path, why: &str) {
-        if !self.output_jobs_mut().auto.newly_unreadable(path, why) {
-            return;
-        }
-        let line = signex_i18n::Translatable::new(signex_i18n::ids::OUTPUT_JOB_AUTO_UNREADABLE)
-            .arg("job", path.display().to_string())
-            .arg("reason", why.to_string());
-        crate::diagnostics::log_warning(line.render(&self.ui_state.i18n));
+        say_job_unreadable(self, path, why)
     }
 
     /// A run wrote `written` of `job`: they are up to date.
     pub(crate) fn note_job_outputs_written(&mut self, job: &Path, written: &[String]) {
-        if let Some(stale) = self.output_jobs_mut().auto.stale.get_mut(job) {
-            for name in written {
-                stale.remove(name);
-            }
-        }
+        note_job_outputs_written(self, job, written)
     }
 
     /// The project `project` closes: each profile set to run before close
     /// with out-of-date ticked outputs runs now (Always), from what the run
     /// captures at its start, or is named in a notice (Ask).
     pub(crate) fn auto_runs_before_close(&mut self, project: ProjectId) -> Task<Message> {
-        if self.headless_answers().is_some() {
-            return Task::none();
-        }
-        let Some(dir) = self
-            .document_state
-            .project_by_id(project)
-            .map(|p| p.dir().to_path_buf())
-        else {
-            return Task::none();
-        };
-        let auto = &self.output_jobs().auto;
-        let mut due: Vec<(PathBuf, OutputJob, String, BeforeClose, usize)> = Vec::new();
-        for (path, job) in &auto.known {
-            if path.parent() != Some(dir.as_path()) {
+        auto_runs_before_close(self, project)
+    }
+}
+
+fn auto_runs_after_save(app: &mut Signex, saved: &Path) -> Task<Message> {
+    if app.headless_answers().is_some() {
+        return Task::none();
+    }
+    let Some(project) = app.document_state.document_project(saved) else {
+        return Task::none();
+    };
+    let folder = project.dir().to_path_buf();
+    let saved = saved.to_path_buf();
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || scan(&folder)),
+        move |jobs| {
+            Message::from(AutoMsg::JobsScanned {
+                saved,
+                jobs: jobs.unwrap_or_default(),
+            })
+        },
+    )
+}
+
+fn dispatch_auto_message(app: &mut Signex, msg: AutoMsg) -> Task<Message> {
+    match msg {
+        AutoMsg::JobsScanned { saved, jobs } => app.auto_jobs_scanned(&saved, jobs),
+        AutoMsg::WaitEnded {
+            job,
+            profile,
+            generation,
+            among,
+            trigger,
+        } => app.auto_wait_ended(job, profile, generation, among, trigger),
+    }
+}
+
+fn auto_jobs_scanned(
+    app: &mut Signex,
+    saved: &Path,
+    jobs: Vec<(PathBuf, Result<OutputJob, String>)>,
+) -> Task<Message> {
+    let name = saved
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut tasks = Vec::new();
+    for (path, read) in jobs {
+        let job = match read {
+            Ok(job) => job,
+            Err(why) => {
+                app.say_job_unreadable(&path, &why);
                 continue;
             }
-            for profile in &job.profiles {
-                let stale = auto.stale_count(path, &profile.outputs);
-                if profile.triggers.before_close != BeforeClose::Off && stale > 0 {
-                    due.push((
-                        path.clone(),
-                        job.clone(),
-                        profile.name.clone(),
-                        profile.triggers.before_close,
-                        stale,
-                    ));
+        };
+        let auto = &mut app.output_jobs_mut().auto;
+        auto.unreadable.remove(&path);
+        auto.remember(&path, &job);
+        let fed: Vec<String> = job
+            .outputs
+            .iter()
+            .filter(|o| o.known_kind().is_some_and(|kind| feeds(saved, kind)))
+            .map(|o| o.name.clone())
+            .collect();
+        auto.stale
+            .entry(path.clone())
+            .or_default()
+            .extend(fed.iter().cloned());
+        for profile in &job.profiles {
+            let triggers = &profile.triggers;
+            if !triggers.watches(&name) {
+                continue;
+            }
+            let (among, trigger) = match triggers.on_save {
+                true => (None, RunTrigger::OnSave),
+                false => {
+                    let ticked: Vec<String> =
+                        fed.iter().filter(|n| profile.ticks(n)).cloned().collect();
+                    if ticked.is_empty() {
+                        continue;
+                    }
+                    (Some(ticked), RunTrigger::KeepUpToDate)
                 }
-            }
+            };
+            let generation = auto.arm(&path, &profile.name);
+            tasks.push(wait_then(
+                u64::from(triggers.wait_seconds),
+                AutoMsg::WaitEnded {
+                    job: path.clone(),
+                    profile: profile.name.clone(),
+                    generation,
+                    among,
+                    trigger,
+                },
+            ));
         }
-        let mut tasks = Vec::new();
-        for (path, job, profile, when, stale) in due {
-            match when {
-                BeforeClose::Always => tasks.push(self.start_job_run(StartRun {
-                    job_path: path,
-                    job,
-                    ask: RunAsk {
-                        profile: Some(profile),
-                        trigger: Some(RunTrigger::BeforeClose),
-                        ..RunAsk::default()
-                    },
-                    trigger: RunTrigger::BeforeClose,
-                    waiting: None,
-                })),
-                BeforeClose::Ask => self.refuse_export(
-                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_OUTPUT_JOB_OUT_OF_DATE)
-                        .arg("job", path.display().to_string())
-                        .arg("profile", profile)
-                        .arg("count", stale.to_string()),
-                ),
-                BeforeClose::Off => {}
-            }
-        }
-        Task::batch(tasks)
     }
+    Task::batch(tasks)
+}
+
+fn auto_wait_ended(
+    app: &mut Signex,
+    job: PathBuf,
+    profile: String,
+    generation: u64,
+    among: Option<Vec<String>>,
+    trigger: RunTrigger,
+) -> Task<Message> {
+    let auto = &app.output_jobs().auto;
+    if !auto.is_newest(&job, &profile, generation) {
+        return Task::none();
+    }
+    let Some(saved) = auto.known.get(&job).cloned() else {
+        return Task::none();
+    };
+    if app.output_jobs().runs.running(&job).is_some() {
+        let msg = AutoMsg::WaitEnded {
+            job,
+            profile,
+            generation,
+            among,
+            trigger,
+        };
+        return wait_then(BUSY_RETRY_SECONDS, msg);
+    }
+    let ask = RunAsk {
+        profile: Some(profile),
+        among,
+        trigger: Some(trigger),
+        ..RunAsk::default()
+    };
+    app.start_job_run(StartRun {
+        job_path: job,
+        job: saved,
+        ask,
+        trigger,
+        waiting: None,
+    })
+}
+
+fn say_job_unreadable(app: &mut Signex, path: &Path, why: &str) {
+    if !app.output_jobs_mut().auto.newly_unreadable(path, why) {
+        return;
+    }
+    let line = signex_i18n::Translatable::new(signex_i18n::ids::OUTPUT_JOB_AUTO_UNREADABLE)
+        .arg("job", path.display().to_string())
+        .arg("reason", why.to_string());
+    crate::diagnostics::log_warning(line.render(&app.ui_state.i18n));
+}
+
+fn note_job_outputs_written(app: &mut Signex, job: &Path, written: &[String]) {
+    if let Some(stale) = app.output_jobs_mut().auto.stale.get_mut(job) {
+        for name in written {
+            stale.remove(name);
+        }
+    }
+}
+
+fn auto_runs_before_close(app: &mut Signex, project: ProjectId) -> Task<Message> {
+    if app.headless_answers().is_some() {
+        return Task::none();
+    }
+    let Some(dir) = app
+        .document_state
+        .project_by_id(project)
+        .map(|p| p.dir().to_path_buf())
+    else {
+        return Task::none();
+    };
+    let auto = &app.output_jobs().auto;
+    let mut due: Vec<(PathBuf, OutputJob, String, BeforeClose, usize)> = Vec::new();
+    for (path, job) in &auto.known {
+        if path.parent() != Some(dir.as_path()) {
+            continue;
+        }
+        for profile in &job.profiles {
+            let stale = auto.stale_count(path, &profile.outputs);
+            if profile.triggers.before_close != BeforeClose::Off && stale > 0 {
+                due.push((
+                    path.clone(),
+                    job.clone(),
+                    profile.name.clone(),
+                    profile.triggers.before_close,
+                    stale,
+                ));
+            }
+        }
+    }
+    let mut tasks = Vec::new();
+    for (path, job, profile, when, stale) in due {
+        match when {
+            BeforeClose::Always => tasks.push(app.start_job_run(StartRun {
+                job_path: path,
+                job,
+                ask: RunAsk {
+                    profile: Some(profile),
+                    trigger: Some(RunTrigger::BeforeClose),
+                    ..RunAsk::default()
+                },
+                trigger: RunTrigger::BeforeClose,
+                waiting: None,
+            })),
+            BeforeClose::Ask => app.refuse_export(
+                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_OUTPUT_JOB_OUT_OF_DATE)
+                    .arg("job", path.display().to_string())
+                    .arg("profile", profile)
+                    .arg("count", stale.to_string()),
+            ),
+            BeforeClose::Off => {}
+        }
+    }
+    Task::batch(tasks)
 }

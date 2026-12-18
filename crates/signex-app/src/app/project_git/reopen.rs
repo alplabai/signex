@@ -39,11 +39,7 @@ fn file_name(path: &Path) -> String {
 
 impl Signex {
     pub(super) fn reopen_refs_task(&self, done: Box<SwitchDone>) -> Task<Message> {
-        let inputs = self.document_state.sheet_ref_inputs();
-        Task::perform(
-            on_blocking_pool(move || Ok(Box::new(inputs.resolve(directory_ignores_case)))),
-            move |result| Message::from(ProjectGitMsg::ReopenRefsResolved { done, result }),
-        )
+        reopen_refs_task(self, done)
     }
 
     /// One project at a time: closing one shifts the indices the references
@@ -98,86 +94,28 @@ impl Signex {
     /// is still loaded. `None` when it was closed meanwhile: nothing of it
     /// is left in memory.
     fn reopen_id(&self, done: &SwitchDone, rel: &Path) -> Option<ProjectId> {
-        (done.projects.iter())
-            .find(|(file, _)| file == rel)
-            .map(|(_, id)| *id)
-            .filter(|id| self.document_state.project_by_id(*id).is_some())
+        reopen_id(self, done, rel)
     }
 
     /// On to the next project, or finish once none is left.
     fn continue_reopen(&mut self, done: Box<SwitchDone>, reopened: Task<Message>) -> Task<Message> {
-        if done.reopen.is_empty() {
-            self.document_state.branch_switch = None;
-            return Task::batch([reopened, self.refresh_after_switch(&done)]);
-        }
-        Task::batch([reopened, self.reopen_refs_task(done)])
+        continue_reopen(self, done, reopened)
     }
 
     /// Turn the project's pending drafts and owed board sketch into edits, so
     /// the scan sees them. `false`: the bake refused and its notice says why.
     fn settle_before_reopen(&mut self, project_id: ProjectId) -> bool {
-        self.commit_drafts_of_project(project_id);
-        let sketched = self.board_sketch_owed().is_some_and(|board| {
-            self.document_state
-                .document_project(&board)
-                .is_some_and(|project| project.id == project_id)
-        });
-        !sketched || self.settle_board_sketch_of(None)
+        settle_before_reopen(self, project_id)
     }
 
     fn report_reopen_problem(&mut self, detail: Translatable) {
-        crate::diagnostics::log_warning(format!("[git] {}", detail.render_en_us()));
-        self.document_view.error_notice = Some(ErrorNotice::new(
-            ids::PROJECT_VCS_SWITCH_REOPEN_TITLE,
-            detail,
-        ));
+        report_reopen_problem(self, detail)
     }
 
     /// What to show again. `scan_kept` are the dirty documents the close
     /// leaves open.
     fn reopened_view(&self, project_id: ProjectId, scan_kept: &[PathBuf]) -> ReopenedView {
-        let d = &self.document_state;
-        let document_view = &self.document_view;
-        let kept: Vec<PathBuf> = scan_kept
-            .iter()
-            .filter(|path| {
-                d.tabs
-                    .iter()
-                    .any(|tab| tab.path == **path && tab.project_id == Some(project_id))
-            })
-            .cloned()
-            .collect();
-        let active = d.tabs.get(d.active_tab).map(|tab| tab.path.clone());
-        let (rules, layer_stacks) = self.reopened_pages(project_id, &kept);
-        let mut documents: Vec<PathBuf> = d
-            .tabs
-            .iter()
-            .filter(|tab| {
-                tab.project_id == Some(project_id)
-                    && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
-                    && !kept.contains(&tab.path)
-            })
-            .map(|tab| tab.path.clone())
-            .collect();
-        documents.sort_by_key(|path| Some(path) == active.as_ref());
-        let has_tab = d
-            .tabs
-            .iter()
-            .any(|tab| tab.kind.as_project() == Some(project_id));
-        let section = has_tab.then(|| {
-            document_view
-                .project_tabs
-                .get(&project_id)
-                .map(|tab| tab.section)
-                .unwrap_or_default()
-        });
-        ReopenedView {
-            documents,
-            section,
-            rules,
-            layer_stacks,
-            kept,
-        }
+        reopened_view(self, project_id, scan_kept)
     }
 
     /// The project's Rules tab and its boards' Layer Stack tabs, each with
@@ -187,28 +125,7 @@ impl Signex {
         project_id: ProjectId,
         kept: &[PathBuf],
     ) -> (Option<bool>, Vec<(PathBuf, bool)>) {
-        let d = &self.document_state;
-        let active = d.tabs.get(d.active_tab);
-        let rules = d
-            .tabs
-            .iter()
-            .any(|tab| tab.kind.as_rules() == Some(project_id))
-            .then(|| active.and_then(|tab| tab.kind.as_rules()) == Some(project_id));
-        let layer_stacks = d
-            .tabs
-            .iter()
-            .filter(|tab| {
-                tab.project_id == Some(project_id)
-                    && tab.kind.is_layer_stack()
-                    && !kept.contains(&tab.path)
-            })
-            .map(|tab| {
-                let was_active =
-                    active.is_some_and(|a| a.kind.is_layer_stack() && a.path == tab.path);
-                (tab.path.clone(), was_active)
-            })
-            .collect();
-        (rules, layer_stacks)
+        reopened_pages(self, project_id, kept)
     }
 
     /// Close the project and open it from the new file. A document only this
@@ -270,46 +187,168 @@ impl Signex {
 
     /// Give the new project its kept tabs, its Project tab and its documents.
     fn restore_reopened_view(&mut self, path: &Path, view: ReopenedView) -> Vec<Task<Message>> {
-        let index = self
-            .document_state
-            .projects
-            .iter()
-            .position(|project| project.path == path);
-        let Some(index) = index else {
-            return Vec::new();
-        };
-        let new_id = self.document_state.projects[index].id;
-        for tab in &mut self.document_state.tabs {
-            if tab.project_id.is_none() && view.kept.contains(&tab.path) {
-                tab.project_id = Some(new_id);
-            }
-        }
-        if let Some(section) = view.section {
-            self.open_project_tab(index);
-            if let Some(tab) = self.document_view.project_tabs.get_mut(&new_id) {
-                tab.section = section;
-            }
-        }
-        if view.rules == Some(false) {
-            self.open_rules_tab(new_id);
-        }
-        // A board opens off the update thread: its Layer Stack tab follows.
-        self.ui_state
-            .project_git
-            .reopened_stacks
-            .extend(view.layer_stacks);
-        let mut tasks = Vec::new();
-        for document in view.documents {
-            match self.open_document_path(document) {
-                Ok(task) => tasks.push(task),
-                Err(error) => {
-                    crate::diagnostics::log_error("Reopen after a branch switch", &error);
-                }
-            }
-        }
-        if view.rules == Some(true) {
-            self.open_rules_tab(new_id);
-        }
-        tasks
+        restore_reopened_view(self, path, view)
     }
+}
+
+fn reopen_refs_task(app: &Signex, done: Box<SwitchDone>) -> Task<Message> {
+    let inputs = app.document_state.sheet_ref_inputs();
+    Task::perform(
+        on_blocking_pool(move || Ok(Box::new(inputs.resolve(directory_ignores_case)))),
+        move |result| Message::from(ProjectGitMsg::ReopenRefsResolved { done, result }),
+    )
+}
+
+fn reopen_id(app: &Signex, done: &SwitchDone, rel: &Path) -> Option<ProjectId> {
+    (done.projects.iter())
+        .find(|(file, _)| file == rel)
+        .map(|(_, id)| *id)
+        .filter(|id| app.document_state.project_by_id(*id).is_some())
+}
+
+fn continue_reopen(
+    app: &mut Signex,
+    done: Box<SwitchDone>,
+    reopened: Task<Message>,
+) -> Task<Message> {
+    if done.reopen.is_empty() {
+        app.document_state.branch_switch = None;
+        return Task::batch([reopened, app.refresh_after_switch(&done)]);
+    }
+    Task::batch([reopened, app.reopen_refs_task(done)])
+}
+
+fn settle_before_reopen(app: &mut Signex, project_id: ProjectId) -> bool {
+    app.commit_drafts_of_project(project_id);
+    let sketched = app.board_sketch_owed().is_some_and(|board| {
+        app.document_state
+            .document_project(&board)
+            .is_some_and(|project| project.id == project_id)
+    });
+    !sketched || app.settle_board_sketch_of(None)
+}
+
+fn report_reopen_problem(app: &mut Signex, detail: Translatable) {
+    crate::diagnostics::log_warning(format!("[git] {}", detail.render_en_us()));
+    app.document_view.error_notice = Some(ErrorNotice::new(
+        ids::PROJECT_VCS_SWITCH_REOPEN_TITLE,
+        detail,
+    ));
+}
+
+fn reopened_view(app: &Signex, project_id: ProjectId, scan_kept: &[PathBuf]) -> ReopenedView {
+    let d = &app.document_state;
+    let document_view = &app.document_view;
+    let kept: Vec<PathBuf> = scan_kept
+        .iter()
+        .filter(|path| {
+            d.tabs
+                .iter()
+                .any(|tab| tab.path == **path && tab.project_id == Some(project_id))
+        })
+        .cloned()
+        .collect();
+    let active = d.tabs.get(d.active_tab).map(|tab| tab.path.clone());
+    let (rules, layer_stacks) = app.reopened_pages(project_id, &kept);
+    let mut documents: Vec<PathBuf> = d
+        .tabs
+        .iter()
+        .filter(|tab| {
+            tab.project_id == Some(project_id)
+                && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
+                && !kept.contains(&tab.path)
+        })
+        .map(|tab| tab.path.clone())
+        .collect();
+    documents.sort_by_key(|path| Some(path) == active.as_ref());
+    let has_tab = d
+        .tabs
+        .iter()
+        .any(|tab| tab.kind.as_project() == Some(project_id));
+    let section = has_tab.then(|| {
+        document_view
+            .project_tabs
+            .get(&project_id)
+            .map(|tab| tab.section)
+            .unwrap_or_default()
+    });
+    ReopenedView {
+        documents,
+        section,
+        rules,
+        layer_stacks,
+        kept,
+    }
+}
+
+fn reopened_pages(
+    app: &Signex,
+    project_id: ProjectId,
+    kept: &[PathBuf],
+) -> (Option<bool>, Vec<(PathBuf, bool)>) {
+    let d = &app.document_state;
+    let active = d.tabs.get(d.active_tab);
+    let rules = d
+        .tabs
+        .iter()
+        .any(|tab| tab.kind.as_rules() == Some(project_id))
+        .then(|| active.and_then(|tab| tab.kind.as_rules()) == Some(project_id));
+    let layer_stacks = d
+        .tabs
+        .iter()
+        .filter(|tab| {
+            tab.project_id == Some(project_id)
+                && tab.kind.is_layer_stack()
+                && !kept.contains(&tab.path)
+        })
+        .map(|tab| {
+            let was_active = active.is_some_and(|a| a.kind.is_layer_stack() && a.path == tab.path);
+            (tab.path.clone(), was_active)
+        })
+        .collect();
+    (rules, layer_stacks)
+}
+
+fn restore_reopened_view(app: &mut Signex, path: &Path, view: ReopenedView) -> Vec<Task<Message>> {
+    let index = app
+        .document_state
+        .projects
+        .iter()
+        .position(|project| project.path == path);
+    let Some(index) = index else {
+        return Vec::new();
+    };
+    let new_id = app.document_state.projects[index].id;
+    for tab in &mut app.document_state.tabs {
+        if tab.project_id.is_none() && view.kept.contains(&tab.path) {
+            tab.project_id = Some(new_id);
+        }
+    }
+    if let Some(section) = view.section {
+        app.open_project_tab(index);
+        if let Some(tab) = app.document_view.project_tabs.get_mut(&new_id) {
+            tab.section = section;
+        }
+    }
+    if view.rules == Some(false) {
+        app.open_rules_tab(new_id);
+    }
+    // A board opens off the update thread: its Layer Stack tab follows.
+    app.ui_state
+        .project_git
+        .reopened_stacks
+        .extend(view.layer_stacks);
+    let mut tasks = Vec::new();
+    for document in view.documents {
+        match app.open_document_path(document) {
+            Ok(task) => tasks.push(task),
+            Err(error) => {
+                crate::diagnostics::log_error("Reopen after a branch switch", &error);
+            }
+        }
+    }
+    if view.rules == Some(true) {
+        app.open_rules_tab(new_id);
+    }
+    tasks
 }

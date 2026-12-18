@@ -196,20 +196,7 @@ impl Signex {
         refs_only: Option<&RefsOnlySave>,
         target: &Path,
     ) -> Reencode {
-        let sheet = self
-            .sheet_snapshot(engine, new_document, encoded, refs_only)
-            .ok_or_else(|| {
-                let name = target.file_name().map_or_else(
-                    || target.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                );
-                let i18n = &self.ui_state.i18n;
-                t!(i18n, ids::IMAGES_SHEET_NOT_REENCODED, "sheet" => name).into_string()
-            });
-        Reencode {
-            sheet,
-            renamed: Reencoded::default(),
-        }
+        reencode_for(self, engine, new_document, encoded, refs_only, target)
     }
 
     /// The sheet `engine` holds as a save that wrote `encoded` encodes it:
@@ -224,22 +211,56 @@ impl Signex {
         encoded: &[u8],
         refs_only: Option<&RefsOnlySave>,
     ) -> Option<SheetSnapshot> {
-        let bodies = if new_document {
-            let id = signex_types::format::document_id_in_header("snxsch", encoded)?;
-            Bodies::Copy(id.as_uuid())
-        } else {
-            let project = |save: &RefsOnlySave| {
-                let project = self.document_state.project_by_id(save.project)?;
-                Some(Bodies::Project {
-                    table: project.data.lib_symbols.clone(),
-                    pointer: save.pointer.clone(),
-                })
-            };
-            refs_only.and_then(project).unwrap_or(Bodies::AsHeld)
-        };
-        let mut sheet = engine.document().clone();
-        let measure = crate::schematic_runtime::text_width::live_extent_measure();
-        sheet.text_extents = sheet.text_extents.refreshed(&sheet, measure);
-        Some(SheetSnapshot { sheet, bodies })
+        sheet_snapshot(self, engine, new_document, encoded, refs_only)
     }
+}
+
+fn reencode_for(
+    app: &Signex,
+    engine: &signex_engine::Engine,
+    new_document: bool,
+    encoded: &[u8],
+    refs_only: Option<&RefsOnlySave>,
+    target: &Path,
+) -> Reencode {
+    let sheet = app
+        .sheet_snapshot(engine, new_document, encoded, refs_only)
+        .ok_or_else(|| {
+            let name = target.file_name().map_or_else(
+                || target.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+            let i18n = &app.ui_state.i18n;
+            t!(i18n, ids::IMAGES_SHEET_NOT_REENCODED, "sheet" => name).into_string()
+        });
+    Reencode {
+        sheet,
+        renamed: Reencoded::default(),
+    }
+}
+
+fn sheet_snapshot(
+    app: &Signex,
+    engine: &signex_engine::Engine,
+    new_document: bool,
+    encoded: &[u8],
+    refs_only: Option<&RefsOnlySave>,
+) -> Option<SheetSnapshot> {
+    let bodies = if new_document {
+        let id = signex_types::format::document_id_in_header("snxsch", encoded)?;
+        Bodies::Copy(id.as_uuid())
+    } else {
+        let project = |save: &RefsOnlySave| {
+            let project = app.document_state.project_by_id(save.project)?;
+            Some(Bodies::Project {
+                table: project.data.lib_symbols.clone(),
+                pointer: save.pointer.clone(),
+            })
+        };
+        refs_only.and_then(project).unwrap_or(Bodies::AsHeld)
+    };
+    let mut sheet = engine.document().clone();
+    let measure = crate::schematic_runtime::text_width::live_extent_measure();
+    sheet.text_extents = sheet.text_extents.refreshed(&sheet, measure);
+    Some(SheetSnapshot { sheet, bodies })
 }

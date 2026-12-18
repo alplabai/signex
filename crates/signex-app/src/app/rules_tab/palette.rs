@@ -55,18 +55,7 @@ impl Signex {
     /// would open that the Rules tab files under a domain, in the order of
     /// the text. None while no project is open.
     pub(crate) fn palette_rule_rows(&self) -> Vec<CommandEntry> {
-        let Some(project) = self.rules_project_for(None) else {
-            return Vec::new();
-        };
-        let Some((text, _)) = self.rules_text_of(project) else {
-            return Vec::new();
-        };
-        let i18n = &self.ui_state.i18n;
-        table::table(&text)
-            .rows
-            .iter()
-            .filter_map(|rule| rule_entry(project, rule, i18n))
-            .collect()
+        palette_rule_rows(self)
     }
 
     /// A RULES row picked: the Rules tab of its project on the rule.
@@ -76,6 +65,30 @@ impl Signex {
         domain: Domain,
         rule: String,
     ) -> Task<Message> {
-        self.open_rules_on(project, domain, Some(rule))
+        open_palette_rule(self, project, domain, rule)
     }
+}
+
+fn palette_rule_rows(app: &Signex) -> Vec<CommandEntry> {
+    let Some(project) = app.rules_project_for(None) else {
+        return Vec::new();
+    };
+    let Some((text, _)) = app.rules_text_of(project) else {
+        return Vec::new();
+    };
+    let i18n = &app.ui_state.i18n;
+    table::table(&text)
+        .rows
+        .iter()
+        .filter_map(|rule| rule_entry(project, rule, i18n))
+        .collect()
+}
+
+fn open_palette_rule(
+    app: &mut Signex,
+    project: ProjectId,
+    domain: Domain,
+    rule: String,
+) -> Task<Message> {
+    app.open_rules_on(project, domain, Some(rule))
 }

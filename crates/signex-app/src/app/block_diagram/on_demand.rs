@@ -33,44 +33,14 @@ impl Signex {
     /// The diagram `args` names when it is in a project's folder but not
     /// open, for a caller other than the person's own surfaces.
     fn diagram_to_open(&self, args: &CommandArgs) -> Option<PathBuf> {
-        if args.context.from_view {
-            return None;
-        }
-        let Some(OperandValue::Document(target)) = args.operand("document") else {
-            return None;
-        };
-        let entry = self.resolve_document_target(target).ok()?;
-        let path = entry
-            .path
-            .filter(|_| entry.kind == DocumentKind::BlockDiagram)?;
-        let diagrams = &self.document_state.block_diagrams;
-        (!diagrams.editors.contains_key(&path)).then_some(path)
+        diagram_to_open(self, args)
     }
 
     /// Read the diagram `args` names first when it is not open: the
     /// command `id` runs when the read lands. `None` when it is open (or
     /// names none), so the command runs now.
     pub(crate) fn open_diagram_first(&mut self, id: &str, args: &CommandArgs) -> Option<Ran> {
-        let path = self.diagram_to_open(args)?;
-        let command = AppCommandId::new(id).ok()?;
-        let waiting = self.wait_for_command(&command, args);
-        let ticket = waiting.ticket;
-        let rerun = CommandRerun {
-            waiting,
-            serving: self.agent.serving,
-        };
-        let read_path = path.clone();
-        let task = Task::perform(
-            on_blocking_pool(move || Ok(read_diagram_file(&read_path))),
-            move |result| {
-                Message::BlockDiagram(BlockDiagramMsg::ReadForCommand {
-                    path: path.clone(),
-                    result: result.unwrap_or_else(|died| Err(FileFailure::Failed(died))),
-                    rerun: Box::new(rerun.clone()),
-                })
-            },
-        );
-        Some((CommandOutcome::Deferred { ticket }, task))
+        open_diagram_first(self, id, args)
     }
 
     /// The read a command waited for landed: hold the diagram and run the
@@ -82,32 +52,79 @@ impl Signex {
         result: Result<Box<DiagramFile>, FileFailure>,
         rerun: CommandRerun,
     ) -> Task<Message> {
-        let CommandRerun { waiting, serving } = rerun;
-        let file = match result {
-            Ok(file) => file,
-            Err(failure) => {
-                let reason = unread(&path, &failure, &self.ui_state.i18n);
-                return self.finish_completed_command(waiting, &path, move |_| {
-                    CommandOutcome::Disabled { reason }
-                });
-            }
-        };
-        self.hold_read_diagram(&path, *file);
-        self.refresh_panel_ctx();
-        if waiting.command.as_str() == "query_block_diagram" {
-            let args = waiting.args.clone();
-            return self.finish_completed_command(waiting, &path, move |app| {
-                app.query_block_diagram_outcome(&args)
+        block_diagram_read_for_command(self, path, result, rerun)
+    }
+}
+
+fn diagram_to_open(app: &Signex, args: &CommandArgs) -> Option<PathBuf> {
+    if args.context.from_view {
+        return None;
+    }
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return None;
+    };
+    let entry = app.resolve_document_target(target).ok()?;
+    let path = entry
+        .path
+        .filter(|_| entry.kind == DocumentKind::BlockDiagram)?;
+    let diagrams = &app.document_state.block_diagrams;
+    (!diagrams.editors.contains_key(&path)).then_some(path)
+}
+
+fn open_diagram_first(app: &mut Signex, id: &str, args: &CommandArgs) -> Option<Ran> {
+    let path = app.diagram_to_open(args)?;
+    let command = AppCommandId::new(id).ok()?;
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let rerun = CommandRerun {
+        waiting,
+        serving: app.agent.serving,
+    };
+    let read_path = path.clone();
+    let task = Task::perform(
+        on_blocking_pool(move || Ok(read_diagram_file(&read_path))),
+        move |result| {
+            Message::BlockDiagram(BlockDiagramMsg::ReadForCommand {
+                path: path.clone(),
+                result: result.unwrap_or_else(|died| Err(FileFailure::Failed(died))),
+                rerun: Box::new(rerun.clone()),
+            })
+        },
+    );
+    Some((CommandOutcome::Deferred { ticket }, task))
+}
+
+fn block_diagram_read_for_command(
+    app: &mut Signex,
+    path: PathBuf,
+    result: Result<Box<DiagramFile>, FileFailure>,
+    rerun: CommandRerun,
+) -> Task<Message> {
+    let CommandRerun { waiting, serving } = rerun;
+    let file = match result {
+        Ok(file) => file,
+        Err(failure) => {
+            let reason = unread(&path, &failure, &app.ui_state.i18n);
+            return app.finish_completed_command(waiting, &path, move |_| {
+                CommandOutcome::Disabled { reason }
             });
         }
-        let WaitingCommand {
-            ticket,
-            command,
-            args,
-            origin,
-        } = waiting;
-        self.rerun_after_read(ticket, &command, &args, &path, origin, serving)
+    };
+    app.hold_read_diagram(&path, *file);
+    app.refresh_panel_ctx();
+    if waiting.command.as_str() == "query_block_diagram" {
+        let args = waiting.args.clone();
+        return app.finish_completed_command(waiting, &path, move |app| {
+            app.query_block_diagram_outcome(&args)
+        });
     }
+    let WaitingCommand {
+        ticket,
+        command,
+        args,
+        origin,
+    } = waiting;
+    app.rerun_after_read(ticket, &command, &args, &path, origin, serving)
 }
 
 /// Why the file named did not open, for the command's answer.

@@ -47,21 +47,12 @@ impl Signex {
     /// Enter in the Pour – Any row: the typed value, or blank to follow the
     /// global clearance again.
     pub(super) fn commit_pour_clearance(&mut self, id: ProjectId) {
-        let Some(text) = self.rules_tab_mut(id).pour_edit.clone() else {
-            return;
-        };
-        let result = parsed_mm(&text).and_then(|mm| self.set_pour_clearance(id, mm));
-        if self.note_rules_result(id, result).is_some() {
-            self.rules_tab_mut(id).pour_edit = None;
-        }
+        commit_pour_clearance(self, id)
     }
 
     /// The row's undo glyph: pours follow the global clearance again.
     pub(super) fn clear_pour_clearance(&mut self, id: ProjectId) {
-        let result = self.set_pour_clearance(id, None);
-        if self.note_rules_result(id, result).is_some() {
-            self.rules_tab_mut(id).pour_edit = None;
-        }
+        clear_pour_clearance(self, id)
     }
 
     /// Set the pour clearance of `id`'s board to `mm` (`None` follows the
@@ -71,22 +62,43 @@ impl Signex {
         id: ProjectId,
         mm: Option<f64>,
     ) -> Result<(), String> {
-        let path = self
-            .rules_board_path(id)
-            .ok_or("the project's board is not open")?;
-        let board = self
-            .document_state
-            .pcb_board(&path)
-            .ok_or("the project's board is not open")?;
-        let current = board.setup.as_ref().and_then(|s| s.pour_clearance);
-        if current == mm {
-            return Ok(());
-        }
-        let mut setup = board.setup.clone().unwrap_or_else(blank_setup);
-        setup.pour_clearance = mm;
-        // A cleared value on a board that had no setup leaves none.
-        let setup = (board.setup.is_some() || mm.is_some()).then(|| Box::new(setup));
-        let label = t!(self.ui_state.i18n, ids::RULES_MATRIX_POUR_EDIT).into_string();
-        self.run_board_step(&path, vec![BoardCommand::SetBoardSetup { setup }], &label)
+        set_pour_clearance(self, id, mm)
     }
+}
+
+fn commit_pour_clearance(app: &mut Signex, id: ProjectId) {
+    let Some(text) = app.rules_tab_mut(id).pour_edit.clone() else {
+        return;
+    };
+    let result = parsed_mm(&text).and_then(|mm| app.set_pour_clearance(id, mm));
+    if app.note_rules_result(id, result).is_some() {
+        app.rules_tab_mut(id).pour_edit = None;
+    }
+}
+
+fn clear_pour_clearance(app: &mut Signex, id: ProjectId) {
+    let result = app.set_pour_clearance(id, None);
+    if app.note_rules_result(id, result).is_some() {
+        app.rules_tab_mut(id).pour_edit = None;
+    }
+}
+
+fn set_pour_clearance(app: &mut Signex, id: ProjectId, mm: Option<f64>) -> Result<(), String> {
+    let path = app
+        .rules_board_path(id)
+        .ok_or("the project's board is not open")?;
+    let board = app
+        .document_state
+        .pcb_board(&path)
+        .ok_or("the project's board is not open")?;
+    let current = board.setup.as_ref().and_then(|s| s.pour_clearance);
+    if current == mm {
+        return Ok(());
+    }
+    let mut setup = board.setup.clone().unwrap_or_else(blank_setup);
+    setup.pour_clearance = mm;
+    // A cleared value on a board that had no setup leaves none.
+    let setup = (board.setup.is_some() || mm.is_some()).then(|| Box::new(setup));
+    let label = t!(app.ui_state.i18n, ids::RULES_MATRIX_POUR_EDIT).into_string();
+    app.run_board_step(&path, vec![BoardCommand::SetBoardSetup { setup }], &label)
 }

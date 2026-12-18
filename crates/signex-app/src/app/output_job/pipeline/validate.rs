@@ -51,19 +51,28 @@ impl Signex {
         board: Option<&Path>,
         bom: (usize, usize),
     ) -> ChecksJob {
-        let project = self.document_state.document_project(source);
-        let erc: ErcJob = Box::new(self.erc_check_job(source, project));
-        let drc = board.map(|board| {
-            let project = self.document_state.board_project(board, None);
-            let job: DrcJob = Box::new(self.drc_check_job(board, project));
-            job
-        });
-        ChecksJob {
-            erc: Some(erc),
-            drc,
-            bom_errors: bom.0,
-            bom_warnings: bom.1,
-        }
+        validate_job(self, source, board, bom)
+    }
+}
+
+fn validate_job(
+    app: &Signex,
+    source: &Path,
+    board: Option<&Path>,
+    bom: (usize, usize),
+) -> ChecksJob {
+    let project = app.document_state.document_project(source);
+    let erc: ErcJob = Box::new(app.erc_check_job(source, project));
+    let drc = board.map(|board| {
+        let project = app.document_state.board_project(board, None);
+        let job: DrcJob = Box::new(app.drc_check_job(board, project));
+        job
+    });
+    ChecksJob {
+        erc: Some(erc),
+        drc,
+        bom_errors: bom.0,
+        bom_warnings: bom.1,
     }
 }
 

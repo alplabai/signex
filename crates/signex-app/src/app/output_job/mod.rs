@@ -147,25 +147,29 @@ pub struct JobWritten {
 impl Signex {
     /// Route an Export Job, run, tab or PNG export message.
     pub(crate) fn dispatch_output_job_message(&mut self, msg: OutputJobMsg) -> Task<Message> {
-        match msg {
-            OutputJobMsg::RunRequested => self.pick_output_job(),
-            OutputJobMsg::JobPicked(Some(job)) => self.start_picked_output_job(job),
-            OutputJobMsg::JobPicked(None) | OutputJobMsg::PngFolderPicked { folder: None, .. } => {
-                Task::none()
-            }
-            OutputJobMsg::JobRead(read) => self.handle_output_job_read(*read),
-            OutputJobMsg::PngRequested => self.pick_sheet_png_folder(),
-            OutputJobMsg::PngFolderPicked {
-                source,
-                folder: Some(folder),
-            } => self.start_picked_sheet_png(&source, folder),
-            OutputJobMsg::PngWritten(written) => self.handle_sheet_png_written(*written),
-            OutputJobMsg::OpenRequested => self.open_project_output_job(),
-            OutputJobMsg::NewRequested => self.list_project_jobs(ListPurpose::New),
-            OutputJobMsg::Run(msg) => self.dispatch_job_run_message(msg),
-            OutputJobMsg::Tab(msg) => self.dispatch_job_tab_message(msg),
-            OutputJobMsg::Document(msg) => self.dispatch_job_doc_message(msg),
-            OutputJobMsg::Auto(msg) => self.dispatch_auto_message(msg),
+        dispatch_output_job_message(self, msg)
+    }
+}
+
+fn dispatch_output_job_message(app: &mut Signex, msg: OutputJobMsg) -> Task<Message> {
+    match msg {
+        OutputJobMsg::RunRequested => app.pick_output_job(),
+        OutputJobMsg::JobPicked(Some(job)) => app.start_picked_output_job(job),
+        OutputJobMsg::JobPicked(None) | OutputJobMsg::PngFolderPicked { folder: None, .. } => {
+            Task::none()
         }
+        OutputJobMsg::JobRead(read) => app.handle_output_job_read(*read),
+        OutputJobMsg::PngRequested => app.pick_sheet_png_folder(),
+        OutputJobMsg::PngFolderPicked {
+            source,
+            folder: Some(folder),
+        } => app.start_picked_sheet_png(&source, folder),
+        OutputJobMsg::PngWritten(written) => app.handle_sheet_png_written(*written),
+        OutputJobMsg::OpenRequested => app.open_project_output_job(),
+        OutputJobMsg::NewRequested => app.list_project_jobs(ListPurpose::New),
+        OutputJobMsg::Run(msg) => app.dispatch_job_run_message(msg),
+        OutputJobMsg::Tab(msg) => app.dispatch_job_tab_message(msg),
+        OutputJobMsg::Document(msg) => app.dispatch_job_doc_message(msg),
+        OutputJobMsg::Auto(msg) => app.dispatch_auto_message(msg),
     }
 }

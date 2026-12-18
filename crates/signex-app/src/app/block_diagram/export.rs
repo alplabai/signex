@@ -40,7 +40,7 @@ impl Signex {
     /// applied, on the diagram at `path` (the tab that asked, whether or not
     /// it is still in view).
     pub(super) fn resync_block_diagram(&mut self, path: &Path) -> Task<Message> {
-        self.request_block_diagram_sync(Some(path.to_path_buf()), true, true)
+        resync_block_diagram(self, path)
     }
 
     pub(super) fn block_diagram_export_event(
@@ -48,79 +48,91 @@ impl Signex {
         path: &Path,
         event: ExportEvent,
     ) -> Task<Message> {
-        let stem = stem(path);
-        let Some(tab) = self.open_diagram_view_mut(path) else {
-            return Task::none();
-        };
-        match event {
-            ExportEvent::Opened(kind) => tab.export = Some(ExportDraft::new(kind, &stem)),
-            ExportEvent::Cancelled => tab.export = None,
-            ExportEvent::ExportPressed => return self.export_from_popover(path),
-            edit => {
-                if let Some(draft) = tab.export.as_mut() {
-                    edit_draft(draft, edit, &stem);
-                }
-            }
-        }
-        Task::none()
+        block_diagram_export_event(self, path, event)
     }
 
     /// Export with what the popover holds. It closes once the export
     /// starts; a refusal keeps it open and says why in Messages.
     fn export_from_popover(&mut self, path: &Path) -> Task<Message> {
-        let Some(draft) = self
-            .open_diagram_view(path)
-            .and_then(|tab| tab.export.clone())
-        else {
-            return Task::none();
-        };
-        let target = export_path(path, &draft.file);
-        let variant = self
-            .open_diagram_view(path)
-            .and_then(|tab| tab.power.variant.clone());
-        let mut operands = vec![
-            (
-                "path",
-                OperandValue::Path(target.to_string_lossy().into_owned()),
-            ),
-            ("kind", OperandValue::Text(draft.kind.id().to_string())),
-            ("monochrome", OperandValue::Bool(draft.monochrome)),
-            ("title_block", OperandValue::Bool(draft.title_block)),
-        ];
-        // An SVG is the diagram alone; a PDF prints the pages ticked.
-        if draft.kind == BlockDiagramFormat::Pdf {
-            let pages: Vec<&str> = draft.pages.iter().map(|page| page.token()).collect();
-            let orientation = if draft.portrait {
-                "portrait"
-            } else {
-                "landscape"
-            };
-            operands.extend([
-                ("pages", OperandValue::Text(pages.join(","))),
-                ("paper", OperandValue::Text(draft.paper.token().to_string())),
-                ("orientation", OperandValue::Text(orientation.to_string())),
-            ]);
-            if let Some(variant) = variant {
-                operands.push(("variant", OperandValue::Text(variant)));
+        export_from_popover(self, path)
+    }
+}
+
+fn resync_block_diagram(app: &mut Signex, path: &Path) -> Task<Message> {
+    app.request_block_diagram_sync(Some(path.to_path_buf()), true, true)
+}
+
+fn block_diagram_export_event(app: &mut Signex, path: &Path, event: ExportEvent) -> Task<Message> {
+    let stem = stem(path);
+    let Some(tab) = app.open_diagram_view_mut(path) else {
+        return Task::none();
+    };
+    match event {
+        ExportEvent::Opened(kind) => tab.export = Some(ExportDraft::new(kind, &stem)),
+        ExportEvent::Cancelled => tab.export = None,
+        ExportEvent::ExportPressed => return app.export_from_popover(path),
+        edit => {
+            if let Some(draft) = tab.export.as_mut() {
+                edit_draft(draft, edit, &stem);
             }
         }
-        let (outcome, task) = translator::run(self, "export_block_diagram", path, operands);
-        if let CommandOutcome::Disabled { reason } = outcome {
-            let i18n = &self.ui_state.i18n;
-            let line = t!(
-                i18n,
-                ids::BLOCK_DIAGRAM_EXPORT_FAILED,
-                "document" => super::file_name(path),
-                "reason" => reason.render(i18n)
-            );
-            crate::diagnostics::log_warning(line.into_string());
-            return task;
-        }
-        if let Some(tab) = self.open_diagram_view_mut(path) {
-            tab.export = None;
-        }
-        task
     }
+    Task::none()
+}
+
+fn export_from_popover(app: &mut Signex, path: &Path) -> Task<Message> {
+    let Some(draft) = app
+        .open_diagram_view(path)
+        .and_then(|tab| tab.export.clone())
+    else {
+        return Task::none();
+    };
+    let target = export_path(path, &draft.file);
+    let variant = app
+        .open_diagram_view(path)
+        .and_then(|tab| tab.power.variant.clone());
+    let mut operands = vec![
+        (
+            "path",
+            OperandValue::Path(target.to_string_lossy().into_owned()),
+        ),
+        ("kind", OperandValue::Text(draft.kind.id().to_string())),
+        ("monochrome", OperandValue::Bool(draft.monochrome)),
+        ("title_block", OperandValue::Bool(draft.title_block)),
+    ];
+    // An SVG is the diagram alone; a PDF prints the pages ticked.
+    if draft.kind == BlockDiagramFormat::Pdf {
+        let pages: Vec<&str> = draft.pages.iter().map(|page| page.token()).collect();
+        let orientation = if draft.portrait {
+            "portrait"
+        } else {
+            "landscape"
+        };
+        operands.extend([
+            ("pages", OperandValue::Text(pages.join(","))),
+            ("paper", OperandValue::Text(draft.paper.token().to_string())),
+            ("orientation", OperandValue::Text(orientation.to_string())),
+        ]);
+        if let Some(variant) = variant {
+            operands.push(("variant", OperandValue::Text(variant)));
+        }
+    }
+    let (outcome, task) = translator::run(app, "export_block_diagram", path, operands);
+    if let CommandOutcome::Disabled { reason } = outcome {
+        let i18n = &app.ui_state.i18n;
+        let line = t!(
+            i18n,
+            ids::BLOCK_DIAGRAM_EXPORT_FAILED,
+            "document" => super::file_name(path),
+            "reason" => reason.render(i18n)
+        );
+        crate::diagnostics::log_warning(line.into_string());
+        return task;
+    }
+    if let Some(tab) = app.open_diagram_view_mut(path) {
+        tab.export = None;
+    }
+    task
 }
 
 fn edit_draft(draft: &mut ExportDraft, event: ExportEvent, stem: &str) {

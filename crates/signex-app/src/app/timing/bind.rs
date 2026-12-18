@@ -72,24 +72,7 @@ pub(crate) fn rebound(
 impl Signex {
     /// Route a Lanes and nets message.
     pub(crate) fn timing_lane_msg(&mut self, msg: TimingLaneMsg) {
-        // The list is open on the sheet in view: a copied sheet holds the
-        // same diagram ids.
-        let sheet = self.document_state.active_path.clone();
-        let timing = &mut self.ui_state.timing;
-        match msg {
-            TimingLaneMsg::PickToggled { diagram, lane } => {
-                let open = sheet.map(|sheet| (sheet, diagram, lane));
-                timing.lane_pick = if timing.lane_pick == open { None } else { open };
-            }
-            TimingLaneMsg::PickClosed => timing.lane_pick = None,
-            TimingLaneMsg::NetPicked { diagram, lane, net } => {
-                timing.lane_pick = None;
-                report(self.bind_timing_lane(diagram, lane, net.as_deref()));
-            }
-            TimingLaneMsg::NameKept { diagram, lane } => {
-                report(self.keep_timing_lane_name(diagram, lane));
-            }
-        }
+        timing_lane_msg(self, msg)
     }
 
     /// The lanes of the diagram `id` on the sheet the edit acts on.
@@ -97,21 +80,7 @@ impl Signex {
         &self,
         id: Uuid,
     ) -> Result<(SchTimingDiagram, Vec<(u32, String)>), String> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        let diagram = timing_diagram_in(engine.document(), id)
-            .ok_or_else(|| format!("no timing diagram {id} on this sheet"))?
-            .clone();
-        // The source itself, not a drawing that may not have landed yet.
-        let lanes = lanes_of(&diagram, None);
-        if lanes.is_empty() {
-            return Err(format!(
-                "timing diagram {id} has no lanes: its source does not read"
-            ));
-        }
-        Ok((diagram, lanes))
+        edit_target_diagram(self, id)
     }
 
     /// Bind lane `lane` of the diagram `id` to `net`, or unbind it for
@@ -122,29 +91,13 @@ impl Signex {
         lane: u32,
         net: Option<&str>,
     ) -> Result<Value, String> {
-        let (diagram, lanes) = self.edit_target_diagram(id)?;
-        let name = lane_name(&lanes, lane)?;
-        let Some(bindings) = rebound(&diagram.bindings, lane, &name, net) else {
-            return Ok(answer(&diagram.bindings, false));
-        };
-        self.commit_bindings(&diagram, bindings)
+        bind_timing_lane(self, id, lane, net)
     }
 
     /// Keep for <new name>: the binding of `lane` records the lane's name
     /// now, on the same net.
     pub(crate) fn keep_timing_lane_name(&mut self, id: Uuid, lane: u32) -> Result<Value, String> {
-        let (diagram, lanes) = self.edit_target_diagram(id)?;
-        let name = lane_name(&lanes, lane)?;
-        let net = diagram
-            .bindings
-            .iter()
-            .find(|b| b.lane == lane)
-            .map(|b| b.net.clone())
-            .ok_or_else(|| format!("lane {lane} is not bound"))?;
-        match rebound(&diagram.bindings, lane, &name, Some(&net)) {
-            Some(bindings) => self.commit_bindings(&diagram, bindings),
-            None => Ok(answer(&diagram.bindings, false)),
-        }
+        keep_timing_lane_name(self, id, lane)
     }
 
     fn commit_bindings(
@@ -152,26 +105,105 @@ impl Signex {
         diagram: &SchTimingDiagram,
         bindings: Vec<LaneBinding>,
     ) -> Result<Value, String> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        let command = signex_engine::Command::UpdateSchDrawing {
-            drawing: SchDrawing::TimingDiagram(SchTimingDiagram {
-                bindings: bindings.clone(),
-                ..diagram.clone()
-            }),
-        };
-        if let Some(reason) = engine.lock_refusal(&command) {
-            return Err(reason);
+        commit_bindings(self, diagram, bindings)
+    }
+}
+
+fn timing_lane_msg(app: &mut Signex, msg: TimingLaneMsg) {
+    // The list is open on the sheet in view: a copied sheet holds the
+    // same diagram ids.
+    let sheet = app.document_state.active_path.clone();
+    let timing = &mut app.ui_state.timing;
+    match msg {
+        TimingLaneMsg::PickToggled { diagram, lane } => {
+            let open = sheet.map(|sheet| (sheet, diagram, lane));
+            timing.lane_pick = if timing.lane_pick == open { None } else { open };
         }
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        match outcome {
-            MutationOutcome::Changed => Ok(answer(&bindings, true)),
-            MutationOutcome::Unchanged => Ok(answer(&bindings, false)),
-            MutationOutcome::Failed => {
-                Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
-            }
+        TimingLaneMsg::PickClosed => timing.lane_pick = None,
+        TimingLaneMsg::NetPicked { diagram, lane, net } => {
+            timing.lane_pick = None;
+            report(app.bind_timing_lane(diagram, lane, net.as_deref()));
+        }
+        TimingLaneMsg::NameKept { diagram, lane } => {
+            report(app.keep_timing_lane_name(diagram, lane));
+        }
+    }
+}
+
+fn edit_target_diagram(
+    app: &Signex,
+    id: Uuid,
+) -> Result<(SchTimingDiagram, Vec<(u32, String)>), String> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    let diagram = timing_diagram_in(engine.document(), id)
+        .ok_or_else(|| format!("no timing diagram {id} on this sheet"))?
+        .clone();
+    // The source itself, not a drawing that may not have landed yet.
+    let lanes = lanes_of(&diagram, None);
+    if lanes.is_empty() {
+        return Err(format!(
+            "timing diagram {id} has no lanes: its source does not read"
+        ));
+    }
+    Ok((diagram, lanes))
+}
+
+fn bind_timing_lane(
+    app: &mut Signex,
+    id: Uuid,
+    lane: u32,
+    net: Option<&str>,
+) -> Result<Value, String> {
+    let (diagram, lanes) = app.edit_target_diagram(id)?;
+    let name = lane_name(&lanes, lane)?;
+    let Some(bindings) = rebound(&diagram.bindings, lane, &name, net) else {
+        return Ok(answer(&diagram.bindings, false));
+    };
+    app.commit_bindings(&diagram, bindings)
+}
+
+fn keep_timing_lane_name(app: &mut Signex, id: Uuid, lane: u32) -> Result<Value, String> {
+    let (diagram, lanes) = app.edit_target_diagram(id)?;
+    let name = lane_name(&lanes, lane)?;
+    let net = diagram
+        .bindings
+        .iter()
+        .find(|b| b.lane == lane)
+        .map(|b| b.net.clone())
+        .ok_or_else(|| format!("lane {lane} is not bound"))?;
+    match rebound(&diagram.bindings, lane, &name, Some(&net)) {
+        Some(bindings) => app.commit_bindings(&diagram, bindings),
+        None => Ok(answer(&diagram.bindings, false)),
+    }
+}
+
+fn commit_bindings(
+    app: &mut Signex,
+    diagram: &SchTimingDiagram,
+    bindings: Vec<LaneBinding>,
+) -> Result<Value, String> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    let command = signex_engine::Command::UpdateSchDrawing {
+        drawing: SchDrawing::TimingDiagram(SchTimingDiagram {
+            bindings: bindings.clone(),
+            ..diagram.clone()
+        }),
+    };
+    if let Some(reason) = engine.lock_refusal(&command) {
+        return Err(reason);
+    }
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
+    match outcome {
+        MutationOutcome::Changed => Ok(answer(&bindings, true)),
+        MutationOutcome::Unchanged => Ok(answer(&bindings, false)),
+        MutationOutcome::Failed => {
+            Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
         }
     }
 }

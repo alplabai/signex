@@ -81,225 +81,262 @@ impl Signex {
     /// The named lane at the sheet point `(x, y)` of the sheet in view;
     /// the topmost diagram wins.
     pub(crate) fn lane_at(&self, x: f64, y: f64) -> Option<LaneHit> {
-        let path = self.document_state.active_path.as_ref()?;
-        let sheet = self.document_state.engines.get(path)?.document();
-        let diagrams: Vec<_> = sheet.timing_diagrams().collect();
-        diagrams.into_iter().rev().find_map(|diagram| {
-            let drawn = self.shown_timing_drawing(path, diagram.uuid)?;
-            let size = (drawn.drawing.width_mm, drawn.drawing.height_mm);
-            let placement = TimingPlacement::of(diagram, size);
-            let (lo, hi) = placement.bounds();
-            if x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] {
-                return None;
-            }
-            let at = placement.from_sheet([x, y])?;
-            let lane = drawn
-                .lanes
-                .iter()
-                .find(|lane| !lane.name.trim().is_empty() && lane.contains(at))?;
-            Some(LaneHit {
-                path: path.clone(),
-                diagram: diagram.uuid,
-                lane: lane.index,
-                name: lane.name.clone(),
-            })
-        })
+        lane_at(self, x, y)
     }
 
     /// The net `hit` stands for.
     pub(crate) fn lane_net(&self, hit: &LaneHit) -> Option<String> {
-        let sheet = self.document_state.engines.get(&hit.path)?.document();
-        let diagram = sheet.timing_diagrams().find(|d| d.uuid == hit.diagram)?;
-        let (_, links) = self.timing_lane_links(&hit.path, diagram);
-        links.into_iter().find(|l| l.lane == hit.lane)?.net
+        lane_net(self, hit)
     }
 
     fn lane_probe_allowed(&self) -> bool {
-        let state = &self.interaction_state;
-        state.current_tool == Tool::Select
-            && state.placement.is_none()
-            && state.editing_text.is_none()
+        lane_probe_allowed(self)
     }
 
     /// The pointer moved to the sheet point `(x, y)`: preview the net of
     /// the lane under it and say so, or stop when it left the lane.
     pub(crate) fn observe_timing_lane_hover(&mut self, x: f64, y: f64) {
-        let hit = if self.lane_probe_allowed() {
-            self.lane_at(x, y)
-        } else {
-            None
-        };
-        let Some(hit) = hit else {
-            self.clear_timing_lane_hover();
-            return;
-        };
-        let key = Some((hit.path.clone(), hit.diagram, hit.lane));
-        if self.ui_state.timing.probe.hovered == key {
-            return;
-        }
-        self.ui_state.timing.probe.hovered = key;
-        self.ui_state.timing.probe.line = Some(self.preview_lane(&hit));
-        if self.sync_timing_lane_marks() {
-            self.repaint_timing();
-        }
+        observe_timing_lane_hover(self, x, y)
     }
 
     /// The pointer left the lane or the canvas: no preview, no line.
     pub(crate) fn clear_timing_lane_hover(&mut self) {
-        if self.ui_state.timing.probe.hovered.is_none() {
-            return;
-        }
-        self.ui_state.timing.probe = LaneProbe::default();
-        if self.document_view.net_nav.lane_preview.take().is_some() {
-            self.sync_net_highlight_to_canvases();
-        }
-        if self.sync_timing_lane_marks() {
-            self.repaint_timing();
-        }
+        clear_timing_lane_hover(self)
     }
 
     /// Preview the net of `hit` and the probe line for it.
     fn preview_lane(&mut self, hit: &LaneHit) -> String {
-        let lane = hit.name.clone();
-        let Some(net) = self.lane_net(hit) else {
-            self.preview_net_named(&hit.path, None);
-            let i18n = &self.ui_state.i18n;
-            return i18n.message_plain(ids::TIMING_LANES_PROBE_NONE, &[("lane", Arg::from(lane))]);
-        };
-        let pins = self.preview_net_named(&hit.path, Some(&net));
-        let i18n = &self.ui_state.i18n;
-        let mut args = vec![("lane", Arg::from(lane)), ("net", Arg::from(net))];
-        match pins.filter(|p| !p.pins.is_empty()) {
-            Some(pins) => {
-                args.push(("count", Arg::from(pins.pins.len())));
-                args.push(("pins", Arg::from(pins.pins.join(", "))));
-                i18n.message_plain(ids::TIMING_LANES_PROBE_PINS, &args)
-            }
-            None => i18n.message_plain(ids::TIMING_LANES_PROBE, &args),
-        }
+        preview_lane(self, hit)
     }
 
     /// A click at the sheet point `(x, y)`: on a lane of a selected diagram
     /// it highlights the lane's net and is taken; anywhere else `None`, and
     /// the click selects as it always does.
     pub(crate) fn timing_lane_clicked(&mut self, x: f64, y: f64) -> Option<Task<Message>> {
-        if !self.lane_probe_allowed() {
-            return None;
-        }
-        let hit = self.lane_at(x, y)?;
-        let selected = &self.interaction_state.active_canvas().selected;
-        if !selected.iter().any(|item| item.uuid == hit.diagram) {
-            return None;
-        }
-        Some(match self.lane_net(&hit) {
-            Some(net) => self.highlight_net_named(&hit.path, &net),
-            None => {
-                let line = self.ui_state.i18n.message_plain(
-                    ids::TIMING_LANES_PROBE_NONE,
-                    &[("lane", Arg::from(hit.name))],
-                );
-                crate::diagnostics::log_info(line);
-                Task::none()
-            }
-        })
+        timing_lane_clicked(self, x, y)
     }
 
     /// Light the lanes of the open sheets' diagrams whose net is
     /// highlighted or selected on the sheet in view, and mark the lane
     /// under the pointer. `true` when the marks changed.
     pub(crate) fn sync_timing_lane_marks(&mut self) -> bool {
-        let any = (self.document_state.engines.values())
-            .any(|e| e.document().timing_diagrams().next().is_some());
-        let nets = if any {
-            self.lighting_nets()
-        } else {
-            Vec::new()
-        };
-        let stamp = self.lit_stamp(&nets);
-        let timing = &self.ui_state.timing;
-        let lit = if timing.probe.lit_stamp == Some(stamp) {
-            timing.renders.marks().lit.clone()
-        } else {
-            self.lit_timing_lanes(&nets)
-        };
-        let timing = &mut self.ui_state.timing;
-        timing.probe.lit_stamp = Some(stamp);
-        let marks = LaneMarks {
-            lit,
-            hovered: timing.probe.hovered.clone(),
-        };
-        timing.renders.set_marks(marks)
+        sync_timing_lane_marks(self)
     }
 
     /// A hash of what the lit lanes depend on: the lighting nets, the
     /// sheets' revisions, the closed sheets read and the drawings shown.
     fn lit_stamp(&self, nets: &[(ProjectId, String)]) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let mut hasher = std::hash::DefaultHasher::new();
-        nets.hash(&mut hasher);
-        self.ui_state.timing.renders.revision().hash(&mut hasher);
-        let closed = self.ui_state.timing.closed_nets.revision();
-        closed.hash(&mut hasher);
-        let mut engines: Vec<_> = (self.document_state.engines.iter())
-            .map(|(path, engine)| (path, engine.revision()))
-            .collect();
-        engines.sort();
-        engines.hash(&mut hasher);
-        hasher.finish()
+        lit_stamp(self, nets)
     }
 
     /// The nets that light lanes, each with its project.
     fn lighting_nets(&self) -> Vec<(ProjectId, String)> {
-        let mut nets = Vec::new();
-        if let Some(highlight) = &self.document_view.net_nav.highlight {
-            nets.push((highlight.project, highlight.name.clone()));
-        }
-        let selected = &self.interaction_state.active_canvas().selected;
-        if let Some(path) = self.document_state.active_path.as_deref()
-            && !selected.is_empty()
-            && let Some(project) = self.document_state.document_project(path).map(|p| p.id)
-        {
-            for name in self.net_names_of_selection(path, selected) {
-                nets.push((project, name));
-            }
-        }
-        nets
+        lighting_nets(self)
     }
 
     fn lit_timing_lanes(&self, nets: &[(ProjectId, String)]) -> LitLanes {
-        let mut lit = LitLanes::new();
-        let docs = &self.document_state;
-        let has_diagrams =
-            |e: &signex_engine::Engine| e.document().timing_diagrams().next().is_some();
-        if nets.is_empty() || !docs.engines.values().any(has_diagrams) {
-            return lit;
-        }
-        for (path, engine) in docs.engines.iter().filter(|(_, e)| has_diagrams(e)) {
-            let project = docs.document_project(path).map(|p| p.id);
-            let names: Vec<&str> = nets
-                .iter()
-                .filter(|(p, _)| Some(*p) == project)
-                .map(|(_, name)| name.as_str())
-                .collect();
-            if names.is_empty() {
-                continue;
-            }
-            let scope = self.lane_net_names(path);
-            for diagram in engine.document().timing_diagrams() {
-                let drawn = self.shown_timing_drawing(path, diagram.uuid);
-                let lanes = super::lanes::lanes_of(diagram, drawn);
-                let links = links_of(diagram, &lanes, &scope);
-                let mut on: Vec<u32> = names.iter().flat_map(|n| lanes_on_net(&links, n)).collect();
-                on.sort_unstable();
-                on.dedup();
-                if !on.is_empty() {
-                    let on_sheet = lit.entry(path.clone()).or_default();
-                    on_sheet.insert(diagram.uuid, on);
-                }
-            }
-        }
-        lit
+        lit_timing_lanes(self, nets)
     }
+}
+
+fn lane_at(app: &Signex, x: f64, y: f64) -> Option<LaneHit> {
+    let path = app.document_state.active_path.as_ref()?;
+    let sheet = app.document_state.engines.get(path)?.document();
+    let diagrams: Vec<_> = sheet.timing_diagrams().collect();
+    diagrams.into_iter().rev().find_map(|diagram| {
+        let drawn = app.shown_timing_drawing(path, diagram.uuid)?;
+        let size = (drawn.drawing.width_mm, drawn.drawing.height_mm);
+        let placement = TimingPlacement::of(diagram, size);
+        let (lo, hi) = placement.bounds();
+        if x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] {
+            return None;
+        }
+        let at = placement.from_sheet([x, y])?;
+        let lane = drawn
+            .lanes
+            .iter()
+            .find(|lane| !lane.name.trim().is_empty() && lane.contains(at))?;
+        Some(LaneHit {
+            path: path.clone(),
+            diagram: diagram.uuid,
+            lane: lane.index,
+            name: lane.name.clone(),
+        })
+    })
+}
+
+fn lane_net(app: &Signex, hit: &LaneHit) -> Option<String> {
+    let sheet = app.document_state.engines.get(&hit.path)?.document();
+    let diagram = sheet.timing_diagrams().find(|d| d.uuid == hit.diagram)?;
+    let (_, links) = app.timing_lane_links(&hit.path, diagram);
+    links.into_iter().find(|l| l.lane == hit.lane)?.net
+}
+
+fn lane_probe_allowed(app: &Signex) -> bool {
+    let state = &app.interaction_state;
+    state.current_tool == Tool::Select && state.placement.is_none() && state.editing_text.is_none()
+}
+
+fn observe_timing_lane_hover(app: &mut Signex, x: f64, y: f64) {
+    let hit = if app.lane_probe_allowed() {
+        app.lane_at(x, y)
+    } else {
+        None
+    };
+    let Some(hit) = hit else {
+        app.clear_timing_lane_hover();
+        return;
+    };
+    let key = Some((hit.path.clone(), hit.diagram, hit.lane));
+    if app.ui_state.timing.probe.hovered == key {
+        return;
+    }
+    app.ui_state.timing.probe.hovered = key;
+    app.ui_state.timing.probe.line = Some(app.preview_lane(&hit));
+    if app.sync_timing_lane_marks() {
+        app.repaint_timing();
+    }
+}
+
+fn clear_timing_lane_hover(app: &mut Signex) {
+    if app.ui_state.timing.probe.hovered.is_none() {
+        return;
+    }
+    app.ui_state.timing.probe = LaneProbe::default();
+    if app.document_view.net_nav.lane_preview.take().is_some() {
+        app.sync_net_highlight_to_canvases();
+    }
+    if app.sync_timing_lane_marks() {
+        app.repaint_timing();
+    }
+}
+
+fn preview_lane(app: &mut Signex, hit: &LaneHit) -> String {
+    let lane = hit.name.clone();
+    let Some(net) = app.lane_net(hit) else {
+        app.preview_net_named(&hit.path, None);
+        let i18n = &app.ui_state.i18n;
+        return i18n.message_plain(ids::TIMING_LANES_PROBE_NONE, &[("lane", Arg::from(lane))]);
+    };
+    let pins = app.preview_net_named(&hit.path, Some(&net));
+    let i18n = &app.ui_state.i18n;
+    let mut args = vec![("lane", Arg::from(lane)), ("net", Arg::from(net))];
+    match pins.filter(|p| !p.pins.is_empty()) {
+        Some(pins) => {
+            args.push(("count", Arg::from(pins.pins.len())));
+            args.push(("pins", Arg::from(pins.pins.join(", "))));
+            i18n.message_plain(ids::TIMING_LANES_PROBE_PINS, &args)
+        }
+        None => i18n.message_plain(ids::TIMING_LANES_PROBE, &args),
+    }
+}
+
+fn timing_lane_clicked(app: &mut Signex, x: f64, y: f64) -> Option<Task<Message>> {
+    if !app.lane_probe_allowed() {
+        return None;
+    }
+    let hit = app.lane_at(x, y)?;
+    let selected = &app.interaction_state.active_canvas().selected;
+    if !selected.iter().any(|item| item.uuid == hit.diagram) {
+        return None;
+    }
+    Some(match app.lane_net(&hit) {
+        Some(net) => app.highlight_net_named(&hit.path, &net),
+        None => {
+            let line = app.ui_state.i18n.message_plain(
+                ids::TIMING_LANES_PROBE_NONE,
+                &[("lane", Arg::from(hit.name))],
+            );
+            crate::diagnostics::log_info(line);
+            Task::none()
+        }
+    })
+}
+
+fn sync_timing_lane_marks(app: &mut Signex) -> bool {
+    let any = (app.document_state.engines.values())
+        .any(|e| e.document().timing_diagrams().next().is_some());
+    let nets = if any { app.lighting_nets() } else { Vec::new() };
+    let stamp = app.lit_stamp(&nets);
+    let timing = &app.ui_state.timing;
+    let lit = if timing.probe.lit_stamp == Some(stamp) {
+        timing.renders.marks().lit.clone()
+    } else {
+        app.lit_timing_lanes(&nets)
+    };
+    let timing = &mut app.ui_state.timing;
+    timing.probe.lit_stamp = Some(stamp);
+    let marks = LaneMarks {
+        lit,
+        hovered: timing.probe.hovered.clone(),
+    };
+    timing.renders.set_marks(marks)
+}
+
+fn lit_stamp(app: &Signex, nets: &[(ProjectId, String)]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    nets.hash(&mut hasher);
+    app.ui_state.timing.renders.revision().hash(&mut hasher);
+    let closed = app.ui_state.timing.closed_nets.revision();
+    closed.hash(&mut hasher);
+    let mut engines: Vec<_> = (app.document_state.engines.iter())
+        .map(|(path, engine)| (path, engine.revision()))
+        .collect();
+    engines.sort();
+    engines.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn lighting_nets(app: &Signex) -> Vec<(ProjectId, String)> {
+    let mut nets = Vec::new();
+    if let Some(highlight) = &app.document_view.net_nav.highlight {
+        nets.push((highlight.project, highlight.name.clone()));
+    }
+    let selected = &app.interaction_state.active_canvas().selected;
+    if let Some(path) = app.document_state.active_path.as_deref()
+        && !selected.is_empty()
+        && let Some(project) = app.document_state.document_project(path).map(|p| p.id)
+    {
+        for name in app.net_names_of_selection(path, selected) {
+            nets.push((project, name));
+        }
+    }
+    nets
+}
+
+fn lit_timing_lanes(app: &Signex, nets: &[(ProjectId, String)]) -> LitLanes {
+    let mut lit = LitLanes::new();
+    let docs = &app.document_state;
+    let has_diagrams = |e: &signex_engine::Engine| e.document().timing_diagrams().next().is_some();
+    if nets.is_empty() || !docs.engines.values().any(has_diagrams) {
+        return lit;
+    }
+    for (path, engine) in docs.engines.iter().filter(|(_, e)| has_diagrams(e)) {
+        let project = docs.document_project(path).map(|p| p.id);
+        let names: Vec<&str> = nets
+            .iter()
+            .filter(|(p, _)| Some(*p) == project)
+            .map(|(_, name)| name.as_str())
+            .collect();
+        if names.is_empty() {
+            continue;
+        }
+        let scope = app.lane_net_names(path);
+        for diagram in engine.document().timing_diagrams() {
+            let drawn = app.shown_timing_drawing(path, diagram.uuid);
+            let lanes = super::lanes::lanes_of(diagram, drawn);
+            let links = links_of(diagram, &lanes, &scope);
+            let mut on: Vec<u32> = names.iter().flat_map(|n| lanes_on_net(&links, n)).collect();
+            on.sort_unstable();
+            on.dedup();
+            if !on.is_empty() {
+                let on_sheet = lit.entry(path.clone()).or_default();
+                on_sheet.insert(diagram.uuid, on);
+            }
+        }
+    }
+    lit
 }
 
 #[cfg(test)]
