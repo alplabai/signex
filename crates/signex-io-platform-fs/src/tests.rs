@@ -1,0 +1,363 @@
+//! The confined read and write on every platform, with nothing swapped, and
+//! the outcome each gives. The scenarios shared with the app's frozen copy
+//! are in `tests/scenarios/confine.rs`.
+
+use std::path::Path;
+
+use super::{ConfineError, Landing, Links, Root, keeps_file_ids, reparse_is_a_link};
+
+/// Nothing is at `path`, a link there counted as something: one
+/// `symlink_metadata`, which neither follows a link nor hides an error
+/// other than not-found.
+pub(crate) fn absent(path: &Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => false,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+        Err(error) => panic!("{} could not be checked: {error}", path.display()),
+    }
+}
+
+/// The names in `folder`, in the order the folder lists them.
+pub(crate) fn names_in(folder: &Path) -> Vec<std::ffi::OsString> {
+    std::fs::read_dir(folder)
+        .and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|entry| entry.file_name()))
+                .collect::<std::io::Result<_>>()
+        })
+        .expect("the folder lists")
+}
+
+fn root(dir: &tempfile::TempDir) -> Root {
+    Root::open(dir.path()).expect("the root opens")
+}
+
+#[test]
+fn a_missing_file_is_not_found_and_a_missing_folder_is_a_missing_parent() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let root = root(&dir);
+
+    let read = root.read(&dir.path().join("gone.snxsch"), 1024);
+    let write = root.write(
+        &dir.path().join("gone/a.snxsch"),
+        b"x",
+        Landing::Replace,
+        Links::FollowInside,
+    );
+
+    assert!(matches!(read, Err(ConfineError::NotFound)), "{read:?}");
+    assert!(
+        matches!(write, Err(ref e) if matches!(e.cause, ConfineError::MissingParentDir)),
+        "{write:?}"
+    );
+    assert!(absent(&dir.path().join("gone")), "no folder made");
+}
+
+#[test]
+fn a_place_outside_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let outside = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(outside.path().join("secret.txt"), "secret").expect("the file is written");
+    let root = root(&dir);
+
+    let read = root.read(&outside.path().join("secret.txt"), 1024);
+    let write = root.write(
+        &outside.path().join("x.txt"),
+        b"x",
+        Landing::Replace,
+        Links::FollowInside,
+    );
+
+    assert!(matches!(read, Err(ConfineError::Outside)), "{read:?}");
+    assert!(
+        matches!(write, Err(ref e) if matches!(e.cause, ConfineError::Outside)),
+        "{write:?}"
+    );
+    assert!(absent(&outside.path().join("x.txt")));
+}
+
+#[test]
+fn a_read_over_the_cap_is_too_large() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let file = dir.path().join("a.bin");
+    std::fs::write(&file, [7_u8; 10]).expect("the file is written");
+    let root = root(&dir);
+
+    assert_eq!(root.read(&file, 10).expect("fits"), vec![7; 10]);
+    assert!(matches!(
+        root.read(&file, 9),
+        Err(ConfineError::TooLarge { max_bytes: 9 })
+    ));
+}
+
+#[test]
+fn a_folder_at_the_name_is_not_a_file() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    std::fs::create_dir(dir.path().join("a.snxsch")).expect("the folder is made");
+    let root = root(&dir);
+
+    let write = root.write(
+        &dir.path().join("a.snxsch"),
+        b"x",
+        Landing::Replace,
+        Links::FollowInside,
+    );
+
+    assert!(
+        matches!(write, Err(ref e) if matches!(e.cause, ConfineError::NotAFile)),
+        "{write:?}"
+    );
+}
+
+#[test]
+fn a_read_only_file_is_refused_as_read_only() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let file = dir.path().join("a.snxsch");
+    std::fs::write(&file, "kept").expect("the file is written");
+    let mut permissions = std::fs::metadata(&file)
+        .expect("the file stats")
+        .permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&file, permissions).expect("the mode is set");
+    let root = root(&dir);
+
+    let write = root.write(&file, b"x", Landing::Replace, Links::FollowInside);
+
+    assert!(
+        matches!(write, Err(ref e) if matches!(e.cause, ConfineError::ReadOnly(_))),
+        "{write:?}"
+    );
+    assert_eq!(std::fs::read(&file).expect("the file reads"), b"kept");
+}
+
+#[test]
+fn a_new_write_lands_once_and_leaves_no_temporary_file() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let target = dir.path().join("out.pdf");
+    let root = root(&dir);
+
+    root.write(&target, b"first", Landing::New, Links::Refuse)
+        .expect("written");
+    let again = root.write(&target, b"second", Landing::New, Links::Refuse);
+
+    assert!(
+        matches!(again, Err(ref e) if matches!(e.cause, ConfineError::AlreadyExists)),
+        "{again:?}"
+    );
+    assert_eq!(std::fs::read(&target).expect("the file reads"), b"first");
+    let names = names_in(dir.path());
+    assert_eq!(names, ["out.pdf"], "no temporary file left");
+}
+
+/// #3443 review: only a name-surrogate reparse point is a link, so a
+/// `OneDrive` placeholder or a deduplicated file is read.
+#[test]
+fn only_a_name_surrogate_reparse_point_is_a_link() {
+    const SYMLINK: u32 = 0xA000_000C;
+    const MOUNT_POINT: u32 = 0xA000_0003;
+    const CLOUD_6: u32 = 0x9000_601A;
+    const DEDUP: u32 = 0x8000_0013;
+    const REPARSE_POINT: u32 = 0x400;
+    assert!(reparse_is_a_link(REPARSE_POINT, SYMLINK));
+    assert!(reparse_is_a_link(REPARSE_POINT, MOUNT_POINT));
+    assert!(!reparse_is_a_link(REPARSE_POINT, CLOUD_6));
+    assert!(!reparse_is_a_link(REPARSE_POINT, DEDUP));
+    // Not a reparse point: the tag is not looked at.
+    assert!(!reparse_is_a_link(0x20, SYMLINK));
+}
+
+/// A Windows root binds only where its file id names it for good: a volume
+/// that opens files by id (NTFS, `ReFS`) and a real id. FAT and exFAT do not
+/// say so, and a zero or invalid id never binds (decided 2026-12-17, Hakan:
+/// a root is identified by volume serial and 128-bit file id).
+#[test]
+fn only_a_volume_with_stable_file_ids_binds_a_root() {
+    /// `FILE_SUPPORTS_OPEN_BY_FILE_ID`.
+    const OPEN_BY_FILE_ID: u32 = 0x0100_0000;
+    /// What NTFS reports besides it (case-preserving, ACLs, hard links).
+    const NTFS_REST: u32 = 0x0040_0000 | 0x8 | 0x2;
+    let id = [7_u8; 16];
+    assert!(keeps_file_ids(OPEN_BY_FILE_ID | NTFS_REST, &id));
+    assert!(!keeps_file_ids(NTFS_REST, &id), "FAT, exFAT");
+    assert!(!keeps_file_ids(OPEN_BY_FILE_ID, &[0; 16]));
+    assert!(!keeps_file_ids(OPEN_BY_FILE_ID, &[0xFF; 16]));
+}
+
+#[test]
+fn a_head_read_cuts_a_longer_file_and_keeps_a_shorter_one() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let file = dir.path().join("a.log");
+    std::fs::write(&file, b"0123456789").expect("the file is written");
+    let root = root(&dir);
+
+    assert_eq!(root.read_head(&file, 4).expect("read"), b"0123");
+    assert_eq!(root.read_head(&file, 64).expect("read"), b"0123456789");
+    let outside = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(outside.path().join("b.log"), b"x").expect("the file is written");
+    let refused = root.read_head(&outside.path().join("b.log"), 4);
+    assert!(matches!(refused, Err(ConfineError::Outside)), "{refused:?}");
+}
+
+#[test]
+fn folders_are_made_beneath_the_root_and_kept_when_there() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let deep = dir.path().join("a/b/c");
+    let root = root(&dir);
+
+    root.create_folders(&deep).expect("made");
+    root.create_folders(&deep).expect("kept");
+    root.write(&deep.join("x.snxsch"), b"x", Landing::New, Links::Refuse)
+        .expect("written into the new folder");
+
+    assert!(std::fs::metadata(&deep).expect("the folder stats").is_dir());
+}
+
+#[test]
+fn folders_outside_the_root_or_past_a_parent_name_are_not_made() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let outside = tempfile::tempdir().expect("a temp folder");
+    let root = root(&dir);
+
+    let out = root.create_folders(&outside.path().join("made"));
+    let up = root.create_folders(&dir.path().join("new/../../escape"));
+
+    assert!(matches!(out, Err(ConfineError::Outside)), "{out:?}");
+    assert!(matches!(up, Err(ConfineError::UnsupportedName)), "{up:?}");
+    assert!(absent(&outside.path().join("made")));
+    assert!(absent(&dir.path().join("new")));
+}
+
+#[test]
+fn a_file_in_the_way_of_a_folder_is_not_a_folder() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(dir.path().join("a"), b"x").expect("the file is written");
+    let root = root(&dir);
+
+    let made = root.create_folders(&dir.path().join("a/b"));
+
+    assert!(made.is_err(), "{made:?}");
+    assert_eq!(std::fs::read(dir.path().join("a")).expect("reads"), b"x");
+}
+
+#[test]
+fn a_sub_root_is_the_folder_inside_and_confines_to_it() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let kept = dir.path().join("kept");
+    std::fs::create_dir(&kept).expect("the folder is made");
+    std::fs::write(dir.path().join("beside.snxsch"), b"beside").expect("the file is written");
+    let root = root(&dir);
+
+    let sub = root.sub_root(&kept).expect("opened");
+
+    assert!(sub.is_same_folder(&Root::open(&kept).expect("the root opens")));
+    assert!(!sub.is_same_folder(&root));
+    sub.write(&kept.join("a.snxsch"), b"x", Landing::New, Links::Refuse)
+        .expect("written inside");
+    let beside = sub.read(&dir.path().join("beside.snxsch"), 64);
+    assert!(matches!(beside, Err(ConfineError::Outside)), "{beside:?}");
+}
+
+#[test]
+fn a_sub_root_outside_or_missing_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let outside = tempfile::tempdir().expect("a temp folder");
+    let root = root(&dir);
+
+    let out = root.sub_root(outside.path()).map(drop);
+    let gone = root.sub_root(&dir.path().join("gone")).map(drop);
+
+    assert!(matches!(out, Err(ConfineError::Outside)), "{out:?}");
+    assert!(
+        matches!(gone, Err(ConfineError::MissingParentDir)),
+        "{gone:?}"
+    );
+}
+
+/// The same folder renamed is still the same folder; another folder made
+/// at its old path is not.
+#[test]
+fn a_renamed_folder_is_the_same_folder_and_a_new_one_at_its_path_is_not() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let (old, new) = (base.path().join("old"), base.path().join("new"));
+    std::fs::create_dir(&old).expect("the folder is made");
+    let bound = Root::open(&old).expect("the root opens");
+
+    std::fs::rename(&old, &new).expect("the rename succeeds");
+    std::fs::create_dir(&old).expect("the folder is made");
+
+    assert!(bound.is_same_folder(&Root::open(&new).expect("the root opens")));
+    assert!(!bound.is_same_folder(&Root::open(&old).expect("the root opens")));
+}
+
+#[test]
+fn an_append_creates_the_file_and_adds_to_it() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let journal = dir.path().join("journal.jsonl");
+    let root = root(&dir);
+
+    root.append(&journal, b"one\n").expect("appended");
+    root.append(&journal, b"two\n").expect("appended");
+
+    assert_eq!(std::fs::read(&journal).expect("reads"), b"one\ntwo\n");
+}
+
+#[test]
+fn an_append_outside_or_into_a_missing_folder_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let outside = tempfile::tempdir().expect("a temp folder");
+    let root = root(&dir);
+
+    let out = root.append(&outside.path().join("j.jsonl"), b"x");
+    let gone = root.append(&dir.path().join("gone/j.jsonl"), b"x");
+    std::fs::create_dir(dir.path().join("d.jsonl")).expect("the folder is made");
+    let folder = root.append(&dir.path().join("d.jsonl"), b"x");
+
+    assert!(matches!(out, Err(ConfineError::Outside)), "{out:?}");
+    assert!(
+        matches!(gone, Err(ConfineError::MissingParentDir)),
+        "{gone:?}"
+    );
+    assert!(matches!(folder, Err(ConfineError::NotAFile)), "{folder:?}");
+    assert!(absent(&outside.path().join("j.jsonl")));
+}
+
+#[test]
+fn a_rename_inside_moves_the_file_and_replaces_one_there() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    std::fs::create_dir(dir.path().join("old")).expect("the folder is made");
+    let (from, to) = (dir.path().join("j.jsonl"), dir.path().join("old/j.1.jsonl"));
+    std::fs::write(&from, b"new").expect("the file is written");
+    std::fs::write(&to, b"older").expect("the file is written");
+    let root = root(&dir);
+
+    root.rename(&from, &to).expect("renamed");
+
+    assert!(absent(&from));
+    assert_eq!(std::fs::read(&to).expect("reads"), b"new");
+}
+
+#[test]
+fn a_rename_out_of_the_root_or_of_nothing_is_refused() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let outside = tempfile::tempdir().expect("a temp folder");
+    let from = dir.path().join("j.jsonl");
+    std::fs::write(&from, b"kept").expect("the file is written");
+    let root = root(&dir);
+
+    let out = root
+        .rename(&from, &outside.path().join("j.jsonl"))
+        .map(drop);
+    let nothing = root
+        .rename(&dir.path().join("gone.jsonl"), &dir.path().join("x"))
+        .map(drop);
+    let into = root.rename(&outside.path().join("x"), &from).map(drop);
+
+    assert!(matches!(out, Err(ConfineError::Outside)), "{out:?}");
+    assert!(
+        matches!(nothing, Err(ConfineError::NotFound)),
+        "{nothing:?}"
+    );
+    assert!(matches!(into, Err(ConfineError::Outside)), "{into:?}");
+    assert_eq!(std::fs::read(&from).expect("reads"), b"kept");
+    assert!(absent(&outside.path().join("j.jsonl")));
+}

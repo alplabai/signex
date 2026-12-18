@@ -1,0 +1,37 @@
+[package]
+name = "signex-io-platform-fs"
+description = "Signex IO building block: the handle-based confined file access adapters share (ADR-0006, io-block)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_io_platform_fs"
+path = "src/lib.rs"
+
+# An io-block crate depends on no workspace crate (scripts/check_arch_guard.sh
+# rule 8): only the platform calls below.
+[target.'cfg(unix)'.dependencies]
+# openat, fstatat, renameat, linkat, unlinkat: the calls relative to a held
+# folder handle.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# The handle queries (final path, attributes, reparse tag) and a replaced
+# file's DACL; same version as signex-app.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "io-block"
