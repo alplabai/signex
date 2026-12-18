@@ -124,9 +124,9 @@ pub(crate) fn volume_of(final_path: &str) -> Option<&str> {
 /// Whether `name` is a plain Windows file name, one the `\\?\` namespace
 /// does not take for something else: no stream (`:`), no character Windows
 /// reserves (`<>"|?*`, controls), no trailing dot or space, and no device
-/// (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, the
-/// superscript-digit forms too), whatever the case and with or without an
-/// extension.
+/// (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM0`-`COM9`,
+/// `LPT0`-`LPT9`, the superscript-digit forms too), whatever the case and
+/// with or without an extension.
 #[cfg(any(windows, test))]
 pub(crate) fn is_plain_windows_name(name: &str) -> bool {
     const RESERVED: &[char] = &[':', '<', '>', '"', '|', '?', '*'];
@@ -148,9 +148,13 @@ pub(crate) fn is_plain_windows_name(name: &str) -> bool {
         stem.strip_prefix(prefix).is_some_and(|rest| {
             matches!(
                 rest,
-                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
             )
         })
     };
-    !(matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered("COM") || numbered("LPT"))
+    let device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    );
+    !(device || numbered("COM") || numbered("LPT"))
 }
