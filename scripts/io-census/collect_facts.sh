@@ -24,8 +24,8 @@
 #                  Any doubt (another OS, a missing run, @global moved, no
 #                  keys) means a full run; never a match by name.
 # IO_CENSUS_ROOT=<dir> lints another tree.
-# IO_CENSUS_SHELL_OWN=<file> takes the names under another tree's shell-own
-# list: a --no-growth base's facts need the head's list (#3999).
+# IO_CENSUS_SHELL_OWN=<file> adds the names under another tree's shell-own
+# list to this tree's: a --no-growth base's facts need the head's list (#3999).
 # Needs cargo-dylint and dylint-link (`cargo install cargo-dylint dylint-link`).
 set -euo pipefail
 
@@ -70,6 +70,11 @@ trap 'rm -rf "$tmp"' EXIT
 
 # ---- the names: this tree's IO functions.
 IO_CENSUS_ROOT="$ROOT" bash "$CENSUS" --io-names > "$tmp/names" || die "the census could not list the IO functions (output above)."
+# Under another list, the tree's own list's names too: the --no-growth
+# notice counts the base under both (#3999).
+if [[ -n "${IO_CENSUS_SHELL_OWN:-}" ]]; then
+  IO_CENSUS_ROOT="$ROOT" IO_CENSUS_SHELL_OWN="" bash "$CENSUS" --io-names >> "$tmp/names" || die "the census could not list the IO functions (output above)."
+fi
 sort -u "$tmp/names" -o "$tmp/names"
 # The lint reads the catalogue path from dylint.toml, relative to the tree.
 # Written only when it changed: cargo re-runs the lint on every crate when
