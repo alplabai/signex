@@ -18,6 +18,7 @@ use super::board_work::{self, BoardWork};
 use super::plan::Job;
 use crate::board::LoadedBoard;
 use crate::files::ProjectFiles;
+use crate::gaps::{BomGaps, page_gaps};
 use crate::library_columns::{LibraryColumns, read_library_columns};
 use crate::outcome::Outcome;
 use crate::pdf::{drawing_notes, job_print_options};
@@ -60,13 +61,53 @@ pub(super) struct Made {
     pub(super) bytes: Vec<u8>,
 }
 
-/// The work of the run, what its scope warned about, and what the BOM checks
-/// found (the input of Validate).
+/// The work of the run, what its scope warned about, what the BOM checks
+/// found (the input of Validate), and what each output leaves out.
 pub(super) struct Built {
     pub(super) work: Vec<Work>,
     pub(super) warnings: Vec<String>,
     pub(super) bom_errors: usize,
     pub(super) bom_warnings: usize,
+    /// Each gap of an output, led by its name (`gaps.rs`, #4014).
+    pub(super) gaps: Vec<String>,
+}
+
+/// What an output of `kind` leaves out of the design, computed as the direct
+/// command of that kind computes it. Every kind is named, so a new one does
+/// not build until it is classified.
+fn output_gaps(scope: &Scope, kind: OutputKind) -> Vec<&'static str> {
+    match kind {
+        OutputKind::SchematicPdf | OutputKind::SchematicPng => page_gaps(&scope.sheets),
+        // The job's BOM writes no computed column, so no cell can fail.
+        OutputKind::Bom => BomGaps::of_scope(&scope.sheets, &scope.issues, &scope.ctx).names(),
+        // A netlist with a hole is refused instead (`netlist`).
+        OutputKind::Netlist => Vec::new(),
+        // Made from the saved board, not the sheets; `plan::refuse_unsupported`
+        // took the STEP model and the assembly PDF.
+        OutputKind::Gerber
+        | OutputKind::NcDrill
+        | OutputKind::PickAndPlace
+        | OutputKind::TestPoints
+        | OutputKind::Ipc2581
+        | OutputKind::Odb
+        | OutputKind::Step
+        | OutputKind::AssemblyPdf => Vec::new(),
+    }
+}
+
+/// Each enabled output of a kind this build does not know: said on
+/// standard error with its name and kind, and a gap of the run (#4014).
+fn unknown_kind_gaps(job: &Job, notes: &mut Vec<String>, gaps: &mut Vec<String>) {
+    for skipped in &job.skipped_kinds {
+        notes.push(format!(
+            "Export Job: output '{}' is of kind '{}', which this Signex does not write; it was left out",
+            skipped.name, skipped.kind
+        ));
+        gaps.push(format!(
+            "{}: kind '{}' is not written by this Signex",
+            skipped.name, skipped.kind
+        ));
+    }
 }
 
 /// Build the work of every planned output from `scope` and the project's
@@ -84,6 +125,7 @@ pub(super) fn build(
         warnings: scope.issues.messages(),
         bom_errors: 0,
         bom_warnings: 0,
+        gaps: Vec::new(),
     };
     let outputs = &job.run.plan.outputs;
     // The libraries are read once, for every BOM of the run.
@@ -116,10 +158,16 @@ pub(super) fn build(
             Ok((work, notes_of_output)) => {
                 notes.extend(notes_of_output);
                 built.work.push(work);
+                built.gaps.extend(
+                    output_gaps(scope, output.kind)
+                        .into_iter()
+                        .map(|gap| format!("{}: {gap}", output.name)),
+                );
             }
             Err(reason) => return Err(refused(notes.clone(), reason)),
         }
     }
+    unknown_kind_gaps(job, notes, &mut built.gaps);
     Ok(built)
 }
 

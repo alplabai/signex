@@ -10,8 +10,13 @@ use crate::exit::ExitStatus;
 use crate::outcome::Outcome;
 
 /// The finished run: the report on standard output, `notes` on standard
-/// error, exit 0.
-pub(super) fn finished(format: OutjobFormat, report: &JobReport, notes: Vec<String>) -> Outcome {
+/// error, exit `status` (0, or 1 for an incomplete output).
+pub(super) fn finished(
+    format: OutjobFormat,
+    report: &JobReport,
+    status: ExitStatus,
+    notes: Vec<String>,
+) -> Outcome {
     let stdout = match format {
         OutjobFormat::Json => match serde_json::to_vec_pretty(report) {
             Ok(mut bytes) => {
@@ -23,7 +28,7 @@ pub(super) fn finished(format: OutjobFormat, report: &JobReport, notes: Vec<Stri
         OutjobFormat::Text => text(report).into_bytes(),
     };
     Outcome {
-        status: ExitStatus::Clean,
+        status,
         stdout,
         stderr: notes,
     }
