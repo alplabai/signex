@@ -327,13 +327,20 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
                 return app.update(overlay_msg);
             }
             // A full-window extension surface hides the panels and the
-            // documents, so Esc leaves it before reaching them (#3070).
+            // documents, so Esc leaves it before reaching them (#3070),
+            // unless the surface takes the Esc itself (#4039).
             if app.ui_state.full_window.is_some() {
-                return app
-                    .update(crate::extension::points::FullWindowSurfaceKind::leave_message());
+                let leave = crate::extension::points::FullWindowSurfaceKind::leave_message;
+                let answer = app.full_window_escape().unwrap_or_else(leave);
+                return app.update(answer);
             }
             if let Some(dismiss) = app.panel_menu_escape() {
                 return app.update(dismiss);
+            }
+            // A shown extension panel's own menu closes before the tool
+            // reset (#4039).
+            if let Some(answer) = app.extension_panel_escape() {
+                return app.update(answer);
             }
             app.escape_editor_or_tool_reset(window)
         }

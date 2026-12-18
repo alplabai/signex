@@ -12,6 +12,7 @@ mod context;
 mod context_read;
 mod dispatch;
 mod documents;
+mod escape;
 mod graphite;
 mod host;
 mod id;
@@ -130,6 +131,8 @@ pub trait Extension: Send + 'static {
 mod command_tests;
 #[cfg(test)]
 mod context_tests;
+#[cfg(test)]
+mod escape_tests;
 #[cfg(test)]
 mod listing_tests;
 #[cfg(test)]

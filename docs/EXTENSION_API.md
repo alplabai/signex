@@ -314,6 +314,7 @@ that is the surface's state:
 | `view(&self, cx: ViewContext) -> Element<ExtensionMsg>` | While the surface is on screen. Pure: no IO, no mutation. | none, required |
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each message addressed to the surface's key. | does nothing |
 | `is_hidden(&self, cx: ViewContext) -> bool` | A Start-screen section only, each time the Start screen is drawn (#3890). Pure, like `view`. | `false`, shown |
+| `escape(&self, cx: ViewContext) -> Option<ExtensionMsg>` | A full-window surface on screen or a shown dock panel, on Esc (#4039; see "Esc in a surface"). Pure, like `view`. | `None`, the Esc goes on |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
 and the active context (`cx.context`, see "The active context"). A message the
@@ -350,6 +351,32 @@ feature (#3945): an empty active context, no New Project draft and no open
 documents. Like `RequestSurface::window_for_tests`, it is for tests, not
 part of the extension contract. `crates/signex-app/tests/extension_view_context.rs`
 draws a page this way.
+
+#### Esc in a surface {#surface-escape}
+
+`ExtensionView::escape` lets a surface close something of its own on Esc,
+an open menu or a picker, before the host acts on the key (#4039). The host
+asks it once per press, and at most one surface answers. In the main window
+Esc goes, in this order:
+
+1. The host's own popups: a title bar item's popover, a dialog, a menu, as
+   before.
+2. The full-window surface on screen, if any: `Some(message)` sends that
+   message instead of leaving the surface; `None` goes on.
+3. With a surface on screen, the leave. With none, the extension panels on
+   screen (see `cx.panel_shown`), in install order and then in the order
+   each extension added them, after the host's panel menus: the first
+   `Some(message)` takes the Esc, so the canvas tool reset does not run.
+   A panel not on screen, docked behind another tab or under a full-window
+   surface, is not asked.
+4. The canvas tool reset.
+
+The message is routed as one the view sent: make it with
+`ExtensionMsg::for_view(owner, key, payload)` to reach the surface's own
+`update`. A task that `update` returns passes the same guard as any other
+(see "What `update` may not send"). Return `None` while nothing of the
+surface's own is open, or the Esc never leaves the surface and never resets
+the tool. A Start-screen section is not asked.
 
 ### Dock panels
 
@@ -860,7 +887,9 @@ key space with the extension's panels and Start-screen sections.
   `FullWindowSurfaceKind::leave_message()` leave it and restore that
   snapshot, so the dock, its sizes, the split, the tab order and the
   document in front are as they were. A dialog or menu open over it takes
-  the Esc first. The command is enabled only while a surface is on screen.
+  the Esc first, and then the surface's own `escape` answer, if it gives
+  one (see "Esc in a surface"). The command is enabled only while a surface
+  is on screen.
 - The documents behind a surface are hidden, so a key typed in the main
   window does not reach them: only global shortcuts resolve there, and one
   whose command changes a document (Delete, Undo, Paste and the like) does
@@ -1559,6 +1588,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   bar item and its popover read the page the main window shows
   (`ViewContext::page`, `extension::Page` with `Home` and `Editor`; #4039,
   see "Views: panels and sections"). Every other view reads `Page::Editor`.
+- Added within version 1 (an addition, so the version stays 1):
+  `ExtensionView::escape`, `None` by default, which keeps Esc as before
+  (#4039; see "Esc in a surface").
 
 ## Implementation notes (version 1 defaults)
 
