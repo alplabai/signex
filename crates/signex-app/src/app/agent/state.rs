@@ -192,13 +192,16 @@ impl AgentState {
         }
     }
 
-    /// [`Self::new`] with the person's permission mode per project, as
-    /// `prefs.json` keeps them (#2274).
-    pub(crate) fn with_permission_modes(
-        modes: std::collections::BTreeMap<PathBuf, crate::keymap::permission::AgentPermissionMode>,
-    ) -> Self {
+    /// [`Self::new`] with the person's permission mode per project (#2274)
+    /// and the projects they granted `network-read` (#3686), as `prefs.json`
+    /// keeps them.
+    pub(crate) fn with_person_grants(prefs: Option<&serde_json::Value>) -> Self {
+        let mut permission = super::permission::PermissionState::with_project_modes(
+            crate::fonts::read_agent_modes_from(prefs),
+        );
+        permission.network_read = crate::fonts::read_agent_network_read_from(prefs);
         Self {
-            permission: super::permission::PermissionState::with_project_modes(modes),
+            permission,
             ..Self::new()
         }
     }

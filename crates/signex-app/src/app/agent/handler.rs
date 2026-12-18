@@ -758,8 +758,14 @@ impl Signex {
         if let Some(why) = allow::refusal(&command) {
             return (refused(why), none());
         }
+        // `network-read` is the person's grant on the named project; the
+        // request's grants only narrow it (#3686).
+        let person_grants = || {
+            self.project_named_by(&request.operands)
+                .is_some_and(|project| self.agent.permission.grants_network_read(&project))
+        };
         if let Some(why) = crate::command::catalog::metadata_for(&command)
-            .and_then(|meta| allow::network_refusal(meta, &request.grants))
+            .and_then(|meta| allow::network_refusal(meta, person_grants, &request.grants))
         {
             return (refused(why), none());
         }

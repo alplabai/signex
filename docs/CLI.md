@@ -1804,11 +1804,12 @@ Live ERC (#1288) re-checks the nets an edit changes in a window
 ([ERC_RULES.md](ERC_RULES.md), "Live ERC"); a headless run never runs it and
 checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, off by default since #3493) on or off: `enabled` sets it, and without it
-the command flips it, as its palette row does. It needs no capability beyond
-`read`; a headless run writes the preference under its own config root,
-never the user's (see "No code execution, no network" below). It names no
-document, so the agent channel refuses it: a
-person's preference is theirs. The answer is the preference after the call
+the command flips it, as its palette row does. Its group is `read`, but it
+writes the person's own config, so a run needs `save` for it as for any write
+(`--save`, or `--mode auto-edit --allow save`; #3686, "Capabilities" below);
+a headless run writes the preference under its own config root, never the
+user's (see "No code execution, no network" below). The agent channel
+refuses it: a person's preference is theirs. The answer is the preference after the call
 and whether the call changed it:
 
 ```bash
@@ -4359,7 +4360,15 @@ is enforced before the app sees a command.
   command names the one it needs. `edit` is any command the catalog marks
   `mutates_doc`; the writers and exporters are pinned by a test. `delete` has
   no command yet: it exists so the first file-removing command cannot run
-  unnamed. `run-cells` is `run_notebook_cells`, which runs
+  unnamed. A row that writes the person's own config (the catalog's
+  `writes_user_config` flag, #3686: `delete_layer_set`,
+  `set_layer_tab_names`, `toggle_live_erc`, `project_save_checklist_template`,
+  `reset_workspace_layout` and the `apply_layout_*` rows) keeps its group,
+  yet a run outside the agent channel (headless, `--attach`, a script) also
+  needs `save` for it, as for any write: under `--allow read` or `--mode
+  plan` it is refused with a reason that names the person's config, and it
+  runs with `--save` or `--mode auto-edit --allow save`. The window-only ones
+  are refused as window only first. The agent channel never takes them. `run-cells` is `run_notebook_cells`, which runs
   the Design Notebook's Python cells (#2977): no run holds it unless it names
   it. `notebook export-pdf` runs no cell unless the run also holds
   `run-cells` (`--allow run-cells`), and then only cells the person allowed
@@ -4380,7 +4389,8 @@ is enforced before the app sees a command.
   that do (`open_library_browser`, `open_datasheet`) are refused as window
   only and keep `read` in `commands --json`. An attached run sends the grant,
   and the agent socket refuses such a command when the request's `grants`
-  lack `network-read` (`docs/AGENT_SOCKET.md`). An `apply_edits` list never
+  lack `network-read` or the person has not granted it on the project
+  (#3686; the grant only narrows the person's, `docs/AGENT_SOCKET.md`). An `apply_edits` list never
   carries such a command: it runs as its own request with the grant. The
   row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on
   a database-mode library write over HTTP to its server (#3425), so they
