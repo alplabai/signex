@@ -56,11 +56,11 @@ fn handle_active_bar_action(
             app.update(Message::Library(crate::library::LibraryMessage::OpenPicker))
         }
         ActiveBarAction::PlaceTextString => {
-            // Single-point text. Altium semantics = point glyphs.
+            // Single-point text: the glyphs sit at one point.
             app.update(Message::Tool(ToolMessage::SelectTool(Tool::Text)))
         }
         ActiveBarAction::PlaceNote | ActiveBarAction::PlaceTextFrame => {
-            // Altium: Text Frame = drag-rect bounded text (wraps),
+            // Text Frame = drag-rect bounded text (wraps),
             // Note = Text Frame with a default fill / border.
             // Standard stores these as `(text_box ...)` (Graphic::TextBox),
             // which is parsed/written today but not yet rendered or
