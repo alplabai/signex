@@ -22,6 +22,7 @@ pub mod points;
 mod prefs;
 mod slots;
 mod surfaces;
+mod task_guard;
 mod view;
 
 pub use context::{

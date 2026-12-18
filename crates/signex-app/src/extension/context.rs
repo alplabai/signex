@@ -130,12 +130,13 @@ impl ExtensionHost {
         let changed = ContextChanged {
             context: Arc::clone(&self.context.held),
         };
+        let from_agent = self.agent_origin;
         let tasks: Vec<_> = self
             .installed
             .iter_mut()
             .map(|entry| {
                 let message = ExtensionMsg::new(entry.id.clone(), changed.clone());
-                entry.extension.update(message)
+                super::task_guard::guard(entry.extension.update(message), from_agent)
             })
             .collect();
         Task::batch(tasks)

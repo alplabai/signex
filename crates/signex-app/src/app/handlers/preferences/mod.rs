@@ -38,6 +38,8 @@ mod profiles;
 #[cfg(test)]
 mod profiles_tests;
 mod save;
+#[cfg(test)]
+mod save_closed_tests;
 mod save_guard;
 #[cfg(test)]
 mod selected_segment_tests;
@@ -409,6 +411,13 @@ impl Signex {
                     self.probe_preferences_files(),
                     self.close_detached_modal(super::super::state::ModalId::Preferences),
                 ]);
+            }
+            // Only the open dialog's Save commits (#4039): a Save from
+            // anywhere else would commit drafts nobody sees.
+            PrefMsg::Save | PrefMsg::SaveAndClose if !self.ui_state.preferences_open => {
+                crate::diagnostics::log_warning(
+                    "Preferences Save ignored: Preferences is not open",
+                );
             }
             PrefMsg::SaveAndClose => {
                 // Save as the Save button does; a refused save leaves the

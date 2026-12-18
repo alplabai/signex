@@ -8,6 +8,7 @@ use iced::Task;
 use signex_commands::catalog::CommandMetadata;
 
 use super::points::DocumentKey;
+use super::task_guard::guard;
 use super::{
     Extension, ExtensionCommand, ExtensionId, ExtensionMsg, ExtensionPoints, InvalidExtensionName,
     PreferenceValues, RegisterError,
@@ -37,6 +38,10 @@ pub struct ExtensionHost {
     pub(crate) lease_notes: super::lease::LeaseNotes,
     /// The active context and whether a change of it is owed (#3085).
     pub(super) context: super::context::ContextFeed,
+    /// Whether the command running now is an agent's (#4039): set by
+    /// `Signex::with_origin` for its length, and read each time an
+    /// extension's `update` is called.
+    pub(crate) agent_origin: bool,
 }
 
 /// Why a set of extensions cannot be installed.
@@ -194,6 +199,7 @@ impl ExtensionHost {
         if self.toggle_title_bar_item(&message) {
             return Task::none();
         }
+        let from_agent = self.agent_origin;
         let Some(entry) = self
             .installed
             .iter_mut()
@@ -213,13 +219,13 @@ impl ExtensionHost {
             return Task::none();
         }
         if let Some(view) = message.view().and_then(|key| entry.points.view_mut(key)) {
-            return view.update(message);
+            return guard(view.update(message), from_agent);
         }
         if let Some(item) = message
             .view()
             .and_then(|key| entry.points.title_bar.view_mut(key))
         {
-            return item.update(message);
+            return guard(item.update(message), from_agent);
         }
         // A saved preference shows on the extension's Preferences page.
         if let Some(saved) = message.payload::<super::PreferenceSaved>()
@@ -230,7 +236,7 @@ impl ExtensionHost {
                 .get_or_insert_with(|| entry.points.preferences.values_from(&Default::default()));
             values.set(saved.key, saved.value.clone());
         }
-        entry.extension.update(message)
+        guard(entry.extension.update(message), from_agent)
     }
 }
 

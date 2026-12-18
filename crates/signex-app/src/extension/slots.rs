@@ -164,13 +164,14 @@ impl ExtensionHost {
     /// Tell each extension that added a New Project step how the flow ended
     /// (#3889), through its own `update`.
     pub(crate) fn new_project_closed(&mut self, closed: &NewProjectClosed) -> Task<Message> {
+        let from_agent = self.agent_origin;
         let tasks: Vec<_> = self
             .installed
             .iter_mut()
             .filter(|entry| !entry.points.new_project.is_empty())
             .map(|entry| {
                 let message = ExtensionMsg::new(entry.id.clone(), closed.clone());
-                entry.extension.update(message)
+                super::task_guard::guard(entry.extension.update(message), from_agent)
             })
             .collect();
         Task::batch(tasks)
