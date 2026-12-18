@@ -112,10 +112,13 @@ by `#[path]`, `include!`, `include_str!` or `include_bytes!` into the source
 tree of a crate the including crate may not depend on (rule 8: only an
 adapter depends on an io-block crate, no adapter on another adapter) is
 refused by `scripts/check_arch_guard.sh` (rule 9), and so is any include
-from an io-block crate into another crate, an absolute include path, and
-Rust source from outside every crate unless it comes from `tests/shared/`
-into test code. An include from `tests/shared/` in test code, or within the
-same crate, is not.
+from an io-block crate into another crate, an absolute include path, a
+`#[path]` or `include!` whose argument is not a plain string, any include
+inside `tests/shared/` itself (shared files stand alone), and Rust source
+from outside every crate unless it comes from `tests/shared/` into test
+code: a file under a crate's `tests/`, or a `src/` file named like a test
+file whose `mod` line carries `#[cfg(test)]`. An include from
+`tests/shared/` in test code, or within the same crate, is not.
 
 On both: a read inside; a missing file; a file outside; the read cap; a
 replace inside leaving no temp file; a write into a missing folder (no folder
