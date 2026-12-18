@@ -61,6 +61,9 @@ pub struct SmartPasteState {
     pub summary: ClipboardSummary,
     /// The copied nets, `true` for a power net.
     pub copied_nets: Vec<(String, bool)>,
+    /// The power nets of the target sheet, by join key: a copied label on one
+    /// keeps its name (#4046).
+    pub target_power: HashSet<String>,
     /// The net names the project already writes (#2744).
     pub names_in_use: HashSet<String>,
     /// Project sheets whose net names could not be read (#2744).
@@ -96,6 +99,7 @@ impl SmartPasteState {
             start: "2".into(),
             summary: ClipboardSummary::default(),
             copied_nets: Vec::new(),
+            target_power: HashSet::new(),
             names_in_use: HashSet::new(),
             unread_sheets: Vec::new(),
             next_free_text: String::new(),

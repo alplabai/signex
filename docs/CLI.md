@@ -1571,7 +1571,8 @@ smart_paste [at=x,y] [delta=dx,dy] [copies=n] [designators=next_free|keep_if_fre
   sits `k` steps from `at`.
 - `designators`, `nets`, `net_pattern` and `net_start` are the dialog's
   Designators and Net names choices, with its defaults (`next_free`,
-  `rewrite`, `${Net}_${n}`, `2`). Power nets are never rewritten.
+  `rewrite`, `${Net}_${n}`, `2`). Power nets are never rewritten: the names of
+  the copy's power ports and power labels, and of the target sheet's (#4046).
 
 The project's closed sheets are read off the UI thread first, for their
 designators and net names. As in the dialog, a rewritten net name the project

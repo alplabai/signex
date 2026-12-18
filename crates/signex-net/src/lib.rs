@@ -27,7 +27,7 @@ pub use directives::{
     class_assignments, directive_net_classes, fill_pattern_classes, net_class_conflicts,
     net_parameters,
 };
-pub use directives::{DiffPair, blanket_net_classes, compile_masked, diff_pairs};
+pub use directives::{DiffPair, blanket_net_classes, compile_masked, diff_pairs, power_names};
 mod project_classes;
 pub use project_classes::{
     ProjectClassConflicts, ProjectNetClassConflict, SheetClassAssignment,

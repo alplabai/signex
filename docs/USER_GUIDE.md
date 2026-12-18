@@ -1128,7 +1128,8 @@ place one copy at an offset (in mm) or an array of copies with a step, give the
 parts the next free designators or keep theirs unless the project already
 uses one (a taken designator takes the next free number), and keep the
 net labels (the pasted nets join the originals) or rewrite them with a pattern
-such as `${Net}_${n}`; power nets are never rewritten. The pattern needs `${n}`
+such as `${Net}_${n}`; power nets are never rewritten, nor is a label named
+after a power port or power label of the sheet you paste onto. The pattern needs `${n}`
 for several copies and `${Net}` for several signal nets. If a rewritten name
 already exists in the project, the dialog names it and **Paste** stays off until
 you change the pattern or **Start n at**, so nets never join by accident. The

@@ -119,21 +119,43 @@ pub fn is_power_label(label_type: LabelType) -> bool {
     matches!(label_type, LabelType::Power)
 }
 
-/// The power nets `fragment` names, by join key: the values of its power
-/// ports and the texts of its power labels. Never rewritten.
+/// The power nets `sheet` carries, by join key, as the netlist reads it: its
+/// Compile Masks applied and only the power ports that name a net. For the
+/// sheet a paste lands on, where a local label joins them (#4046).
 #[must_use]
-pub fn power_net_keys(fragment: &SchematicSheet) -> HashSet<&str> {
+pub fn sheet_power_keys(sheet: &SchematicSheet) -> HashSet<String> {
+    let compiled = signex_net::compile_masked(sheet);
+    signex_net::power_names(&compiled)
+        .into_iter()
+        .filter_map(net_join_key)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The power nets a paste of `fragment` must not rewrite, by join key: the
+/// values of its power ports, the texts of its power labels, and `on_target`,
+/// the power nets of the sheet it lands on ([`sheet_power_keys`]). A Port
+/// (global label) does not count: it may name a signal, which is rewritten.
+#[must_use]
+pub fn power_net_keys<'a>(
+    fragment: &'a SchematicSheet,
+    on_target: &'a HashSet<String>,
+) -> HashSet<&'a str> {
     let ports = (fragment.symbols.iter())
         .filter(|s| s.is_power)
         .map(|s| s.value.as_str());
     let labels = (fragment.labels.iter())
         .filter(|l| is_power_label(l.label_type))
         .map(|l| l.text.as_str());
-    ports.chain(labels).filter_map(net_join_key).collect()
+    ports
+        .chain(labels)
+        .filter_map(net_join_key)
+        .chain(on_target.iter().map(String::as_str))
+        .collect()
 }
 
 /// Whether a label of `text` keeps its name in every copy: it names a power
-/// net of the fragment ([`power_net_keys`]). A local label beside a
+/// net of the paste ([`power_net_keys`]). A local label beside a
 /// same-name power port is on that port's net (#4046), so rewriting it
 /// would split the net in each copy.
 #[must_use]
@@ -143,10 +165,11 @@ pub fn keeps_name(text: &str, power: &HashSet<&str>) -> bool {
 
 /// The nets the clipboard names, each once, in order: label texts, then the
 /// power ports' nets. `true` marks a power net: one a power port or power
-/// label of the fragment carries, whatever kind of label lists it first.
+/// label of the fragment carries, or of the target sheet (`on_target`),
+/// whatever kind of label lists it first.
 #[must_use]
-pub fn copied_nets(fragment: &SchematicSheet) -> Vec<(String, bool)> {
-    let power = power_net_keys(fragment);
+pub fn copied_nets(fragment: &SchematicSheet, on_target: &HashSet<String>) -> Vec<(String, bool)> {
+    let power = power_net_keys(fragment, on_target);
     let mut out: Vec<(String, bool)> = Vec::new();
     let mut push = |name: &str| {
         if !name.is_empty() && !out.iter().any(|(n, _)| n == name) {
@@ -225,10 +248,15 @@ pub fn taken_names(
 
 /// The payload a Smart Paste puts on the cursor: every copy at its place
 /// from the anchor (copy `k` at `k` times the offset), its net labels
-/// rewritten, the library bodies once. Designators are given at the click.
+/// rewritten unless they name a power net of the copy or of the target sheet
+/// (`on_target`), the library bodies once. Designators are given at the click.
 #[must_use]
-pub fn copies_payload(payload: &PlacementPayload, input: &PasteInput) -> PlacementPayload {
-    let power = power_net_keys(payload.fragment());
+pub fn copies_payload(
+    payload: &PlacementPayload,
+    input: &PasteInput,
+    on_target: &HashSet<String>,
+) -> PlacementPayload {
+    let power = power_net_keys(payload.fragment(), on_target);
     payload.repeated(
         input.copies,
         input.dx,
@@ -289,6 +317,15 @@ mod tests {
         HarnessConnector, HarnessEntry, HarnessWire, Label, Point, Symbol,
     };
     use uuid::Uuid;
+
+    /// A paste onto a sheet with no power net of its own.
+    fn copied_nets(fragment: &SchematicSheet) -> Vec<(String, bool)> {
+        super::copied_nets(fragment, &HashSet::new())
+    }
+
+    fn copies_payload(payload: &PlacementPayload, input: &PasteInput) -> PlacementPayload {
+        super::copies_payload(payload, input, &HashSet::new())
+    }
 
     fn fragment() -> SchematicSheet {
         let mut f = SchematicSheet::default();
@@ -422,6 +459,36 @@ mod tests {
             .map(|l| l.text.as_str())
             .collect();
         assert_eq!(texts, ["VCC"; 4]);
+    }
+
+    /// #4046: a local label copied without its port keeps its name on a sheet
+    /// whose own power port carries it, and is rewritten on one without.
+    #[test]
+    fn a_local_label_keeps_its_name_where_the_target_sheet_has_the_port() {
+        use signex_net::join_cases::label_port_join::{GND, labels_only, one_sheet};
+        let payload = PlacementPayload::new(labels_only());
+        for (target, kept) in [(one_sheet(), true), (labels_only(), false)] {
+            let power = sheet_power_keys(&target);
+            let nets = super::copied_nets(&labels_only(), &power);
+            assert_eq!(nets, [(GND.to_string(), kept)]);
+            let placed = super::copies_payload(&payload, &input(2, true), &power);
+            let labels = &placed.fragment().labels;
+            assert!(
+                labels.iter().all(|l| (l.text == GND) == kept),
+                "{kept}: {labels:?}"
+            );
+        }
+    }
+
+    /// A Port on the target sheet may name a signal, so it keeps no name.
+    #[test]
+    fn a_port_label_on_the_target_sheet_does_not_stop_the_rewrite() {
+        let mut target = SchematicSheet::default();
+        for (text, kind) in [("SDA", LabelType::Global), (" VCC ", LabelType::Power)] {
+            let label = Label::new(text, Point::new(0.0, 0.0), kind);
+            target.labels.push(label);
+        }
+        assert_eq!(sheet_power_keys(&target), in_use(&["VCC"]));
     }
 
     /// #2730: a copied harness travels with its parts, once per copy.
