@@ -45,6 +45,11 @@ pub struct ExtensionHost {
     /// The extension panels and the surface on screen, as last read
     /// (#4039).
     pub(super) shown: super::shown::ShownChrome,
+    /// The detached panel windows a `close_message` closed (#4039): once
+    /// the OS reports one gone, its panel stays closed, not docked again as
+    /// after the person's close. By window, so a close the OS never
+    /// reports leaves a later window of the same panel alone.
+    pub(crate) panel_windows_closing: Vec<iced::window::Id>,
 }
 
 /// Why a set of extensions cannot be installed.

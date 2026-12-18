@@ -199,7 +199,7 @@ fn close_message_on_a_detached_panel_leaves_it_hidden_after_the_window_closes() 
     );
     assert!(!is_open(&app), "hidden, not docked again");
     assert!(app.document_view.dock.locate(watched).is_none());
-    assert!(app.ui_state.panels_closed_with_window.is_empty());
+    assert!(app.extensions.panel_windows_closing.is_empty());
 
     // Control: the person's own close of the window docks it again.
     let id = iced::window::Id::unique();
@@ -211,6 +211,36 @@ fn close_message_on_a_detached_panel_leaves_it_hidden_after_the_window_closes() 
         Message::Window(WindowMsg::SecondaryWindowClosed(id)),
     );
     assert!(is_open(&app), "docked again after the person's close");
+}
+
+/// #4039: the close is kept by window. A window `close_message` closed
+/// whose close the OS never reports does not hide the panel when the
+/// person later closes another window of it: that one docks again.
+#[test]
+fn an_unreported_close_does_not_hide_a_later_window_of_the_panel() {
+    use crate::app::WindowMsg;
+    let (mut app, _) = app_with_watcher();
+    let watched = kind(&app);
+    app.document_view.dock.close_panel(watched);
+    let first = iced::window::Id::unique();
+    app.ui_state
+        .windows
+        .insert(first, crate::app::WindowKind::DetachedPanel(watched));
+    close(&mut app);
+    assert_eq!(app.extensions.panel_windows_closing, vec![first]);
+    // The OS never reports `first` gone; the person detaches the panel
+    // again into a window of its own.
+    app.ui_state.windows.remove(&first);
+    let later = iced::window::Id::unique();
+    app.ui_state
+        .windows
+        .insert(later, crate::app::WindowKind::DetachedPanel(watched));
+    send(
+        &mut app,
+        Message::Window(WindowMsg::SecondaryWindowClosed(later)),
+    );
+    assert!(is_open(&app), "the person's close docks it again");
+    assert!(app.document_view.dock.locate(watched).is_some());
 }
 
 #[test]

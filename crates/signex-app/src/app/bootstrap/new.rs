@@ -623,7 +623,6 @@ impl Signex {
                         restored_geometry.clone(),
                     ),
                 windows: std::collections::HashMap::new(),
-                panels_closed_with_window: Vec::new(),
                 document_tiling: None,
                 passive_calculator: signex_widgets::passive_calculator::CalculatorControl::default(
                 ),

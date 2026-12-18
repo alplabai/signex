@@ -841,10 +841,6 @@ pub struct UiState {
     /// (later) undocked tabs. `SecondaryWindowClosed` removes entries so
     /// the detached content reattaches to the main window.
     pub windows: std::collections::HashMap<iced::window::Id, WindowKind>,
-    /// Panels whose own window was closed by a `close_message` (#4039):
-    /// once the OS reports the window gone they stay closed, not docked
-    /// again as after the person's close.
-    pub panels_closed_with_window: Vec<crate::panels::PanelKind>,
     /// View ▸ Window ▸ Tile: the main window shows its documents in panes in this
     /// layout (#2249); `None` shows the active document alone.
     pub document_tiling: Option<crate::app::TileLayout>,
