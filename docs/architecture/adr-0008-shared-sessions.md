@@ -79,7 +79,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 | Multi-user editing, presence and authorisation are out of scope for the core's records (ADR-0007 D7, l.110; ADR-0006 l.686) | **Reversed** | This record decides the core's part: the subject, admission, leases and per-member undo. Policy stays with the shell's policy source and enforcement is the core's (D6). Presence stays with the shell. |
 | Agent modes and session allowances are per client process (`docs/DECISIONS.md:1934`) | **Changed** | Per connection (D3, SS-1, #3607). On the desktop every window still answers an Ask. |
 | A document lease is released when the holder's last `Person` connection closes (this record, decided 2026-12-08) | **Amended** 2026-12-09 | A disconnect only stops renewal; the lease ends when its time-to-live runs out, and a reconnect within it loses nothing (D11). |
-| Network read is granted by the request's own `grants` field (`app/agent/allow.rs:163-171`) | **Changed** | Network read is a person's grant in `Grants` (D8, SS-2, #3065). A request's claim only narrows. |
+| Network read is granted by the request's own `grants` field (`network_refusal`) | **Changed** | Network read is a person's grant (D8, SS-2, #3065): since #3686 the person's per-project `agent_network_read`, which `network_refusal` reads. A request's claim only narrows. |
 
 ## Decisions
 
@@ -290,7 +290,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - turn on "agents may run cells".
 - **Running cells is its own grant** (`Capability::RunCells`, `capability.rs:36-38`).
 - **Effective rights are min(user ceiling, mode, client claim, the rest of the chain)** (D3; `permission.rs:68-73`; `app/agent/permission.rs:116-126`).
-- **Network read becomes a person's grant** in `Grants` (SS-2). That slice changes `a_network_command_needs_the_network_read_grant` (`allow.rs:180`). A test (`allow.rs:199-202`) pins that no catalog command reaches the network on the channel today.
+- **Network read is a person's grant** (SS-2). Since #3686 (2026-12-18) it is the person's per-project `agent_network_read`, kept with the agent modes until `Grants` lands; `network_refusal` reads it, and the request's `grants` only narrow it. `a_network_command_needs_the_network_read_grant` and its siblings in the allowlist tests pin it, and that test also pins that no catalog command reaches the network on the channel today.
 
 ### D9. Owed work and revocation
 

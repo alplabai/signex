@@ -1987,7 +1987,7 @@ Every row is also a catalog command with typed operands: `show_layer_set`,
 `show_layer_group` name their board with `document` and are on the agent
 channel; `delete_layer_set` and `set_layer_tab_names` change per-user
 settings and name no board, so they are the person's own: never on the agent
-channel, and a CLI run needs `save` for them (#3686); `toggle_layer_numbers` and `flip_board_view` are
+channel, and a CLI run with no window needs `save` for them (#3686); `toggle_layer_numbers` and `flip_board_view` are
 View menu rows; `edit_layer_color` opens the colour picker of the active
 layer and `reset_layer_colors` gives every layer the palette colour again
 (`set_layer_color` sets one, saved with the board). See `docs/COMMANDS.md`.
