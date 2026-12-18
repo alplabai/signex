@@ -1142,7 +1142,9 @@ joined_io() {
     || ! base_head="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$own_list" IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --sites 2>>"$err")" \
     || ! this_base="$(IO_CENSUS_ROOT="$PWD" IO_CENSUS_BASE_RUN=1 IO_CENSUS_SHELL_OWN="$base_tree/$SHELL_OWN" IO_CENSUS_FACTS="$FACTS" bash "$HERE/check_io_census.sh" --sites 2>>"$err")"; then
     fail "--no-growth: the IO the joined shell-own paths take out of the count could not be listed (the base's facts and this tree's need the names under both lists: collect_facts.sh with IO_CENSUS_SHELL_OWN set to the other side's list):"
-    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$err" <<<"$base_own$base_head$this_base"
+    # One output per line: $(..) drops each one's last newline, and a message
+    # glued to a site row would be dropped with it.
+    awk 'NF && substr($0, 1, 2) != "S\t" { print "    " $0 }' - "$err" <<<"$base_own"$'\n'"$base_head"$'\n'"$this_base"
     return 0
   fi
   base_taken="$(comm -23 <(site_rows <<<"$base_own") <(site_rows <<<"$base_head"))"
