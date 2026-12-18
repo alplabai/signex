@@ -660,7 +660,7 @@ impl Signex {
     /// Whether a full-window surface stands in place of the documents of
     /// `window_id`: the main window while a surface is entered.
     pub(crate) fn surface_covers_canvas(&self, window_id: iced::window::Id) -> bool {
-        self.ui_state.main_window_id == Some(window_id) && self.full_window_surface().is_some()
+        surface_covers_canvas(self, window_id)
     }
 
     /// How many layers overlay `id` adds to `window_id` now.
@@ -670,6 +670,10 @@ impl Signex {
         extend_overlay(self, &mut layers, id, window_id);
         layers.len()
     }
+}
+
+fn surface_covers_canvas(app: &Signex, window_id: iced::window::Id) -> bool {
+    app.ui_state.main_window_id == Some(window_id) && app.full_window_surface().is_some()
 }
 
 fn extend_overlay<'a>(
