@@ -50,8 +50,14 @@ const NO_HARD_LINKS: [libc::c_int; 5] = [
     libc::EXDEV,
 ];
 
-/// The device and inode of an opened file or folder.
+/// The device and inode of an opened folder bound as a root. On macOS the
+/// volume must say its object ids persist (`macos_volume`), or the root is
+/// refused (`NoStableIdentity`). Linux has no such capability query to
+/// trust, so a root there binds without one (unverified;
+/// docs/architecture/confine-freeze.md, "Platform support").
 pub(crate) fn identity(handle: &File) -> Result<Identity, ConfineError> {
+    #[cfg(target_os = "macos")]
+    crate::macos_volume::require_persistent_ids(handle)?;
     let meta = handle.metadata().map_err(ConfineError::from_io)?;
     Ok((meta.dev(), meta.ino()))
 }

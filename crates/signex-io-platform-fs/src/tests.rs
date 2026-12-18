@@ -6,7 +6,8 @@ use std::path::Path;
 
 use super::{
     ConfineError, Landing, Links, RenameLanding, Root, is_plain_windows_name, keeps_file_ids,
-    makes_no_hard_links, opens_by_file_id, query_unsupported, reparse_is_a_link, volume_of,
+    keeps_object_ids, makes_no_hard_links, opens_by_file_id, query_unsupported, reparse_is_a_link,
+    volume_of,
 };
 
 /// Nothing is at `path`, a link there counted as something: one
@@ -200,6 +201,16 @@ fn an_unsupported_identity_query_is_no_stable_identity() {
     for other in [5, 32, 64] {
         assert!(!query_unsupported(other), "{other}");
     }
+}
+
+/// A macOS volume binds a root only when it says its object ids persist,
+/// the bit both valid and set; not valid is not set.
+#[test]
+fn only_persistent_object_ids_valid_and_set_bind_on_macos() {
+    assert!(keeps_object_ids(0b1, 0b1));
+    assert!(!keeps_object_ids(0b1, 0b0), "FAT32, exFAT as measured");
+    assert!(!keeps_object_ids(0b0, 0b1), "not valid");
+    assert!(!keeps_object_ids(0b10, 0b10));
 }
 
 /// The volume GUID path is the `\\?\Volume{..}` part of a GUID final path;

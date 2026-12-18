@@ -37,7 +37,11 @@ mod imp;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod imp;
+#[cfg(target_os = "macos")]
+mod macos_volume;
 mod root;
+#[cfg(all(test, target_os = "macos"))]
+mod tests_macos;
 #[cfg(windows)]
 mod windows_dacl;
 #[cfg(windows)]
@@ -75,6 +79,17 @@ pub(crate) fn reparse_is_a_link(attributes: u32, tag: u32) -> bool {
 #[cfg(any(windows, test))]
 pub(crate) fn keeps_file_ids(flags: u32, id: &[u8; 16]) -> bool {
     opens_by_file_id(flags) && *id != [0; 16] && *id != [0xFF; 16]
+}
+
+/// Whether a macOS volume's format capabilities say its object ids persist
+/// (`VOL_CAP_FMT_PERSISTENTOBJECTIDS`): the bit both valid and set. Measured
+/// 2026-12-18 on disk images: APFS and HFS+ set; FAT32 (`msdos`) and exFAT
+/// valid but clear.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn keeps_object_ids(valid: u32, set: u32) -> bool {
+    /// `VOL_CAP_FMT_PERSISTENTOBJECTIDS`.
+    const PERSISTENT_OBJECT_IDS: u32 = 0x0000_0001;
+    valid & PERSISTENT_OBJECT_IDS != 0 && set & PERSISTENT_OBJECT_IDS != 0
 }
 
 /// Whether a Windows volume with file system `flags` says it opens files by
