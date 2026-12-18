@@ -13,7 +13,7 @@ fn holds(net: &ErcNet, symbol: Uuid, pin: &str) -> bool {
         .any(|p| p.symbol == symbol && p.number == pin)
 }
 
-fn net_of(ctx: &ErcContext, symbol: Uuid, pin: &str) -> &ErcNet {
+fn net_of<'a>(ctx: &'a ErcContext, symbol: Uuid, pin: &str) -> &'a ErcNet {
     ctx.nets
         .iter()
         .find(|n| holds(n, symbol, pin))
