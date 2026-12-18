@@ -1,6 +1,7 @@
 //! #4039: a title bar item its view reports on is drawn in the theme's
 //! selected fill, a square item and both parts of a split one; off, the
-//! default, it is drawn as before.
+//! default, it is drawn as before. An item on while its own panel is shown
+//! follows the panel open and closed.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -120,6 +121,106 @@ fn an_item_reported_on_takes_the_selected_fill() {
             rgb(expected)
         );
     }
+}
+
+const MODE_PANEL: &str = "ext.mode.panel";
+const MODE_ITEM: &str = "ext.mode.item";
+
+/// An item drawn on while its extension's own panel is shown.
+struct PanelLit;
+
+impl TitleBarView for PanelLit {
+    fn control<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        text(t!(cx.i18n, FACE)).size(8.0).boxed()
+    }
+
+    fn popover<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        text(t!(cx.i18n, FACE)).boxed()
+    }
+
+    fn is_on(&self, cx: ViewContext<'_>) -> bool {
+        cx.panel_shown(MODE_PANEL)
+    }
+}
+
+struct PanelView;
+
+impl crate::extension::ExtensionView for PanelView {
+    fn view<'a>(&'a self, _cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        iced::widget::Space::new().boxed()
+    }
+}
+
+struct Mode;
+
+impl Extension for Mode {
+    fn name(&self) -> &str {
+        "mode"
+    }
+
+    fn register(&mut self, points: &mut ExtensionPoints) {
+        points
+            .panels
+            .add(
+                MODE_PANEL,
+                FACE,
+                crate::dock::PanelPosition::Right,
+                PanelView,
+            )
+            .expect("the panel");
+        points
+            .title_bar
+            .add(MODE_ITEM, TIP, PanelLit)
+            .expect("the item");
+    }
+}
+
+/// #4039: `panel_shown` reaches the item's `is_on` through the host. The
+/// item is drawn lit once its panel opens and unlit once it closes.
+#[test]
+fn an_item_lit_by_its_own_panel_follows_the_panel() {
+    let host = ExtensionHost::install(vec![Box::new(Mode)]).expect("installs");
+    let (app, _boot) = Signex::new();
+    let mut app = app.with_extensions(host);
+    app.ui_state.first_run_tour_open = false;
+    app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    app.ui_state.window_size = (WIDTH, 900.0);
+    let kind = app.extensions().panel(MODE_PANEL).expect("registered");
+
+    let sizes = app.title_bar_item_sizes(None);
+    let controls = super::buttons::extents_for(&app.window_controls_layout(), false, true).1;
+    let x = WIDTH - sizes.right_inset(0, controls) - sizes.width(0) + 3.0;
+    let y = crate::menu_bar::MENU_BAR_HEIGHT / 2.0;
+    let selected = resolve(&app.document_view.panel_ctx.tokens).selected;
+
+    let off = at(&pixels(&app), x, y);
+    let lit = rgb(composite_over(
+        selected,
+        iced::Color::from_rgb8(off[0], off[1], off[2]),
+    ));
+    assert!(
+        !near(off, lit),
+        "fixture: the selected fill shows on the bar"
+    );
+
+    let _ = app.update(kind.open_message());
+    assert!(
+        app.is_panel_on_screen(crate::panels::PanelKind::Extension(kind)),
+        "fixture: the panel is on screen"
+    );
+    let got = at(&pixels(&app), x, y);
+    assert!(
+        near(got, lit),
+        "open: {got:?}, expected the selected fill {lit:?}"
+    );
+
+    let _ = app.update(kind.close_message());
+    assert!(
+        !app.is_panel_on_screen(crate::panels::PanelKind::Extension(kind)),
+        "fixture: the panel is closed"
+    );
+    let got = at(&pixels(&app), x, y);
+    assert!(near(got, off), "closed: {got:?}, expected the bar {off:?}");
 }
 
 #[test]
