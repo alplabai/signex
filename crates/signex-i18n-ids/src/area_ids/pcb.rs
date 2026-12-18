@@ -304,4 +304,10 @@ define_ids! {
     PCB_PASTE_LAYER_MISSING = "pcb-paste-layer-missing";
     PCB_CUT_KEPT_BLANKET_POURS = "pcb-cut-kept-blanket-pours";
     PCB_PASTE_UNKNOWN_DIMENSIONS = "pcb-paste-unknown-dimensions";
+    PCB_MOVE_ARC_ON_NET = "pcb-move-arc-on-net";
+    PCB_MOVE_ARC_NO_NET = "pcb-move-arc-no-net";
+    PCB_MOVE_ARC_COLLAPSES = "pcb-move-arc-collapses";
+    PCB_MOVE_ARC_FLATTENS = "pcb-move-arc-flattens";
+    PCB_MOVE_ARC_GROWS = "pcb-move-arc-grows";
+    PCB_MOVE_ARC_OUT_OF_RANGE = "pcb-move-arc-out-of-range";
 }

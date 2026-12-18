@@ -18,23 +18,27 @@ impl Signex {
     /// `at`: the dimension on the arc or circle there, or a note that there
     /// is none.
     pub(super) fn circle_dimension_clicked(&mut self, kind: DimensionKind, at: Point) {
-        let (Some(board), Some(layer)) = (self.active_pcb(), self.active_board_layer()) else {
-            return;
-        };
-        let base = self.tool_dimension_defaults();
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        match defaults.circle_dimension(kind, board, &base, &mut app_ids(), at, layer) {
-            Some(dimension) => self.place_dimension(kind, dimension),
-            None if kind == DimensionKind::Radial => {
-                let note = t!(self.ui_state.i18n, ids::PCB_TOOL_NO_RADIAL_DIMENSION);
-                crate::diagnostics::log_warning(note.into_string());
-            }
-            None => {
-                let i18n = &self.ui_state.i18n;
-                let tool = t!(i18n, BoardPlaceTool::Dimension(kind).name()).into_string();
-                let note = t!(i18n, ids::PCB_TOOL_NO_CIRCLE_DIMENSION, "tool" => tool);
-                self.note_board_tool(note.into_string());
-            }
+        circle_dimension_clicked(self, kind, at)
+    }
+}
+
+fn circle_dimension_clicked(app: &mut Signex, kind: DimensionKind, at: Point) {
+    let (Some(board), Some(layer)) = (app.active_pcb(), app.active_board_layer()) else {
+        return;
+    };
+    let base = app.tool_dimension_defaults();
+    let defaults = &app.interaction_state.pcb_tool_defaults;
+    match defaults.circle_dimension(kind, board, &base, &mut app_ids(), at, layer) {
+        Some(dimension) => app.place_dimension(kind, dimension),
+        None if kind == DimensionKind::Radial => {
+            let note = t!(app.ui_state.i18n, ids::PCB_TOOL_NO_RADIAL_DIMENSION);
+            crate::diagnostics::log_warning(note.into_string());
+        }
+        None => {
+            let i18n = &app.ui_state.i18n;
+            let tool = t!(i18n, BoardPlaceTool::Dimension(kind).name()).into_string();
+            let note = t!(i18n, ids::PCB_TOOL_NO_CIRCLE_DIMENSION, "tool" => tool);
+            app.note_board_tool(note.into_string());
         }
     }
 }

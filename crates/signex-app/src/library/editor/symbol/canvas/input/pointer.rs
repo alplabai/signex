@@ -374,7 +374,9 @@ impl SymbolCanvas<'_> {
             && self.tool == SymbolTool::AddPin
             && let Some((x, y)) = state.pin_cursor
         {
-            return Some(canvas::Action::publish(CanvasAction::AddPin { x, y }).and_capture());
+            // Releases go uncaptured: nothing under the canvas acts on
+            // them, and the edge pan's listener then skips them (#3997).
+            return Some(canvas::Action::publish(CanvasAction::AddPin { x, y }));
         }
 
         // Commit a rubber-band box selection if one was in progress.
@@ -401,12 +403,12 @@ impl SymbolCanvas<'_> {
                     &self.selection_filter,
                 );
                 return Some(match result {
-                    Some(sel) => canvas::Action::publish(CanvasAction::Select(sel)).and_capture(),
-                    None => canvas::Action::publish(CanvasAction::Deselect).and_capture(),
+                    Some(sel) => canvas::Action::publish(CanvasAction::Select(sel)),
+                    None => canvas::Action::publish(CanvasAction::Deselect),
                 });
             } else {
                 // Micro-drag treated as a click → deselect.
-                return Some(canvas::Action::publish(CanvasAction::Deselect).and_capture());
+                return Some(canvas::Action::publish(CanvasAction::Deselect));
             }
         }
 

@@ -1,5 +1,6 @@
 //! The outline of a notebook (mockup row 195, "Outline"): its numbered
-//! sections, its figures and tables, and its annotation blocks, in reading
+//! sections, its figures and tables, its annotation blocks and its
+//! attachments (mockup row 199), in reading
 //! order across the notebook file and the chapters it includes, each with
 //! the file and line it starts on. Read from the Typst source, so the
 //! outline is there before (and while) the notebook compiles.
@@ -62,6 +63,18 @@ pub struct Figure {
     pub at: SourceAt,
 }
 
+/// One `#attachment(..)`: a figure of a file in `notebook/attachments/`,
+/// numbered with the figures as Typst numbers it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct AttachmentEntry {
+    pub number: u32,
+    /// The `caption:` text; empty when there is none.
+    pub caption: String,
+    /// The file it names, as written; empty when it names none.
+    pub file: String,
+    pub at: SourceAt,
+}
+
 /// One annotation block.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct BlockEntry {
@@ -80,12 +93,16 @@ pub struct Outline {
     pub sections: Vec<Section>,
     pub figures: Vec<Figure>,
     pub blocks: Vec<BlockEntry>,
+    pub attachments: Vec<AttachmentEntry>,
 }
 
 impl Outline {
-    /// True when the notebook has no section, figure or block.
+    /// True when the notebook has no section, figure, block or attachment.
     pub fn is_empty(&self) -> bool {
-        self.sections.is_empty() && self.figures.is_empty() && self.blocks.is_empty()
+        self.sections.is_empty()
+            && self.figures.is_empty()
+            && self.blocks.is_empty()
+            && self.attachments.is_empty()
     }
 
     /// The section `line` of `file` sits in: the last heading of that file
@@ -143,6 +160,11 @@ enum Item {
         kind: AnnotationKind,
         id: Option<BlockId>,
         title: String,
+        line: u32,
+    },
+    Attachment {
+        caption: String,
+        file: String,
         line: u32,
     },
     Include {
@@ -225,6 +247,16 @@ fn add_file(
                 kind: kind.token(),
                 id,
                 title,
+                at: at(line),
+            }),
+            Item::Attachment {
+                caption,
+                file,
+                line,
+            } => out.attachments.push(AttachmentEntry {
+                number: numbering.figure(FigureKind::Figure),
+                caption,
+                file,
                 at: at(line),
             }),
             Item::Include { path } => {
@@ -330,6 +362,14 @@ fn call_item(call: ast::FuncCall<'_>, line: u32) -> Option<Item> {
             line,
         });
     }
+    if name == crate::attachment::FUNCTION {
+        // Printed as `figure(kind: image)`: it counts with the figures.
+        return Some(Item::Attachment {
+            caption: named_text(call, "caption").unwrap_or_default(),
+            file: attachment_file(call).unwrap_or_default(),
+            line,
+        });
+    }
     if name == crate::timing::TIMING_FUNCTION {
         // Only a block with a text label is drawn, so only it is a figure.
         return Some(Item::Figure {
@@ -350,6 +390,27 @@ fn call_item(call: ast::FuncCall<'_>, line: u32) -> Option<Item> {
         title: named_text(call, "title").unwrap_or_default(),
         line,
     })
+}
+
+/// The file an `#attachment` names: its first quoted positional argument,
+/// else its `file:`, as the attachments reader takes it.
+fn attachment_file(call: ast::FuncCall<'_>) -> Option<String> {
+    let text = |expr: ast::Expr<'_>| match expr {
+        ast::Expr::Str(text) => Some(text.get().trim().to_string()),
+        _ => None,
+    };
+    let items = || call.args().items();
+    items()
+        .find_map(|arg| match arg {
+            ast::Arg::Pos(expr) => text(expr),
+            _ => None,
+        })
+        .or_else(|| {
+            items().find_map(|arg| match arg {
+                ast::Arg::Named(named) if named.name().as_str() == "file" => text(named.expr()),
+                _ => None,
+            })
+        })
 }
 
 /// The `label:` of a call, when it is a quoted string.
@@ -629,5 +690,37 @@ mod tests {
         );
         assert_eq!(split_label("a < b"), ("a < b".to_string(), None));
         assert_eq!(split_label("x <>"), ("x <>".to_string(), None));
+    }
+
+    /// #3469 (mockup row 199): each `#attachment` is listed with its file
+    /// and line, numbered with the figures as it prints; a measurement's
+    /// `attach:` is not an attachment of its own.
+    #[test]
+    fn attachments_are_listed_numbered_with_the_figures() {
+        let text = "= Bring-up\n\
+            #figure(image(\"img/path.png\"), caption: [Power path])\n\
+            #attachment(\"scope/start-up.csv\", caption: [Start-up capture])\n\
+            #measurement(id: \"MEAS-009\", value: 18, attach: \"scope/ripple.csv\")\n\
+            #attachment(file: \"thermal/u3.png\")\n";
+        let outline = outline_of_text("design.snxnbk", text);
+        let rows: Vec<(u32, &str, &str, u32)> = outline
+            .attachments
+            .iter()
+            .map(|a| (a.number, a.caption.as_str(), a.file.as_str(), a.at.line))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (2, "Start-up capture", "scope/start-up.csv", 3),
+                (3, "", "thermal/u3.png", 5),
+            ]
+        );
+        assert_eq!(
+            outline.figures.len(),
+            1,
+            "an attachment is not a figure row"
+        );
+        let only = outline_of_text("design.snxnbk", "#attachment(\"a.png\")\n");
+        assert!(!only.is_empty());
     }
 }

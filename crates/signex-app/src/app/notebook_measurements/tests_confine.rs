@@ -101,6 +101,37 @@ fn an_agents_refused_attach_leaves_no_copy_behind() {
     assert_eq!(attachments(dir.path()), Vec::<std::path::PathBuf>::new());
 }
 
+/// `notebook/attachments` is a link out of the project: an agent's attach
+/// is refused, no copy lands in the outside folder and the notebook file
+/// names no figure. A person's attach goes through the link.
+#[test]
+fn an_agents_attach_is_not_copied_through_an_attachments_folder_linked_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = project(&dir);
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("notebook/attachments")).unwrap();
+    let source = tempfile::tempdir().unwrap();
+    let capture = source.path().join("ripple.csv");
+    std::fs::write(&capture, "t,v\n0,1\n").unwrap();
+    let path = format!("path={}", capture.display());
+    let operands = [path.as_str(), "part=C15"];
+    let sheet = dir.path().join("top.snxsch");
+    let main = dir.path().join("notebook/design.snxnbk");
+    let before = std::fs::read_to_string(&main).unwrap();
+    app.agent.serving = true;
+    let reason = refusal(run(&mut app, &sheet, "attach_notebook_file", &operands));
+    assert!(reason.contains("so it is not written"), "{reason}");
+    let left: Vec<_> = std::fs::read_dir(outside.path()).unwrap().collect();
+    assert!(left.is_empty(), "nothing lands outside: {left:?}");
+    assert_eq!(std::fs::read_to_string(&main).unwrap(), before, "no figure");
+    app.agent.serving = false;
+    let person = answer(run(&mut app, &sheet, "attach_notebook_file", &operands));
+    assert!(
+        outside.path().join("scope/ripple.csv").is_file(),
+        "{person}"
+    );
+}
+
 /// An agent's attach of a FIFO is refused before it is read: the read
 /// would wait for a writer. Should the check go, a writer opens the FIFO
 /// after a while, so the test fails instead of hanging.

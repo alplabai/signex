@@ -15,103 +15,13 @@ impl Signex {
         &mut self,
         panel_msg: &crate::panels::PanelMsg,
     ) -> Option<Task<Message>> {
-        let crate::panels::PanelMsg::Navigator(tree_msg) = panel_msg else {
-            return None;
-        };
-        match tree_msg {
-            TreeMsg::Toggle(key) => {
-                let tree = &mut self.document_view.panel_ctx.navigator.tree;
-                if let Some(path) = resolve_path(tree, key) {
-                    toggle(tree, &path);
-                }
-            }
-            TreeMsg::Select(key) => {
-                let tree = &self.document_view.panel_ctx.navigator.tree;
-                if let Some(path) = resolve_path(tree, key) {
-                    return Some(self.navigator_row_clicked(&path));
-                }
-            }
-            // No context menu is defined for sheet rows.
-            TreeMsg::ContextMenu(_) | TreeMsg::BackgroundContextMenu => {}
-        }
-        Some(Task::none())
+        handle_dock_navigator_panel_message(self, panel_msg)
     }
 
     /// Single click highlights the row; a second click on it within 500 ms
     /// opens (or focuses) that sheet — the Projects tree's rule.
     fn navigator_row_clicked(&mut self, path: &[usize]) -> Task<Message> {
-        // A row of the previous hierarchy would record a placement the project
-        // may no longer have; the click is ignored until the rebuild lands.
-        if !self.navigator_is_settled() {
-            return Task::none();
-        }
-        let navigator = &mut self.document_view.panel_ctx.navigator;
-        let Some(node) = navigator.node_at(path) else {
-            return Task::none();
-        };
-        let placement = navigator
-            .hierarchy
-            .as_ref()
-            .and_then(|hierarchy| hierarchy.placement_at(path));
-        let (sheet_path, kind, label, detail, symbol) = (
-            node.path.clone(),
-            node.kind,
-            node.name.clone(),
-            node.detail.clone(),
-            node.placed_as,
-        );
-        // The sheet that carries this row's symbol: one level up the tree.
-        let parent_path = path
-            .split_last()
-            .filter(|(_, up)| !up.is_empty())
-            .and_then(|(_, up)| navigator.node_at(up))
-            .map(|parent| parent.path.clone());
-        navigator.selected = Some(path.to_vec());
-        if !navigator.register_click(path, std::time::Instant::now()) {
-            return Task::none();
-        }
-        match kind {
-            SheetNodeKind::Present => self.open_sheet_with_placement(sheet_path, placement),
-            SheetNodeKind::Missing => {
-                crate::diagnostics::log_warning(format!(
-                    "Sheet '{label}' cannot be opened: {} is missing",
-                    sheet_path.display()
-                ));
-                // Offer to create it, as the canvas does.
-                let (Some(symbol), Some(parent)) = (symbol, parent_path) else {
-                    return Task::none();
-                };
-                if self.active_tab_path().as_deref() == Some(parent.as_path()) {
-                    self.open_create_child_sheet_dialog(symbol, true);
-                    return Task::none();
-                }
-                self.open_sheet(
-                    parent,
-                    SheetOpen::plain().then(AfterOpen::OfferCreate { symbol }),
-                )
-            }
-            SheetNodeKind::Unreadable => {
-                crate::diagnostics::log_warning(format!(
-                    "Sheet '{label}' cannot be opened: {} is unreadable ({})",
-                    sheet_path.display(),
-                    detail.as_deref().unwrap_or("no reason recorded")
-                ));
-                Task::none()
-            }
-            SheetNodeKind::Rejected => {
-                crate::diagnostics::log_warning(format!(
-                    "Sheet '{label}' cannot be opened: its reference '{}' points outside the sheet's folder",
-                    sheet_path.display()
-                ));
-                Task::none()
-            }
-            SheetNodeKind::Cycle | SheetNodeKind::Truncated => {
-                crate::diagnostics::log_warning(format!(
-                    "Sheet '{label}' is not expanded here; open it from its first occurrence"
-                ));
-                Task::none()
-            }
-        }
+        navigator_row_clicked(self, path)
     }
 
     /// Move from the focused sheet to the sheet that references it.
@@ -124,61 +34,166 @@ impl Signex {
     /// reads, so a hierarchy mid-rebuild is used as cached; a stale placement
     /// is rejected by `parent_through`.
     pub(crate) fn ascend_to_parent_sheet(&mut self) -> Task<Message> {
-        let Some(active) = self.active_tab_path() else {
-            crate::diagnostics::log_warning("Up Hierarchy: no sheet is focused");
-            return Task::none();
-        };
-        if self.navigator_project_scope().is_none() {
-            crate::diagnostics::log_warning(
-                "Up Hierarchy: the focused sheet is not part of a loaded project",
-            );
-            return Task::none();
+        ascend_to_parent_sheet(self)
+    }
+}
+
+fn handle_dock_navigator_panel_message(
+    app: &mut Signex,
+    panel_msg: &crate::panels::PanelMsg,
+) -> Option<Task<Message>> {
+    let crate::panels::PanelMsg::Navigator(tree_msg) = panel_msg else {
+        return None;
+    };
+    match tree_msg {
+        TreeMsg::Toggle(key) => {
+            let tree = &mut app.document_view.panel_ctx.navigator.tree;
+            if let Some(path) = resolve_path(tree, key) {
+                toggle(tree, &path);
+            }
         }
-        let step = {
-            let navigator = &self.document_view.panel_ctx.navigator;
-            let Some(hierarchy) = navigator.hierarchy.as_ref() else {
-                let wording = if self.document_view.navigator_job.is_exhausted() {
-                    "the project hierarchy could not be read"
-                } else {
-                    "the project hierarchy has not been read yet"
-                };
-                crate::diagnostics::log_warning(format!("Up Hierarchy: {wording}"));
+        TreeMsg::Select(key) => {
+            let tree = &app.document_view.panel_ctx.navigator.tree;
+            if let Some(path) = resolve_path(tree, key) {
+                return Some(app.navigator_row_clicked(&path));
+            }
+        }
+        // No context menu is defined for sheet rows.
+        TreeMsg::ContextMenu(_) | TreeMsg::BackgroundContextMenu => {}
+    }
+    Some(Task::none())
+}
+
+fn navigator_row_clicked(app: &mut Signex, path: &[usize]) -> Task<Message> {
+    // A row of the previous hierarchy would record a placement the project
+    // may no longer have; the click is ignored until the rebuild lands.
+    if !app.navigator_is_settled() {
+        return Task::none();
+    }
+    let navigator = &mut app.document_view.panel_ctx.navigator;
+    let Some(node) = navigator.node_at(path) else {
+        return Task::none();
+    };
+    let placement = navigator
+        .hierarchy
+        .as_ref()
+        .and_then(|hierarchy| hierarchy.placement_at(path));
+    let (sheet_path, kind, label, detail, symbol) = (
+        node.path.clone(),
+        node.kind,
+        node.name.clone(),
+        node.detail.clone(),
+        node.placed_as,
+    );
+    // The sheet that carries this row's symbol: one level up the tree.
+    let parent_path = path
+        .split_last()
+        .filter(|(_, up)| !up.is_empty())
+        .and_then(|(_, up)| navigator.node_at(up))
+        .map(|parent| parent.path.clone());
+    navigator.selected = Some(path.to_vec());
+    if !navigator.register_click(path, std::time::Instant::now()) {
+        return Task::none();
+    }
+    match kind {
+        SheetNodeKind::Present => app.open_sheet_with_placement(sheet_path, placement),
+        SheetNodeKind::Missing => {
+            crate::diagnostics::log_warning(format!(
+                "Sheet '{label}' cannot be opened: {} is missing",
+                sheet_path.display()
+            ));
+            // Offer to create it, as the canvas does.
+            let (Some(symbol), Some(parent)) = (symbol, parent_path) else {
                 return Task::none();
             };
-            // A recorded placement names the exact sheet symbol the user came
-            // through, so it also names the parent, which then inherits the
-            // placement one level up.
-            let through = self
-                .document_view
-                .tab_placements
-                .get(&active)
-                .and_then(|placement| hierarchy.parent_through(placement, &active));
-            match through {
-                Some(step) => Some((SheetOpen::at(Some(step.placement.clone())), step)),
-                None => hierarchy
-                    .first_parent_of(&active)
-                    .map(|step| (SheetOpen::plain(), step)),
+            if app.active_tab_path().as_deref() == Some(parent.as_path()) {
+                app.open_create_child_sheet_dialog(symbol, true);
+                return Task::none();
             }
-        };
-        let Some((open, step)) = step else {
-            let reason = if self.navigator_is_settled() {
-                "it is the project root, no sheet references it, or it lies past the hierarchy's size limit"
-            } else {
-                "the project hierarchy is still being read"
-            };
+            app.open_sheet(
+                parent,
+                SheetOpen::plain().then(AfterOpen::OfferCreate { symbol }),
+            )
+        }
+        SheetNodeKind::Unreadable => {
             crate::diagnostics::log_warning(format!(
-                "Up Hierarchy: {} has no parent sheet: {reason}",
-                active.display()
+                "Sheet '{label}' cannot be opened: {} is unreadable ({})",
+                sheet_path.display(),
+                detail.as_deref().unwrap_or("no reason recorded")
             ));
+            Task::none()
+        }
+        SheetNodeKind::Rejected => {
+            crate::diagnostics::log_warning(format!(
+                "Sheet '{label}' cannot be opened: its reference '{}' points outside the sheet's folder",
+                sheet_path.display()
+            ));
+            Task::none()
+        }
+        SheetNodeKind::Cycle | SheetNodeKind::Truncated => {
+            crate::diagnostics::log_warning(format!(
+                "Sheet '{label}' is not expanded here; open it from its first occurrence"
+            ));
+            Task::none()
+        }
+    }
+}
+
+fn ascend_to_parent_sheet(app: &mut Signex) -> Task<Message> {
+    let Some(active) = app.active_tab_path() else {
+        crate::diagnostics::log_warning("Up Hierarchy: no sheet is focused");
+        return Task::none();
+    };
+    if app.navigator_project_scope().is_none() {
+        crate::diagnostics::log_warning(
+            "Up Hierarchy: the focused sheet is not part of a loaded project",
+        );
+        return Task::none();
+    }
+    let step = {
+        let navigator = &app.document_view.panel_ctx.navigator;
+        let Some(hierarchy) = navigator.hierarchy.as_ref() else {
+            let wording = if app.document_view.navigator_job.is_exhausted() {
+                "the project hierarchy could not be read"
+            } else {
+                "the project hierarchy has not been read yet"
+            };
+            crate::diagnostics::log_warning(format!("Up Hierarchy: {wording}"));
             return Task::none();
         };
-        // Land on the sheet symbol that instantiates the sheet just left, once
-        // the parent is showing.
-        let then = AfterOpen::FocusSymbol {
-            symbol: step.symbol,
+        // A recorded placement names the exact sheet symbol the user came
+        // through, so it also names the parent, which then inherits the
+        // placement one level up.
+        let through = app
+            .document_view
+            .tab_placements
+            .get(&active)
+            .and_then(|placement| hierarchy.parent_through(placement, &active));
+        match through {
+            Some(step) => Some((SheetOpen::at(Some(step.placement.clone())), step)),
+            None => hierarchy
+                .first_parent_of(&active)
+                .map(|step| (SheetOpen::plain(), step)),
+        }
+    };
+    let Some((open, step)) = step else {
+        let reason = if app.navigator_is_settled() {
+            "it is the project root, no sheet references it, or it lies past the hierarchy's size limit"
+        } else {
+            "the project hierarchy is still being read"
         };
-        self.open_sheet(step.parent, open.then(then))
-    }
+        crate::diagnostics::log_warning(format!(
+            "Up Hierarchy: {} has no parent sheet: {reason}",
+            active.display()
+        ));
+        return Task::none();
+    };
+    // Land on the sheet symbol that instantiates the sheet just left, once
+    // the parent is showing.
+    let then = AfterOpen::FocusSymbol {
+        symbol: step.symbol,
+    };
+    app.open_sheet(step.parent, open.then(then))
 }
 
 #[cfg(test)]

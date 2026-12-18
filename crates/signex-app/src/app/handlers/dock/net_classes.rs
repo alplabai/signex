@@ -204,7 +204,7 @@ impl super::super::super::Signex {
     /// Handle a Net Classes message: against the active project, except a net
     /// assignment, which goes to the project its label's sheet belongs to.
     pub(super) fn handle_net_class_message(&mut self, msg: &NetClassMsg) {
-        self.handle_net_class_message_on(None, msg);
+        handle_net_class_message(self, msg)
     }
 
     /// [`Self::handle_net_class_message`], with a pick recorded on the
@@ -297,22 +297,34 @@ impl super::super::super::Signex {
         id: crate::app::ProjectId,
         before: &[NetClass],
     ) {
-        let document = &mut self.document_state;
-        let document_view = &mut self.document_view;
-        let panel = &mut document_view.panel_ctx.net_classes;
-        if panel.project != Some(id) {
-            return;
-        }
-        let Some(project) = document.projects.iter().find(|p| p.id == id) else {
-            return;
-        };
-        let classes = &project.data.net_classes;
-        let shown = before.get(panel.selected).map(|c| c.name.as_str());
-        if let Some(at) = shown.and_then(|name| classes.iter().position(|c| c.name == name)) {
-            panel.selected = at;
-        }
-        sync(panel, classes);
+        resync_net_class_panel(self, id, before)
     }
+}
+
+fn handle_net_class_message(app: &mut super::super::super::Signex, msg: &NetClassMsg) {
+    app.handle_net_class_message_on(None, msg);
+}
+
+fn resync_net_class_panel(
+    app: &mut super::super::super::Signex,
+    id: crate::app::ProjectId,
+    before: &[NetClass],
+) {
+    let document = &mut app.document_state;
+    let document_view = &mut app.document_view;
+    let panel = &mut document_view.panel_ctx.net_classes;
+    if panel.project != Some(id) {
+        return;
+    }
+    let Some(project) = document.projects.iter().find(|p| p.id == id) else {
+        return;
+    };
+    let classes = &project.data.net_classes;
+    let shown = before.get(panel.selected).map(|c| c.name.as_str());
+    if let Some(at) = shown.and_then(|name| classes.iter().position(|c| c.name == name)) {
+        panel.selected = at;
+    }
+    sync(panel, classes);
 }
 
 mod assign;

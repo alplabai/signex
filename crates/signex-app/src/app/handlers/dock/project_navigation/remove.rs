@@ -18,61 +18,12 @@ mod choice_tests;
 
 impl Signex {
     pub(super) fn open_remove_dialog(&mut self, tree_path: Vec<usize>) {
-        if self.refuse_on_missing_child(&tree_path, "Remove", true) {
-            return;
-        }
-        let Some(target_path) = self.tree_path_to_file_path(&tree_path) else {
-            crate::diagnostics::log_warning(
-                "Remove cancelled: the selected project-tree row no longer resolves to a file.",
-            );
-            return;
-        };
-        let display_name = target_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
-        let is_outside_project = self.is_outside_project_target(&tree_path, &target_path);
-        let project_id = self.project_id_at_tree_path(&tree_path);
-        let is_directory_package = target_path.is_dir();
-        self.ui_state.remove_dialog = Some(crate::app::RemoveDialogState {
-            target_path,
-            tree_path,
-            project_id,
-            display_name,
-            is_outside_project,
-            unsaved_prompt: false,
-            is_directory_package,
-            choice: None,
-        });
-        self.preselect_lone_delete();
+        open_remove_dialog(self, tree_path)
     }
 
     /// Open the Remove dialog for the library `row` names (#742).
     pub(super) fn open_library_remove_dialog(&mut self, row: crate::app::LibraryRowRef) {
-        let Some(project_idx) = self.resolve_library_row(&row, "Remove") else {
-            return;
-        };
-        let display_name = row
-            .root
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_string();
-        let tree_path = vec![project_idx];
-        let is_outside_project = self.is_outside_project_target(&tree_path, &row.root);
-        let is_directory_package = row.root.is_dir();
-        self.ui_state.remove_dialog = Some(crate::app::RemoveDialogState {
-            target_path: row.root,
-            tree_path,
-            project_id: Some(row.project_id),
-            display_name,
-            is_outside_project,
-            unsaved_prompt: false,
-            is_directory_package,
-            choice: None,
-        });
-        self.preselect_lone_delete();
+        open_library_remove_dialog(self, row)
     }
 
     /// Refuse a Remove the sheet hierarchy makes unsafe (#1618): excluding a
@@ -139,27 +90,19 @@ impl Signex {
 
     /// Folder holding the `.snxprj` that owns the tree row at `tree_path`.
     fn project_root_for_tree_path(&self, tree_path: &[usize]) -> Option<std::path::PathBuf> {
-        let project = self.document_state.projects.get(*tree_path.first()?)?;
-        project.path.parent().map(std::path::Path::to_path_buf)
+        project_root_for_tree_path(self, tree_path)
     }
 
     /// Is the tree row's target a Shared / Global library entry?
     fn is_shared_library_target(&self, tree_path: &[usize], target: &std::path::Path) -> bool {
-        tree_path
-            .first()
-            .and_then(|i| self.document_state.projects.get(*i))
-            .is_some_and(|p| super::remove_guard::is_shared_or_global_library(&p.data, target))
+        is_shared_library_target(self, tree_path, target)
     }
 
     /// Kind-aware outside check: a Shared / Global library entry is outside
     /// the project whatever its path says; otherwise fall back to path
     /// containment (#139).
     fn is_outside_project_target(&self, tree_path: &[usize], target: &std::path::Path) -> bool {
-        self.is_shared_library_target(tree_path, target)
-            || super::remove_guard::is_outside_project(
-                target,
-                self.project_root_for_tree_path(tree_path).as_deref(),
-            )
+        is_outside_project_target(self, tree_path, target)
     }
 
     /// Start deleting the dialog's target from disk. The worker deletes it
@@ -177,89 +120,7 @@ impl Signex {
         state: &crate::app::RemoveDialogState,
         fold: CaseFold,
     ) -> iced::Task<Message> {
-        // F23 — three cases, decided on the worker:
-        //   1. Regular file (sheets, pcbs, primitives) → the OS bin (#2652).
-        //   2. `.snxlib` directory package → the OS bin, whole.
-        //   3. Orphan entry (missing on disk) → no-op; the caller still
-        //      prunes the in-memory entry.
-        let shared_libraries = state
-            .tree_path
-            .first()
-            .and_then(|i| self.document_state.projects.get(*i))
-            .map(|p| {
-                p.data
-                    .libraries
-                    .iter()
-                    .filter(|e| e.kind != signex_types::project::LibraryEntryKind::ProjectLocal)
-                    .map(|e| p.data.resolve_library_path(e))
-                    .collect()
-            })
-            .unwrap_or_default();
-        // The worker also removes the owning project's saved `.snxprj` entry
-        // (#1849), a read-modify-write: a project save in flight would land
-        // afterwards and put the entry back, so refuse before anything moves.
-        let project_file = state
-            .tree_path
-            .first()
-            .and_then(|i| self.document_state.projects.get(*i))
-            .map(|p| p.path.clone());
-        if let Some(project_file) = &project_file {
-            let busy = self
-                .refuse_start_while_path_op(project_file, "deleted")
-                .err()
-                .map(|e| crate::app::state::untranslated(e.to_string()))
-                .or_else(|| {
-                    self.document_state
-                        .document_saves
-                        .is_saving(project_file)
-                        .then(|| signex_i18n::ids::NOTICE_PROJECT_STILL_SAVING.into())
-                });
-            if let Some(refusal) = busy {
-                crate::diagnostics::log_warning(refusal.render_en_us());
-                self.document_view.error_notice =
-                    Some(crate::app::state::ErrorNotice::delete(refusal));
-                return iced::Task::none();
-            }
-        }
-        // A library's delete also clears its known folders: a save of a
-        // primitive there must wait, or it is deleted after "saved" or
-        // recreates an orphan.
-        let mut guarded = vec![state.target_path.clone()];
-        guarded.extend(Self::library_folder_roots(&state.target_path));
-        let id = self.document_state.pending_path_ops.begin_with_dependents(
-            PathOpKind::Delete,
-            guarded,
-            project_file.iter().cloned().collect(),
-            fold,
-        );
-        // A background read of the file (project Replace) is out of date.
-        self.document_state.note_documents_changed();
-        let job = DeleteJob {
-            bin: self.ui_state.io.bin.clone(),
-            project: project_file.map(|file| (file, fold)),
-            target: state.target_path.clone(),
-            project_root: self.project_root_for_tree_path(&state.tree_path),
-            shared_libraries,
-            saves: self.document_state.document_saves.barrier(),
-        };
-        let placing = self.sheet_users(&state.target_path, None).symbols;
-        let request = DeleteRequest {
-            id,
-            placing,
-            target: state.target_path.clone(),
-            display_name: state.display_name.clone(),
-            fold,
-            dialog: state.clone(),
-        };
-        iced::Task::perform(run_blocking(move || job.run()), move |joined| {
-            let (io, entry) =
-                joined.unwrap_or_else(|e| (DeleteIo::Failed(e), EntryPatch::NotListed));
-            Message::Remove(RemoveMsg::Deleted(Box::new(DeleteDone {
-                request,
-                io,
-                entry,
-            })))
-        })
+        begin_delete(self, state, fold)
     }
 
     /// The delete worker finished. A file that is gone (or was never there)
@@ -268,108 +129,7 @@ impl Signex {
     /// is still on disk, and says why. A refusal (shared library, outside the
     /// project) removes the entry only.
     pub(crate) fn handle_path_deleted(&mut self, done: DeleteDone) -> iced::Task<Message> {
-        let DeleteDone { request, io, entry } = done;
-        self.document_state.pending_path_ops.finish(request.id);
-        let target = request.target.as_path();
-        let mut tasks = Vec::new();
-        let stale_project = matches!(io, DeleteIo::FailedProjectStale(_));
-        match io {
-            // A tab may still hold the target (#736), and one opened by a
-            // route that does not consult the pending set must not outlive
-            // the file.
-            DeleteIo::Orphan | DeleteIo::Deleted | DeleteIo::DeletedLibrary { .. } => {
-                if let DeleteIo::DeletedLibrary { left, .. } = &io
-                    && !left.is_empty()
-                {
-                    report_library_leftovers(&request.display_name, left);
-                }
-                report_moved_to_bin(target, &io);
-                let removed_file =
-                    matches!(io, DeleteIo::Deleted | DeleteIo::DeletedLibrary { .. });
-                if removed_file && !request.placing.is_empty() {
-                    crate::diagnostics::log_warning(format!(
-                        "Deleted {}: {} sheet symbol(s) still point at it and now show a missing \
-                         sheet ({}). Remove or re-point them; ERC and netlist export report them.",
-                        request.display_name,
-                        request.placing.len(),
-                        crate::app::path_ops::PlacingSymbol::describe_all(&request.placing)
-                    ));
-                }
-                tasks = self.close_tabs_of_removed(target, true, request.fold);
-                self.drop_deleted_documents(target, request.fold);
-                // The clean-up also removed primitives from the library's
-                // known folders: their tabs and drafts go with them.
-                if let DeleteIo::DeletedLibrary {
-                    cleaned: Some(dir),
-                    left,
-                } = &io
-                {
-                    tasks.extend(self.forget_deleted_library_folders(dir, left, request.fold));
-                }
-                // The unmount below drops dirty previews either way; an
-                // orphan only words it differently.
-                if matches!(io, DeleteIo::DeletedLibrary { .. })
-                    || (matches!(io, DeleteIo::Orphan)
-                        && crate::app::file_extension::has_extension(target, "snxlib"))
-                {
-                    let deleted = matches!(io, DeleteIo::DeletedLibrary { .. });
-                    self.report_editors_lost_to_delete(target, request.fold, deleted);
-                }
-                tasks.push(self.unmount_removed_library(&request.dialog, true));
-                self.settle_removed_entry(&request, entry);
-            }
-            DeleteIo::Refused => {
-                self.prune_removed_entry(&request.dialog, true);
-                self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_OUTSIDE_PROJECT)
-                        .arg("name", request.display_name.as_str()),
-                ));
-            }
-            // The bin refused: nothing moved and there is no permanent
-            // fallback (#2652). The worker put the saved entry back.
-            DeleteIo::NotBinned(refusal) => {
-                let why = not_binned_text(&refusal, &request.display_name);
-                crate::diagnostics::log_warning(why.render_en_us());
-                let notice = crate::app::state::ErrorNotice::delete(why);
-                self.document_view.error_notice = Some(notice);
-            }
-            DeleteIo::Failed(e) | DeleteIo::FailedProjectStale(e) => {
-                if stale_project {
-                    // The saved project lost the entry: only a save of the
-                    // in-memory project (which still lists it) repairs that.
-                    let project_file = self
-                        .repointed_dialog(&request.dialog)
-                        .and_then(|d| d.tree_path.first().copied())
-                        .and_then(|idx| self.document_state.projects.get(idx))
-                        .map(|p| p.path.clone());
-                    if let Some(project_file) = project_file {
-                        self.document_state.mark_document_dirty(&project_file);
-                    }
-                }
-                crate::diagnostics::log_error(
-                    "Failed to delete project file",
-                    &anyhow::anyhow!("{}: {e}", target.display()),
-                );
-                self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_FAILED)
-                        .arg("name", request.display_name.as_str())
-                        .arg("error", e.to_string()),
-                ));
-            }
-            DeleteIo::CheckFailed(e) => {
-                crate::diagnostics::log_error(
-                    "Could not check whether the project file exists",
-                    &anyhow::anyhow!("{}: {e}", target.display()),
-                );
-                self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_FAILED)
-                        .arg("name", request.display_name.as_str())
-                        .arg("error", e.to_string()),
-                ));
-            }
-        }
-        self.refresh_panel_ctx();
-        iced::Task::batch(tasks)
+        handle_path_deleted(self, done)
     }
 
     /// Close the tabs of the file being removed. A delete also closes tabs
@@ -381,14 +141,7 @@ impl Signex {
         include_descendants: bool,
         fold: CaseFold,
     ) -> Vec<iced::Task<Message>> {
-        let matches_target = |p: &std::path::Path| {
-            if include_descendants {
-                path_is_under(p, target, fold)
-            } else {
-                path_key_with(p, fold) == path_key_with(target, fold)
-            }
-        };
-        self.close_tabs_where(matches_target)
+        close_tabs_of_removed(self, target, include_descendants, fold)
     }
 
     /// Close every tab whose file `matches`.
@@ -396,23 +149,14 @@ impl Signex {
         &mut self,
         matches: impl Fn(&std::path::Path) -> bool,
     ) -> Vec<iced::Task<Message>> {
-        let mut tasks = Vec::new();
-        while let Some(idx) = self
-            .document_state
-            .tabs
-            .iter()
-            .position(|t| matches(&t.path))
-        {
-            tasks.push(self.close_tab_now(idx));
-        }
-        tasks
+        close_tabs_where(self, matches)
     }
 
     /// Forget the in-memory documents of a file (or `.snxlib` directory)
     /// the user just deleted. A parked dirty engine or draft would
     /// otherwise survive as a dirty mark and be written back by Save All.
     pub(crate) fn drop_deleted_documents(&mut self, deleted: &std::path::Path, fold: CaseFold) {
-        self.drop_documents_where(deleted, |p| path_is_under(p, deleted, fold));
+        drop_deleted_documents(self, deleted, fold)
     }
 
     /// [`Self::drop_deleted_documents`] for every document `gone` matches;
@@ -422,115 +166,14 @@ impl Signex {
         deleted: &std::path::Path,
         gone: impl Fn(&std::path::Path) -> bool,
     ) {
-        // The file is gone: a replace that read it earlier must not bring it back.
-        self.document_state.note_document_written_behind_engines();
-        let doc = &mut self.document_state;
-        let discarded = doc
-            .dirty_document_paths()
-            .iter()
-            .filter(|p| gone(p))
-            .count();
-        doc.engines.retain(|p, _| !gone(p));
-        doc.symbol_editors.retain(|p, _| !gone(p));
-        doc.footprint_editors.retain(|p, _| !gone(p));
-        doc.discard_documents_where(&gone);
-        doc.document_saves.forget_where(&gone);
-        if discarded > 0 {
-            crate::diagnostics::log_warning(format!(
-                "Deleted {}: discarded {discarded} unsaved document(s)",
-                deleted.display()
-            ));
-        }
+        drop_documents_where(self, deleted, gone)
     }
 
     pub(crate) fn handle_remove_confirm(
         &mut self,
         choice: crate::app::RemoveChoice,
     ) -> iced::Task<Message> {
-        use crate::app::RemoveChoice;
-
-        // Refused before the unsaved-edits prompt, so Discard is never offered
-        // for a removal that would not happen.
-        if let Some(dialog) = self.ui_state.remove_dialog.clone()
-            && self.refuse_remove(&dialog, choice)
-        {
-            self.ui_state.remove_dialog = None;
-            return iced::Task::none();
-        }
-
-        // Typed timing sources land first, so the prompt below sees them; a
-        // refused one asks, the dialog waiting (#3579).
-        if let Some(target) = (self.ui_state.remove_dialog.as_ref()).map(|d| d.target_path.clone())
-            && self.ask_before_removing(&target, choice)
-        {
-            return iced::Task::none();
-        }
-
-        // Excluding a document (or a library / folder holding documents) with
-        // unsaved edits asks first (#738): the modal stays open and moves to
-        // its Save / Discard / Cancel stage.
-        if choice == RemoveChoice::ExcludeFromProject
-            && let Some(dialog) = self.ui_state.remove_dialog.clone()
-            && self.has_unsaved_edits(&dialog.target_path, self.dialog_fold(&dialog))
-        {
-            let Some(dialog) = self.repointed_dialog(&dialog) else {
-                self.ui_state.remove_dialog = None;
-                self.refresh_panel_ctx();
-                return iced::Task::none();
-            };
-            if self.discard_blocked_by_other_project(&dialog) {
-                crate::diagnostics::log_warning(format!(
-                    "{} has unsaved edits and another open project also uses it: \
-                     Discard is not offered, only Save or Cancel.",
-                    dialog.display_name
-                ));
-                self.refresh_panel_ctx();
-            }
-            if let Some(dialog) = self.ui_state.remove_dialog.as_mut() {
-                dialog.unsaved_prompt = true;
-            }
-            return iced::Task::none();
-        }
-
-        // An open still reading a file being deleted would land on a path
-        // that no longer exists, and a save of that tab would recreate it
-        // (#1096). The dialog stays open so the delete can be confirmed
-        // again once the file has opened.
-        if choice == RemoveChoice::DeleteFile
-            && let Some(dialog) = self.ui_state.remove_dialog.as_ref()
-            && let Some(opening) = self.pending_open_under(&dialog.target_path)
-        {
-            let detail =
-                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_STILL_OPENING)
-                    .arg("path", opening.display().to_string())
-                    .arg("name", dialog.display_name.as_str());
-            crate::diagnostics::log_worded_warning(detail.render_en_us());
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(detail));
-            return iced::Task::none();
-        }
-
-        // A restore still running for a file being deleted would write it
-        // back (or leave a stray file) when its worker finishes.
-        if choice == RemoveChoice::DeleteFile
-            && let Some(dialog) = self.ui_state.remove_dialog.as_ref()
-            && let Some(restoring) = self
-                .document_state
-                .pending_restores
-                .find_under(&dialog.target_path)
-        {
-            let detail =
-                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_STILL_RESTORING)
-                    .arg("path", restoring.display().to_string())
-                    .arg("name", dialog.display_name.as_str());
-            crate::diagnostics::log_worded_warning(detail.render_en_us());
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(detail));
-            return iced::Task::none();
-        }
-
-        let Some(state) = self.ui_state.remove_dialog.take() else {
-            return iced::Task::none();
-        };
-        self.apply_remove(&state, choice)
+        handle_remove_confirm(self, choice)
     }
 
     /// A pending open of `target` itself or of a file under it (a library
@@ -539,7 +182,7 @@ impl Signex {
         &self,
         target: &std::path::Path,
     ) -> Option<std::path::PathBuf> {
-        self.document_state.pending_opens.find_under(target)
+        pending_open_under(self, target)
     }
 
     /// Carry out a confirmed Remove: close the file's tabs, delete it from
@@ -549,81 +192,7 @@ impl Signex {
         state: &crate::app::RemoveDialogState,
         choice: crate::app::RemoveChoice,
     ) -> iced::Task<Message> {
-        use crate::app::RemoveChoice;
-        let Some(state) = self.repointed_dialog(state) else {
-            return iced::Task::none();
-        };
-        if self.refuse_remove(&state, choice) {
-            return iced::Task::none();
-        }
-
-        let is_delete = matches!(choice, RemoveChoice::DeleteFile);
-        // A move or delete still running for this path (or one inside it)
-        // owns it: refuse before closing anything.
-        if let Err(refusal) = self.refuse_start_while_path_op(&state.target_path, "deleted") {
-            crate::diagnostics::log_warning(refusal.to_string());
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                crate::app::state::untranslated(refusal.to_string()),
-            ));
-            return iced::Task::none();
-        }
-
-        // A "Commit now" or a stock copy writing into this library on a worker
-        // would recreate it, or fail, once the folder is gone.
-        if is_delete
-            && self.library_background_write_running(&state.target_path, self.dialog_fold(&state))
-        {
-            let refusal = crate::app::dispatch::library::LIBRARY_BACKGROUND_WRITE_REFUSAL;
-            crate::diagnostics::log_warning(format!("[delete] refused: {refusal}"));
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                crate::app::state::untranslated(refusal.to_string()),
-            ));
-            return iced::Task::none();
-        }
-
-        // A mount still preparing, or a draft in the library's folders, is
-        // lost or recreated by the delete.
-        if is_delete
-            && let Some(refusal) =
-                self.library_delete_refusal(&state.target_path, self.dialog_fold(&state))
-        {
-            crate::diagnostics::log_warning(format!("[delete] refused: {refusal}"));
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                crate::app::state::untranslated(refusal),
-            ));
-            return iced::Task::none();
-        }
-
-        // A project folder being renamed would move the file from under the
-        // delete worker.
-        if is_delete
-            && let Err(refusal) = self.refuse_while_project_moves(&state.target_path, "delete")
-        {
-            crate::diagnostics::log_warning(refusal.to_string());
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
-                crate::app::state::untranslated(refusal.to_string()),
-            ));
-            return iced::Task::none();
-        }
-
-        // Close any tab backed by this file before we touch disk or
-        // drop it from the project's in-memory list — otherwise the
-        // tab would keep referring to a file that no longer exists.
-        let fold = self.dialog_fold(&state);
-        let mut tasks = self.close_tabs_of_removed(&state.target_path, is_delete, fold);
-
-        if is_delete {
-            // The worker reports back; the completion drops what is held for
-            // the file and prunes the project entry, or keeps the entry when
-            // the delete failed (the tabs stay closed; unsaved edits were
-            // gated by the unsaved prompt, so nothing is lost).
-            tasks.push(self.begin_delete(&state, fold));
-            return iced::Task::batch(tasks);
-        }
-        tasks.push(self.unmount_removed_library(&state, false));
-        self.prune_removed_entry(&state, true);
-        self.refresh_panel_ctx();
-        iced::Task::batch(tasks)
+        apply_remove(self, state, choice)
     }
 
     /// Unmount the library a Remove took out of the project, so its symbols
@@ -636,28 +205,7 @@ impl Signex {
         dialog: &crate::app::RemoveDialogState,
         deleted: bool,
     ) -> iced::Task<Message> {
-        let target = &dialog.target_path;
-        let is_library = crate::app::file_extension::has_extension(target, "snxlib");
-        if !is_library || self.library.library_at(target).is_none() {
-            return iced::Task::none();
-        }
-        // The files are gone: another project listing it cannot keep it served.
-        if deleted {
-            self.library
-                .close_library_with_drafts(target, &mut self.document_state.row_drafts);
-            return iced::Task::none();
-        }
-        let Some(state) = self.repointed_dialog(dialog) else {
-            return iced::Task::none();
-        };
-        let Some(owner) = state.tree_path.first().copied() else {
-            return iced::Task::none();
-        };
-        let fold = self.shared_use_fold(&state);
-        if self.library_listed_by_other_project(owner, target, fold) {
-            return iced::Task::none();
-        }
-        self.handle_close_library(target.clone())
+        unmount_removed_library(self, dialog, deleted)
     }
 
     /// The file is gone: bring the in-memory project in line with what the
@@ -665,50 +213,7 @@ impl Signex {
     /// on disk, so the project is not dirtied and its other unsaved edits stay
     /// unsaved (#1849); anything else leaves the removal for the user to save.
     fn settle_removed_entry(&mut self, request: &DeleteRequest, entry: EntryPatch) {
-        let project_file = self
-            .repointed_dialog(&request.dialog)
-            .and_then(|d| d.tree_path.first().copied())
-            .and_then(|idx| self.document_state.projects.get(idx))
-            .map(|p| p.path.clone());
-        let name = &request.display_name;
-        let why = match entry {
-            EntryPatch::Patched(bytes) => {
-                self.prune_removed_entry(&request.dialog, false);
-                if let Some(project_file) = project_file {
-                    self.document_state.note_project_bytes_on_disk(
-                        &project_file,
-                        bytes.to_vec(),
-                        true,
-                    );
-                    let other_edits = self.document_state.is_document_dirty(&project_file);
-                    crate::diagnostics::log_info(format!(
-                        "Deleted {name}; the saved project file no longer lists it{}.",
-                        if other_edits {
-                            " (its other unsaved changes were not written)"
-                        } else {
-                            ""
-                        }
-                    ));
-                    self.commit_bytes_to_project_git(
-                        &project_file,
-                        &format!("Delete {name}"),
-                        crate::app::state::CommitBytes { bytes, sequence: 0 },
-                    );
-                }
-                return;
-            }
-            EntryPatch::NotListed => None,
-            EntryPatch::NoProjectFile => Some("the project has not been saved yet"),
-            EntryPatch::Unreadable(_) => Some("the saved project file could not be updated"),
-        };
-        let changed = self.prune_removed_entry(&request.dialog, true);
-        if let Some(why) = why
-            && changed
-        {
-            crate::diagnostics::log_warning(format!(
-                "Save the project to drop {name} from it; {why}."
-            ));
-        }
+        settle_removed_entry(self, request, entry)
     }
 
     /// Drop the removed file from its owning project's in-memory lists (page
@@ -750,6 +255,582 @@ impl Signex {
             self.document_state.mark_document_dirty(&project_path);
         }
         mutated
+    }
+}
+
+fn open_remove_dialog(app: &mut Signex, tree_path: Vec<usize>) {
+    if app.refuse_on_missing_child(&tree_path, "Remove", true) {
+        return;
+    }
+    let Some(target_path) = app.tree_path_to_file_path(&tree_path) else {
+        crate::diagnostics::log_warning(
+            "Remove cancelled: the selected project-tree row no longer resolves to a file.",
+        );
+        return;
+    };
+    let display_name = target_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+    let is_outside_project = app.is_outside_project_target(&tree_path, &target_path);
+    let project_id = app.project_id_at_tree_path(&tree_path);
+    let is_directory_package = target_path.is_dir();
+    app.ui_state.remove_dialog = Some(crate::app::RemoveDialogState {
+        target_path,
+        tree_path,
+        project_id,
+        display_name,
+        is_outside_project,
+        unsaved_prompt: false,
+        is_directory_package,
+        choice: None,
+    });
+    app.preselect_lone_delete();
+}
+
+fn open_library_remove_dialog(app: &mut Signex, row: crate::app::LibraryRowRef) {
+    let Some(project_idx) = app.resolve_library_row(&row, "Remove") else {
+        return;
+    };
+    let display_name = row
+        .root
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+    let tree_path = vec![project_idx];
+    let is_outside_project = app.is_outside_project_target(&tree_path, &row.root);
+    let is_directory_package = row.root.is_dir();
+    app.ui_state.remove_dialog = Some(crate::app::RemoveDialogState {
+        target_path: row.root,
+        tree_path,
+        project_id: Some(row.project_id),
+        display_name,
+        is_outside_project,
+        unsaved_prompt: false,
+        is_directory_package,
+        choice: None,
+    });
+    app.preselect_lone_delete();
+}
+
+fn project_root_for_tree_path(app: &Signex, tree_path: &[usize]) -> Option<std::path::PathBuf> {
+    let project = app.document_state.projects.get(*tree_path.first()?)?;
+    project.path.parent().map(std::path::Path::to_path_buf)
+}
+
+fn is_shared_library_target(app: &Signex, tree_path: &[usize], target: &std::path::Path) -> bool {
+    tree_path
+        .first()
+        .and_then(|i| app.document_state.projects.get(*i))
+        .is_some_and(|p| super::remove_guard::is_shared_or_global_library(&p.data, target))
+}
+
+fn is_outside_project_target(app: &Signex, tree_path: &[usize], target: &std::path::Path) -> bool {
+    app.is_shared_library_target(tree_path, target)
+        || super::remove_guard::is_outside_project(
+            target,
+            app.project_root_for_tree_path(tree_path).as_deref(),
+        )
+}
+
+fn begin_delete(
+    app: &mut Signex,
+    state: &crate::app::RemoveDialogState,
+    fold: CaseFold,
+) -> iced::Task<Message> {
+    // F23 — three cases, decided on the worker:
+    //   1. Regular file (sheets, pcbs, primitives) → the OS bin (#2652).
+    //   2. `.snxlib` directory package → the OS bin, whole.
+    //   3. Orphan entry (missing on disk) → no-op; the caller still
+    //      prunes the in-memory entry.
+    let shared_libraries = state
+        .tree_path
+        .first()
+        .and_then(|i| app.document_state.projects.get(*i))
+        .map(|p| {
+            p.data
+                .libraries
+                .iter()
+                .filter(|e| e.kind != signex_types::project::LibraryEntryKind::ProjectLocal)
+                .map(|e| p.data.resolve_library_path(e))
+                .collect()
+        })
+        .unwrap_or_default();
+    // The worker also removes the owning project's saved `.snxprj` entry
+    // (#1849), a read-modify-write: a project save in flight would land
+    // afterwards and put the entry back, so refuse before anything moves.
+    let project_file = state
+        .tree_path
+        .first()
+        .and_then(|i| app.document_state.projects.get(*i))
+        .map(|p| p.path.clone());
+    if let Some(project_file) = &project_file {
+        let busy = app
+            .refuse_start_while_path_op(project_file, "deleted")
+            .err()
+            .map(|e| crate::app::state::untranslated(e.to_string()))
+            .or_else(|| {
+                app.document_state
+                    .document_saves
+                    .is_saving(project_file)
+                    .then(|| signex_i18n::ids::NOTICE_PROJECT_STILL_SAVING.into())
+            });
+        if let Some(refusal) = busy {
+            crate::diagnostics::log_warning(refusal.render_en_us());
+            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(refusal));
+            return iced::Task::none();
+        }
+    }
+    // A library's delete also clears its known folders: a save of a
+    // primitive there must wait, or it is deleted after "saved" or
+    // recreates an orphan.
+    let mut guarded = vec![state.target_path.clone()];
+    guarded.extend(Signex::library_folder_roots(&state.target_path));
+    let id = app.document_state.pending_path_ops.begin_with_dependents(
+        PathOpKind::Delete,
+        guarded,
+        project_file.iter().cloned().collect(),
+        fold,
+    );
+    // A background read of the file (project Replace) is out of date.
+    app.document_state.note_documents_changed();
+    let job = DeleteJob {
+        bin: app.ui_state.io.bin.clone(),
+        project: project_file.map(|file| (file, fold)),
+        target: state.target_path.clone(),
+        project_root: app.project_root_for_tree_path(&state.tree_path),
+        shared_libraries,
+        saves: app.document_state.document_saves.barrier(),
+    };
+    let placing = app.sheet_users(&state.target_path, None).symbols;
+    let request = DeleteRequest {
+        id,
+        placing,
+        target: state.target_path.clone(),
+        display_name: state.display_name.clone(),
+        fold,
+        dialog: state.clone(),
+    };
+    iced::Task::perform(run_blocking(move || job.run()), move |joined| {
+        let (io, entry) = joined.unwrap_or_else(|e| (DeleteIo::Failed(e), EntryPatch::NotListed));
+        Message::Remove(RemoveMsg::Deleted(Box::new(DeleteDone {
+            request,
+            io,
+            entry,
+        })))
+    })
+}
+
+fn handle_path_deleted(app: &mut Signex, done: DeleteDone) -> iced::Task<Message> {
+    let DeleteDone { request, io, entry } = done;
+    app.document_state.pending_path_ops.finish(request.id);
+    let target = request.target.as_path();
+    let mut tasks = Vec::new();
+    let stale_project = matches!(io, DeleteIo::FailedProjectStale(_));
+    match io {
+        // A tab may still hold the target (#736), and one opened by a
+        // route that does not consult the pending set must not outlive
+        // the file.
+        DeleteIo::Orphan | DeleteIo::Deleted | DeleteIo::DeletedLibrary { .. } => {
+            if let DeleteIo::DeletedLibrary { left, .. } = &io
+                && !left.is_empty()
+            {
+                report_library_leftovers(&request.display_name, left);
+            }
+            report_moved_to_bin(target, &io);
+            let removed_file = matches!(io, DeleteIo::Deleted | DeleteIo::DeletedLibrary { .. });
+            if removed_file && !request.placing.is_empty() {
+                crate::diagnostics::log_warning(format!(
+                    "Deleted {}: {} sheet symbol(s) still point at it and now show a missing \
+                         sheet ({}). Remove or re-point them; ERC and netlist export report them.",
+                    request.display_name,
+                    request.placing.len(),
+                    crate::app::path_ops::PlacingSymbol::describe_all(&request.placing)
+                ));
+            }
+            tasks = app.close_tabs_of_removed(target, true, request.fold);
+            app.drop_deleted_documents(target, request.fold);
+            // The clean-up also removed primitives from the library's
+            // known folders: their tabs and drafts go with them.
+            if let DeleteIo::DeletedLibrary {
+                cleaned: Some(dir),
+                left,
+            } = &io
+            {
+                tasks.extend(app.forget_deleted_library_folders(dir, left, request.fold));
+            }
+            // The unmount below drops dirty previews either way; an
+            // orphan only words it differently.
+            if matches!(io, DeleteIo::DeletedLibrary { .. })
+                || (matches!(io, DeleteIo::Orphan)
+                    && crate::app::file_extension::has_extension(target, "snxlib"))
+            {
+                let deleted = matches!(io, DeleteIo::DeletedLibrary { .. });
+                app.report_editors_lost_to_delete(target, request.fold, deleted);
+            }
+            tasks.push(app.unmount_removed_library(&request.dialog, true));
+            app.settle_removed_entry(&request, entry);
+        }
+        DeleteIo::Refused => {
+            app.prune_removed_entry(&request.dialog, true);
+            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_OUTSIDE_PROJECT)
+                    .arg("name", request.display_name.as_str()),
+            ));
+        }
+        // The bin refused: nothing moved and there is no permanent
+        // fallback (#2652). The worker put the saved entry back.
+        DeleteIo::NotBinned(refusal) => {
+            let why = not_binned_text(&refusal, &request.display_name);
+            crate::diagnostics::log_warning(why.render_en_us());
+            let notice = crate::app::state::ErrorNotice::delete(why);
+            app.document_view.error_notice = Some(notice);
+        }
+        DeleteIo::Failed(e) | DeleteIo::FailedProjectStale(e) => {
+            if stale_project {
+                // The saved project lost the entry: only a save of the
+                // in-memory project (which still lists it) repairs that.
+                let project_file = app
+                    .repointed_dialog(&request.dialog)
+                    .and_then(|d| d.tree_path.first().copied())
+                    .and_then(|idx| app.document_state.projects.get(idx))
+                    .map(|p| p.path.clone());
+                if let Some(project_file) = project_file {
+                    app.document_state.mark_document_dirty(&project_file);
+                }
+            }
+            crate::diagnostics::log_error(
+                "Failed to delete project file",
+                &anyhow::anyhow!("{}: {e}", target.display()),
+            );
+            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_FAILED)
+                    .arg("name", request.display_name.as_str())
+                    .arg("error", e.to_string()),
+            ));
+        }
+        DeleteIo::CheckFailed(e) => {
+            crate::diagnostics::log_error(
+                "Could not check whether the project file exists",
+                &anyhow::anyhow!("{}: {e}", target.display()),
+            );
+            app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_FAILED)
+                    .arg("name", request.display_name.as_str())
+                    .arg("error", e.to_string()),
+            ));
+        }
+    }
+    app.refresh_panel_ctx();
+    iced::Task::batch(tasks)
+}
+
+fn close_tabs_of_removed(
+    app: &mut Signex,
+    target: &std::path::Path,
+    include_descendants: bool,
+    fold: CaseFold,
+) -> Vec<iced::Task<Message>> {
+    let matches_target = |p: &std::path::Path| {
+        if include_descendants {
+            path_is_under(p, target, fold)
+        } else {
+            path_key_with(p, fold) == path_key_with(target, fold)
+        }
+    };
+    app.close_tabs_where(matches_target)
+}
+
+fn close_tabs_where(
+    app: &mut Signex,
+    matches: impl Fn(&std::path::Path) -> bool,
+) -> Vec<iced::Task<Message>> {
+    let mut tasks = Vec::new();
+    while let Some(idx) = app
+        .document_state
+        .tabs
+        .iter()
+        .position(|t| matches(&t.path))
+    {
+        tasks.push(app.close_tab_now(idx));
+    }
+    tasks
+}
+
+fn drop_deleted_documents(app: &mut Signex, deleted: &std::path::Path, fold: CaseFold) {
+    app.drop_documents_where(deleted, |p| path_is_under(p, deleted, fold));
+}
+
+fn drop_documents_where(
+    app: &mut Signex,
+    deleted: &std::path::Path,
+    gone: impl Fn(&std::path::Path) -> bool,
+) {
+    // The file is gone: a replace that read it earlier must not bring it back.
+    app.document_state.note_document_written_behind_engines();
+    let doc = &mut app.document_state;
+    let discarded = doc
+        .dirty_document_paths()
+        .iter()
+        .filter(|p| gone(p))
+        .count();
+    doc.engines.retain(|p, _| !gone(p));
+    doc.symbol_editors.retain(|p, _| !gone(p));
+    doc.footprint_editors.retain(|p, _| !gone(p));
+    doc.discard_documents_where(&gone);
+    doc.document_saves.forget_where(&gone);
+    if discarded > 0 {
+        crate::diagnostics::log_warning(format!(
+            "Deleted {}: discarded {discarded} unsaved document(s)",
+            deleted.display()
+        ));
+    }
+}
+
+fn handle_remove_confirm(
+    app: &mut Signex,
+    choice: crate::app::RemoveChoice,
+) -> iced::Task<Message> {
+    use crate::app::RemoveChoice;
+
+    // Refused before the unsaved-edits prompt, so Discard is never offered
+    // for a removal that would not happen.
+    if let Some(dialog) = app.ui_state.remove_dialog.clone()
+        && app.refuse_remove(&dialog, choice)
+    {
+        app.ui_state.remove_dialog = None;
+        return iced::Task::none();
+    }
+
+    // Typed timing sources land first, so the prompt below sees them; a
+    // refused one asks, the dialog waiting (#3579).
+    if let Some(target) = (app.ui_state.remove_dialog.as_ref()).map(|d| d.target_path.clone())
+        && app.ask_before_removing(&target, choice)
+    {
+        return iced::Task::none();
+    }
+
+    // Excluding a document (or a library / folder holding documents) with
+    // unsaved edits asks first (#738): the modal stays open and moves to
+    // its Save / Discard / Cancel stage.
+    if choice == RemoveChoice::ExcludeFromProject
+        && let Some(dialog) = app.ui_state.remove_dialog.clone()
+        && app.has_unsaved_edits(&dialog.target_path, app.dialog_fold(&dialog))
+    {
+        let Some(dialog) = app.repointed_dialog(&dialog) else {
+            app.ui_state.remove_dialog = None;
+            app.refresh_panel_ctx();
+            return iced::Task::none();
+        };
+        if app.discard_blocked_by_other_project(&dialog) {
+            crate::diagnostics::log_warning(format!(
+                "{} has unsaved edits and another open project also uses it: \
+                     Discard is not offered, only Save or Cancel.",
+                dialog.display_name
+            ));
+            app.refresh_panel_ctx();
+        }
+        if let Some(dialog) = app.ui_state.remove_dialog.as_mut() {
+            dialog.unsaved_prompt = true;
+        }
+        return iced::Task::none();
+    }
+
+    // An open still reading a file being deleted would land on a path
+    // that no longer exists, and a save of that tab would recreate it
+    // (#1096). The dialog stays open so the delete can be confirmed
+    // again once the file has opened.
+    if choice == RemoveChoice::DeleteFile
+        && let Some(dialog) = app.ui_state.remove_dialog.as_ref()
+        && let Some(opening) = app.pending_open_under(&dialog.target_path)
+    {
+        let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_STILL_OPENING)
+            .arg("path", opening.display().to_string())
+            .arg("name", dialog.display_name.as_str());
+        crate::diagnostics::log_worded_warning(detail.render_en_us());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(detail));
+        return iced::Task::none();
+    }
+
+    // A restore still running for a file being deleted would write it
+    // back (or leave a stray file) when its worker finishes.
+    if choice == RemoveChoice::DeleteFile
+        && let Some(dialog) = app.ui_state.remove_dialog.as_ref()
+        && let Some(restoring) = app
+            .document_state
+            .pending_restores
+            .find_under(&dialog.target_path)
+    {
+        let detail =
+            signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_STILL_RESTORING)
+                .arg("path", restoring.display().to_string())
+                .arg("name", dialog.display_name.as_str());
+        crate::diagnostics::log_worded_warning(detail.render_en_us());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(detail));
+        return iced::Task::none();
+    }
+
+    let Some(state) = app.ui_state.remove_dialog.take() else {
+        return iced::Task::none();
+    };
+    app.apply_remove(&state, choice)
+}
+
+fn pending_open_under(app: &Signex, target: &std::path::Path) -> Option<std::path::PathBuf> {
+    app.document_state.pending_opens.find_under(target)
+}
+
+fn apply_remove(
+    app: &mut Signex,
+    state: &crate::app::RemoveDialogState,
+    choice: crate::app::RemoveChoice,
+) -> iced::Task<Message> {
+    use crate::app::RemoveChoice;
+    let Some(state) = app.repointed_dialog(state) else {
+        return iced::Task::none();
+    };
+    if app.refuse_remove(&state, choice) {
+        return iced::Task::none();
+    }
+
+    let is_delete = matches!(choice, RemoveChoice::DeleteFile);
+    // A move or delete still running for this path (or one inside it)
+    // owns it: refuse before closing anything.
+    if let Err(refusal) = app.refuse_start_while_path_op(&state.target_path, "deleted") {
+        crate::diagnostics::log_warning(refusal.to_string());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            crate::app::state::untranslated(refusal.to_string()),
+        ));
+        return iced::Task::none();
+    }
+
+    // A "Commit now" or a stock copy writing into this library on a worker
+    // would recreate it, or fail, once the folder is gone.
+    if is_delete
+        && app.library_background_write_running(&state.target_path, app.dialog_fold(&state))
+    {
+        let refusal = crate::app::dispatch::library::LIBRARY_BACKGROUND_WRITE_REFUSAL;
+        crate::diagnostics::log_warning(format!("[delete] refused: {refusal}"));
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            crate::app::state::untranslated(refusal.to_string()),
+        ));
+        return iced::Task::none();
+    }
+
+    // A mount still preparing, or a draft in the library's folders, is
+    // lost or recreated by the delete.
+    if is_delete
+        && let Some(refusal) =
+            app.library_delete_refusal(&state.target_path, app.dialog_fold(&state))
+    {
+        crate::diagnostics::log_warning(format!("[delete] refused: {refusal}"));
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            crate::app::state::untranslated(refusal),
+        ));
+        return iced::Task::none();
+    }
+
+    // A project folder being renamed would move the file from under the
+    // delete worker.
+    if is_delete && let Err(refusal) = app.refuse_while_project_moves(&state.target_path, "delete")
+    {
+        crate::diagnostics::log_warning(refusal.to_string());
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
+            crate::app::state::untranslated(refusal.to_string()),
+        ));
+        return iced::Task::none();
+    }
+
+    // Close any tab backed by this file before we touch disk or
+    // drop it from the project's in-memory list — otherwise the
+    // tab would keep referring to a file that no longer exists.
+    let fold = app.dialog_fold(&state);
+    let mut tasks = app.close_tabs_of_removed(&state.target_path, is_delete, fold);
+
+    if is_delete {
+        // The worker reports back; the completion drops what is held for
+        // the file and prunes the project entry, or keeps the entry when
+        // the delete failed (the tabs stay closed; unsaved edits were
+        // gated by the unsaved prompt, so nothing is lost).
+        tasks.push(app.begin_delete(&state, fold));
+        return iced::Task::batch(tasks);
+    }
+    tasks.push(app.unmount_removed_library(&state, false));
+    app.prune_removed_entry(&state, true);
+    app.refresh_panel_ctx();
+    iced::Task::batch(tasks)
+}
+
+fn unmount_removed_library(
+    app: &mut Signex,
+    dialog: &crate::app::RemoveDialogState,
+    deleted: bool,
+) -> iced::Task<Message> {
+    let target = &dialog.target_path;
+    let is_library = crate::app::file_extension::has_extension(target, "snxlib");
+    if !is_library || app.library.library_at(target).is_none() {
+        return iced::Task::none();
+    }
+    // The files are gone: another project listing it cannot keep it served.
+    if deleted {
+        app.library
+            .close_library_with_drafts(target, &mut app.document_state.row_drafts);
+        return iced::Task::none();
+    }
+    let Some(state) = app.repointed_dialog(dialog) else {
+        return iced::Task::none();
+    };
+    let Some(owner) = state.tree_path.first().copied() else {
+        return iced::Task::none();
+    };
+    let fold = app.shared_use_fold(&state);
+    if app.library_listed_by_other_project(owner, target, fold) {
+        return iced::Task::none();
+    }
+    app.handle_close_library(target.clone())
+}
+
+fn settle_removed_entry(app: &mut Signex, request: &DeleteRequest, entry: EntryPatch) {
+    let project_file = app
+        .repointed_dialog(&request.dialog)
+        .and_then(|d| d.tree_path.first().copied())
+        .and_then(|idx| app.document_state.projects.get(idx))
+        .map(|p| p.path.clone());
+    let name = &request.display_name;
+    let why = match entry {
+        EntryPatch::Patched(bytes) => {
+            app.prune_removed_entry(&request.dialog, false);
+            if let Some(project_file) = project_file {
+                app.document_state
+                    .note_project_bytes_on_disk(&project_file, bytes.to_vec(), true);
+                let other_edits = app.document_state.is_document_dirty(&project_file);
+                crate::diagnostics::log_info(format!(
+                    "Deleted {name}; the saved project file no longer lists it{}.",
+                    if other_edits {
+                        " (its other unsaved changes were not written)"
+                    } else {
+                        ""
+                    }
+                ));
+                app.commit_bytes_to_project_git(
+                    &project_file,
+                    &format!("Delete {name}"),
+                    crate::app::state::CommitBytes { bytes, sequence: 0 },
+                );
+            }
+            return;
+        }
+        EntryPatch::NotListed => None,
+        EntryPatch::NoProjectFile => Some("the project has not been saved yet"),
+        EntryPatch::Unreadable(_) => Some("the saved project file could not be updated"),
+    };
+    let changed = app.prune_removed_entry(&request.dialog, true);
+    if let Some(why) = why
+        && changed
+    {
+        crate::diagnostics::log_warning(format!("Save the project to drop {name} from it; {why}."));
     }
 }
 

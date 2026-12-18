@@ -193,6 +193,10 @@ pub struct NotebookTab {
     /// The reference card the margin lane shows (mockup row 196), with the
     /// notebook's stale count for its Update all.
     pub card: Option<(ReferenceCard, usize)>,
+    /// A stale card's uses on the shown page, its "In this page" (#3470);
+    /// counted by `count_card_on_page` when the card, page or compile
+    /// changes.
+    pub card_on_page: Option<usize>,
     /// The failing Measurements the tab wrote an Issue for (#3097): each
     /// gets one once while the tab is held.
     pub opened_failures: Vec<signex_notebook::BlockId>,

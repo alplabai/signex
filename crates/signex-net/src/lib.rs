@@ -63,6 +63,7 @@ pub use bus_intent::{BusExtra, BusExtraKind, BusIntent, bus_intent, bus_reaches_
 #[cfg(test)]
 mod fixtures;
 mod join_rule;
+pub use build::name_choice::unpadded_or;
 pub use build::{
     ConnectedPoints, EndSpec, ExtraItem, ExtraKind, FloodElements, IntentNet, NameChange,
     NetExtent, PinDetach, PlacementIntent, RunEnd, SegmentIndex, SheetConnectivity,

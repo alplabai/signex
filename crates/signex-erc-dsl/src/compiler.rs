@@ -322,7 +322,7 @@ fn eval_helper(helper: &CompiledHelper, subject: Subject<'_>) -> bool {
             .is_some_and(|kind| net.pin_types.contains(&kind)),
         ("name_matches", Subject::Net(net)) => {
             if let Some(regex) = &helper.regex_arg {
-                regex.is_match(&net.name)
+                net_name_matches(regex, &net.name)
             } else {
                 false
             }
@@ -385,9 +385,18 @@ fn eval_field_matches(field: &FieldExprAst, regex: &Regex, subject: Subject<'_>)
     let Some(lhs) = resolve_field(field, subject) else {
         return false;
     };
+    let is_net_name = matches!(field, FieldExprAst::Access { object, field }
+        if object == "net" && (field == "name" || field == "names"));
+    let hit = |s: &str| {
+        if is_net_name {
+            net_name_matches(regex, s)
+        } else {
+            regex.is_match(s)
+        }
+    };
     match lhs {
-        Value::Str(s) => regex.is_match(&s),
-        Value::Strs(all) => all.iter().any(|s| regex.is_match(s)),
+        Value::Str(s) => hit(&s),
+        Value::Strs(all) => all.iter().any(|s| hit(s)),
         Value::Bool(_) => false,
     }
 }
@@ -555,6 +564,13 @@ fn pin_type_name(t: PinDirection) -> &'static str {
         PinDirection::DoNotConnect => "DoNotConnect",
         PinDirection::Unclassified => "Unclassified",
     }
+}
+
+/// Whether `regex` matches a net name as written or its join key (#3682),
+/// as a net class pattern does: `matches "^VCC$"` holds on `" VCC "` and a
+/// saved `matches "^ VCC"` keeps matching it. `==` already ignores spaces.
+fn net_name_matches(regex: &Regex, name: &str) -> bool {
+    regex.is_match(name) || regex.is_match(signex_types::schematic::join_key_or_self(name))
 }
 
 fn normalize(s: &str) -> String {

@@ -27,7 +27,7 @@ use std::path::Path;
 
 use signex_net::{net_signatures_at, pt_key};
 use signex_types::schematic::{LibPin, Point, SchematicSheet, Symbol};
-use signex_types::schematic::{pin_outward, pin_tips};
+use signex_types::schematic::{pin_outward, pin_tips, same_net_name};
 use uuid::Uuid;
 
 use super::{PinAssignment, PinFile, PinKey};
@@ -266,7 +266,8 @@ fn state_of(
     }
     let state = match net_name {
         "" => PinRowState::New,
-        name if name == net => PinRowState::Same,
+        // A net shown as " LED " is LED by join key (#3682).
+        name if same_net_name(name, net) => PinRowState::Same,
         name => PinRowState::Conflict {
             existing: name.to_string(),
         },

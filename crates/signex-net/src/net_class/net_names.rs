@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use signex_types::net::Netlist;
 use signex_types::net_class::{NetClass, first_matching_class};
-use signex_types::schematic::{Point, SchematicSheet, Wire};
+use signex_types::schematic::{Point, SchematicSheet, Wire, same_net_name};
 use uuid::Uuid;
 
 use crate::build::{anchor_choice, point_on_segment, pt_key};
@@ -37,9 +37,13 @@ pub fn element_net_names(netlist: &Netlist, classes: &[NetClass]) -> HashMap<Uui
 /// `true` when `netlist` has a net named `name`: a net a class can hold. Every
 /// net counts, a label's net that owns no wire included, and each net of an
 /// element on several nets, not only the one [`element_net_names`] keeps.
+/// Names compare by join key, as a class matches them (#3682).
 #[must_use]
 pub fn netlist_has_net(netlist: &Netlist, name: &str) -> bool {
-    netlist.nets.iter().any(|net| net.name == name)
+    netlist
+        .nets
+        .iter()
+        .any(|net| same_net_name(&net.name, name))
 }
 
 /// The wire a label (or any floating point) at `at` is attached to, by the

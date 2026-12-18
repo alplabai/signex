@@ -893,6 +893,8 @@ mod layout_keys_tests;
 #[cfg(test)]
 mod middle_zoom_tests;
 #[cfg(test)]
+mod release_status_tests;
+#[cfg(test)]
 mod snap_tests;
 #[cfg(test)]
 mod stroke_law_tests;

@@ -114,70 +114,7 @@ impl Signex {
         path: &Path,
         order: &RouteOrder,
     ) -> Result<RouteLanded, Translatable> {
-        let (made, commands, removed, glossed, gloss_skipped) = {
-            let board = self
-                .document_state
-                .pcb_board(path)
-                .ok_or_else(|| gone(order.tool))?;
-            let (rules, classes) = self
-                .board_design_rules(path, board)
-                .map_err(|why| Translatable::new(ids::PCB_ROUTE_NO_RULES).arg("why", why))?;
-            let mut made = match order.tool {
-                BoardPlaceTool::DiffPairRouting | BoardPlaceTool::MultiRoute => {
-                    super::bus_order::plan_bus(board, &rules, &classes, order)?
-                }
-                _ => plan_single(board, &rules, &classes, order)?,
-            };
-            // Glossed and checked here, with no drawn copy (#3498, B).
-            let laid: BTreeMap<Uuid, CornerMode> = (made.draft.tracks.iter())
-                .map(|t| (t.uuid, order.corner.mode))
-                .collect();
-            let inputs = GlossInputs {
-                board,
-                rules: &rules,
-                classes: &classes,
-                efforts: if glosses(order.tool) {
-                    order.gloss
-                } else {
-                    RouteGloss::default()
-                },
-                frozen: order.corner.mode,
-                laid: &laid,
-                pinned: first_and_last(&order.points),
-            };
-            let gloss_skipped = gloss_skip(board, &made.draft, inputs.efforts, &classes);
-            let glossed = match checked_route_gloss(&inputs, &made.draft) {
-                Some(landing) => {
-                    let moved = moved_by_gloss(&made.draft, &landing);
-                    made.draft = landing;
-                    moved
-                }
-                None => Vec::new(),
-            };
-            let loops = if removes_loops(order.tool) {
-                order.loops
-            } else {
-                LoopRemoval::default()
-            };
-            let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops);
-            let joins: Vec<(Uuid, Uuid, u32)> = (made.joined.iter())
-                .map(|(pad, net)| (pad.footprint, pad.pad, *net))
-                .collect();
-            if !joins.is_empty() {
-                let join = join_pads(board, &joins).ok_or_else(|| {
-                    tool_refusal(order.tool, Translatable::new(ids::PCB_ROUTE_JOIN_GONE))
-                })?;
-                commands.push(join);
-            }
-            (made, commands, removed, glossed, gloss_skipped)
-        };
-        let revision = self.land_order(path, order.tool, commands, order.dry_run)?;
-        Ok(RouteLanded {
-            made: RouteMade { revision, ..made },
-            removed,
-            glossed,
-            gloss_skipped,
-        })
+        run_route_order(self, path, order)
     }
 
     /// Place `order`'s via on the board at `path` as one undo step (none for
@@ -187,19 +124,7 @@ impl Signex {
         path: &Path,
         order: &ViaOrder,
     ) -> Result<(Via, u64), Translatable> {
-        let tool = BoardPlaceTool::Via;
-        let via = {
-            let board = self
-                .document_state
-                .pcb_board(path)
-                .ok_or_else(|| gone(tool))?;
-            plan_via(board, order)?
-        };
-        let command = BoardCommand::AddItems {
-            items: vec![BoardItem::Via(via.clone())],
-        };
-        let revision = self.land_order(path, tool, vec![command], order.dry_run)?;
-        Ok((via, revision))
+        run_via_order(self, path, order)
     }
 
     /// Run `commands` on the board at `path` as one step labelled with
@@ -212,25 +137,126 @@ impl Signex {
         commands: Vec<BoardCommand>,
         dry_run: bool,
     ) -> Result<u64, Translatable> {
-        let revision = |app: &Self| {
-            (app.document_state.board_engine(path))
-                .map(|engine| engine.revision())
-                .ok_or_else(|| gone(tool))
-        };
-        let before = revision(self)?;
-        if dry_run || commands.is_empty() {
-            return Ok(before);
-        }
-        let label = t!(self.ui_state.i18n, tool.name()).into_string();
-        let step = CheckedStep {
-            label: &label,
-            expected_revision: before,
-        };
-        self.execute_board_commands(path, commands, Some(step))
-            .map_err(|error| not_placed(tool, error.to_string()))?;
-        self.refresh_pcb_highlight();
-        revision(self)
+        land_order(self, path, tool, commands, dry_run)
     }
+}
+
+fn run_route_order(
+    app: &mut Signex,
+    path: &Path,
+    order: &RouteOrder,
+) -> Result<RouteLanded, Translatable> {
+    let (made, commands, removed, glossed, gloss_skipped) = {
+        let board = app
+            .document_state
+            .pcb_board(path)
+            .ok_or_else(|| gone(order.tool))?;
+        let (rules, classes) = app
+            .board_design_rules(path, board)
+            .map_err(|why| Translatable::new(ids::PCB_ROUTE_NO_RULES).arg("why", why))?;
+        let mut made = match order.tool {
+            BoardPlaceTool::DiffPairRouting | BoardPlaceTool::MultiRoute => {
+                super::bus_order::plan_bus(board, &rules, &classes, order)?
+            }
+            _ => plan_single(board, &rules, &classes, order)?,
+        };
+        // Glossed and checked here, with no drawn copy (#3498, B).
+        let laid: BTreeMap<Uuid, CornerMode> = (made.draft.tracks.iter())
+            .map(|t| (t.uuid, order.corner.mode))
+            .collect();
+        let inputs = GlossInputs {
+            board,
+            rules: &rules,
+            classes: &classes,
+            efforts: if glosses(order.tool) {
+                order.gloss
+            } else {
+                RouteGloss::default()
+            },
+            frozen: order.corner.mode,
+            laid: &laid,
+            pinned: first_and_last(&order.points),
+        };
+        let gloss_skipped = gloss_skip(board, &made.draft, inputs.efforts, &classes);
+        let glossed = match checked_route_gloss(&inputs, &made.draft) {
+            Some(landing) => {
+                let moved = moved_by_gloss(&made.draft, &landing);
+                made.draft = landing;
+                moved
+            }
+            None => Vec::new(),
+        };
+        let loops = if removes_loops(order.tool) {
+            order.loops
+        } else {
+            LoopRemoval::default()
+        };
+        let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops);
+        let joins: Vec<(Uuid, Uuid, u32)> = (made.joined.iter())
+            .map(|(pad, net)| (pad.footprint, pad.pad, *net))
+            .collect();
+        if !joins.is_empty() {
+            let join = join_pads(board, &joins).ok_or_else(|| {
+                tool_refusal(order.tool, Translatable::new(ids::PCB_ROUTE_JOIN_GONE))
+            })?;
+            commands.push(join);
+        }
+        (made, commands, removed, glossed, gloss_skipped)
+    };
+    let revision = app.land_order(path, order.tool, commands, order.dry_run)?;
+    Ok(RouteLanded {
+        made: RouteMade { revision, ..made },
+        removed,
+        glossed,
+        gloss_skipped,
+    })
+}
+
+fn run_via_order(
+    app: &mut Signex,
+    path: &Path,
+    order: &ViaOrder,
+) -> Result<(Via, u64), Translatable> {
+    let tool = BoardPlaceTool::Via;
+    let via = {
+        let board = app
+            .document_state
+            .pcb_board(path)
+            .ok_or_else(|| gone(tool))?;
+        plan_via(board, order)?
+    };
+    let command = BoardCommand::AddItems {
+        items: vec![BoardItem::Via(via.clone())],
+    };
+    let revision = app.land_order(path, tool, vec![command], order.dry_run)?;
+    Ok((via, revision))
+}
+
+fn land_order(
+    app: &mut Signex,
+    path: &Path,
+    tool: BoardPlaceTool,
+    commands: Vec<BoardCommand>,
+    dry_run: bool,
+) -> Result<u64, Translatable> {
+    let revision = |app: &Signex| {
+        (app.document_state.board_engine(path))
+            .map(|engine| engine.revision())
+            .ok_or_else(|| gone(tool))
+    };
+    let before = revision(app)?;
+    if dry_run || commands.is_empty() {
+        return Ok(before);
+    }
+    let label = t!(app.ui_state.i18n, tool.name()).into_string();
+    let step = CheckedStep {
+        label: &label,
+        expected_revision: before,
+    };
+    app.execute_board_commands(path, commands, Some(step))
+        .map_err(|error| not_placed(tool, error.to_string()))?;
+    app.refresh_pcb_highlight();
+    revision(app)
 }
 
 fn not_placed(tool: BoardPlaceTool, why: String) -> Translatable {

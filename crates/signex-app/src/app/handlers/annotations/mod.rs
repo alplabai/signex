@@ -281,11 +281,7 @@ impl Signex {
     /// is on; none elsewhere.
     pub(crate) fn notebook_badge_view(&self, path: Option<&Path>) -> NotebookBadgeView<'_> {
         let state = &self.ui_state.annotations;
-        let project = path
-            .and_then(|path| self.document_state.document_project(path))
-            .map(|project| project.id);
-        let scanned = state.target.as_ref().map(|target| target.0);
-        let shown = !state.badges_hidden && project.is_some() && project == scanned;
+        let shown = !state.badges_hidden && path.is_some_and(|path| self.of_scanned_project(path));
         NotebookBadgeView {
             badges: shown.then_some(&*state.badge_marks),
             ink: NotebookBadgeInk::from_tokens(
@@ -294,11 +290,23 @@ impl Signex {
         }
     }
 
+    /// Whether the sheet at `path` is of the project the last notebook read
+    /// was for: its badges, the status bar's notebook segment and
+    /// Properties ▸ Design notes are for those sheets only.
+    pub(crate) fn of_scanned_project(&self, path: &Path) -> bool {
+        of_scanned_project(self, path)
+    }
+
+    /// The badges Properties ▸ Design notes reads: the last read's on a
+    /// sheet of its project, none on another project's sheet (#3470).
+    pub(crate) fn design_notes_badges(&self) -> Arc<Vec<signex_notebook::Badge>> {
+        design_notes_badges(self)
+    }
+
     /// The badges changed: Properties ▸ Design notes reads them, and the
     /// selection layer of every sheet, where they are drawn, redraws.
     pub(crate) fn repaint_notebook_badges(&mut self) {
-        self.document_view.panel_ctx.notebook_badges =
-            Arc::clone(&self.ui_state.annotations.badges);
+        self.document_view.panel_ctx.notebook_badges = self.design_notes_badges();
         self.interaction_state.canvas.clear_overlay_cache();
         for canvas in self.interaction_state.canvases.values_mut() {
             canvas.clear_overlay_cache();
@@ -310,6 +318,19 @@ impl Signex {
         let mut view = build_view(&self.ui_state.annotations, today());
         view.notebook = self.notebook_reach();
         self.document_view.panel_ctx.annotations = Arc::new(view);
+    }
+}
+
+fn of_scanned_project(app: &Signex, path: &Path) -> bool {
+    let scanned = app.ui_state.annotations.target.as_ref().map(|t| t.0);
+    let project = app.document_state.document_project(path).map(|p| p.id);
+    project.is_some() && project == scanned
+}
+
+fn design_notes_badges(app: &Signex) -> Arc<Vec<signex_notebook::Badge>> {
+    match app.document_state.active_path.as_deref() {
+        Some(path) if app.of_scanned_project(path) => Arc::clone(&app.ui_state.annotations.badges),
+        _ => Arc::default(),
     }
 }
 
