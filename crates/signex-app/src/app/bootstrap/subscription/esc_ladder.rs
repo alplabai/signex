@@ -40,13 +40,23 @@ impl OpenOverlays {
     }
 
     /// The frontmost overlay that claims Esc: the last one in the visible
-    /// part of `PAINT_ORDER` that is open, by its rung or its kit keys.
+    /// part of `PAINT_ORDER` that is open, by its rung or its kit keys. A
+    /// canvas overlay under a full-window surface is skipped before either
+    /// is read, so a kit modal painted as one claims nothing there (#4039).
     fn front(&self) -> Option<OverlayId> {
         crate::app::view::overlay_id::visible(self.has_blocking_modal())
             .iter()
             .rev()
             .copied()
+            .filter(|id| !self.hidden_by_surface(*id))
             .find(|id| self.kit_keys(*id).is_some() || self.rung(*id).is_some())
+    }
+
+    /// The painter's gate, term for term (`view::overlay_id::extend_overlay`,
+    /// docs/DETACHED_MODALS.md): a canvas overlay under a full-window
+    /// surface is not painted (#4039).
+    fn hidden_by_surface(&self, id: OverlayId) -> bool {
+        self.surface_covers_canvas && id.is_canvas_overlay()
     }
 
     /// The keys a kit modal painted as `id` registered, if it is open.
@@ -114,10 +124,8 @@ impl OpenOverlays {
     /// which is what makes "a new overlay silently has no Esc" a compile
     /// error instead of a bug report.
     pub(super) fn rung(&self, id: OverlayId) -> Option<Message> {
-        // The painter's gate, term for term (`view::overlay_id::extend_overlay`,
-        // docs/DETACHED_MODALS.md): a canvas overlay under a full-window
-        // surface is not painted, so it claims no Esc (#4039).
-        if self.surface_covers_canvas && id.is_canvas_overlay() {
+        // A canvas overlay a surface hides claims no Esc (#4039).
+        if self.hidden_by_surface(id) {
             return None;
         }
         match id {
