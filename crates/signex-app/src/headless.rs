@@ -18,7 +18,7 @@
 //!    [`Signex::unwritten_timing_draft_lines`]: a run that ends with any
 //!    fails (#3579).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_types::project::RuleProfile;
@@ -167,6 +167,14 @@ pub fn trust_library_origins(origins: &[String]) -> Result<(), String> {
     // environment (for a trusted origin); the window never turns it on.
     crate::library::database_mounts::enable_headless_origin_trust();
     Ok(())
+}
+
+/// A command's `document` operand text as a target, if it gave one.
+fn document_operand(text: Option<&str>) -> Result<Option<DocumentTarget>, String> {
+    text.map(|text| {
+        DocumentTarget::parse(text).map_err(|expected| format!("`{text}` must be {expected}"))
+    })
+    .transpose()
 }
 
 /// Why [`Signex::boot_headless`] refused.
@@ -389,18 +397,36 @@ impl Signex {
 
     /// The `.snxlib` the open library `text` names (its id, or its path), for
     /// a runner that checks the file before it lets a library write run
-    /// (#2944). An `Err` carries the reason when no open library is named.
-    pub fn library_path(&self, text: &str) -> Result<PathBuf, String> {
-        self.open_library_named(text)
+    /// (#2944). A relative path is read as the command reads it, against the
+    /// project its `document` (an id or an absolute path) names (#4048).
+    /// `in_scope` is the runner's scope, judging a project by its file: a
+    /// project outside it is never read against, and the refusal is the plain
+    /// "is not open". An `Err` carries the reason when no open library is
+    /// named.
+    pub fn library_path(
+        &self,
+        text: &str,
+        document: Option<&str>,
+        in_scope: &dyn Fn(&Path) -> bool,
+    ) -> Result<PathBuf, String> {
+        let document = document_operand(document)?;
+        self.open_library_named_for(text, document.as_ref(), in_scope)
             .map(|library| library.root.clone())
     }
 
     /// Where a write to the open library `text` names lands: a local library
     /// file, or the library server a Database library lives on. For a runner
-    /// that confines library writes (#3425); an `Err` carries the reason when
-    /// no open library is named or its server does not resolve.
-    pub fn library_write_target(&self, text: &str) -> Result<LibraryWriteTarget, String> {
-        let library = self.open_library_named(text)?;
+    /// that confines library writes (#3425); `document` and `in_scope` are as
+    /// in [`Self::library_path`]. An `Err` carries the reason when no open
+    /// library is named or its server does not resolve.
+    pub fn library_write_target(
+        &self,
+        text: &str,
+        document: Option<&str>,
+        in_scope: &dyn Fn(&Path) -> bool,
+    ) -> Result<LibraryWriteTarget, String> {
+        let document = document_operand(document)?;
+        let library = self.open_library_named_for(text, document.as_ref(), in_scope)?;
         let Some(adapter) = self
             .library
             .database

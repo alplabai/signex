@@ -48,7 +48,7 @@ impl Signex {
     /// The project that scopes a request: the one the `document` operand
     /// names, else, while an agent's edit list runs, the one that owns its
     /// target sheet. Never the person's active tab.
-    fn library_scope_project(&self, args: &CommandArgs) -> Option<&LoadedProject> {
+    pub(super) fn library_scope_project(&self, args: &CommandArgs) -> Option<&LoadedProject> {
         library_scope_project(self, args)
     }
 
@@ -133,7 +133,7 @@ fn open_library_scoped<'app>(
     named: &str,
     args: &CommandArgs,
 ) -> Result<&'app OpenLibrary, String> {
-    let found = app.open_library_named(named);
+    let found = app.open_library_named(named, args);
     if !app.agent.serving {
         return found;
     }

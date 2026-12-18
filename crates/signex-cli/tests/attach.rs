@@ -921,6 +921,41 @@ fn an_attached_save_is_refused_when_the_app_does_not_say_what_it_writes() {
     }
 }
 
+/// #4048: a relative library path is read against the `document`'s project,
+/// so a `document` of another open project is confined before anything is
+/// sent: neither `query_library` nor a row write naming it reaches the app,
+/// and the refusal names no library of that project.
+#[test]
+fn a_library_named_against_another_open_projects_sheet_is_refused_unsent() {
+    let w = world();
+    let app = w.app(&[]);
+    let commands = jsonl(&[
+        json!({"id": "query_library",
+            "args": {"library": "libs/Parts", "part": "R-1", "document": SHEET_B}}),
+        json!({"id": "library_add_row", "args": {"library": "libs/Parts", "table": "R",
+            "part": "R-9", "document": SHEET_B}}),
+    ]);
+    let args = [
+        "run",
+        w.project(),
+        "--keep-going",
+        "--allow",
+        "library-write",
+    ];
+    let out = w.cli(&args, &commands);
+    let sent = app.finish();
+
+    assert_eq!(out.lines.len(), 2, "{}", out.stdout);
+    for refused in &out.lines {
+        assert_eq!(refused["status"], "refused", "{refused}");
+        let text = refused.to_string();
+        for leaked in ["ProjectB", "somewhere/else", "declare"] {
+            assert!(!text.contains(leaked), "{leaked} leaked: {text}");
+        }
+    }
+    assert!(sent.is_empty(), "the app was sent: {sent:?}");
+}
+
 /// `query_pins` reads one named sheet: another open project's part cannot be
 /// asked about, and this project's answer comes through whole.
 #[test]
