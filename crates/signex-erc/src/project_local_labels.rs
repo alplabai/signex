@@ -63,12 +63,14 @@ pub fn project_local_labels_off_global_nets(graph: &ProjectGraph) -> Vec<(SheetK
                 .copied()
                 .filter(|s| **s != label.sheet)
                 .collect();
-            if elsewhere.is_empty() || !seen.insert((&label.sheet, name)) {
+            // A silenced label leaves the finding to the next label of the name.
+            if elsewhere.is_empty()
+                || seen.contains(&(&label.sheet, name))
+                || silenced(sheet, label.at, rule.as_str())
+            {
                 continue;
             }
-            if silenced(sheet, label.at, rule.as_str()) {
-                continue;
-            }
+            seen.insert((&label.sheet, name));
             out.push((
                 label.sheet.clone(),
                 Violation::from(finding(label, name, &elsewhere)),
@@ -119,21 +121,28 @@ fn carries(sheet: &SchematicSheet, name: &str) -> bool {
     carried_names(sheet).contains(name)
 }
 
-fn carried_names(sheet: &SchematicSheet) -> HashSet<&str> {
-    let labels = (sheet.labels.iter())
+/// The names `sheet` carries as the netlist reads it: with its Compile Masks
+/// applied, and only the power ports that name a net
+/// (`signex_net::name_carrying_ports`: no flag, no blank value, no port
+/// that only touches a port of another value).
+fn carried_names(sheet: &SchematicSheet) -> HashSet<String> {
+    let compiled = signex_net::compile_masked(sheet);
+    let labels = (compiled.labels.iter())
         .filter(|l| matches!(l.label_type, LabelType::Global | LabelType::Power))
         .map(|l| l.text.as_str());
-    let ports = (sheet.symbols.iter())
-        .filter(|s| s.is_power && !signex_net::is_power_flag(&s.lib_id))
-        .map(|s| s.value.as_str());
-    labels.chain(ports).filter_map(net_join_key).collect()
+    let ports = signex_net::name_carrying_ports(&compiled);
+    let names: HashSet<String> = (labels.chain(ports.into_iter().map(|(_, value)| value)))
+        .filter_map(net_join_key)
+        .map(str::to_string)
+        .collect();
+    names
 }
 
 /// The names worth the stitch: a local label's name that its own sheet does
 /// not carry while another sheet does. Without one the rule has nothing to
 /// find, so the project netlist is not built.
 fn candidate_names(sheets: &HashMap<SheetKey, SchematicSheet>) -> HashSet<&str> {
-    let carried: Vec<HashSet<&str>> = sheets.values().map(carried_names).collect();
+    let carried: Vec<HashSet<String>> = sheets.values().map(carried_names).collect();
     let mut out = HashSet::new();
     for (at, sheet) in sheets.values().enumerate() {
         let local = (sheet.labels.iter())

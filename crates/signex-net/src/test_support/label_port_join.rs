@@ -48,6 +48,9 @@ pub const WIRE_R3_2: Uuid = id(0x23);
 /// The wires joining R1.1, R2.1 and R3.1.
 pub const WIRE_PIN1_A: Uuid = id(0x24);
 pub const WIRE_PIN1_B: Uuid = id(0x25);
+/// Sheet A's local GND labels, on R2.2 and on R3.2.
+pub const LABEL_R2_2: Uuid = id(0x31);
+pub const LABEL_R3_2: Uuid = id(0x32);
 
 const PART: &str = "fixture:R";
 const PORT: &str = "fixture:PWR";
@@ -127,7 +130,8 @@ fn part(sheet: &mut SchematicSheet, uuid: Uuid, reference: &str, at: Point) {
     });
 }
 
-fn port(sheet: &mut SchematicSheet, uuid: Uuid, reference: &str, value: &str, at: Point) {
+/// A power port of `value` with its pin tip at `at`.
+pub fn port(sheet: &mut SchematicSheet, uuid: Uuid, reference: &str, value: &str, at: Point) {
     sheet.symbols.push(Symbol {
         uuid,
         lib_id: PORT.to_string(),
@@ -173,8 +177,8 @@ fn three_parts() -> SchematicSheet {
 #[must_use]
 pub fn labels_only() -> SchematicSheet {
     let mut sheet = three_parts();
-    local_label(&mut sheet, id(0x31), GND, pt(35.0, 40.0));
-    local_label(&mut sheet, id(0x32), GND, pt(35.0, 60.0));
+    local_label(&mut sheet, LABEL_R2_2, GND, pt(35.0, 40.0));
+    local_label(&mut sheet, LABEL_R3_2, GND, pt(35.0, 60.0));
     sheet
 }
 
