@@ -187,6 +187,38 @@ fn a_folder_swapped_for_a_link_while_held_gets_nothing() {
     assert_eq!(Scene::names(&scene.dir().join("away")), ["a.snxsch"]);
 }
 
+/// Through a link inside the root that leads out of it, every place is
+/// refused as outside, whether or not it exists there: a refusal tells
+/// nothing about what is outside the root.
+#[test]
+fn a_place_through_a_link_out_is_outside_whether_or_not_it_exists() {
+    let scene = Scene::new();
+    let link = scene.dir().join("out");
+    symlink(scene.outside.path(), &link).expect("the link is made");
+    let root = scene.root();
+
+    let there = root.read(&link.join("a.snxsch"), 64);
+    let missing = root.read(&link.join("gone.snxsch"), 64);
+    let missing_folder = root.write(
+        &link.join("gone/a.snxsch"),
+        b"x",
+        Landing::Replace,
+        Links::Refuse,
+    );
+    let missing_sub = root.sub_root(&link.join("gone")).map(drop);
+
+    assert!(matches!(there, Err(ConfineError::Outside)), "{there:?}");
+    assert!(matches!(missing, Err(ConfineError::Outside)), "{missing:?}");
+    assert!(
+        matches!(missing_folder, Err(ref e) if matches!(e.cause, ConfineError::Outside)),
+        "{missing_folder:?}"
+    );
+    assert!(
+        matches!(missing_sub, Err(ConfineError::Outside)),
+        "{missing_sub:?}"
+    );
+}
+
 /// A write cancelled right before it lands (its thread unwinds) leaves no
 /// temporary file, for a replace and for a new file, and the old file as it
 /// was.

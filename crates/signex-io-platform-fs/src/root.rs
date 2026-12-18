@@ -175,10 +175,7 @@ impl Root {
     /// it is refused, and anything but a regular file is `NotAFile`.
     pub fn open_read(&self, path: &Path) -> Result<File, ConfineError> {
         imp::root_in_place(self)?;
-        let resolved = match resolve(path) {
-            Err(ConfineError::NotFound) => return Err(missing(path)),
-            resolved => resolved?,
-        };
+        let resolved = self.resolve_inside(path, ConfineError::NotFound)?;
         let (folder, name) = split(&resolved)?;
         self.require_inside(folder)?;
         let held = imp::open_folder(self, folder)?;
@@ -245,7 +242,7 @@ impl Root {
                 }
                 // The link's own target, resolved and checked from the start;
                 // a link found there again is refused, so this recurses once.
-                let lead = resolve(&folder.join(name))?;
+                let lead = self.resolve_inside(&folder.join(name), ConfineError::NotFound)?;
                 drop(held);
                 return self.write(&lead, bytes, landing, Links::Refuse);
             }
@@ -271,7 +268,7 @@ impl Root {
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),
         };
-        let folder = std::fs::canonicalize(parent).map_err(missing_folder)?;
+        let folder = self.resolve_inside(parent, ConfineError::MissingParentDir)?;
         self.require_inside(&folder)?;
         let held = imp::open_folder(self, &folder)?;
         Ok(Parent { folder, name, held })
@@ -295,39 +292,42 @@ pub(crate) struct Parent<'a> {
     pub(crate) held: imp::Folder,
 }
 
-/// A folder that does not resolve is `MissingParentDir`.
-pub(crate) fn missing_folder(error: io::Error) -> ConfineError {
-    match ConfineError::from_io(error) {
-        ConfineError::NotFound => ConfineError::MissingParentDir,
-        other => other,
-    }
-}
-
-/// What a place that does not resolve is missing: its file (`NotFound`) or
-/// its folder (`MissingParentDir`).
-fn missing(path: &Path) -> ConfineError {
-    let folder_missing = path.parent().is_some_and(|parent| {
-        !parent.as_os_str().is_empty()
-            && std::fs::canonicalize(parent).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-    });
-    if folder_missing {
-        ConfineError::MissingParentDir
-    } else {
-        ConfineError::NotFound
-    }
-}
-
-/// `path` with every link followed. A missing place is `NotFound`; a link
-/// whose target is missing (dangling) or that loops is `Outside`.
-fn resolve(path: &Path) -> Result<PathBuf, ConfineError> {
-    std::fs::canonicalize(path).map_err(|error| match ConfineError::from_io(error) {
-        ConfineError::NotFound
-            if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) =>
-        {
-            ConfineError::Outside
+impl Root {
+    /// `path` resolved (links followed); when it does not resolve, why, with
+    /// containment decided first: the deepest part of `path` that resolves
+    /// decides, so a place under a part outside the root, or under a dangling
+    /// link, is `Outside` whether or not the rest exists. Inside, `path`'s own
+    /// name missing is `missing_here`, a folder above it missing
+    /// `MissingParentDir`.
+    pub(crate) fn resolve_inside(
+        &self,
+        path: &Path,
+        missing_here: ConfineError,
+    ) -> Result<PathBuf, ConfineError> {
+        let parts = path.ancestors().filter(|part| !part.as_os_str().is_empty());
+        for (depth, part) in parts.enumerate() {
+            match std::fs::canonicalize(part) {
+                Ok(resolved) if !resolved.starts_with(&self.path) => {
+                    return Err(ConfineError::Outside);
+                }
+                Ok(resolved) if depth == 0 => return Ok(resolved),
+                Ok(_) if depth == 1 => return Err(missing_here),
+                Ok(_) => return Err(ConfineError::MissingParentDir),
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    return Err(ConfineError::from_io(error));
+                }
+                // A link whose target is missing leads nowhere it may name.
+                Err(_) if is_link(part) => return Err(ConfineError::Outside),
+                Err(_) => {}
+            }
         }
-        other => other,
-    })
+        Err(ConfineError::MissingParentDir)
+    }
+}
+
+/// Whether `path` is a link itself: one `symlink_metadata`, never followed.
+fn is_link(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 fn split(resolved: &Path) -> Result<(&Path, &OsStr), ConfineError> {

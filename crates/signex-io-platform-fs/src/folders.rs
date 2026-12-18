@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::ConfineError;
 use crate::imp;
-use crate::root::{Root, missing_folder};
+use crate::root::Root;
 
 impl Root {
     /// Make the folder `folder` and every missing folder above it, inside
@@ -45,7 +45,7 @@ impl Root {
     /// platform's IO error.
     pub fn sub_root(&self, folder: &Path) -> Result<Root, ConfineError> {
         imp::root_in_place(self)?;
-        let path = std::fs::canonicalize(folder).map_err(missing_folder)?;
+        let path = self.resolve_inside(folder, ConfineError::MissingParentDir)?;
         self.require_inside(&path)?;
         let held = imp::open_folder(self, &path)?;
         imp::into_root(held, path)
