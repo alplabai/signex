@@ -137,10 +137,11 @@ no exception list.
 
 What rule 9 does not catch. Rule 8, the dependency graph, is the boundary;
 rule 9 is a syntax check over written include sites, and it narrows the side
-doors without closing all of them (simplified after the PR 1 review, item
-14, decided by Hakan on 2026-12-18: the earlier token-tree, macro-fragment
-and same-crate alias checks were dropped; the crate-boundary and
-`tests/shared/` checks above stay):
+doors without closing all of them. After the PR 1 review (item 14), Hakan
+allowed on 2026-12-18 that rule 9 be simplified as long as the
+crate-boundary and `tests/shared/` checks above stay, with no new exception
+list. Within that allowance, the implementation dropped the earlier
+token-tree, macro-fragment and same-crate alias checks:
 
 - an include or `path =` attribute written inside a macro's tokens (a
   `macro_rules!` body, the arguments of any macro call such as `cfg_if!`),
