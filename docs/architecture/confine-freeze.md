@@ -254,8 +254,8 @@ its callers move instead (above).
   holds the write's own file (same device and inode; the file is kept open
   until then, so its inode cannot be reused). Limit: the check and the
   unlink are two calls, so a file another program renames onto this
-  write's random temporary name between them is deleted; that name is the
-  only one at risk. Tests in `src/unix_landing_tests.rs`.
+  write's own temporary name (predictable, `<name>.<pid>-<counter>.tmp`)
+  between them is deleted; the cleanup never touches the target name. Tests in `src/unix_landing_tests.rs`.
 - **No default permissions on a replace.** When a regular file is at the
   target and its Unix mode or Windows DACL cannot be read or copied, the
   replace is refused with `PermissionsNotKept` and the old file stays as it

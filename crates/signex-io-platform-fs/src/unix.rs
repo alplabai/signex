@@ -498,8 +498,9 @@ fn default_mode(
 /// Only a name that is still this file (same device and inode) is removed;
 /// the file stays open until then, so its inode cannot be reused meanwhile.
 /// Limit: the check and the unlink are two calls, so a file another process
-/// renames onto this random temporary name between them is deleted. The
-/// target name is never at risk: a new file lands create-only, a replace by
+/// renames onto this write's own temporary name (predictable:
+/// `<name>.<pid>-<counter>.tmp`) between them is deleted. The cleanup never
+/// touches the target name: a new file lands create-only, a replace by
 /// rename.
 struct Temp<'a> {
     folder: &'a Folder,
