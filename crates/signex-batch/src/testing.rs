@@ -64,6 +64,8 @@ pub(crate) struct MemoryFiles {
     resolved: RefCell<Vec<PathBuf>>,
     /// Links: a path at or below the first is the same place below the second.
     links: Vec<(PathBuf, PathBuf)>,
+    /// Folders whose listing fails (a permission error).
+    unlistable: Vec<PathBuf>,
 }
 
 impl MemoryFiles {
@@ -121,6 +123,12 @@ impl MemoryFiles {
     /// `folder` is a link out of the project: a path at or below it escapes.
     pub(crate) fn escaping(mut self, folder: &str) -> Self {
         self.escaping.push(PathBuf::from(folder));
+        self
+    }
+
+    /// Listing `folder` fails, as a folder the user may not read does.
+    pub(crate) fn unlistable(mut self, folder: &str) -> Self {
+        self.unlistable.push(PathBuf::from(folder));
         self
     }
 
@@ -256,6 +264,9 @@ impl ProjectFiles for MemoryFiles {
     /// The files and folders directly in `dir`; a folder made empty is there
     /// with nothing in it.
     fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, FileError> {
+        if self.unlistable.iter().any(|folder| folder == dir) {
+            return Err(FileError::Other("permission denied".to_string()));
+        }
         let mut found: BTreeSet<PathBuf> = BTreeSet::new();
         let files = self.files.borrow();
         let folders = self.folders.borrow();
@@ -459,8 +470,9 @@ pub(crate) fn flat_fixture() -> MemoryFiles {
         )
 }
 
-/// The `hier` fixture: one child file placed twice, at `/work/p/`.
-pub(crate) fn hier_fixture() -> MemoryFiles {
+/// The `hier` fixture with its child file `stage.snxsch` gone: the top sheet
+/// is printed, the two placements of the child are not (#4014).
+pub(crate) fn hier_without_stage() -> MemoryFiles {
     MemoryFiles::new()
         .with(
             "/work/p/hier.snxprj",
@@ -470,10 +482,14 @@ pub(crate) fn hier_fixture() -> MemoryFiles {
             "/work/p/top.snxsch",
             include_bytes!("../tests/fixtures/hier/top.snxsch"),
         )
-        .with(
-            "/work/p/stage.snxsch",
-            include_bytes!("../tests/fixtures/hier/stage.snxsch"),
-        )
+}
+
+/// The `hier` fixture: one child file placed twice, at `/work/p/`.
+pub(crate) fn hier_fixture() -> MemoryFiles {
+    hier_without_stage().with(
+        "/work/p/stage.snxsch",
+        include_bytes!("../tests/fixtures/hier/stage.snxsch"),
+    )
 }
 
 /// The `variant` fixture: variant `Lite` drops R2 and makes R1 47k.
