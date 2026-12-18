@@ -545,9 +545,14 @@ own (`--sites` on the base tree). The difference is the scope delta, and the
 base moves by exactly it:
 
 - cap = max(0, min(base's baseline line, base tree under its own list) +
-  delta). The recount under this change's list never replaces the cap, so
-  the slack between a line and the tree is not handed out (control
-  `scope_delta_slack_not_handed_out`).
+  delta): the cap is min(line, own count) + delta, and slack between the
+  line and the tree is never added (control
+  `scope_delta_slack_not_handed_out`, which rules out line + delta). Where
+  the line is at or over the own count this equals the recount under this
+  change's list; where it is below, the cap stays under the recount
+  (`scope_delta_recount_not_the_cap`: line 1, own count 2, delta +1, cap 2
+  against a recount of 3). A base the census cannot count under its own
+  list fails the gate (`scope_delta_own_count_fails_closed`).
 - A positive delta (existing IO newly counted) also raises the base's line
   for the "baseline grew" check: the change may raise its own line by
   exactly the delta (`scope_delta_line_raised_passes`), not one more

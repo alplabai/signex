@@ -1263,8 +1263,10 @@ said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs:2  file'
 # path with the sites and counts it takes out of the count, of the base and
 # of this change (new IO in it shows only there), and the calls into it from
 # elsewhere.
-# join_repo <name>: base with a counted $APP/io_ports/project.rs (one read)
-# that $APP/app.rs's g calls; the head lists project.rs as shell-own.
+# join_repo <name> [base baseline]: base with a counted
+# $APP/io_ports/project.rs (one read) that $APP/app.rs's g calls, baseline
+# `signex-app file 2` and `signex-app helper 1` unless given; the head lists
+# project.rs as shell-own.
 join_repo() {
   local t
   t="$(tree "$1")"
@@ -1273,7 +1275,8 @@ fn g() { load(); }'
   put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
   calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
   cp "$t/.census-calls" "$t/.census-base-calls"
-  printf '%s\n' 'signex-app file 2' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+  printf '%s\n' "${2:-signex-app file 2
+signex-app helper 1}" > "$t/scripts/io-census-baseline.txt"
   git -C "$t" init -q
   git -C "$t" -c user.name=t -c user.email=t@t add -A
   git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
@@ -1332,9 +1335,10 @@ said no_growth_scope_join_head_unlisted_fails 'collected without these IO functi
 # cap moves by the base tree counted under this change's list less under its
 # own. A rise raises the line and the cap by exactly that; the slack between
 # a line and the tree is not handed out; a fall lowers the cap.
-# delta_repo <name> <base baseline> <head baseline>: base with app.rs's read
-# and g's call of project.rs's load, project.rs (one read) shell-own; the
-# head drops project.rs from the list (delta: file +1, helper +1).
+# delta_repo <name> <base baseline> <head baseline> [extra base list path]:
+# base with app.rs's read and g's call of project.rs's load, project.rs
+# (one read) shell-own; the head drops project.rs from the list (delta:
+# file +1, helper +1). [extra base list path] joins the base's list too.
 delta_repo() {
   local t
   t="$(tree "$1")"
@@ -1344,6 +1348,7 @@ fn g() { load(); }'
   calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
   cp "$t/.census-calls" "$t/.census-base-calls"
   printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  [[ -z "${4:-}" ]] || printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$4" >> "$t/scripts/io-census/shell-own.txt"
   printf '%s\n' "$2" > "$t/scripts/io-census-baseline.txt"
   git -C "$t" init -q
   git -C "$t" -c user.name=t -c user.email=t@t add -A
@@ -1371,9 +1376,40 @@ put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
 pub fn save() { std::fs::write("p", ""); }'
 expect scope_delta_slack_not_handed_out 1 "$t" --no-growth HEAD
 said scope_delta_slack_not_handed_out 'signex-app file (2 on HEAD, 3 now)'
-# A path joins the list (delta file -1, helper -1): the cap falls to
-# min(2, 2) - 1 = 1, so a new read in app.rs, within the old cap of 2, fails.
-t="$(join_repo scope_delta_negative_lowers_cap)"
+# A base line under its own tree (line 1, tree 2 by f's and k's reads): the
+# cap is min(1, 2) + 1 = 2, not the recount under this change's list (3),
+# so the head's 3 fails on the cap with no new IO. (It also exceeds its own
+# line 2, the most the line check allows: 1 + 1.)
+t="$(tree scope_delta_recount_not_the_cap)"
+put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }
+fn k() { std::fs::read("c"); }'
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+cp "$t/.census-calls" "$t/.census-base-calls"
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+printf '%s\n' 'signex-app file 1' > "$t/scripts/io-census-baseline.txt"
+git -C "$t" init -q
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+  > "$t/scripts/io-census/shell-own.txt"
+printf '%s\n' 'signex-app file 2' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+expect scope_delta_recount_not_the_cap 1 "$t" --no-growth HEAD
+said scope_delta_recount_not_the_cap 'signex-app file (2 on HEAD, 3 now)'
+# Fail closed: a base the census cannot count under its own list (here its
+# list names a path it lacks) fails the gate and moves nothing; without the
+# failure the totals would pass (lines 2 and 1, base under this change's list
+# 2 and 1, found 2 and 1).
+t="$(delta_repo scope_delta_own_count_fails_closed $'signex-app file 2\nsignex-app helper 1' $'signex-app file 2\nsignex-app helper 1' "$APP/gone.rs")"
+expect scope_delta_own_count_fails_closed 1 "$t" --no-growth HEAD
+said scope_delta_own_count_fails_closed "could not be counted under its own"
+# A path joins the list (delta file -1, helper -1) on a base whose line 3
+# sits over its own tree of 2: the cap falls to min(3, 2) - 1 = 1, so a new
+# read in app.rs fails. Rules out a line + delta cap (3 - 1 = 2, which would
+# pass); on a base whose line is at or over its own count a negative delta
+# gives the same cap as min(line, the base under this change's list).
+t="$(join_repo scope_delta_negative_lowers_cap $'signex-app file 3\nsignex-app helper 1')"
 put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
 fn g() { load(); }
 fn h() { std::fs::read("b"); }'
