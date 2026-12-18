@@ -111,8 +111,11 @@ The neutral place is the maintainer's route (decided by Hakan): an include
 by `#[path]`, `include!`, `include_str!` or `include_bytes!` into the source
 tree of a crate the including crate may not depend on (rule 8: only an
 adapter depends on an io-block crate, no adapter on another adapter) is
-refused by `scripts/check_arch_guard.sh` (rule 9); an include from
-`tests/shared/` or within the same crate is not.
+refused by `scripts/check_arch_guard.sh` (rule 9), and so is any include
+from an io-block crate into another crate, an absolute include path, and
+Rust source from outside every crate unless it comes from `tests/shared/`
+into test code. An include from `tests/shared/` in test code, or within the
+same crate, is not.
 
 On both: a read inside; a missing file; a file outside; the read cap; a
 replace inside leaving no temp file; a write into a missing folder (no folder
@@ -287,9 +290,24 @@ proof of a persistent identity, and whether these volumes are supported is
 decided before PR 2 wires the block into the app. `NoStableIdentity` stays
 its own typed kind, never folded into a transient IO or permission error
 (`ConfineKind::NoStableIdentity`, kept in `RootRefused::cause`); there is no
-weaker mode (decided by Hakan). Platform errors keep their class as well:
-`Busy` (a sharing or lock violation), `Unavailable` (a network share or
-cloud file provider gone), `PermissionNeeded`, `ReadOnly`.
+weaker mode (decided by Hakan).
+
+Windows SMB shares and mapped network drives (a UNC path, no volume GUID
+path) are refused with `NoStableIdentity`, even where an NTFS-backed
+server reports `FILE_SUPPORTS_OPEN_BY_FILE_ID`: without a volume GUID the
+binding cannot be told from a clone. macOS SMB and NFS mounts are expected
+to be refused the same way (not measured). This follows the maintainer's
+matrix: a network share or NAS is refused now, and gets a working copy
+later (#4025); what cannot be verified fails closed.
+
+Platform errors keep their class as well: `Busy` (a sharing or lock
+violation, a cloud file in use or under a property lock), `Unavailable`
+(a network share gone, a cloud file provider not running or timed out),
+`PermissionNeeded`, `ReadOnly`; the other cloud file codes (corruption,
+not supported, pinned, ..) stay `Io` with their cause. A replace refused
+because another process holds the target open comes back from Windows as
+`ERROR_ACCESS_DENIED`, the same code as a missing permission; it is not
+told apart, so it answers `PermissionNeeded`.
 
 ### Windows: every file-system call
 
@@ -337,7 +355,9 @@ measured and not assumed either way.
 | Platform and file system | Status | Basis |
 |---|---|---|
 | Windows NTFS | Verified | the Windows CI shard (`tests_windows.rs`) |
-| Windows ReFS, FAT, exFAT, SMB shares | Unverified | not measured; the flag check refuses a volume that does not report `FILE_SUPPORTS_OPEN_BY_FILE_ID` or a GUID path |
+| Windows ReFS, FAT, exFAT | Unverified | not measured; the flag check refuses a volume that does not report `FILE_SUPPORTS_OPEN_BY_FILE_ID` or a GUID path |
+| Windows SMB shares, mapped network drives | Unsupported | no volume GUID path, so `NoStableIdentity` even on an NTFS-backed server; working copy later (#4025) |
+| macOS SMB and NFS mounts | Unverified | expected refused (`NoStableIdentity`), not measured; working copy later (#4025) |
 | macOS APFS | Verified | `VOL_CAP_FMT_PERSISTENTOBJECTIDS` valid and set, measured 2026-12-18; every macOS test binds on it |
 | macOS HFS+ | Verified | the bit valid and set on an `hdiutil` image, 2026-12-18 |
 | macOS FAT32 (`msdos`) | Unsupported | the bit valid and clear on an `hdiutil` image (the filesystem compatibility analysis also saw a folder made again at the same path get the same inode while the old one was held); refused, test `a_fat32_volume_binds_no_root` |
@@ -349,7 +369,8 @@ Unix binds device and inode and holds the root folder, so the inode is not
 reused while it is bound.
 
 Windows names: under `\\?\` a stream (`name:x`), a device (`CON`, `NUL`,
-`COM1`, ..., with or without an extension) or a name ending in a dot or a
+`CONIN$`, `CONOUT$`, `COM0`-`COM9`, `LPT0`-`LPT9` and the superscript-digit
+forms, with or without an extension) or a name ending in a dot or a
 space is taken literally, so every name of a path the block is given must
 be a plain file name; anything else is `UnsupportedName` before any open.
 
