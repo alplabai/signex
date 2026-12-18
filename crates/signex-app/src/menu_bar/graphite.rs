@@ -64,7 +64,9 @@ const EDITION_PX_PER_CHAR: f32 = 7.5;
 /// Side padding of the edition label's outline; none above and below, so
 /// its height is the text's line.
 pub(crate) const EDITION_PAD_X: f32 = 5.0;
-/// Width of the edition label's outline.
+/// Width of the edition label's outline: the kit's framed hairline, named
+/// for the tests that pin it.
+#[cfg(test)]
 pub(crate) const EDITION_BORDER: f32 = crate::styles::HAIRLINE;
 /// Corner radius of the edition label's outline: the key-cap radius.
 pub(crate) const EDITION_RADIUS: f32 = crate::styles::Radii::GRAPHITE.key;
@@ -83,22 +85,15 @@ pub(super) fn edition_label(label: &str, mc: MenuColors) -> Element<'static, Men
         .font(signex_widgets::ui_font::at(iced::font::Weight::Semibold))
         .color(mc.text_muted);
     container(name)
-        .padding(Padding::from([0.0, EDITION_PAD_X]))
+        .padding(inset::horizontal(EDITION_PAD_X))
         .style(edition_outline(mc))
         .boxed()
 }
 
-/// The edition label's outline: a hairline in `line_strong`, rounded.
+/// The edition label's outline: an unfilled hairline (`EDITION_BORDER`) in
+/// `line_strong`, rounded.
 fn edition_outline(mc: MenuColors) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        border: iced::Border {
-            width: EDITION_BORDER,
-            color: mc.line_strong,
-            radius: EDITION_RADIUS.into(),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    }
+    surface::framed(None, mc.line_strong, EDITION_RADIUS)
 }
 
 /// Room the edition label takes in the menu row, its outline's padding and

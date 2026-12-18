@@ -20,13 +20,9 @@ use crate::extension::{
     ViewContext,
 };
 use crate::library::editor::footprint::parameters_table::ParametersTableState;
-use crate::library::editor::footprint::state::context_menu::{
-    FootprintContextMenuState, FootprintContextTarget,
-};
-use crate::library::editor::footprint::state::sketch_overlay::{CanvasMenu, MenuTarget};
-use crate::library::editor::footprint::{EditorMode, PadsTool, SketchTool};
-use crate::library::editor::symbol::canvas::SymbolTool;
-use crate::library::editor::symbol::state::{SymbolContextMenuState, SymbolContextTarget};
+use crate::library::editor::footprint::test_support as fp;
+use crate::library::editor::symbol::SymbolTool;
+use crate::library::editor::symbol::test_support as sym;
 
 /// A 10 x 10 mm square on OUTLINE.
 const FILE: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
@@ -57,7 +53,7 @@ fn footprint_app(app: Signex) -> (Signex, PathBuf) {
     let file =
         signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("fp"));
     let mut editor = crate::app::FootprintDocument::new(path.clone(), file);
-    editor.gui.state.pads_tool = PadsTool::PlacePad;
+    fp::arm_place_pad(&mut editor.gui.state);
     app.document_state
         .footprint_editors
         .insert(path.clone(), editor);
@@ -120,8 +116,7 @@ fn esc_closes_the_footprint_import_dxf_card_and_leaves_the_sketch_tool() {
     let (mut app, path) = footprint_app(plain());
     {
         let state = &mut app.document_state.footprint_editors.get_mut(&path).unwrap();
-        state.gui.state.mode = EditorMode::Sketch;
-        state.gui.state.active_tool = SketchTool::Line;
+        fp::arm_sketch_line(&mut state.gui.state);
     }
     let source = DxfSource::read(FILE).expect("the file reads");
     let _ = app.update(Message::Pcb(PcbMsg::DxfImport(DxfImportMsg::SketchRead {
@@ -142,10 +137,7 @@ fn esc_closes_the_footprint_import_dxf_card_and_leaves_the_sketch_tool() {
             .contains_key(&path),
         "the card closed"
     );
-    assert_eq!(
-        footprint(&app, &path).gui.state.active_tool,
-        SketchTool::Line
-    );
+    assert!(fp::is_sketch_line_armed(&footprint(&app, &path).gui.state));
 }
 
 #[test]
@@ -155,17 +147,12 @@ fn esc_closes_the_footprint_align_dialog_and_leaves_the_tool() {
     esc(&mut app);
     let state = &footprint(&app, &path).gui.state;
     assert!(state.align_modal.is_none(), "Align… closed");
-    assert_eq!(state.pads_tool, PadsTool::PlacePad, "the tool stays");
+    assert!(fp::is_place_pad_armed(state), "the tool stays");
 }
 
 fn open_footprint_menu(app: &mut Signex, path: &PathBuf) {
     let editor = app.document_state.footprint_editors.get_mut(path).unwrap();
-    editor.gui.state.context_menu = Some(FootprintContextMenuState {
-        x: 1.0,
-        y: 2.0,
-        target: FootprintContextTarget::Empty,
-        submenu: None,
-    });
+    fp::open_context_menu(&mut editor.gui.state);
 }
 
 #[test]
@@ -175,7 +162,7 @@ fn esc_closes_the_footprint_context_menu_and_leaves_the_tool() {
     esc(&mut app);
     let state = &footprint(&app, &path).gui.state;
     assert!(state.context_menu.is_none(), "the menu closed");
-    assert_eq!(state.pads_tool, PadsTool::PlacePad, "the tool stays");
+    assert!(fp::is_place_pad_armed(state), "the tool stays");
 }
 
 #[test]
@@ -192,12 +179,7 @@ fn esc_closes_the_symbol_move_by_dialog_and_leaves_the_tool() {
 fn esc_closes_the_symbol_context_menu_and_leaves_the_tool() {
     let (mut app, path) = symbol_app(plain());
     let editor = app.document_state.symbol_editors.get_mut(&path).unwrap();
-    editor.gui.context_menu = Some(SymbolContextMenuState {
-        x: 1.0,
-        y: 2.0,
-        target: SymbolContextTarget::Empty,
-        open_submenu: None,
-    });
+    editor.gui.context_menu = Some(sym::context_menu_on_empty());
     esc(&mut app);
     let gui = &symbol(&app, &path).gui;
     assert!(gui.context_menu.is_none(), "the menu closed");
@@ -296,9 +278,8 @@ fn align_closes_before_an_answering_extension_panel() {
 
     esc(&mut app);
     assert_eq!(taken(&count), 1, "then the panel");
-    assert_eq!(
-        footprint(&app, &path).gui.state.pads_tool,
-        PadsTool::PlacePad,
+    assert!(
+        fp::is_place_pad_armed(&footprint(&app, &path).gui.state),
         "and the tool stays"
     );
 }
@@ -325,7 +306,7 @@ fn the_footprint_context_menu_closes_before_an_answering_extension_panel() {
     esc(&mut app);
     let state = &footprint(&app, &path).gui.state;
     assert!(state.context_menu.is_none(), "the menu closed");
-    assert_eq!(state.pads_tool, PadsTool::PlacePad, "the tool stays");
+    assert!(fp::is_place_pad_armed(state), "the tool stays");
     assert_eq!(taken(&count), 0, "the host's menu took the Esc");
 }
 
@@ -341,7 +322,7 @@ fn the_parameters_tables_row_menu_closes_before_an_answering_extension_panel() {
             .unwrap()
             .gui
             .state;
-        state.mode = EditorMode::Sketch;
+        fp::enter_sketch_mode(state);
         state.parameters_table = Some(Box::new(ParametersTableState {
             menu: Some("d".to_string()),
             ..ParametersTableState::default()
@@ -368,12 +349,8 @@ fn the_sketch_overlays_menu_closes_before_an_answering_extension_panel() {
             .unwrap()
             .gui
             .state;
-        state.mode = EditorMode::Sketch;
-        state.sketch_overlay.menu = Some(CanvasMenu {
-            target: MenuTarget::Constraint(signex_sketch::id::ConstraintId::new()),
-            x: 10.0,
-            y: 10.0,
-        });
+        fp::enter_sketch_mode(state);
+        fp::open_constraint_menu(state);
     }
     esc(&mut app);
     let state = &footprint(&app, &path).gui.state;
