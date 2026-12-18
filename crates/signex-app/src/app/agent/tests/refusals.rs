@@ -335,6 +335,31 @@ fn a_document_that_is_not_in_an_open_project_is_refused() {
     assert_eq!(reply["status"], "refused", "{reply}");
 }
 
+/// #3998 ruling 3: an agent's `read_document` of a loose board that is not
+/// open is refused before anything reads it. The file holds no board, so a
+/// read would answer "could not be read" instead.
+#[test]
+fn an_agents_read_of_an_unopened_loose_board_is_refused_unread() {
+    let mut app = app_at_work();
+    let dir = tempfile::tempdir().unwrap();
+    let board = dir.path().join("loose.snxpcb");
+    std::fs::write(&board, "not a board").unwrap();
+
+    let request = line(
+        &app,
+        "read_document",
+        json!({"document": board.display().to_string()}),
+    );
+    let (reply, _) = refuse_line(
+        &mut app,
+        request,
+        "`read_document`",
+        "not an open or referenced document",
+    );
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(!reason.contains("could not be read"), "{reply}");
+}
+
 #[test]
 fn document_less_queries_never_show_a_loose_sheet_to_an_agent() {
     let mut app = app_at_work();
@@ -647,6 +672,25 @@ fn a_library_row_write_naming_another_projects_library_is_refused() {
             Input::Line(request),
             &format!("`{id}`"),
             "is not on the agent channel",
+        );
+    }
+}
+
+/// #3686: the layer strip's per-user rows write the person's preferences, so
+/// the channel refuses them as the person's own config and nothing changes.
+#[test]
+fn the_layer_strips_preference_writes_are_refused_as_the_persons_config() {
+    let mut app = app_at_work();
+    for (id, args) in [
+        ("delete_layer_set", json!({"name": "Signal"})),
+        ("set_layer_tab_names", json!({"style": "long"})),
+    ] {
+        let request = line(&app, id, args);
+        refused_with(
+            &mut app,
+            Input::Line(request),
+            &format!("`{id}`"),
+            "writes the person's own config",
         );
     }
 }

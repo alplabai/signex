@@ -356,12 +356,15 @@ holds.
   and without the base's helper count the cap could not hold slack
   (`resolution_change_into_slack_with_base_facts_fails`). CI produces the
   base's facts cheaply (see "CI"). A local `--no-growth` run needs them too,
-  collected on the base's tree with this change's lint and rules:
+  collected on the base's tree with this change's lint, rules and shell-own
+  list, and the head's under the base's list as well:
 
   ```
-  bash scripts/io-census/collect_facts.sh -o head.jsonl
+  git show <base>:scripts/io-census/shell-own.txt > /tmp/base-shell-own.txt
+  IO_CENSUS_SHELL_OWN=/tmp/base-shell-own.txt bash scripts/io-census/collect_facts.sh -o head.jsonl
   git worktree add /tmp/census-base <base>
-  IO_CENSUS_ROOT=/tmp/census-base bash scripts/io-census/collect_facts.sh -o base.jsonl --reuse head.jsonl
+  IO_CENSUS_ROOT=/tmp/census-base IO_CENSUS_SHELL_OWN="$PWD/scripts/io-census/shell-own.txt" \
+    bash scripts/io-census/collect_facts.sh -o base.jsonl --reuse head.jsonl
   git worktree remove /tmp/census-base
   IO_CENSUS_FACTS=head.jsonl IO_CENSUS_BASE_FACTS=base.jsonl \
     IO_CENSUS_REQUIRED_RUNS="<this OS>/workspace" bash scripts/check_io_census.sh --no-growth <base>
@@ -389,6 +392,58 @@ holds.
   printed as a notice, with the shell-own paths added or removed, so review
   sees a scope change that lowers totals (CODEOWNERS covers these files; an
   admin merge does not).
+- With `--no-growth`, the base is counted with this change's
+  `shell-own.txt`, like with like (#3999), and its lines and caps move by
+  the scope delta (see "The scope delta" below). A path that leaves the list
+  brings the IO the base already had there into the count: the base's line
+  and cap rise by exactly that IO, so the change may raise its baseline line
+  by that much and no more; a new IO line beside it is growth and is named.
+  A path that joins the list drops out of the count and lowers the cap; that is the
+  direction that hides IO, so the notice above prints, for each joined path,
+  the sites it takes out of the count (`<file>:<line>  <fn>  <kind>`) with
+  the counts per kind, on both sides: of the base (`--sites` on the base
+  tree under the base's list, less under this change's) and of this change
+  (`--sites` on this tree under the base's list, less this run's own
+  sites), so IO a change adds inside a joined path, or in a new file it
+  lists, shows on this change's side. Then the calls into the joined paths
+  from elsewhere, on both sides. `none` is said only of a side that was
+  counted. For example (controls `no_growth_scope_join_names_io`,
+  `no_growth_scope_join_new_io_named`, `no_growth_scope_join_new_file_named`):
+
+  ```
+  shell-own path joined: crates/signex-app/src/io_ports/project.rs, out of the count:
+    of HEAD: 1 site(s) (file 1):
+      crates/signex-app/src/io_ports/project.rs:1  load  file
+    of this change: 2 site(s) (file 2):
+      crates/signex-app/src/io_ports/project.rs:1  load  file
+      crates/signex-app/src/io_ports/project.rs:2  save  file
+  calls into the joined paths from elsewhere, also out of the count:
+    of HEAD: 1 site(s) (helper 1):
+      crates/signex-app/src/app.rs:2  g  helper
+    of this change: 1 site(s) (helper 1):
+      crates/signex-app/src/app.rs:2  g  helper
+  ```
+
+  A side it cannot list fails the gate (control
+  `no_growth_scope_join_unlisted_fails`). The base run reads the list through
+  `IO_CENSUS_SHELL_OWN=<file>`, and a listed path the tree lacks is no
+  error there. The list also decides the IO function names the lint reports
+  calls of (`--io-names`), so each side's facts carry the names under both
+  lists: `collect_facts.sh` with `IO_CENSUS_SHELL_OWN` set to the other
+  side's list takes the names under that list and under the tree's own. CI
+  collects the base's facts with the head's list and the head's facts with
+  the base's (`git show <base>:scripts/io-census/shell-own.txt`), and
+  trunk's facts stand in for the base's only when the census files, the
+  list among them, are the head's.
+  Base facts collected under the base's own list alone lack the newly
+  counted functions and stop the census (exit 2) rather than undercount the
+  base (control
+  `no_growth_scope_move_base_names_stale`; the local run above collects
+  them so). The tree key leaves
+  `scripts/` out, so the list does not change it. `shell-own.txt` is the one
+  scope file this applies to: `adapter-users.txt` decides no count, and the
+  adapter and io-block crates of `dylint.toml` are fact inputs with their
+  own rule (declaring a crate the base has fails).
 - ast-grep honours many suppression spellings (`//ast-grep-ignore`,
   `ast-grep-ignore:io-file`, block and doc comments, a trailing comment), so
   only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
@@ -471,10 +526,10 @@ OS, as the nightly does. The steps, on the PR's branch:
    changed" exception); it merges on the maintainer's signed-off decision.
 
 **A tightened check against an offending base.** The `--no-growth` base run
-uses this change's script, so it runs this change's shell-own and
-suppression checks on the base tree. A PR that tightens one of those checks
-while it fixes the offender on trunk (a suppression comment, a shell-own
-path that no longer exists) therefore stops with exit 2: the base still
+uses this change's script and `shell-own.txt` (a listed path the base lacks
+is no error there), so it runs this change's suppression check on the base
+tree. A PR that tightens that check while it fixes the offender on trunk (a
+suppression comment) therefore stops with exit 2: the base still
 holds the offender and fails the new check. Recover by splitting it: land
 the fix to the offending code first, with the old check, then the stricter
 check on a base that passes it.
@@ -487,10 +542,44 @@ notice, not a failure, and the merge queue does not eject the second PR. The
 next PR that runs `--generate` (or a scheduled one) lowers the line. The
 slack is no room for new calls: with `--no-growth`, each total is also
 capped at the lower of the base's baseline line and the total the census
-finds on the base's tree (`--base-run`, with this change's rules),
+finds on the base's tree (with this change's rules, under the base's own
+shell-own list, moved by the scope delta below),
 so a PR that adds a call where an earlier PR left slack fails, with the
 function named. Each queued PR's base is its own merge-group base, so two
 PRs that each lower a total still pass.
+
+**The scope delta** (#3999, ruling of 2026-12-18). When a change edits
+`shell-own.txt`, the base is counted twice per total (crate and kind,
+`helper` included): under this change's list (the base run) and under its
+own (`--sites` on the base tree). The difference is the scope delta, and the
+base moves by exactly it:
+
+- cap = max(0, min(base's baseline line, base tree under its own list) +
+  delta): the cap is min(line, own count) + delta, and slack between the
+  line and the tree is never added (control
+  `scope_delta_slack_not_handed_out`, which rules out line + delta). Where
+  the line is at or over the own count this equals the recount under this
+  change's list; where it is below, the cap stays under the recount
+  (`scope_delta_recount_not_the_cap`: line 1, own count 2, delta +1, cap 2
+  against a recount of 3). A base the census cannot count under its own
+  list fails the gate (`scope_delta_own_count_fails_closed`).
+- A positive delta (existing IO newly counted) also raises the base's line
+  for the "baseline grew" check: the change may raise its own line by
+  exactly the delta (`scope_delta_line_raised_passes`), not one more
+  (`scope_delta_line_past_delta_fails`), and new IO beside it still fails
+  (`scope_delta_with_new_io_fails`).
+- A negative delta (a path joins the list) lowers the cap the same way, so
+  new IO up to the old cap fails (`scope_delta_negative_lowers_cap`). Only
+  the cap moves: the baseline line stays (ruling of 2026-12-18), and a line
+  left above this tree's count is a notice naming both numbers, e.g.
+  `signex-app file: baseline line 650, could drop to 647`, for a later
+  `--generate`. The leftover is no room one change later either: with no
+  scope edit the cap is min(line, tree) = the tree's count
+  (`no_growth_leftover_line_not_spent`).
+- With no change to `shell-own.txt`, nothing moves. The delta is printed as
+  a notice; a base the census cannot count under its own list fails the gate
+  and moves nothing. The base's facts carry the names under both lists for
+  this (see "Rules").
 
 ## CI
 
@@ -512,7 +601,7 @@ part of `check`, so `ci · required` stands for it.
   common case for a PR). Otherwise (a change to the rules, the lint or its
   config; a merge-queue entry after the first; a base whose trunk run is not
   done or not green) the base is checked out in place and linted with
-  the head's tools and `--reuse`
+  the head's tools and shell-own list (`IO_CENSUS_SHELL_OWN`) and `--reuse`
   of trunk's facts, so only the crates that differ between trunk's facts
   and the base are linted. Without usable trunk facts that is a full run.
   The census never runs without them (exit 2).

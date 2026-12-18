@@ -72,7 +72,16 @@ fn save_primitive_overwriting_their_changes(
             path.display()
         );
     }
-    app.begin_primitive_save(path, ContainerWrite::Merge, None, SaveCause::Explicit, true)
+    // The card's Overwrite is the person's choice.
+    let agent_asked = false;
+    app.begin_primitive_save(
+        path,
+        ContainerWrite::Merge,
+        None,
+        SaveCause::Explicit,
+        true,
+        agent_asked,
+    )
 }
 
 fn stop_primitive_save_for_conflict(
