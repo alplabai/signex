@@ -2,7 +2,7 @@
 
 # Signex Engineering Reliability Doctrine
 
-Status: Proposed (2026-12-17); refs #4001
+Status: Accepted (Hakan, 2026-12-18; proposed 2026-12-17); refs #4001
 
 Engineering correctness is a fundamental property of Signex.
 

@@ -279,7 +279,7 @@ A detected failure is preferable to an undetected incorrect result.
 
 Signex must never silently present an incorrect, incomplete, stale or unverified engineering result as valid and complete.
 
-The principles, and the known gaps where trunk does not meet them yet, are in [docs/ENGINEERING_RELIABILITY.md](docs/ENGINEERING_RELIABILITY.md) (status: proposed). The implementation work and its status are tracked in [#4001](https://github.com/alplabai/signex/issues/4001).
+The principles, and the known gaps where trunk does not meet them yet, are in [docs/ENGINEERING_RELIABILITY.md](docs/ENGINEERING_RELIABILITY.md) (status: accepted). The implementation work and its status are tracked in [#4001](https://github.com/alplabai/signex/issues/4001).
 
 ## Download
 
