@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::{
     ConfineError, Landing, Links, RenameLanding, Root, is_plain_windows_name, keeps_file_ids,
-    makes_no_hard_links, reparse_is_a_link,
+    makes_no_hard_links, opens_by_file_id, query_unsupported, reparse_is_a_link, volume_of,
 };
 
 /// Nothing is at `path`, a link there counted as something: one
@@ -184,6 +184,33 @@ fn only_a_volume_with_stable_file_ids_binds_a_root() {
     assert!(!keeps_file_ids(NTFS_REST, &id), "FAT, exFAT");
     assert!(!keeps_file_ids(OPEN_BY_FILE_ID, &[0; 16]));
     assert!(!keeps_file_ids(OPEN_BY_FILE_ID, &[0xFF; 16]));
+}
+
+/// The volume capability decides before any id is asked for, and an identity
+/// query the volume does not support is no stable identity, never an IO
+/// error (FAT; a share without `FileIdInfo` or a volume GUID).
+#[test]
+fn an_unsupported_identity_query_is_no_stable_identity() {
+    assert!(opens_by_file_id(0x0100_0000));
+    assert!(!opens_by_file_id(0x0040_000A));
+    for unsupported in [1, 50, 87, 124] {
+        assert!(query_unsupported(unsupported), "{unsupported}");
+    }
+    // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_NETNAME_DELETED.
+    for other in [5, 32, 64] {
+        assert!(!query_unsupported(other), "{other}");
+    }
+}
+
+/// The volume GUID path is the `\\?\Volume{..}` part of a GUID final path;
+/// a path without one has none.
+#[test]
+fn the_volume_guid_is_read_from_a_guid_final_path() {
+    let guid = r"\\?\Volume{0c1d2e3f-0000-0000-0000-100000000000}";
+    assert_eq!(volume_of(&format!(r"{guid}\Users\a\project")), Some(guid));
+    assert_eq!(volume_of(guid), Some(guid));
+    assert_eq!(volume_of(r"\\?\C:\Users\a"), None);
+    assert_eq!(volume_of(r"\\?\Volume{unterminated\x"), None);
 }
 
 /// On Windows only the errors that mean the volume makes no hard links fall

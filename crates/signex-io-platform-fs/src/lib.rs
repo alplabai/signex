@@ -74,9 +74,36 @@ pub(crate) fn reparse_is_a_link(attributes: u32, tag: u32) -> bool {
 /// id (all bits set).
 #[cfg(any(windows, test))]
 pub(crate) fn keeps_file_ids(flags: u32, id: &[u8; 16]) -> bool {
+    opens_by_file_id(flags) && *id != [0; 16] && *id != [0xFF; 16]
+}
+
+/// Whether a Windows volume with file system `flags` says it opens files by
+/// id (`FILE_SUPPORTS_OPEN_BY_FILE_ID`): a necessary condition for a stable
+/// identity, checked before any id is asked for.
+#[cfg(any(windows, test))]
+pub(crate) fn opens_by_file_id(flags: u32) -> bool {
     /// `FILE_SUPPORTS_OPEN_BY_FILE_ID`.
     const OPEN_BY_FILE_ID: u32 = 0x0100_0000;
-    flags & OPEN_BY_FILE_ID != 0 && *id != [0; 16] && *id != [0xFF; 16]
+    flags & OPEN_BY_FILE_ID != 0
+}
+
+/// Whether a Windows error `code` from an identity query (the volume flags,
+/// `FileIdInfo`, the volume GUID) means the volume does not support it:
+/// `ERROR_INVALID_FUNCTION`, `ERROR_NOT_SUPPORTED`,
+/// `ERROR_INVALID_PARAMETER`, `ERROR_INVALID_LEVEL`. Such a volume binds no
+/// root (`NoStableIdentity`); any other failure keeps its own kind.
+#[cfg(any(windows, test))]
+pub(crate) fn query_unsupported(code: i32) -> bool {
+    matches!(code, 1 | 50 | 87 | 124)
+}
+
+/// The volume part of a Windows `VOLUME_NAME_GUID` final path
+/// (`\\?\Volume{..}`), `None` when it has none.
+#[cfg(any(windows, test))]
+pub(crate) fn volume_of(final_path: &str) -> Option<&str> {
+    let rest = final_path.strip_prefix(r"\\?\Volume{")?;
+    let end = rest.find('}')?;
+    final_path.get(..r"\\?\Volume{".len() + end + 1)
 }
 
 /// Whether `name` is a plain Windows file name, one the `\\?\` namespace

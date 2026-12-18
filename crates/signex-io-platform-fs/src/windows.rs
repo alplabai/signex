@@ -50,10 +50,12 @@ use crate::windows_handle::{
     BACKUP_SEMANTICS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_READ_ATTRIBUTES,
     FILE_SHARE_DELETE, FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_WRITE,
     OPEN_REPARSE_POINT, READ_CONTROL, WRITE_DAC, attribute_tag, file_id, final_path, information,
-    move_no_replace, volume_flags,
+    move_no_replace, volume_flags, volume_guid,
 };
 use crate::{ConfineError, RenameLanding};
-use crate::{keeps_file_ids, makes_no_hard_links, reparse_is_a_link};
+use crate::{
+    keeps_file_ids, makes_no_hard_links, opens_by_file_id, query_unsupported, reparse_is_a_link,
+};
 
 /// An opened folder that was found inside the root, held while it is used.
 pub(crate) struct Folder {
@@ -63,21 +65,64 @@ pub(crate) struct Folder {
     _held: File,
 }
 
-/// A folder's volume serial and 128-bit file id.
-pub(crate) type Identity = (u64, [u8; 16]);
+/// A folder's identity: its volume serial and 128-bit file id, and its
+/// volume's GUID path, since a cloned volume can carry the same serial.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Identity {
+    serial: u64,
+    file: [u8; 16],
+    volume: String,
+}
 
-/// The identity of an opened folder, on a volume that keeps stable file ids
-/// (`FILE_SUPPORTS_OPEN_BY_FILE_ID`: NTFS, `ReFS`). Elsewhere (FAT, exFAT,
-/// a share that does not say so) a folder made again at the same place can
-/// carry the same id, so the root is refused (`NoStableIdentity`), never
-/// bound to an id that may name another folder.
+/// The identity of an opened folder, on a volume that says it opens files
+/// by id (`FILE_SUPPORTS_OPEN_BY_FILE_ID`), checked before any id is asked
+/// for. That flag is a necessary condition, not proof: elsewhere (FAT,
+/// exFAT, a share that does not say so), or where a query is not supported
+/// there, the root is refused (`NoStableIdentity`), never bound to an id
+/// that may name another folder.
 pub(crate) fn identity(handle: &File) -> Result<Identity, ConfineError> {
-    let flags = volume_flags(handle).map_err(ConfineError::from_io)?;
-    let id = file_id(handle).map_err(ConfineError::from_io)?;
-    if keeps_file_ids(flags, &id.1) {
-        Ok(id)
+    let flags = volume_flags(handle).map_err(no_identity_where_unsupported)?;
+    if !opens_by_file_id(flags) {
+        return Err(ConfineError::NoStableIdentity);
+    }
+    let found = found_identity(handle)?;
+    if keeps_file_ids(flags, &found.file) {
+        Ok(found)
     } else {
         Err(ConfineError::NoStableIdentity)
+    }
+}
+
+/// The identity the opened `handle` has now, as [`identity`] takes it but
+/// without the volume check (done once, when the root was bound).
+fn found_identity(handle: &File) -> Result<Identity, ConfineError> {
+    let (serial, file) = file_id(handle).map_err(no_identity_where_unsupported)?;
+    // A volume with no GUID path (a network share answers
+    // ERROR_PATH_NOT_FOUND) cannot be told from a clone: no stable identity.
+    let volume = volume_guid(handle).map_err(|error| {
+        if error
+            .raw_os_error()
+            .is_none_or(|code| query_unsupported(code) || code == 3)
+        {
+            ConfineError::NoStableIdentity
+        } else {
+            ConfineError::from_io(error)
+        }
+    })?;
+    Ok(Identity {
+        serial,
+        file,
+        volume,
+    })
+}
+
+/// A query the volume does not support is no stable identity; any other
+/// failure keeps its own kind.
+fn no_identity_where_unsupported(error: io::Error) -> ConfineError {
+    if error.raw_os_error().is_some_and(query_unsupported) {
+        ConfineError::NoStableIdentity
+    } else {
+        ConfineError::from_io(error)
     }
 }
 
@@ -243,9 +288,10 @@ pub(crate) fn open_root(path: &Path) -> Result<File, ConfineError> {
 
 /// Refuse the root unless the object at its path (a junction opened as
 /// itself, with delete sharing so this open blocks no rename) is the folder
-/// bound when the root was opened: same volume serial and 128-bit file id.
-/// Gone from there is `MissingParentDir`, anything else there (another
-/// folder, a junction) is `Outside`.
+/// bound when the root was opened: same volume serial, 128-bit file id and
+/// volume GUID. Gone from there is `MissingParentDir`, anything else there
+/// (another folder, a junction, the same ids on a cloned volume) is
+/// `Outside`.
 pub(crate) fn root_in_place(root: &Root) -> Result<(), ConfineError> {
     let at_path = OpenOptions::new()
         .access_mode(FILE_READ_ATTRIBUTES)
@@ -253,7 +299,7 @@ pub(crate) fn root_in_place(root: &Root) -> Result<(), ConfineError> {
         .custom_flags(BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
         .open(&root.path)
         .map_err(|_| not_at_path(&root.path))?;
-    if file_id(&at_path).map_err(ConfineError::from_io)? == root.id {
+    if found_identity(&at_path)? == root.id {
         Ok(())
     } else {
         Err(ConfineError::Outside)

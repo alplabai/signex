@@ -51,13 +51,31 @@ pub(crate) const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
 /// The path the system resolves `file` to.
 pub(crate) fn final_path(file: &File) -> io::Result<PathBuf> {
+    /// `VOLUME_NAME_DOS`.
+    const DOS: u32 = 0;
+    final_path_as(file, DOS)
+}
+
+/// The GUID path of the volume `file` lies on (`\\?\Volume{..}`), which a
+/// cloned volume does not share even where it shares the serial.
+pub(crate) fn volume_guid(file: &File) -> io::Result<String> {
+    /// `VOLUME_NAME_GUID`.
+    const GUID: u32 = 1;
+    let path = final_path_as(file, GUID)?;
+    crate::volume_of(&path.to_string_lossy())
+        .map(str::to_owned)
+        .ok_or_else(|| io::Error::other("the volume has no GUID path"))
+}
+
+fn final_path_as(file: &File, flags: u32) -> io::Result<PathBuf> {
     use std::os::windows::ffi::OsStringExt as _;
     let handle = file.as_raw_handle() as HANDLE;
     let mut buffer = vec![0_u16; 1024];
     loop {
         let capacity = u32::try_from(buffer.len()).map_err(io::Error::other)?;
         // SAFETY: `handle` is open and `buffer` is writable for `capacity`.
-        let length = unsafe { GetFinalPathNameByHandleW(handle, buffer.as_mut_ptr(), capacity, 0) };
+        let length =
+            unsafe { GetFinalPathNameByHandleW(handle, buffer.as_mut_ptr(), capacity, flags) };
         if length == 0 {
             return Err(io::Error::last_os_error());
         }
