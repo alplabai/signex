@@ -34,6 +34,7 @@ fn menu_row(app: &Signex) -> Element<'static, Message> {
         app.ui_state.branding.edition(),
     )
     .map(Message::Menu)
+    .boxed()
 }
 
 /// The strip with its menu row.
