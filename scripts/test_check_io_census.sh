@@ -55,12 +55,14 @@ put() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; }
 # commit_base keeps the base's calls in .census-base-calls.
 # calls <tree> <rows>: set the tree's calls.
 calls() { printf '%s\n' "$2" > "$1/.census-calls"; }
-# facts_of <root> <calls file> <out>: the facts collect_facts.sh would write
-# for <root>, with every run (each OS and the cell worker) covered.
+# facts_of <root> <calls file> <out> [shell-own list]: the facts
+# collect_facts.sh would write for <root>, with every run (each OS and the
+# cell worker) covered; the names under [shell-own list] when given (CI
+# collects a base's facts under the head's list).
 facts_of() {
   local key names
   key="$(IO_CENSUS_ROOT="$1" bash "$GATE" --tree-key 2>/dev/null)"
-  names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
+  names="$(cd "$1" && IO_CENSUS_ROOT="$1" IO_CENSUS_SHELL_OWN="${4:-}" bash "$GATE" --io-names 2>/dev/null || true)"
   {
     for os in linux macos windows; do
       runs='["workspace"]'
@@ -90,7 +92,11 @@ gate() {
     mkdir "$t/.census-base-tree"
     # The files the census unpacks for its base run.
     (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --unpack-tree "$ref" "$t/.census-base-tree" >/dev/null 2>&1)
-    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl"
+    # The base's names under this tree's shell-own list, as CI collects
+    # them; BASE_OWN_NAMES=1: under the base's own list.
+    local list="$t/scripts/io-census/shell-own.txt"
+    [[ -n "${BASE_OWN_NAMES:-}" ]] && list=""
+    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl" "$list"
   fi
   # NO_BASE_FACTS=1: the base has no lint facts (as in PR CI, which lints
   # the head only).
@@ -1193,6 +1199,51 @@ printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports" >>
 expect no_growth_shell_own_changed 0 "$t" --no-growth HEAD
 said no_growth_shell_own_changed 'notice — this change edits the census scope or rules'
 said no_growth_shell_own_changed "shell-own path added: $APP/io_ports"
+# The base is counted with this change's shell-own list (#3999): IO the base
+# already had, counted once its path leaves the list, is no growth; a new IO
+# line beside it still is. The base's baseline lines have slack above its
+# counts, as trunk's had.
+# scope_repo <name>: base with $APP/io_ports/project.rs (one read) shell-own,
+# a counted read and a call of project.rs's load in $APP/app.rs, and
+# `signex-app file 3` and `signex-app helper 1` on its baseline.
+scope_repo() {
+  local t
+  t="$(tree "$1")"
+  put "$t" "$APP/app.rs" 'fn f() { std::fs::read("a"); }
+fn g() { load(); }'
+  put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }'
+  calls "$t" "$APP/app.rs 2 2 10 $APP/io_ports/project.rs 1 load"
+  cp "$t/.census-calls" "$t/.census-base-calls"
+  printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/project.rs" >> "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' 'signex-app file 3' 'signex-app helper 1' > "$t/scripts/io-census-baseline.txt"
+  git -C "$t" init -q
+  git -C "$t" -c user.name=t -c user.email=t@t add -A
+  git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+  # The head: project.rs leaves the shell-own list.
+  printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
+    > "$t/scripts/io-census/shell-own.txt"
+  printf '%s\n' "$t"
+}
+t="$(scope_repo no_growth_scope_move_passes)"
+expect no_growth_scope_move_passes 0 "$t" --no-growth HEAD
+said no_growth_scope_move_passes "shell-own path removed: $APP/io_ports/project.rs"
+# Base facts collected under the base's own list lack load's calls: the
+# census stops rather than undercount the base.
+t="$(scope_repo no_growth_scope_move_base_names_stale)"
+BASE_OWN_NAMES=1 expect no_growth_scope_move_base_names_stale 2 "$t" --no-growth HEAD
+said no_growth_scope_move_base_names_stale 'collected without these IO function names, so their calls are missing: load'
+t="$(scope_repo no_growth_scope_move_with_new_io_fails)"
+put "$t" "$APP/io_ports/project.rs" 'pub fn load() { std::fs::read("p"); }
+pub fn save() { std::fs::write("p", ""); }'
+expect no_growth_scope_move_with_new_io_fails 1 "$t" --no-growth HEAD
+said no_growth_scope_move_with_new_io_fails 'signex-app file (2 on HEAD, 3 now)'
+said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs::save file (0 in the base, 1 now)'
+said no_growth_scope_move_with_new_io_fails 'src/io_ports/project.rs:2  file'
+# A path this change adds to the list need not exist on the base.
+t="$(repo no_growth_scope_new_path_passes)"
+put "$t" "$APP/io_ports/picker.rs" 'pub fn pick() {}'
+printf '%s\n' '' '# what: x' '# evidence: x' '# principle: x' "$APP/io_ports/picker.rs" >> "$t/scripts/io-census/shell-own.txt"
+expect no_growth_scope_new_path_passes 0 "$t" --no-growth HEAD
 # A `++ x` line inside a string reads `+++ x` in the diff; it is no file
 # header, so the IO line below it is still watched.
 t="$(pair_repo diff_header_in_hunk 'fn f() {

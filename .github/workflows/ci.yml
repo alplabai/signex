@@ -408,7 +408,9 @@ jobs:
               && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
               cp "$TRUNK_FACTS" "$facts/base.jsonl"
             else
-              # The head's collector and census on the base's tree.
+              # The head's collector, census and shell-own list on the
+              # base's tree (the census counts the base with the head's
+              # list, #3999).
               tools="$RUNNER_TEMP/census-tools"
               mkdir -p "$tools"
               cp -R scripts tools dylint.toml "$tools/"
@@ -416,7 +418,7 @@ jobs:
               [ -n "$TRUNK_FACTS" ] && reuse=(--reuse "$TRUNK_FACTS")
               trap 'git checkout -q --detach "$head"' EXIT
               git checkout -q --detach "$base"
-              IO_CENSUS_ROOT="$PWD" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
+              IO_CENSUS_ROOT="$PWD" IO_CENSUS_SHELL_OWN="$tools/scripts/io-census/shell-own.txt" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
               git checkout -q --detach "$head"
               trap - EXIT
             fi
