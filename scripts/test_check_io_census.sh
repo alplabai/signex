@@ -2451,6 +2451,37 @@ calls "$t" "$CFG_CALLS
 $LIB 12 12 28 $LIB 3 clicked"
 expect pure_forwarder_cfg_split_new_caller_fails 1 "$t" --no-growth HEAD
 said pure_forwarder_cfg_split_new_caller_fails 'more helper calls than HEAD held'
+# Per fn: the one caller line is a helper call of both `clicked` fns, and
+# the forwarder's own call counts for neither (a link to each).
+reported pure_forwarder_cfg_split_new_caller_fails 'demo src/lib.rs::caller helper 2'
+not_reported pure_forwarder_cfg_split_new_caller_fails 'demo src/lib.rs::clicked helper'
+# A link is matched by whole IO fn id: the forwarder in lib.rs holds one call
+# site that lands on a13.rs's IO fn (id 13, its link) and, in these facts,
+# also on a03.rs's forwarder, which stands for a03.rs's IO fn (id 3). That
+# second row is a helper call, not a link, though "3" is inside " 13 ".
+# Ids follow the sorted IO fn list, so a01..a13 hold ids 1..13.
+t="$(tree forwarder_link_by_whole_id)"
+put "$t" "$LIB" 'pub struct Signex;
+impl Signex {
+    pub fn clicked(&mut self) {
+        clicked(self)
+    }
+}'
+for i in 01 02 04 05 06 07 08 09 10 11 12; do put "$t" "crates/demo/src/a$i.rs" "fn io$i() { std::fs::read(\"p\"); }"; done
+put "$t" crates/demo/src/a03.rs 'use crate::Signex;
+impl Signex {
+    pub fn clicked(&mut self) {
+        clicked(self)
+    }
+}
+fn clicked(app: &mut Signex) { std::fs::read("t3"); }'
+put "$t" crates/demo/src/a13.rs 'use crate::Signex;
+fn clicked(app: &mut Signex) { std::fs::read("t13"); }'
+calls "$t" "$LIB 4 4 9 crates/demo/src/a13.rs 2 clicked
+$LIB 4 4 9 crates/demo/src/a03.rs 3 clicked
+crates/demo/src/a03.rs 4 4 9 crates/demo/src/a03.rs 7 clicked"
+expect forwarder_link_by_whole_id 0 "$t" --base-run
+said forwarder_link_by_whole_id 'T demo helper 1'
 # Two call sites in a forwarder (facts the shape check cannot see) make it
 # no pure forwarder: both are plain helper calls, its caller counts nothing.
 t="$(tree forwarder_two_sites_not_transparent)"
