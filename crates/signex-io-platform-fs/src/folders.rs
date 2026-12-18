@@ -24,7 +24,7 @@ impl Root {
     pub fn create_folders(&self, folder: &Path) -> Result<(), ConfineError> {
         require_plain_names(folder)?;
         imp::root_in_place(self)?;
-        let (existing, missing) = split_existing(folder)?;
+        let (existing, missing) = self.split_existing(folder)?;
         self.require_inside(&existing)?;
         let mut held = imp::open_folder(self, &existing)?;
         let mut path = existing;
@@ -54,20 +54,16 @@ impl Root {
         let held = imp::open_folder(self, &path)?;
         imp::into_root(held, path)
     }
-}
 
-/// The deepest part of `folder` that resolves (links followed), and the
-/// names below it that are missing, each a plain name.
-fn split_existing(folder: &Path) -> Result<(PathBuf, Vec<&OsStr>), ConfineError> {
-    for existing in folder
-        .ancestors()
-        .filter(|part| !part.as_os_str().is_empty())
-    {
-        let resolved = match std::fs::canonicalize(existing) {
-            Ok(resolved) => resolved,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(ConfineError::from_io(error)),
-        };
+    /// The deepest part of `folder` that resolves (links followed), found
+    /// inside the root with containment decided first (as
+    /// [`Root::resolve_inside`] decides it), and the names below it that are
+    /// missing, each a plain name.
+    fn split_existing<'p>(
+        &self,
+        folder: &'p Path,
+    ) -> Result<(PathBuf, Vec<&'p OsStr>), ConfineError> {
+        let (resolved, existing) = self.deepest_inside(folder)?;
         let below = folder
             .strip_prefix(existing)
             .map_err(|_| ConfineError::UnsupportedName)?;
@@ -78,7 +74,6 @@ fn split_existing(folder: &Path) -> Result<(PathBuf, Vec<&OsStr>), ConfineError>
                 _ => Err(ConfineError::UnsupportedName),
             })
             .collect::<Result<_, _>>()?;
-        return Ok((resolved, missing));
+        Ok((resolved, missing))
     }
-    Err(ConfineError::MissingParentDir)
 }

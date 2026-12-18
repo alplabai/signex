@@ -206,7 +206,19 @@ fn a_place_through_a_link_out_is_outside_whether_or_not_it_exists() {
         Links::Refuse,
     );
     let missing_sub = root.sub_root(&link.join("gone")).map(drop);
+    let made_there = root.create_folders(&link.join("new"));
+    let made_deeper = root.create_folders(&link.join("gone/new"));
 
+    assert!(
+        matches!(made_there, Err(ConfineError::Outside)),
+        "{made_there:?}"
+    );
+    assert!(
+        matches!(made_deeper, Err(ConfineError::Outside)),
+        "{made_deeper:?}"
+    );
+    assert!(absent(&scene.outside.path().join("new")));
+    assert!(absent(&scene.outside.path().join("gone")));
     assert!(matches!(there, Err(ConfineError::Outside)), "{there:?}");
     assert!(matches!(missing, Err(ConfineError::Outside)), "{missing:?}");
     assert!(
@@ -242,9 +254,20 @@ fn a_place_through_a_link_out_is_outside_whatever_the_error_there() {
         Landing::Replace,
         Links::Refuse,
     );
+    let made_through_file = root.create_folders(&link.join("a.snxsch/x"));
+    let made_through_locked = root.create_folders(&link.join("locked/x"));
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
         .expect("the mode is set");
 
+    assert!(
+        matches!(made_through_file, Err(ConfineError::Outside)),
+        "{made_through_file:?}"
+    );
+    assert!(
+        matches!(made_through_locked, Err(ConfineError::Outside)),
+        "{made_through_locked:?}"
+    );
+    assert!(absent(&locked.join("x")));
     assert!(
         matches!(through_file, Err(ConfineError::Outside)),
         "{through_file:?}"
@@ -625,7 +648,9 @@ fn a_mode_that_cannot_be_copied_refuses_the_replace_and_keeps_the_old_file() {
 }
 
 /// A link out of the root at a name being made is refused, not followed:
-/// nothing is made where it points.
+/// nothing is made where it points. A dangling link there leads nowhere the
+/// root may name, so it is `Outside` (containment first), as on read and
+/// write; a link swapped in while the name is made is `Link`.
 #[test]
 fn a_link_in_the_way_of_a_new_folder_is_refused() {
     let scene = Scene::new();
@@ -640,7 +665,7 @@ fn a_link_in_the_way_of_a_new_folder_is_refused() {
     let at = root.create_folders(&dangling.join("inner"));
 
     assert!(matches!(through, Err(ConfineError::Outside)), "{through:?}");
-    assert!(matches!(at, Err(ConfineError::Link)), "{at:?}");
+    assert!(matches!(at, Err(ConfineError::Outside)), "{at:?}");
     assert!(absent(&scene.outside.path().join("inner")));
     assert!(absent(&pointee));
 }

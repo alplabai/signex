@@ -307,21 +307,37 @@ impl Root {
         path: &Path,
         missing_here: ConfineError,
     ) -> Result<PathBuf, ConfineError> {
+        let (resolved, part) = self.deepest_inside(path)?;
+        match path
+            .strip_prefix(part)
+            .map(|below| below.components().count())
+        {
+            Ok(0) => Ok(resolved),
+            Ok(1) => Err(missing_here),
+            _ => Err(ConfineError::MissingParentDir),
+        }
+    }
+
+    /// The deepest part of `path` that resolves (links followed), resolved
+    /// and as given, once it is confirmed inside the root; a part outside,
+    /// or a link that does not resolve, is `Outside`, whatever the error
+    /// below it. An error below that part other than a missing name is
+    /// returned only once the part is confirmed inside.
+    pub(crate) fn deepest_inside<'p>(
+        &self,
+        path: &'p Path,
+    ) -> Result<(PathBuf, &'p Path), ConfineError> {
         let parts = path.ancestors().filter(|part| !part.as_os_str().is_empty());
-        // The deepest error other than a missing name, returned only once a
-        // part above it is confirmed inside the root.
         let mut deeper = None;
-        for (depth, part) in parts.enumerate() {
+        for part in parts {
             match std::fs::canonicalize(part) {
                 Ok(resolved) if !resolved.starts_with(&self.path) => {
                     return Err(ConfineError::Outside);
                 }
                 Ok(resolved) => {
-                    return match (deeper, depth) {
-                        (Some(error), _) => Err(error),
-                        (None, 0) => Ok(resolved),
-                        (None, 1) => Err(missing_here),
-                        (None, _) => Err(ConfineError::MissingParentDir),
+                    return match deeper {
+                        Some(error) => Err(error),
+                        None => Ok((resolved, part)),
                     };
                 }
                 // A link that does not resolve (dangling, or into a place it
