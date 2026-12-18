@@ -679,21 +679,30 @@ message that opens the application's own "Allow agent connections?" confirm:
 the setting's Preferences help text, Cancel and Turn on. Esc is Cancel and
 Enter does nothing. Turn on is greyed and takes no click for 400 ms after the
 confirm opens, so a click meant for what was under it does not answer it.
-Only the person's Turn on turns agent connections on, and
-it saves the choice as Preferences Save does. The extension is not sent the
-answer. The ask does
-nothing while agent connections are on or the confirm is open. Once the
-person presses Cancel (or Esc), no extension's ask opens the confirm again
-for the rest of the session: the refusal is for every extension, not only
-the one that asked, since the ask does not say which extension sent it. Each
-refused ask adds one line to Messages naming where the setting is
-(Preferences ▸ System ▸ General ▸ Allow agent connections) and opens
-nothing. Turning agent connections on in Preferences clears the refusal. It is refused
-(a log line, no confirm) when the `update` that returned it ran for an agent:
-a command an agent ran on the socket or in a headless run. Which `update` ran
-for an agent is read when it is called, so a `Task` that sends the ask later
-is refused too. An extension's task cannot send the answer: it is withheld
-like the other Preferences messages.
+Only the person's Turn on turns agent connections on, and it saves the
+choice as Preferences Save does. The extension is not sent the answer, and
+an extension's task cannot send it: it is withheld like the other
+Preferences messages.
+
+The ask does nothing while agent connections are on or the confirm is open.
+Once the person presses Cancel (or Esc), no extension's ask opens the
+confirm again for the rest of the session: the refusal is for every
+extension, not only the one that asked, since the ask does not say which
+extension sent it. Each refused ask adds one line to Messages naming where
+the setting is (Preferences ▸ System ▸ General ▸ Allow agent connections)
+and opens nothing. Turning agent connections on in Preferences clears the
+refusal.
+
+The ask is also refused (a log line, no confirm) when the `update` that
+returned it ran for an agent: a command an agent ran on the socket or in a
+headless run. Whether it ran for an agent is captured when the host calls
+`update`, so a `Task` from that `update` that sends the ask later is refused
+too. The origin does not travel with a `Message::Extension`, though: when an
+extension relays its own `Message::Extension` from such an `update`, or its
+`update` is reached through a context change or a branch switch's replay,
+that `update` runs as the person's, and an ask from it opens the confirm
+(the person still has to press Turn on). Carrying the origin on
+`Message::Extension` closes this gap (#4043, #4045).
 
 ### Canvas marks
 
