@@ -546,8 +546,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Query,
         &[ActiveDocument],
     ),
-    // #2944: a relative library path is read from the edited sheet's
-    // project folder (`open_library_named`), as `place_component` reads it.
+    // #2944, #4048: a relative library path is read from the `document`'s
+    // project folder, else the edited sheet's (`open_library_named`), as
+    // `place_component` reads it.
     (&["query_library"], Query, &[ActiveDocument]),
     // #3075: the active document when the call names none.
     (&["render_view"], Query, &[ActiveDocument]),

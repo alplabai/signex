@@ -106,7 +106,7 @@ fn footprint_operand(app: &Signex, args: &CommandArgs) -> Result<PrimitiveRef, S
     // The id, path or display name finds the library; on the agent
     // channel it must also be one of the document's project (#3571), and
     // the refusal is the same whether the library exists or not.
-    let found = app.open_library_named(library).or_else(|why| {
+    let found = app.open_library_named(library, args).or_else(|why| {
         let mut by_name = app.library.open_libraries.iter();
         by_name
             .find(|lib| lib.display_name == library.trim())

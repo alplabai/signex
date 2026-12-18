@@ -133,7 +133,7 @@ fn open_library_scoped<'app>(
     named: &str,
     args: &CommandArgs,
 ) -> Result<&'app OpenLibrary, String> {
-    let found = app.open_library_named(named);
+    let found = app.open_library_named(named, args);
     if !app.agent.serving {
         return found;
     }

@@ -3621,6 +3621,11 @@ may be read; a library outside it is refused as a library that does not exist
 `query_library` (#2944) answers the rows of one open library as the app
 holds them: no file is read and no library server is reached. `library`
 names it as `place_component` does (its id, or the path of its `.snxlib`).
+A relative path, such as the one the project file lists, is read against the
+folder of the project `document` names (a sheet's project, or the project
+itself); without `document`, against the edited sheet's project, or, before
+any sheet is opened, the only open project (#4048). A path that names no open
+library is refused saying whether that project declares it.
 Without `part` or `text` every row is listed, table by table in name order;
 `part` narrows the answer to the row with that id or the one row with that
 part number (internal or manufacturer), and `text` to the rows whose part

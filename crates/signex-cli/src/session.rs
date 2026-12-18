@@ -309,6 +309,13 @@ impl Session {
             return Ok(());
         }
         let command = approved.command.as_str().to_string();
+        // A relative library path is read against the `document`'s project,
+        // as the command reads it (#4048).
+        let document = approved
+            .operands
+            .iter()
+            .find(|(name, _)| name == "document")
+            .map(|(_, text)| text.clone());
         let Some((_, named)) = approved
             .operands
             .iter_mut()
@@ -316,7 +323,7 @@ impl Session {
         else {
             return Err(format!("{command}: a library write must name its library"));
         };
-        let target = self.app.library_write_target(named)?;
+        let target = self.app.library_write_target(named, document.as_deref())?;
         let file = confine_library_target(&self.policy, &self.roots, &command, target)?;
         *named = file
             .to_str()
