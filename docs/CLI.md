@@ -293,6 +293,11 @@ or not, stays unsaved in memory. To keep the result, run with `--save` and send
 one `save_document` naming each changed sheet (`list_documents` lists them). A
 run that ends with changes unsaved names those sheets, and they are lost with
 the run. A save never overwrites a file that changed since it was read.
+A headless run counts as an agent (ADR-0008 D3), so its `save_document` of a
+footprint in a library on disk that the owning project does not list as
+project-local is refused (#3835): the line fails with the reason, the file is
+not written, and the run exits non-zero. List the library in the project, or
+save it from the app, where a person's save goes through with a warning.
 `undo document=<sheet>` never steps such a run, saved or not: it moves other
 sheets too, so the command is refused with `the next step belongs to a
 project-wide run (annotate, replace or re-prefix) and moves other sheets too;

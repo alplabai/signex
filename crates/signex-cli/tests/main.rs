@@ -25,6 +25,7 @@ mod fix_drc;
 mod flags;
 mod footprint_open;
 mod footprint_place;
+mod footprint_unlisted_library;
 mod git_and_honesty;
 mod layout_plan;
 mod library_check;
