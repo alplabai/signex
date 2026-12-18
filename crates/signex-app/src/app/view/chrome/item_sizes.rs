@@ -1,11 +1,14 @@
 //! How wide each title bar item is this frame (#4039). A square item is
 //! [`ITEM_W`]; an item sized to its content adds its text, and a split item
-//! its menu arrow. The width budget of a narrow window, in this order:
-//! first the items drop their text (back to their squares), then the search
-//! field shrinks, and only then does it collapse to its button. So the text
-//! shows only while the search field keeps its widest.
+//! its menu arrow. As a window with items narrows, room runs out in this
+//! order: the search field leaves the window's centre and moves left, it
+//! shrinks to [`SEARCH_TEXT_MIN_W`], the items drop their text (back to
+//! their squares), the field shrinks further, and it becomes its button.
 
-use super::graphite::{CLUSTER_PAD, SEARCH_MAX_W, SearchSlot, search_geometry};
+use super::graphite::{
+    CLUSTER_PAD, SEARCH_MAX_W, SEARCH_TEXT_MIN_W, SearchSlot, search_geometry,
+    search_geometry_within,
+};
 use super::items::{ITEM_GAP, ITEM_W};
 use super::{SP, TS};
 use crate::extension::{TitleBarItem, TitleBarItemShape, ViewContext};
@@ -76,8 +79,8 @@ impl ItemSizes {
 
     /// `items` sized for a `window_w` window whose search slot also clears
     /// `leading_w`, `trailing_w` (the window controls and the unsaved pill)
-    /// and a `menu_w` menu row: with their text while the search field keeps
-    /// its widest beside them, otherwise without it.
+    /// and a `menu_w` menu row: with their text while the search field beside
+    /// them is still at least [`SEARCH_TEXT_MIN_W`] wide, otherwise without.
     pub(super) fn fit(
         items: &[ItemMeasure],
         window_w: f32,
@@ -91,9 +94,35 @@ impl ItemSizes {
         }
         let slot = search_geometry(window_w, leading_w, trailing_w + full.total(), menu_w);
         match slot {
-            SearchSlot::Field { w, .. } if w >= SEARCH_MAX_W => full,
+            SearchSlot::Field { w, .. } if w >= SEARCH_TEXT_MIN_W => full,
             _ => Self::of(items, false),
         }
+    }
+
+    /// Where the search goes beside these items in a `window_w` window that
+    /// also holds `leading_w`, `trailing_w` and a `menu_w` menu row. Once
+    /// the items dropped their text the field stays at most
+    /// [`SEARCH_TEXT_MIN_W`], so it never widens as the window narrows.
+    /// Without items this is [`search_geometry`].
+    pub(super) fn search_slot(
+        &self,
+        window_w: f32,
+        leading_w: f32,
+        trailing_w: f32,
+        menu_w: f32,
+    ) -> SearchSlot {
+        let max_w = if self.with_text {
+            SEARCH_MAX_W
+        } else {
+            SEARCH_TEXT_MIN_W
+        };
+        search_geometry_within(
+            window_w,
+            leading_w,
+            trailing_w + self.total(),
+            menu_w,
+            max_w,
+        )
     }
 
     /// Room the items take in the right cluster, each with its gap.

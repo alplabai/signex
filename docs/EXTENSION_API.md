@@ -614,14 +614,24 @@ so those two behave as before.
   that one fill and outline, with a 1 px line between them; each part shows
   its own hover and press inside it. A square item, and an item dropped back
   to its square, has no frame or fill at rest.
-- **Narrow windows.** The title bar spends its width in this order: the
-  items sized to their content first drop their text, all of them together,
-  and fall back to their squares (a split item keeps its arrow); then the
-  search field shrinks; and only below its minimum does it collapse to the
-  search button. So an item shows its text only while the search field keeps
-  its widest (400 px) beside it. On a 1400 px window and wider, two such
-  items with a short text each keep their text and the search field. The
-  items stay inside the strip down to a 480 px window.
+- **Narrow windows.** With items on the bar, the title bar runs out of room
+  in this order: the search field leaves the window's centre and moves
+  left; it shrinks from 400 px to 330 px; the items sized to their content
+  drop their text, all of them together, and fall back to their squares (a
+  split item keeps its arrow); the field shrinks further, never wider than
+  330 px again; and below its minimum it becomes the search button. So an
+  item shows its text while the search field keeps at least 330 px beside
+  it. The field never runs under the menu row or the window controls. On a
+  1400 px window and wider, two such items with a short text each keep
+  their text and the search field. The items stay inside the strip down to
+  a 480 px window.
+- **Item budget and the menu row.** With items on the bar, the budget
+  measures the menu row: the visible root titles in the current language,
+  in the font and at the size they are drawn with, plus the mark, the
+  edition label and the real paddings. It is measured once per language,
+  edition label, UI font and interface scale and kept in the app state, not
+  per frame. Without items, the title bar keeps the estimated menu row it
+  has always been laid out by, pixel for pixel.
 
 `TitleBarItems::shape(key)` returns an item's shape.
 

@@ -319,6 +319,9 @@ pub struct UiState {
     /// their own windows from here on. Cleared when it closes, so the
     /// quit's last round asks nothing (#3325).
     pub main_window_opened: bool,
+    /// The in-window menu row's measured width (#4039), refreshed by
+    /// `refresh_menu_row_width`. Boxed: the size budget (#2412).
+    pub(crate) menu_row_width: Option<Box<super::menu_row_width::MenuRowWidth>>,
     /// Text inputs were unfocused for the confirm dialog that now locks the
     /// main window (once per lock).
     pub lock_unfocused: bool,

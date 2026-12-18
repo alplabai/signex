@@ -485,6 +485,7 @@ mod parameter_manager_tests;
 mod planned_tests;
 
 pub use graphite::approx_menu_bar_width as approx_graphite_menu_bar_width;
+pub(crate) use graphite::measured_menu_bar_width;
 #[cfg(test)]
 pub(crate) use graphite::{EDITION_BORDER, EDITION_PAD_X, EDITION_RADIUS, edition_outline_border};
 pub use graphite::{approx_edition_width, approx_menu_bar_width_with_edition};

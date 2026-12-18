@@ -216,6 +216,8 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
         WindowMsg::MainWindowOpened(id) => {
             app.ui_state.main_window_id = Some(id);
             app.ui_state.main_window_opened = true;
+            // The app's faces are loaded now: measure the menu row (#4039).
+            app.ui_state.refresh_menu_row_width();
             // Pull the real initial size from winit — opening the
             // window at Settings.size doesn't always land at
             // exactly that size (OS DPI scaling, display clamps).

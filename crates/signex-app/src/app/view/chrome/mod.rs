@@ -49,6 +49,8 @@ mod preferences_graphite_tests;
 mod preferences_text_tests;
 #[cfg(test)]
 mod search_field_look_tests;
+#[cfg(test)]
+mod title_bar_order_tests;
 mod unsaved_pill;
 
 pub(in crate::app::view) use graphite::SearchSlot;
@@ -99,7 +101,7 @@ impl Signex {
     }
 
     /// The extension items' widths with `pill` in the right cluster: with
-    /// their text while the search field keeps its widest (#4039).
+    /// their text while the search field keeps at least 330 px (#4039).
     fn title_bar_item_sizes(&self, pill: Option<unsaved_pill::PillSize>) -> item_sizes::ItemSizes {
         title_bar_item_sizes(self, pill)
     }
@@ -205,13 +207,20 @@ fn unsaved_pill_size(app: &Signex) -> Option<unsaved_pill::PillSize> {
 
 /// What the search shares the strip with, the extension items aside:
 /// `(leading_w, trailing_w, menu_w)`, the trailing width being the window
-/// controls and `pill`.
-fn chrome_room(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> (f32, f32, f32) {
+/// controls and `pill`. With items on the bar the menu row is its measured
+/// width (#4039); without, the estimate public Signex has always laid out by.
+fn chrome_room(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+    with_items: bool,
+) -> (f32, f32, f32) {
     let fullscreen = app.ui_state.main_window_is_fullscreen();
     let (leading_w, controls_w) =
         buttons::extents_for(&app.window_controls_layout(), fullscreen, true);
     let menu_w = if app.native_menu.hides_in_window_menu() {
         0.0
+    } else if with_items {
+        app.ui_state.menu_row_width()
     } else {
         // The edition label beside the mark widens the row (#4039).
         crate::menu_bar::approx_menu_bar_width_with_edition(
@@ -223,40 +232,42 @@ fn chrome_room(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> (f32, f32,
     (leading_w, trailing_w, menu_w)
 }
 
+/// The visible items as the width budget sees them. A hidden item takes no
+/// width (#4039).
+fn title_bar_item_measures(app: &Signex) -> Vec<item_sizes::ItemMeasure> {
+    let font = app.chrome_ui_font();
+    let cx = app.title_bar_view_context();
+    app.extensions
+        .visible_title_bar_items()
+        .into_iter()
+        .map(|item| item_sizes::ItemMeasure::of(item, cx, font))
+        .collect()
+}
+
+/// The items' sizes and where the search goes beside them, with `pill`.
+fn title_bar_layout(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+) -> (item_sizes::ItemSizes, SearchSlot) {
+    let measures = title_bar_item_measures(app);
+    let (leading_w, trailing_w, menu_w) = chrome_room(app, pill, !measures.is_empty());
+    let window_w = app.ui_state.window_size.0;
+    let sizes = item_sizes::ItemSizes::fit(&measures, window_w, leading_w, trailing_w, menu_w);
+    // Extension items sit between the toggle and the controls (#3072):
+    // the search clears them as it clears the controls.
+    let slot = sizes.search_slot(window_w, leading_w, trailing_w, menu_w);
+    (sizes, slot)
+}
+
 fn title_bar_item_sizes(
     app: &Signex,
     pill: Option<unsaved_pill::PillSize>,
 ) -> item_sizes::ItemSizes {
-    let (leading_w, trailing_w, menu_w) = chrome_room(app, pill);
-    let font = app.chrome_ui_font();
-    let cx = app.title_bar_view_context();
-    // A hidden item takes no width (#4039).
-    let measures: Vec<_> = app
-        .extensions
-        .visible_title_bar_items()
-        .into_iter()
-        .map(|item| item_sizes::ItemMeasure::of(item, cx, font))
-        .collect();
-    item_sizes::ItemSizes::fit(
-        &measures,
-        app.ui_state.window_size.0,
-        leading_w,
-        trailing_w,
-        menu_w,
-    )
+    title_bar_layout(app, pill).0
 }
 
 fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
-    let (leading_w, trailing_w, menu_w) = chrome_room(app, pill);
-    // Extension items sit between the toggle and the controls (#3072):
-    // the search clears them as it clears the controls.
-    let items_w = title_bar_item_sizes(app, pill).total();
-    graphite::search_geometry(
-        app.ui_state.window_size.0,
-        leading_w,
-        trailing_w + items_w,
-        menu_w,
-    )
+    title_bar_layout(app, pill).1
 }
 
 /// The font the title bar draws and measures its items in: the one the app

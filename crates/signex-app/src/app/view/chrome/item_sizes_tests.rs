@@ -1,7 +1,7 @@
 //! #4039: title bar items sized to their content, and split items. On the
 //! common window widths the search field stays a field and both items keep
-//! their text; in a narrower window the items drop their text before the
-//! field shrinks; the items stay inside the strip down to 480 px; a split
+//! their text; in a narrower window the field shrinks to 330 px before the
+//! items drop their text; the items stay inside the strip down to 480 px; a split
 //! item's arrow opens the popover and its body reaches the item's `update`.
 
 use std::sync::Arc;
@@ -11,7 +11,7 @@ use iced::{Element, Size, Task, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_widgets::text;
 
-use super::graphite::{RIGHT_CLUSTER_W, SEARCH_MAX_W, SearchSlot};
+use super::graphite::{RIGHT_CLUSTER_W, SEARCH_MAX_W, SEARCH_TEXT_MIN_W, SearchSlot};
 use super::item_sizes::{ARROW_W, ItemMeasure, ItemSizes, item_width};
 use super::items::ITEM_W;
 use crate::app::{Message, Signex};
@@ -171,12 +171,12 @@ fn on_common_widths_the_field_stays_and_both_items_keep_their_text() {
     }
 }
 
-/// From 1920 px down to 480 px: the text goes before the field shrinks,
-/// it never comes back on a narrower window, and the field (or its button)
-/// never runs under the items.
+/// From 1920 px down to 480 px: the field shrinks to 330 px before the text
+/// goes, the text never comes back on a narrower window, and the field (or
+/// its button) never runs under the items.
 #[test]
-fn a_narrow_window_drops_the_item_text_before_the_field_shrinks() {
-    let mut dropped_with_full_field = false;
+fn a_narrow_window_shrinks_the_field_to_330_before_the_item_text_drops() {
+    let mut dropped_at_330 = false;
     let mut text_gone = false;
     let (mut app, _) = app(1920.0);
     for step in (48..=192).rev() {
@@ -184,11 +184,11 @@ fn a_narrow_window_drops_the_item_text_before_the_field_shrinks() {
         app.ui_state.window_size = (width, 900.0);
         let sizes = app.title_bar_item_sizes(None);
         let slot = app.chrome_search_slot();
-        let full_field = matches!(slot, SearchSlot::Field { w, .. } if w >= SEARCH_MAX_W);
-        if !full_field {
+        let wide_field = matches!(slot, SearchSlot::Field { w, .. } if w >= SEARCH_TEXT_MIN_W);
+        if !wide_field {
             assert!(
                 !sizes.with_text(),
-                "the field shrank while the items kept their text at {width}: {slot:?}"
+                "the field went under 330 px while the items kept their text at {width}: {slot:?}"
             );
         }
         if text_gone {
@@ -196,7 +196,7 @@ fn a_narrow_window_drops_the_item_text_before_the_field_shrinks() {
         }
         if !sizes.with_text() {
             text_gone = true;
-            dropped_with_full_field |= full_field;
+            dropped_at_330 |= wide_field;
         }
         let (x, w) = slot.anchor();
         assert!(
@@ -205,8 +205,8 @@ fn a_narrow_window_drops_the_item_text_before_the_field_shrinks() {
         );
     }
     assert!(
-        dropped_with_full_field,
-        "no width dropped the text while the field kept its widest"
+        dropped_at_330,
+        "no width dropped the text while the field kept 330 px"
     );
     // Without their text the items are drawn without it.
     app.ui_state.window_size = (700.0, 900.0);

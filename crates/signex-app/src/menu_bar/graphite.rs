@@ -393,6 +393,36 @@ pub fn approx_menu_bar_width_with_edition(i18n: &signex_i18n::I18n, edition: Opt
     approx_menu_bar_width(i18n) + approx_edition_width(edition)
 }
 
+/// Width of the Graphite menu row as drawn in `font` (#4039): the left pad,
+/// the mark, the edition label when there is one, and the menu bar with its
+/// padding, its root gaps and each root's padding and label. The labels are
+/// the catalog titles the bar draws, each measured at its size and rounded
+/// up to a pixel, as the title bar items measure theirs.
+pub(crate) fn measured_menu_bar_width(
+    i18n: &signex_i18n::I18n,
+    edition: Option<&str>,
+    font: iced::Font,
+) -> f32 {
+    let measure = |label: &str, size: f32, font: iced::Font| {
+        crate::dock::measure::text_width_in(label, size, font).ceil()
+    };
+    let titles = model::root_titles(i18n);
+    let roots: f32 = titles
+        .iter()
+        .map(|title| measure(title, ROOT_LABEL_SIZE, font) + 2.0 * ROOT_PAD_X)
+        .sum();
+    let gaps = titles.len().saturating_sub(1) as f32 * bar_faces::MENU_ROOT_GAP;
+    let pad = bar_faces::menu_bar_pad();
+    let edition_w = edition.map_or(0.0, |label| {
+        let semibold = iced::Font {
+            weight: iced::font::Weight::Semibold,
+            ..font
+        };
+        measure(label, EDITION_SIZE, semibold) + 2.0 * EDITION_PAD_X + MARK_GAP
+    });
+    BAR_LEFT_PAD + MARK_SIZE + MARK_GAP + edition_w + pad.left + pad.right + roots + gaps
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

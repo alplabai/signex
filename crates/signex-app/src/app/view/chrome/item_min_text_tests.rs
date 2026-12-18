@@ -2,7 +2,7 @@
 //! text it shows and its minimum text, so a text that changes does not move
 //! its neighbours; dropped back to its square in a narrow window it is the
 //! square, and the width budget still drops the text before the search
-//! field shrinks.
+//! field shrinks under 330 px.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +12,7 @@ use iced::Widget as _;
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_widgets::text;
 
-use super::graphite::{SEARCH_MAX_W, SearchSlot};
+use super::graphite::{SEARCH_TEXT_MIN_W, SearchSlot};
 use super::item_sizes::{ITEM_TEXT_SIZE, item_width};
 use super::items::ITEM_W;
 use crate::app::Signex;
@@ -138,8 +138,8 @@ fn an_item_whose_text_changes_keeps_its_width_and_its_neighbours_stay() {
 }
 
 /// From 1920 px down to 480 px the item keeps its text only while the
-/// search field keeps its widest; once the text goes it never comes back,
-/// and the item is its square.
+/// search field keeps at least 330 px; once the text goes it never comes
+/// back, and the item is its square.
 #[test]
 fn the_collapsed_square_is_unaffected_and_the_budget_holds() {
     let (mut app, _long) = app();
@@ -152,7 +152,7 @@ fn the_collapsed_square_is_unaffected_and_the_budget_holds() {
             assert!(!collapsed, "the text came back at {width}");
             let slot = app.chrome_search_slot();
             assert!(
-                matches!(slot, SearchSlot::Field { w, .. } if w >= SEARCH_MAX_W),
+                matches!(slot, SearchSlot::Field { w, .. } if w >= SEARCH_TEXT_MIN_W),
                 "the field shrank while the item kept its text at {width}: {slot:?}"
             );
         } else {
