@@ -2,32 +2,37 @@
 //! the field fill inside a hairline of the field border, 24 px tall, in the
 //! light and the dark theme. A split item's body and arrow share that one
 //! outline and fill, a hairline between them and no gap, off and on (the
-//! selected fill). Hover and press show on the part under the pointer only.
-//! A square item keeps its look: no frame and no fill at rest.
+//! selected fill). Hover and press show on the part under the pointer only,
+//! in the theme's `selected_hover` while the item is on, and every pixel of
+//! the frame takes a press. A square item keeps its look: no frame and no
+//! fill at rest.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::{Color, Element, Size, Widget as _};
 use signex_i18n::{MessageId, ids, t};
-use signex_types::theme::{ThemeId, theme_tokens};
+use signex_types::theme::{SelectedSegmentLook, ThemeId, ThemeTokens, theme_tokens};
 use signex_widgets::text;
 
-use super::item_faces::SHAPED_H;
+use super::item_faces::{SHAPED_H, part_hover};
 use super::item_sizes::ARROW_W;
 use super::items::{ITEM_GAP, ITEM_W};
 use crate::app::{Message, Signex};
 use crate::extension::{
-    Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarItemShape, TitleBarView,
-    ViewContext,
+    Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarBodyPressed,
+    TitleBarItemShape, TitleBarView, ViewContext,
 };
-use crate::layout_probe::{Capture, draw_pixels};
+use crate::layout_probe::{Capture, draw_pixels, messages_on_click_at};
 use crate::styles::ti;
 use crate::styles::tokens::{composite_over, input_border, resolve};
 
 const SQUARE: &str = "ext.framed.square";
 const CONTENT: &str = "ext.framed.content";
 const SPLIT: &str = "ext.framed.split";
+const PRESS: &str = "ext.framed.press";
+/// The selected looks a theme can be drawn in.
+const LOOKS: [SelectedSegmentLook; 2] = [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent];
 const TEXT: MessageId = ids::PANELS_KIND_VARIANTS;
 const TIP: MessageId = ids::MENU_BAR_SEARCH_BUTTON;
 const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
@@ -70,20 +75,63 @@ impl Extension for Framed {
             points
                 .title_bar
                 .add_next_shaped(SPLIT, TIP, with_text.split(), item()),
+            points
+                .title_bar
+                .add_next_shaped(PRESS, TIP, with_text.press_only(), item()),
         ];
         assert!(added.iter().all(Result::is_ok), "{added:?}");
     }
 }
 
 fn app(id: ThemeId) -> (Signex, Arc<AtomicBool>) {
+    app_in(theme_tokens(id))
+}
+
+/// The fixture drawn in `tokens` (a theme in a selected look).
+fn app_in(tokens: ThemeTokens) -> (Signex, Arc<AtomicBool>) {
     let on = Arc::new(AtomicBool::new(false));
     let host = ExtensionHost::install(vec![Box::new(Framed(Arc::clone(&on)))]).expect("installs");
     let (app, _boot) = Signex::new();
     let mut app = app.with_extensions(host);
-    app.document_view.panel_ctx.tokens = theme_tokens(id);
+    app.document_view.panel_ctx.tokens = tokens;
     app.ui_state.main_window_id = Some(iced::window::Id::unique());
     app.ui_state.window_size = (WIDTH, 900.0);
     (app, on)
+}
+
+/// A part of the split item.
+#[derive(Debug, PartialEq)]
+enum Part {
+    Body,
+    Arrow,
+}
+
+/// The part of the split item the messages `sent` pressed: the body's
+/// press reaches its `update`; the arrow's, given to `app`, opens the
+/// popover. `None` when neither.
+fn part_pressed(app: &mut Signex, sent: Vec<Message>) -> Option<Part> {
+    let mut part = None;
+    for message in sent {
+        let (ours, body) = match &message {
+            Message::Extension(ext) => (
+                ext.view() == Some(SPLIT),
+                ext.payload::<TitleBarBodyPressed>().is_some(),
+            ),
+            _ => (false, false),
+        };
+        if !ours {
+            continue;
+        }
+        if body {
+            part = Some(Part::Body);
+            continue;
+        }
+        let _ = app.update(message);
+        if app.extensions.open_title_bar_item() == Some(SPLIT) {
+            part = Some(Part::Arrow);
+        }
+    }
+    part
 }
 
 fn chrome(app: &Signex) -> Element<'_, Message> {
@@ -215,7 +263,10 @@ fn a_content_sized_item_has_the_field_border_and_fill_in_both_themes() {
         let (app, _) = app(id);
         let pixels = strip_pixels(&app);
         let colours = frame_colours(&app, strip_colour(&app, &pixels), false);
-        assert_one_frame(&app, &pixels, 1, colours, 0..0, &format!("{id:?} content"));
+        for (index, what) in [(1, "content"), (3, "press-only")] {
+            let what = format!("{id:?} {what}");
+            assert_one_frame(&app, &pixels, index, colours, 0..0, &what);
+        }
     }
 }
 
@@ -241,41 +292,143 @@ fn a_split_item_is_one_outline_with_a_divider_off_and_on() {
     }
 }
 
+/// Off and on, in both themes and both selected looks: the part under the
+/// pointer takes the part hover (on, `selected_hover` over the selected
+/// fill, never the plain hover), hovered and while pressed, the other part
+/// keeps the frame's fill, and the press and release send that part's
+/// message.
 #[test]
 fn hover_and_press_show_on_the_part_under_the_pointer_only() {
     for id in THEMES {
+        for look in LOOKS {
+            for lit in [false, true] {
+                // Each on a fresh app: the arrow's press opens the popover.
+                for part in [Part::Body, Part::Arrow] {
+                    hover_and_press(id, look, lit, part);
+                }
+            }
+        }
+    }
+}
+
+/// One case of [`hover_and_press_show_on_the_part_under_the_pointer_only`]:
+/// the split item in theme `id` and `look`, on while `lit`, pointed at and
+/// pressed on `part`.
+fn hover_and_press(id: ThemeId, look: SelectedSegmentLook, lit: bool, part: Part) {
+    let tokens = look.apply(id, theme_tokens(id));
+    let (mut app, on) = app_in(tokens);
+    on.store(lit, Ordering::SeqCst);
+    let pixels = strip_pixels(&app);
+    let (edge, fill) = frame_colours(&app, strip_colour(&app, &pixels), lit);
+    let hover = rgb(composite_over(part_hover(&tokens, lit), color_of(fill)));
+    let plain = rgb(composite_over(ti(tokens.hover), color_of(fill)));
+    let (_, right) = span(&app, 2);
+    let (top, _) = frame_rows(&pixels, probe_column(&app, 2), edge);
+    let y = top + 3;
+    let body = (right - ARROW_W - 4.0) as usize;
+    let arrow = (right - ARROW_W + 3.0) as usize;
+    let (pointer, rest) = match part {
+        Part::Body => (body, arrow),
+        Part::Arrow => (arrow, body),
+    };
+    let what = format!("{id:?} {look:?} on {lit} at {part:?}");
+    let left = iced::mouse::Button::Left;
+    let mut capture = Capture::new(chrome(&app), Size::new(WIDTH, HEIGHT));
+    let _ = capture.move_to(iced::Point::new(pointer as f32 + 0.5, y as f32 + 0.5));
+    let hovered = capture.pixels();
+    let mut sent = capture.send(&[iced::Event::Mouse(iced::mouse::Event::ButtonPressed(left))]);
+    let pressed = capture.pixels();
+    sent.extend(capture.send(&[iced::Event::Mouse(iced::mouse::Event::ButtonReleased(left))]));
+    drop(capture);
+    for (state, shown) in [("hovered", &hovered), ("pressed", &pressed)] {
+        let (got, other) = (at(shown, pointer, y), at(shown, rest, y));
+        assert!(
+            near(got, hover),
+            "{what} {state}: {got:?}, not the part hover {hover:?}"
+        );
+        if lit && !near(hover, plain) {
+            assert!(!near(got, plain), "{what} {state}: the plain hover");
+        }
+        assert!(
+            near(other, fill),
+            "{what} {state}: the other part is {other:?}, not {fill:?}"
+        );
+    }
+    assert_eq!(part_pressed(&mut app, sent), Some(part), "{what}");
+}
+
+/// While its popover is open, an on item's arrow shows the part hover over
+/// the selected fill, not the plain hover, in both themes and looks.
+#[test]
+fn an_on_items_open_arrow_takes_the_selected_hover() {
+    for id in THEMES {
+        for look in LOOKS {
+            let (mut app, on) = app_in(look.apply(id, theme_tokens(id)));
+            on.store(true, Ordering::SeqCst);
+            let tokens = app.document_view.panel_ctx.tokens;
+            let before = strip_pixels(&app);
+            let strip = strip_colour(&app, &before);
+            let (edge, fill) = frame_colours(&app, strip, true);
+            let (_, right) = span(&app, 2);
+            let (top, _) = frame_rows(&before, probe_column(&app, 2), edge);
+            let (x, y) = ((right - ARROW_W + 3.0) as usize, top + 3);
+            let press = iced::Point::new(x as f32 + 0.5, y as f32 + 0.5);
+            let window = Size::new(WIDTH, HEIGHT);
+            let sent = messages_on_click_at(chrome(&app), window, None, press);
+            assert_eq!(part_pressed(&mut app, sent), Some(Part::Arrow));
+            // The look under test, whatever the update synced.
+            app.document_view.panel_ctx.tokens = tokens;
+            let open = rgb(composite_over(part_hover(&tokens, true), color_of(fill)));
+            let got = at(&strip_pixels(&app), x, y);
+            assert!(
+                near(got, open),
+                "{id:?} {look:?}: the open arrow is {got:?}, not {open:?}"
+            );
+        }
+    }
+}
+
+/// The parts fill the whole frame: a press on the arrow's outer column, on
+/// the divider's column and on the frame's top row reaches the part there.
+#[test]
+fn every_pixel_of_the_frame_takes_a_press() {
+    for id in THEMES {
         let (app, _) = app(id);
         let pixels = strip_pixels(&app);
-        let strip = strip_colour(&app, &pixels);
-        let (edge, fill) = frame_colours(&app, strip, false);
-        let hover = rgb(composite_over(
-            ti(app.document_view.panel_ctx.tokens.hover),
-            color_of(fill),
-        ));
-        let (_, right) = span(&app, 2);
-        let (top, _) = frame_rows(&pixels, probe_column(&app, 2), edge);
-        let y = top + 3;
-        let body = (right - ARROW_W - 4.0) as usize;
-        let arrow = (right - ARROW_W + 3.0) as usize;
-        for (pointer, lit, rest) in [(arrow, arrow, body), (body, body, arrow)] {
-            let mut capture = Capture::new(chrome(&app), Size::new(WIDTH, HEIGHT));
-            let _ = capture.move_to(iced::Point::new(pointer as f32 + 0.5, y as f32 + 0.5));
-            let hovered = capture.pixels();
-            let pressed_event =
-                iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left));
-            let _ = capture.send(&[pressed_event]);
-            let pressed = capture.pixels();
-            for (state, shown) in [("hovered", &hovered), ("pressed", &pressed)] {
-                let (got, other) = (at(shown, lit, y), at(shown, rest, y));
-                assert!(
-                    near(got, hover),
-                    "{id:?} {state} at {pointer}: {got:?}, not the hover {hover:?}"
-                );
-                assert!(
-                    near(other, fill),
-                    "{id:?} {state} at {pointer}: the other part is {other:?}, not {fill:?}"
-                );
-            }
+        let (edge, _) = frame_colours(&app, strip_colour(&app, &pixels), false);
+        let (left, right) = span(&app, 2);
+        let (top, bottom) = frame_rows(&pixels, probe_column(&app, 2), edge);
+        let middle = (top + bottom) as f32 / 2.0 + 0.5;
+        let top = top as f32 + 0.5;
+        let bottom = bottom as f32 + 0.5;
+        let divider = right - ARROW_W + 0.5;
+        let spots = [
+            (Part::Arrow, right - 0.5, middle, "the arrow's outer column"),
+            (Part::Arrow, divider, middle, "the divider's column"),
+            (
+                Part::Arrow,
+                right - ARROW_W / 2.0,
+                top,
+                "the arrow's top row",
+            ),
+            (
+                Part::Arrow,
+                right - ARROW_W / 2.0,
+                bottom,
+                "the arrow's bottom row",
+            ),
+            (Part::Body, left + 0.5, middle, "the body's outer column"),
+            (Part::Body, right - ARROW_W - 4.0, top, "the body's top row"),
+        ];
+        for (part, x, y, what) in spots {
+            let (mut app, _) = self::app(id);
+            let point = iced::Point::new(x, y);
+            let sent = messages_on_click_at(chrome(&app), Size::new(WIDTH, HEIGHT), None, point);
+            assert_eq!(
+                part_pressed(&mut app, sent),
+                Some(part),
+                "{id:?}: {what} at {point:?}"
+            );
         }
     }
 }

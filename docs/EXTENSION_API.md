@@ -623,7 +623,10 @@ what its `ViewContext` reads (#4039). Each is pure, like `control`.
   theme's selected fill and ink (`selected`, `selected_ink`), the look of a
   selected chip or tab: the square, or the one frame of an item sized to
   its content or split, its text and arrow in the selected ink. Off, the
-  default, a square has no fill and a framed item the field fill.
+  default, a square has no fill and a framed item the field fill. Hovered,
+  pressed or with its popover open, a part of a framed item that is on
+  takes the theme's hover for a selected fill (`selected_hover`) over the
+  selected fill, so its ink stays legible; off, the plain hover colour.
 
 #### Split items and the keyboard {#title-bar-item-keys}
 

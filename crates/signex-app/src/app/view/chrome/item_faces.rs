@@ -7,9 +7,11 @@
 //! The item is one framed control, like a text field: the field fill inside
 //! a hairline of the field border, or the selected fill while it is on. A
 //! split item's body and arrow share that one frame, a hairline between
-//! them; each part keeps its own hover and press inside it.
+//! them; each part keeps its own hover and press inside it. The parts fill
+//! the whole frame, so every pixel of it takes a press; the outline and the
+//! divider are drawn over them in a layer that takes no events.
 
-use iced::widget::{container, row};
+use iced::widget::{Space, container, row, stack};
 use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::t;
 use signex_types::theme::ThemeTokens;
@@ -21,11 +23,13 @@ use super::item_sizes::{ARROW_W, ITEM_TEXT_SIZE};
 use super::items::ITEM_W;
 use crate::app::{Message, Signex, UiMsg};
 use crate::extension::TitleBarItem;
+use crate::kit::{inset, surface};
 use crate::styles::tokens::{input_border, resolve};
-use crate::styles::{ChromeMetrics, HAIRLINE, Radii, ti};
+use crate::styles::{HAIRLINE, Radii, ti};
 
-/// Height of a shaped item's frame: the 24 px control of the title bar.
-pub(super) const SHAPED_H: f32 = ChromeMetrics::DEFAULT.row;
+/// Height of a shaped item's frame: the 24 px the title bar's framed items
+/// are ruled at (#4039). A title bar metric of its own, not a list row's.
+pub(super) const SHAPED_H: f32 = 24.0;
 /// Corner radius of a shaped item's frame.
 pub(super) const SHAPED_RADIUS: f32 = Radii::GRAPHITE.small;
 
@@ -46,7 +50,7 @@ impl Signex {
 }
 
 /// A part's face inside the frame: no fill of its own until hovered,
-/// pressed or `lit`, rounded at the frame's `corners` only.
+/// pressed or `lit`, then `hover`, rounded at the frame's `corners` only.
 fn part_style(
     ink: Color,
     hover: Color,
@@ -61,9 +65,21 @@ fn part_style(
     )
 }
 
-/// The frame of a shaped item: the field fill, or the selected fill while
-/// `on`, inside the text fields' hairline at [`SHAPED_RADIUS`].
-pub(super) fn shaped_frame(
+/// The fill a part takes while hovered, pressed or its popover is open:
+/// the hover colour, or while the item is `on` the theme's hover over a
+/// selected fill (`selected_hover`), so the selected ink stays legible.
+pub(super) fn part_hover(tokens: &ThemeTokens, on: bool) -> Color {
+    if on {
+        resolve(tokens).selected_hover
+    } else {
+        ti(tokens.hover)
+    }
+}
+
+/// The ground of a shaped item: the field fill, or the selected fill while
+/// `on`, at [`SHAPED_RADIUS`]. Its outline is [`shaped_outline`], drawn over
+/// the parts.
+pub(super) fn shaped_fill(
     tokens: &ThemeTokens,
     on: bool,
 ) -> impl Fn(&iced::Theme) -> container::Style + 'static {
@@ -73,12 +89,20 @@ pub(super) fn shaped_frame(
     } else {
         resolved.field
     };
-    crate::kit::surface::framed(Some(fill), input_border(tokens), SHAPED_RADIUS)
+    surface::rounded_fill(Some(fill), SHAPED_RADIUS)
+}
+
+/// The outline of a shaped item: the text fields' hairline at
+/// [`SHAPED_RADIUS`], no fill.
+pub(super) fn shaped_outline(
+    tokens: &ThemeTokens,
+) -> impl Fn(&iced::Theme) -> container::Style + 'static {
+    surface::framed(None, input_border(tokens), SHAPED_RADIUS)
 }
 
 /// `base` drawn on while `on` (#4039): the selected fill and ink of the
 /// theme, the look of a selected chip or tab. A square item's; a shaped
-/// item's frame takes the selected fill instead ([`shaped_frame`]).
+/// item's frame takes the selected fill instead ([`shaped_fill`]).
 pub(super) fn on_look(
     base: impl Fn(&iced::Theme, button::Status) -> button::Style + 'static,
     on: bool,
@@ -86,6 +110,29 @@ pub(super) fn on_look(
 ) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
     let resolved = resolve(tokens);
     crate::kit::button::lit(base, on, resolved.selected, resolved.selected_ink)
+}
+
+/// The layer over a shaped item's parts: its outline, and a split item's
+/// divider on the arrow's first column, inside the outline's top and bottom
+/// hairlines. It holds no control, so every press goes to the parts below.
+fn shaped_overlay<'a>(tokens: &ThemeTokens, split: bool) -> Element<'a, Message> {
+    let inside: Element<'a, Message> = if split {
+        row![
+            Space::new().width(Length::Fill),
+            crate::kit::divider::vertical(tokens),
+            Space::new().width(ARROW_W - HAIRLINE)
+        ]
+        .height(Length::Fill)
+        .boxed()
+    } else {
+        Space::new().boxed()
+    };
+    container(inside)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(inset::vertical(HAIRLINE))
+        .style(shaped_outline(tokens))
+        .boxed()
 }
 
 fn title_bar_shaped_item<'a>(
@@ -108,9 +155,7 @@ fn title_bar_shaped_item<'a>(
     } else {
         ink
     };
-    // A part's fill sits inside the frame's hairline, so its outer corners
-    // follow the frame's, one hairline in.
-    let inner = SHAPED_RADIUS - HAIRLINE;
+    let part_fill = part_hover(tokens, on);
     // The control's own presses are not delivered (`TitleBarView`).
     let face = item.control(cx).map(|_| Message::Ui(UiMsg::Noop));
     let icon = container(face)
@@ -133,18 +178,22 @@ fn title_bar_shaped_item<'a>(
     }
     let split = item.shape.is_split();
     let body_corners = if split {
-        iced::border::left(inner)
+        iced::border::left(SHAPED_RADIUS)
     } else {
-        iced::border::radius(inner)
+        iced::border::radius(SHAPED_RADIUS)
     };
-    // The body takes what the frame's hairlines, the divider and the arrow
-    // leave of `width`.
+    // The body takes what the arrow leaves of `width`.
     let body = button(container(content).height(Length::Fill).clip(true))
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(iced::Padding::ZERO)
         .on_press(item.body_press())
-        .style(part_style(part_ink, hover, is_open && !split, body_corners));
+        .style(part_style(
+            part_ink,
+            part_fill,
+            is_open && !split,
+            body_corners,
+        ));
     let parts: Element<'a, Message> = if split {
         let chevron = signex_widgets::chevron::chevron(true, TS.caption, part_ink);
         let arrow = button(
@@ -154,17 +203,17 @@ fn title_bar_shaped_item<'a>(
                 .center_x(Length::Fill)
                 .center_y(Length::Fill),
         )
-        // The arrow and the divider before it fill the last `ARROW_W` of
-        // the item, its right hairline included.
-        .width(ARROW_W - 2.0 * HAIRLINE)
+        // The arrow fills the last `ARROW_W` of the item, the divider's
+        // column and the outline's right hairline included.
+        .width(ARROW_W)
         .height(Length::Fill)
         .padding(iced::Padding::ZERO)
         .on_press(item.pressed())
         .style(part_style(
             part_ink,
-            hover,
+            part_fill,
             is_open,
-            iced::border::right(inner),
+            iced::border::right(SHAPED_RADIUS),
         ));
         // Each part has its own tooltip: the arrow's may differ (#4039).
         let tip = |part: Element<'a, Message>, label| {
@@ -172,7 +221,6 @@ fn title_bar_shaped_item<'a>(
         };
         row![
             tip(body.boxed(), item.label),
-            crate::kit::divider::vertical(tokens),
             tip(arrow.boxed(), item.menu_label())
         ]
         .height(Length::Fill)
@@ -181,11 +229,13 @@ fn title_bar_shaped_item<'a>(
     } else {
         chrome_tooltip(body.boxed(), t!(i18n, item.label), hover, border, ink)
     };
-    container(parts)
+    let ground = container(parts)
         .width(width)
         .height(SHAPED_H)
-        .padding(HAIRLINE)
-        .style(shaped_frame(tokens, on))
-        .clip(true)
+        .style(shaped_fill(tokens, on))
+        .clip(true);
+    stack![ground.boxed(), shaped_overlay(tokens, split)]
+        .width(width)
+        .height(SHAPED_H)
         .boxed()
 }
