@@ -236,7 +236,11 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
         // `detached_modal_escape_message` argues against.
         // The one exception: a menu the detached panel's window paints
         // is that window's to close (#3251, #3693).
-        InputTarget::DetachedPanel => match app.detached_panel_menu_escape(window) {
+        // Then the extension panel that is this window's own (#4039).
+        InputTarget::DetachedPanel => match app
+            .detached_panel_menu_escape(window)
+            .or_else(|| app.extension_detached_panel_escape(window))
+        {
             Some(dismiss) => app.update(dismiss),
             None => Task::none(),
         },

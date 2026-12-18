@@ -370,10 +370,16 @@ Esc goes, in this order:
    question and menus), then the extension panels on screen (see
    `cx.panel_shown`), in install order and then in the order each
    extension added them: the first `Some(message)` takes the Esc, so the
-   editor's tool and the canvas tool are left as they are. A panel not on
-   screen, docked behind another tab or under a full-window surface, is
-   not asked.
+   editor's tool and the canvas tool are left as they are. Only the panels
+   the main window shows are asked: docked in front of an expanded region,
+   or floating. A panel not on screen, docked behind another tab, in a
+   collapsed region or under a full-window surface, is not asked, nor is a
+   panel in a window of its own.
 4. The editor's tool, then the canvas tool reset.
+
+An Esc typed in a panel's own window, once that window's own menus have
+closed, asks that panel alone, if it is an extension's; nothing else is
+asked there.
 
 The message is routed as one the view sent: make it with
 `ExtensionMsg::for_view(owner, key, payload)` to reach the surface's own

@@ -211,6 +211,40 @@ fn a_shown_panels_answer_stops_the_tool_reset() {
     assert_eq!(seen.taken, [PANEL]);
 }
 
+/// A panel detached into a window of its own is that window's: an Esc in
+/// the main window does not ask it, an Esc typed in its window does.
+#[test]
+fn a_detached_panel_answers_only_in_its_own_window() {
+    let (mut app, log) = app(true);
+    let kind = app.extensions().panel(PANEL).expect("registered");
+    let window = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        window,
+        crate::app::WindowKind::DetachedPanel(crate::panels::PanelKind::Extension(kind)),
+    );
+    let _ = app.update(Message::noop());
+    assert!(
+        app.extensions.shown.panels.contains(&PANEL),
+        "fixture: on screen in its window"
+    );
+
+    esc(&mut app);
+    assert_eq!(app.interaction_state.current_tool, Tool::Select, "reset");
+    assert!(
+        take(&log).asked.is_empty(),
+        "not asked from the main window"
+    );
+
+    app.interaction_state.current_tool = Tool::Wire;
+    let _ = app.update(Message::Input(InputMsg::EscapePressed {
+        window: Some(window),
+    }));
+    let seen = take(&log);
+    assert_eq!(seen.asked, [PANEL], "asked in its own window");
+    assert_eq!(seen.taken, [PANEL]);
+    assert_eq!(app.interaction_state.current_tool, Tool::Wire);
+}
+
 #[test]
 fn a_panel_not_on_screen_is_not_asked() {
     let (mut app, log) = app(true);

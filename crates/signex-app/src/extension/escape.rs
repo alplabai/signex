@@ -5,7 +5,8 @@
 
 use super::points::FullWindowSurfaceKind;
 use super::{DocumentReader, ExtensionHost, ExtensionMsg, ViewContext};
-use crate::app::{Message, Signex};
+use crate::app::{Message, Signex, WindowKind};
+use crate::panels::PanelKind;
 
 impl ExtensionHost {
     /// The answer of the full-window surface `kind` to an Esc.
@@ -21,17 +22,20 @@ impl ExtensionHost {
         })
     }
 
-    /// The first answer to an Esc of a panel on screen, in install order,
-    /// then in the order each extension added its panels. A panel that is
-    /// not on screen is not asked.
-    fn shown_panel_escape<'a>(&'a self, cx: ViewContext<'a>) -> Option<ExtensionMsg> {
+    /// The first answer to an Esc of the panels `asked` picks, in install
+    /// order, then in the order each extension added its panels.
+    fn panel_escape<'a>(
+        &'a self,
+        cx: ViewContext<'a>,
+        asked: impl Fn(&'static str) -> bool,
+    ) -> Option<ExtensionMsg> {
         let cx = cx.with_context(self.context());
         self.installed.iter().find_map(|entry| {
             let cx = cx.with_shown(&self.shown, &entry.id);
             let panels = &entry.points.panels;
             panels
                 .kinds()
-                .filter(|kind| self.shown.panels.contains(&kind.key()))
+                .filter(|kind| asked(kind.key()))
                 .find_map(|kind| panels.view(kind.key())?.escape(cx))
         })
     }
@@ -44,10 +48,22 @@ impl Signex {
         full_window_escape(self)
     }
 
-    /// The message a shown extension panel sends for an Esc; `None` while a
-    /// full-window surface is on screen or no shown panel takes it.
+    /// The message an extension panel shown in the main window sends for
+    /// an Esc typed there; `None` while a full-window surface is on screen
+    /// or no such panel takes it. A panel in a window of its own is that
+    /// window's.
     pub(crate) fn extension_panel_escape(&self) -> Option<Message> {
         extension_panel_escape(self)
+    }
+
+    /// The message the extension panel detached into `window` sends for an
+    /// Esc typed there; `None` when the window holds no extension panel or
+    /// it does not take the Esc.
+    pub(crate) fn extension_detached_panel_escape(
+        &self,
+        window: Option<iced::window::Id>,
+    ) -> Option<Message> {
+        extension_detached_panel_escape(self, window)
     }
 }
 
@@ -55,6 +71,14 @@ impl Signex {
 fn escape_cx(app: &Signex) -> ViewContext<'_> {
     let ctx = &app.document_view.panel_ctx;
     ViewContext::new(&ctx.tokens, &ctx.i18n)
+}
+
+/// The key of the extension panel detached into `kind`'s window, if any.
+fn detached_key(kind: &WindowKind) -> Option<&'static str> {
+    match kind {
+        WindowKind::DetachedPanel(PanelKind::Extension(panel)) => Some(panel.key()),
+        _ => None,
+    }
 }
 
 fn full_window_escape(app: &Signex) -> Option<Message> {
@@ -70,7 +94,25 @@ fn extension_panel_escape(app: &Signex) -> Option<Message> {
     if app.full_window_surface().is_some() {
         return None;
     }
+    let shown = &app.extensions.shown.panels;
+    let detached: Vec<&'static str> = app
+        .ui_state
+        .windows
+        .values()
+        .filter_map(detached_key)
+        .collect();
+    let in_main = |key: &'static str| shown.contains(&key) && !detached.contains(&key);
     app.extensions
-        .shown_panel_escape(escape_cx(app))
+        .panel_escape(escape_cx(app), in_main)
+        .map(Message::Extension)
+}
+
+fn extension_detached_panel_escape(
+    app: &Signex,
+    window: Option<iced::window::Id>,
+) -> Option<Message> {
+    let key = detached_key(app.ui_state.windows.get(&window?)?)?;
+    app.extensions
+        .panel_escape(escape_cx(app), |asked| asked == key)
         .map(Message::Extension)
 }
