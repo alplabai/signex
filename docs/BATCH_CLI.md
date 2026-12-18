@@ -334,7 +334,7 @@ and standard error ends with `PDF export refused: page numbers cannot be
 verified because a sheet of the project was not read (<sheets>); nothing was
 written. Print --pages all or --pages current, or restore the sheet`. On a
 whole project a numbered selection prints as before. Selecting pages by
-sheet identity rather than number is a separate request, not part of #4014.
+sheet identity rather than number is #4037, not part of #4014.
 
 What the app takes from its own state is fixed here, so a run does not depend
 on a machine: the default theme's palette, 300 DPI, no remembered page setup,

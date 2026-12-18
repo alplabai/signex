@@ -33,13 +33,13 @@ pub(crate) fn has_unread_sheet(set: &SheetSet) -> bool {
 
 /// How a message names each sheet [`has_unread_sheet`] counts: an absent
 /// sheet by its path, a refused declared page by its entry, an escaping
-/// child reference as written.
+/// child reference as written, an empty one as "an empty child reference".
 pub(crate) fn unread_sheet_names(set: &SheetSet) -> Vec<String> {
     let absent = (set.assembled.absent.iter()).map(|path| path.display().to_string());
     let pages = (set.refused_pages.iter()).map(|refusal| refusal.entry.clone());
     let escapes = set.refusals.iter().filter_map(|refusal| match refusal {
         ChildReferenceRefusal::Escapes { reference, .. } => Some(reference.clone()),
-        ChildReferenceRefusal::Empty => None,
+        ChildReferenceRefusal::Empty => Some("an empty child reference".to_owned()),
     });
     absent.chain(pages).chain(escapes).collect()
 }
