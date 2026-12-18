@@ -50,7 +50,8 @@
 #     (#3969): `name(self, ..)` as the whole body of the method `name`,
 #     calling the free fn `name` of its file whose watched lines all paired,
 #     one at least as a move from the base's method `name` of that file
-#     (and all of them, when the base had that free fn). A
+#     (and all of them, when the base had that free fn); a line in a free
+#     fn `name` pairs with that method's line before any other. A
 #     hit covers its call's every line except the inner lines of closure and
 #     async-block bodies (a thread call: its start line only).
 #     When a crate's totals fall, the fns this change edited there are
@@ -1283,8 +1284,10 @@ $report" | sort -u)"
       #     indentation change), is the added text as it is, or is it once
       #     the removed text's whole words `self` and `Self` read as `app` and
       #     `Signex` outside string and char literals and comments (one way:
-      #     the added text is never rewritten). A line inside a multi-line
-      #     string or raw string (after its first line) pairs only as the
+      #     the added text is never rewritten); a line in a free fn `name`
+      #     pairs with a line of the base method `name` of its file before
+      #     any other (two moved methods may share a line). A line inside a
+      #     multi-line string or raw string (after its first line) pairs only as the
       #     same bytes, one inside a block comment only up to indentation;
       #     the first line of a multi-line string keeps its trailing
       #     whitespace;
@@ -1480,7 +1483,7 @@ rule:
         # Helper calls: `<file> <start> <end> <IO fn file> <IO fn start>`.
         part == 4 { if (NF) { nh[$1]++; hs[$1, nh[$1]] = $2 + 0; he[$1, nh[$1]] = $3 + 0; hf[$1, nh[$1]] = $4; ht[$1, nh[$1]] = $5 + 0 } next }
         # Free fns of the file module: `<file> <start> <end> <name> -`.
-        part == 5 { if (NF && $5 == "-") { fend[$1, $2 + 0] = $3 + 0; fname[$1, $2 + 0] = $4 } next }
+        part == 5 { if (NF && $5 == "-") { fend[$1, $2 + 0] = $3 + 0; fname[$1, $2 + 0] = $4; nfn[$1]++; fat[$1, nfn[$1]] = $2 + 0 } next }
         # `impl Signex` methods in the base: `<file> <start> <end> <name>`.
         # and the top-level free fns of the base: `<file> <start> <end> <name> free`.
         part == 6 {
@@ -1566,6 +1569,23 @@ rule:
           for (j = 1; j <= nm[f, name]; j++) if (ms[f, name, j] <= rl[r] && rl[r] <= me[f, name, j]) return 1
           return 0
         }
+        # home <file> <line>: the name of the outermost free fn of <file>
+        # holding <line> whose name a base method of <file> has, or "".
+        function home(f, l,   j, s, b) {
+          b = 0
+          for (j = 1; j <= nfn[f]; j++) {
+            s = fat[f, j]
+            if (s <= l && l <= fend[f, s] && ((f, fname[f, s]) in nm) && (!b || s < b)) b = s
+          }
+          return b ? fname[f, b] : ""
+        }
+        # take_own <pool> <text> <file> <name>: take() limited to removed
+        # lines of the base method <name> of <file>.
+        function take_own(P, t, f, name,   m, a, j) {
+          m = split(P[t], a, " ")
+          for (j = 1; j <= m; j++) if (!rused[a[j]] && in_base_method(f, name, a[j])) { rused[a[j]] = 1; return a[j] + 0 }
+          return 0
+        }
         # forwarder <i>: added line i is the one forwarder of a free fn whose
         # watched lines all paired, one at least as a move, each with a
         # removed line of the base method of the same name and file.
@@ -1602,9 +1622,16 @@ rule:
           return 1
         }
         END {
-          # Single lines first.
+          # Single lines first: a line in a free fn `name` takes a removed
+          # line of the base method `name` of its file before any other, so the
+          # identical lines of two moved methods each pair in their own.
           for (i = 1; i <= na; i++) {
-            x = ax[i]; r = take(pool, group(xk[x]) pair_text(xk[x], xt[x]))
+            x = ax[i]; h = home(af[i], al[i])
+            if (h != "" && (r = take_own(pool, group(xk[x]) pair_text(xk[x], xt[x]), af[i], h))) { xused[x] = 1; partner[i] = " " r }
+          }
+          for (i = 1; i <= na; i++) {
+            x = ax[i]; if (xused[x]) continue
+            r = take(pool, group(xk[x]) pair_text(xk[x], xt[x]))
             if (r) { xused[x] = 1; partner[i] = " " r } else bad[i] = 1
           }
           # Then runs: every run of up to 4 consecutive removed lines, none
