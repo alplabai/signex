@@ -1,6 +1,7 @@
 # Length-factor ratchet baseline (scripts/check_length_factors.sh, epic #4001 A5).
-# `<rule>\t<file>\t<matched text>`, one site per line, no line numbers. A new site
-# fails; drop a line in the PR that removes its site (A2/A4 of #4001). Every
+# `<rule>\t<file>\t<matched text>`, one site per line, no line numbers. It equals the
+# sites: a new site fails, and so does a gone site until the PR that removes it
+# (A2/A4 of #4001) removes its line too. Every
 # site has a `# what; evidence; principle` line right above it.
 # Rules and counts: docs/architecture/length-factors.md.
 

@@ -60,9 +60,15 @@ fn inch(mm: f64) -> f64 { mm / 25.4 }
 const PT: f64 = 72.0 / 25.4;'
 expect a_site_moved_down pass "$t"
 
-t="$(new_tree a_site_removed)"
+t="$(new_tree a_site_and_its_line_removed)"
 put "$t" crates/a/src/lib.rs 'const PT: f64 = 72.0 / 25.4;'
-expect a_site_removed pass "$t"
+put "$t" scripts/length-factor-baseline.txt "# header
+
+# what: a; evidence: b; principle: c.
+no-length-factor-arith${TAB}crates/a/src/lib.rs${TAB}72.0 / 25.4
+# what: a; evidence: b; principle: c.
+no-pt-factor-arith${TAB}crates/a/src/lib.rs${TAB}72.0 / 25.4"
+expect a_site_and_its_line_removed pass "$t"
 
 t="$(new_tree a_report_only_nm_key)"
 put "$t" crates/b/src/lib.rs 'fn nm(mm: f64) -> i64 { (mm * 1e6).round() as i64 }'
@@ -79,6 +85,10 @@ put "$t" crates/signex-types/src/measure.rs 'fn f(mm: f64) -> f64 { mm / 25.4 }'
 expect a_factor_in_the_authority pass "$t"
 
 # --- must fail ----------------------------------------------------------
+
+t="$(new_tree a_site_removed_but_its_line_kept)"
+put "$t" crates/a/src/lib.rs 'const PT: f64 = 72.0 / 25.4;'
+expect a_site_removed_but_its_line_kept fail "$t"
 
 t="$(new_tree a_new_inch_factor)"
 put "$t" crates/b/src/lib.rs 'fn mil(mm: f64) -> f64 { mm / 0.0254 }'

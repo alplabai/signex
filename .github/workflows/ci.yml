@@ -1306,7 +1306,7 @@ jobs:
           ast-grep scan --error
 
       # Hand-written length factors (#4001 A5): `x / 25.4`, `72.0 / 25.4`
-      # may not gain a site over scripts/length-factor-baseline.txt; the nm-key
+      # must equal scripts/length-factor-baseline.txt site for site; the nm-key
       # rule is printed only. Rules in scripts/length-factor/, counts and blind
       # spots in docs/architecture/length-factors.md. Hard gate.
       - name: Length-factor ratchet

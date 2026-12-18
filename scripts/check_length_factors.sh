@@ -16,8 +16,9 @@
 # A site is `<rule>\t<file>\t<matched text, whitespace folded>`, so a shift
 # of line numbers changes nothing. Every ratchet site must be a line of
 # scripts/length-factor-baseline.txt, with a `# what; evidence; principle`
-# comment line right above it. A new site fails; a site that is gone passes
-# and is listed, so the PR that removes it can drop its line.
+# comment line right above it. The baseline equals the sites as a multiset:
+# a new site fails, and a site that is gone fails until its line is removed,
+# so a stale line can never absorb a later site with the same text.
 #
 # Rules, current counts, false positives and blind spots (format! arguments,
 # test files gated from their parent): docs/architecture/length-factors.md.
@@ -71,12 +72,13 @@ if [[ -n "$new" ]]; then
   fail=1
 fi
 if [[ -n "$gone" ]]; then
-  echo "Length-factor ratchet: site(s) gone; drop their lines from ${BASELINE#"$ROOT"/}:"
+  echo "Length-factor ratchet: FAIL — site(s) gone; remove these baseline lines (and their comment) from ${BASELINE#"$ROOT"/}:"
   sed 's/^/  /' <<<"$gone"
+  fail=1
 fi
 
 echo "Length-factor report (no-hand-rolled-nm-key, never fails): $(grep -c . <<<"$report" || true) site(s)."
 [[ -z "$report" ]] || cut -f2- <<<"$report" | sed 's/^/  /'
 
 (( fail == 0 )) || exit 1
-echo "Length-factor ratchet: OK — $(grep -c . <<<"$ratchet" || true) site(s), none new."
+echo "Length-factor ratchet: OK — $(grep -c . <<<"$ratchet" || true) site(s), equal to the baseline."

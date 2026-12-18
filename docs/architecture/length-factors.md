@@ -26,10 +26,18 @@ bash scripts/test_check_length_factors.sh
 A site is `<rule>\t<file>\t<matched text>` with whitespace folded; no line
 numbers, so moving code changes nothing. Every site of the two ratchet rules
 must be a line of `scripts/length-factor-baseline.txt`, with a
-`# what; evidence; principle` comment right above it. A new site fails. A site
-that is gone passes and is listed; drop its line in the PR that removes it
-(steps A2/A4 of #4001 move the sites to `signex_types::measure`). A baseline line
-with no comment above it fails.
+`# what; evidence; principle` comment right above it. The baseline equals the
+sites as a multiset, as in the panic-site ratchet (#4011): a new site fails, and
+a site that is gone fails until its line is removed, in the PR that removes it
+(steps A2/A4 of #4001 move the sites to `signex_types::measure`). So a stale
+line can never absorb a later site with the same text. A baseline line with no
+comment above it fails.
+
+There is no check against the base branch. Instead `.github/CODEOWNERS` gives
+`scripts/length-factor/`, `scripts/length-factor-baseline.txt`,
+`scripts/check_length_factors.sh` and `scripts/test_check_length_factors.sh` to
+both maintainers (`@hkngln` `@alpCaner`), so a new baseline line or a narrower
+rule needs a maintainer's review.
 
 ## Rules
 
