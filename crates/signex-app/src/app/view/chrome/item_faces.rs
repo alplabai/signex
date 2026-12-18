@@ -70,15 +70,16 @@ fn title_bar_shaped_item<'a>(
         .center_x(ITEM_W)
         .center_y(Length::Fill)
         .clip(true);
-    let mut content = row![iced::Element::from(icon)].align_y(Alignment::Center);
+    let mut content = row![icon.boxed()].align_y(Alignment::Center);
     if with_text && let Some(id) = item.shape.text() {
-        content = content.push(iced::Element::from(
+        content = content.push(
             text(t!(i18n, id))
                 .size(ITEM_TEXT_SIZE)
                 .color(ink)
                 .font(app.chrome_ui_font())
-                .wrapping(iced::widget::text::Wrapping::None),
-        ));
+                .wrapping(iced::widget::text::Wrapping::None)
+                .boxed(),
+        );
     }
     let split = item.shape.is_split();
     let body_w = if split { width - ARROW_W } else { width };
