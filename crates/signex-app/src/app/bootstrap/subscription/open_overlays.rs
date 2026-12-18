@@ -202,6 +202,7 @@ impl Signex {
             // Painted only while its window shows a project's sheet or board.
             variant_popover_open: self.variant_popover_shown(),
             title_bar_popover: self.extensions.open_title_bar_dismissal(),
+            agent_connections_ask_open: self.ui_state.preferences_pages.agent_connections_ask_open,
             kit_modals: self.kit_modals_by_overlay(),
         }
     }

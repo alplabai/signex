@@ -103,6 +103,7 @@ impl OpenOverlays {
             || self.delete_confirm.is_some()
             || self.recovery_kind.is_some()
             || self.autosave_recovery_open
+            || self.agent_connections_ask_open
     }
 
     /// The Cancel/Close message `id` claims for Esc, or `None` when that
@@ -429,8 +430,11 @@ impl OpenOverlays {
                     crate::panels::PanelMsg::SchLibraryDeleteCancelled,
                 ))
             }),
-            // A kit confirm: its own spec claims Esc (Cancel) first (#4039).
-            OverlayId::AgentConnectionsAsk => None,
+            // A kit confirm: its own spec claims Esc (Cancel) first (#4039);
+            // the rung is the same Cancel.
+            OverlayId::AgentConnectionsAsk => self.agent_connections_ask_open.then(|| {
+                Message::Preferences(crate::app::PreferencesMsg::AgentConnectionsAnswered(false))
+            }),
 
             // ── Painted last ────────────────────────────────────────
             // The command palette and the chord recorder swallow keyboard

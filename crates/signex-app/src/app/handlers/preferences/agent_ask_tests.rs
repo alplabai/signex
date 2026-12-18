@@ -402,3 +402,19 @@ fn turn_on_leaves_an_open_preferences_with_only_that_draft_clean() {
     assert!(!app.ui_state.preferences_dirty, "nothing left unsaved");
     assert!(app.ui_state.preferences_pages.dirty_pages.is_empty());
 }
+
+/// #4039: the confirm locks the system menu bar's model rows while it is
+/// open, like every other confirm.
+#[test]
+fn the_confirm_locks_the_system_menu_rows_while_it_is_open() {
+    let mut app = app_with_asker();
+    assert!(!app.has_locking_confirm_modal(), "fixture: nothing locks");
+    let task = route(&mut app, Sent::Asked);
+    deliver(&mut app, task);
+    assert!(
+        app.has_locking_confirm_modal(),
+        "the confirm locks the rows"
+    );
+    let _ = app.update(answered(false));
+    assert!(!app.has_locking_confirm_modal(), "unlocked once it closes");
+}

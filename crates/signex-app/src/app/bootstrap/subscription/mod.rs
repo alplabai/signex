@@ -165,6 +165,9 @@ struct OpenOverlays {
     pane_menu_open: bool,
     /// The Variant segment's popover (#3152): Esc closes it, not the tool.
     variant_popover_open: bool,
+    /// The "Allow agent connections?" confirm an extension asked for
+    /// (#4039): a confirm, so it locks the system menu's model rows.
+    agent_connections_ask_open: bool,
     /// The keys of every open `kit::modal`, by the overlay that paints it. A
     /// modal built on the kit registers its Esc here through its own spec,
     /// so it cannot leak Esc to the canvas tool (#511, #513). The list has
