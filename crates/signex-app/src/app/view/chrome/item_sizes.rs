@@ -38,12 +38,18 @@ pub(super) struct ItemMeasure {
 
 impl ItemMeasure {
     /// `item` with its text as it reads in `cx` now (#4039) measured in
-    /// `font`, rounded up to a pixel.
+    /// `font`, rounded up to a pixel; no narrower than its shape's minimum
+    /// text.
     pub(super) fn of<'a>(item: TitleBarItem<'a>, cx: ViewContext<'a>, font: iced::Font) -> Self {
-        let text_w = item.text(cx).map(|shown| {
-            let text = shown.into_string();
-            crate::dock::measure::text_width_in(&text, ITEM_TEXT_SIZE, font).ceil()
-        });
+        let measure =
+            |text: String| crate::dock::measure::text_width_in(&text, ITEM_TEXT_SIZE, font).ceil();
+        let min_w = item
+            .shape
+            .min_text()
+            .map_or(0.0, |id| measure(cx.i18n.message(id, &[]).into_string()));
+        let text_w = item
+            .text(cx)
+            .map(|shown| measure(shown.into_string()).max(min_w));
         Self {
             shape: item.shape,
             text_w,

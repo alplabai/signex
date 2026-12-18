@@ -548,6 +548,16 @@ so those two behave as before.
   content like any other; without, it is the square. `split()` and
   `press_only()` exclude each other: the last one called wins.
   `TitleBarItemShape::is_press_only` reads it back.
+- **A minimum text.** `with_min_text(id)` sizes an item shown with its text
+  to the wider of the text it shows now (see `TitleBarView::text`) and the
+  catalog message `id`, measured the same way. Give it the longest of the
+  texts the item swaps between, so a swap does not move the search field or
+  the other items. It changes only the width: the text drawn is the item's
+  own. An item without `with_text` ignores it, and so does an item dropped
+  back to its square in a narrow window: the square is its fixed width. The
+  width budget below counts the wider width, so such an item drops its text
+  at the width its widest text would. `TitleBarItemShape::min_text` reads
+  it back.
 - **Narrow windows.** The title bar spends its width in this order: the
   items sized to their content first drop their text, all of them together,
   and fall back to their squares (a split item keeps its arrow); then the
@@ -1591,6 +1601,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 - Added within version 1 (an addition, so the version stays 1):
   `ExtensionView::escape`, `None` by default, which keeps Esc as before
   (#4039; see "Esc in a surface").
+- Added within version 1 (an addition, so the version stays 1): a title
+  bar item's minimum text (`TitleBarItemShape::{with_min_text, min_text}`,
+  #4039; see "Items sized to their content, and split items").
 
 ## Implementation notes (version 1 defaults)
 

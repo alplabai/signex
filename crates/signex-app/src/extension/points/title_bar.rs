@@ -36,6 +36,7 @@ pub struct TitleBarItemShape {
     split: bool,
     press_only: bool,
     menu_label: Option<MessageId>,
+    min_text: Option<MessageId>,
 }
 
 impl TitleBarItemShape {
@@ -45,6 +46,7 @@ impl TitleBarItemShape {
         split: false,
         press_only: false,
         menu_label: None,
+        min_text: None,
     };
 
     /// This shape with `label` (a catalog message) as the tooltip and the
@@ -99,6 +101,25 @@ impl TitleBarItemShape {
     /// The text after the control, if the item is sized to its content.
     pub fn text(self) -> Option<MessageId> {
         self.text
+    }
+
+    /// This shape with `text` (a catalog message) as the narrowest text
+    /// the item is sized for (#4039): while it shows its text, the item is
+    /// as wide as the wider of the text it shows now and `text`, so a text
+    /// that changes does not move its neighbours. An item without a text
+    /// ([`Self::with_text`]) ignores it, and so does an item dropped back
+    /// to its square in a narrow window.
+    #[must_use]
+    pub const fn with_min_text(self, text: MessageId) -> Self {
+        Self {
+            min_text: Some(text),
+            ..self
+        }
+    }
+
+    /// The narrowest text the item is sized for, if one was given.
+    pub fn min_text(self) -> Option<MessageId> {
+        self.min_text
     }
 
     /// Whether the item is split into a body and a menu arrow.
