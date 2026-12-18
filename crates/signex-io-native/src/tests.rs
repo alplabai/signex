@@ -3,11 +3,14 @@
 
 use std::path::Path;
 
-use signex_io::{ActorId, Confine, EffectScope, Failure, OriginClass, StoreKey};
+use signex_io::{ActorId, BindEpoch, Confine, EffectScope, Failure, OriginClass, StoreKey};
 use signex_io_platform_fs::{ConfineKind, Landing, Links};
 
 use crate::scoped_fs::failure_of;
 use crate::{RootRefused, ScopedFs};
+
+/// A scope stamped after every bind these tests make.
+pub(crate) const LATEST: BindEpoch = BindEpoch::new(u64::MAX);
 
 /// Nothing is at `path`, a link there counted as something: one
 /// `symlink_metadata`, which neither follows a link nor hides an error
@@ -20,21 +23,27 @@ fn absent(path: &Path) -> bool {
     }
 }
 
-fn root_key(dir: &Path) -> StoreKey {
+pub(crate) fn root_key(dir: &Path) -> StoreKey {
     StoreKey::root(dir.to_str().expect("a UTF-8 temp folder")).expect("a root key")
 }
 
-fn key_in(dir: &Path, names: &[&str]) -> StoreKey {
+pub(crate) fn key_in(dir: &Path, names: &[&str]) -> StoreKey {
     names.iter().fold(root_key(dir), |key, name| {
         key.join(name.as_bytes()).expect("a key")
     })
 }
 
-/// An agent's scope that may read and write only under `dir`.
-fn scope_for(dir: &Path) -> EffectScope {
+/// An agent's scope that may read and write only under `dir`, stamped at
+/// `epoch`.
+pub(crate) fn scope_at(dir: &Path, epoch: BindEpoch) -> EffectScope {
     let root = root_key(dir);
     let confine = Confine::new([root.clone()], [root]).expect("a confine");
-    EffectScope::new(OriginClass::Agent, ActorId::default_local(), confine)
+    EffectScope::new(OriginClass::Agent, ActorId::default_local(), confine, epoch)
+}
+
+/// [`scope_at`] after every bind.
+pub(crate) fn scope_for(dir: &Path) -> EffectScope {
+    scope_at(dir, LATEST)
 }
 
 /// The configurator's grant of `dir`: the root opened and held.
@@ -87,7 +96,12 @@ fn the_deepest_bound_root_holds_a_key() {
     let (top, deeper) = (root_key(dir.path()), key_in(dir.path(), &["sheets"]));
     let fs = ScopedFs::open([top.clone(), deeper.clone()]).expect("the roots open");
     let confine = Confine::new([top.clone(), deeper], [top]).expect("a confine");
-    let scope = EffectScope::new(OriginClass::Agent, ActorId::default_local(), confine);
+    let scope = EffectScope::new(
+        OriginClass::Agent,
+        ActorId::default_local(),
+        confine,
+        LATEST,
+    );
 
     let scoped = fs
         .for_read(&scope, &key_in(dir.path(), &["sheets", "a.snxsch"]))

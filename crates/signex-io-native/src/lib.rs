@@ -1,14 +1,21 @@
 //! `signex-io-native`: the native adapters of ADR-0006 ("Crates of the IO
 //! path"), the `signex-io` ports on the desktop and CLI file system. Only a
-//! configurator listed in `scripts/io-census/adapter-users.txt` may name it;
-//! no configurator installs it yet (write-ledger.md, Stage C).
+//! configurator listed in `scripts/io-census/adapter-users.txt` may name it.
 //!
-//! - [`ScopedFs`]: the confine roots, opened and bound by the configurator
-//!   when it grants them (B7), shared by the native ports.
+//! - [`ScopedFs`]: the confine roots, opened and bound when they are granted
+//!   (B7), shared by the native ports.
+//! - [`NativeRoots`]: the `StoreRoots` port, which binds and releases them.
+//! - [`NativeDocumentStore`]: the `DocumentStore` port under them.
 
+mod document_store;
+mod roots;
 mod scoped_fs;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ports;
 
+pub use document_store::{NativeDocumentStore, token_of};
+pub use roots::NativeRoots;
 pub use scoped_fs::{RootRefused, Scoped, ScopedFs};

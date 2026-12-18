@@ -21,13 +21,45 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use signex_io::{EffectScope, Failure, StoreKey};
+use signex_io::{BindEpoch, EffectScope, Failure, StoreKey};
 use signex_io_platform_fs::{ConfineError, ConfineKind, Root};
 
-/// The confine roots the configurator opened and holds, each under its key.
+/// The confine roots the configurator opened and holds, each under its key
+/// with the epoch it was bound at.
 #[derive(Debug, Default)]
 pub struct ScopedFs {
-    roots: RwLock<Vec<(StoreKey, Arc<Root>)>>,
+    roots: RwLock<Held>,
+}
+
+/// The held roots and the last epoch handed out.
+#[derive(Debug, Default)]
+struct Held {
+    last: u64,
+    roots: Vec<HeldRoot>,
+}
+
+#[derive(Debug)]
+struct HeldRoot {
+    key: StoreKey,
+    root: Arc<Root>,
+    bound_at: BindEpoch,
+}
+
+impl Held {
+    /// Hold `root` under `key` at a new epoch, in place of `replaced` and
+    /// any root held for `key`.
+    fn hold(&mut self, key: StoreKey, root: Root, replaced: Option<&StoreKey>) -> BindEpoch {
+        self.last += 1;
+        let bound_at = BindEpoch::new(self.last);
+        self.roots
+            .retain(|held| held.key != key && Some(&held.key) != replaced);
+        self.roots.push(HeldRoot {
+            key,
+            root: Arc::new(root),
+            bound_at,
+        });
+        bound_at
+    }
 }
 
 /// A root the configurator could not open or move: its key and why.
@@ -108,22 +140,22 @@ impl ScopedFs {
     ///
     /// [`RootRefused`] names the key and why: a key with no local path, or
     /// a folder that cannot be resolved, opened or identified.
-    pub fn bind(&self, key: StoreKey) -> Result<(), RootRefused> {
+    ///
+    /// The epoch the root is bound at: a scope stamped before it does not
+    /// reach the root, so a stale scope never uses a new binding.
+    pub fn bind(&self, key: StoreKey) -> Result<BindEpoch, RootRefused> {
         let root = open_root(&key)?;
-        let mut roots = self.write_roots();
-        roots.retain(|(held, _)| *held != key);
-        roots.push((key, Arc::new(root)));
-        Ok(())
+        Ok(self.write_roots().hold(key, root, None))
     }
 
     /// Release the root bound for `key`: later reads and writes under it
     /// are refused. A [`Scoped`] handed out before keeps its root until it
     /// is dropped. Whether a root was bound for `key`.
     pub fn release(&self, key: &StoreKey) -> bool {
-        let mut roots = self.write_roots();
-        let before = roots.len();
-        roots.retain(|(held, _)| held != key);
-        roots.len() != before
+        let mut held = self.write_roots();
+        let before = held.roots.len();
+        held.roots.retain(|root| root.key != *key);
+        held.roots.len() != before
     }
 
     /// Move the root bound for `from` to `to` after a rename the
@@ -136,18 +168,19 @@ impl ScopedFs {
     /// [`RootRefused`] for `to`: no root bound for `from`, or another folder
     /// at `to` (`RefusedReference`); a key with no local path, or a folder
     /// that cannot be opened, as [`ScopedFs::bind`] says. Nothing changes.
-    pub fn rebind(&self, from: &StoreKey, to: StoreKey) -> Result<(), RootRefused> {
+    ///
+    /// The epoch `to` is bound at, as [`ScopedFs::bind`] hands out.
+    pub fn rebind(&self, from: &StoreKey, to: StoreKey) -> Result<BindEpoch, RootRefused> {
         let moved = open_root(&to)?;
-        let mut roots = self.write_roots();
-        let same = roots
+        let mut held = self.write_roots();
+        let same = held
+            .roots
             .iter()
-            .any(|(held, root)| held == from && root.is_same_folder(&moved));
+            .any(|root| root.key == *from && root.root.is_same_folder(&moved));
         if !same {
             return Err(RootRefused::new(to, Failure::RefusedReference));
         }
-        roots.retain(|(held, _)| held != from && *held != to);
-        roots.push((to, Arc::new(moved)));
-        Ok(())
+        Ok(held.hold(to, moved, Some(from)))
     }
 
     /// The held root of `scope`'s read confine that holds `key`.
@@ -156,7 +189,7 @@ impl ScopedFs {
     ///
     /// As [`ScopedFs::for_write`], for the read confine.
     pub fn for_read(&self, scope: &EffectScope, key: &StoreKey) -> Result<Scoped, Failure> {
-        self.under(scope.confine().read(), key)
+        self.under(scope.confine().read(), scope.epoch(), key)
     }
 
     /// The held root of `scope`'s write confine that holds `key`.
@@ -164,22 +197,29 @@ impl ScopedFs {
     /// # Errors
     ///
     /// `RefusedReference` for a key under none of the confine's roots the
-    /// configurator opened; `UnsupportedKey` for one this platform cannot
-    /// name.
+    /// configurator opened at or before the scope's epoch; `UnsupportedKey`
+    /// for one this platform cannot name.
     pub fn for_write(&self, scope: &EffectScope, key: &StoreKey) -> Result<Scoped, Failure> {
-        self.under(scope.confine().write(), key)
+        self.under(scope.confine().write(), scope.epoch(), key)
     }
 
     /// The held root, among `granted`, that holds `key`: the deepest of the
-    /// granted roots the key lies under that the configurator opened.
-    fn under(&self, granted: &BTreeSet<StoreKey>, key: &StoreKey) -> Result<Scoped, Failure> {
-        let roots = self.read_roots();
+    /// granted roots the key lies under that the configurator opened at or
+    /// before `epoch`.
+    fn under(
+        &self,
+        granted: &BTreeSet<StoreKey>,
+        epoch: BindEpoch,
+        key: &StoreKey,
+    ) -> Result<Scoped, Failure> {
+        let held = self.read_roots();
         let root = granted
             .iter()
             .filter(|root| key.starts_with(root))
-            .filter_map(|root| roots.iter().find(|(held, _)| held == root))
-            .max_by_key(|(held, _)| held.names().len())
-            .map(|(_, root)| Arc::clone(root))
+            .filter_map(|root| held.roots.iter().find(|bound| bound.key == *root))
+            .filter(|bound| bound.bound_at <= epoch)
+            .max_by_key(|bound| bound.key.names().len())
+            .map(|bound| Arc::clone(&bound.root))
             .ok_or(Failure::RefusedReference)?;
         let path = path_of(key).ok_or(Failure::UnsupportedKey)?;
         Ok(Scoped { root, path })
@@ -187,11 +227,11 @@ impl ScopedFs {
 
     // A poisoned lock only means a panic elsewhere while it was held; the
     // list it guards is whole after every step, so it is used as it is.
-    fn read_roots(&self) -> RwLockReadGuard<'_, Vec<(StoreKey, Arc<Root>)>> {
+    fn read_roots(&self) -> RwLockReadGuard<'_, Held> {
         self.roots.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn write_roots(&self) -> RwLockWriteGuard<'_, Vec<(StoreKey, Arc<Root>)>> {
+    fn write_roots(&self) -> RwLockWriteGuard<'_, Held> {
         self.roots.write().unwrap_or_else(PoisonError::into_inner)
     }
 }

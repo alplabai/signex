@@ -6874,6 +6874,7 @@ dependencies = [
  "signex-io",
  "signex-io-platform-fs",
  "tempfile",
+ "tracing",
 ]
 
 [[package]]
