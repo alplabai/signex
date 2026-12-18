@@ -138,3 +138,10 @@ label and the sheets and says to use a Port or a sheet entry. It checks the
 sheet being checked and the sheets below it. The rule is
 `crates/signex-erc/src/rules/local_label_other_sheets.rs`; the stitching rule
 is ADR-0002 D8.
+
+**Local label misses its global net** (Warning, #4051) fires when a net
+label's name is a power port, power label or Port on another sheet, its own
+sheet has none of them, and the project netlist does not put it on that net
+(a sheet entry can). It is the case above where a name on another sheet keeps
+the first rule quiet. Rule text: `docs/ERC_RULES.md`, "Local labels and
+global names".
