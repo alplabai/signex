@@ -250,13 +250,17 @@ skips every canvas overlay (`OverlayId::is_canvas_overlay`: the canvas bars
 and pills, the grid picker, the zoom presets, the Active Bar menu, the
 editors' move and align cards and the in-place text editors) while a surface
 covers the main window's documents (`Signex::surface_covers_canvas`), and the
-ladder's `OpenOverlays::rung` gives none of them an Esc then
-(`OpenOverlays::surface_covers_canvas`), so the first Esc leaves the surface.
-An undocked tab's ladder clears the term: no surface covers its canvas.
-Entering a surface also settles what it would hide: the one-line text edit
-of the main window commits as a click elsewhere does; the rich note editor
-closes when its text is unchanged and applies (one undo step) when it
-changed and its typed text compiles without an error; with an error, or a
-compile not yet back, the surface is not entered and a notice says to
-finish or cancel the note first. The grid picker, the zoom presets and the
-Active Bar and board bar menus close.
+ladder gives none of them an Esc then (`OpenOverlays::surface_covers_canvas`,
+read in `front` before a kit modal's keys and in `rung`), so the first Esc
+leaves the surface. An undocked tab's ladder clears the term: no surface
+covers its canvas. Entering a surface also settles what it would hide, each
+editor through its own commit path: the one-line text edit of the main
+window commits as a click elsewhere does; the rich note editor closes when
+its text is unchanged and applies (one undo step) when it changed and its
+typed text compiles without an error; the drawing number boxes of
+Properties, the Object List cell and the To-Do task commit as leaving the
+box or Enter does. When one of them cannot be applied (a note with an error
+or a compile not yet back, or any other refusal), the surface is not
+entered, a notice says why and the typed text stays. Esc under the surface
+passes over a box whose panel is docked in the main window. The grid
+picker, the zoom presets and the Active Bar and board bar menus close.

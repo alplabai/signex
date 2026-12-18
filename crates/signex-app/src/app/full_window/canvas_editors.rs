@@ -1,20 +1,42 @@
-//! What a full-window surface would hide over the main window's canvas,
-//! settled as it comes up (#4039): the in-place text editors commit as a
-//! click elsewhere commits them, and the pickers and bar menus close, so
-//! nothing typed is lost behind the surface and nothing hidden takes Esc.
-//! See docs/DETACHED_MODALS.md, "Blocking-modal predicates".
+//! What a full-window surface would hide in the main window, settled as it
+//! comes up (#4039): the in-place text editors over the canvas and the edit
+//! boxes of the docked panels commit as a click elsewhere commits them, and
+//! the pickers and bar menus close, so nothing typed is lost behind the
+//! surface and nothing hidden takes Esc. See docs/DETACHED_MODALS.md,
+//! "Blocking-modal predicates".
 
 use signex_i18n::{Translatable, ids};
 
 use crate::app::Signex;
 
-/// Settle the canvas's editors and menus before a surface covers it. A rich
-/// note whose typed text cannot be applied as it stands refuses the surface:
-/// the reason to show, with nothing changed.
+/// Settle the main window's editors and menus before a surface covers it.
+/// An edit whose typed text cannot be applied as it stands refuses the
+/// surface: the reason to show, with that text kept.
 pub(super) fn settle_canvas_editors(app: &mut Signex) -> Result<(), Translatable> {
     settle_rich_note_editor(app)?;
+    settle_panel_editors(app)?;
     commit_main_text_edit(app);
     close_canvas_menus(app);
+    Ok(())
+}
+
+/// The drawing number boxes of Properties, the Object List cell and the
+/// To-Do task being edited, each through its own commit path. The first
+/// refusal stops here; what committed before it stays committed.
+fn settle_panel_editors(app: &mut Signex) -> Result<(), Translatable> {
+    if !app.settle_drawing_fields() {
+        return Err(Translatable::new(
+            ids::WORKSPACE_LAYOUTS_FULL_WINDOW_FIELD_REFUSED,
+        ));
+    }
+    app.write_object_list_cell().map_err(|why| {
+        Translatable::new(ids::WORKSPACE_LAYOUTS_FULL_WINDOW_CELL_REFUSED).arg("why", why)
+    })?;
+    if !app.settle_todo_edit() {
+        return Err(Translatable::new(
+            ids::WORKSPACE_LAYOUTS_FULL_WINDOW_TASK_REFUSED,
+        ));
+    }
     Ok(())
 }
 

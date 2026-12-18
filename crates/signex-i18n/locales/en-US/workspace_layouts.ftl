@@ -103,6 +103,12 @@ workspace-layouts-full-window-note-open = Finish or cancel the rich text note yo
 # A toast when applying the rich note being edited was refused for another
 # reason (#4039). { $why } is the reason, in English.
 workspace-layouts-full-window-note-refused = The rich text note you are editing was not applied, so the full-window view did not open: { $why }
+# Toasts when a value typed in a panel the surface would hide cannot be
+# applied as it stands (#4039); the typed text is kept.
+workspace-layouts-full-window-field-refused = The value you are typing in Properties was not applied, so the full-window view did not open: correct it, or press Esc to put the old value back
+# { $why } is the reason, in English.
+workspace-layouts-full-window-cell-refused = The Object List cell you are editing was not applied, so the full-window view did not open: { $why }
+workspace-layouts-full-window-task-refused = The To-Do task you are editing was not stored, so the full-window view did not open; Messages says why
 # { $why } is the system's reason.
 workspace-layouts-not-saved = Workspace layouts were not saved; the change is lost at the next launch: { $why }
 workspace-layouts-exported = Workspace layouts exported to { $path }

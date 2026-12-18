@@ -141,16 +141,24 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
         app.input_target(window),
         InputTarget::Main | InputTarget::UndockedTab
     );
+    // Under a full-window surface a docked panel's box takes no Esc (#4039).
+    use crate::panels::PanelKind;
     // Esc in a drawing's number box puts the old value back (#2768).
-    if in_workspace && app.restore_drawing_field() {
+    if in_workspace
+        && panel_box_takes_escape(app, window, PanelKind::Properties)
+        && app.restore_drawing_field()
+    {
         return app.finish_update();
     }
     // Esc in an Object List cell puts its text back (#2953).
-    if in_workspace && app.cancel_object_list_cell_edit() {
+    if in_workspace
+        && panel_box_takes_escape(app, window, PanelKind::ObjectList)
+        && app.cancel_object_list_cell_edit()
+    {
         return app.finish_update();
     }
     // Esc in an edited To-Do task puts its text back (#3505).
-    if app.cancel_todo_edit() {
+    if panel_box_takes_escape(app, window, PanelKind::Todo) && app.cancel_todo_edit() {
         return app.finish_update();
     }
     // Esc in the status bar's angle field closes it and goes no further
@@ -330,6 +338,20 @@ fn handle_escape_pressed(app: &mut Signex, window: Option<iced::window::Id>) -> 
             app.escape_editor_or_tool_reset(window)
         }
     }
+}
+
+/// Whether an edit box in the `kind` panel may take an Esc typed in
+/// `window`: not while a full-window surface covers the main window and the
+/// panel is docked under it (#4039). Entering the surface settled the box,
+/// so the first Esc leaves the surface instead of dropping hidden typing.
+fn panel_box_takes_escape(
+    app: &Signex,
+    window: Option<iced::window::Id>,
+    kind: crate::panels::PanelKind,
+) -> bool {
+    app.full_window_surface().is_none()
+        || app.input_target(window) != InputTarget::Main
+        || app.is_panel_on_screen(kind)
 }
 
 fn panel_menu_escape(app: &Signex) -> Option<Message> {
