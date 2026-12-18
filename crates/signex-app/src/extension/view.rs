@@ -173,12 +173,14 @@ pub trait ExtensionView: Send + 'static {
     }
 
     /// The message an Esc sends to this surface (#4039), asked once per
-    /// press: a full-window surface on screen after the host's popovers and
-    /// dialogs, instead of leaving; a shown dock panel, while no
-    /// full-window surface is on screen, after the host's own menus and
-    /// before the canvas tool reset. `Some` takes the Esc and is routed as
-    /// a message the view sent. Pure, like [`Self::view`]. Not asked for a
-    /// Start-screen section. `None` by default: the Esc goes on as before.
+    /// press. Only a full-window surface and a dock panel are asked: a
+    /// full-window surface on screen after the host's popovers and dialogs,
+    /// instead of leaving; a dock panel the main window shows, while no
+    /// full-window surface is on screen, after the host's own dialogs and
+    /// menus and before the tool reset, or a panel in a window of its own
+    /// for an Esc typed there. `Some` takes the Esc and is routed as a
+    /// message the view sent. Pure, like [`Self::view`]. `None` by default:
+    /// the Esc goes on as before.
     fn escape(&self, _cx: ViewContext<'_>) -> Option<ExtensionMsg> {
         None
     }

@@ -103,10 +103,11 @@ impl TitleBarItemShape {
         self.text
     }
 
-    /// This shape with `text` (a catalog message) as the narrowest text
-    /// the item is sized for (#4039): while it shows its text, the item is
-    /// as wide as the wider of the text it shows now and `text`, so a text
-    /// that changes does not move its neighbours. An item without a text
+    /// This shape with `text` (a catalog message without arguments,
+    /// measured with none) as the text whose width sets the item's minimum
+    /// width (#4039): while it shows its text, the item is as wide as the
+    /// wider of the text it shows now and `text`, so a text that changes
+    /// does not move its neighbours. An item without a text
     /// ([`Self::with_text`]) ignores it, and so does an item dropped back
     /// to its square in a narrow window.
     #[must_use]
@@ -117,7 +118,8 @@ impl TitleBarItemShape {
         }
     }
 
-    /// The narrowest text the item is sized for, if one was given.
+    /// The text whose width sets the item's minimum width, if one was
+    /// given.
     pub fn min_text(self) -> Option<MessageId> {
         self.min_text
     }

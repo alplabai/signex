@@ -314,7 +314,7 @@ that is the surface's state:
 | `view(&self, cx: ViewContext) -> Element<ExtensionMsg>` | While the surface is on screen. Pure: no IO, no mutation. | none, required |
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each message addressed to the surface's key. | does nothing |
 | `is_hidden(&self, cx: ViewContext) -> bool` | A Start-screen section only, each time the Start screen is drawn (#3890). Pure, like `view`. | `false`, shown |
-| `escape(&self, cx: ViewContext) -> Option<ExtensionMsg>` | A full-window surface on screen or a shown dock panel, on Esc (#4039; see "Esc in a surface"). Pure, like `view`. | `None`, the Esc goes on |
+| `escape(&self, cx: ViewContext) -> Option<ExtensionMsg>` | On Esc, and only for a full-window surface on screen or a shown dock panel; a Start-screen section is never asked (#4039; see "Esc in a surface"). Pure, like `view`. | `None`, the Esc goes on |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
 and the active context (`cx.context`, see "The active context"). A message the
@@ -563,9 +563,11 @@ so those two behave as before.
   content like any other; without, it is the square. `split()` and
   `press_only()` exclude each other: the last one called wins.
   `TitleBarItemShape::is_press_only` reads it back.
-- **A minimum text.** `with_min_text(id)` sizes an item shown with its text
-  to the wider of the text it shows now (see `TitleBarView::text`) and the
-  catalog message `id`, measured the same way. Give it the longest of the
+- **A minimum text.** `with_min_text(id)` names the text whose width sets
+  the item's minimum width: an item shown with its text is as wide as the
+  wider of the text it shows now (see `TitleBarView::text`) and the catalog
+  message `id`, measured the same way. Pass a message without arguments: it
+  is measured with none. Give it the longest of the
   texts the item swaps between, so a swap does not move the search field or
   the other items. It changes only the width: the text drawn is the item's
   own. An item without `with_text` ignores it, and so does an item dropped
