@@ -128,38 +128,13 @@ pub(super) fn finding_menu_entries(
 impl Signex {
     /// The class a Net Classes row menu is open on.
     pub(super) fn row_menu_class(&self) -> Option<&str> {
-        match &self.ui_state.schematic_layout.row_menu.as_ref()?.target {
-            RowMenuTarget::NetClass(name) => Some(name.as_str()),
-            _ => None,
-        }
+        row_menu_class(self)
     }
 
     /// The rows of the open row menu; empty when none is open or its row
     /// is gone.
     pub(super) fn row_menu_entries(&self) -> Vec<DropdownEntry<Message>> {
-        let Some(menu) = self.ui_state.schematic_layout.row_menu.as_ref() else {
-            return Vec::new();
-        };
-        let i18n = &self.ui_state.i18n;
-        match &menu.target {
-            RowMenuTarget::Module(id) => module_menu_entries(i18n, id),
-            RowMenuTarget::NetClass(_) => net_class_menu_entries(
-                i18n,
-                self.ui_state.effective_theme_id(),
-                self.interaction_state.context_submenu,
-            ),
-            RowMenuTarget::ErcFinding(index) => {
-                // The ERC panel of the window that opened the menu.
-                let ctx =
-                    (menu.window).map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
-                let findings = &ctx.erc_diagnostics;
-                findings
-                    .iter()
-                    .find(|entry| entry.global_index == *index)
-                    .map(|entry| finding_menu_entries(i18n, crate::panels::finding_menu(entry)))
-                    .unwrap_or_default()
-            }
-        }
+        row_menu_entries(self)
     }
 
     /// The open row menu with its click-outside layer, at the press, in the
@@ -168,37 +143,12 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let Some(menu) = self.ui_state.schematic_layout.row_menu.as_ref() else {
-            return Vec::new();
-        };
-        if !self.overlay_belongs_to(menu.window, window_id) {
-            return Vec::new();
-        }
-        let entries = self.row_menu_entries();
-        if entries.is_empty() {
-            return Vec::new();
-        }
-        let panel_ctx = &self.document_view.panel_ctx;
-        let card = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
-        let mut anchored = super::anchored::AnchoredMenu::new(card.element, menu.at);
-        let kind = ContextSubmenu::ClassPolicy;
-        if let (Some(open), Some(offset)) =
-            (self.interaction_state.context_submenu, card.flyout_offset)
-            && open == kind
-        {
-            let submenu = self.view_context_submenu(kind, window_id);
-            anchored = anchored.flyout(Self::submenu_panel(submenu), offset);
-        }
-        Self::anchored_layers(dismissed(), anchored)
+        layout_row_menu_overlay(self, window_id)
     }
 
     /// Esc while a row menu is open: it closes.
     pub(crate) fn layout_row_menu_escape(&self) -> Option<Message> {
-        self.ui_state
-            .schematic_layout
-            .row_menu
-            .is_some()
-            .then(dismissed)
+        layout_row_menu_escape(self)
     }
 
     /// Esc typed in the undocked or detached `window`: the close of the row
@@ -208,9 +158,77 @@ impl Signex {
         &self,
         window: Option<iced::window::Id>,
     ) -> Option<Message> {
-        let owner = self.ui_state.schematic_layout.row_menu.as_ref()?.window;
-        (owner.is_some() && owner == window).then(dismissed)
+        layout_row_menu_escape_in(self, window)
     }
+}
+
+fn row_menu_class(app: &Signex) -> Option<&str> {
+    match &app.ui_state.schematic_layout.row_menu.as_ref()?.target {
+        RowMenuTarget::NetClass(name) => Some(name.as_str()),
+        _ => None,
+    }
+}
+
+fn row_menu_entries(app: &Signex) -> Vec<DropdownEntry<Message>> {
+    let Some(menu) = app.ui_state.schematic_layout.row_menu.as_ref() else {
+        return Vec::new();
+    };
+    let i18n = &app.ui_state.i18n;
+    match &menu.target {
+        RowMenuTarget::Module(id) => module_menu_entries(i18n, id),
+        RowMenuTarget::NetClass(_) => net_class_menu_entries(
+            i18n,
+            app.ui_state.effective_theme_id(),
+            app.interaction_state.context_submenu,
+        ),
+        RowMenuTarget::ErcFinding(index) => {
+            // The ERC panel of the window that opened the menu.
+            let ctx = (menu.window).map_or(&app.document_view.panel_ctx, |w| app.panel_ctx_for(w));
+            let findings = &ctx.erc_diagnostics;
+            findings
+                .iter()
+                .find(|entry| entry.global_index == *index)
+                .map(|entry| finding_menu_entries(i18n, crate::panels::finding_menu(entry)))
+                .unwrap_or_default()
+        }
+    }
+}
+
+fn layout_row_menu_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Element<'_, Message>> {
+    let Some(menu) = app.ui_state.schematic_layout.row_menu.as_ref() else {
+        return Vec::new();
+    };
+    if !app.overlay_belongs_to(menu.window, window_id) {
+        return Vec::new();
+    }
+    let entries = app.row_menu_entries();
+    if entries.is_empty() {
+        return Vec::new();
+    }
+    let panel_ctx = &app.document_view.panel_ctx;
+    let card = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
+    let mut anchored = super::anchored::AnchoredMenu::new(card.element, menu.at);
+    let kind = ContextSubmenu::ClassPolicy;
+    if let (Some(open), Some(offset)) = (app.interaction_state.context_submenu, card.flyout_offset)
+        && open == kind
+    {
+        let submenu = app.view_context_submenu(kind, window_id);
+        anchored = anchored.flyout(Signex::submenu_panel(submenu), offset);
+    }
+    Signex::anchored_layers(dismissed(), anchored)
+}
+
+fn layout_row_menu_escape(app: &Signex) -> Option<Message> {
+    app.ui_state
+        .schematic_layout
+        .row_menu
+        .is_some()
+        .then(dismissed)
+}
+
+fn layout_row_menu_escape_in(app: &Signex, window: Option<iced::window::Id>) -> Option<Message> {
+    let owner = app.ui_state.schematic_layout.row_menu.as_ref()?.window;
+    (owner.is_some() && owner == window).then(dismissed)
 }
 
 #[cfg(test)]

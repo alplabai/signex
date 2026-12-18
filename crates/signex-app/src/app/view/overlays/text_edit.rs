@@ -29,99 +29,96 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        let interaction = &self.interaction_state;
-        let engine = document.engine_for_window(window_id, &self.ui_state)?;
-        let edit_state = interaction.editing_text.as_ref()?;
-        // Only the window showing the edited sheet paints the editor.
-        let shown = document.sheet_path_for_window(window_id, &self.ui_state)?;
-        if edit_state.sheet.as_ref() != Some(shown) {
-            return None;
-        }
-        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
-        let bounds = self.canvas_bounds_in(undocked);
-        let text = edit_state.text.clone();
-        let placeholder: signex_widgets::Label<'static> =
-            match crate::app::handlers::canvas::editor_placeholder(edit_state.kind) {
-                Some(id) => self.ui_state.i18n.message(id, &[]).into(),
-                None => signex_i18n::UserText::new(String::new()).into(),
-            };
-        // Object world position -> window position through the live camera
-        // and the canvas rectangle: this is the text's justification anchor.
-        let camera = interaction.canvas_for_window(window_id).live_camera();
-        let (anchor_x, anchor_y) = canvas_region::world_to_window(
-            (edit_state.world_x, edit_state.world_y),
-            camera,
-            bounds,
-        );
-        // Font size in pixels matches the rendered label (10 pt ≈ 1.8 mm).
-        let font_px = (camera.2 * 1.8).clamp(10.0, 64.0);
-        // The editor draws and measures in the face the text itself draws in,
-        // and its width is estimated in that face to keep the input snug, with
-        // two characters of room to type into.
-        let family = edited_family(engine.document(), edit_state);
-        let canvas_family = family.as_deref();
-        // An empty editor shows its placeholder, so it is sized for that.
-        let shown = if edit_state.text.is_empty() {
-            crate::app::handlers::canvas::editor_placeholder(edit_state.kind)
-                .map_or(String::new(), |id| {
-                    self.ui_state.i18n.message_plain(id, &[])
-                })
-        } else {
-            edit_state.text.clone()
-        };
-        let approx_w = editor_width(
-            signex_types::font::estimate_text_width_px(&shown, font_px, canvas_family),
-            font_px,
-        );
-        let justify = drawn_justify(engine.document(), edit_state);
-        let left = editor_left(anchor_x - SP.xs, approx_w, justify) - FOCUS_RING;
-        // Sit the input's baseline on the label text.
-        let top = anchor_y - font_px - SP.xs - FOCUS_RING;
-
-        let tokens = &document_view.panel_ctx.tokens;
-        let input = signex_widgets::text_input(placeholder, text)
-            .id(crate::app::contracts::TEXT_EDIT_INPUT_ID.clone())
-            .on_input(|t| Message::TextEdit(TextEditMsg::Changed(t)))
-            .on_submit(Message::TextEdit(TextEditMsg::Submit))
-            .font(crate::fonts::canvas_iced_font(
-                canvas_family.unwrap_or_default(),
-            ))
-            .size(font_px)
-            .padding(crate::kit::inset::tight_line(SP.xs))
-            .width(approx_w)
-            .style(editor_style(tokens));
-        let ringed = container(input)
-            .padding(FOCUS_RING)
-            .style(focus_ring_style(tokens));
-
-        let mut layers = vec![
-            positioned(left, top, ringed.boxed()),
-            positioned(
-                anchor_x - SP.s,
-                anchor_y - SP.s,
-                anchor_cross(crate::styles::ti(tokens.accent)),
-            ),
-        ];
-        if self.ui_state.text_edit_opens <= TEXT_EDIT_HINT_USES {
-            let hint_h = TS.caption * crate::styles::LINE_HEIGHT + 2.0 * SP.xs;
-            let hint_id = hint_message(
-                crate::app::handlers::canvas::next_part_field(engine.document(), edit_state)
-                    .is_some(),
-            );
-            let hint = self.ui_state.i18n.message_plain(hint_id, &[]);
-            let hint_w = signex_types::font::estimate_text_width_px(&hint, TS.caption, None)
-                + 2.0 * SP.m
-                + 2.0;
-            layers.push(positioned(
-                hint_left(left, hint_w, bounds),
-                top - hint_h - SP.xs,
-                key_hint(hint_id, tokens, &self.ui_state.i18n),
-            ));
-        }
-        Some(iced::widget::Stack::with_children(layers).boxed())
+        text_edit_overlay(self, window_id)
     }
+}
+
+fn text_edit_overlay(app: &Signex, window_id: iced::window::Id) -> Option<Element<'_, Message>> {
+    let document = &app.document_state;
+    let document_view = &app.document_view;
+    let interaction = &app.interaction_state;
+    let engine = document.engine_for_window(window_id, &app.ui_state)?;
+    let edit_state = interaction.editing_text.as_ref()?;
+    // Only the window showing the edited sheet paints the editor.
+    let shown = document.sheet_path_for_window(window_id, &app.ui_state)?;
+    if edit_state.sheet.as_ref() != Some(shown) {
+        return None;
+    }
+    let undocked = (app.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+    let bounds = app.canvas_bounds_in(undocked);
+    let text = edit_state.text.clone();
+    let placeholder: signex_widgets::Label<'static> =
+        match crate::app::handlers::canvas::editor_placeholder(edit_state.kind) {
+            Some(id) => app.ui_state.i18n.message(id, &[]).into(),
+            None => signex_i18n::UserText::new(String::new()).into(),
+        };
+    // Object world position -> window position through the live camera
+    // and the canvas rectangle: this is the text's justification anchor.
+    let camera = interaction.canvas_for_window(window_id).live_camera();
+    let (anchor_x, anchor_y) =
+        canvas_region::world_to_window((edit_state.world_x, edit_state.world_y), camera, bounds);
+    // Font size in pixels matches the rendered label (10 pt ≈ 1.8 mm).
+    let font_px = (camera.2 * 1.8).clamp(10.0, 64.0);
+    // The editor draws and measures in the face the text itself draws in,
+    // and its width is estimated in that face to keep the input snug, with
+    // two characters of room to type into.
+    let family = edited_family(engine.document(), edit_state);
+    let canvas_family = family.as_deref();
+    // An empty editor shows its placeholder, so it is sized for that.
+    let shown = if edit_state.text.is_empty() {
+        crate::app::handlers::canvas::editor_placeholder(edit_state.kind)
+            .map_or(String::new(), |id| app.ui_state.i18n.message_plain(id, &[]))
+    } else {
+        edit_state.text.clone()
+    };
+    let approx_w = editor_width(
+        signex_types::font::estimate_text_width_px(&shown, font_px, canvas_family),
+        font_px,
+    );
+    let justify = drawn_justify(engine.document(), edit_state);
+    let left = editor_left(anchor_x - SP.xs, approx_w, justify) - FOCUS_RING;
+    // Sit the input's baseline on the label text.
+    let top = anchor_y - font_px - SP.xs - FOCUS_RING;
+
+    let tokens = &document_view.panel_ctx.tokens;
+    let input = signex_widgets::text_input(placeholder, text)
+        .id(crate::app::contracts::TEXT_EDIT_INPUT_ID.clone())
+        .on_input(|t| Message::TextEdit(TextEditMsg::Changed(t)))
+        .on_submit(Message::TextEdit(TextEditMsg::Submit))
+        .font(crate::fonts::canvas_iced_font(
+            canvas_family.unwrap_or_default(),
+        ))
+        .size(font_px)
+        .padding(crate::kit::inset::tight_line(SP.xs))
+        .width(approx_w)
+        .style(editor_style(tokens));
+    let ringed = container(input)
+        .padding(FOCUS_RING)
+        .style(focus_ring_style(tokens));
+
+    let mut layers = vec![
+        positioned(left, top, ringed.boxed()),
+        positioned(
+            anchor_x - SP.s,
+            anchor_y - SP.s,
+            anchor_cross(crate::styles::ti(tokens.accent)),
+        ),
+    ];
+    if app.ui_state.text_edit_opens <= TEXT_EDIT_HINT_USES {
+        let hint_h = TS.caption * crate::styles::LINE_HEIGHT + 2.0 * SP.xs;
+        let hint_id = hint_message(
+            crate::app::handlers::canvas::next_part_field(engine.document(), edit_state).is_some(),
+        );
+        let hint = app.ui_state.i18n.message_plain(hint_id, &[]);
+        let hint_w =
+            signex_types::font::estimate_text_width_px(&hint, TS.caption, None) + 2.0 * SP.m + 2.0;
+        layers.push(positioned(
+            hint_left(left, hint_w, bounds),
+            top - hint_h - SP.xs,
+            key_hint(hint_id, tokens, &app.ui_state.i18n),
+        ));
+    }
+    Some(iced::widget::Stack::with_children(layers).boxed())
 }
 
 /// The face the text being edited draws in: its own family, else the sheet's,

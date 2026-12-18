@@ -38,7 +38,7 @@ mod waiver;
 
 use uuid::Uuid;
 
-use pcb_geom::{GeomError, ItemRef, PointNm, Rejected};
+use pcb_geom::{FailedFill, GeomError, ItemRef, PointNm, Rejected};
 use signex_types::violation::Severity;
 
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
@@ -172,6 +172,9 @@ pub struct DrcReport {
     /// Why the board-edge clearance was not checked: an outline point that
     /// did not convert (#3764). `None` when it was checked or not asked for.
     pub edge_unchecked: Option<GeomError>,
+    /// Pours whose fill could not be computed (#4013), in board order: their
+    /// copper was not checked. A shelved or unfilled pour is not one.
+    pub failed_fills: Vec<FailedFill>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -193,6 +196,14 @@ impl DrcReport {
             && self.skipped_keepouts.is_empty()
             && self.skipped_drawings.is_empty()
             && self.edge_unchecked.is_none()
+            && self.failed_fills.is_empty()
+    }
+
+    /// The items the run could not check, as the DRC panel and the summary
+    /// line count them: unconverted items, footprint copper drawings left
+    /// out (#2912) and pours whose fill could not be computed (#4013).
+    pub fn items_not_checked(&self) -> usize {
+        self.skipped.len() + self.skipped_drawings.len() + self.failed_fills.len()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
@@ -215,6 +226,8 @@ mod drawn_copper_tests;
 mod edge_clearance_tests;
 #[cfg(test)]
 mod explain_tests;
+#[cfg(test)]
+mod failed_fills_tests;
 #[cfg(test)]
 mod findings_tests;
 #[cfg(test)]

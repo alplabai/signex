@@ -139,15 +139,17 @@ mod world;
 
 pub use annotation::{Annotation, AnnotationKind, Status};
 pub use badge::{
-    Badge, BadgeTarget, BadgeTone, BlockMention, BlockName, KindFlag, badge_of, badges, worst_tone,
+    Badge, BadgeTarget, BadgeTone, BlockMention, BlockName, BlockResult, KindFlag, badge_of,
+    badges, worst_tone,
 };
 pub use card::{
     CONTEXT_ACTIONS, CardAction, CardFacts, ReferenceCard, last_measurement, reference_card,
 };
 pub use card_spot::{Area, card_spot};
 pub use compile::{
-    Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity, PDF_CREATOR,
-    PageImage, PageInfo, compile, compile_with_inputs, compile_with_inputs_watched,
+    Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity,
+    PANICKED_NOTEBOOK, PDF_CREATOR, PageImage, PageInfo, compile, compile_with_inputs,
+    compile_with_inputs_watched,
 };
 pub use completion::{
     BlockCompletion, BlockCompletionKind, COMPLETION_MIN_PREFIX, block_completions,
@@ -178,7 +180,8 @@ pub use links::{
 };
 pub use location::{is_notebook_file, notebook_path};
 pub use outline::{
-    BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline, outline_of_text,
+    AttachmentEntry, BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline,
+    outline_of_text,
 };
 pub use overdue::{CompileThreadEnd, OverdueCompile, ThreadEnded};
 pub use page_flow::step_reference;

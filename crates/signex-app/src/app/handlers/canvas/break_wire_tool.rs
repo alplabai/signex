@@ -13,28 +13,32 @@ impl Signex {
     /// a wire's end, cuts nothing and says so in the Messages panel. The tool
     /// stays armed for the next cut.
     pub(super) fn break_wire_click(&mut self, world_x: f64, world_y: f64) {
-        let at = Point::new(world_x, world_y);
-        let Some(engine) = self.document_state.active_engine() else {
-            return;
-        };
-        let Some(wire) = engine.wire_to_break_at(at) else {
-            crate::diagnostics::log_info(
-                "Break Wire: click on a wire, away from its ends, to split it there",
-            );
-            return;
-        };
-        // A locked wire is refused with its own notice by the gateway. The
-        // engine paints the new half like the wire it was cut from.
-        self.apply_engine_command(
-            signex_engine::Command::BreakWire {
-                wire,
-                at,
-                new_wire: app_ids().next_id(),
-            },
-            true,
-            true,
-        );
+        break_wire_click(self, world_x, world_y)
     }
+}
+
+fn break_wire_click(app: &mut Signex, world_x: f64, world_y: f64) {
+    let at = Point::new(world_x, world_y);
+    let Some(engine) = app.document_state.active_engine() else {
+        return;
+    };
+    let Some(wire) = engine.wire_to_break_at(at) else {
+        crate::diagnostics::log_info(
+            "Break Wire: click on a wire, away from its ends, to split it there",
+        );
+        return;
+    };
+    // A locked wire is refused with its own notice by the gateway. The
+    // engine paints the new half like the wire it was cut from.
+    app.apply_engine_command(
+        signex_engine::Command::BreakWire {
+            wire,
+            at,
+            new_wire: app_ids().next_id(),
+        },
+        true,
+        true,
+    );
 }
 
 #[cfg(test)]

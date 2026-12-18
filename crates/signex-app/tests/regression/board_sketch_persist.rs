@@ -229,6 +229,35 @@ fn the_quit_prompt_save_all_applies_a_later_sketch() {
     );
 }
 
+/// A sketch change behind the quit prompt to the board it already lists:
+/// Discard All asks again, and with no edit since, the next one exits
+/// (#3996).
+#[test]
+fn the_quit_prompt_discard_all_asks_again_for_a_later_sketch() {
+    let mut f = open_board();
+    sketch_an_outline(&mut f);
+    send(&mut f, Message::Window(WindowMsg::CloseMainWindow));
+    let confirm = f.app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the quit prompt opens");
+    assert!(confirm.dirty_paths.contains(&f.path), "it lists the board");
+    rectangle(&mut f, (50.0, 0.0), (60.0, 10.0));
+    let discard_all =
+        || Message::Project(ProjectMsg::AppQuitConfirm(ProjectCloseChoice::DiscardAll));
+
+    send(&mut f, discard_all());
+    let confirm = f.app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("Discard All asks again for the later sketch");
+    assert!(confirm.dirty_paths.contains(&f.path), "it lists the board");
+    assert!(f.app.ui_state.quit_confirm_refreshed);
+    assert!(in_sketch(&f), "the later sketch is kept");
+
+    send(&mut f, discard_all());
+    assert!(
+        f.app.ui_state.app_quit_confirm.is_none(),
+        "no edit since: Discard All does not ask a second time"
+    );
+}
+
 #[test]
 fn a_refused_bake_holds_save_save_all_quit_close_and_undock() {
     let mut f = open_board();

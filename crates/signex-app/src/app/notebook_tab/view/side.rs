@@ -1,23 +1,28 @@
 //! The side panel (mockup row 195): Outline (numbered sections, figures and
-//! tables, annotation blocks), Pages (a thumbnail per page of the last good
-//! compile) or References (each part, pin and net the notebook names). A
+//! tables, annotation blocks, attachments), Pages (a thumbnail per page of
+//! the last good compile) or References (each part, pin and net the
+//! notebook names). A
 //! row of the notebook file moves the cursor to it, and shows the page it
 //! prints on; a page shows it in the preview. Also the strip the panel
 //! folds to on a narrow tab.
 
 use iced::widget::{Column, column, container, image, row, scrollable};
 use iced::{Alignment, Element, Length, Widget as _};
-use signex_i18n::{MessageId, ids, t};
-use signex_notebook::{FigureKind, Reference, ReferenceReport, SourceAt};
-use signex_widgets::{button, segmented, text};
+use signex_i18n::{Localized, MessageId, ids, t};
+use signex_notebook::attachment::ATTACHMENTS_DIR;
+use signex_notebook::{
+    AttachmentEntry, FigureKind, NOTEBOOK_DIR, Reference, ReferenceReport, SourceAt,
+};
+use signex_widgets::{button, rich_text, segmented, span, text};
 
 use super::editor::mono;
 use super::{Look, SP, TS, user};
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, SidePanel};
+use crate::kit::tab_faces::rule_above;
 use crate::panels::graphite::hint_tooltip;
-use crate::styles::ti;
 use crate::styles::tokens::resolve;
+use crate::styles::{HAIRLINE, ti};
 
 /// A thumbnail's width, in body-text ems.
 const THUMB_EMS: f32 = 7.0;
@@ -42,7 +47,7 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
         SidePanel::Pages => pages(look, tab),
         SidePanel::References => references(look, tab),
     };
-    column![
+    let panel = column![
         switch,
         // In its own gutter: the Outline's page column stays clear of the
         // scrollbar (#3388).
@@ -56,8 +61,49 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, Note
     ]
     .spacing(SP.s)
     .padding(SP.s)
-    .height(Length::Fill)
-    .boxed()
+    .height(Length::Fill);
+    let has_attachments = tab
+        .text
+        .as_ref()
+        .is_some_and(|typed| !typed.outline.attachments.is_empty());
+    if tab.panel == SidePanel::Outline && has_attachments {
+        // Outside the padding, so its rule spans the whole panel.
+        column![panel, attachments_foot(look)]
+            .height(Length::Fill)
+            .boxed()
+    } else {
+        panel.boxed()
+    }
+}
+
+/// The Outline's foot under the attachments, "Files in
+/// notebook/attachments/" with the folder in mono, on a rule across the
+/// panel (mockup row 199, `nbk-sfoot`). Plain text: the mockup draws no
+/// action on it.
+fn attachments_foot<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
+    let folder = format!("{NOTEBOOK_DIR}/{ATTACHMENTS_DIR}/");
+    let words = t!(
+        look.i18n,
+        ids::NOTEBOOK_TAB_OUTLINE_ATTACHMENTS_FOLDER,
+        "folder" => folder.as_str()
+    );
+    let r = resolve(look.tokens);
+    let spans = match words.split_around(&folder) {
+        Some((head, path, tail)) => vec![
+            span::<()>(head).color(r.ink4),
+            span::<()>(path).font(mono()).color(r.ink4),
+            span::<()>(tail).color(r.ink4),
+        ],
+        // A translation that leaves the folder out shows as plain words.
+        None => vec![span::<()>(words).color(r.ink4)],
+    };
+    let line = rich_text::<(), NotebookMsg, iced::Theme>(spans).size(TS.caption);
+    // The mockup's 7 px by 12 px, on the spacing scale.
+    container(line)
+        .padding([SP.m, SP.l])
+        .width(Length::Fill)
+        .style(rule_above(None, HAIRLINE, r.line_soft))
+        .boxed()
 }
 
 pub(super) fn panel_label(panel: SidePanel) -> MessageId {
@@ -73,7 +119,7 @@ fn outline<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg>
         return Column::<Element<'a, NotebookMsg>>::new().boxed();
     };
     let outline = &typed.outline;
-    if outline.sections.is_empty() && outline.figures.is_empty() && outline.blocks.is_empty() {
+    if outline.is_empty() {
         return quiet(look, ids::NOTEBOOK_TAB_OUTLINE_EMPTY);
     }
     let mut list: Column<Element<'a, NotebookMsg>> = column![].spacing(SP.xs);
@@ -131,6 +177,42 @@ fn outline<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg>
             .spacing(SP.s);
             list = list.push(at_row(look, tab, face.boxed(), &block.at));
         }
+    }
+    if !outline.attachments.is_empty() {
+        list = list.push(attachments(look, tab, &outline.attachments));
+    }
+    list.boxed()
+}
+
+/// "Attachments · 2", then each `#attachment` figure by its number and
+/// caption (its file when it has none) with its page (mockup row 199).
+fn attachments<'a>(
+    look: Look<'a>,
+    tab: &'a NotebookTab,
+    attachments: &'a [AttachmentEntry],
+) -> Element<'a, NotebookMsg> {
+    let heading = t!(
+        look.i18n,
+        ids::NOTEBOOK_TAB_OUTLINE_ATTACHMENTS,
+        "count" => attachments.len()
+    );
+    let mut list: Column<Element<'a, NotebookMsg>> =
+        column![group_line(look, heading)].spacing(SP.xs);
+    for attachment in attachments {
+        let caption = if attachment.caption.is_empty() {
+            attachment.file.as_str()
+        } else {
+            attachment.caption.as_str()
+        };
+        let label = t!(
+            look.i18n,
+            ids::NOTEBOOK_TAB_FIGURE_ROW,
+            "kind" => "figure",
+            "number" => attachment.number,
+            "caption" => caption
+        );
+        let face = text(label).size(TS.dense).boxed();
+        list = list.push(at_row(look, tab, face, &attachment.at));
     }
     list.boxed()
 }
@@ -261,7 +343,11 @@ pub(super) fn kind_label(reference: &Reference) -> MessageId {
 }
 
 fn group<'a>(look: Look<'a>, label: MessageId) -> Element<'a, NotebookMsg> {
-    text(look.t(label))
+    group_line(look, look.t(label))
+}
+
+fn group_line<'a>(look: Look<'a>, line: Localized) -> Element<'a, NotebookMsg> {
+    text(line)
         .size(TS.section)
         .color(resolve(look.tokens).ink3)
         .boxed()

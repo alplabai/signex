@@ -22,48 +22,19 @@ impl Signex {
     /// Whether `page` is open, under its own spelling or the one its tab
     /// holds.
     fn is_parameter_page_open(&self, page: &Path) -> bool {
-        let engines = &self.document_state.engines;
-        engines.contains_key(page)
-            || self
-                .held_spelling(page)
-                .is_some_and(|held| engines.contains_key(&held))
+        is_parameter_page_open(self, page)
     }
 
     /// The pages of the active sheet's project no open document holds.
     pub(crate) fn closed_project_pages(&self) -> Vec<PathBuf> {
-        #[cfg(test)]
-        CLOSED_PAGE_SCANS.with(|scans| scans.set(scans.get() + 1));
-        let docs = &self.document_state;
-        let Some(active) = docs.active_path.as_deref() else {
-            return Vec::new();
-        };
-        crate::app::project_sheets::project_pages(docs.document_project(active))
-            .into_iter()
-            .filter(|page| !self.is_parameter_page_open(page))
-            .collect()
+        closed_project_pages(self)
     }
 
     /// Read the closed sheets of the active sheet's project on a worker, for
     /// All sheets. An older read still on its way is dropped when this one
     /// starts.
     pub(crate) fn read_closed_parameter_sheets(&mut self) -> Task<Message> {
-        let pages = self.closed_project_pages();
-        let closed = &mut self.ui_state.parameter_table.closed;
-        closed.generation += 1;
-        closed.sheets = Arc::default();
-        closed.pages = pages.clone();
-        closed.reading = !pages.is_empty();
-        if pages.is_empty() {
-            return Task::none();
-        }
-        let generation = closed.generation;
-        Task::perform(read_on_worker(pages, read_sheets), move |read| {
-            Message::ParameterManager(ParameterManagerMsg::ClosedSheetsRead {
-                generation,
-                sheets: Arc::new(read.sheets),
-                unread: read.unread,
-            })
-        })
+        read_closed_parameter_sheets(self)
     }
 
     /// With All sheets shown, keep the closed copies in step with the tabs
@@ -71,28 +42,7 @@ impl Signex {
     /// sheet that closed, or another project (or none) in the main window,
     /// reads the closed sheets again, since the disk may hold a newer save.
     pub(crate) fn sync_closed_parameter_sheets(&mut self) -> Task<Message> {
-        let table = &self.ui_state.parameter_table;
-        if !self.ui_state.parameter_manager_open || table.scope != ParameterScope::AllSheets {
-            return Task::none();
-        }
-        let pages = self.closed_project_pages();
-        let held = &table.closed.pages;
-        if pages == *held {
-            return Task::none();
-        }
-        // No closed page left (all open, or no project): this also ends a
-        // read still on its way.
-        if pages.is_empty() || !pages.iter().all(|page| held.contains(page)) {
-            return self.read_closed_parameter_sheets();
-        }
-        let closed = &mut self.ui_state.parameter_table.closed;
-        let kept: Vec<_> = (closed.sheets.iter())
-            .filter(|(path, _)| pages.contains(path))
-            .cloned()
-            .collect();
-        closed.sheets = Arc::new(kept);
-        closed.pages = pages;
-        Task::none()
+        sync_closed_parameter_sheets(self)
     }
 
     /// Keep a finished read of the closed sheets, unless a newer read
@@ -104,37 +54,20 @@ impl Signex {
         sheets: crate::app::state::ClosedSheetCopies,
         unread: Vec<(PathBuf, String)>,
     ) {
-        let table = &mut self.ui_state.parameter_table;
-        if table.closed.generation != generation || table.scope != ParameterScope::AllSheets {
-            return;
-        }
-        table.closed.reading = false;
-        table.closed.sheets = sheets;
-        for (path, reason) in unread {
-            let line = t!(
-                self.ui_state.i18n,
-                ids::DIALOG_PARAMETER_MANAGER_CLOSED_UNREAD,
-                "sheet" => crate::app::view::parameter_manager::sheet_file_name(&path),
-                "reason" => reason
-            );
-            crate::diagnostics::log_warning(line.into_string());
-        }
+        handle_closed_parameter_sheets_read(self, generation, sheets, unread)
     }
 
     /// With All sheets, the closed pages of the active sheet's project; none
     /// with Active sheet. A reader or a view build takes them once and
     /// hands them on (#3736).
     pub(crate) fn shown_closed_pages(&self) -> Vec<PathBuf> {
-        if self.ui_state.parameter_table.scope != ParameterScope::AllSheets {
-            return Vec::new();
-        }
-        self.closed_project_pages()
+        shown_closed_pages(self)
     }
 
     /// The closed sheets read for All sheets that are still closed pages of
     /// the active sheet's project, by path.
     pub(crate) fn listed_closed_sheets(&self) -> Vec<(&Path, &SchematicSheet)> {
-        self.listed_closed_sheets_among(&self.shown_closed_pages())
+        listed_closed_sheets(self)
     }
 
     /// [`Self::listed_closed_sheets`] among `pages`, the
@@ -143,16 +76,7 @@ impl Signex {
         &self,
         pages: &[PathBuf],
     ) -> Vec<(&Path, &SchematicSheet)> {
-        let table = &self.ui_state.parameter_table;
-        if table.scope != ParameterScope::AllSheets {
-            return Vec::new();
-        }
-        let mut listed: Vec<(&Path, &SchematicSheet)> = (table.closed.sheets.iter())
-            .filter(|(path, _)| pages.contains(path))
-            .map(|(path, sheet)| (path.as_path(), sheet))
-            .collect();
-        listed.sort_by(|a, b| a.0.cmp(b.0));
-        listed
+        listed_closed_sheets_among(self, pages)
     }
 
     /// The scope notes for the closed pages as they are now.
@@ -168,32 +92,13 @@ impl Signex {
         &self,
         pages: &[PathBuf],
     ) -> Vec<signex_i18n::Localized> {
-        let i18n = &self.ui_state.i18n;
-        let mut notes = Vec::new();
-        if self.ui_state.parameter_table.scope != ParameterScope::AllSheets {
-            return notes;
-        }
-        if self.ui_state.parameter_table.closed.reading {
-            notes.push(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_READING));
-            return notes;
-        }
-        let listed = self.listed_closed_sheets_among(pages);
-        if !listed.is_empty() {
-            notes.push(
-                t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_LISTED, "count" => listed.len()),
-            );
-        }
-        let unlisted = unlisted_closed_pages(pages, &listed);
-        if unlisted > 0 {
-            notes.push(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_SHEETS, "count" => unlisted));
-        }
-        notes
+        parameter_scope_notes_in(self, pages)
     }
 
     /// Open the closed sheet a pressed cell is on, so its cells can be
     /// edited. Nothing is written.
     pub(crate) fn open_closed_parameter_sheet(&mut self, sheet: PathBuf) -> Task<Message> {
-        self.open_sheet(sheet, SheetOpen::plain())
+        open_closed_parameter_sheet(self, sheet)
     }
 
     /// The closed sheets among `changed` (sheets an edit across sheets would
@@ -203,23 +108,171 @@ impl Signex {
         &self,
         changed: impl IntoIterator<Item = &'p PathBuf>,
     ) -> bool {
-        let closed: Vec<String> = changed
-            .into_iter()
-            .filter(|path| !self.is_parameter_page_open(path))
-            .map(|path| crate::app::view::parameter_manager::sheet_file_name(path))
-            .collect();
-        if closed.is_empty() {
-            return false;
-        }
+        refuse_closed_parameter_sheets(self, changed)
+    }
+}
+
+fn is_parameter_page_open(app: &Signex, page: &Path) -> bool {
+    let engines = &app.document_state.engines;
+    engines.contains_key(page)
+        || app
+            .held_spelling(page)
+            .is_some_and(|held| engines.contains_key(&held))
+}
+
+fn closed_project_pages(app: &Signex) -> Vec<PathBuf> {
+    #[cfg(test)]
+    CLOSED_PAGE_SCANS.with(|scans| scans.set(scans.get() + 1));
+    let docs = &app.document_state;
+    let Some(active) = docs.active_path.as_deref() else {
+        return Vec::new();
+    };
+    crate::app::project_sheets::project_pages(docs.document_project(active))
+        .into_iter()
+        .filter(|page| !app.is_parameter_page_open(page))
+        .collect()
+}
+
+fn read_closed_parameter_sheets(app: &mut Signex) -> Task<Message> {
+    let pages = app.closed_project_pages();
+    let closed = &mut app.ui_state.parameter_table.closed;
+    closed.generation += 1;
+    closed.sheets = Arc::default();
+    closed.pages = pages.clone();
+    closed.reading = !pages.is_empty();
+    if pages.is_empty() {
+        return Task::none();
+    }
+    let generation = closed.generation;
+    Task::perform(read_on_worker(pages, read_sheets), move |read| {
+        Message::ParameterManager(ParameterManagerMsg::ClosedSheetsRead {
+            generation,
+            sheets: Arc::new(read.sheets),
+            unread: read.unread,
+        })
+    })
+}
+
+fn sync_closed_parameter_sheets(app: &mut Signex) -> Task<Message> {
+    let table = &app.ui_state.parameter_table;
+    if !app.ui_state.parameter_manager_open || table.scope != ParameterScope::AllSheets {
+        return Task::none();
+    }
+    let pages = app.closed_project_pages();
+    let held = &table.closed.pages;
+    if pages == *held {
+        return Task::none();
+    }
+    // No closed page left (all open, or no project): this also ends a
+    // read still on its way.
+    if pages.is_empty() || !pages.iter().all(|page| held.contains(page)) {
+        return app.read_closed_parameter_sheets();
+    }
+    let closed = &mut app.ui_state.parameter_table.closed;
+    let kept: Vec<_> = (closed.sheets.iter())
+        .filter(|(path, _)| pages.contains(path))
+        .cloned()
+        .collect();
+    closed.sheets = Arc::new(kept);
+    closed.pages = pages;
+    Task::none()
+}
+
+fn handle_closed_parameter_sheets_read(
+    app: &mut Signex,
+    generation: u64,
+    sheets: crate::app::state::ClosedSheetCopies,
+    unread: Vec<(PathBuf, String)>,
+) {
+    let table = &mut app.ui_state.parameter_table;
+    if table.closed.generation != generation || table.scope != ParameterScope::AllSheets {
+        return;
+    }
+    table.closed.reading = false;
+    table.closed.sheets = sheets;
+    for (path, reason) in unread {
         let line = t!(
-            self.ui_state.i18n,
-            ids::DIALOG_PARAMETER_MANAGER_REFUSED_CLOSED,
-            "count" => closed.len(),
-            "sheets" => closed.join(", ")
+            app.ui_state.i18n,
+            ids::DIALOG_PARAMETER_MANAGER_CLOSED_UNREAD,
+            "sheet" => crate::app::view::parameter_manager::sheet_file_name(&path),
+            "reason" => reason
         );
         crate::diagnostics::log_warning(line.into_string());
-        true
     }
+}
+
+fn shown_closed_pages(app: &Signex) -> Vec<PathBuf> {
+    if app.ui_state.parameter_table.scope != ParameterScope::AllSheets {
+        return Vec::new();
+    }
+    app.closed_project_pages()
+}
+
+fn listed_closed_sheets(app: &Signex) -> Vec<(&Path, &SchematicSheet)> {
+    app.listed_closed_sheets_among(&app.shown_closed_pages())
+}
+
+fn listed_closed_sheets_among<'app>(
+    app: &'app Signex,
+    pages: &[PathBuf],
+) -> Vec<(&'app Path, &'app SchematicSheet)> {
+    let table = &app.ui_state.parameter_table;
+    if table.scope != ParameterScope::AllSheets {
+        return Vec::new();
+    }
+    let mut listed: Vec<(&Path, &SchematicSheet)> = (table.closed.sheets.iter())
+        .filter(|(path, _)| pages.contains(path))
+        .map(|(path, sheet)| (path.as_path(), sheet))
+        .collect();
+    listed.sort_by(|a, b| a.0.cmp(b.0));
+    listed
+}
+
+fn parameter_scope_notes_in(app: &Signex, pages: &[PathBuf]) -> Vec<signex_i18n::Localized> {
+    let i18n = &app.ui_state.i18n;
+    let mut notes = Vec::new();
+    if app.ui_state.parameter_table.scope != ParameterScope::AllSheets {
+        return notes;
+    }
+    if app.ui_state.parameter_table.closed.reading {
+        notes.push(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_READING));
+        return notes;
+    }
+    let listed = app.listed_closed_sheets_among(pages);
+    if !listed.is_empty() {
+        notes.push(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_LISTED, "count" => listed.len()));
+    }
+    let unlisted = unlisted_closed_pages(pages, &listed);
+    if unlisted > 0 {
+        notes.push(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLOSED_SHEETS, "count" => unlisted));
+    }
+    notes
+}
+
+fn open_closed_parameter_sheet(app: &mut Signex, sheet: PathBuf) -> Task<Message> {
+    app.open_sheet(sheet, SheetOpen::plain())
+}
+
+fn refuse_closed_parameter_sheets<'p>(
+    app: &Signex,
+    changed: impl IntoIterator<Item = &'p PathBuf>,
+) -> bool {
+    let closed: Vec<String> = changed
+        .into_iter()
+        .filter(|path| !app.is_parameter_page_open(path))
+        .map(|path| crate::app::view::parameter_manager::sheet_file_name(path))
+        .collect();
+    if closed.is_empty() {
+        return false;
+    }
+    let line = t!(
+        app.ui_state.i18n,
+        ids::DIALOG_PARAMETER_MANAGER_REFUSED_CLOSED,
+        "count" => closed.len(),
+        "sheets" => closed.join(", ")
+    );
+    crate::diagnostics::log_warning(line.into_string());
+    true
 }
 
 #[cfg(test)]

@@ -92,6 +92,13 @@ impl Signex {
                 Task::none()
             }
             M::CloseAnswered { project_id, answer } => self.answer_report_close(project_id, answer),
+            M::ExportPdfPressed { project_id } => self.ask_report_pdf_path(project_id),
+            M::ExportPdfPathChosen {
+                project_id,
+                path,
+                notebook,
+            } => self.build_report_pdf(project_id, path, notebook),
+            M::ExportPdfBuilt { path, result } => self.write_report_pdf(path, result),
         }
     }
 

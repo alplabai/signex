@@ -224,4 +224,9 @@ define_ids! {
     NOTEBOOK_REPORT_CLOSE_SAVE = "notebook-tab-report-close-save";
     NOTEBOOK_REPORT_CLOSE_DISCARD = "notebook-tab-report-close-discard";
     NOTEBOOK_REPORT_CLOSE_CANCEL = "notebook-tab-report-close-cancel";
+    NOTEBOOK_TAB_OUTLINE_ATTACHMENTS = "notebook-tab-outline-attachments";
+    NOTEBOOK_TAB_OUTLINE_ATTACHMENTS_FOLDER = "notebook-tab-outline-attachments-folder";
+    NOTEBOOK_REPORT_EXPORT_PDF_TIP = "notebook-tab-report-export-pdf-tip";
+    NOTEBOOK_REPORT_EXPORT_FAILED = "notebook-tab-report-export-failed";
+    NOTEBOOK_REPORT_EXPORT_PROJECT_CLOSED = "notebook-tab-report-export-project-closed";
 }

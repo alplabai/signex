@@ -73,91 +73,103 @@ impl Signex {
         location: PathBuf,
         check: TargetCheck,
     ) -> Task<Message> {
-        let Some(d) = self.library.import_dialog.as_deref_mut() else {
-            return Task::none();
-        };
-        d.checking_target = false;
-        let mode = d.pending_run.take();
-        // A check the user has moved on from (an edit, Back) starts nothing.
-        let from = match mode {
-            Some(RunMode::Preview) => Step::Source,
-            _ => Step::Preview,
-        };
-        if location != d.location_path() || d.step != from {
-            return Task::none();
-        }
-        let Some(mode) = mode else {
-            return Task::none();
-        };
-        // Import of a staged preview (#3171): a folder that is no longer
-        // free keeps the dialog on step 2 with the preview, for another try.
-        if mode == RunMode::Import && d.staged.is_some() {
-            let problem = match check {
-                TargetCheck::Free => return self.start_dialog_run(mode),
-                TargetCheck::Refused(problem) => problem,
-                TargetCheck::Imported { .. } => ImportError::TargetChanged {
-                    path: location.clone(),
-                }
-                .to_translatable(),
-            };
-            d.move_problem = Some(problem);
-            return Task::none();
-        }
-        match check {
-            TargetCheck::Refused(problem) => {
-                d.update_offer = None;
-                self.send_import_back(problem);
-                Task::none()
-            }
-            TargetCheck::Free => {
-                // An update taken over a folder that has gone meanwhile is
-                // a new import.
-                d.update_offer = None;
-                self.start_dialog_run(mode)
-            }
-            TargetCheck::Imported { local_commits } => {
-                let accepted = d.update_offer.is_some_and(|offer| offer.accepted);
-                d.update_offer = Some(UpdateOffer {
-                    local_commits,
-                    accepted,
-                });
-                if !accepted {
-                    d.step = Step::Source;
-                    d.preview = None;
-                    return Task::none();
-                }
-                if let Some(what) = self.unsaved_in_library(&location) {
-                    self.send_import_back(ImportError::UnsavedInApp { what }.to_translatable());
-                    return Task::none();
-                }
-                let run = match mode {
-                    RunMode::Preview => RunMode::Preview,
-                    RunMode::Import | RunMode::Update | RunMode::Stage => RunMode::Update,
-                };
-                self.start_dialog_run(run)
-            }
-        }
+        import_target_checked(self, location, check)
     }
 
     /// Back to step 1 with why the folder cannot take the library.
     fn send_import_back(&mut self, problem: Translatable) {
-        self.with_import_dialog(|d| {
-            d.target_problem = Some(problem);
-            d.step = Step::Source;
-            d.preview = None;
-        });
+        send_import_back(self, problem)
     }
 
     /// Update this library: the offer is taken and Next runs at once.
     pub(super) fn import_update_accepted(&mut self) -> Task<Message> {
-        let offered = self.library.import_dialog.as_deref_mut().and_then(|d| {
-            let offer = d.update_offer.as_mut()?;
-            offer.accepted = true;
-            Some(())
-        });
-        if offered.is_none() {
-            return Task::none();
-        }
-        self.check_import_target(Step::Source, RunMode::Preview)
+        import_update_accepted(self)
     }
+}
+
+fn import_target_checked(app: &mut Signex, location: PathBuf, check: TargetCheck) -> Task<Message> {
+    let Some(d) = app.library.import_dialog.as_deref_mut() else {
+        return Task::none();
+    };
+    d.checking_target = false;
+    let mode = d.pending_run.take();
+    // A check the user has moved on from (an edit, Back) starts nothing.
+    let from = match mode {
+        Some(RunMode::Preview) => Step::Source,
+        _ => Step::Preview,
+    };
+    if location != d.location_path() || d.step != from {
+        return Task::none();
+    }
+    let Some(mode) = mode else {
+        return Task::none();
+    };
+    // Import of a staged preview (#3171): a folder that is no longer
+    // free keeps the dialog on step 2 with the preview, for another try.
+    if mode == RunMode::Import && d.staged.is_some() {
+        let problem = match check {
+            TargetCheck::Free => return app.start_dialog_run(mode),
+            TargetCheck::Refused(problem) => problem,
+            TargetCheck::Imported { .. } => ImportError::TargetChanged {
+                path: location.clone(),
+            }
+            .to_translatable(),
+        };
+        d.move_problem = Some(problem);
+        return Task::none();
+    }
+    match check {
+        TargetCheck::Refused(problem) => {
+            d.update_offer = None;
+            app.send_import_back(problem);
+            Task::none()
+        }
+        TargetCheck::Free => {
+            // An update taken over a folder that has gone meanwhile is
+            // a new import.
+            d.update_offer = None;
+            app.start_dialog_run(mode)
+        }
+        TargetCheck::Imported { local_commits } => {
+            let accepted = d.update_offer.is_some_and(|offer| offer.accepted);
+            d.update_offer = Some(UpdateOffer {
+                local_commits,
+                accepted,
+            });
+            if !accepted {
+                d.step = Step::Source;
+                d.preview = None;
+                return Task::none();
+            }
+            if let Some(what) = app.unsaved_in_library(&location) {
+                app.send_import_back(ImportError::UnsavedInApp { what }.to_translatable());
+                return Task::none();
+            }
+            let run = match mode {
+                RunMode::Preview => RunMode::Preview,
+                RunMode::Import | RunMode::Update | RunMode::Stage => RunMode::Update,
+            };
+            app.start_dialog_run(run)
+        }
+    }
+}
+
+fn send_import_back(app: &mut Signex, problem: Translatable) {
+    app.with_import_dialog(|d| {
+        d.target_problem = Some(problem);
+        d.step = Step::Source;
+        d.preview = None;
+    });
+}
+
+fn import_update_accepted(app: &mut Signex) -> Task<Message> {
+    let offered = app.library.import_dialog.as_deref_mut().and_then(|d| {
+        let offer = d.update_offer.as_mut()?;
+        offer.accepted = true;
+        Some(())
+    });
+    if offered.is_none() {
+        return Task::none();
+    }
+    app.check_import_target(Step::Source, RunMode::Preview)
 }

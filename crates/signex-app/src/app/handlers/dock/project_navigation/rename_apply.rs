@@ -15,101 +15,30 @@ use crate::app::project_entry_disk::{EntryPatch, repoint_entries};
 
 impl Signex {
     pub(crate) fn handle_file_renamed(&mut self, done: FileRenameDone) -> iced::Task<Message> {
-        let FileRenameDone {
-            request,
-            result,
-            parents,
-            parent_disk,
-        } = done;
-        self.document_state.pending_path_ops.finish(request.id);
-        let patch = match result {
-            Ok(patch) => patch,
-            Err(error) => {
-                self.report_file_rename_failure(&request, &error);
-                return iced::Task::none();
-            }
-        };
-        // The file moved on disk: a background read of it is out of date.
-        self.document_state.note_document_written_behind_engines();
-        match &request.kind {
-            FileRenameKind::Document(plan) => {
-                self.apply_document_rename(&request, plan, parents, &parent_disk, patch)
-            }
-        }
-        if self.dialog_targets(&request.from) {
-            self.ui_state.rename_dialog = None;
-        }
-        self.refresh_panel_ctx();
-        self.autosave_flush_moves()
+        handle_file_renamed(self, done)
     }
 
     /// Does the open rename dialog still name `path`? It may have been closed
     /// or reopened for another file while the worker ran.
     pub(super) fn dialog_targets(&self, path: &std::path::Path) -> bool {
-        self.ui_state
-            .rename_dialog
-            .as_ref()
-            .is_some_and(|d| d.target_path == path)
+        dialog_targets(self, path)
     }
 
     /// The move did not happen: nothing in memory changed. The dialog shows
     /// the reason when it is still open for this file; the Messages panel
     /// always gets it, reason first.
     fn report_file_rename_failure(&mut self, request: &FileRenameRequest, error: &RenameIoError) {
-        let (shown, reason) = match (error, &request.kind) {
-            (RenameIoError::TargetExists, FileRenameKind::Document(_)) => (
-                "A file with that name already exists.".to_string(),
-                "A file with that name already exists".to_string(),
-            ),
-            (RenameIoError::Os(e), _) => {
-                (format!("Rename failed: {e}"), format!("Rename failed: {e}"))
-            }
-            (RenameIoError::ProjectNotPatched { reason, moved_back }, _) => {
-                let shown = match moved_back {
-                    Ok(()) => format!("Rename cancelled: {reason}. Nothing was changed."),
-                    Err(back) => format!(
-                        "Rename failed: {reason}, and the file could not be moved back ({back}). \
-                         It is now at {} while the project still lists {}. Move it back by hand.",
-                        request.to.display(),
-                        request.from.display()
-                    ),
-                };
-                (shown.clone(), shown)
-            }
-        };
-        let name = request
-            .from
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        crate::diagnostics::log_error("Rename failed", &anyhow::anyhow!("{reason} ({name})"));
-        if self.dialog_targets(&request.from) {
-            self.set_rename_error(&shown);
-        } else {
-            // The Rename dialog shows the same text (#2059).
-            self.document_view.error_notice = Some(crate::app::state::ErrorNotice::rename_failed(
-                crate::app::state::untranslated(shown),
-            ));
-        }
+        report_file_rename_failure(self, request, error)
     }
 
     fn owner_index(&self, request: &FileRenameRequest) -> Option<usize> {
-        let id = request.owner?;
-        self.document_state.projects.iter().position(|p| p.id == id)
+        owner_index(self, request)
     }
 
     /// The file moved but its project was closed meanwhile, so the project
     /// record and the parent-sheet references cannot be updated.
     fn warn_project_closed_during_rename(&self, request: &FileRenameRequest) {
-        let name = |p: &std::path::Path| {
-            p.file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-        };
-        crate::diagnostics::log_warning(format!(
-            "Its project was closed while {} was renamed to {}; open documents follow the \
-             new name, but sheets that reference it were not updated.",
-            name(&request.from),
-            name(&request.to)
-        ));
+        warn_project_closed_during_rename(self, request)
     }
 
     fn apply_document_rename(
@@ -214,39 +143,7 @@ impl Signex {
         repointed: bool,
         patch: EntryPatch,
     ) {
-        let leaf = |p: &std::path::Path| {
-            p.file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-        };
-        let (old, new) = (leaf(&request.from), leaf(&request.to));
-        if let EntryPatch::Patched(bytes) = patch {
-            self.document_state
-                .note_project_bytes_on_disk(project_file, bytes.to_vec(), true);
-            let other_edits = self.document_state.is_document_dirty(project_file);
-            crate::diagnostics::log_info(format!(
-                "Renamed {old} to {new}; the saved project file now lists the new name{}.",
-                if other_edits {
-                    " (its other unsaved changes were not written)"
-                } else {
-                    ""
-                }
-            ));
-            self.commit_bytes_to_project_git(
-                project_file,
-                &format!("Rename sheet {old} to {new}"),
-                crate::app::state::CommitBytes { bytes, sequence: 0 },
-            );
-        } else if repointed {
-            self.document_state.mark_document_dirty(project_file);
-            let why = match &patch {
-                EntryPatch::NoProjectFile => "the project has not been saved yet",
-                EntryPatch::Unreadable(_) => "the saved project file could not be read",
-                _ => "the saved project file does not list it",
-            };
-            crate::diagnostics::log_warning(format!(
-                "Save the project to keep the new name of {old} (renamed to {new}); {why}."
-            ));
-        }
+        report_entry_patch(self, request, project_file, repointed, patch)
     }
 
     /// Carry the remembered PDF page setup (and an open preview's source)
@@ -256,12 +153,7 @@ impl Signex {
         old_path: &std::path::Path,
         new_path: &std::path::Path,
     ) {
-        crate::app::state::rekey_page_setup(
-            &mut self.document_view.page_setup_memory,
-            self.document_view.preview.as_mut(),
-            old_path,
-            new_path,
-        );
+        rekey_page_setup(self, old_path, new_path)
     }
 
     /// Point undocked-tab windows at the renamed path so the window keeps
@@ -271,18 +163,170 @@ impl Signex {
         old_path: &std::path::Path,
         new_path: &std::path::Path,
     ) {
-        // A part on the cursor follows its sheet to the new path.
-        if let Some(session) = self.interaction_state.placement.as_mut()
-            && session.target_sheet == old_path
-        {
-            session.target_sheet = new_path.to_path_buf();
+        rekey_undocked_windows(self, old_path, new_path)
+    }
+}
+
+fn handle_file_renamed(app: &mut Signex, done: FileRenameDone) -> iced::Task<Message> {
+    let FileRenameDone {
+        request,
+        result,
+        parents,
+        parent_disk,
+    } = done;
+    app.document_state.pending_path_ops.finish(request.id);
+    let patch = match result {
+        Ok(patch) => patch,
+        Err(error) => {
+            app.report_file_rename_failure(&request, &error);
+            return iced::Task::none();
         }
-        for kind in self.ui_state.windows.values_mut() {
-            if let crate::app::state::WindowKind::UndockedTab { path, .. } = kind
-                && path == old_path
-            {
-                *path = new_path.to_path_buf();
+    };
+    // The file moved on disk: a background read of it is out of date.
+    app.document_state.note_document_written_behind_engines();
+    match &request.kind {
+        FileRenameKind::Document(plan) => {
+            app.apply_document_rename(&request, plan, parents, &parent_disk, patch)
+        }
+    }
+    if app.dialog_targets(&request.from) {
+        app.ui_state.rename_dialog = None;
+    }
+    app.refresh_panel_ctx();
+    app.autosave_flush_moves()
+}
+
+fn dialog_targets(app: &Signex, path: &std::path::Path) -> bool {
+    app.ui_state
+        .rename_dialog
+        .as_ref()
+        .is_some_and(|d| d.target_path == path)
+}
+
+fn report_file_rename_failure(
+    app: &mut Signex,
+    request: &FileRenameRequest,
+    error: &RenameIoError,
+) {
+    let (shown, reason) = match (error, &request.kind) {
+        (RenameIoError::TargetExists, FileRenameKind::Document(_)) => (
+            "A file with that name already exists.".to_string(),
+            "A file with that name already exists".to_string(),
+        ),
+        (RenameIoError::Os(e), _) => (format!("Rename failed: {e}"), format!("Rename failed: {e}")),
+        (RenameIoError::ProjectNotPatched { reason, moved_back }, _) => {
+            let shown = match moved_back {
+                Ok(()) => format!("Rename cancelled: {reason}. Nothing was changed."),
+                Err(back) => format!(
+                    "Rename failed: {reason}, and the file could not be moved back ({back}). \
+                         It is now at {} while the project still lists {}. Move it back by hand.",
+                    request.to.display(),
+                    request.from.display()
+                ),
+            };
+            (shown.clone(), shown)
+        }
+    };
+    let name = request
+        .from
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    crate::diagnostics::log_error("Rename failed", &anyhow::anyhow!("{reason} ({name})"));
+    if app.dialog_targets(&request.from) {
+        app.set_rename_error(&shown);
+    } else {
+        // The Rename dialog shows the same text (#2059).
+        app.document_view.error_notice = Some(crate::app::state::ErrorNotice::rename_failed(
+            crate::app::state::untranslated(shown),
+        ));
+    }
+}
+
+fn owner_index(app: &Signex, request: &FileRenameRequest) -> Option<usize> {
+    let id = request.owner?;
+    app.document_state.projects.iter().position(|p| p.id == id)
+}
+
+fn warn_project_closed_during_rename(_app: &Signex, request: &FileRenameRequest) {
+    let name = |p: &std::path::Path| {
+        p.file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    };
+    crate::diagnostics::log_warning(format!(
+        "Its project was closed while {} was renamed to {}; open documents follow the \
+             new name, but sheets that reference it were not updated.",
+        name(&request.from),
+        name(&request.to)
+    ));
+}
+
+fn report_entry_patch(
+    app: &mut Signex,
+    request: &FileRenameRequest,
+    project_file: &std::path::Path,
+    repointed: bool,
+    patch: EntryPatch,
+) {
+    let leaf = |p: &std::path::Path| {
+        p.file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    };
+    let (old, new) = (leaf(&request.from), leaf(&request.to));
+    if let EntryPatch::Patched(bytes) = patch {
+        app.document_state
+            .note_project_bytes_on_disk(project_file, bytes.to_vec(), true);
+        let other_edits = app.document_state.is_document_dirty(project_file);
+        crate::diagnostics::log_info(format!(
+            "Renamed {old} to {new}; the saved project file now lists the new name{}.",
+            if other_edits {
+                " (its other unsaved changes were not written)"
+            } else {
+                ""
             }
+        ));
+        app.commit_bytes_to_project_git(
+            project_file,
+            &format!("Rename sheet {old} to {new}"),
+            crate::app::state::CommitBytes { bytes, sequence: 0 },
+        );
+    } else if repointed {
+        app.document_state.mark_document_dirty(project_file);
+        let why = match &patch {
+            EntryPatch::NoProjectFile => "the project has not been saved yet",
+            EntryPatch::Unreadable(_) => "the saved project file could not be read",
+            _ => "the saved project file does not list it",
+        };
+        crate::diagnostics::log_warning(format!(
+            "Save the project to keep the new name of {old} (renamed to {new}); {why}."
+        ));
+    }
+}
+
+fn rekey_page_setup(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {
+    crate::app::state::rekey_page_setup(
+        &mut app.document_view.page_setup_memory,
+        app.document_view.preview.as_mut(),
+        old_path,
+        new_path,
+    );
+}
+
+fn rekey_undocked_windows(
+    app: &mut Signex,
+    old_path: &std::path::Path,
+    new_path: &std::path::Path,
+) {
+    // A part on the cursor follows its sheet to the new path.
+    if let Some(session) = app.interaction_state.placement.as_mut()
+        && session.target_sheet == old_path
+    {
+        session.target_sheet = new_path.to_path_buf();
+    }
+    for kind in app.ui_state.windows.values_mut() {
+        if let crate::app::state::WindowKind::UndockedTab { path, .. } = kind
+            && path == old_path
+        {
+            *path = new_path.to_path_buf();
         }
     }
 }

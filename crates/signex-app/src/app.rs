@@ -445,6 +445,9 @@ impl Signex {
         // The canvas marks read each shown sheet's stand-in font texts,
         // walked again only when the sheet or the fonts changed (#3739).
         self.refresh_stand_in_texts();
+        // So is each status bar's notebook segment: walked again only when
+        // its sheet, selection or the notebook read changed (#3470, #3946).
+        self.sync_notebook_status();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.

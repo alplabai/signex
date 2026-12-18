@@ -16,22 +16,29 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        let line = self.ui_state.timing.probe.line.as_deref()?;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let card = iced::widget::container(
-            signex_widgets::text(signex_i18n::UserText::new(line.to_string()))
-                .size(TS.body)
-                .color(crate::styles::ti(tokens.text))
-                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
-        )
-        .width(CARD_MAX_W)
-        .padding(crate::kit::tooltip::padding())
-        .style(crate::kit::tooltip::style(tokens));
-        let (x, y) = canvas_region::place_card(
-            self.interaction_state.last_mouse_pos,
-            (CARD_MAX_W, CARD_H),
-            self.card_bounds(window_id),
-        );
-        Some(signex_widgets::Translate::new(card.boxed(), (x, y)).boxed())
+        view_timing_probe_card(self, window_id)
     }
+}
+
+fn view_timing_probe_card(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Element<'_, Message>> {
+    let line = app.ui_state.timing.probe.line.as_deref()?;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let card = iced::widget::container(
+        signex_widgets::text(signex_i18n::UserText::new(line.to_string()))
+            .size(TS.body)
+            .color(crate::styles::ti(tokens.text))
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+    )
+    .width(CARD_MAX_W)
+    .padding(crate::kit::tooltip::padding())
+    .style(crate::kit::tooltip::style(tokens));
+    let (x, y) = canvas_region::place_card(
+        app.interaction_state.last_mouse_pos,
+        (CARD_MAX_W, CARD_H),
+        app.card_bounds(window_id),
+    );
+    Some(signex_widgets::Translate::new(card.boxed(), (x, y)).boxed())
 }

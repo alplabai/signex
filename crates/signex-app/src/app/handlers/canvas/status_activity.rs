@@ -10,69 +10,75 @@ use signex_types::corner::DragWiringMode;
 impl Signex {
     /// How the drag in flight in `window` treats wires, `None` outside a drag.
     pub(crate) fn move_status(&self, window_id: iced::window::Id) -> Option<String> {
-        let keeps = self
-            .interaction_state
-            .canvas_for_window(window_id)
-            .move_behaviour
-            .get()?;
-        // The drag wiring mode is named once it is not Auto (#1669).
-        let id = match (keeps, self.interaction_state.drag_wiring) {
-            (false, _) => ids::PANELS_STATUS_BAR_MOVE_WITHOUT_WIRES,
-            (true, DragWiringMode::Auto) => ids::PANELS_STATUS_BAR_DRAG_WITH_WIRES,
-            (true, DragWiringMode::HorizontalFirst) => {
-                ids::PANELS_STATUS_BAR_DRAG_WIRES_HORIZONTAL_FIRST
-            }
-            (true, DragWiringMode::VerticalFirst) => {
-                ids::PANELS_STATUS_BAR_DRAG_WIRES_VERTICAL_FIRST
-            }
-            (true, DragWiringMode::Straight) => ids::PANELS_STATUS_BAR_DRAG_WIRES_STRAIGHT,
-            (true, DragWiringMode::Angle45Start) => ids::PANELS_STATUS_BAR_DRAG_WIRES_45_START,
-            (true, DragWiringMode::Angle45End) => ids::PANELS_STATUS_BAR_DRAG_WIRES_45_END,
-        };
-        Some(
-            self.ui_state
-                .i18n
-                .message_plain(id, &[("key", FLIP_WIRES_MODIFIER.into())]),
-        )
+        move_status(self, window_id)
     }
 
     /// The one activity segment the status bar shows.
     pub(crate) fn status_activity(&self, window_id: iced::window::Id) -> Option<Activity> {
-        // A symbol editor's own segment; the schematic gestures behind it
-        // are not what this window shows.
-        if let Some(editor) = self.status_symbol_editor(window_id) {
-            return Some(crate::library::editor::symbol::status::segment(
-                editor,
-                &self.ui_state.i18n,
-            ));
-        }
-        // Likewise the footprint editor: its pad summary replaces the strip
-        // that used to sit under its canvas.
-        if let Some(editor) = self.status_footprint_editor(window_id) {
-            return Some(crate::library::editor::footprint::status::segment(
-                editor,
-                self.status_grid(window_id).unit,
-                &self.ui_state.i18n,
-            ));
-        }
-        // A Library Browser or component editor tab's summary is a segment
-        // of its own (`library_status`, #2262), not an activity.
-        if self.library_status(window_id).is_some() {
-            return None;
-        }
-        // A part or a drag outside the sheet border says so first (#3845).
-        // Pours still being worked out (#3971) say so only when no gesture
-        // or tool has a note.
-        self.off_sheet_status(window_id)
-            .or_else(|| self.move_status(window_id))
-            .or_else(|| self.board_drag_status())
-            .or_else(|| self.measure_status(window_id))
-            .or_else(|| self.keepout_status(window_id))
-            .or_else(|| self.board_tool_status())
-            .or_else(|| self.board_work_status(window_id))
-            .or_else(|| self.corner_status())
-            .map(Activity::note)
+        status_activity(self, window_id)
     }
+}
+
+fn move_status(app: &Signex, window_id: iced::window::Id) -> Option<String> {
+    let keeps = app
+        .interaction_state
+        .canvas_for_window(window_id)
+        .move_behaviour
+        .get()?;
+    // The drag wiring mode is named once it is not Auto (#1669).
+    let id = match (keeps, app.interaction_state.drag_wiring) {
+        (false, _) => ids::PANELS_STATUS_BAR_MOVE_WITHOUT_WIRES,
+        (true, DragWiringMode::Auto) => ids::PANELS_STATUS_BAR_DRAG_WITH_WIRES,
+        (true, DragWiringMode::HorizontalFirst) => {
+            ids::PANELS_STATUS_BAR_DRAG_WIRES_HORIZONTAL_FIRST
+        }
+        (true, DragWiringMode::VerticalFirst) => ids::PANELS_STATUS_BAR_DRAG_WIRES_VERTICAL_FIRST,
+        (true, DragWiringMode::Straight) => ids::PANELS_STATUS_BAR_DRAG_WIRES_STRAIGHT,
+        (true, DragWiringMode::Angle45Start) => ids::PANELS_STATUS_BAR_DRAG_WIRES_45_START,
+        (true, DragWiringMode::Angle45End) => ids::PANELS_STATUS_BAR_DRAG_WIRES_45_END,
+    };
+    Some(
+        app.ui_state
+            .i18n
+            .message_plain(id, &[("key", FLIP_WIRES_MODIFIER.into())]),
+    )
+}
+
+fn status_activity(app: &Signex, window_id: iced::window::Id) -> Option<Activity> {
+    // A symbol editor's own segment; the schematic gestures behind it
+    // are not what this window shows.
+    if let Some(editor) = app.status_symbol_editor(window_id) {
+        return Some(crate::library::editor::symbol::status::segment(
+            editor,
+            &app.ui_state.i18n,
+        ));
+    }
+    // Likewise the footprint editor: its pad summary replaces the strip
+    // that used to sit under its canvas.
+    if let Some(editor) = app.status_footprint_editor(window_id) {
+        return Some(crate::library::editor::footprint::status::segment(
+            editor,
+            app.status_grid(window_id).unit,
+            &app.ui_state.i18n,
+        ));
+    }
+    // A Library Browser or component editor tab's summary is a segment
+    // of its own (`library_status`, #2262), not an activity.
+    if app.library_status(window_id).is_some() {
+        return None;
+    }
+    // A part or a drag outside the sheet border says so first (#3845).
+    // Pours still being worked out (#3971) say so only when no gesture
+    // or tool has a note.
+    app.off_sheet_status(window_id)
+        .or_else(|| app.move_status(window_id))
+        .or_else(|| app.board_drag_status())
+        .or_else(|| app.measure_status(window_id))
+        .or_else(|| app.keepout_status(window_id))
+        .or_else(|| app.board_tool_status())
+        .or_else(|| app.board_work_status(window_id))
+        .or_else(|| app.corner_status())
+        .map(Activity::note)
 }
 
 #[cfg(test)]

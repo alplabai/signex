@@ -71,46 +71,54 @@ impl Signex {
         window: iced::window::Id,
         modal: crate::app::state::ModalId,
     ) -> Element<'_, Message> {
-        let theme_tokens = &self.document_view.panel_ctx.tokens;
-        let body = container(self.view_detached_modal(window, modal))
+        view_dialog_window(self, window, modal)
+    }
+}
+
+fn view_dialog_window(
+    app: &Signex,
+    window: iced::window::Id,
+    modal: crate::app::state::ModalId,
+) -> Element<'_, Message> {
+    let theme_tokens = &app.document_view.panel_ctx.tokens;
+    let body = container(app.view_detached_modal(window, modal))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(crate::styles::modal_card(theme_tokens))
+        .boxed();
+    let borderless = app.dialog_window_is_borderless(window);
+    let carded = |framed| {
+        if modal == crate::app::state::ModalId::NetColorPalette {
+            app.view_net_color_palette_window(framed, borderless)
+        } else {
+            framed
+        }
+    };
+    if !borderless {
+        return carded(body);
+    }
+    let bar = dialog_title_bar(
+        window,
+        app.title(window),
+        app.detached_modal_subtitle(modal),
+        theme_tokens,
+    );
+    let framed = carded(
+        iced::widget::column![bar, body]
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(crate::styles::modal_card(theme_tokens))
-            .boxed();
-        let borderless = self.dialog_window_is_borderless(window);
-        let carded = |framed| {
-            if modal == crate::app::state::ModalId::NetColorPalette {
-                self.view_net_color_palette_window(framed, borderless)
-            } else {
-                framed
-            }
-        };
-        if !borderless {
-            return carded(body);
-        }
-        let bar = dialog_title_bar(
-            window,
-            self.title(window),
-            self.detached_modal_subtitle(modal),
-            theme_tokens,
-        );
-        let framed = carded(
-            iced::widget::column![bar, body]
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .boxed(),
-        );
-        if crate::app::handlers::erc::modal_is_fixed(modal) {
-            return framed;
-        }
-        iced::widget::stack![
-            framed,
-            Self::resize_edges_overlay_with(move |direction| {
-                Message::Window(WindowMsg::DialogEdgePressed(window, direction))
-            })
-        ]
-        .boxed()
+            .boxed(),
+    );
+    if crate::app::handlers::erc::modal_is_fixed(modal) {
+        return framed;
     }
+    iced::widget::stack![
+        framed,
+        Signex::resize_edges_overlay_with(move |direction| {
+            Message::Window(WindowMsg::DialogEdgePressed(window, direction))
+        })
+    ]
+    .boxed()
 }
 
 #[cfg(test)]

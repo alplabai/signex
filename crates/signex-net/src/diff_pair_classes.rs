@@ -13,6 +13,7 @@ use signex_types::diff_pair_class::DiffPairClass;
 use signex_types::net::Netlist;
 use signex_types::schematic::{
     Aabb, DirectiveDisplay, Point, SchDirective, SchematicSheet, diff_pair_halves,
+    join_key_or_self, same_net_name,
 };
 use uuid::Uuid;
 
@@ -72,10 +73,16 @@ pub fn diff_pairs_with_classes(
         };
         let class = directive.diff_pair_class();
         let every = pairs_by_every_suffix(class, classes);
-        let Some(halves) = diff_pair_halves(&net.name, every) else {
+        // Halves of the join key, found by it (#3682): " USB_P" pairs with
+        // USB_N, each named as the netlist shows it.
+        let Some(halves) = diff_pair_halves(join_key_or_self(&net.name), every) else {
             continue;
         };
-        let named = |want: String| netlist.nets.iter().any(|n| n.name == want).then_some(want);
+        let named = |want: String| {
+            (netlist.nets.iter())
+                .find(|n| same_net_name(&n.name, &want))
+                .map(|n| n.name.clone())
+        };
         out.push(DiffPair {
             directive: directive.uuid(),
             name: halves.name,
@@ -131,21 +138,28 @@ fn blanket_edge_pairs(
                 .map(|net| net.name.as_str())
                 .collect();
             for name in &caught {
-                let Some(halves) = diff_pair_halves(name, every) else {
+                let Some(halves) = diff_pair_halves(join_key_or_self(name), every) else {
                     continue;
                 };
-                let both = [&halves.positive, &halves.negative]
-                    .iter()
-                    .all(|half| caught.contains(&half.as_str()));
+                let shown = |half: &str| {
+                    (caught.iter())
+                        .find(|n| same_net_name(n, half))
+                        .map(|n| n.to_string())
+                };
+                let (Some(positive), Some(negative)) =
+                    (shown(&halves.positive), shown(&halves.negative))
+                else {
+                    continue;
+                };
                 let seen = (found.iter().chain(&out)).any(|p| p.name == halves.name);
-                if !both || seen {
+                if seen {
                     continue;
                 }
                 out.push(DiffPair {
                     directive: pair.uuid(),
                     name: halves.name,
-                    positive: Some(halves.positive),
-                    negative: Some(halves.negative),
+                    positive: Some(positive),
+                    negative: Some(negative),
                     class: class.map(str::to_string),
                 });
             }

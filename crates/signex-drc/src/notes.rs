@@ -61,6 +61,14 @@ pub fn summary_edge_not_checked() -> Translatable {
     Translatable::new(ids::DRC_NOTE_SUMMARY_EDGE_NOT_CHECKED)
 }
 
+/// A pour whose fill could not be computed, so its copper was not checked
+/// (#4013); `reason` is [`pcb_geom::Unfilled::as_str`].
+pub fn pour_not_filled(pour: &str, reason: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_POUR_NOT_FILLED)
+        .arg("pour", pour)
+        .arg("reason", reason)
+}
+
 /// A footprint's copper drawing (#2912) left out of the check: its place
 /// `index` among the footprint's drawings (text, no digit grouping), the
 /// footprint's `designator`, the drawing's `id` and why. A geometry error

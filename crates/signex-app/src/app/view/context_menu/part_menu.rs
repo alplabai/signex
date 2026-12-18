@@ -17,45 +17,45 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let Some(site) = self
-            .part_menu_site()
-            .filter(|site| site.window == window_id)
-        else {
-            return Vec::new();
-        };
-        let ctx = site
-            .owner
-            .map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
-        let Some(open) = crate::panels::open_part_menu(ctx) else {
-            return Vec::new();
-        };
-        let i18n = &self.ui_state.i18n;
-        let entries: Vec<_> = open
-            .entries
-            .into_iter()
-            .map(|(label, msg)| {
-                let message = self.part_menu_message(site.owner, msg);
-                dd_msg(None, &text(i18n, label), "", message)
-            })
-            .collect();
-        let panel_ctx = &self.document_view.panel_ctx;
-        let docked_in_main =
-            site.owner.is_none() && self.ui_state.main_window_id == Some(window_id);
-        let anchor = if docked_in_main {
-            super::components_row::dock_menu_anchor(
-                self.document_view.dock.locate(PanelKind::Properties),
-                self.document_area_in(None),
-                self.ui_state.window_size.0,
-                open.at,
-                MenuMetrics::GRAPHITE.fitted_width(&entries, f32::MAX, &panel_ctx.ui_font_name),
-            )
-        } else {
-            // The press, in the coordinates of the window that took it.
-            open.at
-        };
-        let menu = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
-        Self::menu_overlay(self.part_menu_dismissed(site.owner), menu.element, anchor)
+        part_menu_overlay(self, window_id)
     }
+}
+
+fn part_menu_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Element<'_, Message>> {
+    let Some(site) = app.part_menu_site().filter(|site| site.window == window_id) else {
+        return Vec::new();
+    };
+    let ctx = site
+        .owner
+        .map_or(&app.document_view.panel_ctx, |w| app.panel_ctx_for(w));
+    let Some(open) = crate::panels::open_part_menu(ctx) else {
+        return Vec::new();
+    };
+    let i18n = &app.ui_state.i18n;
+    let entries: Vec<_> = open
+        .entries
+        .into_iter()
+        .map(|(label, msg)| {
+            let message = app.part_menu_message(site.owner, msg);
+            dd_msg(None, &text(i18n, label), "", message)
+        })
+        .collect();
+    let panel_ctx = &app.document_view.panel_ctx;
+    let docked_in_main = site.owner.is_none() && app.ui_state.main_window_id == Some(window_id);
+    let anchor = if docked_in_main {
+        super::components_row::dock_menu_anchor(
+            app.document_view.dock.locate(PanelKind::Properties),
+            app.document_area_in(None),
+            app.ui_state.window_size.0,
+            open.at,
+            MenuMetrics::GRAPHITE.fitted_width(&entries, f32::MAX, &panel_ctx.ui_font_name),
+        )
+    } else {
+        // The press, in the coordinates of the window that took it.
+        open.at
+    };
+    let menu = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
+    Signex::menu_overlay(app.part_menu_dismissed(site.owner), menu.element, anchor)
 }
 
 #[cfg(test)]

@@ -64,12 +64,19 @@ here (#3186, mockup row 60b).
 
 - Outline: the sections, numbered as the report numbers them (`2.1`), then
   figures and tables (each numbered on its own), then the annotation blocks
-  with their ids. It is read from the source, so it is there while the
-  notebook does not compile; chapters show where they are included. A row
+  with their ids, then "Attachments · N": each `#attachment` figure by its
+  number (counted with the figures, as it prints) and caption, or its file
+  when it has no caption (#3469, mockup row 199). It is read from the
+  source, so it is there while the notebook does not compile; chapters
+  show where they are included. A row
   in the notebook file moves the cursor to its line. A reading written
   inside a Measurement block is a row of that block and is not listed.
   Each row shows, at its right, the page it prints on in the last good
   compile (from the page map), greyed while the newest compile failed.
+  With an attachment listed, the panel ends in a foot on a rule, "Files
+  in `notebook/attachments/`" (the folder in mono), under the scrolling
+  list. It is plain text: the mockup draws no action on it, and the tab
+  has no reveal-folder action to wire it to.
 - Pages: a thumbnail of each page of the last good compile; a press shows
   that page in the preview.
 - References: each part, pin and net the notebook names, once, grouped
@@ -364,9 +371,9 @@ the project). JSON shapes:
   path), `exists`, `unsaved`, `compiled`, `compile_ms`, `pages` (number and
   size in points), `problems` (`severity`, `file`, `line`, `column`,
   `message`, `hints`), `errors`, `warnings`, `outline` (`sections`,
-  `figures`, `blocks`), `references` and `blocks` (counts per kind:
-  `notes`, `calculations`, `measurements`, `issues`, `decisions`, `bugs`,
-  `hazards`, `warnings`, then `open_issues`, the open Issue, Bug and
+  `figures`, `blocks`, `attachments`), `references` and `blocks` (counts
+  per kind: `notes`, `calculations`, `measurements`, `issues`, `decisions`,
+  `bugs`, `hazards`, `warnings`, then `open_issues`, the open Issue, Bug and
   Warning blocks, and `open_hazards`). With
   no notebook file: `{"notebook": "...", "exists": false}`. A headless or
   agent compile reads and compiles only files inside the project, through

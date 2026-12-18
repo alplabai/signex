@@ -206,6 +206,7 @@ fn the_summary_says_an_unchecked_board_edge_from_the_catalog() {
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
         edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
+        failed_fills: Vec::new(),
     };
     let tail = signex_drc::notes::summary_edge_not_checked().render_en_us();
     let summary = super::pcb_drc::summary_line(&report);
@@ -238,6 +239,7 @@ fn a_landed_report_is_kept_without_a_copy() {
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
+        failed_fills: Vec::new(),
     };
     let landed = report.violations.as_ptr();
 

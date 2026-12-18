@@ -11,7 +11,9 @@ use std::collections::HashSet;
 
 use crate::table::{self, EditError, LimitField, RowLimit, RuleDraft, RuleKind};
 use signex_drc::NetScope;
-use signex_types::schematic::{InstancePath, NetRules, SchDirective, SchematicSheet};
+use signex_types::schematic::{
+    InstancePath, NetRules, SchDirective, SchematicSheet, same_net_name,
+};
 
 /// One rule the schematic asks for.
 #[derive(Debug, Clone, PartialEq)]
@@ -156,12 +158,20 @@ pub fn schematic_rules<'s>(
         }
         let netlist = signex_net::build_netlist(sheet);
         for on in signex_net::net_parameters(sheet, &netlist) {
-            let (scope, name) = match &on.net_class {
-                Some(class) => (NetScope::Class(class.clone()), class.clone()),
-                None if path.is_root() && project_nets.contains(on.net_name.as_str()) => {
-                    (NetScope::Net(on.net_name.clone()), on.net_name.clone())
+            // The project may spell the net another way: `" VCC "` here and
+            // `VCC` elsewhere are one net (#3682). The rule names the
+            // project's spelling, the one its board net comes from.
+            let project_net = project_nets
+                .iter()
+                .copied()
+                .filter(|n| same_net_name(n, &on.net_name))
+                .min_by_key(|n| (*n != on.net_name, *n));
+            let (scope, name) = match (&on.net_class, project_net) {
+                (Some(class), _) => (NetScope::Class(class.clone()), class.clone()),
+                (None, Some(net)) if path.is_root() => {
+                    (NetScope::Net(net.to_string()), net.to_string())
                 }
-                None => {
+                (None, _) => {
                     note(RuleProblem::NetNotOnBoard {
                         net: on.net_name.clone(),
                     });
@@ -377,6 +387,26 @@ mod tests {
             [RuleProblem::NetNotOnBoard {
                 net: "VBUS".to_string()
             }]
+        );
+    }
+
+    /// #3682: the root page spells the net `" VCC "`, the project (joined
+    /// with a `VCC` elsewhere) shows `VCC`. Same net: the rule is made, on
+    /// the project's spelling, and nothing is said.
+    #[test]
+    fn a_padded_root_net_finds_the_projects_spelling() {
+        let sheet = sheet_with(&[(" VCC ", None), ("TX _CH1", None)]);
+        let board: HashSet<&str> = ["VCC", "TX_CH1"].into_iter().collect();
+        let root = InstancePath::root();
+        let (rules, problems) = schematic_rules([(&root, &sheet)], &board);
+        assert_eq!(names(&rules), ["Width_VCC"]);
+        assert_eq!(rules[0].draft.scope, NetScope::Net("VCC".to_string()));
+        assert_eq!(
+            problems,
+            [RuleProblem::NetNotOnBoard {
+                net: "TX _CH1".to_string()
+            }],
+            "inner spaces still count"
         );
     }
 

@@ -341,6 +341,7 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
+        failed_fills: Vec::new(),
     };
     let empty = board(vec![], vec![], vec![]);
     let checked = check_report(

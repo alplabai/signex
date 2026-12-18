@@ -20,119 +20,127 @@ impl Signex {
         card: &HoverCard,
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
-        use signex_widgets::text;
+        view_net_hover_card(self, card, window_id)
+    }
+}
 
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let ink = crate::styles::ti(tokens.text);
-        let muted = crate::styles::tokens::resolve(tokens).ink4;
-        let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-        let ui_font_name = self.panel_ctx_for(window_id).ui_font_name.as_str();
+fn view_net_hover_card<'app>(
+    app: &'app Signex,
+    card: &HoverCard,
+    window_id: iced::window::Id,
+) -> Element<'app, Message> {
+    use signex_widgets::text;
 
-        let pin_count = (card.pins.len() + card.hidden) as i64;
-        let pill = iced::widget::container(
-            text(signex_i18n::t!(
-                i18n,
-                signex_i18n::ids::OVERLAY_NET_CARD_PIN_COUNT,
-                "count" => pin_count
-            ))
-            .size(TS.caption)
-            .wrapping(iced::widget::text::Wrapping::None),
-        )
-        .padding(crate::kit::inset::horizontal(PILL_PAD_X))
-        .style(crate::styles::pill(
-            tokens,
-            crate::styles::PillTone::Neutral,
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let ink = crate::styles::ti(tokens.text);
+    let muted = crate::styles::tokens::resolve(tokens).ink4;
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let ui_font_name = app.panel_ctx_for(window_id).ui_font_name.as_str();
+
+    let pin_count = (card.pins.len() + card.hidden) as i64;
+    let pill = iced::widget::container(
+        text(signex_i18n::t!(
+            i18n,
+            signex_i18n::ids::OVERLAY_NET_CARD_PIN_COUNT,
+            "count" => pin_count
         ))
-        .boxed();
-        let wire = crate::styles::ti(self.document_view.panel_ctx.canvas_colors.wire);
-        let title = hover_card_title(
-            crate::styles::tinted_glyph(
-                crate::icons::icon_wire(self.ui_state.effective_theme_id()),
-                HOVER_GLYPH,
-                wire,
-            ),
-            signex_i18n::UserText::new(card.name.clone()),
-            Some(pill),
-            ui_font_name,
-            ink,
-        );
+        .size(TS.caption)
+        .wrapping(iced::widget::text::Wrapping::None),
+    )
+    .padding(crate::kit::inset::horizontal(PILL_PAD_X))
+    .style(crate::styles::pill(
+        tokens,
+        crate::styles::PillTone::Neutral,
+    ))
+    .boxed();
+    let wire = crate::styles::ti(app.document_view.panel_ctx.canvas_colors.wire);
+    let title = hover_card_title(
+        crate::styles::tinted_glyph(
+            crate::icons::icon_wire(app.ui_state.effective_theme_id()),
+            HOVER_GLYPH,
+            wire,
+        ),
+        signex_i18n::UserText::new(card.name.clone()),
+        Some(pill),
+        ui_font_name,
+        ink,
+    );
 
-        let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(5);
-        let directive = directive_line(card, i18n);
-        if let Some(line) = &directive {
-            rows.push(
-                text(signex_i18n::UserText::new(line.clone()))
-                    .size(TS.caption)
-                    .color(ink)
-                    .boxed(),
-            );
-        }
-        rows.push(title);
-        if let Some(class) = &card.class {
-            rows.push(
+    let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(5);
+    let directive = directive_line(card, i18n);
+    if let Some(line) = &directive {
+        rows.push(
+            text(signex_i18n::UserText::new(line.clone()))
+                .size(TS.caption)
+                .color(ink)
+                .boxed(),
+        );
+    }
+    rows.push(title);
+    if let Some(class) = &card.class {
+        rows.push(
                 text(signex_i18n::t!(i18n, signex_i18n::ids::OVERLAY_NET_CARD_CLASS, "class" => class.as_str()))
                     .size(TS.caption)
                     .color(muted)
                     .boxed(),
             );
-        }
-        // One pin a line, its sheet muted beside it: the mockup lists pins
-        // only, but the sheet is how a pin on another page is found.
-        let pins: Vec<Element<'_, Message>> = card
-            .pins
-            .iter()
-            .map(|pin| {
-                iced::widget::row![
-                    // The pin as the design names it (designator and number).
-                    text(signex_i18n::UserText::new(pin.pin.clone()))
-                        .font(mono)
-                        .size(TS.caption)
-                        .color(ink),
-                    text(signex_i18n::UserText::new(pin.sheet.clone()))
-                        .font(mono)
-                        .size(TS.caption)
-                        .color(muted),
-                ]
-                .spacing(SP.s)
-                .boxed()
-            })
-            .collect();
-        if !pins.is_empty() {
-            rows.push(iced::widget::column(pins).boxed());
-        }
-        if card.hidden > 0 {
-            rows.push(
-                text(signex_i18n::t!(
-                    i18n,
-                    signex_i18n::ids::OVERLAY_NET_CARD_MORE,
-                    "count" => card.hidden.to_string()
-                ))
-                .size(TS.caption)
-                .color(muted)
-                .boxed(),
-            );
-        }
-        let lines = card.pins.len()
-            + usize::from(card.class.is_some())
-            + usize::from(card.hidden > 0)
-            + usize::from(directive.is_some());
-        let height = HOVER_CARD_PAD_H + HOVER_TITLE_H + HOVER_TITLE_GAP + ROW_H * lines as f32;
-        let width = card_width_estimate(card, ui_font_name, i18n);
-
-        let body = hover_card(
-            iced::widget::column(rows).spacing(HOVER_TITLE_GAP).boxed(),
-            width,
-            tokens,
-        );
-
-        let (x, y) = canvas_region::place_card(
-            (card.screen.0 as f32, card.screen.1 as f32),
-            (width, height),
-            self.card_bounds(window_id),
-        );
-        signex_widgets::Translate::new(body, (x, y)).boxed()
     }
+    // One pin a line, its sheet muted beside it: the mockup lists pins
+    // only, but the sheet is how a pin on another page is found.
+    let pins: Vec<Element<'_, Message>> = card
+        .pins
+        .iter()
+        .map(|pin| {
+            iced::widget::row![
+                // The pin as the design names it (designator and number).
+                text(signex_i18n::UserText::new(pin.pin.clone()))
+                    .font(mono)
+                    .size(TS.caption)
+                    .color(ink),
+                text(signex_i18n::UserText::new(pin.sheet.clone()))
+                    .font(mono)
+                    .size(TS.caption)
+                    .color(muted),
+            ]
+            .spacing(SP.s)
+            .boxed()
+        })
+        .collect();
+    if !pins.is_empty() {
+        rows.push(iced::widget::column(pins).boxed());
+    }
+    if card.hidden > 0 {
+        rows.push(
+            text(signex_i18n::t!(
+                i18n,
+                signex_i18n::ids::OVERLAY_NET_CARD_MORE,
+                "count" => card.hidden.to_string()
+            ))
+            .size(TS.caption)
+            .color(muted)
+            .boxed(),
+        );
+    }
+    let lines = card.pins.len()
+        + usize::from(card.class.is_some())
+        + usize::from(card.hidden > 0)
+        + usize::from(directive.is_some());
+    let height = HOVER_CARD_PAD_H + HOVER_TITLE_H + HOVER_TITLE_GAP + ROW_H * lines as f32;
+    let width = card_width_estimate(card, ui_font_name, i18n);
+
+    let body = hover_card(
+        iced::widget::column(rows).spacing(HOVER_TITLE_GAP).boxed(),
+        width,
+        tokens,
+    );
+
+    let (x, y) = canvas_region::place_card(
+        (card.screen.0 as f32, card.screen.1 as f32),
+        (width, height),
+        app.card_bounds(window_id),
+    );
+    signex_widgets::Translate::new(body, (x, y)).boxed()
 }
 
 /// The line naming the hovered directive (#3397), when the card is for one.

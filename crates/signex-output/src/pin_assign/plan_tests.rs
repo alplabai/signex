@@ -213,6 +213,19 @@ fn a_named_net_at_the_tip_is_same_or_conflict_by_its_name() {
     );
 }
 
+/// #3682: a tip on the net shown as `" LED "` (its one label padded) is
+/// the same as an assignment of LED.
+#[test]
+fn a_padded_net_name_at_the_tip_is_the_same_net() {
+    let mut doc = sheet();
+    let pb1 = tip(&doc, 1, "11");
+    let far = Point::new(pb1.x - 10.0, pb1.y);
+    doc.wires.push(wire(21, pb1, far));
+    doc.labels.push(label(21, " LED ", far));
+    let plan = plan_one(&doc, &[(name("PB1"), "LED")]);
+    assert_eq!(plan.rows[0].state, PinRowState::Same);
+}
+
 #[test]
 fn a_name_matches_the_pin_name_its_first_alternate_or_its_port() {
     let doc = sheet();

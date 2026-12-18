@@ -18,18 +18,7 @@ impl Signex {
     /// What the split of the route drawn on the board in view is keyed by;
     /// `None` without a route of a net.
     fn route_rats_key(&self) -> Option<RouteRatsKey> {
-        let session = self.own_board_tool()?;
-        let net = session.route?.net;
-        if net == 0 {
-            return None;
-        }
-        let start = PointNm::from_mm(*session.points.first()?, "route start").ok()?;
-        let revision = *self.document_state.pcb_revisions.get(&session.path)?;
-        Some(RouteRatsKey {
-            board: (session.path.clone(), revision),
-            net,
-            start,
-        })
+        route_rats_key(self)
     }
 
     /// Keep the split in step with the route: computed when a route starts
@@ -38,29 +27,7 @@ impl Signex {
     /// route's fills (#3971) the split waits for it; the route does not.
     /// A failed job leaves the route with no split until a Repour.
     pub(crate) fn sync_route_ratsnest(&mut self) {
-        let key = self.route_rats_key();
-        let waits = (key.as_ref()).is_some_and(|key| {
-            let path = &key.board.0;
-            self.board_work_pending_on(path) || self.board_work_failed_on(path)
-        });
-        let held = self.interaction_state.pcb_ratsnest.route_key();
-        if held == key.as_ref() || (waits && held.is_none()) {
-            return;
-        }
-        let key = key.filter(|_| !waits);
-        let touched = key
-            .as_ref()
-            .or(held)
-            .map(|k| k.board.0.clone())
-            .unwrap_or_default();
-        let ratsnest = &mut self.interaction_state.pcb_ratsnest;
-        match key.and_then(|k| self.document_state.pcb_board(&k.board.0).map(|b| (k, b))) {
-            Some((key, board)) => ratsnest.set_route(key, board),
-            None => ratsnest.clear_route(),
-        }
-        if self.active_tab_path().as_deref() == Some(touched.as_path()) {
-            self.sync_pcb_canvas_from_visible_board();
-        }
+        sync_route_ratsnest(self)
     }
 
     /// The routed net's ratsnest line from the end of the route on the
@@ -70,15 +37,64 @@ impl Signex {
         session: &BoardToolSession,
         preview: &PcbBoard,
     ) -> Option<RatLine> {
-        if !self.pcb_layer_view(&session.path).ratsnest_drawn() {
-            return None;
-        }
-        let end = route_end(preview, session.cursor?);
-        let end = PointNm::from_mm(end, "route end").ok()?;
-        self.interaction_state
-            .pcb_ratsnest
-            .route_line(&session.path, end)
+        route_ratsnest_line(self, session, preview)
     }
+}
+
+fn route_rats_key(app: &Signex) -> Option<RouteRatsKey> {
+    let session = app.own_board_tool()?;
+    let net = session.route?.net;
+    if net == 0 {
+        return None;
+    }
+    let start = PointNm::from_mm(*session.points.first()?, "route start").ok()?;
+    let revision = *app.document_state.pcb_revisions.get(&session.path)?;
+    Some(RouteRatsKey {
+        board: (session.path.clone(), revision),
+        net,
+        start,
+    })
+}
+
+fn sync_route_ratsnest(app: &mut Signex) {
+    let key = app.route_rats_key();
+    let waits = (key.as_ref()).is_some_and(|key| {
+        let path = &key.board.0;
+        app.board_work_pending_on(path) || app.board_work_failed_on(path)
+    });
+    let held = app.interaction_state.pcb_ratsnest.route_key();
+    if held == key.as_ref() || (waits && held.is_none()) {
+        return;
+    }
+    let key = key.filter(|_| !waits);
+    let touched = key
+        .as_ref()
+        .or(held)
+        .map(|k| k.board.0.clone())
+        .unwrap_or_default();
+    let ratsnest = &mut app.interaction_state.pcb_ratsnest;
+    match key.and_then(|k| app.document_state.pcb_board(&k.board.0).map(|b| (k, b))) {
+        Some((key, board)) => ratsnest.set_route(key, board),
+        None => ratsnest.clear_route(),
+    }
+    if app.active_tab_path().as_deref() == Some(touched.as_path()) {
+        app.sync_pcb_canvas_from_visible_board();
+    }
+}
+
+fn route_ratsnest_line(
+    app: &Signex,
+    session: &BoardToolSession,
+    preview: &PcbBoard,
+) -> Option<RatLine> {
+    if !app.pcb_layer_view(&session.path).ratsnest_drawn() {
+        return None;
+    }
+    let end = route_end(preview, session.cursor?);
+    let end = PointNm::from_mm(end, "route end").ok()?;
+    app.interaction_state
+        .pcb_ratsnest
+        .route_line(&session.path, end)
 }
 
 /// The end of the drawn route nearest the pointer: where the route is now.

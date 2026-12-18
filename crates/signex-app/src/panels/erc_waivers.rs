@@ -291,6 +291,7 @@ mod tests {
             rule_id: "builtin::unused-pin".into(),
             objects: vec!["a".into()],
             fingerprint: "f".into(),
+            net_tail: None,
         };
         let (app, _boot) = crate::app::Signex::new();
         let mut ctx = app.document_view.panel_ctx.clone();

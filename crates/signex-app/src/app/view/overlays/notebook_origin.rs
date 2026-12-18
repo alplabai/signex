@@ -22,47 +22,49 @@ impl Signex {
         &self,
         is_main: bool,
     ) -> Option<Element<'_, Message>> {
-        if !is_main {
-            return None;
-        }
-        let probe = self.probe_in_view()?;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let (_, ink) = styles::pill_colors(tokens, styles::PillTone::Info);
-        let mut line = row![
-            text(t!(i18n, ids::NOTEBOOK_PROBE_FROM))
-                .size(TS.caption)
-                .color(ink)
-        ]
-        .spacing(SP.s)
-        .align_y(Alignment::Center);
-        if let Some(section) = &probe.section {
-            let shown = t!(i18n, ids::NOTEBOOK_PROBE_SECTION, "section" => section.as_str());
-            line = line.push(text(shown).size(TS.caption).color(ink).boxed());
-        }
-        let back = Message::Dock(crate::dock::DockMessage::Panel(
-            crate::panels::PanelMsg::NotebookReferences(
-                NotebookReferenceMsg::BackToNotebookPressed,
-            ),
-        ));
-        line = line.push(
-            button(text(t!(i18n, ids::NOTEBOOK_PROBE_BACK)).size(TS.caption))
-                .padding(crate::kit::inset::horizontal(SP.s))
-                .style(crate::kit::ghost(tokens))
-                .on_press(back)
-                .boxed(),
-        );
-        let chip = container(line)
-            .padding([SP.xs, SP.m])
-            .style(styles::pill(tokens, styles::PillTone::Info));
-        Some(
-            container(chip)
-                .width(Length::Fill)
-                .align_x(iced::alignment::Horizontal::Center)
-                .padding(iced::Padding::ZERO.top(strip_top()))
-                .boxed(),
-        )
+        view_notebook_probe_strip(self, is_main)
     }
+}
+
+fn view_notebook_probe_strip(app: &Signex, is_main: bool) -> Option<Element<'_, Message>> {
+    if !is_main {
+        return None;
+    }
+    let probe = app.probe_in_view()?;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let (_, ink) = styles::pill_colors(tokens, styles::PillTone::Info);
+    let mut line = row![
+        text(t!(i18n, ids::NOTEBOOK_PROBE_FROM))
+            .size(TS.caption)
+            .color(ink)
+    ]
+    .spacing(SP.s)
+    .align_y(Alignment::Center);
+    if let Some(section) = &probe.section {
+        let shown = t!(i18n, ids::NOTEBOOK_PROBE_SECTION, "section" => section.as_str());
+        line = line.push(text(shown).size(TS.caption).color(ink).boxed());
+    }
+    let back = Message::Dock(crate::dock::DockMessage::Panel(
+        crate::panels::PanelMsg::NotebookReferences(NotebookReferenceMsg::BackToNotebookPressed),
+    ));
+    line = line.push(
+        button(text(t!(i18n, ids::NOTEBOOK_PROBE_BACK)).size(TS.caption))
+            .padding(crate::kit::inset::horizontal(SP.s))
+            .style(crate::kit::ghost(tokens))
+            .on_press(back)
+            .boxed(),
+    );
+    let chip = container(line)
+        .padding([SP.xs, SP.m])
+        .style(styles::pill(tokens, styles::PillTone::Info));
+    Some(
+        container(chip)
+            .width(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Center)
+            .padding(iced::Padding::ZERO.top(strip_top()))
+            .boxed(),
+    )
 }
 
 /// Canvas-local y of the strip's top edge: under the Active Bar.

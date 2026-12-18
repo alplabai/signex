@@ -73,52 +73,7 @@ impl Signex {
     /// The middle column: toolbar, page and caption, or the empty state
     /// when there is no sheet to export.
     pub(super) fn view_pdf_viewer<'a>(&'a self, preview: &'a PreviewState) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
-        let sunken = move |_: &iced::Theme| container::Style {
-            background: Some(look.sunken.into()),
-            ..container::Style::default()
-        };
-        if preview.sheet_files.is_empty() {
-            return container(
-                text(t!(i18n, ids::PDF_NO_SHEETS))
-                    .size(TS.label)
-                    .color(look.ink3),
-            )
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .style(sunken)
-            .boxed();
-        }
-        let caption: Element<'a, Message> = if preview.pages.is_empty() {
-            Space::new().height(0).boxed()
-        } else {
-            container(
-                text(paper_caption(&preview.pdf_options, i18n))
-                    .size(TS.caption)
-                    .color(look.ink4),
-            )
-            .center_x(Length::Fill)
-            .padding(iced::Padding {
-                bottom: SP.m,
-                ..iced::Padding::ZERO
-            })
-            .boxed()
-        };
-        container(
-            column![
-                self.view_pdf_page_toolbar(preview, &look),
-                crate::kit::divider::horizontal(&self.document_view.panel_ctx.tokens),
-                self.view_pdf_page_surface(preview, &look),
-                caption,
-            ]
-            .width(Length::Fill)
-            .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(sunken)
-        .boxed()
+        view_pdf_viewer(self, preview)
     }
 
     /// Previous / next page, "Page n of N", the sheet's file, and zoom.
@@ -127,116 +82,7 @@ impl Signex {
         preview: &'a PreviewState,
         look: &Look,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let theme = self.ui_state.theme_id;
-        let look = *look;
-        let count = preview.pages.len();
-        let selected = preview.selected.min(count.saturating_sub(1));
-        let step = |icon: svg::Handle, press: Option<Message>| -> Element<'a, Message> {
-            let ink = if press.is_some() {
-                look.ink3
-            } else {
-                look.ink4
-            };
-            signex_widgets::button(
-                container(crate::styles::tinted_glyph(icon, STEP_ICON, ink))
-                    .center_x(STEP_BUTTON)
-                    .center_y(STEP_BUTTON),
-            )
-            .width(STEP_BUTTON)
-            .height(STEP_BUTTON)
-            .padding(iced::Padding::ZERO)
-            .on_press_maybe(press)
-            .style(crate::panels::form_look::ghost_button)
-            .boxed()
-        };
-        let page_msg = |page: usize| Message::PrintPreview(PrintPreviewMsg::SelectPage(page));
-        let mut bar: iced::widget::Row<Element<'a, Message>> = row![]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Center)
-            .height(TOOLBAR_H);
-        bar = bar.push(step(
-            crate::icons::icon_collapse_left(theme),
-            (count > 0 && selected > 0).then(|| page_msg(selected - 1)),
-        ));
-        if count > 0 {
-            bar = bar.push(
-                text(t!(
-                    i18n,
-                    ids::PDF_PAGE_OF,
-                    "page" => selected + 1,
-                    "pages" => count
-                ))
-                .size(TS.body)
-                .color(look.ink)
-                .boxed(),
-            );
-        }
-        bar = bar.push(step(
-            crate::icons::icon_collapse_right(theme),
-            (selected + 1 < count).then(|| page_msg(selected + 1)),
-        ));
-        // The shown page's sheet file, when the pages map to the sheets.
-        let file = rail_entries(preview)
-            .into_iter()
-            .filter(|entry| count > 0 && entry.page == Some(selected))
-            .find_map(|entry| match entry.caption {
-                RailCaption::Sheet { key, .. } => {
-                    key.0.file_name().map(|name| name.to_string_lossy())
-                }
-                RailCaption::Page { .. } => None,
-            });
-        if let Some(file) = file {
-            bar = bar.push(
-                container(crate::kit::divider::vertical(
-                    &self.document_view.panel_ctx.tokens,
-                ))
-                .height(TOOLBAR_H - 2.0 * SP.m)
-                .boxed(),
-            );
-            bar = bar.push(
-                text(signex_i18n::UserText::new(file.into_owned()))
-                    .size(TS.body)
-                    .font(crate::fonts::iced_font_for_family(
-                        crate::fonts::CHROME_MONO_FONT,
-                    ))
-                    .color(look.ink3)
-                    .wrapping(iced::widget::text::Wrapping::None)
-                    .ellipsis(iced::widget::text::Ellipsis::End)
-                    .boxed(),
-            );
-        }
-        bar = bar.push(Space::new().width(Length::Fill).boxed());
-        // Flat `.vtool` zoom group: minus, readout, plus, and Fit as an icon
-        // button (mockup row 111).
-        let zoom_msg = |by: f32| Some(Message::PrintPreview(PrintPreviewMsg::Zoom(by)));
-        bar = bar
-            .push(step(
-                crate::icons::static_glyph(MINUS_GLYPH),
-                zoom_msg(-1.0),
-            ))
-            .push(
-                text(signex_i18n::UserText::new(format!(
-                    "{:.0}%",
-                    f64::from(preview.zoom) * 100.0
-                )))
-                .size(TS.body)
-                .color(look.ink)
-                .boxed(),
-            )
-            .push(step(crate::icons::icon_plus(theme), zoom_msg(1.0)))
-            .push(step(
-                crate::icons::static_glyph(FIT_GLYPH),
-                Some(Message::PrintPreview(PrintPreviewMsg::ZoomFitPressed)),
-            ));
-        container(bar)
-            .padding(crate::kit::inset::horizontal(SP.l))
-            .width(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(look.panel.into()),
-                ..container::Style::default()
-            })
-            .boxed()
+        view_pdf_page_toolbar(self, preview, look)
     }
 
     /// The selected page, fitted below 1x zoom and panned above it, with the
@@ -246,102 +92,278 @@ impl Signex {
         preview: &'a PreviewState,
         look: &Look,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = *look;
-        let Some(page) = preview.pages.get(preview.selected) else {
-            let note = match preview.range_note.clone() {
-                // raw: the range note is set by the preview handler (#2061: handler-worded state text).
-                Some(note) => text(raw(note)),
-                None => text(t!(i18n, ids::PDF_NO_FILES_SELECTED)),
-            };
-            return container(note.size(TS.label).color(look.ink3))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .boxed();
-        };
-        let zoom = preview.zoom;
-        let fits = zoom <= 1.0;
-        let (width, height) = if fits {
-            (Length::Fill, Length::Fill)
-        } else {
-            (
-                Length::Fixed((page.width_px as f32 * zoom).max(64.0)),
-                Length::Fixed((page.height_px as f32 * zoom).max(64.0)),
-            )
-        };
-        let fit = if fits {
-            iced::ContentFit::Contain
-        } else {
-            iced::ContentFit::Fill
-        };
-        // Until the page is drawn it is a blank sheet.
-        let layered: Element<'a, Message> = match page.handle() {
-            None => container(Space::new())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .style(|_: &iced::Theme| container::Style {
-                    background: Some(iced::Color::WHITE.into()),
-                    ..container::Style::default()
-                })
-                .boxed(),
-            Some(handle) => {
-                let picture = image(handle.clone())
-                    .content_fit(fit)
-                    .width(width)
-                    .height(height);
-                match self.pdf_watermark_overlay(preview) {
-                    Some(overlay) => stack![picture, watermark_overlay::view(overlay)]
-                        .width(width)
-                        .height(height)
-                        .boxed(),
-                    None => picture.boxed(),
-                }
-            }
-        };
-        // Below 1x the pan is held at (0, 0) by the zoom handler.
-        let positioned: Element<'a, Message> = if fits {
-            layered
-        } else {
-            signex_widgets::Translate::new(layered, preview.pan).boxed()
-        };
-        let surface = container(positioned)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .padding(PAGE_MARGIN)
-            .clip(true);
-        let interaction = match (fits, preview.panning.is_some()) {
-            (true, _) => iced::mouse::Interaction::default(),
-            (false, true) => iced::mouse::Interaction::Grabbing,
-            (false, false) => iced::mouse::Interaction::Grab,
-        };
-        iced::widget::mouse_area(surface)
-            .on_press(Message::PrintPreview(PrintPreviewMsg::PanStart))
-            .on_release(Message::PrintPreview(PrintPreviewMsg::PanFinished))
-            .on_scroll(|delta| {
-                use iced::mouse::ScrollDelta;
-                let dy = match delta {
-                    ScrollDelta::Lines { y, .. } => y,
-                    ScrollDelta::Pixels { y, .. } => y,
-                };
-                Message::PrintPreview(PrintPreviewMsg::Zoom(dy))
-            })
-            .interaction(interaction)
-            .boxed()
+        view_pdf_page_surface(self, preview, look)
     }
 
     /// The watermark over the shown page, while it prints on that page.
     fn pdf_watermark_overlay(&self, preview: &PreviewState) -> Option<WatermarkOverlay> {
-        let draft = &preview.dialog.watermark;
-        if !draft.is_on || !draft.settings.applies_to_page(preview.selected) {
-            return None;
-        }
-        let options = &preview.pdf_options;
-        Some(WatermarkOverlay {
-            watermark: draft.settings.clone(),
-            stamp: draft.stamp(),
-            page_mm: options.page_size.dimensions_mm(options.orientation),
-        })
+        pdf_watermark_overlay(self, preview)
     }
+}
+
+fn view_pdf_viewer<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = Look::of(&app.document_view.panel_ctx.tokens);
+    let sunken = move |_: &iced::Theme| container::Style {
+        background: Some(look.sunken.into()),
+        ..container::Style::default()
+    };
+    if preview.sheet_files.is_empty() {
+        return container(
+            text(t!(i18n, ids::PDF_NO_SHEETS))
+                .size(TS.label)
+                .color(look.ink3),
+        )
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .style(sunken)
+        .boxed();
+    }
+    let caption: Element<'a, Message> = if preview.pages.is_empty() {
+        Space::new().height(0).boxed()
+    } else {
+        container(
+            text(paper_caption(&preview.pdf_options, i18n))
+                .size(TS.caption)
+                .color(look.ink4),
+        )
+        .center_x(Length::Fill)
+        .padding(iced::Padding {
+            bottom: SP.m,
+            ..iced::Padding::ZERO
+        })
+        .boxed()
+    };
+    container(
+        column![
+            app.view_pdf_page_toolbar(preview, &look),
+            crate::kit::divider::horizontal(&app.document_view.panel_ctx.tokens),
+            app.view_pdf_page_surface(preview, &look),
+            caption,
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .style(sunken)
+    .boxed()
+}
+
+fn view_pdf_page_toolbar<'a>(
+    app: &'a Signex,
+    preview: &'a PreviewState,
+    look: &Look,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let theme = app.ui_state.theme_id;
+    let look = *look;
+    let count = preview.pages.len();
+    let selected = preview.selected.min(count.saturating_sub(1));
+    let step = |icon: svg::Handle, press: Option<Message>| -> Element<'a, Message> {
+        let ink = if press.is_some() {
+            look.ink3
+        } else {
+            look.ink4
+        };
+        signex_widgets::button(
+            container(crate::styles::tinted_glyph(icon, STEP_ICON, ink))
+                .center_x(STEP_BUTTON)
+                .center_y(STEP_BUTTON),
+        )
+        .width(STEP_BUTTON)
+        .height(STEP_BUTTON)
+        .padding(iced::Padding::ZERO)
+        .on_press_maybe(press)
+        .style(crate::panels::form_look::ghost_button)
+        .boxed()
+    };
+    let page_msg = |page: usize| Message::PrintPreview(PrintPreviewMsg::SelectPage(page));
+    let mut bar: iced::widget::Row<Element<'a, Message>> = row![]
+        .spacing(SP.s)
+        .align_y(iced::Alignment::Center)
+        .height(TOOLBAR_H);
+    bar = bar.push(step(
+        crate::icons::icon_collapse_left(theme),
+        (count > 0 && selected > 0).then(|| page_msg(selected - 1)),
+    ));
+    if count > 0 {
+        bar = bar.push(
+            text(t!(
+                i18n,
+                ids::PDF_PAGE_OF,
+                "page" => selected + 1,
+                "pages" => count
+            ))
+            .size(TS.body)
+            .color(look.ink)
+            .boxed(),
+        );
+    }
+    bar = bar.push(step(
+        crate::icons::icon_collapse_right(theme),
+        (selected + 1 < count).then(|| page_msg(selected + 1)),
+    ));
+    // The shown page's sheet file, when the pages map to the sheets.
+    let file = rail_entries(preview)
+        .into_iter()
+        .filter(|entry| count > 0 && entry.page == Some(selected))
+        .find_map(|entry| match entry.caption {
+            RailCaption::Sheet { key, .. } => key.0.file_name().map(|name| name.to_string_lossy()),
+            RailCaption::Page { .. } => None,
+        });
+    if let Some(file) = file {
+        bar = bar.push(
+            container(crate::kit::divider::vertical(
+                &app.document_view.panel_ctx.tokens,
+            ))
+            .height(TOOLBAR_H - 2.0 * SP.m)
+            .boxed(),
+        );
+        bar = bar.push(
+            text(signex_i18n::UserText::new(file.into_owned()))
+                .size(TS.body)
+                .font(crate::fonts::iced_font_for_family(
+                    crate::fonts::CHROME_MONO_FONT,
+                ))
+                .color(look.ink3)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .ellipsis(iced::widget::text::Ellipsis::End)
+                .boxed(),
+        );
+    }
+    bar = bar.push(Space::new().width(Length::Fill).boxed());
+    // Flat `.vtool` zoom group: minus, readout, plus, and Fit as an icon
+    // button (mockup row 111).
+    let zoom_msg = |by: f32| Some(Message::PrintPreview(PrintPreviewMsg::Zoom(by)));
+    bar = bar
+        .push(step(
+            crate::icons::static_glyph(MINUS_GLYPH),
+            zoom_msg(-1.0),
+        ))
+        .push(
+            text(signex_i18n::UserText::new(format!(
+                "{:.0}%",
+                f64::from(preview.zoom) * 100.0
+            )))
+            .size(TS.body)
+            .color(look.ink)
+            .boxed(),
+        )
+        .push(step(crate::icons::icon_plus(theme), zoom_msg(1.0)))
+        .push(step(
+            crate::icons::static_glyph(FIT_GLYPH),
+            Some(Message::PrintPreview(PrintPreviewMsg::ZoomFitPressed)),
+        ));
+    container(bar)
+        .padding(crate::kit::inset::horizontal(SP.l))
+        .width(Length::Fill)
+        .style(move |_: &iced::Theme| container::Style {
+            background: Some(look.panel.into()),
+            ..container::Style::default()
+        })
+        .boxed()
+}
+
+fn view_pdf_page_surface<'a>(
+    app: &'a Signex,
+    preview: &'a PreviewState,
+    look: &Look,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = *look;
+    let Some(page) = preview.pages.get(preview.selected) else {
+        let note = match preview.range_note.clone() {
+            // raw: the range note is set by the preview handler (#2061: handler-worded state text).
+            Some(note) => text(raw(note)),
+            None => text(t!(i18n, ids::PDF_NO_FILES_SELECTED)),
+        };
+        return container(note.size(TS.label).color(look.ink3))
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .boxed();
+    };
+    let zoom = preview.zoom;
+    let fits = zoom <= 1.0;
+    let (width, height) = if fits {
+        (Length::Fill, Length::Fill)
+    } else {
+        (
+            Length::Fixed((page.width_px as f32 * zoom).max(64.0)),
+            Length::Fixed((page.height_px as f32 * zoom).max(64.0)),
+        )
+    };
+    let fit = if fits {
+        iced::ContentFit::Contain
+    } else {
+        iced::ContentFit::Fill
+    };
+    // Until the page is drawn it is a blank sheet.
+    let layered: Element<'a, Message> = match page.handle() {
+        None => container(Space::new())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_: &iced::Theme| container::Style {
+                background: Some(iced::Color::WHITE.into()),
+                ..container::Style::default()
+            })
+            .boxed(),
+        Some(handle) => {
+            let picture = image(handle.clone())
+                .content_fit(fit)
+                .width(width)
+                .height(height);
+            match app.pdf_watermark_overlay(preview) {
+                Some(overlay) => stack![picture, watermark_overlay::view(overlay)]
+                    .width(width)
+                    .height(height)
+                    .boxed(),
+                None => picture.boxed(),
+            }
+        }
+    };
+    // Below 1x the pan is held at (0, 0) by the zoom handler.
+    let positioned: Element<'a, Message> = if fits {
+        layered
+    } else {
+        signex_widgets::Translate::new(layered, preview.pan).boxed()
+    };
+    let surface = container(positioned)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(PAGE_MARGIN)
+        .clip(true);
+    let interaction = match (fits, preview.panning.is_some()) {
+        (true, _) => iced::mouse::Interaction::default(),
+        (false, true) => iced::mouse::Interaction::Grabbing,
+        (false, false) => iced::mouse::Interaction::Grab,
+    };
+    iced::widget::mouse_area(surface)
+        .on_press(Message::PrintPreview(PrintPreviewMsg::PanStart))
+        .on_release(Message::PrintPreview(PrintPreviewMsg::PanFinished))
+        .on_scroll(|delta| {
+            use iced::mouse::ScrollDelta;
+            let dy = match delta {
+                ScrollDelta::Lines { y, .. } => y,
+                ScrollDelta::Pixels { y, .. } => y,
+            };
+            Message::PrintPreview(PrintPreviewMsg::Zoom(dy))
+        })
+        .interaction(interaction)
+        .boxed()
+}
+
+fn pdf_watermark_overlay(_app: &Signex, preview: &PreviewState) -> Option<WatermarkOverlay> {
+    let draft = &preview.dialog.watermark;
+    if !draft.is_on || !draft.settings.applies_to_page(preview.selected) {
+        return None;
+    }
+    let options = &preview.pdf_options;
+    Some(WatermarkOverlay {
+        watermark: draft.settings.clone(),
+        stamp: draft.stamp(),
+        page_mm: options.page_size.dimensions_mm(options.orientation),
+    })
 }
 
 #[cfg(test)]

@@ -65,34 +65,7 @@ impl Signex {
     /// project order), named by file: the order the parameters of a net
     /// merge in. Empty without a sheet hierarchy.
     fn sheets_root_most_first(&self) -> Vec<(String, &SchematicSheet)> {
-        let Some(hierarchy) = self.document_view.panel_ctx.navigator.hierarchy.as_ref() else {
-            return Vec::new();
-        };
-        let mut out: Vec<(String, &SchematicSheet)> = Vec::new();
-        let mut seen: Vec<&std::path::Path> = Vec::new();
-        let mut level: Vec<_> = hierarchy.top_level().collect();
-        while !level.is_empty() {
-            let mut next = Vec::new();
-            for node in level {
-                next.extend(node.children.iter());
-                if matches!(node.kind, SheetNodeKind::Cycle | SheetNodeKind::Rejected)
-                    || seen.contains(&node.path.as_path())
-                {
-                    continue;
-                }
-                seen.push(&node.path);
-                if let Some(engine) = self.document_state.engines.get(&node.path) {
-                    let name = node
-                        .path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    out.push((name, engine.document()));
-                }
-            }
-            level = next;
-        }
-        out
+        sheets_root_most_first(self)
     }
 
     /// Rebuild the Net Parameters section of the selected power port, net
@@ -102,34 +75,7 @@ impl Signex {
     /// keeps a typed name, as the name box's blur would, and ends a value's
     /// typing run, so a later edit is its own undo step.
     pub(crate) fn refresh_port_net_params(&mut self) {
-        let previous = self.document_view.panel_ctx.port_net_params.take();
-        let (mut panel, mut orphans) = self.net_parameters_snapshot();
-        let shown = panel.as_ref().map(|p| (p.owner, p.sheet.clone()));
-        let is_same = |old: &PortNetParams| shown == Some((old.owner, old.sheet.clone()));
-        if let Some(old) = previous.as_ref().filter(|old| !is_same(old)) {
-            if self.keep_left_name_draft(old) {
-                (panel, orphans) = self.net_parameters_snapshot();
-            }
-            match &old.sheet {
-                Some(path) => self.document_state.end_typing_run_on(path),
-                None => self.end_net_parameter_typing_run(),
-            }
-        }
-        self.document_view.panel_ctx.orphan_net_parameters = orphans;
-        let Some(mut panel) = panel else {
-            return;
-        };
-        match previous.filter(|old| is_same(old)) {
-            Some(old) => {
-                panel.tab = old.tab;
-                panel.add_open = old.add_open;
-                panel.name_draft = old
-                    .name_draft
-                    .filter(|(name, _)| panel.parameters.iter().any(|p| p.here && &p.name == name));
-            }
-            None => self.log_net_parameter_conflicts(&panel),
-        }
-        self.document_view.panel_ctx.port_net_params = Some(Box::new(panel));
+        refresh_port_net_params(self)
     }
 
     /// Rename the parameter whose name `old`'s section was still typing when
@@ -139,32 +85,7 @@ impl Signex {
     /// written to another sheet's net of that name), and only a parameter it
     /// still holds under the stored name; whether a rename was sent.
     fn keep_left_name_draft(&mut self, old: &PortNetParams) -> bool {
-        let Some((stored, text)) = old.name_draft.as_ref().filter(|(s, t)| s != t) else {
-            return false;
-        };
-        if old.sheet.as_deref() != self.document_state.edit_path() {
-            return false;
-        }
-        let held = self.document_state.edit_engine().is_some_and(|engine| {
-            let rows = engine.document().net_parameters.get(&old.net);
-            rows.is_some_and(|rows| rows.iter().any(|row| &row.name == stored))
-        });
-        if !held {
-            return false;
-        }
-        // Not through the selection refresh: this runs inside it. The
-        // gateway logs a refusal itself.
-        self.apply_engine_command_reporting(
-            signex_engine::Command::UpdateNetParameter {
-                net: old.net.clone(),
-                name: stored.clone(),
-                new_name: Some(text.clone()),
-                value: None,
-            },
-            true,
-            false,
-        );
-        true
+        keep_left_name_draft(self, old)
     }
 
     fn net_parameters_snapshot(
@@ -173,178 +94,34 @@ impl Signex {
         Option<PortNetParams>,
         Vec<crate::panels::OrphanNetParameters>,
     ) {
-        let Some(engine) = self.document_state.edit_engine() else {
-            return (None, Vec::new());
-        };
-        let active = engine.document();
-        let orphans = orphan_parameters(active);
-        let selected = &self.interaction_state.active_canvas().selected;
-        let [item] = selected.as_slice() else {
-            return (None, orphans);
-        };
-        if !matches!(
-            item.kind,
-            SelectedKind::Symbol | SelectedKind::Label | SelectedKind::Wire
-        ) {
-            return (None, orphans);
-        }
-        let here = self
-            .document_state
-            .active_path
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let sheets = self.sheets_root_most_first();
-        let sheet = self
-            .document_state
-            .edit_path()
-            .map(std::path::Path::to_path_buf);
-        let panel = PortNetParams::build(active, &here, item.uuid, &sheets)
-            .map(|panel| PortNetParams { sheet, ..panel });
-        (panel, orphans)
+        net_parameters_snapshot(self)
     }
 
     /// One Messages line for each parameter of a freshly selected net that a
     /// sheet nearer the root overrides.
     fn log_net_parameter_conflicts(&self, panel: &PortNetParams) {
-        for row in &panel.parameters {
-            let Some(winner) = &row.overridden_by else {
-                continue;
-            };
-            let line = signex_i18n::t!(
-                self.ui_state.i18n,
-                signex_i18n::ids::PROPERTIES_NET_PARAMS_CONFLICT,
-                "net" => panel.net.as_str(),
-                "name" => row.name.as_str(),
-                "sheet" => row.sheet.as_str(),
-                "winner" => winner.as_str()
-            );
-            crate::diagnostics::log_info(line.into_string());
-        }
+        log_net_parameter_conflicts(self, panel)
     }
 
     /// An event of a net's Net Parameters section.
     pub(crate) fn port_net_params_event(&mut self, event: &PortNetParamsMsg) {
-        self.refresh_port_net_params();
-        match event {
-            PortNetParamsMsg::TabPicked(tab) => {
-                if let Some(panel) = self.document_view.panel_ctx.port_net_params.as_mut() {
-                    panel.tab = *tab;
-                }
-            }
-            PortNetParamsMsg::AddMenuToggled => {
-                if let Some(panel) = self.document_view.panel_ctx.port_net_params.as_mut() {
-                    panel.add_open = !panel.add_open;
-                }
-            }
-            PortNetParamsMsg::DirectiveAddChosen(owner) => {
-                self.close_net_parameters_menu();
-                self.add_net_parameters_directive(*owner);
-            }
-            PortNetParamsMsg::ParameterAddChosen => {
-                self.close_net_parameters_menu();
-                self.add_net_parameter();
-            }
-            PortNetParamsMsg::ParameterValueTyped { name, value } => {
-                self.update_net_parameter(name, None, Some(value.clone()));
-            }
-            PortNetParamsMsg::ParameterValueLeft => self.end_net_parameter_typing_run(),
-            PortNetParamsMsg::ParameterNameTyped { name, text } => {
-                if let Some(panel) = self.document_view.panel_ctx.port_net_params.as_mut() {
-                    panel.name_draft = Some((name.clone(), text.clone()));
-                }
-            }
-            PortNetParamsMsg::ParameterNameSubmitted { name } => {
-                let typed = self
-                    .document_view
-                    .panel_ctx
-                    .port_net_params
-                    .as_mut()
-                    .and_then(|panel| panel.name_draft.take())
-                    .filter(|(stored, text)| stored == name && text != name)
-                    .map(|(_, text)| text);
-                if let Some(text) = typed {
-                    self.update_net_parameter(name, Some(text), None);
-                }
-            }
-            PortNetParamsMsg::ParameterNameCancelled { name } => {
-                if let Some(panel) = self.document_view.panel_ctx.port_net_params.as_mut()
-                    && panel
-                        .name_draft
-                        .as_ref()
-                        .is_some_and(|(stored, _)| stored == name)
-                {
-                    panel.name_draft = None;
-                }
-            }
-            PortNetParamsMsg::ParameterRemoveClicked { net, name } => {
-                // The gateway logs a refusal itself.
-                self.apply_engine_command_reporting(
-                    signex_engine::Command::RemoveNetParameter {
-                        net: net.clone(),
-                        name: name.clone(),
-                    },
-                    true,
-                    true,
-                );
-            }
-            PortNetParamsMsg::GoToDirectiveClicked(id) => {
-                let Some(at) = self.placed_directive(*id).map(|d| d.anchor()) else {
-                    return;
-                };
-                self.focus_world_point(
-                    at.x,
-                    at.y,
-                    Some(SelectedItem::new(*id, SelectedKind::Directive)),
-                );
-            }
-        }
+        port_net_params_event(self, event)
     }
 
     fn close_net_parameters_menu(&mut self) {
-        if let Some(panel) = self.document_view.panel_ctx.port_net_params.as_mut() {
-            panel.add_open = false;
-        }
+        close_net_parameters_menu(self)
     }
 
     /// Close the typing run of the sheet a parameter edit acts on.
     fn end_net_parameter_typing_run(&mut self) {
-        self.document_state.end_edit_typing_run();
+        end_net_parameter_typing_run(self)
     }
 
     /// Add a parameter to the selected net, named apart from every listed
     /// row, this sheet's or another's, and with no value. A net nothing names
     /// is refused, with the reason in Messages.
     fn add_net_parameter(&mut self) {
-        let Some(panel) = self.document_view.panel_ctx.port_net_params.as_ref() else {
-            return;
-        };
-        let net = panel.net.clone();
-        let taken: Vec<String> = panel.parameters.iter().map(|p| p.name.clone()).collect();
-        let unnamed = self
-            .document_state
-            .edit_engine()
-            .is_some_and(|engine| !signex_net::is_user_named_net(engine.document(), &net));
-        if unnamed {
-            let line = signex_i18n::t!(
-                self.ui_state.i18n,
-                signex_i18n::ids::PROPERTIES_NET_PARAMS_UNNAMED,
-                "net" => net.as_str()
-            );
-            crate::diagnostics::log_info(line.into_string());
-            return;
-        }
-        // The gateway logs a refusal itself.
-        self.apply_engine_command_reporting(
-            signex_engine::Command::AddNetParameter {
-                net,
-                name: free_parameter_name(&taken),
-                value: String::new(),
-            },
-            true,
-            true,
-        );
+        add_net_parameter(self)
     }
 
     /// Rename (`new_name`) or revalue (`value`) a parameter of the selected
@@ -355,47 +132,329 @@ impl Signex {
         new_name: Option<String>,
         value: Option<String>,
     ) {
-        let Some(net) = self
-            .document_view
-            .panel_ctx
-            .port_net_params
-            .as_ref()
-            .map(|panel| panel.net.clone())
-        else {
-            return;
-        };
-        // The gateway logs a refusal itself.
-        self.apply_engine_command_reporting(
-            signex_engine::Command::UpdateNetParameter {
-                net,
-                name: name.to_string(),
-                new_name,
-                value,
-            },
-            true,
-            true,
-        );
+        update_net_parameter(self, name, new_name, value)
     }
 
     /// Place a Net Parameters directive on the net of `owner`, as one undo
     /// step, or say in Messages why not.
     fn add_net_parameters_directive(&mut self, owner: uuid::Uuid) {
-        let at = self
-            .document_state
-            .edit_engine()
-            .and_then(|engine| net_directive_point(engine.document(), owner));
-        let Some(at) = at else {
-            let line = signex_i18n::t!(
-                self.ui_state.i18n,
-                signex_i18n::ids::PROPERTIES_NET_PARAMS_NO_WIRE
-            );
-            crate::diagnostics::log_info(line.into_string());
-            return;
-        };
-        // The point is on a wire of the net, so the Net Parameters tool's
-        // click places the flag there (its gateway logs a refusal itself).
-        self.net_parameters_click(at);
+        add_net_parameters_directive(self, owner)
     }
+}
+
+fn sheets_root_most_first(app: &Signex) -> Vec<(String, &SchematicSheet)> {
+    let Some(hierarchy) = app.document_view.panel_ctx.navigator.hierarchy.as_ref() else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, &SchematicSheet)> = Vec::new();
+    let mut seen: Vec<&std::path::Path> = Vec::new();
+    let mut level: Vec<_> = hierarchy.top_level().collect();
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for node in level {
+            next.extend(node.children.iter());
+            if matches!(node.kind, SheetNodeKind::Cycle | SheetNodeKind::Rejected)
+                || seen.contains(&node.path.as_path())
+            {
+                continue;
+            }
+            seen.push(&node.path);
+            if let Some(engine) = app.document_state.engines.get(&node.path) {
+                let name = node
+                    .path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                out.push((name, engine.document()));
+            }
+        }
+        level = next;
+    }
+    out
+}
+
+fn refresh_port_net_params(app: &mut Signex) {
+    let previous = app.document_view.panel_ctx.port_net_params.take();
+    let (mut panel, mut orphans) = app.net_parameters_snapshot();
+    let shown = panel.as_ref().map(|p| (p.owner, p.sheet.clone()));
+    let is_same = |old: &PortNetParams| shown == Some((old.owner, old.sheet.clone()));
+    if let Some(old) = previous.as_ref().filter(|old| !is_same(old)) {
+        if app.keep_left_name_draft(old) {
+            (panel, orphans) = app.net_parameters_snapshot();
+        }
+        match &old.sheet {
+            Some(path) => app.document_state.end_typing_run_on(path),
+            None => app.end_net_parameter_typing_run(),
+        }
+    }
+    app.document_view.panel_ctx.orphan_net_parameters = orphans;
+    let Some(mut panel) = panel else {
+        return;
+    };
+    match previous.filter(|old| is_same(old)) {
+        Some(old) => {
+            panel.tab = old.tab;
+            panel.add_open = old.add_open;
+            panel.name_draft = old
+                .name_draft
+                .filter(|(name, _)| panel.parameters.iter().any(|p| p.here && &p.name == name));
+        }
+        None => app.log_net_parameter_conflicts(&panel),
+    }
+    app.document_view.panel_ctx.port_net_params = Some(Box::new(panel));
+}
+
+fn keep_left_name_draft(app: &mut Signex, old: &PortNetParams) -> bool {
+    let Some((stored, text)) = old.name_draft.as_ref().filter(|(s, t)| s != t) else {
+        return false;
+    };
+    if old.sheet.as_deref() != app.document_state.edit_path() {
+        return false;
+    }
+    let held = app.document_state.edit_engine().is_some_and(|engine| {
+        // Stored under the net's join key too (#3682): the engine edits
+        // the list saved under VCC for the net shown as " VCC ".
+        let params = &engine.document().net_parameters;
+        params
+            .iter()
+            .filter(|(net, _)| signex_types::schematic::same_net_name(net, &old.net))
+            .any(|(_, rows)| rows.iter().any(|row| &row.name == stored))
+    });
+    if !held {
+        return false;
+    }
+    // Not through the selection refresh: this runs inside it. The
+    // gateway logs a refusal itself.
+    app.apply_engine_command_reporting(
+        signex_engine::Command::UpdateNetParameter {
+            net: old.net.clone(),
+            name: stored.clone(),
+            new_name: Some(text.clone()),
+            value: None,
+        },
+        true,
+        false,
+    );
+    true
+}
+
+fn net_parameters_snapshot(
+    app: &Signex,
+) -> (
+    Option<PortNetParams>,
+    Vec<crate::panels::OrphanNetParameters>,
+) {
+    let Some(engine) = app.document_state.edit_engine() else {
+        return (None, Vec::new());
+    };
+    let active = engine.document();
+    let orphans = orphan_parameters(active);
+    let selected = &app.interaction_state.active_canvas().selected;
+    let [item] = selected.as_slice() else {
+        return (None, orphans);
+    };
+    if !matches!(
+        item.kind,
+        SelectedKind::Symbol | SelectedKind::Label | SelectedKind::Wire
+    ) {
+        return (None, orphans);
+    }
+    let here = app
+        .document_state
+        .active_path
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let sheets = app.sheets_root_most_first();
+    let sheet = app
+        .document_state
+        .edit_path()
+        .map(std::path::Path::to_path_buf);
+    let panel = PortNetParams::build(active, &here, item.uuid, &sheets)
+        .map(|panel| PortNetParams { sheet, ..panel });
+    (panel, orphans)
+}
+
+fn log_net_parameter_conflicts(app: &Signex, panel: &PortNetParams) {
+    for row in &panel.parameters {
+        let Some(winner) = &row.overridden_by else {
+            continue;
+        };
+        let line = signex_i18n::t!(
+            app.ui_state.i18n,
+            signex_i18n::ids::PROPERTIES_NET_PARAMS_CONFLICT,
+            "net" => panel.net.as_str(),
+            "name" => row.name.as_str(),
+            "sheet" => row.sheet.as_str(),
+            "winner" => winner.as_str()
+        );
+        crate::diagnostics::log_info(line.into_string());
+    }
+}
+
+fn port_net_params_event(app: &mut Signex, event: &PortNetParamsMsg) {
+    app.refresh_port_net_params();
+    match event {
+        PortNetParamsMsg::TabPicked(tab) => {
+            if let Some(panel) = app.document_view.panel_ctx.port_net_params.as_mut() {
+                panel.tab = *tab;
+            }
+        }
+        PortNetParamsMsg::AddMenuToggled => {
+            if let Some(panel) = app.document_view.panel_ctx.port_net_params.as_mut() {
+                panel.add_open = !panel.add_open;
+            }
+        }
+        PortNetParamsMsg::DirectiveAddChosen(owner) => {
+            app.close_net_parameters_menu();
+            app.add_net_parameters_directive(*owner);
+        }
+        PortNetParamsMsg::ParameterAddChosen => {
+            app.close_net_parameters_menu();
+            app.add_net_parameter();
+        }
+        PortNetParamsMsg::ParameterValueTyped { name, value } => {
+            app.update_net_parameter(name, None, Some(value.clone()));
+        }
+        PortNetParamsMsg::ParameterValueLeft => app.end_net_parameter_typing_run(),
+        PortNetParamsMsg::ParameterNameTyped { name, text } => {
+            if let Some(panel) = app.document_view.panel_ctx.port_net_params.as_mut() {
+                panel.name_draft = Some((name.clone(), text.clone()));
+            }
+        }
+        PortNetParamsMsg::ParameterNameSubmitted { name } => {
+            let typed = app
+                .document_view
+                .panel_ctx
+                .port_net_params
+                .as_mut()
+                .and_then(|panel| panel.name_draft.take())
+                .filter(|(stored, text)| stored == name && text != name)
+                .map(|(_, text)| text);
+            if let Some(text) = typed {
+                app.update_net_parameter(name, Some(text), None);
+            }
+        }
+        PortNetParamsMsg::ParameterNameCancelled { name } => {
+            if let Some(panel) = app.document_view.panel_ctx.port_net_params.as_mut()
+                && panel
+                    .name_draft
+                    .as_ref()
+                    .is_some_and(|(stored, _)| stored == name)
+            {
+                panel.name_draft = None;
+            }
+        }
+        PortNetParamsMsg::ParameterRemoveClicked { net, name } => {
+            // The gateway logs a refusal itself.
+            app.apply_engine_command_reporting(
+                signex_engine::Command::RemoveNetParameter {
+                    net: net.clone(),
+                    name: name.clone(),
+                },
+                true,
+                true,
+            );
+        }
+        PortNetParamsMsg::GoToDirectiveClicked(id) => {
+            let Some(at) = app.placed_directive(*id).map(|d| d.anchor()) else {
+                return;
+            };
+            app.focus_world_point(
+                at.x,
+                at.y,
+                Some(SelectedItem::new(*id, SelectedKind::Directive)),
+            );
+        }
+    }
+}
+
+fn close_net_parameters_menu(app: &mut Signex) {
+    if let Some(panel) = app.document_view.panel_ctx.port_net_params.as_mut() {
+        panel.add_open = false;
+    }
+}
+
+fn end_net_parameter_typing_run(app: &mut Signex) {
+    app.document_state.end_edit_typing_run();
+}
+
+fn add_net_parameter(app: &mut Signex) {
+    let Some(panel) = app.document_view.panel_ctx.port_net_params.as_ref() else {
+        return;
+    };
+    let net = panel.net.clone();
+    let taken: Vec<String> = panel.parameters.iter().map(|p| p.name.clone()).collect();
+    let unnamed = app
+        .document_state
+        .edit_engine()
+        .is_some_and(|engine| !signex_net::is_user_named_net(engine.document(), &net));
+    if unnamed {
+        let line = signex_i18n::t!(
+            app.ui_state.i18n,
+            signex_i18n::ids::PROPERTIES_NET_PARAMS_UNNAMED,
+            "net" => net.as_str()
+        );
+        crate::diagnostics::log_info(line.into_string());
+        return;
+    }
+    // The gateway logs a refusal itself.
+    app.apply_engine_command_reporting(
+        signex_engine::Command::AddNetParameter {
+            net,
+            name: free_parameter_name(&taken),
+            value: String::new(),
+        },
+        true,
+        true,
+    );
+}
+
+fn update_net_parameter(
+    app: &mut Signex,
+    name: &str,
+    new_name: Option<String>,
+    value: Option<String>,
+) {
+    let Some(net) = app
+        .document_view
+        .panel_ctx
+        .port_net_params
+        .as_ref()
+        .map(|panel| panel.net.clone())
+    else {
+        return;
+    };
+    // The gateway logs a refusal itself.
+    app.apply_engine_command_reporting(
+        signex_engine::Command::UpdateNetParameter {
+            net,
+            name: name.to_string(),
+            new_name,
+            value,
+        },
+        true,
+        true,
+    );
+}
+
+fn add_net_parameters_directive(app: &mut Signex, owner: uuid::Uuid) {
+    let at = app
+        .document_state
+        .edit_engine()
+        .and_then(|engine| net_directive_point(engine.document(), owner));
+    let Some(at) = at else {
+        let line = signex_i18n::t!(
+            app.ui_state.i18n,
+            signex_i18n::ids::PROPERTIES_NET_PARAMS_NO_WIRE
+        );
+        crate::diagnostics::log_info(line.into_string());
+        return;
+    };
+    // The point is on a wire of the net, so the Net Parameters tool's
+    // click places the flag there (its gateway logs a refusal itself).
+    app.net_parameters_click(at);
 }
 
 #[cfg(test)]

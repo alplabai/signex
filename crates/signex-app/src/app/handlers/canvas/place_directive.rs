@@ -233,124 +233,52 @@ impl Signex {
     /// second places the region and leaves the tool armed for the next one.
     /// A double-click stands for the second click and never seeds a corner.
     pub(super) fn directive_region_point(&mut self, tool: Tool, p: Point, kind: ClickKind) {
-        match self.interaction_state.shape_anchor.take() {
-            None if kind == ClickKind::Click => {
-                self.set_shape_anchor(Some((p, ShapePreviewKind::Rect)));
-            }
-            None => {}
-            Some(start) => {
-                self.set_shape_anchor(None);
-                let directive = if tool == Tool::Blanket {
-                    blanket_directive(start, p, None, Vec::new())
-                } else {
-                    compile_mask_directive(start, p)
-                };
-                // The gateway logs a refusal itself.
-                self.place_directive(directive)
-                    .ignore("the gateway logs a refusal itself");
-            }
-        }
+        directive_region_point(self, tool, p, kind)
     }
 
     /// One snapped click of the Differential Pair tool.
     pub(super) fn diff_pair_click(&mut self, at: Point) {
-        // The gateway logs a refusal itself.
-        self.place_directive(diff_pair_directive(at))
-            .ignore("the gateway logs a refusal itself");
+        diff_pair_click(self, at)
     }
 
     /// One snapped click of the Net Parameters tool: on a wire it places
     /// the flag there; anywhere else nothing is placed and Messages says so.
     pub(super) fn net_parameters_click(&mut self, at: Point) {
-        let on_wire = self
-            .document_state
-            .edit_engine()
-            .is_some_and(|engine| is_on_wire(engine.document(), at));
-        if !on_wire {
-            let line = signex_i18n::t!(self.ui_state.i18n, signex_i18n::ids::PANELS_NP_OFF_WIRE);
-            crate::diagnostics::log_info(line.into_string());
-            return;
-        }
-        // The gateway logs a refusal itself.
-        self.place_net_parameters(net_parameters_directive(at))
-            .ignore("the gateway logs a refusal itself");
+        net_parameters_click(self, at)
     }
 
     /// Place a Net Parameters directive, refused off a wire.
     pub(crate) fn place_net_parameters(&mut self, directive: SchDirective) -> Result<(), String> {
-        let on_wire = self
-            .document_state
-            .edit_engine()
-            .is_some_and(|engine| is_on_wire(engine.document(), directive.anchor()));
-        if !on_wire {
-            return Err(NET_PARAMETERS_OFF_WIRE.to_string());
-        }
-        self.place_directive(directive)
+        place_net_parameters(self, directive)
     }
 
     /// Place `directive` on the edit target as one undo step, or say why not.
     pub(crate) fn place_directive(&mut self, directive: SchDirective) -> Result<(), String> {
-        self.commit_directive(signex_engine::Command::PlaceDirective { directive })
+        place_directive(self, directive)
     }
 
     /// Replace a placed directive (same uuid and kind). Consecutive edits of
     /// one directive share one undo step, like typing a field; a caller that
     /// is one step on its own ends the run with [`Self::end_directive_edit_run`].
     pub(crate) fn update_directive(&mut self, directive: SchDirective) -> Result<(), String> {
-        self.commit_directive(signex_engine::Command::UpdateDirective { directive })
+        update_directive(self, directive)
     }
 
     /// The directive `id` on the edit target, as stored.
     pub(crate) fn placed_directive(&self, id: uuid::Uuid) -> Option<SchDirective> {
-        let engine = self.document_state.edit_engine()?;
-        engine
-            .document()
-            .directives
-            .iter()
-            .find(|d| d.uuid() == id)
-            .cloned()
+        placed_directive(self, id)
     }
 
     /// A Properties edit of the Net Blanket `id`. Typed fields are one undo
     /// step per typing run; each checkbox, rule or pick is one step.
     pub(crate) fn edit_blanket_field(&mut self, id: uuid::Uuid, edit: &BlanketEdit) {
-        let Some(directive) = self.placed_directive(id) else {
-            return;
-        };
-        let page =
-            self.document_state
-                .edit_engine()
-                .map_or((PageOrigin::UpperLeft, 0.0), |engine| {
-                    let doc = engine.document();
-                    (
-                        doc.page.origin,
-                        signex_types::schematic::paper_height_mm(&doc.paper_size),
-                    )
-                });
-        let typing = matches!(
-            edit,
-            BlanketEdit::NetClass(_)
-                | BlanketEdit::TrackWidth(_)
-                | BlanketEdit::Outline(..)
-                | BlanketEdit::PourPriority(_)
-        );
-        let Some(edited) = blanket_edited(&directive, edit, page) else {
-            return;
-        };
-        self.commit_directive_edit(edited, typing);
+        edit_blanket_field(self, id, edit)
     }
 
     /// A Properties edit of the Net Parameters directive `id`. Typed rule
     /// values are one undo step per typing run; a pick or a checkbox one step.
     pub(crate) fn edit_net_parameters_field(&mut self, id: uuid::Uuid, edit: &NetParametersEdit) {
-        let Some(directive) = self.placed_directive(id) else {
-            return;
-        };
-        let typing = matches!(edit, NetParametersEdit::Rule(..));
-        let Some(edited) = net_parameters_edited(&directive, edit) else {
-            return;
-        };
-        self.commit_directive_edit(edited, typing);
+        edit_net_parameters_field(self, id, edit)
     }
 
     /// The Display style of directive `id` picked in its Properties (#3397):
@@ -360,45 +288,173 @@ impl Signex {
         id: uuid::Uuid,
         display: signex_types::schematic::DirectiveDisplay,
     ) {
-        let Some(directive) = self.placed_directive(id) else {
-            return;
-        };
-        if matches!(directive, SchDirective::CompileMask { .. }) {
-            return;
-        }
-        let mut edited = directive;
-        edited.set_display(display);
-        self.commit_directive_edit(edited, false);
+        edit_directive_display(self, id, display)
     }
 
     /// Commit an edited directive: a typed value continues the typing run,
     /// anything else is one step of its own.
     fn commit_directive_edit(&mut self, edited: SchDirective, typing: bool) {
-        if !typing {
-            self.end_directive_edit_run();
-        }
-        // The gateway logs a refusal itself; an unchanged value is no edit.
-        self.update_directive(edited)
-            .ignore("the gateway logs a refusal itself; an unchanged value is no edit");
-        if !typing {
-            self.end_directive_edit_run();
-        }
+        commit_directive_edit(self, edited, typing)
     }
 
     /// End the typing run of directive edits on the edit target, so the next
     /// edit is an undo step of its own.
     pub(crate) fn end_directive_edit_run(&mut self) {
-        if let Some(engine) = self.document_state.edit_engine_mut() {
-            engine.end_field_edit_run();
-        }
+        end_directive_edit_run(self)
     }
 
     fn commit_directive(&mut self, command: signex_engine::Command) -> Result<(), String> {
-        let (outcome, refusal) = self.apply_engine_command_reporting(command, true, true);
-        match (outcome, refusal) {
-            (_, Some(reason)) => Err(reason),
-            (crate::app::mutation_gateway::MutationOutcome::Changed, None) => Ok(()),
-            _ => Err("the directive is already as given".to_string()),
+        commit_directive(self, command)
+    }
+}
+
+fn directive_region_point(app: &mut Signex, tool: Tool, p: Point, kind: ClickKind) {
+    match app.interaction_state.shape_anchor.take() {
+        None if kind == ClickKind::Click => {
+            app.set_shape_anchor(Some((p, ShapePreviewKind::Rect)));
         }
+        None => {}
+        Some(start) => {
+            app.set_shape_anchor(None);
+            let directive = if tool == Tool::Blanket {
+                blanket_directive(start, p, None, Vec::new())
+            } else {
+                compile_mask_directive(start, p)
+            };
+            // The gateway logs a refusal itself.
+            app.place_directive(directive)
+                .ignore("the gateway logs a refusal itself");
+        }
+    }
+}
+
+fn diff_pair_click(app: &mut Signex, at: Point) {
+    // The gateway logs a refusal itself.
+    app.place_directive(diff_pair_directive(at))
+        .ignore("the gateway logs a refusal itself");
+}
+
+fn net_parameters_click(app: &mut Signex, at: Point) {
+    let on_wire = app
+        .document_state
+        .edit_engine()
+        .is_some_and(|engine| is_on_wire(engine.document(), at));
+    if !on_wire {
+        let line = signex_i18n::t!(app.ui_state.i18n, signex_i18n::ids::PANELS_NP_OFF_WIRE);
+        crate::diagnostics::log_info(line.into_string());
+        return;
+    }
+    // The gateway logs a refusal itself.
+    app.place_net_parameters(net_parameters_directive(at))
+        .ignore("the gateway logs a refusal itself");
+}
+
+fn place_net_parameters(app: &mut Signex, directive: SchDirective) -> Result<(), String> {
+    let on_wire = app
+        .document_state
+        .edit_engine()
+        .is_some_and(|engine| is_on_wire(engine.document(), directive.anchor()));
+    if !on_wire {
+        return Err(NET_PARAMETERS_OFF_WIRE.to_string());
+    }
+    app.place_directive(directive)
+}
+
+fn place_directive(app: &mut Signex, directive: SchDirective) -> Result<(), String> {
+    app.commit_directive(signex_engine::Command::PlaceDirective { directive })
+}
+
+fn update_directive(app: &mut Signex, directive: SchDirective) -> Result<(), String> {
+    app.commit_directive(signex_engine::Command::UpdateDirective { directive })
+}
+
+fn placed_directive(app: &Signex, id: uuid::Uuid) -> Option<SchDirective> {
+    let engine = app.document_state.edit_engine()?;
+    engine
+        .document()
+        .directives
+        .iter()
+        .find(|d| d.uuid() == id)
+        .cloned()
+}
+
+fn edit_blanket_field(app: &mut Signex, id: uuid::Uuid, edit: &BlanketEdit) {
+    let Some(directive) = app.placed_directive(id) else {
+        return;
+    };
+    let page = app
+        .document_state
+        .edit_engine()
+        .map_or((PageOrigin::UpperLeft, 0.0), |engine| {
+            let doc = engine.document();
+            (
+                doc.page.origin,
+                signex_types::schematic::paper_height_mm(&doc.paper_size),
+            )
+        });
+    let typing = matches!(
+        edit,
+        BlanketEdit::NetClass(_)
+            | BlanketEdit::TrackWidth(_)
+            | BlanketEdit::Outline(..)
+            | BlanketEdit::PourPriority(_)
+    );
+    let Some(edited) = blanket_edited(&directive, edit, page) else {
+        return;
+    };
+    app.commit_directive_edit(edited, typing);
+}
+
+fn edit_net_parameters_field(app: &mut Signex, id: uuid::Uuid, edit: &NetParametersEdit) {
+    let Some(directive) = app.placed_directive(id) else {
+        return;
+    };
+    let typing = matches!(edit, NetParametersEdit::Rule(..));
+    let Some(edited) = net_parameters_edited(&directive, edit) else {
+        return;
+    };
+    app.commit_directive_edit(edited, typing);
+}
+
+fn edit_directive_display(
+    app: &mut Signex,
+    id: uuid::Uuid,
+    display: signex_types::schematic::DirectiveDisplay,
+) {
+    let Some(directive) = app.placed_directive(id) else {
+        return;
+    };
+    if matches!(directive, SchDirective::CompileMask { .. }) {
+        return;
+    }
+    let mut edited = directive;
+    edited.set_display(display);
+    app.commit_directive_edit(edited, false);
+}
+
+fn commit_directive_edit(app: &mut Signex, edited: SchDirective, typing: bool) {
+    if !typing {
+        app.end_directive_edit_run();
+    }
+    // The gateway logs a refusal itself; an unchanged value is no edit.
+    app.update_directive(edited)
+        .ignore("the gateway logs a refusal itself; an unchanged value is no edit");
+    if !typing {
+        app.end_directive_edit_run();
+    }
+}
+
+fn end_directive_edit_run(app: &mut Signex) {
+    if let Some(engine) = app.document_state.edit_engine_mut() {
+        engine.end_field_edit_run();
+    }
+}
+
+fn commit_directive(app: &mut Signex, command: signex_engine::Command) -> Result<(), String> {
+    let (outcome, refusal) = app.apply_engine_command_reporting(command, true, true);
+    match (outcome, refusal) {
+        (_, Some(reason)) => Err(reason),
+        (crate::app::mutation_gateway::MutationOutcome::Changed, None) => Ok(()),
+        _ => Err("the directive is already as given".to_string()),
     }
 }

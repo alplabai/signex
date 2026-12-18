@@ -22,12 +22,16 @@ impl Signex {
     /// The last finished run for the board at `path`; `None` before any
     /// run, or when the last run was of another board.
     pub(crate) fn drc_run_for(&self, path: &Path) -> Option<DrcRun<'_>> {
-        let done = self.document_state.pcb_drc.done_for(path)?;
-        let revision = self.board_revision(path);
-        Some(DrcRun {
-            done,
-            stale: done.is_stale(revision, self.board_net_classes(path)),
-            edits_since: done.edits_since(revision),
-        })
+        drc_run_for(self, path)
     }
+}
+
+fn drc_run_for<'app>(app: &'app Signex, path: &Path) -> Option<DrcRun<'app>> {
+    let done = app.document_state.pcb_drc.done_for(path)?;
+    let revision = app.board_revision(path);
+    Some(DrcRun {
+        done,
+        stale: done.is_stale(revision, app.board_net_classes(path)),
+        edits_since: done.edits_since(revision),
+    })
 }

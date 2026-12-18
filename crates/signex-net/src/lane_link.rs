@@ -13,7 +13,7 @@
 //! match counts only when it is unique in the first scope that has one, so
 //! two or more are a choice for the user and never bound on their own.
 
-use signex_types::schematic::{LaneBinding, SchematicSheet, parse_bus_name};
+use signex_types::schematic::{LaneBinding, SchematicSheet, parse_bus_name, same_net_name};
 
 /// The net names a lane may link to: the sheet's own, then the project's.
 /// Both lists are sorted and hold each name once.
@@ -64,6 +64,18 @@ impl NetNames {
         self.project
             .binary_search_by(|n| n.as_str().cmp(name))
             .is_ok()
+    }
+
+    /// The name in scope that is `name`: itself, else the one of the same
+    /// join key (#3682), so a lane bound to `" VCC "` follows the net now
+    /// shown as `VCC`.
+    pub fn spelling_of(&self, name: &str) -> Option<&str> {
+        if let Ok(at) = self.project.binary_search_by(|n| n.as_str().cmp(name)) {
+            return Some(self.project[at].as_str());
+        }
+        (self.project.iter())
+            .find(|n| same_net_name(n, name))
+            .map(String::as_str)
     }
 }
 
@@ -208,14 +220,15 @@ fn link_one(lane: u32, name: &str, binding: Option<&LaneBinding>, nets: &NetName
         // A binding to a net not in scope (never there, or renamed or
         // removed since) stands for no net: unmatched, never bound. With a
         // sheet left out the net may be on it, so the binding stands.
-        if !nets.contains(&binding.net) {
+        let shown = nets.spelling_of(&binding.net);
+        if shown.is_none() {
             if nets.is_complete() {
                 link.missing_net = Some(binding.net.clone());
                 return link;
             }
             link.unchecked = true;
         }
-        link.net = Some(binding.net.clone());
+        link.net = Some(shown.unwrap_or(&binding.net).to_string());
         link.how = LaneHow::Bound;
         link.stale_as = (!binding.is_current(Some(name))).then(|| binding.lane_name.clone());
         return link;

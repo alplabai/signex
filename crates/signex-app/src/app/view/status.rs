@@ -14,74 +14,13 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Element<'_, Message> {
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        let board_import_name = document.altium_import_running.as_ref().map(|run| {
-            run.input
-                .file_name()
-                .map(|f| f.to_string_lossy().into_owned())
-                .unwrap_or_else(|| run.input.display().to_string())
-        });
-        let (cursor_x, cursor_y) = self.status_cursor(window_id);
-        let grid = self.status_grid(window_id);
-        let symbol = self.status_symbol_path(window_id);
-        let selected: &[signex_types::schematic::SelectedItem] = if symbol.is_some() {
-            &[]
-        } else {
-            &self.interaction_state.canvas_for_window(window_id).selected
-        };
-        let activity = self.status_activity(window_id);
-        let focused_pin = if symbol.is_some() {
-            None
-        } else {
-            self.status_focused_pin(window_id)
-        };
-        let bar = crate::status_bar::view(
-            cursor_x,
-            cursor_y,
-            grid.visible,
-            self.ui_state.snap_enabled,
-            self.status_zoom(window_id),
-            grid.unit,
-            self.status_tool(window_id),
-            grid.size_mm,
-            selected,
-            &document_view.panel_ctx.tokens,
-            document.inflight_git_commits.len(),
-            board_import_name.as_deref(),
-            self.ui_state
-                .board_output
-                .step_export
-                .as_ref()
-                .map(|run| run.percent),
-            activity.as_ref(),
-            SurfaceReadout {
-                active_layer: self.status_layer(window_id),
-                view_angle: self.status_view_angle(window_id),
-                opens_grid_popover: self.status_sheet_tab(window_id).is_some(),
-                opens_grid_picker: self.status_shows_footprint(window_id),
-                board: self.status_board(window_id),
-                no_document: self.status_shows_no_document(window_id),
-                library: self.library_status(window_id),
-                missing_libraries: self.skipped_missing_libraries().len(),
-                missing_assets: self.status_missing_assets(window_id),
-                focused_pin,
-                variant: self.status_variant(window_id),
-            },
-            &self.ui_state.i18n,
-        );
-        bar.map(move |req| Signex::status_bar_message(window_id, symbol.as_deref(), req))
-            .boxed()
+        view_status_bar(self, window_id)
     }
 
     /// Image files `window`'s sheet's project names and cannot show; none
     /// off a sheet.
     fn status_missing_assets(&self, window: iced::window::Id) -> usize {
-        if self.status_sheet_tab(window).is_some() {
-            self.missing_asset_count()
-        } else {
-            0
-        }
+        status_missing_assets(self, window)
     }
 
     /// The left edge of the Variant card over `window`'s bar: above the
@@ -91,92 +30,41 @@ impl Signex {
         &self,
         window: iced::window::Id,
     ) -> Option<f32> {
-        let variant = self.status_variant(window)?;
-        let on_symbol = self.status_symbol_path(window).is_some();
-        let selected: &[signex_types::schematic::SelectedItem] = if on_symbol {
-            &[]
-        } else {
-            &self.interaction_state.canvas_for_window(window).selected
-        };
-        let focused_pin = if on_symbol {
-            None
-        } else {
-            self.status_focused_pin(window)
-        };
-        let board = self.status_board(window);
-        let view_angle = self.status_view_angle(window);
-        let (window_width, _) = self.ui_state.size_of_window(window);
-        let bar = crate::status_bar::VariantAnchorBar {
-            variant: &variant,
-            board: board.as_ref(),
-            selected,
-            focused_pin: focused_pin.as_deref(),
-            view_angle: view_angle.as_ref(),
-            missing_libraries: self.skipped_missing_libraries().len(),
-            missing_assets: self.status_missing_assets(window),
-            zoom: self.status_zoom(window),
-            window_width,
-        };
-        Some(crate::status_bar::variant_popover_left(
-            &bar,
-            &self.ui_state.i18n,
-        ))
+        variant_popover_left(self, window)
     }
 
     /// The pin a click picked on the part that is `window`'s whole selection
     /// (#2998, mockup row 50): the pin the canvas highlights, by the same rule.
     fn status_focused_pin(&self, window: iced::window::Id) -> Option<String> {
-        let canvas = self.interaction_state.canvas_for_window(window);
-        let (symbol, pin) = canvas.focused_pin.as_ref()?;
-        crate::canvas::pin_focus::is_sole_selected_symbol(&canvas.selected, *symbol)
-            .then(|| pin.clone())
+        status_focused_pin(self, window)
     }
 
     /// Whether `window` shows no document: the Start screen (mockup row 1) or
     /// the project hint (mockup row 2), with no tab and no canvas content.
     fn status_shows_no_document(&self, window: iced::window::Id) -> bool {
-        let document = &self.document_state;
-        document
-            .tab_shown_in_window(window, &self.ui_state)
-            .is_none()
-            && self.pcb_for_window(window).is_none()
-            && self
-                .interaction_state
-                .canvas_for_window(window)
-                .active_snapshot()
-                .is_none()
+        status_shows_no_document(self, window)
     }
 
     /// The layer pill of `window`: the active layer's caption and name, and
     /// the colour that window's board view draws the layer in.
     fn status_layer(&self, window: iced::window::Id) -> Option<LayerReadout> {
-        let (caption, name) = self.status_active_layer(window)?;
-        let view = self.pcb_layer_view_of_window(Some(window));
-        let layer = view.shown_active()?;
-        Some(LayerReadout {
-            caption,
-            name,
-            colour: crate::pcb_canvas::layer_style::painted_layer_colour(view.paint(), layer),
-            opens_list: !self.shows_pcb_layer_strip(),
-        })
+        status_layer(self, window)
     }
 
     /// The schematic tab `window` shows, if it shows one: only a sheet's
     /// Grid read-out opens the Grid & Snap popover (the board's grids are
     /// the Grid Manager's).
-    fn status_sheet_tab(&self, window: iced::window::Id) -> Option<&crate::app::TabInfo> {
-        self.document_state
-            .tab_shown_in_window(window, &self.ui_state)
-            .filter(|tab| matches!(tab.kind, crate::app::TabKind::Schematic))
+    pub(in crate::app) fn status_sheet_tab(
+        &self,
+        window: iced::window::Id,
+    ) -> Option<&crate::app::TabInfo> {
+        status_sheet_tab(self, window)
     }
 
     /// Whether the Grid & Snap popover paints: it is open and its window
     /// shows a sheet. The Esc ladder reads this, not the bare `Option`.
     pub(crate) fn grid_snap_popover_shown(&self) -> bool {
-        self.ui_state
-            .grid_snap_popover
-            .as_deref()
-            .is_some_and(|popover| self.status_sheet_tab(popover.window).is_some())
+        grid_snap_popover_shown(self)
     }
 
     /// The Grid & Snap popover of `window_id`'s status bar, above its Grid
@@ -186,68 +74,223 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let ui = &self.ui_state;
-        let Some(popover) = ui.grid_snap_popover.as_deref() else {
-            return Vec::new();
-        };
-        if popover.window != window_id {
-            return Vec::new();
-        }
-        let Some(tab) = self.status_sheet_tab(window_id) else {
-            return Vec::new();
-        };
-        let settings = GridSnapSettings {
-            grid_visible: ui.grid_visible,
-            visible_grid_mm: ui.visible_grid_mm,
-            snap_enabled: ui.snap_enabled,
-            snap_grid_mm: ui.grid_size_mm,
-            snap_hotspots: ui.snap_hotspots,
-            unit: ui.unit,
-        };
-        let file_name = tab
-            .path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned());
-        let hotspot_key = ui
-            .active_keymap
-            .shortcut_label_for_id(crate::status_bar::HOTSPOTS_COMMAND);
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let ctx = &self.document_view.panel_ctx;
-        let drafts = crate::status_bar::GridDrafts {
-            visible: ctx.visible_grid_draft.as_deref(),
-            snap: ctx.snap_grid_draft.as_deref(),
-        };
-        let card = crate::status_bar::grid_popover_view(
-            &settings,
-            drafts,
-            &popover.hover,
-            file_name,
-            hotspot_key,
-            tokens,
-            &ui.i18n,
-        )
-        .map(grid_popover_message);
-        // The card claims the pointer over itself, so a press on its padding
-        // does not reach the click-outside layer.
-        let card = iced::widget::mouse_area(card).interaction(iced::mouse::Interaction::Idle);
-        let status_h = crate::status_bar::status_bar_height(tokens);
-        let anchored = iced::widget::container(card)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .padding(Padding {
-                top: 0.0,
-                right: 0.0,
-                bottom: status_h + crate::status_bar::POPUP_GAP,
-                left: crate::status_bar::grid_readout_x(),
-            })
-            .align_x(iced::alignment::Horizontal::Left)
-            .align_y(iced::alignment::Vertical::Bottom)
-            .boxed();
-        Self::dismiss_over(
-            Message::Overlay(OverlayMsg::GridSnapPopoverDismissed),
-            anchored,
-        )
+        grid_snap_popover_overlay(self, window_id)
     }
+}
+
+fn view_status_bar(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
+    let document = &app.document_state;
+    let document_view = &app.document_view;
+    let board_import_name = document.altium_import_running.as_ref().map(|run| {
+        run.input
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_else(|| run.input.display().to_string())
+    });
+    let (cursor_x, cursor_y) = app.status_cursor(window_id);
+    let grid = app.status_grid(window_id);
+    let symbol = app.status_symbol_path(window_id);
+    let selected: &[signex_types::schematic::SelectedItem] = if symbol.is_some() {
+        &[]
+    } else {
+        &app.interaction_state.canvas_for_window(window_id).selected
+    };
+    let activity = app.status_activity(window_id);
+    let focused_pin = if symbol.is_some() {
+        None
+    } else {
+        app.status_focused_pin(window_id)
+    };
+    let bar = crate::status_bar::view(
+        cursor_x,
+        cursor_y,
+        grid.visible,
+        app.ui_state.snap_enabled,
+        app.status_zoom(window_id),
+        grid.unit,
+        app.status_tool(window_id),
+        grid.size_mm,
+        selected,
+        &document_view.panel_ctx.tokens,
+        document.inflight_git_commits.len(),
+        board_import_name.as_deref(),
+        app.ui_state
+            .board_output
+            .step_export
+            .as_ref()
+            .map(|run| run.percent),
+        activity.as_ref(),
+        SurfaceReadout {
+            active_layer: app.status_layer(window_id),
+            view_angle: app.status_view_angle(window_id),
+            opens_grid_popover: app.status_sheet_tab(window_id).is_some(),
+            opens_grid_picker: app.status_shows_footprint(window_id),
+            board: app.status_board(window_id),
+            no_document: app.status_shows_no_document(window_id),
+            library: app.library_status(window_id),
+            missing_libraries: app.skipped_missing_libraries().len(),
+            missing_assets: app.status_missing_assets(window_id),
+            focused_pin,
+            variant: app.status_variant(window_id),
+            notebook: app.status_notebook(window_id),
+        },
+        &app.ui_state.i18n,
+    );
+    bar.map(move |req| Signex::status_bar_message(window_id, symbol.as_deref(), req))
+        .boxed()
+}
+
+fn status_missing_assets(app: &Signex, window: iced::window::Id) -> usize {
+    if app.status_sheet_tab(window).is_some() {
+        app.missing_asset_count()
+    } else {
+        0
+    }
+}
+
+fn variant_popover_left(app: &Signex, window: iced::window::Id) -> Option<f32> {
+    let variant = app.status_variant(window)?;
+    let on_symbol = app.status_symbol_path(window).is_some();
+    let selected: &[signex_types::schematic::SelectedItem] = if on_symbol {
+        &[]
+    } else {
+        &app.interaction_state.canvas_for_window(window).selected
+    };
+    let focused_pin = if on_symbol {
+        None
+    } else {
+        app.status_focused_pin(window)
+    };
+    let board = app.status_board(window);
+    let view_angle = app.status_view_angle(window);
+    let (window_width, _) = app.ui_state.size_of_window(window);
+    let bar = crate::status_bar::VariantAnchorBar {
+        variant: &variant,
+        board: board.as_ref(),
+        selected,
+        focused_pin: focused_pin.as_deref(),
+        view_angle: view_angle.as_ref(),
+        missing_libraries: app.skipped_missing_libraries().len(),
+        missing_assets: app.status_missing_assets(window),
+        zoom: app.status_zoom(window),
+        window_width,
+    };
+    Some(crate::status_bar::variant_popover_left(
+        &bar,
+        &app.ui_state.i18n,
+    ))
+}
+
+fn status_focused_pin(app: &Signex, window: iced::window::Id) -> Option<String> {
+    let canvas = app.interaction_state.canvas_for_window(window);
+    let (symbol, pin) = canvas.focused_pin.as_ref()?;
+    crate::canvas::pin_focus::is_sole_selected_symbol(&canvas.selected, *symbol)
+        .then(|| pin.clone())
+}
+
+fn status_shows_no_document(app: &Signex, window: iced::window::Id) -> bool {
+    let document = &app.document_state;
+    document
+        .tab_shown_in_window(window, &app.ui_state)
+        .is_none()
+        && app.pcb_for_window(window).is_none()
+        && app
+            .interaction_state
+            .canvas_for_window(window)
+            .active_snapshot()
+            .is_none()
+}
+
+fn status_layer(app: &Signex, window: iced::window::Id) -> Option<LayerReadout> {
+    let (caption, name) = app.status_active_layer(window)?;
+    let view = app.pcb_layer_view_of_window(Some(window));
+    let layer = view.shown_active()?;
+    Some(LayerReadout {
+        caption,
+        name,
+        colour: crate::pcb_canvas::layer_style::painted_layer_colour(view.paint(), layer),
+        opens_list: !app.shows_pcb_layer_strip(),
+    })
+}
+
+fn status_sheet_tab(app: &Signex, window: iced::window::Id) -> Option<&crate::app::TabInfo> {
+    app.document_state
+        .tab_shown_in_window(window, &app.ui_state)
+        .filter(|tab| matches!(tab.kind, crate::app::TabKind::Schematic))
+}
+
+fn grid_snap_popover_shown(app: &Signex) -> bool {
+    app.ui_state
+        .grid_snap_popover
+        .as_deref()
+        .is_some_and(|popover| app.status_sheet_tab(popover.window).is_some())
+}
+
+fn grid_snap_popover_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let ui = &app.ui_state;
+    let Some(popover) = ui.grid_snap_popover.as_deref() else {
+        return Vec::new();
+    };
+    if popover.window != window_id {
+        return Vec::new();
+    }
+    let Some(tab) = app.status_sheet_tab(window_id) else {
+        return Vec::new();
+    };
+    let settings = GridSnapSettings {
+        grid_visible: ui.grid_visible,
+        visible_grid_mm: ui.visible_grid_mm,
+        snap_enabled: ui.snap_enabled,
+        snap_grid_mm: ui.grid_size_mm,
+        snap_hotspots: ui.snap_hotspots,
+        unit: ui.unit,
+    };
+    let file_name = tab
+        .path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
+    let hotspot_key = ui
+        .active_keymap
+        .shortcut_label_for_id(crate::status_bar::HOTSPOTS_COMMAND);
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let ctx = &app.document_view.panel_ctx;
+    let drafts = crate::status_bar::GridDrafts {
+        visible: ctx.visible_grid_draft.as_deref(),
+        snap: ctx.snap_grid_draft.as_deref(),
+    };
+    let card = crate::status_bar::grid_popover_view(
+        &settings,
+        drafts,
+        &popover.hover,
+        file_name,
+        hotspot_key,
+        tokens,
+        &ui.i18n,
+    )
+    .map(grid_popover_message);
+    // The card claims the pointer over itself, so a press on its padding
+    // does not reach the click-outside layer.
+    let card = iced::widget::mouse_area(card).interaction(iced::mouse::Interaction::Idle);
+    let status_h = crate::status_bar::status_bar_height(tokens);
+    let anchored = iced::widget::container(card)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(Padding {
+            top: 0.0,
+            right: 0.0,
+            bottom: status_h + crate::status_bar::POPUP_GAP,
+            left: crate::status_bar::grid_readout_x(),
+        })
+        .align_x(iced::alignment::Horizontal::Left)
+        .align_y(iced::alignment::Vertical::Bottom)
+        .boxed();
+    Signex::dismiss_over(
+        Message::Overlay(OverlayMsg::GridSnapPopoverDismissed),
+        anchored,
+    )
 }
 
 /// The app message of a popover event: a setting goes the way the

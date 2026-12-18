@@ -13,12 +13,16 @@ impl Signex {
         array_id: ArrayId,
         kind: PatternKind,
     ) -> bool {
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            crate::library::editor::footprint::pattern_kind_picked(editor, array_id, kind);
-        }
-        self.refresh_panel_ctx();
-        true
+        fp_editor_pattern_kind_picked(self, array_id, kind)
     }
+}
+
+fn fp_editor_pattern_kind_picked(app: &mut Signex, array_id: ArrayId, kind: PatternKind) -> bool {
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        crate::library::editor::footprint::pattern_kind_picked(editor, array_id, kind);
+    }
+    app.refresh_panel_ctx();
+    true
 }
 
 #[cfg(test)]

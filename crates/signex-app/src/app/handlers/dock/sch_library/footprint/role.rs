@@ -26,101 +26,23 @@ impl Signex {
         &mut self,
         msg: &FpSubformMsg,
     ) -> bool {
-        match msg {
-            FpSubformMsg::KeepoutLayerPicked { id, layer } => {
-                self.fp_keepout_layer_picked(*id, *layer)
-            }
-            FpSubformMsg::PourCornersPicked { id, corners } => {
-                self.fp_pour_corners_picked(*id, *corners)
-            }
-            FpSubformMsg::PourCornerSizeEdited { id, value } => {
-                self.fp_pour_corner_size_edited(*id, value)
-            }
-            FpSubformMsg::SketchPadPasteExpansionEdited { id, side, value } => {
-                self.fp_sketch_pad_expansion_edited(*id, Expansion::Paste, *side, value)
-            }
-            FpSubformMsg::SketchPadMaskExpansionEdited { id, side, value } => {
-                self.fp_sketch_pad_expansion_edited(*id, Expansion::Mask, *side, value)
-            }
-            // Sent to the editor before this, in `handle_dock_sch_library_message`.
-            FpSubformMsg::Renumber(_) => false,
-        }
+        fp_subform_edited(self, msg)
     }
 
     fn fp_keepout_layer_picked(&mut self, id: SketchEntityId, layer: PcbLayer) -> bool {
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.record_edit(None, |editor| {
-                let Some(k) = sketch_entity_mut(editor, id).and_then(|e| e.keepout.as_mut()) else {
-                    return false;
-                };
-                if k.layer == layer {
-                    return false;
-                }
-                k.layer = layer;
-                rebuild_sketch(editor);
-                true
-            });
-        }
-        self.refresh_panel_ctx();
-        true
+        fp_keepout_layer_picked(self, id, layer)
     }
 
     /// The pour's Corners, one undo step; the bake shapes the outline.
     fn fp_pour_corners_picked(&mut self, id: SketchEntityId, corners: PourCorners) -> bool {
-        if let Some(editor) = self.active_footprint_editor_mut() {
-            editor.record_edit(None, |editor| {
-                let Some(p) = sketch_entity_mut(editor, id).and_then(|e| e.pour.as_mut()) else {
-                    return false;
-                };
-                if p.corners == corners {
-                    return false;
-                }
-                p.corners = corners;
-                // Sharp corners take no size, so a pour switched back to
-                // Sharp writes neither key, as one that never had corners.
-                if corners == PourCorners::Sharp {
-                    p.corner_size = 0.0;
-                }
-                rebuild_sketch(editor);
-                true
-            });
-        }
-        self.refresh_panel_ctx();
-        true
+        fp_pour_corners_picked(self, id, corners)
     }
 
     /// The pour's Corner size in mm: a number from 0 is stored (keystrokes
     /// share one undo step), other text is kept in the field buffers, where
     /// the field shows it refused, and the pour keeps its size.
     fn fp_pour_corner_size_edited(&mut self, id: SketchEntityId, value: &str) -> bool {
-        let key = pour_corner_size_buffer_key(id);
-        let size = crate::numeric_field::parse_field_f64(value).filter(|v| *v >= 0.0);
-        let Some(editor) = self.active_footprint_editor_mut() else {
-            return true;
-        };
-        let Some(size) = size else {
-            editor
-                .gui
-                .state
-                .numeric_buffers
-                .insert(key, value.to_owned());
-            self.refresh_panel_ctx();
-            return true;
-        };
-        editor.gui.state.numeric_buffers.remove(&key);
-        editor.record_edit(Some(("pour_corner_size", id.0.as_u128())), |editor| {
-            let Some(p) = sketch_entity_mut(editor, id).and_then(|e| e.pour.as_mut()) else {
-                return false;
-            };
-            if p.corner_size == size {
-                return false;
-            }
-            p.corner_size = size;
-            rebuild_sketch(editor);
-            true
-        });
-        self.refresh_panel_ctx();
-        true
+        fp_pour_corner_size_edited(self, id, value)
     }
 
     /// Writes the expansion expression of `value`. Text that is not a
@@ -133,62 +55,164 @@ impl Signex {
         side: BoardSide,
         value: &str,
     ) -> bool {
-        let buffer_key = expansion_buffer_key(id, which == Expansion::Mask, side);
-        let Some(editor) = self.active_footprint_editor_mut() else {
-            return true;
-        };
-        let parameters = editor
-            .primitive()
-            .sketch
-            .as_ref()
-            .map(|sketch| sketch.parameters.clone())
-            .unwrap_or_default();
-        let Some(expr) = expansion_expr(value, &parameters) else {
-            editor
-                .gui
-                .state
-                .numeric_buffers
-                .insert(buffer_key, value.to_owned());
-            self.refresh_panel_ctx();
-            return true;
-        };
-        editor.gui.state.numeric_buffers.remove(&buffer_key);
-        let field = match (which, side) {
-            (Expansion::Paste, BoardSide::Top) => "sketch_pad_paste_top",
-            (Expansion::Paste, BoardSide::Bottom) => "sketch_pad_paste_bottom",
-            (Expansion::Mask, BoardSide::Top) => "sketch_pad_mask_top",
-            (Expansion::Mask, BoardSide::Bottom) => "sketch_pad_mask_bottom",
-        };
-        editor.record_edit(Some((field, id.0.as_u128())), |editor| {
-            let Some(pad) = sketch_entity_mut(editor, id).and_then(|e| e.pad.as_mut()) else {
+        fp_sketch_pad_expansion_edited(self, id, which, side, value)
+    }
+}
+
+fn fp_subform_edited(app: &mut Signex, msg: &FpSubformMsg) -> bool {
+    match msg {
+        FpSubformMsg::KeepoutLayerPicked { id, layer } => app.fp_keepout_layer_picked(*id, *layer),
+        FpSubformMsg::PourCornersPicked { id, corners } => {
+            app.fp_pour_corners_picked(*id, *corners)
+        }
+        FpSubformMsg::PourCornerSizeEdited { id, value } => {
+            app.fp_pour_corner_size_edited(*id, value)
+        }
+        FpSubformMsg::SketchPadPasteExpansionEdited { id, side, value } => {
+            app.fp_sketch_pad_expansion_edited(*id, Expansion::Paste, *side, value)
+        }
+        FpSubformMsg::SketchPadMaskExpansionEdited { id, side, value } => {
+            app.fp_sketch_pad_expansion_edited(*id, Expansion::Mask, *side, value)
+        }
+        // Sent to the editor before this, in `handle_dock_sch_library_message`.
+        FpSubformMsg::Renumber(_) => false,
+    }
+}
+
+fn fp_keepout_layer_picked(app: &mut Signex, id: SketchEntityId, layer: PcbLayer) -> bool {
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        editor.record_edit(None, |editor| {
+            let Some(k) = sketch_entity_mut(editor, id).and_then(|e| e.keepout.as_mut()) else {
                 return false;
             };
-            let stack = &mut pad.stack;
-            let (slot, pct) = match (which, side) {
-                (Expansion::Paste, BoardSide::Top) => {
-                    (&mut stack.paste_top_expr, Some(&mut stack.paste_top_pct))
-                }
-                (Expansion::Paste, BoardSide::Bottom) => (
-                    &mut stack.paste_bottom_expr,
-                    Some(&mut stack.paste_bottom_pct),
-                ),
-                (Expansion::Mask, BoardSide::Top) => (&mut stack.mask_top_expr, None),
-                (Expansion::Mask, BoardSide::Bottom) => (&mut stack.mask_bottom_expr, None),
-            };
-            if *slot == expr {
+            if k.layer == layer {
                 return false;
             }
-            // A paste expression and a paste percentage exclude each other.
-            if let (Some(pct), Some(_)) = (pct, expr.as_ref()) {
-                *pct = None;
-            }
-            *slot = expr;
+            k.layer = layer;
             rebuild_sketch(editor);
             true
         });
-        self.refresh_panel_ctx();
-        true
     }
+    app.refresh_panel_ctx();
+    true
+}
+
+fn fp_pour_corners_picked(app: &mut Signex, id: SketchEntityId, corners: PourCorners) -> bool {
+    if let Some(editor) = app.active_footprint_editor_mut() {
+        editor.record_edit(None, |editor| {
+            let Some(p) = sketch_entity_mut(editor, id).and_then(|e| e.pour.as_mut()) else {
+                return false;
+            };
+            if p.corners == corners {
+                return false;
+            }
+            p.corners = corners;
+            // Sharp corners take no size, so a pour switched back to
+            // Sharp writes neither key, as one that never had corners.
+            if corners == PourCorners::Sharp {
+                p.corner_size = 0.0;
+            }
+            rebuild_sketch(editor);
+            true
+        });
+    }
+    app.refresh_panel_ctx();
+    true
+}
+
+fn fp_pour_corner_size_edited(app: &mut Signex, id: SketchEntityId, value: &str) -> bool {
+    let key = pour_corner_size_buffer_key(id);
+    let size = crate::numeric_field::parse_field_f64(value).filter(|v| *v >= 0.0);
+    let Some(editor) = app.active_footprint_editor_mut() else {
+        return true;
+    };
+    let Some(size) = size else {
+        editor
+            .gui
+            .state
+            .numeric_buffers
+            .insert(key, value.to_owned());
+        app.refresh_panel_ctx();
+        return true;
+    };
+    editor.gui.state.numeric_buffers.remove(&key);
+    editor.record_edit(Some(("pour_corner_size", id.0.as_u128())), |editor| {
+        let Some(p) = sketch_entity_mut(editor, id).and_then(|e| e.pour.as_mut()) else {
+            return false;
+        };
+        if p.corner_size == size {
+            return false;
+        }
+        p.corner_size = size;
+        rebuild_sketch(editor);
+        true
+    });
+    app.refresh_panel_ctx();
+    true
+}
+
+fn fp_sketch_pad_expansion_edited(
+    app: &mut Signex,
+    id: SketchEntityId,
+    which: Expansion,
+    side: BoardSide,
+    value: &str,
+) -> bool {
+    let buffer_key = expansion_buffer_key(id, which == Expansion::Mask, side);
+    let Some(editor) = app.active_footprint_editor_mut() else {
+        return true;
+    };
+    let parameters = editor
+        .primitive()
+        .sketch
+        .as_ref()
+        .map(|sketch| sketch.parameters.clone())
+        .unwrap_or_default();
+    let Some(expr) = expansion_expr(value, &parameters) else {
+        editor
+            .gui
+            .state
+            .numeric_buffers
+            .insert(buffer_key, value.to_owned());
+        app.refresh_panel_ctx();
+        return true;
+    };
+    editor.gui.state.numeric_buffers.remove(&buffer_key);
+    let field = match (which, side) {
+        (Expansion::Paste, BoardSide::Top) => "sketch_pad_paste_top",
+        (Expansion::Paste, BoardSide::Bottom) => "sketch_pad_paste_bottom",
+        (Expansion::Mask, BoardSide::Top) => "sketch_pad_mask_top",
+        (Expansion::Mask, BoardSide::Bottom) => "sketch_pad_mask_bottom",
+    };
+    editor.record_edit(Some((field, id.0.as_u128())), |editor| {
+        let Some(pad) = sketch_entity_mut(editor, id).and_then(|e| e.pad.as_mut()) else {
+            return false;
+        };
+        let stack = &mut pad.stack;
+        let (slot, pct) = match (which, side) {
+            (Expansion::Paste, BoardSide::Top) => {
+                (&mut stack.paste_top_expr, Some(&mut stack.paste_top_pct))
+            }
+            (Expansion::Paste, BoardSide::Bottom) => (
+                &mut stack.paste_bottom_expr,
+                Some(&mut stack.paste_bottom_pct),
+            ),
+            (Expansion::Mask, BoardSide::Top) => (&mut stack.mask_top_expr, None),
+            (Expansion::Mask, BoardSide::Bottom) => (&mut stack.mask_bottom_expr, None),
+        };
+        if *slot == expr {
+            return false;
+        }
+        // A paste expression and a paste percentage exclude each other.
+        if let (Some(pct), Some(_)) = (pct, expr.as_ref()) {
+            *pct = None;
+        }
+        *slot = expr;
+        rebuild_sketch(editor);
+        true
+    });
+    app.refresh_panel_ctx();
+    true
 }
 
 /// The stored expression of an expansion field's text: `Some(None)` for

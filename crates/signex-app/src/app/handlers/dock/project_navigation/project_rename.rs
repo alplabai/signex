@@ -26,101 +26,7 @@ impl Signex {
         &mut self,
         state: &crate::app::RenameDialogState,
     ) -> Task<Message> {
-        let new_stem = state.buffer.trim();
-        if new_stem.is_empty() {
-            self.set_rename_error("Name cannot be empty.");
-            return Task::none();
-        }
-        if new_stem.contains(['/', '\\', '.']) {
-            self.set_rename_error("Name cannot contain '/', '\\', or '.'.");
-            return Task::none();
-        }
-        let dir = match state.target_path.parent() {
-            Some(d) => d.to_path_buf(),
-            None => {
-                self.set_rename_error("Project file has no parent directory.");
-                return Task::none();
-            }
-        };
-        let old_stem = match state.target_path.file_stem().and_then(|s| s.to_str()) {
-            Some(s) => s.to_string(),
-            None => {
-                self.set_rename_error("Project file has no stem.");
-                return Task::none();
-            }
-        };
-        if new_stem == old_stem {
-            self.ui_state.rename_dialog = None;
-            return Task::none();
-        }
-        let new_prj = dir.join(format!("{new_stem}.snxprj"));
-        // A rename or delete still running under the project's folder (or of
-        // the project file) would be moved from under its worker (#859).
-        if let Err(refusal) = self
-            .refuse_rename_overlap(&state.target_path, &new_prj)
-            .and_then(|()| {
-                self.refuse_start_while_path_op(&dir, "renamed")
-                    .map_err(|e| e.to_string())
-            })
-        {
-            self.set_rename_error(&refusal);
-            return Task::none();
-        }
-        // Whether the new name is taken is answered on the worker, right
-        // before the move: a stat here would run inside `update`.
-        let Some(idx) = state.tree_path.first().copied() else {
-            return Task::none();
-        };
-        let Some(project) = self.document_state.projects.get(idx) else {
-            return Task::none();
-        };
-        let project_id = project.id;
-        let recent_key = crate::recent_projects::RecentProjects::spelling_of(&state.target_path);
-
-        if let Some(new_dir) = folder_target(&dir, &old_stem, new_stem)
-            && self.project_folder_can_move(idx)
-        {
-            if let Some(library) = self.library_under_project_folder(idx) {
-                self.set_rename_error(&format!(
-                    "Cannot rename the project folder while the library {} inside it is in use \
-                     (open, mounted, installed or built in). Close or remove it first, then \
-                     rename the project.",
-                    library.display()
-                ));
-                return Task::none();
-            }
-            let job = ProjectRenameJob {
-                project_id,
-                old_dir: dir,
-                new_dir,
-                old_stem,
-                new_stem: new_stem.to_string(),
-                recent_key,
-            };
-            return self.begin_project_folder_rename(job);
-        }
-
-        // A write of the project file runs only after `update` returns, so
-        // waiting for it here would hang the app, and letting it land after
-        // the move would recreate the old file: refuse instead.
-        if self
-            .document_state
-            .document_saves
-            .is_saving(&state.target_path)
-        {
-            self.refuse_rename_while_project_saving();
-            return Task::none();
-        }
-
-        // Only the file moves, on a worker; nothing else is written. The
-        // project's in-memory record follows in the completion.
-        self.begin_project_file_rename(
-            project_id,
-            &state.target_path,
-            new_prj,
-            new_stem,
-            recent_key,
-        )
+        handle_project_rename_submit(self, state)
     }
 
     /// Register the move and return the task that runs it. Nothing on disk or
@@ -134,34 +40,7 @@ impl Signex {
         new_stem: &str,
         recent_key: PathBuf,
     ) -> Task<Message> {
-        let fold = self.fold_for_path(from);
-        let guard = self.document_state.pending_path_ops.begin(
-            crate::app::path_ops::PathOpKind::Rename,
-            vec![from.to_path_buf(), to.clone()],
-            fold,
-        );
-        // A read of the old file already in flight is out of date.
-        self.document_state.note_documents_changed();
-        let job = ProjectFileRenameJob {
-            guard,
-            project_id,
-            from: from.to_path_buf(),
-            to,
-            new_stem: new_stem.to_string(),
-            recent_key,
-        };
-        let (source, target) = (job.from.clone(), job.to.clone());
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || {
-                rename_project_file_on_disk(&source, &target)
-            }),
-            move |joined| {
-                Message::Project(ProjectMsg::ProjectFileRenamed {
-                    job: job.clone(),
-                    result: joined.and_then(|moved| moved),
-                })
-            },
-        )
+        begin_project_file_rename(self, project_id, from, to, new_stem, recent_key)
     }
 
     /// The file move finished. On success the project, its tabs and the
@@ -173,57 +52,7 @@ impl Signex {
         job: &ProjectFileRenameJob,
         result: Result<(), String>,
     ) -> Task<Message> {
-        self.document_state.pending_path_ops.finish(job.guard);
-        // The file moved or not, anything that read it before is out of date.
-        self.document_state.note_documents_changed();
-        if let Err(reason) = result {
-            crate::diagnostics::log_warning(format!(
-                "[rename] Project file {} was not renamed: {reason}",
-                job.from.display()
-            ));
-            // Only a dialog still open for this file shows it; another dialog
-            // (reopened for a sheet meanwhile) must not.
-            let shown = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RENAME_FAILED_WHY)
-                .arg("reason", reason.to_string());
-            if self.dialog_targets(&job.from) {
-                // shortcut: the Rename dialog keeps its error as text, so a
-                // language switch leaves it as it was; store the id with #2059.
-                self.set_rename_error(&shown.render(&self.ui_state.i18n));
-            } else {
-                self.document_view.error_notice =
-                    Some(crate::app::state::ErrorNotice::rename_failed(shown));
-            }
-            return Task::none();
-        }
-        let recent_task = self.replace_recent_project(&job.recent_key, &job.to);
-        let Some(idx) = self
-            .document_state
-            .projects
-            .iter()
-            .position(|p| p.id == job.project_id && p.path == job.from)
-        else {
-            crate::diagnostics::log_warning(format!(
-                "[rename] The project was closed or moved meanwhile, so nothing open was \
-                 updated; the file is now {}",
-                job.to.display()
-            ));
-            if self.dialog_targets(&job.from) {
-                self.ui_state.rename_dialog = None;
-            }
-            return recent_task;
-        };
-        let old_stem = job
-            .from
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        self.rekey_renamed_project_file(idx, &job.from, &job.to, &job.new_stem);
-        self.queue_project_rename_commit(&job.from, &job.to, &old_stem, &job.new_stem);
-        if self.dialog_targets(&job.from) {
-            self.ui_state.rename_dialog = None;
-        }
-        self.refresh_panel_ctx();
-        recent_task
+        handle_project_file_renamed(self, job, result)
     }
 
     /// Whether the folder of the project at `idx` may follow a rename:
@@ -232,22 +61,7 @@ impl Signex {
     /// mounted project library). In the second case the folder keeps its name
     /// and only the file is renamed, as before.
     fn project_folder_can_move(&self, idx: usize) -> bool {
-        let Some(project) = self.document_state.projects.get(idx) else {
-            return false;
-        };
-        let dir = project.dir();
-        if !project.data.libraries.is_empty() || !project.pending_libraries.is_empty() {
-            return false;
-        }
-        !self
-            .document_state
-            .projects
-            .iter()
-            .enumerate()
-            .any(|(other, p)| {
-                other != idx
-                    && crate::app::state::scope::path_is_under(&p.path, dir, project.case_fold)
-            })
+        project_folder_can_move(self, idx)
     }
 
     /// Whether renaming the project file `target` (project `idx`) leaves its
@@ -255,22 +69,14 @@ impl Signex {
     /// cannot move. The same two checks Submit makes; the Rename dialog says
     /// so (mockup row 23). The new name does not change the answer.
     pub(crate) fn project_rename_keeps_folder(&self, idx: usize, target: &Path) -> bool {
-        let (Some(dir), Some(stem)) =
-            (target.parent(), target.file_stem().and_then(|s| s.to_str()))
-        else {
-            return true;
-        };
-        folder_target(dir, stem, stem).is_none() || !self.project_folder_can_move(idx)
+        project_rename_keeps_folder(self, idx, target)
     }
 
     /// Whether the Rename dialog `d` says the project folder is not renamed:
     /// a project rename whose folder keeps its name. Its view and its window
     /// height both ask this.
     pub(crate) fn rename_keeps_folder(&self, d: &crate::app::RenameDialogState) -> bool {
-        d.is_project_rename
-            && d.tree_path
-                .first()
-                .is_some_and(|&idx| self.project_rename_keeps_folder(idx, &d.target_path))
+        rename_keeps_folder(self, d)
     }
 
     /// A library the app holds (mounted, Global, Installed, browser tab or
@@ -278,20 +84,7 @@ impl Signex {
     /// The move does not re-key libraries, so one in there would be left
     /// pointing at a missing path.
     fn library_under_project_folder(&self, idx: usize) -> Option<PathBuf> {
-        let project = self.document_state.projects.get(idx)?;
-        let tabs = self
-            .document_state
-            .tabs
-            .iter()
-            .filter_map(|t| match &t.kind {
-                crate::app::TabKind::LibraryBrowser(p) => Some(p.as_path()),
-                _ => None,
-            });
-        self.library
-            .held_library_paths()
-            .chain(tabs)
-            .find(|p| crate::app::state::scope::path_is_under(p, project.dir(), project.case_fold))
-            .map(Path::to_path_buf)
+        library_under_project_folder(self, idx)
     }
 
     /// Whether `path` lies in a project whose folder is being moved right
@@ -299,28 +92,18 @@ impl Signex {
     /// folder before the re-key, and the file then never reaches the new
     /// folder.
     pub(crate) fn path_is_in_moving_project(&self, path: &Path) -> bool {
-        let ds = &self.document_state;
-        !ds.project_folder_renames.is_empty()
-            && ds.projects.iter().any(|p| {
-                ds.project_folder_renames.contains(&p.id)
-                    && crate::app::state::scope::path_is_under(path, p.dir(), p.case_fold)
-            })
+        path_is_in_moving_project(self, path)
     }
 
     /// A background write to `target` starts; a rename of a folder holding
     /// it is refused until [`Self::end_project_write`].
     pub(crate) fn begin_project_write(&mut self, target: &Path) {
-        self.document_state
-            .project_writes
-            .push(target.to_path_buf());
+        begin_project_write(self, target)
     }
 
     /// The background write to `target` finished, whatever its result.
     pub(crate) fn end_project_write(&mut self, target: &Path) {
-        let writes = &mut self.document_state.project_writes;
-        if let Some(i) = writes.iter().position(|w| w == target) {
-            writes.remove(i);
-        }
+        end_project_write(self, target)
     }
 
     /// `Err` with a user-facing reason while `path` is in a moving project,
@@ -328,20 +111,7 @@ impl Signex {
     /// opened before the move and answered after it): the write would
     /// recreate the old folder.
     pub(crate) fn refuse_while_project_moves(&self, path: &Path, what: &str) -> anyhow::Result<()> {
-        if self.path_is_in_moving_project(path) {
-            anyhow::bail!(
-                "Cannot {what} {} while its project folder is being renamed. Try again once the rename has finished.",
-                path.display()
-            );
-        }
-        if let Some(moved) = self.moved_project_dir_holding(path) {
-            anyhow::bail!(
-                "Cannot {what} {}: its project folder was renamed to {}. Choose the location again.",
-                path.display(),
-                moved.new.display()
-            );
-        }
-        Ok(())
+        refuse_while_project_moves(self, path, what)
     }
 
     /// [`Self::refuse_while_project_moves`], with the refusal shown as
@@ -352,13 +122,7 @@ impl Signex {
         what: &str,
         notice: fn(signex_i18n::Translatable) -> crate::app::state::ErrorNotice,
     ) -> bool {
-        let Err(e) = self.refuse_while_project_moves(path, what) else {
-            return false;
-        };
-        crate::diagnostics::log_warning(e.to_string());
-        self.document_view.error_notice =
-            Some(notice(crate::app::state::untranslated(e.to_string())));
-        true
+        refuse_with_notice_while_project_moves(self, path, what, notice)
     }
 
     /// The moved-away project folder `path` lies in, while it is still gone.
@@ -368,18 +132,7 @@ impl Signex {
         &self,
         path: &Path,
     ) -> Option<&crate::app::state::MovedProjectDir> {
-        use crate::app::state::scope::path_is_under;
-        let ds = &self.document_state;
-        ds.moved_project_dirs
-            .iter()
-            .filter(|m| path_is_under(path, &m.old, m.fold))
-            .find(|m| {
-                !ds.projects
-                    .iter()
-                    .any(|p| path_is_under(p.dir(), &m.old, m.fold))
-                    // One stat, cheap enough for the update thread.
-                    && !m.old.is_dir()
-            })
+        moved_project_dir_holding(self, path)
     }
 
     /// Remember that `job` moved its folder, for
@@ -389,124 +142,25 @@ impl Signex {
         job: &ProjectRenameJob,
         fold: crate::app::state::CaseFold,
     ) {
-        let moved = &mut self.document_state.moved_project_dirs;
-        // Moved back to an earlier name: that folder exists again.
-        moved.retain(|m| !crate::app::state::scope::path_is_under(&job.new_dir, &m.old, m.fold));
-        moved.push(crate::app::state::MovedProjectDir {
-            old: job.old_dir.clone(),
-            new: job.new_dir.clone(),
-            fold,
-        });
+        record_moved_project_dir(self, job, fold)
     }
 
     /// The reason a folder rename must not start now: a write into the
     /// project that is running or queued would land on a path that is about
     /// to vanish.
     fn project_folder_busy_reason(&self, job: &ProjectRenameJob) -> Option<&'static str> {
-        let ds = &self.document_state;
-        if ds.project_folder_renames.contains(&job.project_id) {
-            return Some("This project is already being renamed.");
-        }
-        if ds.document_saves.is_any_saving() {
-            return Some("A save is still running. Rename the project once it has finished.");
-        }
-        let fold = ds
-            .projects
-            .iter()
-            .find(|p| p.id == job.project_id)
-            .map(|p| p.case_fold)
-            .unwrap_or_default();
-        let under = |p: &PathBuf| crate::app::state::scope::path_is_under(p, &job.old_dir, fold);
-        if ds.project_writes.iter().any(under) {
-            return Some(
-                "A file is still being written into the project. Rename the project once it has finished.",
-            );
-        }
-        // A recovery check still running for a file under the folder would
-        // report for the old path and lose the copy it found.
-        if ds.pending_opens.paths().any(under)
-            || ds.recovery_check_due.iter().any(under)
-            || ds.autosave.checking_paths().any(under)
-        {
-            return Some("A file is still opening. Rename the project once it has opened.");
-        }
-        if ds.pending_restores.paths().any(under) {
-            return Some(
-                "A History restore is still running. Rename the project once it has finished.",
-            );
-        }
-        let git_busy = ds
-            .pending_git_commits
-            .iter()
-            .any(|c| under(&c.project_root))
-            || ds.inflight_git_commits.iter().any(|(root, _)| under(root))
-            || ds.active_git_repos.iter().any(under);
-        git_busy.then_some(
-            "A version-control commit is still running. Rename the project once it has finished.",
-        )
+        project_folder_busy_reason(self, job)
     }
 
     fn begin_project_folder_rename(&mut self, job: ProjectRenameJob) -> Task<Message> {
-        if let Some(reason) = self.project_folder_busy_reason(&job) {
-            crate::diagnostics::log_warning(format!(
-                "Rename of project {} refused: {reason}",
-                job.old_stem
-            ));
-            self.set_rename_error(reason);
-            return Task::none();
-        }
-        // A taken folder or project name is refused by the worker, right
-        // before the move (`rename_project_on_disk`).
-        self.document_state
-            .project_folder_renames
-            .insert(job.project_id);
-        // A sheet read already in flight must not land in the old folder.
-        self.document_state.note_document_written_behind_engines();
-        let run = job.clone();
-        let recovery = self.document_state.autosave.dir().map(Path::to_path_buf);
-        let open = self.open_document_paths();
-        let fold = self.fold_for_path(&job.old_dir);
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    let journalled = recovery.as_deref().map(|recovery| {
-                        journal_closed_copies(recovery, &run.old_dir, &run.new_dir, &open, fold)
-                    });
-                    if let Err(why) = rename_project_on_disk(&run) {
-                        if let (Some(recovery), Some(journalled)) = (&recovery, &journalled) {
-                            unjournal_closed_copies(recovery, journalled);
-                        }
-                        return Err(why);
-                    }
-                    if let Some(recovery) = recovery {
-                        carry_closed_copies(&recovery, &run.old_dir, &run.new_dir, &open, fold);
-                    }
-                    Ok(())
-                })
-                .await
-                .unwrap_or_else(Err)
-            },
-            move |result| {
-                Message::Project(ProjectMsg::ProjectFolderRenamed {
-                    job: job.clone(),
-                    result,
-                })
-            },
-        )
+        begin_project_folder_rename(self, job)
     }
 
     /// Every document open in a tab or an editor (a parked engine too). Their
     /// recovery copies follow through the re-key; the rest are carried on
     /// disk by [`carry_closed_copies`].
     fn open_document_paths(&self) -> std::collections::HashSet<PathBuf> {
-        let ds = &self.document_state;
-        ds.tabs
-            .iter()
-            .map(|t| t.path.clone())
-            .chain(ds.engines.keys().cloned())
-            .chain(ds.symbol_editors.keys().cloned())
-            .chain(ds.footprint_editors.keys().cloned())
-            .collect()
+        open_document_paths(self)
     }
 
     /// The folder move finished. On success every record keyed by a path
@@ -517,72 +171,7 @@ impl Signex {
         job: &ProjectRenameJob,
         result: Result<(), String>,
     ) -> Task<Message> {
-        self.document_state
-            .project_folder_renames
-            .remove(&job.project_id);
-        // Sheets moved on disk with no engine behind them.
-        self.document_state.note_document_written_behind_engines();
-        if let Err(reason) = result {
-            crate::diagnostics::log_warning(format!(
-                "Rename of project {} cancelled: {reason}",
-                job.old_stem
-            ));
-            // Move failed AND putting the `.snxprj` back failed: the disk
-            // has it under its new name in the old folder. Point the
-            // in-memory project there so it does not reference a missing file.
-            let old_file = job.old_project_file();
-            let renamed_in_old_dir = job.old_dir.join(format!("{}.snxprj", job.new_stem));
-            let mut recent_task = Task::none();
-            if !old_file.exists()
-                && renamed_in_old_dir.exists()
-                && let Some(idx) = self
-                    .document_state
-                    .projects
-                    .iter()
-                    .position(|p| p.id == job.project_id)
-            {
-                self.rekey_renamed_project_file(idx, &old_file, &renamed_in_old_dir, &job.new_stem);
-                recent_task = self.replace_recent_project(&job.recent_key, &renamed_in_old_dir);
-                self.queue_project_rename_commit(
-                    &old_file,
-                    &renamed_in_old_dir,
-                    &job.old_stem,
-                    &job.new_stem,
-                );
-                self.refresh_panel_ctx();
-            }
-            self.run_deferred_git_commits(job, None);
-            self.set_rename_error(&reason);
-            return recent_task;
-        }
-        let old_file = job.old_project_file();
-        let new_file = job.new_project_file();
-        // In the old folder the file already has its new name.
-        let renamed_in_old_dir = job.old_dir.join(format!("{}.snxprj", job.new_stem));
-        if let Some(idx) = self
-            .document_state
-            .projects
-            .iter()
-            .position(|p| p.id == job.project_id)
-        {
-            self.rekey_renamed_project_file(idx, &old_file, &renamed_in_old_dir, &job.new_stem);
-            let fold = self.document_state.projects[idx].case_fold;
-            self.rekey_project_folder(idx, job);
-            self.record_moved_project_dir(job, fold);
-            self.queue_project_rename_commit(
-                &job.new_dir.join(format!("{}.snxprj", job.old_stem)),
-                &new_file,
-                &job.old_stem,
-                &job.new_stem,
-            );
-            self.run_deferred_git_commits(job, Some(fold));
-        } else {
-            self.run_deferred_git_commits(job, None);
-        }
-        let recent_task = self.replace_recent_project(&job.recent_key, &new_file);
-        self.ui_state.rename_dialog = None;
-        self.refresh_panel_ctx();
-        Task::batch([recent_task, self.autosave_flush_moves()])
+        handle_project_folder_renamed(self, job, result)
     }
 
     /// Update the in-memory project and any tab / engine that referenced
@@ -666,37 +255,552 @@ impl Signex {
         job: &ProjectRenameJob,
         moved: Option<crate::app::state::CaseFold>,
     ) {
-        let (run, keep): (Vec<_>, Vec<_>) =
-            std::mem::take(&mut self.document_state.deferred_git_commits)
-                .into_iter()
-                .partition(|c| c.project == job.project_id);
-        self.document_state.deferred_git_commits = keep;
-        let rebase = |p: PathBuf| match moved {
-            Some(fold) if crate::app::state::scope::path_is_under(&p, &job.old_dir, fold) => {
-                crate::app::state::scope::rebase_under(&p, &job.old_dir, &job.new_dir)
-            }
-            _ => p,
-        };
-        for commit in run {
-            self.queue_project_git_commit(
-                &rebase(commit.file_path),
-                &commit.message,
-                commit.replace_message,
-                commit.removed_path.map(&rebase).as_deref(),
-                None,
-                commit.with_summary,
-            );
-        }
+        run_deferred_git_commits(self, job, moved)
     }
 
     /// Queue the commit that records the rename: the old `.snxprj` removed,
     /// the new one added, in the project's repository (#1219). `from` and
     /// `to` lie under the project's directory as it is named now.
     fn queue_project_rename_commit(&mut self, from: &Path, to: &Path, old: &str, new: &str) {
-        self.commit_project_rename_to_git(
-            from,
-            to,
-            &format!("Rename project {old} \u{2192} {new}"),
+        queue_project_rename_commit(self, from, to, old, new)
+    }
+}
+
+fn handle_project_rename_submit(
+    app: &mut Signex,
+    state: &crate::app::RenameDialogState,
+) -> Task<Message> {
+    let new_stem = state.buffer.trim();
+    if new_stem.is_empty() {
+        app.set_rename_error("Name cannot be empty.");
+        return Task::none();
+    }
+    if new_stem.contains(['/', '\\', '.']) {
+        app.set_rename_error("Name cannot contain '/', '\\', or '.'.");
+        return Task::none();
+    }
+    let dir = match state.target_path.parent() {
+        Some(d) => d.to_path_buf(),
+        None => {
+            app.set_rename_error("Project file has no parent directory.");
+            return Task::none();
+        }
+    };
+    let old_stem = match state.target_path.file_stem().and_then(|s| s.to_str()) {
+        Some(s) => s.to_string(),
+        None => {
+            app.set_rename_error("Project file has no stem.");
+            return Task::none();
+        }
+    };
+    if new_stem == old_stem {
+        app.ui_state.rename_dialog = None;
+        return Task::none();
+    }
+    let new_prj = dir.join(format!("{new_stem}.snxprj"));
+    // A rename or delete still running under the project's folder (or of
+    // the project file) would be moved from under its worker (#859).
+    if let Err(refusal) = app
+        .refuse_rename_overlap(&state.target_path, &new_prj)
+        .and_then(|()| {
+            app.refuse_start_while_path_op(&dir, "renamed")
+                .map_err(|e| e.to_string())
+        })
+    {
+        app.set_rename_error(&refusal);
+        return Task::none();
+    }
+    // Whether the new name is taken is answered on the worker, right
+    // before the move: a stat here would run inside `update`.
+    let Some(idx) = state.tree_path.first().copied() else {
+        return Task::none();
+    };
+    let Some(project) = app.document_state.projects.get(idx) else {
+        return Task::none();
+    };
+    let project_id = project.id;
+    let recent_key = crate::recent_projects::RecentProjects::spelling_of(&state.target_path);
+
+    if let Some(new_dir) = folder_target(&dir, &old_stem, new_stem)
+        && app.project_folder_can_move(idx)
+    {
+        if let Some(library) = app.library_under_project_folder(idx) {
+            app.set_rename_error(&format!(
+                "Cannot rename the project folder while the library {} inside it is in use \
+                     (open, mounted, installed or built in). Close or remove it first, then \
+                     rename the project.",
+                library.display()
+            ));
+            return Task::none();
+        }
+        let job = ProjectRenameJob {
+            project_id,
+            old_dir: dir,
+            new_dir,
+            old_stem,
+            new_stem: new_stem.to_string(),
+            recent_key,
+        };
+        return app.begin_project_folder_rename(job);
+    }
+
+    // A write of the project file runs only after `update` returns, so
+    // waiting for it here would hang the app, and letting it land after
+    // the move would recreate the old file: refuse instead.
+    if app
+        .document_state
+        .document_saves
+        .is_saving(&state.target_path)
+    {
+        app.refuse_rename_while_project_saving();
+        return Task::none();
+    }
+
+    // Only the file moves, on a worker; nothing else is written. The
+    // project's in-memory record follows in the completion.
+    app.begin_project_file_rename(
+        project_id,
+        &state.target_path,
+        new_prj,
+        new_stem,
+        recent_key,
+    )
+}
+
+fn begin_project_file_rename(
+    app: &mut Signex,
+    project_id: crate::app::state::ProjectId,
+    from: &Path,
+    to: PathBuf,
+    new_stem: &str,
+    recent_key: PathBuf,
+) -> Task<Message> {
+    let fold = app.fold_for_path(from);
+    let guard = app.document_state.pending_path_ops.begin(
+        crate::app::path_ops::PathOpKind::Rename,
+        vec![from.to_path_buf(), to.clone()],
+        fold,
+    );
+    // A read of the old file already in flight is out of date.
+    app.document_state.note_documents_changed();
+    let job = ProjectFileRenameJob {
+        guard,
+        project_id,
+        from: from.to_path_buf(),
+        to,
+        new_stem: new_stem.to_string(),
+        recent_key,
+    };
+    let (source, target) = (job.from.clone(), job.to.clone());
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || {
+            rename_project_file_on_disk(&source, &target)
+        }),
+        move |joined| {
+            Message::Project(ProjectMsg::ProjectFileRenamed {
+                job: job.clone(),
+                result: joined.and_then(|moved| moved),
+            })
+        },
+    )
+}
+
+fn handle_project_file_renamed(
+    app: &mut Signex,
+    job: &ProjectFileRenameJob,
+    result: Result<(), String>,
+) -> Task<Message> {
+    app.document_state.pending_path_ops.finish(job.guard);
+    // The file moved or not, anything that read it before is out of date.
+    app.document_state.note_documents_changed();
+    if let Err(reason) = result {
+        crate::diagnostics::log_warning(format!(
+            "[rename] Project file {} was not renamed: {reason}",
+            job.from.display()
+        ));
+        // Only a dialog still open for this file shows it; another dialog
+        // (reopened for a sheet meanwhile) must not.
+        let shown = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RENAME_FAILED_WHY)
+            .arg("reason", reason.to_string());
+        if app.dialog_targets(&job.from) {
+            // shortcut: the Rename dialog keeps its error as text, so a
+            // language switch leaves it as it was; store the id with #2059.
+            app.set_rename_error(&shown.render(&app.ui_state.i18n));
+        } else {
+            app.document_view.error_notice =
+                Some(crate::app::state::ErrorNotice::rename_failed(shown));
+        }
+        return Task::none();
+    }
+    let recent_task = app.replace_recent_project(&job.recent_key, &job.to);
+    let Some(idx) = app
+        .document_state
+        .projects
+        .iter()
+        .position(|p| p.id == job.project_id && p.path == job.from)
+    else {
+        crate::diagnostics::log_warning(format!(
+            "[rename] The project was closed or moved meanwhile, so nothing open was \
+                 updated; the file is now {}",
+            job.to.display()
+        ));
+        if app.dialog_targets(&job.from) {
+            app.ui_state.rename_dialog = None;
+        }
+        return recent_task;
+    };
+    let old_stem = job
+        .from
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    app.rekey_renamed_project_file(idx, &job.from, &job.to, &job.new_stem);
+    app.queue_project_rename_commit(&job.from, &job.to, &old_stem, &job.new_stem);
+    if app.dialog_targets(&job.from) {
+        app.ui_state.rename_dialog = None;
+    }
+    app.refresh_panel_ctx();
+    recent_task
+}
+
+fn project_folder_can_move(app: &Signex, idx: usize) -> bool {
+    let Some(project) = app.document_state.projects.get(idx) else {
+        return false;
+    };
+    let dir = project.dir();
+    if !project.data.libraries.is_empty() || !project.pending_libraries.is_empty() {
+        return false;
+    }
+    !app.document_state
+        .projects
+        .iter()
+        .enumerate()
+        .any(|(other, p)| {
+            other != idx && crate::app::state::scope::path_is_under(&p.path, dir, project.case_fold)
+        })
+}
+
+fn project_rename_keeps_folder(app: &Signex, idx: usize, target: &Path) -> bool {
+    let (Some(dir), Some(stem)) = (target.parent(), target.file_stem().and_then(|s| s.to_str()))
+    else {
+        return true;
+    };
+    folder_target(dir, stem, stem).is_none() || !app.project_folder_can_move(idx)
+}
+
+fn rename_keeps_folder(app: &Signex, d: &crate::app::RenameDialogState) -> bool {
+    d.is_project_rename
+        && d.tree_path
+            .first()
+            .is_some_and(|&idx| app.project_rename_keeps_folder(idx, &d.target_path))
+}
+
+fn library_under_project_folder(app: &Signex, idx: usize) -> Option<PathBuf> {
+    let project = app.document_state.projects.get(idx)?;
+    let tabs = app
+        .document_state
+        .tabs
+        .iter()
+        .filter_map(|t| match &t.kind {
+            crate::app::TabKind::LibraryBrowser(p) => Some(p.as_path()),
+            _ => None,
+        });
+    app.library
+        .held_library_paths()
+        .chain(tabs)
+        .find(|p| crate::app::state::scope::path_is_under(p, project.dir(), project.case_fold))
+        .map(Path::to_path_buf)
+}
+
+fn path_is_in_moving_project(app: &Signex, path: &Path) -> bool {
+    let ds = &app.document_state;
+    !ds.project_folder_renames.is_empty()
+        && ds.projects.iter().any(|p| {
+            ds.project_folder_renames.contains(&p.id)
+                && crate::app::state::scope::path_is_under(path, p.dir(), p.case_fold)
+        })
+}
+
+fn begin_project_write(app: &mut Signex, target: &Path) {
+    app.document_state.project_writes.push(target.to_path_buf());
+}
+
+fn end_project_write(app: &mut Signex, target: &Path) {
+    let writes = &mut app.document_state.project_writes;
+    if let Some(i) = writes.iter().position(|w| w == target) {
+        writes.remove(i);
+    }
+}
+
+fn refuse_while_project_moves(app: &Signex, path: &Path, what: &str) -> anyhow::Result<()> {
+    if app.path_is_in_moving_project(path) {
+        anyhow::bail!(
+            "Cannot {what} {} while its project folder is being renamed. Try again once the rename has finished.",
+            path.display()
         );
     }
+    if let Some(moved) = app.moved_project_dir_holding(path) {
+        anyhow::bail!(
+            "Cannot {what} {}: its project folder was renamed to {}. Choose the location again.",
+            path.display(),
+            moved.new.display()
+        );
+    }
+    Ok(())
+}
+
+fn refuse_with_notice_while_project_moves(
+    app: &mut Signex,
+    path: &Path,
+    what: &str,
+    notice: fn(signex_i18n::Translatable) -> crate::app::state::ErrorNotice,
+) -> bool {
+    let Err(e) = app.refuse_while_project_moves(path, what) else {
+        return false;
+    };
+    crate::diagnostics::log_warning(e.to_string());
+    app.document_view.error_notice = Some(notice(crate::app::state::untranslated(e.to_string())));
+    true
+}
+
+fn moved_project_dir_holding<'app>(
+    app: &'app Signex,
+    path: &Path,
+) -> Option<&'app crate::app::state::MovedProjectDir> {
+    use crate::app::state::scope::path_is_under;
+    let ds = &app.document_state;
+    ds.moved_project_dirs
+        .iter()
+        .filter(|m| path_is_under(path, &m.old, m.fold))
+        .find(|m| {
+            !ds.projects
+                    .iter()
+                    .any(|p| path_is_under(p.dir(), &m.old, m.fold))
+                    // One stat, cheap enough for the update thread.
+                    && !m.old.is_dir()
+        })
+}
+
+fn record_moved_project_dir(
+    app: &mut Signex,
+    job: &ProjectRenameJob,
+    fold: crate::app::state::CaseFold,
+) {
+    let moved = &mut app.document_state.moved_project_dirs;
+    // Moved back to an earlier name: that folder exists again.
+    moved.retain(|m| !crate::app::state::scope::path_is_under(&job.new_dir, &m.old, m.fold));
+    moved.push(crate::app::state::MovedProjectDir {
+        old: job.old_dir.clone(),
+        new: job.new_dir.clone(),
+        fold,
+    });
+}
+
+fn project_folder_busy_reason(app: &Signex, job: &ProjectRenameJob) -> Option<&'static str> {
+    let ds = &app.document_state;
+    if ds.project_folder_renames.contains(&job.project_id) {
+        return Some("This project is already being renamed.");
+    }
+    if ds.document_saves.is_any_saving() {
+        return Some("A save is still running. Rename the project once it has finished.");
+    }
+    let fold = ds
+        .projects
+        .iter()
+        .find(|p| p.id == job.project_id)
+        .map(|p| p.case_fold)
+        .unwrap_or_default();
+    let under = |p: &PathBuf| crate::app::state::scope::path_is_under(p, &job.old_dir, fold);
+    if ds.project_writes.iter().any(under) {
+        return Some(
+            "A file is still being written into the project. Rename the project once it has finished.",
+        );
+    }
+    // A recovery check still running for a file under the folder would
+    // report for the old path and lose the copy it found.
+    if ds.pending_opens.paths().any(under)
+        || ds.recovery_check_due.iter().any(under)
+        || ds.autosave.checking_paths().any(under)
+    {
+        return Some("A file is still opening. Rename the project once it has opened.");
+    }
+    if ds.pending_restores.paths().any(under) {
+        return Some(
+            "A History restore is still running. Rename the project once it has finished.",
+        );
+    }
+    let git_busy = ds
+        .pending_git_commits
+        .iter()
+        .any(|c| under(&c.project_root))
+        || ds.inflight_git_commits.iter().any(|(root, _)| under(root))
+        || ds.active_git_repos.iter().any(under);
+    git_busy.then_some(
+        "A version-control commit is still running. Rename the project once it has finished.",
+    )
+}
+
+fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<Message> {
+    if let Some(reason) = app.project_folder_busy_reason(&job) {
+        crate::diagnostics::log_warning(format!(
+            "Rename of project {} refused: {reason}",
+            job.old_stem
+        ));
+        app.set_rename_error(reason);
+        return Task::none();
+    }
+    // A taken folder or project name is refused by the worker, right
+    // before the move (`rename_project_on_disk`).
+    app.document_state
+        .project_folder_renames
+        .insert(job.project_id);
+    // A sheet read already in flight must not land in the old folder.
+    app.document_state.note_document_written_behind_engines();
+    let run = job.clone();
+    let recovery = app.document_state.autosave.dir().map(Path::to_path_buf);
+    let open = app.open_document_paths();
+    let fold = app.fold_for_path(&job.old_dir);
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                let journalled = recovery.as_deref().map(|recovery| {
+                    journal_closed_copies(recovery, &run.old_dir, &run.new_dir, &open, fold)
+                });
+                if let Err(why) = rename_project_on_disk(&run) {
+                    if let (Some(recovery), Some(journalled)) = (&recovery, &journalled) {
+                        unjournal_closed_copies(recovery, journalled);
+                    }
+                    return Err(why);
+                }
+                if let Some(recovery) = recovery {
+                    carry_closed_copies(&recovery, &run.old_dir, &run.new_dir, &open, fold);
+                }
+                Ok(())
+            })
+            .await
+            .unwrap_or_else(Err)
+        },
+        move |result| {
+            Message::Project(ProjectMsg::ProjectFolderRenamed {
+                job: job.clone(),
+                result,
+            })
+        },
+    )
+}
+
+fn open_document_paths(app: &Signex) -> std::collections::HashSet<PathBuf> {
+    let ds = &app.document_state;
+    ds.tabs
+        .iter()
+        .map(|t| t.path.clone())
+        .chain(ds.engines.keys().cloned())
+        .chain(ds.symbol_editors.keys().cloned())
+        .chain(ds.footprint_editors.keys().cloned())
+        .collect()
+}
+
+fn handle_project_folder_renamed(
+    app: &mut Signex,
+    job: &ProjectRenameJob,
+    result: Result<(), String>,
+) -> Task<Message> {
+    app.document_state
+        .project_folder_renames
+        .remove(&job.project_id);
+    // Sheets moved on disk with no engine behind them.
+    app.document_state.note_document_written_behind_engines();
+    if let Err(reason) = result {
+        crate::diagnostics::log_warning(format!(
+            "Rename of project {} cancelled: {reason}",
+            job.old_stem
+        ));
+        // Move failed AND putting the `.snxprj` back failed: the disk
+        // has it under its new name in the old folder. Point the
+        // in-memory project there so it does not reference a missing file.
+        let old_file = job.old_project_file();
+        let renamed_in_old_dir = job.old_dir.join(format!("{}.snxprj", job.new_stem));
+        let mut recent_task = Task::none();
+        if !old_file.exists()
+            && renamed_in_old_dir.exists()
+            && let Some(idx) = app
+                .document_state
+                .projects
+                .iter()
+                .position(|p| p.id == job.project_id)
+        {
+            app.rekey_renamed_project_file(idx, &old_file, &renamed_in_old_dir, &job.new_stem);
+            recent_task = app.replace_recent_project(&job.recent_key, &renamed_in_old_dir);
+            app.queue_project_rename_commit(
+                &old_file,
+                &renamed_in_old_dir,
+                &job.old_stem,
+                &job.new_stem,
+            );
+            app.refresh_panel_ctx();
+        }
+        app.run_deferred_git_commits(job, None);
+        app.set_rename_error(&reason);
+        return recent_task;
+    }
+    let old_file = job.old_project_file();
+    let new_file = job.new_project_file();
+    // In the old folder the file already has its new name.
+    let renamed_in_old_dir = job.old_dir.join(format!("{}.snxprj", job.new_stem));
+    if let Some(idx) = app
+        .document_state
+        .projects
+        .iter()
+        .position(|p| p.id == job.project_id)
+    {
+        app.rekey_renamed_project_file(idx, &old_file, &renamed_in_old_dir, &job.new_stem);
+        let fold = app.document_state.projects[idx].case_fold;
+        app.rekey_project_folder(idx, job);
+        app.record_moved_project_dir(job, fold);
+        app.queue_project_rename_commit(
+            &job.new_dir.join(format!("{}.snxprj", job.old_stem)),
+            &new_file,
+            &job.old_stem,
+            &job.new_stem,
+        );
+        app.run_deferred_git_commits(job, Some(fold));
+    } else {
+        app.run_deferred_git_commits(job, None);
+    }
+    let recent_task = app.replace_recent_project(&job.recent_key, &new_file);
+    app.ui_state.rename_dialog = None;
+    app.refresh_panel_ctx();
+    Task::batch([recent_task, app.autosave_flush_moves()])
+}
+
+fn run_deferred_git_commits(
+    app: &mut Signex,
+    job: &ProjectRenameJob,
+    moved: Option<crate::app::state::CaseFold>,
+) {
+    let (run, keep): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut app.document_state.deferred_git_commits)
+            .into_iter()
+            .partition(|c| c.project == job.project_id);
+    app.document_state.deferred_git_commits = keep;
+    let rebase = |p: PathBuf| match moved {
+        Some(fold) if crate::app::state::scope::path_is_under(&p, &job.old_dir, fold) => {
+            crate::app::state::scope::rebase_under(&p, &job.old_dir, &job.new_dir)
+        }
+        _ => p,
+    };
+    for commit in run {
+        app.queue_project_git_commit(
+            &rebase(commit.file_path),
+            &commit.message,
+            commit.replace_message,
+            commit.removed_path.map(&rebase).as_deref(),
+            None,
+            commit.with_summary,
+        );
+    }
+}
+
+fn queue_project_rename_commit(app: &mut Signex, from: &Path, to: &Path, old: &str, new: &str) {
+    app.commit_project_rename_to_git(from, to, &format!("Rename project {old} \u{2192} {new}"));
 }

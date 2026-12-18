@@ -10,55 +10,63 @@ impl Signex {
         &mut self,
         panel_msg: &crate::panels::PanelMsg,
     ) -> bool {
-        let crate::panels::PanelMsg::MultiEdit(msg) = panel_msg else {
-            return false;
-        };
-        match msg {
-            MultiEditMsg::DraftChanged(field, text) => {
-                self.document_view.panel_ctx.multi_draft = Some((field.clone(), text.clone()));
-            }
-            MultiEditMsg::DraftSubmitted(field) => {
-                let Some((_, typed)) = self
-                    .document_view
-                    .panel_ctx
-                    .multi_draft
-                    .clone()
-                    .filter(|(f, _)| f == field)
-                else {
-                    return true;
-                };
-                // A typed length is in the panel's unit.
-                match multi_edit_from_text(field, &typed, self.ui_state.unit) {
-                    Ok(edit) => self.apply_multi_edit(&edit),
-                    // The draft stays, so the user can fix the text.
-                    Err(why) => crate::diagnostics::log_warning(why),
-                }
-            }
-            MultiEditMsg::Picked(edit) => self.apply_multi_edit(edit),
-            MultiEditMsg::FootprintPicked(binding) => {
-                self.document_view.panel_ctx.multi_draft = None;
-                self.apply_common_footprint(binding);
-            }
-        }
-        true
+        handle_dock_multi_edit_message(self, panel_msg)
     }
 
     /// `edit` on every selected object of its kind, as one history entry.
     pub(crate) fn apply_multi_edit(&mut self, edit: &signex_engine::MultiEdit) {
-        let items = self.interaction_state.active_canvas().selected.clone();
-        let Some(engine) = self.document_state.active_engine() else {
-            return;
-        };
-        let commands = signex_engine::multi_edit_commands(engine.document(), &items, edit);
-        if commands.is_empty() {
-            crate::diagnostics::log_warning(
-                "Properties: no selected object has that field, nothing was changed",
-            );
-            return;
-        }
-        // A refused batch is logged by the gateway.
-        self.apply_engine_commands(commands, true, true);
+        apply_multi_edit(self, edit)
     }
+}
+
+fn handle_dock_multi_edit_message(app: &mut Signex, panel_msg: &crate::panels::PanelMsg) -> bool {
+    let crate::panels::PanelMsg::MultiEdit(msg) = panel_msg else {
+        return false;
+    };
+    match msg {
+        MultiEditMsg::DraftChanged(field, text) => {
+            app.document_view.panel_ctx.multi_draft = Some((field.clone(), text.clone()));
+        }
+        MultiEditMsg::DraftSubmitted(field) => {
+            let Some((_, typed)) = app
+                .document_view
+                .panel_ctx
+                .multi_draft
+                .clone()
+                .filter(|(f, _)| f == field)
+            else {
+                return true;
+            };
+            // A typed length is in the panel's unit.
+            match multi_edit_from_text(field, &typed, app.ui_state.unit) {
+                Ok(edit) => app.apply_multi_edit(&edit),
+                // The draft stays, so the user can fix the text.
+                Err(why) => crate::diagnostics::log_warning(why),
+            }
+        }
+        MultiEditMsg::Picked(edit) => app.apply_multi_edit(edit),
+        MultiEditMsg::FootprintPicked(binding) => {
+            app.document_view.panel_ctx.multi_draft = None;
+            app.apply_common_footprint(binding);
+        }
+    }
+    true
+}
+
+fn apply_multi_edit(app: &mut Signex, edit: &signex_engine::MultiEdit) {
+    let items = app.interaction_state.active_canvas().selected.clone();
+    let Some(engine) = app.document_state.active_engine() else {
+        return;
+    };
+    let commands = signex_engine::multi_edit_commands(engine.document(), &items, edit);
+    if commands.is_empty() {
+        crate::diagnostics::log_warning(
+            "Properties: no selected object has that field, nothing was changed",
+        );
+        return;
+    }
+    // A refused batch is logged by the gateway.
+    app.apply_engine_commands(commands, true, true);
 }
 
 impl Signex {
@@ -71,38 +79,46 @@ impl Signex {
         &mut self,
         panel_msg: &crate::panels::PanelMsg,
     ) -> Option<Task<Message>> {
-        use crate::panels::{NoErcRuleEdit, PanelMsg, SelectionFormMsg};
-        // An emptied Line Width box sets the default width back (mockup row 46).
-        if let PanelMsg::CommitChildSheetStrokeWidth(_) = panel_msg {
-            let buf = &mut self.document_view.panel_ctx.child_sheet_stroke_width_buf;
-            if buf.as_deref().is_some_and(|text| text.trim().is_empty()) {
-                *buf = Some("0".to_string());
-            }
-            return None;
-        }
-        let form = &mut self.document_view.panel_ctx.selection_form;
-        if let PanelMsg::EditNoErcRules(id, NoErcRuleEdit::AllRules) = panel_msg {
-            if form.picking_rules_of == Some(*id) {
-                form.picking_rules_of = None;
-            }
-            return None;
-        }
-        let PanelMsg::SelectionForm(msg) = panel_msg else {
-            return None;
-        };
-        if form.update(msg) {
-            return Some(Task::none());
-        }
-        Some(match msg {
-            SelectionFormMsg::SheetFileBrowseClicked(id) => self.browse_child_sheet_file(*id),
-            SelectionFormMsg::SheetFileBrowsed(id, picked) => {
-                self.child_sheet_file_browsed(*id, picked.as_deref());
-                Task::none()
-            }
-            SelectionFormMsg::DeviceSheetUpdateClicked(id) => self
-                .dispatch_device_sheet(crate::app::DeviceSheetMsg::UpdateFromLibraryRequested(*id)),
-            // `SelectionForm::update` took every other message.
-            _ => Task::none(),
-        })
+        handle_dock_selection_form_message(self, panel_msg)
     }
+}
+
+fn handle_dock_selection_form_message(
+    app: &mut Signex,
+    panel_msg: &crate::panels::PanelMsg,
+) -> Option<Task<Message>> {
+    use crate::panels::{NoErcRuleEdit, PanelMsg, SelectionFormMsg};
+    // An emptied Line Width box sets the default width back (mockup row 46).
+    if let PanelMsg::CommitChildSheetStrokeWidth(_) = panel_msg {
+        let buf = &mut app.document_view.panel_ctx.child_sheet_stroke_width_buf;
+        if buf.as_deref().is_some_and(|text| text.trim().is_empty()) {
+            *buf = Some("0".to_string());
+        }
+        return None;
+    }
+    let form = &mut app.document_view.panel_ctx.selection_form;
+    if let PanelMsg::EditNoErcRules(id, NoErcRuleEdit::AllRules) = panel_msg {
+        if form.picking_rules_of == Some(*id) {
+            form.picking_rules_of = None;
+        }
+        return None;
+    }
+    let PanelMsg::SelectionForm(msg) = panel_msg else {
+        return None;
+    };
+    if form.update(msg) {
+        return Some(Task::none());
+    }
+    Some(match msg {
+        SelectionFormMsg::SheetFileBrowseClicked(id) => app.browse_child_sheet_file(*id),
+        SelectionFormMsg::SheetFileBrowsed(id, picked) => {
+            app.child_sheet_file_browsed(*id, picked.as_deref());
+            Task::none()
+        }
+        SelectionFormMsg::DeviceSheetUpdateClicked(id) => {
+            app.dispatch_device_sheet(crate::app::DeviceSheetMsg::UpdateFromLibraryRequested(*id))
+        }
+        // `SelectionForm::update` took every other message.
+        _ => Task::none(),
+    })
 }

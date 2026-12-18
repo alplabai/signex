@@ -23,31 +23,13 @@ const LOGGED_VIOLATIONS: usize = 20;
 impl Signex {
     /// Start a check of the active board. With no PCB in view it only says so.
     pub(crate) fn handle_pcb_drc_requested(&mut self) -> Task<Message> {
-        let Some(path) = self.active_tab_path() else {
-            crate::diagnostics::log_info("DRC: no PCB is open");
-            return Task::none();
-        };
-        let Some(board) = self.active_pcb() else {
-            crate::diagnostics::log_info("DRC: the active document is not a PCB");
-            return Task::none();
-        };
-        // Asked before the board is copied for the run.
-        if self.pcb_drc_running(&path) {
-            return Task::none();
-        }
-        let board = board.clone();
-        self.start_pcb_drc(path, board)
+        handle_pcb_drc_requested(self)
     }
 
     /// Whether a check of the board at `path` is in flight; said in
     /// Messages, since a run asked for now starts nothing.
     pub(crate) fn pcb_drc_running(&self, path: &std::path::Path) -> bool {
-        let running = self.document_state.pcb_drc.is_running_for(path);
-        if running {
-            // One run per board at a time: its result is what the panel will show.
-            crate::diagnostics::log_info("DRC: a check of this board is already running");
-        }
-        running
+        pcb_drc_running(self, path)
     }
 
     /// Check `board`, the board at `path`, whether or not its tab is in
@@ -57,39 +39,7 @@ impl Signex {
         path: std::path::PathBuf,
         board: signex_types::pcb::PcbBoard,
     ) -> Task<Message> {
-        let revision = self
-            .document_state
-            .pcb_revisions
-            .get(&path)
-            .copied()
-            .unwrap_or(0);
-        if self.pcb_drc_running(&path) {
-            return Task::none();
-        }
-        let (loose, classes, layers) = self.drc_inputs(&path);
-        let generation = self.document_state.begin_pcb_drc(DrcInput {
-            path,
-            revision,
-            net_classes: classes.clone(),
-        });
-        self.refresh_panel_ctx();
-        let libraries = self.session_library_roots();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    run_check_with(&board, &classes, &layers, &libraries)
-                })
-                .await
-                .unwrap_or_else(|e| Err(format!("DRC worker failed: {e}")))
-            },
-            move |result| {
-                Message::Pcb(PcbMsg::DrcFinished {
-                    generation,
-                    loose,
-                    result: Arc::new(result),
-                })
-            },
-        )
+        start_pcb_drc(self, path, board)
     }
 
     /// What a check of the board at `path` reads: whether the board is in
@@ -100,19 +50,7 @@ impl Signex {
         &self,
         path: &std::path::Path,
     ) -> (bool, Vec<signex_types::net_class::NetClass>, Layers) {
-        let project = self.document_state.board_project(path, None);
-        let classes = project
-            .map(|p| p.data.net_classes.clone())
-            .unwrap_or_default();
-        let (profile, project_layer) = drc_layers(
-            project.and_then(|p| p.data.rules.as_ref()),
-            &self.document_state.machine_rules.drc,
-        );
-        let layers = Layers {
-            profile: profile.cloned(),
-            project: project_layer.cloned(),
-        };
-        (project.is_none(), classes, layers)
+        drc_inputs(self, path)
     }
 
     /// The rules a check of `board` (the board at `path`) applies, and its
@@ -122,9 +60,7 @@ impl Signex {
         path: &std::path::Path,
         board: &signex_types::pcb::PcbBoard,
     ) -> Result<(DrcRules, Vec<signex_types::net_class::NetClass>), String> {
-        let (_, classes, layers) = self.drc_inputs(path);
-        let rules = compile_rules(board, &classes, &layers)?;
-        Ok((rules, classes))
+        board_design_rules(self, path, board)
     }
 
     /// Apply a finished run, unless a newer one superseded it. A `loose`
@@ -136,85 +72,19 @@ impl Signex {
         loose: bool,
         result: Arc<DrcRunResult>,
     ) {
-        match Arc::unwrap_or_clone(result) {
-            Err(reason) => {
-                if self.document_state.abandon_pcb_drc(generation) {
-                    crate::diagnostics::log_warning(format!("DRC could not run: {reason}"));
-                }
-            }
-            Ok((report, net_names)) => {
-                // The clock is read here, once: the status bar and its DRC
-                // popover say how long ago this was (#2460). Read through the
-                // app's clock port, so this handler does no IO (ADR-0006).
-                let now = std::time::SystemTime::from(self.ui_state.io.clock.now());
-                if self
-                    .document_state
-                    .finish_pcb_drc(generation, report, net_names, now)
-                {
-                    self.ui_state.board_status.now = Some(now);
-                    if loose {
-                        // As `check_drc` words it in its report's warnings.
-                        crate::diagnostics::log_warning(super::LOOSE_BOARD_WARNING);
-                    }
-                    // The board names a room finding's part and room (#3058).
-                    if let Some(done) = self.document_state.pcb_drc.last() {
-                        let board = self.document_state.pcb_board(&done.path);
-                        log_report(&done.report, board, &done.net_names);
-                    }
-                    self.log_lapsed_drc_waivers();
-                }
-            }
-        }
-        self.refresh_panel_ctx();
+        handle_pcb_drc_finished(self, generation, loose, result)
     }
 
     /// One Messages line when the last run found waivers whose objects
     /// changed since they were waived (#2307): those findings are back.
     fn log_lapsed_drc_waivers(&self) {
-        let Some(done) = self.document_state.pcb_drc.last() else {
-            return;
-        };
-        let Some(board) = self.document_state.pcb_board(&done.path) else {
-            return;
-        };
-        let revision = self
-            .document_state
-            .pcb_revisions
-            .get(&done.path)
-            .copied()
-            .unwrap_or(0);
-        if done.is_stale(revision, self.board_net_classes(&done.path)) {
-            // Edited during the run: the report is not of the geometry now.
-            return;
-        }
-        let waivers = &board.options.drc_waivers;
-        if waivers.is_empty() {
-            return;
-        }
-        let lapsed = done
-            .report
-            .violations
-            .iter()
-            .filter(|v| {
-                matches!(
-                    signex_drc::waiver_state(waivers, v, board),
-                    signex_drc::WaiverState::Lapsed(_)
-                )
-            })
-            .count();
-        if lapsed > 0 {
-            crate::diagnostics::log_warning(format!(
-                "DRC: {lapsed} waived finding(s) are back: their objects changed since they were waived"
-            ));
-        }
+        log_lapsed_drc_waivers(self)
     }
 
     /// What the Messages panel and the DRC results panel (#2399) show of the
     /// active board's check; `None` with no PCB in view.
     pub(crate) fn pcb_drc_panel(&self) -> Option<crate::panels::DrcPanel> {
-        let path = self.active_tab_path()?;
-        let pcb = self.active_pcb()?;
-        Some(self.pcb_drc_panel_for(&path, pcb))
+        pcb_drc_panel(self)
     }
 
     /// [`Self::pcb_drc_panel`] of the open board at `path`, wherever it is
@@ -224,15 +94,13 @@ impl Signex {
         path: &std::path::Path,
         pcb: &signex_types::pcb::PcbBoard,
     ) -> crate::panels::DrcPanel {
-        self.pcb_drc_panel_limited(path, pcb, crate::panels::DRC_MAX_ROWS)
+        pcb_drc_panel_for(self, path, pcb)
     }
 
     /// [`Self::pcb_drc_panel`] with every finding as a row, for an answer
     /// to a command: the panel lists a capped number, an answer does not.
     pub(crate) fn pcb_drc_panel_all(&self) -> Option<crate::panels::DrcPanel> {
-        let path = self.active_tab_path()?;
-        let pcb = self.active_pcb()?;
-        Some(self.pcb_drc_panel_limited(&path, pcb, usize::MAX))
+        pcb_drc_panel_all(self)
     }
 
     /// [`Self::pcb_drc_panel_for`] listing at most `max_rows` findings.
@@ -242,112 +110,316 @@ impl Signex {
         pcb: &signex_types::pcb::PcbBoard,
         max_rows: usize,
     ) -> crate::panels::DrcPanel {
-        let path = path.to_path_buf();
-        let waivers = &pcb.options.drc_waivers;
-        let drc = &self.document_state.pcb_drc;
-        let mut panel = crate::panels::DrcPanel {
-            running: drc.is_running_for(&path),
-            filter: self.interaction_state.pcb_drc_filter.clone(),
-            view: self.ui_state.validation_panels.drc.clone(),
-            waive_draft: self.interaction_state.pcb_drc_waive_draft.clone(),
-            copper: pcb.copper_order(),
-            ..Default::default()
-        };
-        let Some(run) = self.drc_run_for(&path) else {
-            self.fill_drc_idle(&mut panel, pcb);
-            return panel;
-        };
-        let done = run.done;
-        let report = &done.report;
-        panel.ran = true;
-        panel.last_run = Some(crate::panels::messages_row::clock_time(
-            done.finished_at.into(),
-        ));
-        panel.stale = run.stale;
-        if report.rules.from_default {
-            panel.default_clearance_mm =
-                Some(format!("{:.1}", pcb_geom::nm_to_mm(report.rules.clearance)));
-        }
-        panel.checked_clearance_mm = Some(findings::mm(report.rules.clearance).to_string());
-        panel.written_clearance = report.rules.sets_written_clearance();
-        panel.rules_not_applied = report.rules.rules_not_applied;
-        panel.rule_text_unparsed = report.rules.texts_not_applied > 0;
-        panel.clearance = report.count(ViolationKind::Clearance);
-        panel.short = report.count(ViolationKind::Short);
-        panel.unconnected = report.count(ViolationKind::Unconnected);
-        panel.keepout = report.count(ViolationKind::Keepout);
-        panel.other = report
-            .violations
-            .iter()
-            .filter(|v| DrcCategory::of(v.kind) == DrcCategory::Other)
-            .count();
-        // A footprint copper drawing left out (#2912) is an item not checked.
-        panel.skipped = report.skipped.len() + report.skipped_drawings.len();
-        panel.skipped_keepouts = report.skipped_keepouts.len();
-        panel.edge_unchecked = report.edge_unchecked.is_some();
-        panel.hidden = report.violations.len().saturating_sub(max_rows);
-        // Net 0 is no net: left empty for the panel to word.
-        let name = |net: u32| match net {
-            0 => String::new(),
-            _ => done
-                .net_names
-                .get(&net)
-                .cloned()
-                .unwrap_or_else(|| format!("#{net}")),
-        };
-        let mm = |nm: i64| format!("{:.3}", pcb_geom::nm_to_mm(nm));
-        panel.rows = report
-            .violations
-            .iter()
-            .enumerate()
-            .take(max_rows)
-            .map(|(index, v)| {
-                let layers = pcb_geom::copper_layers(v.layers);
-                crate::panels::DrcRow {
-                    index,
-                    kind: v.kind,
-                    a: name(v.nets.0),
-                    b: name(v.nets.1),
-                    measured_mm: mm(v.measured_nm),
-                    required_mm: mm(v.required_nm),
-                    // A kind with a maximum broke it when over the limit.
-                    over_maximum: v.kind.limits().iter().any(|k| k.is_maximum())
-                        && v.measured_nm > v.required_nm,
-                    x_mm: mm(v.at.x),
-                    y_mm: mm(v.at.y),
-                    layer: layers.first().copied(),
-                    layers,
-                    key: signex_drc::waiver_key(v),
-                    rule: signex_drc::rule_id(v).to_string(),
-                    severity: report.severity_of(v),
-                    objects: v.items.len(),
-                    // A lapsed waiver leaves the row open (#2307).
-                    waiver: match signex_drc::waiver_state(waivers, v, pcb) {
-                        signex_drc::WaiverState::Waived(w) => Some(w.note.clone()),
-                        _ => None,
-                    },
-                }
-            })
-            .collect();
-        panel
+        pcb_drc_panel_limited(self, path, pcb, max_rows)
     }
 
     /// A violation row was clicked: select its items on the canvas.
     pub(crate) fn handle_pcb_drc_violation_picked(&mut self, index: usize) {
-        let Some(path) = self.active_tab_path() else {
-            return;
-        };
-        let Some(items) = self
-            .document_state
-            .pcb_drc
-            .done_for(&path)
-            .and_then(|d| d.report.violations.get(index))
-            .map(|v| v.items.clone())
-        else {
-            return;
-        };
-        self.select_pcb_items(&items);
+        handle_pcb_drc_violation_picked(self, index)
     }
+}
+
+fn handle_pcb_drc_requested(app: &mut Signex) -> Task<Message> {
+    let Some(path) = app.active_tab_path() else {
+        crate::diagnostics::log_info("DRC: no PCB is open");
+        return Task::none();
+    };
+    let Some(board) = app.active_pcb() else {
+        crate::diagnostics::log_info("DRC: the active document is not a PCB");
+        return Task::none();
+    };
+    // Asked before the board is copied for the run.
+    if app.pcb_drc_running(&path) {
+        return Task::none();
+    }
+    let board = board.clone();
+    app.start_pcb_drc(path, board)
+}
+
+fn pcb_drc_running(app: &Signex, path: &std::path::Path) -> bool {
+    let running = app.document_state.pcb_drc.is_running_for(path);
+    if running {
+        // One run per board at a time: its result is what the panel will show.
+        crate::diagnostics::log_info("DRC: a check of this board is already running");
+    }
+    running
+}
+
+fn start_pcb_drc(
+    app: &mut Signex,
+    path: std::path::PathBuf,
+    board: signex_types::pcb::PcbBoard,
+) -> Task<Message> {
+    let revision = app
+        .document_state
+        .pcb_revisions
+        .get(&path)
+        .copied()
+        .unwrap_or(0);
+    if app.pcb_drc_running(&path) {
+        return Task::none();
+    }
+    let (loose, classes, layers) = app.drc_inputs(&path);
+    let generation = app.document_state.begin_pcb_drc(DrcInput {
+        path,
+        revision,
+        net_classes: classes.clone(),
+    });
+    app.refresh_panel_ctx();
+    let libraries = app.session_library_roots();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                run_check_with(&board, &classes, &layers, &libraries)
+            })
+            .await
+            .unwrap_or_else(|e| Err(format!("DRC worker failed: {e}")))
+        },
+        move |result| {
+            Message::Pcb(PcbMsg::DrcFinished {
+                generation,
+                loose,
+                result: Arc::new(result),
+            })
+        },
+    )
+}
+
+fn drc_inputs(
+    app: &Signex,
+    path: &std::path::Path,
+) -> (bool, Vec<signex_types::net_class::NetClass>, Layers) {
+    let project = app.document_state.board_project(path, None);
+    let classes = project
+        .map(|p| p.data.net_classes.clone())
+        .unwrap_or_default();
+    let (profile, project_layer) = drc_layers(
+        project.and_then(|p| p.data.rules.as_ref()),
+        &app.document_state.machine_rules.drc,
+    );
+    let layers = Layers {
+        profile: profile.cloned(),
+        project: project_layer.cloned(),
+    };
+    (project.is_none(), classes, layers)
+}
+
+fn board_design_rules(
+    app: &Signex,
+    path: &std::path::Path,
+    board: &signex_types::pcb::PcbBoard,
+) -> Result<(DrcRules, Vec<signex_types::net_class::NetClass>), String> {
+    let (_, classes, layers) = app.drc_inputs(path);
+    let rules = compile_rules(board, &classes, &layers)?;
+    Ok((rules, classes))
+}
+
+fn handle_pcb_drc_finished(
+    app: &mut Signex,
+    generation: u64,
+    loose: bool,
+    result: Arc<DrcRunResult>,
+) {
+    match Arc::unwrap_or_clone(result) {
+        Err(reason) => {
+            if app.document_state.abandon_pcb_drc(generation) {
+                crate::diagnostics::log_warning(format!("DRC could not run: {reason}"));
+            }
+        }
+        Ok((report, net_names)) => {
+            // The clock is read here, once: the status bar and its DRC
+            // popover say how long ago this was (#2460). Read through the
+            // app's clock port, so this handler does no IO (ADR-0006).
+            let now = std::time::SystemTime::from(app.ui_state.io.clock.now());
+            if app
+                .document_state
+                .finish_pcb_drc(generation, report, net_names, now)
+            {
+                app.ui_state.board_status.now = Some(now);
+                if loose {
+                    // As `check_drc` words it in its report's warnings.
+                    crate::diagnostics::log_warning(super::LOOSE_BOARD_WARNING);
+                }
+                // The board names a room finding's part and room (#3058).
+                if let Some(done) = app.document_state.pcb_drc.last() {
+                    let board = app.document_state.pcb_board(&done.path);
+                    log_report(&done.report, board, &done.net_names);
+                }
+                app.log_lapsed_drc_waivers();
+            }
+        }
+    }
+    app.refresh_panel_ctx();
+}
+
+fn log_lapsed_drc_waivers(app: &Signex) {
+    let Some(done) = app.document_state.pcb_drc.last() else {
+        return;
+    };
+    let Some(board) = app.document_state.pcb_board(&done.path) else {
+        return;
+    };
+    let revision = app
+        .document_state
+        .pcb_revisions
+        .get(&done.path)
+        .copied()
+        .unwrap_or(0);
+    if done.is_stale(revision, app.board_net_classes(&done.path)) {
+        // Edited during the run: the report is not of the geometry now.
+        return;
+    }
+    let waivers = &board.options.drc_waivers;
+    if waivers.is_empty() {
+        return;
+    }
+    let lapsed = done
+        .report
+        .violations
+        .iter()
+        .filter(|v| {
+            matches!(
+                signex_drc::waiver_state(waivers, v, board),
+                signex_drc::WaiverState::Lapsed(_)
+            )
+        })
+        .count();
+    if lapsed > 0 {
+        crate::diagnostics::log_warning(format!(
+            "DRC: {lapsed} waived finding(s) are back: their objects changed since they were waived"
+        ));
+    }
+}
+
+fn pcb_drc_panel(app: &Signex) -> Option<crate::panels::DrcPanel> {
+    let path = app.active_tab_path()?;
+    let pcb = app.active_pcb()?;
+    Some(app.pcb_drc_panel_for(&path, pcb))
+}
+
+fn pcb_drc_panel_for(
+    app: &Signex,
+    path: &std::path::Path,
+    pcb: &signex_types::pcb::PcbBoard,
+) -> crate::panels::DrcPanel {
+    app.pcb_drc_panel_limited(path, pcb, crate::panels::DRC_MAX_ROWS)
+}
+
+fn pcb_drc_panel_all(app: &Signex) -> Option<crate::panels::DrcPanel> {
+    let path = app.active_tab_path()?;
+    let pcb = app.active_pcb()?;
+    Some(app.pcb_drc_panel_limited(&path, pcb, usize::MAX))
+}
+
+fn pcb_drc_panel_limited(
+    app: &Signex,
+    path: &std::path::Path,
+    pcb: &signex_types::pcb::PcbBoard,
+    max_rows: usize,
+) -> crate::panels::DrcPanel {
+    let path = path.to_path_buf();
+    let waivers = &pcb.options.drc_waivers;
+    let drc = &app.document_state.pcb_drc;
+    let mut panel = crate::panels::DrcPanel {
+        running: drc.is_running_for(&path),
+        filter: app.interaction_state.pcb_drc_filter.clone(),
+        view: app.ui_state.validation_panels.drc.clone(),
+        waive_draft: app.interaction_state.pcb_drc_waive_draft.clone(),
+        copper: pcb.copper_order(),
+        ..Default::default()
+    };
+    let Some(run) = app.drc_run_for(&path) else {
+        app.fill_drc_idle(&mut panel, pcb);
+        return panel;
+    };
+    let done = run.done;
+    let report = &done.report;
+    panel.ran = true;
+    panel.last_run = Some(crate::panels::messages_row::clock_time(
+        done.finished_at.into(),
+    ));
+    panel.stale = run.stale;
+    if report.rules.from_default {
+        panel.default_clearance_mm =
+            Some(format!("{:.1}", pcb_geom::nm_to_mm(report.rules.clearance)));
+    }
+    panel.checked_clearance_mm = Some(findings::mm(report.rules.clearance).to_string());
+    panel.written_clearance = report.rules.sets_written_clearance();
+    panel.rules_not_applied = report.rules.rules_not_applied;
+    panel.rule_text_unparsed = report.rules.texts_not_applied > 0;
+    panel.clearance = report.count(ViolationKind::Clearance);
+    panel.short = report.count(ViolationKind::Short);
+    panel.unconnected = report.count(ViolationKind::Unconnected);
+    panel.keepout = report.count(ViolationKind::Keepout);
+    panel.other = report
+        .violations
+        .iter()
+        .filter(|v| DrcCategory::of(v.kind) == DrcCategory::Other)
+        .count();
+    panel.skipped = report.items_not_checked();
+    panel.skipped_keepouts = report.skipped_keepouts.len();
+    panel.edge_unchecked = report.edge_unchecked.is_some();
+    panel.hidden = report.violations.len().saturating_sub(max_rows);
+    // Net 0 is no net: left empty for the panel to word.
+    let name = |net: u32| match net {
+        0 => String::new(),
+        _ => done
+            .net_names
+            .get(&net)
+            .cloned()
+            .unwrap_or_else(|| format!("#{net}")),
+    };
+    let mm = |nm: i64| format!("{:.3}", pcb_geom::nm_to_mm(nm));
+    panel.rows = report
+        .violations
+        .iter()
+        .enumerate()
+        .take(max_rows)
+        .map(|(index, v)| {
+            let layers = pcb_geom::copper_layers(v.layers);
+            crate::panels::DrcRow {
+                index,
+                kind: v.kind,
+                a: name(v.nets.0),
+                b: name(v.nets.1),
+                measured_mm: mm(v.measured_nm),
+                required_mm: mm(v.required_nm),
+                // A kind with a maximum broke it when over the limit.
+                over_maximum: v.kind.limits().iter().any(|k| k.is_maximum())
+                    && v.measured_nm > v.required_nm,
+                x_mm: mm(v.at.x),
+                y_mm: mm(v.at.y),
+                layer: layers.first().copied(),
+                layers,
+                key: signex_drc::waiver_key(v),
+                rule: signex_drc::rule_id(v).to_string(),
+                severity: report.severity_of(v),
+                objects: v.items.len(),
+                // A lapsed waiver leaves the row open (#2307).
+                waiver: match signex_drc::waiver_state(waivers, v, pcb) {
+                    signex_drc::WaiverState::Waived(w) => Some(w.note.clone()),
+                    _ => None,
+                },
+            }
+        })
+        .collect();
+    panel
+}
+
+fn handle_pcb_drc_violation_picked(app: &mut Signex, index: usize) {
+    let Some(path) = app.active_tab_path() else {
+        return;
+    };
+    let Some(items) = app
+        .document_state
+        .pcb_drc
+        .done_for(&path)
+        .and_then(|d| d.report.violations.get(index))
+        .map(|v| v.items.clone())
+    else {
+        return;
+    };
+    app.select_pcb_items(&items);
 }
 
 /// The built-in rule severities of the layers [`drc_layers`] picks.
@@ -408,7 +480,7 @@ pub(super) fn summary_line(report: &signex_drc::DrcReport) -> String {
         let n = report.skipped_keepouts.len();
         tail.push_str(&format!("; {n} keepout(s) could not be checked"));
     }
-    let n = report.skipped.len() + report.skipped_drawings.len();
+    let n = report.items_not_checked();
     if n > 0 {
         tail.push_str(&format!("; {n} item(s) could not be checked"));
     }
@@ -509,6 +581,9 @@ fn log_report(
     }
     if let Some(error) = &report.edge_unchecked {
         crate::diagnostics::log_warning(findings::edge_skipped_warning(error).render_en_us());
+    }
+    for failed in &report.failed_fills {
+        crate::diagnostics::log_warning(findings::failed_fill_warning(failed).render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

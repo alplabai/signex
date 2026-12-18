@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use pcb_geom::{GeomError, ItemRef, NM_PER_MM, Rejected, copper_layers};
+use pcb_geom::{FailedFill, GeomError, ItemRef, NM_PER_MM, Rejected, copper_layers};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_i18n_ids::{MessageId, MessageRenderer, Translatable, ids};
@@ -91,7 +91,8 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
 /// What `report`'s run says beside its findings, in Run DRC's order:
 /// [`rule_notes`], then each keepout and each item it could not check,
 /// then each footprint copper drawing left out (#2912), then the
-/// board-edge check when it was skipped (#3764). The remarks included:
+/// board-edge check when it was skipped (#3764), then each pour whose fill
+/// could not be computed (#4013). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -120,7 +121,18 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(edge_skipped_warning)
             .map(incomplete),
     );
+    out.extend(
+        (report.failed_fills.iter())
+            .map(failed_fill_warning)
+            .map(incomplete),
+    );
     out
+}
+
+/// A pour whose fill could not be computed (#4013); shared with Run DRC's
+/// Messages.
+pub fn failed_fill_warning(failed: &FailedFill) -> Translatable {
+    notes::pour_not_filled(&failed.zone.to_string(), failed.why.as_str())
 }
 
 /// The board-edge check skipped for an outline point that did not convert
