@@ -19,6 +19,10 @@ fn stock_soic8() -> PathBuf {
         .join("../../assets/stock-library/footprints/019df45d-af5f-7bb0-914a-26b538180e51.snxfpt")
 }
 
+/// The footprint, by its path from the project folder: a `document` operand
+/// resolves against that folder, so a bare file name would miss it.
+const FOOTPRINT: &str = "vendor/footprints/soic.snxfpt";
+
 /// An empty library file at `path`, with no repository.
 fn library_at(path: &Path) {
     let manifest = SnxlibManifest {
@@ -56,11 +60,11 @@ fn a_headless_save_through_an_unlisted_library_is_refused_and_writes_nothing() {
     let out = run_cli(
         &["run", fx.project.to_str().unwrap(), "--save"],
         jsonl(&[
-            json!({"id": "open_document", "args": {"path": "vendor/footprints/soic.snxfpt"}}),
+            json!({"id": "open_document", "args": {"path": FOOTPRINT}}),
             json!({"id": "footprint_move_pads", "args": {
-                "document": "soic.snxfpt", "pad_numbers": "1", "by": "1,0"
+                "document": FOOTPRINT, "pad_numbers": "1", "by": "1,0"
             }}),
-            json!({"id": "save_document", "args": {"document": "soic.snxfpt"}}),
+            json!({"id": "save_document", "args": {"document": FOOTPRINT}}),
         ]),
     );
 
