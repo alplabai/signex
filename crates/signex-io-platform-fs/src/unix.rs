@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use crate::handle::openat;
 use crate::root::{
-    Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land,
+    Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land, before_mode,
     permission_copy_fault, temp_created, temp_name,
 };
 use crate::{ConfineError, RenameLanding};
@@ -40,8 +40,9 @@ const PRIVATE: libc::c_uint = 0o600;
 
 /// The `linkat` errors that mean the file system makes no hard link here
 /// (FAT and some network shares: `EPERM`, `ENOTSUP`/`EOPNOTSUPP`, `ENOSYS`;
-/// `EXDEV` for a mount that refuses links); only these fall back to the
-/// claim. Any other error, `EEXIST` among them, fails the write.
+/// `EXDEV` for a mount that refuses links): a new file there answers
+/// `NoReplaceUnsupported`. Any other error, `EEXIST` among them, fails the
+/// write as itself.
 const NO_HARD_LINKS: [libc::c_int; 5] = [
     libc::EPERM,
     libc::ENOTSUP,
@@ -109,7 +110,9 @@ pub(crate) fn create_folder(
 
 /// Append `bytes` to `name` in `folder` (found at `path`), created `0o600`
 /// when missing, never through a link, and sync them; the held folder is
-/// first checked to be still at `path`, inside the root.
+/// first checked to be still at `path`, inside the root. A file this call
+/// creates also has its folder synced, so its name survives a power cut. A
+/// failed append may leave part of the bytes in the file.
 pub(crate) fn append(
     root: &Root,
     folder: &Folder,
@@ -118,13 +121,22 @@ pub(crate) fn append(
     bytes: &[u8],
 ) -> Result<(), ConfineError> {
     still_in_place(root, folder, path)?;
-    let flags = libc::O_WRONLY
-        | libc::O_APPEND
-        | libc::O_CREAT
-        | libc::O_NOFOLLOW
-        | libc::O_NONBLOCK
-        | libc::O_CLOEXEC;
-    let mut file = openat(&folder.handle, &c_name(name)?, flags, PRIVATE).map_err(link_refused)?;
+    let c = c_name(name)?;
+    let flags =
+        libc::O_WRONLY | libc::O_APPEND | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+    // Open what is there; only where nothing is, create it exclusively, so
+    // the call knows it made the name.
+    let (mut file, created) = match openat(&folder.handle, &c, flags, 0) {
+        Ok(file) => (file, false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let create = flags | libc::O_CREAT | libc::O_EXCL;
+            (
+                openat(&folder.handle, &c, create, PRIVATE).map_err(link_refused)?,
+                true,
+            )
+        }
+        Err(error) => return Err(link_refused(error)),
+    };
     let meta = file.metadata().map_err(ConfineError::from_io)?;
     if !meta.is_file() {
         return Err(ConfineError::NotAFile);
@@ -135,7 +147,11 @@ pub(crate) fn append(
     }
     file.write_all(bytes)
         .and_then(|()| file.sync_data())
-        .map_err(ConfineError::from_io)
+        .map_err(ConfineError::from_io)?;
+    if created {
+        folder.handle.sync_all().map_err(ConfineError::from_io)?;
+    }
+    Ok(())
 }
 
 /// Rename `from`'s name to `to`'s, relative to their held folders, once both
@@ -367,7 +383,16 @@ pub(crate) fn write(
         clippy::useless_conversion,
         reason = "mode_t is u32 on Linux and u16 on macOS"
     )]
+    before_mode();
     let mode = match stat_at(folder, &target).map_err(ConfineError::from_io)? {
+        // Kept only from a regular file: a name swapped since the check for
+        // a link (whose mode reads 0o777) or anything else is refused.
+        Some(stat) if stat.st_mode & libc::S_IFMT == libc::S_IFLNK => {
+            return Err(ConfineError::Link.into());
+        }
+        Some(stat) if stat.st_mode & libc::S_IFMT != libc::S_IFREG => {
+            return Err(ConfineError::NotAFile.into());
+        }
         // Permission bits only: setuid, setgid and sticky are never carried
         // onto bytes this write made.
         Some(stat) => Some(FinalMode::Kept(u32::from(stat.st_mode & 0o777))),
@@ -382,17 +407,22 @@ pub(crate) fn write(
     let temp = write_temp(folder, name, bytes, mode, &mut notes, &mut warnings)?;
     let landed = still_in_place(root, folder, path).and_then(|()| {
         if new {
-            link_new(folder, temp.name(), &target, &mut notes)
+            link_new(folder, temp.name(), &target)
         } else {
-            rename_at(folder, temp.name(), &target).map_err(ConfineError::from_io)
+            rename_at(folder, temp.name(), &target)
+                .map(|()| Landed::Moved)
+                .map_err(ConfineError::from_io)
         }
     });
-    // A replace renamed the temporary file away. A new name is a second link
-    // to it, and a failed write leaves it: either way it goes.
-    if landed.is_ok() && !new {
-        temp.landed();
-    } else if let Err(error) = temp.remove() {
-        notes.push(error);
+    // Moved, the temporary name is gone; linked, it is a second name of the
+    // new file; failed, it is left: in the last two it goes.
+    match landed {
+        Ok(Landed::Moved) => temp.landed(),
+        Ok(Landed::Linked) | Err(_) => {
+            if let Err(error) = temp.remove() {
+                notes.push(error);
+            }
+        }
     }
     if let Err(cause) = landed {
         return Err(Unwritten { cause, notes });
@@ -462,9 +492,13 @@ fn default_mode(
 
 /// A temporary file in a held folder, removed when dropped unless it landed
 /// or was removed: a write that returns early or unwinds leaves none behind.
+/// Only a name that is still this file (same device and inode) is removed,
+/// so a file another process put at the name is never deleted.
 struct Temp<'a> {
     folder: &'a Folder,
     name: CString,
+    /// The device and inode the file had when it was created.
+    id: Identity,
     armed: bool,
 }
 
@@ -481,7 +515,18 @@ impl Temp<'_> {
     /// Remove it now, the failure for the caller to note.
     fn remove(mut self) -> io::Result<()> {
         self.armed = false;
-        unlink_at(self.folder, &self.name)
+        self.unlink_own()
+    }
+
+    /// Unlink the name only while it is still this file.
+    fn unlink_own(&self) -> io::Result<()> {
+        match stat_at(self.folder, &self.name)? {
+            Some(stat) if same_file(&stat, self.id) => unlink_at(self.folder, &self.name),
+            Some(_) => Err(io::Error::other(
+                "the temporary name now holds another file; it was left alone",
+            )),
+            None => Ok(()),
+        }
     }
 }
 
@@ -490,9 +535,19 @@ impl Drop for Temp<'_> {
         if self.armed {
             // Best effort on an early return or an unwind: there is no
             // caller left to note a failure to.
-            let _unlinked = unlink_at(self.folder, &self.name);
+            let _unlinked = self.unlink_own();
         }
     }
+}
+
+/// Whether `stat` is the file with device and inode `id`.
+#[allow(
+    clippy::useless_conversion,
+    clippy::unnecessary_cast,
+    reason = "dev_t and ino_t differ in width between Linux and macOS"
+)]
+fn same_file(stat: &libc::stat, id: Identity) -> bool {
+    (stat.st_dev as u64, stat.st_ino as u64) == id
 }
 
 /// The bytes in a new temporary file in `folder`, private while they are
@@ -530,9 +585,13 @@ fn write_temp<'a>(
 fn still_in_place(root: &Root, folder: &Folder, path: &Path) -> Result<(), ConfineError> {
     before_land();
     let held = folder.handle.metadata().map_err(ConfineError::from_io)?;
-    let named = std::fs::metadata(path)
-        .ok()
-        .map(|meta| (meta.dev(), meta.ino()));
+    // Gone from `path` is a moved folder; any other failure (no access, a
+    // stale handle) keeps its own kind.
+    let named = match std::fs::metadata(path) {
+        Ok(meta) => Some((meta.dev(), meta.ino())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(ConfineError::from_io(error)),
+    };
     let inside = walks_up_to(&folder.handle, root.id).map_err(ConfineError::from_io)?;
     if named == Some((held.dev(), held.ino())) && inside {
         Ok(())
@@ -541,36 +600,74 @@ fn still_in_place(root: &Root, folder: &Folder, path: &Path) -> Result<(), Confi
     }
 }
 
-/// Link `temp` in as `target` without replacing anything there; where the
-/// file system has no hard links, claim the name with an exclusive create
-/// and rename over the claim (`Landing::New` says what a reader can see).
-fn link_new(
-    folder: &Folder,
-    temp: &CStr,
-    target: &CStr,
-    notes: &mut Vec<io::Error>,
-) -> Result<(), ConfineError> {
+// Set in a test, the platform's exclusive rename, or hard links, count as
+// unsupported for the next new file, so each fallback can be seen.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FORCE_NO_RENAME_EXCL: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+    pub(crate) static FORCE_NO_HARD_LINKS: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+/// Whether the test hook `flag` is set (and clears it); never outside tests.
+#[cfg(test)]
+fn unsupported_in_test(flag: &'static std::thread::LocalKey<std::cell::Cell<bool>>) -> bool {
+    flag.with(|set| set.replace(false))
+}
+
+#[cfg(not(test))]
+fn unsupported_in_test<T>(_flag: &T) -> bool {
+    false
+}
+
+#[cfg(not(test))]
+const FORCE_NO_RENAME_EXCL: () = ();
+#[cfg(not(test))]
+const FORCE_NO_HARD_LINKS: () = ();
+
+/// How a new file landed: its temporary name moved to the target, or the
+/// target linked to it (the temporary name still to remove).
+enum Landed {
+    Moved,
+    Linked,
+}
+
+/// Put `temp` in as `target` only where nothing is, with a primitive that
+/// is create-only by itself (write-ledger.md, B7): the platform's rename that
+/// never replaces, else a hard link (`linkat`, which fails on any name
+/// there). A file system with neither answers `NoReplaceUnsupported`; there
+/// is no claim-then-rename fallback, which could replace a file another
+/// program put at the name.
+fn link_new(folder: &Folder, temp: &CStr, target: &CStr) -> Result<Landed, ConfineError> {
     let fd = folder.handle.as_raw_fd();
+    let renamed = if unsupported_in_test(&FORCE_NO_RENAME_EXCL) {
+        Err(ConfineError::NoReplaceUnsupported)
+    } else {
+        rename_no_replace(fd, temp, fd, target)
+    };
+    match renamed {
+        Ok(()) => return Ok(Landed::Moved),
+        Err(ConfineError::NoReplaceUnsupported) => {}
+        Err(other) => return Err(other),
+    }
+    if unsupported_in_test(&FORCE_NO_HARD_LINKS) {
+        return Err(ConfineError::NoReplaceUnsupported);
+    }
     // SAFETY: the folder handle is open and both names are valid C strings.
     let done = unsafe { libc::linkat(fd, temp.as_ptr(), fd, target.as_ptr(), 0) };
     if done == 0 {
-        return Ok(());
+        return Ok(Landed::Linked);
     }
     let error = io::Error::last_os_error();
-    if !error
+    if error
         .raw_os_error()
         .is_some_and(|code| NO_HARD_LINKS.contains(&code))
     {
-        return Err(ConfineError::from_io(error));
+        Err(ConfineError::NoReplaceUnsupported)
+    } else {
+        Err(ConfineError::from_io(error))
     }
-    let claim = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    drop(openat(&folder.handle, target, claim, 0o666).map_err(ConfineError::from_io)?);
-    rename_at(folder, temp, target).map_err(|error| {
-        if let Err(claim) = unlink_at(folder, target) {
-            notes.push(claim);
-        }
-        ConfineError::from_io(error)
-    })
 }
 
 /// A new, empty file in `folder` under a temporary name for `name`, created
@@ -585,9 +682,18 @@ fn create_temp<'a>(
         let temp = c_name(&temp_name(name))?;
         match openat(&folder.handle, &temp, flags, mode) {
             Ok(file) => {
+                let id = match identity(&file) {
+                    Ok(id) => id,
+                    Err(cause) => {
+                        // Made by this call a moment ago: it is ours to remove.
+                        let _unlinked = unlink_at(folder, &temp);
+                        return Err(cause);
+                    }
+                };
                 let temp = Temp {
                     folder,
                     name: temp,
+                    id,
                     armed: true,
                 };
                 return Ok((file, temp));

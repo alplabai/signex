@@ -60,6 +60,8 @@ mod tests;
 mod tests_unix;
 #[cfg(all(test, windows))]
 mod tests_windows;
+#[cfg(all(test, unix))]
+mod unix_landing_tests;
 
 pub use error::{ConfineError, ConfineKind};
 pub use files::RenameLanding;

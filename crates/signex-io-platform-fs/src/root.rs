@@ -432,6 +432,10 @@ thread_local! {
     /// checked, so a test can put a file at the target at that moment.
     pub(crate) static BEFORE_RENAME: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
+    /// Runs once right before a Unix write reads the mode it keeps, after
+    /// the name was checked, so a test can swap the name at that moment.
+    pub(crate) static BEFORE_MODE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
     /// Set, the next permission copy to a temporary file (Unix mode,
     /// Windows DACL) fails, so a test can see the replace refused.
     pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<bool> =
@@ -463,6 +467,17 @@ pub(crate) fn permission_copy_fault() -> io::Result<()> {
 pub(crate) fn before_hold() {
     #[cfg(test)]
     BEFORE_HOLD.with(|hook| {
+        if let Some(hook) = hook.borrow_mut().take() {
+            hook();
+        }
+    });
+}
+
+/// The test hook of [`BEFORE_MODE`]; nothing outside tests.
+#[cfg_attr(windows, allow(dead_code, reason = "only the Unix write reads a mode"))]
+pub(crate) fn before_mode() {
+    #[cfg(test)]
+    BEFORE_MODE.with(|hook| {
         if let Some(hook) = hook.borrow_mut().take() {
             hook();
         }
