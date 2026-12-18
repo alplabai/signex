@@ -379,3 +379,26 @@ fn turning_on_in_preferences_clears_the_refusal() {
     deliver(&mut app, task);
     assert!(ask_open(&app), "an ask opens the confirm again");
 }
+
+/// #4039: with Preferences open and only "Allow agent connections" drafted
+/// on, Turn on commits that value, so the dialog has nothing left unsaved.
+#[test]
+fn turn_on_leaves_an_open_preferences_with_only_that_draft_clean() {
+    use crate::preferences::PrefMsg;
+    let mut app = app_with_asker();
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
+        PrefMsg::DraftAgentConnectionsEnabled(true),
+    )));
+    assert!(
+        app.ui_state.preferences_dirty,
+        "fixture: the draft is unsaved"
+    );
+
+    ask_and_wait(&mut app);
+    let _ = app.update(answered(true));
+
+    assert!(app.ui_state.agent_connections_enabled);
+    assert!(!app.ui_state.preferences_dirty, "nothing left unsaved");
+    assert!(app.ui_state.preferences_pages.dirty_pages.is_empty());
+}

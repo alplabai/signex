@@ -82,6 +82,9 @@ fn agent_connections_answered(app: &mut Signex, turn_on: bool) -> Task<Message> 
     }
     app.ui_state.preferences_draft_agent_connections_enabled = true;
     app.commit_agent_connections_pref();
+    // Draft and live value agree again: an open Preferences is not left
+    // dirty by this change.
+    app.recompute_preferences_dirty();
     // Every committed value, this one among them: the writes Save makes.
     Task::batch(app.committed_pref_writes())
 }
