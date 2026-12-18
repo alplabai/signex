@@ -219,6 +219,46 @@ fn a_place_through_a_link_out_is_outside_whether_or_not_it_exists() {
     );
 }
 
+/// Through a link out of the root, a place that cannot be reached for
+/// another reason (a folder without access, a file where a folder would be)
+/// is still `Outside`, never the error found outside.
+#[test]
+fn a_place_through_a_link_out_is_outside_whatever_the_error_there() {
+    let scene = Scene::new();
+    let outside = scene.outside.path();
+    let locked = outside.join("locked");
+    std::fs::create_dir(&locked).expect("the folder is made");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+        .expect("the mode is set");
+    let link = scene.dir().join("out");
+    symlink(outside, &link).expect("the link is made");
+    let root = scene.root();
+
+    let through_file = root.read(&link.join("a.snxsch/x"), 64);
+    let through_locked = root.read(&link.join("locked/x"), 64);
+    let write_locked = root.write(
+        &link.join("locked/x/a.snxsch"),
+        b"x",
+        Landing::Replace,
+        Links::Refuse,
+    );
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
+        .expect("the mode is set");
+
+    assert!(
+        matches!(through_file, Err(ConfineError::Outside)),
+        "{through_file:?}"
+    );
+    assert!(
+        matches!(through_locked, Err(ConfineError::Outside)),
+        "{through_locked:?}"
+    );
+    assert!(
+        matches!(write_locked, Err(ref e) if matches!(e.cause, ConfineError::Outside)),
+        "{write_locked:?}"
+    );
+}
+
 /// An append, a rename and making a folder each check, as a write does, that
 /// the held folder was not moved before they change anything: moved, they
 /// answer `MissingParentDir` and nothing lands in the moved folder.

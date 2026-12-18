@@ -295,33 +295,45 @@ pub(crate) struct Parent<'a> {
 impl Root {
     /// `path` resolved (links followed); when it does not resolve, why, with
     /// containment decided first: the deepest part of `path` that resolves
-    /// decides, so a place under a part outside the root, or under a dangling
-    /// link, is `Outside` whether or not the rest exists. Inside, `path`'s own
-    /// name missing is `missing_here`, a folder above it missing
-    /// `MissingParentDir`.
+    /// decides, so a place under a part outside the root, or under a link
+    /// that does not resolve, is `Outside` whatever the error below it
+    /// (missing, no permission, not a folder). Only below a part confirmed
+    /// inside does the error tell more: `path`'s own name missing is
+    /// `missing_here`, a folder above it missing `MissingParentDir`, any
+    /// other error its own kind.
     pub(crate) fn resolve_inside(
         &self,
         path: &Path,
         missing_here: ConfineError,
     ) -> Result<PathBuf, ConfineError> {
         let parts = path.ancestors().filter(|part| !part.as_os_str().is_empty());
+        // The deepest error other than a missing name, returned only once a
+        // part above it is confirmed inside the root.
+        let mut deeper = None;
         for (depth, part) in parts.enumerate() {
             match std::fs::canonicalize(part) {
                 Ok(resolved) if !resolved.starts_with(&self.path) => {
                     return Err(ConfineError::Outside);
                 }
-                Ok(resolved) if depth == 0 => return Ok(resolved),
-                Ok(_) if depth == 1 => return Err(missing_here),
-                Ok(_) => return Err(ConfineError::MissingParentDir),
-                Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                    return Err(ConfineError::from_io(error));
+                Ok(resolved) => {
+                    return match (deeper, depth) {
+                        (Some(error), _) => Err(error),
+                        (None, 0) => Ok(resolved),
+                        (None, 1) => Err(missing_here),
+                        (None, _) => Err(ConfineError::MissingParentDir),
+                    };
                 }
-                // A link whose target is missing leads nowhere it may name.
+                // A link that does not resolve (dangling, or into a place it
+                // cannot be followed) leads nowhere it may name.
                 Err(_) if is_link(part) => return Err(ConfineError::Outside),
-                Err(_) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    deeper.get_or_insert_with(|| ConfineError::from_io(error));
+                }
             }
         }
-        Err(ConfineError::MissingParentDir)
+        // Nothing resolved, so nothing is confirmed inside.
+        Err(ConfineError::Outside)
     }
 }
 
