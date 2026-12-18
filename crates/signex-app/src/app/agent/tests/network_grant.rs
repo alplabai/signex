@@ -8,6 +8,7 @@ use serde_json::json;
 
 use super::{app_at_work, path};
 use crate::app::agent::AgentState;
+use crate::app::agent::handler::agent_network_refusal;
 use crate::command::catalog::{CommandFlags, CommandMetadata, NETWORK_READ_GRANT};
 
 fn network_query() -> CommandMetadata {
@@ -55,15 +56,16 @@ fn the_handler_reads_the_persons_grant_on_the_named_project() {
     let operands = names_sheet_a();
     let claimed = [NETWORK_READ_GRANT.to_string()];
 
-    let why = app
-        .agent_network_refusal(&query, &operands, &claimed)
+    let why = agent_network_refusal(&app, &query, &operands, &claimed)
         .expect("refused without the person's grant");
     assert!(why.contains("the person has not granted"), "{why}");
 
     app.agent.permission.network_read.insert(path("P.snxprj"));
-    assert_eq!(app.agent_network_refusal(&query, &operands, &claimed), None);
-    let why = app
-        .agent_network_refusal(&query, &operands, &["read".into()])
+    assert_eq!(
+        agent_network_refusal(&app, &query, &operands, &claimed),
+        None
+    );
+    let why = agent_network_refusal(&app, &query, &operands, &["read".into()])
         .expect("the client narrowed it");
     assert!(why.contains("the request's grants must name"), "{why}");
 
@@ -73,8 +75,5 @@ fn the_handler_reads_the_persons_grant_on_the_named_project() {
         .permission
         .network_read
         .insert(path("Other.snxprj"));
-    assert!(
-        app.agent_network_refusal(&query, &operands, &claimed)
-            .is_some()
-    );
+    assert!(agent_network_refusal(&app, &query, &operands, &claimed).is_some());
 }

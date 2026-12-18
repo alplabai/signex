@@ -750,22 +750,6 @@ impl Signex {
         })
     }
 
-    /// Why `meta` is refused for reaching the network: `network-read` is the
-    /// person's grant on the project `operands` name, and the request's
-    /// `grants` only narrow it (#3686). `None` when it may run.
-    pub(super) fn agent_network_refusal(
-        &self,
-        meta: &crate::command::catalog::CommandMetadata,
-        operands: &[(String, String)],
-        grants: &[String],
-    ) -> Option<String> {
-        let person_grants = || {
-            self.project_named_by(operands)
-                .is_some_and(|project| self.agent.permission.grants_network_read(&project))
-        };
-        allow::network_refusal(meta, person_grants, grants)
-    }
-
     fn run_agent_command(&mut self, request: &Request) -> (Verdict, Task<Message>) {
         let none = Task::none;
         let Ok(command) = AppCommandId::new(request.id.as_str()) else {
@@ -775,7 +759,7 @@ impl Signex {
             return (refused(why), none());
         }
         if let Some(why) = crate::command::catalog::metadata_for(&command)
-            .and_then(|meta| self.agent_network_refusal(meta, &request.operands, &request.grants))
+            .and_then(|meta| agent_network_refusal(self, meta, &request.operands, &request.grants))
         {
             return (refused(why), none());
         }
@@ -821,6 +805,22 @@ impl Signex {
             (outcome, task) => (outcome.into_verdict(), task),
         }
     }
+}
+
+/// Why `meta` is refused for reaching the network: `network-read` is the
+/// person's grant on the project `operands` name, and the request's `grants`
+/// only narrow it (#3686). `None` when it may run.
+pub(super) fn agent_network_refusal(
+    app: &Signex,
+    meta: &crate::command::catalog::CommandMetadata,
+    operands: &[(String, String)],
+    grants: &[String],
+) -> Option<String> {
+    let person_grants = || {
+        app.project_named_by(operands)
+            .is_some_and(|project| app.agent.permission.grants_network_read(&project))
+    };
+    allow::network_refusal(meta, person_grants, grants)
 }
 
 fn pid_text(pid: Option<u32>) -> String {
