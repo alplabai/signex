@@ -39,10 +39,11 @@
 //! (`docs/architecture/confine-freeze.md`, "Windows binding").
 //!
 //! The temporary file is created with no sharing, so no other process opens
-//! it before its DACL and bytes are in. A replace keeps the replaced file's
-//! DACL exactly: it is copied to the temporary file before any byte is
-//! written and read back, and a DACL that cannot be read, copied or kept as
-//! it was refuses the replace (`ConfineError::PermissionsNotKept`) and leaves
+//! it before its DACL and bytes are in. A replace keeps the access the
+//! replaced file's DACL grants: it is copied to the temporary file before
+//! any byte is written and read back, and a DACL that cannot be read or
+//! copied, or does not come out granting the same access (`dacl_entries`),
+//! refuses the replace (`ConfineError::PermissionsNotKept`) and leaves
 //! the old file as it was; a default DACL is never used in its place.
 
 use std::ffi::{OsStr, OsString};

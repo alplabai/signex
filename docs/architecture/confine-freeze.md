@@ -239,9 +239,12 @@ its callers move instead (above).
   bytes are in (Windows test
   `a_temporary_file_cannot_be_opened_while_it_is_written`).
 - **The Windows DACL kept.** A replace copies the replaced file's DACL to
-  the temporary file before any byte is written and reads it back; a DACL
-  that cannot be kept exactly (an inheritable entry of a wider folder would
-  join it, say) fails the write (`ConfineError::PermissionsNotKept`) and the
+  the temporary file before any byte is written and reads it back. What is
+  compared is the access it grants, not its bytes (`dacl_entries.rs`: the
+  same allow entries in any order, inherit-only entries and inheritance
+  flags ignored on a file, generic rights mapped, entries in order once a
+  deny is present); a DACL that does not come out granting the same access
+  (an inheritable entry of a wider folder would join it, say) fails the write (`ConfineError::PermissionsNotKept`) and the
   old file stays, so access is never widened (Windows test
   `a_save_that_would_change_the_dacl_is_refused`, a file moved from a
   private folder into a shared one).

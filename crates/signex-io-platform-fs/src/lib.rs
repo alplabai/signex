@@ -26,6 +26,8 @@
 //! mechanisms until their last caller moves behind a port
 //! (`docs/architecture/confine-freeze.md`).
 
+#[cfg(any(windows, test))]
+mod dacl_entries;
 mod error;
 mod error_class;
 #[cfg(test)]

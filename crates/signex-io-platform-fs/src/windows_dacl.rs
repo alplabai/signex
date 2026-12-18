@@ -7,6 +7,8 @@ use std::io;
 use std::os::windows::io::AsRawHandle as _;
 
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HANDLE, LocalFree};
+
+use crate::dacl_entries::same_access;
 use windows_sys::Win32::Security::Authorization::{
     GetSecurityInfo, SE_FILE_OBJECT, SetSecurityInfo,
 };
@@ -66,11 +68,12 @@ impl Dacl {
     }
 
     /// Give `file`, opened with `WRITE_DAC` and `READ_CONTROL`, this DACL,
-    /// and read it back: Windows works an unprotected DACL's inherited
-    /// entries out again from the file's current folder, so a file moved in
-    /// from another folder would come out with other entries. Anything but
-    /// the same entries, in the same order, with the same protection, fails
-    /// (the caller refuses the replace and keeps the old file).
+    /// and read it back: Windows drops an unprotected DACL's inherited
+    /// entries and works them out again from the file's current folder, so
+    /// a file moved in from another folder would come out with other ones.
+    /// Anything that does not grant the same access, with the same
+    /// protection, fails (the caller refuses the replace and keeps the old
+    /// file); the bytes may differ (`dacl_entries`).
     pub(crate) fn apply(&self, file: &File) -> io::Result<()> {
         self.set(file)?;
         if Self::of(file)?.same_as(self) {
@@ -82,9 +85,9 @@ impl Dacl {
         }
     }
 
-    /// Whether `other` has the same protection and the same entries.
+    /// Whether `other` has the same protection and grants the same access.
     fn same_as(&self, other: &Self) -> bool {
-        self.protected == other.protected && acl_bytes(self.acl) == acl_bytes(other.acl)
+        self.protected == other.protected && same_access(acl_bytes(self.acl), acl_bytes(other.acl))
     }
 
     fn set(&self, file: &File) -> io::Result<()> {
@@ -114,16 +117,16 @@ impl Dacl {
     }
 }
 
-/// The bytes of `acl` (its header and entries, `AclSize` long); none for a
+/// The bytes of `acl` (its header and entries, `AclSize` long); `None` for a
 /// null DACL.
-fn acl_bytes<'a>(acl: *const ACL) -> &'a [u8] {
+fn acl_bytes<'a>(acl: *const ACL) -> Option<&'a [u8]> {
     if acl.is_null() {
-        return &[];
+        return None;
     }
     // SAFETY: a non-null DACL from `GetSecurityInfo` is a valid `ACL` whose
     // `AclSize` bytes lie in its security descriptor, which outlives the
     // comparison (both `Dacl`s are alive in `same_as`).
-    unsafe { std::slice::from_raw_parts(acl.cast::<u8>(), usize::from((*acl).AclSize)) }
+    Some(unsafe { std::slice::from_raw_parts(acl.cast::<u8>(), usize::from((*acl).AclSize)) })
 }
 
 impl Drop for Dacl {
