@@ -145,6 +145,33 @@ check test "$(grep -cE '^user ' "$TMP/report2" || true)" -eq 0
 printf '%s\n' '# changed' >> "$t/Cargo.toml"
 IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/incremental3.jsonl" --cell-worker --reuse "$TMP/grown.jsonl" 2>"$TMP/incremental3.err" || cat "$TMP/incremental3.err" >> "$TMP/out"
 check grep -q 'full run: the lint, its config, the manifests' "$TMP/incremental3.err"
+# Negative control (#3999): under the real shell-own list, a project file read
+# added to io_ports/capped_read.rs is counted, in the file and as a helper
+# call at its caller. Each other listed path gets an IO-free stand-in.
+put Cargo.toml '[workspace]
+resolver = "2"
+members = ["crates/demo", "crates/tr", "crates/imp", "crates/user", "crates/signex-app"]
+exclude = ["crates/signex-cell-worker"]'
+cp "$HERE/shell-own.txt" "$t/scripts/io-census/shell-own.txt"
+while IFS= read -r p; do
+  case "$p" in
+    *.rs) put "$p" 'fn shell() {}' ;;
+    *) mkdir -p "$t/$p" ;;
+  esac
+done < <(grep -vE '^[[:space:]]*(#|$)' "$HERE/shell-own.txt")
+put crates/signex-app/Cargo.toml '[package]
+name = "signex-app"
+version = "0.1.0"
+edition = "2021"'
+put crates/signex-app/src/lib.rs 'pub mod io_ports;
+pub fn open_project() -> usize { io_ports::capped_read::read_capped("p.snxprj") }'
+put crates/signex-app/src/io_ports/mod.rs 'pub mod capped_read;'
+put crates/signex-app/src/io_ports/capped_read.rs 'pub fn read_capped(path: &str) -> usize { std::fs::read(path).map(|v| v.len()).unwrap_or(0) }'
+(cd "$t" && cargo generate-lockfile -q)
+IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/project-read.jsonl" --cell-worker 2>"$TMP/project-read.err" || cat "$TMP/project-read.err" >> "$TMP/out"
+(cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/project-read.jsonl" bash "$CENSUS" --report "$TMP/report3") >>"$TMP/out" 2>&1 || true
+check grep -qxF 'signex-app src/io_ports/capped_read.rs::read_capped file 1' "$TMP/report3"
+check grep -qxF 'signex-app src/lib.rs::open_project helper 1' "$TMP/report3"
 if [[ $failures -ne 0 ]]; then
   sed 's/^/      /' "$TMP/out"
   echo "collect_facts controls: $failures check(s) failed"

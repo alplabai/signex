@@ -293,6 +293,11 @@ or not, stays unsaved in memory. To keep the result, run with `--save` and send
 one `save_document` naming each changed sheet (`list_documents` lists them). A
 run that ends with changes unsaved names those sheets, and they are lost with
 the run. A save never overwrites a file that changed since it was read.
+A headless run counts as an agent (ADR-0008 D3), so its `save_document` of a
+footprint in a library on disk that the owning project does not list as
+project-local is refused (#3835): the line fails with the reason, the file is
+not written, and the run exits non-zero. List the library in the project, or
+save it from the app, where a person's save goes through with a warning.
 `undo document=<sheet>` never steps such a run, saved or not: it moves other
 sheets too, so the command is refused with `the next step belongs to a
 project-wide run (annotate, replace or re-prefix) and moves other sheets too;
@@ -304,7 +309,10 @@ new board".
 An argument is a string, a number, a boolean, or `[x, y]` for a point (mm).
 The names, kinds and units of a command's arguments are in
 `signex-cli commands --json`; the same checks as `CommandArgs::parse_operands`
-apply. A relative `path` is read against the project folder.
+apply. Each entry there also gives its `capability`, `headless` (`runnable`
+or `gui_only`, with the `reason`) and `writes_user_config` (`true` for a row
+that writes the person's own config, which a run needs `save` for; #3686,
+"Capabilities" below). A relative `path` is read against the project folder.
 
 A command that acts on a document (`undo`, `redo`, `save_document`,
 `save_document_as`, `close_active_document`, `color_net`,
@@ -1814,11 +1822,13 @@ Live ERC (#1288) re-checks the nets an edit changes in a window
 ([ERC_RULES.md](ERC_RULES.md), "Live ERC"); a headless run never runs it and
 checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, off by default since #3493) on or off: `enabled` sets it, and without it
-the command flips it, as its palette row does. It needs no capability beyond
-`read`; a headless run writes the preference under its own config root,
-never the user's (see "No code execution, no network" below). It names no
-document, so the agent channel refuses it: a
-person's preference is theirs. The answer is the preference after the call
+the command flips it, as its palette row does. Its group is `read`, but it
+writes the person's own config, so a run with no window needs `save` for it
+as for any write (`--save`, or `--mode auto-edit --allow save`; #3686,
+"Capabilities" below), and an attached run never runs it;
+a headless run writes the preference under its own config root, never the
+user's (see "No code execution, no network" below). The agent channel
+refuses it: a person's preference is theirs. The answer is the preference after the call
 and whether the call changed it:
 
 ```bash
@@ -4384,7 +4394,17 @@ is enforced before the app sees a command.
   command names the one it needs. `edit` is any command the catalog marks
   `mutates_doc`; the writers and exporters are pinned by a test. `delete` has
   no command yet: it exists so the first file-removing command cannot run
-  unnamed. `run-cells` is `run_notebook_cells`, which runs
+  unnamed. A row that writes the person's own config (the catalog's
+  `writes_user_config` flag, #3686: `delete_layer_set`,
+  `set_layer_tab_names`, `toggle_live_erc`, `project_save_checklist_template`,
+  `reset_workspace_layout` and the `apply_layout_*` rows) keeps its group,
+  yet the run's policy also asks `save` for it, as for any write: under
+  `--allow read` or `--mode plan` it is refused with a reason that names the
+  person's config. Only a run with no window (a command or a script on
+  stdin) executes one, and only with `--save` or `--mode auto-edit --allow
+  save`. An attached run (`--attach`) never does: whatever its grants, the
+  open Signex refuses it on the agent channel as the person's own config.
+  The window-only ones are refused as window only first. `run-cells` is `run_notebook_cells`, which runs
   the Design Notebook's Python cells (#2977): no run holds it unless it names
   it. `notebook export-pdf` runs no cell unless the run also holds
   `run-cells` (`--allow run-cells`), and then only cells the person allowed
@@ -4405,7 +4425,8 @@ is enforced before the app sees a command.
   that do (`open_library_browser`, `open_datasheet`) are refused as window
   only and keep `read` in `commands --json`. An attached run sends the grant,
   and the agent socket refuses such a command when the request's `grants`
-  lack `network-read` (`docs/AGENT_SOCKET.md`). An `apply_edits` list never
+  lack `network-read` or the person has not granted it on the project
+  (#3686; the grant only narrows the person's, `docs/AGENT_SOCKET.md`). An `apply_edits` list never
   carries such a command: it runs as its own request with the grant. The
   row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on
   a database-mode library write over HTTP to its server (#3425), so they

@@ -394,7 +394,9 @@ Shared rules:
   typo, a deleted file) is checked with no border and no title block, so
   those two rules skip it there while Run ERC checks it on the template it
   draws. Batch says so on stderr, once per sheet, naming the sheet and the
-  template id, so a CI run never skips silently. Caner 2026-12-08.
+  template id, so a CI run never skips silently. Caner 2026-12-08. The run
+  then exits 1 as incomplete, as Validate's ERC fails on that line (#4014,
+  Hakan 2026-12-17; docs/BATCH_CLI.md, "Incomplete results").
 
 | Rule | Message | When |
 |---|---|---|

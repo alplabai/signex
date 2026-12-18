@@ -13,7 +13,7 @@ use signex_output::context::{UnknownVariant, printed_variant_name};
 use signex_types::lexical_path::lexically_normalize;
 use signex_types::output_job::{
     MAX_OUTPUT_JOB_BYTES, OUTPUT_JOB_EXTENSION, OutputJob, OutputKind, RunPlan, RunRequest,
-    expand_naming, folder_below, is_plain_name, parse_output_job, project_revision,
+    SkippedOutput, expand_naming, folder_below, is_plain_name, parse_output_job, project_revision,
     release_folder_name,
 };
 
@@ -36,6 +36,9 @@ pub(super) struct Job {
     /// The folder the files go to before a release folder is added: the
     /// job's own, or `--out`.
     pub(super) target: PathBuf,
+    /// The enabled outputs `run` skips for a kind this build does not
+    /// know, with their kinds: each is a gap of the run (#4014).
+    pub(super) skipped_kinds: Vec<SkippedOutput>,
 }
 
 /// Read the job `args.job` names and plan its run over `project`. `date` is
@@ -53,7 +56,11 @@ pub(super) fn load(
     let request = RunRequest::default();
     let problem =
         |why: &dyn std::fmt::Display| Outcome::usage(format!("{}: {why}", path.display()));
-    let first = data.run_plan(&stem, &request).map_err(|e| problem(&e))?;
+    // An enabled output of a kind this build does not know is a gap of the
+    // run (#4014), so a job of such outputs alone plans nothing to write.
+    let first = data
+        .run_plan_listing_unknown(&stem, &request)
+        .map_err(|e| problem(&e))?;
     let variant = printed_variant_name(Some(&project.data), first.variant.as_deref()).map_err(
         |UnknownVariant { asked, known }| {
             problem(&format!(
@@ -69,8 +76,11 @@ pub(super) fn load(
     };
     let run = match named == stem {
         true => first,
-        false => data.run_plan(&named, &request).map_err(|e| problem(&e))?,
+        false => data
+            .run_plan_listing_unknown(&named, &request)
+            .map_err(|e| problem(&e))?,
     };
+    let skipped_kinds = skipped_kinds(&data, &run);
     let dir = path
         .parent()
         .map_or_else(|| project.dir.clone(), Path::to_path_buf);
@@ -86,7 +96,22 @@ pub(super) fn load(
         variant,
         release,
         target,
+        skipped_kinds,
     })
+}
+
+/// Each output `run` skips for its unknown kind, with the kind the job file
+/// gives it (the plan lists names alone).
+fn skipped_kinds(data: &OutputJob, run: &RunPlan) -> Vec<SkippedOutput> {
+    (run.plan.skipped.iter())
+        .map(|name| SkippedOutput {
+            name: name.clone(),
+            kind: (data.outputs.iter())
+                .find(|output| output.name.trim() == name)
+                .map(|output| output.kind.clone())
+                .unwrap_or_default(),
+        })
+        .collect()
 }
 
 /// `job` as an Export Job file inside the project folder: `.snxout`, in the

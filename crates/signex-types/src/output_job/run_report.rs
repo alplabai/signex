@@ -178,6 +178,18 @@ pub struct JobReport {
     /// Files Clear the folder deleted, as the run did not write them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<String>,
+    /// The outputs in `skipped` with their kinds, for a run that fills it
+    /// (`signex-batch`, #4014); absent from the JSON when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skipped_kinds: Vec<SkippedOutput>,
+}
+
+/// An enabled output of a kind this Signex does not write: its name and the
+/// kind the job file gives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SkippedOutput {
+    pub name: String,
+    pub kind: String,
 }
 
 /// The errors and warnings a run's Validate found.
