@@ -15,6 +15,7 @@ use crate::app::{EditMsg, Message, Signex};
 use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, PlacedEditMsg};
 
+mod members;
 mod refusals;
 
 const PORT: Uuid = Uuid::from_u128(0x71);
@@ -255,8 +256,12 @@ fn child_sheet_json() -> serde_json::Value {
     })
 }
 
+/// #4071: every label kind the netlist joins to the rail by name is renamed,
+/// the local `Net` label too since #4046 put it on its sheet's rail. Before
+/// #4071 this test left the local label out, which split the net. A sheet
+/// entry joins through its parent's pin, so it is not part of the rail.
 #[test]
-fn the_rail_is_its_power_ports_and_power_labels_only() {
+fn the_rail_is_its_ports_and_every_label_that_joins_them_by_name() {
     let flag = Symbol {
         lib_id: "power:PWR_FLAG".into(),
         ..power_port(Uuid::from_u128(1), "+3V3")
@@ -283,6 +288,14 @@ fn the_rail_is_its_power_ports_and_power_labels_only() {
                 uuid: Uuid::from_u128(4),
                 ..Label::new("+3V3", origin, LabelType::Net)
             },
+            Label {
+                uuid: Uuid::from_u128(5),
+                ..Label::new("+3V3", origin, LabelType::Global)
+            },
+            Label {
+                uuid: Uuid::from_u128(6),
+                ..Label::new("+3V3", origin, LabelType::Hierarchical)
+            },
         ],
         ..Default::default()
     };
@@ -301,6 +314,8 @@ fn the_rail_is_its_power_ports_and_power_labels_only() {
         [
             signex_engine::TextTarget::SymbolValue(PORT),
             signex_engine::TextTarget::Label(Uuid::from_u128(3)),
+            signex_engine::TextTarget::Label(Uuid::from_u128(4)),
+            signex_engine::TextTarget::Label(Uuid::from_u128(5)),
         ]
     );
 }

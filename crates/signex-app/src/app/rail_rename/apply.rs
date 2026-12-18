@@ -35,7 +35,7 @@ impl Signex {
         let symbol = engine.document().symbols.iter().find(|s| s.uuid == port)?;
         let names_rail = symbol.is_power
             && !signex_net::is_power_flag(&symbol.lib_id)
-            && !symbol.value.is_empty();
+            && signex_types::schematic::net_join_key(&symbol.value).is_some();
         names_rail.then(|| {
             RailRename::new(
                 sheet.to_path_buf(),

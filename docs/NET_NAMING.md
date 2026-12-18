@@ -127,6 +127,18 @@ netlist suffixed one (`GND_3`). Designs that had that split now get one net,
 and Update PCB lists the join as changes to review. `signex_net::label_joins_by_name`
 holds the rule.
 
+**Renaming a rail.** Renaming a power port renames what the netlist joins to it
+by name, in one undo step, so the net does not split (#4071): every power port,
+power label and Port of the name on the project's sheets, closed ones included,
+and the net labels of the name on each sheet that has one of those. Names
+compare without their surrounding whitespace. A net label on a sheet without
+one is that sheet's own net and keeps its name. So do a sheet entry and the pin
+on the parent's sheet symbol: if the pin was bound to a Port of the old name,
+ERC reports that it has no matching label. The rename does not check whether
+the new name is already in use: a Port, power label or power port of that name
+anywhere, and a net label of that name on a sheet of the rail, join the renamed
+net.
+
 A child sheet placed twice is two placements of one file. A sheet entry `X` in
 it joins whatever the parent wires to `X` on each placement, so the two
 placements never short together through it.
