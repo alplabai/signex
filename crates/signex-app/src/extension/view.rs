@@ -37,12 +37,31 @@ pub struct ViewContext<'a> {
     /// surface, a Start-screen section, a title bar item and its popover,
     /// `None` in every other view.
     pub surface: Option<&'static str>,
+    /// The page the main window shows (#4039): [`Page::Home`] while the
+    /// Start screen is up, on any of its pages, else [`Page::Editor`]. Read
+    /// in a title bar item and its popover; every other view reads the
+    /// default, [`Page::Editor`].
+    pub page: Page,
     /// The keys of the extension panels on screen, read by
     /// [`Self::panel_shown`].
     shown_panels: &'a [&'static str],
     /// The extension the view belongs to: [`Self::panel_shown`] answers
     /// for its panels only.
     owner: Option<&'a ExtensionId>,
+}
+
+/// The page the main window shows, as a title bar item reads it in
+/// [`ViewContext::page`] (#4039).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Page {
+    /// The Start screen, on any of its pages: no project is active and no
+    /// tab is open.
+    Home,
+    /// Anything else: a document or page tab, or the active project's
+    /// hint while it has no tab open.
+    #[default]
+    Editor,
 }
 
 impl<'a> ViewContext<'a> {
@@ -57,6 +76,7 @@ impl<'a> ViewContext<'a> {
             new_project: None,
             documents: DocumentReader::default(),
             surface: None,
+            page: Page::default(),
             shown_panels: &[],
             owner: None,
         }
@@ -86,6 +106,12 @@ impl<'a> ViewContext<'a> {
             owner: Some(owner),
             ..self
         }
+    }
+
+    /// The same view context, reading `page` as the page on screen: a title
+    /// bar item's and its popover's only.
+    pub(super) fn with_page(self, page: Page) -> Self {
+        Self { page, ..self }
     }
 
     /// [`Self::new`] for a test outside this crate that draws a view hook

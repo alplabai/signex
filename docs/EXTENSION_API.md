@@ -334,6 +334,15 @@ extension's panels. `cx.surface` is the key of the full-window surface on
 screen, any extension's, or `None`. A New Project step and a Project
 Options section both read as nothing shown.
 
+A title bar item and its popover also read `cx.page`, the page the main
+window shows (#4039), as read after the last update: `Page::Home` while the
+Start screen is up, on any of its pages (no project is active and no tab is
+open), and `Page::Editor` otherwise, a document or page tab or the active
+project's hint while it has no tab open. Every other view, a panel, a
+full-window surface, a Start-screen section, a New Project step and a
+Project Options section, reads the default, `Page::Editor`. `Page` is
+`#[non_exhaustive]`: match it with a `_` arm.
+
 Only the host makes a `ViewContext`. A test that draws a view hook itself
 (a whole panel page, say, in an `iced_test::Simulator`) makes one with
 `ViewContext::for_tests(&tokens, &i18n)` under the `__internal_tests`
@@ -1546,6 +1555,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 - Added within version 1 (an addition, so the version stays 1):
   `MarkTone::Success`; the default tone stays `Accent` (#4039; see "Canvas
   marks").
+- Added within version 1 (an addition, so the version stays 1): a title
+  bar item and its popover read the page the main window shows
+  (`ViewContext::page`, `extension::Page` with `Home` and `Editor`; #4039,
+  see "Views: panels and sections"). Every other view reads `Page::Editor`.
 
 ## Implementation notes (version 1 defaults)
 

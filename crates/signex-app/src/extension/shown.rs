@@ -1,9 +1,10 @@
 //! What of the extensions' chrome the person sees (#4039): which of their
-//! panels are shown, which full-window surface is on screen and which title
-//! bar items are hidden. Read from the model after each update, like the
+//! panels are shown, which full-window surface is on screen, which title
+//! bar items are hidden and, for those items, which page the main window
+//! shows. Read from the model after each update, like the
 //! active context, and handed to every view hook through `ViewContext`.
 
-use super::{DocumentReader, ExtensionHost, ViewContext};
+use super::{DocumentReader, ExtensionHost, Page, ViewContext};
 use crate::app::Signex;
 use crate::panels::PanelKind;
 
@@ -15,6 +16,9 @@ pub(super) struct ShownChrome {
     pub(super) surface: Option<&'static str>,
     /// The title bar items whose view hides them (#4039).
     pub(super) hidden_items: Vec<&'static str>,
+    /// The page the main window shows, read by the title bar items only
+    /// (#4039).
+    pub(super) page: Page,
 }
 
 impl ExtensionHost {
@@ -60,10 +64,18 @@ fn sync_extension_chrome(app: &mut Signex) {
         .map(|kind| kind.key())
         .collect();
     let surface = app.full_window_surface().map(|kind| kind.key());
+    // The one decision of whether the Start screen is up, the one its
+    // clock and row menu follow.
+    let page = if app.start_screen_shown() {
+        Page::Home
+    } else {
+        Page::Editor
+    };
     app.extensions.observe_shown(ShownChrome {
         panels,
         surface,
         hidden_items: Vec::new(),
+        page,
     });
     // The items read the panels and the surface just kept.
     let hidden = hidden_title_bar_items(app);

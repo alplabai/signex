@@ -38,9 +38,11 @@ pub(crate) struct TitleBarItem<'a> {
 }
 
 impl<'a> TitleBarItem<'a> {
-    /// `cx` reading what is on screen, of the panels only the owner's own.
+    /// `cx` reading what is on screen, of the panels only the owner's own,
+    /// and the page the main window shows.
     fn cx(self, cx: ViewContext<'a>) -> ViewContext<'a> {
         cx.with_shown(self.shown, self.owner)
+            .with_page(self.shown.page)
     }
 
     /// The tooltip and name of a split item's menu arrow (#4039): its own
