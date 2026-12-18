@@ -270,20 +270,82 @@ A file `open_read` returns is the caller's handle; while it is open, a
 rename of its folder or an ancestor is expected to be refused, as for any
 open file on Windows, and once it is dropped the rename is free.
 
-A root's identity is as exact as the file system's file ids. A volume that
-does not report `FILE_SUPPORTS_OPEN_BY_FILE_ID` (FAT, exFAT, and a share or
-file system that does not say so) keeps no stable file id: a folder removed
-and made again at the same place can carry the id the root was bound to.
-There `Root::open` and `Root::sub_root` fail closed with
-`ConfineError::NoStableIdentity`, and a zero or invalid id is refused the
-same way; no root is bound on such a volume, so nothing is read or written
-there through this crate. `FILE_SUPPORTS_OPEN_BY_FILE_ID` is treated as a
-necessary condition, not as proof of a persistent identity, and whether
-these volumes are supported is decided before PR 2 wires the block into
-the app. `NoStableIdentity` stays its own typed kind, never folded into a
-transient IO or permission error (`ConfineKind::NoStableIdentity`, kept in
-`RootRefused::cause`); there is no weaker mode (decided by Hakan). Unix
-binds device and inode and holds the root folder, so the inode is not
+A root's identity is as exact as the file system's file ids. The volume's
+capability is checked first: a volume that does not report
+`FILE_SUPPORTS_OPEN_BY_FILE_ID` (FAT, exFAT, a share or file system that
+does not say so) keeps no stable file id, since a folder removed and made
+again at the same place can carry the id the root was bound to. There, and
+where the volume does not support an identity query (the flags,
+`FileIdInfo`, a volume GUID path), `Root::open` and `Root::sub_root` fail
+closed with `ConfineError::NoStableIdentity`; a zero or invalid id is
+refused the same way. No root is bound on such a volume, so nothing is read
+or written there through this crate. The identity also carries the volume
+GUID path, since a cloned volume can share the serial; the in-place
+re-check and the identity-checked rebind compare it.
+`FILE_SUPPORTS_OPEN_BY_FILE_ID` is treated as a necessary condition, not as
+proof of a persistent identity, and whether these volumes are supported is
+decided before PR 2 wires the block into the app. `NoStableIdentity` stays
+its own typed kind, never folded into a transient IO or permission error
+(`ConfineKind::NoStableIdentity`, kept in `RootRefused::cause`); there is no
+weaker mode (decided by Hakan). Platform errors keep their class as well:
+`Busy` (a sharing or lock violation), `Unavailable` (a network share or
+cloud file provider gone), `PermissionNeeded`, `ReadOnly`.
+
+### Windows: every file-system call
+
+Every call the crate makes on Windows, after the PR 1 review (Hakan): what
+it acts on, whether it can change anything before the check on the opened
+handle runs, and what stops a swap between check and use. A folder held
+for an operation is opened without delete sharing, so neither it nor an
+ancestor can be renamed or replaced while it is held; the names below are
+all inside such a held folder unless the row says otherwise.
+
+| Call | Path or handle | Changes before its check | What stops a swap |
+|---|---|---|---|
+| `root_in_place`: open the root's path, read attributes, file id, volume GUID | path, read only | nothing | compared with the bound identity on the handle |
+| `open_folder`: open a folder (links followed), final path | path, read only | nothing | the handle's final path must lie in the root; then held |
+| `open_file` (read): open the name as itself; a non-link reparse point reopened | path, read only, never creates | nothing | link refused on the handle; the reopen must be the same file id; final path in the held folder |
+| `entry`, `not_at_path`, `folder_is_not_a_file`: `symlink_metadata` | path, read only | nothing | advisory only; every change is decided again on a handle |
+| `replaced_dacl`: open the target as itself for `READ_CONTROL` | path, read only | nothing | link refused on the handle; final path in the held folder |
+| `create_temp`: create a new temporary name (`CREATE_NEW`, as itself, unshared, `DELETE` access) | path | creates an empty file under a fresh name, in the held folder | create-new never follows or replaces; final path checked before any byte or DACL |
+| write landing (replace and new): `FileRenameInfo` | the temporary file's handle | renames that file, replacing only for a replace | the handle is unshared, so nobody renames, deletes or swaps the temporary name meanwhile |
+| temporary file removal (failure, cancellation, the drop guard): `FileDispositionInfo` | the temporary file's handle | deletes that file only | as above; nothing is deleted by name |
+| `append`: open the name as itself with open-always; a non-link reparse point reopened | path | may create an empty file at the name, in the held folder | create opens a link as itself (never its target); final path, link count 1 and, for a reopen, the same file id are checked before any byte |
+| `rename`: open the source as itself (`DELETE`, never creating), then `FileRenameInfo` | handle | nothing before the check; then renames that handle | the source is checked on its own handle (not a link or folder, final path in its held folder); the target folder is held |
+| `create_folder`: `CreateDirectoryW` at the name, then open it as itself | path | may create an empty folder at the name, in the held folder | an existing name (a link included) is not followed; the opened folder must not be a link and its final path must lie in the held folder |
+| `into_root` (`sub_root`): identity of the held folder | handle, read only | nothing | the folder was found through `open_folder` |
+
+Nothing is created, renamed or deleted outside the root before its check:
+the only calls that create by path (`create_temp`, `append`,
+`create_folder`) create inside a held folder at a name that is not
+followed, and every rename and delete now acts on a verified handle. The
+path-based opens rely on the held folder for their place; a model that
+opens each name relative to the held folder's handle (`NtCreateFile` with
+`RootDirectory`) would also cover them (`open_folder`, `open_file`,
+`replaced_dacl`, `create_temp`, `append`, `create_folder`,
+`root_in_place`). That belongs to the separate FAT/exFAT compatibility PR,
+not PR 1.
+
+### Platform support
+
+How a root's identity is known on each platform, per the maintainer: the
+capability is verified on the volume, never inferred from the file
+system's name, and anything it cannot verify fails closed
+(`NoStableIdentity`). Verified means measured here; Unverified means not
+measured and not assumed either way.
+
+| Platform and file system | Status | Basis |
+|---|---|---|
+| Windows NTFS | Verified | the Windows CI shard (`tests_windows.rs`) |
+| Windows ReFS, FAT, exFAT, SMB shares | Unverified | not measured; the flag check refuses a volume that does not report `FILE_SUPPORTS_OPEN_BY_FILE_ID` or a GUID path |
+| macOS APFS | Verified | `VOL_CAP_FMT_PERSISTENTOBJECTIDS` valid and set, measured 2026-12-18; every macOS test binds on it |
+| macOS HFS+ | Verified | the bit valid and set on an `hdiutil` image, 2026-12-18 |
+| macOS FAT32 (`msdos`) | Unsupported | the bit valid and clear on an `hdiutil` image (the filesystem compatibility analysis also saw a folder made again at the same path get the same inode while the old one was held); refused, test `a_fat32_volume_binds_no_root` |
+| macOS exFAT | Unsupported | the bit valid and clear on an `hdiutil` image; refused |
+| Linux ext4, btrfs, xfs, tmpfs | Unverified | Linux offers no volume capability query to trust, so a root binds on device and inode with the folder held; the Linux CI runs the tests on its own file system |
+| Linux vfat | Unverified | inode numbers change after a cache drop or a remount; the bound root then no longer matches and is refused, which fails closed |
+
+Unix binds device and inode and holds the root folder, so the inode is not
 reused while it is bound.
 
 Windows names: under `\\?\` a stream (`name:x`), a device (`CON`, `NUL`,
@@ -310,10 +372,16 @@ Windows tests, run in CI only (`signex-io-platform-fs`,
 - the hold during an operation: `an_ancestor_of_a_held_folder_cannot_be_renamed`,
   `a_live_read_handle_keeps_its_folder_in_place`;
 - names and reopens: `stream_device_and_trailing_names_are_refused_before_any_open`,
-  `a_reopen_takes_only_the_same_file_and_never_creates`.
+  `a_reopen_takes_only_the_same_file_and_never_creates`;
+- acting on verified handles:
+  `a_temporary_file_cannot_be_renamed_or_deleted_by_name_before_it_lands`,
+  `a_rename_moves_the_file_it_checked`.
 
-The volume check itself is `only_a_volume_with_stable_file_ids_binds_a_root`
-(`src/tests.rs`, every platform); CI has no FAT volume to bind.
+The volume checks themselves are tested as pure functions on every
+platform (`src/tests.rs`: `only_a_volume_with_stable_file_ids_binds_a_root`,
+`an_unsupported_identity_query_is_no_stable_identity`,
+`the_volume_guid_is_read_from_a_guid_final_path`); CI has no FAT volume or
+cloned volume to bind on Windows.
 
 ## Removal
 
