@@ -786,8 +786,10 @@ A `CanvasMark` has an anchor, a style and a tone:
   `Tint` (a wash over the object, a dot on a point), `Badge(text)` (a pill at
   the object's top right) and `Note(text)` (a pin and the text in a box
   beside it). Texts are `Translatable`s, rendered in the window's language.
-- **Tone.** `Accent`, `Info`, `Warning` or `Error`: the Graphite theme's
-  status tokens, so marks follow the theme.
+- **Tone.** `Accent` (the default), `Info`, `Warning`, `Error` or
+  `Success` (#4039): the Graphite theme's status tokens, so marks follow
+  the theme. `Success` is the theme's `success` ink with its soft fill
+  (`ok_soft`).
 
 The schematic and board canvases draw the marks of the document they show on
 a layer of their own, above the content and below the selection, placed with
@@ -1540,6 +1542,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   full-window surface without the header (`FullWindowSurfaces::add_with`,
   `SurfaceChrome`, `FullWindowSurfaceKind::chrome`, #4039; see "A surface
   without the header"). `add` behaves as before.
+- Added within version 1 (an addition, so the version stays 1):
+  `MarkTone::Success`; the default tone stays `Accent` (#4039; see "Canvas
+  marks").
 
 ## Implementation notes (version 1 defaults)
 
