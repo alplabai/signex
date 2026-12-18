@@ -14,7 +14,7 @@ use signex_widgets::button;
 use super::SP;
 use super::graphite::{THEME_W, chrome_tooltip};
 use crate::app::{Message, Signex, UiMsg};
-use crate::extension::{DocumentReader, TitleBarItem, ViewContext};
+use crate::extension::TitleBarItem;
 use crate::styles::{ChromeMetrics, Radii, ti};
 
 /// Side of an item's square: the theme toggle's width.
@@ -69,7 +69,8 @@ impl Signex {
 }
 
 fn title_bar_items_row(app: &Signex, ink: Color) -> Option<Element<'_, Message>> {
-    let items = app.extensions.title_bar_items();
+    // A hidden item takes no width and no press (#4039).
+    let items = app.extensions.visible_title_bar_items();
     if items.is_empty() {
         return None;
     }
@@ -102,7 +103,7 @@ fn title_bar_item<'a>(
     let border = ti(tokens.border);
     // The control's own presses are not delivered (`TitleBarView`).
     let face = item
-        .control(ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(app)))
+        .control(app.title_bar_view_context())
         .map(|_| Message::Ui(UiMsg::Noop));
     let square = button(
         container(face)
@@ -144,7 +145,7 @@ fn title_bar_popover_overlay(
         return None;
     }
     let open = app.extensions.open_title_bar_item()?;
-    let items = app.extensions.title_bar_items();
+    let items = app.extensions.visible_title_bar_items();
     let (index, item) = items
         .into_iter()
         .enumerate()
@@ -153,9 +154,9 @@ fn title_bar_popover_overlay(
     let fullscreen = app.ui_state.main_window_is_fullscreen();
     let (_, trailing_w) =
         super::buttons::extents_for(&app.window_controls_layout(), fullscreen, true);
-    let cx = ViewContext::new(tokens, app.ui_state.i18n.as_ref())
-        .with_documents(DocumentReader::of(app));
-    let body = item.popover(cx).map(Message::Extension);
+    let body = item
+        .popover(app.title_bar_view_context())
+        .map(Message::Extension);
     let card = container(body)
         .padding(SP.m)
         .style(crate::styles::modal_card(tokens));

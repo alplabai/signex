@@ -2,7 +2,7 @@
 //! with. A GUI adapter: it stays out of `app/core/` (ADR-0006).
 
 use iced::{Element, Task};
-use signex_i18n::I18n;
+use signex_i18n::{I18n, Localized};
 use signex_types::theme::ThemeTokens;
 
 use super::context::{EMPTY, ExtensionContext};
@@ -167,6 +167,22 @@ pub trait TitleBarView: Send + 'static {
     /// by default.
     fn update(&mut self, _message: ExtensionMsg) -> Task<Message> {
         Task::none()
+    }
+
+    /// The text after the control of an item sized to its content (#4039),
+    /// asked each time the title bar is drawn and measured. Pure, like
+    /// [`Self::control`]. `None`, the default, keeps the text the item was
+    /// added with. Not asked for an item added without a text.
+    fn text(&self, _cx: ViewContext<'_>) -> Option<Localized> {
+        None
+    }
+
+    /// Whether the item is hidden now (#4039): a hidden item takes no
+    /// width in the title bar, draws nothing and gets no press, from the
+    /// mouse or from a command; its popover closes. Asked after each
+    /// update; pure, like [`Self::control`]. Shown by default.
+    fn is_hidden(&self, _cx: ViewContext<'_>) -> bool {
+        false
     }
 }
 

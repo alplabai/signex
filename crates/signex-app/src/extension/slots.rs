@@ -4,13 +4,13 @@
 //! entries.
 
 use iced::{Element, Task};
-use signex_i18n::MessageId;
+use signex_i18n::{Localized, MessageId};
 
 use super::points::{NewProjectClosed, NewProjectDraft};
 use super::shown::ShownChrome;
 use super::{
     ExtensionHost, ExtensionId, ExtensionMsg, ProjectDataView, TitleBarBodyPressed,
-    TitleBarItemShape, TitleBarView, ViewContext,
+    TitleBarItemInvoked, TitleBarItemShape, TitleBarView, ViewContext,
 };
 use crate::app::Message;
 
@@ -51,6 +51,19 @@ impl<'a> TitleBarItem<'a> {
     /// The popover.
     pub fn popover(self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
         self.view.popover(self.cx(cx))
+    }
+
+    /// The text after the control now (#4039): the view's own, else the
+    /// one the item was added with; `None` for an item without a text.
+    pub fn text(self, cx: ViewContext<'a>) -> Option<Localized> {
+        let added = self.shape.text()?;
+        let own = self.view.text(self.cx(cx));
+        Some(own.unwrap_or_else(|| cx.i18n.message(added, &[])))
+    }
+
+    /// Whether the view hides the item now (#4039).
+    pub fn is_hidden(self, cx: ViewContext<'a>) -> bool {
+        self.view.is_hidden(self.cx(cx))
     }
 
     /// What a press of the square sends.
@@ -133,6 +146,30 @@ impl ExtensionHost {
                     })
             })
             .collect()
+    }
+
+    /// The title bar items drawn now: every item but those hidden, as read
+    /// after the last update (#4039).
+    pub(crate) fn visible_title_bar_items(&self) -> Vec<TitleBarItem<'_>> {
+        let mut items = self.title_bar_items();
+        items.retain(|item| !self.shown.hidden_items.contains(&item.key));
+        items
+    }
+
+    /// Whether `message` presses a title bar item hidden now (#4039): the
+    /// press of its square, arrow or body, or a command's press of it. The
+    /// host drops it.
+    pub(super) fn presses_hidden_title_bar_item(&self, message: &ExtensionMsg) -> bool {
+        let key = if let Some(invoked) = message.payload::<TitleBarItemInvoked>() {
+            Some(invoked.key())
+        } else if message.payload::<ItemPressed>().is_some()
+            || message.payload::<TitleBarBodyPressed>().is_some()
+        {
+            message.view()
+        } else {
+            None
+        };
+        key.is_some_and(|key| self.shown.hidden_items.contains(&key))
     }
 
     /// The key of the item whose popover is open.

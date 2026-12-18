@@ -5,12 +5,10 @@
 //! field shrinks, and only then does it collapse to its button. So the text
 //! shows only while the search field keeps its widest.
 
-use signex_i18n::I18n;
-
 use super::graphite::{CLUSTER_PAD, SEARCH_MAX_W, SearchSlot, search_geometry};
 use super::items::{ITEM_GAP, ITEM_W};
 use super::{SP, TS};
-use crate::extension::{TitleBarItem, TitleBarItemShape};
+use crate::extension::{TitleBarItem, TitleBarItemShape, ViewContext};
 
 /// Width of a split item's menu arrow.
 pub(super) const ARROW_W: f32 = 16.0;
@@ -39,10 +37,11 @@ pub(super) struct ItemMeasure {
 }
 
 impl ItemMeasure {
-    /// `item` with its text measured in `font`, rounded up to a pixel.
-    pub(super) fn of(item: &TitleBarItem<'_>, i18n: &I18n, font: iced::Font) -> Self {
-        let text_w = item.shape.text().map(|id| {
-            let text = i18n.message(id, &[]).into_string();
+    /// `item` with its text as it reads in `cx` now (#4039) measured in
+    /// `font`, rounded up to a pixel.
+    pub(super) fn of<'a>(item: TitleBarItem<'a>, cx: ViewContext<'a>, font: iced::Font) -> Self {
+        let text_w = item.text(cx).map(|shown| {
+            let text = shown.into_string();
             crate::dock::measure::text_width_in(&text, ITEM_TEXT_SIZE, font).ceil()
         });
         Self {

@@ -22,6 +22,8 @@ mod item_faces;
 mod item_sizes;
 #[cfg(test)]
 mod item_sizes_tests;
+#[cfg(test)]
+mod item_state_tests;
 mod items;
 #[cfg(test)]
 mod items_tests;
@@ -215,11 +217,13 @@ fn title_bar_item_sizes(
 ) -> item_sizes::ItemSizes {
     let (leading_w, trailing_w, menu_w) = chrome_room(app, pill);
     let font = app.chrome_ui_font();
+    let cx = app.title_bar_view_context();
+    // A hidden item takes no width (#4039).
     let measures: Vec<_> = app
         .extensions
-        .title_bar_items()
-        .iter()
-        .map(|item| item_sizes::ItemMeasure::of(item, &app.ui_state.i18n, font))
+        .visible_title_bar_items()
+        .into_iter()
+        .map(|item| item_sizes::ItemMeasure::of(item, cx, font))
         .collect();
     item_sizes::ItemSizes::fit(
         &measures,

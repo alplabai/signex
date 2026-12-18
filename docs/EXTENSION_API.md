@@ -502,6 +502,27 @@ so those two behave as before.
 
 `TitleBarItems::shape(key)` returns an item's shape.
 
+#### Text and visibility that follow the context {#title-bar-item-state}
+
+Two `TitleBarView` methods, both with defaults, let an item change with
+what its `ViewContext` reads (#4039). Both are pure, like `control`.
+
+| Method | Called | Default |
+|---|---|---|
+| `text(&self, cx: ViewContext) -> Option<Localized>` | Each time the title bar is drawn and measured, for an item added with a text. | `None`: the text the item was added with |
+| `is_hidden(&self, cx: ViewContext) -> bool` | After each update. | `false`, shown |
+
+- **Text.** What `text` returns replaces the item's added text; the width
+  budget measures it each time, so the item is as wide as the text it shows
+  now. An item added without a text (`with_text`) is not asked. Word it
+  through the catalogs (`t!(cx.i18n, id)` or `cx.i18n.message(id, args)`).
+- **Hidden.** A hidden item takes no width in the title bar, so the search
+  field and the other items close up; it draws nothing, takes no focus and
+  gets no press: the host drops a press of its square, arrow or body and a
+  command's `TitleBarItemInvoked` for it. An open popover of an item that
+  becomes hidden closes. The host asks after each update, so an item hides
+  or shows again at the next update after what it reads changes.
+
 #### Split items and the keyboard {#title-bar-item-keys}
 
 The title bar's items take no keyboard focus: Tab does not reach them. An
@@ -1448,6 +1469,13 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   parts (`TitleBarItemInvoked` with `body`, `menu`, `key` and `part`,
   `TitleBarItemPart`), #4039; see "Items sized to their content, and split
   items". `add` and `add_next` behave as before.
+- Added within version 1 (an addition, so the version stays 1): a title
+  bar item and its popover read what is on screen, and a view reads only
+  its own extension's panels (`ViewContext::panel_shown`, #4039).
+- Added within version 1 (an addition, so the version stays 1):
+  `TitleBarView::text` and `TitleBarView::is_hidden`, both with defaults
+  that keep an item as before, and the re-export `extension::Localized`
+  (#4039; see "Text and visibility that follow the context").
 
 ## Implementation notes (version 1 defaults)
 

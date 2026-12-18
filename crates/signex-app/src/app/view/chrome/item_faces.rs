@@ -14,7 +14,7 @@ use super::graphite::chrome_tooltip;
 use super::item_sizes::{ARROW_W, ITEM_TEXT_SIZE};
 use super::items::ITEM_W;
 use crate::app::{Message, Signex, UiMsg};
-use crate::extension::{DocumentReader, TitleBarItem, ViewContext};
+use crate::extension::TitleBarItem;
 use crate::styles::{ChromeMetrics, Radii, ti};
 
 impl Signex {
@@ -60,10 +60,9 @@ fn title_bar_shaped_item<'a>(
     let hover = ti(tokens.hover);
     let border = ti(tokens.border);
     let height = ChromeMetrics::DEFAULT.field;
+    let cx = app.title_bar_view_context();
     // The control's own presses are not delivered (`TitleBarView`).
-    let face = item
-        .control(ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(app)))
-        .map(|_| Message::Ui(UiMsg::Noop));
+    let face = item.control(cx).map(|_| Message::Ui(UiMsg::Noop));
     let icon = container(face)
         .width(ITEM_W)
         .height(Length::Fill)
@@ -71,9 +70,10 @@ fn title_bar_shaped_item<'a>(
         .center_y(Length::Fill)
         .clip(true);
     let mut content = row![icon.boxed()].align_y(Alignment::Center);
-    if with_text && let Some(id) = item.shape.text() {
+    // The text as the view words it now, the one the width was measured on.
+    if with_text && let Some(shown) = item.text(cx) {
         content = content.push(
-            text(t!(i18n, id))
+            text(shown)
                 .size(ITEM_TEXT_SIZE)
                 .color(ink)
                 .font(app.chrome_ui_font())

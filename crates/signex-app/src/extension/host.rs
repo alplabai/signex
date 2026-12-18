@@ -205,6 +205,14 @@ impl ExtensionHost {
         message: ExtensionMsg,
         document_key: DocumentKey<'_>,
     ) -> Task<Message> {
+        // A hidden item gets no press (#4039).
+        if self.presses_hidden_title_bar_item(&message) {
+            tracing::debug!(
+                extension = message.extension().name(),
+                "dropped a press of a hidden title bar item"
+            );
+            return Task::none();
+        }
         if self.toggle_title_bar_item(&message) {
             return Task::none();
         }

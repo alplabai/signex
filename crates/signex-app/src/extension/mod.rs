@@ -42,7 +42,7 @@ pub use points::{
 };
 pub use prefs::PreferenceSaved;
 pub use requests::agent_connections_request;
-pub use signex_i18n::{ExtensionMessages, MessageId};
+pub use signex_i18n::{ExtensionMessages, Localized, MessageId};
 pub(crate) use slots::TitleBarItem;
 pub use surfaces::PreferencePage;
 pub use title_bar_press::{TitleBarBodyPressed, TitleBarItemInvoked, TitleBarItemPart};
@@ -147,8 +147,8 @@ mod surface_tests;
 #[cfg(test)]
 pub(crate) mod test_extension;
 #[cfg(test)]
-mod title_bar_press_tests;
-#[cfg(test)]
 pub(crate) mod test_project_data;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod title_bar_press_tests;
